@@ -5,8 +5,8 @@ use be_type_database::database_view::{DatabaseView, DatabaseViewContent};
 fn seed(editor: &mut Editor, view: Uuid, database: Uuid) {
     let seeded = editor.ask(|| {
         blocks::write_content(
-            view.into_bytes(),
-            DatabaseViewContent::CONTENT_TYPE.into_bytes(),
+            view,
+            DatabaseViewContent::CONTENT_TYPE,
             DatabaseViewContent::new(&DatabaseView::of(database)).written(),
             false,
         )

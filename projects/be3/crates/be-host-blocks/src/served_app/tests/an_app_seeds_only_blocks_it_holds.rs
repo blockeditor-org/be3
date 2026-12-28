@@ -16,8 +16,8 @@ fn an_app_seeds_only_blocks_it_holds() {
         editor
             .ask(|| {
                 blocks::write_content(
-                    block.into_bytes(),
-                    CounterContent::CONTENT_TYPE.into_bytes(),
+                    block,
+                    CounterContent::CONTENT_TYPE,
                     seeded.written(),
                     false,
                 )

@@ -463,10 +463,9 @@ impl EditorSession {
         self.editor.regenerate_artifact(data);
     }
 
-    pub(crate) fn commit_creation(&mut self) -> Result<[u8; 16], Failure> {
+    pub(crate) fn commit_creation(&mut self) -> Result<Uuid, Failure> {
         self.editor
             .create_block()
-            .map(Uuid::into_bytes)
             .map_err(Failure::Failed)
     }
 
@@ -655,7 +654,7 @@ impl EditorSession {
                 debug::performance(group, measurements).detach();
             }
             for (block, access) in self.host.take_simulated_access() {
-                debug::simulate_access(block.into_bytes(), access).detach();
+                debug::simulate_access(block, access).detach();
             }
         });
         let mut tell: Vec<ShellMessage> = self.take_told();

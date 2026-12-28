@@ -687,8 +687,8 @@ impl Fixture {
                     view_block,
                     ..
                 } => Some((
-                    Uuid::from_bytes(block_id),
-                    view_block.map(Uuid::from_bytes),
+                    block_id,
+                    view_block,
                     placement.rect,
                 )),
                 _ => None,

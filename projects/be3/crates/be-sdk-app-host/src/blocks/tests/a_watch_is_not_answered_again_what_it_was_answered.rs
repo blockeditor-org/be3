@@ -10,7 +10,7 @@ fn a_watch_is_not_answered_again_what_it_was_answered() {
         INSTANCE,
         Call::BlockWatchNew {
             resource: wire::BlockWatch(5),
-            subject: BlockSubject::History(block.into_bytes()),
+            subject: BlockSubject::History(block),
         },
     );
     assert_eq!(store.heard, ["watching 5"]);

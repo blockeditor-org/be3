@@ -522,7 +522,7 @@ impl Versions {
         refresh_heads(context).await?;
         match command {
             VersionCommand::Adopt { block_id } => {
-                self.adopt(context, block, Uuid::from_bytes(block_id)).await
+                self.adopt(context, block, block_id).await
             }
             VersionCommand::Finish { description } => {
                 let description = description.trim().to_owned();
@@ -549,11 +549,11 @@ impl Versions {
                 self.new_checkout(context, block, &branch).await.map(|_| ())
             }
             VersionCommand::Resolve { block_id, take } => {
-                self.resolve(context, block, Uuid::from_bytes(block_id), take)
+                self.resolve(context, block, block_id, take)
                     .await
             }
             VersionCommand::Undo { operation } => {
-                self.undo(context, block, Uuid::from_bytes(operation)).await
+                self.undo(context, block, operation).await
             }
             VersionCommand::Fork => self.fork(context, block).await.map(|_| ()),
             VersionCommand::PullUpstream => self.pull(context, block).await,
@@ -1972,13 +1972,13 @@ impl Versions {
 fn version_commit(id: CommitId, commit: &Commit, conflicted: bool) -> VersionCommit {
     VersionCommit {
         id: *id.hash().as_bytes(),
-        change: commit.change_id(id).uuid().into_bytes(),
+        change: commit.change_id(id).uuid(),
         parents: commit
             .parents
             .iter()
             .map(|parent| *parent.hash().as_bytes())
             .collect(),
-        author: commit.author.into_bytes(),
+        author: commit.author,
         time: commit.time,
         message: be_block_vcs::message_of(commit)
             .unwrap_or_default()
@@ -1996,9 +1996,9 @@ fn operations(repository: &Repository) -> Vec<VersionOperation> {
         .take(LOG_LENGTH)
         .map(|item| &item.value)
         .map(|operation| VersionOperation {
-            id: operation.id.into_bytes(),
+            id: operation.id,
             time: operation.time,
-            author: operation.author.into_bytes(),
+            author: operation.author,
             description: operation.action.describe(),
             undone: undone.contains(&operation.id),
         })
@@ -2105,8 +2105,8 @@ fn changes(graph: &Graph, working: &Working, parent: &Tree, checkout: Uuid) -> V
                 .copied()
                 .unwrap_or_else(|| graph.to_real(scope, difference.block, BlockIdRole::Existing));
             Some(VersionChange {
-                block_id: real.into_bytes(),
-                block_type: entry.content_type.into_bytes(),
+                block_id: real,
+                block_type: entry.content_type,
                 name: entry.metadata.name(),
                 kind,
             })

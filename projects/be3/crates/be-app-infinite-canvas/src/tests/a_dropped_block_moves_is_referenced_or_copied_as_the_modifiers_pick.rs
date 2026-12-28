@@ -52,7 +52,7 @@ fn a_dropped_block_moves_is_referenced_or_copied_as_the_modifiers_pick() {
         .take_requests()
         .into_iter()
         .filter_map(|call| match call {
-            HostCall::CopyBlocks { source, .. } => Some(Uuid::from_bytes(source)),
+            HostCall::CopyBlocks { source, .. } => Some(source),
             _ => None,
         })
         .collect::<Vec<_>>();

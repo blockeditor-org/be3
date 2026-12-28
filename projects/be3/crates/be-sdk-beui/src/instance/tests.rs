@@ -299,7 +299,7 @@ fn joined_tree(
             tree,
             owner: owner.to_vec(),
             tab,
-            block: DOCKED_CHILD.into_bytes(),
+            block: DOCKED_CHILD,
         }),
         be_sdk_api::DockUpdate::ChildEdit(be_sdk_api::DockJoinedEdit { child, tree, edit }),
     ]

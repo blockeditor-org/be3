@@ -24,7 +24,7 @@ fn preview(fixture: &mut Fixture, commit: u8) {
     assert_eq!(asked.commit, [commit; 32]);
     fixture
         .test
-        .answer(asked.reply, Ok(Uuid::new_v4().into_bytes()));
+        .answer(asked.reply, Ok(Uuid::new_v4()));
     fixture.settle();
 }
 
@@ -38,7 +38,7 @@ fn each_revision_picked_or_left_closes_the_preview_before_it() {
         .take_requests()
         .into_iter()
         .find_map(|call| match call {
-            HostCall::ListRevisions { reply, block, .. } if block == opened.into_bytes() => {
+            HostCall::ListRevisions { reply, block, .. } if block == opened => {
                 Some(reply)
             }
             _ => None,

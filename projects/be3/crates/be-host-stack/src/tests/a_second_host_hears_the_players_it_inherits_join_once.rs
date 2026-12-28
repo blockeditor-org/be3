@@ -151,7 +151,7 @@ fn a_second_host_hears_the_players_it_inherits_join_once() {
     });
     let joined = MemberEvent::Joined(JoinedMember {
         member,
-        account: player.account().into_bytes(),
+        account: player.account(),
         level: be_sdk_api::AccessLevel::Join,
     });
     let heard =

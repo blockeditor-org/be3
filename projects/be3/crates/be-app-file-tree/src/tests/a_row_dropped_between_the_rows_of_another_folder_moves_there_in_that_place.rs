@@ -31,20 +31,20 @@ fn a_row_dropped_between_the_rows_of_another_folder_moves_there_in_that_place() 
             (
                 loose.id,
                 BlockCommand::Move {
-                    change: [0; 16],
-                    block_type: PLAIN.into_bytes(),
+                    change: Uuid::nil(),
+                    block_type: PLAIN,
                     source: BlockParent::Block(MY_FILES).encode(),
-                    destination: folder.into_bytes(),
+                    destination: folder,
                     is_reference: false,
                 }
             ),
             (
                 loose.id,
                 BlockCommand::Reorder {
-                    change: [0; 16],
-                    from: Some(Uuid::from_u128(6).into_bytes()),
-                    parent: folder.into_bytes(),
-                    after: Some(first.id.into_bytes()),
+                    change: Uuid::nil(),
+                    from: Some(Uuid::from_u128(6)),
+                    parent: folder,
+                    after: Some(first.id),
                 }
             ),
         ],

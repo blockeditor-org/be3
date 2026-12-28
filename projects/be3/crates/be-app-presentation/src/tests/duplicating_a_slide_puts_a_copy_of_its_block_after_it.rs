@@ -16,7 +16,7 @@ fn copied(test: &mut Harness, deck: Uuid, source: Uuid, copy: Uuid, block_type: 
                 reply,
                 source,
                 parent,
-            } => Some((reply, Uuid::from_bytes(source), parent)),
+            } => Some((reply, source, parent)),
             _ => None,
         })
         .collect();
@@ -26,14 +26,14 @@ fn copied(test: &mut Harness, deck: Uuid, source: Uuid, copy: Uuid, block_type: 
     assert_eq!(asked, source, "the slide's own block is copied");
     assert_eq!(
         parent,
-        BlockLocation::Block(deck.into_bytes()),
+        BlockLocation::Block(deck),
         "into the deck"
     );
     test.answer(
         reply,
         Ok(Some(ImportedBlock {
-            block_id: copy.into_bytes(),
-            block_type: block_type.into_bytes(),
+            block_id: copy,
+            block_type,
             name: None,
         })),
     );

@@ -13,8 +13,8 @@ fn opens_in_keeps_an_editor_for_one_block() {
     let block = Uuid::from_u128(2);
     let (board, list) = (Uuid::from_u128(3), Uuid::from_u128(4));
     let edits = |editor: Uuid, name: &str| EditorDescriptor {
-        editor: editor.into_bytes(),
-        edits: be_sdk_beui::Edits::Type(block_type.into_bytes()),
+        editor,
+        edits: be_sdk_beui::Edits::Type(block_type),
         name: name.to_owned(),
         icon_codepoint: String::new(),
         extensions: Vec::new(),
@@ -22,7 +22,7 @@ fn opens_in_keeps_an_editor_for_one_block() {
     };
     fixture.test.catalog(Catalog {
         types: vec![BlockTypeDescriptor {
-            block_type: block_type.into_bytes(),
+            block_type,
             display_name: "Tasks".to_owned(),
             color: None,
             icon_codepoint: String::new(),

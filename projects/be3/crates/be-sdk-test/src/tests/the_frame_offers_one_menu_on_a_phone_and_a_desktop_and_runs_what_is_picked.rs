@@ -95,7 +95,7 @@ fn the_frame_offers_one_menu_on_a_phone_and_a_desktop_and_runs_what_is_picked() 
 
     test.pick_menu("editor.rename");
     assert!(
-        test.placed(|content| *content == be_sdk_api::ChildContent::Rename(block.into_bytes()))
+        test.placed(|content| *content == be_sdk_api::ChildContent::Rename(block))
             .is_some(),
         "Rename places the form renaming the block, in a view it anchored"
     );

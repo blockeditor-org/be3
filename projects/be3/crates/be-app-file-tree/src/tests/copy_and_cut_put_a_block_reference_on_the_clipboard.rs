@@ -52,7 +52,7 @@ fn copy_and_cut_put_a_block_reference_on_the_clipboard() {
         .collect::<Vec<_>>();
     assert_eq!(
         cuts,
-        [(vec![notes.into_bytes()], MY_FILES.into_bytes())],
+        [(vec![notes], MY_FILES)],
         "a cut tells the host where the block was cut from"
     );
 }

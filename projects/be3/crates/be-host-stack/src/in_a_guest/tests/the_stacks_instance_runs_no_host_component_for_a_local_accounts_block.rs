@@ -47,7 +47,7 @@ fn the_stacks_instance_runs_no_host_component_for_a_local_accounts_block() {
 
     let stop = stack::ask_core(
         &mut served.connection,
-        CoreCommand::StopHosting(block.into_bytes()),
+        CoreCommand::StopHosting(block),
     );
     served.answer(stop);
     let shown = served.core(&be_wasm_stack_api::CoreView::default());

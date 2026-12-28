@@ -96,7 +96,7 @@ impl Members {
                 .members
                 .iter()
                 .map(|member| be_wasm_stack_api::MemberRow {
-                    account: member.account.into_bytes(),
+                    account: member.account,
                     name: named(member),
                     email: member.email.clone(),
                     role: match member.role {

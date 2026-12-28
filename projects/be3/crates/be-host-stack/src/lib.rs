@@ -113,8 +113,8 @@ pub fn start_over(config: &Config, keeps: be_wasm_stack_api::Keeps) -> Result<()
     match (refs(config), keeps) {
         (Ok(refs), Keeps::Organization(kept)) => refs.forget(
             &server,
-            Uuid::from_bytes(kept.account),
-            Uuid::from_bytes(kept.organization),
+            kept.account,
+            kept.organization,
         ),
         (Err(StoreError::Io(error)), _) => Err(StoreError::Io(error)),
         (Err(_), Keeps::Organizations) => Ok(be_lib_sqlite_schema::delete(

@@ -81,7 +81,7 @@ impl be_sdk_beui::BeuiRoot for HuntHost {
         }
         editor.on_member(move |event| match event {
             MemberEvent::Joined(joined) => {
-                let account = Uuid::from_bytes(joined.account);
+                let account = joined.account;
                 members.borrow_mut().insert(joined.member, account);
                 if hunt.ready().is_ok() {
                     tell(joined.member, account, &world.get_untracked());

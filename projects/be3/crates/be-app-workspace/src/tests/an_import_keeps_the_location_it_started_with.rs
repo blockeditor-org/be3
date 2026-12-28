@@ -17,7 +17,7 @@ fn an_import_keeps_the_location_it_started_with() {
     let mut fixture = picking(
         &fixture,
         placing,
-        BlockLocation::Block(Uuid::new_v4().into_bytes()),
+        BlockLocation::Block(Uuid::new_v4()),
     );
     fixture.settle();
     fixture.test.take_requests();
@@ -48,8 +48,8 @@ fn an_import_keeps_the_location_it_started_with() {
     fixture.test.answer(
         request,
         Ok(Some(ImportedBlock {
-            block_id: imported.into_bytes(),
-            block_type: SHOWN_TYPE.into_bytes(),
+            block_id: imported,
+            block_type: SHOWN_TYPE,
             name: Some("Notes".to_owned()),
         })),
     );
@@ -58,8 +58,8 @@ fn an_import_keeps_the_location_it_started_with() {
     assert_eq!(
         fixture.test.take_picked(),
         vec![Ok(Some(PickedBlock {
-            block_id: imported.into_bytes(),
-            block_type: SHOWN_TYPE.into_bytes(),
+            block_id: imported,
+            block_type: SHOWN_TYPE,
             linked: false,
             name: Some("Notes".to_owned()),
             placed: true,

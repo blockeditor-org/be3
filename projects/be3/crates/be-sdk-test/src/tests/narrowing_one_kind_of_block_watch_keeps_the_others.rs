@@ -21,9 +21,9 @@ impl BeuiRoot for Quiet {
 
 fn artifact(block: Uuid, summary: &str) -> be_sdk_api::ArtifactState {
     be_sdk_api::ArtifactState {
-        block_id: block.into_bytes(),
-        source_type: Uuid::nil().into_bytes(),
-        source: Uuid::nil().into_bytes(),
+        block_id: block,
+        source_type: Uuid::nil(),
+        source: Uuid::nil(),
         summary: Some(summary.to_owned()),
         error: None,
         regenerating: false,

@@ -74,8 +74,8 @@ fn a_canvas_copy_names_its_blocks_only_in_refs() {
     pasted.answer(
         asked,
         Ok(vec![be_sdk_beui::PastedBlock {
-            block_id: swap[0].1.into_bytes(),
-            block_type: Uuid::from_u128(77).into_bytes(),
+            block_id: swap[0].1,
+            block_type: Uuid::from_u128(77),
             moved: false,
             cut_from: None,
         }]),

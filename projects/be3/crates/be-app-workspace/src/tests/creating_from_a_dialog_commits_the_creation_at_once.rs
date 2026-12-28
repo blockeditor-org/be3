@@ -12,7 +12,7 @@ fn creating_from_a_dialog_commits_the_creation_at_once() {
     let mut fixture = picking(
         &fixture,
         filter(),
-        BlockLocation::Block(parent.into_bytes()),
+        BlockLocation::Block(parent),
     );
     fixture.settle();
     fixture
@@ -34,7 +34,7 @@ fn creating_from_a_dialog_commits_the_creation_at_once() {
             .into_iter()
             .map(|(_, parent, name)| (parent, name))
             .collect::<Vec<_>>(),
-        vec![(BlockLocation::Block(parent.into_bytes()), None)],
+        vec![(BlockLocation::Block(parent), None)],
         "the dialog accepting itself commits the creation without waiting for its status to change"
     );
 }

@@ -13,14 +13,12 @@ fn manifest_from_json_reads_a_document() {
         editor.id,
         Uuid::parse_str("5b1f3c1e-2f7a-4d0e-9a51-0c6f2b8e7d41")
             .expect("a uuid")
-            .into_bytes()
     );
     assert_eq!(
         editor.edits,
         Edits::Type(
             Uuid::parse_str("636f756e-7465-722d-626c-6f636b2d0001")
                 .expect("a uuid")
-                .into_bytes()
         )
     );
     assert_eq!(editor.icon, "\u{e0ef}");

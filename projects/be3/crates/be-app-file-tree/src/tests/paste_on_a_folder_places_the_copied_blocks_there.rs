@@ -20,8 +20,8 @@ fn paste_on_a_folder_places_the_copied_blocks_there() {
         vec![(
             notes.id,
             BlockCommand::Place {
-                change: [0; 16],
-                block_type: PLAIN.into_bytes(),
+                change: Uuid::nil(),
+                block_type: PLAIN,
                 parent: BlockParent::Block(folder).encode(),
                 linked: true,
             }
@@ -35,8 +35,8 @@ fn paste_on_a_folder_places_the_copied_blocks_there() {
         vec![(
             notes.id,
             BlockCommand::Place {
-                change: [0; 16],
-                block_type: PLAIN.into_bytes(),
+                change: Uuid::nil(),
+                block_type: PLAIN,
                 parent: BlockParent::Block(folder).encode(),
                 linked: false,
             }

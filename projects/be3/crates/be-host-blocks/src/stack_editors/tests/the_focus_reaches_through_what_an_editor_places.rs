@@ -71,8 +71,8 @@ fn the_focus_reaches_through_what_an_editor_places() {
     let says = |editors: &mut StackEditors, editor, focus: Option<u64>| {
         let state = EditorState {
             focus: focus.map(|focused| Focus {
-                block_id: Some(block(focused).into_bytes()),
-                block_type: TYPE.into_bytes(),
+                block_id: Some(block(focused)),
+                block_type: TYPE,
                 editor: None,
                 via: Vec::new(),
             }),
@@ -89,7 +89,7 @@ fn the_focus_reaches_through_what_an_editor_places() {
     says(&mut editors, canvas, Some(text));
     assert_eq!(focused(&editors), None, "the shell says none");
     says(&mut editors, shell, Some(canvas));
-    assert_eq!(focused(&editors), Some(block(text).into_bytes()));
+    assert_eq!(focused(&editors), Some(block(text)));
     says(&mut editors, canvas, None);
-    assert_eq!(focused(&editors), Some(block(canvas).into_bytes()));
+    assert_eq!(focused(&editors), Some(block(canvas)));
 }

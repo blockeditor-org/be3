@@ -280,7 +280,7 @@ impl Share {
                     listing
                         .grants
                         .iter()
-                        .any(|grant| grant.account == account.into_bytes())
+                        .any(|grant| grant.account == account)
                 }) {
                     grants.push((account, access));
                 }
@@ -329,7 +329,7 @@ impl Share {
         let owner = listing
             .grants
             .iter()
-            .any(|grant| grant.author && grant.account == me.into_bytes());
+            .any(|grant| grant.author && grant.account == me);
         let offered = Offered::of(listing);
         listing
             .grants
@@ -366,7 +366,7 @@ impl Share {
     pub(crate) fn ownership_offer(listing: &AccessListing, me: Uuid) -> Option<OwnershipOffer> {
         let offered = listing.offered?;
         let name = |grant: &AccessGrant| grant.display_name.clone();
-        if offered == me.into_bytes() {
+        if offered == me {
             let from = listing.grants.iter().find(|grant| grant.author).map(name);
             return Some(OwnershipOffer::ToMe {
                 from: from.unwrap_or_default(),
@@ -375,7 +375,7 @@ impl Share {
         listing
             .grants
             .iter()
-            .any(|grant| grant.author && grant.account == me.into_bytes())
+            .any(|grant| grant.author && grant.account == me)
             .then(|| OwnershipOffer::ByMe {
                 to: listing
                     .grants
@@ -392,7 +392,7 @@ impl Share {
         listing
             .grants
             .iter()
-            .any(|grant| grant.account == me.into_bytes() && grant.effective == AccessLevel::Manage)
+            .any(|grant| grant.account == me && grant.effective == AccessLevel::Manage)
     }
 
     /// Whom links may admit: in a personal organization its members; in a company one what
@@ -440,7 +440,7 @@ impl Share {
             (false, AccessLevel::Join) => "can join".to_owned(),
             (false, _) => "can view".to_owned(),
         };
-        let made = match (link.maker == me.into_bytes(), link.maker_name.is_empty()) {
+        let made = match (link.maker == me, link.maker_name.is_empty()) {
             (true, _) => format!("{who} {what}. Made by you."),
             (false, true) => format!("{who} {what}."),
             (false, false) => format!("{who} {what}. Made by {}.", link.maker_name),
@@ -465,7 +465,7 @@ impl Share {
                     .to_owned(),
             );
         };
-        if host == me.into_bytes() {
+        if host == me {
             return Some("You are hosting it now.".to_owned());
         }
         let name = listing
@@ -498,7 +498,7 @@ impl Share {
                 !self
                     .pending
                     .iter()
-                    .any(|pending| pending.id.into_bytes() == grant.account)
+                    .any(|pending| pending.id == grant.account)
             })
             .filter(|grant| {
                 query.is_empty()
@@ -506,7 +506,7 @@ impl Share {
                     || grant.email.to_lowercase().contains(&query)
             })
             .map(|grant| Person {
-                id: Uuid::from_bytes(grant.account),
+                id: grant.account,
                 name: grant.display_name.clone(),
                 email: grant.email.clone(),
             })
@@ -524,7 +524,7 @@ fn member(
 ) -> Member {
     let fixed = match (
         grant.administrator,
-        grant.account == me.into_bytes(),
+        grant.account == me,
         grant.author,
     ) {
         (true, _, _) => Some("Administrators can open every block"),
@@ -532,7 +532,7 @@ fn member(
         (false, false, true) => Some("Owns this block"),
         (false, false, false) => None,
     };
-    let source = grant.source.map(Uuid::from_bytes);
+    let source = grant.source;
     let note = match (grant.administrator, grant.waiting && fixed.is_none()) {
         (true, _) => None,
         (false, true) => {
@@ -548,7 +548,7 @@ fn member(
     // Someone there only through a link is no one to hand the block to: a guest, or a member
     // whose access is the link's alone.
     let may_own = owner
-        && grant.account != me.into_bytes()
+        && grant.account != me
         && !grant.author
         && !grant.guest
         && !grant.through_link
@@ -556,7 +556,7 @@ fn member(
         && has_access(grant, me);
     Member {
         may_own,
-        id: Uuid::from_bytes(grant.account),
+        id: grant.account,
         name: grant.display_name.clone(),
         email: grant.email.clone(),
         fixed: fixed.map(str::to_owned),
@@ -593,7 +593,7 @@ fn origin(
 
 fn has_access(grant: &AccessGrant, me: Uuid) -> bool {
     grant.administrator
-        || grant.account == me.into_bytes()
+        || grant.account == me
         || grant.granted.is_some()
         || grant.effective > AccessLevel::None
 }

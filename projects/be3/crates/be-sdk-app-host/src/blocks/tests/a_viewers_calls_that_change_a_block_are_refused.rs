@@ -15,18 +15,18 @@ fn a_viewers_calls_that_change_a_block_are_refused() {
     let mut acts = |block: Uuid, command: BlockCommand| {
         taken(&|op| Call::Act {
             reply: reply(op),
-            block: block.into_bytes(),
+            block,
             command: command.clone(),
         })
     };
-    let within = |block: Uuid| BlockLocation::Block(block.into_bytes());
+    let within = |block: Uuid| BlockLocation::Block(block);
 
     for command in [
         BlockCommand::Undo,
         BlockCommand::Redo,
         BlockCommand::Define {
             change: None,
-            key: [4; 16],
+            key: Uuid::from_bytes([4; 16]),
             value: None,
         },
         BlockCommand::SetParent(BlockLocation::Root),
@@ -37,7 +37,7 @@ fn a_viewers_calls_that_change_a_block_are_refused() {
     }
     assert!(!acts(edited, BlockCommand::SetParent(within(viewed))));
     let adopt = VersionCommand::Adopt {
-        block_id: viewed.into_bytes(),
+        block_id: viewed,
     };
     assert!(!acts(edited, BlockCommand::Version(adopt)));
     assert!(acts(viewed, BlockCommand::Share), "shows a dialog");
@@ -45,8 +45,8 @@ fn a_viewers_calls_that_change_a_block_are_refused() {
     let mut creates = |block: Uuid, parent: BlockLocation| {
         taken(&|op| Call::CreateBlock {
             reply: reply(op),
-            block: block.into_bytes(),
-            block_type: [5; 16],
+            block,
+            block_type: Uuid::from_bytes([5; 16]),
             parent,
             defined: Vec::new(),
             content: None,
@@ -63,8 +63,8 @@ fn a_viewers_calls_that_change_a_block_are_refused() {
     let mut writes = |block: Uuid, replace: bool| {
         taken(&|op| Call::WriteContent {
             reply: reply(op),
-            block: block.into_bytes(),
-            content_type: [5; 16],
+            block,
+            content_type: Uuid::from_bytes([5; 16]),
             content: be_lib_parts::WrittenContent {
                 bytes: Vec::new(),
                 parts: Vec::new(),

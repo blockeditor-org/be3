@@ -9,8 +9,8 @@ fn child_placements_round_trip() {
             ChildPlacement {
                 child: ChildId(1),
                 content: ChildContent::Block {
-                    block_id: [3; 16],
-                    block_type: [5; 16],
+                    block_id: Uuid::from_bytes([3; 16]),
+                    block_type: Uuid::from_bytes([5; 16]),
                     view_block: None,
                     editor: None,
                 },
@@ -40,8 +40,8 @@ fn child_placements_round_trip() {
             ChildPlacement {
                 child: ChildId(2),
                 content: ChildContent::Block {
-                    block_id: [7; 16],
-                    block_type: [5; 16],
+                    block_id: Uuid::from_bytes([7; 16]),
+                    block_type: Uuid::from_bytes([5; 16]),
                     view_block: None,
                     editor: None,
                 },
@@ -68,8 +68,8 @@ fn child_placements_round_trip() {
             ChildPlacement {
                 child: ChildId(3),
                 content: ChildContent::Block {
-                    block_id: [7; 16],
-                    block_type: [5; 16],
+                    block_id: Uuid::from_bytes([7; 16]),
+                    block_type: Uuid::from_bytes([5; 16]),
                     view_block: None,
                     editor: None,
                 },

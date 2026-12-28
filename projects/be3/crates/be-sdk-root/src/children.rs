@@ -375,7 +375,7 @@ struct Settling<'a> {
     /// The blocks an editor shows live anywhere in the root, as the last settle left them: a
     /// preview of one is drawn live too, never from a picture that edits outdate
     /// (`thumbnails::step`).
-    live: HashSet<[u8; 16]>,
+    live: HashSet<Uuid>,
 }
 
 /// An editor's ask that its child take the keyboard.
@@ -406,7 +406,7 @@ pub struct Around {
     /// Its app's name.
     pub name: String,
     /// The block it edits, which the palette names its rows after once the host names it.
-    pub block: Option<[u8; 16]>,
+    pub block: Option<Uuid>,
     /// The view of it placing the editor listed before it; none for the first.
     pub placing: Option<ViewId>,
 }
@@ -424,7 +424,7 @@ struct Child {
     /// make its block.
     after: Option<u64>,
     /// Its block, for a block child: what no child of its editor's may show again.
-    block: Option<[u8; 16]>,
+    block: Option<Uuid>,
     /// Its placement, as its placer's latest layout said.
     placement: ChildPlacement,
     /// The pixels per point its placer's screen is laid out at, which its own is.
@@ -1598,7 +1598,7 @@ struct Reconciled {
 /// that does not gets an editor of its own, opened, unless its block is open `above` it, which it
 /// shows instead. The rest go. An editor shown as its block's label, placed now to show its main
 /// view, is opened again.
-fn reconcile(shown: Vec<Child>, wanted: Vec<Child>, above: &[[u8; 16]]) -> Reconciled {
+fn reconcile(shown: Vec<Child>, wanted: Vec<Child>, above: &[Uuid]) -> Reconciled {
     let mut before: HashMap<ChildKey, Child> = shown
         .into_iter()
         .map(|child| (child.key(), child))
@@ -1807,7 +1807,7 @@ impl Children {
         &mut self,
         parent: &Embedded,
         editor: EditorInstanceId,
-        above: &[[u8; 16]],
+        above: &[Uuid],
         embedding: &mut Embedding,
         spawning: &Spawning,
         now: Duration,
@@ -1923,7 +1923,7 @@ impl Children {
         &mut self,
         parent: &Embedded,
         only: Option<EditorInstanceId>,
-        above: &[[u8; 16]],
+        above: &[Uuid],
         of: Option<DockChild>,
         settling: &mut Settling<'_>,
         asks: Vec<TabAsk>,
@@ -1995,7 +1995,7 @@ impl Children {
                         |(_, view, child, block)| DockedChild {
                             child: *child,
                             tab: view.0,
-                            block: Uuid::from_bytes(*block),
+                            block: *block,
                         },
                     );
                     settling.docks.placed(*editor, &children, framed);
@@ -2659,7 +2659,7 @@ impl Children {
         instance: u64,
         editor: EditorInstanceId,
         outermost: &str,
-        outermost_block: Option<[u8; 16]>,
+        outermost_block: Option<Uuid>,
     ) -> Vec<Around> {
         let mut around = vec![(instance, editor, None)];
         let placers = self.placers_of(editor).into_iter();
@@ -2754,7 +2754,7 @@ impl Children {
     }
 
     /// The block the editor `editor` a place shows edits, any number of levels deep.
-    pub fn block_of(&self, editor: EditorInstanceId) -> Option<[u8; 16]> {
+    pub fn block_of(&self, editor: EditorInstanceId) -> Option<Uuid> {
         self.shown.iter().find_map(|child| {
             if child.hosted().is_some_and(|(_, shown)| shown == editor) {
                 return child.block;
@@ -3034,7 +3034,7 @@ impl Children {
         app: &Embedded,
         placed: &[ChildPlacements],
         requests: &[ScreenRequest],
-    ) -> Vec<(EditorInstanceId, ViewId, ChildId, [u8; 16])> {
+    ) -> Vec<(EditorInstanceId, ViewId, ChildId, Uuid)> {
         let content = |editor: EditorInstanceId| {
             content_view(editor, requests, &|screen| app.content(screen).is_some())
         };
@@ -3422,7 +3422,7 @@ impl Children {
 
     /// The blocks whose editor runs where they are placed, not as a preview, any number of
     /// levels deep.
-    fn live_blocks(&self, live: &mut HashSet<[u8; 16]>) {
+    fn live_blocks(&self, live: &mut HashSet<Uuid>) {
         for child in &self.shown {
             if !child.previewed()
                 && child.hosted().is_some()
@@ -4697,8 +4697,8 @@ fn framing(
     placed: &[ChildPlacements],
     requests: &[ScreenRequest],
     rules: &Framing<'_>,
-) -> Vec<(EditorInstanceId, ViewId, ChildId, [u8; 16])> {
-    let mut framing: Vec<(EditorInstanceId, ViewId, ChildId, [u8; 16])> = Vec::new();
+) -> Vec<(EditorInstanceId, ViewId, ChildId, Uuid)> {
+    let mut framing: Vec<(EditorInstanceId, ViewId, ChildId, Uuid)> = Vec::new();
     for placements in placed {
         let (editor, view) = (placements.instance, placements.view);
         if framing.iter().any(|framed| framed.0 == editor) || (rules.content)(editor) != view {
@@ -4898,7 +4898,7 @@ fn docked_children(placed: &[ChildPlacements]) -> HashMap<EditorInstanceId, Vec<
                     .push(DockedChild {
                         child: placement.child,
                         tab,
-                        block: Uuid::from_bytes(*block_id),
+                        block: *block_id,
                     });
             }
         }

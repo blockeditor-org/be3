@@ -153,7 +153,7 @@ fn KindHere(editor: Editor, kind: Uuid, block: Memo<Uuid>, manages: Memo<bool>) 
             editor.then(asked, move |listed| {
                 if let Ok(AccessListing { grants, .. }) = listed {
                     let open = grants.iter().any(|grant| {
-                        Uuid::from_bytes(grant.account) == ANYONE_INSIDE
+                        grant.account == ANYONE_INSIDE
                             && grant.granted.is_some_and(|level| level.can_view())
                     });
                     open_inside.set(Some(open));

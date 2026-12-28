@@ -23,7 +23,7 @@ fn on_a_phone_a_block_made_after_the_menu_slid_out_takes_the_picker_away() {
     let created = Uuid::new_v4();
     report_creation(
         &mut fixture,
-        CreationProgress::Created(created.into_bytes()),
+        CreationProgress::Created(created),
     );
     fixture.test.settle();
     assert_eq!(fixture.test.take_picked().len(), 1);

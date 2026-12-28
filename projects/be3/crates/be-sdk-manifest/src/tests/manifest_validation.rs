@@ -3,9 +3,9 @@ use super::*;
 #[test]
 fn manifest_validation() {
     let editor = EditorManifest {
-        id: [2; 16],
+        id: Uuid::from_bytes([2; 16]),
         name: "counter".into(),
-        edits: Edits::Type([1; 16]),
+        edits: Edits::Type(Uuid::from_bytes([1; 16])),
         display_name: "Counter".into(),
         icon: "123".into(),
         templates: vec![TemplateManifest {
@@ -15,7 +15,7 @@ fn manifest_validation() {
             category: TemplateCategory::Regular,
             debug: true,
             dialog: false,
-            block_type: [1; 16],
+            block_type: Uuid::from_bytes([1; 16]),
         }],
         interaction: InteractionMode::Live,
         capabilities: EditorCapabilities::default(),

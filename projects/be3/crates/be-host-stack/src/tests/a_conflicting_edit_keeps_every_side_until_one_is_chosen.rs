@@ -89,7 +89,7 @@ fn a_conflicting_edit_keeps_every_side_until_one_is_chosen() {
     version(
         second,
         VersionCommand::Resolve {
-            block_id: note.into_bytes(),
+            block_id: note,
             take: ConflictSide::Theirs,
         },
     );

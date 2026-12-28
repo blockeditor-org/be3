@@ -4,7 +4,7 @@ use crate::{DockCalled, DockPlacedWindow, DockWindowPlace};
 #[test]
 fn a_childs_dock_splices_in_place_of_its_tab_and_splits_back_out() {
     let child = ChildId(9);
-    let prefix = dock_prefix("nested", [9; 16]);
+    let prefix = dock_prefix("nested", Uuid::from_bytes([9; 16]));
     let side = DockTabPath::own(4).through(child);
     let mut spliced = declaration();
     assert_eq!(

@@ -149,7 +149,7 @@ impl Pick {
 
     pub(crate) fn allowed(&self, block_type: Uuid) -> bool {
         self.filter.block_types.is_empty()
-            || self.filter.block_types.contains(&block_type.into_bytes())
+            || self.filter.block_types.contains(&block_type)
     }
 
     pub(crate) fn excluded(&self) -> HashSet<Uuid> {
@@ -157,7 +157,6 @@ impl Pick {
             .excluded
             .iter()
             .copied()
-            .map(Uuid::from_bytes)
             .collect()
     }
 
@@ -213,8 +212,8 @@ impl Pick {
             PickAction::Link(id, block_type, name) => {
                 return PickOutcome::Answered(
                     Ok(Some(PickedBlock {
-                        block_id: id.into_bytes(),
-                        block_type: block_type.into_bytes(),
+                        block_id: id,
+                        block_type,
                         linked: true,
                         name: Some(name),
                         placed: false,
@@ -252,7 +251,7 @@ impl Pick {
         match progress {
             CreationProgress::Created(block) => {
                 let block_type = creating.template.block_type;
-                self.made(Uuid::from_bytes(*block), block_type, None)
+                self.made(*block, block_type, None)
             }
             CreationProgress::Failed(error) => {
                 self.creating = None;
@@ -271,9 +270,9 @@ impl Pick {
     ) -> PickOutcome {
         self.importing = None;
         match imported {
-            Ok(Some(imported)) if self.allowed(Uuid::from_bytes(imported.block_type)) => {
-                let block = Uuid::from_bytes(imported.block_id);
-                let block_type = Uuid::from_bytes(imported.block_type);
+            Ok(Some(imported)) if self.allowed(imported.block_type) => {
+                let block = imported.block_id;
+                let block_type = imported.block_type;
                 self.made(block, block_type, imported.name)
             }
             Ok(Some(_)) => {
@@ -296,8 +295,8 @@ impl Pick {
         };
         PickOutcome::Answered(
             Ok(Some(PickedBlock {
-                block_id: block.into_bytes(),
-                block_type: block_type.into_bytes(),
+                block_id: block,
+                block_type,
                 linked: false,
                 name,
                 placed: self.place.is_some(),

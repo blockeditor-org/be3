@@ -79,7 +79,7 @@ fn connecting_a_terminal_installs_its_host_in_the_sandbox() {
     });
     assert_eq!(
         removed,
-        agent.into_bytes(),
+        agent,
         "disconnecting removes the agent"
     );
     boat.test.answer(reply, Ok(()));

@@ -70,10 +70,10 @@ fn a_surface_the_host_does_not_render_runs_its_frames_without_a_gpu() {
     for delivery in [
         Delivery::Open(Opening {
             instance: INSTANCE,
-            editor: [6; 16],
-            account_id: [3; 16],
-            organization_id: [4; 16],
-            client_id: [5; 16],
+            editor: Uuid::from_bytes([6; 16]),
+            account_id: Uuid::from_bytes([3; 16]),
+            organization_id: Uuid::from_bytes([4; 16]),
+            client_id: Uuid::from_bytes([5; 16]),
             settings: Vec::new(),
             offers_share: true,
             context: be_sdk_api::EditorContext {
@@ -81,8 +81,8 @@ fn a_surface_the_host_does_not_render_runs_its_frames_without_a_gpu() {
                 ..Default::default()
             },
             kind: OpeningKind::Block(OpenBlock {
-                block_id: [1; 16],
-                block_type: [2; 16],
+                block_id: Uuid::from_bytes([1; 16]),
+                block_type: Uuid::from_bytes([2; 16]),
                 view_block: None,
                 page_origin: String::new(),
                 host_palette: false,

@@ -36,7 +36,7 @@ impl BlockParent {
         match self {
             Self::Root => BlockLocation::Root,
             Self::Detached => BlockLocation::Detached,
-            Self::Block(id) => BlockLocation::Block(id.into_bytes()),
+            Self::Block(id) => BlockLocation::Block(id),
             Self::Unfiled => BlockLocation::Unfiled,
         }
     }
@@ -45,7 +45,7 @@ impl BlockParent {
         match location {
             BlockLocation::Root => Self::Root,
             BlockLocation::Detached => Self::Detached,
-            BlockLocation::Block(id) => Self::Block(Uuid::from_bytes(id)),
+            BlockLocation::Block(id) => Self::Block(id),
             BlockLocation::Unfiled => Self::Unfiled,
         }
     }
@@ -76,12 +76,12 @@ impl BlockQuery {
             Self::Detached => Wire::Detached,
             Self::Shared => Wire::Shared,
             Self::Unfiled => Wire::Unfiled,
-            Self::Children(id) => Wire::Children(id.into_bytes()),
-            Self::References(id) => Wire::References(id.into_bytes()),
-            Self::Backrefs(id) => Wire::Backrefs(id.into_bytes()),
-            Self::Parents(id) => Wire::Parents(id.into_bytes()),
-            Self::Block(id) => Wire::Block(id.into_bytes()),
-            Self::OpenSettings(id) => Wire::OpenSettings(id.into_bytes()),
+            Self::Children(id) => Wire::Children(id),
+            Self::References(id) => Wire::References(id),
+            Self::Backrefs(id) => Wire::Backrefs(id),
+            Self::Parents(id) => Wire::Parents(id),
+            Self::Block(id) => Wire::Block(id),
+            Self::OpenSettings(id) => Wire::OpenSettings(id),
             Self::OwnerOffers => Wire::OwnerOffers,
         }
     }
@@ -93,12 +93,12 @@ impl BlockQuery {
             Wire::Detached => Self::Detached,
             Wire::Shared => Self::Shared,
             Wire::Unfiled => Self::Unfiled,
-            Wire::Children(id) => Self::Children(Uuid::from_bytes(id)),
-            Wire::References(id) => Self::References(Uuid::from_bytes(id)),
-            Wire::Backrefs(id) => Self::Backrefs(Uuid::from_bytes(id)),
-            Wire::Parents(id) => Self::Parents(Uuid::from_bytes(id)),
-            Wire::Block(id) => Self::Block(Uuid::from_bytes(id)),
-            Wire::OpenSettings(id) => Self::OpenSettings(Uuid::from_bytes(id)),
+            Wire::Children(id) => Self::Children(id),
+            Wire::References(id) => Self::References(id),
+            Wire::Backrefs(id) => Self::Backrefs(id),
+            Wire::Parents(id) => Self::Parents(id),
+            Wire::Block(id) => Self::Block(id),
+            Wire::OpenSettings(id) => Self::OpenSettings(id),
             Wire::OwnerOffers => Self::OwnerOffers,
         }
     }
@@ -232,11 +232,11 @@ impl BlockInfo {
 
     pub fn encode(&self) -> be_sdk_api::BlockInfo {
         be_sdk_api::BlockInfo {
-            block_id: self.id.into_bytes(),
-            block_type: self.block_type.into_bytes(),
-            author: self.author.map(Uuid::into_bytes),
+            block_id: self.id,
+            block_type: self.block_type,
+            author: self.author,
             parent: self.parent.map(BlockParent::encode),
-            references: self.references.iter().map(|id| id.into_bytes()).collect(),
+            references: self.references.clone(),
             access: self.access,
             metadata: be_sdk_api::BlockMetadata {
                 defined: wire_entries(&self.metadata.defined),
@@ -253,11 +253,11 @@ impl BlockInfo {
 
     pub fn decode(info: be_sdk_api::BlockInfo) -> Self {
         Self {
-            id: Uuid::from_bytes(info.block_id),
-            block_type: Uuid::from_bytes(info.block_type),
-            author: info.author.map(Uuid::from_bytes),
+            id: info.block_id,
+            block_type: info.block_type,
+            author: info.author,
             parent: info.parent.map(BlockParent::decode),
-            references: info.references.into_iter().map(Uuid::from_bytes).collect(),
+            references: info.references,
             access: info.access,
             metadata: BlockMetadata {
                 defined: entries_of(info.metadata.defined),
@@ -276,15 +276,12 @@ impl BlockInfo {
 pub fn wire_entries(entries: &Entries) -> be_sdk_api::MetadataEntries {
     entries
         .iter()
-        .map(|(key, value)| (key.into_bytes(), value.clone()))
+        .map(|(key, value)| (*key, value.clone()))
         .collect()
 }
 
 pub fn entries_of(entries: be_sdk_api::MetadataEntries) -> Entries {
-    entries
-        .into_iter()
-        .map(|(key, value)| (Uuid::from_bytes(key), value))
-        .collect()
+    entries.into_iter().collect()
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -752,7 +749,7 @@ impl SearchResults {
                 .hits
                 .iter()
                 .map(|hit| be_sdk_api::SearchHit {
-                    block_id: hit.block.into_bytes(),
+                    block_id: hit.block,
                     key: hit.key.clone(),
                     snippet: hit.snippet.clone(),
                     matches: hit
@@ -784,7 +781,7 @@ impl SearchResults {
                         })
                         .collect();
                     SearchHit {
-                        block: Uuid::from_bytes(hit.block_id),
+                        block: hit.block_id,
                         key: hit.key,
                         snippet: hit.snippet,
                         matches,

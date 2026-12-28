@@ -14,7 +14,7 @@ const FOLDER: Uuid = Uuid::from_u128(0xf01d);
 
 fn described(block_type: Uuid, name: &str) -> BlockTypeDescriptor {
     BlockTypeDescriptor {
-        block_type: block_type.into_bytes(),
+        block_type,
         display_name: name.to_owned(),
         color: None,
         icon_codepoint: String::new(),
@@ -86,7 +86,7 @@ fn a_folders_settings_say_what_is_set_here_and_what_comes_from_above() {
         .take_requests()
         .into_iter()
         .find_map(|call| match call {
-            HostCall::ListAccess { reply, block } if Uuid::from_bytes(block) == hotbar => {
+            HostCall::ListAccess { reply, block } if block == hotbar => {
                 Some(reply)
             }
             _ => None,
@@ -96,7 +96,7 @@ fn a_folders_settings_say_what_is_set_here_and_what_comes_from_above() {
         asked,
         Ok(AccessListing {
             grants: vec![AccessGrant {
-                account: ANYONE_INSIDE.into_bytes(),
+                account: ANYONE_INSIDE,
                 email: String::new(),
                 display_name: "Anyone who can view a block inside".to_owned(),
                 administrator: false,
@@ -104,7 +104,7 @@ fn a_folders_settings_say_what_is_set_here_and_what_comes_from_above() {
                 granted: Some(AccessLevel::View),
                 inherited: AccessLevel::None,
                 effective: AccessLevel::View,
-                source: Some(hotbar.into_bytes()),
+                source: Some(hotbar),
                 waiting: false,
                 through_link: false,
                 guest: false,
@@ -146,7 +146,7 @@ fn a_folders_settings_say_what_is_set_here_and_what_comes_from_above() {
                 access,
             } => Some((
                 reply,
-                (Uuid::from_bytes(block), Uuid::from_bytes(account), access),
+                (block, account, access),
             )),
             _ => None,
         })

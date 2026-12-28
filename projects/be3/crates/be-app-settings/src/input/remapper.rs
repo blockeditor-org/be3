@@ -23,7 +23,7 @@ pub(super) fn RemapperSetting(editor: Editor, settings: Settings, read_only: Mem
             .editors_for(InputRemapper::CONTENT_TYPE, None)
             .into_iter()
             .filter(|entry| {
-                entry.edits == be_sdk_beui::Edits::Type(*InputRemapper::CONTENT_TYPE.as_bytes())
+                entry.edits == be_sdk_beui::Edits::Type(InputRemapper::CONTENT_TYPE)
             })
             .map(|entry| (entry.editor, entry.name.clone()))
             .collect::<Vec<(Uuid, String)>>()

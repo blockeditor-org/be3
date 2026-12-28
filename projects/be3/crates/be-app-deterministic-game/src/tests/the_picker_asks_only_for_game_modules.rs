@@ -6,7 +6,7 @@ fn the_picker_asks_only_for_game_modules() {
 
     assert_eq!(
         filter.block_types,
-        [GameModuleContent::CONTENT_TYPE.into_bytes()]
+        [GameModuleContent::CONTENT_TYPE]
     );
     assert!(!filter.templates);
 }

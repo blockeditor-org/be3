@@ -97,7 +97,7 @@ impl Secrets {
     ) -> Result<Making, Option<CoreSecret>> {
         let making = match command {
             SecretCommand::InvitationLink(id) => {
-                let link = stack.invitations.link_of(Uuid::from_bytes(id));
+                let link = stack.invitations.link_of(id);
                 return Err(link.map(|link| CoreSecret::Link(Password::from(link))));
             }
             SecretCommand::RecoveryPhrase => {

@@ -44,7 +44,7 @@ fn a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_over_its_grant(
     assert_eq!(served.report(&format!("count {block} 1 1")), "counted 1");
 
     let shown = Shown::Block(ShownBlock {
-        block: block.into_bytes(),
+        block,
         editor: None,
         view_block: None,
     });
@@ -57,7 +57,7 @@ fn a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_over_its_grant(
     let asked = stack::editor_of(
         &mut served.connection,
         Shown::Block(ShownBlock {
-            block: uuid::Uuid::new_v4().into_bytes(),
+            block: uuid::Uuid::new_v4(),
             editor: None,
             view_block: None,
         }),
@@ -76,8 +76,8 @@ fn a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_over_its_grant(
     let into = Rc::clone(&sent);
     let replica = app.under(|| {
         let replica = Rc::new(Replica::new(
-            block.into_bytes(),
-            CounterContent::CONTENT_TYPE.into_bytes(),
+            block,
+            CounterContent::CONTENT_TYPE,
         ));
         let mut frames = replica.frames();
         let resend = replica.send(FromEditor::Resend.encode().into());

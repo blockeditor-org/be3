@@ -59,8 +59,8 @@ fn a_block_an_editor_opens_goes_to_the_nearest_editor_that_shows_blocks() {
             }
         });
         open_block(OpenRequest {
-            block_id: other.into_bytes(),
-            block_type: [3; 16],
+            block_id: other,
+            block_type: Uuid::from_bytes([3; 16]),
             via: None,
             editor: None,
             at: None,
@@ -69,7 +69,7 @@ fn a_block_an_editor_opens_goes_to_the_nearest_editor_that_shows_blocks() {
     });
     let shown = || {
         shows.borrow().iter().any(|request| {
-            matches!(request, ShowRequest::Block(show) if show.open.block_id == other.into_bytes())
+            matches!(request, ShowRequest::Block(show) if show.open.block_id == other)
         })
     };
     served.until(&mut app, shown);

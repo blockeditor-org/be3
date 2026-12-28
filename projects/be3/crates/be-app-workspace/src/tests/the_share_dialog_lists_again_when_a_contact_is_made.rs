@@ -9,7 +9,7 @@ fn listings(fixture: &mut Fixture, block: Uuid) -> usize {
         .take_requests()
         .into_iter()
         .filter(|call| {
-            matches!(call, HostCall::ListAccess { block: asked, .. } if *asked == block.into_bytes())
+            matches!(call, HostCall::ListAccess { block: asked, .. } if *asked == block)
         })
         .count()
 }
@@ -24,7 +24,7 @@ fn the_share_dialog_lists_again_when_a_contact_is_made() {
     fixture
         .test
         .set_watched::<ContactsWatch>(&vec![HostContact {
-            account: [7; 16],
+            account: Uuid::from_bytes([7; 16]),
             display_name: "Ada".to_owned(),
             email: "ada@example.org".to_owned(),
             verified: true,

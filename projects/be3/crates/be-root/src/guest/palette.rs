@@ -31,7 +31,7 @@ struct Row {
     item: CommandPaletteItem,
     run: Run,
     /// The block of the editor whose action it runs, which names it once the host does.
-    block: Option<[u8; 16]>,
+    block: Option<Uuid>,
 }
 
 /// What choosing a row does.
@@ -113,7 +113,7 @@ pub(super) struct Palette {
     shown: Rc<Cell<Option<Shown>>>,
     /// The names of the blocks of the editors it lists, once the stack's instance named them
     /// (`stack.block-names`), until its rows are named after them.
-    names: Rc<RefCell<Option<Vec<([u8; 16], String)>>>>,
+    names: Rc<RefCell<Option<Vec<(Uuid, String)>>>>,
     /// Quick open, while it shows blocks.
     blocks: Option<Blocks>,
     /// The row picked, by its key, which its document sets.
@@ -183,8 +183,8 @@ impl Root {
         let typed_out = blocks.as_ref().map(|blocks| Rc::clone(&blocks.typed));
         // The rows are named after the blocks of the editors they run on once the host names
         // them, as be-host's palette names them.
-        let names: Rc<RefCell<Option<Vec<([u8; 16], String)>>>> = Rc::default();
-        let mut named: Vec<[u8; 16]> = rows.iter().filter_map(|row| row.block).collect();
+        let names: Rc<RefCell<Option<Vec<(Uuid, String)>>>> = Rc::default();
+        let mut named: Vec<Uuid> = rows.iter().filter_map(|row| row.block).collect();
         named.sort_unstable();
         named.dedup();
         if !named.is_empty() {
@@ -596,11 +596,7 @@ impl Root {
             .enumerate()
             .map(|(at, block)| Row {
                 item: CommandPaletteItem {
-                    key: block
-                        .block
-                        .iter()
-                        .map(|byte| format!("{byte:02x}"))
-                        .collect(),
+                    key: block.block.simple().to_string(),
                     title: block.name.clone(),
                     detail: block.detail.clone(),
                     glyph: Some(beui::icons::ICON_FILE),

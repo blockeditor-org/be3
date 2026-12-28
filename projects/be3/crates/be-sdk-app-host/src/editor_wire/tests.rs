@@ -6,6 +6,7 @@ use be_sdk_api::{EditorInstanceId, SearchLocation};
 use be_wasm_sandbox_api::held::guest::Held;
 use std::cell::RefCell;
 use std::rc::Rc;
+use uuid::Uuid;
 
 mod a_frame_sent_to_a_replica_is_answered_once_the_host_takes_it_in;
 mod a_replica_relay_waits_for_the_editors_credit_and_drops_nothing;
@@ -76,10 +77,10 @@ impl Holding {
 fn opening() -> Opening {
     Opening {
         instance: INSTANCE,
-        editor: [1; 16],
-        account_id: [4; 16],
-        organization_id: [5; 16],
-        client_id: [6; 16],
+        editor: Uuid::from_bytes([1; 16]),
+        account_id: Uuid::from_bytes([4; 16]),
+        organization_id: Uuid::from_bytes([5; 16]),
+        client_id: Uuid::from_bytes([6; 16]),
         settings: Vec::new(),
         offers_share: true,
         context: Default::default(),
@@ -138,7 +139,7 @@ impl Editing {
         self.answers()
     }
 
-    fn creates(&mut self, created: Result<[u8; 16], be_sdk_api::Failure>) -> Vec<EditorAnswer> {
+    fn creates(&mut self, created: Result<Uuid, be_sdk_api::Failure>) -> Vec<EditorAnswer> {
         self.holding.under(|| {
             let answered = shell::creation_committed(created);
             spawn(async move {

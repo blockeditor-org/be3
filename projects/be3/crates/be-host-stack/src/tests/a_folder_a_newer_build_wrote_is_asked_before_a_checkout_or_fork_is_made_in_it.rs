@@ -81,7 +81,7 @@ fn a_folder_a_newer_build_wrote_is_asked_before_a_checkout_or_fork_is_made_in_it
     let held = with_shared(|shared| shared.graph.subtree(newer).len());
     let checkouts = roots_of(be_block_repository::CheckoutContent::CONTENT_TYPE);
     let adopt = VersionCommand::Adopt {
-        block_id: note.into_bytes(),
+        block_id: note,
     };
     let new_checkout = VersionCommand::NewCheckout {
         branch: be_block_repository::MAIN_BRANCH.to_owned(),

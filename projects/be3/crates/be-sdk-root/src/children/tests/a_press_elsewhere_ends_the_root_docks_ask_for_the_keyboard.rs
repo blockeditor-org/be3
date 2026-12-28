@@ -14,7 +14,7 @@ fn a_press_elsewhere_ends_the_root_docks_ask_for_the_keyboard() {
             preview: true,
             pan_and_zoom: false,
             pan: be_wasm_stack_api::PanMode::TwoFinger,
-            shows: [0; 16],
+            shows: Uuid::nil(),
             hosts_windows: false,
         };
         let whole = rect((0.0, 0.0), (100.0, 100.0));

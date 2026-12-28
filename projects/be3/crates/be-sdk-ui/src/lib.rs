@@ -115,7 +115,7 @@ pub struct ExporterEntry {
 impl EditorEntry {
     fn edits_type(&self, block_type: Uuid) -> bool {
         match self.edits {
-            Edits::Type(edited) => edited == block_type.into_bytes(),
+            Edits::Type(edited) => edited == block_type,
             Edits::Any => true,
             Edits::Nothing => false,
         }
@@ -161,7 +161,7 @@ impl BlockCatalog {
             .filter(|editor| editor.extensions.is_empty());
         let specific = plain
             .clone()
-            .filter(|editor| editor.edits == Edits::Type(block_type.into_bytes()));
+            .filter(|editor| editor.edits == Edits::Type(block_type));
         let programs = self.programs_for(block_type, file_name);
         let any = plain.filter(|editor| editor.edits == Edits::Any);
         specific.chain(programs).chain(any).collect()
@@ -203,7 +203,7 @@ impl BlockCatalog {
         self.editors
             .iter()
             .find(|editor| {
-                editor.extensions.is_empty() && editor.edits == Edits::Type(block_type.into_bytes())
+                editor.extensions.is_empty() && editor.edits == Edits::Type(block_type)
             })
             .map_or(&[], |editor| editor.exporters.as_slice())
     }
@@ -212,7 +212,7 @@ impl BlockCatalog {
         self.editors
             .iter()
             .find(|editor| {
-                editor.extensions.is_empty() && editor.edits == Edits::Type(block_type.into_bytes())
+                editor.extensions.is_empty() && editor.edits == Edits::Type(block_type)
             })
             .or_else(|| self.programs_for(block_type, file_name).next())
             .map(|editor| editor.editor)

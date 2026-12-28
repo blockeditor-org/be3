@@ -40,7 +40,7 @@ fn exporting_any_block_as_a_block_file_asks_the_host_for_it() {
         .take_requests()
         .into_iter()
         .filter_map(|call| match call {
-            HostCall::ExportBlock { reply, block } => Some((reply, Uuid::from_bytes(block))),
+            HostCall::ExportBlock { reply, block } => Some((reply, block)),
             _ => None,
         })
         .collect();

@@ -8,7 +8,7 @@ fn placed(fixture: &Fixture, id: Uuid) -> Option<be_sdk_beui::ChildPlacement> {
         .test
         .children()
         .iter()
-        .find(|placement| placement.content.block_id() == Some(id.into_bytes()))
+        .find(|placement| placement.content.block_id() == Some(id))
         .cloned()
 }
 

@@ -5,8 +5,7 @@ use be_type_database::database_view::{DatabaseView, DatabaseViewContent};
 use be_type_example_counter::CounterContent;
 
 fn cut(editor: &mut Editor, blocks: &[Uuid], holder: Uuid) {
-    let blocks = blocks.iter().map(|block| block.into_bytes()).collect();
-    let cut = editor.ask(|| services::cut_blocks(blocks, holder.into_bytes()));
+    let cut = editor.ask(|| services::cut_blocks(blocks.to_vec(), holder));
     assert_eq!(cut.take(), Some(Ok(())));
 }
 
@@ -20,8 +19,8 @@ fn paste_by(editor: &mut Editor, block: Uuid, folder: Uuid, moves: bool) -> Opti
     let pasted = editor
         .ask(|| {
             services::paste_blocks(
-                vec![block.into_bytes()],
-                BlockLocation::Block(folder.into_bytes()),
+                vec![block],
+                BlockLocation::Block(folder),
                 moves,
             )
         })
@@ -31,7 +30,7 @@ fn paste_by(editor: &mut Editor, block: Uuid, folder: Uuid, moves: bool) -> Opti
         .expect("the paste is allowed");
     let [pasted]: [_; 1] = pasted.try_into().expect("the block is answered");
     assert!(!pasted.moved, "a reference is not moved by the host");
-    pasted.cut_from.map(Uuid::from_bytes)
+    pasted.cut_from
 }
 
 /// The first paste after a reference was cut names the block it was cut from, while that block
@@ -56,8 +55,8 @@ fn a_paste_names_where_a_cut_reference_was_cut_from_once() {
     let mut editor = Editor::open(holder, DatabaseViewContent::CONTENT_TYPE);
     let seeded = editor.ask(|| {
         blocks::write_content(
-            holder.into_bytes(),
-            DatabaseViewContent::CONTENT_TYPE.into_bytes(),
+            holder,
+            DatabaseViewContent::CONTENT_TYPE,
             DatabaseViewContent::new(&DatabaseView::of(linked)).written(),
             false,
         )

@@ -4419,7 +4419,7 @@ async fn create_agent(
     };
     let member = peer.agent_record(account, secret.identity()).await?;
     let card = be_block_keys::ContactCard {
-        account: account.into_bytes(),
+        account,
         public,
         signing: secret.signing(),
         display_name: name.trim().to_owned(),
@@ -7217,8 +7217,8 @@ fn fail(
             _ if after.is_none() && error.misread().is_some() => {
                 NotOpened::Unreadable(match super::refs(config).is_ok() {
                     true => Keeps::Organization(KeptOrganization {
-                        account: config.account.into_bytes(),
-                        organization: config.organization.into_bytes(),
+                        account: config.account,
+                        organization: config.organization,
                     }),
                     // Not even the file it is in, which every organization shares.
                     false => Keeps::Organizations,

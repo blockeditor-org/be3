@@ -82,7 +82,7 @@ fn a_blocks_members_are_named_by_their_contact_cards_and_others_by_the_server_un
         .into_iter()
         .map(|member| {
             (
-                Uuid::from_bytes(member.account),
+                member.account,
                 member.name,
                 member.verified,
             )

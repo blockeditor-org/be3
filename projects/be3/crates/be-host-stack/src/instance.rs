@@ -881,8 +881,8 @@ impl Stack {
                 self.0.editors.borrow_mut().open_block(
                     None,
                     OpenableBlock {
-                        block: pressed.block.into_bytes(),
-                        block_type: node.content_type.into_bytes(),
+                        block: pressed.block,
+                        block_type: node.content_type,
                         name: node.metadata.name().unwrap_or_default(),
                         detail: String::new(),
                         at: Vec::new(),
@@ -903,7 +903,7 @@ impl Stack {
             }
             if !running && !pressed.asked {
                 pressed.asked = true;
-                let organization = pressed.organization.into_bytes();
+                let organization = pressed.organization;
                 self.with_core(|core| core.ask(CoreCommand::OpenOrganization(organization)));
             }
             waiting.push(pressed);
@@ -1088,14 +1088,14 @@ impl stack::Guest for Stack {
                 .0
                 .editors
                 .borrow_mut()
-                .stop_hosting(Uuid::from_bytes(block)),
+                .stop_hosting(block),
             CoreCommand::HostBlock(task) => {
                 let (block, block_type) = (task.block, task.block_type);
                 self.with_core(|core| core.ask(CoreCommand::HostBlock(task)));
                 self.0
                     .editors
                     .borrow_mut()
-                    .host(Uuid::from_bytes(block), Uuid::from_bytes(block_type));
+                    .host(block, block_type);
             }
             // Nothing of the accounts opens without them: all the stack keeps goes, as long as
             // they do not read when they are opened once more.
@@ -1177,13 +1177,13 @@ impl stack::Guest for Stack {
 
     fn open_pushed(
         &self,
-        organization: [u8; 16],
-        block: [u8; 16],
+        organization: Uuid,
+        block: Uuid,
     ) -> LocalFuture<Result<(), String>> {
         let (reply, answer) = oneshot::channel();
         self.0.pressed.borrow_mut().push(Pressed {
-            organization: Uuid::from_bytes(organization),
-            block: Uuid::from_bytes(block),
+            organization,
+            block,
             until: be_host_base::host::now() + be_wasm_stack_api::PRESSED_PATIENCE,
             asked: false,
             reply,
@@ -1197,9 +1197,8 @@ impl stack::Guest for Stack {
         })
     }
 
-    fn thumbnail(&self, block: [u8; 16]) -> LocalFuture<Result<ThumbnailRead, String>> {
+    fn thumbnail(&self, block: Uuid) -> LocalFuture<Result<ThumbnailRead, String>> {
         use crate::thumbnails::{ThumbnailAnswer, ThumbnailAsk};
-        let block = Uuid::from_bytes(block);
         let read = answered(&self.0, |reply| {
             crate::thumbnails::request(block, ThumbnailAsk::Read, move |answer| {
                 reply(match answer {
@@ -1228,7 +1227,7 @@ impl stack::Guest for Stack {
 
     fn keep_thumbnail(
         &self,
-        block: [u8; 16],
+        block: Uuid,
         app: String,
         source: Vec<u8>,
         width: u32,
@@ -1244,7 +1243,7 @@ impl stack::Guest for Stack {
             picture,
         };
         answered(&self.0, |reply| {
-            crate::thumbnails::request(Uuid::from_bytes(block), asked, move |answer| {
+            crate::thumbnails::request(block, asked, move |answer| {
                 reply(match answer {
                     ThumbnailAnswer::Written(written) => written,
                     ThumbnailAnswer::Read(_) => Err("a read answered a write".to_owned()),
@@ -1255,14 +1254,14 @@ impl stack::Guest for Stack {
 
     fn store_dropped(
         &self,
-        block: [u8; 16],
+        block: Uuid,
         writer: u64,
         chunk: Vec<u8>,
         last: bool,
     ) -> LocalFuture<Result<Option<Vec<u8>>, String>> {
         answered(&self.0, |reply| {
             crate::store_dropped(
-                Uuid::from_bytes(block),
+                block,
                 writer,
                 chunk,
                 last,
@@ -1341,10 +1340,10 @@ impl stack::Guest for Stack {
         self.0.notices.get(seen, Rc::clone(&self.0))
     }
 
-    fn block_names(&self, blocks: Vec<[u8; 16]>) -> LocalFuture<Vec<Option<String>>> {
+    fn block_names(&self, blocks: Vec<Uuid>) -> LocalFuture<Vec<Option<String>>> {
         let names = blocks
             .into_iter()
-            .map(|block| crate::node(Uuid::from_bytes(block))?.metadata.name())
+            .map(|block| crate::node(block)?.metadata.name())
             .collect();
         Box::pin(async move { names })
     }
@@ -1516,8 +1515,8 @@ impl stack::Guest for Stack {
             Ok(Some(be_wasm_stack_api::types::PushedNotification {
                 title: shown.title,
                 body: shown.body,
-                organization: organization.into_bytes(),
-                block: block.into_bytes(),
+                organization,
+                block,
             }))
         })
     }
@@ -1595,7 +1594,7 @@ fn heads_of(blocks: std::collections::BTreeSet<Uuid>) -> PreviewedHeads {
             .into_iter()
             .filter_map(|block| {
                 Some(PreviewedHead {
-                    block: block.into_bytes(),
+                    block,
                     head: head_bytes(seen.graph.get(block)?.head?),
                 })
             })
@@ -1662,18 +1661,14 @@ fn state_now() -> StackStateShown {
     let count = |count: usize| u32::try_from(count).unwrap_or(u32::MAX);
     StackStateShown {
         generation: 0,
-        account: identity.map(|(account, _)| account.into_bytes()),
-        organization: identity.map(|(_, organization)| organization.into_bytes()),
+        account: identity.map(|(account, _)| account),
+        organization: identity.map(|(_, organization)| organization),
         running: status.running,
         roots: crate::ready(crate::Query::Roots)
             .then(|| count(crate::query(crate::Query::Roots).len())),
         live_blocks: count(status.blocks),
         waiting: count(status.waiting),
-        conflicted: status
-            .conflicted
-            .iter()
-            .map(|block| block.into_bytes())
-            .collect(),
+        conflicted: status.conflicted,
         error: status.error,
     }
 }

@@ -7,7 +7,7 @@ fn an_artifact_settings_child_round_trips() {
         view: ViewId::MAIN,
         children: vec![ChildPlacement {
             child: ChildId(6),
-            content: ChildContent::ArtifactSettings { block_id: [3; 16] },
+            content: ChildContent::ArtifactSettings { block_id: Uuid::from_bytes([3; 16]) },
             rect: Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(320.0, 96.0)),
             clip: Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(360.0, 240.0)),
             own_frame: false,

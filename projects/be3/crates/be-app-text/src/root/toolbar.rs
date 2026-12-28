@@ -389,14 +389,14 @@ fn pick_block(state: State) {
                 (None, None) => {
                     BlockLabel::new(
                         types.as_ref(),
-                        uuid::Uuid::from_bytes(block.block_type),
+                        block.block_type,
                         None,
                         false,
                     )
                     .name
                 }
             };
-            let block_type = uuid::Uuid::from_bytes(block.block_type);
+            let block_type = block.block_type;
             state.embed(block.id(), block_type, &name);
             state.text.type_on();
         },

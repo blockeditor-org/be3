@@ -25,11 +25,11 @@ fn a_host_component_opens_as_its_blocks_host() {
             _ => None,
         })
         .expect("the host component opens");
-    assert_eq!(opening.editor, host.into_bytes());
+    assert_eq!(opening.editor, host);
     assert!(matches!(
         &opening.kind,
         OpeningKind::Host(open)
-            if open.block_id == block.id.into_bytes()
-                && open.block_type == block.block_type.into_bytes()
+            if open.block_id == block.id
+                && open.block_type == block.block_type
     ));
 }

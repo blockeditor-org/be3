@@ -29,10 +29,10 @@ fn dropping_a_row_on_the_middle_of_a_folder_still_moves_it_inside() {
         vec![(
             notes.id,
             BlockCommand::Move {
-                change: [0; 16],
-                block_type: PLAIN.into_bytes(),
+                change: Uuid::nil(),
+                block_type: PLAIN,
                 source: BlockParent::Block(MY_FILES).encode(),
-                destination: folder.into_bytes(),
+                destination: folder,
                 is_reference: false,
             }
         )],

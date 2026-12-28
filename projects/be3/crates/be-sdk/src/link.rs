@@ -61,9 +61,9 @@ impl Subject {
         match self {
             Self::Blocks(query) => BlockSubject::Blocks(query.encode()),
             Self::Sizes(query) => BlockSubject::Sizes(query.encode()),
-            Self::History(block) => BlockSubject::History(block.into_bytes()),
-            Self::Head(block) => BlockSubject::Head(block.into_bytes()),
-            Self::Artifact(block) => BlockSubject::Artifact(block.into_bytes()),
+            Self::History(block) => BlockSubject::History(block),
+            Self::Head(block) => BlockSubject::Head(block),
+            Self::Artifact(block) => BlockSubject::Artifact(block),
             Self::Version => BlockSubject::Version,
             Self::Members => BlockSubject::Members,
         }
@@ -84,7 +84,7 @@ impl Subject {
                 sizes
                     .unwrap_or_default()
                     .into_iter()
-                    .map(|size| (Uuid::from_bytes(size.block_id), size.into())),
+                    .map(|size| (size.block_id, size.into())),
             ),
             (Self::History(block), BlockValue::History(history)) => host.set_history(
                 block,
@@ -101,7 +101,7 @@ impl Subject {
                 head.map(|head| {
                     head.map(|head| StoredHead {
                         commit: head.commit,
-                        content_type: Uuid::from_bytes(head.content_type),
+                        content_type: head.content_type,
                         bytes: head.bytes,
                     })
                 }),
@@ -110,8 +110,8 @@ impl Subject {
                 block,
                 state.map(|state| ArtifactState {
                     block_id: block,
-                    source_type: Uuid::from_bytes(state.source_type),
-                    source: Uuid::from_bytes(state.source),
+                    source_type: state.source_type,
+                    source: state.source,
                     summary: state.summary,
                     error: state.error,
                     regenerating: state.regenerating,
@@ -190,10 +190,14 @@ impl Link {
         self.watch(host);
         self.send_frames(host);
         for seeded in host.take_seeded_content() {
-            let (block, content_type) =
-                (seeded.block.into_bytes(), seeded.content_type.into_bytes());
             self.under(|| {
-                blocks::write_content(block, content_type, seeded.content, seeded.replace).detach()
+                blocks::write_content(
+                    seeded.block,
+                    seeded.content_type,
+                    seeded.content,
+                    seeded.replace,
+                )
+                .detach()
             });
         }
         for open in host.take_opens() {
@@ -240,7 +244,7 @@ impl Link {
                 let watch = Rc::new(under(parent, || {
                     blocks::SearchWatch::new(
                         search.text.clone(),
-                        search.within.map(Uuid::into_bytes),
+                        search.within,
                     )
                 }));
                 let (host, asked) = (host.clone(), search.clone());
@@ -267,17 +271,17 @@ impl Link {
                         match request {
                             ShowRequest::Block(ShowBlock { open, from }) => {
                                 host.show_block(crate::ShowRequest {
-                                    block_id: Uuid::from_bytes(open.block_id),
-                                    block_type: Uuid::from_bytes(open.block_type),
-                                    via: open.via.map(Uuid::from_bytes),
-                                    editor: open.editor.map(Uuid::from_bytes),
-                                    from: from.map(Uuid::from_bytes),
+                                    block_id: open.block_id,
+                                    block_type: open.block_type,
+                                    via: open.via,
+                                    editor: open.editor,
+                                    from,
                                 })
                             }
                             ShowRequest::Panel(panel) => host.show_panel(panel),
                             ShowRequest::History(history) => {
                                 host.history_requested(crate::HistoryRequest {
-                                    block_id: Uuid::from_bytes(history.block_id),
+                                    block_id: history.block_id,
                                     commit: history.commit,
                                 });
                             }
@@ -299,7 +303,7 @@ impl Link {
         }
         let parent = self.instance;
         let replica = under(parent, || {
-            blocks::Replica::new(block.into_bytes(), content_type.into_bytes())
+            blocks::Replica::new(block, content_type)
         });
         let mut frames = replica.frames();
         let secrets = Rc::new(Cell::new(HoldsSecrets(false)));
@@ -393,8 +397,8 @@ pub(crate) fn send_graph(instance: Option<EditorInstanceId>, host: &EditorHost) 
                 owner_only,
             } => under(instance, || {
                 blocks::create_block(
-                    id.into_bytes(),
-                    block_type.into_bytes(),
+                    id,
+                    block_type,
                     parent.encode(),
                     crate::graph::wire_entries(&defined),
                     content,
@@ -407,7 +411,7 @@ pub(crate) fn send_graph(instance: Option<EditorInstanceId>, host: &EditorHost) 
                 name,
                 stored,
             } => under(instance, || {
-                blocks::create_block_of_file(id.into_bytes(), parent.encode(), name, stored)
+                blocks::create_block_of_file(id, parent.encode(), name, stored)
             }),
             GraphCommand::SetParent { id, parent } => {
                 act(instance, id, BlockCommand::SetParent(parent.encode()));
@@ -419,9 +423,8 @@ pub(crate) fn send_graph(instance: Option<EditorInstanceId>, host: &EditorHost) 
                 key,
                 value,
             } => {
-                let (change, key) = (change.map(Uuid::into_bytes), key.into_bytes());
                 let defined = under(instance, || {
-                    blocks::act(id.into_bytes(), BlockCommand::Define { change, key, value })
+                    blocks::act(id, BlockCommand::Define { change, key, value })
                 });
                 let host = host.clone();
                 spawn(async move {
@@ -446,7 +449,7 @@ pub(crate) fn send_graph(instance: Option<EditorInstanceId>, host: &EditorHost) 
 
 fn act(instance: Option<EditorInstanceId>, block: Uuid, command: BlockCommand) {
     under(instance, || {
-        blocks::act(block.into_bytes(), command).detach()
+        blocks::act(block, command).detach()
     });
 }
 
@@ -456,10 +459,10 @@ fn under<R>(instance: Option<EditorInstanceId>, run: impl FnOnce() -> R) -> R {
 
 fn request_of(open: OpenRequest) -> WireOpen {
     WireOpen {
-        block_id: open.block_id.into_bytes(),
-        block_type: open.block_type.into_bytes(),
-        via: open.via.map(Uuid::into_bytes),
-        editor: open.editor.map(Uuid::into_bytes),
+        block_id: open.block_id,
+        block_type: open.block_type,
+        via: open.via,
+        editor: open.editor,
         at: open.at,
     }
 }

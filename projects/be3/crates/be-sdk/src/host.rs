@@ -220,7 +220,7 @@ pub struct BlockMember {
 impl BlockMember {
     pub fn decode(member: be_sdk_api::BlockMember) -> Self {
         Self {
-            account: Uuid::from_bytes(member.account),
+            account: member.account,
             name: member.name,
             verified: member.verified,
         }
@@ -249,19 +249,19 @@ pub struct FocusedBlock {
 impl FocusedBlock {
     pub(crate) fn decode(focus: Option<be_sdk_api::Focus>) -> Self {
         focus.map_or_else(Self::default, |focus| Self {
-            block_id: focus.block_id.map(Uuid::from_bytes),
-            block_type: Uuid::from_bytes(focus.block_type),
-            editor: focus.editor.map(Uuid::from_bytes),
-            via: focus.via.into_iter().map(Uuid::from_bytes).collect(),
+            block_id: focus.block_id,
+            block_type: focus.block_type,
+            editor: focus.editor,
+            via: focus.via,
         })
     }
 
     fn encoded(&self) -> be_sdk_api::Focus {
         be_sdk_api::Focus {
-            block_id: self.block_id.map(Uuid::into_bytes),
-            block_type: self.block_type.into_bytes(),
-            editor: self.editor.map(Uuid::into_bytes),
-            via: self.via.iter().copied().map(Uuid::into_bytes).collect(),
+            block_id: self.block_id,
+            block_type: self.block_type,
+            editor: self.editor,
+            via: self.via.clone(),
         }
     }
 
@@ -429,18 +429,18 @@ pub(crate) enum Identity {
     /// A block and the editor and view it is shown in: in another of either it is another child, of
     /// whose dock its placer has heard nothing.
     Block {
-        block: [u8; 16],
-        editor: Option<[u8; 16]>,
-        view: Option<[u8; 16]>,
+        block: Uuid,
+        editor: Option<Uuid>,
+        view: Option<Uuid>,
     },
     Host(HostPanel),
     Window(HostWindowId),
-    Creation([u8; 16], String),
-    ArtifactSettings([u8; 16]),
+    Creation(Uuid, String),
+    ArtifactSettings(Uuid),
     DockTab(be_sdk_api::DockTabPath),
     Picker(BlockFilter),
-    Rename([u8; 16]),
-    Export([u8; 16], String),
+    Rename(Uuid),
+    Export(Uuid, String),
 }
 
 impl Identity {
@@ -1434,7 +1434,7 @@ impl EditorHost {
         self.command(
             block_id,
             BlockCommand::Unlink {
-                container: container.into_bytes(),
+                container,
             },
         );
     }
@@ -1448,7 +1448,7 @@ impl EditorHost {
     pub fn restore_block(&self, block_id: Uuid) -> Uuid {
         let change = Uuid::now_v7();
         let restore = BlockCommand::Restore {
-            change: change.into_bytes(),
+            change,
         };
         self.command(block_id, restore);
         change
@@ -1460,8 +1460,8 @@ impl EditorHost {
         self.command(
             block_id,
             BlockCommand::Delete {
-                change: change.into_bytes(),
-                block_type: block_type.into_bytes(),
+                change,
+                block_type,
                 source: source.encode(),
             },
         );
@@ -1481,10 +1481,10 @@ impl EditorHost {
         self.command(
             block_id,
             BlockCommand::Move {
-                change: change.into_bytes(),
-                block_type: block_type.into_bytes(),
+                change,
+                block_type,
                 source: source.encode(),
-                destination: destination.into_bytes(),
+                destination,
                 is_reference,
             },
         );
@@ -1504,10 +1504,10 @@ impl EditorHost {
         self.command(
             block_id,
             BlockCommand::Reorder {
-                change: change.into_bytes(),
-                parent: parent.into_bytes(),
-                from: from.map(Uuid::into_bytes),
-                after: after.map(Uuid::into_bytes),
+                change,
+                parent,
+                from,
+                after,
             },
         );
         change
@@ -1527,8 +1527,8 @@ impl EditorHost {
         self.command(
             block_id,
             BlockCommand::Place {
-                change: change.into_bytes(),
-                block_type: block_type.into_bytes(),
+                change,
+                block_type,
                 parent: parent.encode(),
                 linked,
             },
@@ -1539,8 +1539,7 @@ impl EditorHost {
     /// Takes back (`undone`), or makes again, the changes this editor asked for by those ids, in
     /// the order it asked: all of them or none, answered once they are.
     pub fn step_changes(&self, changes: &[Uuid], undone: bool) -> Asked<Stepped> {
-        let changes = changes.iter().map(|change| change.into_bytes()).collect();
-        Asked::of(self.ask(|| host_services::step_changes(changes, undone)))
+        Asked::of(self.ask(|| host_services::step_changes(changes.to_vec(), undone)))
     }
 
     pub fn version(&self, block_id: Uuid, command: be_sdk_api::VersionCommand) {
@@ -2291,7 +2290,7 @@ impl EditorHost {
         block: Uuid,
         since: Option<u64>,
     ) -> Asked<Result<RevisionsPage, Failure>> {
-        Asked::of(self.ask(|| host_services::list_revisions(block.into_bytes(), since)))
+        Asked::of(self.ask(|| host_services::list_revisions(block, since)))
     }
 
     /// A temporary block showing `commit`, for a separate read-only editor. The host isolates
@@ -2302,12 +2301,12 @@ impl EditorHost {
         block: Uuid,
         commit: [u8; 32],
     ) -> Asked<Result<RevisionPreview, Failure>> {
-        let held = self.ask(|| host_services::RevisionPreview::new(block.into_bytes(), commit));
+        let held = self.ask(|| host_services::RevisionPreview::new(block, commit));
         let opened = held.opened();
         Asked::from_future(async move {
             match opened.await {
                 Ok(Ok(block)) => Some(Ok(RevisionPreview {
-                    block: Uuid::from_bytes(block),
+                    block,
                     _held: held,
                 })),
                 Ok(Err(failure)) => Some(Err(failure)),
@@ -2321,7 +2320,7 @@ impl EditorHost {
     }
 
     pub fn restore_revision(&self, block: Uuid, commit: [u8; 32]) -> Asked<Result<(), Failure>> {
-        Asked::of(self.ask(|| host_services::restore_revision(block.into_bytes(), commit)))
+        Asked::of(self.ask(|| host_services::restore_revision(block, commit)))
     }
 
     /// Asks the person for a file, which the host stores in this editor's block as a file
@@ -2343,11 +2342,11 @@ impl EditorHost {
     }
 
     pub fn export_block(&self, block_id: Uuid) -> Asked<FileSave> {
-        Asked::of(self.ask(|| host_services::export_block(block_id.into_bytes())))
+        Asked::of(self.ask(|| host_services::export_block(block_id)))
     }
 
     pub fn read_plain_file(&self, block_id: Uuid) -> Asked<Result<SavedFile, Failure>> {
-        Asked::of(self.ask(|| host_services::read_plain_file(block_id.into_bytes())))
+        Asked::of(self.ask(|| host_services::read_plain_file(block_id)))
     }
 
     /// `content`, of `block_type`, as the plain file its type writes it as, named after `name`
@@ -2359,7 +2358,7 @@ impl EditorHost {
         name: String,
     ) -> Asked<Result<SavedFile, Failure>> {
         Asked::of(
-            self.ask(|| host_services::file_of_content(block_type.into_bytes(), content, name)),
+            self.ask(|| host_services::file_of_content(block_type, content, name)),
         )
     }
 
@@ -2375,8 +2374,7 @@ impl EditorHost {
     /// `holder` was moves it, and of any other answers `cut_from`. With no
     /// `blocks` it forgets every cut, whatever `holder` is.
     pub fn cut_blocks(&self, blocks: &[Uuid], holder: Uuid) {
-        let blocks = blocks.iter().map(|block| block.into_bytes()).collect();
-        self.ask(|| host_services::cut_blocks(blocks, holder.into_bytes()).detach());
+        self.ask(|| host_services::cut_blocks(blocks.to_vec(), holder).detach());
     }
 
     /// Pastes `be3/blocks` into `parent`: the blocks the editor may view, or
@@ -2391,7 +2389,7 @@ impl EditorHost {
         parent: BlockParent,
         moves: bool,
     ) -> Asked<Vec<Pasted>> {
-        let blocks = blocks.iter().map(|block| block.into_bytes()).collect();
+        let blocks = blocks.to_vec();
         let host = self.clone();
         Asked::of(self.ask(|| host_services::paste_blocks(blocks, parent.encode(), moves))).map(
             move |pasted| {
@@ -2402,10 +2400,10 @@ impl EditorHost {
                     })
                     .into_iter()
                     .map(|pasted| Pasted {
-                        block: Uuid::from_bytes(pasted.block_id),
-                        block_type: Uuid::from_bytes(pasted.block_type),
+                        block: pasted.block_id,
+                        block_type: pasted.block_type,
                         moved: pasted.moved,
-                        cut_from: pasted.cut_from.map(Uuid::from_bytes),
+                        cut_from: pasted.cut_from,
                     })
                     .collect()
             },
@@ -2417,13 +2415,13 @@ impl EditorHost {
         source: Uuid,
         parent: BlockParent,
     ) -> Asked<Result<Option<(Uuid, Uuid)>, Failure>> {
-        Asked::of(self.ask(|| host_services::copy_blocks(source.into_bytes(), parent.encode())))
+        Asked::of(self.ask(|| host_services::copy_blocks(source, parent.encode())))
             .map(|copied| {
                 copied.map(|copied| {
                     copied.map(|copied| {
                         (
-                            Uuid::from_bytes(copied.block_id),
-                            Uuid::from_bytes(copied.block_type),
+                            copied.block_id,
+                            copied.block_type,
                         )
                     })
                 })
@@ -2431,12 +2429,12 @@ impl EditorHost {
     }
 
     pub fn list_access(&self, block_id: Uuid) -> Asked<Result<AccessListing, Failure>> {
-        Asked::of(self.ask(|| host_services::list_access(block_id.into_bytes())))
+        Asked::of(self.ask(|| host_services::list_access(block_id)))
     }
 
     /// The share links open on `block_id` ("anyone with the link"), for its managers.
     pub fn share_links(&self, block_id: Uuid) -> Asked<Result<Vec<ShareLink>, Failure>> {
-        Asked::of(self.ask(|| host_services::list_share_links(block_id.into_bytes())))
+        Asked::of(self.ask(|| host_services::list_share_links(block_id)))
     }
 
     /// Makes a share link on `block_id` granting `access` to whoever `admits` lets open it, and
@@ -2448,7 +2446,7 @@ impl EditorHost {
         admits: LinkAdmits,
     ) -> Asked<Result<SecretText, Failure>> {
         Asked::of(
-            self.ask(|| host_services::make_share_link(block_id.into_bytes(), access, admits)),
+            self.ask(|| host_services::make_share_link(block_id, access, admits)),
         )
     }
 
@@ -2456,7 +2454,7 @@ impl EditorHost {
     pub fn revoke_share_link(&self, block_id: Uuid, link: &str) -> Asked<Result<(), Failure>> {
         let link = link.to_owned();
         Asked::of(
-            self.ask(move || host_services::revoke_share_link(block_id.into_bytes(), link.clone())),
+            self.ask(move || host_services::revoke_share_link(block_id, link.clone())),
         )
     }
 
@@ -2465,7 +2463,7 @@ impl EditorHost {
         block_id: Uuid,
         access: AccessLevel,
     ) -> Asked<Result<SecretText, Failure>> {
-        Asked::of(self.ask(|| host_services::make_contact_link(block_id.into_bytes(), access)))
+        Asked::of(self.ask(|| host_services::make_contact_link(block_id, access)))
     }
 
     /// Makes an agent named `name` that reaches `block_id` and the blocks under it with Edit,
@@ -2477,17 +2475,17 @@ impl EditorHost {
         name: impl Into<String>,
     ) -> Asked<Result<BlockAgent, Failure>> {
         let name = name.into();
-        Asked::of(self.ask(|| host_services::create_block_agent(block_id.into_bytes(), name)))
+        Asked::of(self.ask(|| host_services::create_block_agent(block_id, name)))
     }
 
     /// A new token for an agent `create_block_agent` made; every older one stops signing in.
     pub fn rotate_agent_token(&self, agent: Uuid) -> Asked<Result<SecretText, Failure>> {
-        Asked::of(self.ask(|| host_services::rotate_agent_token(agent.into_bytes())))
+        Asked::of(self.ask(|| host_services::rotate_agent_token(agent)))
     }
 
     /// Deletes an agent `create_block_agent` made.
     pub fn remove_agent(&self, agent: Uuid) -> Asked<Result<(), Failure>> {
-        Asked::of(self.ask(|| host_services::remove_agent(agent.into_bytes())))
+        Asked::of(self.ask(|| host_services::remove_agent(agent)))
     }
 
     /// Where to get `be` of the host's own build for a Linux machine of `arch` (`x86_64` or
@@ -2517,7 +2515,7 @@ impl EditorHost {
     ) -> Asked<Result<(), Failure>> {
         Asked::of(
             self.ask(|| {
-                host_services::set_access(block_id.into_bytes(), account.into_bytes(), access)
+                host_services::set_access(block_id, account, access)
             }),
         )
     }
@@ -2527,7 +2525,7 @@ impl EditorHost {
     pub fn transfer_ownership(&self, block_id: Uuid, account: Uuid) -> Asked<Result<(), Failure>> {
         Asked::of(
             self.ask(|| {
-                host_services::transfer_ownership(block_id.into_bytes(), account.into_bytes())
+                host_services::transfer_ownership(block_id, account)
             }),
         )
     }
@@ -2535,13 +2533,13 @@ impl EditorHost {
     /// Accepts ownership of `block_id`, offered to the signed-in account
     /// (`host-services.accept-ownership`). Fails as `set_access` does.
     pub fn accept_ownership(&self, block_id: Uuid) -> Asked<Result<(), Failure>> {
-        Asked::of(self.ask(|| host_services::accept_ownership(block_id.into_bytes())))
+        Asked::of(self.ask(|| host_services::accept_ownership(block_id)))
     }
 
     /// Sets how the signed-in account is notified about `block_id`; `MutesWatch` follows
     /// every block's.
     pub fn set_mute(&self, block_id: Uuid, mode: NotifyMode) -> Asked<Result<(), Failure>> {
-        Asked::of(self.ask(|| host_services::set_mute(block_id.into_bytes(), mode)))
+        Asked::of(self.ask(|| host_services::set_mute(block_id, mode)))
     }
 
     /// Turns pushes to this device on or off; `PushDeviceWatch` follows it. Call it from a

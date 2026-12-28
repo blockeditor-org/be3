@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn a_joined_docks_own_bar_is_lent_to_its_first_tab_and_comes_back_as_its_own() {
     let child = ChildId(9);
-    let prefix = dock_prefix("nested", [9; 16]);
+    let prefix = dock_prefix("nested", Uuid::from_bytes([9; 16]));
     let mut inner = child_declaration();
     inner.bars.push(DockBar {
         tab: DockTabPath::own(6),

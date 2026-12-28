@@ -23,7 +23,7 @@ pub mod types {
     use be_wasm_ops::ids::BlockId;
     use be_wasm_ops::ids::BlockTypeId;
     use be_wasm_ops::ids::OrganizationId;
-    use be_wasm_ops::ids::Uuid;
+    use uuid::Uuid;
     use be_wasm_schema::Schema;
 
     /// How the block stack's sync stands.
@@ -1140,7 +1140,7 @@ pub mod types {
     pub enum HeadlessRole {
         /// Runs a hosted block's host component, `host` of its app's manifest, on `block`
         /// (projects/be3/guides/blocks/hosted.md, "Hosting").
-        Host { block: BlockId, host: [u8; 16] },
+        Host { block: BlockId, host: Uuid },
         /// Makes the dynamic artifact `block` from its source, with the exporter its metadata
         /// names (projects/be3/guides/blocks/host.md, "Artifacts").
         Exporter { block: BlockId },

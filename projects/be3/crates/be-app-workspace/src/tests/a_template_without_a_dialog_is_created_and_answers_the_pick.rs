@@ -10,7 +10,7 @@ fn a_template_without_a_dialog_is_created_and_answers_the_pick() {
     let mut fixture = picking(
         &fixture,
         filter(),
-        BlockLocation::Block(parent.into_bytes()),
+        BlockLocation::Block(parent),
     );
     fixture.settle();
 
@@ -27,7 +27,7 @@ fn a_template_without_a_dialog_is_created_and_answers_the_pick() {
         .find(|placement| {
             placement.content
                 == ChildContent::Creation {
-                    editor: TEMPLATE_EDITOR.into_bytes(),
+                    editor: TEMPLATE_EDITOR,
                     template: "main".to_owned(),
                 }
         })
@@ -35,21 +35,21 @@ fn a_template_without_a_dialog_is_created_and_answers_the_pick() {
         .expect("the template is placed for the host to create");
     assert_eq!(
         fixture.test.take_child_commits(),
-        vec![(child, BlockLocation::Block(parent.into_bytes()), None)],
+        vec![(child, BlockLocation::Block(parent), None)],
         "a template without a dialog is committed at once, under the block that asked"
     );
 
     let created = Uuid::new_v4();
     report_creation(
         &mut fixture,
-        CreationProgress::Created(created.into_bytes()),
+        CreationProgress::Created(created),
     );
 
     assert_eq!(
         fixture.test.take_picked(),
         vec![Ok(Some(PickedBlock {
-            block_id: created.into_bytes(),
-            block_type: TEMPLATE_TYPE.into_bytes(),
+            block_id: created,
+            block_type: TEMPLATE_TYPE,
             linked: false,
             name: None,
             placed: false,

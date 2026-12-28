@@ -46,7 +46,6 @@ fn adding_notes_makes_a_text_block_and_gives_it_the_keyboard() {
                 .iter()
                 .find(|placement| placement.child == child)
                 .and_then(|placement| placement.content.block_id())
-                .map(Uuid::from_bytes)
         })
         .collect();
     let [made]: [Uuid; 1] = texts(&test)
@@ -73,7 +72,7 @@ fn adding_notes_makes_a_text_block_and_gives_it_the_keyboard() {
     assert!(
         test.children().iter().any(|placement| matches!(
             placement.content,
-            ChildContent::Block { block_id, .. } if Uuid::from_bytes(block_id) == made
+            ChildContent::Block { block_id, .. } if block_id == made
         )),
         "the notes editor is placed"
     );

@@ -22,7 +22,7 @@ pub mod types {
     pub use be_wasm_ops::ids::BlockTypeId;
     pub use be_wasm_ops::ids::OrganizationId;
     pub use be_wasm_ops::ids::SurfaceId;
-    pub use be_wasm_ops::ids::Uuid;
+    use uuid::Uuid;
     use be_wasm_schema::Schema;
 
     /// What the host's command palette lists: the actions of the instance
@@ -1993,7 +1993,7 @@ pub mod types {
 /// do there: AccessKit's shapes, as the app and host exchange them.
 pub mod accessibility {
     pub use be_lib_ui_types::types::KeyChord;
-    pub use be_wasm_ops::ids::Uuid;
+    use uuid::Uuid;
     use be_wasm_schema::Schema;
 
     /// A tree's id, AccessKit's uuid.
@@ -3163,7 +3163,7 @@ pub mod blocks {
     pub use be_wasm_ops::ids::BlockTypeId;
     pub use be_wasm_ops::ids::CommitId;
     pub use be_wasm_ops::ids::ContentTypeId;
-    pub use be_wasm_ops::ids::Uuid;
+    use uuid::Uuid;
     pub use be_wasm_password::HoldsSecrets;
     use be_wasm_schema::Schema;
 
@@ -4219,7 +4219,7 @@ pub mod host_services {
         /// order it asked: exactly those, whatever was changed since, and all of them or, when
         /// one cannot, none, the person told why. Answered once they are. The host remembers an
         /// editor's changes while it is open.
-        async fn step_changes(changes: Vec<crate::blocks::Uuid>, undone: bool) -> Stepped;
+        async fn step_changes(changes: Vec<uuid::Uuid>, undone: bool) -> Stepped;
         /// Copies `source` and everything inside it into `parent`.
         async fn copy_blocks(
             source: BlockId,
@@ -5361,7 +5361,7 @@ pub mod debug {
     pub mod debug {
         pub use be_wasm_ops::access::AccessLevel;
         pub use be_wasm_ops::ids::BlockId;
-        pub use be_wasm_ops::ids::Uuid;
+        use uuid::Uuid;
         use be_wasm_schema::Schema;
 
         #[derive(Clone, Debug, Eq, PartialEq, Schema)]
@@ -5681,10 +5681,6 @@ pub const MAX_ACCESSIBILITY_NODES: usize = 64 * 1024;
 pub const MAX_LISTED_BLOCKS: usize = 16 * 1024;
 
 impl PickedBlock {
-    pub fn id(&self) -> uuid::Uuid {
-        uuid::Uuid::from_bytes(self.block_id)
-    }
-
     /// Whether the editor that asked should start naming it: it was made just now, and has no
     /// name yet.
     pub fn wants_a_name(&self) -> bool {
@@ -6194,7 +6190,7 @@ impl HostPanel {
 }
 
 impl ChildContent {
-    pub fn block_id(&self) -> Option<[u8; 16]> {
+    pub fn block_id(&self) -> Option<Uuid> {
         match self {
             Self::Block { block_id, .. } => Some(*block_id),
             Self::Host(_)

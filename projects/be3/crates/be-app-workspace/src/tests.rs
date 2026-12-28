@@ -313,7 +313,6 @@ impl<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor> Fixture<A> {
             .children()
             .iter()
             .filter_map(|placement| placement.content.block_id())
-            .map(Uuid::from_bytes)
             .collect()
     }
 
@@ -594,7 +593,7 @@ fn catalog() -> be_sdk_beui::Catalog {
         let holds =
             [FolderContent::CONTENT_TYPE, WorkspaceContent::CONTENT_TYPE].contains(&block_type);
         be_sdk_beui::BlockTypeDescriptor {
-            block_type: block_type.into_bytes(),
+            block_type,
             display_name: name.to_owned(),
             color: None,
             icon_codepoint: icon.to_owned(),
@@ -619,9 +618,9 @@ fn catalog() -> be_sdk_beui::Catalog {
             kind(TEMPLATE_TYPE, "Note", "\u{e185}"),
         ],
         templates: vec![be_sdk_beui::TemplateDescriptor {
-            editor: TEMPLATE_EDITOR.into_bytes(),
+            editor: TEMPLATE_EDITOR,
             template: "main".to_owned(),
-            block_type: TEMPLATE_TYPE.into_bytes(),
+            block_type: TEMPLATE_TYPE,
             name: "Note".to_owned(),
             icon_codepoint: "\u{e185}".to_owned(),
             category: be_sdk_beui::TemplateCategory::Important,
@@ -671,7 +670,7 @@ fn placed_in_sidebar(fixture: &Fixture, block: Uuid) -> Option<bool> {
         .test
         .children()
         .iter()
-        .find(|placement| placement.content.block_id() == Some(block.into_bytes()))
+        .find(|placement| placement.content.block_id() == Some(block))
         .map(|placement| placement.rect.right() <= SIDEBAR_EDGE + 1.0)
 }
 

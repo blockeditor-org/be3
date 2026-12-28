@@ -177,7 +177,7 @@ impl<H: ServingHost + Default> ServedApp<H> {
 
     /// Turns the id `block` the editor `instance` knows a block by into the block's own
     /// (`inward`), or the block's own into the one the editor knows it by.
-    pub fn translate(&self, instance: EditorInstanceId, block: &mut [u8; 16], inward: bool) {
+    pub fn translate(&self, instance: EditorInstanceId, block: &mut Uuid, inward: bool) {
         self.serving.translate(&mut Known(instance, block), inward);
     }
 
@@ -491,7 +491,7 @@ impl ServedWatching {
 }
 
 /// The id `1` the editor `0` knows a block by, or the block's own.
-struct Known<'a>(EditorInstanceId, &'a mut [u8; 16]);
+struct Known<'a>(EditorInstanceId, &'a mut Uuid);
 
 impl BlockIds for Known<'_> {
     fn visit_block_ids(&mut self, visit: &mut Visit<'_>) {

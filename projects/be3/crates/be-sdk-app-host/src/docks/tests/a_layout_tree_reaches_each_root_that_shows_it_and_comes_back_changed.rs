@@ -22,7 +22,7 @@ fn a_layout_tree_reaches_each_root_that_shows_it_and_comes_back_changed() {
         .collect();
     assert_eq!(of, [(vec![], 100), (vec![INNER_CHILD], 2)]);
     assert_eq!(nodes(&trees[1].tree), nodes(&docks.trees[&INNER]));
-    assert_eq!(trees[1].joined.block, INNER_BLOCK.into_bytes());
+    assert_eq!(trees[1].joined.block, INNER_BLOCK);
 
     // The user moves the inner dock's tab into the outer one's pane.
     let five = DockTreeNode {

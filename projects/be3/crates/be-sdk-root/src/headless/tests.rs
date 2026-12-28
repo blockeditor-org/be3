@@ -63,7 +63,7 @@ fn editor(key: u64) -> HeadlessEditor {
         module: "counter.wasm".to_owned(),
         role: be_wasm_stack_api::HeadlessRole::Host {
             block: [key as u8; 16],
-            host: [9; 16],
+            host: uuid::Uuid::from_bytes([9; 16]),
         },
     }
 }

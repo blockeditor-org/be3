@@ -22,10 +22,10 @@ fn an_app_neither_gives_a_block_a_local_id_nor_takes_its_own() {
     assert_eq!(asked, Some(Ok(())));
     for value in [claimed.defined.get(&LOCAL_ID.id).cloned(), None] {
         assert!(editor.denied(|| blocks::act(
-            made.into_bytes(),
+            made,
             be_sdk_api::BlockCommand::Define {
                 change: None,
-                key: LOCAL_ID.id.into_bytes(),
+                key: LOCAL_ID.id,
                 value,
             },
         )));

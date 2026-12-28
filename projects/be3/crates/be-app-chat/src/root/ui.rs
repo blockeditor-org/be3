@@ -248,17 +248,17 @@ fn attach(editor: Editor, chat: Chat, me: Uuid, composer: Composer, anchor: Node
         },
         anchor,
         move |picked| {
-            let block_type = Uuid::from_bytes(picked.block_type);
+            let block_type = picked.block_type;
             match picked.linked {
                 true => pend(
                     composer,
                     Pending {
-                        id: picked.id(),
+                        id: picked.block_id,
                         block_type,
                         made: false,
                     },
                 ),
-                false => draft_made(chat, me, composer, picked.id(), block_type),
+                false => draft_made(chat, me, composer, picked.block_id, block_type),
             }
         },
     );

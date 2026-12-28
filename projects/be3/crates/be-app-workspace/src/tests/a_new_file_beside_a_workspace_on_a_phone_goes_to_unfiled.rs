@@ -21,7 +21,7 @@ fn a_new_file_beside_a_workspace_on_a_phone_goes_to_unfiled() {
         .test
         .children()
         .iter()
-        .find(|placement| placement.content.block_id() == Some(notes.into_bytes()))
+        .find(|placement| placement.content.block_id() == Some(notes))
         .expect("the block is on show")
         .child;
     fixture.test.child_details(child);

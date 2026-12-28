@@ -8,7 +8,7 @@ fn child_of(fixture: &Fixture, session: Uuid) -> ChildId {
         .children()
         .iter()
         .find_map(|placement| match placement.content {
-            ChildContent::Block { block_id, .. } if Uuid::from_bytes(block_id) == session => {
+            ChildContent::Block { block_id, .. } if block_id == session => {
                 Some(placement.child)
             }
             _ => None,

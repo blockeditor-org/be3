@@ -9,7 +9,7 @@ struct Targets {
 
 impl RaisedTargets for Targets {
     fn show_block(&mut self, from: Option<(u64, u64)>, request: be_sdk_api::blocks::OpenRequest) {
-        let block = Uuid::from_bytes(request.block_id);
+        let block = request.block_id;
         self.did.push(format!("show {block} from {from:?}"));
     }
 
@@ -103,8 +103,8 @@ fn what_an_editor_raises_reaches_what_acts_on_it() {
         ..Targets::default()
     };
     let open = be_sdk_api::blocks::OpenRequest {
-        block_id: block.into_bytes(),
-        block_type: [0; 16],
+        block_id: block,
+        block_type: Uuid::nil(),
         via: None,
         editor: None,
         at: None,
@@ -159,7 +159,7 @@ fn what_an_editor_raises_reaches_what_acts_on_it() {
         from,
         command(
             Uuid::from_u128(2),
-            BlockCommand::Restore { change: [0; 16] },
+            BlockCommand::Restore { change: Uuid::nil() },
         ),
         &mut targets,
     );
@@ -168,8 +168,8 @@ fn what_an_editor_raises_reaches_what_acts_on_it() {
         command(
             block,
             BlockCommand::Reorder {
-                change: [4; 16],
-                parent: [3; 16],
+                change: Uuid::from_bytes([4; 16]),
+                parent: Uuid::from_bytes([3; 16]),
                 from: None,
                 after: None,
             },
@@ -195,12 +195,12 @@ fn what_an_editor_raises_reaches_what_acts_on_it() {
             format!(
                 "transfer {} Restore {{ change: {:?} }} from Some((7, 3))",
                 Uuid::from_u128(2),
-                [0; 16]
+                Uuid::nil()
             ),
             format!(
                 "transfer {block} Reorder {{ change: {:?}, parent: {:?}, from: None, after: None }} \
                  from None",
-                [4u8; 16], [3u8; 16]
+                Uuid::from_bytes([4; 16]), Uuid::from_bytes([3; 16])
             ),
             format!("transfer {block} Undo from None"),
         ],

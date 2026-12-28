@@ -62,7 +62,7 @@ fn a_joined_editor_that_fell_behind_or_came_late_is_sent_the_hosts_state() {
     editors.until("the channel is open", |_| {
         be_host_stack::channel_host(block).is_some()
     });
-    let open = ChannelEvent::Open(ada.account().into_bytes());
+    let open = ChannelEvent::Open(ada.account());
     let state = ChannelEvent::Said(b"state".to_vec());
 
     let late = editors.open_another(block, counter);

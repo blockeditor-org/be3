@@ -563,7 +563,7 @@ impl InstanceBlocks {
                     .hits
                     .into_iter()
                     .map(|hit| be_sdk_api::SearchHit {
-                        block_id: hit.block.into_bytes(),
+                        block_id: hit.block,
                         key: hit.key,
                         snippet: hit.snippet,
                         matches: hit

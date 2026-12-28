@@ -25,6 +25,6 @@ fn a_creation_whose_app_stopped_has_failed_unless_it_made_its_block() {
             "Canvas could not be created: the app stopped".to_owned()
         ))
     );
-    let made = CreationProgress::Created([7; 16]);
+    let made = CreationProgress::Created(Uuid::from_bytes([7; 16]));
     assert_eq!(status(made.clone()), Some(made));
 }

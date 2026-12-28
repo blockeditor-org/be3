@@ -36,7 +36,7 @@ fn the_stacks_instance_finds_blocks_for_quick_open() {
         served
             .answer(asked)
             .into_iter()
-            .map(|found| uuid::Uuid::from_bytes(found.block))
+            .map(|found| found.block)
             .collect()
     };
     assert!(

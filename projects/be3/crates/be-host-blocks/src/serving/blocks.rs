@@ -20,7 +20,7 @@ use super::{
     editable,
 };
 
-pub type Translate<'a> = dyn FnMut(BlockIdRole, &mut [u8; 16]) + 'a;
+pub type Translate<'a> = dyn FnMut(BlockIdRole, &mut Uuid) + 'a;
 
 impl InstanceBlocks {
     fn artifact_blocks(&self) -> Vec<Uuid> {
@@ -74,12 +74,10 @@ impl Serving {
         };
         be_host_stack::with_graph(|graph| {
             visit(&mut |role, id| {
-                let block = Uuid::from_bytes(*id);
-                let translated = match inward {
-                    true => graph.to_real(scope, block, role),
-                    false => graph.to_local(scope, block),
+                *id = match inward {
+                    true => graph.to_real(scope, *id, role),
+                    false => graph.to_local(scope, *id),
                 };
-                *id = translated.into_bytes();
             });
         });
     }
@@ -159,7 +157,7 @@ impl Serving {
             ShowRequest::queue(
                 &mut entry.shows,
                 ShowRequest::History(be_sdk_api::blocks::HistoryRequest {
-                    block_id: block.into_bytes(),
+                    block_id: block,
                     commit,
                 }),
             );
@@ -199,7 +197,7 @@ impl Serving {
         for block in entry.artifact_blocks() {
             let mut state = states
                 .iter()
-                .find(|state| state.block_id == block.into_bytes())
+                .find(|state| state.block_id == block)
                 .cloned();
             if let Some(state) = &mut state {
                 Self::translated(scope, false, |visit| state.visit_block_ids(visit));
@@ -251,7 +249,7 @@ impl<H: ServingHost> Store<'_, H> {
                 Ok(true)
             }
             BlockCommand::Define { change, key, value } => {
-                let key = definable(Uuid::from_bytes(key))?;
+                let key = definable(key)?;
                 if let Some(change) = change {
                     let defined = Redefinition {
                         block,
@@ -263,7 +261,7 @@ impl<H: ServingHost> Store<'_, H> {
                     self.host.emit(
                         &self.serving.app_id,
                         instance,
-                        ServedEvent::Changes(Changes::Defined(Uuid::from_bytes(change), defined)),
+                        ServedEvent::Changes(Changes::Defined(change, defined)),
                     );
                 }
                 be_host_stack::define(block, vec![(key, value)]);
@@ -339,10 +337,9 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
             // below it, and shows nothing (projects/be3/guides/apps/host_services.md, "Host components").
             let mut outside = !call.may_be_made_by_a_host();
             call.visit_block_ids(&mut |role, id| {
-                let block = Uuid::from_bytes(*id);
                 outside |= role == BlockIdRole::Existing
-                    && block != own
-                    && !be_host_stack::with_graph(|graph| graph.is_within(block, own))
+                    && *id != own
+                    && !be_host_stack::with_graph(|graph| graph.is_within(*id, own))
                         .unwrap_or(false);
             });
             if outside {

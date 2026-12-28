@@ -75,12 +75,10 @@ impl Serving {
                 let Some(scope) = scope else {
                     return;
                 };
-                let block = Uuid::from_bytes(*id);
-                let translated = match inward {
-                    true => graph.to_real(scope, block, role),
-                    false => graph.to_local(scope, block),
+                *id = match inward {
+                    true => graph.to_real(scope, *id, role),
+                    false => graph.to_local(scope, *id),
                 };
-                *id = translated.into_bytes();
             });
         });
     }

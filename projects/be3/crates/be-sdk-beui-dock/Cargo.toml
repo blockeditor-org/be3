@@ -9,6 +9,7 @@ license.workspace = true
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 be-sdk-api = { path = "../be-sdk-api" }
 beui = { path = "../beui" }
+uuid = { workspace = true, features = ["default"] }
 
 [dev-dependencies]
 beui-host = { path = "../beui-host" }

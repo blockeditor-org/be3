@@ -24,8 +24,8 @@ fn an_app_opening_a_block_whose_create_the_server_refused_is_denied() {
     );
     let opened = editor.ask(|| {
         services::set_access(
-            taken.into_bytes(),
-            be_block_graph::ANYONE_INSIDE.into_bytes(),
+            taken,
+            be_block_graph::ANYONE_INSIDE,
             AccessLevel::View,
         )
     });

@@ -69,8 +69,8 @@ fn a_change_from_elsewhere_reaches_who_waits_on_the_stacks_instance() {
     let heard = (Rc::clone(&held), Rc::clone(&edits));
     let _replica = app.under(|| {
         let replica = Rc::new(Replica::new(
-            block.into_bytes(),
-            CounterContent::CONTENT_TYPE.into_bytes(),
+            block,
+            CounterContent::CONTENT_TYPE,
         ));
         let mut frames = replica.frames();
         let resend = replica.send(FromEditor::Resend.encode().into());

@@ -4,7 +4,7 @@ impl From<accesskit::ActionRequest> for wire::ActionRequest {
     fn from(request: accesskit::ActionRequest) -> Self {
         Self {
             action: action_to(request.action),
-            target_tree: request.target_tree.0.into_bytes(),
+            target_tree: request.target_tree.0,
             target_node: request.target_node.0,
             data: request.data.map(data_to),
         }
@@ -15,7 +15,7 @@ impl From<wire::ActionRequest> for accesskit::ActionRequest {
     fn from(request: wire::ActionRequest) -> Self {
         Self {
             action: action_from(request.action),
-            target_tree: accesskit::TreeId(uuid::Uuid::from_bytes(request.target_tree)),
+            target_tree: accesskit::TreeId(request.target_tree),
             target_node: accesskit::NodeId(request.target_node),
             data: request.data.map(data_from),
         }
@@ -766,7 +766,7 @@ fn node_to(id: accesskit::NodeId, node: &accesskit::Node) -> wire::Node {
         }));
     }
     if let Some(tree) = node.tree_id() {
-        properties.push(wire::NodeProperty::TreeId(tree.0.into_bytes()));
+        properties.push(wire::NodeProperty::TreeId(tree.0));
     }
     if !node.custom_actions().is_empty() {
         properties.push(wire::NodeProperty::CustomActions(
@@ -1028,7 +1028,7 @@ fn node_from(node: wire::Node) -> (accesskit::NodeId, accesskit::Node) {
                 })
             }
             wire::NodeProperty::TreeId(tree) => {
-                built.set_tree_id(accesskit::TreeId(uuid::Uuid::from_bytes(tree)))
+                built.set_tree_id(accesskit::TreeId(tree))
             }
             wire::NodeProperty::CustomActions(actions) => built.set_custom_actions(
                 actions
@@ -1074,7 +1074,7 @@ fn tree_update_to(update: &accesskit::TreeUpdate) -> wire::TreeUpdate {
             toolkit_name: tree.toolkit_name.clone(),
             toolkit_version: tree.toolkit_version.clone(),
         }),
-        tree_id: update.tree_id.0.into_bytes(),
+        tree_id: update.tree_id.0,
         focus: update.focus.0,
     }
 }
@@ -1087,7 +1087,7 @@ fn tree_update_from(update: wire::TreeUpdate) -> accesskit::TreeUpdate {
             toolkit_name: tree.toolkit_name,
             toolkit_version: tree.toolkit_version,
         }),
-        tree_id: accesskit::TreeId(uuid::Uuid::from_bytes(update.tree_id)),
+        tree_id: accesskit::TreeId(update.tree_id),
         focus: accesskit::NodeId(update.focus),
     }
 }

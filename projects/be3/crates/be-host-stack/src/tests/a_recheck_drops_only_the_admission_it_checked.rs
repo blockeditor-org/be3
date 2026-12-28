@@ -85,7 +85,7 @@ fn a_recheck_drops_only_the_admission_it_checked() {
         });
         let joined = MemberEvent::Joined(JoinedMember {
             member,
-            account: viewer.account().into_bytes(),
+            account: viewer.account(),
             level,
         });
         take_member_events_until("admitted the viewer", block, |events| {

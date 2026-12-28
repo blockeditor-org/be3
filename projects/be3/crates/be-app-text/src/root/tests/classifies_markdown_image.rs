@@ -6,7 +6,7 @@ fn classifies_markdown_image() {
     let markdown_image = format!("![link]({url})");
 
     let image = parse_embeds(
-        &Sequence::from_items(markdown_image.into_bytes()),
+        &Sequence::from_items(markdown_image),
         ORGANIZATION_ID,
         true,
     );

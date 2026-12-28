@@ -33,14 +33,14 @@ fn pasted_canvas_items_show_the_blocks_their_refs_name() {
         .unwrap_or_else(|asked: Vec<_>| panic!("the paste asks the host once, asked {asked:?}"));
     assert_eq!(
         asked,
-        [translated.into_bytes()],
+        [translated],
         "the block comes from the refs, which a host translates, not the entities' own ids"
     );
     editor.answer(
         reply,
         Ok(vec![be_sdk_beui::PastedBlock {
-            block_id: translated.into_bytes(),
-            block_type: Uuid::from_u128(77).into_bytes(),
+            block_id: translated,
+            block_type: Uuid::from_u128(77),
             moved: false,
             cut_from: None,
         }]),
