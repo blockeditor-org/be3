@@ -94,7 +94,7 @@ pub use children::{
     settle_pictures, stop_idle_apps, stops::take_unsaid, waits_for_apps, warm_app,
 };
 pub use embedded::{
-    AnchoredView, BlockSpawn, Embedded, Hosted, Kind, ScreenShown, SpawnFailure, Wants,
+    AnchoredView, BlockSpawn, Embedded, Hosted, Kind, ScreenShown, SpawnFailure, Wants, frame_over,
     next_document, next_frame, now, phone, set_clock, set_drive, set_preferences, staged_apps,
     take_in_deferred, tell_editor, when_apps_change,
 };
