@@ -48,7 +48,9 @@ pub enum Query {
     /// caller may not know of, or that no longer exists. With `contents`, its journals and the
     /// objects of their heads the caller does not hold, those of the commits in `held` left out,
     /// answered as `contents` and needing View on each. A client asks again for the blocks left
-    /// out. Followed, without `contents`, it follows `known` of each block it answers.
+    /// out. Followed, without `contents`, it follows `known` of each block it answers,
+    /// up to the most a connection follows: past those, a block is as its last read says and the
+    /// connection is not told of its changes.
     Blocks {
         blocks: Vec<BlockId>,
         contents: bool,
@@ -335,8 +337,8 @@ pub enum Topic {
     Tree(BlockId),
     /// A block the caller knows of without following a tree that holds it (one it knows exists only
     /// through a reference, which names no entry point): `Event::TopicChanged` tells it the block,
-    /// or a block below it, changed, and it reads the block's summary again, with `follow`: until it does, it is told nothing
-    /// more of the block, whatever else it reads.
+    /// or a block below it, changed, and it reads the block's summary again, with `follow`: until
+    /// it does, it is told nothing more of the block, whatever else it reads.
     Known(BlockId),
     Session(BlockId),
     BlockLog(BlockId),
