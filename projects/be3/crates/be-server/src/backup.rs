@@ -28,6 +28,7 @@ const KEEP_MONTHLY: u64 = 365 * DAY;
 pub enum BackupError {
     Io(io::Error),
     Database(rusqlite::Error),
+    Schema(be_lib_sqlite_schema::SchemaError),
     Store(be_block_store::StoreError),
     Key,
     Remote(String),
@@ -40,6 +41,7 @@ impl fmt::Display for BackupError {
         match self {
             Self::Io(error) => write!(formatter, "{error}"),
             Self::Database(error) => write!(formatter, "the database failed: {error}"),
+            Self::Schema(error) => write!(formatter, "the database does not open: {error}"),
             Self::Store(error) => write!(formatter, "{error}"),
             Self::Key => formatter
                 .write_str("the backup key is not 64 hex characters, or does not open this backup"),
@@ -65,6 +67,12 @@ impl From<io::Error> for BackupError {
 impl From<rusqlite::Error> for BackupError {
     fn from(error: rusqlite::Error) -> Self {
         Self::Database(error)
+    }
+}
+
+impl From<be_lib_sqlite_schema::SchemaError> for BackupError {
+    fn from(error: be_lib_sqlite_schema::SchemaError) -> Self {
+        Self::Schema(error)
     }
 }
 
@@ -282,6 +290,13 @@ pub struct BackupReport {
     pub pruned: usize,
 }
 
+/// The database at `path`, brought to what this build reads (`schema::prepare`).
+fn opened(path: &Path) -> Result<Connection, BackupError> {
+    let database = be_lib_sqlite_schema::open(path)?;
+    crate::schema::prepare(&database)?;
+    Ok(database)
+}
+
 /// Backs up the server in `data_dir`, whose objects are in `bucket` if it has one.
 pub fn backup(
     data_dir: &Path,
@@ -295,8 +310,8 @@ pub fn backup(
     let _ = fs::remove_file(&staging);
     Connection::open(data_dir.join("metadata.sqlite"))?
         .execute("VACUUM INTO ?1", [staging.to_string_lossy()])?;
+    let referenced = opened(&staging).and_then(|copy| referenced_objects(&copy));
     let snapshot = fs::read(&staging);
-    let referenced = referenced_objects(&Connection::open(&staging)?);
     fs::remove_file(&staging)?;
     let (snapshot, referenced) = (snapshot?, referenced?);
 
@@ -419,7 +434,7 @@ pub fn restore(
     let objects = Objects::open(data_dir, bucket)?;
     let staging = data_dir.join("restoring.sqlite");
     fs::write(&staging, &database)?;
-    let restored = Connection::open(&staging)?;
+    let restored = opened(&staging)?;
     // A history cursor read before the backup names changes the restored database may number
     // again: it names another instance now, so is answered whole.
     restored.execute("UPDATE database_instance SET id = randomblob(16)", [])?;

@@ -296,6 +296,7 @@ enum NotOpened
   3 OtherBuild
   4 Settings
   5 Other
+  6 Newer
 
 struct OpenableBlock
   1 block

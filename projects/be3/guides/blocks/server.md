@@ -120,9 +120,9 @@ is gone, and collection will race a new child its parent has not listed yet.
 ## be-server
 
 SQLite for metadata (`schema.rs`, checked on open by
-`be_lib_sqlite_schema::ensure`, which only lets a schema grow; the host's
-`host.sqlite3` is checked the same way and recreated when it does not match, and the device's
-`accounts.sqlite3` and `be-refs.sqlite3` too, which only the person deletes:
+`be_lib_sqlite_schema::Database::prepare`: projects/be3/guides/frozen_formats.md, A step for a
+table; the host's `host.sqlite3` is checked the same way and recreated when it does not match, and
+the device's `accounts.sqlite3` and `be-refs.sqlite3` too, which only the person deletes:
 projects/be3/guides/apps/runtime.md, When no session opens), an object store (`objects.rs`, "Where objects live"
 below), and be-wasm-ops frames over a websocket. Every transaction that writes
 begins with `be_lib_sqlite_schema::write_transaction`, which takes the write

@@ -153,9 +153,10 @@ impl InstanceCore {
         let mut stack = AccountStore::open(data.join(ACCOUNTS_FILE))
             .and_then(|store| StackState::open(store, background))
             .map_err(|error| OpeningFailure {
-                why: match error.is_unreadable() {
-                    true => NotOpened::Unreadable(Keeps::Accounts),
-                    false => NotOpened::Other,
+                why: match () {
+                    () if error.is_newer() => NotOpened::Newer(Keeps::Accounts),
+                    () if error.is_unreadable() => NotOpened::Unreadable(Keeps::Accounts),
+                    () => NotOpened::Other,
                 },
                 detail: error.to_string(),
                 tries: None,
