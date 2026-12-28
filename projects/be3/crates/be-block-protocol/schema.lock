@@ -502,6 +502,7 @@ struct NewCommit
   5 pinned
   6 objects
   7 log_through
+  8 whole
 
 struct NewEntry
   1 id

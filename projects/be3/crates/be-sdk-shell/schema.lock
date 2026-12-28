@@ -33,5 +33,6 @@ struct SavedTab
   3 block
   4 block_type
   5 editor
+  6 page
 
 newtype SavedTitles

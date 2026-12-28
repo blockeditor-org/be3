@@ -115,6 +115,10 @@ struct Lacked
   2 operation
   3 failed
 
+struct Measured
+  1 width
+  2 height
+
 struct Named
   1 by
   2 title

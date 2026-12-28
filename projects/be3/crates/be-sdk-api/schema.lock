@@ -914,6 +914,7 @@ struct DockTab
   14 may_hide
   15 node
   16 within
+  17 side_pane_of
 
 enum DockTabHold
   1 Loose

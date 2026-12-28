@@ -21,3 +21,8 @@ struct SavedDockLayout
   4 bars
   5 nodes
   6 arranged
+  7 keys
+
+struct SavedKey
+  1 key
+  2 tab
