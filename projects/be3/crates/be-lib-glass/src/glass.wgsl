@@ -7,11 +7,13 @@ struct Globals {
   reach: vec4f,  // how far from the pixel it draws glass reads, the blurriest copy it reads, how far
                  // `around` looks, how far light goes on sideways, in pixels
 };
+// The slabs, bottom first, and then the parts of them that are drawn: each is its slab with the pieces
+// near it alone, all that a ray there may meet.
 struct Slab {
   rect: vec4f,   // centre and half size
   depth: vec4f,  // middle z, half thickness, first piece, pieces
   soft: vec4f,   // the frost `soft` is of, 0 none; how far that scatters light on the floor, and how far
-                 // from the pixel it draws glass reads it, in pixels
+                 // from the pixel it draws glass reads it, in pixels; how many slabs are under it
 };
 struct Piece {
   rect: vec4f,        // centre and half size
@@ -179,7 +181,7 @@ fn lamps(r: vec3f, tinted: f32) -> vec3f {
 // Where a ray lands: on the nearest slab under this one that it meets, else on the floor under them all.
 fn landing(ro: vec3f, rd: vec3f, slab: u32) -> f32 {
   let dz = select(min(rd.z, -1e-4), max(rd.z, 1e-4), rd.z >= 0.0);
-  for (var k = i32(slab) - 1; k >= 0; k--) {
+  for (var k = i32(slabs[slab].soft.w) - 1; k >= 0; k--) {
     let r = slabs[k].rect;
     let D = slabs[k].depth;
     let t = (D.x - sign(dz) * D.y - ro.z) / dz;
@@ -230,7 +232,7 @@ fn blurred(p: vec3f, radius: f32) -> vec3f {
 // How far what all the samples meet is, where no slab's edge is within their reach. Else -1.
 fn meets(ro: vec3f, rd: vec3f, slab: u32, spread: f32) -> f32 {
   if (rd.z <= 0.05) { return -1.0; }
-  for (var k = i32(slab) - 1; k >= 0; k--) {
+  for (var k = i32(slabs[slab].soft.w) - 1; k >= 0; k--) {
     let D = slabs[k].depth;
     let t = (D.x - D.y - ro.z) / rd.z;
     if (t <= 0.0) { return -1.0; }
@@ -268,7 +270,7 @@ fn beyondFrost(ro: vec3f, rd: vec3f, slab: u32, spread: f32, tinted: f32) -> vec
     let start = ro + off;
     let way = rd + off * 0.35;
     var left = 1.0;
-    for (var k = i32(slab) - 1; k >= 0 && left > 0.01; k--) {
+    for (var k = i32(slabs[slab].soft.w) - 1; k >= 0 && left > 0.01; k--) {
       let D = slabs[k].depth;
       let t = (D.x - sign(way.z) * D.y - start.z) / way.z;
       if (t <= 0.0) { continue; }
