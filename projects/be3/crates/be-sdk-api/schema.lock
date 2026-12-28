@@ -1529,7 +1529,7 @@ enum MenuPin
   1 None
   2 Icon
   3 Label
-  4 Title
+  4 retired Title
 
 struct MenuSubmenu
   1 id

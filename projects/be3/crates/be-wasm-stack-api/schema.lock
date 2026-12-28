@@ -114,6 +114,8 @@ enum CoreCommand
   48 CancelDiscard
   49 OpenLink
   50 HostBlock
+  51 TryAgain
+  52 StartOver
 
 enum CoreSecret
   1 Link
@@ -248,6 +250,15 @@ struct InvitationsArea
   3 busy
   4 error
 
+enum Keeps
+  1 Accounts
+  2 Organizations
+  3 Organization
+
+struct KeptOrganization
+  1 account
+  2 organization
+
 struct Leaving
   1 block
   2 name
@@ -279,6 +290,13 @@ enum NewAccount
   1 Local
   2 Server
 
+enum NotOpened
+  1 Unreadable
+  2 Unreached
+  3 OtherBuild
+  4 Settings
+  5 Other
+
 struct OpenableBlock
   1 block
   2 block_type
@@ -294,6 +312,20 @@ struct OpenedEditor
 struct OpenedIn
   1 instance
   2 editor
+
+enum Opening
+  1 UnderWay
+  2 Failed
+
+struct OpeningFailure
+  1 why
+  2 detail
+  3 tries
+
+enum OpeningWork
+  1 Starting
+  2 Connecting
+  3 ReadingSettings
 
 struct OrganizationRow
   1 id
@@ -719,6 +751,10 @@ struct ThumbnailRead
   1 head
   2 source
   3 kept
+
+enum Tries
+  1 Now
+  2 In
 
 struct UnlockArea
   1 account
