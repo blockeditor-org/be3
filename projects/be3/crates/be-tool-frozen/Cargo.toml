@@ -1,12 +1,10 @@
 [package]
-name = "be-block-frozen"
+name = "be-tool-frozen"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
 
 [dependencies]
-
-[dev-dependencies]
 be-type-bundle = { path = "../be-type-bundle" }
 be-block = { path = "../be-block" }
 be-block-content = { path = "../be-block-content" }

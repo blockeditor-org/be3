@@ -21,9 +21,9 @@ use super::*;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn every_snapshot_of_a_servers_data_still_serves_what_it_held() {
-    for snapshot in SNAPSHOTS {
+    for (snapshot, files) in SNAPSHOTS {
         // Too large for a test's stack.
-        Box::pin(check(snapshot)).await;
+        Box::pin(check(snapshot, files)).await;
     }
 }
 
@@ -174,9 +174,9 @@ async fn text<S: be_block_store::ObjectStore>(peer: &Peer<S>, block: &str) -> St
     TextBlock::text(&content)
 }
 
-async fn check(snapshot: &Snapshot) {
+pub(super) async fn check(snapshot: &Snapshot, files: &[u8]) {
     let name = snapshot.name;
-    let unpacked = unpack(snapshot);
+    let unpacked = unpack(snapshot, files);
     let server = start(Some(unpacked.data.clone())).await;
     let organization = id(snapshot.organization);
     let personal = id(snapshot.personal);

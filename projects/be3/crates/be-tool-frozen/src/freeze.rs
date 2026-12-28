@@ -1,9 +1,8 @@
 use be_type_workspace::{FolderContent, WorkspaceContent};
 use std::{
     fmt::Display,
-    fmt::Write as _,
     fs,
-    io::Write as _,
+    io::{Cursor, Write as _},
     path::{Path, PathBuf},
     time::{Duration, SystemTime},
 };
@@ -13,9 +12,8 @@ use be_block::{
 };
 use be_block_client::{Credentials, Peer, PeerConfig, RefsDb};
 use be_block_content::{Along, BlockContent, BlockMetadata, MY_FILES, NAME, Root};
-use be_block_frozen::scene;
 use be_block_graph::{Access, BlockParent};
-use be_block_keys::{InviteCode, RecoveryPhrase};
+use be_block_keys::RecoveryPhrase;
 use be_block_protocol::{OrganizationKind, OrganizationRole};
 use be_block_store::{FileStore, MemoryStore};
 use be_lib_parts::ChunkerConfig;
@@ -29,99 +27,39 @@ use be_type_text::{TextBlock, TextContent, TextIndentation, TextLanguage};
 use tokio::{net::TcpListener, sync::oneshot};
 use uuid::Uuid;
 
+use crate::{
+    scene,
+    snapshots::{Snapshot, Usage},
+};
+
 const CLIENT: u64 = 0x6672_6f7a_656e;
 
-struct Written {
-    device_url: String,
-    organization: Uuid,
-    personal: Uuid,
-    owner_token: String,
-    owner_phrase: RecoveryPhrase,
-    editor_phrase: RecoveryPhrase,
-    friend_token: String,
-    friend_phrase: RecoveryPhrase,
-    agent_token: String,
-    agent_phrase: RecoveryPhrase,
-    link_code: InviteCode,
-    invite_code: InviteCode,
-    blocks: Vec<(&'static str, Uuid)>,
-    usage: Usage,
+/// A snapshot of the scene (`scene.rs`), made here, with its files zipped.
+pub fn frozen(name: &str) -> Result<(Snapshot, Vec<u8>), String> {
+    let root = std::env::temp_dir().join(format!("be-freeze-{}", Uuid::new_v4()));
+    let [data, device, backup] = ["data", "device", "backup"].map(|part| root.join(part));
+    let frozen = freeze(name, &data, &device, &backup);
+    let _ = fs::remove_dir_all(&root);
+    frozen
 }
 
-/// What the server counted of the scene's storage, and the invite codes, as `snapshots::Usage`.
-struct Usage {
-    used_invite: String,
-    unused_invite: String,
-    agent_note: Uuid,
-    friend_note: Uuid,
-    friend_held: u64,
-    owner_held: u64,
-    owner_pending: u64,
-    my_files_tree_size: u64,
-    team_size: u64,
-    team_tree_size: u64,
-}
-
-fn main() -> Result<(), String> {
-    let mut arguments = std::env::args().skip(1);
-    let (Some(root), Some(name)) = (arguments.next(), arguments.next()) else {
-        return Err("usage: freeze SNAPSHOTS-DIRECTORY NAME, such as 2026_10_16".to_owned());
-    };
-    if name.is_empty()
-        || !name
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
-    {
-        return Err(format!(
-            "{name:?} is not a snapshot name; use lowercase letters, digits and _, such as 2026_10_12"
-        ));
-    }
-    let root = PathBuf::from(root);
-    let archive_path = root.join(format!("{name}.zip"));
-    let module = root.join(format!("s{name}.rs"));
-    if archive_path.exists() || module.exists() {
-        return Err(format!(
-            "{} already exists, and a snapshot is never replaced",
-            archive_path.display()
-        ));
-    }
-    be_lib_build_id::install("freeze");
-    let data = std::env::temp_dir().join(format!("be-freeze-{}", Uuid::new_v4()));
-    let target = data.with_extension("backup");
-    let device = data.with_extension("device");
-    let frozen = freeze(&name, &data, &device, &target, &archive_path, &module);
-    for made in [&data, &device, &target] {
-        let _ = fs::remove_dir_all(made);
-    }
-    if frozen.is_err() {
-        let _ = fs::remove_file(&archive_path);
-        let _ = fs::remove_file(&module);
-    }
-    frozen?;
-    println!(
-        "wrote {} and {}; add `mod s{name};` and `&s{name}::SNAPSHOT` to SNAPSHOTS in {}",
-        archive_path.display(),
-        module.display(),
-        root.with_extension("rs").display()
-    );
-    Ok(())
-}
-
+/// Makes the scene on a server of its own with its data in `data` and one device's in `device`,
+/// and answers what opens it, with the zip of both and of a backup of the server's.
 fn freeze(
     name: &str,
     data: &Path,
     device: &Path,
     target: &Path,
-    archive_path: &Path,
-    module: &Path,
-) -> Result<(), String> {
-    let written = tokio::runtime::Runtime::new()
+) -> Result<(Snapshot, Vec<u8>), String> {
+    let mut snapshot = tokio::runtime::Runtime::new()
         .map_err(text)?
         .block_on(serve_scene(data, device))?;
     settle(&data.join("metadata.sqlite"))?;
     settle(&device.join(scene::DEVICE_REFS))?;
 
     let backup_key = BackupKey::generate();
+    snapshot.name = kept(name);
+    snapshot.backup_key = kept(backup_key.to_hex());
     let report = backup::backup(
         data,
         None,
@@ -137,20 +75,25 @@ fn freeze(
         }
     }
 
-    let mut archive = zip::ZipWriter::new(fs::File::create(archive_path).map_err(text)?);
+    let mut archive = zip::ZipWriter::new(Cursor::new(Vec::new()));
     pack(&mut archive, data, "data")?;
     pack(&mut archive, device, "device")?;
-    let snapshot = format!("backup/databases/{}", report.snapshot);
+    let backup = format!("databases/{}", report.snapshot);
     add(
         &mut archive,
-        &snapshot,
-        &target.join(&snapshot["backup/".len()..]),
+        &format!("backup/{backup}"),
+        &target.join(&backup),
     )?;
-    archive.finish().map_err(text)?;
-    fs::write(module, source(name, &written, &backup_key)).map_err(text)
+    let files = archive.finish().map_err(text)?.into_inner();
+    Ok((snapshot, files))
 }
 
-async fn serve_scene(data: &Path, device: &Path) -> Result<Written, String> {
+/// `value` as a `Snapshot` holds it, never let go of: whoever makes one ends right after.
+fn kept(value: impl Display) -> &'static str {
+    value.to_string().leak()
+}
+
+async fn serve_scene(data: &Path, device: &Path) -> Result<Snapshot, String> {
     be_server::ServerStore::open(data).map_err(text)?;
     let listener = TcpListener::bind("127.0.0.1:0").await.map_err(text)?;
     let url = format!("http://{}", listener.local_addr().map_err(text)?);
@@ -396,7 +339,7 @@ fn card(peer: &Peer<MemoryStore>, name: &str, email: &str) -> be_block_keys::Con
     be_block_client::contacts::card(peer.account(), peer.keys().identity(), name, email)
 }
 
-async fn write_scene(url: &str, data: &Path, device: &Path) -> Result<Written, String> {
+async fn write_scene(url: &str, data: &Path, device: &Path) -> Result<Snapshot, String> {
     let socket = be_block_client::socket_url(url);
     let owner_phrase = RecoveryPhrase::generate();
     let owner = Peer::connect(
@@ -924,10 +867,10 @@ async fn write_scene(url: &str, data: &Path, device: &Path) -> Result<Written, S
     };
     let team_summary = size(team).await?;
     let usage = Usage {
-        used_invite,
-        unused_invite,
-        agent_note,
-        friend_note,
+        used_invite: kept(used_invite),
+        unused_invite: kept(unused_invite),
+        agent_note: kept(agent_note),
+        friend_note: kept(friend_note),
         friend_held: storage(&friend).await?.held,
         owner_held: held.held,
         owner_pending: held.pending,
@@ -936,37 +879,37 @@ async fn write_scene(url: &str, data: &Path, device: &Path) -> Result<Written, S
         team_tree_size: team_summary.tree_size,
     };
 
-    Ok(Written {
-        device_url: socket,
-        organization,
-        personal,
-        owner_token,
-        owner_phrase,
-        editor_phrase,
-        friend_token,
-        friend_phrase: fresh,
-        agent_token,
-        agent_phrase,
-        link_code,
-        invite_code,
-        blocks: vec![
-            ("my_files", my_files),
-            ("team", team),
-            ("notes", notes),
-            ("shopping", shopping),
-            ("program", program),
-            ("archive", archive),
-            ("long", long),
-            ("view", view),
-            ("database", database),
-            ("plan", plan),
-            ("away", away),
-            ("away_new", away_new),
-            ("personal_files", personal_files),
-            ("holiday", holiday),
-            ("holiday_note", holiday_note),
-            ("recipes", recipes),
-        ],
+    Ok(Snapshot {
+        name: "",
+        backup_key: "",
+        device_url: kept(socket),
+        organization: kept(organization),
+        personal: kept(personal),
+        owner_token: kept(owner_token),
+        owner_phrase: kept(owner_phrase),
+        editor_phrase: kept(editor_phrase),
+        friend_token: kept(friend_token),
+        friend_phrase: kept(fresh),
+        agent_token: kept(agent_token),
+        agent_phrase: kept(agent_phrase),
+        link_code: kept(link_code),
+        invite_code: kept(invite_code),
+        my_files: kept(my_files),
+        team: kept(team),
+        notes: kept(notes),
+        shopping: kept(shopping),
+        program: kept(program),
+        archive: kept(archive),
+        long: kept(long),
+        view: kept(view),
+        database: kept(database),
+        plan: kept(plan),
+        away: kept(away),
+        away_new: kept(away_new),
+        personal_files: kept(personal_files),
+        holiday: kept(holiday),
+        holiday_note: kept(holiday_note),
+        recipes: kept(recipes),
         usage,
     })
 }
@@ -1019,7 +962,11 @@ fn settle(database: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn pack(archive: &mut zip::ZipWriter<fs::File>, from: &Path, prefix: &str) -> Result<(), String> {
+fn pack(
+    archive: &mut zip::ZipWriter<Cursor<Vec<u8>>>,
+    from: &Path,
+    prefix: &str,
+) -> Result<(), String> {
     let mut entries: Vec<_> = fs::read_dir(from)
         .map_err(text)?
         .collect::<Result<_, _>>()
@@ -1036,7 +983,11 @@ fn pack(archive: &mut zip::ZipWriter<fs::File>, from: &Path, prefix: &str) -> Re
     Ok(())
 }
 
-fn add(archive: &mut zip::ZipWriter<fs::File>, name: &str, from: &Path) -> Result<(), String> {
+fn add(
+    archive: &mut zip::ZipWriter<Cursor<Vec<u8>>>,
+    name: &str,
+    from: &Path,
+) -> Result<(), String> {
     let options = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated)
         .last_modified_time(zip::DateTime::default());
@@ -1044,48 +995,6 @@ fn add(archive: &mut zip::ZipWriter<fs::File>, name: &str, from: &Path) -> Resul
     archive
         .write_all(&fs::read(from).map_err(text)?)
         .map_err(text)
-}
-
-fn source(name: &str, written: &Written, backup_key: &BackupKey) -> String {
-    let mut out = format!(
-        "use super::Snapshot;\n\npub const SNAPSHOT: Snapshot = Snapshot {{\n    name: \"{name}\",\n"
-    );
-    let mut field = |label: &str, value: &dyn Display| {
-        let _ = writeln!(out, "    {label}: \"{value}\",");
-    };
-    field("device_url", &written.device_url);
-    field("organization", &written.organization);
-    field("personal", &written.personal);
-    field("owner_token", &written.owner_token);
-    field("owner_phrase", &written.owner_phrase);
-    field("editor_phrase", &written.editor_phrase);
-    field("friend_token", &written.friend_token);
-    field("friend_phrase", &written.friend_phrase);
-    field("agent_token", &written.agent_token);
-    field("agent_phrase", &written.agent_phrase);
-    field("link_code", &written.link_code);
-    field("invite_code", &written.invite_code);
-    field("backup_key", &backup_key.to_hex());
-    for (label, block) in &written.blocks {
-        field(label, block);
-    }
-    let usage = &written.usage;
-    let _ = writeln!(
-        out,
-        "    usage: super::Usage {{\n        used_invite: \"{}\",\n        unused_invite: \"{}\",\n        agent_note: \"{}\",\n        friend_note: \"{}\",\n        friend_held: {},\n        owner_held: {},\n        owner_pending: {},\n        my_files_tree_size: {},\n        team_size: {},\n        team_tree_size: {},\n    }},",
-        usage.used_invite,
-        usage.unused_invite,
-        usage.agent_note,
-        usage.friend_note,
-        usage.friend_held,
-        usage.owner_held,
-        usage.owner_pending,
-        usage.my_files_tree_size,
-        usage.team_size,
-        usage.team_tree_size,
-    );
-    let _ = writeln!(out, "    files: include_bytes!(\"{name}.zip\"),\n}};");
-    out
 }
 
 fn text(error: impl Display) -> String {
