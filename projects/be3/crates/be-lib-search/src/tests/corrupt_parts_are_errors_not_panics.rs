@@ -79,8 +79,10 @@ fn corrupt_parts_are_errors_not_panics() {
         }
         store.parts.parts.get_mut().insert(name, original);
     }
-    for changed in mutations(&index.encode()) {
-        if let Ok(decoded) = Index::decode(&changed) {
+    for changed in mutations(&be_wasm_schema::encode(&index).unwrap()) {
+        if let Ok(decoded) = be_wasm_schema::decode::<Index>(&changed)
+            && decoded.check().is_ok()
+        {
             exercise(&decoded, &other, &store);
         }
     }

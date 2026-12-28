@@ -6,8 +6,8 @@ every part it writes comes back in `Written` or, for the segments a compaction
 merges, goes out through a `PartsOut` a piece at a time, so the block type
 keeps them as the block's parts and the host reads them with `read-part`.
 
-The index is a small header (`Index`, encoded with `Index::encode`) over
-immutable segments, one per batch, and a document table:
+The index is a small header (`Index`, a `Schema` type, checked with `Index::check` once
+read) over immutable segments, one per batch, and a document table:
 
 - A segment's parts are its term dictionary (sorted blocks of a few KiB, with
   each block's first term and highest document frequency in the header), its
@@ -241,7 +241,7 @@ impl PartsOut for MemoryParts {
 }
 
 /// What a change to the index wrote: parts to add, and parts the new header
-/// no longer names. The header itself is `Index::encode`.
+/// no longer names.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Written {
     pub added: Vec<(PartName, Vec<u8>)>,
@@ -399,23 +399,19 @@ pub struct Index {
 }
 
 impl Index {
-    pub fn decode(bytes: &[u8]) -> Result<Self, Error> {
-        let index: Self = be_wasm_schema::decode(bytes).map_err(|_| Error::Corrupt("header"))?;
-        for segment in &index.segments {
+    /// Whether one read from bytes is what a batch, a compaction or a merge leaves.
+    pub fn check(&self) -> Result<(), Error> {
+        for segment in &self.segments {
             segment.check()?;
         }
-        if !index
+        if !self
             .table
             .windows(2)
             .all(|pair| pair[0].first < pair[1].first)
         {
             return Err(Error::Corrupt("table chunk list"));
         }
-        Ok(index)
-    }
-
-    pub fn encode(&self) -> Vec<u8> {
-        be_wasm_schema::encode(self).expect("an index header encodes")
+        Ok(())
     }
 
     pub fn watermark(&self) -> u64 {

@@ -60,7 +60,7 @@ pub const MERGE_BYTES: u64 = 8 << 20;
 #[derive(Clone, Debug, Default, Schema)]
 #[schema(unfrozen)]
 struct Header {
-    index: Vec<u8>,
+    index: Index,
     /// The length of each part `Index::parts` names, in that order.
     lengths: Vec<u64>,
 }
@@ -231,7 +231,7 @@ impl SearchIndexContent {
     fn header(&self) -> Vec<u8> {
         let lengths: Vec<u64> = self.parts.iter().map(|(_, part)| part.length()).collect();
         let length = lengths.iter().sum();
-        let index = self.index.encode();
+        let index = self.index.clone();
         be_wasm_schema::encode_head(&Header { index, lengths }, length).expect("a header encodes")
     }
 
@@ -240,16 +240,17 @@ impl SearchIndexContent {
     fn decode_header(bytes: &[u8]) -> Result<(Index, Vec<(PartName, Range<u64>)>), ContentError> {
         let (header, range): (Header, _) = be_wasm_schema::decode_head(bytes)
             .map_err(|error| ContentError::of("header", Misread::of(&error)))?;
-        let index = Index::decode(&header.index).map_err(|_| ContentError::Malformed("index"))?;
+        let Header { index, lengths } = header;
+        (index.check()).map_err(|_| ContentError::Malformed("index"))?;
         let names = index.parts();
         let mut at = range.start;
         let mut parts = Vec::with_capacity(names.len());
-        for (name, length) in names.iter().zip(&header.lengths) {
+        for (name, length) in names.iter().zip(&lengths) {
             let end = at.checked_add(*length).ok_or(ContentError::Truncated)?;
             parts.push((*name, at..end));
             at = end;
         }
-        if names.len() != header.lengths.len() || at != range.end {
+        if names.len() != lengths.len() || at != range.end {
             return Err(ContentError::Malformed("part lengths"));
         }
         Ok((index, parts))
@@ -373,9 +374,6 @@ impl BlockContent for SearchIndexContent {
     }
 
     fn decode(bytes: &[u8]) -> Result<Self, ContentError> {
-        if bytes.is_empty() {
-            return Ok(Self::default());
-        }
         let (index, parts) = Self::decode_header(bytes)?;
         let parts = parts
             .into_iter()
