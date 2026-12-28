@@ -183,6 +183,21 @@ view, children above.
 While there is no wallpaper, or its block is deleted, can't be read or has not loaded, the desktop shows the
 theme's `Background`, as today.
 
+### What it costs
+
+The CPU time of lavapipe's threads a frame, off and on, each frame asked for as a shot. Automatic draws no glass on such a
+GPU; what they say is how much more there is to draw.
+
+| | off | on |
+|---|---|---|
+| a page scrolled under a phone's bar (390 by 844 at 3) | 330 ms | 596 ms |
+| a page scrolled at 4K (1920 by 1080 at 2) | 778 ms | 1,052 ms |
+| a menu of 16 rows opened or closed at 4K | 70 ms | 2,182 ms |
+| a small window dragged at 4K | 91 ms | 966 ms |
+
+Its pictures take 31 MB on the phone and 83 MB at 4K, and nothing where glass is off. A frosted panel is the dearest: each
+of its pixels reads the picture 12 times.
+
 ### What went wrong in the mock-up
 
 - Drawing every window again on each move was too slow, and so was drawing whole windows: keep one
