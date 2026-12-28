@@ -101,10 +101,12 @@ on another: until its files show, and what it takes the workspace in with. Look 
 time, so a step that waits for the disk is longer than it says.
 
 The suite's `app-letters` (`host-bench letters`) types a sentence at ten letters a second in a note of
-1 KB, of 100 KB and of 1 MB and in Rust of 1 KB and 1 MB, and says the CPU time and frames a letter costs, by the host's thread, the text app and be3.stack (without
-drawing), then what a move of the splitter beside the text does (`drawn-in`), which lays it out at a new
-width. What grows with the note is a cost by its length. A letter costs the window a frame for
-each step of the root's, so `frames` says how often it was woken: to find by whom, trace what rings
+1 KB, of 100 KB and of 1 MB and in Rust of 1 KB and 1 MB, and says the CPU time and frames a letter costs, by
+the host's thread, the text app and be3.stack (without drawing), and the median and 90th percentile of the
+longest step each of the two apps takes for a letter. Then it does the same for a move of the splitter beside
+the text (`drawn-in`), which lays it out at a new width. What grows with the note is a cost by its length. A step
+that is rare but long shows in neither: `HOST_BENCH_STEPS=1` prints the longest of each app too. A letter costs the window a
+frame for each step of the root's, so `frames` says how often it was woken: to find by whom, trace what rings
 its bell (`Bell::ring`, projects/be3/guides/apps/runtime.md) and the calls each step started.
 
 The suite's `app-board` (`host-bench board [LATENCY]`) does what a person does on one canvas that

@@ -239,6 +239,48 @@ fn kind(command: &str) -> Option<Kind> {
     })
 }
 
+/// What one of those that run frames said since it was last asked.
+#[derive(Default)]
+struct Told {
+    times: FrameTimes,
+    /// How many of the window's frames it took as long for, by the hundredth of a millisecond.
+    took: BTreeMap<u128, u64>,
+}
+
+impl Told {
+    /// It ran as `times` says for a frame of the window's.
+    fn add(&mut self, times: FrameTimes) {
+        *self.took.entry(times.longest.as_micros() / 10).or_default() += 1;
+        self.times.merge(times);
+    }
+
+    /// What no more than `percent` of them took longer than.
+    fn within(&self, percent: u64) -> f64 {
+        let past = self.took.values().sum::<u64>() * percent / 100;
+        let mut counted = 0;
+        let mut took = self.took.iter();
+        let found = took.find(|(_, count)| {
+            counted += **count;
+            counted > past
+        });
+        found.map_or(0.0, |(took, _)| *took as f64 / 100.0)
+    }
+
+    fn describe(&self) -> String {
+        let painted = match self.times.painted {
+            0 => String::new(),
+            pixels => format!(", {pixels} pixels painted"),
+        };
+        format!(
+            "{} frames, the longest {:.3} ms, half within {:.2} ms, nine in ten within {:.2} ms{painted}",
+            self.times.count,
+            self.times.longest.as_secs_f64() * 1000.0,
+            self.within(50),
+            self.within(90),
+        )
+    }
+}
+
 /// The drive layer: a [`Layer`] in the stack every platform's runner carries, so its input
 /// lands among the platform's own events and everything above it runs as it does in a window.
 ///
@@ -641,9 +683,9 @@ struct Session {
     picks: Vec<(u64, FilePickRequest, FilePickAnswer)>,
     saves: Vec<(u64, FileSaveRequest, FileSaveAnswer)>,
     dialogs: u64,
-    frames: FrameTimes,
+    frames: Told,
     answers: Answers,
-    other_frames: BTreeMap<String, FrameTimes>,
+    other_frames: BTreeMap<String, Told>,
     shown: Vec<Option<WindowOutput>>,
     /// The program's accessibility tree, kept from what each frame says changed of it.
     tree: AccessibilityDump,
@@ -743,7 +785,7 @@ impl Session {
             picks: Vec::new(),
             saves: Vec::new(),
             dialogs: 0,
-            frames: FrameTimes::default(),
+            frames: Told::default(),
             answers: Answers::default(),
             other_frames: BTreeMap::new(),
             windows: Vec::new(),
@@ -818,17 +860,7 @@ impl Session {
         let others = std::mem::take(&mut self.other_frames);
         std::iter::once(("window".to_owned(), window))
             .chain(others)
-            .map(|(name, times)| {
-                let painted = match times.painted {
-                    0 => String::new(),
-                    pixels => format!(", {pixels} pixels painted"),
-                };
-                format!(
-                    "{name}: {} frames, the longest {:.3} ms{painted}\n",
-                    times.count,
-                    times.longest.as_secs_f64() * 1000.0
-                )
-            })
+            .map(|(name, told)| format!("{name}: {}\n", told.describe()))
             .chain([std::mem::take(&mut self.answers).describe()])
             .collect()
     }
@@ -1050,7 +1082,11 @@ impl Session {
         frame: &mut LayerFrame<'_>,
     ) {
         let took = frame.started.elapsed();
-        self.frames.add(took);
+        self.frames.add(FrameTimes {
+            count: 1,
+            longest: took,
+            painted: 0,
+        });
         self.answers.framed(output.shows_anew());
         if let Some(recording) = &mut self.recording {
             recording.framed(view.now, run.animating, view.pixels_per_point);
@@ -1073,7 +1109,7 @@ impl Session {
             false => Vec::new(),
         };
         for (name, times) in frame.program.other_frames() {
-            self.other_frames.entry(name).or_default().merge(times);
+            self.other_frames.entry(name).or_default().add(times);
         }
         let mut busy = frame_busy(run, self.clock_stopped);
         // Only the program's own reasons may wait outside it: a frame drive is owed never does.

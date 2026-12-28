@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use be_type_text::{TextBlock, TextLanguage};
 
 use crate::documents::{NOTES, PARAGRAPH, texts_of};
-use crate::measured::{drawn, metric, steps};
+use crate::measured::{drawn, metric, spread, steps};
 use crate::{Host, LONG, SIZE, Settings, longest, longest_app, server};
 
 const SENTENCE: &str = "call the office about the keys, then buy bread. ";
@@ -130,7 +130,12 @@ impl Host {
         steps(name, &frames);
         let drawn = drawn(&frames)? as f64 / times as f64;
         be_tool_bench::record(&format!("{name}.frames"), drawn, "");
-        be_tool_bench::time(&format!("{name}.longest-app-step"), longest_app(&frames));
+        for app in ["be3.stack", "be3.text"] {
+            if let Some([median, most]) = spread(&frames, app) {
+                be_tool_bench::record(&format!("{name}.{app}.step.median"), median, "ms");
+                be_tool_bench::record(&format!("{name}.{app}.step.p90"), most, "ms");
+            }
+        }
         let longest = longest(&frames, "window")?;
         be_tool_bench::time(&format!("{name}.longest-frame"), longest);
         Ok(())
