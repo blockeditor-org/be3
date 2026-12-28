@@ -252,3 +252,6 @@ impl ServerStore {
         .await
     }
 }
+
+#[cfg(test)]
+mod tests;
