@@ -12,8 +12,8 @@
 //! frozen.rs).
 
 use be_wasm_schema_lock::{
-    Described, Entry, FROZEN_FILE, Lock, frozen_record, has_schema_word, numbered, read_beside,
-    schema_default, schema_secrecy, schema_with,
+    Described, Entry, FROZEN_FILE, Lock, frozen_record, has_schema_word, keeps_what_it_gains,
+    numbered, read_beside, schema_default, schema_secrecy, schema_with,
 };
 use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
@@ -99,6 +99,7 @@ struct Body {
 }
 
 fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
+    keeps_what_it_gains(input).map_err(|error| vec![error])?;
     let lock = read_lock()?;
     let entries = numbered(input, &lock)?;
     let s = quote!(::be_wasm_schema);

@@ -11,6 +11,7 @@ fn described(source: Uuid) -> BlockMetadata {
             source_type: ImageContent::CONTENT_TYPE,
             exporter: "png".to_owned(),
             settings: Vec::new(),
+            rest: Default::default(),
         },
     );
     metadata
