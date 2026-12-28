@@ -1292,6 +1292,9 @@ struct State {
     /// (`may_edit_again`). Forgetting a block keeps its mark: its replica may still be open,
     /// and a block forgotten comes back marked.
     dropped: HashSet<Uuid>,
+    /// Those of them whose open replica still holds what was discarded as damaged: a join, which
+    /// may be that replica's, lifts no mark of one (`joined_to_edit`).
+    letting_go: HashSet<Uuid>,
     /// How often what waited of a block was discarded since this device started, so that what was
     /// begun before the last is dropped with it (`Peer::seal`).
     discards: HashMap<Uuid, u64>,
@@ -3611,13 +3614,26 @@ impl Refs {
         self.state.lock().unwrap().dropped.iter().copied().collect()
     }
 
-    /// The server answered that this account may edit `block` (a join's `may-edit`), or no replica
-    /// holds what was discarded of it as damaged any more: its edits are kept again where they
-    /// were discarded (`discard_unsent`). A listing that says so is not enough, as it may be older
+    /// The server answered that this account may edit `block` (a join's `may-edit`): as
+    /// `may_edit_again`, unless a replica still holds what was discarded of it as damaged.
+    pub fn joined_to_edit(&self, block: Uuid) -> Result<(), StoreError> {
+        let letting_go = self.state.lock().unwrap().letting_go.contains(&block);
+        match letting_go {
+            true => Ok(()),
+            false => self.may_edit_again(block),
+        }
+    }
+
+    /// This account may edit `block` (`joined_to_edit`), and no replica holds what was discarded
+    /// of it as damaged any more: its edits are kept again where they were discarded (`discard_unsent`). A listing that says so is not enough, as it may be older
     /// than the access that lost it.
     pub fn may_edit_again(&self, block: Uuid) -> Result<(), StoreError> {
-        if !self.state.lock().unwrap().dropped.remove(&block) {
-            return Ok(());
+        {
+            let mut state = self.state.lock().unwrap();
+            state.letting_go.remove(&block);
+            if !state.dropped.remove(&block) {
+                return Ok(());
+            }
         }
         self.write(vec![gone_row(Table::Dropped, &block)])
     }
@@ -4961,6 +4977,12 @@ impl Refs {
         state.discards.get(&block).copied().unwrap_or_default()
     }
 
+    /// The blocks something damaged waits of.
+    pub fn damaged(&self) -> Vec<Uuid> {
+        let state = self.state.lock().unwrap();
+        state.outbox.damaged.keys().copied().collect()
+    }
+
     /// `block`, if it is stuck (`is_stuck`), and where its creation waits too what was made in it,
     /// each after the one it was made in.
     fn stuck_in(&self, state: &State, block: Uuid) -> Vec<Uuid> {
@@ -5258,6 +5280,7 @@ impl Refs {
                 None => Self::dropping_local_edits(&mut state, block, &mut rows),
                 Some(Aside::Damaged) => {
                     state.dropped.insert(block);
+                    state.letting_go.insert(block);
                     Self::local_edits_go(&mut state, block, &mut rows);
                 }
                 Some(_) => {}
