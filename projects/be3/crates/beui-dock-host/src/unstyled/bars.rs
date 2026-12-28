@@ -1192,21 +1192,21 @@ fn DockBarredOver(
 /// drawn over the room its body leaves them (`DockEdgeBand`).
 #[component]
 fn DockBarFloats(dock: State, holder: BarHolder) -> NodeId {
-    let [top, bottom, left, right] = [(); 4].map(|()| create_signal([0.0_f32; 2]));
+    let [top, bottom, left, right] = [(); 4].map(|()| create_signal(Taken::default()));
     view! {
         <Layers>
-            <DockBarFloat dock holder edge=DockEdge::Top align=DockAlign::Start ends={top} />
-            <DockBarFloat dock holder edge=DockEdge::Top align=DockAlign::Center ends={top} />
-            <DockBarFloat dock holder edge=DockEdge::Top align=DockAlign::End ends={top} />
-            <DockBarFloat dock holder edge=DockEdge::Bottom align=DockAlign::Start ends={bottom} />
-            <DockBarFloat dock holder edge=DockEdge::Bottom align=DockAlign::Center ends={bottom} />
-            <DockBarFloat dock holder edge=DockEdge::Bottom align=DockAlign::End ends={bottom} />
-            <DockBarFloat dock holder edge=DockEdge::Left align=DockAlign::Start ends={left} />
-            <DockBarFloat dock holder edge=DockEdge::Left align=DockAlign::Center ends={left} />
-            <DockBarFloat dock holder edge=DockEdge::Left align=DockAlign::End ends={left} />
-            <DockBarFloat dock holder edge=DockEdge::Right align=DockAlign::Start ends={right} />
-            <DockBarFloat dock holder edge=DockEdge::Right align=DockAlign::Center ends={right} />
-            <DockBarFloat dock holder edge=DockEdge::Right align=DockAlign::End ends={right} />
+            <DockBarFloat dock holder edge=DockEdge::Top align=DockAlign::Start taken={top} />
+            <DockBarFloat dock holder edge=DockEdge::Top align=DockAlign::Center taken={top} />
+            <DockBarFloat dock holder edge=DockEdge::Top align=DockAlign::End taken={top} />
+            <DockBarFloat dock holder edge=DockEdge::Bottom align=DockAlign::Start taken={bottom} />
+            <DockBarFloat dock holder edge=DockEdge::Bottom align=DockAlign::Center taken={bottom} />
+            <DockBarFloat dock holder edge=DockEdge::Bottom align=DockAlign::End taken={bottom} />
+            <DockBarFloat dock holder edge=DockEdge::Left align=DockAlign::Start taken={left} />
+            <DockBarFloat dock holder edge=DockEdge::Left align=DockAlign::Center taken={left} />
+            <DockBarFloat dock holder edge=DockEdge::Left align=DockAlign::End taken={left} />
+            <DockBarFloat dock holder edge=DockEdge::Right align=DockAlign::Start taken={right} />
+            <DockBarFloat dock holder edge=DockEdge::Right align=DockAlign::Center taken={right} />
+            <DockBarFloat dock holder edge=DockEdge::Right align=DockAlign::End taken={right} />
             {match holder {
                 BarHolder::Tab(_) => None,
                 BarHolder::Display(display) => Some(view! {
@@ -1277,7 +1277,7 @@ fn DockTabBand(dock: State, holder: BarHolder, edge: DockEdge, over: bool) -> No
         <List direction={edge.direction().across()} spacing=0.0>
             <Show value={move || !bars.with(Vec::is_empty)}>|| {
                 let dock = dock;
-                let ends = create_signal([0.0_f32; 2]);
+                let taken = create_signal(Taken::default());
                 let body = view! {
                     <Layers>
                         <DockBarRun
@@ -1286,7 +1286,7 @@ fn DockTabBand(dock: State, holder: BarHolder, edge: DockEdge, over: bool) -> No
                             edge
                             placement={DockBarPlacement::Beside(edge, DockAlign::Start)}
                             margin
-                            ends
+                            taken
                         />
                         <DockBarRun
                             dock
@@ -1294,7 +1294,7 @@ fn DockTabBand(dock: State, holder: BarHolder, edge: DockEdge, over: bool) -> No
                             edge
                             placement={DockBarPlacement::Beside(edge, DockAlign::Center)}
                             margin
-                            ends
+                            taken
                         />
                         <DockBarRun
                             dock
@@ -1302,7 +1302,7 @@ fn DockTabBand(dock: State, holder: BarHolder, edge: DockEdge, over: bool) -> No
                             edge
                             placement={DockBarPlacement::Beside(edge, DockAlign::End)}
                             margin
-                            ends
+                            taken
                         />
                     </Layers>
                 };
@@ -1322,7 +1322,7 @@ pub(super) fn DockBarRun(
     edge: DockEdge,
     placement: DockBarPlacement,
     #[prop(default = 0.0)] margin: f32,
-    ends: Signal<[f32; 2]>,
+    taken: Signal<Taken>,
 ) -> NodeId {
     let bars = dock.bars_at(holder, edge, false, move |held| held == placement);
     view! {
@@ -1332,7 +1332,7 @@ pub(super) fn DockBarRun(
             placement
             direction={edge.direction()}
             margin
-            ends
+            taken
             held={NodeRef::new()}
         />
     }
@@ -1360,6 +1360,43 @@ fn rest_growth(area: ReadSignal<Option<Rect>>, direction: Direction) -> Memo<f32
     create_memo(move || laid.with(|(length, now)| length - now))
 }
 
+/// How much of an edge the bars at its start, centre and end want, each with the margin after it, as
+/// long as they are where nothing holds them in. How long they were laid out says nothing of how
+/// long the others may be, or each would be laid out for what the others were laid out for.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(super) struct Taken([f32; 3]);
+
+impl Taken {
+    fn want(taken: Signal<Self>, align: DockAlign, extent: f32) {
+        let at = align_place(align);
+        if taken.with_untracked(|taken| taken.0[at] != extent) {
+            taken.update(|taken| taken.0[at] = extent);
+        }
+    }
+
+    /// How much of `room` those at the start and the end get where each may be this long at most:
+    /// those at the centre keep up to a third, and the two share the rest, each leaving the other
+    /// what it wants, up to half. All are on whole pixels and take no more together than there is.
+    fn ends(self, room: f32, scale: f32) -> [f32; 2] {
+        let Self([start, centre, end]) = self;
+        let room = (room.max(0.0) * scale).round();
+        let shared = (room - (centre * scale).min((room / 3.0).floor())).max(0.0);
+        let half = (shared / 2.0).floor();
+        [
+            (shared - (end * scale).min(half)) / scale,
+            (shared - (start * scale).min(shared - half)) / scale,
+        ]
+    }
+}
+
+fn align_place(align: DockAlign) -> usize {
+    match align {
+        DockAlign::Start => 0,
+        DockAlign::Center => 1,
+        DockAlign::End => 2,
+    }
+}
+
 #[component]
 fn DockBarLine(
     dock: State,
@@ -1367,24 +1404,27 @@ fn DockBarLine(
     placement: DockBarPlacement,
     direction: Direction,
     margin: f32,
-    ends: Signal<[f32; 2]>,
+    taken: Signal<Taken>,
     held: NodeRef,
 ) -> NodeId {
     let (edge, align) = (placement.edge(), placement.align());
     let scale = pixels_per_point();
     let padding = create_signal(Sides::all(margin));
+    let held_in = NodeRef::new();
     let built = view! {
-        <Frame align={float_align(edge, align)} padding={padding}>
-            <List @node_ref=&held direction={direction} spacing={margin}>
-                <ForEach value={bars}>|bar: TabId| {
-                    let dock = dock;
-                    view! {
-                        <ListItem shrink=1.0>
-                            <DockBarSlot dock bar placement />
-                        </ListItem>
-                    }
-                }</ForEach>
-            </List>
+        <Frame padding={padding}>
+            <Frame @node_ref=&held_in align={float_align(edge, align)}>
+                <List @node_ref=&held direction={direction} spacing={margin}>
+                    <ForEach value={bars}>|bar: TabId| {
+                        let dock = dock;
+                        view! {
+                            <ListItem shrink=1.0>
+                                <DockBarSlot dock bar placement />
+                            </ListItem>
+                        }
+                    }</ForEach>
+                </List>
+            </Frame>
         </Frame>
     };
     let Some(list) = held.try_get() else {
@@ -1412,73 +1452,74 @@ fn DockBarLine(
         *end -= growth - before;
         sides
     };
-    match align {
-        DockAlign::Center => create_effect(move || {
-            let [start, end] = ends.get();
-            let (Some(area), Some(own)) = (area.get(), covered.get()) else {
-                return;
-            };
-            let length = along(own.size());
-            if length <= 0.0 {
-                padding.set(resting(Sides::all(margin)));
-                return;
-            }
-            let room = along(area.size()) + growth.get() - margin * 2.0;
-            // Never more than there is, or the room kept for the others would widen the pane.
-            let start = start.min(room);
-            let end = end.min(room - start);
-            let centred = (room - length) / 2.0;
-            let at = centred.min(room - end - length).max(start);
-            let shift = (at - centred) * 2.0;
-            let mut sides = Sides::all(margin);
-            let squeezed = start + length + end >= room - 0.5;
-            match (edge.direction(), squeezed, shift >= 0.0) {
-                (Direction::Horizontal, true, _) => {
-                    sides.left += start;
-                    sides.right += end;
+    let given = measure(held_in.get());
+    let wanted = StoredCell::new(0.0_f32);
+    create_effect(move || {
+        let (Some(own), Some(given)) = (covered.get(), given.get()) else {
+            return;
+        };
+        let (length, given) = (along(own.size()), along(given.size()));
+        // Bars as long as what they were given may only have been squeezed into it.
+        let wants = match (bars.with(Vec::is_empty), length >= given - 0.5) {
+            (true, _) => 0.0,
+            (false, true) => length.max(wanted.get()),
+            (false, false) => length,
+        };
+        wanted.set(wants);
+        let extent = match wants > 0.0 {
+            true => wants + margin,
+            false => 0.0,
+        };
+        untrack(|| Taken::want(taken, align, extent));
+    });
+    create_effect(move || {
+        let Some(area) = area.get() else {
+            return;
+        };
+        // A line of no bars keeps no room for the others: as long as the edge, it would hold the pane
+        // at that length as it shrinks.
+        if bars.with(Vec::is_empty) {
+            padding.set(resting(Sides::all(margin)));
+            return;
+        }
+        let (wants, scale) = (taken.get(), scale.get());
+        let room = along(area.size()) + growth.get() - margin;
+        let [first, last] = wants.ends(room, scale);
+        let Taken([start, centre, end]) = wants;
+        let (before, after) = match align {
+            DockAlign::Start => (0.0, room - first),
+            DockAlign::End => (room - last, 0.0),
+            DockAlign::Center => {
+                let (start, end) = (start.min(first), end.min(last));
+                let centred = (room - centre) / 2.0;
+                match start + centre + end >= room - 0.5 {
+                    true => (start, end),
+                    // As much room on both sides of where it lies, so that it grows about there.
+                    false => {
+                        let at = centred.min(room - end - centre).max(start);
+                        let shift = (at - centred) * 2.0;
+                        (shift.max(0.0), (-shift).max(0.0))
+                    }
                 }
-                (Direction::Vertical, true, _) => {
-                    sides.top += start;
-                    sides.bottom += end;
-                }
-                (Direction::Horizontal, false, true) => sides.left += shift,
-                (Direction::Horizontal, false, false) => sides.right -= shift,
-                (Direction::Vertical, false, true) => sides.top += shift,
-                (Direction::Vertical, false, false) => sides.bottom -= shift,
             }
-            padding.set(resting(sides));
-        }),
-        // The two ends share the edge: each leaves the other the room it takes, up to half of it.
-        DockAlign::Start | DockAlign::End => create_effect(move || {
-            let length = covered.get().map_or(0.0, |own| along(own.size()));
-            let extent = match length > 0.0 {
-                true => length + margin,
-                false => 0.0,
-            };
-            let side = usize::from(align == DockAlign::End);
-            if ends.with_untracked(|ends| ends[side] != extent) {
-                ends.update(|ends| ends[side] = extent);
+        };
+        // Never more than there is, or the room kept for the others would widen the pane.
+        let most = (room - margin).max(0.0);
+        let before = before.clamp(0.0, most);
+        let after = after.clamp(0.0, most - before);
+        let mut sides = Sides::all(margin);
+        match run {
+            Direction::Horizontal => {
+                sides.left += before;
+                sides.right += after;
             }
-            let room = area.get().map_or(0.0, |area| along(area.size())) + growth.get();
-            // On whole pixels, and no more together than there is, or two that want more than half
-            // would each take the odd one from the other over and over.
-            let shared = (room - margin).max(0.0);
-            let first = ((shared * scale.get()).round() / 2.0).floor() / scale.get();
-            let most = match align {
-                DockAlign::Start => first,
-                _ => shared - first,
-            };
-            let left = ends.get()[1 - side].min(most);
-            let mut sides = Sides::all(margin);
-            match (edge.direction(), align) {
-                (Direction::Horizontal, DockAlign::Start) => sides.right += left,
-                (Direction::Horizontal, _) => sides.left += left,
-                (Direction::Vertical, DockAlign::Start) => sides.bottom += left,
-                (Direction::Vertical, _) => sides.top += left,
+            Direction::Vertical => {
+                sides.top += before;
+                sides.bottom += after;
             }
-            padding.set(resting(sides));
-        }),
-    };
+        }
+        padding.set(resting(sides));
+    });
     built
 }
 
@@ -1488,13 +1529,13 @@ fn DockBarFloat(
     holder: BarHolder,
     edge: DockEdge,
     align: DockAlign,
-    ends: Signal<[f32; 2]>,
+    taken: Signal<Taken>,
 ) -> NodeId {
     let tab = match holder {
         BarHolder::Tab(tab) => tab,
         BarHolder::Display(display) => {
             return view! {
-                <DockBarOverlay dock display edge align ends />
+                <DockBarOverlay dock display edge align taken />
             };
         }
     };
@@ -1514,7 +1555,7 @@ fn DockBarFloat(
             placement={DockBarPlacement::Over(edge, align)}
             direction={edge.direction().across()}
             margin
-            ends
+            taken
             held
         />
     };
@@ -1580,7 +1621,7 @@ fn DockBarOverlay(
     display: usize,
     edge: DockEdge,
     align: DockAlign,
-    ends: Signal<[f32; 2]>,
+    taken: Signal<Taken>,
 ) -> NodeId {
     let bars =
         dock.bars_at(
@@ -1632,10 +1673,7 @@ fn DockBarOverlay(
                 true => 0.0,
                 false => length + margin,
             };
-            let side = usize::from(align == DockAlign::End);
-            if ends.with_untracked(|ends| ends[side] != extent) {
-                ends.update(|ends| ends[side] = extent);
-            }
+            untrack(|| Taken::want(taken, align, extent));
         });
     }
     let at = create_memo(move || {
@@ -1643,7 +1681,7 @@ fn DockBarOverlay(
         let own = size.get();
         let length = along(own);
         let room = along(rect.size()) - margin * 2.0;
-        let [start, end] = ends.get();
+        let Taken([start, _, end]) = taken.get();
         let offset = margin
             + match align {
                 DockAlign::Start => 0.0,
