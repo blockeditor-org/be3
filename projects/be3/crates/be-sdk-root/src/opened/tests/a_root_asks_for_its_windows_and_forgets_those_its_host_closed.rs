@@ -14,7 +14,6 @@ fn request(windows: Vec<ShownWindow>, reports: &[WindowReport]) -> FrameRequest 
         held: None,
         presents_late: false,
         clock_stopped: false,
-        stepped_while_recent: true,
         host_popups: Vec::new(),
         displays: Vec::new(),
     }

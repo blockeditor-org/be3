@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 /// The most of the time between two frames the root is stepped for, whatever wakes it: what is left
 /// waits for the next frame.
-const BUDGET: Duration = Duration::from_millis(4);
+pub(super) const BUDGET: Duration = Duration::from_millis(4);
 
 /// What is left of the time between a frame and the refresh of the display after it, when the next may
 /// come.

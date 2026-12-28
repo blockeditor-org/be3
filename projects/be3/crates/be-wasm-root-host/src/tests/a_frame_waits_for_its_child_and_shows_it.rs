@@ -20,7 +20,6 @@ fn a_frame_waits_for_its_child_and_shows_it() {
                     held: None,
                     presents_late: false,
                     clock_stopped: false,
-                    stepped_while_recent: true,
                     host_popups: Vec::new(),
                     displays: Vec::new(),
                 },

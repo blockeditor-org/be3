@@ -775,10 +775,9 @@ arrives, or a block another app opens, shows a refresh sooner, whatever it is. T
 more frames for it, and the app is asked so once between two: what else it hears until then is drawn
 in the same step, or in the next frame. One that animates is asked in the frame, whose time it draws
 for, as is every app while the clock is stopped. What is asked ahead is drawn for the time of the last
-frame, which at rest is long past, so be-host steps the root between frames only within a refresh of
-the last, for 4 ms in all, and leaves the next frame the time the root usually takes (be-host's
-`root/between.rs`). The page steps it at any time, so there an app is asked ahead only while the root
-wants a frame by the display's next refresh (`FrameRequest::stepped_while_recent`).
+frame, which at rest is long past, so an app is asked only within a refresh of that. Natively the root
+is stepped between frames no longer than that either, for 4 ms in all, and the next frame keeps the
+time the root usually takes (be-host's `root/between.rs`).
 
 An app that was told nothing and asked for nothing takes no step however many frames the window
 draws; one that is told something takes a frame whether or not it changed what it shows, as

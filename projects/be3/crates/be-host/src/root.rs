@@ -1667,8 +1667,6 @@ impl RootShell {
             held: context.drive().held(),
             presents_late: context.drive().presents_late(),
             clock_stopped: context.clock().stopped(),
-            // As `woken` steps it; the page goes on with it at any time.
-            stepped_while_recent: cfg!(not(target_arch = "wasm32")),
             // Program windows and displays are only natively.
             host_popups: Vec::new(),
             displays: Vec::new(),

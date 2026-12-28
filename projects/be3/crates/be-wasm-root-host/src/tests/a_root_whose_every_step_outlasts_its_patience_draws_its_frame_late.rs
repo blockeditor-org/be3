@@ -21,7 +21,6 @@ fn a_root_whose_every_step_outlasts_its_patience_draws_its_frame_late() {
                 held: None,
                 presents_late: false,
                 clock_stopped: false,
-                stepped_while_recent: true,
                 host_popups: Vec::new(),
                 displays: Vec::new(),
             },

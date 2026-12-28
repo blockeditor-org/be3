@@ -125,7 +125,6 @@ struct FrameRequest
   12 windows
   13 reports
   14 displays
-  15 stepped_while_recent
 
 struct FramesFrameArgs
   1 request

@@ -97,7 +97,6 @@ impl Host {
                 held: None,
                 presents_late: false,
                 clock_stopped: matches!(pace, Pace::Turns(_)),
-                stepped_while_recent: true,
                 host_popups: Vec::new(),
                 displays: Vec::new(),
             },

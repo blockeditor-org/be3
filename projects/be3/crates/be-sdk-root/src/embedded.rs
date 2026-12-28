@@ -89,7 +89,7 @@ const APP_INSTANCES_MEMORY: u64 = 16 << 30;
 /// root's dock for it, lets it open the palette for.
 const ACTED_ON_COMMITS: u32 = 2;
 
-/// A frame wanted no later than this comes as the display next refreshes (`awaits_frame`).
+/// How old the root's last frame may be for an app to be asked ahead of the next (`awaits_frame`).
 const REFRESH: Duration = Duration::from_micros(16_667);
 
 /// What `Embedded::spawn_block` starts: the editor of a block, which the stack's instance opens and
@@ -4300,6 +4300,7 @@ thread_local! {
 pub fn set_clock(now: Duration, wall: Duration, utc_offset: i32) {
     CLOCK.set((now, wall, utc_offset));
     AWAITS_FRAME.set(false);
+    BEGAN.set(running_clock());
     FRAMES.set(FRAMES.get() + 1);
     for waker in FRAME_WAITERS.take() {
         waker.wake();
@@ -4307,9 +4308,10 @@ pub fn set_clock(now: Duration, wall: Duration, utc_offset: i32) {
 }
 
 thread_local! {
-    /// Whether the root's frame is over and its next comes as the display refreshes
-    /// (`awaits_frame`).
+    /// Whether the root's frame is over (`awaits_frame`).
     static AWAITS_FRAME: Cell<bool> = const { Cell::new(false) };
+    /// When the root's last frame began, on `running_clock`.
+    static BEGAN: Cell<Duration> = const { Cell::new(Duration::ZERO) };
     /// Whether a task asks the apps ahead (`ask_ahead`) in the root's next step.
     static ASKS_AHEAD: Cell<bool> = const { Cell::new(false) };
     /// How many frames the root was handed (`set_clock`).
@@ -4319,19 +4321,31 @@ thread_local! {
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// The root's frame is over, and it wants its `next` this long after. What an app says it needs a
-/// frame for from here on, or said once it was asked for this one, is asked of it at once and shown
-/// in the next (`State::ask_ahead`), if the root is stepped before that only while this one is
-/// recent (`FrameRequest::stepped_while_recent`), or the next comes as the display next refreshes.
-/// Else the clock last told may be that of a frame long past, which an animation would begin at.
-pub fn awaits_frame(next: Option<Duration>, stepped_while_recent: bool) {
-    if stepped_while_recent || next.is_some_and(|next| next <= REFRESH) {
-        AWAITS_FRAME.set(true);
-        ask_ahead();
-    }
+/// The root's frame is over. What an app says it needs a frame for from here on, or said once it
+/// was asked for this one, is asked of it at once and shown in the next (`State::ask_ahead`), while
+/// this one is no older than a refresh: the app draws for the time of this one, and one long past
+/// is where what it starts to animate would begin.
+pub fn awaits_frame() {
+    AWAITS_FRAME.set(true);
+    ask_ahead();
 }
 
+/// The monotonic clock, which runs on between the root's frames, unlike `now`.
+#[cfg(not(test))]
+fn running_clock() -> Duration {
+    thread_local! {
+        static ORIGIN: std::time::Instant = std::time::Instant::now();
+    }
+    ORIGIN.with(std::time::Instant::elapsed)
+}
+
+#[cfg(test)]
+use tests::running_clock;
+
 fn ask_ahead() {
+    if running_clock().saturating_sub(BEGAN.get()) > REFRESH {
+        return;
+    }
     let apps: Vec<Rc<Marked<State>>> =
         APPS.with_borrow(|apps| apps.iter().filter_map(Weak::upgrade).collect());
     for state in apps {

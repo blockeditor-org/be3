@@ -12,6 +12,7 @@ mod a_view_is_listed_at_the_raster_it_is_presented_at_late;
 mod a_view_is_named_to_its_host_from_its_layout_until_its_last_frame_is_kept;
 mod a_view_shown_again_shows_what_its_app_last_painted_until_it_paints_it;
 mod an_app_another_app_asks_something_of_is_drawn_again_in_the_same_frame;
+mod an_app_is_asked_ahead_for_a_time_at_most_a_refresh_old_and_not_at_rest;
 mod an_app_is_asked_for_two_frames_at_most_in_each_of_the_roots;
 mod an_app_is_taken_to_stop_on_what_it_was_opening_if_anything;
 mod an_app_nothing_shows_wants_no_frame_for_what_it_said_to_be_shown;
@@ -105,6 +106,15 @@ pub(crate) fn asked_frames(app: &Embedded) -> u64 {
     app.state.borrow().run.pacing.answered().0
 }
 
+thread_local! {
+    static RUNNING: Cell<Duration> = const { Cell::new(NOW) };
+}
+
+/// The monotonic clock, which a test sets (`Root`).
+pub(super) fn running_clock() -> Duration {
+    RUNNING.get()
+}
+
 /// The executor a root's tasks run in, and what `app` is told and asked in its frames.
 struct Root {
     executor: be_wasm_ops::guest::Executor,
@@ -123,16 +133,21 @@ impl Root {
     /// The root's frame for `now` begins, and asks `app` for the frame it needs.
     fn begins(&self, app: &Embedded, now: Duration) {
         self.executor.enter(|| {
+            RUNNING.set(now);
             set_clock(now, now, 0);
             let mut context = std::task::Context::from_waker(Waker::noop());
             let _ = pin!(app.frame(now)).poll(&mut context);
         });
     }
 
-    /// The root's frame is over, and its next comes as the display refreshes, or it rests.
-    fn ends(&self, wants_next: bool) {
-        self.executor
-            .enter(|| awaits_frame(wants_next.then_some(Duration::ZERO), false));
+    /// The root's frame is over.
+    fn ends(&self) {
+        self.executor.enter(awaits_frame);
+    }
+
+    /// `by` goes by with no frame of the root's.
+    fn waits(&self, by: Duration) {
+        RUNNING.set(RUNNING.get() + by);
     }
 
     /// `app` says it needs a frame, which the root hears in a step of its own.

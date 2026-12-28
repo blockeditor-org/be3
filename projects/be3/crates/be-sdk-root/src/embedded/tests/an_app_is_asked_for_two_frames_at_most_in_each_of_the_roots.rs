@@ -32,7 +32,7 @@ fn an_app_is_asked_for_two_frames_at_most_in_each_of_the_roots() {
                 root.begins(app, NOW + Duration::from_millis(16) * number);
             }
             settle();
-            root.ends(true);
+            root.ends();
             settle();
         }
         for app in &apps {
