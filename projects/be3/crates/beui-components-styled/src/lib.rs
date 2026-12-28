@@ -103,7 +103,9 @@ pub use beui_components_unstyled::{
     DropSiteHandle, carrying, is_carried, place_on, slots_in, use_drop_site,
 };
 pub use beui_components_unstyled::{HeldValue, ValueDrag};
-pub use beui_components_unstyled::{LayerPolicy, dismiss_layer, escape_layer, on_back, steps_back};
+pub use beui_components_unstyled::{
+    LayerPolicy, dismiss_layer, escape_layer, layer_blocks, on_back, steps_back,
+};
 pub use beui_components_unstyled::{Modality, OverlaysWithin, use_modal};
 pub use beui_components_unstyled::{
     Parting, PartingEntry, PartingGap, ReorderEntryHandle, ReorderHandle, ReorderMove,
