@@ -251,6 +251,9 @@ pub mod host {
         /// Stay open: the person, asked about that, does not close the host, nor end the login
         /// session it was closing for.
         StayOpen,
+        /// Bring the host's window where the person sees it: asked to close, the host waits for
+        /// something, which the root says or asks about there.
+        Raise,
         /// Open the host's inspector over its window, as its menu's Inspector
         /// does.
         OpenInspector,
