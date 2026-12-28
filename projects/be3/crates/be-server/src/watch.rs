@@ -139,8 +139,8 @@ struct Joined {
 
 /// What a connection was told of a block it follows as one it knows of (`Topic::Known`): what
 /// its summary said when the connection last read it, and whether it was told of a change since.
-/// Told once, it is told nothing more of the block until it reads the summary again, so a burst
-/// of changes reaches it once.
+/// Told once, it is told nothing more of the block until it reads the summary again with
+/// `follow`, so a burst of changes reaches it once.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct KnownTold {
     /// None until the read that starts the follow answers.
@@ -176,6 +176,18 @@ fn unindex<K: Ord>(index: &mut BTreeMap<K, BTreeSet<u64>>, key: K, client: u64) 
 impl Joined {
     fn identity(&self, client: u64, organization: Uuid) -> Option<Identity> {
         self.organizations.get(&client)?.get(&organization).copied()
+    }
+
+    /// What `client` was told of `place`, if it follows it as a block it knows of.
+    fn known_told(&mut self, client: u64, place: Place) -> Option<&mut KnownTold> {
+        self.known_follows.get_mut(&client)?.get_mut(&place)
+    }
+
+    fn unfollow_known(&mut self, client: u64, place: Place) {
+        if let Some(follows) = self.known_follows.get_mut(&client) {
+            follows.remove(&place);
+        }
+        unindex(&mut self.known_followers, place, client);
     }
 
     fn leave_account(&mut self, client: u64) {
@@ -364,83 +376,63 @@ impl WatchHub {
         Ok(())
     }
 
-    /// Follows `place` as a block the connection knows of (`Topic::Known`), before the read that
-    /// starts it (`known_read`). Refused once the connection follows `MAX_FOLLOWS_PER_CONNECTION`
-    /// of them, and while it does not work in the organization.
-    pub async fn follow_known(&self, client: u64, place: Place) -> Result<(), ServerError> {
+    /// Follows `places` as blocks the connection knows of (`Topic::Known`), before they are read
+    /// (`known_read`), answering those it did not follow before: each is told of the next change
+    /// from here on, one during the read too. Refused, following none of them, once the connection
+    /// would follow more than `MAX_FOLLOWS_PER_CONNECTION`; none while it does not work in the
+    /// organization.
+    pub async fn follow_known(
+        &self,
+        client: u64,
+        places: &[Place],
+    ) -> Result<BTreeSet<Place>, ServerError> {
         let mut joined = self.joined.lock().await;
-        if joined
-            .organizations
-            .get(&client)
-            .is_none_or(|organizations| !organizations.contains_key(&place.organization))
-        {
-            return Ok(());
-        }
+        let joined = &mut *joined;
+        let Some(organizations) = joined.organizations.get(&client) else {
+            return Ok(BTreeSet::new());
+        };
         let follows = joined.known_follows.entry(client).or_default();
-        if !follows.contains_key(&place) && follows.len() >= MAX_FOLLOWS_PER_CONNECTION {
+        let places = (places.iter().copied())
+            .filter(|place| organizations.contains_key(&place.organization));
+        let new: BTreeSet<Place> = places
+            .clone()
+            .filter(|place| !follows.contains_key(place))
+            .collect();
+        if follows.len() + new.len() > MAX_FOLLOWS_PER_CONNECTION {
             return Err(crate::limits::too_many(
                 "known blocks one connection follows; unfollow some first",
                 MAX_FOLLOWS_PER_CONNECTION,
             ));
         }
-        follows.entry(place).or_default();
-        joined
-            .known_followers
-            .entry(place)
-            .or_default()
-            .insert(client);
-        Ok(())
+        for place in places {
+            follows.entry(place).or_default().outstanding = false;
+            let followers = joined.known_followers.entry(place).or_default();
+            followers.insert(client);
+        }
+        Ok(new)
     }
 
-    /// `client` read the summary of `place`, which it follows as a block it knows of, as
-    /// `state`: told again of the next change past it. None, when it may not know of it, lets
-    /// the follow go.
+    /// `client` read the summaries of blocks it follows as ones it knows of, with that follow:
+    /// each is told of a change past what the read said. None, when it may not know of one, lets
+    /// the follow go. A read that does not follow is none of this: what it took may not reach
+    /// what the follow is for.
     pub(crate) async fn known_read(
         &self,
         client: u64,
-        place: Place,
-        state: Option<crate::blocks::KnownState>,
+        read: impl IntoIterator<Item = (Place, Option<crate::blocks::KnownState>)>,
     ) {
         let mut joined = self.joined.lock().await;
-        let Some(told) = joined
-            .known_follows
-            .get_mut(&client)
-            .and_then(|follows| follows.get_mut(&place))
-        else {
-            return;
-        };
-        match state {
-            Some(state) => {
-                *told = KnownTold {
-                    read: Some(state),
-                    outstanding: false,
-                };
-            }
-            None => {
-                if let Some(follows) = joined.known_follows.get_mut(&client) {
-                    follows.remove(&place);
-                }
-                unindex(&mut joined.known_followers, place, client);
+        for (place, state) in read {
+            if state.is_none() {
+                joined.unfollow_known(client, place);
+            } else if let Some(told) = joined.known_told(client, place) {
+                told.read = state;
             }
         }
-    }
-
-    /// Whether `client` follows any block as one it knows of, so a summary read needs no lock
-    /// of the hub otherwise.
-    pub async fn follows_known(&self, client: u64) -> bool {
-        let joined = self.joined.lock().await;
-        joined
-            .known_follows
-            .get(&client)
-            .is_some_and(|follows| !follows.is_empty())
     }
 
     pub async fn unfollow_known(&self, client: u64, place: Place) {
-        let mut joined = self.joined.lock().await;
-        if let Some(follows) = joined.known_follows.get_mut(&client) {
-            follows.remove(&place);
-        }
-        unindex(&mut joined.known_followers, place, client);
+        self.joined.lock().await.unfollow_known(client, place);
     }
 
     /// The connections following any of `blocks` in `organization` as blocks they know of that
@@ -478,15 +470,11 @@ impl WatchHub {
     }
 
     /// Tells `client` that `place`, which it follows as a block it knows of, changed: once,
-    /// until it reads the summary again (`known_read`).
+    /// until it reads the summary again (`follow_known`).
     pub async fn known_changed(&self, client: u64, place: Place) {
         let send = {
             let mut joined = self.joined.lock().await;
-            let Some(told) = joined
-                .known_follows
-                .get_mut(&client)
-                .and_then(|follows| follows.get_mut(&place))
-            else {
+            let Some(told) = joined.known_told(client, place) else {
                 return;
             };
             !std::mem::replace(&mut told.outstanding, true)

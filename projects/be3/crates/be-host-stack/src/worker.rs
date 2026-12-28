@@ -2160,7 +2160,7 @@ impl Session<'_> {
                         );
                         crate::joining::heard(peer, shared, &self.tasks.0, event.as_ref());
                         // What a push has read again is out of step where the read is defined
-                        // (`read_trees`, `reread_known_only`, `refresh`).
+                        // (`read_trees`, `follow_known`, `refresh`).
                         heard(peer, shared, &self.tasks.0, event).await;
                         if keyed {
                             self.unlock(peer, shared).await;
@@ -5888,18 +5888,14 @@ async fn heard(
             spawn_listings(peer, shared, tasks);
         }
         Some(Event::Roots) => {
-            let known_only = {
-                let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-                held.graph.roots();
-                held.graph.known_only()
-            };
+            shared
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .graph
+                .roots();
             spawn_listings(peer, shared, tasks);
             // An offer of ownership made, withdrawn or taken tells the roots too.
             tasks.owner_offers(peer, shared);
-            if !known_only.is_empty() {
-                let (peer, shared) = (Arc::clone(peer), Arc::clone(shared));
-                tasks.spawn(async move { reread_known_only(&peer, &shared, known_only).await });
-            }
         }
         Some(Event::Paired(be_block_protocol::PairingMessage { from, payload })) => {
             asked_to_pair(shared, from, &payload);
@@ -5920,8 +5916,12 @@ async fn heard(
         }
         // A block this account may only know exist changed: its summary is read again.
         Some(Event::KnownChanged(block)) => {
-            let (peer, shared) = (Arc::clone(peer), Arc::clone(shared));
-            tasks.spawn(async move { reread_known_only(&peer, &shared, vec![block]).await });
+            shared
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .graph
+                .known_changed(block);
+            spawn_listings(peer, shared, tasks);
         }
         Some(Event::MutesChanged) => tasks.mutes(peer, shared),
         // A notice to show, or a contact's key change, a record of a contact made or removed,
@@ -6064,70 +6064,58 @@ pub(super) fn spawn_listings(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>
     }
 }
 
-/// Follows the blocks the graph holds that this account may only know exist, which no tree
-/// tells of (`Peer::follow_known`), putting what each read answers; and lets go of those it may
-/// view now, or that are gone.
+/// Reads the blocks the graph holds that this account may only know exist, which no tree tells
+/// of, following them (`Peer::follow_known`): those new to it, those the server says changed, and
+/// all of them when a move or a grant may have opened them or taken them out of reach. Lets go of
+/// `unknown`, which it may view now, or which are gone.
 async fn follow_known(
     peer: &Arc<Peer<Store>>,
     shared: &Arc<Mutex<Shared>>,
     known: Vec<Uuid>,
     unknown: Vec<Uuid>,
 ) {
-    for block in unknown {
-        let _ = peer.unfollow_known(block).await;
-    }
-    for block in known {
-        let since = peer.sent_since();
-        match peer.follow_known(block).await {
-            Ok(Some(summary)) => {
-                let node = answered(peer, &summary, since);
-                shared
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .graph
-                    .put(node, summary.changed);
-            }
-            Ok(None) => {
-                let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-                held.graph.known_gone(block);
-                if !held.graph.unsettled(block) {
-                    held.graph.forget(block);
-                }
-            }
-            Err(error) => record(shared, error),
-        }
-    }
-}
-
-/// Reads again the blocks the graph holds that this account may only know exist (`known_only`):
-/// a move or a grant may have opened them, or taken them out of reach.
-async fn reread_known_only(
-    peer: &Arc<Peer<Store>>,
-    shared: &Arc<Mutex<Shared>>,
-    blocks: Vec<Uuid>,
-) {
     // A read again of what this device knows of already: out of step, not busy.
     be_block_client::out_of_step(async move {
+        futures_util::future::join_all(unknown.into_iter().map(|block| peer.unfollow_known(block)))
+            .await;
+        let asked_on = peer.connection();
         let since = peer.sent_since();
-        let found = match peer.read_summaries(&blocks).await {
+        let found = match peer.follow_known(&known).await {
             Ok(found) => found,
-            Err(error) => return record(shared, error),
+            Err(error) => {
+                let again = asked_again(
+                    &error,
+                    Arc::ptr_eq(&asked_on, &peer.connection()),
+                    peer.is_attached(),
+                );
+                let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                for block in known {
+                    match again {
+                        true => held.graph.known_changed(block),
+                        false if error.is_for_now() => held.graph.known_unanswered(block),
+                        false => {}
+                    }
+                }
+                drop(held);
+                return record(shared, error);
+            }
         };
         if let Err(error) = peer.learn(&found).await {
             record(shared, error);
         }
         let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-        for block in blocks {
+        for block in known {
             match found.iter().find(|summary| summary.id == block) {
                 Some(summary) => {
                     let node = answered(peer, summary, since);
                     held.graph.put(node, summary.changed);
                 }
-                // Not one made or changed here that the server has yet to hear of.
-                None if held.graph.unsettled(block) => {}
                 None => {
                     held.graph.known_gone(block);
-                    held.graph.forget(block);
+                    // Not one made or changed here that the server has yet to hear of.
+                    if !held.graph.unsettled(block) {
+                        held.graph.forget(block);
+                    }
                 }
             }
         }
