@@ -21,10 +21,13 @@ fn a_sheet_escapes_attached_to_the_bottom_of_its_layer_space() {
     assert_eq!(layers.len(), 1, "the sheet escapes");
     let layer = &layers[0];
     assert_eq!(layer.placement, LayerPlacement::Edge(LayerEdge::Bottom));
+    let bounds = LAYER_SPACE.bounds;
     assert_eq!(
-        layer.rect, LAYER_SPACE.bounds,
-        "the sheet's layer is the layer space"
+        (layer.rect.left(), layer.rect.right(), layer.rect.bottom()),
+        (bounds.left(), bounds.right(), bounds.bottom()),
+        "the sheet's layer is the sheet, on the layer space's bottom edge"
     );
+    assert!(layer.rect.height() < bounds.height() / 2.0);
     let scrim = layer.scrim.expect("it dims what lies beneath it");
     assert_eq!(scrim.rect, LAYER_SPACE.bounds);
     assert!(scrim.color.alpha() > 0);

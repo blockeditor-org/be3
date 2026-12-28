@@ -1,0 +1,64 @@
+use super::*;
+use crate::primitives::Frame;
+use crate::reactive::*;
+use crate::styled::*;
+
+/// An escaped sheet's picture is all of it, under the screen's end too, so rising, dragged and
+/// leaving it is only placed; what it holds changing draws it again.
+#[test]
+fn a_sheet_on_its_way_is_moved_not_drawn_again() {
+    let _root = RootScope::new();
+    let open = create_signal(true);
+    let filled = create_signal(ColorRole::SurfaceRaised);
+    let document = build_node(move || {
+        view! {
+            <ModalSheet open={open} detent=Detent::Fit on_close={move || open.set(false)}>
+                <Frame height=1000.0>
+                    <crate::styled::Frame height=50.0 fill={filled} />
+                </Frame>
+            </ModalSheet>
+        }
+    });
+    let mut harness = Harness::sized(document, vec2(400.0, 300.0));
+    give_layer_space(&mut harness);
+    let frame = |harness: &mut Harness| {
+        let output = harness.frame(Vec::new());
+        let shown = output.escaped.first();
+        shown.map(|shown| (shown.layer.rect, shown.output.changed))
+    };
+    let moving = |harness: &mut Harness| {
+        let mut places = Vec::new();
+        for _ in 0..40 {
+            if let Some((rect, changed)) = frame(harness) {
+                places.push((rect.min.y, rect.size(), changed));
+            }
+        }
+        places
+    };
+    let rising = moving(&mut harness);
+    let last = *rising.last().expect("it is up");
+    let sized: Vec<_> = rising
+        .iter()
+        .filter(|(_, size, _)| *size == last.1)
+        .collect();
+    assert!(
+        sized.len() > 5,
+        "it takes its whole size as it sets out: {rising:?}"
+    );
+    assert!(sized[0].0 > last.0 + 20.0, "it rises: {rising:?}");
+    let drawn = sized.iter().filter(|(_, _, changed)| *changed).count();
+    assert!(drawn <= 1, "drawn {drawn} times as it rose: {rising:?}");
+
+    filled.set(ColorRole::Accent);
+    let (rect, changed) = frame(&mut harness).expect("it is up");
+    assert!(changed, "what it holds is another colour");
+    assert_eq!(rect.min.y, last.0);
+
+    open.set(false);
+    let leaving = moving(&mut harness);
+    assert!(
+        leaving.len() > 3 && leaving.iter().all(|(_, _, changed)| !changed),
+        "{leaving:?}"
+    );
+    assert!(leaving.last().expect("it left").0 > last.0 + 20.0);
+}
