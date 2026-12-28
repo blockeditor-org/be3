@@ -678,6 +678,7 @@ fn add_artifact(
             source_type,
             exporter: exporter.to_owned(),
             settings,
+            rest: Default::default(),
         },
     );
     metadata.insert(

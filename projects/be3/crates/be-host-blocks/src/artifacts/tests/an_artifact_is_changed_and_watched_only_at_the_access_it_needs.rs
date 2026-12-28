@@ -45,6 +45,7 @@ fn artifact(name: &str) -> Uuid {
             source_type: Uuid::from_u128(0xb),
             exporter: "png".to_owned(),
             settings: Vec::new(),
+            rest: Default::default(),
         }),
     );
     be_host_stack::wait_until("the artifact is listed, editable", |_| {
