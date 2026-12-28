@@ -220,6 +220,9 @@ in a tab the keyboard is in gets it at once.
   block's content, its session state, its settings, its view.
 - The New menu (92 / 126, a step of 67) and the settings (357 the first time) are openings too: find what
   their first pictures wait for or build.
+- Set aside: a type says in its module's answer which references are read with it (a view's database, a
+  database's schema), so the stack reads them along. It spares a database 20–30 ms and nothing else
+  anything, for a declaration every type module's answer carries.
 - Hold: the calls to the stack from the click to the first picture.
 
 ### 3. A large list or table touches only what changed
