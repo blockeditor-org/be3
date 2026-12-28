@@ -1783,6 +1783,9 @@ fn OwnPlaceFixture() -> NodeId {
     let item = view! {
         <Frame width=20.0 height=20.0 fill={AMBER} />
     };
+    let unscaled = view! {
+        <Frame fill={GREEN} />
+    };
     let within = view! {
         <Frame width=8.0 height=8.0 fill={GREEN} />
     };
@@ -1810,6 +1813,7 @@ fn OwnPlaceFixture() -> NodeId {
                         </CanvasItem>
                     </Canvas>
                 </CanvasItem>
+                <CanvasItem x=20.0 y=36.0 width=16.0 height=8.0>{unscaled}</CanvasItem>
             </Canvas>
         </Frame>
     };
@@ -1820,6 +1824,7 @@ fn OwnPlaceFixture() -> NodeId {
             <OwnPlace name="Row" node={row} />
             <OwnPlace name="Item" node={item} />
             <OwnPlace name="Within" node={within} />
+            <OwnPlace name="Unscaled" node={unscaled} />
             <Button id="own_place.zoom" label="Zoom" on_click={move || zoomed.set(true)} />
         </List>
     }

@@ -29,8 +29,6 @@ struct Mover {
     /// Its corner on the page, and how far it is scrolled, in its own units.
     corner: (f64, f64),
     scrolled: (f64, f64),
-    /// How large one unit of what it holds is on the page.
-    unit: f64,
 }
 
 const PAGE: Space = Space {
@@ -49,11 +47,16 @@ impl Spaces {
             .ok()?;
         let space = self.around(&element);
         let bounds = element.get_bounding_client_rect();
-        let size = laid_size(&element, (bounds.width(), bounds.height()), space.shown);
+        let zoom = match element.has_attribute(SCALES) {
+            true => space.zoom,
+            false => 1.0,
+        };
+        let unit = space.shown * zoom;
+        let size = laid_size(&element, (bounds.width(), bounds.height()), unit);
         let at = match space.mover {
             Some(mover) => pos2(
-                laid((bounds.left() - mover.corner.0) / mover.unit + mover.scrolled.0),
-                laid((bounds.top() - mover.corner.1) / mover.unit + mover.scrolled.1),
+                laid((bounds.left() - mover.corner.0) / unit + mover.scrolled.0),
+                laid((bounds.top() - mover.corner.1) / unit + mover.scrolled.1),
             ),
             None => window.min,
         };
@@ -80,14 +83,12 @@ impl Spaces {
         };
         let space = match (holder.has_attribute(MOVES), holder.has_attribute(SCALES)) {
             (true, _) => {
-                let zoom = canvas_scale(holder);
                 let bounds = holder.get_bounding_client_rect();
                 Space {
-                    zoom,
+                    zoom: canvas_scale(holder),
                     mover: Some(Mover {
                         corner: (bounds.left(), bounds.top()),
                         scrolled: (number(holder, "scrollLeft"), number(holder, "scrollTop")),
-                        unit: around.shown * zoom,
                     }),
                     ..around
                 }
