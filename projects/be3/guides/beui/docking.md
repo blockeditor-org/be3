@@ -260,8 +260,9 @@ both). So does a document whose first link puts it in a group with what it opene
 group, strip and all. What stays is `inert`: it takes no press, has no keyboard and is not read, its
 editor's layers too (`LayerInput::inert`), and what is typed meanwhile reaches nothing. What is seen though
 the state shows another, there or beneath a page that slides, still counts as visible to the editors
-joined to the dock (`State::linger`), which draw no other bodies. The panel of a gathered dock, and a
-stacked page switched to without a slide, hold nothing: there the new one shows as far as it is.
+joined to the dock (`State::linger`), which draw no other bodies. The panel of a gathered dock, a
+stacked page switched to without a slide, and a `see_through` tab, behind which the new one would show,
+hold nothing: there the new one shows as far as it is.
 
 The switcher walks
 tabs in the order they were shown, across panes and windows, like Alt+Tab;
