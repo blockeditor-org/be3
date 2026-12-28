@@ -89,7 +89,7 @@ pub(crate) fn interactive(props: InteractiveProps) -> NodeId {
     };
     let interactive = with_document(|document| {
         let interactive = document.create_interactive(focusable);
-        let node = document.arena.touch_mut_as::<InteractiveNode>(interactive);
+        let node = document.arena.state_mut_as::<InteractiveNode>(interactive);
         if let Some(focus) = node.focus.as_mut() {
             focus.yields_tab_stop = yields_tab_stop;
             focus.on_focus_change = on_focus_change;

@@ -644,7 +644,7 @@ impl Document {
         offset: NodeOf<OffsetNode>,
         handler: impl FnMut(()) + 'static,
     ) {
-        self.arena.touch_mut_as::<OffsetNode>(offset).on_steer = Callback::new(handler);
+        self.arena.state_mut_as::<OffsetNode>(offset).on_steer = Callback::new(handler);
     }
 
     pub fn first_offset_within(&self, id: NodeId) -> Option<NodeOf<OffsetNode>> {
@@ -677,7 +677,7 @@ impl Document {
         offset: NodeOf<OffsetNode>,
         handler: impl FnMut(ScrollPosition) + 'static,
     ) {
-        self.arena.touch_mut_as::<OffsetNode>(offset).on_change = Callback::new(handler);
+        self.arena.state_mut_as::<OffsetNode>(offset).on_change = Callback::new(handler);
     }
 }
 

@@ -544,7 +544,7 @@ them:
   a pure function of the node and its constraint. Reach children through
   `beui_core::layout`, never another element's methods.
 - **Setters** pick the arena accessor by what reads the field (`get_mut_as`,
-  `paint_mut_as`, `touch_mut_as`, `state_mut`), and call it only on a change.
+  `paint_mut_as`, `state_mut_as`, `state_mut`), and call it only on a change.
 - **Spaces.** Each node lays out and paints from its own origin, so a node that
   only moves keeps its layout and shapes, and a scroll or canvas content space
   (`Document::enter_space`) makes scrolling and panning change one translation.
@@ -597,7 +597,9 @@ them:
   thread (`beui_core::paint_tools::install_paint_tools`): every frame then
   paints again from scratch and fails when the retained painting differs or
   changed outside the damage. The core repaints and names the nodes; the
-  verifier compares. `BEUI_OVER_REPAINT=1`, or
+  verifier compares. Each frame's accessibility tree is made again from scratch
+  too, and fails where the kept one differs, as marks alone keep it
+  (projects/be3/guides/performance.md). `BEUI_OVER_REPAINT=1`, or
   `PaintVerifier::detect_over_repaint`, reports frames that damage over four
   times what changed.
 - **Seeded input.** beui-demo's

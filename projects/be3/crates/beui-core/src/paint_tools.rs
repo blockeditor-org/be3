@@ -46,7 +46,8 @@ pub struct PaintCheck<'a> {
 
 /// Checks each frame's painting. While one is installed (`install_paint_tools`), a document
 /// paints every frame again from scratch and panics when the retained painting differs from
-/// it, or when what `check` finds changed lies outside the damage.
+/// it, or when what `check` finds changed lies outside the damage. It makes its accessibility tree
+/// again from scratch too, and panics where the kept one differs.
 pub trait PaintTools {
     fn check(&self, check: PaintCheck<'_>) -> Vec<PaintFailure>;
 }
