@@ -933,7 +933,8 @@ index and search it locally.
   since each write is a commit of the index whatever it holds. It asks only a
   type whose module already runs: starting one, or retrying a define each
   round, would stall the opens and edits behind it. A document's
-  text is indexed up to `MAX_TEXT` (1 MiB) bytes. Blocks whose index has no
+  text is indexed up to `MAX_TEXT` (1 MiB) bytes, with a rest every few hundred words or terms
+  (`be_lib_search::Parts::rest`), so the stack's other work goes on meanwhile. Blocks whose index has no
   head on this device yet are parked until it has one, not queued each round.
   The host is busy (`Searching::busy`, which tests settle on) while a workspace
   it may edit wants an index and has none, while one is being made or named, and
