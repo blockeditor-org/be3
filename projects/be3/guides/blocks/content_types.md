@@ -287,6 +287,12 @@ reads what another wrote:
   an older build never drops what a newer one wrote. An undecodable register
   reads as its default, keeps its bytes until set, and locks its object, the
   same whether a document was loaded with it or an edit set it.
+- **A name for what builds may learn more of**, such as a text's language, is stored as a name
+  and not an enum: a build that does not know it takes a plain reading and keeps it. A text's
+  (`be_type_text::TextLanguage`) is the extension its file had, so names are never compared to ask
+  whether two texts are in one language: whoever reads them maps the aliases (`yml` and `yaml`).
+  A peer wrote the bytes, so what a stored value may be holds as it is read too, with the bytes
+  left alone: a name out of bounds reads as plain text, a width as the nearest there is.
 - **A grid** takes at most 64 MiB of cells; an edit that makes a larger one is refused.
 - **`#[schema(critical)]`** fields: an older build that does not know a critical
   field set away from its default locks that object (`Document::is_locked`) but

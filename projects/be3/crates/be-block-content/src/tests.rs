@@ -1,4 +1,5 @@
 use super::*;
+use crate::plain::export_name;
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 
@@ -8,6 +9,7 @@ mod a_blob_puts_its_header_before_its_payload;
 mod a_blob_saves_its_header_and_payload_as_separate_parts;
 mod a_block_link_is_found_by_its_fragment_whatever_its_host;
 mod a_decoded_blob_reads_its_payload_from_where_it_was_stored;
+mod a_long_name_is_cut_and_keeps_its_extension;
 mod a_set_absorbed_drops_an_earlier_set_only_when_nothing_else_reads_it;
 mod a_view_state_is_written_read_and_skipped_when_unchanged;
 mod a_view_states_refs_are_repointed_and_blanked_by_its_children;
