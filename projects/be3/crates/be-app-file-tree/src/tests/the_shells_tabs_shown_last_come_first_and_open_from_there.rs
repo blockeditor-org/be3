@@ -25,5 +25,15 @@ fn the_shells_tabs_shown_last_come_first_and_open_from_there() {
             [(Uuid::from_u128(1012), Some(SHELL))],
             "the shell is asked for the tab, by the view of its document"
         );
+
+        fixture.test.key(Key::Enter, Modifiers::NONE);
+        fixture.settle();
+        let opens = fixture.test.take_opens();
+        let opens: Vec<_> = opens.iter().map(|open| (open.block_id, open.keyboard)).collect();
+        assert_eq!(
+            opens,
+            [(Uuid::from_u128(1012), true)],
+            "Enter goes on in it, as in any file"
+        );
     }
 }

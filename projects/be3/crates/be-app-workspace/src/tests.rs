@@ -514,6 +514,7 @@ fn follow(fixture: &mut Fixture, from: Uuid, to: Uuid) {
         via: None,
         editor: None,
         from: Some(from),
+        keyboard: false,
     });
     fixture.settle();
     fixture.test.settle();
