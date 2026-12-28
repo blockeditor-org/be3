@@ -997,6 +997,9 @@ index and search it locally.
   screens are off for want of input (`DesktopHost::idle`), and reads power from
   UPower's `OnBattery` (`be_host_services::battery`); a host that
   cannot tell leaves both true, so the pass waits on its own idleness there.
+- **A damaged index is made again.** It is only worked out from the blocks, so what a write or a
+  catch-up finds damaged is written over with an empty one (`search::remake`), whose
+  watermark has the root's next catch-up list every block. One a newer build saved is left as it is.
 - **Catching up.** When this device is connected and may edit a root whose
   index is named, `start_catch_ups` asks `Peer::changed_since(root, watermark)`
   (the index's `Index::watermark`) once per connection: the blocks it lists
