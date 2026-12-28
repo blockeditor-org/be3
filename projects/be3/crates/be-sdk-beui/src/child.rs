@@ -334,9 +334,19 @@ fn SubregionView(
             state
         />
     };
+    // What its owner shows over the child stays clear of the bars the child runs on beneath.
+    let clear = create_memo(move || {
+        let [left, top, right, bottom] = insets.with(|over| {
+            [over.left, over.top, over.right, over.bottom].map(beui::styled::Space::Custom)
+        });
+        beui::styled::Padding::new(left, top, right, bottom)
+    });
     let inner = match content.map(|content| content.call(handle)) {
         Some(child) => view! {
-            <Layers>{picture}{child}</Layers>
+            <Layers>
+                {picture}
+                <Frame padding={clear}>{child}</Frame>
+            </Layers>
         },
         None => picture,
     };

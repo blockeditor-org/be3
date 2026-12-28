@@ -29,8 +29,8 @@ pub const BAND_FILL: ColorRole = ColorRole::Surface;
 /// How far inside its pane's edges a tab's content lies, but along the dock's own.
 pub const PLATE_EDGE: Space = Space::Xs2;
 
-/// The surface of a dock's bar, around a [`Toolbar`] of its `children`: raised and rounded over
-/// its dock, flat in a band beside it. Offered less than it needs, it lets `.shrink(..)`
+/// The surface of a dock's bar, around a [`Toolbar`] of its `children`: raised and rounded where
+/// it floats over its page, flat in a band beside it. Offered less than it needs, it lets `.shrink(..)`
 /// children narrow (through `least_length`) before it scrolls.
 #[component]
 pub fn DockBarSurface(
@@ -42,7 +42,7 @@ pub fn DockBarSurface(
     let bar = use_dock_bar();
     let surface = bar.map_or_else(NodeRef::new, |bar| bar.surface());
     let direction = create_memo(move || bar.map_or(Direction::Horizontal, |bar| bar.direction()));
-    let band = create_memo(move || bar.is_some_and(|bar| bar.placement().is_beside()));
+    let band = create_memo(move || bar.is_some_and(|bar| !bar.floats()));
     let fill = create_memo(move || match band.get() {
         true => BAND_FILL,
         false => ColorRole::Control,

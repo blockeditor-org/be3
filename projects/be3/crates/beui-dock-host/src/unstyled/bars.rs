@@ -38,6 +38,7 @@ use super::reveal::DockEdgeBand;
 use super::{
     DockAlign, DockBand, DockBarPlacement, DockDragged, DockEdge, DockMode, DockState, Entry,
     FLOAT_INSET, Held, State, TabId, holding_area,
+    report_size,
 };
 
 const WINDOW_ROOM: f32 = 4096.0;
@@ -68,6 +69,12 @@ impl DockBarDriver for State {
         self.lifting
             .looks(bar)
             .or_else(|| self.state.with(|state| state.bar_placement(bar)))
+    }
+
+    fn runs_beneath(&self, bar: TabId) -> bool {
+        self.panels.is_alive()
+            && self.stacks()
+            && !self.state.with(|state| state.is_dock_bar(bar))
     }
 
     fn display(&self, bar: TabId) -> Option<u32> {
@@ -639,6 +646,12 @@ impl State {
         size: Vec2,
     ) -> Vec<(BarPlace, Rect, String)> {
         let (length, thickness) = (size.x.max(size.y), size.x.min(size.y));
+        let (body, area) = match on {
+            BarOn::Pane(_) if untrack(|| self.stacks()) => {
+                (body.shrink(self.bar_margin), area.shrink(self.bar_margin))
+            }
+            _ => (body, area),
+        };
         let rest = |along: f32| {
             let (start, end) = (along - length / 2.0, along + length / 2.0);
             match edge {
@@ -1087,6 +1100,12 @@ pub(super) fn DockBarred(dock: State, holder: BarHolder, children: Child) -> Nod
             });
         });
     }
+    // Rebuilt with the dock's tree as it stacks or is tiled again.
+    if matches!(holder, BarHolder::Tab(_)) && untrack(|| dock.stacks()) {
+        return view! {
+            <DockBarredOver dock holder pane body>{children}</DockBarredOver>
+        };
+    }
     view! {
         <List @node_ref=&pane direction=Direction::Vertical spacing=0.0>
             <DockBand dock holder edge=DockEdge::Top />
@@ -1104,6 +1123,56 @@ pub(super) fn DockBarred(dock: State, holder: BarHolder, children: Child) -> Nod
             </ListItem>
             <DockBand dock holder edge=DockEdge::Bottom />
         </List>
+    }
+}
+
+/// What the tab of `holder` shows, with the bars beside it over it, each along its edge: how far
+/// they reach over it is offered to it as insets.
+#[component]
+fn DockBarredOver(
+    dock: State,
+    holder: BarHolder,
+    pane: NodeRef,
+    body: NodeRef,
+    children: Child,
+) -> NodeId {
+    let bands = DockEdge::ALL.map(|edge| {
+        let band = view! {
+            <DockBand dock holder edge />
+        };
+        let size = create_signal(Vec2::ZERO);
+        report_size(band, size);
+        (band, size)
+    });
+    let [(top, above), (bottom, below), (left, before), (right, after)] = bands;
+    let covers = create_memo(move || Sides {
+        top: above.get().y,
+        bottom: below.get().y,
+        left: before.get().x,
+        right: after.get().x,
+    });
+    view! {
+        <Layers @node_ref=&pane>
+            <Frame padding={covers}>
+                <Layers @node_ref=&body>
+                    {children}
+                    <DockBarFloats dock holder />
+                </Layers>
+            </Frame>
+            <List direction=Direction::Vertical spacing=0.0>
+                {top}
+                <ListItem grow=1.0>
+                    <List direction=Direction::Horizontal spacing=0.0>
+                        {left}
+                        <ListItem grow=1.0>
+                            <Frame />
+                        </ListItem>
+                        {right}
+                    </List>
+                </ListItem>
+                {bottom}
+            </List>
+        </Layers>
     }
 }
 
@@ -1188,6 +1257,11 @@ fn DockTabBand(dock: State, holder: BarHolder, edge: DockEdge) -> NodeId {
     let bars = dock.bars_at(holder, edge, false, move |placement| {
         placement.is_beside() && placement.edge() == edge
     });
+    let over = untrack(|| dock.stacks());
+    let margin = match over {
+        true => dock.bar_margin,
+        false => 0.0,
+    };
     view! {
         <List direction={edge.direction().across()} spacing=0.0>
             <Show value={move || !bars.with(Vec::is_empty)}>|| {
@@ -1200,6 +1274,7 @@ fn DockTabBand(dock: State, holder: BarHolder, edge: DockEdge) -> NodeId {
                             holder
                             edge
                             placement={DockBarPlacement::Beside(edge, DockAlign::Start)}
+                            margin
                             ends
                         />
                         <DockBarRun
@@ -1207,6 +1282,7 @@ fn DockTabBand(dock: State, holder: BarHolder, edge: DockEdge) -> NodeId {
                             holder
                             edge
                             placement={DockBarPlacement::Beside(edge, DockAlign::Center)}
+                            margin
                             ends
                         />
                         <DockBarRun
@@ -1214,11 +1290,15 @@ fn DockTabBand(dock: State, holder: BarHolder, edge: DockEdge) -> NodeId {
                             holder
                             edge
                             placement={DockBarPlacement::Beside(edge, DockAlign::End)}
+                            margin
                             ends
                         />
                     </Layers>
                 };
-                dock.bar_band.call(DockBarBandHandle { edge, body })
+                match over {
+                    true => body,
+                    false => dock.bar_band.call(DockBarBandHandle { edge, body }),
+                }
             }</Show>
         </List>
     }
@@ -1230,6 +1310,7 @@ pub(super) fn DockBarRun(
     holder: BarHolder,
     edge: DockEdge,
     placement: DockBarPlacement,
+    #[prop(default = 0.0)] margin: f32,
     ends: Signal<[f32; 2]>,
 ) -> NodeId {
     let bars = dock.bars_at(holder, edge, false, move |held| held == placement);
@@ -1239,7 +1320,7 @@ pub(super) fn DockBarRun(
             bars
             placement
             direction={edge.direction()}
-            margin=0.0
+            margin
             ends
             held={NodeRef::new()}
         />

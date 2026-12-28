@@ -10,6 +10,7 @@ use beui_view::types::window::{WindowEdge, WindowId};
 use beui_view::types::{Direction, HostTransform, PointerPress, Pos2, Rect, Vec2};
 
 use crate::link::{DockBarMove, DockDragStage, DockHosted, DockRequest};
+use crate::DockMode;
 
 pub trait DockTabDriver {
     fn handle(&self, tab: TabId) -> Option<NodeId>;
@@ -350,6 +351,8 @@ pub fn dock_opening(opens: Memo<bool>) {
 
 pub trait DockBarDriver {
     fn placement(&self, bar: TabId) -> Option<DockBarPlacement>;
+    /// Whether the page `bar` belongs to runs on beneath a bar beside it (`DockBarControl::floats`).
+    fn runs_beneath(&self, bar: TabId) -> bool;
     /// The display one of the dock's own bars is on.
     fn display(&self, bar: TabId) -> Option<u32>;
     fn is_hidden(&self, bar: TabId) -> bool;
@@ -530,6 +533,23 @@ impl DockBarControl {
             }
         };
         placement.unwrap_or(self.declared)
+    }
+
+    /// Whether it floats over its page, as one beside its tab does too where the dock shows one tab
+    /// at a time.
+    pub fn floats(&self) -> bool {
+        if !self.placement().is_beside() {
+            return true;
+        }
+        let bar = self.bar;
+        match self.backing() {
+            Backed::Local(_) => self.driver().is_some_and(|driver| driver.runs_beneath(bar)),
+            Backed::Hosted { hosted, .. } => hosted.with(|hosted| {
+                hosted.as_ref().is_some_and(|hosted| {
+                    hosted.mode == DockMode::Stacked && hosted.bar_display(bar).is_none()
+                })
+            }),
+        }
     }
 
     /// The display one of the dock's own bars is on; `None` while it is on none there, and for a
