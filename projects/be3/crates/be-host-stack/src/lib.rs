@@ -181,6 +181,9 @@ pub struct Config {
     pub email: String,
     pub data_dir: PathBuf,
     pub clock: be_block_client::Clock,
+    /// The type of the block a UI opens it in, whose module starts with it; none without a UI,
+    /// which may open no such block.
+    pub opens_in: Option<Uuid>,
 }
 
 impl Config {

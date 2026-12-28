@@ -37,6 +37,7 @@ fn a_declared_module_starts_only_when_its_type_is_first_needed() {
     assert_eq!(modules.module_of(LAZY), Some(0));
     assert!(kind_of(LAZY).is_none());
 
+    modules.start(LAZY);
     pollster::block_on(modules.load(0));
     assert_eq!(STARTS.load(Ordering::SeqCst), 1);
     assert!(

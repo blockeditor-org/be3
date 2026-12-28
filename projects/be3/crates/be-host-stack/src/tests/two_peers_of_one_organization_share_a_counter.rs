@@ -24,6 +24,7 @@ fn two_peers_of_one_organization_share_a_counter() {
         email: "counter@example.com".to_owned(),
         data_dir: elsewhere.clone(),
         clock: be_block_client::Clock::real(),
+        opens_in: None,
     });
     open(block, CounterContent::CONTENT_TYPE);
 

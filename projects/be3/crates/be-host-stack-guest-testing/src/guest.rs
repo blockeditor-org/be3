@@ -362,6 +362,7 @@ fn local(organization: Uuid) -> be_host_stack::Config {
         email: "guest@example.com".to_owned(),
         data_dir: "/data".into(),
         clock: be_block_client::Clock::real(),
+        opens_in: None,
     }
 }
 
