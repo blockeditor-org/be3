@@ -14,7 +14,6 @@ use uuid::Uuid;
 
 use super::bar::Shell;
 use super::launcher::{ProgramSearch, Programs};
-use super::popup::BarPopup;
 use super::sessions::Sessions;
 
 const PANEL_WIDTH: Size = Size::Custom(400.0);
@@ -150,12 +149,12 @@ pub(crate) fn ProgramsPanelButton(shell: Shell, bar: TabId, display: u32) -> Nod
     });
     let button = NodeRef::new();
     view! {
-        <BarPopup
+        <Button
             @node_ref={&button}
             label="Apps"
             glyph={Some(ICON_LAYOUT_GRID)}
             icon_only=true
-            width=PANEL_WIDTH
+            popover_width=PANEL_WIDTH
             open={programs_panel.shown_at(opened)}
             @test_id={"desktop.apps"}
         >|handle: PopupHandle|
@@ -166,7 +165,7 @@ pub(crate) fn ProgramsPanelButton(shell: Shell, bar: TabId, display: u32) -> Nod
                 close={handle.close}
                 menu={PickAnchor::Node(button)}
             />
-        </BarPopup>
+        </Button>
     }
 }
 

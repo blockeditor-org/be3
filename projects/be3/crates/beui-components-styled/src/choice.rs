@@ -13,10 +13,8 @@ use beui_components_unstyled::{
 };
 use beui_view::reactive::*;
 
-use crate::segmented_control::TRACK_PADDING;
-use crate::text::{Text, TextColor, use_text_room};
+use crate::text::{Text, TextColor};
 use crate::theme::use_tap_height;
-use crate::tokens::Length;
 use beui_view::types::{Align, Align2, Direction};
 
 pub(crate) const OPTION_SPACING: Space = Space::Sm;
@@ -170,18 +168,12 @@ pub(super) fn SegmentFace(handle: ChoiceOptionHandle) -> NodeId {
         false => TextColor::Muted,
     });
     let fill_color = create_memo(move || background(selected.get(), hovered.get()));
-    // What the track around it leaves of a control's height.
-    let control = use_text_room(Size::Control);
-    let height = create_memo(move || {
-        Length::AtLeast(Size::Custom(control.get().px() - 2.0 * TRACK_PADDING.px()))
-    });
     view! {
         <Frame
             fill={fill_color}
             focus={focused}
             focus_offset=Stroke::Hairline
             radius=Radius::Sm
-            height
             align={Align2::new(Align::Stretch, Align::Center)}
             padding=SEGMENT_PADDING
         >

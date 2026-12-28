@@ -170,7 +170,7 @@ fn HalfFace(
     });
     // Within the frame's inset the two are as tall as another button.
     let row = place.row();
-    let height = create_memo(move || match place.get().height(row.get()) {
+    let height = create_memo(move || match place.get().height(false, row.get()) {
         Length::AtLeast(size) => Length::AtLeast(Size::Custom(size.px() - 2.0 * INSET.px())),
         height => height,
     });

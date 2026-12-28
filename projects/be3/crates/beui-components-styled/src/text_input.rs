@@ -1,5 +1,5 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
-use crate::place::{AtPlace, Place};
+use crate::place::{AtPlace, FIELD_INSET, Place};
 use beui_view::primitives::Interactive;
 use beui_view::types::icons::Glyph;
 
@@ -23,7 +23,6 @@ use beui_view::types::TextAlign;
 use beui_view::types::{Align, Direction};
 
 const PADDING_HORIZONTAL: Space = Space::Md;
-const CLEAR_PADDING: Space = Space::Sm;
 
 #[component]
 pub fn TextInput(
@@ -146,9 +145,9 @@ pub(crate) fn TextInputFrame(
                     </Show>
                     <ListItem grow=1.0>{field}</ListItem>
                     <Show value={move || clearable.get() && !empty.get()}>
-                        <Frame padding={Padding::horizontal(CLEAR_PADDING)}>
+                        <Frame padding={Padding::ZERO.right(FIELD_INSET)}>
                             <Interactive capture_presses=true press_focus=false>
-                                <AtPlace place=Place::Line>||
+                                <AtPlace place=Place::Field>||
                                     <Button
                                         icon_only=true
                                         glyph=ICON_X
@@ -160,9 +159,9 @@ pub(crate) fn TextInputFrame(
                         </Frame>
                     </Show>
                     <Show value={copyable}>
-                        <Frame padding={Padding::horizontal(CLEAR_PADDING)}>
+                        <Frame padding={Padding::ZERO.right(FIELD_INSET)}>
                             <Interactive capture_presses=true press_focus=false>
-                                <AtPlace place=Place::Line>||
+                                <AtPlace place=Place::Field>||
                                     <Button
                                         icon_only=true
                                         glyph=ICON_COPY

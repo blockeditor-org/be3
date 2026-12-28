@@ -9,8 +9,6 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{Editor, HostWindowId, desktop};
 use be_sdk_shell::{PickableList, picks_windows};
 
-use super::popup::BarPopup;
-
 const PANEL_WIDTH: Size = Size::Custom(360.0);
 const SECTION_SPACING: Space = Space::Md;
 
@@ -28,15 +26,15 @@ pub(crate) fn unpick(editor: Editor, window: HostWindowId) {
 #[component]
 pub(crate) fn PickButton(editor: Editor) -> NodeId {
     view! {
-        <BarPopup
+        <Button
             label="Show a window or display"
             glyph={Some(ICON_PLUS)}
             icon_only=true
-            width=PANEL_WIDTH
+            popover_width=PANEL_WIDTH
             @test_id={"desktop.pick"}
         >|handle: PopupHandle|
             <PickPanel editor handle />
-        </BarPopup>
+        </Button>
     }
 }
 

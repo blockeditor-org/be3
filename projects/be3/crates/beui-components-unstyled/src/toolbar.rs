@@ -38,8 +38,6 @@ pub enum ToolbarRoom {
     Wide,
     /// For icons.
     Narrow,
-    /// For icons, on a line of its own to be hit by a finger.
-    Phone,
     /// For one icon beside a page's name: that of the first action pinned with `Pin::Icon`.
     Named,
 }

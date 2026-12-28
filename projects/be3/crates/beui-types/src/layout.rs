@@ -46,6 +46,9 @@ pub struct Sizing {
     pub shrink: f32,
     pub align: Option<Align>,
     pub gap: Option<f32>,
+    /// Never shorter than what it holds may be (its scrolls count as nothing), however little it
+    /// has a share of, as CSS `min-height: auto` keeps it.
+    pub whole: bool,
     /// Stays at the start edge of what is visible of its list (the scroll around it) once
     /// scrolled to it, within the list, as CSS `position: sticky` does.
     pub sticky: bool,
@@ -63,6 +66,7 @@ impl Default for Sizing {
             shrink: 0.0,
             align: None,
             gap: None,
+            whole: false,
             sticky: false,
             rows_missing: false,
         }

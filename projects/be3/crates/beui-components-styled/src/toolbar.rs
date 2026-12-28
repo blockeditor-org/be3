@@ -12,7 +12,7 @@ use crate::border::Separator;
 use crate::button::{Button, ButtonFace, ButtonRole};
 use crate::frame::Frame;
 use crate::list::List;
-use crate::place::{Place, Placed, Upright};
+use crate::place::{Place, Placed};
 use crate::text::use_text_room;
 use crate::tokens::{Length, Padding, Size, Space};
 use beui_view::types::MainPointer;
@@ -46,23 +46,21 @@ pub fn Toolbar(
     let room = room.memo();
     // A line of tools in a row is no taller than the row lets its buttons be.
     let around = Placed::here();
-    let place = create_memo(move || match (around.get(), room.get()) {
-        (around @ (Place::Row | Place::Title), _) => around,
-        (_, ToolbarRoom::Phone | ToolbarRoom::Named) => Place::Line,
-        (_, ToolbarRoom::Wide | ToolbarRoom::Narrow) => Place::Bar,
+    let place = create_memo(move || match around.get() {
+        around @ (Place::Row | Place::Title) => around,
+        _ => Place::Bar(direction.get()),
     });
     Placed::Changing(place).provide();
-    provide_context(Upright(create_memo(move || {
-        direction.get() == Direction::Vertical
-    })));
     let pointer = use_main_pointer();
     let control = use_text_room(Size::Control);
     // As thick upright as lying, so a bar carried from one edge of a page to another fits there.
     let across = move |along: Direction| {
         create_memo(move || match (place.get(), pointer.get()) {
             _ if direction.get() == along => Length::INTRINSIC,
-            (Place::Bar, MainPointer::Coarse) => Length::AtLeast(Size::Touch),
-            (Place::Bar, MainPointer::Fine) => Length::AtLeast(control.get()),
+            // Beside a page's name, in a bar with room of its own.
+            _ if room.get() == ToolbarRoom::Named => Length::INTRINSIC,
+            (Place::Bar(_), MainPointer::Coarse) => Length::AtLeast(Size::Touch),
+            (Place::Bar(_), MainPointer::Fine) => Length::AtLeast(control.get()),
             _ => Length::INTRINSIC,
         })
     };

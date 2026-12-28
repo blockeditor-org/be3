@@ -1871,8 +1871,9 @@ pub fn TextArea(
         >
             <List spacing=0.0>
                 {match single_line {
+                    // As high as it is, wherever there is room for more.
                     true => view! {
-                        <ListItem grow=1.0>
+                        <ListItem>
                             <Editing field={field} />
                         </ListItem>
                     },

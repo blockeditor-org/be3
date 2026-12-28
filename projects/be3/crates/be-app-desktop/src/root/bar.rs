@@ -156,7 +156,6 @@ pub(crate) fn ShellDockBar(shell: Shell, bar: ShellBar) -> DockNode {
         <DockBar id={tab} placement={kind.placement()} display={bar.home} like>
             <Layers>
                 <ForEach value={move || on.get().into_iter().collect::<Vec<_>>()}>|display: u32| {
-                    provide_context(BarArea(shell.area(display)));
                     match kind {
                         BarKind::Programs => view! {
                             <ProgramsBar shell bar={tab} display />
@@ -173,9 +172,6 @@ pub(crate) fn ShellDockBar(shell: Shell, bar: ShellBar) -> DockNode {
         </DockBar>
     }
 }
-
-#[derive(Clone, Copy)]
-pub(crate) struct BarArea(pub(crate) Memo<Rect>);
 
 /// How far the display a bar is on may reach past it.
 const ANYWHERE: f32 = 1e5;

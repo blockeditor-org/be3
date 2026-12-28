@@ -176,7 +176,7 @@ impl ListNode {
                 false => 0.0,
             };
             slots.push(Slot {
-                size: self.floored(doc, painter, item, available_main),
+                size: self.floored(doc, painter, item, available_main, available_cross),
                 gap,
                 length,
             });
@@ -208,8 +208,14 @@ impl ListNode {
         painter: &Painter,
         item: &ListEntry,
         available_main: f32,
+        cross: f32,
     ) -> Sizing {
         let size = item.size;
+        if size.whole {
+            let least =
+                crate::layout::least_length(doc, painter, item.child, self.direction, cross);
+            return size.min(size.min.max(least));
+        }
         if self.direction != Direction::Horizontal || !available_main.is_finite() || !size.yields()
         {
             return size;

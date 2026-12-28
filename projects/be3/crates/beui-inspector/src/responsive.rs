@@ -12,11 +12,14 @@ use beui_core::screen_simulation::{MAXIMUM_SIZE, MINIMUM_SIZE, ScreenSimulation}
 use beui_types::NodeId;
 use beui_types::{Vec2, vec2};
 use beui_view::reactive::*;
+use beui_view::types::{Align, Align2};
 
 use super::State;
 
-pub const HEIGHT: f32 = 51.0;
 const PADDING: Space = Space::Md;
+/// With the separator below it. A finger's bar, which is higher, fits in it too.
+pub const HEIGHT: f32 = BAR_HEIGHT.px() + Stroke::Hairline.px();
+const BAR_HEIGHT: Size = Size::Custom(Size::Control.px() + 2.0 * PADDING.px());
 const SPACING: Space = Space::Sm;
 const DEVICE_WIDTH: Size = Size::Custom(140.0);
 const DIMENSION_WIDTH: Size = Size::Custom(72.0);
@@ -123,7 +126,12 @@ fn ResponsiveToolbar(
     let selected_zoom = create_memo(move || Some(screen.get().zoom));
     view! {
         <List spacing=Space::None>
-            <Frame fill=ColorRole::Surface padding=PADDING>
+            <Frame
+                fill=ColorRole::Surface
+                height=BAR_HEIGHT
+                padding={Padding::horizontal(PADDING)}
+                align={Align2::new(Align::Stretch, Align::Center)}
+            >
                 <Toolbar label="Device" spacing=SPACING>||
                     <Frame width=DEVICE_WIDTH>
                         <Select

@@ -1,6 +1,8 @@
 use crate::card::Card;
+use crate::frame::Frame;
 use crate::list::List;
 use crate::place::Place;
+use crate::scroll::Scroll;
 use crate::sheet::AnchoredSheet;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{Anchored, LayerPolicy, PopupHandle};
@@ -42,7 +44,8 @@ pub fn PopoverPopup(
     }
 }
 
-/// The face of a popup holding a panel of anything: a card, or a sheet.
+/// The face of a popup holding a panel of anything: a card, or a sheet, which
+/// scrolls where there is no room for all of it.
 #[component]
 pub(crate) fn PopupFace(
     popup: PopupHandle,
@@ -55,7 +58,11 @@ pub(crate) fn PopupFace(
             <AnchoredSheet popup padding=PANEL_PADDING content />
         },
         false => view! {
-            <Card padding=PANEL_PADDING pointer={popup.pointer} max_width>{content.call()}</Card>
+            <Card padding=Space::None pointer={popup.pointer} max_width>
+                <Scroll fit=true>
+                    <Frame padding=PANEL_PADDING>{content.call()}</Frame>
+                </Scroll>
+            </Card>
         },
     }
 }

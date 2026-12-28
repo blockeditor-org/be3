@@ -42,8 +42,8 @@ impl Place {
             (Place::Title, true) => (Space::Xs2, Space::None),
             (Place::Title, false) => (Space::Sm, Space::None),
             (Place::Row, false) => (Space::Sm, Space::Xs2),
-            (Place::Bar, true) => (Space::Xs, Space::Xs),
-            (Place::Bar, false) => (Space::Md, Space::None),
+            (Place::Bar(_), true) => (Space::Xs, Space::Xs),
+            (Place::Bar(_), false) => (Space::Md, Space::None),
             (_, true) => (Space::Md, Space::Md),
             (_, false) => (Space::Xl, Space::Md),
         };
@@ -54,31 +54,32 @@ impl Place {
     pub(crate) fn width(self, icon_only: bool, row: Size) -> Length {
         match (self, icon_only) {
             (_, false) => Length::INTRINSIC,
-            // No wider, so that a phone's bars show as many.
-            (Place::Bar, true) => Length::AtLeast(Size::Toolbar),
+            (Place::Bar(Direction::Horizontal), true) => Length::AtLeast(Size::Toolbar),
             (Place::Row, true) => Length::AtLeast(MIN_HIT),
-            (Place::Page | Place::Line | Place::Title, true) => Length::AtLeast(row),
+            (_, true) => Length::AtLeast(row),
         }
     }
 
-    pub(crate) fn height(self, row: Size) -> Length {
-        match self {
-            Place::Row => Length::AtLeast(MIN_HIT),
+    pub(crate) fn height(self, icon_only: bool, row: Size) -> Length {
+        match (self, icon_only) {
+            (Place::Bar(Direction::Vertical), true) => Length::AtLeast(Size::Toolbar),
+            (Place::Row, _) => Length::AtLeast(MIN_HIT),
             _ => Length::AtLeast(row),
         }
     }
 
     pub(crate) fn align(self) -> Align2 {
         match self {
-            Place::Bar | Place::Title => Align2::CENTER,
+            Place::Bar(_) | Place::Title | Place::Field => Align2::CENTER,
             _ => Align2::STRETCH,
         }
     }
 
     pub(crate) fn radius(self) -> Radius {
         match self {
-            Place::Bar => Radius::Tab,
+            Place::Bar(_) => Radius::Tab,
             Place::Title => Radius::None,
+            Place::Field => Radius::Sm,
             _ => Radius::Md,
         }
     }
@@ -96,8 +97,8 @@ impl Place {
     fn split_padding(self) -> (Space, Space, Space) {
         match self {
             Place::Row | Place::Title => (Space::Xs, Space::Xs2, Space::None),
-            Place::Page | Place::Line => (Space::Lg, Space::Xs, Space::Sm),
-            Place::Bar => (Space::Sm, Space::Xs2, Space::None),
+            Place::Page | Place::Line | Place::Field => (Space::Lg, Space::Xs, Space::Sm),
+            Place::Bar(_) => (Space::Sm, Space::Xs2, Space::None),
         }
     }
 
@@ -410,14 +411,14 @@ pub fn ButtonFace(
         false => Justify::Start,
     });
     let padding = create_memo(move || match (place.get(), icon_only.get()) {
-        (Place::Bar, false) if role.get().filled(Place::Bar) => {
+        (place @ Place::Bar(_), false) if role.get().filled(place) => {
             Padding::symmetric(FILLED_IN_BAR, Space::None)
         }
         (place, icon_only) => place.padding(icon_only),
     });
     let row = place.row();
     let width = create_memo(move || place.get().width(icon_only.get(), row.get()));
-    let height = create_memo(move || place.get().height(row.get()));
+    let height = create_memo(move || place.get().height(icon_only.get(), row.get()));
     view! {
         <Tooltip label={tooltip}>
             <FocusRing

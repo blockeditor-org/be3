@@ -16,8 +16,10 @@ use beui_components_styled::button::Button;
 use beui_components_styled::empty_state::{EmptyState, LoadingLate};
 use beui_components_styled::pressable::Pressable;
 use beui_components_styled::sheet::ModalSheet;
-use beui_components_styled::text::{Icon, Text, TextColor, TextStyle, provide_on_glass};
-use beui_components_styled::theme::{ThemeKind, use_tap_room, use_theme};
+use beui_components_styled::text::{
+    Icon, Text, TextColor, TextStyle, provide_on_glass, use_text_room,
+};
+use beui_components_styled::theme::{ThemeKind, use_theme};
 use beui_components_styled::tokens::{CornerSet, Padding, Size, Space, Stroke};
 use beui_components_styled::{Grid, List};
 use beui_components_unstyled as unstyled;
@@ -267,8 +269,8 @@ fn DockTitleButton(
     });
     let noticed = create_memo(move || notice.with(Option::is_some));
     let title = create_memo(move || notice.get().unwrap_or_else(|| title.get()));
-    // As high as any button beside it, so that the bar stays as it is when the page brings them.
-    let target = use_tap_room(Size::Xl);
+    // As high as a tool of the bar, which stays as it is when the page brings some.
+    let target = use_text_room(Size::Control);
     view! {
         <unstyled::Button
             @test_id={"dock.switch"}

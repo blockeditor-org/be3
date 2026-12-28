@@ -47,7 +47,7 @@ pub(crate) struct ListProps {
 /// that grow; `length` fixes it, and cannot be given with `grow`. `shrink` gives up length
 /// by weight when the children overflow, down to `min`, and `max` caps the length either
 /// way. `align` overrides the list's cross alignment for this child, and `gap` the spacing
-/// before it. A `sticky` child stays at the start edge of what is visible of its list (the
+/// before it. A `whole` child grows or shrinks to no less than what it holds needs. A `sticky` child stays at the start edge of what is visible of its list (the
 /// nearest scroll around it) once scrolled to it, and goes with the list once the list's end
 /// reaches it, as CSS `position: sticky` does; it is drawn, and takes presses, above the
 /// rest of the list. A wrapping list sticks nothing. Natively a list that holds a sticky child
@@ -65,6 +65,7 @@ pub fn ListItem(
     #[prop(default = 0.0)] shrink: Prop<f32>,
     #[prop(default = None)] align: Prop<Option<Align>>,
     #[prop(default = None)] gap: Prop<Option<f32>>,
+    #[prop(default = false)] whole: Prop<bool>,
     #[prop(default = false)] sticky: Prop<bool>,
     #[prop(default = false)] rows_missing: Prop<bool>,
     children: Child,
@@ -89,6 +90,7 @@ pub fn ListItem(
             shrink: shrink.get(),
             align: align.get(),
             gap: gap.get(),
+            whole: whole.get(),
             sticky: sticky.get(),
             rows_missing: rows_missing.get(),
         }
@@ -101,6 +103,7 @@ pub fn ListItem(
         matches!(shrink, Prop::Static(_)),
         matches!(align, Prop::Static(_)),
         matches!(gap, Prop::Static(_)),
+        matches!(whole, Prop::Static(_)),
         matches!(sticky, Prop::Static(_)),
         matches!(rows_missing, Prop::Static(_)),
     ];

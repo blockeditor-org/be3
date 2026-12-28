@@ -8,7 +8,6 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::desktop;
 use be_sdk_beui::{Editor, HostDisplay, MediaLevels, WifiLink, WifiStatus};
 
-use super::popup::BarPopup;
 use super::power::{PowerChoice, PowerDialog, PowerRow};
 use super::rotate::ScreenRotation;
 use super::volume::VolumePanel;
@@ -90,7 +89,7 @@ pub(crate) fn StatusButton(
     let power = PowerChoice::new(status.editor);
     view! {
         <List spacing=Space::None>
-            <BarPopup
+            <Button
                 label
                 icon_only=true
                 @test_id={"desktop.status"}
@@ -121,7 +120,7 @@ pub(crate) fn StatusButton(
                 }}
             >|handle: PopupHandle|
                 <QuickSettings status={status} power={power} page={page} popover={handle} />
-            </BarPopup>
+            </Button>
             <PowerDialog choice={power} />
         </List>
     }
