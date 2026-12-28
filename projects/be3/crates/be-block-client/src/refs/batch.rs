@@ -6,7 +6,7 @@ use be_block_protocol::{BlockSummary, KeySet};
 use be_block_store::StoreError;
 use uuid::Uuid;
 
-use super::{KeptLog, Listing, Op, Refs, Row, State, Table, WrapKey, kept_logs, row};
+use super::{KeptLog, Listing, Op, Refs, Row, State, Table, WrapKey, kept_logs, outbox_row, row};
 
 /// Changes to what `Refs` holds, written to the database in one commit however many they are
 /// (`write`). Memory has each at once, so no one else may run between the first and the write,
@@ -62,7 +62,7 @@ impl Batch<'_> {
         ops.into_iter()
             .map(|op| {
                 let sequence = state.take();
-                self.rows.push(row(Table::Outbox, &sequence, &op));
+                self.rows.push(outbox_row(sequence, &op));
                 state.outbox.insert(sequence, op);
                 self.before.push(Box::new(move |state| {
                     state.outbox.remove(&sequence);
@@ -109,10 +109,9 @@ impl Batch<'_> {
         let held = state.summaries.get(&id).cloned();
         let listed = state.listings.get(&listing).map(|held| held.contains(&id));
         let made_here = match listing {
-            Listing::Children(BlockParent::Block(parent)) => state
-                .outbox
-                .of(parent)
-                .any(|(_, op)| matches!(op, Op::Create(_))),
+            Listing::Children(BlockParent::Block(parent)) => {
+                state.outbox.of(parent).any(|(_, op)| op.creates())
+            }
             _ => false,
         };
         self.before.push(Box::new(move |state| {

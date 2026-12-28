@@ -122,6 +122,8 @@ struct JournalHead
   5 own
   6 run
 
+newtype KeptAside
+
 struct KeptCarried
   1 through
   2 operation
@@ -148,6 +150,16 @@ struct KeptChange#Move
   3 into
   4 made
 
+enum KeptCode
+  1 Unsaid
+  2 AlreadyExists
+  3 OverQuota
+  4 Invalid
+  5 TooLarge
+  6 Policy
+  7 Denied
+  8 NotFound
+
 enum KeptContact
   1 Record
   2 Removed
@@ -163,6 +175,21 @@ enum KeptEdit
 struct KeptEdit#Frame
   1 editor
   2 bytes
+
+struct KeptKey
+  1 id
+  2 block
+  3 kind
+  4 epoch
+
+enum KeptKeyKind
+  1 Data
+  2 Scope
+  3 Escrow
+
+struct KeptKeys
+  1 keys
+  2 wrapped
 
 enum KeptKind
   1 Contact
@@ -193,6 +220,15 @@ struct KeptLogHead
   2 root
   3 frontier
 
+enum KeptOp
+  1 Create
+  2 Publish
+  3 Move
+  4 Define
+  5 Hold
+  6 Append
+  7 Unsealed
+
 struct KeptPlace
   1 hash
   2 step
@@ -207,6 +243,18 @@ struct KeptShare
   3 block
   4 root
   5 made
+
+enum KeptUnder
+  1 Key
+  2 Account
+
+struct KeptWrap
+  1 key
+  2 under
+  3 sealed_by
+  4 sealed_to
+  5 sender
+  6 sealed
 
 struct KnownSigner
   1 key
@@ -285,14 +333,9 @@ struct ObjectKey
   1 block
   2 object
 
-enum Op
-  1 Create
-  2 Publish
-  3 Move
-  4 Define
-  5 Hold
-  6 Append
-  7 Unsealed
+struct OfJournals
+  1 of
+  2 value
 
 struct OpenEdits
   1 origin
@@ -432,6 +475,11 @@ struct Waiting
   1 order
   2 sent
   3 made
+
+struct Waits
+  1 block
+  2 creates
+  3 op
 
 struct WrapKey
   1 key

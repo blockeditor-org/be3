@@ -577,7 +577,7 @@ impl<S: ObjectStore> Peer<S> {
                         Op::Append(appending) => appending,
                         // Its key never came: it and the entries after it wait, never sent
                         // unsealed.
-                        Op::Unsealed(_) => break,
+                        Op::Unsealed(_) | Op::Unread(_) => break,
                         _ => continue,
                     };
                     if !batch.is_empty()
