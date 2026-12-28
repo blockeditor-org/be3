@@ -31,7 +31,7 @@ fn a_nested_docks_layout_shows_reads_and_restores_its_tabs_through_the_outer_doc
     assert!(shown.is_some());
 
     let snapshot = inner.snapshot();
-    let mut keys: Vec<u64> = snapshot.keys().copied().collect();
+    let mut keys: Vec<u64> = snapshot.keys().map(|(key, _)| *key).collect();
     keys.sort();
     assert_eq!(
         keys,
