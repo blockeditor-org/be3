@@ -46,7 +46,8 @@ pub enum ErrorCode {
     PolicyUnreadable,
     PolicyRefused,
     OverQuota,
-    /// A sign-in was polled sooner than its interval allows.
+    /// It comes too often, and is taken a little later: a sign-in polled sooner than its interval
+    /// allows, or more log entries, notifications or host messages than a rate takes.
     SlowDown,
     /// No member the caller may remove has that account: it was removed, an agent collected with
     /// its block, or never a member.

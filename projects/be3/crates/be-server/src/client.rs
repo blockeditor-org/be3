@@ -2754,7 +2754,7 @@ impl Client {
                 let identity = admitted.identity()?;
                 for _ in &entries {
                     if !connection.log_entries.allow_key(identity.account) {
-                        return Err(crate::limits::too_many(
+                        return Err(crate::limits::too_often(
                             "log entries a minute",
                             crate::log::MAX_ENTRIES_PER_MINUTE,
                         ));
@@ -3316,7 +3316,7 @@ impl Connection {
             return Ok(());
         }
         if !self.notifications.allow_key(identity.account) {
-            return Err(crate::limits::too_many(
+            return Err(crate::limits::too_often(
                 "notifications a minute",
                 crate::limits::MAX_NOTIFICATIONS_PER_MINUTE,
             ));
@@ -3325,7 +3325,7 @@ impl Connection {
             .block_notifications
             .allow_key((identity.account, block))
         {
-            return Err(crate::limits::too_many(
+            return Err(crate::limits::too_often(
                 "notifications about one block a minute",
                 crate::limits::MAX_NOTIFICATIONS_PER_BLOCK,
             ));
