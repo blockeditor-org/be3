@@ -5,7 +5,7 @@ use beui::styled::{MenuNode, menu_action};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
-use be_sdk::{EditorHost, Pushed, ViewId, ViewRef};
+use be_sdk::{EditorHost, ViewId, ViewRef};
 use be_sdk_api as api;
 use be_sdk_api::{
     ChildId, ChildTree, DockNodeId, DockRefusal, DockTabPath, DockTreeNode, ViewState,
@@ -153,7 +153,7 @@ impl DockedTabs {
             this: Weak::clone(this),
             host,
             docked,
-            pushed: editor.pushed(Pushed::Docks),
+            pushed: editor.dock_changes(),
             tabs: Rc::downgrade(self),
             bodies: RefCell::default(),
             placings: Cell::new(0),
@@ -960,7 +960,7 @@ pub(crate) fn bridge_child_dock(
     docked_tab: Option<RenderFn<ChildDockTab, NodeId>>,
 ) {
     let host = editor.host();
-    let pushed = editor.pushed(Pushed::Docks);
+    let pushed = editor.dock_changes();
     // The child placed last: one no longer placed stays in the dock that hosts it.
     let child = create_signal(None::<ChildId>);
     let leaving = host.clone();

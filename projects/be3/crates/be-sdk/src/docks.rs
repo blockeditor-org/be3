@@ -7,7 +7,7 @@ use be_sdk_api::{
 };
 
 use crate::EditorHost;
-use crate::host::Pushed;
+use crate::live::Subject;
 
 #[derive(Default)]
 pub(crate) struct Docks {
@@ -131,7 +131,7 @@ impl EditorHost {
             }
         }
         drop(docks);
-        self.push(Pushed::Docks);
+        self.told().changed(Subject::Docks);
         self.waker().wake();
     }
 

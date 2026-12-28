@@ -31,17 +31,19 @@ fn the_windows_bar_shows_a_chip_per_window_and_shows_hides_or_closes_it() {
         monitor_entry(3, "DELL U2720Q"),
         dialog,
     ]);
-    fixture.host.show_block(be_sdk_beui::ShowBlock {
-        open: be_sdk_beui::OpenRequest {
-            block_id: Uuid::new_v4(),
-            block_type: SHOWN_TYPE,
-            via: None,
-            editor: None,
-            at: None,
-            keyboard: false,
-        },
-        from: None,
-    });
+    fixture.host.request(be_sdk_beui::ShellRequest::Show(
+        be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
+            open: be_sdk_beui::OpenRequest {
+                block_id: Uuid::new_v4(),
+                block_type: SHOWN_TYPE,
+                via: None,
+                editor: None,
+                at: None,
+                keyboard: false,
+            },
+            from: None,
+        }),
+    ));
     fixture.settle();
     let opened = (fixture.test.every_child().iter())
         .find(|placement| placement.content.block_id().is_some())

@@ -432,7 +432,6 @@ pub struct EditorMirror<C: LiveEdit> {
     ranges: Vec<(u64, Result<Vec<u8>, String>)>,
     puts: Vec<(u64, Result<be_block_content::PartRef, String>)>,
     /// What `ToEditor::Appended` answered, by token, until taken.
-    appended: Vec<(u64, Result<be_block_content::LogAppended, String>)>,
     /// The entries of the block's signed log this editor heard or read, by place, each id once
     /// at its first place: the latest `LOG_HELD`, and all from where it paged back to.
     log: HeldLog,
@@ -492,7 +491,6 @@ impl<C: LiveEdit + Clone + Default> Default for EditorMirror<C> {
             reads: 0,
             ranges: Vec::new(),
             puts: Vec::new(),
-            appended: Vec::new(),
             log: HeldLog::default(),
             appending: BTreeMap::new(),
             kept: Vec::new(),
@@ -615,9 +613,9 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
         std::mem::take(&mut self.puts)
     }
 
-    /// Asks the replica to append `bytes` to the block's signed log; where it went comes back
-    /// from `receive` and is taken with `take_appended` under the token this returns, and the
-    /// entry itself as it reaches the log (`log`).
+    /// Asks the replica to append `bytes` to the block's signed log. It is among `kept` while it
+    /// waits on the device, in `log` as it reaches it, and among `refused`, under the token this
+    /// returns, if it was not appended.
     pub fn append(&mut self, bytes: Vec<u8>, along: be_block_content::Along) -> (u64, FromEditor) {
         self.reads += 1;
         let token = self.reads;
@@ -630,10 +628,6 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
                 along,
             },
         )
-    }
-
-    pub fn take_appended(&mut self) -> Vec<(u64, Result<be_block_content::LogAppended, String>)> {
-        std::mem::take(&mut self.appended)
     }
 
     /// Asks the replica for at most `limit` entries of the block's signed log from `from`, or for
@@ -932,7 +926,7 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
             }
             ToEditor::Appended { token, result } => {
                 if let Some(bytes) = self.appending.remove(&token) {
-                    match &result {
+                    match result {
                         // It waits on the device, unless the log already holds it.
                         Ok(appended) if appended.place.is_none() => {
                             let known = self.log.holds_id(appended.id)
@@ -955,13 +949,12 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
                                 NotSent {
                                     id: not.id,
                                     bytes,
-                                    why: not.why.clone(),
+                                    why: not.why,
                                 },
                             );
                         }
                     }
                 }
-                self.appended.push((token, result.map_err(|not| not.why)));
                 self.revision += 1;
                 None
             }

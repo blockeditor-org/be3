@@ -14,7 +14,9 @@ fn panel_shown(fixture: &Fixture) -> bool {
 fn switching_from_a_block_to_a_host_panel_keeps_the_panel_on_show() {
     let (mut fixture, opened) = editor_sized(Some(Vec2::new(390.0, 800.0)));
     show(&mut fixture, opened, None);
-    fixture.host.show_panel(HostPanel::Performance);
+    fixture.host.request(be_sdk_beui::ShellRequest::Show(
+        be_sdk_beui::ShowRequest::Panel(HostPanel::Performance),
+    ));
     fixture.settle();
     assert!(panel_shown(&fixture), "the panel is shown");
 
