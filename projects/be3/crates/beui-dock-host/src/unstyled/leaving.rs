@@ -74,6 +74,8 @@ enum Page {
     Tab,
     /// The tab it showed.
     Left(TabId),
+    /// What the pane would show once what is carried is dropped where it is.
+    After(Option<Entry>),
     /// A group, whether it shows that or did: its strips stay as they were scrolled.
     Group(GroupId),
 }
@@ -86,6 +88,12 @@ pub(super) fn DockPage(dock: State, leaf: LeafId) -> NodeId {
     let state = dock.state;
     let left = leaving(dock, leaf);
     let pages = create_memo(move || {
+        let after = dock.left_after(leaf).map(Page::After);
+        // The page carried shows where it would land. Any other stays built under what is shown over it,
+        // as the places are among its bars.
+        if let Some(after) = after.filter(|_| dock.carries_page_of(leaf)) {
+            return vec![after];
+        }
         let shown = match state.with(|state| state.active_entry(leaf).and_then(Entry::group)) {
             Some(group) => Page::Group(group),
             None => Page::Tab,
@@ -94,7 +102,8 @@ pub(super) fn DockPage(dock: State, leaf: LeafId) -> NodeId {
             Entry::Tab(tab) => Page::Left(tab),
             Entry::Group(group) => Page::Group(group),
         });
-        std::iter::once(shown).chain(left).collect::<Vec<_>>()
+        let pages = std::iter::once(shown).chain(left).chain(after);
+        pages.collect::<Vec<_>>()
     });
     let inert = create_memo(move || left.with(Option::is_some));
     let covered = dock.provide_covered(Some(leaf), inert);
@@ -102,7 +111,8 @@ pub(super) fn DockPage(dock: State, leaf: LeafId) -> NodeId {
         <Layers>
             <ForEach value={pages}>|page: Page| {
                 let stays = create_memo(move || {
-                    pages.with(|pages| pages.first() != Some(&page))
+                    let after = matches!(page, Page::After(_));
+                    !after && pages.with(|pages| pages.first() != Some(&page))
                 });
                 let body = match page {
                     Page::Tab | Page::Left(_) => {
@@ -114,6 +124,18 @@ pub(super) fn DockPage(dock: State, leaf: LeafId) -> NodeId {
                             <DockTabBody dock leaf shown />
                         }
                     }
+                    Page::After(entry) => view! {
+                        <Layers>
+                            <DockPlate
+                                dock
+                                see_through={create_memo(|| false)}
+                                shape={dock.plate_shape(leaf)}
+                            >
+                                <Frame />
+                            </DockPlate>
+                            <fluid::DockPageAfter dock leaf entry />
+                        </Layers>
+                    },
                     Page::Group(group) => view! {
                         <DockTreeView dock tree={Tree::Group(group)} />
                     },
@@ -147,7 +169,7 @@ pub(super) fn DockPage(dock: State, leaf: LeafId) -> NodeId {
 #[component]
 fn Lingering(dock: State, page: Page) -> NodeId {
     let tabs = match page {
-        Page::Tab => Vec::new(),
+        Page::Tab | Page::After(_) => Vec::new(),
         Page::Left(tab) => vec![tab],
         Page::Group(group) => untrack(|| dock.entry_shows(Entry::Group(group))),
     };
@@ -165,8 +187,15 @@ impl State {
             .any(|tab| self.unopened(tab))
     }
 
+    /// Whether all that `entry` shows is built; tracked.
+    pub(super) fn is_built(&self, entry: Entry) -> bool {
+        let shows = self.entry_shows(entry);
+        self.panels
+            .with(|panels| shows.iter().all(|tab| panels.contains_key(tab)))
+    }
+
     /// The tabs seen where `entry` is: itself, or the one each pane of the group shows.
-    fn entry_shows(&self, entry: Entry) -> Vec<TabId> {
+    pub(super) fn entry_shows(&self, entry: Entry) -> Vec<TabId> {
         match entry {
             Entry::Tab(tab) => vec![tab],
             Entry::Group(group) => {

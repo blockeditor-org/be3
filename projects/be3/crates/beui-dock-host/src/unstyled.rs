@@ -182,10 +182,9 @@ pub enum DockPreviewHandle {
         title: Memo<String>,
         icons: Memo<Vec<Glyph>>,
     },
-    /// The pane that a drop on the place it is over would show it in: its row of tabs, laid out
-    /// where it would be in the pane (`row`), over the empty page.
+    /// The pane that a drop on the place it is over would show it in: its row of tabs and its page.
     Opening {
-        row: NodeId,
+        content: NodeId,
         shape: Memo<DockPlateShape>,
     },
 }
@@ -399,6 +398,9 @@ struct State {
     bars: Stored<RefCell<HashMap<LeafId, TabBar>>>,
     /// The panels built now, kept by the dock's `KeepAlive` (`Held::Panel`).
     panels: Signal<HashMap<TabId, NodeId>>,
+    /// How large each panel was as it was last seen but in a carry of the dock's, which it keeps
+    /// while that lasts.
+    panel_sizes: Signal<HashMap<TabId, Vec2>>,
     /// How many views show each tab's panel now: panes and the fullscreen view, not the back
     /// preview, which only pictures the page a back gesture goes to.
     showing: Stored<RefCell<HashMap<TabId, usize>>>,
@@ -2312,6 +2314,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         fullscreen_layer: NodeRef::new(),
         fullscreen_window: NodeRef::new(),
         panels: create_signal(HashMap::default()),
+        panel_sizes: create_signal(HashMap::default()),
         showing: store(RefCell::default()),
         hosts,
         shown: kept_shown().unwrap_or_else(|| create_memo(|| true)),
@@ -3284,6 +3287,7 @@ fn DockTiles(dock: State) -> NodeId {
                 }
             }</ForEach>
             <DockBarWindows dock />
+            <fluid::DockWindowAfter dock />
         </List>
     };
     built
@@ -3472,7 +3476,7 @@ fn DockTreeCanvas(
     // would leave them, and spring between that and where they were drawn.
     let target = create_memo(move || {
         let after = dock.previewed()?;
-        dock.shape(&after, tree)
+        dock.shape_after(&after, tree)
     });
     let (parting, arrangement) = fluid::parted(dock, shape, target);
     let hoisted = hoisted.get_untracked();
@@ -3929,7 +3933,7 @@ fn DockShownBody(dock: State, shown: Memo<Option<TabId>>) -> NodeId {
             <Show value={occupied}>
                 <ListItem grow=1.0>
                     <DockBarred dock holder={BarHolder::Tab(shown)}>
-                        <fluid::DockHeldSize dock>
+                        <fluid::DockHeldSize dock tab={panel}>
                             <DockPanel dock tab={panel} />
                         </fluid::DockHeldSize>
                     </DockBarred>
@@ -4660,6 +4664,10 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
         let origin = reachable_origin(rect, &grounds, reach());
         Rect::from_min_size(origin, rect.size())
     });
+    let shown = create_memo(move || match dock.window_leaves(surface) {
+        true => 0.0,
+        false => 1.0,
+    });
     let outset = vec2(HANDLE_REACH, HANDLE_REACH);
     let origin = create_memo(move || match hosted.get() {
         true => pos2(HANDLE_REACH, HANDLE_REACH),
@@ -4917,7 +4925,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                     <Frame width=outer_width height=outer_height>
                         <Canvas>
                             <CanvasItem x=HANDLE_REACH y=HANDLE_REACH width={width} height={height}>
-                                <Frame @node_ref=&frame width=width height=height>
+                                <Frame @node_ref=&frame width=width height=height opacity={shown}>
                                     <Canvas>
                                         <CanvasItem x=0.0 y=0.0 width={width} height={height}>
                                             <Interactive

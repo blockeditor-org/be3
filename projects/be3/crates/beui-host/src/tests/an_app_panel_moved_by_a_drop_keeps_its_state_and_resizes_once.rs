@@ -100,7 +100,7 @@ fn an_app_panel_moved_by_a_drop_keeps_its_state_and_resizes_once() {
     assert_ne!(after.size(), placed.size(), "it takes the new pane's size");
     assert_eq!(
         *sizes.borrow(),
-        [Some(after.size())],
-        "placed once at its new size, never unplaced on the way"
+        [Some(placed.size()), Some(after.size())],
+        "shown where it would land as it was, then placed once at its new size, never unplaced"
     );
 }

@@ -8,7 +8,10 @@ fn ScaleLog(scales: Signal<Vec<f32>>) -> NodeId {
     let scale = pixels_per_point();
     create_effect(move || {
         let scale = scale.get();
-        scales.update(|scales| scales.push(scale));
+        // Hidden for a moment as it is moved, it may hear the scale it has again.
+        if scales.with_untracked(|scales| scales.last() != Some(&scale)) {
+            scales.update(|scales| scales.push(scale));
+        }
     });
     view! {
         <Frame @test_id="program" />

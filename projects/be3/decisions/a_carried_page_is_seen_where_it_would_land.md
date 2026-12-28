@@ -1,0 +1,26 @@
+# A carried page is seen where it would land
+
+While a tab is carried, the dock shows the state after the drop everywhere: the carried page is in the
+opening, or in the floating window the drop would make, and the pane it leaves shows what it will
+show then. The page keeps the size it has, clipped over its background, and is laid out for its new
+size once, by the drop. An outline marks the place, with no tint over the page.
+
+## Why
+
+An empty, tinted opening says where a page lands but not what the result looks like, and the page
+stayed in the pane it was about to leave, so neither half of the picture was the one the drop makes.
+
+The page is moved, not built again: it is the same `Kept` node, so its scroll and its focus go along,
+and there is one way of placing pages. Keeping its size means no app lays out while places are tried, so
+trying them stays smooth however slow the app is. An outline also reads on e-paper, where a tint
+does not.
+
+`beui_drags_are_reachable_places.md` rejects building the states a drag could reach. This builds none:
+the only page it may build is one the old pane is left with.
+
+## Rejected
+
+- **An empty, tinted opening:** what this replaces.
+- **Laying the page out at the size of each place:** every app would lay out at every place passed.
+- **A picture of the page:** a second way to show a page, needed only if moving it cost the app a frame,
+  its focus or its scroll, which it does not.
