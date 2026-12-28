@@ -340,6 +340,9 @@ pub struct AccessibilityTree {
     marks: NodeMap<Marked>,
     gathered: NodeMap<Gathering>,
     detached: NodeMap<Spot>,
+    /// The spaces that are not within what describes them, as an escaped overlay's is not (it is
+    /// the screen's), with where each was told to be: it moves there as either of them does.
+    adrift: HashMap<SpaceId, SpaceTransform>,
     moved: Vec<SpaceId>,
     pass: u64,
     focus: Option<AccessNodeId>,
@@ -719,14 +722,38 @@ impl AccessibilityTree {
         })
     }
 
-    /// Tells where the spaces that moved are now.
+    /// Tells where the spaces that moved are now, those `adrift` among them.
     fn follow_moved_spaces(&mut self, document: &Document) {
-        for space in std::mem::take(&mut self.moved) {
+        let mut moved = std::mem::take(&mut self.moved);
+        let spaces = &self.spaces;
+        self.adrift.retain(|space, held| {
+            let Some(entry) = spaces.get(space) else {
+                return false;
+            };
+            let now = document.rects.between(Some(*space), entry.key.frame);
+            if std::mem::replace(held, now) != now {
+                moved.push(*space);
+            }
+            true
+        });
+        for space in moved {
             if let Some(entry) = self.spaces.get_mut(&space)
                 && document.place_space(&mut entry.node, space, entry.key)
             {
+                let frame = entry.key.frame;
                 self.changed.push(space);
+                self.note_adrift(space, frame, &document.rects);
             }
+        }
+    }
+
+    /// Keeps where `space` is in `frame`, which describes it, if it is not within that.
+    fn note_adrift(&mut self, space: SpaceId, frame: Option<SpaceId>, rects: &Rects) {
+        if rects.is_within(space, frame) {
+            self.adrift.remove(&space);
+        } else {
+            let at = rects.between(Some(space), frame);
+            self.adrift.insert(space, at);
         }
     }
 }
@@ -1139,13 +1166,16 @@ impl Pass<'_> {
                 self.tree.spaces.remove(&space);
                 return Err(children);
             }
-            entry.key = key;
+            let reframed = std::mem::replace(&mut entry.key, key).frame != key.frame;
             let relisted = entry.node.children() != children;
             if relisted {
                 entry.node.set_children(children);
             }
             if moved || relisted || parted {
                 self.tree.changed.push(space);
+            }
+            if moved || reframed {
+                self.tree.note_adrift(space, key.frame, &document.rects);
             }
             return Ok(());
         }
@@ -1157,6 +1187,7 @@ impl Pass<'_> {
         let view = None;
         self.tree.spaces.insert(space, Entry { node, key, view });
         self.tree.changed.push(space);
+        self.tree.note_adrift(space, key.frame, &document.rects);
         Ok(())
     }
 

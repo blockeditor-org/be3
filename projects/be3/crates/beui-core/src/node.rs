@@ -670,6 +670,14 @@ impl Rects {
         transform
     }
 
+    /// Whether `space` sits in `around`, or in one that does.
+    pub(crate) fn is_within(&self, space: SpaceId, around: Option<SpaceId>) -> bool {
+        let above = std::iter::successors(Some(Some(space)), |held| {
+            Some(self.space_above((*held)?))
+        });
+        above.take(ANCESTOR_LIMIT).any(|held| held == around)
+    }
+
     /// From `space` to `to`: read off the spaces between the two alone where `to` is above, so that
     /// it stays the same to the bit as what holds both moves.
     pub(crate) fn between(&self, space: Option<SpaceId>, to: Option<SpaceId>) -> SpaceTransform {
