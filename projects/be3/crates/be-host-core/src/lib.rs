@@ -1173,6 +1173,8 @@ impl StackState {
             email: self.account.email.clone(),
             data_dir,
             clock: be_block_client::Clock::real(),
+            // The session's view, which `RootSettings::session_editor` holds open.
+            opens_in: (!self.background).then_some(be_block_content::VIEW_TYPE),
         })
     }
 

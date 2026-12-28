@@ -161,6 +161,7 @@ impl Harness {
             email: self.email.clone(),
             data_dir,
             clock: self.clock.clone(),
+            opens_in: None,
         }
     }
 

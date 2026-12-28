@@ -123,6 +123,7 @@ fn spawn_waking(
             memory_limit: 1 << 30,
             display: None,
             clock,
+            opens_in: None,
             grants: Grants {
                 files: Some(directory),
                 net,

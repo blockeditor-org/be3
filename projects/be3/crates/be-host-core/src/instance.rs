@@ -566,6 +566,7 @@ fn hosting_config(task: &HostTask) -> Option<be_host_stack::Config> {
         email: String::new(),
         data_dir: DATA.into(),
         clock: be_block_client::Clock::real(),
+        opens_in: None,
     })
 }
 

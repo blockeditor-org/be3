@@ -368,7 +368,9 @@ can overlap running at once (projects/be3/decisions/host_startup_overlaps_app_lo
   stack before the root reaches it waits until it does (`Embedded::forward`).
 - The block stack's module, which the root spawns first and shows nothing without, is read and compiled on a
   thread of its own while the root loads (`be_wasm_host::ahead`, started by `be_host_root::start_root`), so
-  its instance starts as soon as the root spawns it.
+  its instance starts as soon as the root spawns it. A stack started for a UI starts the type module of the
+  block its session opens in (`be_host_stack::Config::opens_in`) before it opens what the device keeps, not
+  once the session asks for it.
 - The session comes to the window whole (be-root's `guest/arrival.rs`): until its main view and what
   it shows there, or in the root's dock, are drawn with what they waited for, `frame-done.shows` is
   `Nothing` and the window stays unseen, and after a second it is `Loading` and the root shows one

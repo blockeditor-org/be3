@@ -1459,6 +1459,9 @@ pub(super) async fn serve<S: Fn() -> Result<Store, String>>(
         super::changes::stale,
     ));
     replicas.modules.hold_clock(held_clock);
+    if let Some(content_type) = config.opens_in {
+        replicas.modules.start(content_type);
+    }
     replicas.modules.ready().await;
     crate::changes::wake();
     let kept = match config.is_local() {
