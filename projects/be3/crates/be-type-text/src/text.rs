@@ -195,7 +195,7 @@ impl TextBlock {
     }
 
     pub fn linked_blocks(content: &TextContent, organization: Option<Uuid>) -> Vec<Uuid> {
-        let body = Self::body(content).map_or_else(Vec::new, |body| body.items());
+        let body = Self::body(content).map_or_else(Default::default, |body| body.visible());
         let mut seen = std::collections::HashSet::new();
         be_block_content::block_url::parse_block_urls(&body)
             .into_iter()
