@@ -531,7 +531,9 @@ struct Loading {
     /// Which fields of the objects being read were given.
     seen: Vec<bool>,
     /// Whether every value in the bytes was walked and nests no deeper than `DEEPEST_VALUE`, so
-    /// none is walked again on its own.
+    /// none is walked again on its own. One answer for the whole document, whose objects take
+    /// three levels each: objects some ten deep, or one value too deep, have all of it walked
+    /// again, a fifth to a third more than the load takes without.
     shallow: bool,
 }
 
@@ -715,6 +717,7 @@ impl Loading {
             }
         }
         self.seen.truncate(seen);
+        debug_assert!(!self.shallow || fits(&kept, depth).is_ok());
         if !self.shallow {
             fits(&kept, depth)?;
         }
