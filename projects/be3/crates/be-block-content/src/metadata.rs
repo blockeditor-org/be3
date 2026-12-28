@@ -23,68 +23,73 @@ pub fn name_too_long() -> String {
     format!("A name is at most {MAX_NAME_BYTES} bytes long.")
 }
 
-pub const NAME: MetaKey<String> =
-    MetaKey::defined(0x6be3_6d65_7461_4e00_8a1e_6e61_6d65_0001, "name");
+/// Declares the keys of a module, each with the type of its value: with an id, what every later
+/// build finds it by and reads it as. Its tests hold them to what they were (`recorded_keys`).
+#[macro_export]
+macro_rules! metadata_keys {
+    ($($(#[$note:meta])* $key:ident: $value:ty = $origin:ident($id:expr, $name:literal);)*) => {
+        $($(#[$note])* pub const $key: $crate::metadata::MetaKey<$value> =
+            $crate::metadata::MetaKey::$origin($id, $name);)*
 
-pub const ICON: MetaKey<String> =
-    MetaKey::defined(0x6be3_6d65_7461_4900_8a1e_6963_6f6e_0002, "icon_name");
+        #[cfg(test)]
+        pub(crate) fn recorded_keys() -> Vec<String> {
+            vec![$({
+                let described = be_wasm_schema::Descriptor::of::<$value>().to_string();
+                // Its type's name: what is in the type is its own to keep.
+                let value = described.lines().nth(1).unwrap_or_default();
+                format!("{} {:?} {value}", $key.id, $key.origin)
+            }),*]
+        }
+    };
+}
 
-pub const ICON_COLOR: MetaKey<[u8; 3]> =
-    MetaKey::defined(0x6be3_6d65_7461_4900_8a1e_636f_6c72_0001, "icon_color");
+metadata_keys! {
+    NAME: String = defined(0x6be3_6d65_7461_4e00_8a1e_6e61_6d65_0001, "name");
 
-pub const INTRINSIC_NAME: MetaKey<String> =
-    MetaKey::derived(0x6be3_6d65_7461_4e00_8a1e_6e61_6d65_0002, "intrinsic_name");
+    ICON: String = defined(0x6be3_6d65_7461_4900_8a1e_6963_6f6e_0002, "icon_name");
 
-pub const THUMBHASH: MetaKey<Thumbhash> =
-    MetaKey::derived(0x6be3_6d65_7461_5400_8a1e_7468_756d_0001, "thumbhash");
+    ICON_COLOR: [u8; 3] = defined(0x6be3_6d65_7461_4900_8a1e_636f_6c72_0001, "icon_color");
 
-pub const ROW_PREFIX: MetaKey<String> =
-    MetaKey::derived(0x6be3_6d65_7461_5000_8a1e_7072_6566_0001, "row_prefix");
+    INTRINSIC_NAME: String = derived(0x6be3_6d65_7461_4e00_8a1e_6e61_6d65_0002, "intrinsic_name");
 
-pub const ARTIFACT: MetaKey<Artifact> =
-    MetaKey::defined(0x6be3_6d65_7461_4100_8a1e_6172_7469_0001, "artifact");
+    THUMBHASH: Thumbhash = derived(0x6be3_6d65_7461_5400_8a1e_7468_756d_0001, "thumbhash");
 
-/// A fingerprint of the content an artifact's exporter last made, so whoever makes it again
-/// writes it only when it differs. Kept apart from `ARTIFACT`, which only the person changes
-/// (settings applied, unlinked): the instance that makes the artifact writes only this.
-pub const ARTIFACT_MADE: MetaKey<u64> =
-    MetaKey::defined(0x6be3_6d65_7461_4100_8a1e_6d61_6465_0001, "artifact_made");
+    ROW_PREFIX: String = derived(0x6be3_6d65_7461_5000_8a1e_7072_6566_0001, "row_prefix");
 
-pub const LOCAL_ID: MetaKey<Uuid> =
-    MetaKey::defined(0x6be3_6d65_7461_4c00_8a1e_6c6f_6361_0001, "local_id");
+    ARTIFACT: Artifact = defined(0x6be3_6d65_7461_4100_8a1e_6172_7469_0001, "artifact");
 
-pub const MY_FILES: MetaKey<bool> =
-    MetaKey::defined(0x6be3_6d65_7461_4d00_8a1e_6d79_6669_0001, "my_files");
+    /// A fingerprint of the content an artifact's exporter last made, so whoever makes it again
+    /// writes it only when it differs. Kept apart from `ARTIFACT`, which only the person changes
+    /// (settings applied, unlinked): the instance that makes the artifact writes only this.
+    ARTIFACT_MADE: u64 = defined(0x6be3_6d65_7461_4100_8a1e_6d61_6465_0001, "artifact_made");
 
-pub const EXECUTABLE: MetaKey<bool> =
-    MetaKey::defined(0x6be3_6d65_7461_5800_8a1e_6578_6563_0001, "executable");
+    LOCAL_ID: Uuid = defined(0x6be3_6d65_7461_4c00_8a1e_6c6f_6361_0001, "local_id");
 
-pub const DELETED_FROM: MetaKey<DeletedFrom> =
-    MetaKey::defined(0x6be3_6d65_7461_4400_8a1e_6465_6c66_0001, "deleted_from");
+    MY_FILES: bool = defined(0x6be3_6d65_7461_4d00_8a1e_6d79_6669_0001, "my_files");
 
-pub const SETTINGS: MetaKey<BlockRef> =
-    MetaKey::defined(0x6be3_6d65_7461_5300_8a1e_7365_7474_0001, "settings");
+    EXECUTABLE: bool = defined(0x6be3_6d65_7461_5800_8a1e_6578_6563_0001, "executable");
 
-/// The block's search index (projects/be3/guides/blocks/host.md, "Search"): a block of
-/// `be_block_graph::SEARCH_INDEX_TYPE` under it holding the text of its whole tree. Held by its
-/// block like `SETTINGS`, so never listed among its children.
-pub const SEARCH_INDEX: MetaKey<BlockRef> =
-    MetaKey::defined(0x6be3_6d65_7461_4900_8a1e_7365_6172_0001, "search_index");
+    DELETED_FROM: DeletedFrom = defined(0x6be3_6d65_7461_4400_8a1e_6465_6c66_0001, "deleted_from");
 
-/// The block's thumbnail (projects/be3/guides/blocks/host.md, "Thumbnails"): a block of
-/// `be_block_graph::THUMBNAIL_TYPE` under it holding a picture of it. Held by its block like
-/// `SEARCH_INDEX`, so never listed among its children, and named once in the block's life: a new
-/// picture replaces the thumbnail's content, never this.
-pub const THUMBNAIL: MetaKey<BlockRef> =
-    MetaKey::defined(0x6be3_6d65_7461_5400_8a1e_7468_756d_0002, "thumbnail");
+    SETTINGS: BlockRef = defined(0x6be3_6d65_7461_5300_8a1e_7365_7474_0001, "settings");
 
-/// The manifest id of the app that made the block, set by the host when an app creates one
-/// and never by the app itself.
-pub const CREATED_BY: MetaKey<String> =
-    MetaKey::defined(0x6be3_6d65_7461_4300_8a1e_6372_6279_0001, "created_by");
+    /// The block's search index (projects/be3/guides/blocks/host.md, "Search"): a block of
+    /// `be_block_graph::SEARCH_INDEX_TYPE` under it holding the text of its whole tree. Held by its
+    /// block like `SETTINGS`, so never listed among its children.
+    SEARCH_INDEX: BlockRef = defined(0x6be3_6d65_7461_4900_8a1e_7365_6172_0001, "search_index");
 
-pub const VIEW_EDITOR: MetaKey<Uuid> =
-    MetaKey::defined(0x6be3_6d65_7461_5600_8a1e_7669_6577_0001, "view_editor");
+    /// The block's thumbnail (projects/be3/guides/blocks/host.md, "Thumbnails"): a block of
+    /// `be_block_graph::THUMBNAIL_TYPE` under it holding a picture of it. Held by its block like
+    /// `SEARCH_INDEX`, so never listed among its children, and named once in the block's life: a new
+    /// picture replaces the thumbnail's content, never this.
+    THUMBNAIL: BlockRef = defined(0x6be3_6d65_7461_5400_8a1e_7468_756d_0002, "thumbnail");
+
+    /// The manifest id of the app that made the block, set by the host when an app creates one
+    /// and never by the app itself.
+    CREATED_BY: String = defined(0x6be3_6d65_7461_4300_8a1e_6372_6279_0001, "created_by");
+
+    VIEW_EDITOR: Uuid = defined(0x6be3_6d65_7461_5600_8a1e_7669_6577_0001, "view_editor");
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Origin {
