@@ -4416,8 +4416,16 @@ impl<S: ObjectStore> Peer<S> {
     /// `MAX_SUMMARIES_ASKED` at a time with every group asked at once, and the rest of a group
     /// asked again when an answer holds only its first.
     pub async fn read_summaries(&self, blocks: &[Uuid]) -> Result<Vec<BlockSummary>, ClientError> {
+        self.summaries(blocks, false).await
+    }
+
+    async fn summaries(
+        &self,
+        blocks: &[Uuid],
+        follow: bool,
+    ) -> Result<Vec<BlockSummary>, ClientError> {
         let ask = |group: &[Uuid]| {
-            be_block_protocol::read::<Vec<Option<be_block_protocol::BlockSummary>>, _>(
+            be_block_protocol::ask::<Vec<Option<be_block_protocol::BlockSummary>>, _>(
                 &self.connection(),
                 Some(self.organization),
                 be_block_protocol::Query::Blocks {
@@ -4425,6 +4433,7 @@ impl<S: ObjectStore> Peer<S> {
                     contents: false,
                     held: Vec::new(),
                 },
+                follow,
             )
         };
         let asked: Vec<_> = blocks
@@ -5737,26 +5746,13 @@ impl<S: ObjectStore> Peer<S> {
         }
     }
 
-    /// Reads `block`'s summary and follows it (`Topic::Known`): a block this device knows of
-    /// without following a tree that holds it, as one known only through a reference, which
-    /// names no entry point. The connection hears `Event::KnownChanged` as it changes, and
-    /// reads it again. None, following nothing, for a block this account may not know of.
-    pub async fn follow_known(&self, block: Uuid) -> Result<Option<BlockSummary>, ClientError> {
-        let read = crate::ask(be_block_protocol::ask::<
-            Vec<Option<be_block_protocol::BlockSummary>>,
-            _,
-        >(
-            &self.connection(),
-            Some(self.organization),
-            be_block_protocol::Query::Blocks {
-                blocks: vec![block],
-                contents: false,
-                held: Vec::new(),
-            },
-            true,
-        ))
-        .await?;
-        Ok(read.into_iter().next().flatten())
+    /// Reads the summaries of `blocks` and follows them (`Topic::Known`): blocks this device knows
+    /// of without following a tree that holds them, as ones known only through a reference, which
+    /// names no entry point. The connection hears `Event::KnownChanged` as one changes, and
+    /// nothing more of it until it is read again with this. One this account may not know of is
+    /// left out, and not followed.
+    pub async fn follow_known(&self, blocks: &[Uuid]) -> Result<Vec<BlockSummary>, ClientError> {
+        self.summaries(blocks, true).await
     }
 
     /// Stops following `block` as one this device knows of (`follow_known`).

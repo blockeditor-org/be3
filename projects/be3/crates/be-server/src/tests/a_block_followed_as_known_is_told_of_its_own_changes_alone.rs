@@ -2,7 +2,12 @@ use super::*;
 use be_block_graph::Access;
 
 /// Sets `block`'s metadata and references, with no commit.
-async fn describe(client: &mut TestClient, block: Uuid, references: &[Uuid], metadata: &[u8]) {
+pub(super) async fn describe(
+    client: &mut TestClient,
+    block: Uuid,
+    references: &[Uuid],
+    metadata: &[u8],
+) {
     let response = client
         .call(|peer| {
             peer.write::<BlockSummary>(be_block_protocol::Op::Publish {
@@ -91,13 +96,13 @@ async fn a_block_followed_as_known_is_told_of_its_own_changes_alone() {
         !viewer.told(known.clone()).await,
         "told once until the summary is read again"
     );
-    viewer.read_block(hidden).await;
+    follow_known(&mut viewer, hidden).await;
     describe(&mut owner, hidden, &[], b"once more").await;
     assert!(
         viewer.told(known.clone()).await,
-        "a read starts what is told again"
+        "a read that follows starts what is told again"
     );
-    viewer.read_block(hidden).await;
+    follow_known(&mut viewer, hidden).await;
 
     // The viewer's grant on the page that references it is revoked: its roots are told, and the
     // follow goes without a word, which would tell it when a block it may not know of changed.
