@@ -28,6 +28,7 @@ use std::{
 
 use be_host_root::aside::{Ask, Handed, Pace, Start};
 use be_host_space::Space;
+use be_lib_glass::Eye;
 use be_lib_layers::{Affine, Layer, LayerList, Surface};
 use be_lib_ui_types::window::{WindowId, WindowReport, WindowRequest};
 use be_wasm_root_api::{AskedOfWindow, FrameRequest, Picture, PlacedWindow, SafeArea, ShownWindow};
@@ -391,8 +392,12 @@ impl Pictured {
         images: &mut u64,
     ) -> Option<Offered> {
         let was = self.drawn.borrow();
-        window::keep_glass(&was, &mut layers, pixels_per_point);
-        let changed = window::changed_area(&was, &layers, pixels_per_point);
+        let eye = Eye {
+            size: beui::vec2(size.0 as f32, size.1 as f32) / pixels_per_point,
+            pixels_per_point,
+        };
+        window::keep_glass(&was, &mut layers, eye);
+        let changed = window::changed_area(&was, &layers, eye);
         drop(was);
         let changed = glazed || changed.is_none_or(|area| !area.is_empty());
         *self.drawn.borrow_mut() = layers;
