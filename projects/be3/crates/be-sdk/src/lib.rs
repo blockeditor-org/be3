@@ -42,6 +42,7 @@ pub use app::{Anchored, App, Claim, Frame, Instance, ShownView, ViewHandler, fit
 pub use app::{PaintTarget, SurfaceGpu, surface_gpu};
 pub use asked::{Asked, Task};
 pub use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
+pub use be_lib_ready::{Pending, Ready};
 pub use be_sdk_api::accesskit;
 pub use be_sdk_api::blocks::{
     BlockHistory, ChannelEvent, HistoryRequest, HostingHere, JoinedMember, MemberEvent, MemberSaid,
@@ -115,7 +116,7 @@ pub use module::Module;
 pub use preferences::host_preferences;
 #[cfg(target_arch = "wasm32")]
 pub use previews::preview_texture;
-pub use state::{Subscription, Unready};
+pub use state::Subscription;
 #[cfg(target_arch = "wasm32")]
 pub use wgpu;
 
