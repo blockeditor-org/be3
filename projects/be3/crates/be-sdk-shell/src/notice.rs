@@ -3,7 +3,7 @@ use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 
-use beui::{Align, Direction, Overflow};
+use beui::{Align, Direction};
 
 const PADDING_HORIZONTAL: Space = Space::Md;
 const PADDING_VERTICAL: Space = Space::Xs;
@@ -25,13 +25,13 @@ pub(crate) fn NoticeBar(
             padding={Padding::symmetric(PADDING_HORIZONTAL, PADDING_VERTICAL)}
         >
             <List direction=Direction::Horizontal wrap=true align=Align::Center spacing=SPACING>
-                <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
+                <List direction=Direction::Horizontal wrap=true align=Align::Center spacing=SPACING>
                     <Text size=TextSize::Xs align=TextAlign::Center>
                         <Icon glyph />
                     </Text>
                     <Text>{title}</Text>
                     <ListItem shrink=1.0>
-                        <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>{caption}</Text>
+                        <Text style=TextStyle::CAPTION>{caption}</Text>
                     </ListItem>
                 </List>
                 <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
