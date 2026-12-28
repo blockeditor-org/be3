@@ -196,9 +196,9 @@ mod a_document_drawn_on_two_surfaces_tells_each_only_what_changed_of_its_own;
 mod a_document_held_is_not_handed_out_again;
 mod a_document_is_lent_on_and_back_whatever_runs_inside_it;
 mod a_document_swiped_to_before_it_opened_is_named_and_says_that_it_loads_once_it_rests;
-mod a_document_that_joins_while_it_is_swiped_to_is_gone_to;
 mod a_document_that_does_not_close_is_listed_with_those_opened_in_its_tab;
 mod a_document_that_hands_tab_on_says_which_end_tab_went_past;
+mod a_document_that_joins_while_it_is_swiped_to_is_gone_to;
 mod a_document_whose_link_is_followed_stays_until_the_one_it_opens_is_whole;
 mod a_documents_colours_are_its_own_whichever_document_was_built_or_closed_last;
 mod a_double_tap_on_the_simulated_trackpad_locks_the_left_button_until_the_next_tap;
@@ -1428,6 +1428,7 @@ mod the_keyboard_is_asked_for_at_the_caret_and_after_an_ime_composition;
 mod the_keyboard_opening_scrolls_the_focused_field_into_what_is_left;
 mod the_left_and_right_arrows_collapse_and_expand_an_inspector_row;
 mod the_line_between_two_panes_is_as_wide_as_their_gap_at_any_scale;
+mod the_marks_of_more_than_nine_documents_move_along_as_one_is_swiped_to;
 mod the_menu_key_opens_a_dock_tabs_menu_beneath_the_tab;
 mod the_menu_key_opens_a_tree_rows_menu_beneath_the_row;
 mod the_menu_of_a_selectable_text_copies_what_is_selected;
@@ -4605,17 +4606,22 @@ impl Stack {
 
     /// Opens the pages 10, 11 and 12, documents of one tab, and shows 11.
     fn documents(&mut self) {
-        self.whole.update(|whole| whole.extend([10, 11, 12]));
-        for page in [10, 11, 12] {
+        self.opens_beside(10..13);
+        self.change(|stack| stack.layout.show(&11));
+        self.harness.settle();
+        assert_eq!(self.left(11), Some(0.0));
+    }
+
+    /// Opens `pages`, 10 the first of them, as documents of one tab, and shows the last.
+    fn opens_beside(&mut self, pages: std::ops::Range<u64>) {
+        self.whole.update(|whole| whole.extend(pages.clone()));
+        for page in pages {
             let opener = (page > 10).then(|| dock::DockOpensIn::After(page - 1));
             self.opens_in.set(opener);
             self.change(|stack| stack.open.update(|open| open.push(page)));
             self.harness.settle();
         }
         self.opens_in.set(None);
-        self.change(|stack| stack.layout.show(&11));
-        self.harness.settle();
-        assert_eq!(self.left(11), Some(0.0));
     }
 
     /// Moves a finger that lies on `from` by `steps`, each over a frame.
