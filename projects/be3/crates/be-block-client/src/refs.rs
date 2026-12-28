@@ -670,7 +670,7 @@ impl be_block_store::Ledger for DeviceLedger {
 pub(crate) struct Session {
     #[schema(with = kept_rows::KeptRole)]
     pub role: OrganizationRole,
-    #[schema(with = kept_rows::KeptKind)]
+    #[schema(with = kept_rows::KeptOrganizationKind)]
     pub kind: OrganizationKind,
     pub escrows: Vec<EscrowKey>,
     pub pinned: crate::contacts::Pinned,
