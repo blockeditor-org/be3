@@ -5,7 +5,9 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::{Rc, Weak};
 use std::sync::{Arc, OnceLock};
 
-use be_lib_glass::{Glass, GlassLook, GlassPane, GlassSlab, Laid, Picture, REACH, SPILL, disjoint, pixels};
+use be_lib_glass::{
+    Glass, GlassLook, GlassPane, GlassSlab, Laid, Picture, REACH, SPILL, disjoint, pixels,
+};
 use be_lib_layers::Layer;
 use be_lib_texture_quad::{Bound, Pipelines, Quad, Quads};
 use be_lib_ui_types::effect::EffectSlab;
@@ -111,7 +113,9 @@ impl Glazier {
     #[cfg(target_os = "linux")]
     pub(crate) fn bytes(&self) -> u64 {
         let pool = self.pool.borrow().upgrade();
-        pool.map_or(0, |pool| pool.free.borrow().iter().map(Picture::bytes).sum())
+        pool.map_or(0, |pool| {
+            pool.free.borrow().iter().map(Picture::bytes).sum()
+        })
     }
 }
 
@@ -293,10 +297,13 @@ impl Glazed {
 
 /// Whether `layer` is glass and lies upright. Turned, or with a pane whose parameters are no look, it
 /// shows what fills its panes instead.
-pub(super) fn is_glass(layer: &Layer) -> bool {
+pub(crate) fn is_glass(layer: &Layer) -> bool {
     let (across, down) = (layer.transform.across(), layer.transform.down());
     let upright = across.y == 0.0 && down.x == 0.0 && across.x > 0.0 && down.y > 0.0;
-    let glass = layer.effect.as_ref().filter(|slab| slab.effect == be_lib_glass::NAME);
+    let glass = layer
+        .effect
+        .as_ref()
+        .filter(|slab| slab.effect == be_lib_glass::NAME);
     let looks = |slab: &EffectSlab| {
         let mut panes = slab.panes.iter();
         panes.all(|pane| GlassLook::of(&pane.params).is_some())

@@ -230,7 +230,7 @@ fn repaints(pixels: (u32, u32), scale: f32, glass: bool) {
         .map(|(index, surface)| layer(index as u32, surface, pos2(0.0, 0.0), scale.recip()))
         .collect();
     let mut panes: Vec<EffectPane> = (0..6).map(|_| pane(&mut random, pixels)).collect();
-        let steps = if glass { 100 } else { 150 };
+    let steps = if glass { 100 } else { 150 };
     let mut wrong = Vec::new();
     let mut partly = 0;
     for step in 0..steps {

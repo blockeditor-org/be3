@@ -20,25 +20,27 @@ thread_local! {
 
 /// The colours of the document whose tree asks: others on the thread have their own.
 fn registry() -> Registry {
-    untrack(|| tree_local(|| {
-        let defined = create_signal(Vec::<(u64, ColorDefinitions)>::new());
-        let merged = create_memo(move || {
-            defined.with(|defined| {
-                let mut merged = ColorDefinitions::default();
-                for (_, definitions) in defined {
-                    merged.extend(definitions.iter().map(|(var, colors)| (*var, *colors)));
-                }
-                merged
-            })
-        });
-        let scheme = create_signal(ColorScheme::default());
-        crate::core::colors::apply(merged, scheme);
-        Registry {
-            defined,
-            merged,
-            scheme,
-        }
-    }))
+    untrack(|| {
+        tree_local(|| {
+            let defined = create_signal(Vec::<(u64, ColorDefinitions)>::new());
+            let merged = create_memo(move || {
+                defined.with(|defined| {
+                    let mut merged = ColorDefinitions::default();
+                    for (_, definitions) in defined {
+                        merged.extend(definitions.iter().map(|(var, colors)| (*var, *colors)));
+                    }
+                    merged
+                })
+            });
+            let scheme = create_signal(ColorScheme::default());
+            crate::core::colors::apply(merged, scheme);
+            Registry {
+                defined,
+                merged,
+                scheme,
+            }
+        })
+    })
 }
 
 pub fn define_colors<M1>(definitions: impl IntoPropValue<Prop<ColorDefinitions>, M1>) {

@@ -24,7 +24,9 @@ fn a_control_is_told_what_can_be_focused_in_a_layer_not_shown() {
             held.set(Some(list));
             control.id()
         });
-        view! { <Told>{control}</Told> }
+        view! {
+            <Told>{control}</Told>
+        }
     });
     let held = held.get().unwrap();
     let mut harness = Harness::new(document);
