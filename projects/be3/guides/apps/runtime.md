@@ -25,9 +25,11 @@ rusty_v8 `v8` crate) and runs every wasm guest outside the browser: apps,
 type modules and the wasm app tests. V8 compiles a module when
 it loads (Liftoff, then TurboFan on hot code); each module's bytes are
 compiled once per process and shared between isolates as a
-`v8::CompiledWasmModule`. Libraries are trimmed as they load to the exports
+`v8::CompiledWasmModule`. Two threads that compile the same bytes share one compile, and others don't wait
+for each other. Libraries are trimmed as they load to the exports
 the staged modules import (`library-imports.txt`) and those the module that links them does, since V8 wraps
-every export of an instance. What TurboFan optimised is kept in a code cache
+every export of an instance: V8 is handed the library as it was read, with a shorter export section in the
+place of its own (`engine::Source`). What TurboFan optimised is kept in a code cache
 (`be-wasm-host/src/cache.rs`) under the data directory's `code-cache/`, where a
 new build of the host takes the unchanged modules' from the last one's and removes
 the rest; tests run on Liftoff alone (`BE3_V8_FLAGS`, below) and read none. Each guest is
