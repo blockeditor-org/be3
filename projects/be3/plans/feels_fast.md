@@ -144,6 +144,14 @@ again in 28, the New menu in 108).
 
 Not measured yet: unlocking, dragging between apps and a chat message arriving.
 
+A letter typed into a text costs the stack's instance about 3.3 ms of CPU, much the same from 1 KB to
+1 MB (December 2026): stepping, waking and routing its tasks 0.98, encoding 0.40, the type modules'
+host side 0.39, V8 running or compiling unoptimised code 0.34, serving editors 0.22, handing over what
+the page sees 0.17, counting what the instance is watched for 0.15, the worker's own passes 0.13,
+socket 0.11, disk 0.09, graph 0.08, sealing 0.08, metadata 0.05, search 0.01. It is spread flat, with
+no part worth a step of its own; projects/be3/decisions/the_stack_steps_and_passes_as_its_type_modules_do.md
+has two tries at fewer steps that saved nothing.
+
 ## Steps
 
 In the order a person notices them. Each lands with a test that holds it by a count (rows built, nodes
