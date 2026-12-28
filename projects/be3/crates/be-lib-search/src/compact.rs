@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use crate::{
-    Entry, Error, Id, Index, PartKind, Parts, PartsOut, Place, Retired, Written,
+    Entry, Error, Id, Index, PartKind, Parts, PartsOut, Place, Rests, Retired, Written,
     scan::{DocumentReader, TermReader},
     segment::{self, Document, Meta, Posting, TermWriter},
     table,
@@ -230,11 +230,13 @@ async fn merge_segments(
     let order = |document: &Document| (std::cmp::Reverse(document.commit), document.doc.clone());
     let mut offsets = vec![0u32];
     let mut lengths = [0u64; 2];
+    let mut rests = Rests::default();
     let mut previous = None;
     while let Some(input) = (0..inputs.len())
         .filter(|&input| heads[input].is_some())
         .min_by_key(|&input| order(&heads[input].as_ref().unwrap().0))
     {
+        rests.went_over_one(parts).await;
         let (document, mut entry) = heads[input].take().unwrap();
         let key = order(&document);
         if previous.as_ref().is_some_and(|previous| *previous >= key) {
@@ -280,6 +282,7 @@ async fn merge_segments(
     }
     let mut next = vec![0usize; inputs.len()];
     for local in 0..count {
+        rests.went_over_one(parts).await;
         let input = (0..inputs.len())
             .find(|&input| {
                 while maps[input].get(next[input]) == Some(&GONE) {
@@ -304,6 +307,7 @@ async fn merge_segments(
     let mut writer = TermWriter::new();
     let mut previous: Option<Vec<u8>> = None;
     loop {
+        rests.went_over_one(parts).await;
         let mut term: Option<Vec<u8>> = None;
         for reader in &mut readers {
             if let Some(next) = reader.peek(parts).await?

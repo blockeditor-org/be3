@@ -269,6 +269,11 @@ pub trait AsyncRead {
         part: PartRef,
         range: Range<u64>,
     ) -> std::pin::Pin<Box<dyn Future<Output = Result<Vec<u8>, String>> + '_>>;
+
+    /// Lets the caller's other work go first (`Parts::rest`).
+    fn rest(&self) -> std::pin::Pin<Box<dyn Future<Output = ()> + '_>> {
+        Box::pin(std::future::ready(()))
+    }
 }
 
 impl AsyncRead for PartReader {
@@ -303,6 +308,10 @@ impl<F: AsyncRead> Parts for Reader<'_, F> {
                 )
             }
         }
+    }
+
+    fn rest(&self) -> std::pin::Pin<Box<dyn Future<Output = ()> + '_>> {
+        self.read.rest()
     }
 }
 
