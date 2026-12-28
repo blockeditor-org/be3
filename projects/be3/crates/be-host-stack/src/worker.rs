@@ -6205,7 +6205,7 @@ async fn read_trees(
         let reads = futures_util::future::join_all(
             trees
                 .iter()
-                .map(|(entry, since)| peer.changed_since(*entry, *since, true)),
+                .map(|(entry, since)| peer.changed_since(*entry, *since)),
         );
         let (_, answers) = futures_util::future::join(unfollows, reads).await;
         for ((entry, _), answer) in trees.into_iter().zip(answers) {

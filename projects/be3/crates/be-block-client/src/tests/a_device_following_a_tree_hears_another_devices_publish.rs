@@ -16,7 +16,7 @@ async fn heard(
 ) -> u64 {
     loop {
         if let Event::TreeAdvanced { entry, .. } = events.recv().await.unwrap() {
-            let (changed, _, sequence) = peer.changed_since(entry, since, false).await.unwrap();
+            let (changed, _, sequence) = peer.changed_since(entry, since).await.unwrap();
             since = sequence;
             if changed
                 .iter()
@@ -50,10 +50,7 @@ async fn a_device_following_a_tree_hears_another_devices_publish() {
         entry, block,
         "a top-level block is its own tree's entry point"
     );
-    let (_, _, since) = laptop
-        .changed_since(entry, summary.changed, true)
-        .await
-        .unwrap();
+    let (_, _, since) = laptop.changed_since(entry, summary.changed).await.unwrap();
 
     let second = phone
         .save(block, &TextBlock::of("second"), Some(first))

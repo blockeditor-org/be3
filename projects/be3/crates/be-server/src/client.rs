@@ -1602,21 +1602,7 @@ impl Client {
                 limit,
             } => {
                 let identity = admitted.identity()?;
-                let page = store.changed_since(identity, entry, after, limit).await?;
-                // A read to the end of a tree the connection follows lets the next change be
-                // told, whether or not this read follows it (`Event::TreeAdvanced`).
-                if page.next.is_none() {
-                    let place = Place {
-                        organization: identity.organization,
-                        block: entry,
-                    };
-                    let connection = &self.connection;
-                    connection
-                        .hub
-                        .read(connection.client, place, page.sequence)
-                        .await;
-                }
-                Page::Tree(page)
+                Page::Tree(store.changed_since(identity, entry, after, limit).await?)
             }
             Query::History { block, since } => Page::History(
                 store

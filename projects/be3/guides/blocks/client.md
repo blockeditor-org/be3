@@ -41,8 +41,8 @@ again (`KeysChanged`, `KeyWorkChanged`, `Roots`, `StorageChanged`, ...).
 Blocks are read, not announced: `Peer::listing` reads a listing and the
 sequence it was read at (`Listed`), `Peer::summary` one block (a `blocks`
 query). What changes arrives as trees: `Peer::changed_since(entry,
-since, follow)` reads the tree of an entry point (`BlockSummary::entry`) from
-a sequence, following it with `follow`, and `Event::TreeAdvanced` tells when a
+since)` reads the tree of an entry point (`BlockSummary::entry`) from
+a sequence, following it, and `Event::TreeAdvanced` tells when a
 followed tree changed, once until it is read to its end
 (projects/be3/guides/blocks/server.md, "Listings and following trees"); `Peer::unfollow`
 stops. `Event::Roots` says the top, the trash or Shared with me may have
