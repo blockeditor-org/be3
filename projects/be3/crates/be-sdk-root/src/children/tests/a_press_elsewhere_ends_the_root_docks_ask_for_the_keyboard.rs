@@ -51,5 +51,11 @@ fn a_press_elsewhere_ends_the_root_docks_ask_for_the_keyboard() {
                 moves.then_some(KeyboardMove::Into(one))
             );
         }
+
+        // A tab closed before it shows, and opened again, does not take it unasked.
+        children.focus_docked(Some(ChildId(1)));
+        children.place_docked(&hosted, vec![body(2)], Vec::new());
+        children.place_docked(&hosted, vec![body(1), body(2)], Vec::new());
+        assert_eq!(children.docked_keyboard(Some(field), &|_| true), None);
     });
 }

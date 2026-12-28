@@ -30,6 +30,7 @@ impl State {
             state.choose_switch(tab);
             state.commit_switch();
         });
+        self.give_keyboard(tab);
     }
 }
 

@@ -1825,12 +1825,13 @@ impl Root {
         {
             return;
         }
+        let before = self.focused_layer();
         let told = self
             .embedding
             .borrow_mut()
             .cycle_focus(None, DOCK_LAYER, back);
         self.heard(&told);
-        self.follow_person();
+        self.follow_move(before);
     }
 
     /// Hands the chords nothing on its dock took on to the session's editor, whose dock it is.
@@ -3337,7 +3338,7 @@ impl input::exports::Guest for Root {
         // A press that took the keyboard tells the placers where it landed again, even in the
         // child they were told of; one elsewhere (a dock's tab) leaves the keyboard's child
         // untold.
-        let focused = self.embedding.borrow().focused(None).map(|layer| layer.id);
+        let focused = self.focused_layer();
         let mut pressed = routed.pressed.iter();
         if pressed.any(|pressed| !pressed.escape && Some(pressed.layer) == focused) {
             self.followed_focus.set(None);
@@ -3392,11 +3393,12 @@ impl input::exports::Guest for Root {
         else {
             return Box::pin(async {});
         };
+        let before = self.focused_layer();
         let acted = self.embedding.borrow_mut().act(window, request.into());
         match acted {
             be_sdk_root::Acted::Own(surface, request, told) => {
                 self.heard(&told);
-                self.follow_person();
+                self.follow_move(before);
                 let mut request = Some(request);
                 self.each_surface(&mut |own| {
                     if own.id() == surface
@@ -3408,7 +3410,7 @@ impl input::exports::Guest for Root {
             }
             be_sdk_root::Acted::App(told) => {
                 self.heard(&told);
-                self.follow_person();
+                self.follow_move(before);
             }
             be_sdk_root::Acted::Nothing => {}
         }
