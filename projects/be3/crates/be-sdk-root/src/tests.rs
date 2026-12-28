@@ -26,6 +26,7 @@ mod the_roots_tree_leaves_out_what_a_layer_that_captures_presses_covers;
 mod the_systems_back_goes_to_the_roots_dock_while_it_goes_back;
 mod the_systems_back_passes_over_a_layer_only_to_be_looked_at;
 mod the_systems_back_reaches_nothing_beneath_the_lock_screen;
+mod what_two_sheets_dim_is_as_dark_as_under_the_darker;
 
 /// A screen painted at `raster` pixels per point, shown a point to a point with its top left at
 /// `origin` in the window.

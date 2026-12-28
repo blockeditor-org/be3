@@ -2179,14 +2179,8 @@ impl Embedding {
         if colors.is_empty() {
             return;
         }
-        for layer in list
-            .windows
-            .iter_mut()
-            .flat_map(|window| &mut window.layers)
-        {
-            if let Some(color) = colors.get(&layer.id) {
-                layer.fill = Some(*color);
-            }
+        for window in &mut list.windows {
+            fill_scrims(&mut window.layers, &colors);
         }
     }
 
@@ -2575,6 +2569,30 @@ pub struct Drawn {
     /// or a window an app opened asked for it, or what covered the layer it was moved to
     /// (`Embedding::focus`) went. Otherwise a layer that came took it or one that went gave it back.
     pub moved: bool,
+}
+
+/// Fills each of `layers` that is a scrim with its colour in `colors`, but for what one over all
+/// of it dims already: where two sheets show, as while one takes the other's place, what lies
+/// under both is as dark as under the darker.
+fn fill_scrims(layers: &mut [Layer], colors: &HashMap<LayerId, [u8; 4]>) {
+    let mut over: Vec<(Rect, u8)> = Vec::new();
+    for layer in layers.iter_mut().rev() {
+        let Some([red, green, blue, said]) = colors.get(&layer.id).copied() else {
+            continue;
+        };
+        let bounds = layer.bounds();
+        let covers = over.iter().filter(|(rect, _)| rect.contains_rect(bounds));
+        let above = covers.map(|(_, alpha)| *alpha).max().unwrap_or(0);
+        let alpha = match said > above {
+            true => {
+                let left = f32::from(255 - said) / f32::from(255 - above);
+                (255.0 * (1.0 - left)).round() as u8
+            }
+            false => 0,
+        };
+        layer.fill = Some([red, green, blue, alpha]);
+        over.push((bounds, said.max(above)));
+    }
 }
 
 #[cfg(test)]
