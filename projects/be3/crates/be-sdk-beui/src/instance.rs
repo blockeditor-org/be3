@@ -50,7 +50,7 @@ struct Parts<A: BeuiRoot> {
     views: RefCell<Views<A>>,
     generation: beui::reactive::OwnedSignal<u64>,
     docked: Rc<DockedTabs>,
-    /// What the main view and the preview still wait for (`crate::loading::Loads`).
+    /// What the editor's frame, in every view that shows it, and the preview still wait for (`crate::loading::Loads`).
     main_loads: crate::loading::Loads,
     preview_loads: crate::loading::Loads,
     /// How far from the edges of each view its placer draws over it (`View::insets`).
@@ -574,7 +574,7 @@ impl<A: BeuiRoot> Shown for Parts<A> {
                     self.host.leave_frame();
                 }
                 Report {
-                    loading: self.main_loads.loading(),
+                    loading: self.main_loads.loading(document, window),
                     ..report
                 }
             }
@@ -583,7 +583,7 @@ impl<A: BeuiRoot> Shown for Parts<A> {
                     editor.end_frame(document, window);
                 }
                 Report {
-                    loading: self.preview_loads.loading(),
+                    loading: self.preview_loads.loading(document, window),
                     ..Report::default()
                 }
             }
@@ -594,7 +594,7 @@ impl<A: BeuiRoot> Shown for Parts<A> {
                     editor.end_frame(document, window);
                 }
                 Report {
-                    loading: self.main_loads.loading(),
+                    loading: self.main_loads.loading(document, window),
                     shows_through: shows_through(editor.as_ref()),
                     ..Self::window_report(view.size, document, window)
                 }

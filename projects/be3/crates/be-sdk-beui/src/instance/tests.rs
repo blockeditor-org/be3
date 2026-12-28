@@ -19,6 +19,8 @@ mod a_docked_editors_popover_is_an_anchored_view_of_its_tab;
 mod a_focused_beui_child_gets_the_whole_frame_not_just_its_embedded_rect;
 mod a_focused_beui_childs_reported_content_is_its_own_canvas_not_the_whole_view;
 mod a_nested_docks_own_bar_is_declared_with_the_tab_its_group_shows;
+mod a_page_left_loading_leaves_the_view_of_another_done;
+mod a_preview_waits_for_what_it_draws_and_a_page_for_its_panes;
 mod a_root_arranges_a_childs_bars_once_it_holds_them;
 mod a_root_changes_the_tree_of_the_dock_the_user_changed;
 mod a_root_dock_hosts_the_dock_its_child_declares_in_place_of_the_childs_tab;
@@ -329,6 +331,7 @@ thread_local! {
         const { std::cell::RefCell::new(Vec::new()) };
     static LAYOUT: std::cell::Cell<Option<beui::dock::DockingLayout<u64>>> =
         const { std::cell::Cell::new(None) };
+    static WAITS: std::cell::Cell<Option<Waits>> = const { std::cell::Cell::new(None) };
     static BAR: std::cell::Cell<Option<beui::dock::DockBarControl>> =
         const { std::cell::Cell::new(None) };
     static BAR_EMPTY: std::cell::Cell<Option<beui::reactive::Signal<bool>>> =
@@ -395,6 +398,66 @@ impl crate::BeuiRoot for DockedRoot {
                     </DockPane>
                 </Docking>
             </beui::styled::Root>
+        }
+    }
+}
+
+/// What `LoadingRoot` waits for: two panes on its first page, and a picture.
+#[derive(Clone, Copy)]
+struct Waits {
+    panes: [beui::reactive::Signal<bool>; 2],
+    picture: beui::reactive::Signal<bool>,
+}
+
+struct LoadingRoot;
+
+#[beui::reactive::component]
+impl crate::BeuiRoot for LoadingRoot {
+    #[beui::reactive::component]
+    fn View(editor: crate::Editor) -> beui::styled::Root {
+        use crate::LoadingPane;
+        use beui::dock::{DockPane, DockTab, Docking, DockingLayout};
+        use beui::reactive::*;
+        let _ = editor;
+        let layout = DockingLayout::<u64>::new();
+        let waits = Waits {
+            panes: [create_signal(true), create_signal(true)],
+            picture: create_signal(true),
+        };
+        WAITS.set(Some(waits));
+        let [first, second] = waits.panes;
+        crate::hold_picture_while(move || waits.picture.get());
+        view! {
+            <beui::styled::Root>
+                <Docking layout>
+                    <DockPane id="tabs">
+                        <DockTab id=1u64 title="One">
+                            <beui::styled::List spacing=beui::styled::Space::None>
+                                <Show value={first}>
+                                    <LoadingPane label="First" />
+                                </Show>
+                                <Show value={second}>
+                                    <LoadingPane label="Second" />
+                                </Show>
+                            </beui::styled::List>
+                        </DockTab>
+                        <DockTab id=2u64 title="Two">
+                            <beui::styled::Frame />
+                        </DockTab>
+                    </DockPane>
+                </Docking>
+            </beui::styled::Root>
+        }
+    }
+
+    #[beui::reactive::component]
+    fn Preview(editor: crate::Editor) -> beui::NodeId {
+        use beui::reactive::*;
+        let _ = editor;
+        let waits = WAITS.get().expect("the frame is built first");
+        crate::hold_picture_while(move || waits.picture.get());
+        view! {
+            <beui::styled::Frame />
         }
     }
 }
