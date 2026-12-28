@@ -12,6 +12,7 @@ fn a_file_still_duplicates_and_exports_though_it_saves_in_parts() {
         FileHeader {
             source_name: "notes.txt".to_owned(),
             media_type: "text/plain".to_owned(),
+            ..FileHeader::default()
         },
         "hello world".repeat(100).into_bytes(),
     );

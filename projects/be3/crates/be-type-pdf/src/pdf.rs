@@ -1,4 +1,4 @@
-use be_wasm_schema::Schema;
+use be_wasm_schema::{Schema, Unknown};
 use uuid::Uuid;
 
 use be_block_content::blob::{Blob, BlobKind};
@@ -11,6 +11,8 @@ const PDF_MAGIC: &[u8] = b"%PDF-";
 #[schema(unfrozen)]
 pub struct PdfHeader {
     pub source_name: String,
+    #[schema(unknown)]
+    pub rest: Unknown,
 }
 
 pub struct PdfFile;
@@ -40,6 +42,7 @@ impl BlobFile for PdfFile {
     fn header(name: &str) -> PdfHeader {
         PdfHeader {
             source_name: name.to_owned(),
+            ..PdfHeader::default()
         }
     }
 

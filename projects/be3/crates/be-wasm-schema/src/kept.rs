@@ -80,6 +80,14 @@ impl Unknown {
             .flat_map(|fields| fields.iter().map(|(id, _)| *id))
     }
 
+    /// The bytes it holds besides itself.
+    pub fn held(&self) -> usize {
+        self.fields.as_ref().map_or(0, |fields| {
+            let raw: usize = fields.iter().map(|(_, raw)| raw.contents.len()).sum();
+            size_of_val(fields.as_slice()) + raw
+        })
+    }
+
     /// Keeps the field `key` names, which the type does not know: refused when it is marked
     /// must-understand, and dropped when it is marked no-copy.
     pub fn keep(&mut self, key: Key, value: Value<'_>) -> Result<(), Error> {

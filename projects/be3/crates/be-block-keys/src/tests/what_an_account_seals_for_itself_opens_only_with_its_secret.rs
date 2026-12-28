@@ -9,6 +9,7 @@ fn what_an_account_seals_for_itself_opens_only_with_its_secret() {
         signing: RecoveryPhrase::generate().secret().signing(),
         display_name: "Grace".into(),
         email: "grace@example.com".into(),
+        rest: Default::default(),
     };
     let sealed = mine.seal_own(Own::Contact, &card.encode());
     assert_eq!(mine.open_own(Own::Contact, &sealed).unwrap(), card.encode());

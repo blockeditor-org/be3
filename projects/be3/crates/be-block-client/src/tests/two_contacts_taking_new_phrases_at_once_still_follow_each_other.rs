@@ -39,7 +39,7 @@ async fn two_contacts_taking_new_phrases_at_once_still_follow_each_other() {
         contacts
             .into_iter()
             .find(|contact| contact.account == account)
-            .and_then(|contact| contact.public)
+            .and_then(|contact| contact.public())
     };
     let rosas = crate::contacts::contacts(
         &rosa.connection(),

@@ -17,7 +17,7 @@ fn an_editor_hears_a_member_go_when_their_access_is_revoked_with_a_publish() {
         shared
             .contacts
             .iter()
-            .find(|contact| contact.display_name == "Helper" && contact.public.is_some())
+            .find(|contact| contact.display_name == "Helper" && contact.record.is_some())
             .map(|contact| contact.account)
     });
     let made = be_host_stack::wait_until("the block is made", |shared| {

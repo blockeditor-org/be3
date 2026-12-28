@@ -35,7 +35,7 @@ fn every_record_reads_back_with_each_option_none_and_some() {
             pinned: crate::contacts::Pinned {
                 root: some.then_some([4; 32]),
                 escrow: some.then_some(escrow()),
-                made: 0,
+                ..crate::contacts::Pinned::default()
             },
             server: some.then_some(be_block_protocol::ServerAccount {
                 account: Uuid::new_v4(),
@@ -243,10 +243,12 @@ fn every_record_reads_back_with_each_option_none_and_some() {
                     signing: be_block_keys::SigningPublic([3; 32]),
                     display_name: "Ada".into(),
                     email: "ada@example.com".into(),
+                    rest: Default::default(),
                 },
                 verified: 4,
                 through: 5,
                 holds: some.then_some(be_block_keys::RecoveryPublic([6; 32])),
+                rest: Default::default(),
             },
         )]);
         reads_back(&vec![Uuid::new_v4()]);

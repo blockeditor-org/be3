@@ -18,6 +18,7 @@ fn a_pin_and_a_kept_link_are_kept_in_the_one_format() {
             signature: vec![7; 64],
         }),
         made: 8,
+        ..Pinned::default()
     };
     let bytes = pinned.encode();
     assert_eq!(Pinned::decode(&bytes), Some(pinned.clone()));

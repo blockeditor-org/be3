@@ -20,7 +20,7 @@ fn a_flush_that_runs_ahead_of_an_edit_waiting_behind_a_revoke_seals_it_once_it_r
         shared
             .contacts
             .iter()
-            .find(|contact| contact.display_name == "Helper" && contact.public.is_some())
+            .find(|contact| contact.display_name == "Helper" && contact.record.is_some())
             .map(|contact| contact.account)
     });
     set_access(block, agent, be_block_graph::Access::Edit, |_| {});

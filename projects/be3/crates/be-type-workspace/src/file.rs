@@ -1,4 +1,4 @@
-use be_wasm_schema::Schema;
+use be_wasm_schema::{Schema, Unknown};
 use uuid::Uuid;
 
 use be_block_content::blob::{Blob, BlobKind};
@@ -8,6 +8,8 @@ use be_block_content::blob::{Blob, BlobKind};
 pub struct FileHeader {
     pub source_name: String,
     pub media_type: String,
+    #[schema(unknown)]
+    pub rest: Unknown,
 }
 
 pub struct AnyFile;

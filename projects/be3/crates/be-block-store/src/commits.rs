@@ -54,6 +54,7 @@ fn held(commit: &Commit) -> usize {
         sealed_through: _,
         ordered: _,
         log_through,
+        rest,
     } = commit;
     let named = match kind {
         CommitKind::Bookmark(name) | CommitKind::Snapshot(name) => name.len(),
@@ -69,6 +70,7 @@ fn held(commit: &Commit) -> usize {
         + metadata.len()
         + named
         + signed
+        + rest.held()
 }
 
 impl Decoded {
