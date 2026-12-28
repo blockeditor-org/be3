@@ -2324,12 +2324,12 @@ impl CanvasState {
         self.selection.set(selection);
     }
 
-    /// Selects none of what this build does not read all of, before the selection is copied: a
-    /// copy would lack what is not read.
+    /// Selects none of what a copy would lack some of, before the selection is copied
+    /// (`CanvasEntity::copies_short`).
     fn leave_unread(&self) {
         let selected = self.selected_entities();
-        if selected.iter().any(|entity| entity.misread.is_some()) {
-            let read = selected.iter().filter(|entity| entity.misread.is_none());
+        if selected.iter().any(CanvasEntity::copies_short) {
+            let read = selected.iter().filter(|entity| !entity.copies_short());
             self.selection.set(read.map(|entity| entity.id).collect());
         }
     }
@@ -2359,6 +2359,9 @@ impl CanvasState {
     }
 
     pub(crate) fn begin_move(&self, world: CanvasPoint, duplicate: bool) {
+        if duplicate {
+            self.leave_unread();
+        }
         let mut originals = self.selected_unlocked();
         let mut rasters = Rasters::new();
         if duplicate {

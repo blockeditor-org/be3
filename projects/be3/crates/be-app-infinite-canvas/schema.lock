@@ -40,3 +40,28 @@ enum NewerShape
   10 Frame
   11 Raster
   12 Star
+
+struct TimedCanvas
+  1 entities
+
+struct TimedComponent
+  1 schema
+  2 values
+
+struct TimedEntity
+  1 shape
+  2 center
+  3 size
+  30 components
+
+enum TimedValue
+  1 String
+  2 Number
+  3 Enum
+  4 Block
+  5 Boolean
+  6 Color
+  7 Datetime
+  8 Relation
+  9 Links
+  10 Duration
