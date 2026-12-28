@@ -123,7 +123,7 @@ impl Material {
         // `held` counts on these: what is written on a pane is to be readable over any page.
         let stain = match (self, light) {
             (Material::Active, false) => GlassStain::AtMost(0.012),
-            (_, false) => GlassStain::AtMost(0.026),
+            (_, false) => GlassStain::AtMost(0.018),
             (Material::Active, true) => GlassStain::AtLeast(0.60),
             (_, true) => GlassStain::AtLeast(0.57),
         };
@@ -151,9 +151,9 @@ impl Material {
         GlassLook {
             plate,
             stain,
-            glow: match hovered && plate.is_none() {
-                true => plus(glow, if light { 0.05 } else { 0.008 }),
-                false => glow,
+            glow: match self.fill(hovered) == self.fill(false) {
+                true => glow,
+                false => plus(glow, if light { 0.09 } else { 0.018 }),
             },
             frost: match self {
                 Material::Plate => 0.0,
@@ -172,7 +172,7 @@ pub const fn has_glass(kind: ThemeKind) -> bool {
 }
 
 /// The brightest a dark theme's glass is over white, and the darkest a light one's is over black.
-const DARK_AT_MOST: f32 = 0.058;
+const DARK_AT_MOST: f32 = 0.062;
 const LIGHT_AT_LEAST: f32 = 0.505;
 /// The least contrast text may have to be read (WCAG's AA).
 const READABLE: f32 = 4.5;

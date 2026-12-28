@@ -4116,10 +4116,10 @@ impl Stack {
 
     /// Lays the placer on the `slabs` of effects, bottom first, each over as many of its children as
     /// it says. Goes before any child is placed: of what is as far up, the first is lowest.
-    fn lie_on(&mut self, slabs: Vec<(usize, EffectSlab)>) {
-        for (slab, (under, effect)) in slabs.into_iter().enumerate() {
-            let slab = Layer::effect(&self.layer, slab, effect);
-            self.below.push((under, vec![slab]));
+    fn lie_on(&mut self, slabs: &[(usize, EffectSlab)]) {
+        for (slab, (under, effect)) in slabs.iter().enumerate() {
+            let slab = Layer::effect(&self.layer, slab, effect.clone());
+            self.below.push((*under, vec![slab]));
         }
     }
 

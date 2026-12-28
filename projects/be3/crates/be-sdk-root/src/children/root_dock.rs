@@ -350,7 +350,7 @@ impl Children {
     pub fn docked_layers(
         &self,
         layer: Layer,
-        slabs: Vec<(usize, EffectSlab)>,
+        slabs: &[(usize, EffectSlab)],
         layers: &mut Vec<Layer>,
         escaping: &mut Escaping,
     ) {

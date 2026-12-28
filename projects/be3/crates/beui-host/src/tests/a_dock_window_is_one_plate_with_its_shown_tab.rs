@@ -10,7 +10,7 @@ fn a_dock_window_is_one_plate_with_its_shown_tab() {
     let _root = crate::reactive::RootScope::new();
     let (document, dock) = windowed_dock(None);
     let mut harness = Harness::sized(document, WIDE_VIEWPORT);
-    harness.context().windows().set_hosted_effects(&[NAME]);
+    harness.context().windows().set_hosted_effect(Some(NAME));
     harness.frame(Vec::new());
     harness.frame(Vec::new());
     let state = harness.document().api::<DockApi>(dock).state();

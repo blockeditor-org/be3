@@ -584,25 +584,15 @@ impl<'a> Windows<'a> {
         self.context.inner.windows.set_hosts_scrims(hosts)
     }
 
-    /// Whether the host draws the effect `name` (`Document::effect_panes`) under the program's
-    /// windows.
-    pub fn hosts_effect(&self, name: &str) -> bool {
-        let hosted = self.context.inner.windows.hosted_effects.borrow();
-        hosted.contains(&name)
+    /// The effect the host draws under the program's windows (`Document::effect_panes`), by name.
+    pub fn hosted_effect(&self) -> Option<&'static str> {
+        self.context.inner.windows.hosted_effect.get()
     }
 
-    /// The effects the host draws, by name.
-    pub fn hosted_effects(&self) -> Vec<&'static str> {
-        self.context.inner.windows.hosted_effects.borrow().clone()
-    }
-
-    /// Says which effects the host draws. A frame that is part of any other paints as if it were
+    /// Says which effect the host draws. A frame that is part of any other paints as if it were
     /// part of none.
-    pub fn set_hosted_effects(&self, names: &[&'static str]) {
-        let mut hosted = self.context.inner.windows.hosted_effects.borrow_mut();
-        if *hosted != names {
-            names.clone_into(&mut hosted);
-            drop(hosted);
+    pub fn set_hosted_effect(&self, name: Option<&'static str>) {
+        if self.context.inner.windows.hosted_effect.replace(name) != name {
             self.context.request_repaint();
         }
     }

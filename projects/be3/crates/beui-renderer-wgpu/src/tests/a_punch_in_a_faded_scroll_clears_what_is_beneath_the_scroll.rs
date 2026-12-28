@@ -25,7 +25,7 @@ fn a_punch_in_a_faded_scroll_clears_what_is_beneath_the_scroll() {
         }
     });
     let context = Context::new(beui_font_skrifa::SkrifaFonts::default());
-    context.windows().set_hosted_effects(&["ripples"]);
+    context.windows().set_hosted_effect(Some("ripples"));
     let mut target = Target::new();
     target.draw_in(
         &context,

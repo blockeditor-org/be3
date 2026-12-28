@@ -19,7 +19,7 @@ use beui_types::{Effect, EffectPane, EffectPart, WindowId};
 pub struct FrameStyle {
     pub fill: Color,
     /// What it is in an effect its host draws in place of its fill and outline, where the window
-    /// has one that does (`Windows::hosts_effect`).
+    /// has one that does (`Windows::hosted_effect`).
     pub effect: Option<Effect>,
     pub radius: Corners,
     pub outline: Option<Outline>,
@@ -127,7 +127,7 @@ impl FrameNode {
     fn paint_box(&self, doc: &Document, painter: &Painter, rects: &Rects, rect: Rect) {
         let windows = painter.ctx().windows();
         let effect = self.style.effect.as_ref();
-        if let Some(effect) = effect.filter(|effect| windows.hosts_effect(effect.name)) {
+        if let Some(effect) = effect.filter(|effect| windows.hosted_effect() == Some(effect.name)) {
             // The effect shows through its window from under it, whatever the window drew there,
             // and so does what lies between panes of it.
             let fill = self.style.fill;
@@ -725,14 +725,14 @@ impl Document {
         }
     }
 
-    /// The panes in `window` of the effects its host draws, as last painted, by their frames and
-    /// with their effects' names, in its points: what the host draws under it. In no order. An opacity
-    /// or a turn of what a pane is in reaches none of it.
-    pub fn effect_panes(&self, window: WindowId) -> Vec<(NodeId, &'static str, EffectPane)> {
-        // With none drawn, none is looked for.
-        let hosted = !self.painted_effects.is_empty();
-        let panes = self.effect_panes.iter().filter(|_| hosted);
-        let panes = panes.filter_map(|frame| {
+    /// The panes in `window` of the effect its host draws, as last painted, by their frames and in
+    /// its points: what the host draws under it. In no order. An opacity or a turn of what a pane
+    /// is in reaches none of it.
+    pub fn effect_panes(&self, window: WindowId) -> Vec<(NodeId, EffectPane)> {
+        let Some(hosted) = self.painted_effect else {
+            return Vec::new();
+        };
+        let panes = self.effect_panes.iter().filter_map(|frame| {
             let node = self.arena.kind_of::<FrameNode>(*frame)?;
             let shown = self.rects.visible(frame)?;
             if self.window_of(*frame) != window || !shown.is_positive() {
@@ -740,7 +740,7 @@ impl Document {
             }
             let frame = self.arena.get_as::<FrameNode>(node);
             let effect = frame.style.effect.as_ref().filter(|_| !frame.collapsed)?;
-            if !self.painted_effects.contains(&effect.name) {
+            if effect.name != hosted {
                 return None;
             }
             let EffectPart::Pane { params, reach } = &effect.part else {
@@ -748,7 +748,7 @@ impl Document {
             };
             let rect = self.node_rect(node)?;
             let pane = frame.pane(self, params, *reach, rect, shown);
-            Some((node.id(), effect.name, pane))
+            Some((node.id(), pane))
         });
         panes.collect()
     }

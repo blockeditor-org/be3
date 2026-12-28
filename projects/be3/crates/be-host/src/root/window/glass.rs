@@ -5,14 +5,15 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::{Rc, Weak};
 use std::sync::{Arc, OnceLock};
 
-use be_lib_glass::{Glass, GlassPane, GlassSlab, Laid, Picture, REACH, SPILL, disjoint, pixels};
+use be_lib_glass::{Glass, GlassLook, GlassPane, GlassSlab, Laid, Picture, REACH, SPILL, disjoint, pixels};
 use be_lib_layers::Layer;
 use be_lib_texture_quad::{Bound, Pipelines, Quad, Quads};
+use be_lib_ui_types::effect::EffectSlab;
 use be_lib_window_system::app::Waker;
 use beui::native::{DrawAt, Region};
 use beui::{Rect, pos2};
 
-use super::{Shown, Shows};
+use super::Shown;
 
 /// Draws glass: makes what does so for each device the first time it is needed there, apart from
 /// the frames, which show plain fills in its place until then.
@@ -28,7 +29,32 @@ pub(crate) struct Glazier {
 /// What frames with glass are drawn into. A frame holds one from when it is prepared until it is
 /// painted, so one serves all windows, and there is none while no window shows glass.
 #[derive(Default)]
-struct Pool(RefCell<Vec<Picture>>);
+struct Pool {
+    free: RefCell<Vec<Picture>>,
+    /// The pixels of each window that draws into them.
+    windows: RefCell<Vec<Weak<Cell<(u32, u32)>>>>,
+}
+
+impl Pool {
+    /// A picture of `glass`'s device for a frame of `size` pixels, the smallest one free if any
+    /// holds that, letting go of those that no window needs any more.
+    fn take(&self, glass: &Glass, size: (u32, u32)) -> Picture {
+        let mut windows = self.windows.borrow_mut();
+        windows.retain(|window| window.strong_count() > 0);
+        let windows = windows.iter().filter_map(Weak::upgrade);
+        let needed: Vec<(u32, u32)> = windows.map(|of| glass.rounded(of.get())).collect();
+        let mut free = self.free.borrow_mut();
+        free.retain(|free| glass.made(free) && needed.contains(&free.size()));
+        let holding = free.iter().enumerate().filter(|(_, free)| free.holds(size));
+        if let Some((at, _)) = holding.min_by_key(|(_, free)| free.bytes()) {
+            return free.swap_remove(at);
+        }
+        let made = glass.picture(size);
+        // It serves for those too.
+        free.retain(|free| !made.holds(free.size()));
+        made
+    }
+}
 
 impl Glazier {
     /// Wakes the window with `waker` once what draws glass is made. Of the device a window had
@@ -83,9 +109,9 @@ impl Glazier {
 
     /// How many bytes the pictures it draws into take.
     #[cfg(target_os = "linux")]
-    pub(super) fn bytes(&self) -> u64 {
+    pub(crate) fn bytes(&self) -> u64 {
         let pool = self.pool.borrow().upgrade();
-        pool.map_or(0, |pool| pool.0.borrow().iter().map(Picture::bytes).sum())
+        pool.map_or(0, |pool| pool.free.borrow().iter().map(Picture::bytes).sum())
     }
 }
 
@@ -93,8 +119,8 @@ impl Glazier {
 #[derive(Default)]
 pub(crate) struct Glazed {
     pool: Option<Rc<Pool>>,
-    /// The window's pixels in the frame prepared last.
-    size: (u32, u32),
+    /// The window's pixels in the frame prepared last, which its pool goes by.
+    size: Rc<Cell<(u32, u32)>>,
     /// The picture the frame prepared last is drawn into, until it is painted.
     picture: Option<Picture>,
     /// The slabs, laid for a window of these pixels at this scale, until one changes.
@@ -121,9 +147,9 @@ fn sides(rect: Rect) -> [f32; 4] {
     [rect.min.x, rect.min.y, rect.max.x, rect.max.y]
 }
 
-/// Where each step of `steps`, whose glass is laid as `laid`, is drawn for `damage`, in whole pixels,
-/// to show rightly in the window `whole`. A slab shows what is under it within `reach` of itself, so all
-/// under it is drawn anew that far around where the slab is.
+/// Where each step of `steps`, whose glass is laid as `laid`, is drawn for `damage`, in whole
+/// pixels, to show rightly in the window `whole`. A slab shows what is under it within `reach` of
+/// itself, so all under it is drawn anew that far around where the slab is.
 fn areas(steps: &[Step], laid: &Laid, damage: Region, whole: Rect, reach: f32) -> Vec<Area> {
     let mut drawn = damage;
     let mut slab = steps
@@ -160,6 +186,18 @@ impl Glazed {
         self.laid = None;
     }
 
+    /// Takes a picture for a frame of `size` pixels, until it is `shown`.
+    pub(crate) fn take(&mut self, glazier: &Glazier, glass: &Glass, size: (u32, u32)) {
+        self.shown();
+        let pool = self.pool.get_or_insert_with(|| {
+            let pool = glazier.pool();
+            pool.windows.borrow_mut().push(Rc::downgrade(&self.size));
+            pool
+        });
+        self.size.set(size);
+        self.picture = Some(pool.take(glass, size));
+    }
+
     /// Draws `steps`, which show `layers`, bottom first into a picture, since glass is drawn over
     /// what is drawn so far. The quad of it that shows that is right within `at.damage`.
     pub(super) fn draw(
@@ -173,20 +211,7 @@ impl Glazed {
     ) -> Step {
         let size = (at.screen.x as u32, at.screen.y as u32);
         let scale = at.pixels_per_point;
-        let pool = self.pool.get_or_insert_with(|| glazier.pool());
-        let was = std::mem::replace(&mut self.size, size);
-        let mut free = pool.0.borrow_mut();
-        free.extend(self.picture.take());
-        if was.0 > size.0 || was.1 > size.1 {
-            // What was large enough for the window before it shrank is let go.
-            free.retain(|picture| picture.size() == glass.rounded(size));
-        }
-        let fits = |picture: &Picture| picture.holds(size) && glass.made(picture);
-        let fits = (free.iter().position(fits)).map(|at| free.swap_remove(at));
-        drop(free);
-        let picture = self
-            .picture
-            .insert(fits.unwrap_or_else(|| glass.picture(size)));
+        self.take(glazier, glass, size);
         if self
             .laid
             .as_ref()
@@ -199,6 +224,7 @@ impl Glazed {
             self.laid = Some((glass.lay(&slabs, size, scale), size, scale));
         }
         let (laid, ..) = self.laid.as_ref().expect("the slabs are laid");
+        let picture = self.picture.as_ref().expect("a picture is taken");
         let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(size.0 as f32, size.1 as f32));
         let [left, top, right, bottom] = at.clip;
         let clip = Rect::from_min_max(pos2(left, top), pos2(right, bottom)).intersect(whole);
@@ -258,19 +284,24 @@ impl Glazed {
     }
 
     /// The frame prepared last is painted, so its picture may serve another.
-    pub(super) fn shown(&mut self) {
+    pub(crate) fn shown(&mut self) {
         if let (Some(pool), Some(picture)) = (&self.pool, self.picture.take()) {
-            pool.0.borrow_mut().push(picture);
+            pool.free.borrow_mut().push(picture);
         }
     }
 }
 
-/// Whether `layer` is glass and lies upright: turned, it shows what fills its panes instead.
+/// Whether `layer` is glass and lies upright. Turned, or with a pane whose parameters are no look, it
+/// shows what fills its panes instead.
 pub(super) fn is_glass(layer: &Layer) -> bool {
     let (across, down) = (layer.transform.across(), layer.transform.down());
     let upright = across.y == 0.0 && down.x == 0.0 && across.x > 0.0 && down.y > 0.0;
-    let effect = layer.effect.as_ref();
-    upright && effect.is_some_and(|effect| effect.effect == be_lib_glass::NAME)
+    let glass = layer.effect.as_ref().filter(|slab| slab.effect == be_lib_glass::NAME);
+    let looks = |slab: &EffectSlab| {
+        let mut panes = slab.panes.iter();
+        panes.all(|pane| GlassLook::of(&pane.params).is_some())
+    };
+    upright && glass.is_some_and(looks)
 }
 
 /// The glass of a layer that `is_glass`, read from its panes once, the first time it is asked for.

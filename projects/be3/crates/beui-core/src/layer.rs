@@ -1,6 +1,7 @@
 use crate::base::overlay::OverlayNode;
 use crate::document::Document;
 use crate::node::NodeOf;
+use be_lib_stable_hash::HashMap;
 use beui_tree::callback::Callback;
 use beui_types::BackGesture;
 use beui_types::NodeId;
@@ -1000,7 +1001,38 @@ impl Document {
 
     /// Where `node` is drawn among all the document draws: later is over earlier.
     pub fn paint_order(&self, node: NodeId) -> Vec<usize> {
+        self.order_by(&self.layers(), node, |parent, child| {
+            let siblings = self.arena.get(parent).pointer_children(self);
+            let mut siblings = siblings.iter();
+            siblings.position(|sibling| *sibling == child)
+        })
+    }
+
+    /// The `paint_order` of each of `nodes`, which looks up the places of all the children of a
+    /// parent above them once.
+    pub fn paint_orders(&self, nodes: &[NodeId]) -> Vec<Vec<usize>> {
         let layers = self.layers();
+        let mut places: HashMap<NodeId, HashMap<NodeId, usize>> = HashMap::default();
+        let mut place = |parent, child| {
+            let siblings = places.entry(parent).or_insert_with(|| {
+                let siblings = self.arena.get(parent).pointer_children(self);
+                siblings.iter().copied().zip(0..).collect()
+            });
+            siblings.get(&child).copied()
+        };
+        let orders = nodes.iter();
+        orders
+            .map(|node| self.order_by(&layers, *node, &mut place))
+            .collect()
+    }
+
+    /// The `paint_order` of `node`, where `place` says which of a parent's children one is.
+    fn order_by(
+        &self,
+        layers: &Layers,
+        node: NodeId,
+        mut place: impl FnMut(NodeId, NodeId) -> Option<usize>,
+    ) -> Vec<usize> {
         let mut path = Vec::new();
         let mut current = node;
         let layer = loop {
@@ -1012,14 +1044,7 @@ impl Document {
             let Some(parent) = self.arena.parent(current) else {
                 break 0;
             };
-            let index = self
-                .arena
-                .get(parent)
-                .pointer_children(self)
-                .iter()
-                .position(|child| *child == current)
-                .unwrap_or_default();
-            path.push(index);
+            path.push(place(parent, current).unwrap_or_default());
             current = parent;
         };
         path.push(layer);
