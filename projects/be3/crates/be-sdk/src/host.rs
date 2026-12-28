@@ -144,6 +144,21 @@ pub struct OpenRequest {
     pub editor: Option<Uuid>,
     /// Where in the block to show it (a search hit's place).
     pub at: Option<be_sdk_api::SearchLocation>,
+    /// Whether the person goes on in it: it takes the keyboard.
+    pub keyboard: bool,
+}
+
+impl OpenRequest {
+    fn new(block_id: Uuid, block_type: Uuid) -> Self {
+        Self {
+            block_id,
+            block_type,
+            via: None,
+            editor: None,
+            at: None,
+            keyboard: false,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -170,6 +185,8 @@ pub struct ShowRequest {
     pub editor: Option<Uuid>,
     /// The block this shell shows in whose editor, or in what that places, it was asked for.
     pub from: Option<Uuid>,
+    /// Whether its tab takes the keyboard.
+    pub keyboard: bool,
 }
 
 /// A block's version history to show, at a commit when named.
@@ -880,37 +897,43 @@ impl EditorHost {
     }
 
     pub fn open_block(&self, block_id: Uuid, block_type: Uuid) {
-        self.push_open(block_id, block_type, None, None, None);
+        self.push_open(OpenRequest::new(block_id, block_type));
     }
 
     pub fn open_block_with(&self, block_id: Uuid, block_type: Uuid, editor: Uuid) {
-        self.push_open(block_id, block_type, None, Some(editor), None);
+        self.push_open(OpenRequest {
+            editor: Some(editor),
+            ..OpenRequest::new(block_id, block_type)
+        });
     }
 
     pub fn open_block_via(&self, block_id: Uuid, block_type: Uuid, container: Uuid) {
-        self.push_open(block_id, block_type, Some(container), None, None);
+        self.push_open(OpenRequest {
+            via: Some(container),
+            ..OpenRequest::new(block_id, block_type)
+        });
+    }
+
+    /// Opens a block, through the container `via` where one is named, for the person to go on in:
+    /// it takes the keyboard from this editor.
+    pub fn go_to_block(&self, block_id: Uuid, block_type: Uuid, via: Option<Uuid>) {
+        self.push_open(OpenRequest {
+            via,
+            keyboard: true,
+            ..OpenRequest::new(block_id, block_type)
+        });
     }
 
     /// Opens a block at a place in it, a search hit's, which its editor selects where it can.
     pub fn open_block_at(&self, block_id: Uuid, block_type: Uuid, at: be_sdk_api::SearchLocation) {
-        self.push_open(block_id, block_type, None, None, Some(at));
+        self.push_open(OpenRequest {
+            at: Some(at),
+            ..OpenRequest::new(block_id, block_type)
+        });
     }
 
-    fn push_open(
-        &self,
-        block_id: Uuid,
-        block_type: Uuid,
-        via: Option<Uuid>,
-        editor: Option<Uuid>,
-        at: Option<be_sdk_api::SearchLocation>,
-    ) {
-        self.opens.borrow_mut().push(OpenRequest {
-            block_id,
-            block_type,
-            via,
-            editor,
-            at,
-        });
+    fn push_open(&self, request: OpenRequest) {
+        self.opens.borrow_mut().push(request);
     }
 
     /// The editor was opened at this place in its block (`Pushed::Reveal`): the latest, taken

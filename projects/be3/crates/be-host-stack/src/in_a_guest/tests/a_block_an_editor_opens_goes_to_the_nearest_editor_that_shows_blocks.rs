@@ -64,6 +64,7 @@ fn a_block_an_editor_opens_goes_to_the_nearest_editor_that_shows_blocks() {
             via: None,
             editor: None,
             at: None,
+            keyboard: false,
         })
         .detach();
     });

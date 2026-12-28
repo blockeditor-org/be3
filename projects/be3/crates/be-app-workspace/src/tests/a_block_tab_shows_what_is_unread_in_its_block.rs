@@ -14,6 +14,7 @@ fn a_block_tab_shows_what_is_unread_in_its_block() {
         via: None,
         editor: None,
         from: None,
+        keyboard: false,
     });
     fixture.settle();
 

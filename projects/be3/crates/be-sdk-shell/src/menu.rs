@@ -108,7 +108,9 @@ pub fn apply(
 ) {
     let permissions = permissions(workspace, reference, containing);
     match action {
-        BlockAction::Open => workspace.open(TabItem::new(reference.id, reference.block_type), None),
+        BlockAction::Open => {
+            workspace.open(TabItem::new(reference.id, reference.block_type), None);
+        }
         BlockAction::Picker => workspace.open_picker(reference.id, anchor),
         BlockAction::MoveToMyFiles => {
             if let Some(files) = workspace.my_files()
