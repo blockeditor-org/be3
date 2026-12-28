@@ -563,8 +563,11 @@ impl<S: ObjectStore> Peer<S> {
     /// is written on a log the server rewrote and nothing written here is lost; a read answers
     /// what this device kept, a push of the log or of a redaction is let go, and a redaction
     /// is not sent. Nothing is shown of it (projects/be3/decisions/a_forked_log_is_held_not_shown.md).
+    /// So is that of a block of which something kept does not read (`Refs::unread`): it may be such
+    /// a verdict, or the head any log the server serves is held against.
     pub fn log_held(&self, block: Uuid) -> bool {
-        self.refs.log_fork(block).is_some_and(|fork| fork.holds)
+        self.refs.unread(block).is_some()
+            || self.refs.log_fork(block).is_some_and(|fork| fork.holds)
     }
 
     /// Whether `signed` is signed with a key this device verified for its account: this
