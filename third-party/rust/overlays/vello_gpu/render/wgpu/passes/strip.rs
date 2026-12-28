@@ -381,6 +381,7 @@ impl GpuResources {
         let arena = &mut self.strips_arena;
         let offset = arena.alloc(total_len);
         let size = NonZeroU64::new(total_len).expect("total length is non-zero");
+        // beui: written with the scene's other uploads (`UploadStagingBelt::stage`).
         let strips = core::iter::once(opaque_strips).chain(alpha_strips.slices());
         self.staging_belt.write_buffer(
             encoder,
@@ -427,13 +428,15 @@ impl RendererContext<'_> {
                         .or_insert_with(|| GpuResources::create_external_sampler(self.device, key))
                         .clone()
                 });
-                let [binding] = &slot_bindings;
-                let [sampler] = sampler_keys;
+                // beui: the one an earlier frame made, where it sampled the same
+                // (`GpuResources::sampled_bind_groups`).
+                let ([binding], [sampler]) = (&slot_bindings, sampler_keys);
+                let key = match binding {
+                    TextureBinding::TextureView(view) => Some((view.clone(), sampler)),
+                    _ => None,
+                };
                 let sampled = &mut self.resources.sampled_bind_groups;
-                if let TextureBinding::TextureView(view) = binding
-                    && let Some((.., bind_group, used)) = sampled
-                        .iter_mut()
-                        .find(|(held, by, ..)| held == view && *by == sampler)
+                if let Some((bind_group, used)) = key.as_ref().and_then(|key| sampled.get_mut(key))
                 {
                     *used = true;
                     return entry.insert(bind_group.clone());
@@ -444,8 +447,9 @@ impl RendererContext<'_> {
                     &slot_bindings,
                     samplers.each_ref(),
                 );
-                if let TextureBinding::TextureView(view) = binding {
-                    sampled.push((view.clone(), sampler, bind_group.clone(), true));
+                // beui: kept for the frames after.
+                if let Some(key) = key {
+                    sampled.insert(key, (bind_group.clone(), true));
                 }
                 entry.insert(bind_group)
             }
