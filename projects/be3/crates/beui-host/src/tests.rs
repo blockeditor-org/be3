@@ -1430,6 +1430,7 @@ mod the_keyboard_is_asked_for_at_the_caret_and_after_an_ime_composition;
 mod the_keyboard_opening_scrolls_the_focused_field_into_what_is_left;
 mod the_left_and_right_arrows_collapse_and_expand_an_inspector_row;
 mod the_line_between_two_panes_is_as_wide_as_their_gap_at_any_scale;
+mod the_marks_of_more_than_nine_documents_move_along_as_one_is_swiped_to;
 mod the_menu_key_opens_a_dock_tabs_menu_beneath_the_tab;
 mod the_menu_key_opens_a_tree_rows_menu_beneath_the_row;
 mod the_menu_of_a_selectable_text_copies_what_is_selected;
@@ -4620,17 +4621,22 @@ impl Stack {
 
     /// Opens the pages 10, 11 and 12, documents of one tab, and shows 11.
     fn documents(&mut self) {
-        self.whole.update(|whole| whole.extend([10, 11, 12]));
-        for page in [10, 11, 12] {
+        self.opens_beside(10..13);
+        self.change(|stack| stack.layout.show(&11));
+        self.harness.settle();
+        assert_eq!(self.left(11), Some(0.0));
+    }
+
+    /// Opens `pages`, 10 the first of them, as documents of one tab, and shows the last.
+    fn opens_beside(&mut self, pages: std::ops::Range<u64>) {
+        self.whole.update(|whole| whole.extend(pages.clone()));
+        for page in pages {
             let opener = (page > 10).then(|| dock::DockOpensIn::After(page - 1));
             self.opens_in.set(opener);
             self.change(|stack| stack.open.update(|open| open.push(page)));
             self.harness.settle();
         }
         self.opens_in.set(None);
-        self.change(|stack| stack.layout.show(&11));
-        self.harness.settle();
-        assert_eq!(self.left(11), Some(0.0));
     }
 
     /// Moves a finger that lies on `from` by `steps`, each over a frame.
