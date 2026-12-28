@@ -25,9 +25,10 @@ fn a_replacement_in_the_journal_replaces_what_a_replica_opens_on() {
     assert_eq!(texts(&sim.content(1)), ["replacement", "after"]);
     assert_eq!(texts(&sim.head_content()), ["sealed"], "nothing is sealed");
 
+    // The other takes the lease and seals at once, as a seal is due.
+    sim.stalled = false;
     sim.crash(0);
     sim.held.clear();
-    sim.stalled = false;
     sim.advance(crate::QUIET_INTERVAL);
     sim.advance(crate::QUIET_INTERVAL);
     assert_eq!(texts(&sim.head_content()), ["replacement", "after"]);

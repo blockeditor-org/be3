@@ -1071,7 +1071,11 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     projected: Settling<C>,
     landed: Vec<(Landed<C::Op>, Option<EditorId>)>,
     resnapshot: bool,
+    /// What the content describes itself as may have changed since the host was last told.
     described: bool,
+    /// Whether this step sends an editor the content, which then waits for nothing more: what
+    /// the content describes itself as is told a step later (`describe`).
+    showing: bool,
     jobs: VecDeque<Job<C>>,
     waiting: Option<Wait<C>>,
     tokens: Token,
@@ -1383,6 +1387,9 @@ where
             });
         }
         self.run(out);
+        // Not left for a wake at the time this one came (`wake_at`), which the host has seen to.
+        self.describe();
+        out.append(&mut self.out);
     }
 
     fn wake_at(&self) -> Option<u64> {
@@ -1393,6 +1400,7 @@ where
             // Once a submission is stuck its status says what the replica heard (`recent`),
             // which a wake then reports, as nothing else may happen to report it.
             .chain(self.stuck_at().filter(|at| *at > self.now))
+            .chain(self.describes().then_some(self.now))
             .min()
     }
 
@@ -1668,6 +1676,7 @@ where
             landed: Vec::new(),
             resnapshot: false,
             described: false,
+            showing: false,
             jobs: VecDeque::new(),
             waiting: None,
             tokens: 0,
@@ -2811,6 +2820,7 @@ where
                 },
             });
         }
+        self.describe();
         self.out.push(Effect::Release { replica: self.id });
         self.released = true;
         for sent in std::mem::take(&mut self.pending) {
@@ -6554,6 +6564,7 @@ where
     fn send_editor(&mut self, editor: EditorId, message: &ToEditor, bytes: Vec<u8>) {
         match message {
             ToEditor::Snapshot(_) => {
+                self.showing = true;
                 self.snapshots_shown
                     .insert(editor, be_lib_parts::Hash::of(&bytes));
             }
@@ -6766,45 +6777,56 @@ where
                 status,
             });
         }
-        if !self.loaded || self.released {
+        if !std::mem::take(&mut self.showing) {
+            self.describe();
+        }
+    }
+
+    /// Whether the host is still to be told what the content describes itself as.
+    fn describes(&self) -> bool {
+        self.loaded && !self.released && (self.described || self.log_grew)
+    }
+
+    /// Tells the host what the content describes itself as (its name, its search text, what it
+    /// refers to), if that may have changed.
+    fn describe(&mut self) {
+        if !self.describes() {
             return;
         }
         let changed = std::mem::take(&mut self.described);
-        let grew = std::mem::take(&mut self.log_grew);
-        if changed || grew {
-            let organization = self.organization;
-            let description = match self.fold {
-                // What the content shows with its log folded onto it, in the log's order: the
-                // run of entries from its start this replica holds, up to the first it lacks
-                // (stepping over the places of an id served again),
-                // and each signed as nobody's (`Bad`) left out. Content changed folds again from
-                // the start; entries that follow on fold onto what was folded.
-                Some(fold) => {
-                    if changed || self.folded.is_none() {
-                        self.folded = Some((self.unheld().clone(), 0));
-                    }
-                    let (folded, through) = self.folded.as_mut().expect("folded is kept above");
-                    let from = *through;
-                    while self.signed_log.holds(*through) {
-                        if let Some(item) = self.signed_log.items.get(&*through)
-                            && item.signer != be_block_content::Signer::Bad
-                        {
-                            fold(folded, item);
-                        }
-                        *through += 1;
-                    }
-                    if !changed && *through == from {
-                        return;
-                    }
-                    crate::describe(folded, organization)
+        self.log_grew = false;
+        let organization = self.organization;
+        let description = match self.fold {
+            // What the content shows with its log folded onto it, in the log's order: the
+            // run of entries from its start this replica holds, up to the first it lacks
+            // (stepping over the places of an id served again),
+            // and each signed as nobody's (`Bad`) left out. Content changed folds again from
+            // the start; entries that follow on fold onto what was folded.
+            Some(fold) => {
+                if changed || self.folded.is_none() {
+                    self.folded = Some((self.unheld().clone(), 0));
                 }
-                None => crate::describe(self.unheld(), organization),
-            };
-            self.out.push(Effect::Described {
-                replica: self.id,
-                description,
-            });
-        }
+                let (folded, through) = self.folded.as_mut().expect("folded is kept above");
+                let from = *through;
+                while self.signed_log.holds(*through) {
+                    if let Some(item) = self.signed_log.items.get(&*through)
+                        && item.signer != be_block_content::Signer::Bad
+                    {
+                        fold(folded, item);
+                    }
+                    *through += 1;
+                }
+                if !changed && *through == from {
+                    return;
+                }
+                crate::describe(folded, organization)
+            }
+            None => crate::describe(self.unheld(), organization),
+        };
+        self.out.push(Effect::Described {
+            replica: self.id,
+            description,
+        });
     }
 
     fn set_presence(&mut self, kind: Uuid, value: Option<Vec<u8>>) {

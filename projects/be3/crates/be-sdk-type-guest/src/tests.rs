@@ -213,6 +213,7 @@ mod an_edit_whose_origin_aged_out_of_the_base_fails_as_possibly_sent;
 mod an_editor_after_an_edit_is_not_sent_the_stored_bytes;
 mod an_editor_cancels_a_gesture_the_replica_ended_so_its_late_frames_never_count;
 mod an_editor_is_not_told_again_a_snapshot_it_holds_when_its_replica_reopens;
+mod an_editor_is_shown_the_content_before_the_host_is_told_what_describes_it;
 mod an_editor_joins_with_a_snapshot_and_follows_operations;
 mod an_editor_keeps_its_landed_edits_through_a_replica_reopened_under_it;
 mod an_editor_long_after_the_opening_is_not_sent_the_stored_bytes;
@@ -745,12 +746,18 @@ struct Device {
     history: (bool, bool),
     undo: UndoState,
     described: Option<Description>,
+    /// The step of the simulation (`Sim::steps`) it last described its content in, and the one
+    /// it last sent an editor a snapshot in.
+    described_at: usize,
+    shown_at: usize,
     wake: Option<u64>,
     released: bool,
 }
 
 struct Sim<C: LiveEdit + Clone + Default> {
     now: u64,
+    /// How many steps the devices' modules took.
+    steps: usize,
     commits: BTreeMap<CommitId, Stored>,
     vault: be_block_store::Vault<be_block_store::MemoryStore>,
     head: Option<CommitId>,
@@ -879,6 +886,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
     fn new(devices: usize, make: fn() -> Module) -> Self {
         Self {
             now: 1_000,
+            steps: 0,
             commits: BTreeMap::new(),
             vault: vault(),
             head: None,
@@ -909,6 +917,8 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                         lost_edits: false,
                     },
                     described: None,
+                    described_at: 0,
+                    shown_at: 0,
                     wake: None,
                     released: false,
                 })
@@ -1525,20 +1535,39 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         self.now += milliseconds;
         let now = self.now;
         for device in self.open_devices() {
-            let Some(mut clock) = self.devices[device].clock.take() else {
-                continue;
-            };
-            let _ = self.to(device, |host| clock.send(host, &now, |_| true));
-            self.devices[device].clock = Some(clock);
-            let held = std::mem::take(&mut self.devices[device].sleeping);
-            let (due, waiting): (Vec<_>, Vec<_>) = held.into_iter().partition(|(at, _)| *at <= now);
-            self.devices[device].wake = waiting.iter().map(|(at, _)| *at).min();
-            self.devices[device].sleeping = waiting;
-            for (_, reply) in due {
-                self.to(device, |host| reply.send(host, &()));
-            }
+            self.wake(device, now);
         }
         self.settle();
+    }
+
+    /// Yields `device` the clock at `now` and ends the sleeps due by then.
+    fn wake(&mut self, device: usize, now: u64) {
+        let Some(mut clock) = self.devices[device].clock.take() else {
+            return;
+        };
+        let _ = self.to(device, |host| clock.send(host, &now, |_| true));
+        self.devices[device].clock = Some(clock);
+        let held = std::mem::take(&mut self.devices[device].sleeping);
+        let (due, waiting): (Vec<_>, Vec<_>) = held.into_iter().partition(|(at, _)| *at <= now);
+        self.devices[device].wake = waiting.iter().map(|(at, _)| *at).min();
+        self.devices[device].sleeping = waiting;
+        for (_, reply) in due {
+            self.to(device, |host| reply.send(host, &()));
+        }
+    }
+
+    /// Wakes each device a sleep of which is due, and says whether any was.
+    fn wake_due(&mut self) -> bool {
+        let now = self.now;
+        let due: Vec<usize> = self
+            .open_devices()
+            .into_iter()
+            .filter(|device| self.devices[*device].wake.is_some_and(|at| at <= now))
+            .collect();
+        for device in &due {
+            self.wake(*device, now);
+        }
+        !due.is_empty()
     }
 
     fn write(&mut self, bytes: Vec<u8>, parents: Vec<CommitId>) -> CommitId {
@@ -1681,6 +1710,10 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
 
     fn settle(&mut self) {
         self.handle_frames();
+        // As the host does, whose clock need not move for a sleep that is due.
+        while self.wake_due() {
+            self.handle_frames();
+        }
         // Those that asked are opened again on the journal, as the host does once it joined.
         while let Some(device) = self.rejoins.pop_front() {
             if self.devices[device].replica.is_some() {
@@ -1698,6 +1731,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 continue;
             };
             let mut outbound = Vec::new();
+            self.steps += 1;
             executor.step(vec![frame], &mut outbound).unwrap();
             for frame in outbound {
                 self.devices[device].host.receive(&frame).unwrap();
@@ -1910,6 +1944,9 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 match to {
                     Recipients::One(Endpoint::Editor(editor)) => {
                         let message = ToEditor::decode(&bytes).expect("an editor message");
+                        if matches!(message, ToEditor::Snapshot(_)) {
+                            self.devices[device].shown_at = self.steps;
+                        }
                         self.received
                             .entry((device, editor))
                             .or_default()
@@ -2348,6 +2385,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             }
             Call::Described { description, .. } => {
                 self.devices[device].described = Some(description);
+                self.devices[device].described_at = self.steps;
             }
             Call::Conflict {
                 ours,
