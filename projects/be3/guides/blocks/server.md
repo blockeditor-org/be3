@@ -734,11 +734,14 @@ the follow, so the next change is told again (`WatchHub::unread`).
 
 **Known blocks.** A block a reader may only know exists (through a
 reference) names no entry point, so no tree it follows holds it. A `blocks`
-read of that one block with `follow` follows it by itself (`Topic::Known`,
-`WatchHub::follow_known`; let go at once when the caller may not know of it),
-and every change whose path holds it tells `Event::TopicChanged(known)`
+read with `follow` follows each block it answers by itself (`Topic::Known`,
+`WatchHub::follow_known`; one the caller may not know of is let go at once),
+and a change of its own tells `Event::TopicChanged(known)`
 (`WatchHub::known_changed`, from `advance`), with nothing of what changed: the
-reader reads the summary again, which says what it may know.
+reader reads the summary again with `follow`, which says what it may know, and
+is told nothing more of the block until then. As with a tree, a read without
+`follow` changes nothing of what the connection is told: only what follows
+passes a change on to what shows it.
 
 **Roots.** What lies at the top, in the trash and is shared with an account
 changes with a grant, a creation at the top, or a move that leaves or reaches
