@@ -65,7 +65,9 @@
 //!   newer build wrote, and `dump` prints any value.
 //! - **A reader skips what it does not know.** An unknown field is skipped, or kept and
 //!   written back by a `#[schema(unknown)] rest: Unknown` field, which a frozen struct has unless
-//!   it says why it needs none (`#[schema(drops_unknown = "it is made once")]`). An enum with a
+//!   it says why it needs none: `#[schema(drops_unknown = "it is made once")]`, or
+//!   `#[schema(gains_critical)]`, when each field it gains is critical. A
+//!   `#[schema(never_critical)]` one has no such field, ever, as every build reads it. An enum with a
 //!   `#[schema(unknown)] Other(UnknownVariant)` case keeps variants it does not know.
 //! - **Changes older builds must not misread are marked so**, in the key. A `#[schema(critical)]`
 //!   member is one a reader that does not know it refuses (`ErrorKind::NotUnderstood`) rather
