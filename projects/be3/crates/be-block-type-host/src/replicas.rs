@@ -5025,7 +5025,7 @@ impl<H: Host> Replicas<H> {
         self.wait_for(ctx, answered)
             .await
             .and_then(Outcome::decode)
-            .is_ok_and(|changed: Changed| !matches!(changed, Changed::Not | Changed::Locked))
+            .is_ok_and(|changed: Changed| !matches!(changed, Changed::Not | Changed::Locked(_)))
     }
 
     pub async fn seal(&mut self, ctx: Ctx<'_, H>, block: Uuid, force: bool) {
@@ -7839,9 +7839,10 @@ impl<H: Host> Replicas<H> {
         if !open.joining && (status.undo.is_some() || status.unreadable.is_some()) {
             open.leaving = false;
         }
-        // A block this device holds as its own is reset when it is damaged, in part too: a value
-        // kept unread would take no change, and nobody would be told why. What a newer build
-        // wrote stays: the devices share it, and the person is told this one needs an update.
+        // A block this device holds as its own is reset when it does not open for damage. One that
+        // opens never is: the rest of it reads, and what is damaged is written over as it is set.
+        // What a newer build wrote stays: the devices share it, and the person is told this one
+        // needs an update.
         //
         // A commit gone for good says nothing of the content's format: the block is no more reset
         // for it than for a lost connection. It opens again on its head while that is another
@@ -7859,7 +7860,7 @@ impl<H: Host> Replicas<H> {
         {
             if status.misread == Some(Misread::Newer) {
                 H::newer_notice();
-            } else if !kind.frozen {
+            } else if status.unreadable.is_some() && !kind.frozen {
                 match reset::<H>(peer, block, &kind, status.head).await {
                     // It opens on the head another device left, or on that without a journal that
                     // needs the commit that does not open.

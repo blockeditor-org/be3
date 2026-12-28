@@ -182,8 +182,12 @@ impl be_block_type_host::Host for Shared {
             }
             held.locked.contains(&block)
         };
-        if !locked || status.unreadable.is_none() {
-            super::worker::set_unreadable(shared, block, Some(status));
+        // One without its key does not open for that, whatever else it said of itself. One still
+        // opening says nothing yet: what was said before it opened again stands until it has.
+        let opening = status.undo.is_none() && status.unreadable.is_none();
+        if locked || !opening {
+            let status = Some(status).filter(|status| !locked || status.unreadable.is_none());
+            super::worker::set_unreadable(shared, block, status);
         }
     }
 

@@ -722,7 +722,7 @@ struct Read
 
 enum Refusal
   1 Type
-  2 Newer
+  2 Unread
 
 struct SearchAsk
   1 text
@@ -801,5 +801,7 @@ struct VersionState
   1 revision
   2 status
 
-struct Worded
-  1 count
+struct WordedText
+  1 language
+  2 indentation
+  3 body

@@ -43,9 +43,9 @@ is unreadable. Its editors show one sentence for it, the same in every app
 
 `Status::misread` says why content does not read, wholly or in part: `Damaged`, or `Newer` when it
 holds a variant or a critical field this build does not know. A part that does not read shows the
-field's default, is kept as it was through this build's saves, and takes no change here. A block the
-host holds itself (settings, input remaps) is reset when it is damaged, with a notice: a value that
-takes no change would go unexplained. One a newer build wrote is left as it is, as devices of other
+field's default and is kept as it was through this build's saves: a newer one takes no change here,
+and a damaged one is written over. A block the host holds itself (settings, input remaps) is reset
+when it does not open for damage, with a notice, and never when it opens. One a newer build wrote is left as it is, as devices of other
 builds share it, and a notice says that this device needs an update. Nor is one reset that is locked,
 or gone for good (below).
 
