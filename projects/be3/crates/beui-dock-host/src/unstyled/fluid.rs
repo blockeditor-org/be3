@@ -1386,6 +1386,7 @@ pub(super) fn DockRowAfter(
         direction,
         tabs,
         menu: create_memo(Vec::new),
+        on_scroll: Callback::default(),
         test_prefix: test_prefix.clone(),
     });
     dock.bar.call(DockBarHandle {

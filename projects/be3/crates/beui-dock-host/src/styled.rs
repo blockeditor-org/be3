@@ -881,6 +881,7 @@ fn DockStrip(handle: DockStripHandle) -> NodeId {
         direction,
         tabs,
         menu,
+        on_scroll,
         test_prefix,
     } = handle;
     let strip = match direction {
@@ -925,6 +926,7 @@ fn DockStrip(handle: DockStripHandle) -> NodeId {
                         if content.get_untracked() != position.content {
                             content.set(position.content);
                         }
+                        on_scroll.call(position);
                     }}
                 >
                     <ListItem shrink=1.0>{strip}</ListItem>
