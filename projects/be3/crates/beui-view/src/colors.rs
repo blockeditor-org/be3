@@ -5,12 +5,19 @@ use crate::reactive::{
     Get, IntoPropValue, Memo, Prop, Set, Signal, create_effect, create_memo, create_signal,
     on_cleanup, tree_local, untrack,
 };
-use crate::types::{Color, Color32, ColorDefinitions, ColorScheme};
+use crate::types::{Color, Color32, ColorDefinitions, ColorScheme, ColorSheet, Palette};
+
+#[derive(PartialEq)]
+struct Defined {
+    key: u64,
+    palette: Option<Palette>,
+    definitions: ColorDefinitions,
+}
 
 #[derive(Clone, Copy, PartialEq)]
 struct Registry {
-    defined: Signal<Vec<(u64, ColorDefinitions)>>,
-    merged: Memo<ColorDefinitions>,
+    defined: Signal<Vec<Defined>>,
+    merged: Memo<ColorSheet>,
     scheme: Signal<ColorScheme>,
 }
 
@@ -22,12 +29,12 @@ thread_local! {
 fn registry() -> Registry {
     untrack(|| {
         tree_local(|| {
-            let defined = create_signal(Vec::<(u64, ColorDefinitions)>::new());
+            let defined = create_signal(Vec::<Defined>::new());
             let merged = create_memo(move || {
                 defined.with(|defined| {
-                    let mut merged = ColorDefinitions::default();
-                    for (_, definitions) in defined {
-                        merged.extend(definitions.iter().map(|(var, colors)| (*var, *colors)));
+                    let mut merged = ColorSheet::default();
+                    for each in defined {
+                        merged.define(each.palette, &each.definitions);
                     }
                     merged
                 })
@@ -43,8 +50,20 @@ fn registry() -> Registry {
     })
 }
 
+/// What colour variables are in the document, for as long as what calls it is there.
 pub fn define_colors<M1>(definitions: impl IntoPropValue<Prop<ColorDefinitions>, M1>) {
-    let definitions = definitions.into_prop_value();
+    define(None, definitions.into_prop_value());
+}
+
+/// What colour variables are on a frame that has `palette`, where that differs.
+pub fn define_palette<M1>(
+    palette: Palette,
+    definitions: impl IntoPropValue<Prop<ColorDefinitions>, M1>,
+) {
+    define(Some(palette), definitions.into_prop_value());
+}
+
+fn define(palette: Option<Palette>, definitions: Prop<ColorDefinitions>) {
     let key = NEXT.with(|next| next.replace(next.get() + 1));
     let held = Rc::new(Cell::new(None::<Registry>));
     let defined = held.clone();
@@ -58,12 +77,16 @@ pub fn define_colors<M1>(definitions: impl IntoPropValue<Prop<ColorDefinitions>,
                 registry
             }
         };
-        registry.defined.update(|defined| {
-            match defined.iter_mut().find(|(held, _)| *held == key) {
-                Some((_, held)) => *held = definitions,
-                None => defined.push((key, definitions)),
-            }
-        });
+        registry.defined.update(
+            |defined| match defined.iter_mut().find(|held| held.key == key) {
+                Some(held) => held.definitions = definitions,
+                None => defined.push(Defined {
+                    key,
+                    palette,
+                    definitions,
+                }),
+            },
+        );
     });
     on_cleanup(move || {
         if let Some(registry) = held.get()
@@ -71,12 +94,12 @@ pub fn define_colors<M1>(definitions: impl IntoPropValue<Prop<ColorDefinitions>,
         {
             registry
                 .defined
-                .update(|defined| defined.retain(|(held, _)| *held != key));
+                .update(|defined| defined.retain(|held| held.key != key));
         }
     });
 }
 
-/// What `color` is in the document whose tree asks, tracked. It panics where no document is current,
+/// What `color` is in the document whose tree asks, in no palette, tracked. It panics where no document is current,
 /// unless `color` is a literal.
 pub fn resolve_color(color: Color) -> Color32 {
     if let Some(color) = color.as_literal() {
@@ -86,5 +109,5 @@ pub fn resolve_color(color: Color) -> Color32 {
     let scheme = registry.scheme.get();
     registry
         .merged
-        .with(|definitions| color.resolve_in(definitions, scheme))
+        .with(|colors| colors.resolve(color, None, scheme))
 }
