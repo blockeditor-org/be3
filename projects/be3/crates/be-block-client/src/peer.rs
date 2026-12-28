@@ -24,7 +24,7 @@ use crate::{
     ClientError,
     connection::{Answer, Connection, Credentials},
     keys::KeyBook,
-    refs::{Creation, ListedBlock, Pending, Refs, RefsDb, Scope, Session},
+    refs::{Creation, InJournals, ListedBlock, Pending, Refs, RefsDb, Scope, Session},
 };
 
 /// Where the creations and moves the server took stood when a listing was asked for
@@ -307,7 +307,7 @@ impl<'a> Write<'a> {
     }
 
     /// Every edit the commit holds past the one it goes on is in the server's journal, or in a
-    /// commit it goes on or brings in (`Pending::journaled`).
+    /// commit it goes on or brings in (`InJournals::journaled`).
     pub fn journaled(mut self, journaled: bool) -> Self {
         self.journaled = journaled;
         self
@@ -5108,9 +5108,11 @@ impl<S: ObjectStore> Peer<S> {
                 whole,
                 references: listed.clone(),
                 metadata: sealed.clone(),
-                journal,
-                journaled,
-                numbered: Vec::new(),
+                journals: InJournals {
+                    seal: journal,
+                    journaled,
+                    numbered: Vec::new(),
+                },
             };
             self.commits.vault().store().sync(&pending.objects())?;
             #[cfg(test)]
@@ -5228,9 +5230,7 @@ impl<S: ObjectStore> Peer<S> {
             whole,
             ref references,
             ref metadata,
-            ref journal,
-            journaled: _,
-            numbered: _,
+            ref journals,
         } = *pending;
         // Sealed offline under a key judged then by what was kept, or not at all: judged again
         // now, and never sent under an epoch the logs show outdated. Refused
@@ -5298,7 +5298,7 @@ impl<S: ObjectStore> Peer<S> {
                         }),
                         references: listed.clone(),
                         metadata: metadata.clone(),
-                        journal: journal.clone(),
+                        journal: journals.seal.clone(),
                     },
                 ))
             };
@@ -5493,11 +5493,12 @@ impl<S: ObjectStore> Peer<S> {
                     marked.extend(pending.chunks);
                     marked.extend(
                         pending
+                            .journals
                             .numbered
                             .iter()
                             .flat_map(|numbered| numbered.base.parts.iter().copied()),
                     );
-                    if let Some(journal) = pending.journal {
+                    if let Some(journal) = pending.journals.seal {
                         marked.extend(journal.base.parts);
                     }
                     if candidates.contains_key(&pending.block) {

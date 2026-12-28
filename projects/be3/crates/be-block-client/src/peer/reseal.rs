@@ -14,7 +14,7 @@ use uuid::Uuid;
 use super::{Peer, scope_of};
 use crate::{
     ClientError,
-    refs::{Op, Pending},
+    refs::{InJournals, Op, Pending},
 };
 
 impl<S: ObjectStore> Peer<S> {
@@ -209,7 +209,8 @@ impl<S: ObjectStore> Peer<S> {
         let parents: Vec<CommitId> = pending.parents.iter().copied().map(again).collect();
         // A merge's journal seal may name a seal it goes over, which it holds (`brought_in`).
         let trimmed = pending
-            .journal
+            .journals
+            .seal
             .as_ref()
             .and_then(|seal| seal.base.commit)
             .filter(|base| *base != pending.commit)
@@ -226,7 +227,7 @@ impl<S: ObjectStore> Peer<S> {
         }
         .with_change(change);
         let id = self.commits.put(key, &commit)?;
-        let journal = match &pending.journal {
+        let journal = match &pending.journals.seal {
             Some(seal) => {
                 let mut seal = seal.clone();
                 let state = vault.open(&seal.base.state)?;
@@ -246,7 +247,10 @@ impl<S: ObjectStore> Peer<S> {
             chunks,
             time,
             metadata: vault.seal(key, &commit.metadata)?,
-            journal,
+            journals: InJournals {
+                seal: journal,
+                ..pending.journals.clone()
+            },
             ..pending.clone()
         })
     }

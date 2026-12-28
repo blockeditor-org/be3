@@ -64,7 +64,7 @@ a merge both sides hold: A is that merge or later.
 ## What replaying needs
 
 The entries: a seal trims the device's journal of those it holds, so they stay with the newest
-commit that waits in the outbox (`Pending::numbered`) and go with it. With none waiting, the
+commit that waits in the outbox (`InJournals::numbered`) and go with it. With none waiting, the
 device's side is in the server's history, and A is no older than it.
 
 The state: an entry is applied under the session state it was made under, which no commit holds.

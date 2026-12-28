@@ -319,7 +319,7 @@ impl<S: ObjectStore> Peer<S> {
 
     /// The entries of `block`'s order that two sides of a merge both count and `on`, the commit
     /// they are replayed on, lacks (`MergeBase::Replayed`), as this device heard them: in its
-    /// journal, or kept with its waiting commits as that moved on (`refs::Pending::numbered`),
+    /// journal, or kept with its waiting commits as that moved on (`refs::InJournals::numbered`),
     /// written in the formats `tag` names. `ours` is this device's side, whose entries they are.
     /// None where this device does not have them all.
     pub fn shared_journal(
