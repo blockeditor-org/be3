@@ -14,7 +14,7 @@ use crate::damage::Taken;
 use crate::display::Display;
 use crate::document::Document;
 use crate::frame_output::Moved;
-use crate::layer::{Layers, Within};
+use crate::layer::Layers;
 use crate::node::{ANCESTOR_LIMIT, NodeOf};
 use beui_types::NodeId;
 use beui_types::geometry::Region;
@@ -212,46 +212,29 @@ impl Document {
         if !self.opens_windows() {
             return WindowId::MAIN;
         }
-        // Out of the arena while it is laid out, in the window being laid out.
-        let laid_out = |id| self.arena.current(id) && !self.arena.contains(id);
         let mut current = Some(node);
         for _ in 0..ANCESTOR_LIMIT {
             let Some(id) = current else {
                 break;
             };
-            if laid_out(id) {
+            if self.arena.current(id) && self.arena.try_get(id).is_none() {
                 return self.viewport_window();
             }
-            let Some(Within::Overlay(overlay)) = self.within(id) else {
-                break;
-            };
-            if laid_out(overlay.id()) {
-                return self.viewport_window();
-            }
-            if let Some(window) = self.window_by(overlay) {
+            if let Some(overlay) = self.arena.kind_of::<OverlayNode>(id)
+                && let Some(window) = self.window_by(overlay)
+            {
                 return window;
             }
-            if Some(overlay.id()) == self.root {
+            if Some(id) == self.root {
                 break;
             }
-            current = self.arena.parent(overlay.id());
+            current = self.arena.parent(id);
         }
         WindowId::MAIN
     }
 
     fn window_by(&self, overlay: NodeOf<OverlayNode>) -> Option<WindowId> {
         self.real_window(overlay).or_else(|| self.shown_in(overlay))
-    }
-
-    /// `window_of` a node with `overlays` above it, nearest first, some of which may be gone.
-    pub(crate) fn window_within(&self, overlays: &[NodeOf<OverlayNode>]) -> WindowId {
-        let held = |overlay: &&NodeOf<OverlayNode>| self.arena.contains(**overlay);
-        let mut overlays = overlays
-            .iter()
-            .filter(|_| self.opens_windows())
-            .filter(held);
-        let window = overlays.find_map(|overlay| self.window_by(*overlay));
-        window.unwrap_or(WindowId::MAIN)
     }
 
     pub fn window_hosts(&self) -> Vec<(WindowId, WindowId)> {

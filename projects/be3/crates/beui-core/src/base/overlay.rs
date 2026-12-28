@@ -803,8 +803,9 @@ impl Document {
         let node = self.arena.get_as::<OverlayNode>(overlay);
         let (scrim, dims) = (node.scrim, !color.is_clear());
         let (held, dimmed) = (node.scrim_color, node.dims);
+        // Its frame paints it: only whether it dims at all has the overlay laid out again.
         if held != color {
-            self.arena.get_mut_as::<OverlayNode>(overlay).scrim_color = color;
+            self.arena.state_mut_as::<OverlayNode>(overlay).scrim_color = color;
         }
         if dimmed != dims {
             self.arena.get_mut_as::<OverlayNode>(overlay).dims = dims;
