@@ -1113,12 +1113,16 @@ fn poll_oneoff(call: &Call) -> Answer {
             view.read(at.wrapping_add(40), 1)?[0],
             view.read(at.wrapping_add(41), 1)?[0],
         ]);
-        let now = now(call.wasi, clock);
-        let wait = match flags & ABSOLUTE {
-            0 => timeout,
-            _ => timeout.saturating_sub(now),
+        // An instant on the monotonic clock is that instant, however far its host moves the clock
+        // while this reads it.
+        let until = match (flags & ABSOLUTE, clock) {
+            (0, _) => call.wasi.clock.now().saturating_add(timeout),
+            (_, REALTIME) => {
+                let from = call.wasi.clock.now();
+                from.saturating_add(timeout.saturating_sub(wall(&call.wasi.clock)))
+            }
+            _ => timeout,
         };
-        let until = call.wasi.clock.now().saturating_add(wait);
         soonest = Some(soonest.map_or(until, |soonest| soonest.min(until)));
     }
     // In slices, since terminating the isolate does not reach the host's own sleep: an app that
