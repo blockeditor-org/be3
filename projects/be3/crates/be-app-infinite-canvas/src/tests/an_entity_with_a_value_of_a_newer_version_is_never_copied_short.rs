@@ -145,6 +145,9 @@ fn an_entity_with_a_value_of_a_newer_version_is_never_copied_short() {
             editor.take_copied(formats::CANVAS_ITEMS).is_empty(),
             "it was {copied}"
         );
+        let told = editor.take_reported_failures();
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert!(told[0].contains("can't be copied"));
         assert_eq!(entities(&editor), held);
     }
     select(&mut editor);

@@ -12,7 +12,7 @@ use std::rc::Rc;
 use crate::presence::{CanvasCaret, CanvasCursor};
 use be_sdk_beui::StoredFile;
 use be_sdk_beui::be_block_content::presence::{PresenceColor, pick_free_color};
-use be_sdk_beui::be_block_content::{BlockMove, DeletedFrom, Edit, MovedBlock, ObjectId};
+use be_sdk_beui::be_block_content::{BlockMove, DeletedFrom, Edit, Misread, MovedBlock, ObjectId};
 use be_sdk_beui::be_sdk_ui::BlockLabel;
 use be_sdk_beui::beui::icons::{
     ICON_BRUSH, ICON_CIRCLE, ICON_DIAMOND, ICON_ERASER, ICON_LASSO_SELECT, ICON_MOUSE_POINTER_2,
@@ -2325,13 +2325,23 @@ impl CanvasState {
     }
 
     /// Selects none of what a copy would lack some of, before the selection is copied
-    /// (`CanvasEntity::copies_short`).
+    /// (`CanvasEntity::copies_short`), and says why when that leaves nothing to copy.
     fn leave_unread(&self) {
         let selected = self.selected_entities();
-        if selected.iter().any(CanvasEntity::copies_short) {
-            let read = selected.iter().filter(|entity| !entity.copies_short());
-            self.selection.set(read.map(|entity| entity.id).collect());
+        if !selected.iter().any(CanvasEntity::copies_short) {
+            return;
         }
+        let read: HashSet<Uuid> = selected
+            .iter()
+            .filter(|entity| !entity.copies_short())
+            .map(|entity| entity.id)
+            .collect();
+        if read.is_empty() {
+            self.editor.host().report_failure(
+                "This can't be copied: some of it can't be read here, so a copy would lack it.",
+            );
+        }
+        self.selection.set(read);
     }
 
     pub(crate) fn duplicate_selection(&self) {
@@ -3157,6 +3167,24 @@ pub(crate) fn attach_component(
     }
 }
 
+/// Clears the value of `field_id` where it is damaged: the others' stay, as it is not theirs that
+/// was shown.
+pub(crate) fn clear_damaged_value(
+    entities: &mut [CanvasEntity],
+    selected: &HashSet<Uuid>,
+    schema_id: Uuid,
+    field_id: Uuid,
+) {
+    let selected = (entities.iter_mut()).filter(|entity| selected.contains(&entity.id));
+    for component in selected.flat_map(|entity| &mut entity.components) {
+        if component.schema_id == schema_id
+            && component.unread.get(&field_id) == Some(&Misread::Damaged)
+        {
+            component.unread.remove(&field_id);
+        }
+    }
+}
+
 pub(crate) fn set_component_value(
     entities: &mut [CanvasEntity],
     selected: &HashSet<Uuid>,
@@ -3175,7 +3203,6 @@ pub(crate) fn set_component_value(
         else {
             continue;
         };
-        component.unread.remove(&field_id);
         match value.clone() {
             Some(value) => component.values.insert(field_id, value),
             None => component.values.remove(&field_id),

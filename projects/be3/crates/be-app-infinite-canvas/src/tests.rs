@@ -21,7 +21,9 @@ use uuid::Uuid;
 
 use crate::geometry::{ResizeHandle, entity_bounds, resize_entities_axis};
 use crate::root::CanvasRoot;
-use crate::root::state::{attach_component, remove_component, set_component_value};
+use crate::root::state::{
+    attach_component, clear_damaged_value, remove_component, set_component_value,
+};
 use be_sdk_beui::beui::{PenPhase, PointerButton};
 use be_type_infinite_canvas::CanvasContent;
 
@@ -128,6 +130,7 @@ mod an_undo_mid_move_puts_it_back_and_lets_go_of_the_drag;
 mod at_full_size_a_raster_pixel_is_one_screen_point;
 mod attaching_component_fills_only_missing_selected_entities;
 mod choosing_a_pixel_tool_marks_it_in_the_dock;
+mod clearing_a_damaged_component_value_leaves_the_others_theirs;
 mod clearing_a_raster_layer_needs_the_dialog;
 mod clicking_an_entity_selects_it_and_shows_its_handles;
 mod closing_the_canvas_right_after_a_drop_keeps_the_card;
