@@ -7,8 +7,8 @@ use crate::items::ItemsState;
 use crate::rebase::Spot;
 use crate::schema::Accepts;
 use crate::{
-    Anchor, Change, Encoded, Fields, Items, Kind, Malformed, Object, ObjectId, Objects, Place,
-    Sequence, Shape, Touched, Value, stored,
+    Anchor, Change, Encoded, Fields, Items, Kind, Malformed, Misread, Object, ObjectId, Objects,
+    Place, Sequence, Shape, Touched, Value, stored,
 };
 use be_lib_sequence::State;
 use be_lib_sequence::marks::{Rich, RichState};
@@ -162,6 +162,11 @@ impl Tree {
         self.objects.get(&id)
     }
 
+    /// Why this build does not read all `id` holds, if it does not (`Object::misread`).
+    pub fn misread(&self, id: ObjectId) -> Option<Misread> {
+        self.object(id).and_then(Object::misread)
+    }
+
     /// Whether `id` holds something this build does not read, so takes no change.
     pub fn is_locked(&self, id: ObjectId) -> bool {
         self.object(id).is_some_and(Object::is_locked)
@@ -171,7 +176,7 @@ impl Tree {
         self.objects.get(&id).map(|object| &object.fields)
     }
 
-    /// Whether `change` may be made: nothing it changes is locked, what it puts in could be
+    /// Whether `change`, of what is not locked, may be made: what it puts in could be
     /// saved (`stored::sound_change`), and nothing ends up nested too deep. Every replica
     /// applies the same changes to the same tree, so each decides alike.
     fn permits(&self, root: fn() -> Kind, change: &Change) -> bool {
@@ -184,9 +189,6 @@ impl Tree {
             (field < kind.properties.len()).then(|| kind.properties.swap_remove(field).shape)
         };
         if !stored::sound_change(change, shape) {
-            return false;
-        }
-        if self.locks(root, change) {
             return false;
         }
         match change {
@@ -210,8 +212,7 @@ impl Tree {
         }
     }
 
-    /// Whether what `change` changes is locked: the object, or the entry of a map, which its type
-    /// does not read.
+    /// Whether what `change` changes is locked: the object, or the entry of a map (`locks_entry`).
     pub(crate) fn locks(&self, root: fn() -> Kind, change: &Change) -> bool {
         let locked = |id: &ObjectId| self.objects.get(id).is_some_and(Object::is_locked);
         let parent_locked = |id: &ObjectId| {
@@ -243,19 +244,19 @@ impl Tree {
         }
     }
 
-    /// Whether a map holds an entry for `key` that its type does not read: writing over it would
-    /// lose what a newer build made.
+    /// Whether a map holds an entry for `key` that only a newer build reads: writing over it would
+    /// lose what that made. A damaged one is lost already.
     fn locks_entry(&self, root: fn() -> Kind, object: ObjectId, field: u16, key: &[u8]) -> bool {
         let Some(Value::Map(entries)) = self.value(object, field) else {
             return false;
         };
         entries.get(key).is_some_and(|held| {
             let accepts = self.map_accepts(root, object, field);
-            accepts.is_some_and(|accepts| accepts(held).is_err())
+            accepts.is_some_and(|accepts| accepts(held) == Err(Misread::Newer))
         })
     }
 
-    /// Whether an entry of a map of `object`'s that its type does not read names `block`.
+    /// Whether an entry of a map of `object`'s that is locked (`locks_entry`) names `block`.
     pub(crate) fn locks_entry_naming(
         &self,
         root: fn() -> Kind,
@@ -274,8 +275,9 @@ impl Tree {
             };
             let mut naming = entries.iter().filter(naming).peekable();
             naming.peek().is_some()
-                && (self.map_accepts(root, object, field))
-                    .is_some_and(|accepts| naming.any(|(_, value)| accepts(value).is_err()))
+                && (self.map_accepts(root, object, field)).is_some_and(|accepts| {
+                    naming.any(|(_, value)| accepts(value) == Err(Misread::Newer))
+                })
         })
     }
 
@@ -459,6 +461,11 @@ impl Tree {
     }
 
     pub(crate) fn apply(&mut self, root: fn() -> Kind, change: &Change) -> bool {
+        !self.locks(root, change) && self.apply_to_locked(root, change)
+    }
+
+    /// `apply`, whatever is locked: for a tree made to show what another holds.
+    pub(crate) fn apply_to_locked(&mut self, root: fn() -> Kind, change: &Change) -> bool {
         if !self.permits(root, change) || !self.make(change) {
             return false;
         }
@@ -480,6 +487,19 @@ impl Tree {
             _ => {}
         }
         true
+    }
+
+    /// Keeps unread in each object what `other` does in the same one, and nothing else.
+    pub(crate) fn keep_as(&mut self, other: &Self) {
+        for (id, wanted) in other.objects.iter() {
+            if self
+                .object(*id)
+                .is_some_and(|held| held.kept != wanted.kept)
+                && let Some(held) = self.objects.get_mut(id)
+            {
+                held.kept = wanted.kept.clone();
+            }
+        }
     }
 
     /// Holds what loading would not read of `top`, a `kind`, and all it holds as loading does.
@@ -636,7 +656,7 @@ impl Tree {
     }
 
     pub(crate) fn inverse(&self, root: fn() -> Kind, change: &Change) -> Option<(Change, Change)> {
-        if !self.permits(root, change) {
+        if self.locks(root, change) || !self.permits(root, change) {
             return None;
         }
         match change {

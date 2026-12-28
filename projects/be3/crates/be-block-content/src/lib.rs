@@ -84,8 +84,13 @@ impl fmt::Display for ContentError {
 
 impl Error for ContentError {}
 
-/// What is shown in place of a value only a newer build reads (`Misread::Newer`).
-pub const NEWER: &str = "From a newer version";
+/// What is shown in place of a value this build does not read, as `misread` says.
+pub fn unread(misread: Misread) -> &'static str {
+    match misread {
+        Misread::Newer => "From a newer version",
+        Misread::Damaged => "Damaged",
+    }
+}
 
 /// What the person is told when a change to `what` is not made because a newer build changed it
 /// into what this one does not read (`LiveEdit::refuses`).

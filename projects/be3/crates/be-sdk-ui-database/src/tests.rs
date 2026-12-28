@@ -12,7 +12,7 @@ fn field(field_type: DatabaseFieldType) -> DatabaseField {
         block_options: Default::default(),
         relation_options: Default::default(),
         default_option: None,
-        unread: false,
+        misread: None,
     }
 }
 mod color_datetime_and_boolean_text_round_trip;

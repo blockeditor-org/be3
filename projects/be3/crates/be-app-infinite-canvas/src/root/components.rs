@@ -1,4 +1,6 @@
-use be_sdk_beui::be_block_content::BlockContent;
+use std::collections::BTreeMap;
+
+use be_sdk_beui::be_block_content::{BlockContent, Misread};
 
 use be_sdk_beui::be_sdk_ui::BlockLabel;
 use be_sdk_beui::beui::NodeId;
@@ -111,8 +113,8 @@ fn ComponentRow(state: CanvasState, schema_id: Uuid) -> NodeId {
         let components = selected.iter().flat_map(|entity| &entity.components);
         components
             .filter(|component| component.schema_id == schema_id)
-            .flat_map(|component| component.unread.iter().copied())
-            .collect::<Vec<Uuid>>()
+            .flat_map(|component| component.unread.clone())
+            .collect::<BTreeMap<Uuid, Misread>>()
     });
     let labels = create_memo(move || {
         let mut labels = ValueLabels::new();
@@ -131,7 +133,11 @@ fn ComponentRow(state: CanvasState, schema_id: Uuid) -> NodeId {
     });
     let read_only = state.editor().read_only();
     let read_only = create_memo(move || {
-        read_only.get() || state.selected_entities().iter().any(|entity| entity.unread)
+        read_only.get()
+            || state
+                .selected_entities()
+                .iter()
+                .any(|entity| entity.misread.is_some())
     });
     let add_all = move || {
         state.edit_components(|entities, selected| {

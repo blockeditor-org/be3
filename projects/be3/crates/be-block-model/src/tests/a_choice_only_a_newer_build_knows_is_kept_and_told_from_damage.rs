@@ -23,7 +23,7 @@ struct Look {
     theme: Option<Theme>,
     scale: u32,
     #[schema(unknown)]
-    unread: bool,
+    misread: Option<Misread>,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
@@ -43,7 +43,7 @@ fn a_choice_only_a_newer_build_knows_is_kept_and_told_from_damage() {
     assert_eq!(older.root().theme, None);
     assert_eq!(older.root().scale, 2);
     assert_eq!(older.misread(), Some(Misread::Newer));
-    assert!(older.root().unread);
+    assert_eq!(older.root().misread, Some(Misread::Newer));
 
     // What it cannot read stays through its edits.
     older.apply(&Look::SCALE.set(ObjectId::ROOT, &3).into());

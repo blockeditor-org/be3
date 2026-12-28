@@ -1,50 +1,4 @@
-use be_wasm_schema::Schema;
-
-use uuid::Uuid;
-
 use super::*;
-use crate::{BlockRef, Locked};
-
-#[derive(Clone, Copy, Debug, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
-enum Cell {
-    Number(u32),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
-enum NewerCell {
-    Number(u32),
-    Linked(BlockRef),
-}
-
-#[derive(Clone, Debug, Default, Model, PartialEq)]
-#[schema(unfrozen)]
-struct Cells {
-    rows: List<CellRow>,
-}
-
-#[derive(Clone, Debug, Default, Model, PartialEq)]
-#[schema(unfrozen)]
-struct CellRow {
-    cells: Map<u32, Cell>,
-    name: String,
-    #[schema(unknown)]
-    unread: bool,
-}
-
-#[derive(Clone, Debug, Default, Model, PartialEq)]
-#[schema(unfrozen)]
-struct NewerCells {
-    rows: List<NewerCellRow>,
-}
-
-#[derive(Clone, Debug, Default, Model, PartialEq)]
-#[schema(unfrozen)]
-struct NewerCellRow {
-    cells: Map<u32, NewerCell>,
-    name: String,
-}
 
 /// An entry of a map whose value only a newer build reads is none of the entries, is told apart
 /// from one that is missing, and is neither replaced nor removed, while the rest of the object
@@ -72,9 +26,16 @@ fn an_entry_this_build_cannot_read_is_kept_and_takes_no_change() {
         Document::<Cells>::from_bytes(&newer("one", 3).to_bytes()).expect("the bytes decode");
     let cells = older.field(row, CellRow::CELLS);
     assert_eq!(cells.iter().collect::<Vec<_>>(), [(&1, &Cell::Number(3))]);
-    assert_eq!(cells.unread().collect::<Vec<_>>(), [&2]);
-    assert!(cells.is_unread(&2) && !cells.is_unread(&1) && !cells.is_unread(&3));
-    assert!(!older.root().rows[0].unread, "only the entry is locked");
+    assert_eq!(cells.unread().collect::<Vec<_>>(), [(&2, Misread::Newer)]);
+    assert_eq!(
+        [1, 2, 3].map(|key| cells.misread(&key)),
+        [None, Some(Misread::Newer), None]
+    );
+    assert_eq!(
+        older.root().rows[0].misread,
+        None,
+        "only the entry is locked"
+    );
 
     assert!(
         older.locks_in(block),
@@ -103,7 +64,8 @@ fn an_entry_this_build_cannot_read_is_kept_and_takes_no_change() {
     let copy = older.read::<CellRow>(row).expect("the row is there");
     let (copied, insert) = Cells::ROWS.insert(ObjectId::ROOT, Anchor::End, &copy);
     older.apply(&insert.into());
-    assert!(older.field(copied, CellRow::CELLS).is_unread(&2));
+    let cells = older.field(copied, CellRow::CELLS);
+    assert_eq!(cells.misread(&2), Some(Misread::Newer));
 
     older.apply(&Change::remove(row).into());
     assert_eq!(older.ids(ObjectId::ROOT, Cells::ROWS), [copied]);

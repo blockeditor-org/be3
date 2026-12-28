@@ -390,7 +390,7 @@ fn outline(content: &CanvasContent, id: Uuid) -> Option<CanvasEntity> {
         hidden: fields.field(Entity::HIDDEN),
         group_id: fields.field(Entity::GROUP_ID),
         locked: false,
-        unread: false,
+        misread: None,
         components: Vec::new(),
     })
 }

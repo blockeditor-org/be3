@@ -1,4 +1,4 @@
-use be_block_model::{Document, List, Model, ObjectId};
+use be_block_model::{Document, List, Misread, Model, ObjectId};
 use be_wasm_schema::Schema;
 
 use super::*;
@@ -76,7 +76,8 @@ fn an_entity_of_a_newer_version_is_a_box_that_says_so_and_can_only_be_deleted() 
     editor.snapshot("an_entity_of_a_newer_version_is_a_box_that_says_so");
 
     let held = entities(&editor);
-    assert!(held[0].unread && held[0].locked && !held[1].unread);
+    assert_eq!(held[0].misread, Some(Misread::Newer));
+    assert!(held[0].is_locked() && held[1].misread.is_none());
     editor.key(beui::Key::ArrowRight, beui::Modifiers::NONE);
     for command in ["unlock", "duplicate"] {
         editor.run_action(&format!("canvas.{command}"));

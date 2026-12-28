@@ -56,6 +56,7 @@ struct Card
 
 enum Cell
   1 Number
+  2 Word
 
 struct CellRow
   1 cells
@@ -348,7 +349,8 @@ struct NestedRow
 
 enum NewerCell
   1 Number
-  2 Linked
+  2 Word
+  3 Linked
 
 struct NewerCellRow
   1 cells

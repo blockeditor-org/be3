@@ -1,7 +1,8 @@
-use be_block_model::{Anchor, BlockRef, Change, Document, Edit, List, Model, ObjectId};
+use be_block_model::{Anchor, BlockRef, Change, Document, Edit, List, Misread, Model, ObjectId};
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 
+use crate::database::DatabaseRow;
 use be_block_content::Root;
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
@@ -201,6 +202,9 @@ pub struct DatabaseEnumOption {
     pub color: ChoiceColor,
     pub icon: ChoiceIcon,
     pub closed: bool,
+    /// Why this build does not read all the option is, such as its icon, if it does not, so that
+    /// it takes no change here.
+    pub misread: Option<Misread>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -213,12 +217,18 @@ pub struct DatabaseField {
     pub block_options: DatabaseBlockOptions,
     pub relation_options: DatabaseRelationOptions,
     pub default_option: Option<Uuid>,
-    /// Whether this build does not read all the field is, such as its type: neither the field nor
-    /// a cell of it is changed here.
-    pub unread: bool,
+    /// Why this build does not read all the field is, such as its type, if it does not: neither
+    /// the field nor a cell of it is changed here.
+    pub misread: Option<Misread>,
 }
 
 impl DatabaseField {
+    /// Whether `row`'s cell of the field takes no change here: this build does not read all the
+    /// field is, or only a newer one reads the cell. A damaged cell is written over or cleared.
+    pub fn locks(&self, row: &DatabaseRow) -> bool {
+        self.misread.is_some() || row.misread(self.id) == Some(Misread::Newer)
+    }
+
     pub fn option(&self, id: Uuid) -> Option<&DatabaseEnumOption> {
         self.enum_options.iter().find(|option| option.id == id)
     }
@@ -253,7 +263,7 @@ pub struct SchemaField {
     pub relation_options: DatabaseRelationOptions,
     pub default_option: Option<Uuid>,
     #[schema(unknown)]
-    pub unread: bool,
+    pub misread: Option<Misread>,
 }
 
 #[derive(Clone, Debug, Default, Eq, Model, PartialEq)]
@@ -263,6 +273,8 @@ pub struct EnumOption {
     pub color: ChoiceColor,
     pub icon: ChoiceIcon,
     pub closed: bool,
+    #[schema(unknown)]
+    pub misread: Option<Misread>,
 }
 
 impl DatabaseSchema {
@@ -282,13 +294,14 @@ impl DatabaseSchema {
                         color: option.color,
                         icon: option.icon,
                         closed: option.closed,
+                        misread: option.misread,
                     })
                     .collect(),
                 number_options: field.number_options,
                 block_options: field.block_options,
                 relation_options: field.relation_options.clone(),
                 default_option: field.default_option,
-                unread: field.unread,
+                misread: field.misread,
             })
             .collect()
     }

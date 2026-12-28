@@ -224,7 +224,7 @@ impl CanvasState {
             .rev()
             .filter(|entity| entity.shape == CanvasShape::Raster && !entity.hidden)
             .find(|entity| entity_bounds(entity).contains(world))
-            .filter(|entity| !editable || !entity.locked)
+            .filter(|entity| !editable || !entity.is_locked())
     }
 
     fn pixel_of(
@@ -304,7 +304,7 @@ impl CanvasState {
 
     fn begin_stroke(&self, tool: PixelTool, world: CanvasPoint, constrained: bool) {
         let (layer, created, held) = match self.raster_at(world, false) {
-            Some(layer) if layer.locked => {
+            Some(layer) if layer.is_locked() => {
                 self.begin_gesture(None);
                 return;
             }
@@ -722,7 +722,7 @@ fn LayerSection(state: CanvasState) -> NodeId {
         Some((width, height)) => format!("{width} × {height} pixels"),
         None => String::new(),
     });
-    let locked = create_memo(move || layer.get().is_none_or(|layer| layer.locked));
+    let locked = create_memo(move || layer.get().is_none_or(|layer| layer.is_locked()));
     view! {
         <Disclosure title="Raster layer" open={open}>
             <List spacing=Space::Sm>
