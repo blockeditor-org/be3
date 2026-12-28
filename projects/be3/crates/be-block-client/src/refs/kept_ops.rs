@@ -12,7 +12,7 @@ use std::sync::LazyLock;
 use be_block_content::Announcement;
 use be_block_protocol::{ErrorCode, KeyKind, KeyRow, KeySet, WrappedBy, WrappedKey};
 use be_lib_parts::Hash;
-use be_wasm_schema::{Descriptor, Error, Kept, UnknownVariant, Via};
+use be_wasm_schema::{Descriptor, Encode, Error, Kept, UnknownVariant, Via};
 use uuid::Uuid;
 
 use super::{
@@ -83,23 +83,31 @@ impl Via<Op> for Waits {
     }
 }
 
+/// A value kept in the types this build has for it, which are not frozen: a build that has others
+/// goes without it, and what is made of that is said where it is read back.
+#[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+pub(super) struct OfBuild {
+    /// The types `value` was written as (`types_of`).
+    of: Hash,
+    value: Vec<u8>,
+}
+
+/// Names a type by all it is made of.
+pub(super) fn types_of<T: Encode>() -> Hash {
+    Hash::of(Descriptor::of::<T>().to_string().as_bytes())
+}
+
+pub(super) static JOURNALS: LazyLock<Hash> = LazyLock::new(types_of::<InJournals>);
+
+static SENT: LazyLock<Hash> = LazyLock::new(types_of::<be_block_protocol::Op>);
+
 /// What a publish says of its block's journal, let go of by a build that writes journals another
 /// way: the commit says itself what it counts of them (`Commit::ordered`), so sent without this it
 /// counts nothing twice. The server's journal is then trimmed by a later seal, and a merge that
 /// needs the entries is not made (`Aside::Uncombined`). It is then not known to be in the server's
 /// journal either (`InJournals::journaled`), so refused for good it is set aside.
-#[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
-pub(super) struct OfJournals {
-    /// The types `value` was written as (`JOURNALS`).
-    of: Hash,
-    value: Vec<u8>,
-}
-
-pub(super) static JOURNALS: LazyLock<Hash> =
-    LazyLock::new(|| Hash::of(Descriptor::of::<InJournals>().to_string().as_bytes()));
-
-impl Via<InJournals> for OfJournals {
+impl Via<InJournals> for OfBuild {
     fn to(value: &InJournals) -> Result<Self, Error> {
         Ok(Self {
             of: *JOURNALS,
@@ -118,17 +126,55 @@ impl Via<InJournals> for OfJournals {
     }
 }
 
+/// The operation a `SentLowering` was sent as, none for a build that would send it as another.
+impl Via<Option<be_block_protocol::Op>> for OfBuild {
+    fn to(op: &Option<be_block_protocol::Op>) -> Result<Self, Error> {
+        Ok(match op {
+            Some(op) => Self {
+                of: *SENT,
+                value: be_wasm_schema::encode(op)?,
+            },
+            None => Self {
+                of: Hash::from_bytes([0; 32]),
+                value: Vec::new(),
+            },
+        })
+    }
+
+    fn into_value(self) -> Result<Option<be_block_protocol::Op>, Error> {
+        match self.of == *SENT {
+            true => be_wasm_schema::decode(&self.value).map(Some),
+            false => Ok(None),
+        }
+    }
+}
+
 /// The keys a creation makes, and what each is sealed under.
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub(super) struct KeptKeys {
-    keys: Vec<KeptKey>,
-    wrapped: Vec<KeptWrap>,
+    #[schema(with = Vec<KeptKey>)]
+    keys: Vec<KeyRow>,
+    #[schema(with = Vec<KeptWrap>)]
+    wrapped: Vec<WrappedKey>,
 }
 
+impl Via<KeySet> for KeptKeys {
+    fn to(set: &KeySet) -> Result<Self, Error> {
+        let KeySet { keys, wrapped } = set.clone();
+        Ok(Self { keys, wrapped })
+    }
+
+    fn into_value(self) -> Result<KeySet, Error> {
+        let Self { keys, wrapped } = self;
+        Ok(KeySet { keys, wrapped })
+    }
+}
+
+/// A key of a block: a row of `Table::Key`.
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
-struct KeptKey {
+pub(super) struct KeptKey {
     id: Uuid,
     block: Uuid,
     kind: KeptKeyKind,
@@ -143,11 +189,47 @@ enum KeptKeyKind {
     Escrow,
 }
 
+impl Via<KeyRow> for KeptKey {
+    fn to(row: &KeyRow) -> Result<Self, Error> {
+        let KeyRow {
+            id,
+            block,
+            kind,
+            epoch,
+        } = *row;
+        Ok(Self {
+            id,
+            block,
+            kind: match kind {
+                KeyKind::Data => KeptKeyKind::Data,
+                KeyKind::Scope => KeptKeyKind::Scope,
+                KeyKind::Escrow => KeptKeyKind::Escrow,
+            },
+            epoch,
+        })
+    }
+
+    fn into_value(self) -> Result<KeyRow, Error> {
+        Ok(KeyRow {
+            id: self.id,
+            block: self.block,
+            kind: match self.kind {
+                KeptKeyKind::Data => KeyKind::Data,
+                KeptKeyKind::Scope => KeyKind::Scope,
+                KeptKeyKind::Escrow => KeyKind::Escrow,
+            },
+            epoch: self.epoch,
+        })
+    }
+}
+
+/// A key sealed under another: a row of `Table::Wrap`.
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
-struct KeptWrap {
+pub(super) struct KeptWrap {
     key: Uuid,
-    under: KeptUnder,
+    #[schema(with = KeptUnder)]
+    under: WrappedBy,
     sealed_by: Option<[u8; 32]>,
     sealed_to: Option<[u8; 32]>,
     sender: Uuid,
@@ -156,85 +238,63 @@ struct KeptWrap {
 
 #[derive(Clone, Copy, Debug, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen, grows)]
-enum KeptUnder {
+pub(super) enum KeptUnder {
     Key(Uuid),
     Account(Uuid),
 }
 
-impl Via<KeySet> for KeptKeys {
-    fn to(set: &KeySet) -> Result<Self, Error> {
-        // Taken apart whole, so a field added to one of them is kept too, or said not to be.
-        let KeySet { keys, wrapped } = set.clone();
-        let keys = keys.into_iter().map(|row| {
-            let KeyRow {
-                id,
-                block,
-                kind,
-                epoch,
-            } = row;
-            KeptKey {
-                id,
-                block,
-                kind: match kind {
-                    KeyKind::Data => KeptKeyKind::Data,
-                    KeyKind::Scope => KeptKeyKind::Scope,
-                    KeyKind::Escrow => KeptKeyKind::Escrow,
-                },
-                epoch,
-            }
-        });
-        let wrapped = wrapped.into_iter().map(|wrap| {
-            let WrappedKey {
-                key,
-                wrapped_by,
-                sealed_by,
-                sealed_to,
-                sender,
-                sealed,
-            } = wrap;
-            KeptWrap {
-                key,
-                under: match wrapped_by {
-                    WrappedBy::Key(key) => KeptUnder::Key(key),
-                    WrappedBy::Account(account) => KeptUnder::Account(account),
-                },
-                sealed_by,
-                sealed_to,
-                sender,
-                sealed,
-            }
-        });
-        Ok(Self {
-            keys: keys.collect(),
-            wrapped: wrapped.collect(),
+impl Via<WrappedBy> for KeptUnder {
+    fn to(under: &WrappedBy) -> Result<Self, Error> {
+        Ok(match under {
+            WrappedBy::Key(key) => Self::Key(*key),
+            WrappedBy::Account(account) => Self::Account(*account),
         })
     }
 
-    fn into_value(self) -> Result<KeySet, Error> {
-        let keys = self.keys.into_iter().map(|key| KeyRow {
-            id: key.id,
-            block: key.block,
-            kind: match key.kind {
-                KeptKeyKind::Data => KeyKind::Data,
-                KeptKeyKind::Scope => KeyKind::Scope,
-                KeptKeyKind::Escrow => KeyKind::Escrow,
-            },
-            epoch: key.epoch,
-        });
-        let wrapped = self.wrapped.into_iter().map(|wrap| WrappedKey {
-            key: wrap.key,
-            wrapped_by: match wrap.under {
-                KeptUnder::Key(key) => WrappedBy::Key(key),
-                KeptUnder::Account(account) => WrappedBy::Account(account),
-            },
-            sealed_by: wrap.sealed_by,
-            sealed_to: wrap.sealed_to,
-            sender: wrap.sender,
-            sealed: wrap.sealed,
-        });
-        Ok(KeySet {
-            keys: keys.collect(),
-            wrapped: wrapped.collect(),
+    fn into_value(self) -> Result<WrappedBy, Error> {
+        Ok(match self {
+            Self::Key(key) => WrappedBy::Key(key),
+            Self::Account(account) => WrappedBy::Account(account),
+        })
+    }
+}
+
+impl Via<WrappedKey> for KeptWrap {
+    fn to(wrap: &WrappedKey) -> Result<Self, Error> {
+        let WrappedKey {
+            key,
+            wrapped_by: under,
+            sealed_by,
+            sealed_to,
+            sender,
+            sealed,
+        } = wrap.clone();
+        Ok(Self {
+            key,
+            under,
+            sealed_by,
+            sealed_to,
+            sender,
+            sealed,
+        })
+    }
+
+    fn into_value(self) -> Result<WrappedKey, Error> {
+        let Self {
+            key,
+            under: wrapped_by,
+            sealed_by,
+            sealed_to,
+            sender,
+            sealed,
+        } = self;
+        Ok(WrappedKey {
+            key,
+            wrapped_by,
+            sealed_by,
+            sealed_to,
+            sender,
+            sealed,
         })
     }
 }
