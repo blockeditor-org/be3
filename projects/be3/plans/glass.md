@@ -125,16 +125,15 @@ decides it from what it painted, so no component asks.
 
 ### Glass inside a page
 
-A page is full of pieces that could be slabs: cards first, then the group boxes of Settings, the tiles of the launcher and the gallery,
-buttons and selects lying on a page, toasts.
+Where glass may be, so that it goes no further: bars, tabs, menus and sheets, which float over a page, and a card that groups
+things on one. What lies in a card (its controls, rows and text) is solid, no glass lies on glass, and a page's own text
+and its lists of files are never glass.
 
 - **What lies behind.** Mostly the page's own plain colour, so there is nothing to see through such a card and frost shows only that colour. Its
   look is all in its edges: the bevel with the lamps on it, the sides that face the middle, and those changing as the page scrolls
   past the eye. So a card needs a stain that parts it from the page, as `Panel` has.
-- **Which may be glass.** A card on a plain page is a `Frame` in the document's bottom layer with nothing of its own surface under it, so
-  the rule above has it already. Two cases need more: a card in a card, whose outer pane is under it, is a
-  piece of the same slab, not a slab on it; and a card over a picture its own page draws has to stay solid, or the picture
-  goes to a view or layer of its own.
+- **Which cards.** A card on a plain page is a `Frame` in the document's bottom layer with nothing of its own surface under it, so
+  the rule above has it already. A card in a card is solid, and so is a card over a picture its own page draws.
 - **What it may cost.** A page of 30 cards scrolling redraws all of them each frame. The bound the step must hold: with 30 cards in sight
   at a phone's 390 by 844 at 3 the frame takes at most 1.5 times what it takes with them solid, and a card nothing moved in costs nothing. A card over a plain
   colour can be drawn without a copy or frost: only its rim of bevel and side is traced, and the rest filled.
@@ -300,9 +299,9 @@ Its pictures take 31 MB on the phone and 85 MB at 4K, and nothing where glass is
    the page that moves. What is wrongly taken for opaque leaves a hole, so done when:
    `what_the_root_window_repaints_is_what_it_shows_drawn_whole` has plates, fills, turned and faded layers over each other, and the
    drag is measured again. Depends on: none. Crates: be-host, be-lib-glass.
-10. **Glass cards.** As "Glass inside a page" has it: `Card`, then the others there that are worth it. Done when: lavapipe
+10. **Glass cards.** As "Glass inside a page" has it. Done when: lavapipe
    images of Settings on a phone and a page of cards on the desktop, in every theme with glass; a test finds the same rects with glass off, a card
-   in a card in its slab, and a card over a picture solid; the scroll of 30 cards is measured, within its bound, and recorded here. The user picks from
+   in a card and a card over a picture solid; the scroll of 30 cards is measured, within its bound, and recorded here. The user picks from
    pictures before any of it is built. Depends on: step 1. Crates: beui-components-styled, beui-core, be-sdk-root, be-lib-glass, be-host.
 11. **The edge of a sliding page.** As above. Done when: lavapipe images of the edge at a quarter, a half and three quarters of
    the way, in the dark, OLED and light themes, and of a slide with glass off as it was; a test finds that a step of a slide traces only the edge's strip.

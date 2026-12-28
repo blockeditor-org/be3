@@ -335,9 +335,13 @@ pub fn Pane(
         }
         let [red, green, blue, _] = resolve_color(theme.background.get()).to_array();
         let background = [red, green, blue];
-        let part = material
-            .get()
-            .part(theme.kind.get(), hovered.get(), background, reach.get(), over_page)?;
+        let part = material.get().part(
+            theme.kind.get(),
+            hovered.get(),
+            background,
+            reach.get(),
+            over_page,
+        )?;
         Some(Effect { name: NAME, part })
     });
     let border = border_outline(border, theme);

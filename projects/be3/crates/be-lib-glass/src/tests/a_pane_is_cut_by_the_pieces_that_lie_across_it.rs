@@ -8,12 +8,13 @@ fn a_pane_is_cut_by_the_pieces_that_lie_across_it() {
         cut: true,
         ..GlassLook::CLEAR
     };
-    let of = |x: f32, y: f32, width: f32, height: f32, radii: [f32; 4], look: GlassLook| EffectPane {
-        rect: Rect::from_min_size(pos2(x, y), vec2(width, height)),
-        radii,
-        fill: Default::default(),
-        params: look.params().into(),
-    };
+    let of =
+        |x: f32, y: f32, width: f32, height: f32, radii: [f32; 4], look: GlassLook| EffectPane {
+            rect: Rect::from_min_size(pos2(x, y), vec2(width, height)),
+            radii,
+            fill: Default::default(),
+            params: look.params().into(),
+        };
     let cuts = panes(
         [
             of(0.0, 0.0, 200.0, 40.0, [20.0; 4], frosted()),

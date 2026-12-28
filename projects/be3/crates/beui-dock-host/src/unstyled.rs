@@ -3636,12 +3636,7 @@ fn DockPanelView(dock: State, tree: Tree, leaf: LeafId, hoisted: bool) -> NodeId
 }
 
 #[component]
-fn DockPaneGrip(
-    dock: State,
-    leaf: LeafId,
-    vertical: bool,
-    pane: GripPane,
-) -> NodeId {
+fn DockPaneGrip(dock: State, leaf: LeafId, vertical: bool, pane: GripPane) -> NodeId {
     let state = dock.state;
     let lock = create_memo(move || {
         state.with(|state| state.lock_of(leaf).map(|place| state.is_locked(&place)))

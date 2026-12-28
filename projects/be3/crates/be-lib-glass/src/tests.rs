@@ -175,9 +175,9 @@ const EVERYWHERE: Rect = Rect {
     max: pos2(SIZE.0 as f32, SIZE.1 as f32),
 };
 
-mod a_pane_is_cut_by_the_pieces_that_lie_across_it;
-mod a_frosted_edge_is_as_frosted_as_the_face_beside_it;
 mod a_faded_slab_lets_what_it_lies_on_through;
+mod a_frosted_edge_is_as_frosted_as_the_face_beside_it;
+mod a_pane_is_cut_by_the_pieces_that_lie_across_it;
 mod a_part_drawn_alone_is_as_it_is_in_the_whole;
 mod a_piece_far_from_another_looks_as_it_does_without_it;
 mod a_plate_shows_its_own_colour_and_leaves_what_is_outside_it_alone;

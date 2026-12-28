@@ -7,9 +7,9 @@ use beui_view::types::icons::{Glyph, ICON_CHEVRON_DOWN};
 use crate::context_menu::MenuFace;
 use crate::focus_ring::FocusRing;
 use crate::list::List;
+use crate::material::{BarCorners, Material, Pane, unavailable};
 use crate::place::{Place, Placed};
 use crate::progress::{INLINE_PROGRESS_WIDTH, Progress};
-use crate::material::{BarCorners, Material, Pane, unavailable};
 use crate::text::{ICON_SCALE, Icon, Text, TextColor, TextSize, use_text_room};
 use crate::theme::use_tap_room;
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
@@ -408,9 +408,8 @@ pub fn ButtonFace(
     let role = role.memo();
     let pressed = pressed.memo();
     let open = handle.open;
-    let held = create_memo(move || {
-        active.get() || pressed.get() || open.is_some_and(|open| open.get())
-    });
+    let held =
+        create_memo(move || active.get() || pressed.get() || open.is_some_and(|open| open.get()));
     let fill_color = create_memo(move || {
         role.get()
             .fill(place.get(), disabled.get(), hovered.get(), held.get())
