@@ -205,7 +205,7 @@ caret in the next. What each round waits for:
 12. The keyboard goes on into the text's own tab.
 
 One round more among the first eight puts the text's first picture itself at the edge of its frame. The seventh goes once a dock's
-layout tree comes with what it kept (a_shared_layout_tree.md); the fifth and sixth go if the view placed
+layout comes with what it kept; the fifth and sixth go if the view placed
 in a tab the keyboard is in gets it at once.
 
 - Ask for together what is known at the click: the app (`editor-of` with what lists the block), the

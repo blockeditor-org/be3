@@ -121,7 +121,7 @@ children (`BlockQuery`), as the files do.
 
 ## Steps
 
-Steps 4, 5 and 8 change the dock crates, as projects/be3/plans/a_shared_layout_tree.md step 2 does: run each in turn with that plan's, never in parallel.
+Steps 4, 5 and 8 change the dock crates, as projects/be3/plans/a_shared_layout_tree.md's steps do: run each in turn with that plan's, never in parallel.
 
 4. **The bar that stays.** Being built apart from this plan: b/page-opens slides the page under a still bar, for
    opening and back, b/back-opens says who opened a page, and b/bars-float lays the bar over the page with insets

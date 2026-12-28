@@ -28,16 +28,15 @@ same `DockEdit`s (PROTOCOL.md, "Docks cross apps"), and which the app saves. Wha
 like it declares apart (`DockDeclaration`), naming tabs by `DockTabPath`s through its children;
 the host splices those looks into its placer's, and the root holds the only state, draws every tab
 bar, and reports what it hosts (`DockHosted`).
-Bars are a concept of their own (`DockBar`, `DockBarPlacement`, `DockBarPlace`, `DockBarMove`,
-`DockBarHide`, `DockArranged`, `SavedBarPlace`): a bar follows a tab, stays with a pane rather than a tab, shares
-one placement across instances by key (`{block type}/{key}`), and is saved apart from the tree.
+Bars are a concept of their own, saved apart from the tree, and stay so
+(projects/be3/decisions/dock_bars_stay_apart_from_the_layout_tree.md).
 Panes carry about ten presentation flags (`icons_only`, `sidebar`, `bare`, `hide_empty_bar`,
 `area`, ...), and the dock has modes (`DockMode`), covers and compact sizes. A floating window is
 a node (`DockNodeKind::Window`).
 projects/be3/guides/beui/docking.md describes it.
 
 That an app publishes its layout and learns what the user did to it stays: Photoshop-like panels
-need it. What goes is the rest.
+need it, as do bars. What goes is the rest.
 
 ## The tree
 
@@ -45,20 +44,17 @@ need it. What goes is the rest.
   (projects/be3/decisions/views_with_exactly_one_placer.md).
 - **A tab** stands for a document: its title, icon, unread count, whether it closes, its actions
   (the tab's "…" menu, a `view-state`) and its restore id (below). Its
-  body is any subtree: `Tab[View]` is a plain tab, `Tab[View[DockBar]]` a canvas with a
-  tool bar, `Tab[HSplit[Tab, Tab]]` a document holding two others. The body is laid out by
+  body is any subtree: `Tab[View]` is a plain tab, `Tab[HSplit[Tab, Tab]]` a document holding two others. The body is laid out by
   the app that owns the tab, and may hold other apps' tabs, as the body owner's rules allow.
-- **A stack** holds tabs, one shown at a time, shown either with a tab strip or as a bar (below).
-  A stack of one tab with its strip hidden is an ordinary window's content.
+- **A stack** holds tabs, one shown at a time. A stack of one tab with its strip hidden is an
+  ordinary window's content.
 - **A split** lays its children side by side or one above another, each sized by share or in points.
-- **Attached children.** A node may have attached children, each a subtree, placed against
-  the node beside or over one of its edges (a bar: `View[DockBar]`) or freely (a window
-  popped out of it). An attached child is shown only while its node is, so a bar popped out of a
-  canvas tab hides when another tab is chosen, and it stays attached when the user moves its node
-  elsewhere. The top-level windows are the root's free children, so a window is not a kind of
+- **Free children.** A node may have free children, each a subtree in a window popped out of it. One is
+  shown only while its node is, so a panel popped out of a tab hides when another tab is chosen, and it
+  stays with its node when the user moves that elsewhere. The top-level windows are the root's free children, so a window is not a kind of
   node.
 
-What shows with what follows from containment: there is no reference from a bar, panel or window
+What shows with what follows from containment: there is no reference from a panel or window
 to the tab it belongs to.
 
 ## The window manager and owners
@@ -86,7 +82,7 @@ desktop app) for the top-level tree, an app for the body of each of its tabs.
 
 The window manager tells each view which of its edges something floats over, and how far, in what
 it tells the editor (`editor-context`), so a canvas keeps what matters
-clear of a bar over it. This replaces `DockHosted.covers`.
+clear of it. This replaces `DockHosted.covers`.
 
 ## Restore ids
 
@@ -100,28 +96,6 @@ Owners keep only the id, so the window manager keeps the descriptor of every id 
 still name; it may forget ids not asked for in a long time, and an id it no longer knows comes
 back as an empty placeholder. Restore data never holds a secret, as kept windows never hold
 program arguments.
-
-## Bars
-
-A bar is a stack shown as a bar: no tab strip, its length along its edge its view's content size,
-and a grip its view draws, asking the window manager to start moving the stack from a press (the
-same request a window that draws its own decorations makes; `begin_move` today). Its place is a
-child's, against the node it serves (its tab's body, a pane within it, or a display's area):
-`beside` an edge, which takes room from the node, `over` an edge, or free, popped out. Dragging a
-bar changes that one node's place and never the splits around it, and a split's children are sized
-by share or points alone. Each bar is shown with its tab because it is inside it.
-
-A place at an edge has an alignment (start, centre, end) and a rank, which the window manager
-chooses on a drop: bars at one edge and alignment lie along it by rank. Bars `beside` one edge
-share one band, which is the outermost thing along that edge of their node. A node and one inside
-it may both have a band at an edge: the outer node's then lies outside the inner's, as containment
-says.
-
-By default the owner keeps its bars inside its tab's body, so it always knows where they are: a
-bar moved anywhere there stays the owner's, and the owner saves its place. Bars share no placement
-across instances: a canvas saves where its tool bar went as a setting, and other canvases read it,
-so an app chooses whether its bars follow each other, keeps several layouts, or switches between
-them.
 
 ## Popups
 
@@ -140,27 +114,19 @@ whoever serves the layout interface, never of the host directly, and that a view
 
 ## Steps
 
-2. **The tree and bars.** The tree is there (Today); what is left is bars. They become
-   stacks attached to a node's edge (Bars), in the tree of the instance that owns them, and
-   `DockArranged` goes. The canvas's tool
-   bars move onto stacks, their places saved as settings, and the shells' bars onto each
-   display's area. Apps that publish no tree get their tabs
-   placed in their placer's. Done when the desktop, workspace-ui and the canvas run on it with
-   their host tests passing. Touches be-sdk-api, be-sdk-app-host, be-sdk-root, be-root,
-   beui-dock*, be-sdk-beui and the shells.
 3. **Apps' own trees and foreign tabs.** An app publishes the tree of each tab's body, hears what
    the user changed and saves it; tabs move between trees and change owner, foreign tabs kept as
    opaque ids. Done when a browser-like test app's tabs pop out and dock beside another app's and
    take another app's tab in, with no docking code of its own, and a Photoshop-like test app
-   publishes panels and restores them. Depends on: step 2.
+   publishes panels and restores them. Touches be-sdk-api, be-sdk-app-host, be-sdk-root, be-root,
+   beui-dock*, be-sdk-beui and the shells.
 4. **Restore ids** (Restore ids). Done when a restart restores every tab of a saved layout or
-   an empty placeholder for an id the window manager forgot. Depends on: step 2.
+   an empty placeholder for an id the window manager forgot.
 5. **What goes.** From the app protocol: `DockTabPath` and its paths through children, the splicing
-   of a child's declaration into its placer's, every bar type, bars saved apart from the tree and
-   placed by key across instances, pane presentation flags beyond the tab strip or bar, window
+   of a child's declaration into its placer's, pane presentation flags beyond the tab strip, window
    nodes, `DockHosted.covers`, `DockWindowPlace` (an owner then publishes a tree), and
    `ChildContent::DockTab`, `ChildPlacement.docks`, `ScreenRequest.docked` and `ViewPlacement::Dock`
    as far as they are only the splicing's; beui's `KeepAlive` `awake` keys, which exist only for a
    joined dock's holder. projects/be3/guides/beui/docking.md, projects/be3/guides/apps/children.md
    and projects/be3/guides/desktop.md describe the new layout, and a decision record replaces this
-   plan. Depends on: steps 2 to 4.
+   plan. Depends on: steps 3 and 4.
