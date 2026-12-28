@@ -4,13 +4,18 @@
 
 use unicode_normalization::UnicodeNormalization;
 
-use crate::{BODY, NAME, Text};
+use std::collections::{BTreeMap, HashMap};
+
+use crate::{BODY, NAME, Parts, Rests, Text};
 
 /// A longer word is split into terms of at most this many bytes.
 const LONGEST_TERM: usize = 64;
 
 /// The folded form of a word, as terms are kept.
 pub fn fold(word: &str) -> String {
+    if word.is_ascii() {
+        return word.to_ascii_lowercase();
+    }
     let folded = caseless::default_case_fold_str(&word.nfkc().collect::<String>());
     folded.nfc().collect()
 }
@@ -47,15 +52,43 @@ pub(crate) fn key(field: u8, term: &str) -> Vec<u8> {
     key
 }
 
-/// The keys of a document's terms with their positions, per field, and each
-/// field's length in terms.
-pub(crate) fn document_terms(text: &Text) -> (Vec<(Vec<u8>, u32)>, [u32; 2]) {
-    let mut out = Vec::new();
+/// The keys of a document's terms, each with its positions, and each field's length in terms.
+/// Each word the text holds is folded once, however often it stands there.
+pub(crate) async fn document_terms(
+    parts: &impl Parts,
+    text: &Text,
+) -> (BTreeMap<Vec<u8>, Vec<u32>>, [u32; 2]) {
+    let mut out = BTreeMap::new();
     let mut lengths = [0; 2];
+    let mut rests = Rests::default();
     for (field, text) in [(NAME, &text.name), (BODY, &text.body)] {
-        for (position, term) in terms(text).enumerate() {
-            out.push((key(field, &term), position as u32));
-            lengths[field as usize] = position as u32 + 1;
+        // The terms found so far with their positions, where each of them is there, and which
+        // of them each word is: a long word is several, and words may fold to the same.
+        let mut found: Vec<Vec<u32>> = Vec::new();
+        let mut places: HashMap<String, usize> = HashMap::new();
+        let mut words: HashMap<&str, Vec<usize>> = HashMap::new();
+        let length = &mut lengths[field as usize];
+        for range in be_lib_graphemes::words(text.as_bytes()) {
+            let word = &text[range];
+            let terms = words.entry(word).or_insert_with(|| {
+                split(fold(word))
+                    .into_iter()
+                    .map(|term| {
+                        *places.entry(term).or_insert_with(|| {
+                            found.push(Vec::new());
+                            found.len() - 1
+                        })
+                    })
+                    .collect()
+            });
+            for &term in terms.iter() {
+                found[term].push(*length);
+                *length += 1;
+            }
+            rests.went_over_one(parts).await;
+        }
+        for (term, place) in places {
+            out.insert(key(field, &term), std::mem::take(&mut found[place]));
         }
     }
     (out, lengths)

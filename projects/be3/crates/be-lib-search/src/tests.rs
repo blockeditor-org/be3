@@ -11,11 +11,14 @@ use crate::{
     Batch, Commit, DocId, Error, Id, Index, MemoryParts, PartKind, PartName, Parts, PartsOut, Put,
     Query, Text, Written,
 };
+use std::cell::Cell;
 
 mod a_commit_time_past_the_readers_bound_counts_as_the_oldest;
 mod a_compaction_leaves_the_segments_it_merged_for_the_next;
+mod a_documents_terms_are_those_of_its_text_in_order;
 mod a_full_put_replaces_a_partial_one_at_the_same_commit;
 mod a_long_run_of_batches_compacted_a_few_merges_at_a_time_stays_few_segments;
+mod a_long_text_is_indexed_a_piece_at_a_time;
 mod a_merge_drops_a_document_the_table_moved_though_unmasked;
 mod a_merge_of_a_dictionary_out_of_order_is_corrupt;
 mod a_merge_of_documents_out_of_order_is_corrupt;
@@ -343,5 +346,25 @@ pub(crate) fn agrees_with_brute_force(index: &Index, store: &Store, query: &str,
     );
     for ((_, a), (_, b)) in found.iter().zip(&expected) {
         assert!((a - b).abs() < 1e-9, "{query:?}: score {a} against {b}");
+    }
+}
+
+/// The store, counting the rests a change asks for.
+struct Resting<'a> {
+    store: &'a Store,
+    rests: Cell<u32>,
+}
+impl Parts for Resting<'_> {
+    fn read<'a>(
+        &'a self,
+        part: &'a PartName,
+        range: Range<u64>,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<Vec<u8>, Error>> + 'a>> {
+        self.store.read(part, range)
+    }
+
+    fn rest(&self) -> std::pin::Pin<Box<dyn Future<Output = ()> + '_>> {
+        self.rests.set(self.rests.get() + 1);
+        Box::pin(std::future::ready(()))
     }
 }
