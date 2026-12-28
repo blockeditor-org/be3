@@ -35,6 +35,11 @@ struct Index
   4 removed_blocks
   5 table
 
+struct LaterName
+  1 origin
+  2 kind
+  3 shard
+
 struct Meta
   1 id
   2 docs

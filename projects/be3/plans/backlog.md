@@ -61,10 +61,8 @@ Each fails a whole `./scripts/verify` when it flakes.
   Done when: what it waited for is found.
 - **A commit that meets a damaged head on the server waits for good, and nothing says so.** Its merge
   cannot read the head (`Replicas::merge` answers none), so `merge_diverged` leaves the commit in the
-  outbox, and each later drain finds the same. A search index ends there too, when this device writes
-  on the head it last heard of, until another device makes the damaged one again. Read in the code,
-  not seen. Done when: the person is told that the block on the server is damaged and that their
-  changes wait, and an index is written over the damaged one instead of merged.
+  outbox, and each later drain finds the same. Read in the code, not seen. Done when: the person is
+  told that the block on the server is damaged and that their changes wait.
 
 ## 61. The search index's commits
 

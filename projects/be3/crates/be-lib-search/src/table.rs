@@ -17,7 +17,7 @@ pub(crate) struct ChunkRef {
 
 pub(crate) async fn read_chunk(parts: &impl Parts, chunk: &ChunkRef) -> Result<Vec<Entry>, Error> {
     let bytes = parts.read(&chunk.part, 0..u64::MAX).await?;
-    be_wasm_schema::decode(&bytes).map_err(|_| Error::Corrupt("table chunk"))
+    be_wasm_schema::decode(&bytes).map_err(|error| Error::unread("table chunk", &error))
 }
 
 /// Writes `entries` (sorted) as new chunks named under `origin`, numbering
