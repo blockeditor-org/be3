@@ -26,6 +26,18 @@ pub enum StoreError {
     Io(io::Error),
 }
 
+impl StoreError {
+    /// Whether what did not read may be a newer build's rather than damaged
+    /// (`be_wasm_schema::Error::is_newer`).
+    pub fn is_newer(&self) -> bool {
+        match self {
+            Self::Newer => true,
+            Self::Encoding(error) => error.is_newer(),
+            _ => false,
+        }
+    }
+}
+
 impl fmt::Display for StoreError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

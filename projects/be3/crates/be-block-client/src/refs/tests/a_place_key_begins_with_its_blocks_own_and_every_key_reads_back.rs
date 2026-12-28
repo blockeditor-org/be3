@@ -1,9 +1,8 @@
 use super::*;
 
-/// Whatever table a block's row is in, its key begins as the key of a row keyed by the block alone,
-/// by which `Refs::edits_wait` finds them all.
+/// `Refs::edits_wait` finds a block's rows by the key of a row keyed by the block alone.
 #[test]
-fn a_blocks_keys_all_begin_with_its_own_and_read_back() {
+fn a_place_key_begins_with_its_blocks_own_and_every_key_reads_back() {
     let block = Uuid::new_v4();
     let own = row(Table::Head, &block, &());
     assert_eq!(own.key::<Uuid>().unwrap(), block);

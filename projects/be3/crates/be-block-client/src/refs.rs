@@ -11,7 +11,7 @@ use be_block_protocol::{
 };
 use be_block_store::StoreError;
 use be_lib_parts::Hash;
-use be_wasm_schema::{Decode, Encode, Wire, Writer};
+use be_wasm_schema::{Decode, Encode, ErrorKind, Wire, Writer};
 use uuid::Uuid;
 
 mod announcements;
@@ -283,12 +283,18 @@ pub(crate) struct Row {
 }
 
 impl Row {
-    /// What it is keyed by (`row_key`).
-    fn key<K: for<'any> Decode<'any>>(&self) -> Result<K, StoreError> {
-        Ok(match K::WIRE {
+    /// What it is keyed by (`row_key`). Refuses a key this build would not write, such as one with
+    /// a field added since: rows that key tells apart would read as one, and what this build
+    /// writes or drops by its own key would miss them.
+    fn key<K: Encode + for<'any> Decode<'any>>(&self) -> Result<K, StoreError> {
+        let key = match K::WIRE {
             Wire::Message => be_wasm_schema::decode_raw(Wire::Message, &self.key)?,
             _ => be_wasm_schema::decode(&self.key)?,
-        })
+        };
+        match row_key(&key) == self.key {
+            true => Ok(key),
+            false => Err(be_wasm_schema::Error::new(ErrorKind::NotCanonical).into()),
+        }
     }
 
     /// That it is there no more.
@@ -486,8 +492,9 @@ impl DeviceLedger {
 }
 
 impl be_block_store::Ledger for DeviceLedger {
-    /// A row that does not read goes, with a line in the log: the object it notes is then never
-    /// collected, which costs its room alone, where failing would keep every scope from opening.
+    /// A damaged row goes, with a line in the log, and one a newer build wrote stays for it: the
+    /// object either notes is not collected here, which costs its room alone, where failing would
+    /// keep every scope from opening.
     fn noted(&self) -> Result<Vec<(Hash, be_block_store::Noted)>, StoreError> {
         let mut found = Vec::new();
         let mut gone = Vec::new();
@@ -502,10 +509,9 @@ impl be_block_store::Ledger for DeviceLedger {
             let noted = decode(row.value.as_deref().unwrap_or_default());
             match key.and_then(|key| Ok((key.object, noted?))) {
                 Ok(noted) => found.push(noted),
+                Err(error) if error.is_newer() => {}
                 Err(error) => {
-                    eprintln!(
-                        "be-block-client: a kept Unnamed row does not read, and goes: {error}"
-                    );
+                    eprintln!("be-block-client: a kept Unnamed row is damaged, and goes: {error}");
                     gone.push(row.goes());
                 }
             }
@@ -522,10 +528,12 @@ impl be_block_store::Ledger for DeviceLedger {
         noted: be_block_store::Noted,
     ) -> Result<Option<be_block_store::Noted>, StoreError> {
         let row = row(Table::Unnamed, &self.key(&object), &noted);
-        self.backend
-            .insert_new(&RefsDb::DEVICE, &row)?
-            .map(|held| decode(&held))
-            .transpose()
+        let held = self.backend.insert_new(&RefsDb::DEVICE, &row)?;
+        match held.map(|held| decode(&held)).transpose() {
+            // A newer build's note, which stays: this vault counts the object as its own.
+            Err(error) if error.is_newer() => Ok(Some(noted)),
+            held => held,
+        }
     }
 
     fn forget(&self, objects: &[Hash]) -> Result<(), StoreError> {
@@ -1698,14 +1706,13 @@ impl State {
                 self.summaries.insert(row.key()?, decode(value)?);
             }
             Table::Key => {
-                let key: KeyRow = decode(value)?;
-                self.keys.insert(key.id, key);
+                self.keys.insert(row.key()?, decode(value)?);
             }
             Table::Wrap => {
+                let WrapKey { key, wrapped_by } = row.key()?;
                 let (sequence, wrap): (u64, WrappedKey) = decode(value)?;
                 self.next = self.next.max(sequence + 1);
-                self.wraps
-                    .insert((wrap.key, wrap.wrapped_by), (sequence, wrap));
+                self.wraps.insert((key, wrapped_by), (sequence, wrap));
             }
             Table::Contacts => self.contacts = decode(value)?,
             Table::ContactNames => self.contact_names = decode(value)?,
@@ -4853,8 +4860,9 @@ struct UnnamedKey {
 }
 
 /// `key` as a row holds it: the fields of a message, one after another, `key` itself where it is
-/// one and else its only field. So the keys of a block's rows, whose first field it is, all begin
-/// with the key of a row keyed by the block alone (`Refs::edits_wait`).
+/// one and else its only field. So a `PlaceKey` begins with the key of a row keyed by its block
+/// alone, by which `Refs::edits_wait` finds a block's rows; not a nil block's, as a message leaves
+/// out a field that is zero.
 fn row_key<K: Encode>(key: &K) -> Vec<u8> {
     let mut w = Writer::new();
     match K::WIRE {
@@ -4913,7 +4921,8 @@ fn encode<T: Encode>(value: &T) -> Vec<u8> {
 fn decode<T: for<'any> Decode<'any>>(bytes: &[u8]) -> Result<T, StoreError> {
     match bytes.split_first() {
         Some((&VERSION, rest)) => Ok(be_wasm_schema::decode(rest)?),
-        _ => Err(StoreError::Corrupt),
+        Some(_) => Err(StoreError::Newer),
+        None => Err(StoreError::Corrupt),
     }
 }
 
