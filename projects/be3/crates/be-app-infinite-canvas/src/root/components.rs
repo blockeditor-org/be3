@@ -13,7 +13,9 @@ use be_type_database::database::DatabaseValue;
 use be_type_database::database_schema::DatabaseSchemaContent;
 use uuid::Uuid;
 
-use super::state::{CanvasState, attach_component, remove_component, set_component_value};
+use super::state::{
+    CanvasState, attach_component, clear_damaged_value, remove_component, set_component_value,
+};
 use beui::{Align, Direction};
 
 const SPACING: Space = Space::Md;
@@ -156,8 +158,13 @@ fn ComponentRow(state: CanvasState, schema_id: Uuid) -> NodeId {
             .open_block(schema_id, DatabaseSchemaContent::CONTENT_TYPE);
     };
     let changed = move |change: DatabaseValueChange| {
-        state.edit_components(|entities, selected| {
-            set_component_value(entities, selected, schema_id, change.field_id, change.value);
+        // Where one is shown as unread, all there is to do is clear it.
+        let clears = unread.with_untracked(|unread| unread.contains_key(&change.field_id));
+        state.edit_components(|entities, selected| match clears {
+            true => clear_damaged_value(entities, selected, schema_id, change.field_id),
+            false => {
+                set_component_value(entities, selected, schema_id, change.field_id, change.value);
+            }
         });
     };
     let picked = move |request: DatabaseBlockPickRequest| {
