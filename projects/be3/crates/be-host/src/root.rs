@@ -61,6 +61,8 @@
 //! frame the root answers after its children draws once it has, from a later host frame. The
 //! native-only parts, the desktop, program windows and the login session, are left out.
 
+#[cfg(not(target_arch = "wasm32"))]
+mod between;
 #[cfg(target_arch = "wasm32")]
 mod canvases;
 mod file_dialogs;
@@ -371,6 +373,13 @@ pub struct RootShell {
     /// granted instance's sleep counts as work once it is due by it.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     clock_held: Option<Instant>,
+    /// What the root may still be stepped for before the next frame (`woken`); none where none is
+    /// asked for by the display's next refresh.
+    #[cfg(not(target_arch = "wasm32"))]
+    between: Option<between::Between>,
+    /// How long the root usually steps in a frame, without its waits on its apps.
+    #[cfg(not(target_arch = "wasm32"))]
+    root_work: Duration,
     /// The staged app a driver holds back (`drive hold`), whose instances count as settled.
     held: Option<String>,
     /// How many roots it started, which names the one it runs now.
@@ -763,6 +772,10 @@ impl RootShell {
             closes_by: None,
             owes: Vec::new(),
             clock_held: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            between: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            root_work: Duration::ZERO,
             held: None,
             clock: FrameClock::default(),
             pass: 0,
@@ -1381,6 +1394,7 @@ impl RootShell {
                     false => Instant::now(),
                 };
             };
+            self.root_work = (self.root_work * 3 + longest_work) / 4;
             self.report.root_ran(
                 be_wasm_host::thread_time().saturating_sub(worked),
                 be_wasm_host::thread_core(),
@@ -2269,6 +2283,10 @@ impl beui::native::Program for RootShell {
         crate::frame::begin(context);
         self.report.begins();
         #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.between = None;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         self.surfaces.glaze(&mut self.document);
         // What Android's push receiver asks of the root.
         #[cfg(target_os = "android")]
@@ -2636,12 +2654,21 @@ impl beui::native::Program for RootShell {
     }
 
     /// The root goes on with what its apps told it, so what they are to draw for the next frame is
-    /// asked of them meanwhile. While the clock is stopped, a frame takes in all that came before it.
+    /// asked of them meanwhile: only where that frame is asked for and near, whatever platform says
+    /// it was woken, as what it asks of an app is drawn for the time of the last. While the clock is
+    /// stopped, a frame takes in all that came before it.
     #[cfg(not(target_arch = "wasm32"))]
     fn woken(&mut self) {
-        if self.clock_held.is_none()
-            && let Some(Err(why)) = self.root.as_mut().map(Root::go_on)
-        {
+        let now = Instant::now();
+        let (Some(between), Some(root)) = (&mut self.between, &mut self.root) else {
+            return;
+        };
+        let Some(until) = between.until(now) else {
+            return;
+        };
+        let went = root.go_on(until);
+        between.spend(now.elapsed());
+        if let Err(why) = went {
             self.stopped(&why);
         }
     }
@@ -2652,6 +2679,7 @@ impl beui::native::Program for RootShell {
         #[cfg(not(target_arch = "wasm32"))]
         match change {
             be_lib_window_system::app::Lifecycle::Background { may_end } => {
+                self.between = None;
                 be_wasm_host::rest_cache(true);
                 self.surfaces.hide();
                 self.threads.rest();
@@ -2767,6 +2795,17 @@ impl beui::native::Program for RootShell {
     fn framed(&mut self, frame: &beui::native::FrameTiming) {
         self.report.framed(frame);
         self.threads.framed(frame, self.report.refresh());
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(refresh) = self.report.refresh()
+            && frame.moves
+            && self.clock_held.is_none()
+        {
+            self.between = Some(between::Between::after(
+                frame.started,
+                refresh,
+                self.root_work,
+            ));
+        }
     }
 
     fn performance(&self) -> Option<String> {

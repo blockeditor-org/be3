@@ -916,14 +916,14 @@ impl Root {
         self.core.drag_files(window, drag)
     }
 
-    /// Steps the root with what came for it since its last frame, for `SLICE` at most, while the
-    /// host's next frame waits for the display. What is left, or what it asks of its host, waits
-    /// for that frame. Under `sim` only a frame's rounds step it.
-    pub fn go_on(&mut self) -> Result<(), String> {
+    /// Steps the root with what came for it since its last frame, until `until`, while the host's
+    /// next frame waits for the display. What is left, or what it asks of its host, waits for that
+    /// frame. Under `sim` only a frame's rounds step it.
+    pub fn go_on(&mut self, until: Instant) -> Result<(), String> {
         if self.pacer.is_some() || self.drawing() {
             return Ok(());
         }
-        self.core.settle(Some(Instant::now() + crate::SLICE))?;
+        self.core.settle(Some(until))?;
         self.ring_if_owed();
         Ok(())
     }

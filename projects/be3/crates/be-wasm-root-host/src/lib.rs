@@ -146,12 +146,6 @@ enum Progress {
 /// each outlast its patience.
 const STEPS: usize = 1000;
 
-/// The most of its host's thread a root steps for at once where the host has more to do on it (the
-/// page, or a window between two frames): one step at least, and others while they fit. A root with
-/// more to do goes on after what else waits had its turn, so a root busy for long, or one stuck
-/// waking itself, never holds up input and rendering.
-const SLICE: Duration = Duration::from_millis(4);
-
 /// The frame being drawn.
 struct Drawing {
     ticket: Ticket<FrameDone>,

@@ -15,7 +15,8 @@ fn a_root_takes_in_between_frames_what_its_child_answers() {
         wakes
             .recv_timeout(PATIENT)
             .expect("the child's answer wakes the host");
-        root.go_on().expect("the root takes it in");
+        root.go_on(Instant::now() + PATIENT)
+            .expect("the root takes it in");
     }
     assert!(!root.core.owes_step());
 }
