@@ -919,6 +919,14 @@ impl Op {
             _ => false,
         }
     }
+
+    /// Why this build can not read it, where it can not.
+    pub fn misread(&self) -> Option<Misread> {
+        match self {
+            Self::Unread(waits) => waits.misread(),
+            _ => None,
+        }
+    }
 }
 
 /// Why what this device made of a block was set aside among the unsent, short of this account
@@ -950,6 +958,10 @@ pub enum Aside {
     /// Only entries of its log were not sent (`Peer::refused_entries`), which its app shows and
     /// sends again. Told by `Peer::unsent` alone.
     Entries,
+    /// Some of it is damaged on this device, so that neither that nor what was made of the block
+    /// since can be sent. It stays in the outbox, and the block as it is here, until the person
+    /// discards it (`Refs::stuck`): only then is it set aside, to be let go of.
+    Damaged,
 }
 
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
@@ -1042,6 +1054,9 @@ pub struct UnsentBlock {
     /// The topmost block it was made in that was set aside before the server had it: the server
     /// takes neither without the other, so both are restored or discarded together.
     pub made_in: Option<Uuid>,
+    /// Whether the server never had the block (`Peer::uncreated`), so that discarding this lets go
+    /// of all of it.
+    pub unmade: bool,
     /// The block it belongs to, when it is one its parent holds by its metadata (its settings,
     /// search index, thumbnail or an edit kind: `be_block_graph::held_by_metadata`), which a
     /// person knows only as that block.
@@ -1060,6 +1075,8 @@ impl UnsentBlock {
     pub fn lost(&self) -> bool {
         self.access.is_some_and(|access| match self.refused {
             None => !access.can_edit(),
+            // Set aside as lost with the rest of the block once the drain hears of it.
+            Some(Aside::Damaged) => false,
             Some(_) => !access.can_view(),
         })
     }
@@ -1116,6 +1133,8 @@ struct Outbox {
     by_block: HashMap<Uuid, BTreeSet<u64>>,
     /// Those of a block that publish a merge (`Pending::brings_in`).
     merges: HashMap<Uuid, BTreeSet<u64>>,
+    /// Those of a block that are damaged, so that no build reads them (`Op::Unread`).
+    damaged: HashMap<Uuid, BTreeSet<u64>>,
     /// The operations read so far, for tests that bound the work a read costs: those read by
     /// block (`of`) and every one a whole-outbox read (`values`, `iter`) passes.
     #[cfg(test)]
@@ -1126,12 +1145,16 @@ impl Outbox {
     fn insert(&mut self, sequence: u64, op: Op) {
         let block = op.block();
         let merges = matches!(&op, Op::Publish(pending) if pending.brings_in().next().is_some());
+        let damaged = op.misread() == Some(Misread::Damaged);
         if let Some(old) = self.ops.insert(sequence, op) {
             self.unindex(sequence, old.block());
         }
         self.by_block.entry(block).or_default().insert(sequence);
         if merges {
             self.merges.entry(block).or_default().insert(sequence);
+        }
+        if damaged {
+            self.damaged.entry(block).or_default().insert(sequence);
         }
     }
 
@@ -1142,7 +1165,7 @@ impl Outbox {
     }
 
     fn unindex(&mut self, sequence: u64, block: Uuid) {
-        for index in [&mut self.by_block, &mut self.merges] {
+        for index in [&mut self.by_block, &mut self.merges, &mut self.damaged] {
             if let Some(held) = index.get_mut(&block) {
                 held.remove(&sequence);
                 if held.is_empty() {
@@ -4822,7 +4845,10 @@ impl Refs {
                     .unsent
                     .get(&block)
                     .is_some_and(|unsent| unsent.holds_creation_of(block));
-            let falls_back = !uncreated && head.is_some_and(|head| commits.contains(&head));
+            // A commit that does not read may be the head: it is not told which it was.
+            let unread = ops.iter().any(|op| matches!(op, Op::Unread(_)));
+            let falls_back =
+                !uncreated && (unread || head.is_some_and(|head| commits.contains(&head)));
             if edit.is_some() && !falls_back {
                 head = ops.iter().rev().find_map(|op| match op {
                     Op::Publish(pending) => Some(pending.commit),
@@ -4892,15 +4918,71 @@ impl Refs {
         }
     }
 
-    /// Whether an operation of `block` waits that this build can not read (`Op::Unread`), or
-    /// something else kept of it does not read (`unread`).
-    pub fn holds_unread(&self, block: Uuid) -> bool {
-        if self.unread(block).is_some() {
-            return true;
-        }
+    /// Why an operation of `block` that waits (`Op::Unread`), or something else kept of it
+    /// (`unread`), does not read, if one does not.
+    pub fn holds_unread(&self, block: Uuid) -> Option<Misread> {
         let state = self.state.lock().unwrap();
+        let waiting = state.outbox.of(block).filter_map(|(_, op)| op.misread());
+        waiting.chain(self.unread(block)).max()
+    }
+
+    /// Whether an operation of `block` waits that is damaged, so that neither it nor what was made
+    /// since is ever sent. Not while a newer build's waits too, which that build sends, nor where
+    /// something else kept of the block does not read, so that it does not open either.
+    fn is_stuck(&self, state: &State, block: Uuid) -> bool {
         let mut waiting = state.outbox.of(block);
-        waiting.any(|(_, op)| matches!(op, Op::Unread(_)))
+        state.outbox.damaged.contains_key(&block)
+            && self.unread(block).is_none()
+            && !waiting.any(|(_, op)| op.misread() == Some(Misread::Newer))
+    }
+
+    /// `block`, if it is stuck (`is_stuck`), and where its creation waits too what was made in it,
+    /// each after the one it was made in.
+    fn stuck_in(&self, state: &State, block: Uuid) -> Vec<Uuid> {
+        if !self.is_stuck(state, block) {
+            return Vec::new();
+        }
+        let creating = |block: Uuid| state.outbox.of(block).any(|(_, op)| op.creates());
+        let mut blocks = vec![block];
+        let mut next = 0;
+        while let Some(above) = blocks.get(next).copied() {
+            next += 1;
+            if !creating(above) {
+                continue;
+            }
+            let made = state.placed.get(&BlockParent::Block(above));
+            let made = made.into_iter().flatten().copied();
+            blocks.extend(made.filter(|made| creating(*made)));
+        }
+        blocks
+    }
+
+    /// What discarding `block` lets go of as it is stuck (`stuck`), none when it is not.
+    pub fn stuck_with(&self, block: Uuid) -> Vec<Uuid> {
+        self.stuck_in(&self.state.lock().unwrap(), block)
+    }
+
+    /// The blocks that can never be sent as what waits of them is damaged, or of one they were
+    /// made in whose creation waits too: each with the topmost such block it was made in, or
+    /// itself.
+    pub fn stuck(&self) -> BTreeMap<Uuid, Uuid> {
+        let state = self.state.lock().unwrap();
+        let mut stuck = BTreeMap::new();
+        for top in state.outbox.damaged.keys() {
+            for block in self.stuck_in(&state, *top) {
+                let above = stuck.entry(block).or_insert(*top);
+                if block != *top {
+                    *above = *top;
+                }
+            }
+        }
+        let above = stuck.clone();
+        for top in stuck.values_mut() {
+            while above[&*top] != *top {
+                *top = above[&*top];
+            }
+        }
+        stuck
     }
 
     /// Whether `commit` waits in `block`'s outbox and the server's journal holds every edit in it
@@ -5089,6 +5171,10 @@ impl Refs {
     fn dropping_local_edits(state: &mut State, block: Uuid, rows: &mut Vec<Row>) {
         state.dropped.insert(block);
         rows.push(row(Table::Dropped, &block, &()));
+        Self::local_edits_go(state, block, rows);
+    }
+
+    fn local_edits_go(state: &mut State, block: Uuid, rows: &mut Vec<Row>) {
         let sealed: Vec<u64> = state
             .outbox
             .of(block)
@@ -5128,7 +5214,8 @@ impl Refs {
 
     /// Takes `block`'s unsent edits away, discarding them. Set aside as this account lost access
     /// to it, its local edits go with them (`discard_unsent`), in the same step: a commit the
-    /// server refuses meanwhile is not set aside again. The operations discarded, none when
+    /// server refuses meanwhile is not set aside again. Set aside as damaged, they go too, as they
+    /// go on what is lost, but the block may be edited on. The operations discarded, none when
     /// nothing was unsent.
     pub fn discard_unsent(&self, block: Uuid) -> Result<Option<Vec<Op>>, StoreError> {
         let mut rows = Vec::new();
@@ -5139,8 +5226,10 @@ impl Refs {
             };
             state.unsent_revision += 1;
             rows.push(gone_row(Table::Unsent, &block));
-            if unsent.refused.is_none() {
-                Self::dropping_local_edits(&mut state, block, &mut rows);
+            match unsent.refused {
+                None => Self::dropping_local_edits(&mut state, block, &mut rows),
+                Some(Aside::Damaged) => Self::local_edits_go(&mut state, block, &mut rows),
+                Some(_) => {}
             }
             Self::forget_replaced(&mut state, block, &mut rows);
             unsent

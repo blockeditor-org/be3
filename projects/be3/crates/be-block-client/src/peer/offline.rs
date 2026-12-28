@@ -2,8 +2,9 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use be_block_commit::{CommitId, now_milliseconds};
+use be_block_content::Misread;
 use be_block_graph::{Access, BlockParent};
-use be_block_protocol::{BlockSummary, ErrorCode, Listing, PublishOutcome};
+use be_block_protocol::{BlockSummary, ErrorCode, KeyKind, Listing, PublishOutcome};
 use be_block_store::{Descent, MergeBase, ObjectStore};
 use be_lib_parts::Hash;
 use uuid::Uuid;
@@ -543,9 +544,18 @@ impl<S: ObjectStore> Peer<S> {
         let Some(root) = crate::peer::made_root(creation) else {
             return Ok(());
         };
-        let block = creation.block;
         let minted: Vec<Uuid> = creation.keys.keys.iter().map(|row| row.id).collect();
-        self.keys.forget_made(block, root, &minted);
+        self.forget_root(creation.block, root, &minted)
+    }
+
+    /// `forget_made`, for `root` and the keys `minted` made with it.
+    fn forget_root(
+        &self,
+        block: Uuid,
+        root: be_block_keys::EntryHash,
+        minted: &[Uuid],
+    ) -> Result<(), ClientError> {
+        self.keys.forget_made(block, root, minted);
         // Nothing is sealed under its keys any more: the block's key is the server's, read
         // again from its summary (`key_now`).
         {
@@ -554,7 +564,7 @@ impl<S: ObjectStore> Peer<S> {
                 current.remove(&block);
             }
         }
-        self.refs.unmade_root(block, root, &minted)?;
+        self.refs.unmade_root(block, root, minted)?;
         if let Some(mut summary) = self.refs.summary(block)
             && summary.key.is_some_and(|key| minted.contains(&key))
         {
@@ -577,10 +587,12 @@ impl<S: ObjectStore> Peer<S> {
         let mut stopped = HashSet::new();
         for (sequence, op) in self.refs.outbox() {
             let block = op.block();
-            if stopped.contains(&block)
-                || !self.refs.holds(sequence)
-                || self.refs.unread(block).is_some()
-            {
+            if stopped.contains(&block) || !self.refs.holds(sequence) {
+                continue;
+            }
+            if let Some(why) = self.refs.unread(block) {
+                stopped.insert(block);
+                outcomes.push(Drained::Unread { block, why });
                 continue;
             }
             let outcome = match op {
@@ -608,7 +620,11 @@ impl<S: ObjectStore> Peer<S> {
                         }
                     }
                 },
-                Op::Create(_) => {
+                // Final as it was kept, all it made in rows of their own: nothing is lost with a
+                // damaged one.
+                Op::Create(_) | Op::Unread(_)
+                    if op.creates() && op.misread() != Some(Misread::Newer) =>
+                {
                     self.refs.remove(&[sequence])?;
                     Drained::Created { block }
                 }
@@ -632,8 +648,11 @@ impl<S: ObjectStore> Peer<S> {
                 Op::Append(appending) => self.append_locally(sequence, appending)?,
                 // A local account holds every key it seals with, so seals at once: none waits.
                 Op::Unsealed(_) => continue,
-                Op::Unread(_) => {
+                Op::Create(_) | Op::Unread(_) => {
                     stopped.insert(block);
+                    if let Some(why) = self.refs.holds_unread(block) {
+                        outcomes.push(Drained::Unread { block, why });
+                    }
                     continue;
                 }
             };
@@ -858,10 +877,6 @@ impl<S: ObjectStore> Peer<S> {
         let mut stopped = HashSet::new();
         let mut logs = HashSet::new();
         let mut merged: HashMap<Uuid, HashSet<CommitId>> = HashMap::new();
-        let unreadable = |block| Drained::Failed {
-            block,
-            why: "this version of the app cannot read it".to_owned(),
-        };
         for sequence in self.refs.outbox_sequences() {
             // As it stands now: a commit sealed again (`reseal`) keeps its place.
             let Some(op) = self.refs.op(sequence) else {
@@ -875,9 +890,9 @@ impl<S: ObjectStore> Peer<S> {
                 if skip(block) || logs.contains(&block) {
                     continue;
                 }
-                if self.refs.unread(block).is_some() {
+                if let Some(why) = self.refs.unread(block) {
                     if stopped.insert(block) {
-                        outcomes.push(unreadable(block));
+                        outcomes.push(Drained::Unread { block, why });
                     }
                     continue;
                 }
@@ -904,12 +919,12 @@ impl<S: ObjectStore> Peer<S> {
             // It says nothing this build could send, and what came after goes on it. Nor is a block
             // made before what waits of it reads: that may move it from where others would see it.
             let unread = match &op {
-                Op::Create(_) => self.refs.holds_unread(block),
-                op => matches!(op, Op::Unread(_)) || self.refs.unread(block).is_some(),
+                Op::Create(_) | Op::Unread(_) => self.refs.holds_unread(block),
+                _ => self.refs.unread(block),
             };
-            if unread {
+            if let Some(why) = unread {
                 stopped.insert(block);
-                outcomes.push(unreadable(block));
+                outcomes.push(Drained::Unread { block, why });
                 continue;
             }
             // Made in or moved to a block whose creation did not go yet: it waits for that.
@@ -1149,7 +1164,7 @@ impl<S: ObjectStore> Peer<S> {
             // The escrow key is the organization's, under no block.
             .filter(|key| {
                 let row = self.keys.row(*key);
-                row.is_some_and(|row| row.kind == be_block_protocol::KeyKind::Scope)
+                row.is_some_and(|row| row.kind == KeyKind::Scope)
             })
             .collect()
     }
@@ -1262,7 +1277,6 @@ impl<S: ObjectStore> Peer<S> {
     /// has of it (`creation_now` makes them more than once): they open what was sealed under
     /// them, which is sealed again before it is sent, and seal nothing.
     fn made_as(&self, block: Uuid, served: &HashSet<Uuid>) -> Result<(), ClientError> {
-        use be_block_protocol::KeyKind;
         let unmade: Vec<Uuid> = [KeyKind::Data, KeyKind::Scope]
             .into_iter()
             .flat_map(|kind| self.keys.keys_of(block, kind))
@@ -1901,6 +1915,17 @@ impl<S: ObjectStore> Peer<S> {
                 }),
             }
         }
+        for (block, top) in self.refs.stuck() {
+            let refused = Some(crate::refs::Aside::Damaged);
+            match listed.iter_mut().find(|unsent| unsent.block == block) {
+                Some(unsent) => unsent.refused = refused,
+                None => listed.push(UnsentBlock {
+                    refused,
+                    made_in: Some(top).filter(|top| *top != block),
+                    ..self.unsent_block(block)
+                }),
+            }
+        }
         listed
     }
 
@@ -1924,6 +1949,7 @@ impl<S: ObjectStore> Peer<S> {
                 .and_then(|summary| self.metadata(summary).ok())
                 .and_then(|metadata| metadata.name()),
             made_in: Some(self.made_in(block)).filter(|top| *top != block),
+            unmade: self.uncreated(block),
             belongs_to: summary
                 .filter(|summary| be_block_graph::held_by_metadata(summary.content_type))
                 .and_then(|summary| summary.parent?.block()),
@@ -1971,9 +1997,10 @@ impl<S: ObjectStore> Peer<S> {
         Ok(restored)
     }
 
-    /// Discards all that was not sent of `block`, as the person says: what was set aside of it
-    /// and made in it (`discard_set_aside`) and the entries of its log that were refused
-    /// (`refused_entries`). The blocks anything was discarded of.
+    /// Discards all that was not sent of `block`, as the person says: what was set aside of it, or
+    /// waits behind something damaged, with what was made in it (`discard_set_aside`), and the
+    /// entries of its log that were refused (`refused_entries`). The blocks anything was discarded
+    /// of.
     pub fn discard_unsent(&self, block: Uuid) -> Result<Vec<Uuid>, ClientError> {
         let entries = self.refs.let_all_refused_go(block)?;
         let mut discarded = self.discard_set_aside(block)?;
@@ -2007,7 +2034,13 @@ impl<S: ObjectStore> Peer<S> {
     /// in it, which can go nowhere without it: the blocks discarded. Set aside because this
     /// account lost access, the local edits kept beside it go too: they can never reach the
     /// block, and kept they would keep it from being forgotten.
+    ///
+    /// Of a block that waits behind something damaged (`Refs::stuck`) all that waits is set aside
+    /// first, so goes too.
     fn discard_set_aside(&self, block: Uuid) -> Result<Vec<Uuid>, ClientError> {
+        for block in self.refs.stuck_with(block) {
+            self.move_to_unsent(block, Some(crate::refs::Aside::Damaged))?;
+        }
         let blocks = match self.refs.creation_set_aside(block) {
             true => self.with_made_in(block),
             false => vec![block],
@@ -2020,11 +2053,20 @@ impl<S: ObjectStore> Peer<S> {
             // A creation discarded unsent never reached a server: the root and log made with it
             // (`new_log`) are no block's, and kept they would refuse making it again.
             for op in &ops {
-                if let Op::Create(creation) = op
-                    && creation.block == block
-                {
+                if op.creates() && op.block() == block {
                     let place = (self.refs.summary(block)).and_then(|made| made.parent?.block());
-                    self.forget_made(creation)?;
+                    match op {
+                        Op::Create(creation) => self.forget_made(creation)?,
+                        // It says neither: only what was made with it is kept of the block.
+                        _ => {
+                            let kinds = [KeyKind::Data, KeyKind::Scope].into_iter();
+                            let made = kinds.flat_map(|kind| self.keys.keys_of(block, kind));
+                            let minted: Vec<Uuid> = made.map(|row| row.id).collect();
+                            if let Some(root) = self.keys.root(block) {
+                                self.forget_root(block, root, &minted)?;
+                            }
+                        }
+                    }
                     // Where it was to be made was kept for it alone, if access to that was lost.
                     if let Some(place) = place.and_then(|place| self.refs.summary(place))
                         && !place.access.can_know_exists()
