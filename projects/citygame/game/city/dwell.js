@@ -51,7 +51,7 @@ const writeAt = (o, near) => o.put(.98, .72, .1, stood(0, (x, z, r) => F.writing
 const kitchenIn = (u, o, L) => [...L.filter(l => l > 2), ...L.filter(l => l > 1.6).map(l => -l), ...L.filter(l => l <= 2), 1.36, -1.36].some(l => o.cook = o.put(Math.abs(l), .66, .7, stood(0, (x, z, r) => F.galley(x, z, r, Math.abs(l), l < 0)), { [l < 0 ? 'low' : 'tall']: 1, near: [u.dx, u.z0 + 1.5] }));
 /** The main room of a unit with its doors kept clear. Rooms at the end of a floor look out to the side too. */
 function mainOf(u) {
-  const o = roomsIn(u, u.ends[0] && u.poly ? -99 : u.x0, u.z0, u.ends[1] && u.poly ? 99 : u.x1, u.z1, true, u.poly || u.giant ? '' : (u.ends[0] ? '1' : '') + (u.ends[1] ? '3' : '')); o.door(u.dx, u.z0, 0, 1.1, u.col ? 1.3 : 1.85);
+  const o = roomsIn(u, u.ends[0] && u.poly ? -99 : u.x0, u.z0, u.ends[1] && u.poly ? 99 : u.x1, u.z1, true, u.poly || u.giant ? '' : (u.ends[0] ? '1' : '') + (u.ends[1] ? '3' : '')); o.door(u.dx, u.z0, 0, 1.1, u.col ? 1.3 : 1.85); o.way = [u.dx - .4, u.z0, u.dx + .4, u.z0 + 1.95]; /* whoever comes in does not run into what stands in the open */
   if (u.back) o.door(u.back.at - u.back.s * .05, u.back.c, u.back.s > 0 ? 3 : 1, 1, .9); const own = x => u.share ? (x - u.share.c) * u.share.s < 0 : u.col?.bed && (x - u.col.w) * u.col.s > 0; for (const x of u.outs) if (!own(x)) o.door(x, u.deep(x), 2, 2, 1); if (u.balcony !== undefined && !own(u.balcony)) o.door(u.balcony, u.z1, 2, 1.3, .9); o.doors = o.free.length; return o;
 }
 /** The room behind the lift: a bedroom, or two when it is long. */

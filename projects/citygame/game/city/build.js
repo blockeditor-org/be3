@@ -55,6 +55,8 @@ function solid(x0, y0, z0, x1, y1, z1) {
   const a = wx(x0, z0), b = wz(x0, z0), c = wx(x1, z1), d = wz(x1, z1);
   C.push([Math.min(a, c), T.y + y0, Math.min(b, d), Math.max(a, c), T.y + y1, Math.max(b, d), FR]);
 }
+/** A colour between two others. */
+const mixCol = (a, b, k) => (lerp(a >> 16, b >> 16, k) << 16) | (lerp(a >> 8 & 255, b >> 8 & 255, k) << 8) | lerp(a & 255, b & 255, k);
 /** Box from min to max corner. alt = {f:face bitmask,r:room,c:colour,m:material} repaints chosen faces. */
 function box(x0, y0, z0, x1, y1, z1, c, m = 0, col = 0, mask = 63, alt = null) {
   if (x1 - x0 < 1e-4 || y1 - y0 < 1e-4 || z1 - z0 < 1e-4) return; noteBox(x0, y0, z0, x1, y1, z1); if (G.dry) { if (col) solid(x0, y0, z0, x1, y1, z1); return; }

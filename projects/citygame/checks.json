@@ -9,6 +9,7 @@
     {"name": "passages", "file": "life/passages.js"},
     {"name": "looks", "file": "life/looks.js"},
     {"name": "homes", "file": "life/homes.js"},
+    {"name": "belongs", "file": "life/belongs.js"},
     {"name": "traces", "file": "life/traces.js"},
     {"name": "weather", "file": "player/weather.js"},
     {"name": "weather-seen", "file": "page/weather.mjs"},

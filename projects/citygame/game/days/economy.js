@@ -108,7 +108,7 @@ function goodsMeshes() {
 const WITH9 = [0, 0, 0];
 const putGood = (m, x, y, z, r, w, h, d, c, mat, room) => { const n = m.count; if (n >= m.cap) return; const M4 = m.instanceMatrix.array, o = n * 16, cs = Math.cos(r), sn = Math.sin(r); M4[o] = cs * w; M4[o + 2] = -sn * w; M4[o + 5] = h; M4[o + 8] = sn * d; M4[o + 10] = cs * d; M4[o + 1] = M4[o + 4] = M4[o + 6] = M4[o + 9] = 0; M4[o + 3] = WITH9[0]; M4[o + 7] = WITH9[1]; M4[o + 11] = WITH9[2]; M4[o + 12] = x; M4[o + 13] = y; M4[o + 14] = z; M4[o + 15] = 1; const A = m.geometry.attributes, k = n * 4; A.acol.array[k] = c >> 16; A.acol.array[k + 1] = c >> 8 & 255; A.acol.array[k + 2] = c & 255; A.acol.array[k + 3] = mat; A.room.array[n] = room; m.count++; };
 const ball = (x, y, z, r, c, room) => putGood(goodBalls, x, y, z, 0, r, r, r, c, 0, room), brick = (x, y, z, a, w, h, d, c, m, room) => putGood(goodBoxes, x, y, z, a, w, h, d, c, m, room);
-const RIPE = [0xe8553a, 0xffa53d, 0xe0c23c, 0xd9434c], mixCol = (a, b, k) => (lerp(a >> 16, b >> 16, k) << 16) | (lerp(a >> 8 & 255, b >> 8 & 255, k) << 8) | lerp(a & 255, b & 255, k), PEEL = 0x7a5a34;
+const RIPE = [0xe8553a, 0xffa53d, 0xe0c23c, 0xd9434c], PEEL = 0x7a5a34;
 /** An open crate with something in it: k is how full. */
 function crateAt(x, y, z, a, k, scrap, room, s = 1) { brick(x, y, z, a, .5 * s, .2 * s, .36 * s, 0xb98a55, 3, room); brick(x, y + .2 * s, z, a, .44 * s, .012, .3 * s, 0x5b3f2c, 0, room); const c = Math.cos(a), n = Math.sin(a), N = Math.ceil(clamp(k, 0, 1) * 12); for (let i = 0; i < N; i++) { const u = (-.165 + (i % 4) * .11) * s, v = (-.1 + (i / 4 | 0) * .1) * s; ball(x + u * c + v * n, y + .235 * s, z - u * n + v * c, .052 * s, scrap ? i & 1 ? PEEL : 0x6b7a3a : RIPE[(i * 7 >> 1) % 4], room); } }
 function goodsStep(dt) {
