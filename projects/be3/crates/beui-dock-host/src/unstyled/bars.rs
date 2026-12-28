@@ -1368,7 +1368,15 @@ fn DockBarLine(
                 ends.update(|ends| ends[side] = extent);
             }
             let room = area.get().map_or(0.0, |area| along(area.size())) + growth.get();
-            let left = ends.get()[1 - side].min((room - margin * 2.0).max(0.0) / 2.0);
+            // On whole pixels, and no more together than there is, or two that want more than half
+            // would each take the odd one from the other over and over.
+            let shared = (room - margin).max(0.0);
+            let first = ((shared * scale.get()).round() / 2.0).floor() / scale.get();
+            let most = match align {
+                DockAlign::Start => first,
+                _ => shared - first,
+            };
+            let left = ends.get()[1 - side].min(most);
             let mut sides = Sides::all(margin);
             match (edge.direction(), align) {
                 (Direction::Horizontal, DockAlign::Start) => sides.right += left,

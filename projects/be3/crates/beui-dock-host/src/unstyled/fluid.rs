@@ -17,6 +17,7 @@ use beui_view::reactive::*;
 use beui_view::types::window::WindowId;
 use beui_view::types::{
     CanvasArrangement, CanvasView, Direction, InsetSides, Modifiers, Pos2, Rect, Sides, Vec2,
+    pos2,
 };
 
 use beui_dock_state::*;
@@ -823,6 +824,7 @@ pub(super) struct Parting {
     grows: Grows,
     /// The pane its tree is in, of a tree around it.
     within: Stored<Option<Springing>>,
+    scale: Memo<f32>,
     frames: Animation,
 }
 
@@ -886,6 +888,7 @@ impl Parting {
             splitters,
             grows: store(std::cell::RefCell::default()),
             within: store(use_context()),
+            scale: pixels_per_point(),
             frames,
         }
     }
@@ -979,8 +982,8 @@ impl Parting {
             .into_iter()
             .map(|(key, rect)| match moving.get(&key) {
                 // Past its place a spring still stays in the dock.
-                Some(moved) => (key, moved.apply(rect).intersect(area)),
-                None => (key, rect),
+                Some(moved) => (key, self.snapped(moved.apply(rect).intersect(area))),
+                None => (key, self.snapped(rect)),
             })
             .collect();
         self.grows.with(|held| *held.borrow_mut() = None);
@@ -988,6 +991,15 @@ impl Parting {
             *held.borrow_mut() = (area, drawn.iter().copied().collect());
         });
         drawn
+    }
+
+    /// `rect` with its edges on whole pixels, at rest and on the way, so that what is laid out for
+    /// where an item comes to rest is as large at each place before.
+    fn snapped(&self, rect: Rect) -> Rect {
+        let scale = self.scale.get_untracked();
+        let whole = |at: f32| (at * scale).round() / scale;
+        let snap = |at: Pos2| pos2(whole(at.x), whole(at.y));
+        Rect::from_min_max(snap(rect.min), snap(rect.max))
     }
 
     /// How much larger the item `key` comes to rest than the last layout drew it. The pane around
@@ -1020,7 +1032,10 @@ impl Parting {
             let area = Rect::from_min_size(area.min, area.size() + around);
             targets(&shape, target.as_ref(), area, self.splitters)
                 .into_iter()
-                .filter_map(|(key, rests)| Some((key, rests.size() - drawn.get(&key)?.size())))
+                .filter_map(|(key, rests)| {
+                    let rests = self.snapped(rests);
+                    Some((key, rests.size() - drawn.get(&key)?.size()))
+                })
                 .collect()
         })
     }
@@ -1168,9 +1183,9 @@ fn collapsed(rect: Rect, direction: Direction, first: bool) -> Rect {
 }
 
 /// Lays a pane's panel out at the size it had when a carry of the dock was lifted, until the
-/// carry ends, then at the size it has once the panes come to rest,
-/// clipped by the pane as it moves: resizing a panel each frame would lay out and present every
-/// app and program in it again (projects/be3/guides/apps/runtime.md, Settling).
+/// carry ends, then at the size it has once the panes come to rest, clipped by the pane as it
+/// moves: resizing a panel each frame would lay out and present every app and program in it again
+/// (projects/be3/guides/apps/runtime.md, Settling).
 #[component]
 pub(super) fn DockHeldSize(dock: State, children: Child) -> NodeId {
     let within = use_context::<Springing>();
@@ -1283,10 +1298,7 @@ fn DockOpened(dock: State, leaf: LeafId) -> NodeId {
     let width = create_memo(move || {
         after.with(|after| {
             let after = after.as_ref().filter(|_| vertical)?;
-            Some(match after.is_icons_only(leaf) {
-                true => dock.icon_sidebar_width.get(),
-                false => after.sidebar_width(leaf),
-            })
+            Some(dock.sidebar_of(after, leaf))
         })
     });
     let direction = match vertical {
