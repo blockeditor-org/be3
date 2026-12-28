@@ -1,4 +1,5 @@
 use super::*;
+use be_lib_geometry::Side;
 
 #[test]
 fn an_edge_place_takes_the_corner_up_to_its_diagonal() {
@@ -6,12 +7,12 @@ fn an_edge_place_takes_the_corner_up_to_its_diagonal() {
     let node = origin(&root);
     // A wide pane, with bands a fifth deep along its left and bottom edges.
     let pane = Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 100.0));
-    let left = Candidate::new(1, pane, node)
-        .zoned(Rect::from_min_size(pos2(0.0, 0.0), vec2(80.0, 100.0)))
-        .nearest_edge(be_lib_geometry::Side::Left, pane);
-    let bottom = Candidate::new(2, pane, node)
-        .zoned(Rect::from_min_size(pos2(0.0, 80.0), vec2(400.0, 20.0)))
-        .nearest_edge(be_lib_geometry::Side::Below, pane);
+    let edge =
+        |min, size, side| Zone::from(Rect::from_min_size(min, size)).nearest_edge(side, pane);
+    let left =
+        Candidate::new(1, pane, node).zoned(edge(pos2(0.0, 0.0), vec2(80.0, 100.0), Side::Left));
+    let bottom =
+        Candidate::new(2, pane, node).zoned(edge(pos2(0.0, 80.0), vec2(400.0, 20.0), Side::Below));
     let spec = closest([left, bottom]);
 
     let choose = |pos| frame(&spec, at(pos), &DragFrame::default()).drop;
