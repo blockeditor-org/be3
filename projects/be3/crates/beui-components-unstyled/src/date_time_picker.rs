@@ -147,8 +147,8 @@ pub fn DateTimePicker(
     #[prop(default = None)] today: Prop<Option<Date>>,
     #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
-    let min = create_memo(move || min.get());
-    let label = create_memo(move || label.get());
+    let min = min.memo();
+    let label = label.memo();
     let popup_label = create_memo(move || {
         let what = match parts {
             DateTimeParts::Time => "Choose a time",
@@ -160,7 +160,7 @@ pub fn DateTimePicker(
             label => format!("{what} for {label}"),
         }
     });
-    let disabled = create_memo(move || disabled.get());
+    let disabled = disabled.memo();
     let current = Binding::new(value, move |next: Option<DateTime>| {
         value.set(next.map(|next| {
             let date = next.date.not_before(min.get_untracked());
@@ -181,7 +181,7 @@ pub fn DateTimePicker(
         popup_label,
         disabled,
         min,
-        today: create_memo(move || today.get()),
+        today: today.memo(),
         open: shown.into(),
         from_field: from_field.read_only(),
         inner,

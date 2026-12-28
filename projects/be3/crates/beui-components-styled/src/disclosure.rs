@@ -30,8 +30,8 @@ pub fn Disclosure(
     open: Binding<bool>,
     children: Child,
 ) -> NodeId {
-    let title_text = create_memo(move || title.get());
-    let detail = create_memo(move || detail.get());
+    let title_text = title.memo();
+    let detail = detail.memo();
     view! {
         <unstyled::Disclosure api open>||
             <List spacing=Space::None>

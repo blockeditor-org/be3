@@ -68,7 +68,7 @@ pub fn Field(
     let layout = use_context::<FormLayout>();
     debug_assert!(layout.is_some(), "a `Field` goes in a `Form`");
     let stacked = create_memo(move || layout.is_none_or(|layout| layout.stacked.get()));
-    let error = create_memo(move || error.get());
+    let error = error.memo();
     view! {
         <Labelled label description weights=WEIGHTS stacked>
             <List spacing=ERROR_SPACING>
@@ -93,8 +93,8 @@ pub(crate) fn Labelled(
     stacked: Memo<bool>,
     children: Child,
 ) -> NodeId {
-    let description = create_memo(move || description.get());
-    let note = create_memo(move || note.get());
+    let description = description.memo();
+    let note = note.memo();
     let (label_grow, control_grow) = weights;
     let spacing = create_memo(move || match stacked.get() {
         true => STACKED_SPACING,

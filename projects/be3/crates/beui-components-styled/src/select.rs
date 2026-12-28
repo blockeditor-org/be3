@@ -47,7 +47,7 @@ pub fn Select<T>(
 where
     T: Clone + PartialEq + 'static,
 {
-    let placeholder = create_memo(move || placeholder.get());
+    let placeholder = placeholder.memo();
     view! {
         <unstyled::Select api options selected disabled label name>
             <List spacing=Space::None>

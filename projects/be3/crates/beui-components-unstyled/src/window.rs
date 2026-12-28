@@ -239,13 +239,13 @@ pub fn Window(
         LayerSpec {
             open: create_memo(move || asked_open.get()),
             policy: create_memo(move || LayerPolicy::of(policy.get(), true)),
-            level: create_memo(move || level.get()),
+            level: level.memo(),
             dismissable: create_memo(|| true),
             on_dismiss,
         },
         layer,
     );
-    let dims = create_memo(move || dims.get());
+    let dims = dims.memo();
     let blocking = blocks;
     let dims_here = create_memo(move || blocking.get() && dims.get() && !hosted.get());
     let blocking = blocks;
@@ -328,7 +328,7 @@ pub fn Window(
             }
         },
     );
-    let shows = create_memo(move || open.get());
+    let shows = open.memo();
     // A dialog's window of its own shows only its card, so it clears to nothing rather than to
     // the colour of the window it is opened from, which a window with no `Root` of its own takes:
     // a host backs a view with the colour it clears to (`FrameReport::backdrop`).

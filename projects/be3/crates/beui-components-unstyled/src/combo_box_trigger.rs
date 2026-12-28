@@ -34,8 +34,8 @@ pub fn ComboBoxTrigger(
     let active = create_signal(false);
     let focused = create_signal(false);
     let (by_pointer, by_key) = crate::press::pressed_by_either(active);
-    let disabled = create_memo(move || disabled.get());
-    let expanded = create_memo(move || expanded.get());
+    let disabled = disabled.memo();
+    let expanded = expanded.memo();
     component_accessibility(create_memo(move || {
         let mut node = Node::new(Role::ComboBox);
         label.with(|label| {

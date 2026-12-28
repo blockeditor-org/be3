@@ -641,8 +641,8 @@ where
     let pointed = create_signal(false);
     let active = create_signal(false);
     let has_focus = create_signal(false);
-    let label = create_memo(move || label.get());
-    let key = create_memo(move || item_key.get());
+    let label = label.memo();
+    let key = item_key.memo();
     let disabled =
         disabled.unwrap_or_else(|| create_memo(move || key.with(|key| roving.is_disabled(key))));
     component_accessibility(create_memo(move || {

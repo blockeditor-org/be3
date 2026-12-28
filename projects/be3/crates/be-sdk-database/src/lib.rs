@@ -60,12 +60,12 @@ pub fn DatabaseValueEditor(
     on_pick: Callback<DatabaseBlockPickRequest>,
     on_submit: Callback<Uuid>,
 ) -> NodeId {
-    let headings = create_memo(move || headings.get());
-    let fields = create_memo(move || fields.get());
-    let values = create_memo(move || values.get());
-    let unread = create_memo(move || unread.get());
-    let disabled = create_memo(move || disabled.get());
-    let prefix = create_memo(move || prefix.get());
+    let headings = headings.memo();
+    let fields = fields.memo();
+    let values = values.memo();
+    let unread = unread.memo();
+    let disabled = disabled.memo();
+    let prefix = prefix.memo();
     let keys = create_memo(move || {
         fields.with(|fields| fields.iter().map(|field| field.id).collect::<Vec<Uuid>>())
     });
@@ -1041,7 +1041,7 @@ fn watch_row_titles(editor: be_sdk_beui::Editor, database: Uuid, labels: Signal<
 
 #[component]
 pub fn DatabaseValueSummary(text: Prop<String>, aligned: Prop<bool>) -> NodeId {
-    let aligned = create_memo(move || aligned.get());
+    let aligned = aligned.memo();
     let align = create_memo(move || match aligned.get() {
         true => beui::TextAlign::End,
         false => beui::TextAlign::Start,

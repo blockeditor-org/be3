@@ -120,8 +120,8 @@ pub fn NumberInput(
     on_scrub: Callback<ValueDrag>,
     #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
-    let decimals = create_memo(move || decimals.get());
-    let disabled = create_memo(move || disabled.get());
+    let decimals = decimals.memo();
+    let disabled = disabled.memo();
     let text = create_linked_signal(move |typed: Option<&String>| {
         let next = value.get();
         match typed {
@@ -129,7 +129,7 @@ pub fn NumberInput(
             _ => format_number(next, decimals.get_untracked()),
         }
     });
-    let label = create_memo(move || label.get());
+    let label = label.memo();
     component_accessibility(create_memo(move || {
         let mut node = Node::new(Role::SpinButton);
         let label = label.get();

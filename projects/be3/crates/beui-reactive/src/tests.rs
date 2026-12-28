@@ -128,6 +128,7 @@ mod the_write_that_pauses_a_scope_still_reaches_its_effects;
 mod untracked_memo_reads_still_refresh_without_subscribing;
 mod untracked_reads_do_not_subscribe;
 mod updating_a_store_wakes_only_the_fields_it_changed;
+mod what_reads_only_constants_never_runs_again;
 mod writes_defer_effects_until_a_flush_but_memo_reads_are_current;
 
 /// A test's executor for async memos: it holds what they spawn, and `run_futures` polls each

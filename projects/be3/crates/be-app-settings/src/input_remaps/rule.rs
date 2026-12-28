@@ -565,8 +565,8 @@ fn Part(
     #[prop(default = String::new())] description: Prop<String>,
     children: Child,
 ) -> NodeId {
-    let title = create_memo(move || title.get());
-    let description = create_memo(move || description.get());
+    let title = title.memo();
+    let description = description.memo();
     view! {
         <List spacing=CONTROL_SPACING>
             <List spacing=LABEL_SPACING>
@@ -583,7 +583,7 @@ fn Part(
 /// An option under "More options": what it is beside its control.
 #[component]
 fn MoreOption(title: &'static str, description: Prop<String>, children: Child) -> NodeId {
-    let description = create_memo(move || description.get());
+    let description = description.memo();
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
             <ListItem grow=1.0>

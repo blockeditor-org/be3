@@ -15,8 +15,8 @@ const PADDING: Padding = Padding::symmetric(Space::Sm, Space::Xs2);
 /// key, such as a wait between taps.
 #[component]
 pub fn KeyCap(label: Prop<String>, #[prop(default = false)] muted: Prop<bool>) -> NodeId {
-    let label_text = create_memo(move || label.get());
-    let muted = create_memo(move || muted.get());
+    let label_text = label.memo();
+    let muted = muted.memo();
     let fill = create_memo(move || match muted.get() {
         true => ColorRole::None,
         false => ColorRole::Control,
