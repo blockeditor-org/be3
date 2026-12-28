@@ -110,7 +110,7 @@ pub enum OrganizationKind {
 
 /// A query for blocks (`Query::List`), answered as of the sequence it was read at.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum Listing {
     Children(BlockParent),
     Deleted,
@@ -180,7 +180,7 @@ pub struct KeyRow {
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum WrappedBy {
     Key(KeyId),
     Account(AccountId),
