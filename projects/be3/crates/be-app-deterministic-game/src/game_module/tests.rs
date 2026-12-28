@@ -1,11 +1,12 @@
 use be_sdk_beui::{Editor, EditorHost, OwnedEditor};
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
-use be_type_deterministic_game::GameModuleFile;
+use be_type_deterministic_game::{GameModuleContent, GameModuleFile};
 use uuid::Uuid;
 
 use crate::game_module::root::GameModuleRoot;
 
+mod a_module_that_does_not_read_or_holds_nothing_says_so_rather_than_loading;
 mod a_module_that_will_not_load_says_why;
 mod on_a_phone_the_replace_panel_is_gathered_beside_the_module;
 mod the_replace_panel_goes_away_with_the_chrome;
