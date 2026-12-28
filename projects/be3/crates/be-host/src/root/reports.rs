@@ -143,7 +143,8 @@ impl Serves for Served {
 }
 
 impl Reports {
-    pub(super) fn new(keeper: Arc<dyn Keeper>) -> Self {
+    /// Those `keeper` keeps, shown in the settings of `kept`, which the root had the host keep.
+    pub(super) fn new(keeper: Arc<dyn Keeper>, kept: Vec<u8>) -> Self {
         let recording = keeper.recording().now;
         Self {
             keeper,
@@ -157,6 +158,7 @@ impl Reports {
             routes: Routes::default(),
             reporting: Reporting {
                 recording,
+                kept,
                 ..Reporting::default()
             },
             tells: true,
@@ -173,6 +175,12 @@ impl Reports {
             ),
             painting: false,
         }
+    }
+
+    /// The root had the host keep `kept`.
+    pub(super) fn root_keeps(&mut self, kept: &[u8]) {
+        self.reporting.kept = kept.to_vec();
+        self.tells = true;
     }
 
     pub(super) fn recorder(&self) -> Option<Arc<dyn be_wasm_host::tape::Recorder>> {

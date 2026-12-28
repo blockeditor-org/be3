@@ -634,7 +634,7 @@ pub mod host {
         /// the root started: empty for nothing.
         async fn kept() -> Vec<u8>;
         /// Keeps `kept` on this device in place of what it kept, for the root to read as it next
-        /// starts: the host never reads it. It answers at once.
+        /// starts: the host never reads it, only hands it on (`reporting.kept`). It answers at once.
         async fn keep(kept: Vec<u8>);
         /// What happened to the app since this was last answered, in order, as the platform told
         /// the host (`Lifecycle`: backgrounded, back in the foreground or the network changed, a
@@ -871,6 +871,9 @@ pub mod reports {
         pub recording: bool,
         /// Whether the list shows, for which the host gives the root all of its window.
         pub open: bool,
+        /// What the root the host runs last had it keep (`host.keep`), whose settings this one
+        /// draws in too: it has no stack to hear them from. Empty for nothing.
+        pub kept: Vec<u8>,
         /// Why the root the host ran stopped, once it did: the list shows until the person closes
         /// the host (`close`).
         pub stopped: Option<String>,
