@@ -2883,8 +2883,8 @@ fn confirm_names(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, tasks: &T
     }
 }
 
-/// Reads ranges of saved parts through a peer, a few milliseconds a step, noting when one is
-/// nowhere to be found.
+/// Reads ranges of saved parts through a peer, and does what a change does between them, a few
+/// milliseconds a step, noting when a part is nowhere to be found.
 struct PeerParts<'a, S: ObjectStore> {
     peer: &'a Peer<S>,
     gone: std::cell::Cell<bool>,
@@ -2919,6 +2919,10 @@ impl<S: ObjectStore> AsyncRead for PeerParts<'_, S> {
                     error.to_string()
                 })
         })
+    }
+
+    fn rest(&self) -> std::pin::Pin<Box<dyn Future<Output = ()> + '_>> {
+        Box::pin(self.pace.pause())
     }
 }
 
