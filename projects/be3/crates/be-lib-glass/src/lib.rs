@@ -24,16 +24,12 @@ const PIECE_RADIUS: f32 = 1.0;
 /// How far past a pane that changed the panes beside it look different, in points: light goes
 /// through the sides of one into the next.
 pub const SPILL: f32 = THICKNESS * 2.0;
-/// How far from the eye a picture is as high as one unit (`FOCAL` in `glass.wgsl`), and how far
-/// the face of the lowest slab is.
+/// How far from the eye a picture is as high as one unit (`FOCAL` in `glass.wgsl`).
 const FOCAL: f32 = 1.2;
-const LOWEST: f32 = 5.5;
 /// How far the floor is under all the slabs (`FLOOR` in `glass.wgsl`).
 const FLOOR: f32 = 6.15;
 /// How far from itself a pixel of glass shows what is behind it, in points.
 pub const REACH: f32 = 80.0;
-/// How far around a pixel the light its edges mirror is from, in points.
-const AROUND: f32 = 24.0;
 /// The furthest frost scatters light at the slab's face, in points, however high the picture is.
 /// The furthest sample of a pixel is then some 31 on the floor, and a pixel reads its blurriest copy
 /// at least 40 away, of which light may go `ASIDE` before it scatters: none is held back.
@@ -51,7 +47,24 @@ const ASIDE: f32 = 8.0;
 /// The format of a picture, which holds sRGB-encoded values.
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
-pub use be_lib_glass_look::{GlassLook, GlassStain, NAME};
+pub use be_lib_glass_look::{GlassHang, GlassLook, GlassStain, NAME};
+
+/// How far away at most the face of a slab that hangs so is, in a picture this high.
+fn furthest(hang: GlassHang, height: f32) -> f32 {
+    match hang {
+        GlassHang::Behind => 5.5,
+        GlassHang::Page(over) => FLOOR * (1.0 - (1.0 + over) * THICKNESS / FOCAL / height),
+    }
+}
+
+/// How wide the frost of a slab that hangs so scatters light at its face, and how much wider with
+/// each unit further away.
+fn scatter(hang: GlassHang) -> [f32; 2] {
+    match hang {
+        GlassHang::Behind => [1.0, 0.35],
+        GlassHang::Page(_) => [0.75, 1.0],
+    }
+}
 
 /// One piece of a slab of glass.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -146,6 +159,12 @@ impl GlassSlab {
         whole.unwrap_or(Rect::ZERO)
     }
 
+    /// As its first pane has it.
+    fn hang(&self) -> GlassHang {
+        let first = self.panes.first();
+        first.map(|pane| pane.look.hang).unwrap_or_default()
+    }
+
     /// The insides of its plates, which show nothing but the plate, each with its pane.
     fn insides(&self, pixels_per_point: f32) -> Vec<(usize, Rect)> {
         let clip = pixels(self.clip, pixels_per_point);
@@ -194,13 +213,15 @@ impl GlassSlab {
     }
 }
 
-/// How far away the face of each of `count` slabs is, bottom first: each lies right on the one
-/// under it, apart by a hair so that no two faces meet.
-fn faces(count: usize, height: f32) -> impl Iterator<Item = f32> {
-    std::iter::successors(Some(LOWEST), move |face| {
-        Some((face - 0.0015) / (1.0 + THICKNESS / FOCAL / height))
+/// How far away the face of each of `slabs` is, bottom first: as far as it hangs, or right on the
+/// one under it, apart by a hair so that no two faces meet.
+fn faces(slabs: &[GlassSlab], height: f32) -> impl Iterator<Item = f32> {
+    let mut under = f32::INFINITY;
+    slabs.iter().map(move |slab| {
+        let on = (under - 0.0015) / (1.0 + THICKNESS / FOCAL / height);
+        under = on.min(furthest(slab.hang(), height));
+        under
     })
-    .take(count)
 }
 
 #[repr(C)]
@@ -216,6 +237,7 @@ struct Slab {
     rect: [f32; 4],
     depth: [f32; 4],
     soft: [f32; 4],
+    scatter: [f32; 4],
 }
 
 #[repr(C)]
@@ -227,6 +249,8 @@ struct Piece {
     glow: [f32; 4],
     edge: [f32; 4],
     absorption: [f32; 4],
+    passes: [f32; 4],
+    around: [f32; 4],
     plate: [f32; 4],
 }
 
@@ -560,7 +584,7 @@ impl Glass {
         };
         let (mut placed, mut pieces, mut parts) = (Vec::new(), Vec::new(), Vec::new());
         let mut cut: Vec<Slab> = Vec::new();
-        for (under, (slab, face)) in slabs.iter().zip(faces(slabs.len(), height)).enumerate() {
+        for (under, (slab, face)) in slabs.iter().zip(faces(slabs, height)).enumerate() {
             // Its face is as large as shows it on the panes' own places, however far away it is.
             let unit = face / FOCAL / height;
             let half = THICKNESS * unit / 2.0;
@@ -612,15 +636,18 @@ impl Glass {
                         look.absorption[0],
                         look.absorption[1],
                         look.absorption[2],
-                        0.0,
+                        look.edge_strength,
                     ],
+                    passes: [look.passes[0], look.passes[1], look.passes[2], 0.0],
+                    around: [look.around[0], look.around[1], look.around[2], 0.0],
                     plate: [plate[0], plate[1], plate[2], face],
                 });
             }
             let count = pieces.len() - first;
             // As `beyondFrost` has it on the floor, straight under the eye. On a slab closer by it is
             // less by a tenth, which no one sees.
-            let floor = frost * (1.0 + 0.35 * (FLOOR - face - 2.0 * half));
+            let [wide, wider] = scatter(slab.hang());
+            let floor = frost * (wide + wider * (FLOOR - face - 2.0 * half));
             let scattered = floor / FLOOR * FOCAL * size.1 as f32;
             let aside = ASIDE * pixels_per_point;
             let softened = (scattered >= SOFTENED).then_some(aside);
@@ -632,6 +659,7 @@ impl Glass {
                 rect: rect(slab.bounds()),
                 depth: [face + half, half, first as f32, count as f32],
                 soft: [frost, scattered, aside, under as f32],
+                scatter: [wide, wider, 0.0, 0.0],
             };
             placed.push(whole);
             let insides = slab.insides(pixels_per_point);
@@ -677,8 +705,8 @@ impl Glass {
             reach: [
                 reach - 2.5 * blurriest.exp2(),
                 blurriest,
-                AROUND * pixels_per_point,
                 SPILL * pixels_per_point,
+                0.0,
             ],
         };
         placed.append(&mut cut);
