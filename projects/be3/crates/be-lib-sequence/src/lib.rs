@@ -714,6 +714,7 @@ impl<T> Sequence<T> {
             return None;
         }
         let mut splices = Vec::new();
+        let found = self.found.take();
         match operation {
             SeqOp::Insert {
                 after,
@@ -743,7 +744,9 @@ impl<T> Sequence<T> {
                 self.relocate(*first, *last, *after, &mut splices)?;
             }
         }
-        self.search_again(&splices);
+        if let Some(found) = found {
+            self.search_again(found, &splices);
+        }
         Some(splices)
     }
 

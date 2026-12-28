@@ -1,42 +1,45 @@
+use std::any::TypeId;
 use std::borrow::Cow;
 use std::ops::Range;
 
 use super::{Sequence, Splice};
 
 /// A search a sequence keeps the finds of as it is edited (`Sequence::found`).
-#[derive(Debug)]
-pub struct Search<T> {
+pub trait Search<T>: 'static {
     /// How far from an edit a find it may change ends: what `find` finds, and where, is settled by
     /// the items this far before its end and the one after it.
-    pub reach: usize,
+    const REACH: usize;
+
     /// Each find, in order and apart from each other.
-    pub find: fn(&[T]) -> Vec<Range<usize>>,
+    fn find(items: &[T]) -> Vec<Range<usize>>;
 }
-
-impl<T> Clone for Search<T> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<T> Copy for Search<T> {}
 
 #[derive(Clone)]
 pub(super) struct Found<T> {
-    search: Search<T>,
+    search: TypeId,
+    reach: usize,
+    find: fn(&[T]) -> Vec<Range<usize>>,
     finds: Vec<Range<usize>>,
 }
 
 impl<T: Clone> Sequence<T> {
-    /// Where `search` finds something: all of it is gone through the first time, and after an
-    /// edit only what is around it. A sequence is searched for one thing.
-    pub fn found(&self, search: Search<T>) -> &[Range<usize>] {
+    /// Where `S` finds something: all of it is gone through the first time, and after an
+    /// edit only what is around it. A sequence is searched for one thing, and panics when asked for
+    /// another.
+    pub fn found<S: Search<T>>(&self) -> &[Range<usize>] {
         let found = self.found.get_or_init(|| {
             Box::new(Found {
-                search,
-                finds: (search.find)(&self.visible()),
+                search: TypeId::of::<S>(),
+                reach: S::REACH,
+                find: S::find,
+                finds: S::find(&self.visible()),
             })
         });
+        assert_eq!(
+            found.search,
+            TypeId::of::<S>(),
+            "a sequence keeps the finds of one search"
+        );
         &found.finds
     }
 
@@ -55,12 +58,9 @@ impl<T: Clone> Sequence<T> {
         Cow::Owned(items)
     }
 
-    /// Searches again around `splices`, just made.
-    pub(super) fn search_again(&mut self, splices: &[Splice]) {
-        let Some(mut found) = self.found.take() else {
-            return;
-        };
-        let Search { reach, find } = found.search;
+    /// Keeps `found`, from before `splices` were made, searching again around them.
+    pub(super) fn search_again(&mut self, mut found: Box<Found<T>>, splices: &[Splice]) {
+        let (reach, find) = (found.reach, found.find);
         let finds = &mut found.finds;
         let mut edited: Option<Range<usize>> = None;
         for splice in splices {
