@@ -10,6 +10,9 @@ pub(super) struct Arriving {
     pub(super) covered: Memo<bool>,
     /// Whether it says that it loads: as soon as it slid in.
     pub(super) late: Memo<bool>,
+    /// The page that slid in last, named by what brings it in otherwise than over the one it was opened
+    /// from.
+    pub(super) slid: Signal<Option<TabId>>,
 }
 
 /// How the page `stacked` shows comes, one opened over the page back leads to by a slide.
@@ -57,5 +60,9 @@ pub(super) fn arriving(dock: State, stacked: Memo<Option<TabId>>) -> Arriving {
             }
         },
     );
-    Arriving { covered, late }
+    Arriving {
+        covered,
+        late,
+        slid,
+    }
 }

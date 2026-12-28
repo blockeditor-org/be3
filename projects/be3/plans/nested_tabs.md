@@ -127,9 +127,10 @@ Step 8 changes the dock crates, as projects/be3/plans/a_shared_layout_tree.md st
    divider, and pull it to each end; opened wide, the layout has the same split; the on-screen keyboard leaves the
    half being typed in visible.
    Crates: beui-dock-state, beui-dock-host, be-sdk-beui.
-10. **The one picker.** Done when: Ctrl+P, Add, New and every `pick_block` show it, Add from the switcher and by a swipe past the last document; host tests at both sizes find one
-    of a hundred blocks named Budget by its folder, browse to a folder, and make a document there;
-    `PaletteMode::Blocks` and the pages it replaces are gone; `app-gestures` times it against the palette it replaces.
+10. **The one picker.** Done when: Ctrl+P, Add, New and every `pick_block` show it, Add from the switcher and by a
+    swipe past the last document; host tests at both sizes find one of a hundred blocks named Budget by its folder,
+    browse to a folder, and make a document there; `PaletteMode::Blocks` and the pages it replaces are gone;
+    `app-gestures` times it against the palette it replaces.
     Depends on: step 7.
     Crates: be-app-workspace, be-app-file-tree, be-root, be-sdk-root, be-sdk-api, be-sdk-beui, be-sdk-shell.
 

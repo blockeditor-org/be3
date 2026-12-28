@@ -7,19 +7,19 @@ use beui_view::types::{AboveEmbeds, DragGesture, InsetSides, Overflow, Sides, Ve
 
 use crate::styled::DockMenu;
 use crate::unstyled::{
-    DockMarks, DockStackHandle, DockStackPage, DockSwitcherCardHandle, DockSwitcherHandle,
+    DockCoverHandle, DockMarks, DockStackHandle, DockStackPage, DockSwitcherCardHandle,
+    DockSwitcherHandle,
 };
 use beui_components_styled::action_row::ActionRow;
 use beui_components_styled::button::Button;
-use beui_components_styled::empty_state::EmptyState;
+use beui_components_styled::empty_state::{EmptyState, LoadingLate};
 use beui_components_styled::pressable::Pressable;
 use beui_components_styled::sheet::ModalSheet;
 use beui_components_styled::text::{Icon, Text, TextColor, TextStyle};
 use beui_components_styled::theme::{ThemeKind, use_theme};
 use beui_components_styled::tokens::{Padding, Size, Space, Stroke};
-use beui_components_styled::{Grid, Length, List};
+use beui_components_styled::{Grid, List};
 use beui_components_unstyled as unstyled;
-use beui_components_unstyled::back_slide::{Beside, MovesTo, PageMove};
 use beui_components_unstyled::gestures::scroll_drag;
 use beui_dock::{Entry, TabId};
 use beui_view::primitives::{self, Interactive, Layers};
@@ -49,12 +49,14 @@ const TITLE_RADIUS: Radius = Radius::Lg;
 /// How much of the page a move leaves is covered as one title takes the other's place, and how far
 /// each goes with its page meanwhile.
 const TITLES_CROSS: Range<f32> = 0.4..0.6;
-const TITLE_NUDGE: f32 = 24.0;
+const TITLE_NUDGE: Space = Space::Xl3;
 const MARKS: usize = 9;
-const MARK: f32 = 4.0;
-const MARK_SHOWN: f32 = 12.0;
-const MARK_FAINT: f32 = 0.3;
-const MARK_SPACING: Space = Space::Xs;
+/// A mark, and the longer one over it that says which is shown, which reaches as far past it as
+/// `MARK_ENDS`.
+const MARK: Space = Space::Xs;
+const MARK_SHOWN: Space = Space::Lg;
+const MARK_ENDS: Space = Space::Xs;
+const MARK_SPACING: Space = Space::Md;
 const CARD_SPACING: Space = Space::Md;
 const CARD_HEIGHT: Size = Size::Custom(96.0);
 const CARD_PADDING: Space = Space::Sm;
@@ -73,6 +75,7 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
         back,
         swipe,
         open_switcher,
+        switching,
     } = handle;
     let cover = create_memo(move || moving.get().map_or(1.0, |moving| moving.cover));
     let named = create_memo(move || {
@@ -82,7 +85,10 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
     let named_below = create_memo(move || 1.0 - named.get());
     // Each title goes the way the pages do.
     let nudged = move |away: Memo<f32>, side: f32| {
-        create_memo(move || vec2(onward(moving.get()) * side * TITLE_NUDGE * away.get(), 0.0))
+        create_memo(move || {
+            let direction = moving.get().map_or(0.0, |moving| moving.direction);
+            vec2(direction * side * TITLE_NUDGE.px() * away.get(), 0.0)
+        })
     };
     let nudge = nudged(named_below, 1.0);
     let nudge_below = nudged(named, -1.0);
@@ -151,6 +157,7 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
                                                     back
                                                     swipe
                                                     open_switcher
+                                                    switching
                                                     arrow={arrow_below}
                                                     named={named_below}
                                                     nudge={nudge_below}
@@ -159,7 +166,7 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
                                             </Frame>
                                         }
                                     }</Dynamic>
-                                    <DockStackFace page back swipe open_switcher arrow named nudge offered />
+                                    <DockStackFace page back swipe open_switcher switching arrow named nudge offered />
                                     <Frame inert=true align={Align2::new(Align::Center, Align::End)}>
                                         <DockStackMarks marks={page.marks} below={below.read_only()} cover />
                                     </Frame>
@@ -177,14 +184,6 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
     built
 }
 
-/// Which way the page shown goes in a move: 1 to the right.
-fn onward(moving: Option<PageMove>) -> f32 {
-    match moving.map(|moving| moving.to) {
-        Some(MovesTo::Beside(Beside::After)) => -1.0,
-        _ => 1.0,
-    }
-}
-
 /// What the bar holds of one page: back as far as `arrow` says, its name as far as `named`, and its
 /// menu as far as `offered`.
 #[component]
@@ -193,6 +192,7 @@ fn DockStackFace(
     back: Callback<()>,
     swipe: Callback<DragGesture>,
     open_switcher: Callback<()>,
+    switching: ReadSignal<bool>,
     arrow: Memo<f32>,
     named: Memo<f32>,
     nudge: Memo<Vec2>,
@@ -225,7 +225,7 @@ fn DockStackFace(
                     on_pointer={scroll_drag(Some(Direction::Horizontal), swipe)}
                 >
                     <Frame opacity={named} translate={nudge}>
-                        <DockTitleButton page on_click={open_switcher} />
+                        <DockTitleButton page switching on_click={open_switcher} />
                     </Frame>
                 </Interactive>
             </ListItem>
@@ -240,19 +240,30 @@ fn DockStackFace(
 
 /// The page's name, which opens the switcher as it is pressed.
 #[component]
-fn DockTitleButton(page: DockStackPage, on_click: Callback<()>) -> NodeId {
+fn DockTitleButton(
+    page: DockStackPage,
+    switching: ReadSignal<bool>,
+    on_click: Callback<()>,
+) -> NodeId {
     let DockStackPage {
         title,
         notice,
         icon,
+        marks,
         ..
     } = page;
+    let which = create_memo(move || {
+        let which = |marks: DockMarks| format!("Document {} of {}", marks.at + 1, marks.count);
+        marks.get().map(which).unwrap_or_default()
+    });
     let noticed = create_memo(move || notice.with(Option::is_some));
     let title = create_memo(move || notice.get().unwrap_or_else(|| title.get()));
     view! {
         <unstyled::Button
             @test_id={"dock.switch"}
             label={title}
+            description={which}
+            expanded={switching}
             press_focus=false
             on_click={on_click}
         >|handle: unstyled::ButtonHandle| {
@@ -342,36 +353,70 @@ fn DockStackMarks(
     }
 }
 
-/// A mark for each of `count` documents, at most `MARKS` of them about the one it is `at`.
+/// A mark for each of `count` documents, at most `MARKS` of them about the one it is `at`, with a
+/// longer one over that.
 #[component]
 fn DockMarkRow(count: usize, at: Memo<f32>, opacity: Memo<f32>) -> NodeId {
     let shown = count.min(MARKS);
-    let first = create_memo(move || {
-        let middle = at.get().round() as usize;
-        middle.saturating_sub(MARKS / 2).min(count - shown)
+    let over = create_memo(move || {
+        let first = (at.get() - (MARKS / 2) as f32).clamp(0.0, (count - shown) as f32);
+        vec2((at.get() - first) * (MARK.px() + MARK_SPACING.px()), 0.0)
     });
+    let mark = |length: Space, fill: ColorRole| {
+        view! {
+            <Frame
+                width={Size::Custom(length.px())}
+                height={Size::Custom(MARK.px())}
+                radius=Radius::Full
+                fill
+            />
+        }
+    };
     view! {
         <Frame opacity align=Align::Center>
-            <List direction=Direction::Horizontal align=Align::Center spacing=MARK_SPACING>
-                <ForEach value={(0..shown).collect::<Vec<_>>()}>|index: usize| {
-                    let near = create_memo(move || {
-                        let away = (first.get() + index) as f32 - at.get();
-                        1.0 - away.abs().min(1.0)
-                    });
-                    let width = create_memo(move || {
-                        Length::Size(Size::Custom(MARK + (MARK_SHOWN - MARK) * near.get()))
-                    });
+            <Layers>
+                <Frame padding={Padding::horizontal(MARK_ENDS)}>
+                    <List direction=Direction::Horizontal spacing=MARK_SPACING>
+                        <ForEach value={(0..shown).collect::<Vec<_>>()}>|_: usize| {
+                            mark(MARK, ColorRole::TextMuted)
+                        }</ForEach>
+                    </List>
+                </Frame>
+                <Frame translate={over} align=Align::Start @test_id={"dock.mark"}>
+                    {mark(MARK_SHOWN, ColorRole::Text)}
+                </Frame>
+            </Layers>
+        </Frame>
+    }
+}
+
+/// What covers a page until it is whole: nothing but its name where the bar does not name it yet, and
+/// that it loads once that is `late`.
+#[component]
+pub(crate) fn DockCover(handle: DockCoverHandle) -> NodeId {
+    let DockCoverHandle { page, late } = handle;
+    view! {
+        <Frame fill=ColorRole::Background fill_insets=true>
+            <List spacing=Space::None>
+                <Show value={late}>
+                    <ListItem grow=1.0>
+                        <LoadingLate label="Opening" />
+                    </ListItem>
+                </Show>
+                {page.map(|page| {
+                    let DockStackPage { title, icon, .. } = page;
                     view! {
-                        <Frame
-                            @test_id={format!("dock.mark.{index}")}
-                            width={width}
-                            height={Size::Custom(MARK)}
-                            radius=Radius::Full
-                            fill=ColorRole::Text
-                            opacity={move || MARK_FAINT + (1.0 - MARK_FAINT) * near.get()}
-                        />
+                        <ListItem grow=1.0>
+                            <Frame
+                                align=Align::Center
+                                padding=SHEET_PADDING
+                                @test_id={"dock.cover.title"}
+                            >
+                                <DockTitle title icon noticed={create_memo(|| false)} />
+                            </Frame>
+                        </ListItem>
                     }
-                }</ForEach>
+                })}
             </List>
         </Frame>
     }

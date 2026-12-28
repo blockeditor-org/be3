@@ -9,19 +9,15 @@ fn a_side_pane_of_a_stacked_dock_goes_as_its_document() {
     stack.harness.resize(PHONE_VIEWPORT);
     stack.documents();
     stack.opens_in.set(Some(dock::DockOpensIn::Beside(11)));
-    let marks = |stack: &Stack| {
-        let harness = &stack.harness;
-        let marks = (0..3).map(|mark| harness.find(&format!("dock.mark.{mark}")));
-        marks.map(|mark| harness.rect(mark)).collect::<Vec<_>>()
-    };
-    let of_the_document = marks(&stack);
+    let mark = |stack: &Stack| stack.harness.rect(stack.harness.find("dock.mark"));
+    let of_the_document = mark(&stack);
 
     for (by, neighbour) in [(LEFT, 12), (RIGHT, 10)] {
         stack.whole.update(|whole| whole.push(ABOUT));
         stack.change(|stack| stack.open.update(|open| open.push(ABOUT)));
         stack.harness.settle();
         assert_eq!(stack.left(ABOUT), Some(0.0));
-        assert_eq!(marks(&stack), of_the_document, "it has none of its own");
+        assert_eq!(mark(&stack), of_the_document, "it has none of its own");
 
         stack.swipe(by);
         stack.harness.settle();

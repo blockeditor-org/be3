@@ -47,6 +47,8 @@ pub enum MovesTo {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct PageMove {
     pub to: MovesTo,
+    /// Which way the page shown goes as the other uncovers: 1 to the right, -1 to the left.
+    pub direction: f32,
     /// How much of the other page the one shown still covers: from 1, at rest, to 0.
     pub cover: f32,
 }
@@ -80,6 +82,12 @@ struct State {
     thrown: f32,
     /// The gesture's progress, for the speed it is let go at.
     tracked: Option<Velocity>,
+}
+
+impl State {
+    fn goes(&self) -> f32 {
+        self.beside.map_or(self.direction, |beside| -beside.sign())
+    }
 }
 
 struct Slide {
@@ -154,10 +162,8 @@ impl Slide {
         let (direction, behind) = {
             let mut state = self.state.borrow_mut();
             state.position = position;
-            match state.beside {
-                Some(beside) => (-beside.sign(), 1.0),
-                None => (state.direction, BEHIND_SHARE),
-            }
+            let behind = state.beside.map_or(BEHIND_SHARE, |_| 1.0);
+            (state.goes(), behind)
         };
         let width = self.viewport.get_untracked().x;
         self.shift.set(vec2(direction * position * width, 0.0));
@@ -171,6 +177,7 @@ impl Slide {
         let state = self.state.borrow();
         let moves = (state.phase != Phase::Still).then(|| PageMove {
             to: state.beside.map_or(MovesTo::Back, MovesTo::Beside),
+            direction: state.goes(),
             cover: self.cover.get_untracked(),
         });
         drop(state);
