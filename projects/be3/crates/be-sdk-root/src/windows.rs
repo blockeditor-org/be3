@@ -1,7 +1,8 @@
 //! Routing each window's raw input over the layers the root drew last.
 
 use be_lib_input_router::{Drag, Pointer, Routed, Router};
-use be_lib_layers::{Layer, LayerId, LayerList, Surface, WindowLayers};
+use be_lib_layers::{Layer, LayerId, LayerList, PressAreas, PressedLayers, Surface, WindowLayers};
+use be_lib_stable_hash::HashMap;
 use be_lib_ui_types::input::{Input, KeyChord, Modifiers, Timed};
 
 /// What the router delivers to one surface: `input`, its positions in the surface's own pixels.
@@ -39,7 +40,7 @@ pub struct Dragged {
 struct Window {
     window: Option<u64>,
     router: Router<LayerId>,
-    layers: WindowLayers,
+    layers: PressedLayers,
     /// The last list drawn left it out: it went, and is forgotten once nothing holds it.
     gone: bool,
     /// The layer whose pointer lock the window's input took away (the platform released it,
@@ -573,13 +574,16 @@ impl Windows {
                             routing.router.went(layer.id);
                         }
                     }
-                    routing.layers = layers;
+                    routing.layers.window = layers;
                     routing.gone = false;
                 }
                 None => self.windows.push(Window {
                     window,
                     router,
-                    layers,
+                    layers: PressedLayers {
+                        window: layers,
+                        areas: HashMap::default(),
+                    },
                     gone: false,
                     unlocked: None,
                     behind: Vec::new(),
@@ -591,6 +595,16 @@ impl Windows {
             }
         }
         self.prune()
+    }
+
+    /// Has each layer drawn last take a press as `areas` says the surface it shows does.
+    pub(crate) fn take_presses(&mut self, areas: impl Fn(&Layer) -> Option<PressAreas>) {
+        for routing in &mut self.windows {
+            let layers = routing.layers.window.layers.iter();
+            routing.layers.areas = layers
+                .filter_map(|layer| Some((layer.id, areas(layer)?)))
+                .collect();
+        }
     }
 
     /// Routes `window`'s `events` by its layers, and answers each delivery with the surface it
@@ -653,10 +667,7 @@ impl Windows {
         self.windows.push(Window {
             window,
             router,
-            layers: WindowLayers {
-                window: None,
-                layers: Vec::new(),
-            },
+            layers: PressedLayers::default(),
             gone: true,
             unlocked: None,
             behind: Vec::new(),

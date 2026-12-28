@@ -8,9 +8,13 @@ fn a_press_on_an_apps_tool_bar_leaves_the_keyboard_with_that_app_alone() {
         instance: 1,
         surface: 1,
     };
-    bar.input.keeps_focus = vec![rect(0.0, 0.0, 200.0, 40.0)];
     let other = layer(3, pos2(200.0, 0.0), (200, 200));
-    let layers = window(vec![text, bar, other]);
+    let mut layers = window(vec![text, bar, other]);
+    let areas = PressAreas {
+        claims: Vec::new(),
+        keeps_focus: vec![rect(0.0, 0.0, 200.0, 40.0)],
+    };
+    layers.areas.insert(LayerId(2), areas);
     let (on_bar, below) = (pos2(10.0, 110.0), pos2(10.0, 130.0));
     let takes = |at, focused| layers.takes_focus(LayerId(2), at, focused);
     assert!(!takes(on_bar, Some(LayerId(1))), "the app's text keeps it");

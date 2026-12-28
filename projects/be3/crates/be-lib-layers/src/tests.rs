@@ -28,10 +28,13 @@ fn layer(id: u64, at: Pos2, size: (u32, u32)) -> Layer {
     }
 }
 
-fn window(layers: Vec<Layer>) -> WindowLayers {
-    WindowLayers {
-        window: None,
-        layers,
+fn window(layers: Vec<Layer>) -> PressedLayers {
+    PressedLayers {
+        window: WindowLayers {
+            window: None,
+            layers,
+        },
+        areas: HashMap::default(),
     }
 }
 
