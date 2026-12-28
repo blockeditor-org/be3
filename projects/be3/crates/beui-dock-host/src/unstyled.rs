@@ -187,6 +187,11 @@ pub enum DockPreviewHandle {
         content: NodeId,
         shape: Memo<DockPlateShape>,
     },
+    /// The page of one never opened, in the pane that a drop would show it in.
+    Unopened {
+        title: Memo<String>,
+        icons: Memo<Vec<Glyph>>,
+    },
 }
 
 pub struct DockChromeHandle {

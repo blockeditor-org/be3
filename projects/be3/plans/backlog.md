@@ -331,3 +331,10 @@ Done when:
 - someone who hasn't said where they are can't be pressed;
 - a host test has two people in one text and one canvas, one of them out of the other's view, and
   goes to them.
+
+## 96. Floating a tab by finger
+
+- **No drag by finger puts a tab in a window of its own.** With a pointer Alt does while dropping, and
+  a finger has no such key. The way that exists is the tab's menu, "Pop out into a window". No new
+  gesture is wanted for now. Done when: a tablet has a way of dragging a tab into a window that is
+  not hit by mistake, shown in the preview as Alt's is.

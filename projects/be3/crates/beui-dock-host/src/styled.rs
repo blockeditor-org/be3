@@ -222,6 +222,9 @@ pub fn DockHost(
                 DockPreviewHandle::Opening { content, shape } => view! {
                     <DockOpening content shape />
                 },
+                DockPreviewHandle::Unopened { title, icons } => view! {
+                    <DockUnopened title icons />
+                },
             }}
         />
     }
@@ -1493,6 +1496,21 @@ fn DockDragPreview(title: Prop<String>, icons: Memo<Vec<Glyph>>) -> NodeId {
                     <Text overflow=Overflow::Ellipsis>{title}</Text>
                 </List>
             </Pane>
+        </Frame>
+    }
+}
+
+/// What a tab never opened shows in place of its page while it is carried.
+#[component]
+fn DockUnopened(title: Prop<String>, icons: Memo<Vec<Glyph>>) -> NodeId {
+    view! {
+        <Frame align=Align::Center padding=AWAY_PADDING @test_id="dock.unopened">
+            <List align=Align::Center spacing=AWAY_SPACING>
+                <Show value={move || !icons.with(Vec::is_empty)}>
+                    <TabIcons icons color=TextColor::Muted size=TextSize::Xl3 />
+                </Show>
+                <Text align=TextAlign::Center>{title}</Text>
+            </List>
         </Frame>
     }
 }

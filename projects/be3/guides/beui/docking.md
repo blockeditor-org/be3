@@ -398,7 +398,8 @@ above for each pane laid out now (`zones_in`), chosen in bands along its page's 
 split along its diagonal (`Zone::nearest_edge`), and in its middle, each zone leaving every
 row of tabs to its bar: a pane holding others has a band for each page along its edge (`pages_of`),
 under rows of any depth. So one place alone is under a point wherever the panes are at rest, and a
-tab held still stays at it while they part. A bar's places are read from where its tabs rested (`row_places`), however
+tab held still stays at it while they part. The splitters choose none and keep the place chosen last
+(`Candidate::held_in`). A bar's places are read from where its tabs rested (`row_places`), however
 they are shown since. Each place carries the `DockState` its drop leaves and where the carried
 item rests in it. A surface's places are reached only where it is the topmost of the dock's surfaces
 under the pointer and nothing but the dock's own layers covers it (`open_where`, `State::topmost`),
@@ -463,8 +464,8 @@ drop. No tint covers it: the outline says where it lands
 (projects/be3/decisions/a_carried_page_is_seen_where_it_would_land.md). A drop that would make a
 floating window shows that window, following the pointer (`DockWindowAfter`), an overlay over the
 windows that takes no input, as a carried bar has. An opening starts one point long (`SHUT`), so the
-page is never unplaced between two places. A tab never opened has no page yet (`is_built`), and its
-opening stays empty until the drop. Where a page parts inside its tab, the document there gets
+page is never unplaced between two places. A tab never opened has no page yet (`is_built`), as no app
+starts in a carry, and shows its icon and name instead (`DockPreviewHandle::Unopened`). Where a page parts inside its tab, the document there gets
 its row too (`State::kept_within`), and a tab that would hold one document more has its title and
 icons as they would be (`State::grown`). Openings lie over the panes, so over the editors placed in
 them (projects/be3/guides/apps/children.md, Drawing order). The pane the page is carried from shows what the drop

@@ -38,7 +38,7 @@ pub struct Candidate<D> {
     pub rest: Rect,
     /// The stretches the pointer chooses it in; with none, it is chosen by the nearest rest.
     pub zone: Vec<Zone>,
-    /// Its zone while it is the place chosen, if another: a thin one is held further than it is
+    /// Where the pointer keeps it once chosen, besides `zone`: a thin one is held further than it is
     /// entered.
     pub held: Vec<Zone>,
     pub node: NodeRef,
@@ -64,7 +64,7 @@ impl<D> Candidate<D> {
         self
     }
 
-    /// Once chosen, kept while the pointer is inside `zone`, not only the one that chose it.
+    /// Once chosen, kept while the pointer is inside `zone` too. Called again, in that one too.
     pub fn held_in(mut self, zone: impl Into<Zone>) -> Self {
         self.held.push(zone.into());
         self
@@ -871,11 +871,11 @@ fn walk<'s, D: Clone>(
     match spec {
         DragSpec::Fixed(candidate) => {
             let rest = evaluation.place(&candidate.node, candidate.rest)?;
-            let zone = match last.chosen == Some(id) && !candidate.held.is_empty() {
+            let held: &[Zone] = match last.chosen == Some(id) {
                 true => &candidate.held,
-                false => &candidate.zone,
+                false => &[],
             };
-            let distance = match zone.is_empty() {
+            let distance = match candidate.zone.is_empty() {
                 false => {
                     let pos = evaluation.point.pos;
                     let place = |rect| evaluation.place(&candidate.node, rect);
@@ -885,7 +885,7 @@ fn walk<'s, D: Clone>(
                         });
                         nearest && place(zone.within).is_some_and(|zone| zone.contains(pos))
                     };
-                    match zone.iter().any(holds) {
+                    match candidate.zone.iter().chain(held).any(holds) {
                         true => 0.0,
                         false => f32::INFINITY,
                     }

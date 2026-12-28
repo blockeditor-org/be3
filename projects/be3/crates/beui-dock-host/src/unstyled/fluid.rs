@@ -87,6 +87,7 @@ impl State {
                 dragged,
                 origin,
                 node,
+                gaps: Vec::new(),
                 out: &mut candidates,
             };
             // A window of one pane is that pane wherever the pointer is in it, its own bar
@@ -99,13 +100,15 @@ impl State {
                 whole,
                 Sides::ZERO,
             );
+            let gaps = zones.gaps;
             if candidates.is_empty() {
                 continue;
             }
             offering.borrow_mut().push(surface);
             // Before the panes, which a bar at rest is no part of.
             let bars = self.bars_at_rest(&state, dragged, surface, node, origin);
-            let candidates = candidates.into_iter().map(DragSpec::from);
+            let held = |candidate| gaps.iter().copied().fold(candidate, Candidate::held_in);
+            let candidates = candidates.into_iter().map(held).map(DragSpec::from);
             places.push(
                 closest(std::iter::once(bars).chain(candidates))
                     .open_where(move |point| dock.reaches(node, surface, point)),
@@ -223,6 +226,9 @@ impl State {
         };
         let layout = self.layout_tree(zones.state, tree, area);
         let whole = whole.filter(|_| layout.leaves.len() == 1);
+        let local = -zones.origin.to_vec2();
+        let splitters = layout.splitters.iter();
+        (zones.gaps).extend(splitters.map(|splitter| splitter.handle.translate(local)));
         for (leaf, rect) in layout.leaves {
             let (rect, taken) = match whole {
                 Some(whole) => (whole, taken),
@@ -930,6 +936,8 @@ struct Zones<'a> {
     dragged: DockDragged,
     origin: Pos2,
     node: NodeRef,
+    /// The splitters between the panes, which choose no place and keep the one chosen last.
+    gaps: Vec<Rect>,
     out: &'a mut Vec<Candidate<DockPlace>>,
 }
 
@@ -1548,14 +1556,20 @@ pub(super) fn DockJoined(dock: State, leaf: LeafId, whole: bool) -> NodeId {
 }
 
 /// The page of `entry` in the pane `leaf`, where a drop would show it, its panels as large as they
-/// were (`DockHeldSize`). Nothing of one that was never shown, which only the drop starts.
+/// were (`DockHeldSize`). Of one that was never shown, which only the drop starts, its name.
 #[component]
 pub(super) fn DockPageAfter(dock: State, leaf: LeafId, entry: Option<Entry>) -> NodeId {
-    let Some(entry) = entry.filter(|entry| untrack(|| dock.is_built(*entry))) else {
+    let Some(entry) = entry else {
         return view! {
             <Frame />
         };
     };
+    if !untrack(|| dock.is_built(entry)) {
+        return dock.preview.call(DockPreviewHandle::Unopened {
+            title: create_memo(move || dock.entry_title(entry)),
+            icons: create_memo(move || dock.entry_icons(entry)),
+        });
+    }
     // Seen here, though the state has yet to show it.
     dock.linger(untrack(|| dock.entry_shows(entry)));
     match entry {

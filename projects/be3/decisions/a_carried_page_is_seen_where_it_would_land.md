@@ -3,7 +3,8 @@
 While a tab is carried, the dock shows the state after the drop everywhere: the carried page is in the
 opening, or in the floating window the drop would make, and the pane it leaves shows what it will
 show then. The page keeps the size it has, clipped over its background, and is laid out for its new
-size once, by the drop. An outline marks the place, with no tint over the page.
+size once, by the drop. An outline marks the place, with no tint over the page. A tab never opened shows its
+icon and name, as no app starts while one is carried.
 
 ## Why
 
