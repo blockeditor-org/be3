@@ -339,7 +339,7 @@ impl DockHosted {
 impl DockRequest {
     pub fn validate(&self) -> Result<(), DecodeError> {
         match self {
-            Self::Show(tab) => tab.validate(),
+            Self::Show(tab) | Self::GiveKeyboard(tab) => tab.validate(),
             Self::Open(open) => {
                 open.tab.validate()?;
                 open.from.as_ref().map_or(Ok(()), DockTabPath::validate)

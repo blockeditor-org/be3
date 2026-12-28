@@ -5125,6 +5125,24 @@ impl DockApi {
         self.0.open(tab, from);
     }
 
+    pub(crate) fn leave_awaited_for(&self, tab: TabId) {
+        let shown = self.0.state.with_untracked(|state| state.shown_of(tab));
+        self.0.await_again(|given| {
+            Some(given).filter(|given| !given.asked || [tab, shown].contains(&given.tab))
+        });
+    }
+
+    pub(crate) fn give_keyboard(&self, tab: TabId) {
+        let shown = self.0.state.with_untracked(|state| state.shown_of(tab));
+        self.0.give_keyboard(shown);
+        self.0.await_again(|given| {
+            Some(keyboard::Awaiting {
+                asked: true,
+                ..given
+            })
+        });
+    }
+
     pub(crate) fn focused_dialog(&self) -> Option<TabId> {
         let focus = self.0.dialog_focus;
         focus.is_alive().then(|| focus.get()).flatten()

@@ -25,6 +25,9 @@ pub(super) struct Awaiting {
     covered: bool,
     /// What had the focus as it was given: whatever else has it since took it.
     beside: Option<NodeId>,
+    /// It was asked for from elsewhere (`DockRequest::GiveKeyboard`), where the keyboard stays until
+    /// then, rather than handed on by the tab it is shown in the place of.
+    pub(super) asked: bool,
 }
 
 impl State {
@@ -107,7 +110,7 @@ impl State {
         );
     }
 
-    fn await_again(&self, change: impl FnOnce(Awaiting) -> Option<Awaiting>) {
+    pub(super) fn await_again(&self, change: impl FnOnce(Awaiting) -> Option<Awaiting>) {
         self.awaiting.set(self.awaiting.get().and_then(change));
     }
 
@@ -318,6 +321,7 @@ impl State {
             tab,
             covered,
             beside,
+            asked: false,
         }));
     }
 

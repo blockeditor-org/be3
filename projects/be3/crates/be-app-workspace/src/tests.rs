@@ -498,6 +498,7 @@ fn show(fixture: &mut Fixture, id: Uuid, via: Option<Uuid>) {
         via,
         editor: None,
         from: None,
+        keyboard: false,
     });
     fixture.settle();
 }
