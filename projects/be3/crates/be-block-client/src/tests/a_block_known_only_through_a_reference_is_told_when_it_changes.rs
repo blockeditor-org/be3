@@ -52,25 +52,24 @@ async fn a_block_known_only_through_a_reference_is_told_when_it_changes() {
         .unwrap();
 
     let mut events = guest.connection().subscribe();
-    let known = guest
-        .follow_known(linked)
-        .await
-        .unwrap()
+    let known = guest.follow_known(&[linked, Uuid::new_v4()]).await.unwrap();
+    assert_eq!(
+        known.len(),
+        1,
+        "a block the guest may not know of reads as none"
+    );
+    let known = known
+        .first()
         .expect("the guest knows the linked block exists");
     assert_eq!(known.access, Access::KnowExists);
     assert_eq!(known.entry, None, "it names no entry point to follow");
-    assert_eq!(
-        guest.follow_known(Uuid::new_v4()).await.unwrap(),
-        None,
-        "a block the guest may not know of reads as none"
-    );
 
     owner
         .save(linked, &TextBlock::of("a plan, revised"), Some(first))
         .await
         .unwrap();
     told(&mut events, linked).await;
-    let changed = guest.read_summaries(&[linked]).await.unwrap();
+    let changed = guest.follow_known(&[linked]).await.unwrap();
     assert!(
         changed[0].changed > known.changed,
         "the guest reads the block's new summary"
@@ -82,7 +81,7 @@ async fn a_block_known_only_through_a_reference_is_told_when_it_changes() {
         .await
         .unwrap();
     told(&mut events, linked).await;
-    let opened = guest.read_summaries(&[linked]).await.unwrap();
+    let opened = guest.follow_known(&[linked]).await.unwrap();
     assert_eq!(
         opened[0].access,
         Access::View,

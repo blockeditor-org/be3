@@ -312,9 +312,10 @@ pub struct Graph {
     /// Entry points no node lies in any more, to unfollow.
     unfollowed: Vec<Uuid>,
     /// The blocks held that this account may only know exist, each followed as a block it
-    /// knows of (`Peer::follow_known`), since no tree tells of them; true once the follow was
-    /// asked on this connection.
-    known: imbl::OrdMap<Uuid, bool>,
+    /// knows of (`Peer::follow_known`), since no tree tells of them: `Wanted` until that read is
+    /// asked on this connection, and again as the server tells of a change (`known_changed`);
+    /// `Failed` where the server did not answer it, read again after a while (`ask_again`).
+    known: imbl::OrdMap<Uuid, Fetch>,
     /// Blocks followed as known that no longer are (viewable now, or gone), to unfollow.
     unknown: Vec<Uuid>,
     /// Blocks made here that the drain has not sent yet (`made`): no listing the server answers
@@ -879,6 +880,7 @@ impl Graph {
         let mut listings = self.listings.values();
         listings.any(|listed| listed.fetch == Fetch::Failed && listed.unanswered)
             || self.follows.values().any(|follow| follow.unanswered)
+            || self.known.values().any(|fetch| *fetch == Fetch::Failed)
     }
 
     /// Asks again for what the server did not answer for now: `afresh`, as the person asked for it,
@@ -910,6 +912,14 @@ impl Graph {
                 follow.unanswered = false;
                 follow.fetch = Fetch::Wanted;
             }
+        }
+        let unanswered = self
+            .known
+            .iter()
+            .filter(|(_, fetch)| **fetch == Fetch::Failed);
+        let unanswered: Vec<Uuid> = unanswered.map(|(block, _)| *block).collect();
+        for block in unanswered {
+            self.known.insert(block, Fetch::Wanted);
         }
     }
 
@@ -1003,10 +1013,7 @@ impl Graph {
         self.retrying.clear();
         self.to_read_changed = true;
         // The server follows no known block for the new connection either.
-        let known: Vec<Uuid> = self.known.keys().copied().collect();
-        for block in known {
-            self.known.insert(block, false);
-        }
+        self.know_again();
         self.unknown.clear();
         let entries: Vec<Uuid> = self.follows.keys().copied().collect();
         for entry in entries {
@@ -1234,18 +1241,41 @@ impl Graph {
         }
     }
 
-    /// The blocks to follow as known (`Graph::known`), and those to follow so no longer.
+    /// `block` changed, says the server, or its read failed with a connection another replaced: it
+    /// is read again, if it is one this account may still only know exists.
+    pub fn known_changed(&mut self, block: Uuid) {
+        if let Some(fetch) = self.known.get_mut(&block) {
+            *fetch = Fetch::Wanted;
+        }
+    }
+
+    /// The server did not answer the read of `block`, one this account may only know exists.
+    pub fn known_unanswered(&mut self, block: Uuid) {
+        if let Some(fetch) = self.known.get_mut(&block) {
+            *fetch = Fetch::Failed;
+        }
+    }
+
+    /// The blocks to read and follow as known (`Graph::known`), and those to follow so no longer.
     pub fn take_known(&mut self) -> (Vec<Uuid>, Vec<Uuid>) {
         let wanted: Vec<Uuid> = self
             .known
             .iter()
-            .filter(|(_, asked)| !**asked)
+            .filter(|(_, fetch)| **fetch == Fetch::Wanted)
             .map(|(block, _)| *block)
             .collect();
         for block in &wanted {
-            self.known.insert(*block, true);
+            self.known.insert(*block, Fetch::Loaded);
         }
         (wanted, std::mem::take(&mut self.unknown))
+    }
+
+    /// Every block this account may only know exists is read again.
+    fn know_again(&mut self) {
+        let known: Vec<Uuid> = self.known.keys().copied().collect();
+        for block in known {
+            self.known.insert(block, Fetch::Wanted);
+        }
     }
 
     /// A read of `block`'s summary answered that this account may not know of it: the server
@@ -1258,9 +1288,9 @@ impl Graph {
     fn track_known(&mut self, block: Uuid, known_only: bool) {
         match (known_only, self.known.contains_key(&block)) {
             (true, false) => {
-                self.known.insert(block, false);
+                self.known.insert(block, Fetch::Wanted);
             }
-            (false, true) if self.known.remove(&block) == Some(true) => {
+            (false, true) if self.known.remove(&block) != Some(Fetch::Wanted) => {
                 self.unknown.push(block);
             }
             _ => {}
@@ -1401,7 +1431,8 @@ impl Graph {
     /// What lies at the top, in the trash or is shared with this account may have changed, by a
     /// move, a grant or a block made at the top (`Topic::Roots`): those listings are read
     /// again, and the settings opened to who views a block inside (a grant too), and the blocks
-    /// asked for that are not held, and every tree whose read was refused is tried again.
+    /// asked for that are not held, the blocks it may only know exist, and every tree whose read
+    /// was refused is tried again.
     pub fn roots(&mut self) {
         for listing in [
             Listing::Children(BlockParent::Root),
@@ -1411,6 +1442,7 @@ impl Graph {
             self.relist(listing);
         }
         self.relist_open_settings();
+        self.know_again();
         // A block asked for before it was made (an editor opened on a new block) answered
         // nothing; made at the top or shared since, it answers now.
         let absent: Vec<Listing> = self
@@ -1433,16 +1465,6 @@ impl Graph {
                 follow.fetch = Fetch::Wanted;
             }
         }
-    }
-
-    /// The blocks held that this account may only know exist: they name no entry point, so no
-    /// tree tells of them, and a move or a grant may have opened them (`roots`).
-    pub fn known_only(&self) -> Vec<Uuid> {
-        self.nodes
-            .values()
-            .filter(|node| !node.access.can_view())
-            .map(|node| node.id)
-            .collect()
     }
 
     /// The entry points whose trees it follows.
