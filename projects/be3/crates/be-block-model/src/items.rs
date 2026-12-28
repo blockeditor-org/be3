@@ -1,4 +1,5 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
+use std::sync::OnceLock;
 
 use be_lib_sequence::{Malformed, State};
 use be_wasm_schema::{Decode, Describer, Encode, Error, Schema, Shape, Value, Wire, Writer};
@@ -8,7 +9,9 @@ use crate::{Anchor, ObjectId, Pos, SeqOp, Sequence, Span};
 #[derive(Clone, Debug, Default)]
 pub struct Items {
     sequence: Sequence<ObjectId>,
-    slots: BTreeMap<ObjectId, Pos>,
+    /// Where each id is in `sequence`, those removed too. Worked out when first asked for, and
+    /// before any change: most lists are loaded, read and never asked.
+    slots: OnceLock<BTreeMap<ObjectId, Pos>>,
 }
 
 #[derive(Schema)]
@@ -28,21 +31,33 @@ fn span(at: Pos) -> Span {
 
 impl Items {
     pub fn from_ids(ids: impl IntoIterator<Item = ObjectId>) -> Self {
-        let mut unique = Vec::new();
-        let mut slots = BTreeMap::new();
-        for id in ids {
-            let at = Pos {
-                client: be_lib_sequence::LOADED,
-                offset: unique.len() as u64,
-            };
-            if slots.insert(id, at).is_none() {
-                unique.push(id);
-            }
-        }
+        let mut seen = HashSet::new();
+        Self::from_distinct(ids.into_iter().filter(|id| seen.insert(*id)).collect())
+    }
+
+    /// `from_ids` of ids known to be given once each.
+    pub(crate) fn from_distinct(ids: Vec<ObjectId>) -> Self {
         Self {
-            sequence: Sequence::from_items(unique),
-            slots,
+            sequence: Sequence::from_items(ids),
+            slots: OnceLock::new(),
         }
+    }
+
+    fn slots(&self) -> &BTreeMap<ObjectId, Pos> {
+        self.slots.get_or_init(|| {
+            let loaded = |(offset, id): (usize, &ObjectId)| {
+                let at = Pos {
+                    client: be_lib_sequence::LOADED,
+                    offset: offset as u64,
+                };
+                (*id, at)
+            };
+            self.sequence.iter().enumerate().map(loaded).collect()
+        })
+    }
+
+    fn slot(&self, id: ObjectId) -> Option<Pos> {
+        self.slots().get(&id).copied()
     }
 
     pub fn ids(&self) -> Vec<ObjectId> {
@@ -62,7 +77,7 @@ impl Items {
     }
 
     pub fn index_of(&self, id: ObjectId) -> Option<usize> {
-        match self.sequence.place_of(*self.slots.get(&id)?)? {
+        match self.sequence.place_of(self.slot(id)?)? {
             (index, true) => Some(index),
             (_, false) => None,
         }
@@ -80,7 +95,7 @@ impl Items {
         ItemsState {
             state: self.sequence.state(),
             hidden: self
-                .slots
+                .slots()
                 .iter()
                 .filter(|(_, at)| matches!(self.sequence.place_of(**at), Some((_, false))))
                 .map(|(id, at)| (*id, *at))
@@ -105,7 +120,10 @@ impl Items {
             }
             slots.insert(id, at);
         }
-        Ok(Self { sequence, slots })
+        Ok(Self {
+            sequence,
+            slots: slots.into(),
+        })
     }
 
     pub(crate) fn resolve(&self, anchor: Anchor) -> Option<Pos> {
@@ -116,7 +134,7 @@ impl Items {
         match anchor {
             Anchor::Start => None,
             Anchor::End => self.last(),
-            Anchor::After(id) => behind(self.slots.get(&id).copied()),
+            Anchor::After(id) => behind(self.slot(id)),
             Anchor::Behind(at) => behind(Some(at)),
         }
     }
@@ -129,11 +147,7 @@ impl Items {
     }
 
     pub(crate) fn anchor_of(&self, id: ObjectId) -> Anchor {
-        match self
-            .slots
-            .get(&id)
-            .and_then(|at| self.sequence.previous(*at))
-        {
+        match self.slot(id).and_then(|at| self.sequence.previous(at)) {
             Some(Some(at)) => Anchor::Behind(at),
             Some(None) => Anchor::Start,
             None => Anchor::End,
@@ -145,14 +159,14 @@ impl Items {
             return None;
         }
         let after = self.resolve(anchor);
-        (after.is_none() || after != self.slots.get(&id).copied()).then_some(after)
+        (after.is_none() || after != self.slot(id)).then_some(after)
     }
 
     pub(crate) fn insert(&mut self, id: ObjectId, client: u64, after: Option<Pos>) -> bool {
         if self.index_of(id).is_some() {
             return false;
         }
-        if let Some(at) = self.slots.get(&id).copied() {
+        if let Some(at) = self.slot(id) {
             let shown = self
                 .sequence
                 .apply(&SeqOp::Undelete {
@@ -182,14 +196,14 @@ impl Items {
                 items: vec![id],
             })
             .is_some();
-        if placed {
-            self.slots.insert(id, at);
+        if let Some(slots) = self.slots.get_mut().filter(|_| placed) {
+            slots.insert(id, at);
         }
         placed
     }
 
     pub(crate) fn remove(&mut self, id: ObjectId) -> bool {
-        let Some(at) = self.slots.get(&id).copied() else {
+        let Some(at) = self.slot(id) else {
             return false;
         };
         self.index_of(id).is_some()
@@ -202,7 +216,7 @@ impl Items {
     }
 
     pub(crate) fn shift(&mut self, id: ObjectId, after: Option<Pos>) -> bool {
-        let Some(at) = self.slots.get(&id).copied() else {
+        let Some(at) = self.slot(id) else {
             return false;
         };
         if after == Some(at) || self.index_of(id).is_none() {
@@ -248,13 +262,12 @@ impl Items {
                 .iter()
                 .enumerate()
                 .all(|(at, id)| self.index_of(*id) == Some(start + at));
-        together.then_some((*self.slots.get(&first)?, *self.slots.get(&last)?))
+        together.then_some((self.slot(first)?, self.slot(last)?))
     }
 
     pub(crate) fn stays(&self, id: ObjectId, after: Option<Pos>) -> bool {
-        self.slots
-            .get(&id)
-            .is_some_and(|at| self.sequence.previous(*at) == Some(after))
+        self.slot(id)
+            .is_some_and(|at| self.sequence.previous(at) == Some(after))
     }
 }
 

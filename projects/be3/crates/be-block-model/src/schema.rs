@@ -113,7 +113,7 @@ pub fn decode<M: Model>(value: be_wasm_schema::Value<'_>) -> Result<M, Error> {
             &[]
         }
     };
-    let tree = stored::load_root(fields, M::kind()).map_err(|misread| {
+    let tree = stored::load_root(fields, None, M::kind()).map_err(|misread| {
         Error::new(match misread {
             Misread::Damaged => ErrorKind::Truncated,
             Misread::Newer => ErrorKind::NotUnderstood(0),
