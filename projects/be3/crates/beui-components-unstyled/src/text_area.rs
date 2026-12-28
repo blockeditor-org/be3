@@ -1542,7 +1542,7 @@ pub fn TextArea(
             let mut visible = Vec::with_capacity(*count);
             let mut next = 0;
             for lines in hidden {
-                visible.extend(next..lines.start);
+                visible.extend(next..lines.start.min(*count));
                 next = next.max(lines.end);
             }
             visible.extend(next..*count);

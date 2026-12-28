@@ -194,10 +194,11 @@ where
     }
     create_effect(move || {
         let keys = keys.get();
-        let previous = rows.told_keys();
-        if !with_document(|document| document.set_virtual_list_keys(list, &keys)) {
+        if rows.order.borrow().holds(&keys) {
             return;
         }
+        let previous = rows.told_keys();
+        with_document(|document| document.set_virtual_list_keys(list, &keys));
         if let Some(fill) = rows.fill {
             fill.keys(Rc::from(keys));
         }

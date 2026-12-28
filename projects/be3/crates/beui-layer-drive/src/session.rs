@@ -254,14 +254,14 @@ impl Told {
         self.times.merge(times);
     }
 
-    /// What no more than `percent` of them took longer than.
+    /// The least that `percent` of them took no longer than.
     fn within(&self, percent: u64) -> f64 {
-        let past = self.took.values().sum::<u64>() * percent / 100;
+        let most = (self.took.values().sum::<u64>() * percent).div_ceil(100);
         let mut counted = 0;
         let mut took = self.took.iter();
         let found = took.find(|(_, count)| {
             counted += **count;
-            counted > past
+            counted >= most
         });
         found.map_or(0.0, |(took, _)| *took as f64 / 100.0)
     }

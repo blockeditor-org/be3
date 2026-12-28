@@ -744,20 +744,18 @@ impl Document {
         node.origin = None;
     }
 
-    /// Whether they are others than it had.
     pub fn set_virtual_list_keys<K: Clone + Hash + Eq + 'static>(
         &mut self,
         list: NodeOf<VirtualListNode<K>>,
         keys: &[K],
-    ) -> bool {
+    ) {
         let order = Rc::clone(&self.arena.get_as::<VirtualListNode<K>>(list).order);
         let Some(changed) = order.borrow_mut().set(keys) else {
-            return false;
+            return;
         };
         let node = self.arena.get_mut_as::<VirtualListNode<K>>(list);
         let gone = node.reordered(&changed);
         self.lend(gone);
-        true
     }
 
     pub fn virtual_list_offset<K: Clone + Hash + Eq + 'static>(

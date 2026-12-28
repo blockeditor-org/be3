@@ -4,6 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::hash::Hash;
 use std::rc::Rc;
 
+use crate::key_order::numbered;
 use crate::runtime::as_flush_ends;
 use crate::scope::Scope;
 use crate::signal::{Get, OwnedSignal, ReadSignal, Set};
@@ -358,20 +359,6 @@ impl<K: Clone + Eq + Hash + 'static, V: Clone + PartialEq + 'static> KeyedStore<
     }
 }
 
-/// Pairs each key with its occurrence, so a repeated key gets a row per appearance,
-/// matched in order.
-fn numbered<K: Clone + Hash + Eq>(keys: Vec<K>) -> Vec<(K, usize)> {
-    let mut seen: HashMap<K, usize> = HashMap::default();
-    keys.into_iter()
-        .map(|key| {
-            let occurrence = seen.entry(key.clone()).or_insert(0);
-            let nth = *occurrence;
-            *occurrence += 1;
-            (key, nth)
-        })
-        .collect()
-}
-
 /// Per-key values each built in a detached scope of its own, kept across updates of the
 /// list and disposed when `retain` drops the key.
 pub struct KeyedItems<K, V> {
@@ -471,7 +458,7 @@ impl<K: Clone + Hash + Eq + 'static, V: Clone + 'static> KeyedItems<K, V> {
         let mut entries = self.entries.borrow_mut();
         let mut next = HashMap::with_capacity_and_hasher(keys.len(), Default::default());
         let mut mapped = Vec::with_capacity(keys.len());
-        for numbered in numbered(keys.clone()) {
+        for numbered in numbered(&keys, |_| 0) {
             let entry = match entries.remove(&numbered) {
                 Some(entry) => entry,
                 None => self.build_scoped(numbered.0.clone(), numbered.1),

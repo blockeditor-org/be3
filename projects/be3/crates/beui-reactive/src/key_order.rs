@@ -5,6 +5,20 @@ use be_lib_stable_hash::HashMap;
 /// A key with which of its repeats it is: 0 for the first time it appears, 1 for the second.
 pub type Numbered<K> = (K, usize);
 
+/// `keys`, which come after `held` of each.
+pub(crate) fn numbered<K: Clone + Hash + Eq>(
+    keys: &[K],
+    held: impl Fn(&K) -> usize,
+) -> impl Iterator<Item = Numbered<K>> {
+    let mut repeats = HashMap::<&K, usize>::default();
+    keys.iter().map(move |key| {
+        let repeat = repeats.entry(key).or_insert_with(|| held(key));
+        let numbered = (key.clone(), *repeat);
+        *repeat += 1;
+        numbered
+    })
+}
+
 /// The keys of a list in their order, each known by its place. A change costs by the keys from the
 /// first that differs on: what is before it stays as it is.
 pub struct KeyOrder<K> {
@@ -37,10 +51,20 @@ impl<K: Clone + Hash + Eq> KeyOrder<K> {
         self.places.get(key).copied()
     }
 
+    /// Whether `keys` are the ones it has.
+    pub fn holds(&self, keys: &[K]) -> bool {
+        self.keys.len() == keys.len() && self.shared(keys) == keys.len()
+    }
+
+    /// How many keys come before the first of `keys` that differs.
+    fn shared(&self, keys: &[K]) -> usize {
+        let same = |((held, _), key): &(&Numbered<K>, &K)| held == *key;
+        self.keys.iter().zip(keys).take_while(same).count()
+    }
+
     /// Takes `keys` for the list's: `None` if they are the ones it has.
     pub fn set(&mut self, keys: &[K]) -> Option<Reordered> {
-        let same = |((held, _), key): &(&Numbered<K>, &K)| held == *key;
-        let first = self.keys.iter().zip(keys).take_while(same).count();
+        let first = self.shared(keys);
         if first == self.keys.len() && first == keys.len() {
             return None;
         }
@@ -51,18 +75,16 @@ impl<K: Clone + Hash + Eq> KeyOrder<K> {
                 (key, first + at)
             })
             .collect();
-        let mut repeats = HashMap::<&K, usize>::default();
-        let mut before = Vec::with_capacity(keys.len() - first);
-        for key in &keys[first..] {
-            let repeat = repeats.entry(key).or_insert_with(|| {
-                let mut next = (key.clone(), 0);
-                while self.places.contains_key(&next) {
-                    next.1 += 1;
-                }
-                next.1
-            });
-            let key = (key.clone(), *repeat);
-            *repeat += 1;
+        let held = |key: &K| {
+            let mut next = (key.clone(), 0);
+            while self.places.contains_key(&next) {
+                next.1 += 1;
+            }
+            next.1
+        };
+        let added: Vec<Numbered<K>> = numbered(&keys[first..], held).collect();
+        let mut before = Vec::with_capacity(added.len());
+        for key in added {
             before.push(gone.get(&key).copied());
             self.places.insert(key.clone(), self.keys.len());
             self.keys.push(key);
