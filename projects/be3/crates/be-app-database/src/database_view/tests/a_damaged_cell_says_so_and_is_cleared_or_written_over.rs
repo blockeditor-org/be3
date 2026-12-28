@@ -17,11 +17,12 @@ struct DamagedRow {
     values: Map<Uuid, DamagedValue>,
 }
 
-/// As `DatabaseValue`, but its text need not be any.
+/// As `DatabaseValue`, but its number is a text.
 #[derive(Clone, Debug, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
 enum DamagedValue {
-    String(Vec<u8>),
+    String(String),
+    Number(String),
 }
 
 /// A damaged cell is said to be that, not of a newer version, and as it holds nothing to lose it
@@ -35,8 +36,8 @@ fn a_damaged_cell_says_so_and_is_cleared_or_written_over() {
     schema.apply(&add_spent);
     let row = DamagedRow {
         values: [
-            (name, DamagedValue::String(b"Ship it".to_vec())),
-            (spent, DamagedValue::String(vec![0xff])),
+            (name, DamagedValue::String("Ship it".to_owned())),
+            (spent, DamagedValue::Number("much".to_owned())),
         ]
         .into_iter()
         .collect(),

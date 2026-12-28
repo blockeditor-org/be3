@@ -423,4 +423,142 @@ mod the_encoding_changes_only_with_its_version;
 mod the_length_is_known_before_writing;
 mod the_lockfile_numbers_a_frozen_type;
 mod the_same_value_is_always_the_same_bytes;
+mod what_an_older_build_refuses_of_a_later_one_is_told_from_damage;
 mod what_is_beside_the_outermost_value_is_read_as_a_field_is;
+
+/// `compatible` allows the change, every example of `Old`, encoded, decodes as `New`, and each of
+/// `New` that `Old` refuses is told from damage.
+fn allowed<Old, New>()
+where
+    Old: Encode + for<'de> Decode<'de>,
+    New: Encode + for<'de> Decode<'de>,
+{
+    let (old, new) = (std::any::type_name::<Old>(), std::any::type_name::<New>());
+    let errors = compatible(&Descriptor::of::<Old>(), &Descriptor::of::<New>());
+    assert!(errors.is_empty(), "{old} to {new}: {errors:#?}");
+    let examples = Old::examples(frozen::EXAMPLE_DEPTH);
+    assert!(!examples.is_empty(), "{old} has no examples");
+    for example in examples {
+        let bytes = bytes(&example);
+        if let Err(error) = decode::<New>(&bytes) {
+            panic!(
+                "{old} to {new}: {} does not decode: {error}",
+                frozen::hex(&bytes)
+            );
+        }
+    }
+    for example in New::examples(frozen::EXAMPLE_DEPTH) {
+        if let Err(error) = decode::<Old>(&bytes(&example)) {
+            assert!(error.is_newer(), "{new} as {old} is damaged: {error}");
+        }
+    }
+}
+/// `allowed`, and `Old` refuses `value`, as what a newer build wrote.
+fn refused<Old, New>(value: New)
+where
+    Old: Encode + for<'de> Decode<'de>,
+    New: Encode + for<'de> Decode<'de>,
+{
+    allowed::<Old, New>();
+    let (old, new) = (std::any::type_name::<Old>(), std::any::type_name::<New>());
+    match decode::<Old>(&bytes(&value)) {
+        Ok(_) => panic!("{old} reads a {new} it was to refuse"),
+        Err(error) => assert!(error.is_newer(), "{new} as {old} is damaged: {error}"),
+    }
+}
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
+struct SizedV1 {
+    size: std::num::NonZeroU32,
+}
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
+struct SizedV2 {
+    size: u32,
+}
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
+struct SizesV1 {
+    sizes: [u32; 2],
+}
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
+struct SizesV2 {
+    sizes: Vec<u32>,
+}
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Schema)]
+#[schema(unfrozen)]
+struct KeyNear {
+    at: u32,
+}
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Schema)]
+#[schema(unfrozen)]
+struct KeyFar {
+    at: u32,
+    far: bool,
+}
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
+enum ToneClosed {
+    Plain,
+}
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen, grows)]
+enum ToneV1 {
+    Plain,
+}
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen, grows)]
+enum ToneV2 {
+    Plain,
+    Loud,
+}
+/// `PersonV2` with `email` retired in the lockfile.
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
+struct PersonRetired {
+    name: String,
+    age: u32,
+    tags: Vec<String>,
+}
+/// `SettingV2` with its must-understand `unit` retired in the lockfile.
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
+struct SettingRetired {
+    name: String,
+}
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
+enum ModeCritical {
+    Off,
+    #[schema(critical)]
+    On,
+    #[schema(unknown)]
+    Other(UnknownVariant),
+}
+/// `ModeCritical` with its must-understand `On` retired in the lockfile.
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
+enum ModeRetired {
+    Off,
+    #[schema(unknown)]
+    Other(UnknownVariant),
+}
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
+enum ModeGrown {
+    Off,
+    On,
+    #[schema(unknown)]
+    Other(UnknownVariant),
+}
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
+enum Unit {
+    Dot,
+}
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
+enum Grown {
+    Dot { radius: Option<f64> },
+}

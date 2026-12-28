@@ -289,11 +289,15 @@ reads what another wrote:
   a document was loaded with it or an edit set it. `Misread` says why it does not read:
   one a newer version made locks its object, which then takes no change
   (`Object::is_locked`); a damaged one locks nothing, and any change of it writes over
-  it. A `Map`'s entry is kept so too, for itself (`Map::misread`): the other entries stay
-  as editable as they were. A `Series`, a `Latest` and a `LatestMap` drop what they
-  cannot read. A block with such a register has a bar above it that says so
-  (`Document::misread`); one with but an unread entry has none, as the entry says it
-  where it is shown.
+  it, which undone goes back to the default. It is damaged only if no build whose types
+  are `be_wasm_schema::compatible` with this one's could have written it
+  (`Error::is_newer`): a wider number is a newer version's. A `Map`'s entry is kept so
+  too, for itself (`Map::misread`): the other entries stay as editable as they were. A
+  child that leaves takes what is damaged and names it along (`Document::drop_naming`),
+  and stays where only a newer version reads what names it. A `Series`, a `Latest` and
+  a `LatestMap` drop what they cannot read. A block with such a register has a bar above
+  it that says so (`Document::misread`); one with but an unread entry has none, as the
+  entry says it where it is shown.
 - **A name for what builds may learn more of**, such as a text's language, is stored as a name
   and not an enum: a build that does not know it takes a plain reading and keeps it. A text's
   (`be_type_text::TextLanguage`) is the extension its file had, so names are never compared to ask

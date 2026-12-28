@@ -38,7 +38,7 @@ impl Group {
 
 pub fn groupable(field: &DatabaseField) -> bool {
     match field.field_type {
-        _ if field.misread.is_some() => false,
+        _ if field.is_newer() => false,
         DatabaseFieldType::Enum => true,
         DatabaseFieldType::Relation => !field.relation_options.multiple,
         _ => false,

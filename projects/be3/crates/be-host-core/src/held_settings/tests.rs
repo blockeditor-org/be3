@@ -5,6 +5,7 @@ use be_block_content::Root;
 
 use super::*;
 
+mod a_damaged_setting_put_back_to_its_default_is_written;
 mod a_layer_a_newer_build_wrote_refuses_writes_and_says_so;
 mod a_layer_block_a_notice_names_is_read_again;
 mod a_layer_block_that_does_not_decode_is_said_once_and_read_again;
@@ -33,5 +34,5 @@ fn showing(mode: DisplayMode) -> DisplaySettings {
 
 /// Writes the slow mode over `base`, as the host writes a mode to a layer holding `base`.
 fn slow_mode(base: &DisplaySettings) -> LayerWrite<DisplaySettings> {
-    LayerWrite::editing(base, &base.set_mode(MONITOR, Some(SLOW)), true)
+    LayerWrite::editing(base, base.set_mode(MONITOR, Some(SLOW)), true)
 }

@@ -2471,14 +2471,14 @@ impl CanvasState {
     pub(crate) fn selection_can_unlock(&self) -> bool {
         self.selected_entities()
             .iter()
-            .any(|entity| entity.locked && entity.misread.is_none())
+            .any(|entity| entity.locked && !entity.is_newer())
     }
 
     pub(crate) fn set_selection_locked(&self, locked: bool) {
         let before = self
             .selected_entities()
             .iter()
-            .filter(|entity| entity.locked != locked && entity.misread.is_none())
+            .filter(|entity| entity.locked != locked && !entity.is_newer())
             .cloned()
             .collect::<Vec<_>>();
         let after = before

@@ -205,13 +205,6 @@ impl Object {
     pub fn is_locked(&self) -> bool {
         self.misread() == Some(Misread::Newer)
     }
-
-    /// Drops what it keeps of the field `id` if that is damaged, and says whether it did.
-    fn drop_damaged(&mut self, id: u32) -> bool {
-        let kept = self.kept.fields.get(&id);
-        kept.is_some_and(|field| field.misread == Some(Misread::Damaged))
-            && self.kept.fields.remove(&id).is_some()
-    }
 }
 
 /// How much of what an edit changes is locked (`Document::is_locked`), and so stays as it is.
@@ -413,11 +406,10 @@ impl std::error::Error for Malformed {}
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen, closed)]
 pub enum Misread {
-    /// It is not as this build or a newer one writes it: damaged, or of a build whose types were
-    /// others.
+    /// It is as no build that shares its type writes it (`Error::is_newer`): damaged, or of a build
+    /// whose types were others.
     Damaged,
-    /// It holds a variant, a field that must be understood or a form of value which this build
-    /// does not know: a newer build reads it.
+    /// A newer build may read it, whose type changed as it may (`be_wasm_schema::compatible`).
     Newer,
 }
 
@@ -429,10 +421,9 @@ impl From<be_wasm_schema::Error> for Misread {
 
 impl Misread {
     pub fn of(error: &be_wasm_schema::Error) -> Self {
-        use be_wasm_schema::ErrorKind::{NotUnderstood, UnknownForm, UnknownVariant};
-        match error.kind {
-            NotUnderstood(_) | UnknownForm | UnknownVariant(_) => Self::Newer,
-            _ => Self::Damaged,
+        match error.is_newer() {
+            true => Self::Newer,
+            false => Self::Damaged,
         }
     }
 }
@@ -574,10 +565,11 @@ impl<R: Model> Document<R> {
             _ => Vec::new(),
         };
         let written = change.written().map(|place| place.object);
-        let keeps = |tree: &Tree| {
-            written.filter(|id| tree.object(*id).is_some_and(|held| !held.kept.is_empty()))
+        let kept = |tree: &Tree| {
+            let held = written.and_then(|id| tree.object(id));
+            held.map(|held| held.kept.fields.len())
         };
-        let kept = keeps(&self.tree);
+        let before = kept(&self.tree);
         if !self.tree.apply(R::kind, change) {
             return;
         }
@@ -618,7 +610,9 @@ impl<R: Model> Document<R> {
             | Change::Unmark { .. } => {}
         }
         // A value its type does not read is kept instead, and one written over no more.
-        if let Some(object) = kept.or(keeps(&self.tree)) {
+        if let Some(object) = written
+            && kept(&self.tree) != before
+        {
             index.refresh(&self.tree, object);
         }
     }
@@ -742,18 +736,32 @@ impl<R: Model> Document<R> {
         }
     }
 
+    /// Whether `change` writes in a field that is damaged, and so writes over it.
+    pub fn writes_over(&self, change: &Change) -> bool {
+        let written = change.written();
+        written.is_some_and(|place| self.tree.damaged(R::kind, place).is_some())
+    }
+
     pub fn is_locked(&self, id: ObjectId) -> bool {
         self.tree.is_locked(id)
     }
 
-    /// Why this build does not read what holds a reference to `block`, if it holds one there: an
-    /// edit that lets go of the block does not find it. All a locked object (`is_locked`) holds is
-    /// such, as it stays whatever an edit asks.
-    pub fn unread_naming(&self, block: Uuid) -> Option<Misread> {
-        let holders = self.index().holders(block);
-        holders
-            .filter_map(|holder| self.tree.unread_naming(R::kind, holder, block))
-            .max()
+    /// Whether what only a newer build reads may hold a reference to `block`: an edit that lets go
+    /// of the block does not find it. All a locked object (`is_locked`) holds is such, as it stays
+    /// whatever an edit asks.
+    pub fn locks_naming(&self, block: Uuid) -> bool {
+        let mut holders = self.index().holders(block);
+        holders.any(|holder| self.tree.locks_naming(R::kind, holder, block))
+    }
+
+    /// The edit that drops every damaged field and entry of a map that names `block`: lost
+    /// already, each would hold the block for good, as no other edit finds it there.
+    pub fn drop_naming(&self, block: Uuid) -> Edit {
+        let mut changes = Vec::new();
+        for holder in self.index().holders(block) {
+            self.tree.drop_naming(R::kind, holder, block, &mut changes);
+        }
+        Edit(changes)
     }
 
     /// Why this build does not read all of it, if some object holds what it does not

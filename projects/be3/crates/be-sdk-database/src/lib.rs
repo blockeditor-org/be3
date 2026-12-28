@@ -336,7 +336,7 @@ fn UnreadValue(
     let clears = create_memo(move || {
         unread.get() == Some(Misread::Damaged)
             && !disabled.get()
-            && field.with(|field| field.as_ref().is_some_and(|field| field.misread.is_none()))
+            && field.with(|field| field.as_ref().is_some_and(|field| !field.is_newer()))
     });
     let clear = clearing(field, on_change);
     view! {

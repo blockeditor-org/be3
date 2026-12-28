@@ -41,6 +41,15 @@ enum NewerShape
   11 Raster
   12 Star
 
+struct RuinedCanvas
+  1 entities
+
+struct RuinedEntity
+  1 shape
+  2 center
+  3 size
+  14 stroke_color
+
 struct TimedCanvas
   1 entities
 

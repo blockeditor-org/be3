@@ -638,10 +638,10 @@ impl ViewData {
             .with_untracked(|inverses| inverses.iter().any(|inverse| inverse.id == field))
     }
 
-    /// Why this build does not read all of `row`'s cell of `field`, or of its field, if it does
-    /// not.
+    /// Why this build does not read `row`'s cell of `field`, if it does not, or not as the field
+    /// is a newer version's.
     pub fn misread(&self, row: ObjectId, field: Uuid) -> Option<Misread> {
-        self.with_field(field, |known| known.misread)
+        self.with_field(field, |known| known.misread.filter(|_| known.is_newer()))
             .flatten()
             .or_else(|| self.row(row)?.misread(field))
     }

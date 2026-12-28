@@ -14,9 +14,6 @@ fn a_block_that_what_is_locked_does_not_name_leaves_it() {
     let leaves = Change::Child(ChildChange::Delete(block));
     assert_eq!(sim.changed(0, leaves), Changed::Made);
     let enters = Change::Child(ChildChange::Add(other));
-    assert_eq!(
-        sim.changed(0, enters),
-        Changed::Locked(be_block_content::Misread::Newer)
-    );
+    assert_eq!(sim.changed(0, enters), Changed::Locked);
     assert_eq!(sim.content(0).encode(), NEWER);
 }

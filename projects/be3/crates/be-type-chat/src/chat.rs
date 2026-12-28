@@ -233,8 +233,8 @@ impl LiveEdit for ChatContent {
         LiveEdit::locked(&self.header, operation)
     }
 
-    fn unread_naming(&self, block: Uuid) -> Option<be_block_content::Misread> {
-        LiveEdit::unread_naming(&self.header, block)
+    fn locks_naming(&self, block: Uuid) -> bool {
+        LiveEdit::locks_naming(&self.header, block)
     }
 
     fn child_operations(&self, change: ChildChange, client: u64) -> Option<Vec<Edit>> {

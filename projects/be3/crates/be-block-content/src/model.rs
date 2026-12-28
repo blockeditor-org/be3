@@ -144,8 +144,8 @@ impl<R: Root> LiveEdit for Document<R> {
         Document::locked(self, operation)
     }
 
-    fn unread_naming(&self, block: Uuid) -> Option<crate::Misread> {
-        Document::unread_naming(self, block)
+    fn locks_naming(&self, block: Uuid) -> bool {
+        Document::locks_naming(self, block)
     }
 
     fn apply_touching(&mut self, operation: &Self::Op, touched: &mut Vec<Touched>) {
@@ -163,7 +163,16 @@ impl<R: Root> LiveEdit for Document<R> {
     }
 
     fn child_operations(&self, change: ChildChange, client: u64) -> Option<Vec<Self::Op>> {
-        R::child_edit(self, change, client).map(|edit| vec![edit])
+        // What is damaged and names a block that leaves goes with it, which may be all there is.
+        let mut dropped = Edit::default();
+        for block in change.leaving().as_slice() {
+            dropped.0.extend(self.drop_naming(*block).0);
+        }
+        let only = matches!(change, ChildChange::Delete(_)) && !dropped.0.is_empty();
+        let edit = R::child_edit(self, change, client);
+        let mut edit = edit.or_else(|| only.then(Edit::default))?;
+        edit.0.append(&mut dropped.0);
+        Some(vec![edit])
     }
 
     fn absorb_operation(operation: &mut Self::Op, next: Self::Op) -> Option<Self::Op> {

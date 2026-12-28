@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use be_sdk_beui::be_block_content::{ObjectId, unread};
+use be_sdk_beui::be_block_content::{Misread, ObjectId, unread};
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::{ICON_LIST_FILTER, ICON_PLUS, ICON_X};
 use be_sdk_beui::beui::reactive::*;
@@ -397,8 +397,9 @@ pub fn FilterEditor(data: Data, id: ObjectId) -> NodeId {
         data.operate_view(DatabaseView::set_filter_condition(id, &next));
     };
     let picked = |_: DatabaseBlockPickRequest| {};
-    let off =
-        create_memo(move || data.read_only.get() || filter.with(|filter| filter.misread.is_some()));
+    let off = create_memo(move || {
+        data.read_only.get() || filter.with(|filter| filter.misread == Some(Misread::Newer))
+    });
     let (condition_off, value_off, text_off) = (off, off, off);
     let labels = data.labels;
     view! {

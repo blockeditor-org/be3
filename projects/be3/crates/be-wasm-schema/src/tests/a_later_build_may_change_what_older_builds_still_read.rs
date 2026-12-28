@@ -1,23 +1,5 @@
 use super::*;
 
-/// `compatible` allows the change, and every example of `Old`, encoded, decodes as `New`.
-fn allowed<Old: Encode, New: for<'de> Decode<'de>>() {
-    let (old, new) = (std::any::type_name::<Old>(), std::any::type_name::<New>());
-    let errors = compatible(&Descriptor::of::<Old>(), &Descriptor::of::<New>());
-    assert!(errors.is_empty(), "{old} to {new}: {errors:#?}");
-    let examples = Old::examples(frozen::EXAMPLE_DEPTH);
-    assert!(!examples.is_empty(), "{old} has no examples");
-    for example in examples {
-        let bytes = bytes(&example);
-        if let Err(error) = decode::<New>(&bytes) {
-            panic!(
-                "{old} to {new}: {} does not decode: {error}",
-                frozen::hex(&bytes)
-            );
-        }
-    }
-}
-
 #[test]
 fn a_later_build_may_change_what_older_builds_still_read() {
     // Fields added that decode when missing; names changed; numbers widened, in fields and in
@@ -51,79 +33,4 @@ fn a_later_build_may_change_what_older_builds_still_read() {
     allowed::<PersonV2, PersonRetired>();
     allowed::<SettingV2, SettingRetired>();
     allowed::<ModeCritical, ModeRetired>();
-}
-
-#[derive(Debug, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
-enum ToneClosed {
-    Plain,
-}
-
-#[derive(Debug, PartialEq, Schema)]
-#[schema(unfrozen, grows)]
-enum ToneV1 {
-    Plain,
-}
-
-#[derive(Debug, PartialEq, Schema)]
-#[schema(unfrozen, grows)]
-enum ToneV2 {
-    Plain,
-    Loud,
-}
-
-/// `PersonV2` with `email` retired in the lockfile.
-#[derive(Debug, PartialEq, Schema)]
-#[schema(unfrozen)]
-struct PersonRetired {
-    name: String,
-    age: u32,
-    tags: Vec<String>,
-}
-
-/// `SettingV2` with its must-understand `unit` retired in the lockfile.
-#[derive(Debug, PartialEq, Schema)]
-#[schema(unfrozen)]
-struct SettingRetired {
-    name: String,
-}
-
-#[derive(Debug, PartialEq, Schema)]
-#[schema(unfrozen)]
-enum ModeCritical {
-    Off,
-    #[schema(critical)]
-    On,
-    #[schema(unknown)]
-    Other(UnknownVariant),
-}
-
-/// `ModeCritical` with its must-understand `On` retired in the lockfile.
-#[derive(Debug, PartialEq, Schema)]
-#[schema(unfrozen)]
-enum ModeRetired {
-    Off,
-    #[schema(unknown)]
-    Other(UnknownVariant),
-}
-
-#[derive(Debug, PartialEq, Schema)]
-#[schema(unfrozen)]
-enum ModeGrown {
-    Off,
-    On,
-    #[schema(unknown)]
-    Other(UnknownVariant),
-}
-
-#[derive(Debug, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
-enum Unit {
-    Dot,
-}
-
-#[derive(Debug, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
-enum Grown {
-    Dot { radius: Option<f64> },
 }

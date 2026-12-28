@@ -6,6 +6,7 @@ use uuid::Uuid;
 use crate::database_schema::root::DatabaseSchemaRoot;
 
 mod a_choice_option_takes_an_icon_and_can_be_closed_and_the_default;
+mod a_damaged_field_says_so_until_its_type_is_chosen_again;
 mod a_field_dragged_below_another_moves_after_it;
 mod a_relation_field_names_the_database_it_links_to;
 mod adding_a_field_appends_a_string_field;

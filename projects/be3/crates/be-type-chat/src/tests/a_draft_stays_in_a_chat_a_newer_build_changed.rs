@@ -40,7 +40,7 @@ fn a_draft_stays_in_a_chat_a_newer_build_changed() {
     let taken = chat
         .child_operations(ChildChange::Delete(block), 0)
         .expect("the draft is listed");
-    assert!(chat.refuses_child(&taken, &[block]).is_some());
+    assert!(chat.refuses_child(&taken, &[block]));
     chat.apply(&taken[0]);
     assert!(
         chat.child_operations(ChildChange::Delete(block), 0)

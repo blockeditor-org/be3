@@ -52,6 +52,7 @@ mod a_burst_of_view_state_writes_is_journaled_as_one_put_each;
 mod a_cancelled_drag_tells_peers_to_drop_it;
 mod a_child_change_some_of_which_is_locked_is_refused_whole;
 mod a_child_change_to_a_folder_this_build_cannot_read_is_answered_as_locked;
+mod a_child_only_something_damaged_names_leaves_and_takes_that_with_it;
 mod a_commit_refused_as_the_outbox_drains_fails_its_edit_instead_of_settling_it;
 mod a_conflicting_merge_keeps_the_unsealed_side_as_a_commit;
 mod a_document_hands_back_what_its_save_wrote;
@@ -524,8 +525,8 @@ impl LiveEdit for Logbook {
         LiveEdit::locked(&self.counter, operation)
     }
 
-    fn unread_naming(&self, block: Uuid) -> Option<be_block_content::Misread> {
-        LiveEdit::unread_naming(&self.counter, block)
+    fn locks_naming(&self, block: Uuid) -> bool {
+        LiveEdit::locks_naming(&self.counter, block)
     }
 
     fn apply(&mut self, operation: &Edit) {

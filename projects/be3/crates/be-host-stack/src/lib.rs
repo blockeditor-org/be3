@@ -1173,8 +1173,8 @@ pub enum ChildAnswer {
 pub enum Refusal {
     /// The type does not take it.
     Type,
-    /// This build does not read what it would change (`be_sdk_type_api::Changed::Locked`).
-    Unread(be_block_content::Misread),
+    /// A newer build changed what it would change (`be_sdk_type_api::Changed::Locked`).
+    Newer,
 }
 
 /// What a child change (`change_child`) came to: none while the container's type has yet to

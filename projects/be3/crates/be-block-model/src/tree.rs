@@ -5,10 +5,10 @@ use uuid::Uuid;
 
 use crate::items::ItemsState;
 use crate::rebase::Spot;
-use crate::schema::Accepts;
+use crate::schema::AcceptsEntry;
 use crate::{
-    Anchor, Change, Encoded, Fields, Items, Kind, Malformed, Misread, Object, ObjectId, Objects,
-    Place, Sequence, Shape, Touched, Value, stored,
+    Anchor, Change, Encoded, Fields, Items, KeptField, Kind, Malformed, Misread, Object, ObjectId,
+    Objects, Place, Sequence, Shape, Touched, Value, stored,
 };
 use be_lib_sequence::State;
 use be_lib_sequence::marks::{Rich, RichState};
@@ -275,43 +275,99 @@ impl Tree {
         };
         entries.get(key).is_some_and(|held| {
             let accepts = self.map_accepts(root, object, field);
-            accepts.is_some_and(|accepts| accepts(held) == Err(Misread::Newer))
+            accepts.is_some_and(|accepts| accepts(key, held) == Err(Misread::Newer))
         })
     }
 
-    /// Why this build does not read what of `object`, which holds a reference to `block`, holds it,
-    /// if it does not (`Document::unread_naming`).
-    pub(crate) fn unread_naming(
+    /// Whether what only a newer build reads of `object`, which holds a reference to `block`, may
+    /// hold it (`Document::locks_naming`).
+    pub(crate) fn locks_naming(&self, root: fn() -> Kind, object: ObjectId, block: Uuid) -> bool {
+        self.is_locked(object)
+            || self
+                .unread_entries(root, object, block)
+                .any(|(.., misread)| misread == Misread::Newer)
+    }
+
+    /// The changes that drop what is damaged of `object` and names `block`
+    /// (`Document::drop_naming`).
+    pub(crate) fn drop_naming(
         &self,
         root: fn() -> Kind,
         object: ObjectId,
         block: Uuid,
-    ) -> Option<Misread> {
-        let held = self.object(object)?;
-        if held.is_locked() {
-            return Some(Misread::Newer);
+        out: &mut Vec<Change>,
+    ) {
+        let entries = self.unread_entries(root, object, block);
+        let damaged = entries.filter(|(.., misread)| *misread == Misread::Damaged);
+        out.extend(damaged.map(|(field, key, _)| Change::Put {
+            object,
+            field,
+            key: key.clone(),
+            value: None,
+        }));
+        let Some(held) = self.object(object) else {
+            return;
+        };
+        let naming = |(id, field): (&u32, &KeptField)| {
+            let named = field.misread == Some(Misread::Damaged)
+                && crate::references::names(&field.bytes, block);
+            named.then_some(*id)
+        };
+        for id in held.kept.fields.iter().filter_map(naming) {
+            let kind = self.kind_of(root, object);
+            let index = kind.and_then(|kind| kind.properties.iter().position(|own| own.id == id));
+            let Some(field) = index.and_then(|index| u16::try_from(index).ok()) else {
+                continue;
+            };
+            // The blank it reads as.
+            let value = match self.value(object, field) {
+                Some(Value::Register(held)) => held.clone(),
+                _ => Encoded::default(),
+            };
+            out.push(Change::Set {
+                object,
+                field,
+                value,
+            });
         }
-        let kept = held.kept.fields.values();
-        let kept = kept
-            .filter(|field| crate::references::names(&field.bytes, block))
-            .filter_map(|field| field.misread);
-        let entries = held.fields.iter().zip(0..).filter_map(|(value, field)| {
-            let Value::Map(entries) = value else {
-                return None;
-            };
-            let naming = |(key, value): &(&Encoded, &Encoded)| {
-                crate::references::names(key, block) || crate::references::names(value, block)
-            };
-            let mut naming = entries.iter().filter(naming).peekable();
-            naming.peek()?;
-            let accepts = self.map_accepts(root, object, field)?;
-            naming.filter_map(|(_, value)| accepts(value).err()).max()
-        });
-        kept.chain(entries).max()
     }
 
-    /// What says whether the values' type of the map in `field` of `object` reads one.
-    fn map_accepts(&self, root: fn() -> Kind, object: ObjectId, field: u16) -> Option<Accepts> {
+    /// The entries of the maps of `object` that name `block` and this build does not read: the
+    /// map's field, the key, and why.
+    fn unread_entries(
+        &self,
+        root: fn() -> Kind,
+        object: ObjectId,
+        block: Uuid,
+    ) -> impl Iterator<Item = (u16, &Encoded, Misread)> {
+        let fields = self.object(object).map(|held| held.fields.iter().zip(0..));
+        fields
+            .into_iter()
+            .flatten()
+            .flat_map(move |(value, field)| {
+                let entries = match value {
+                    Value::Map(entries) => Some(entries),
+                    _ => None,
+                };
+                let naming = move |(key, value): &(&Encoded, &Encoded)| {
+                    crate::references::names(key, block) || crate::references::names(value, block)
+                };
+                let naming = entries.into_iter().flatten().filter(naming);
+                naming.filter_map(move |(key, value)| {
+                    let accepts = self.map_accepts(root, object, field)?;
+                    let misread = accepts(key, value).err()?;
+                    Some((field, key, misread))
+                })
+            })
+    }
+
+    /// What says whether the types of the map in `field` of `object` read an entry.
+    fn map_accepts(
+        &self,
+        root: fn() -> Kind,
+        object: ObjectId,
+        field: u16,
+    ) -> Option<AcceptsEntry> {
         let kind = self.kind_of(root, object)?;
         match kind.properties.get(usize::from(field))?.shape {
             Shape::Map { accepts } => Some(accepts),
@@ -413,6 +469,23 @@ impl Tree {
         moved
     }
 
+    /// Drops what is kept of each list that holds items after all, as saving would.
+    pub(crate) fn drop_filled(&mut self, root: fn() -> Kind) {
+        let unread: Vec<ObjectId> = self.unread.iter().copied().collect();
+        for id in unread {
+            let Some(kind) = self.kind_of(root, id) else {
+                continue;
+            };
+            if let Some(held) = self.objects.get_mut(&id) {
+                for (value, property) in held.fields.iter().zip(&kind.properties) {
+                    if matches!(value, Value::List(items) if !items.is_empty()) {
+                        held.kept.fields.remove(&property.id);
+                    }
+                }
+            }
+        }
+    }
+
     /// Of the first path of objects that nests too deep, the lowest two of one kind, the lower
     /// first.
     fn too_deep(&self, root: fn() -> Kind) -> Option<(ObjectId, ObjectId)> {
@@ -471,7 +544,7 @@ impl Tree {
             .unwrap_or(false)
     }
 
-    fn kind_of(&self, root: fn() -> Kind, object: ObjectId) -> Option<Kind> {
+    pub(crate) fn kind_of(&self, root: fn() -> Kind, object: ObjectId) -> Option<Kind> {
         let mut fields = Vec::new();
         let mut cursor = object;
         while cursor != ObjectId::ROOT {
@@ -524,30 +597,36 @@ impl Tree {
     }
 
     /// Drops what is kept of the field `change` writes in, if that is damaged, and says whether it
-    /// did. One `made` nothing of does so when it sets the field to what it reads as.
+    /// did. One `made` nothing of does so when it sets the field to what it reads as: for one that
+    /// is no register, to nothing.
     fn write_over(&mut self, root: fn() -> Kind, change: &Change, made: bool) -> bool {
         let Some(place) = change.written() else {
             return false;
         };
-        let damaged = self.object(place.object).is_some_and(|held| {
-            let mut kept = held.kept.fields.values();
-            kept.any(|field| field.misread == Some(Misread::Damaged))
-        });
+        let Some(id) = self.damaged(root, place) else {
+            return false;
+        };
         let sets = || match (change, self.value(place.object, place.field)) {
             (Change::Set { value, .. }, Some(Value::Register(held))) => held == value,
+            (Change::Set { value, .. }, Some(_)) => value.is_empty(),
             _ => false,
         };
-        if !damaged || !made && !sets() {
-            return false;
-        }
-        let property = self.kind_of(root, place.object).and_then(|kind| {
-            let properties = kind.properties.into_iter();
-            properties.map(|held| held.id).nth(usize::from(place.field))
-        });
-        let held = self.objects.get_mut(&place.object);
-        property
-            .zip(held)
-            .is_some_and(|(id, held)| held.drop_damaged(id))
+        (made || sets())
+            && self
+                .objects
+                .get_mut(&place.object)
+                .is_some_and(|held| held.kept.fields.remove(&id).is_some())
+    }
+
+    /// The id of the field at `place` if what is kept of it is damaged.
+    pub(crate) fn damaged(&self, root: fn() -> Kind, place: Place) -> Option<u32> {
+        let kept = &self.object(place.object)?.kept.fields;
+        let damaged = |field: &KeptField| field.misread == Some(Misread::Damaged);
+        // Only one that holds any is asked what kind it is.
+        kept.values().any(damaged).then_some(())?;
+        let kind = self.kind_of(root, place.object)?;
+        let id = kind.properties.get(usize::from(place.field))?.id;
+        kept.get(&id).is_some_and(damaged).then_some(id)
     }
 
     /// Keeps unread in each object what `other` does in the same one, and nothing else.

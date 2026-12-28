@@ -537,8 +537,8 @@ impl Describer {
 /// What may change: a member added that decodes when missing; a member retired that decodes
 /// when missing in the older build; a variant added
 /// to an enum that is not closed; a newtype for its field or back; a number widened within its signedness (an
-/// `f32` to an `f64`), where an older build refuses the wider value rather than misreading it,
-/// except inside a list whose items are not packed numbers; text read as bytes; an array read as
+/// `f32` to an `f64`), where an older build refuses the wider value rather than misreading it
+/// (`Error::is_newer`, which tells each such refusal from damage), except inside a list whose items are not packed numbers; text read as bytes; an array read as
 /// a list; a unit variant become a struct variant whose fields all decode when missing; and names.
 pub fn compatible(old: &Descriptor, new: &Descriptor) -> Vec<String> {
     let mut compare = Compare {
@@ -590,7 +590,11 @@ impl Compare<'_> {
                         (old.integer(), new.integer()),
                         (Some((a, x)), Some((b, y))) if a == b && x <= y
                     ));
-            if old_wire != new_wire && !widened {
+            // How the list itself is written says its items' type too: packed, or one by one.
+            let listed =
+                |of: &Descriptor, item: &Shape| of.wire(&Shape::List(Box::new(item.clone())));
+            let relisted = items == Items::List && listed(self.old, old) != listed(self.new, new);
+            if relisted || old_wire != new_wire && !widened {
                 return self.refuse(at, old, new);
             }
         }
