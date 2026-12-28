@@ -54,6 +54,24 @@ impl<K> DockingSnapshot<K> {
     }
 }
 
+impl<K: Clone> DockingSnapshot<K> {
+    /// The tabs the person knows, each a layout with it alone, the one shown last first, which
+    /// `DockingLayout::put_back` puts back once it was closed.
+    pub fn parts(&self) -> Vec<Self> {
+        let parts = self.state.parts().into_iter();
+        parts
+            .map(|state| {
+                let mut keys = Vec::new();
+                for tab in state.recent_tabs() {
+                    let named = self.keys.iter().filter(|(_, held)| *held == tab);
+                    keys.extend(named.cloned());
+                }
+                Self { state, keys }
+            })
+            .collect()
+    }
+}
+
 struct KeyMap {
     tabs: HashMap<DockId, TabId>,
     keys: HashMap<TabId, DockId>,
@@ -92,6 +110,8 @@ struct LayoutInner {
     place: Cell<Option<RenderFn<TabId, NodeId>>>,
     /// The tab asked for before the dock had it.
     awaited: RefCell<Option<(DockId, Asked)>>,
+    /// The tab to put back as it lay once its documents are declared, with what they are known as.
+    putting_back: RefCell<Option<(DockState, Vec<(DockId, TabId)>)>>,
     /// Whether a layout was restored since the host's was last heard.
     restoring: Cell<bool>,
 }
@@ -225,6 +245,16 @@ impl<K: DockKey> DockingLayout<K> {
             }
         }
         DockingSnapshot { state, keys }
+    }
+
+    /// Has the documents of `part` (`DockingSnapshot::parts`) that are declared next, together, go
+    /// back as they lay in it, as a tab just opened. Call as `restore`, before the write that
+    /// declares them.
+    pub fn put_back(&self, part: DockingSnapshot<K>) {
+        let DockingSnapshot { state, keys } = part;
+        let keys = keys.iter().map(|(key, tab)| (DockId::of(key), *tab));
+        let putting_back = &self.any.inner().putting_back;
+        putting_back.replace(Some((state, keys.collect())));
     }
 
     pub fn tab_of(&self, key: &K) -> Option<TabId> {
@@ -387,6 +417,7 @@ impl AnyDockingLayout {
             dialogs: RefCell::default(),
             place: Cell::new(None),
             awaited: RefCell::default(),
+            putting_back: RefCell::default(),
             restoring: Cell::new(false),
         };
         let layout = move |inner| Self {
@@ -946,6 +977,13 @@ impl AnyDockingLayout {
         if let Some(grafted) = grafted {
             self.ask(DockRequest::Restore(grafted));
         }
+        let put_back = inner.putting_back.borrow().as_ref().is_some_and(|(_, keys)| {
+            let mut keys = keys.iter();
+            keys.any(|(id, _)| self.contains_tab(self.tab_of_id(id)))
+        });
+        if put_back {
+            inner.putting_back.take();
+        }
         let awaited = inner.awaited.take();
         if let Some((id, asked)) = awaited {
             self.ask_for(id, asked);
@@ -1057,6 +1095,11 @@ impl AnyDockingLayout {
         let beside = beside.filter_map(|(tab, opens)| match opens {
             DockOpensIn::Beside(of) => Some((*tab, *of)),
             DockOpensIn::After(_) => None,
+        });
+        spec.putting_back = self.inner().putting_back.borrow().as_ref().map(|(part, keys)| {
+            let keys = keys.iter().map(|(id, tab)| (*tab, self.mint(id)));
+            let keys: HashMap<TabId, TabId> = keys.collect();
+            part.renamed(&|tab| keys.get(&tab).copied())
         });
         spec.side_panes = std::mem::take(&mut found.side_panes);
         spec.side_panes.extend(beside);
