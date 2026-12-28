@@ -54,6 +54,8 @@ mod pairing_with_a_different_code_fails;
 mod pairing_with_the_same_code_shares_a_key;
 mod the_empty_tree_is_a_prefix_only_under_its_own_root;
 mod the_hosted_handshake_makes_noises_published_ik_vector;
+mod what_a_phrase_and_a_code_make_is_what_it_was_before;
+mod what_is_hashed_is_what_it_was_before;
 mod what_an_account_seals_for_itself_opens_only_with_its_secret;
 
 /// The organization the blocks of these tests are in.
