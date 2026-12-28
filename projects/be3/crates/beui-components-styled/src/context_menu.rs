@@ -166,10 +166,7 @@ pub fn MenuRows(
     on_scroll: Callback<ScrollPosition>,
 ) -> NodeId {
     view! {
-        <unstyled::Menu
-            items
-            open={Binding::new(active.memo(), Callback::empty())}
-        >||
+        <unstyled::Menu items open={Binding::new(active.memo(), Callback::empty())}>||
             <MenuDropdown on_scroll />
         </unstyled::Menu>
     }

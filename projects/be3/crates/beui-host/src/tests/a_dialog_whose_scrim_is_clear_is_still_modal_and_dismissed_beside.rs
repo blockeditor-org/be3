@@ -18,14 +18,14 @@ fn a_dialog_whose_scrim_is_clear_is_still_modal_and_dismissed_beside() {
         view! {
             <ThemeProvider theme=Theme::EPAPER>
                 <Layers>
-                <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
-                    <Frame fill=ColorRole::Background>
-                        <Text>"beneath"</Text>
-                    </Frame>
-                </Interactive>
-                <Dialog open={open} title="Discard" on_dismiss={move || open.set(false)}>
-                    <Text>"Discard the changes?"</Text>
-                </Dialog>
+                    <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
+                        <Frame fill=ColorRole::Background>
+                            <Text>"beneath"</Text>
+                        </Frame>
+                    </Interactive>
+                    <Dialog open={open} title="Discard" on_dismiss={move || open.set(false)}>
+                        <Text>"Discard the changes?"</Text>
+                    </Dialog>
                 </Layers>
             </ThemeProvider>
         }

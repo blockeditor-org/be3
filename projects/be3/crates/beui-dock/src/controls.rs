@@ -9,8 +9,8 @@ use beui_view::reactive::*;
 use beui_view::types::window::{WindowEdge, WindowId};
 use beui_view::types::{Direction, HostTransform, PointerPress, Pos2, Rect, Vec2};
 
-use crate::link::{DockBarMove, DockDragStage, DockHosted, DockRequest};
 use crate::DockMode;
+use crate::link::{DockBarMove, DockDragStage, DockHosted, DockRequest};
 
 pub trait DockTabDriver {
     fn handle(&self, tab: TabId) -> Option<NodeId>;

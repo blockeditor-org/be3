@@ -11,7 +11,11 @@ fn a_page_slid_over_another_hides_it_to_the_edges() {
     let _root = RootScope::new();
     let document = build_node(move || {
         view! {
-            <BackSlide behind={|| view! { <Text>"Beneath"</Text> }}>
+            <BackSlide
+                behind={|| view! {
+                    <Text>"Beneath"</Text>
+                }}
+            >
                 <Text>"Over"</Text>
             </BackSlide>
         }

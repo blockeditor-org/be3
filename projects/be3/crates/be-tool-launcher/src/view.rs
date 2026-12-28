@@ -65,9 +65,7 @@ pub(crate) fn Launcher(model: Model) -> NodeId {
                                     }}
                                 >
                                     <List spacing=Space::None>
-                                        <Frame
-                                            padding={Padding::symmetric(Space::Md, Space::Xs)}
-                                        >
+                                        <Frame padding={Padding::symmetric(Space::Md, Space::Xs)}>
                                             <Button
                                                 icon_only=true
                                                 glyph=ICON_ARROW_LEFT

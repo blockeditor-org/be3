@@ -335,10 +335,7 @@ fn FilesPage(tools: RowTools, query: Signal<String>, content_node: NodeRef) -> N
                                 <Frame
                                     padding={Padding::ZERO.top(PADDING).left(PADDING).right(PADDING)}
                                 >
-                                    <Text
-                                        style=TextStyle::CAPTION
-                                        @test_id={"file-tree.matches"}
-                                    >
+                                    <Text style=TextStyle::CAPTION @test_id={"file-tree.matches"}>
                                         {count}
                                     </Text>
                                 </Frame>

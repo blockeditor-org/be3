@@ -39,24 +39,32 @@ fn what_opens_after_a_toast_covers_it_and_a_toast_comes_over_what_is_open() {
         let document = build_node(move || {
             let area = NodeRef::new();
             view! {
-                <Frame @node_ref=&area width=400.0 height=300.0><List spacing=Space::None>
-                    <Toasts
-                        anchor={area}
-                        toasts={toasts}
-                        on_dismiss={|_: u64| {}}
-                        on_action={move |(id, key): (u64, String)| {
-                            heard.update(|heard| heard.push(format!("{id} {key}")))
-                        }}
-                        on_activate={|_: u64| {}}
-                    />
-                    <ModalSheet open={open} detent=Detent::Fit on_close={move || open.set(false)}>
-                        <List spacing=Space::None><Button
-                            @test_id="row"
-                            label="Row"
-                            on_click={move || heard.update(|heard| heard.push("row".to_owned()))}
+                <Frame @node_ref=&area width=400.0 height=300.0>
+                    <List spacing=Space::None>
+                        <Toasts
+                            anchor={area}
+                            toasts={toasts}
+                            on_dismiss={|_: u64| {}}
+                            on_action={move |(id, key): (u64, String)| {
+                                heard.update(|heard| heard.push(format!("{id} {key}")))
+                            }}
+                            on_activate={|_: u64| {}}
                         />
-                        <Frame height=150.0 /></List>
-                    </ModalSheet></List>
+                        <ModalSheet
+                            open={open}
+                            detent=Detent::Fit
+                            on_close={move || open.set(false)}
+                        >
+                            <List spacing=Space::None>
+                                <Button
+                                    @test_id="row"
+                                    label="Row"
+                                    on_click={move || heard.update(|heard| heard.push("row".to_owned()))}
+                                />
+                                <Frame height=150.0 />
+                            </List>
+                        </ModalSheet>
+                    </List>
                 </Frame>
             }
         });
