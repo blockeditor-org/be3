@@ -269,6 +269,9 @@ pub trait AsyncRead {
         part: PartRef,
         range: Range<u64>,
     ) -> std::pin::Pin<Box<dyn Future<Output = Result<Vec<u8>, String>> + '_>>;
+
+    /// Lets the caller's other work go first (`Parts::rest`).
+    fn rest(&self) -> std::pin::Pin<Box<dyn Future<Output = ()> + '_>>;
 }
 
 impl AsyncRead for PartReader {
@@ -280,6 +283,11 @@ impl AsyncRead for PartReader {
         let end = range.end.min(part.length());
         let start = range.start.min(end);
         PartReader::read(self, part, start, end - start)
+    }
+
+    /// A module merges indexes by their parts and indexes no text: nothing there takes long.
+    fn rest(&self) -> std::pin::Pin<Box<dyn Future<Output = ()> + '_>> {
+        Box::pin(std::future::ready(()))
     }
 }
 
@@ -303,6 +311,10 @@ impl<F: AsyncRead> Parts for Reader<'_, F> {
                 )
             }
         }
+    }
+
+    fn rest(&self) -> std::pin::Pin<Box<dyn Future<Output = ()> + '_>> {
+        self.read.rest()
     }
 }
 

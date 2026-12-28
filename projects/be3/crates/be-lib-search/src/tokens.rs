@@ -4,13 +4,18 @@
 
 use unicode_normalization::UnicodeNormalization;
 
-use crate::{BODY, NAME, Text};
+use std::collections::{BTreeMap, HashMap};
+
+use crate::{BODY, NAME, Parts, Rests, Text};
 
 /// A longer word is split into terms of at most this many bytes.
 const LONGEST_TERM: usize = 64;
 
 /// The folded form of a word, as terms are kept.
 pub fn fold(word: &str) -> String {
+    if word.is_ascii() {
+        return word.to_ascii_lowercase();
+    }
     let folded = caseless::default_case_fold_str(&word.nfkc().collect::<String>());
     folded.nfc().collect()
 }
@@ -47,16 +52,41 @@ pub(crate) fn key(field: u8, term: &str) -> Vec<u8> {
     key
 }
 
-/// The keys of a document's terms with their positions, per field, and each
-/// field's length in terms.
-pub(crate) fn document_terms(text: &Text) -> (Vec<(Vec<u8>, u32)>, [u32; 2]) {
-    let mut out = Vec::new();
+/// The keys of a document's terms, each with its positions, and each field's length in terms.
+/// Each word the text holds is folded once, however often it stands there.
+pub(crate) async fn document_terms(
+    parts: &impl Parts,
+    text: &Text,
+) -> (BTreeMap<Vec<u8>, Vec<u32>>, [u32; 2]) {
+    let mut out: BTreeMap<Vec<u8>, Vec<u32>> = BTreeMap::new();
     let mut lengths = [0; 2];
+    let mut rests = Rests::default();
     for (field, text) in [(NAME, &text.name), (BODY, &text.body)] {
-        for (position, term) in terms(text).enumerate() {
-            out.push((key(field, &term), position as u32));
-            lengths[field as usize] = position as u32 + 1;
+        // Each word's terms, several for a long one, and where each time it stands begins.
+        let mut words: HashMap<&str, (Vec<String>, Vec<u32>)> = HashMap::new();
+        let length = &mut lengths[field as usize];
+        for range in be_lib_graphemes::words(text.as_bytes()) {
+            let word = &text[range];
+            let (terms, starts) = words
+                .entry(word)
+                .or_insert_with(|| (split(fold(word)), Vec::new()));
+            starts.push(*length);
+            *length += terms.len() as u32;
+            rests.went_over_one(parts).await;
         }
+        for (terms, starts) in words.into_values() {
+            for (after, term) in terms.iter().enumerate() {
+                out.entry(key(field, term))
+                    .or_default()
+                    .extend(starts.iter().map(|start| start + after as u32));
+            }
+            rests.went_over_one(parts).await;
+        }
+    }
+    // Words that fold to one term each brought theirs.
+    for positions in out.values_mut() {
+        positions.sort_unstable();
+        rests.went_over_one(parts).await;
     }
     (out, lengths)
 }

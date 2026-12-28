@@ -56,6 +56,10 @@ impl AsyncRead for VaultRead<'_> {
             .map_err(|error| error.to_string());
         Box::pin(async move { read })
     }
+
+    fn rest(&self) -> std::pin::Pin<Box<dyn Future<Output = ()> + '_>> {
+        Box::pin(std::future::ready(()))
+    }
 }
 
 #[test]

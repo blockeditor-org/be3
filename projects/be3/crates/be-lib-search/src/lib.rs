@@ -57,7 +57,7 @@ mod varint;
 use be_wasm_schema::Schema;
 use std::{
     cell::RefCell,
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, btree_map},
     future::Future,
     ops::Range,
 };
@@ -175,6 +175,26 @@ pub trait Parts {
         part: &'a PartName,
         range: Range<u64>,
     ) -> std::pin::Pin<Box<dyn Future<Output = Result<Vec<u8>, Error>> + 'a>>;
+
+    /// Lets the caller's other work go first when a change has held it up for long: asked
+    /// between two pieces of the work a change does between its reads (`Rests`).
+    fn rest(&self) -> std::pin::Pin<Box<dyn Future<Output = ()> + '_>>;
+}
+
+/// Counts what a change goes over, asking for a rest (`Parts::rest`) every so many.
+#[derive(Default)]
+pub(crate) struct Rests(u32);
+
+impl Rests {
+    /// The words or terms gone over between two rests.
+    pub(crate) const EVERY: u32 = 256;
+
+    pub(crate) async fn went_over_one(&mut self, parts: &impl Parts) {
+        self.0 += 1;
+        if self.0.is_multiple_of(Self::EVERY) {
+            parts.rest().await;
+        }
+    }
 }
 
 /// Where a compaction writes the parts of the segments it merges, a piece at a time as it goes
@@ -220,6 +240,10 @@ impl Parts for MemoryParts {
             let start = (range.start as usize).min(end);
             Ok(bytes[start..end].to_vec())
         })
+    }
+
+    fn rest(&self) -> std::pin::Pin<Box<dyn Future<Output = ()> + '_>> {
+        Box::pin(std::future::ready(()))
     }
 }
 
@@ -515,17 +539,21 @@ impl Index {
             }
         }
         let mut newest: BTreeMap<DocId, Change> = BTreeMap::new();
-        for item in batch.put {
-            newest
-                .entry(item.doc.clone())
-                .or_insert(Change::Put(item.clone()))
-                .newest(Change::Put(item), latest);
-        }
-        for (doc, commit) in batch.removed {
-            newest
-                .entry(doc.clone())
-                .or_insert(Change::Remove(commit))
-                .newest(Change::Remove(commit), latest);
+        let puts = batch
+            .put
+            .into_iter()
+            .map(|put| (put.doc.clone(), Change::Put(put)));
+        let removals = batch
+            .removed
+            .into_iter()
+            .map(|(doc, commit)| (doc, Change::Remove(commit)));
+        for (doc, change) in puts.chain(removals) {
+            match newest.entry(doc) {
+                btree_map::Entry::Vacant(entry) => {
+                    entry.insert(change);
+                }
+                btree_map::Entry::Occupied(mut entry) => entry.get_mut().newest(change, latest),
+            }
         }
         let mut fresh = Vec::new();
         for (doc, change) in newest {
@@ -543,6 +571,13 @@ impl Index {
                 continue;
             }
             let old_place = old.as_ref().and_then(|old| old.place);
+            let digest = match &change {
+                Change::Put(Put { text, .. }) => text.as_ref().map(Text::digest),
+                Change::Remove(_) => None,
+            };
+            if digest.is_some() {
+                parts.rest().await;
+            }
             match change {
                 Change::Remove(commit) => {
                     masks.extend(old_place);
@@ -550,14 +585,14 @@ impl Index {
                 }
                 // Text the index already holds for it: only its commit and source move.
                 Change::Put(Put {
-                    text: Some(text),
+                    text: Some(_),
                     commit,
                     source,
                     partial,
                     ..
                 }) if old
                     .as_ref()
-                    .is_some_and(|old| !old.is_removed() && old.digest == Some(text.digest())) =>
+                    .is_some_and(|old| !old.is_removed() && old.digest == digest) =>
                 {
                     if let Some(mut entry) = old {
                         entry.commit = commit;
@@ -574,7 +609,7 @@ impl Index {
                     ..
                 }) => {
                     masks.extend(old_place);
-                    fresh.push((doc, commit, source, text, partial));
+                    fresh.push((doc, commit, source, text, digest, partial));
                 }
                 Change::Put(Put {
                     text: None,
@@ -596,18 +631,21 @@ impl Index {
         }
         if !fresh.is_empty() {
             let (meta, segment_parts, places) = segment::build_from_text(
+                parts,
                 origin,
                 fresh
                     .iter()
-                    .map(|(doc, commit, _, text, _)| (doc, *commit, text)),
-            );
-            for ((doc, commit, source, text, partial), local) in fresh.into_iter().zip(places) {
+                    .map(|(doc, commit, _, text, _, _)| (doc, *commit, text)),
+            )
+            .await;
+            for ((doc, commit, source, _, digest, partial), local) in fresh.into_iter().zip(places)
+            {
                 table.put(Entry {
                     doc,
                     commit,
                     indexed: commit,
                     source,
-                    digest: Some(text.digest()),
+                    digest,
                     place: Some(Place {
                         segment: origin,
                         local,
