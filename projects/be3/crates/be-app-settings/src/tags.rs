@@ -4,7 +4,7 @@ use be_sdk_beui::beui::icons::{ICON_PLUS, ICON_TRASH};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Vec2};
-use be_sdk_beui::{BlockQuery, Editor, Loaded};
+use be_sdk_beui::{BlockQuery, Editor, LiveExt, Loaded};
 use be_sdk_database::tags::TagDot;
 use beui::{Align, Direction};
 use uuid::Uuid;
@@ -36,20 +36,20 @@ impl be_sdk_beui::BeuiRoot for TagsRoot {
 
 fn owner_name(editor: Editor) -> Option<String> {
     let blocks = editor.blocks();
-    let parent = blocks.info(editor.block_id())?.parent?.block()?;
-    let held = blocks.info(parent)?;
+    let parent = blocks.info(editor.block_id()).read()?.parent?.block()?;
+    let held = blocks.info(parent).read()?;
     if held.block_type == SettingsContent::CONTENT_TYPE {
         return None;
     }
-    Some(held.label(editor.block_types().as_ref()).name)
+    Some(held.label(editor.block_types().read().as_ref()).name)
 }
 
 #[component]
 pub fn TagsView(editor: Editor) -> NodeId {
     let block = editor.block_id();
     let _watched = store((
-        editor.blocks().watch(BlockQuery::Block(block)),
-        editor.blocks().watch(BlockQuery::Parents(block)),
+        editor.blocks().blocks(BlockQuery::Block(block)),
+        editor.blocks().blocks(BlockQuery::Parents(block)),
     ));
     let tags = editor.block_content::<TagsContent>();
     let ids = tags.project(|tags| tags.root().tags());
@@ -118,7 +118,7 @@ fn TagRow(editor: Editor, tag: Uuid) -> NodeId {
         }
     };
     let remove = move || editor.remove_tag(editor.block_id(), tag);
-    let found = editor.watch_blocks(BlockQuery::Backrefs(tag));
+    let found = editor.blocks().blocks(BlockQuery::Backrefs(tag)).signal();
     let tagged = create_memo(move || {
         found
             .get()
@@ -178,14 +178,14 @@ fn TagRow(editor: Editor, tag: Uuid) -> NodeId {
 #[component]
 fn TaggedBlock(editor: Editor, block: Uuid) -> NodeId {
     let label = move || {
-        let types = editor.block_types();
-        editor.blocks().info(block).map_or_else(
+        let types = editor.block_types().read();
+        editor.blocks().info(block).read().map_or_else(
             || "A block you can't open".to_owned(),
             |info| info.label(types.as_ref()).name,
         )
     };
     let open = move || {
-        if let Some(info) = editor.blocks().info(block) {
+        if let Some(info) = editor.blocks().info(block).read() {
             editor.host().open_block(block, info.block_type);
         }
     };

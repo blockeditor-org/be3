@@ -299,7 +299,7 @@ Writes go through `ContentProjection::operate`, which applies to the visible
 content at once and queues the operation for the replica. It is dropped while
 the block may not be edited and until the content has arrived, since an edit
 against missing content would land in the wrong place. Graph queries
-(`editor.watch_blocks(query)`) are `Ready` memos too.
+(`editor.blocks().blocks(query).signal()`) are `Ready` memos too.
 
 An editor shows nothing it would correct a moment later: no empty or editable
 view before the content arrives, no placeholder the next answer replaces. Each

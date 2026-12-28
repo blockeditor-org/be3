@@ -48,9 +48,10 @@ fn narrowing_one_kind_of_block_watch_keeps_the_others() {
         BlockParent::Block(folder),
     ));
     let host = test.host().clone();
-    let listing = host.graph().watch(BlockQuery::Children(folder));
-    let followed = host.watch_history(history);
-    host.watch_artifacts([kept, dropped]);
+    let listing = host.graph().blocks(BlockQuery::Children(folder));
+    let followed = host.history(history);
+    let artifact_kept = host.artifact(kept);
+    let artifact_dropped = host.artifact(dropped);
     test.run();
     let before = test.block_watches();
     let op_of = |watches: &[(be_sdk_api::ops::OpId, BlockSubject)], subject: BlockSubject| {
@@ -80,7 +81,7 @@ fn narrowing_one_kind_of_block_watch_keeps_the_others() {
     test.set_artifact(dropped, Some(artifact(dropped, "dropped")));
     test.run();
 
-    host.watch_artifacts([kept]);
+    drop(artifact_dropped);
     test.run();
     let after = test.block_watches();
     assert_eq!(
@@ -105,39 +106,40 @@ fn narrowing_one_kind_of_block_watch_keeps_the_others() {
         );
     }
 
-    let listed = listing.read().expect("the folder was listed");
+    let listed = listing.get().expect("the folder was listed");
     assert_eq!(
         listed.iter().map(|block| block.id).collect::<Vec<_>>(),
         [child]
     );
     assert!(
-        host.history(history).is_some_and(|it| it.can_undo),
+        followed.get().is_some_and(|it| it.can_undo),
         "the history reached its block"
     );
     assert!(
-        host.history(kept).is_none(),
+        host.history(kept).get().is_none(),
         "a history lands only on its own block"
     );
     assert_eq!(
-        host.artifact(kept)
+        artifact_kept
+            .get()
             .and_then(|state| state.summary)
             .as_deref(),
         Some("kept"),
         "the artifact's state is kept once the other closes"
     );
     assert!(
-        host.artifact(history).is_none(),
+        host.artifact(history).get().is_none(),
         "an artifact state lands only on its own block"
     );
 
-    let head = host.watch_head(history);
+    let head = host.stored_head(history);
     test.run();
     assert!(op_of(&test.block_watches(), BlockSubject::Head(history)).is_some());
     drop(followed);
-    let followed = host.watch_history(history);
+    let followed = host.history(history);
     test.run();
     assert!(
-        host.history(history).is_some_and(|it| it.can_undo),
+        followed.get().is_some_and(|it| it.can_undo),
         "watched again before the host heard, it keeps what it heard"
     );
     drop((followed, head));

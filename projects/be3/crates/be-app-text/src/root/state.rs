@@ -9,7 +9,7 @@ use std::sync::Arc;
 use be_sdk_beui::BlockQuery;
 use be_sdk_beui::be_block_content::ViewStateKind;
 use be_sdk_beui::be_block_content::presence::pick_free_color;
-use be_sdk_beui::{BlockList, Blocks};
+use be_sdk_beui::{BlockGraph, BlockList, LiveExt};
 use be_sdk_beui::{ChildState, ContentProjection, Editor, EditorHost, LinkBaseWatch};
 use be_sdk_text::SharedCaret;
 use be_sdk_text::live_text::Synced;
@@ -64,13 +64,13 @@ pub(crate) struct State {
     /// Set once the position saved for the text was put back (or there was none), after which a
     /// place it was opened at may take the caret (`select_where_opened`).
     pub position_restored: Signal<bool>,
-    pub peers: ReadSignal<Vec<(u64, TextCursor)>>,
+    pub peers: Memo<Vec<(u64, TextCursor)>>,
     pub remote_cursors: Memo<Vec<(u64, TextCursor)>>,
     inner: Stored<Inner>,
 }
 
 pub(crate) struct Inner {
-    pub client: Blocks,
+    pub client: BlockGraph,
     content: ContentProjection<TextContent>,
     adopted: Cell<bool>,
     pub document: Arc<BlockDocument>,
@@ -105,7 +105,7 @@ impl State {
         let text =
             TextAreaState::new(Arc::clone(&document) as Arc<dyn beui_text_editor_core::Document>);
         text.with_core_mut(|core| core.config.inside_atomic_unit = inside_block_url);
-        let dependencies = client.watch(BlockQuery::References(block_id));
+        let dependencies = client.blocks(BlockQuery::References(block_id));
         let embeds = create_signal(Vec::new());
         let hex_view = create_signal(false);
         let kept_line_numbers = editor.view_state::<LineNumbers>();
@@ -117,7 +117,7 @@ impl State {
                 .is_some_and(|kept| kept.0)
         });
         let hex_insert_mode = create_signal(false);
-        let peers = editor.peers::<TextCursor>();
+        let peers = editor.peers::<TextCursor>().signal();
         let visible = editor.presence_visible();
         let remote_cursors = create_memo(move || {
             if !visible.get() {

@@ -1,4 +1,3 @@
-use be_sdk_beui::BlockQuery;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::icons::{
@@ -7,6 +6,7 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
+use be_sdk_beui::{BlockQuery, LiveExt};
 use be_type_database::database_schema::{DatabaseField, DatabaseFieldType};
 use be_type_database::database_view::{
     DatabaseView, DatabaseViewKind, DatabaseViewSort, SortDirection,
@@ -89,9 +89,9 @@ pub fn DisplayOptions(data: Data) -> NodeId {
                     <Text style=TextStyle::CAPTION color=TextColor::Muted>{sharing}</Text>
                     <ForEach value={others}>|other: Uuid| {
                         let editor = data.editor();
-                        let found = editor.watch_blocks(BlockQuery::Block(other));
+                        let found = editor.blocks().blocks(BlockQuery::Block(other)).signal();
                         let name = create_memo(move || {
-                            let types = editor.block_types();
+                            let types = editor.block_types().read();
                             found
                                 .get()
                                 .ok()

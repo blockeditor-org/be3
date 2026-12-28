@@ -429,7 +429,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 _ => None,
             },
             types.map(|declared| declared.content_type()).collect(),
-            move |block| blocks.info(block).is_some(),
+            move |block| blocks.info(block).get().is_some(),
         );
         let block_type = host.block_type().unwrap_or_default();
         let (account_id, organization_id, client_id) =
@@ -1355,7 +1355,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         }
     }
 
-    /// The state of an artifact block the editor watches (`EditorHost::watch_artifacts`).
+    /// The state of an artifact block the editor watches (`EditorHost::artifact`).
     pub fn set_artifact(&mut self, block: Uuid, state: Option<be_sdk_api::ArtifactState>) {
         self.link.offer_artifact(block, state);
     }

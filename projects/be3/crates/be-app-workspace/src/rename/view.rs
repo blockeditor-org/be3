@@ -5,7 +5,7 @@ use be_sdk_beui::beui::icons::{ALL, ICON_SEARCH, named};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Color32, Key, KeyAt, KeyPhase, NodeId, TextAlign};
-use be_sdk_beui::{BlockQuery, DialogAnswer, Editor};
+use be_sdk_beui::{BlockQuery, DialogAnswer, Editor, LiveExt};
 use uuid::Uuid;
 
 use beui::{Align, Align2, Direction};
@@ -66,18 +66,18 @@ pub(crate) fn matching(search: &str) -> Vec<&'static str> {
 
 #[component]
 pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
-    let watched = editor.blocks().watch(BlockQuery::Block(block));
+    let watched = editor.blocks().blocks(BlockQuery::Block(block));
     let blocks = editor.blocks();
     let info = store(move || {
         watched
             .read()
             .ok()
             .and_then(|list| list.into_iter().next())
-            .or_else(|| blocks.info(block))
+            .or_else(|| blocks.info(block).read())
     });
     let named = create_memo(move || {
         info.with(|info| info())
-            .map(|info| info.label(editor.block_types().as_ref()).name)
+            .map(|info| info.label(editor.block_types().read().as_ref()).name)
     });
     let known = create_memo(move || named.with(Option::is_some));
     let written = std::rc::Rc::new(std::cell::RefCell::new(
@@ -140,7 +140,7 @@ pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
         },
     );
     let look = create_memo(move || {
-        let types = editor.block_types();
+        let types = editor.block_types().read();
         let info = info.with(|info| info());
         let block_type = info.as_ref().map(|info| info.block_type);
         Look {

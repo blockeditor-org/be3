@@ -1,7 +1,7 @@
-use be_sdk_beui::Editor;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::{Key, KeyPhase};
 use be_sdk_beui::block_menu::rename_block;
+use be_sdk_beui::{Editor, LiveExt};
 use uuid::Uuid;
 
 use super::history::History;
@@ -101,7 +101,12 @@ impl Renaming {
         if let RowKey::Block(path) = key
             && let Some(id) = path.last()
         {
-            let was = self.editor.blocks().info(*id).and_then(|info| info.name());
+            let was = self
+                .editor
+                .blocks()
+                .info(*id)
+                .read()
+                .and_then(|info| info.name());
             if let Some(change) = rename_block(self.editor, *id, name)
                 && was.as_deref() != Some(name)
             {

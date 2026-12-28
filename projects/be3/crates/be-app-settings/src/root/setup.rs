@@ -164,7 +164,7 @@ struct DeviceSetupCell<'a> {
 pub(super) fn DeviceSection(setup: DeviceSetup, blocked: Memo<bool>) -> NodeId {
     let editor = setup.editor;
     let block = editor.block_id();
-    let listed = editor.blocks().watch(BlockQuery::Block(block));
+    let listed = editor.blocks().blocks(BlockQuery::Block(block));
     let name = create_memo(move || {
         listed
             .read()

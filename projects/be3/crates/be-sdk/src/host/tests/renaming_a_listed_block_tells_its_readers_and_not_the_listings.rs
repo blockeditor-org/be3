@@ -14,10 +14,10 @@ fn renaming_a_listed_block_tells_its_readers_and_not_the_listings() {
     let host = EditorHost::new(Waker::new(|| {}));
     let graph = host.graph();
     let query = BlockQuery::References(Uuid::from_u128(1));
-    let watch = graph.watch(query);
+    let ids = graph.block_ids(query);
     host.set_blocks(query, vec![named(10, "Notes"), named(11, "Plans")]);
     assert_eq!(
-        watch.ids(),
+        ids.get(),
         Ok(vec![Uuid::from_u128(10), Uuid::from_u128(11)])
     );
 
@@ -28,9 +28,9 @@ fn renaming_a_listed_block_tells_its_readers_and_not_the_listings() {
         let counter = Rc::clone(counter);
         move || counter.set(counter.get() + 1)
     };
-    let _order = watch.on_order_change(count(&reordered));
-    let _notes = graph.on_info(Uuid::from_u128(10), count(&renamed));
-    let _plans = graph.on_info(Uuid::from_u128(11), count(&untouched));
+    let _order = ids.on_change(count(&reordered));
+    let _notes = graph.info(Uuid::from_u128(10)).on_change(count(&renamed));
+    let _plans = graph.info(Uuid::from_u128(11)).on_change(count(&untouched));
 
     host.set_blocks(query, vec![named(10, "Notes!"), named(11, "Plans")]);
     assert_eq!(
@@ -48,5 +48,5 @@ fn renaming_a_listed_block_tells_its_readers_and_not_the_listings() {
 
     host.set_blocks(query, vec![named(11, "Plans")]);
     assert_eq!(reordered.get(), 2, "a block leaving the listing changes it");
-    assert_eq!(watch.ids(), Ok(vec![Uuid::from_u128(11)]));
+    assert_eq!(ids.get(), Ok(vec![Uuid::from_u128(11)]));
 }

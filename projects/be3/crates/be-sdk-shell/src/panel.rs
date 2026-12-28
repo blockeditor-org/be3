@@ -7,7 +7,7 @@ use be_sdk_beui::beui::icons::{ICON_CLOUD_OFF, ICON_LOCK};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{
-    AccessLevel, BlockInfo, BlockList, BlockParent, BlockQuery, Blocks, Pushed, Unreadable,
+    AccessLevel, BlockGraph, BlockInfo, BlockList, BlockParent, BlockQuery, LiveExt, Unreadable,
 };
 use be_sdk_beui::{
     ArtifactState, ChildBlock, ChildBlockHandle, ChildDockTab, ChildMode, ChildTarget, Editor,
@@ -95,14 +95,14 @@ pub struct Watched {
 }
 
 impl Watched {
-    fn follow(&mut self, client: &Blocks, id: Uuid) {
+    fn follow(&mut self, client: &BlockGraph, id: Uuid) {
         if self.id == Some(id) {
             return;
         }
         self.id = Some(id);
-        self.parents = Some(client.watch(BlockQuery::Parents(id)));
-        self.references = Some(client.watch(BlockQuery::References(id)));
-        self.backrefs = Some(client.watch(BlockQuery::Backrefs(id)));
+        self.parents = Some(client.blocks(BlockQuery::Parents(id)));
+        self.references = Some(client.blocks(BlockQuery::References(id)));
+        self.backrefs = Some(client.blocks(BlockQuery::Backrefs(id)));
     }
 }
 
@@ -145,6 +145,7 @@ fn read_item_info(
     let access = workspace.access(item.id);
     let ceiling = workspace.ceiling(item.id);
     let own = workspace.info(item.id);
+    let dynamic_artifact = own.as_ref().is_some_and(BlockInfo::is_artifact);
     let out_of_reach = own.as_ref().is_some_and(|info| info.out_of_reach);
     let unreadable = own.as_ref().and_then(|info| info.unreadable);
     let parent = own.as_ref().and_then(|info| info.parent);
@@ -179,19 +180,16 @@ fn read_item_info(
         access,
         ceiling,
         can_edit: workspace.can_edit(item.id),
-        dynamic_artifact: workspace
-            .info(item.id)
-            .is_some_and(|info| info.is_artifact()),
+        dynamic_artifact,
         type_name,
         parent,
         container: workspace.container_of(item.id),
         parents,
         references,
         backrefs,
-        artifact: {
-            workspace.editor().pushed(Pushed::Artifacts).track();
-            workspace.host().artifact(item.id)
-        },
+        artifact: dynamic_artifact
+            .then(|| workspace.editor().artifact(item.id).read())
+            .flatten(),
         deleted,
         out_of_reach,
         unreadable,

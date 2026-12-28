@@ -6,7 +6,9 @@ use std::time::{Duration, Instant};
 use be_sdk_beui::be_sdk_ui::{BlockCatalog, BlockLabel};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::ValueDrag;
-use be_sdk_beui::{BlockFilter, ChildTarget, ContentProjection, DragHold, Editor, PickAnchor};
+use be_sdk_beui::{
+    BlockFilter, ChildTarget, ContentProjection, DragHold, Editor, LiveExt, PickAnchor,
+};
 use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery};
 use be_type_video::VideoContent;
 use be_type_video::{
@@ -66,9 +68,9 @@ impl VideoState {
         let drag = create_signal(None);
         let dependencies = editor
             .blocks()
-            .watch(BlockQuery::References(editor.block_id()));
+            .blocks(BlockQuery::References(editor.block_id()));
         let labels = create_memo(move || {
-            let types: Rc<BlockCatalog> = editor.block_types();
+            let types: Rc<BlockCatalog> = editor.block_types().read();
             Ok(dependencies
                 .read()?
                 .into_iter()

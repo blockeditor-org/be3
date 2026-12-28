@@ -3,7 +3,9 @@ use std::collections::HashMap;
 use be_sdk_beui::be_block_content::BlockMetadata;
 use be_sdk_beui::be_block_content::ObjectId;
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::{BlockList, BlockParent, BlockQuery, ChildTarget, ContentProjection, Editor};
+use be_sdk_beui::{
+    BlockList, BlockParent, BlockQuery, ChildTarget, ContentProjection, Editor, LiveExt,
+};
 use be_type_presentation::{Presentation, PresentationContent};
 use uuid::Uuid;
 
@@ -57,7 +59,7 @@ impl Slides {
         };
         let dependencies = editor
             .blocks()
-            .watch(BlockQuery::References(editor.block_id()));
+            .blocks(BlockQuery::References(editor.block_id()));
         create_binding(move || slides.refresh(&dependencies));
         slides
     }
@@ -305,7 +307,7 @@ impl Slides {
             .into_iter()
             .map(|reference| (reference.id, reference))
             .collect();
-        let types = self.editor.block_types();
+        let types = self.editor.block_types().read();
         let items: Vec<_> = entries
             .into_iter()
             .map(|(id, block, notes)| {

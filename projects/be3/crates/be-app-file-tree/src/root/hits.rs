@@ -6,7 +6,7 @@ use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::ICON_FILE_TEXT;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{BlockQuery, Editor, Search, SearchHit};
+use be_sdk_beui::{BlockQuery, Editor, LiveExt, Search, SearchHit};
 use beui::{Align, Direction, Overflow};
 use uuid::Uuid;
 
@@ -22,7 +22,7 @@ pub(crate) fn content_hits(
         let text = filter.get();
         (!text.is_empty()).then_some(Search { text, within: None })
     });
-    let results = editor.search(search);
+    let results = create_memo(move || editor.search(search.get()?).read());
     let hits = create_memo(move || {
         results
             .get()
@@ -61,7 +61,7 @@ impl HitKey {
 /// Goes to the block of the hit `key` names at its match, where its editor supports a location.
 pub(crate) fn open_hit(editor: Editor, hits: Memo<Vec<SearchHit>>, key: &HitKey) {
     let hit = hits.with_untracked(|hits| hits.iter().find(|hit| HitKey::of(hit) == *key).cloned());
-    let info = untrack(|| editor.blocks().info(key.block));
+    let info = editor.blocks().info(key.block).get();
     let (Some(hit), Some(info)) = (hit, info) else {
         return;
     };
@@ -115,7 +115,7 @@ fn HitRow(editor: Editor, hits: Memo<Vec<SearchHit>>, key: HitKey) -> NodeId {
             hit.cloned().unwrap_or_default()
         })
     });
-    let info = editor.watch_blocks(BlockQuery::Block(block));
+    let info = editor.blocks().blocks(BlockQuery::Block(block)).signal();
     let found = create_memo(move || info.get().ok().and_then(|infos| infos.first().cloned()));
     let label = create_memo(move || {
         found

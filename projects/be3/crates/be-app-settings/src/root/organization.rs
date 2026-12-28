@@ -9,7 +9,7 @@ use be_sdk_beui::be_block_content::{
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{BlockParent, Editor, LayeredSettings};
+use be_sdk_beui::{BlockParent, Editor, LayeredSettings, LiveExt};
 use uuid::Uuid;
 
 use super::block::name_of;
@@ -199,7 +199,7 @@ where
 pub(super) fn OrganizationPage(editor: Editor) -> NodeId {
     let block = editor.block_id();
     let settings = create_memo(move || Some(block));
-    let locked = create_memo(move || !editor.blocks().access(block).can_manage());
+    let locked = create_memo(move || !editor.blocks().access(block).read().can_manage());
     view! {
         <Page>
             <Section grouped=true title="Sharing and workspaces" description={ABOUT}>

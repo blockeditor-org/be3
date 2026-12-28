@@ -6,7 +6,7 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{BlockQuery, Editor};
+use be_sdk_beui::{BlockQuery, Editor, LiveExt};
 use be_sdk_database::tags::{tag_color, tags_of};
 use be_sdk_database::use_choice_colors;
 use uuid::Uuid;
@@ -39,7 +39,7 @@ pub(crate) fn TagsMenu(editor: Editor, row: Memo<Option<Row>>) -> MenuItem {
     view! {
         <MenuItem label="Tags" glyph=ICON_TAG @test_id={"file-tree.tags".to_owned()}>
             <ForEach value={keys}>|tag: Uuid| {
-                let found = editor.watch_blocks(BlockQuery::Block(tag));
+                let found = editor.blocks().blocks(BlockQuery::Block(tag)).signal();
                 let colors = use_choice_colors();
                 let info = create_memo(move || found.get().ok().and_then(|found| found.into_iter().next()));
                 let label = move || {
@@ -55,7 +55,7 @@ pub(crate) fn TagsMenu(editor: Editor, row: Memo<Option<Row>>) -> MenuItem {
                     block.is_some_and(|block| {
                         editor
                             .blocks()
-                            .info(block)
+                            .info(block).read()
                             .is_some_and(|info| tags_of(&info.metadata).contains(&tag))
                     })
                 });
@@ -92,7 +92,7 @@ pub(crate) fn OpensIn(editor: Editor, row: Memo<Option<Row>>) -> MenuItem {
     let block = shown_block(row);
     let file_name = row.get_untracked().and_then(|row| row.file_name);
     let editors = create_memo(move || {
-        let types = editor.block_types();
+        let types = editor.block_types().read();
         block.map_or_else(Vec::new, |(_, block_type)| {
             types
                 .editors_for(block_type, file_name.as_deref())
@@ -107,7 +107,14 @@ pub(crate) fn OpensIn(editor: Editor, row: Memo<Option<Row>>) -> MenuItem {
         keys
     });
     let preferred = create_memo(move || {
-        block.and_then(|(id, _)| editor.blocks().info(id)?.metadata.get(&PREFERRED_EDITOR))
+        block.and_then(|(id, _)| {
+            editor
+                .blocks()
+                .info(id)
+                .read()?
+                .metadata
+                .get(&PREFERRED_EDITOR)
+        })
     });
     view! {
         <MenuItem label="Opens in" glyph=ICON_APP_WINDOW @test_id={"file-tree.opens-in".to_owned()}>
