@@ -2757,7 +2757,7 @@ async fn catch_up(
     };
     loop {
         let asked = peer.sent_since();
-        let page = peer.changed_page(root, after, PAGE, false).await?;
+        let page = peer.changed_page(root, after, PAGE).await?;
         peer.learn(&page.summaries).await?;
         let nodes: Vec<_> = page
             .summaries

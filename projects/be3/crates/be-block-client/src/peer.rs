@@ -5691,11 +5691,18 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// One page of what changed in the tree of `entry` (`BlockSummary::entry`) after `after`
-    /// (`ChangeCursor { changed: since, block: Uuid::max() }` starts): see `changed_since`.
-    /// With `follow`, this connection follows the entry from then on: `Event::TreeAdvanced`
-    /// tells as its tree changes, until `unfollow`. Every page of a read that is to follow does:
-    /// one that does not leaves what the connection is told as it was, and is told of nothing.
+    /// (`ChangeCursor { changed: since, block: Uuid::max() }` starts), following nothing: what the
+    /// connection is told of the tree stays as it was (`changed_since`).
     pub async fn changed_page(
+        &self,
+        entry: Uuid,
+        after: ChangeCursor,
+        limit: u32,
+    ) -> Result<ChangedPage, ClientError> {
+        self.tree_page(entry, after, limit, false).await
+    }
+
+    async fn tree_page(
         &self,
         entry: Uuid,
         after: ChangeCursor,
@@ -5717,7 +5724,10 @@ impl<S: ObjectStore> Peer<S> {
 
     /// Everything that changed after the sequence `since` in the tree of `entry`, every page of
     /// it: the summaries of the blocks in the tree that changed, the blocks that left it, and
-    /// the sequence to continue from. The connection follows the entry first.
+    /// the sequence to continue from. The connection follows the entry from then on:
+    /// `Event::TreeAdvanced` tells once that its tree changed, and nothing more until it is read
+    /// with this again, until `unfollow`. So a tree has one reader with this on a connection: of
+    /// two, one would take what the other is to be told of.
     pub async fn changed_since(
         &self,
         entry: Uuid,
@@ -5730,14 +5740,18 @@ impl<S: ObjectStore> Peer<S> {
         };
         loop {
             let page = self
-                .changed_page(entry, after, be_block_protocol::MAX_CHANGES_PER_PAGE, true)
+                .tree_page(entry, after, be_block_protocol::MAX_CHANGES_PER_PAGE, true)
                 .await?;
-            self.learn(&page.summaries).await?;
             summaries.extend(page.summaries);
             removed.extend(page.removed);
             match page.next {
                 Some(next) => after = next,
-                None => return Ok((summaries, removed, page.sequence)),
+                None => {
+                    // Only now: a read left at a page before the last is one the server takes to
+                    // be under way, and it tells nothing more of the tree until it is over.
+                    self.learn(&summaries).await?;
+                    return Ok((summaries, removed, page.sequence));
+                }
             }
         }
     }
@@ -5761,7 +5775,8 @@ impl<S: ObjectStore> Peer<S> {
         .await??)
     }
 
-    /// Stops following `entry` (`changed_page`'s `follow`).
+    /// Stops following `entry` (`changed_since`), once no read of it is under way: its next page
+    /// would follow it again.
     pub async fn unfollow(&self, entry: Uuid) -> Result<(), ClientError> {
         Ok(be_block_protocol::server::client::unfollow(
             &self.connection(),

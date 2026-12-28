@@ -772,7 +772,7 @@ of, which wait until the stack read their listing).
   shows cost nothing more; a block a page changes has its `Backrefs` listing
   read again (the server touches the blocks a change starts or stops
   referencing); a held block that left the tree is read again wherever it went
-  (a `blocks` query) or forgotten. A read refused (the tree is no longer the
+  (a `blocks` query) or forgotten, before the tree counts as read. A read refused (the tree is no longer the
   account's) reads again the listings holding what lies in it
   (`follow_failed`), so what was shown of it goes. Every head this device
   learns moved on from one it knew, by any read, reaches the open block's
