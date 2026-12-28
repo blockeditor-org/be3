@@ -541,6 +541,11 @@ Not listed: what keeps its name and its place.
 3. **`Opening` in place of `Instance`** goes beyond the plan's step. Without it the triangle keeps an empty `connect` and an
    `open_view` that sets up a module, which are the parts of it that read worst.
 
+4. **A `Live` let go with its last holder.** Today the subjects read by `watch::<W>`, and members and the version
+   status, stay fetched for the editor's life once read; block lists, histories, heads and searches go with their last holder.
+   One rule means that a view shown again asks again, and shows nothing for a moment. Written here: the one
+   rule, and an app that wants to keep something holds it (`keep`).
+
 ## Building it
 
 Each lands by itself, callers moved, nothing kept beside it:
