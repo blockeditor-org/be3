@@ -259,9 +259,7 @@ impl Transfers {
     ) {
         use be_sdk_api::BlockCommand;
         match command {
-            BlockCommand::Unlink { container } => {
-                self.queue_copy(host, block, Uuid::from_bytes(container))
-            }
+            BlockCommand::Unlink { container } => self.queue_copy(host, block, container),
             BlockCommand::Delete {
                 change,
                 block_type,
@@ -270,7 +268,7 @@ impl Transfers {
                 host,
                 Change::of(asker, change),
                 block,
-                Uuid::from_bytes(block_type),
+                block_type,
                 drag_source(source),
             ),
             BlockCommand::Move {
@@ -283,9 +281,9 @@ impl Transfers {
                 host,
                 Change::of(asker, change),
                 block,
-                Uuid::from_bytes(block_type),
+                block_type,
                 drag_source(source),
-                Uuid::from_bytes(destination),
+                destination,
                 is_reference,
             ),
             BlockCommand::Reorder {
@@ -296,14 +294,14 @@ impl Transfers {
             } => {
                 let order = Reordering {
                     child: block,
-                    parent: Uuid::from_bytes(parent),
-                    after: after.map(Uuid::from_bytes),
+                    parent,
+                    after,
                 };
                 if self.queue_reorder(host, order, None) {
                     let reorder = MadeChange::Reorder {
                         child: block,
                         parent: order.parent,
-                        from: from.map(Uuid::from_bytes),
+                        from,
                         after: order.after,
                     };
                     self.remember(Change::of(asker, change), reorder);
@@ -327,7 +325,6 @@ impl Transfers {
                 let change = Change::of(asker, change);
                 match be_host_stack::app_graph::parent_of(parent) {
                     Some(BlockParent::Block(parent)) => {
-                        let block_type = Uuid::from_bytes(block_type);
                         self.queue_placement(host, change, block, block_type, parent, linked);
                     }
                     // Made there: all that is kept is how to take it back.
@@ -1776,11 +1773,8 @@ pub(crate) struct Change {
 }
 
 impl Change {
-    fn of(asker: Asker, id: [u8; 16]) -> Self {
-        Self {
-            asker,
-            id: Uuid::from_bytes(id),
-        }
+    fn of(asker: Asker, id: Uuid) -> Self {
+        Self { asker, id }
     }
 
     /// One no editor takes back.
@@ -2464,10 +2458,8 @@ pub fn drag_source(location: be_sdk_api::BlockLocation) -> SidebarDragSource {
         be_sdk_api::BlockLocation::Root => SidebarDragSource::Root,
         be_sdk_api::BlockLocation::Detached => SidebarDragSource::Orphaned,
         be_sdk_api::BlockLocation::Unfiled => SidebarDragSource::Unfiled,
-        be_sdk_api::BlockLocation::Block(id) if is_unfiled(Uuid::from_bytes(id)) => {
-            SidebarDragSource::Unfiled
-        }
-        be_sdk_api::BlockLocation::Block(id) => SidebarDragSource::Block(Uuid::from_bytes(id)),
+        be_sdk_api::BlockLocation::Block(id) if is_unfiled(id) => SidebarDragSource::Unfiled,
+        be_sdk_api::BlockLocation::Block(id) => SidebarDragSource::Block(id),
     }
 }
 

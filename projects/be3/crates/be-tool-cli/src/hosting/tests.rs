@@ -57,11 +57,11 @@ impl Device {
             server: self.harness.url().to_owned(),
             gateway: None,
             token: Password::from(self.harness.token().to_owned()),
-            account: self.harness.account().into_bytes(),
-            organization: self.harness.organization().into_bytes(),
+            account: self.harness.account(),
+            organization: self.harness.organization(),
             identity: Password::new(self.harness.identity().to_vec()),
-            block: block.into_bytes(),
-            block_type: block_type.into_bytes(),
+            block,
+            block_type,
         }
     }
 }

@@ -4422,7 +4422,7 @@ async fn create_agent(
     };
     let member = peer.agent_record(account, secret.identity()).await?;
     let card = be_block_keys::ContactCard {
-        account: account.into_bytes(),
+        account,
         public,
         signing: secret.signing(),
         display_name: name.trim().to_owned(),
@@ -7222,8 +7222,8 @@ fn fail(
     // What is tried again came from the server: starting over here mends none of it.
     let misread = error.misread().filter(|_| after.is_none());
     let organization = Keeps::Organization(KeptOrganization {
-        account: config.account.into_bytes(),
-        organization: config.organization.into_bytes(),
+        account: config.account,
+        organization: config.organization,
     });
     let failure = OpeningFailure {
         why: match (misread, error) {

@@ -11,8 +11,8 @@ fn nothing_is_started_over_for_a_failure_that_passes() {
         matches!(view.opening, Some(Opening::Failed(_)))
     });
     let organization = Keeps::Organization(KeptOrganization {
-        account: harness.account().into_bytes(),
-        organization: harness.organization().into_bytes(),
+        account: harness.account(),
+        organization: harness.organization(),
     });
     for keeps in [Keeps::Accounts, Keeps::Organizations, organization] {
         core.ask(CoreCommand::StartOver(keeps));

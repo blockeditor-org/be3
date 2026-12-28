@@ -20,8 +20,8 @@ fn a_change_with_clashing_edits_can_still_be_saved() {
     let status = VersionStatus {
         branches: branches(),
         changes: vec![VersionChange {
-            block_id: note.into_bytes(),
-            block_type: TEXT.into_bytes(),
+            block_id: note,
+            block_type: TEXT,
             name: Some("Note".into()),
             kind: VersionChangeKind::Modified,
         }],

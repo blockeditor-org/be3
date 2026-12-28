@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-schema = { path = "../be-wasm-schema" }
+uuid = { workspace = true, features = ["default"] }
 
 [lints]
 workspace = true

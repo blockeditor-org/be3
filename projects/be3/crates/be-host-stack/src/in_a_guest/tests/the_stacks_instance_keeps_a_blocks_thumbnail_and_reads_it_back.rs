@@ -33,7 +33,7 @@ fn the_stacks_instance_keeps_a_blocks_thumbnail_and_reads_it_back() {
     // under it.
     assert_eq!(served.report(&format!("count {block} 0 0")), "counted 0");
 
-    let asked = stack::thumbnail(&mut served.connection, block.into_bytes());
+    let asked = stack::thumbnail(&mut served.connection, block);
     let read = served.answer(asked).expect("the block is on this device");
     assert_eq!(read.kept, None, "a block drawn by nothing yet has none");
     let source = read.source;
@@ -42,7 +42,7 @@ fn the_stacks_instance_keeps_a_blocks_thumbnail_and_reads_it_back() {
     let picture = b"a picture of the counter".to_vec();
     let keep = stack::keep_thumbnail(
         &mut served.connection,
-        block.into_bytes(),
+        block,
         "be3.counter".to_owned(),
         source.clone(),
         4,
@@ -51,7 +51,7 @@ fn the_stacks_instance_keeps_a_blocks_thumbnail_and_reads_it_back() {
     );
     assert_eq!(served.answer(keep), Ok(()));
 
-    let asked = stack::thumbnail(&mut served.connection, block.into_bytes());
+    let asked = stack::thumbnail(&mut served.connection, block);
     let read = served.answer(asked).expect("the block is on this device");
     let kept = read.kept.expect("the thumbnail kept is read back");
     assert_eq!(kept.picture, picture);

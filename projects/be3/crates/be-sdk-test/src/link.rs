@@ -76,7 +76,6 @@ impl BlockStore for Linked<'_> {
         match command {
             BlockCommand::SetParent(parent) => self.store.set_parent(block, parent),
             BlockCommand::Define { key, value, .. } => {
-                let key = Uuid::from_bytes(key);
                 self.store.define(block, key, value.clone());
                 self.link.sent.push(Sent::Define(block, key, value));
             }
@@ -91,8 +90,8 @@ impl BlockStore for Linked<'_> {
     fn create_block(&mut self, _: EditorInstanceId, created: Created) -> Result<bool, OpError> {
         let author = self.author.ok_or(OpError::Denied)?;
         self.store.create_block(
-            created.block.into_bytes(),
-            created.block_type.into_bytes(),
+            created.block,
+            created.block_type,
             created.parent,
             created.defined,
             created.content,
@@ -112,13 +111,13 @@ impl BlockStore for Linked<'_> {
     ) -> Result<bool, OpError> {
         let author = self.author.ok_or(OpError::Denied)?;
         self.store.create_block(
-            created.block.into_bytes(),
-            Uuid::nil().into_bytes(),
+            created.block,
+            Uuid::nil(),
             created.parent,
             be_sdk_beui::be_block_content::BlockMetadata::named(&created.name)
                 .defined
                 .iter()
-                .map(|(key, value)| (key.into_bytes(), value.clone()))
+                .map(|(key, value)| (key, value.clone()))
                 .collect(),
             None,
             false,

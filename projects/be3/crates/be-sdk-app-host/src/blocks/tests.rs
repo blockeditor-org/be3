@@ -119,8 +119,8 @@ fn open_replica_of(store: &mut Recorded, op: OpId, block: Uuid, content_type: Uu
         INSTANCE,
         Call::ReplicaNew {
             resource: wire::Replica(op),
-            block: block.into_bytes(),
-            content_type: content_type.into_bytes(),
+            block,
+            content_type,
         },
     );
 }

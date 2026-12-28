@@ -48,6 +48,6 @@ fn a_block_a_newer_build_saved_is_not_said_to_be_damaged() {
         told,
         "A newer version of be-host changed this. Update this device to open it."
     );
-    let info = crate::app_graph::answer(be_sdk_api::BlockQuery::Block(block.into_bytes()));
+    let info = crate::app_graph::answer(be_sdk_api::BlockQuery::Block(block));
     assert!(info.first().is_some_and(|info| info.unreadable.is_none()));
 }

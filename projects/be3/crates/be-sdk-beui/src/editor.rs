@@ -1068,8 +1068,8 @@ impl Editor {
         let parent = match self.block_id() {
             own if own.is_nil() => BlockParent::Unfiled,
             own => {
-                if !filter.excluded.contains(&own.into_bytes()) {
-                    filter.excluded.push(own.into_bytes());
+                if !filter.excluded.contains(&own) {
+                    filter.excluded.push(own);
                 }
                 BlockParent::Block(own)
             }

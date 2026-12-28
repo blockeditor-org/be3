@@ -21,8 +21,8 @@ fn a_block_picked_from_the_format_bar_is_embedded_at_the_caret_and_typing_goes_o
         editor.click("text.insert-block");
         assert!(editor.placed_picker().is_some());
         editor.answer_picker(Ok(Some(PickedBlock {
-            block_id: Uuid::from_u128(9).into_bytes(),
-            block_type: block_type.into_bytes(),
+            block_id: Uuid::from_u128(9),
+            block_type,
             linked: true,
             name: Some("Blue.png".to_owned()),
             placed: false,

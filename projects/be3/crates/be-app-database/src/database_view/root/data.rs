@@ -832,7 +832,7 @@ impl ViewData {
             value_block_filter(&name, request),
             request.anchor,
             move |picked| {
-                let value = DatabaseValue::Block(picked.id());
+                let value = DatabaseValue::Block(picked.block_id);
                 data.set_cell(line, request.field_id, Some(value));
             },
         );
@@ -856,11 +856,7 @@ fn shown_row(
 pub fn value_block_filter(field_name: &str, request: DatabaseBlockPickRequest) -> BlockFilter {
     BlockFilter {
         name: field_name.to_owned(),
-        block_types: request
-            .block_type
-            .into_iter()
-            .map(Uuid::into_bytes)
-            .collect(),
+        block_types: request.block_type.into_iter().collect(),
         excluded: Vec::new(),
         templates: false,
         place: None,

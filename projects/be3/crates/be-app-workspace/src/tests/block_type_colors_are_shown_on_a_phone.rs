@@ -9,7 +9,7 @@ fn block_type_colors_are_shown_on_a_phone() {
     types
         .types
         .iter_mut()
-        .find(|entry| entry.block_type == TEMPLATE_TYPE.into_bytes())
+        .find(|entry| entry.block_type == TEMPLATE_TYPE)
         .unwrap()
         .color = Some([203, 91, 125]);
     fixture.test.catalog(types);

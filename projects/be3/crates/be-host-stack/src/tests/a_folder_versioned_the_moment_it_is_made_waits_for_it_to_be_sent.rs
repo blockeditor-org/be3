@@ -45,9 +45,7 @@ fn a_folder_versioned_the_moment_it_is_made_waits_for_it_to_be_sent() {
     );
     version(
         repository,
-        be_sdk_api::VersionCommand::Adopt {
-            block_id: folder.into_bytes(),
-        },
+        be_sdk_api::VersionCommand::Adopt { block_id: folder },
     );
     let error = crate::wait_until("versioned the folder or failed to", |shared| {
         version_status(shared, repository)

@@ -21,8 +21,8 @@ fn a_stack_whose_copy_is_a_newer_builds_says_so_and_never_starts_over() {
             .is_some_and(|failed| failed.why == NotOpened::Newer(Keeps::Organizations))
     });
     let organization = Keeps::Organization(KeptOrganization {
-        account: harness.account.into_bytes(),
-        organization: harness.organization.into_bytes(),
+        account: harness.account,
+        organization: harness.organization,
     });
     for keeps in [organization, Keeps::Organizations] {
         crate::start_over(&harness.config(directory.clone()), keeps).expect_err("it stays");

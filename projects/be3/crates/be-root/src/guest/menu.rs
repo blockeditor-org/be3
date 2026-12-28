@@ -211,7 +211,7 @@ pub(super) fn HostMenu(
             key={|kept: &HostedBlock| kept.block}
         >|kept: ReadSignal<HostedBlock>|
             <MenuItem
-                @test_id={kept.with_untracked(|kept| format!("host.menu.hosting.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(kept.block)))}
+                @test_id={kept.with_untracked(|kept| format!("host.menu.hosting.{}", kept.block))}
                 label={move || kept.with(|kept| format!("Stop hosting {}", kept.name))}
                 glyph=ICON_RADIO_TOWER
                 detail={move || kept.with(|kept| hosting_stands(&kept.stands))}

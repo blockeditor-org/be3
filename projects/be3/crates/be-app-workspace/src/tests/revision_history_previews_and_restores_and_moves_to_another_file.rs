@@ -16,7 +16,7 @@ fn listing(
                 reply,
                 block: asked,
                 ..
-            } if asked == block.into_bytes() => Some(reply),
+            } if asked == block => Some(reply),
             _ => None,
         })
         .expect("the file asked for lists its history")
@@ -84,7 +84,7 @@ fn revision_history_previews_and_restores_and_moves_to_another_file() {
         .expect("selecting asks for a preview")
         .reply;
     let preview = Uuid::new_v4();
-    fixture.test.answer(request, Ok(preview.into_bytes()));
+    fixture.test.answer(request, Ok(preview));
     fixture.settle();
     assert!(fixture.shown().contains(&preview));
     assert!(!fixture.shown().contains(&opened));
@@ -94,7 +94,7 @@ fn revision_history_previews_and_restores_and_moves_to_another_file() {
             .children()
             .iter()
             .any(
-                |child| child.content.block_id() == Some(preview.into_bytes())
+                |child| child.content.block_id() == Some(preview)
                     && child.mode == ChildMode::Live
             )
     );
@@ -114,7 +114,7 @@ fn revision_history_previews_and_restores_and_moves_to_another_file() {
                 reply,
                 block,
                 commit,
-            } if block == opened.into_bytes() && commit == [1; 32] => Some(reply),
+            } if block == opened && commit == [1; 32] => Some(reply),
             _ => None,
         })
         .expect("restore names the source block and revision");

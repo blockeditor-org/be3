@@ -34,7 +34,7 @@ fn an_app_declares_its_block_types_and_their_module() {
     };
     assert_eq!(checklist.name, "checklist");
     assert_eq!(
-        Uuid::from_bytes(checklist.content_type()),
+        checklist.content_type(),
         Uuid::from_u128(0x6368_6563_6b6c_6973_742d_626c_6f63_6b31)
     );
     assert_eq!(checklist.descriptor.color, Some([203, 91, 125]));

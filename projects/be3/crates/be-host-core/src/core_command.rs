@@ -16,7 +16,6 @@ impl StackState {
     /// confirm first, it asks and confirms in one.
     pub fn core_command(&mut self, command: CoreCommand) {
         let text = |secret: Password| secret.as_str().unwrap_or_default().to_owned();
-        let id = Uuid::from_bytes;
         match command {
             // The stack's instance does these before the state is asked: whoever runs the host
             // components stops it, and it runs the stack and holds the device's data.
@@ -24,8 +23,8 @@ impl StackState {
             | CoreCommand::StopHosting(_)
             | CoreCommand::TryAgain
             | CoreCommand::StartOver(_) => {}
-            CoreCommand::RestoreUnsent(block) => be_host_stack::restore_unsent(id(block)),
-            CoreCommand::DiscardUnsent(block) => be_host_stack::discard_unsent(id(block)),
+            CoreCommand::RestoreUnsent(block) => be_host_stack::restore_unsent(block),
+            CoreCommand::DiscardUnsent(block) => be_host_stack::discard_unsent(block),
             CoreCommand::OpenAccount(key) => self.open_account_by_key(&key, false),
             CoreCommand::ChooseOrganization(key) => self.open_account_by_key(&key, true),
             // A local account is only removed once confirmed, which the root has asked.
@@ -55,7 +54,7 @@ impl StackState {
             CoreCommand::SwitchAccount => self.choose_account(),
             CoreCommand::ReloadOrganizations => self.reload_organizations(),
             CoreCommand::OpenOrganization(organization) => {
-                self.open_listed(id(organization));
+                self.open_listed(organization);
             }
             CoreCommand::CreateOrganization(name) => self.create_organization(name),
             CoreCommand::OpenInvitation(link) => self.open_invite(&text(link)),
@@ -66,10 +65,10 @@ impl StackState {
             CoreCommand::CancelJoin => self.joining = None,
             CoreCommand::Reauthenticate => self.begin_reauth_request(),
             CoreCommand::ListInvitations => self.invitations.show(),
-            CoreCommand::RevokeInvitation(invitation) => self.invitations.revoke(id(invitation)),
+            CoreCommand::RevokeInvitation(invitation) => self.invitations.revoke(invitation),
             CoreCommand::ListMembers => self.members.show(),
             CoreCommand::SetMemberRole(change) => self.members.set_role(
-                id(change.account),
+                change.account,
                 match change.role {
                     MemberRole::Administrator => OrganizationRole::Administrator,
                     MemberRole::Editor => OrganizationRole::Editor,
@@ -77,11 +76,11 @@ impl StackState {
                 },
             ),
             CoreCommand::RemoveMember(account) => {
-                self.members.ask_remove(id(account));
+                self.members.ask_remove(account);
                 self.members.confirm_remove();
             }
             CoreCommand::ListAgents => self.open_agents(),
-            CoreCommand::RemoveAgent(account) => self.remove_agent(id(account)),
+            CoreCommand::RemoveAgent(account) => self.remove_agent(account),
             // Opened as the host's own dialog opens it, so the area shows it.
             CoreCommand::OpenContactLink(link) => {
                 if self.has_server() {
@@ -92,7 +91,7 @@ impl StackState {
             CoreCommand::AcceptContact => self.contacts.accept(),
             CoreCommand::ForgetContactLink => self.contacts.close(),
             CoreCommand::RemoveContact(account) => {
-                self.contacts.ask_remove(id(account));
+                self.contacts.ask_remove(account);
                 self.contacts.confirm_remove();
             }
             CoreCommand::OpenShareLink(link) => {
@@ -103,7 +102,7 @@ impl StackState {
             }
             CoreCommand::AcceptShareLink => self.share_links.accept(),
             CoreCommand::ForgetShareLink => self.share_links.close(),
-            CoreCommand::ConfirmLeave(block) => self.confirm_leave(id(block)),
+            CoreCommand::ConfirmLeave(block) => self.confirm_leave(block),
             CoreCommand::CancelLeave => self.cancel_leave(),
             CoreCommand::SwitchOrganization => self.switch_organization(),
             CoreCommand::ConfirmDiscard => {
@@ -127,9 +126,9 @@ impl StackState {
             }
             CoreCommand::ChooseSession => self.choosing_session = true,
             CoreCommand::CloseSessions => self.choosing_session = false,
-            CoreCommand::OpenSession(session) => self.open_session(id(session)),
-            CoreCommand::NewSession(editor) => self.open_new_session(id(editor)),
-            CoreCommand::UseProfile(profile) => self.use_profile(id(profile)),
+            CoreCommand::OpenSession(session) => self.open_session(session),
+            CoreCommand::NewSession(editor) => self.open_new_session(editor),
+            CoreCommand::UseProfile(profile) => self.use_profile(profile),
             CoreCommand::NewProfile => self.new_profile(),
         }
     }

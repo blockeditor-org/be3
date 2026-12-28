@@ -47,10 +47,10 @@ fn a_row_carried_among_its_siblings_parts_them_and_is_reordered_on_drop() {
         vec![(
             todo.id,
             BlockCommand::Reorder {
-                change: [0; 16],
-                from: Some(Uuid::from_u128(6).into_bytes()),
-                parent: MY_FILES.into_bytes(),
-                after: Some(notes.id.into_bytes()),
+                change: Uuid::nil(),
+                from: Some(Uuid::from_u128(6)),
+                parent: MY_FILES,
+                after: Some(notes.id),
             }
         )],
         "the drop asks the workspace to put Todo after Notes, and nothing else"

@@ -134,7 +134,7 @@ impl ViewHandler for AnchoringViews {
                     self.host.in_view(View::anchored(layer), || {
                         let rect = Rect::from_min_size(pos2(230.0, 140.0), vec2(30.0, 20.0));
                         self.host.place_child(
-                            ChildContent::Rename([9; 16]),
+                            ChildContent::Rename(Uuid::from_bytes([9; 16])),
                             rect,
                             rect,
                             ChildMode::Active,
@@ -247,10 +247,10 @@ fn accepted(spec: SurfaceSpec) -> Delivery {
 fn opening() -> Delivery {
     Delivery::Open(Opening {
         instance: INSTANCE,
-        editor: [6; 16],
-        account_id: [3; 16],
-        organization_id: [4; 16],
-        client_id: [5; 16],
+        editor: Uuid::from_bytes([6; 16]),
+        account_id: Uuid::from_bytes([3; 16]),
+        organization_id: Uuid::from_bytes([4; 16]),
+        client_id: Uuid::from_bytes([5; 16]),
         settings: Vec::new(),
         offers_share: true,
         context: be_sdk_api::EditorContext {
@@ -258,8 +258,8 @@ fn opening() -> Delivery {
             ..Default::default()
         },
         kind: OpeningKind::Block(OpenBlock {
-            block_id: [1; 16],
-            block_type: [2; 16],
+            block_id: Uuid::from_bytes([1; 16]),
+            block_type: Uuid::from_bytes([2; 16]),
             view_block: None,
             page_origin: String::new(),
             host_palette: false,

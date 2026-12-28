@@ -12,7 +12,7 @@ fn zoom_in_is_offered_on_every_row_even_one_with_nothing_inside() {
     let (canvas_type, note_type) = (Uuid::from_u128(20), Uuid::from_u128(21));
     let kind = |block_type: Uuid, name: &str, children: ChildOperations, press: Press| {
         BlockTypeDescriptor {
-            block_type: block_type.into_bytes(),
+            block_type,
             display_name: name.to_owned(),
             color: None,
             icon_codepoint: String::new(),

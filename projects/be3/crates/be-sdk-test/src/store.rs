@@ -2153,20 +2153,18 @@ impl ContentStore {
 
     pub(crate) fn create_block(
         &self,
-        block_id: [u8; 16],
-        content_type: [u8; 16],
+        block_id: Uuid,
+        content_type: Uuid,
         parent: be_sdk_api::BlockLocation,
         defined: be_sdk_api::MetadataEntries,
         content: Option<be_lib_parts::WrittenContent>,
         owner_only: bool,
         author: Uuid,
     ) {
-        let id = Uuid::from_bytes(block_id);
-        let block_type = Uuid::from_bytes(content_type);
         let info = BlockInfo::decode(be_sdk_api::BlockInfo {
             block_id,
             block_type: content_type,
-            author: Some(author.into_bytes()),
+            author: Some(author),
             parent: Some(parent),
             references: Vec::new(),
             access: be_sdk_api::AccessLevel::Manage,
@@ -2183,18 +2181,18 @@ impl ContentStore {
         });
         {
             let mut inner = self.0.borrow_mut();
-            inner.graph.insert(id, info);
-            inner.created.push(id);
+            inner.graph.insert(block_id, info);
+            inner.created.push(block_id);
             if owner_only {
-                inner.owner_only.insert(id);
+                inner.owner_only.insert(block_id);
             }
         }
         match content {
-            Some(content) => self.seed(id, block_type, content, false),
+            Some(content) => self.seed(block_id, content_type, content, false),
             None => {
                 let mut inner = self.0.borrow_mut();
-                if let Some(bytes) = inner.blanks.get(&block_type).cloned() {
-                    inner.put(id, block_type, bytes);
+                if let Some(bytes) = inner.blanks.get(&content_type).cloned() {
+                    inner.put(block_id, content_type, bytes);
                 }
             }
         }
@@ -2296,7 +2294,7 @@ impl ContentStore {
                     commit[..8].copy_from_slice(&revision.to_be_bytes());
                     StoredHead {
                         commit,
-                        content_type: content_type.into_bytes(),
+                        content_type,
                         bytes,
                         secrets: HoldsSecrets(false),
                     }
@@ -2321,7 +2319,7 @@ impl ContentStore {
         }
         for (query, sizes) in self.unsent_sizes(instance) {
             let encode = |(id, size): &(Uuid, BlockSize)| be_sdk_api::BlockSize {
-                block_id: id.into_bytes(),
+                block_id: id,
                 own: size.own,
                 tree: size.tree,
             };

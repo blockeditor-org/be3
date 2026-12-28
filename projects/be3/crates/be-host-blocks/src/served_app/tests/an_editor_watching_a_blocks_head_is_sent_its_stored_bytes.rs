@@ -25,7 +25,7 @@ fn heads(told: &[BlockValue]) -> Vec<Result<Option<StoredHead>, Failure>> {
 
 fn stored(head: &Result<Option<StoredHead>, Failure>) -> (i64, [u8; 32]) {
     let head = head.as_ref().ok().and_then(Option::as_ref).expect("a head");
-    assert_eq!(head.content_type, CounterContent::CONTENT_TYPE.into_bytes());
+    assert_eq!(head.content_type, CounterContent::CONTENT_TYPE);
     let counter = CounterContent::decode(&head.bytes).expect("the stored bytes are a counter");
     (counter.root().value(), head.commit)
 }
@@ -54,7 +54,7 @@ fn an_editor_watching_a_blocks_head_is_sent_its_stored_bytes() {
     add(block, 4);
     let first = saved_head(block, None);
     let mut editor = Editor::open(Uuid::nil(), Uuid::nil());
-    let told = editor.watch(BlockSubject::Head(block.into_bytes()));
+    let told = editor.watch(BlockSubject::Head(block));
     editor.until("the head", |_| !told.borrow().is_empty());
     let sent = heads(&told.take());
     assert_eq!(sent.len(), 1, "{sent:?}");

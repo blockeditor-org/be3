@@ -23,7 +23,7 @@ fn barred() -> DockDeclaration {
 #[test]
 fn a_childs_bar_splices_in_and_splits_back_out() {
     let child = ChildId(9);
-    let prefix = dock_prefix("nested", [9; 16]);
+    let prefix = dock_prefix("nested", Uuid::from_bytes([9; 16]));
     let inner = barred();
     assert_eq!(inner.validate_own(), Ok(()));
     assert!(inner.shows_body(&DockTabPath::own(7)));

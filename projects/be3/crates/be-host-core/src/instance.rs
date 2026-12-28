@@ -537,8 +537,8 @@ impl Core for InstanceCore {
 
 /// The block stack that hosts `task`'s block, unless it runs already.
 fn hosting_config(task: &HostTask) -> Option<be_host_stack::Config> {
-    let account = Uuid::from_bytes(task.account);
-    let organization = Uuid::from_bytes(task.organization);
+    let account = task.account;
+    let organization = task.organization;
     if be_host_stack::installed_for(account, organization) {
         return None;
     }

@@ -25,7 +25,7 @@ fn the_host_digs_where_a_player_asks_and_tells_each_only_what_is_dug() {
     for (member, account) in [(1, ada), (2, bo)] {
         test.hear_member(MemberEvent::Joined(JoinedMember {
             member,
-            account: account.into_bytes(),
+            account,
             level: be_sdk_beui::AccessLevel::Join,
         }));
     }

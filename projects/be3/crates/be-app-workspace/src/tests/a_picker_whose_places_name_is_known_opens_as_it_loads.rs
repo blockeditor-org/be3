@@ -8,7 +8,7 @@ fn a_picker_whose_places_name_is_known_opens_as_it_loads() {
     let (mut fixture, _) = editor();
     fixture.test.catalog(catalog());
     let place = Uuid::from_u128(0x0b47);
-    let within = BlockLocation::Block(place.into_bytes());
+    let within = BlockLocation::Block(place);
     let mut listed = BlockInfo::new(place, Uuid::nil(), BlockParent::Root);
     listed.set_name("Drafts");
     fixture.host.set_blocks(BlockQuery::Shared, vec![listed]);

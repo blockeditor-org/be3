@@ -11,7 +11,7 @@ fn shown(fixture: &Fixture, id: Uuid) -> Vec<Option<Uuid>> {
         .filter_map(|placement| match placement.content {
             ChildContent::Block {
                 block_id, editor, ..
-            } if Uuid::from_bytes(block_id) == id => Some(editor.map(Uuid::from_bytes)),
+            } if block_id == id => Some(editor),
             _ => None,
         })
         .collect()
@@ -34,7 +34,7 @@ fn a_file_with_no_editor_of_its_own_opens_in_the_program_for_its_extension() {
     let (mut fixture, _) = editor();
     let mut catalog = catalog();
     catalog.types.push(be_sdk_beui::BlockTypeDescriptor {
-        block_type: BOOK_TYPE.into_bytes(),
+        block_type: BOOK_TYPE,
         display_name: "File".to_owned(),
         color: None,
         icon_codepoint: String::new(),
@@ -43,7 +43,7 @@ fn a_file_with_no_editor_of_its_own_opens_in_the_program_for_its_extension() {
         plain_file: true,
     });
     catalog.editors = vec![be_sdk_beui::EditorDescriptor {
-        editor: READER.into_bytes(),
+        editor: READER,
         edits: be_sdk_beui::Edits::Any,
         name: "KOReader".to_owned(),
         icon_codepoint: String::new(),

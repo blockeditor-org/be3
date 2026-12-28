@@ -40,7 +40,7 @@ fn arrows_from_the_type_search_choose_a_block_type() {
         fixture.test.children().iter().any(|placement| {
             placement.content
                 == ChildContent::Creation {
-                    editor: TEMPLATE_EDITOR.into_bytes(),
+                    editor: TEMPLATE_EDITOR,
                     template: "sketch".to_owned(),
                 }
         }),

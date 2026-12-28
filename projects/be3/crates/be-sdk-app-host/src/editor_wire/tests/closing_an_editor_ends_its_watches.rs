@@ -11,7 +11,7 @@ fn closing_an_editor_ends_its_watches() {
     let ended = Rc::new(RefCell::new(None));
     let told = Rc::clone(&ended);
     holding.under(|| {
-        let watch = BlockWatch::new(BlockSubject::History([7; 16]));
+        let watch = BlockWatch::new(BlockSubject::History(Uuid::from_bytes([7; 16])));
         spawn(async move {
             let answer = watch.next().await;
             *told.borrow_mut() = Some(answer.map(drop));

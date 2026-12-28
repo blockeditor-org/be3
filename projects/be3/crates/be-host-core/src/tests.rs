@@ -133,7 +133,7 @@ impl be_block_content::BlockContent for Newer {
 #[track_caller]
 fn settings_of(core: &mut Box<dyn Core>) -> Uuid {
     let settings = opens(core, |view| view.settings.is_some()).settings;
-    Uuid::from_bytes(settings.expect("they are shown").block)
+    settings.expect("they are shown").block
 }
 
 /// A device's directory where `account`, of the keys `identity`, is kept, signed in and open.

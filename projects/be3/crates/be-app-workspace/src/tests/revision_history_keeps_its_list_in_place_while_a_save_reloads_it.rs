@@ -16,7 +16,7 @@ fn listing(
                 reply,
                 block: asked,
                 ..
-            } if asked == block.into_bytes() => Some(reply),
+            } if asked == block => Some(reply),
             _ => None,
         })
 }

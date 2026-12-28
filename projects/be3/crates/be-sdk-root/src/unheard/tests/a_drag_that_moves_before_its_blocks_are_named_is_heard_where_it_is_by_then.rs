@@ -8,7 +8,7 @@ fn a_drag_that_moves_before_its_blocks_are_named_is_heard_where_it_is_by_then() 
     let [a, b, c, local_a, local_c] = [1, 2, 3, 11, 13].map(Uuid::from_u128);
     let unheard = Unheard::default();
     let asked = unheard.enter(drag(1.0, Some(&[&[a, b], &[c]])));
-    assert_eq!(asked, [a, b, c].map(Uuid::into_bytes));
+    assert_eq!(asked, [a, b, c]);
 
     assert_eq!(unheard.moved(drag(2.0, None)), None);
     let dropped = DragOver {
@@ -18,7 +18,7 @@ fn a_drag_that_moves_before_its_blocks_are_named_is_heard_where_it_is_by_then() 
     };
     assert_eq!(unheard.moved(dropped.clone()), None, "it waits its turn");
 
-    let heard = unheard.named([local_a, b, local_c].map(Uuid::into_bytes).to_vec());
+    let heard = unheard.named([local_a, b, local_c].to_vec());
     let items = drag(0.0, Some(&[&[local_a, b], &[local_c]])).items;
     assert_eq!(heard, Some(DragOver { items, ..dropped }));
 

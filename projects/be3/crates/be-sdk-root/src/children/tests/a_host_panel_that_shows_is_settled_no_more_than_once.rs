@@ -39,7 +39,7 @@ fn a_host_panel_that_shows_is_settled_no_more_than_once() {
             children.settle(
                 &parent,
                 EditorInstanceId(1),
-                &[[9; 16]],
+                &[Uuid::from_bytes([9; 16])],
                 &mut embedding,
                 &spawning,
                 Duration::from_millis(1),

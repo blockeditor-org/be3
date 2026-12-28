@@ -45,10 +45,7 @@ fn the_stacks_instance_runs_no_host_component_for_a_local_accounts_block() {
     );
     assert!(served.answer(asked).is_err(), "nothing unlisted opens");
 
-    let stop = stack::ask_core(
-        &mut served.connection,
-        CoreCommand::StopHosting(block.into_bytes()),
-    );
+    let stop = stack::ask_core(&mut served.connection, CoreCommand::StopHosting(block));
     served.answer(stop);
     let shown = served.core(&be_wasm_stack_api::CoreView::default());
     assert_eq!(shown.hosting, Vec::new());

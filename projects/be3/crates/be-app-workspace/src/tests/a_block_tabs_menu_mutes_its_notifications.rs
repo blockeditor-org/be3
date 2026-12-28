@@ -66,7 +66,7 @@ fn a_block_tabs_menu_mutes_its_notifications() {
         .into_iter()
         .find_map(|call| match call {
             HostCall::SetMute { reply, block, mode }
-                if block == opened.into_bytes() && mode == NotifyMode::Off =>
+                if block == opened && mode == NotifyMode::Off =>
             {
                 Some(reply)
             }
@@ -88,7 +88,7 @@ fn a_block_tabs_menu_mutes_its_notifications() {
     fixture
         .test
         .set_watched::<MutesWatch>(&Some(vec![BlockMute {
-            block: opened.into_bytes(),
+            block: opened,
             mode: NotifyMode::Mentions,
         }]));
     fixture.settle();

@@ -64,7 +64,7 @@ fn a_block_partly_of_a_newer_version_is_told_of_until_none_of_it_is() {
         shared.graph.ready(crate::Query::Roots)
     });
     let told = || {
-        let info = crate::app_graph::answer(be_sdk_api::BlockQuery::Block(shown.into_bytes()));
+        let info = crate::app_graph::answer(be_sdk_api::BlockQuery::Block(shown));
         info.first().and_then(|info| info.unreadable)
     };
     assert_eq!(told(), None);

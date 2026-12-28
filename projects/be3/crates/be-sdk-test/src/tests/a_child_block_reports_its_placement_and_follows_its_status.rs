@@ -12,8 +12,8 @@ fn a_child_block_reports_its_placement_and_follows_its_status() {
     assert_eq!(
         placement.content,
         ChildContent::Block {
-            block_id: SLIDE.into_bytes(),
-            block_type: SLIDE_TYPE.into_bytes(),
+            block_id: SLIDE,
+            block_type: SLIDE_TYPE,
             view_block: None,
             editor: None,
         }

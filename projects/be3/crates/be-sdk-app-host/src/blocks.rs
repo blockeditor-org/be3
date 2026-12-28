@@ -50,9 +50,9 @@ impl From<BlockSubject> for Subject {
         match subject {
             BlockSubject::Blocks(query) => Self::Blocks(query),
             BlockSubject::Sizes(query) => Self::Sizes(query),
-            BlockSubject::History(block) => Self::History(Uuid::from_bytes(block)),
-            BlockSubject::Head(block) => Self::Head(Uuid::from_bytes(block)),
-            BlockSubject::Artifact(block) => Self::Artifact(Uuid::from_bytes(block)),
+            BlockSubject::History(block) => Self::History(block),
+            BlockSubject::Head(block) => Self::Head(block),
+            BlockSubject::Artifact(block) => Self::Artifact(block),
             BlockSubject::Version => Self::Version,
             BlockSubject::Members => Self::Members,
         }
@@ -229,7 +229,7 @@ pub trait BlockStore {
     /// Whether the account may put a block at `parent`.
     fn may_place_in(&self, instance: EditorInstanceId, parent: BlockLocation) -> bool {
         match parent {
-            BlockLocation::Block(block) => self.may_edit(instance, Uuid::from_bytes(block)),
+            BlockLocation::Block(block) => self.may_edit(instance, block),
             _ => true,
         }
     }
@@ -335,7 +335,7 @@ pub struct Dispatched {
 /// Whether the account's access to the blocks `call` changes lets it, for every host alike: a
 /// store refuses in its own methods only what else its policy does.
 fn may(store: &impl BlockStore, instance: EditorInstanceId, call: &Call) -> bool {
-    let edits = |block: &[u8; 16]| store.may_edit(instance, Uuid::from_bytes(*block));
+    let edits = |block: &Uuid| store.may_edit(instance, *block);
     match call {
         Call::Act { block, command, .. } => match command {
             BlockCommand::SetParent(parent) => {
@@ -351,12 +351,12 @@ fn may(store: &impl BlockStore, instance: EditorInstanceId, call: &Call) -> bool
             _ => true,
         },
         Call::CreateBlock { block, parent, .. } | Call::CreateBlockOfFile { block, parent, .. } => {
-            !store.lists(Uuid::from_bytes(*block)) && store.may_place_in(instance, *parent)
+            !store.lists(*block) && store.may_place_in(instance, *parent)
         }
         // First content is for a block that has none, which nothing may list yet: only one
         // listed as less than Edit is refused.
         Call::WriteContent { block, replace, .. } => {
-            edits(block) || (!replace && !store.lists(Uuid::from_bytes(*block)))
+            edits(block) || (!replace && !store.lists(*block))
         }
         _ => true,
     }
@@ -401,7 +401,7 @@ pub fn call(store: &mut impl BlockStore, instance: EditorInstanceId, mut call: C
             reply,
             block,
             command,
-        } => done(reply, store.act(instance, Uuid::from_bytes(block), command)),
+        } => done(reply, store.act(instance, block, command)),
         Call::WriteContent {
             reply,
             block,
@@ -413,8 +413,8 @@ pub fn call(store: &mut impl BlockStore, instance: EditorInstanceId, mut call: C
             store.write_content(
                 instance,
                 Written {
-                    block: Uuid::from_bytes(block),
-                    content_type: Uuid::from_bytes(content_type),
+                    block,
+                    content_type,
                     content,
                     replace,
                 },
@@ -433,8 +433,8 @@ pub fn call(store: &mut impl BlockStore, instance: EditorInstanceId, mut call: C
             store.create_block(
                 instance,
                 Created {
-                    block: Uuid::from_bytes(block),
-                    block_type: Uuid::from_bytes(block_type),
+                    block,
+                    block_type,
                     parent,
                     defined,
                     content,
@@ -453,7 +453,7 @@ pub fn call(store: &mut impl BlockStore, instance: EditorInstanceId, mut call: C
             store.create_block_of_file(
                 instance,
                 CreatedOfFile {
-                    block: Uuid::from_bytes(block),
+                    block,
                     parent,
                     name,
                     stored,
@@ -466,11 +466,9 @@ pub fn call(store: &mut impl BlockStore, instance: EditorInstanceId, mut call: C
             content_type,
         } => {
             let op = resource.op();
-            let block = Uuid::from_bytes(block);
             let Some(held) = store.held(instance) else {
                 return changed(false);
             };
-            let content_type = Uuid::from_bytes(content_type);
             held.replicas.insert(op, (block, content_type));
             changed(store.replica_opened(instance, op, block, content_type))
         }
@@ -512,9 +510,8 @@ pub fn call(store: &mut impl BlockStore, instance: EditorInstanceId, mut call: C
         } => {
             let op = resource.op();
             changed(
-                watch(store, instance, op, Subject::Search(op)).is_some_and(|op| {
-                    store.search_opened(instance, op, text, within.map(Uuid::from_bytes))
-                }),
+                watch(store, instance, op, Subject::Search(op))
+                    .is_some_and(|op| store.search_opened(instance, op, text, within)),
             )
         }
         Call::ShowRequestsNew { resource } => changed(

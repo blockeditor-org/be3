@@ -29,7 +29,7 @@ fn declared<T>(content_type: Uuid, read: impl FnOnce(&BlockTypeManifest) -> T) -
         .manifests()
         .iter()
         .flat_map(|manifest| &manifest.block_types)
-        .find(|block_type| Uuid::from_bytes(block_type.content_type()) == content_type)
+        .find(|block_type| block_type.content_type() == content_type)
         .map(read)
 }
 

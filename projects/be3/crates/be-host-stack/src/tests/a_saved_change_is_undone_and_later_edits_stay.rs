@@ -2,7 +2,7 @@ use super::*;
 
 use be_sdk_api::VersionCommand;
 
-fn step(shared: &Shared, block: Uuid, starting: &str) -> Option<[u8; 16]> {
+fn step(shared: &Shared, block: Uuid, starting: &str) -> Option<Uuid> {
     version_status(shared, block)?
         .operations
         .iter()

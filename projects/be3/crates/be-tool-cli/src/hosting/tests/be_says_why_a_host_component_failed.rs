@@ -9,7 +9,7 @@ fn be_says_why_a_host_component_failed() {
         .manifests()
         .iter()
         .find(|manifest| manifest.identity.id == "be3.gem-hunt")
-        .map(|manifest| Uuid::from_bytes(manifest.hosts[0].edits))
+        .map(|manifest| manifest.hosts[0].edits)
         .expect("the gem hunt has a host component");
     let block = device.make(hunt);
     let why = fails(device.task(block, hunt));
