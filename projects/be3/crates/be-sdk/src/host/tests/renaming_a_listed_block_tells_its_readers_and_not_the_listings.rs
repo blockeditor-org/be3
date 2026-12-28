@@ -17,7 +17,7 @@ fn renaming_a_listed_block_tells_its_readers_and_not_the_listings() {
     let ids = graph.block_ids(query);
     host.set_blocks(query, vec![named(10, "Notes"), named(11, "Plans")]);
     assert_eq!(
-        ids.get(),
+        ids.current(),
         Ok(vec![Uuid::from_u128(10), Uuid::from_u128(11)])
     );
 
@@ -48,5 +48,5 @@ fn renaming_a_listed_block_tells_its_readers_and_not_the_listings() {
 
     host.set_blocks(query, vec![named(11, "Plans")]);
     assert_eq!(reordered.get(), 2, "a block leaving the listing changes it");
-    assert_eq!(ids.get(), Ok(vec![Uuid::from_u128(11)]));
+    assert_eq!(ids.current(), Ok(vec![Uuid::from_u128(11)]));
 }

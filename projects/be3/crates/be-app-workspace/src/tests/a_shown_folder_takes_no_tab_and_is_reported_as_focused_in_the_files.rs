@@ -34,7 +34,7 @@ fn a_shown_folder_takes_no_tab_and_is_reported_as_focused_in_the_files() {
         Some(folder),
         "it is the focus the files show"
     );
-    assert_eq!(fixture.host.focused().get().via, vec![holder]);
+    assert_eq!(fixture.host.focused().current().via, vec![holder]);
 
     let second = Uuid::new_v4();
     show(&mut fixture, second, None);

@@ -188,9 +188,9 @@ fn embed_blocks(state: State, blocks: &[ClipBlock], byte: usize) {
         anchor: position,
         focus: position,
     });
-    let types = state.host().block_types().get();
+    let types = state.host().block_types().current();
     for block in blocks {
-        let name = match state.inner().client.info(block.id).read() {
+        let name = match state.inner().client.info(block.id).current() {
             Some(info) => info.label(types.as_ref()).name,
             None => BlockLabel::new(types.as_ref(), block.block_type, None, false).name,
         };

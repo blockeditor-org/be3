@@ -139,12 +139,12 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
 
 /// Shows the row of `key` in the files, open to it.
 fn reveal(editor: Editor, tree: FileTree, zoom: Zoom, key: &RowKey) {
-    let focused = editor.focused().get();
+    let focused = editor.focused().current();
     zoom.leave_for(key);
     tree.show_orphans();
     if focused
         .block_id
-        .and_then(|id| editor.blocks().info(id).read())
+        .and_then(|id| editor.blocks().info(id).current())
         .is_some_and(|info| info.parent == Some(BlockParent::Unfiled))
     {
         tree.show_unfiled();

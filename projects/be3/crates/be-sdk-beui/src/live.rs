@@ -76,7 +76,7 @@ impl Heard {
         Self {
             _changes: live.on_change(move || {
                 if let Some(waited) = &*waits.borrow() {
-                    waited.set(arrival(&read, &read.get()));
+                    waited.set(arrival(&read, &read.current()));
                 }
                 change.notify();
             }),
@@ -87,7 +87,7 @@ impl Heard {
 
     fn read<T: 'static>(&self, live: &Live<T>) -> T {
         self.changed.track();
-        let value = live.get();
+        let value = live.current();
         if live.pending(&value).is_some() {
             let mut waited = self.waited.borrow_mut();
             let waited = waited.get_or_insert_with(|| arrival(live, &value).into());

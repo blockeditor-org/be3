@@ -430,7 +430,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 _ => None,
             },
             types.map(|declared| declared.content_type()).collect(),
-            move |block| blocks.info(block).get().is_some(),
+            move |block| blocks.info(block).current().is_some(),
         );
         let block_type = host.block_type().unwrap_or_default();
         let (account_id, organization_id, client_id) =

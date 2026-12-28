@@ -449,7 +449,7 @@ Not listed: what keeps its name and its place.
 `set_view`, `set_view_block`, `set_block_type`, `set_block_content`, `set_content_of`, `push_content_operations`,
 `set_client_id`, `set_account_id`, `set_organization_id`, `set_offers_share`, `set_page_origin`, `set_presenting`,
 `set_on_canvas`, `set_placed_content`, `set_chrome_shown`, `set_child_statuses`, `retain_child_statuses`, `set_host_palette`,
-`set_capabilities`, `request`, `receive_from_replica`, `report_resize`, `report_presence_visible`); every queue that be-sdk sends out (`take_told`, `take_opens`,
+`set_capabilities`, `request`, `receive_from_replica`, `report_resize`, `report_visible`); every queue that be-sdk sends out (`take_told`, `take_opens`,
 `take_graph_commands`, `take_shown_presence`, `take_seeded_content`, `take_sent_to_peers`, `take_content_operations`,
 `take_content_operations_of`, `take_content_updates`, `take_frame_request`, `flush_changes`, `operate_content`,
 `updated_content`, `watched_content`, `watched_blocks`, `watched_sizes`); `join_module`, `module`, `instance`, `hear_of`,

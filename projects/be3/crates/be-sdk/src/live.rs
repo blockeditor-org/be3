@@ -33,7 +33,7 @@ pub(crate) enum Subject {
     Shown(ShownValue),
 }
 
-/// What the host tells an editor now, which changes: `get` reads it, and `on_change` hears that
+/// What the host tells an editor now, which changes: `current` reads it, and `on_change` hears that
 /// it did.
 ///
 /// Taking one is what has it fetched. One of a block, a query or a search is followed until its
@@ -76,7 +76,7 @@ impl<T: 'static> Live<T> {
         self
     }
 
-    pub fn get(&self) -> T {
+    pub fn current(&self) -> T {
         (self.read)()
     }
 
@@ -90,7 +90,7 @@ impl<T: 'static> Live<T> {
         }
     }
 
-    /// For a toolkit: why `value`, which `get` answered, is not there yet, of what may not have
+    /// For a toolkit: why `value`, which `current` answered, is not there yet, of what may not have
     /// arrived.
     pub fn pending<'a>(&self, value: &'a T) -> Option<&'a Pending> {
         self.pending.and_then(|pending| pending(value))

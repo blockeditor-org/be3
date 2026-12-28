@@ -59,7 +59,7 @@ pub fn watch_block_label(
             .as_ref()
             .and_then(|(_, list)| list.read().ok()?.into_iter().next());
         drop(list);
-        let types = catalog.block_types().get();
+        let types = catalog.block_types().current();
         let resolved = info.is_some();
         let label = match &info {
             Some(info) => info.label(types.as_ref()),
