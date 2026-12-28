@@ -22,9 +22,10 @@ use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_ops::ids::BlockId;
 use be_wasm_stack_api::{
     BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, DeviceSettings, EditorApp,
-    EditorAsks, HeadlessEditor, HeadlessEditors, HostedBlock, OpenableBlock, OpenedEditor,
-    PlacedAfter, PreviewedHead, PreviewedHeads, SavingState, SecretCommand, Shown, ShownChild,
-    StackStateShown, StartConfig, StoredThumbnail, ThumbnailRead, stack::exports as stack,
+    EditorAsks, HeadlessEditor, HeadlessEditors, HostedBlock, OpenableBlock, OpenedEditor, Opening,
+    OpeningFailure, PlacedAfter, PreviewedHead, PreviewedHeads, SavingState, SecretCommand, Shown,
+    ShownChild, StackStateShown, StartConfig, StoredThumbnail, ThumbnailRead,
+    stack::exports as stack,
 };
 use tokio::sync::oneshot;
 use uuid::Uuid;
@@ -284,7 +285,7 @@ pub type Answer<'a> = dyn FnMut(u64, Option<CoreSecret>) -> bool + 'a;
 /// Opens the core over the directory the instance was granted (`DATA`), for a run without a UI if
 /// so (`StartConfig::background`), or says why it could
 /// not, which `core` shows until it can.
-pub type OpenCore = Box<dyn Fn(&str, bool) -> Result<Box<dyn Core>, String>>;
+pub type OpenCore = Box<dyn Fn(&str, bool) -> Result<Box<dyn Core>, OpeningFailure>>;
 
 struct Served {
     /// The editors it serves.
@@ -340,7 +341,7 @@ struct Served {
     /// The core, once a call needed it.
     core_state: RefCell<Option<Box<dyn Core>>>,
     /// Why it could not be opened, while it cannot, which `core` shows.
-    unread: RefCell<Option<String>>,
+    unread: RefCell<Option<OpeningFailure>>,
     /// The `make-secret` calls waiting, by the id the core answers them by.
     secrets: RefCell<Vec<(u64, oneshot::Sender<Option<CoreSecret>>)>>,
     /// The id the next `make-secret` call is handed to the core with.
@@ -706,9 +707,9 @@ impl Stack {
             &*self.0.unread.borrow(),
         ) {
             (Some(core), _) => core.view(),
-            // A device whose accounts cannot be read shows why, as adding one failing does.
-            (None, Some(why)) => Some(CoreView {
-                account_error: Some(why.clone()),
+            // A device whose accounts cannot be read shows why.
+            (None, Some(failure)) => Some(CoreView {
+                opening: Some(Opening::Failed(failure.clone())),
                 ..CoreView::default()
             }),
             (None, None) => None,
@@ -894,8 +895,11 @@ impl Stack {
                 .0
                 .unread
                 .borrow()
-                .clone()
-                .unwrap_or_else(|| "the device's state could not be read".to_owned()))
+                .as_ref()
+                .map_or("the device's state could not be read", |failure| {
+                    failure.detail.as_str()
+                })
+                .to_owned())
         })
     }
 
@@ -916,16 +920,16 @@ impl Stack {
         .flatten()
     }
 
-    /// The core, opened the first time a call needs it, or why it could not be (`unread`,
-    /// which `core` shows).
+    /// The core, opened the first time a call needs it: none once it could not be, for as long as
+    /// the instance runs (`unread`, which `core` shows).
     fn with_core<R>(&self, with: impl FnOnce(&mut dyn Core) -> R) -> Option<R> {
         let mut core = self.0.core_state.borrow_mut();
         if core.is_none() {
+            if self.0.unread.borrow().is_some() {
+                return None;
+            }
             match (self.0.open_core)(DATA, self.0.background.get()) {
-                Ok(opened) => {
-                    *core = Some(opened);
-                    *self.0.unread.borrow_mut() = None;
-                }
+                Ok(opened) => *core = Some(opened),
                 Err(error) => {
                     *self.0.unread.borrow_mut() = Some(error);
                     return None;
@@ -934,6 +938,18 @@ impl Stack {
         }
         core.as_mut().map(|core| with(core.as_mut()))
     }
+}
+
+/// Removes all that `directory` holds.
+fn clear_directory(directory: &std::path::Path) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(directory)? {
+        let entry = entry?;
+        match entry.file_type()?.is_dir() {
+            true => std::fs::remove_dir_all(entry.path())?,
+            false => std::fs::remove_file(entry.path())?,
+        }
+    }
+    Ok(())
 }
 
 /// Hands the secret of the `make-secret` call `id` over, saying whether it was still waited for.
@@ -1007,7 +1023,18 @@ impl stack::Guest for Stack {
                     .host(Uuid::from_bytes(block), Uuid::from_bytes(block_type));
             }
             command => {
-                self.with_core(|core| core.ask(command));
+                let starts_over = matches!(command, CoreCommand::StartOver);
+                let asked = self.with_core(|core| core.ask(command));
+                // The accounts did not open, and nothing of theirs without them: all this device
+                // keeps goes.
+                if asked.is_none()
+                    && starts_over
+                    && let Err(error) = clear_directory(std::path::Path::new(DATA))
+                {
+                    be_host_base::notices::report(format!(
+                        "What this device keeps could not be removed: {error}"
+                    ));
+                }
             }
         }
         Box::pin(async {})

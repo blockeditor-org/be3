@@ -5,6 +5,8 @@ use std::{
 
 use be_lib_layers::{LayerId, LayerList};
 use be_lib_ui_types::window::{WindowId, WindowReport, WindowRequest};
+use be_wasm_capabilities_api::host::{Fetching, Net, Socket, SocketEvents};
+use be_wasm_capabilities_api::net::{Failure, Header, Request, Response};
 use be_wasm_host::{Host, Stored};
 use be_wasm_root_api::{Display, FrameDone, FrameRequest, ShownWindow, WindowSize};
 use be_wasm_root_host::{Password, Root};
@@ -32,7 +34,9 @@ mod a_root_shows_its_hosts_failure_and_asks_before_deleting_its_local_copy;
 mod a_root_shows_its_hosts_lock_screen;
 mod a_root_shows_its_hosts_notices_as_toasts_hit_only_where_they_are;
 mod a_root_takes_each_change_of_the_apps_lifecycle_and_waits_for_the_next;
+mod a_root_whose_stack_does_not_start_says_so_until_it_does;
 mod a_root_whose_stack_has_yet_to_name_its_session_says_that_it_loads;
+mod a_root_whose_stack_never_answers_says_so;
 mod a_roots_document_draws_a_character_its_fonts_lack_in_a_face_its_host_answers;
 mod a_surface_of_a_roots_holds_a_texture_only_while_it_shows_something;
 mod every_secret_on_a_protocol_marks_the_frame_that_carries_it;
@@ -50,8 +54,14 @@ const BASE_LIBRARY: &[u8] = include_bytes!(env!("BASE_LIBRARY_WASM"));
 
 const BEUI_LIBRARY: &[u8] = include_bytes!(env!("BEUI_LIBRARY_WASM"));
 
+/// An app that starts and answers nothing of what the root asks its block stack.
+const SILENT_APP: &[u8] = include_bytes!(env!("SILENT_APP_WASM"));
+
 /// The size of the window the root is drawn in, in points, a pixel to a point.
 const WINDOW: (f32, f32) = (800.0, 600.0);
+
+/// Where the page that says what failed has its Try again.
+const TRY_AGAIN: be_lib_geometry::Pos2 = be_lib_geometry::pos2(225.0, 145.0);
 
 /// The window the root draws in: 800 by 600 points.
 fn window() -> be_wasm_root_api::WindowSize {
@@ -139,8 +149,15 @@ fn embedding_beside(
     let app = Host::drawing(display.clone())
         .and_then(|host| host.load_from(ENTRY, shipped.clone()))
         .expect("the root loads, linked against its libraries");
+    let files = std::env::temp_dir().join(format!("be-root-tests-{}", std::process::id()));
+    // What the root grants its block stack (be_sdk_root::stack).
     let holds = Holds {
         modules: Modules::Shipped,
+        instances: 1_000,
+        memory: 1 << 40,
+        net: Some(Arc::new(NoNet)),
+        timers: true,
+        files: Some(files),
         display: Some(display),
         ..Holds::nothing(be_wasm_sandbox_host::Host {
             shipped: Arc::new(shipped),
@@ -162,6 +179,36 @@ fn shipped(path: &str) -> Result<Stored, String> {
         _ if path == library(BASE_LIBRARY) => Ok(Stored::Bytes(BASE_LIBRARY.to_vec())),
         _ if path == library(BEUI_LIBRARY) => Ok(Stored::Bytes(BEUI_LIBRARY.to_vec())),
         _ => Err(format!("nothing is shipped as {path}")),
+    }
+}
+
+type Answered = Box<dyn FnOnce(Result<Response, Failure>) + Send>;
+
+/// The network of a host whose block stack reaches for none.
+struct NoNet;
+
+impl Net for NoNet {
+    fn connect(&self, url: String, _: Vec<Header>, _: SocketEvents) -> Box<dyn Socket> {
+        unreachable!("nothing connects to {url}")
+    }
+
+    fn fetch(&self, request: Request, _: Answered) -> Fetching {
+        unreachable!("nothing asks for {}", request.url)
+    }
+}
+
+/// What a host that stages a block stack too ships: `module` answers its module's bytes.
+fn shipped_with_stack(
+    path: &str,
+    module: impl FnOnce() -> Result<Vec<u8>, String>,
+) -> Result<Stored, String> {
+    use be_wasm_stack_api::{STAGED_APP, STAGED_ENTRY};
+    match path {
+        be_sdk_manifest::staged::INDEX => Ok(Stored::Bytes(
+            format!(r#"[{{"id": "{STAGED_APP}", "manifest": "{{}}"}}]"#).into_bytes(),
+        )),
+        STAGED_ENTRY => module().map(Stored::Bytes),
+        _ => shipped(path),
     }
 }
 

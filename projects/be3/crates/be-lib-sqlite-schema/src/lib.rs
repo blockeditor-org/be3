@@ -94,6 +94,19 @@ pub fn use_wal(connection: &Connection) -> rusqlite::Result<()> {
     }
 }
 
+/// Deletes the database at `path`, which nothing has open, with what SQLite keeps beside it.
+pub fn delete(path: &std::path::Path) -> std::io::Result<()> {
+    for stale in ["", "-wal", "-shm", "-journal"] {
+        let mut file = path.as_os_str().to_owned();
+        file.push(stale);
+        match std::fs::remove_file(file) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 /// Begins a transaction that may write, taking the write lock up front. A deferred
 /// transaction that reads and then writes fails at once with `SQLITE_BUSY` while another
 /// connection holds the lock, since SQLite never runs the busy handler for a read upgrading to

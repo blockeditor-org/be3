@@ -8,7 +8,15 @@ use crate::{MENU_LAYER, SESSION_NOTICE_LAYER, SESSION_NOTICE_SURFACE};
 /// goes through to what lies under it.
 #[test]
 fn a_root_whose_stack_has_yet_to_name_its_session_says_that_it_loads() {
-    let mut root = embedding();
+    // Its module is read until the test ends.
+    let (hold, held) = std::sync::mpsc::channel::<()>();
+    let held = Arc::new(std::sync::Mutex::new(held));
+    let mut root = embedding_beside(move |path: &str| {
+        shipped_with_stack(path, || {
+            let _ = held.lock().map(|held| held.recv());
+            Err("the test ended".to_owned())
+        })
+    });
     let mut time = 1;
     let first = step(&mut root, time);
     assert!(
@@ -48,4 +56,5 @@ fn a_root_whose_stack_has_yet_to_name_its_session_says_that_it_loads() {
         Shows::Stuck,
         "its menu beside the bar is not what it opened"
     );
+    drop(hold);
 }

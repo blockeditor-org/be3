@@ -69,16 +69,19 @@ pub use worker::{
     Shared,
 };
 
+use be_block_store::StoreError;
 use seen::Edit;
 use worker::Command;
 
-fn refs(config: &Config) -> Result<be_block_client::RefsDb, String> {
+fn refs(config: &Config) -> Result<be_block_client::RefsDb, StoreError> {
     refs_in(&config.data_dir)
 }
 
+const REFS_FILE: &str = "be-refs.sqlite3";
+
 /// The refs database in `root`, which one process holds at a time: the hosts of this process
 /// share it, and another process using `root` is refused (projects/be3/guides/blocks/host.md).
-pub fn refs_in(root: &std::path::Path) -> Result<be_block_client::RefsDb, String> {
+pub fn refs_in(root: &std::path::Path) -> Result<be_block_client::RefsDb, StoreError> {
     static OPEN: Mutex<
         Vec<(
             std::path::PathBuf,
@@ -86,16 +89,33 @@ pub fn refs_in(root: &std::path::Path) -> Result<be_block_client::RefsDb, String
             Option<std::fs::File>,
         )>,
     > = Mutex::new(Vec::new());
-    let path = root.join("be-refs.sqlite3");
+    let path = root.join(REFS_FILE);
     let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some((_, refs, _)) = open.iter().find(|(held, ..)| *held == path) {
         return Ok(refs.clone());
     }
-    let lock = lock_data_dir(root)?;
-    let refs = be_block_client::RefsDb::open(&path)
-        .map_err(|error| format!("this device's record of what it holds cannot open: {error}"))?;
+    let lock = lock_data_dir(root).map_err(|why| StoreError::Io(std::io::Error::other(why)))?;
+    let refs = be_block_client::RefsDb::open(&path)?;
     open.push((path, refs.clone(), lock));
     Ok(refs)
+}
+
+/// Removes what this device keeps of `config`'s organization, whose stack does not run, for the
+/// next to start over: what a server has comes from it again, and the rest is lost.
+pub fn start_over(config: &Config) -> Result<(), StoreError> {
+    // A local account's rows name no server (`Peer::local`).
+    let server = match config.is_local() {
+        true => String::new(),
+        false => config.socket_url(),
+    };
+    match refs(config) {
+        Ok(refs) => refs.forget(&server, config.account, config.organization),
+        // The database itself is not this build's, for any organization.
+        Err(StoreError::Io(error)) => Err(StoreError::Io(error)),
+        Err(_) => Ok(be_lib_sqlite_schema::delete(
+            &config.data_dir.join(REFS_FILE),
+        )?),
+    }
 }
 
 /// Holds `root` for this process until it exits: two processes on one data directory would
@@ -1971,6 +1991,16 @@ pub fn remove_contact(account: Uuid) {
 
 pub fn escrow_warning() -> Option<String> {
     with_seen(|shared| shared.escrow_warning.clone()).flatten()
+}
+
+/// Why the stack that runs could not open what it is for, as last tried (`Seen::failed`).
+pub fn failed() -> Option<be_wasm_stack_api::OpeningFailure> {
+    with_seen(|shared| shared.failed.clone()).flatten()
+}
+
+/// Why `block` does not open here, in words for the person, while it does not.
+pub fn unopened(block: Uuid) -> Option<String> {
+    with_seen(|shared| Some(shared.unreadable.get(&block)?.told.clone())).flatten()
 }
 
 /// How far, in milliseconds, this device's clock reads past its server's, while too far for

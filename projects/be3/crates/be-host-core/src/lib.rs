@@ -8,6 +8,7 @@ use std::collections::HashMap;
 
 use be_block_protocol::{Organization, OrganizationRole};
 use be_host_base::host;
+use be_host_base::host_state::HostStateError;
 use be_host_stack::accounts::{self, AccountError, Session};
 use be_host_stack::accounts::{AccountStore, SavedAccount, ServerLocation};
 use be_host_stack::invite_link::InviteLink;
@@ -243,20 +244,16 @@ impl StackState {
     /// A run without a UI (`background`: one for a push), which its host or the system may end at
     /// any moment, neither goes by that mark nor changes it: it says nothing of the last run
     /// with one.
-    pub fn open(store: AccountStore, background: bool) -> Result<Self, String> {
-        let accounts = store.accounts().map_err(|error| error.to_string())?;
-        let mut ends = store.unclean_ends().map_err(|error| error.to_string())?;
+    pub fn open(store: AccountStore, background: bool) -> Result<Self, HostStateError> {
+        let accounts = store.accounts()?;
+        let mut ends = store.unclean_ends()?;
         if !background && ends >= UNCLEAN_ENDS {
             ends = 0;
-            store
-                .clear_active_account()
-                .map_err(|error| error.to_string())?;
+            store.clear_active_account()?;
         }
-        let active = store.active_account().map_err(|error| error.to_string())?;
+        let active = store.active_account()?;
         if !background && active.is_some() {
-            store
-                .mark_running(ends + 1)
-                .map_err(|error| error.to_string())?;
+            store.mark_running(ends + 1)?;
         }
         let account = active
             .and_then(|(server, id)| {
@@ -266,9 +263,9 @@ impl StackState {
             })
             .cloned();
         let signed_in = account.is_some();
-        let client = store.client_id().map_err(|error| error.to_string())?;
+        let client = store.client_id()?;
         let identity = match &account {
-            Some(account) => store.identity(account).map_err(|error| error.to_string())?,
+            Some(account) => store.identity(account)?,
             None => None,
         };
         let account = account.unwrap_or_else(|| Account {

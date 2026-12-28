@@ -40,6 +40,7 @@ be-lib-parts = { path = "../be-lib-parts" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
 be-sdk-api = { path = "../be-sdk-api" }
 be-sdk-manifest = { path = "../be-sdk-manifest" }
+be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
 be-wasm-dylink = { path = "../be-wasm-dylink" }
 be-wasm-host = { path = "../be-wasm-host" }
 be-wasm-ops = { path = "../be-wasm-ops" }

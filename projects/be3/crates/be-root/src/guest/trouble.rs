@@ -1,0 +1,303 @@
+//! Why no session comes to the window, or what comes meanwhile: how the root stands to its block
+//! stack (`Reaching`), what the stack says of the session it opens (`core-view.opening`), and the
+//! one page (`FailureCard`) that says what failed and what a person can do. A loader shows only
+//! while `under_way` names work that ends in a session or in this page.
+
+use super::*;
+use be_wasm_stack_api::{Keeps, NotOpened, Opening, OpeningFailure, OpeningWork, Tries};
+
+/// How the root stands to the block stack's instance.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) enum Reaching {
+    /// It reads what is staged, or the instance starts and has yet to say what it shows.
+    #[default]
+    Starting,
+    Reached,
+    /// The instance loaded, and has not answered for a while (`crate::arrival::Silence`).
+    Silent,
+    /// It is not started again unasked (`Root::fail_stack`).
+    Failed(String),
+    /// Its host ships no block stack.
+    None,
+}
+
+impl RootView {
+    /// What the session still waits for, or why it does not come.
+    fn opening(&self) -> Option<Opening> {
+        match self.reaching {
+            Reaching::Starting => Some(Opening::UnderWay(OpeningWork::Starting)),
+            Reaching::Reached => self.stack.opening.clone(),
+            Reaching::Silent | Reaching::Failed(_) | Reaching::None => None,
+        }
+    }
+
+    /// The work under way that ends in the session, in words, if any is.
+    pub(super) fn under_way(&self) -> Option<&'static str> {
+        match self.opening()? {
+            Opening::UnderWay(OpeningWork::Starting) => Some("Starting"),
+            Opening::UnderWay(OpeningWork::Connecting) => Some("Connecting to the server"),
+            Opening::UnderWay(OpeningWork::ReadingSettings) => Some("Reading your settings"),
+            Opening::Failed(_) => None,
+        }
+    }
+
+    /// When what failed is tried again by itself, if it is.
+    pub(super) fn tries(&self) -> Option<Tries> {
+        match self.opening()? {
+            Opening::Failed(failure) => failure.tries,
+            Opening::UnderWay(_) => None,
+        }
+    }
+
+    /// What failed, for the page to say: none while this device's clock is what keeps the
+    /// session, which its notice says.
+    pub(super) fn trouble(&self) -> Option<Trouble> {
+        if let Some(failure) = &self.host.failure {
+            return Some(Trouble {
+                sentence: None,
+                detail: failure.message.clone(),
+                remedy: Remedy::Restart,
+                switches: false,
+            });
+        }
+        match &self.reaching {
+            Reaching::Silent => {
+                return Some(Trouble {
+                    sentence: Some("The app is not responding."),
+                    detail: "The block stack loaded and does not answer.".to_owned(),
+                    remedy: Remedy::TryAgain,
+                    switches: false,
+                });
+            }
+            Reaching::Failed(why) => {
+                return Some(Trouble {
+                    sentence: Some("The app could not start."),
+                    detail: why.clone(),
+                    remedy: Remedy::TryAgain,
+                    switches: false,
+                });
+            }
+            _ => {}
+        }
+        let Some(Opening::Failed(OpeningFailure { why, detail, .. })) = self.opening() else {
+            return None;
+        };
+        if self.stack.clock_ahead.is_some() {
+            return None;
+        }
+        // Once a format is frozen, a newer build's data parts from damaged data here: it is kept,
+        // for an update of the app to read (projects/be3/guides/frozen_formats.md).
+        let sentence = match why {
+            NotOpened::Unreadable(_) => {
+                "The data on this device was made by another version of the app and can't be opened."
+            }
+            NotOpened::Settings => {
+                "This account's settings were made by another version of the app and can't be opened."
+            }
+            NotOpened::Unreached => {
+                "The server can't be reached, and there is no copy on this device to open."
+            }
+            NotOpened::OtherBuild => "The server runs another version of the app.",
+            NotOpened::Other => "Your files could not open.",
+        };
+        Some(Trouble {
+            sentence: Some(sentence),
+            detail,
+            remedy: match why {
+                NotOpened::Unreadable(keeps) => Remedy::StartOver(keeps),
+                _ => Remedy::TryAgain,
+            },
+            switches: why != NotOpened::Unreadable(Keeps::Accounts),
+        })
+    }
+
+    /// Whether the account open is kept on this device alone.
+    fn is_local(&self) -> bool {
+        let mut accounts = self.stack.accounts.iter();
+        accounts.any(|account| account.current && account.server.is_none())
+    }
+}
+
+/// What failed, as the page says it.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Trouble {
+    /// What happened, in one sentence: none for the host's, whose message says it.
+    sentence: Option<&'static str>,
+    /// What a report needs.
+    detail: String,
+    remedy: Remedy,
+    /// Whether another account may open where this one does not.
+    switches: bool,
+}
+
+/// What a person can do about it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Remedy {
+    /// The host's failure: start it again, quit, or delete everything kept on this device and
+    /// quit, which a host in a browser leaves to the browser.
+    Restart,
+    TryAgain,
+    /// Remove what does not read, asked first.
+    StartOver(Keeps),
+}
+
+/// What starting over on this device loses.
+fn losing_all(what: &str, losing: u32) -> String {
+    match losing {
+        0 => what.to_owned(),
+        1 => format!(
+            "{what} One block has changes that have not reached the server yet, and they will be lost."
+        ),
+        count => format!(
+            "{what} {count} blocks have changes that have not reached the server yet, and they will be lost."
+        ),
+    }
+}
+
+const EVERY_ACCOUNT: &str = "This removes everything kept on this device: every account and its key, this device's settings and its copies of blocks. The blocks of a local account are kept nowhere else and are lost for good. To open any other account again, sign in and unlock it with its recovery phrase or another device.";
+
+/// When what failed is tried again by itself, counted down a second at a time; or that it is.
+fn next_try(core: Signal<RootView>) -> Memo<Option<String>> {
+    let tries = create_memo(move || core.with(RootView::tries));
+    let left = create_signal(0);
+    let at = StoredCell::new(now());
+    let tick = create_timer(move || {
+        let seconds = at
+            .get()
+            .saturating_duration_since(now())
+            .as_millis()
+            .div_ceil(1000);
+        left.set(seconds);
+        (seconds > 0).then_some(Duration::from_secs(1))
+    });
+    create_effect(move || {
+        if let Some(Tries::In(ahead)) = tries.get() {
+            at.set(now() + Duration::from_millis(ahead));
+            tick.restart(Duration::ZERO);
+        }
+    });
+    create_memo(move || match (tries.get()?, left.get()) {
+        (Tries::Now, _) | (_, 0) => Some("Trying again…".to_owned()),
+        (_, 1) => Some("Tries again in 1 second.".to_owned()),
+        (_, seconds) => Some(format!("Tries again in {seconds} seconds.")),
+    })
+}
+
+/// What failed, why, and what a person can do about it (`Remedy`): asked first, saying what is
+/// lost, where it deletes anything.
+#[component]
+pub(super) fn FailureCard(
+    core: Signal<RootView>,
+    losing: Signal<u32>,
+    try_again: Callback<()>,
+    start_over: Callback<()>,
+) -> NodeId {
+    let trouble = create_memo(move || core.with(RootView::trouble));
+    let remedy = create_memo(move || trouble.with(|it| it.as_ref().map(|it| it.remedy)));
+    let detail = create_memo(move || {
+        trouble
+            .with(|it| it.as_ref().map(|it| it.detail.clone()))
+            .unwrap_or_default()
+    });
+    let sentence = create_memo(move || trouble.with(|it| it.as_ref().and_then(|it| it.sentence)));
+    let switches =
+        create_memo(move || trouble.with(|it| it.as_ref().is_some_and(|it| it.switches)));
+    let restarts = create_memo(move || remedy.get() == Some(Remedy::Restart));
+    let in_browser = create_memo(move || restarts.get() && core.with(|it| it.host.kept_in_browser));
+    let deletes = create_memo(move || match remedy.get() {
+        Some(Remedy::Restart) if !in_browser.get() => Some("Delete device data..."),
+        Some(Remedy::StartOver(_)) => Some("Start over on this device..."),
+        _ => None,
+    });
+    let next = next_try(core);
+    let asking = create_signal(false);
+    let confirmation = create_memo(move || {
+        match remedy.get() {
+        Some(Remedy::StartOver(Keeps::Accounts)) => EVERY_ACCOUNT.to_owned(),
+        Some(Remedy::StartOver(keeps)) => match (keeps, core.with(RootView::is_local)) {
+            (Keeps::Organization, true) => "This removes the blocks of this account. They are kept nowhere else and are lost for good.".to_owned(),
+            (Keeps::Organization, false) => "This removes this device's copy of this organization. It is downloaded again from the server, and changes that never reached the server are lost.".to_owned(),
+            (_, _) => "This removes this device's copies of the blocks of every account. The blocks of a local account are kept nowhere else and are lost for good. The others are downloaded again from their server, and changes that never reached it are lost.".to_owned(),
+        },
+        _ => losing_all(&format!("{EVERY_ACCOUNT} Then it quits."), losing.get()),
+    }
+    });
+    let copy = move || {
+        let text = match sentence.get_untracked() {
+            Some(sentence) => format!("{sentence}\n\n{}", detail.get_untracked()),
+            None => detail.get_untracked(),
+        };
+        be_wasm_ops::guest::spawn(async move {
+            let item = be_lib_ui_types::ClipItem::text(text);
+            // A host that cannot hear it has stopped, which the root hears from its frames.
+            let _ = host::copy(vec![be_wasm_ops::encode(&item)]).await;
+        });
+    };
+    let delete = move || {
+        asking.set(false);
+        match restarts.get_untracked() {
+            true => ask_host(HostCommand::DeleteDeviceData),
+            false => start_over.call(()),
+        }
+    };
+    view! {
+        <Page narrow=true title={FAILURE_TITLE}>
+            <Show value={sentence}>|sentence: ReadSignal<&'static str>|
+                <Text>{create_memo(move || sentence.get().to_owned())}</Text>
+            </Show>
+            <Show value={next}>|next: ReadSignal<String>|
+                <Text style=TextStyle::CAPTION>{next}</Text>
+            </Show>
+            <List direction=Direction::Horizontal spacing=Space::Md wrap=true>
+                <Show value={restarts}>
+                    <Button
+                        label="Restart"
+                        role=ButtonRole::Primary
+                        on_click={|| ask_host(HostCommand::Restart)}
+                    />
+                </Show>
+                <Show value={create_memo(move || !restarts.get())}>
+                    <Button
+                        label="Try again"
+                        role=ButtonRole::Primary
+                        on_click={move || try_again.call(())}
+                    />
+                </Show>
+                <Button label="Copy" on_click={copy} />
+                <Show value={deletes}>|deletes: ReadSignal<&'static str>|
+                    <Button
+                        label={create_memo(move || deletes.get().to_owned())}
+                        on_click={move || asking.set(true)}
+                    />
+                </Show>
+                <Show value={switches}>
+                    <Button
+                        label="Switch account"
+                        on_click={|| ask_core(CoreCommand::SwitchAccount)}
+                    />
+                </Show>
+                <Show value={restarts}>
+                    <Button label="Exit" on_click={|| ask_host(HostCommand::Exit)} />
+                </Show>
+            </List>
+            <Show value={in_browser}>
+                <Text style=TextStyle::CAPTION>
+                    "To delete what be3 keeps on this device, clear this site's data in the browser."
+                </Text>
+            </Show>
+            <Text color=TextColor::Muted>{detail}</Text>
+            <Dialog
+                open={asking}
+                kind=DialogKind::Alert
+                title="Delete this device's data?"
+                actions={vec![
+                    DialogAction::destructive("Delete", delete),
+                    DialogAction::cancel("Cancel"),
+                ]}
+                on_dismiss={move || asking.set(false)}
+            >
+                <DialogMessage text={confirmation} />
+            </Dialog>
+        </Page>
+    }
+}

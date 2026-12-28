@@ -427,6 +427,28 @@ impl HostTest {
         self.restart_to(shown);
     }
 
+    /// Closes the host and starts it again as [`HostTest::restart`] does, over what it kept once
+    /// `sql` changed it in its database `file` (`accounts.sqlite3`, `be-refs.sqlite3`), as another
+    /// build of the app or a fault may have left it, which then shows `shown`: a host run in
+    /// process only.
+    pub fn restart_over(&mut self, file: &str, sql: &str, shown: &str) {
+        self.steps.push(format!("# over {file}: {sql}"));
+        let database = self.data_dir().join("granted").join("stack").join(file);
+        let sql = sql.to_owned();
+        let changed = match self.driven() {
+            Host::InProcess(host) => host.before_next_start(Box::new(move || {
+                be_lib_sqlite_schema::open(&database)
+                    .and_then(|database| database.execute_batch(&sql))
+                    .map_err(|error| format!("{}: {error}", database.display()))
+            })),
+            Host::Process(_) => Err("only a host in process is changed as it restarts".to_owned()),
+        };
+        if let Err(why) = changed {
+            self.fail(&why);
+        }
+        self.restart_to(shown);
+    }
+
     /// Closes the host and starts it again as [`HostTest::restart_on_a_phone`] does, with what its
     /// apps present a frame late, and a guest that hangs as it first calls a method (`hung`, as
     /// [`HostTest::hang`]). [`HostTest::start_shown`] says what its window showed since.

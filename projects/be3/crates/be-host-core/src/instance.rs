@@ -11,14 +11,17 @@ use std::time::Duration;
 use be_block::DisplaySettings;
 use be_block_content::Root;
 use be_block_input::InputSettings;
+use be_host_base::notices;
 use be_host_stack::Device;
 use be_host_stack::accounts::{ACCOUNTS_FILE, AccountStore};
 use be_host_stack::instance::{Answer, Core, Settings, SettingsLayers};
 use be_lib_ui_types::ThemeKind;
 use be_wasm_host_types::DisplayChange;
 use be_wasm_password::Password;
-use be_wasm_stack_api::DeviceSettings;
-use be_wasm_stack_api::{CoreCommand, CoreView, HostTask, SecretCommand};
+use be_wasm_stack_api::{
+    CoreCommand, CoreView, DeviceSettings, HostTask, Keeps, NotOpened, Opening, OpeningFailure,
+    SecretCommand,
+};
 use uuid::Uuid;
 
 use crate::held_settings::HeldSettings;
@@ -87,6 +90,7 @@ struct Marks {
     signed_out: bool,
     showing: Option<Uuid>,
     clock_ahead: Option<i64>,
+    opening: Option<Opening>,
 }
 
 impl Marks {
@@ -99,6 +103,7 @@ impl Marks {
             signed_out: status.signed_out,
             showing: stack.showing,
             clock_ahead: be_host_stack::clock_ahead(),
+            opening: stack.opening(),
         }
     }
 
@@ -115,6 +120,7 @@ impl Marks {
             && self.signed_out == other.signed_out
             && self.clock_ahead == other.clock_ahead
             && self.showing == other.showing
+            && self.opening == other.opening
     }
 }
 
@@ -140,11 +146,18 @@ impl InstanceCore {
     /// Opens the accounts kept in `data` (`accounts.sqlite3`), and the organizations each last
     /// listed (the refs database there), for a run without a UI if `background`
     /// (`StackState::open`).
-    pub fn open(data: &str, background: bool) -> Result<Box<dyn Core>, String> {
+    pub fn open(data: &str, background: bool) -> Result<Box<dyn Core>, OpeningFailure> {
         let data = Path::new(data);
-        let store =
-            AccountStore::open(data.join(ACCOUNTS_FILE)).map_err(|error| error.to_string())?;
-        let mut stack = StackState::open(store, background)?;
+        let mut stack = AccountStore::open(data.join(ACCOUNTS_FILE))
+            .and_then(|store| StackState::open(store, background))
+            .map_err(|error| OpeningFailure {
+                why: match error.is_unreadable() {
+                    true => NotOpened::Unreadable(Keeps::Accounts),
+                    false => NotOpened::Other,
+                },
+                detail: error.to_string(),
+                tries: None,
+            })?;
         stack.workspaces = workspaces::WorkspaceCache::open(data, stack.book.accounts());
         Ok(Box::new(Self {
             stack,
@@ -339,6 +352,17 @@ impl Core for InstanceCore {
         self.dirty = true;
         match command {
             CoreCommand::HostBlock(task) => self.hosts = Some(task),
+            CoreCommand::TryAgain => be_host_stack::retry_now(),
+            CoreCommand::StartOver => {
+                be_host_stack::stop();
+                if let Some(config) = self.stack.stack_config(DATA.into())
+                    && let Err(error) = be_host_stack::start_over(&config)
+                {
+                    notices::report(format!(
+                        "What this device keeps could not be removed: {error}"
+                    ));
+                }
+            }
             command => self.stack.core_command(command),
         }
         self.settle();

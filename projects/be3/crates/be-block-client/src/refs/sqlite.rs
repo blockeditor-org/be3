@@ -8,6 +8,7 @@ use std::{
 };
 
 use be_block_store::StoreError;
+use be_lib_sqlite_schema::SchemaError;
 use rusqlite::{Connection, OptionalExtension as _, params};
 
 use super::{Row, Scope, Table};
@@ -66,7 +67,10 @@ impl SqliteRefs {
         connection
             .pragma_update(None, "synchronous", "NORMAL")
             .map_err(failed)?;
-        be_lib_sqlite_schema::ensure(&connection, SCHEMA).map_err(failed)?;
+        be_lib_sqlite_schema::ensure(&connection, SCHEMA).map_err(|error| match error {
+            SchemaError::Mismatch(_) => StoreError::Newer,
+            SchemaError::Database(error) => failed(error),
+        })?;
         Ok(Self {
             held: Mutex::new(Held {
                 connection,
@@ -111,9 +115,8 @@ impl SqliteRefs {
         let mut loaded = Waiting::new();
         for row in rows {
             let (kind, key, value) = row.map_err(failed)?;
-            let Some(table) = u8::try_from(kind).ok().and_then(Table::from_code) else {
-                continue;
-            };
+            let table = u8::try_from(kind).ok().and_then(Table::from_code);
+            let table = table.ok_or(StoreError::Newer)?;
             loaded.insert((table, key), Some(value));
         }
         for ((table, key), value) in held.waiting.get(scope).into_iter().flatten() {
@@ -126,6 +129,23 @@ impl SqliteRefs {
             .filter(|(_, value)| value.is_some())
             .map(|((table, key), value)| Row { table, key, value })
             .collect())
+    }
+
+    /// Deletes every row of `scope`.
+    pub(crate) fn forget(&self, scope: &Scope) -> Result<(), StoreError> {
+        let mut held = self.held.lock().unwrap();
+        held.waiting.remove(scope);
+        held.connection
+            .execute(
+                "DELETE FROM refs WHERE server = ?1 AND account = ?2 AND organization = ?3",
+                params![
+                    scope.server,
+                    scope.account.as_bytes().as_slice(),
+                    scope.organization.as_bytes().as_slice(),
+                ],
+            )
+            .map_err(failed)?;
+        Ok(())
     }
 
     /// The value of `scope`'s row of `table` keyed `key`, if it has one.
@@ -236,7 +256,9 @@ impl SqliteRefs {
         {
             let refused = self.refused.lock().unwrap();
             if rows.clone().any(|(_, table, ..)| refused.contains(&table)) {
-                return Err(failed("a test refuses this table's rows"));
+                return Err(StoreError::Io(std::io::Error::other(
+                    "a test refuses this table's rows",
+                )));
             }
         }
         let transaction = be_lib_sqlite_schema::write_transaction(connection).map_err(failed)?;
@@ -335,6 +357,11 @@ impl SqliteRefs {
     }
 }
 
-fn failed(error: impl std::fmt::Display) -> StoreError {
-    StoreError::Io(std::io::Error::other(error.to_string()))
+/// `error` as the store's: a file that is no whole database reads no better another time.
+fn failed(error: rusqlite::Error) -> StoreError {
+    use rusqlite::ErrorCode::{DatabaseCorrupt, NotADatabase};
+    match error.sqlite_error_code() {
+        Some(DatabaseCorrupt | NotADatabase) => StoreError::Corrupt,
+        _ => StoreError::Io(std::io::Error::other(error)),
+    }
 }

@@ -1,10 +1,10 @@
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use super::*;
-use crate::TOAST_SURFACE;
+use crate::ONBOARDING_SURFACE;
 
 /// A root that cannot read which apps are staged says so, and reads them again when the person
-/// presses Retry.
+/// presses Try again.
 #[test]
 fn a_root_reads_the_apps_again_when_asked_to() {
     let readable = Arc::new(AtomicBool::new(false));
@@ -22,22 +22,17 @@ fn a_root_reads_the_apps_again_when_asked_to() {
         }
     });
     let mut time = 1;
-    // Until the toast has faded in.
     for _ in 0..8 {
         time += 100_000_000;
         step(&mut root, time);
     }
     beui_paint_snapshot::assert_painting(
-        "a_root_that_cannot_read_its_apps_offers_to_retry",
-        painting_of(&mut root, &mut time, TOAST_SURFACE),
+        "a_root_that_cannot_read_its_apps_offers_to_try_again",
+        painting_of(&mut root, &mut time, ONBOARDING_SURFACE),
     );
     let tried = reads.load(Ordering::Relaxed);
     readable.store(true, Ordering::Relaxed);
-    hand(
-        &mut root,
-        &mut time,
-        click(be_lib_geometry::pos2(619.0, 80.0)),
-    );
+    hand(&mut root, &mut time, click(TRY_AGAIN));
     assert_eq!(
         reads.load(Ordering::Relaxed),
         tried + 1,

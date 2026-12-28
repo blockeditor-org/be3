@@ -23,7 +23,7 @@ use super::replicas::Replicas;
 use super::seen::Unopened;
 use super::types::{self, Modules};
 use super::version::{Context, LoopCall, LoopCalls, Reach, Versions, with_graph};
-use super::{Config, platform};
+use super::{Config, StoreError, platform};
 use crate::replies::Reply;
 use crate::{ChildAnswer, Refusal};
 
@@ -1432,10 +1432,19 @@ pub(super) async fn serve<S: Fn() -> Result<Store, String>>(
     replicas.modules.hold_clock(held_clock);
     replicas.modules.ready().await;
     crate::changes::wake();
-    let started = match (config.is_local(), cached(&config, &make_store)) {
-        (true, _) => local(&config, &make_store, &shared).map(|peer| (peer, None)),
-        (false, Some(peer)) => Some((peer, None)),
-        (false, None) => first_connect(&config, &make_store, &mut nudged, &shared, &changed).await,
+    let kept = match config.is_local() {
+        true => local(&config, &make_store).map(Some),
+        false => cached(&config, &make_store),
+    };
+    let started = match kept {
+        Ok(Some(peer)) => Some((peer, None)),
+        Ok(None) => first_connect(&config, &make_store, &mut nudged, &shared, &changed).await,
+        // What this device keeps would only fail to open again: the stack ends, for the person to
+        // say what is next (`core-command`'s `try-again` and `start-over`).
+        Err(error) => {
+            fail(&shared, &config, &error, None);
+            None
+        }
     };
     if let Some((peer, open)) = started {
         {
@@ -1528,42 +1537,33 @@ fn peer_config(config: &Config, refs: be_block_client::RefsDb) -> PeerConfig {
 fn local<S: Fn() -> Result<Store, String>>(
     config: &Config,
     make_store: &S,
-    shared: &Arc<Mutex<Shared>>,
-) -> Option<Arc<Peer<Store>>> {
-    let made = make_store().and_then(|store| {
-        let refs = super::refs(config)?;
-        Peer::local(
-            peer_config(config, refs),
-            config.account,
-            config.organization,
-            store,
-        )
-        .map_err(|error| error.to_string())
-    });
-    match made {
-        Ok(peer) => Some(Arc::new(peer)),
-        Err(error) => {
-            fail(shared, error);
-            None
-        }
-    }
+) -> Result<Arc<Peer<Store>>, ClientError> {
+    let peer = Peer::local(
+        peer_config(config, super::refs(config)?),
+        config.account,
+        config.organization,
+        object_store(make_store)?,
+    )?;
+    Ok(Arc::new(peer))
 }
 
+/// The peer over what this device keeps of the organization: none if it keeps nothing, which only
+/// the server has then (`first_connect`).
 fn cached<S: Fn() -> Result<Store, String>>(
     config: &Config,
     make_store: &S,
-) -> Option<Arc<Peer<Store>>> {
-    let refs = super::refs(config).ok()?;
-    if !refs
-        .knows(&config.socket_url(), config.account, config.organization)
-        .unwrap_or(false)
-    {
-        return None;
+) -> Result<Option<Arc<Peer<Store>>>, ClientError> {
+    let refs = super::refs(config)?;
+    if !refs.knows(&config.socket_url(), config.account, config.organization)? {
+        return Ok(None);
     }
-    let store = make_store().ok()?;
-    Peer::cached(peer_config(config, refs), config.account, store)
-        .ok()
-        .map(Arc::new)
+    let store = object_store(make_store)?;
+    let peer = Peer::cached(peer_config(config, refs), config.account, store)?;
+    Ok(Some(Arc::new(peer)))
+}
+
+fn object_store<S: Fn() -> Result<Store, String>>(make_store: &S) -> Result<Store, ClientError> {
+    make_store().map_err(|why| ClientError::Store(StoreError::Io(std::io::Error::other(why))))
 }
 
 async fn first_connect<S: Fn() -> Result<Store, String>>(
@@ -1577,22 +1577,21 @@ async fn first_connect<S: Fn() -> Result<Store, String>>(
     loop {
         #[cfg(not(target_arch = "wasm32"))]
         reconnecting_at(shared, None);
-        match make_store().and_then(|store| Ok((store, super::refs(config)?))) {
-            Ok((store, refs)) => {
-                match unless_stopped(connect(config, store, refs), nudged).await? {
-                    Ok((peer, open)) => {
-                        nudged.mark_unchanged();
-                        return Some((Arc::new(peer), Some(open)));
-                    }
-                    Err(error) => {
-                        note_signed_out(shared, &error);
-                        fail(shared, error.to_string());
-                    }
-                }
+        tries_now(shared);
+        let connecting = async {
+            let (store, refs) = (object_store(make_store)?, super::refs(config)?);
+            connect(config, store, refs).await
+        };
+        let error = match unless_stopped(connecting, nudged).await? {
+            Ok((peer, open)) => {
+                nudged.mark_unchanged();
+                return Some((Arc::new(peer), Some(open)));
             }
-            Err(error) => fail(shared, error),
-        }
+            Err(error) => error,
+        };
+        note_signed_out(shared, &error);
         let delay = reconnect_delay(failures, jitter());
+        fail(shared, config, &error, Some(delay));
         failures = failures.saturating_add(1);
         // One moment for the sleep and for the wait that moves a clock to it.
         let at = config.clock.now() + delay;
@@ -1950,8 +1949,8 @@ impl Session<'_> {
                 Woken::Reached(Err(error)) => {
                     let failures = self.failures();
                     note_signed_out(shared, &error);
-                    fail(shared, error.to_string());
-                    self.depart(failures + 1);
+                    let delay = self.depart(failures + 1);
+                    fail(shared, self.config, &error, Some(delay));
                     false
                 }
                 Woken::Command(command) => {
@@ -2568,7 +2567,8 @@ impl Session<'_> {
         }
     }
 
-    fn depart(&mut self, failures: u32) {
+    /// Goes on offline, trying the server again after `failures` in a row: how long until then.
+    fn depart(&mut self, failures: u32) -> Duration {
         let was_up = self.line.is_up();
         let delay = match failures {
             0 => Duration::ZERO,
@@ -2589,6 +2589,7 @@ impl Session<'_> {
         shared_offline(self.shared);
         self.changed.notify_all();
         crate::changes::wake();
+        delay
     }
 
     /// Keys arrived: the replicas found locked open again, and so does a block still wanted that
@@ -2620,6 +2621,7 @@ impl Session<'_> {
             held.reached = true;
             held.local = true;
             held.error = None;
+            held.failed = None;
         }
         self.tasks.0.sync(peer, shared);
         want_open(shared, &self.wanted.blocks());
@@ -2660,6 +2662,7 @@ impl Session<'_> {
             held.reached = true;
             held.arriving = true;
             held.error = None;
+            held.failed = None;
             held.sync_error = None;
             #[cfg(not(target_arch = "wasm32"))]
             {
@@ -7082,12 +7085,50 @@ fn note_signed_out(shared: &Arc<Mutex<Shared>>, error: &ClientError) {
     }
 }
 
-fn fail(shared: &Arc<Mutex<Shared>>, error: String) {
+/// Notes that this device's data did not open, or its server was not reached, for `error`, which
+/// is tried again `after` so long.
+fn fail(
+    shared: &Arc<Mutex<Shared>>,
+    config: &Config,
+    error: &ClientError,
+    after: Option<Duration>,
+) {
+    use be_wasm_stack_api::{Keeps, NotOpened, OpeningFailure, Tries};
+    let failure = OpeningFailure {
+        why: match error {
+            _ if error.misread().is_some() => {
+                NotOpened::Unreadable(match super::refs(config).is_ok() {
+                    true => Keeps::Organization,
+                    // Not even the file it is in, which every organization shares.
+                    false => Keeps::Organizations,
+                })
+            }
+            ClientError::Incompatible { .. } => NotOpened::OtherBuild,
+            _ if error.is_unreachable() => NotOpened::Unreached,
+            _ => NotOpened::Other,
+        },
+        detail: match error.misread() {
+            Some(_) => format!("This device's copy of the blocks does not read: {error}"),
+            None => error.to_string(),
+        },
+        tries: after.map(|after| Tries::In(u64::try_from(after.as_millis()).unwrap_or(u64::MAX))),
+    };
     let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
     held.set_connected(false);
     held.reached = true;
-    held.error = Some(error);
+    held.error = Some(failure.detail.clone());
+    held.failed = Some(failure);
     held.progressed += 1;
+    drop(held);
+    crate::changes::wake();
+}
+
+/// Notes that what failed last is being tried again.
+fn tries_now(shared: &Arc<Mutex<Shared>>) {
+    let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(failed) = &mut held.failed {
+        failed.tries = Some(be_wasm_stack_api::Tries::Now);
+    }
 }
 
 /// Whether this device's replica of `block` is in its session: open, neither closing nor

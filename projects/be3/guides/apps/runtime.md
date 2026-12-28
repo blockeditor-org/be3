@@ -1311,6 +1311,29 @@ be lost, as it had yet to finish closing an editor, that a preview or a dialog i
 (`be_sdk_root::take_unsaid`), that the session's own app stopped, whose notice the session
 picker covers, and that the block stack did. What is opened again by itself is only logged.
 
+### When no session opens
+
+A loader means that something is happening which ends in what it stands for, or in an error. For the
+session, whoever knows says so up to the root (be-root's `guest/trouble.rs`), which shows the bar
+only while `RootView::under_way` names the work, and else one page that says what failed
+(`FailureCard`), with its reason to copy, and what a person can do:
+
+- The stack's `core-view.opening` is the work under way (starting, connecting, reading the settings)
+  or why nothing opens: data that does not read, which the person may start over from, asked first
+  (`core-command.start-over`), a server out of reach or of another build, or settings that do not
+  read. What is tried again by itself says when (`tries`). Offline, it fails only for what the device
+  lacks.
+- How the root stands to the stack's instance is `Reaching`: one that does not start, or stops as it
+  starts, is started again only as the person asks (`fail_stack`).
+- Silence is nobody's to say, so the root judges it (`arrival::Silence`): an instance that loaded and
+  answers nothing for ten seconds does not respond. That holds for the stack while the session waits
+  on it, and for the session's app until its main view first draws.
+
+What a device keeps is never left out without a word: a value that does not read and is found again
+by itself goes, with a line in the log (`Table::found_again`), and any other fails the opening of its
+store (`State::load`, `HostStateError::is_unreadable`). Only `host.sqlite3`, the device's
+preferences, is cleared with a notice.
+
 `be_wasm_panic::contain` is what catches the host's panics, and the one way any thread
 catches one: every guest thread
 (`be_wasm_guest_host::thread::spawn`, which runs apps, type modules and sandbox workers) and
