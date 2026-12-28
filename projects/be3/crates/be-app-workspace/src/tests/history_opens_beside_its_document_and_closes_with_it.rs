@@ -41,10 +41,12 @@ fn history_opens_beside_its_document_and_closes_with_it() {
     assert!(!fixture.says(TITLE), "it closed with its document");
     assert_eq!(fixture.shown().last(), Some(&first));
 
-    fixture.host.history_requested(HistoryRequest {
-        block_id: second,
-        commit: None,
-    });
+    fixture.host.request(be_sdk_beui::ShellRequest::Show(
+        be_sdk_beui::ShowRequest::History(HistoryRequest {
+            block_id: second,
+            commit: None,
+        }),
+    ));
     fixture.settle();
     fixture.test.settle();
     assert!(fixture.says(TITLE) && fixture.shown().contains(&second));

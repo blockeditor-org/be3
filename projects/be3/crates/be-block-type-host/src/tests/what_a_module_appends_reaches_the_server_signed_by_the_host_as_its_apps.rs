@@ -29,18 +29,11 @@ fn what_a_module_appends_reaches_the_server_signed_by_the_host_as_its_apps() {
             let (_, message) = mirror.append(said.to_vec(), be_block_content::Along::default());
             replicas.relay_from_editor(block, editor, message.encode(), std::time::Instant::now());
         }
-        let mut answered = Vec::new();
-        while answered.len() < 2 || mirror.log().count() < 2 {
+        while mirror.log().count() < 2 {
             step(&peer, &shared, &mut replicas).await;
             receive_frames(&shared, &mut replicas, block, editor, &mut mirror);
-            answered.extend(mirror.take_appended());
         }
-        assert!(
-            answered
-                .iter()
-                .all(|(_, result)| matches!(result, Ok(appended) if appended.place.is_some())),
-            "{answered:?}"
-        );
+        assert_eq!((mirror.kept().count(), mirror.refused().count()), (0, 0));
         let heard: Vec<_> = mirror.log().cloned().collect();
         assert_eq!(
             heard

@@ -206,17 +206,9 @@ impl<C: LiveEdit + Clone + Default + 'static> ContentProjection<C> {
     }
 
     /// Appends `bytes` to the block's signed log, with what goes `along` with it
-    /// (`LiveContent::append`): where it went is taken with `take_appended` under the token
-    /// this answers.
+    /// (`LiveContent::append`).
     pub fn append(&self, bytes: Vec<u8>, along: be_block_content::Along) -> u64 {
         self.inner().live.append(bytes, along)
-    }
-
-    /// Where the entries `append` asked for went since this was last asked, by token: their
-    /// place and arrival, none while one waits on the device, or why it was refused. Each
-    /// answer moves the revision, so an effect that tracks the content takes them.
-    pub fn take_appended(&self) -> Vec<(u64, Result<be_block_content::LogAppended, String>)> {
-        self.inner().live.take_appended()
     }
 
     /// Asks for at most `limit` entries of the block's signed log from `from`, or for its newest

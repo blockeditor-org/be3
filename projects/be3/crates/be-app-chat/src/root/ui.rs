@@ -569,12 +569,6 @@ pub fn Chat(editor: Editor) -> NodeId {
     let nothing =
         create_memo(move || empty.get() && !has_history.get() && chat.log_size().is_some());
 
-    // Where each append went shows in the log and in what is sending or not sent, so its
-    // answers are let go.
-    create_effect(move || {
-        chat.track();
-        untrack(|| chat.take_appended());
-    });
     // What a message of this account's deleted carries is no longer listed once the deletion is
     // in the log, by whichever of its editors is open: a deletion the server refused unlists
     // nothing.

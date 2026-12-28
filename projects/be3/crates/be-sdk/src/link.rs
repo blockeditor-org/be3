@@ -8,7 +8,7 @@ use std::{
 use be_sdk_api::BlockCommand;
 use be_sdk_api::EditorInstanceId;
 use be_sdk_api::blocks::guest as blocks;
-use be_sdk_api::blocks::{BlockSubject, BlockValue, ShowRequest};
+use be_sdk_api::blocks::{BlockSubject, BlockValue};
 use be_sdk_api::ops::Window;
 use be_sdk_api::ops::guest::Pending;
 use be_sdk_api::ops::guest::spawn;
@@ -16,7 +16,7 @@ use be_sdk_api::{HoldsSecrets, ReplicaFrame};
 use be_sdk_type_guest::editor::{FromEditor, ToEditor};
 use uuid::Uuid;
 
-use crate::{EditorHost, GraphCommand};
+use crate::{EditorHost, GraphCommand, ShellRequest};
 
 struct Held {
     content_type: Uuid,
@@ -203,11 +203,7 @@ impl Link {
                 blocks::ShowRequests::next,
                 move |requests| {
                     for request in requests {
-                        match request {
-                            ShowRequest::Block(show) => host.show_block(show),
-                            ShowRequest::Panel(panel) => host.show_panel(panel),
-                            ShowRequest::History(history) => host.history_requested(history),
-                        }
+                        host.request(ShellRequest::Show(request));
                     }
                 },
             );

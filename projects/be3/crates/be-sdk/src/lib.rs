@@ -14,6 +14,7 @@ mod docks;
 pub mod driver;
 pub mod editor_session;
 mod editor_state;
+mod events;
 pub mod fonts;
 mod graph;
 pub mod headless;
@@ -47,7 +48,7 @@ pub use be_lib_ready::{Pending, Ready};
 pub use be_sdk_api::accesskit;
 pub use be_sdk_api::blocks::{
     BlockHistory, ChannelEvent, HistoryRequest, HostingHere, JoinedMember, MemberEvent, MemberSaid,
-    OpenRequest, ShowBlock,
+    OpenRequest, ShowBlock, ShowRequest,
 };
 /// The clipboard's formats and items, which a view names the formats it takes a paste in with
 /// (`WindowRequests::pastes`).
@@ -104,11 +105,12 @@ pub use editor_state::{
     ArtifactsCore, ChildState, ChildTarget, ContentCache, CreationCore, EditorCore, Fit,
     PlacedChild, PointScale, ShownEditor, SubregionContent, fit_content, short_id,
 };
+pub use events::ShellRequest;
 pub use graph::{BlockGraph, BlockInfo, BlockList, GraphCommand, Search};
 pub use host::{
     DragHeard, EditorHost, FileFilter, HeadRead, HostContent, Pasted, PerformanceMeasurementGuard,
-    PerformanceReporter, Pushed, RevisionPreview, SavedFile, SeededContent, SentToPeers,
-    ShownPresence, StoredFile, Waker,
+    PerformanceReporter, RevisionPreview, SavedFile, SeededContent, SentToPeers, ShownPresence,
+    StoredFile, Waker,
 };
 pub use layered_settings::{
     KeptEdit, SettingsAnswer, SettingsChangeLog, SettingsLayers, SettingsTarget, Unwritten,

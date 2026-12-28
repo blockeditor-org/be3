@@ -43,17 +43,13 @@ fn only_the_types_own_app_writes_in_its_blocks_log() {
             message.encode(),
             std::time::Instant::now(),
         );
-        let mut refused = Vec::new();
-        while refused.is_empty() || mirror.log().count() < 1 {
+        while held.refused().next().is_none() || mirror.log().count() < 1 {
             step(&peer, &shared, &mut replicas).await;
             receive_frames(&shared, &mut replicas, block, other, &mut held);
             receive_frames(&shared, &mut replicas, block, own, &mut mirror);
-            refused.extend(held.take_appended());
         }
-        assert!(
-            matches!(refused.as_slice(), [(_, Err(_))]),
-            "the other app is told no: {refused:?}"
-        );
+        let refused: Vec<_> = held.refused().map(|(_, said, _)| said).collect();
+        assert_eq!(refused, [b"as ledger"], "the other app is told no");
         let read = peer.read_log(block, 0, 10).await.expect("the log reads");
         assert_eq!(
             read.entries

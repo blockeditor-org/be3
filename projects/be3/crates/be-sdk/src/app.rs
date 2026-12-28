@@ -27,7 +27,7 @@ pub trait Instance: std::any::Any {
 
     /// Opens on `block_id` as a Join member (`opening-kind.join`; projects/be3/guides/blocks/hosted.md,
     /// "Hosting"): connected as `connect` does, but given no content, only the block's host
-    /// channel (`EditorHost::joined`, `EditorHost::take_channel_events`).
+    /// channel (`EditorHost::joined`, `EditorHost::on_channel`).
     fn connect_join(&mut self, block_id: Uuid) {
         self.connect(block_id);
     }

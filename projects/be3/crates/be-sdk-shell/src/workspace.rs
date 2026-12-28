@@ -18,8 +18,8 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{
     AccessLevel, AccessListing, BlockFilter, ChildState, ContactsWatch, Editor, EditorHost,
     FailedChild, Failure, Focus, HostPanel, HostProgram, HostWindow, HostWindowId, LiveExt,
-    LoadingPane, MutesWatch, NotifyMode, PickAnchor, PickedBlock, Press, ProgramsWatch, Pushed,
-    SecretText, ShareLink, ShellDialog, ShowBlock, WindowsWatch,
+    LoadingPane, MutesWatch, NotifyMode, PickAnchor, PickedBlock, Press, ProgramsWatch, SecretText,
+    ShareLink, ShellDialog, ShellRequest, ShowBlock, ShowRequest, WindowsWatch,
 };
 use be_sdk_beui::{BlockGraph, BlockInfo, BlockList, BlockParent, BlockQuery, ChildTarget};
 use uuid::Uuid;
@@ -230,11 +230,10 @@ impl Workspace {
         create_effect(move || {
             workspace.open_landing();
         });
-        let shows = workspace.editor.pushed(Pushed::Shows);
-        create_effect_on(
-            move || shows.track(),
-            move |_, _| workspace.show_requested(),
-        );
+        create_effect(move || {
+            let shown = move |request| workspace.show_requested(request);
+            workspace.editor.on_request(shown);
+        });
         // An Enter pressed while the members were listed is carried out once they are.
         let me = workspace.host().account_id();
         create_effect_on(
@@ -457,9 +456,9 @@ impl Workspace {
         self.simulated.with(|simulated| simulated.get(&id).copied())
     }
 
-    fn show_requested(&self) {
-        for (block, dialog) in self.host().take_dialog_requests() {
-            match dialog {
+    fn show_requested(&self, request: ShellRequest) {
+        match request {
+            ShellRequest::Dialog(block, dialog) => match dialog {
                 // An editor never swaps the block of a share dialog the person has open.
                 ShellDialog::Share if self.share.with_untracked(Option::is_some) => {}
                 ShellDialog::Share => self.open_dialog(OpenDialog::Share(block)),
@@ -477,45 +476,38 @@ impl Workspace {
                         self.close(tab);
                     }
                 }
+            },
+            ShellRequest::Show(ShowRequest::Panel(panel)) => self.show_panel(panel),
+            ShellRequest::Show(ShowRequest::History(request)) => {
+                let block_type = self.info(request.block_id).map(|info| info.block_type);
+                let block_type = block_type.or_else(|| self.known_type(request.block_id));
+                if let Some(block_type) = block_type {
+                    self.open(TabItem::new(request.block_id, block_type), None);
+                    self.history_request.set(Some(request));
+                }
             }
+            ShellRequest::Show(ShowRequest::Block(show)) => self.show_block(show),
         }
-        for panel in self.editor.take_panel_requests() {
-            self.show_panel(panel);
+    }
+
+    fn show_block(&self, ShowBlock { open, from }: ShowBlock) {
+        let landing = open.block_type == WORKSPACE_TYPE && open.editor.is_none();
+        self.landing_for.set(landing.then_some(open.block_id));
+        // Only a shell with files to show it in reveals a container there (the desktop has
+        // none, so it opens one in a window as it opens any block).
+        let files = self.state.value().files_tab.get().is_some();
+        if files && open.editor.is_none() && self.types().press(open.block_type) == Press::Zoom {
+            self.reveal(open.block_id, open.block_type, open.via);
+            return;
         }
-        for request in self.host().take_history_requests() {
-            let block_type = self.info(request.block_id).map(|info| info.block_type);
-            let Some(block_type) = block_type.or_else(|| self.known_type(request.block_id)) else {
-                continue;
-            };
-            self.open(TabItem::new(request.block_id, block_type), None);
-            self.history_request.set(Some(request));
-        }
-        for ShowBlock {
-            open: request,
-            from,
-        } in self.host().take_show_requests()
-        {
-            let landing = request.block_type == WORKSPACE_TYPE && request.editor.is_none();
-            self.landing_for.set(landing.then_some(request.block_id));
-            // Only a shell with files to show it in reveals a container there (the desktop has
-            // none, so it opens one in a window as it opens any block).
-            let files = self.state.value().files_tab.get().is_some();
-            if files
-                && request.editor.is_none()
-                && self.types().press(request.block_type) == Press::Zoom
-            {
-                self.reveal(request.block_id, request.block_type, request.via);
-                continue;
-            }
-            let own = from == Some(request.block_id);
-            self.open(
-                TabItem::new(request.block_id, request.block_type)
-                    .edited_with(request.editor)
-                    .page(own && request.editor.is_some())
-                    .after(from.and_then(|from| untrack(|| self.tab_meant(from)))),
-                request.via,
-            );
-        }
+        let own = from == Some(open.block_id);
+        self.open(
+            TabItem::new(open.block_id, open.block_type)
+                .edited_with(open.editor)
+                .page(own && open.editor.is_some())
+                .after(from.and_then(|from| untrack(|| self.tab_meant(from)))),
+            open.via,
+        );
     }
 
     /// Names the tab the files are in, which `reveal` brings forward.

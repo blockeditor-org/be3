@@ -39,10 +39,12 @@ fn on_a_phone_back_goes_to_what_opened_a_page() {
         "a link to a document already open goes back to where the link was"
     );
 
-    fixture.host.history_requested(HistoryRequest {
-        block_id: first,
-        commit: None,
-    });
+    fixture.host.request(be_sdk_beui::ShellRequest::Show(
+        be_sdk_beui::ShowRequest::History(HistoryRequest {
+            block_id: first,
+            commit: None,
+        }),
+    ));
     fixture.settle();
     fixture.test.settle();
     assert!(fixture.shown().is_empty(), "its history is a page over it");

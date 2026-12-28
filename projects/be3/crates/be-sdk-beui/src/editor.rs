@@ -5,9 +5,7 @@ use std::rc::Rc;
 
 use be_block_content::presence::{ChannelKind, PresenceKind};
 use be_block_content::{EditorViewContent, ViewState};
-use be_sdk_api::{
-    BlockPick, ChildId, ChildLayer, ChildMode, DialogFrame, HostPanel, Insets, TopBar, Watched,
-};
+use be_sdk_api::{BlockPick, ChildId, ChildLayer, ChildMode, DialogFrame, Insets, TopBar, Watched};
 use be_sdk_ui::BlockCatalog;
 use beui::TextScale;
 use beui::native::Document;
@@ -18,12 +16,13 @@ use beui::reactive::*;
 use beui::{CanvasView, Rect, Vec2};
 use uuid::Uuid;
 
+use crate::content::keep;
 use crate::{
     ArtifactsCore, BlockFilter, BlockGraph, BlockList, BlockParent, BlockQuery, ChildState,
     ContentCache, ContentProjection, CreationCore, EditorCore, EditorHost, OwnedContentProjection,
     PickedBlock, PlacedChild, PointScale, ShownEditor, SubregionContent, Subscription, Task, Waker,
 };
-use crate::{BlockHistory, Focus, Live, LiveExt, Pushed};
+use crate::{BlockHistory, Focus, Live, LiveExt};
 use be_sdk_api::FitArea;
 use be_sdk_beui_dock::{Placed, stacked};
 
@@ -131,6 +130,11 @@ struct ChildRecord {
     insets: ReadSignal<beui::Sides>,
 }
 
+/// `run`, which hears of what it hears untracked, whatever set it.
+fn heard<T: 'static>(run: impl Fn(T) + 'static) -> impl Fn(T) + 'static {
+    move |event| untrack(|| run(event))
+}
+
 fn then<T: 'static>(
     host: &EditorHost,
     asked: impl std::future::Future<Output = Option<T>> + 'static,
@@ -206,9 +210,7 @@ struct ShownSignals {
     world: Signal<Option<Vec2>>,
     scale: Signal<f32>,
     pixels_per_point: Signal<f32>,
-    resized: Signal<Option<Vec2>>,
     presence_visible: Signal<bool>,
-    revealed: Signal<Option<u64>>,
 }
 
 impl ShownSignals {
@@ -226,9 +228,7 @@ impl ShownSignals {
             world: create_signal(shown.world),
             scale: create_signal(shown.scale),
             pixels_per_point: create_signal(shown.pixels_per_point),
-            resized: create_signal(shown.resized),
             presence_visible: create_signal(shown.presence_visible),
-            revealed: create_signal(shown.revealed),
         }
     }
 
@@ -244,9 +244,7 @@ impl ShownSignals {
         self.world.set(shown.world);
         self.scale.set(shown.scale);
         self.pixels_per_point.set(shown.pixels_per_point);
-        self.resized.set(shown.resized);
         self.presence_visible.set(shown.presence_visible);
-        self.revealed.set(shown.revealed);
     }
 }
 
@@ -607,9 +605,9 @@ impl Editor {
         })
     }
 
-    /// Notified each time the host pushes `pushed`; `track` it and read what changed from the host.
-    pub fn pushed(&self, pushed: Pushed) -> Trigger {
-        crate::live::changes(&self.state().core.host().pushed(pushed))
+    /// Notified as the docks change (`EditorHost::dock_changes`).
+    pub(crate) fn dock_changes(&self) -> Trigger {
+        crate::live::changes(&self.state().core.host().dock_changes())
     }
 
     pub fn then<T: 'static>(
@@ -624,7 +622,7 @@ impl Editor {
     pub fn woken(&self) -> (Waker, Trigger) {
         let woken = create_trigger();
         let (waker, wakes) = self.state().core.woken(move || woken.notify());
-        crate::content::keep(wakes);
+        keep(wakes);
         (waker, woken)
     }
 
@@ -665,10 +663,6 @@ impl Editor {
     /// Where the person is, in any app.
     pub fn focused(&self) -> Live<Focus> {
         self.state().core.host().focused()
-    }
-
-    pub fn take_panel_requests(&self) -> Vec<HostPanel> {
-        self.state().core.host().take_panel_requests()
     }
 
     /// Copies references to blocks, each `(id, type, title)`: `be3/blocks`,
@@ -1233,10 +1227,6 @@ impl Editor {
         self.state().shown.pixels_per_point.read_only()
     }
 
-    pub fn resized(&self) -> ReadSignal<Option<Vec2>> {
-        self.state().shown.resized.read_only()
-    }
-
     pub fn report_resize(&self, size: Vec2) {
         self.state().core.report_resize(size);
     }
@@ -1254,41 +1244,31 @@ impl Editor {
         self.state().core.send_to_peers(to, message);
     }
 
-    pub fn on_peer_message<M>(&self, receive: impl Fn(u64, M) + 'static)
-    where
-        M: ChannelKind + 'static,
-    {
-        let core = self.core();
-        core.host().hear_of();
-        let changed = self.pushed(Pushed::PeerMessages);
-        let seen = Cell::new(core.host().peer_messages_seen());
-        create_effect(move || {
-            changed.track();
-            let received = core.new_peer_messages::<M>(&seen);
-            untrack(|| {
-                for (from, message) in received {
-                    receive(from, message);
-                }
-            });
-        });
+    /// Runs `run` with the place in its block the editor is opened at, while the scope lives. Like
+    /// every `on_…`, it is `EditorHost`'s of the same name.
+    pub fn on_reveal(&self, run: impl Fn(be_sdk_api::SearchLocation) + 'static) {
+        keep(self.state().core.host().on_reveal(heard(run)));
     }
 
-    /// For a host component (`BeuiRoot::host`): calls `receive` with each member of the
-    /// block's host channel that comes, speaks or goes (projects/be3/guides/blocks/hosted.md, "Hosting"), in
-    /// order. A member is known by the number the host gives it while it stays.
-    /// `Joined` means to send it the block's state, and may come more than once.
-    pub fn on_member(&self, receive: impl Fn(be_sdk_api::blocks::MemberEvent) + 'static) {
-        let core = self.core();
-        let changed = self.pushed(Pushed::MemberEvents);
-        create_effect(move || {
-            changed.track();
-            let events = core.host().take_member_events();
-            untrack(|| {
-                for event in events {
-                    receive(event);
-                }
-            });
-        });
+    /// Runs `run` with each size a person gives the editor where it is embedded.
+    pub fn on_resized(&self, run: impl Fn(Vec2) + 'static) {
+        keep(self.state().core.host().on_resized(heard(run)));
+    }
+
+    /// For a host component: runs `run` with each member of the block's host channel that comes,
+    /// speaks or goes.
+    pub fn on_member(&self, run: impl Fn(be_sdk_api::blocks::MemberEvent) + 'static) {
+        keep(self.state().core.host().on_member(heard(run)));
+    }
+
+    /// For a Join member: runs `run` with each change of the block's host channel.
+    pub fn on_channel(&self, run: impl Fn(be_sdk_api::blocks::ChannelEvent) + 'static) {
+        keep(self.state().core.host().on_channel(heard(run)));
+    }
+
+    /// For the shell: runs `run` with what other apps ask of it.
+    pub fn on_request(&self, run: impl Fn(be_sdk::ShellRequest) + 'static) {
+        keep(self.state().core.host().on_request(heard(run)));
     }
 
     /// For a host component: tells `member` of the block's host channel `payload`, sealed on
@@ -1303,23 +1283,6 @@ impl Editor {
     /// no content, only the block's host channel (`on_channel`, `tell_host`).
     pub fn joined(&self) -> bool {
         self.core().host().joined()
-    }
-
-    /// For a Join member: calls `receive` with each change of the block's host channel, in
-    /// order: opened to the account that hosts, closed, or what the host said. The host's state may come
-    /// at any time, after changes to it too, and replaces what the editor had.
-    pub fn on_channel(&self, receive: impl Fn(be_sdk_api::blocks::ChannelEvent) + 'static) {
-        let core = self.core();
-        let changed = self.pushed(Pushed::Channel);
-        create_effect(move || {
-            changed.track();
-            let events = core.host().take_channel_events();
-            untrack(|| {
-                for event in events {
-                    receive(event);
-                }
-            });
-        });
     }
 
     /// For a Join member: tells the block's host `payload`, sealed on its channel; lost while
@@ -1345,14 +1308,6 @@ impl Editor {
 
     pub fn report_presence_visible(&self, visible: bool) {
         self.state().core.report_presence_visible(visible);
-    }
-
-    pub fn revealed(&self) -> ReadSignal<Option<u64>> {
-        self.state().shown.revealed.read_only()
-    }
-
-    pub fn report_reveal(&self, client_id: u64) {
-        self.state().core.report_reveal(client_id);
     }
 
     pub fn pan(&self, delta: Vec2) {
