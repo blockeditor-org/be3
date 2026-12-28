@@ -18,9 +18,7 @@ fn pending(block: Uuid, commit: CommitId, on: CommitId) -> Pending {
         whole: false,
         references: Vec::new(),
         metadata: Vec::new(),
-        journal: None,
-        journaled: false,
-        numbered: Vec::new(),
+        journals: Default::default(),
     }
 }
 

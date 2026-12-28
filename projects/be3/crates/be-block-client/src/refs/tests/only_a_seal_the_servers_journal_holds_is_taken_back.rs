@@ -39,9 +39,10 @@ fn only_a_seal_the_servers_journal_holds_is_taken_back() {
             whole: false,
             references: Vec::new(),
             metadata: Vec::new(),
-            journal: None,
-            journaled,
-            numbered: Vec::new(),
+            journals: InJournals {
+                journaled,
+                ..InJournals::default()
+            },
         })
         .unwrap();
     };
