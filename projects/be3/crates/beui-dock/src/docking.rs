@@ -1147,7 +1147,10 @@ impl AnyDockingLayout {
             .filter(|(_, node)| {
                 !matches!(
                     node.kind,
-                    NodeKind::Window { .. } | NodeKind::Dialog { .. } | NodeKind::Bar { .. } | NodeKind::Closed { .. }
+                    NodeKind::Window { .. }
+                        | NodeKind::Dialog { .. }
+                        | NodeKind::Bar { .. }
+                        | NodeKind::Closed { .. }
                 )
             })
             .find_map(|(place, node)| self.node(node, &format!("{parent}.{place}"), found))
@@ -1258,7 +1261,10 @@ impl AnyDockingLayout {
                     hide_empty_bar: *hide_empty_bar,
                 }))
             }
-            NodeKind::Window { .. } | NodeKind::Dialog { .. } | NodeKind::Bar { .. } | NodeKind::Closed { .. } => None,
+            NodeKind::Window { .. }
+            | NodeKind::Dialog { .. }
+            | NodeKind::Bar { .. }
+            | NodeKind::Closed { .. } => None,
         }
     }
 

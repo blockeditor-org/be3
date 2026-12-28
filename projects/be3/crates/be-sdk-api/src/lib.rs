@@ -5576,13 +5576,13 @@ pub use types::{
 pub use types::{
     DockAlign, DockArea, DockArranged, DockBand, DockBar, DockBarEdge, DockBarHide, DockBarMove,
     DockBarPlace, DockBarPlacement, DockBarWindow, DockCalled, DockChild, DockChildClose,
-    DockChildEdit, DockChildHosted, DockChildRequest, DockCompact, DockCover, DockDeclaration,
-    DockClosedTab, DockDeclare, DockDeclaredChild, DockDialog, DockDirection, DockDragStage, DockEdge, DockEdit,
-    DockFree, DockGoingBack, DockGroupTitle, DockHold, DockHosted, DockHostedArea,
-    DockInstanceEdit, DockInstanceRequest, DockJoined, DockJoinedEdit, DockLeft, DockLength,
-    DockMessage, DockMode, DockNodeId, DockNodeKind, DockNodePlace, DockOpen, DockOpener,
-    DockParent, DockPicture, DockPlacedBar, DockPlacedWindow, DockRequest, DockSide, DockSnap,
-    DockSnapped, DockStack, DockTab, DockTabHold, DockTabPath, DockTreeNode, DockUpdate,
+    DockChildEdit, DockChildHosted, DockChildRequest, DockClosedTab, DockCompact, DockCover,
+    DockDeclaration, DockDeclare, DockDeclaredChild, DockDialog, DockDirection, DockDragStage,
+    DockEdge, DockEdit, DockFree, DockGoingBack, DockGroupTitle, DockHold, DockHosted,
+    DockHostedArea, DockInstanceEdit, DockInstanceRequest, DockJoined, DockJoinedEdit, DockLeft,
+    DockLength, DockMessage, DockMode, DockNodeId, DockNodeKind, DockNodePlace, DockOpen,
+    DockOpener, DockParent, DockPicture, DockPlacedBar, DockPlacedWindow, DockRequest, DockSide,
+    DockSnap, DockSnapped, DockStack, DockTab, DockTabHold, DockTabPath, DockTreeNode, DockUpdate,
     DockWindowAt, DockWindowOpening, DockWindowPlace,
 };
 pub use types::{

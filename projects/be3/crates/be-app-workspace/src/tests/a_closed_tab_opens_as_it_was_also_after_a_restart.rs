@@ -34,7 +34,10 @@ fn a_closed_tab_opens_as_it_was_also_after_a_restart() {
     fixture.test.click(cross);
     fixture.settle();
     fixture.test.settle();
-    assert!(lay(&fixture, &places).is_empty(), "its tab closes with both");
+    assert!(
+        lay(&fixture, &places).is_empty(),
+        "its tab closes with both"
+    );
     assert_eq!(recent(&mut fixture), [vec![places.budget, places.minutes]]);
 
     let kept = fixture.test.kept_view(None);
