@@ -146,6 +146,7 @@ impl DockRequest {
                 tab: open.tab.clone().through(child),
                 from: open.from.clone().map(|from| from.through(child)),
             }),
+            Self::GiveKeyboard(tab) => Self::GiveKeyboard(tab.clone().through(child)),
             Self::Arrange(arranged) => Self::Arrange(arranged_as(arranged, &|tab| {
                 Some(tab.clone().through(child))
             })),

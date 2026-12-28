@@ -226,6 +226,8 @@ pub enum DockRequest {
     /// Shows a tab as one opened from the other, else from the tab shown, which back returns to
     /// (`DockState::open`).
     Open(TabId, Option<TabId>),
+    /// Gives a tab the keyboard, once it shows.
+    GiveKeyboard(TabId),
     Restore(DockState),
     Fullscreen(Option<TabId>),
     PlaceBar(TabId, Option<DockBarPlacement>),
@@ -784,6 +786,7 @@ impl JoinedLink {
             DockRequest::Open(tab, from) => {
                 DockRequest::Open(self.outer(tab)?, from.and_then(|from| self.outer(from)))
             }
+            DockRequest::GiveKeyboard(tab) => DockRequest::GiveKeyboard(self.outer(tab)?),
             DockRequest::Fullscreen(Some(tab)) => DockRequest::Fullscreen(Some(self.outer(tab)?)),
             DockRequest::Fullscreen(None) => {
                 let ours = self.registry.above.with_untracked(|above| {

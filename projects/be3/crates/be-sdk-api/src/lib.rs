@@ -1799,17 +1799,18 @@ pub mod types {
         pub hidden: bool,
     }
 
-    /// What a hosted dock asks of its holder: to show a tab the user switches to, which leaves where
-    /// back goes from it, to open one from the tab shown, which back then returns to, to arrange it
-    /// as it was, to show a tab full screen, covering the display it is on (`none` leaves full
-    /// screen), or to place, move, hide or show one of its bars. `place-window` puts the floating
-    /// window holding a tab somewhere, showing it unless that is `hidden`; the root keeps it inside
-    /// what the display's bars leave.
+    /// What a hosted dock asks of its holder: to show a tab the user switches to, which leaves
+    /// where back goes from it, to open one from the tab shown, which back then returns to, to
+    /// give a tab the keyboard once it shows, to arrange it as it was, to show a tab full screen,
+    /// covering the display it is on (`none` leaves full screen), or to place, move, hide or show
+    /// one of its bars. `place-window` puts the floating window holding a tab somewhere, showing
+    /// it unless that is `hidden`; the root keeps it inside what the display's bars leave.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockRequest {
         Show(DockTabPath),
         Open(DockOpen),
+        GiveKeyboard(DockTabPath),
         Arrange(DockArranged),
         Fullscreen(Option<DockTabPath>),
         PlaceBar(DockBarPlace),
@@ -3585,6 +3586,8 @@ pub mod blocks {
         pub via: Option<BlockId>,
         pub editor: Option<EditorId>,
         pub at: Option<SearchLocation>,
+        /// Whether the person goes on in it: it takes the keyboard.
+        pub keyboard: bool,
     }
 
     /// A block to show, asked for in the editor of `from`, one the shell shows

@@ -58,7 +58,7 @@ impl HitKey {
     }
 }
 
-/// Shows the block of the hit `key` names at its match, where its editor supports a location.
+/// Goes to the block of the hit `key` names at its match, where its editor supports a location.
 pub(crate) fn open_hit(editor: Editor, hits: Memo<Vec<SearchHit>>, key: &HitKey) {
     let hit = hits.with_untracked(|hits| hits.iter().find(|hit| HitKey::of(hit) == *key).cloned());
     let info = untrack(|| editor.blocks().info(key.block));
@@ -66,7 +66,7 @@ pub(crate) fn open_hit(editor: Editor, hits: Memo<Vec<SearchHit>>, key: &HitKey)
         return;
     };
     match hit.matches.first() {
-        Some(range) => editor.host().open_block_at(
+        Some(range) => editor.host().go_to_block_at(
             hit.block,
             info.block_type,
             be_sdk_beui::SearchLocation {
@@ -74,7 +74,7 @@ pub(crate) fn open_hit(editor: Editor, hits: Memo<Vec<SearchHit>>, key: &HitKey)
                 key: hit.key,
             },
         ),
-        None => editor.host().open_block(hit.block, info.block_type),
+        None => editor.host().go_to_block(hit.block, info.block_type, None),
     }
 }
 
