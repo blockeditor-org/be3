@@ -4,7 +4,7 @@ use crate::dock::{DockPane, DockSplit, DockTab, SplitSize};
 /// Two documents side by side in one tab of a session, whose row of tabs is lower than that of the
 /// files beside them: anywhere in the other's row, from its top to its bottom, a tab held still for a
 /// second is at one place, and lands in that row. So it is on the line under a row, near the corner
-/// beneath one, and at the end of the row of a pane below another.
+/// beneath one, and at either end of the row of a pane below another.
 #[test]
 fn a_tab_held_still_keeps_the_place_it_shows() {
     let _root = crate::reactive::RootScope::new();
@@ -124,6 +124,9 @@ fn a_tab_held_still_keeps_the_place_it_shows() {
     for down in [28.5, 34.0, 40.0] {
         steady(&mut harness, pos2(WIDE_VIEWPORT.x - 50.0, row + down));
     }
+    // The left line of the documents' pane, whose row is beside the page of the files.
+    let line = tab(&harness, "One").left() - 33.0;
+    steady(&mut harness, pos2(line, row + 2.0));
 
     let one = tab(&harness, "One");
     carry(
@@ -134,7 +137,9 @@ fn a_tab_held_still_keeps_the_place_it_shows() {
     let two = tab(&harness, "Two");
     let row = two.center().y - 14.0;
     assert!(row > middle.y - 60.0, "one below the other");
-    for y in [2.0, 26.75, 28.0] {
-        steady(&mut harness, pos2(two.left() + 1.0, row + y));
+    for y in [0.0, 2.0, 26.75, 28.0] {
+        for x in [two.left() + 1.0, WIDE_VIEWPORT.x - 10.0] {
+            steady(&mut harness, pos2(x, row + y));
+        }
     }
 }
