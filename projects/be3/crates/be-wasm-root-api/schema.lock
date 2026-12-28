@@ -530,6 +530,7 @@ struct Reporting
   7 retired since
   8 left_out
   9 retired shares
+  10 kept
 
 struct ReportsCloseArgs
 

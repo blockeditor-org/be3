@@ -187,6 +187,13 @@ fn go_by(settings: SessionSettings) {
     }
 }
 
+/// Goes by the settings in `kept`, as the root its host runs had it keep them (`keep`): for a root
+/// beside that one, which reaches no stack, to draw in the person's `preferences`.
+pub fn go_by_kept(kept: &[u8]) {
+    let settings = be_wasm_ops::decode(kept).unwrap_or_default();
+    SESSION.with_borrow_mut(|held| held.settings = settings);
+}
+
 /// Has the host keep `settings` for the root's next start.
 fn keep(settings: &SessionSettings) {
     let kept = be_wasm_ops::encode(settings);

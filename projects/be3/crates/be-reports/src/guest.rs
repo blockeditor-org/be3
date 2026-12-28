@@ -115,12 +115,13 @@ impl Root {
         let delivers = host::paste_shortcut().await.unwrap_or(false);
         beui.set_paste_shortcut(delivers);
         self.0.embedding.borrow_mut().set_paste_shortcut(delivers);
-        beui.set_preferences(be_sdk_root::settings::preferences(&request.preferences));
         // What it shows first is there for its first frame.
         let first = reports::reporting(0)
             .await
             .map_err(|error| format!("the host has no reports: {error:?}"))?;
         let seen = first.generation;
+        be_sdk_root::settings::go_by_kept(&first.kept);
+        beui.set_preferences(be_sdk_root::settings::preferences(&request.preferences));
         let made = Rc::<Cell<Option<Shown>>>::default();
         let makes = Rc::clone(&made);
         let waker = self.0.waker.clone();
@@ -174,6 +175,9 @@ impl Root {
     async fn hear(self, mut seen: u64) {
         while let Ok(reporting) = reports::reporting(seen).await {
             seen = reporting.generation;
+            be_sdk_root::settings::go_by_kept(&reporting.kept);
+            // Its next frame draws in them, whether or not the document shows anything else.
+            self.0.waker.wake_by_ref();
             self.enter(|shown| shown.reporting.set(reporting));
         }
     }

@@ -1270,7 +1270,8 @@ Then every guest is recorded (Recording a guest), and:
   though the root never drew.
 - **be-reports** draws the strip and the list: a root of its own over `be3:root/reports`, on a thread
   of its own (`be_host_root::aside`), so it answers whatever an app or be-root does, and what is
-  typed in it is in no recording. While the list is open it has the host's main window and all its
+  typed in it is in no recording. It reaches no stack, so it draws in the settings be-root last had
+  the host keep (`reporting.kept`). While the list is open it has the host's main window and all its
   input. A report deleted in it can be brought back until the list closes or the host goes behind
   other apps, when it goes; one the host ended before that goes at the next start
   (`reports/deleted.json`). While the session is locked the list does not open, and a moment can still
