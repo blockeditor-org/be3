@@ -12,8 +12,8 @@ only where something changed there. Each display's window has an accessibility t
 only what changed of it: a window, a bar or a menu is described whole on the display it shows most
 on (`Accessibility::set_parts`). The root's layers and input go by the whole
 (`Embedding::show_pieces` says which window shows which piece). While a window is moved or resized no
-app hears where it is, but one with a menu or sheet open; the rest hear once it is let go
-(`Embedding::place_carried`).
+app hears where it is until it is let go (`Embedding::place_carried`); the root moves the menus and
+popovers an app has open in it along (`Embedded::anchored`).
 
 The shell declares its dock as any docked app does (projects/be3/guides/beui/docking.md, the host
 seam), windows and every display's bars, from its main view. It hears each window's place, each
