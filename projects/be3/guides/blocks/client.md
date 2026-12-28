@@ -856,7 +856,8 @@ sends it. `Peer::write` does both.
 - **A row that does not read costs no more than what it is of** (`Table::unread`, `State::load`): it
   goes and is had again where something else has what it holds, a server or what it was worked out
   from; else it stays as it is, nothing is written over it (`Unread`), and its block does not open
-  (`Peer::unread`), says why, and sends nothing. Only what judges every block closes the
+  (`Peer::unread`), says why, and sends nothing. Edits no commit holds yet, of formats any update may
+  change, go as their block opens, and the person is told (`Peer::let_unread_edits_go`). Only what judges every block closes the
   organization: whom the account trusts, its session, a row whose key does not read.
 - **`Peer::drain`** publishes the outbox in order once attached and reports a
   `Drained` per block. A rejected publish whose remote head already contains

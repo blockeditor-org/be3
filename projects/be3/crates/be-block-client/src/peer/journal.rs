@@ -268,6 +268,12 @@ impl<S: ObjectStore> Peer<S> {
         Ok(self.refs.set_aside(block)?)
     }
 
+    /// Lets go of `block`'s edits no commit holds yet where some of what this device kept of them
+    /// does not read, telling whether any did not. Called before a replica opens it.
+    pub fn let_unread_edits_go(&self, block: Uuid) -> Result<bool, ClientError> {
+        Ok(self.refs.let_unread_edits_go(block)?)
+    }
+
     /// Kept edits set aside that read now: each block's count of them, left as tombstones, to
     /// be told they read and were not sent.
     pub fn read_set_aside(&self) -> Vec<(Uuid, usize)> {
