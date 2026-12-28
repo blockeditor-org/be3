@@ -2,14 +2,6 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
-struct Manifest
-  1 content_type
-  2 root
-
-struct Node
-  1 parts
-  2 references
-
 struct Noted
   1 block
   2 owner
