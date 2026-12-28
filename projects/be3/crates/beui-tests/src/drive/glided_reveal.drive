@@ -1,0 +1,7 @@
+# What a glide draws away from its place is scrolled to where it belongs, and is there once it is home.
+clock stop
+wait 'Scrolled 0'
+click '#glided.reveal'
+wait 'Scrolled 20'
+click '#glided.home'
+wait 'Scrolled 20'
