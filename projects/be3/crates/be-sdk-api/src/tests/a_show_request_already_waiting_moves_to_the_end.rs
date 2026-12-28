@@ -8,6 +8,7 @@ fn shown(block: u8) -> ShowRequest {
             via: None,
             editor: None,
             at: None,
+            keyboard: false,
         },
         from: None,
     })

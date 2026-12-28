@@ -1030,7 +1030,7 @@ index and search it locally.
   that started before it) keeps showing its hits, not complete, until the new
   run's snippets are cut, so a reader never sees the hits go meanwhile.
 - **Opening a hit.** Quick open (`OpenableBlock::at`) and the file tree's hit
-  rows (`EditorHost::open_block_at`) open a hit's block with a
+  rows (`EditorHost::go_to_block_at`) open a hit's block with a
   `search-location`: its document key and the words its first match covers. A
   phrase matches only where its words are in a row, as one range
   (`Query::matches`), so the first match is where the text first matches the

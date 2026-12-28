@@ -209,6 +209,7 @@ APPS = {
     "creates_an_agent_in_a_personal_organization": [],
     "ctrl_tab_between_two_texts_hands_the_caret_to_the_text_shown": ["text"],
     "ctrl_tab_walks_the_workspace_tabs_while_an_editor_has_the_keyboard": ["text"],
+    "double_clicking_a_text_in_the_files_goes_on_in_it": ["text"],
     "dragging_the_workspace_splitter_draws_the_files_at_their_new_width_in_the_same_frame": [],
     "draws_a_host_panel_the_workspace_places": [],
     "each_window_of_a_root_in_space_is_a_panel_of_its_own": ["//projects/be3/crates/be-wasm-root-testing"],

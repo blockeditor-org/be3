@@ -108,6 +108,7 @@ fn what_an_editor_raises_reaches_what_acts_on_it() {
         via: None,
         editor: None,
         at: None,
+        keyboard: false,
     };
     act(from, ServedEvent::OpenBlock(open), &mut targets);
     act(from, command(block, BlockCommand::Share), &mut targets);

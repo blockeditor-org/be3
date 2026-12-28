@@ -272,6 +272,7 @@ impl Link {
                                     via: open.via.map(Uuid::from_bytes),
                                     editor: open.editor.map(Uuid::from_bytes),
                                     from: from.map(Uuid::from_bytes),
+                                    keyboard: open.keyboard,
                                 })
                             }
                             ShowRequest::Panel(panel) => host.show_panel(panel),
@@ -461,6 +462,7 @@ fn request_of(open: OpenRequest) -> WireOpen {
         via: open.via.map(Uuid::into_bytes),
         editor: open.editor.map(Uuid::into_bytes),
         at: open.at,
+        keyboard: open.keyboard,
     }
 }
 
