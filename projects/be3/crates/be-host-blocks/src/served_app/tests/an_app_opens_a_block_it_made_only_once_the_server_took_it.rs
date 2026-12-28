@@ -24,13 +24,8 @@ fn an_app_opens_a_block_it_made_only_once_the_server_took_it() {
             editor.create(made, BlockLocation::Root, Vec::new()),
             Some(Ok(()))
         );
-        let opened = editor.ask(|| {
-            services::set_access(
-                made.into_bytes(),
-                be_block_graph::ANYONE_INSIDE.into_bytes(),
-                AccessLevel::View,
-            )
-        });
+        let opened = editor
+            .ask(|| services::set_access(made, be_block_graph::ANYONE_INSIDE, AccessLevel::View));
         (made, opened)
     };
     let (made, opened) = open(&mut editor);

@@ -14,7 +14,7 @@ fn an_editor_cannot_swap_the_block_of_an_open_share_dialog() {
         .take_requests()
         .into_iter()
         .find_map(|call| match call {
-            HostCall::ListAccess { reply, block } if block == shared.into_bytes() => Some(reply),
+            HostCall::ListAccess { reply, block } if block == shared => Some(reply),
             _ => None,
         })
         .expect("opening the share dialog lists who can open the block");
@@ -36,7 +36,7 @@ fn an_editor_cannot_swap_the_block_of_an_open_share_dialog() {
     fixture.test.click("share.invite");
     fixture.settle();
 
-    let asked: Vec<[u8; 16]> = fixture
+    let asked: Vec<Uuid> = fixture
         .test
         .take_requests()
         .into_iter()
@@ -48,11 +48,11 @@ fn an_editor_cannot_swap_the_block_of_an_open_share_dialog() {
         })
         .collect();
     assert!(
-        !asked.contains(&other.into_bytes()),
+        !asked.contains(&other),
         "nothing in the open dialog reaches the block an editor asked for later: {asked:?}"
     );
     assert!(
-        asked.contains(&shared.into_bytes()),
+        asked.contains(&shared),
         "the invite is for the block the dialog shows: {asked:?}"
     );
 }

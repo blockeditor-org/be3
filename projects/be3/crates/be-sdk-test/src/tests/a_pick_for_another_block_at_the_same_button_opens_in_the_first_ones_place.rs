@@ -18,7 +18,7 @@ impl BeuiRoot for Adding {
                 be_sdk_beui::BlockFilter {
                     name: "Block".to_owned(),
                     block_types: Vec::new(),
-                    excluded: vec![parent.into_bytes()],
+                    excluded: vec![parent],
                     templates: false,
                     place: None,
                 },
@@ -38,7 +38,7 @@ fn picks_for(test: &BeuiTest<Adding>) -> Option<Uuid> {
     let be_sdk_api::ChildContent::Picker { filter, .. } = test.placed_picker()?.content else {
         unreachable!("placed_picker finds only a picker");
     };
-    Some(Uuid::from_bytes(filter.excluded[0]))
+    Some(filter.excluded[0])
 }
 
 #[test]

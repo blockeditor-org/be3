@@ -27,10 +27,10 @@ fn several_rows_are_carried_among_their_siblings_in_their_order() {
         (
             block,
             BlockCommand::Reorder {
-                change: [0; 16],
-                from: Some(from.into_bytes()),
-                parent: folder.id.into_bytes(),
-                after: after.map(Uuid::into_bytes),
+                change: Uuid::nil(),
+                from: Some(from),
+                parent: folder.id,
+                after,
             },
         )
     };

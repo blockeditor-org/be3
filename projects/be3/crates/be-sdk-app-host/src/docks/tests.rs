@@ -166,7 +166,7 @@ fn nested() -> Docks {
 
 fn spliced() -> DockDeclaration {
     let mut spliced = outer();
-    let prefix = dock_prefix("nested", INNER_BLOCK.into_bytes());
+    let prefix = dock_prefix("nested", INNER_BLOCK);
     assert!(spliced.splice(2, INNER_CHILD, &prefix, &inner(), None));
     spliced
 }

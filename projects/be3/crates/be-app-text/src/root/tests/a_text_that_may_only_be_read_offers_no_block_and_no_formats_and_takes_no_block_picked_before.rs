@@ -13,8 +13,8 @@ fn a_text_that_may_only_be_read_offers_no_block_and_no_formats_and_takes_no_bloc
     editor.take_block_commands();
     let applied = editor.store().applied(None);
     editor.answer_picker(Ok(Some(PickedBlock {
-        block_id: Uuid::from_u128(9).into_bytes(),
-        block_type: Uuid::from_u128(10).into_bytes(),
+        block_id: Uuid::from_u128(9),
+        block_type: Uuid::from_u128(10),
         linked: true,
         name: Some("Notes".to_owned()),
         placed: false,

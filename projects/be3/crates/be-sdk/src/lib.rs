@@ -178,7 +178,7 @@ pub mod __private {
                             .map(|host| (host.id, crate::EditorCapabilities::default()))
                     })
                     .expect("every entry names a declared editor or host component");
-                (uuid::Uuid::from_bytes(id), (entry.open, capabilities))
+                (id, (entry.open, capabilities))
             })
             .collect();
         let identity = manifest.identity;

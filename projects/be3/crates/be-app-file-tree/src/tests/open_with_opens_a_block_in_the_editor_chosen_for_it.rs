@@ -12,7 +12,7 @@ fn open_with_opens_a_block_in_the_editor_chosen_for_it() {
     let (built_in, debug) = (Uuid::from_u128(3), Uuid::from_u128(4));
     fixture.test.catalog(Catalog {
         types: vec![BlockTypeDescriptor {
-            block_type: block_type.into_bytes(),
+            block_type,
             display_name: "Note".to_owned(),
             color: None,
             icon_codepoint: String::new(),
@@ -23,15 +23,15 @@ fn open_with_opens_a_block_in_the_editor_chosen_for_it() {
         templates: Vec::new(),
         editors: vec![
             EditorDescriptor {
-                editor: built_in.into_bytes(),
-                edits: be_sdk_beui::Edits::Type(block_type.into_bytes()),
+                editor: built_in,
+                edits: be_sdk_beui::Edits::Type(block_type),
                 name: "Note".to_owned(),
                 icon_codepoint: String::new(),
                 extensions: Vec::new(),
                 exporters: Vec::new(),
             },
             EditorDescriptor {
-                editor: debug.into_bytes(),
+                editor: debug,
                 edits: be_sdk_beui::Edits::Any,
                 name: "Debug view".to_owned(),
                 icon_codepoint: String::new(),

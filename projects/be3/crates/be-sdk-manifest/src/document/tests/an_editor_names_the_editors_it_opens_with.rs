@@ -11,7 +11,7 @@ fn an_editor_names_the_editors_it_opens_with() {
         .expect("the document is valid");
     assert_eq!(
         manifest.editors[0].opens,
-        vec![Uuid::parse_str(files).expect("a uuid").into_bytes()]
+        vec![Uuid::parse_str(files).expect("a uuid")]
     );
 
     document.editors.0[0].1.opens = vec!["files".to_owned()];

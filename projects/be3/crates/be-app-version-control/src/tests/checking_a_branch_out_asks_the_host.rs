@@ -6,7 +6,7 @@ fn checking_a_branch_out_asks_the_host() {
         branches: branches(),
         log: history(),
         operations: vec![VersionOperation {
-            id: [1; 16],
+            id: Uuid::from_bytes([1; 16]),
             time: 1_000,
             author: [1; 16],
             description: "Started keeping versions".into(),

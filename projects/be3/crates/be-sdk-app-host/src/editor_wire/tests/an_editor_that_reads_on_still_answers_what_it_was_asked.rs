@@ -11,8 +11,8 @@ fn an_editor_that_reads_on_still_answers_what_it_was_asked() {
     editing.happens(reveal("meanwhile"));
     assert!(editing.answers().is_empty());
     assert_eq!(
-        editing.creates(Ok([9; 16])),
-        [EditorAnswer::Created(Ok([9; 16]))]
+        editing.creates(Ok(Uuid::from_bytes([9; 16]))),
+        [EditorAnswer::Created(Ok(Uuid::from_bytes([9; 16])))]
     );
 
     editing.happens(EditorEvent::CommitCreation);

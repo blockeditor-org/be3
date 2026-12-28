@@ -8,7 +8,7 @@ fn on_a_phone_the_menu_and_its_location_page_rise_as_a_sheet() {
     fixture.test.catalog(catalog());
     let places = places(&mut fixture);
     let mut placing = filter();
-    placing.place = Some(BlockLocation::Block(places.work.into_bytes()));
+    placing.place = Some(BlockLocation::Block(places.work));
     let mut fixture = picking_with(&fixture, placing, BlockLocation::Detached, Some(0));
     fixture.test.settle();
     fixture.test.record();

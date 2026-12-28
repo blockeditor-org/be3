@@ -36,8 +36,8 @@ fn a_folder_shown_as_icons_takes_a_paste_on_its_tiles() {
         vec![(
             copied.id,
             BlockCommand::Place {
-                change: [0; 16],
-                block_type: PLAIN.into_bytes(),
+                change: Uuid::nil(),
+                block_type: PLAIN,
                 parent: BlockParent::Block(inbox.id).encode(),
                 linked: true,
             }

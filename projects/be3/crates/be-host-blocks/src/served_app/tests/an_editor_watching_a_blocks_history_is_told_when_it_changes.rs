@@ -21,7 +21,7 @@ fn an_editor_watching_a_blocks_history_is_told_when_it_changes() {
     harness.connect();
     let block = Uuid::new_v4();
     let mut editor = Editor::open(Uuid::nil(), Uuid::nil());
-    let told = editor.watch(BlockSubject::History(block.into_bytes()));
+    let told = editor.watch(BlockSubject::History(block));
     let nothing = BlockHistory {
         head: None,
         can_undo: false,

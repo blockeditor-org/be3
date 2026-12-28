@@ -17,7 +17,7 @@ fn answer_listings(fixture: &mut Fixture, block: Uuid) -> Vec<HostCall> {
     let me = fixture.host.account_id();
     let grant =
         |account: Uuid, name: &str, effective: AccessLevel, through_link: bool| AccessGrant {
-            account: account.into_bytes(),
+            account,
             email: format!("{}@example.org", name.to_lowercase()),
             display_name: name.to_owned(),
             administrator: false,
@@ -25,7 +25,7 @@ fn answer_listings(fixture: &mut Fixture, block: Uuid) -> Vec<HostCall> {
             granted: (account != me).then_some(effective),
             inherited: AccessLevel::None,
             effective,
-            source: Some(block.into_bytes()),
+            source: Some(block),
             waiting: false,
             through_link,
             guest: false,
@@ -36,7 +36,7 @@ fn answer_listings(fixture: &mut Fixture, block: Uuid) -> Vec<HostCall> {
             HostCall::ListAccess {
                 reply,
                 block: asked,
-            } if asked == block.into_bytes() => {
+            } if asked == block => {
                 fixture.test.answer(
                     reply,
                     Ok(AccessListing {
@@ -55,7 +55,7 @@ fn answer_listings(fixture: &mut Fixture, block: Uuid) -> Vec<HostCall> {
             HostCall::ListShareLinks {
                 reply,
                 block: asked,
-            } if asked == block.into_bytes() => {
+            } if asked == block => {
                 fixture.test.answer(
                     reply,
                     Ok(vec![ShareLink {
@@ -64,7 +64,7 @@ fn answer_listings(fixture: &mut Fixture, block: Uuid) -> Vec<HostCall> {
                         admits: LinkAdmits::Members,
                         url: "https://be3.example/#share/ABCDEFGHJKMNPQRSTVWXYZ0123456789ABCDEFGH"
                             .to_owned().into(),
-                        maker: me.into_bytes(),
+                        maker: me,
                         maker_name: "Me".to_owned(),
                         opened_by: None,
                     }, ShareLink {
@@ -72,7 +72,7 @@ fn answer_listings(fixture: &mut Fixture, block: Uuid) -> Vec<HostCall> {
                         access: AccessLevel::Edit,
                         admits: LinkAdmits::One,
                         url: Default::default(),
-                        maker: me.into_bytes(),
+                        maker: me,
                         maker_name: "Me".to_owned(),
                         opened_by: Some("Bea".to_owned()),
                     }]),

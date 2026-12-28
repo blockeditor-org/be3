@@ -24,7 +24,7 @@ fn every_editor_manifest_parses() {
             {
                 panic!(
                     "{} is declared by {first} and {}",
-                    uuid::Uuid::from_bytes(block_type.content_type()),
+                    block_type.content_type(),
                     parsed.identity.id
                 );
             }

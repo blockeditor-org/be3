@@ -31,10 +31,10 @@ fn a_block_selected_in_two_places_is_copied_and_moved_once() {
         [(
             note.id,
             BlockCommand::Move {
-                change: [0; 16],
-                block_type: PLAIN.into_bytes(),
+                change: Uuid::nil(),
+                block_type: PLAIN,
                 source: BlockParent::Block(MY_FILES).encode(),
-                destination: into.id.into_bytes(),
+                destination: into.id,
                 is_reference: false,
             }
         )],

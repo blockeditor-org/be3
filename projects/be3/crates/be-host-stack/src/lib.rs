@@ -111,11 +111,9 @@ pub fn start_over(config: &Config, keeps: be_wasm_stack_api::Keeps) -> Result<()
         false => config.socket_url(),
     };
     match (refs(config), keeps) {
-        (Ok(refs), Keeps::Organization(kept)) => refs.forget(
-            &server,
-            Uuid::from_bytes(kept.account),
-            Uuid::from_bytes(kept.organization),
-        ),
+        (Ok(refs), Keeps::Organization(kept)) => {
+            refs.forget(&server, kept.account, kept.organization)
+        }
         (Err(StoreError::Io(error)), _) => Err(StoreError::Io(error)),
         (Err(_), Keeps::Organizations) => Ok(be_lib_sqlite_schema::delete(
             &config.data_dir.join(REFS_FILE),

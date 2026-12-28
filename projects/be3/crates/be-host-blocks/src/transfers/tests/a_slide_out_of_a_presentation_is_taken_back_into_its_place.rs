@@ -11,8 +11,8 @@ fn a_slide_out_of_a_presentation_is_taken_back_into_its_place() {
     let slides = [(); 3].map(|()| note_in(deck, &mut transfers, &mut host));
     let id = Uuid::from_u128(1);
     let place = BlockCommand::Place {
-        change: id.into_bytes(),
-        block_type: NOTE.into_bytes(),
+        change: id,
+        block_type: NOTE,
         parent: be_host_stack::app_graph::location_of(BlockParent::Block(files), None),
         linked: false,
     };

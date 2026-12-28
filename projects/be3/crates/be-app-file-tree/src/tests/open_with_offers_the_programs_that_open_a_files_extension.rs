@@ -11,7 +11,7 @@ fn open_with_offers_the_programs_that_open_a_files_extension() {
     let (book, sketch) = (Uuid::from_u128(2), Uuid::from_u128(3));
     let (reader, viewer) = (Uuid::from_u128(4), Uuid::from_u128(5));
     let program = |editor: Uuid, name: &str, extensions: &[&str]| EditorDescriptor {
-        editor: editor.into_bytes(),
+        editor,
         edits: be_sdk_beui::Edits::Any,
         name: name.to_owned(),
         icon_codepoint: String::new(),
@@ -23,7 +23,7 @@ fn open_with_offers_the_programs_that_open_a_files_extension() {
     };
     fixture.test.catalog(Catalog {
         types: vec![BlockTypeDescriptor {
-            block_type: file_type.into_bytes(),
+            block_type: file_type,
             display_name: "File".to_owned(),
             color: None,
             icon_codepoint: String::new(),

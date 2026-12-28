@@ -1391,7 +1391,7 @@ fn publish_mutes() {
         mutes
             .into_iter()
             .map(|(block, mode)| be_sdk_api::BlockMute {
-                block: block.into_bytes(),
+                block,
                 mode: be_host_stack::app_graph::mute_to(mode),
             })
             .collect::<Vec<_>>()

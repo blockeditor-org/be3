@@ -126,7 +126,7 @@ pub fn event_of(news: &MemberNews) -> MemberEvent {
             level,
         } => MemberEvent::Joined(JoinedMember {
             member: *member,
-            account: account.into_bytes(),
+            account,
             level: access_of(*level),
         }),
         MemberNews::Said { member, payload } => MemberEvent::Said(MemberSaid {

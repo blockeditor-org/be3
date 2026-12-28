@@ -5,11 +5,7 @@ fn classifies_markdown_image() {
     let url = block_url("https://example.com/", ORGANIZATION_ID, BLOCK_ID);
     let markdown_image = format!("![link]({url})");
 
-    let image = parse_embeds(
-        &Sequence::from_items(markdown_image.into_bytes()),
-        ORGANIZATION_ID,
-        true,
-    );
+    let image = parse_embeds(&Sequence::from_items(markdown_image), ORGANIZATION_ID, true);
     let plain = parse_embeds(
         &Sequence::from_items(url.clone().into_bytes()),
         ORGANIZATION_ID,

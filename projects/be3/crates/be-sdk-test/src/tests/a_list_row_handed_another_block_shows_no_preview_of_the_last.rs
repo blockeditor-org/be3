@@ -79,7 +79,7 @@ fn answer(test: &mut BeuiTest<PreviewsRoot>) {
         let ChildContent::Block { block_id, .. } = &placement.content else {
             panic!("a row places a block");
         };
-        let block = Uuid::from_bytes(*block_id).as_u128();
+        let block = block_id.as_u128();
         status.preview = match block.is_multiple_of(7) {
             true => ChildPreview::Label,
             false => ChildPreview::Image(PreviewImage {

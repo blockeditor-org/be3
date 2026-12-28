@@ -65,7 +65,7 @@ impl Heads {
                 continue;
             };
             let post = reads.clone();
-            let content_type = node.content_type.into_bytes();
+            let content_type = node.content_type;
             be_host_stack::read_head(block, commit, move |read| {
                 post.send(HeadRead {
                     epoch,

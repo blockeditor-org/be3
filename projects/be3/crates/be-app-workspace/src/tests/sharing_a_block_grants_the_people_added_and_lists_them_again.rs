@@ -21,12 +21,12 @@ fn sharing_a_block_grants_the_people_added_and_lists_them_again() {
             HostCall::ListAccess {
                 reply,
                 block: asked,
-            } if asked == block.into_bytes() => Some(reply),
+            } if asked == block => Some(reply),
             _ => None,
         })
         .expect("opening the share dialog asks who can open the block");
     let grant = |account: Uuid, name: &str, granted: Option<AccessLevel>| AccessGrant {
-        account: account.into_bytes(),
+        account,
         email: format!("{name}@example.org"),
         display_name: name.to_owned(),
         administrator: false,
@@ -34,7 +34,7 @@ fn sharing_a_block_grants_the_people_added_and_lists_them_again() {
         granted,
         inherited: AccessLevel::None,
         effective: granted.unwrap_or(AccessLevel::None),
-        source: granted.map(|_| block.into_bytes()),
+        source: granted.map(|_| block),
         waiting: false,
         through_link: false,
         guest: false,
@@ -48,7 +48,7 @@ fn sharing_a_block_grants_the_people_added_and_lists_them_again() {
                 AccessGrant {
                     author: true,
                     effective: AccessLevel::Manage,
-                    source: Some(block.into_bytes()),
+                    source: Some(block),
                     ..grant(maker, "Maker", None)
                 },
             ],
@@ -85,7 +85,7 @@ fn sharing_a_block_grants_the_people_added_and_lists_them_again() {
     assert!(
         fixture.test.take_requests().iter().any(|call| matches!(
             call,
-            HostCall::ListAccess { block: asked, .. } if *asked == block.into_bytes()
+            HostCall::ListAccess { block: asked, .. } if *asked == block
         )),
         "the members are listed again after a grant"
     );

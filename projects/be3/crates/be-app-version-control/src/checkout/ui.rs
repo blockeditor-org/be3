@@ -55,7 +55,7 @@ pub fn CheckoutView(editor: Editor) -> NodeId {
         status.with(|status| match &status.working {
             Some(working) => format!(
                 "Editing on {branch}, in change {}",
-                short_id(&working.change)
+                short_id(working.change.as_bytes())
             ),
             None => format!("Editing on {branch}"),
         })
@@ -83,8 +83,8 @@ pub fn CheckoutView(editor: Editor) -> NodeId {
                 .iter()
                 .map(|change| -> ChangeRow {
                     (
-                        Uuid::from_bytes(change.block_id),
-                        Uuid::from_bytes(change.block_type),
+                        change.block_id,
+                        change.block_type,
                         change.name.clone(),
                         change_label(change.kind),
                     )
@@ -307,7 +307,7 @@ fn ConflictLine(editor: Editor, blocked: Memo<bool>, row: ConflictRow) -> NodeId
     let choose = |take: ConflictSide| {
         move || {
             editor.version(VersionCommand::Resolve {
-                block_id: block.into_bytes(),
+                block_id: block,
                 take,
             });
         }

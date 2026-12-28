@@ -28,8 +28,8 @@ fn a_new_block_s_rename_is_dropped_once_the_keyboard_goes_to_another_block() {
     fixture.settle();
     let made = Uuid::from_u128(11);
     fixture.test.answer_picker(Ok(Some(PickedBlock {
-        block_id: made.into_bytes(),
-        block_type: Uuid::from_u128(7).into_bytes(),
+        block_id: made,
+        block_type: Uuid::from_u128(7),
         linked: false,
         name: None,
         placed: false,

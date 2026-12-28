@@ -7,7 +7,7 @@ fn placement(fixture: &Fixture, id: Uuid) -> be_sdk_beui::ChildPlacement {
         .test
         .children()
         .iter()
-        .find(|placement| placement.content.block_id() == Some(id.into_bytes()))
+        .find(|placement| placement.content.block_id() == Some(id))
         .cloned()
         .expect("the block is on show")
 }

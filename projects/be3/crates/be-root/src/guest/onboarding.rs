@@ -612,7 +612,7 @@ pub(super) fn SessionsCard(core: Signal<RootView>) -> NodeId {
         create_memo(move || core.with(|view| view.stack.organization.clone().unwrap_or_default()));
     // Which types it lists is the root's own choice, not the host's.
     let every = create_signal(false);
-    let kind_name = move |area: &SessionsArea, kind: [u8; 16]| {
+    let kind_name = move |area: &SessionsArea, kind: Uuid| {
         area.session_kinds
             .iter()
             .find(|it| it.id == kind)
@@ -676,7 +676,7 @@ pub(super) fn SessionsCard(core: Signal<RootView>) -> NodeId {
                         <Button
                             label={label}
                             glyph={glyph}
-                            @test_id={format!("sessions.profile.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(id))}
+                            @test_id={format!("sessions.profile.{}", id)}
                             on_click={move || ask_core(CoreCommand::UseProfile(id))}
                         />
                     }
@@ -701,14 +701,14 @@ pub(super) fn SessionsCard(core: Signal<RootView>) -> NodeId {
                 </List>
                 <ForEach
                     value={shown}
-                    key={|session: &([u8; 16], String)| session.0}
-                >|session: ReadSignal<([u8; 16], String)>| {
+                    key={|session: &(Uuid, String)| session.0}
+                >|session: ReadSignal<(Uuid, String)>| {
                     let id = session.with_untracked(|session| session.0);
                     let label = create_memo(move || session.with(|session| session.1.clone()));
                     view! {
                         <Button
                             label={label}
-                            @test_id={format!("sessions.session.{}", be_lib_ui_types::clipboard::Uuid::from_bytes(id))}
+                            @test_id={format!("sessions.session.{}", id)}
                             on_click={move || ask_core(CoreCommand::OpenSession(id))}
                         />
                     }

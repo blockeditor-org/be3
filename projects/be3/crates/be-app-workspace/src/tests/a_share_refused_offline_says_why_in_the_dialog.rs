@@ -24,7 +24,7 @@ fn a_share_refused_offline_says_why_in_the_dialog() {
         })
         .expect("opening the share dialog asks who can open the block");
     let grant = |account: Uuid, name: &str, granted: Option<AccessLevel>| AccessGrant {
-        account: account.into_bytes(),
+        account,
         email: format!("{name}@example.org"),
         display_name: name.to_owned(),
         administrator: false,
@@ -32,7 +32,7 @@ fn a_share_refused_offline_says_why_in_the_dialog() {
         granted,
         inherited: AccessLevel::None,
         effective: granted.unwrap_or(AccessLevel::None),
-        source: granted.map(|_| block.into_bytes()),
+        source: granted.map(|_| block),
         waiting: false,
         through_link: false,
         guest: false,

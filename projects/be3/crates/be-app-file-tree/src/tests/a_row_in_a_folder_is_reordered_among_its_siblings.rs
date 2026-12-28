@@ -34,9 +34,9 @@ fn a_row_in_a_folder_is_reordered_among_its_siblings() {
         vec![(
             third.id,
             BlockCommand::Reorder {
-                change: [0; 16],
-                from: Some(Uuid::from_u128(6).into_bytes()),
-                parent: folder.into_bytes(),
+                change: Uuid::nil(),
+                from: Some(Uuid::from_u128(6)),
+                parent: folder,
                 after: None,
             }
         )],

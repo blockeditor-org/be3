@@ -13,7 +13,7 @@
 use be_wasm_schema::{Decode, Encode, Schema};
 use std::ops::Range;
 
-pub use uuid::Uuid;
+use uuid::Uuid;
 
 pub use crate::types::{ClipBody, ClipItem};
 

@@ -50,14 +50,14 @@ fn a_floating_overlay_covers_only_the_children_painted_beneath_it() {
     test.run();
     test.run();
 
-    let placed: Vec<Option<[u8; 16]>> = test
+    let placed: Vec<Option<Uuid>> = test
         .children()
         .iter()
         .map(|placement| placement.content.block_id())
         .collect();
     assert_eq!(
         placed,
-        [Some(BENEATH.into_bytes()), Some(WINDOWED.into_bytes())],
+        [Some(BENEATH), Some(WINDOWED)],
         "the child in the floating overlay is placed after the one it paints over"
     );
     let covering: Vec<u32> = test

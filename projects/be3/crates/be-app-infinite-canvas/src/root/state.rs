@@ -2954,7 +2954,7 @@ impl CanvasState {
         self.editor
             .pick_block(BlockFilter::default(), anchor, move |picked| {
                 if state.is_alive() {
-                    state.place_picked_block(picked.id(), center);
+                    state.place_picked_block(picked.block_id, center);
                 }
             });
     }
@@ -2989,7 +2989,7 @@ impl CanvasState {
         self.editor.pick_block(
             BlockFilter {
                 name: "Component".to_owned(),
-                block_types: vec![DatabaseSchemaContent::CONTENT_TYPE.into_bytes()],
+                block_types: vec![DatabaseSchemaContent::CONTENT_TYPE],
                 excluded: Vec::new(),
                 templates: false,
                 place: None,
@@ -2997,7 +2997,7 @@ impl CanvasState {
             anchor,
             move |picked| {
                 if state.is_alive() {
-                    state.attach_picked_component(&selected, picked.id());
+                    state.attach_picked_component(&selected, picked.block_id);
                 }
             },
         );
@@ -3016,7 +3016,7 @@ impl CanvasState {
         let filter = match request.block_type {
             Some(block_type) => BlockFilter {
                 name: "Value".to_owned(),
-                block_types: vec![block_type.into_bytes()],
+                block_types: vec![block_type],
                 excluded: Vec::new(),
                 templates: false,
                 place: None,
@@ -3027,7 +3027,7 @@ impl CanvasState {
         self.editor
             .pick_block(filter, request.anchor, move |picked| {
                 if state.is_alive() {
-                    state.set_picked_value(&selected, schema_id, field_id, picked.id());
+                    state.set_picked_value(&selected, schema_id, field_id, picked.block_id);
                 }
             });
     }

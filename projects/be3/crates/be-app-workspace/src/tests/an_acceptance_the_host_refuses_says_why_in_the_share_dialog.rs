@@ -21,12 +21,12 @@ fn an_acceptance_the_host_refuses_says_why_in_the_share_dialog() {
             HostCall::ListAccess {
                 reply,
                 block: asked,
-            } if asked == block.into_bytes() => Some(reply),
+            } if asked == block => Some(reply),
             _ => None,
         })
         .expect("opening the share dialog asks who can open the block");
     let grant = |account: Uuid, name: &str, author: bool| AccessGrant {
-        account: account.into_bytes(),
+        account,
         email: format!("{}@example.org", name.to_lowercase()),
         display_name: name.to_owned(),
         administrator: false,
@@ -37,7 +37,7 @@ fn an_acceptance_the_host_refuses_says_why_in_the_share_dialog() {
             true => AccessLevel::Manage,
             false => AccessLevel::Edit,
         },
-        source: Some(block.into_bytes()),
+        source: Some(block),
         waiting: false,
         through_link: false,
         guest: false,
@@ -48,7 +48,7 @@ fn an_acceptance_the_host_refuses_says_why_in_the_share_dialog() {
         set_inside: 0,
         levels: Vec::new(),
         host: None,
-        offered: Some(me.into_bytes()),
+        offered: Some(me),
     };
     fixture.test.answer(listing, Ok(offered.clone()));
     fixture.settle();

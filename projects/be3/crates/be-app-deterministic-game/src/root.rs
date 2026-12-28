@@ -425,7 +425,7 @@ impl GameCreationModel for GameCreation {
                 let Some(creation) = this.and_then(|this| this.try_value()) else {
                     return;
                 };
-                creation.chosen.set(Some(Chosen::Module(picked.id())));
+                creation.chosen.set(Some(Chosen::Module(picked.block_id)));
             });
     }
 
@@ -521,7 +521,7 @@ fn guest_number(account: Uuid, actor: Uuid) -> Option<u64> {
 pub(crate) fn module_filter() -> BlockFilter {
     BlockFilter {
         name: "Game module".to_owned(),
-        block_types: vec![GameModuleContent::CONTENT_TYPE.into_bytes()],
+        block_types: vec![GameModuleContent::CONTENT_TYPE],
         excluded: Vec::new(),
         templates: false,
         place: None,

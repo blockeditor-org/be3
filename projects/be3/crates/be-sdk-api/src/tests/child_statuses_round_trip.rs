@@ -41,8 +41,8 @@ fn child_statuses_round_trip() {
             }),
             answer: Some(DialogAnswer::Accepted),
             picked: Some(Ok(Some(PickedBlock {
-                block_id: [7; 16],
-                block_type: [8; 16],
+                block_id: Uuid::from_bytes([7; 16]),
+                block_type: Uuid::from_bytes([8; 16]),
                 linked: true,
                 name: Some("Notes".to_owned()),
                 placed: false,

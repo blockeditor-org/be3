@@ -30,7 +30,7 @@ fn a_resumed_sandbox_gets_its_terminal_back_with_a_rotated_token() {
         HostCall::RotateAgentToken { reply, agent } => Ok((reply, agent)),
         call => Err(call),
     });
-    assert_eq!(rotated, agent.into_bytes());
+    assert_eq!(rotated, agent);
     assert_eq!(
         boat.label(&format!("boat.sandbox.{RUNNING}.terminal.status")),
         "Terminal offline, reconnecting…"

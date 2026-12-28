@@ -12,9 +12,7 @@ fn revision_history_on_a_phone_and_late_replies() {
         .take_requests()
         .into_iter()
         .find_map(|call| match call {
-            HostCall::ListRevisions { reply, block, .. } if block == opened.into_bytes() => {
-                Some(reply)
-            }
+            HostCall::ListRevisions { reply, block, .. } if block == opened => Some(reply),
             _ => None,
         })
         .unwrap();
@@ -41,7 +39,7 @@ fn revision_history_on_a_phone_and_late_replies() {
     show(&mut fixture, second, None);
     fixture.show_history();
     let preview = Uuid::new_v4();
-    fixture.test.answer(request, Ok(preview.into_bytes()));
+    fixture.test.answer(request, Ok(preview));
     fixture.settle();
     assert!(!fixture.shown().contains(&preview));
     assert_eq!(

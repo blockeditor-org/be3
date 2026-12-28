@@ -9,7 +9,7 @@ fn a_folder_shown_on_the_desktop_opens_in_a_window_of_its_own() {
     let mut fixture = Fixture::new();
     fixture.test.catalog(Catalog {
         types: vec![BlockTypeDescriptor {
-            block_type: SHOWN_TYPE.into_bytes(),
+            block_type: SHOWN_TYPE,
             display_name: "Folder".to_owned(),
             // A container, as a folder is: it has no editor of its own.
             color: None,

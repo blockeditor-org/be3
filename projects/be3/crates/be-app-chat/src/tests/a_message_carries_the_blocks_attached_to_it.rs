@@ -18,7 +18,7 @@ fn a_message_carries_the_blocks_attached_to_it() {
         },
     );
     chat.editor.block_types(vec![BlockTypeDescriptor {
-        block_type: TEXT.into_bytes(),
+        block_type: TEXT,
         display_name: "Text".to_owned(),
         color: None,
         icon_codepoint: "\u{e0cc}".to_owned(),

@@ -15,7 +15,7 @@ fn export_as_offers_what_a_closed_editor_exports() {
     };
     fixture.test.catalog(Catalog {
         types: vec![BlockTypeDescriptor {
-            block_type: canvas_type.into_bytes(),
+            block_type: canvas_type,
             display_name: "Canvas".to_owned(),
             color: None,
             icon_codepoint: String::new(),
@@ -25,8 +25,8 @@ fn export_as_offers_what_a_closed_editor_exports() {
         }],
         templates: Vec::new(),
         editors: vec![EditorDescriptor {
-            editor: Uuid::from_u128(0xc0de).into_bytes(),
-            edits: be_sdk_beui::Edits::Type(canvas_type.into_bytes()),
+            editor: Uuid::from_u128(0xc0de),
+            edits: be_sdk_beui::Edits::Type(canvas_type),
             name: "Canvas".to_owned(),
             icon_codepoint: String::new(),
             extensions: Vec::new(),

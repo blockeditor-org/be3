@@ -185,12 +185,9 @@ impl Workspace {
                 let watched = editor.watch::<MutesWatch>();
                 create_memo(move || {
                     watched.with(|mutes| {
-                        mutes.as_ref().map(|mutes| {
-                            mutes
-                                .iter()
-                                .map(|row| (Uuid::from_bytes(row.block), row.mode))
-                                .collect()
-                        })
+                        mutes
+                            .as_ref()
+                            .map(|mutes| mutes.iter().map(|row| (row.block, row.mode)).collect())
                     })
                 })
             },
@@ -1479,7 +1476,7 @@ impl Workspace {
             return;
         }
         let parent = container.map_or(BlockParent::Unfiled, BlockParent::Block);
-        let excluded = container.map(Uuid::into_bytes).into_iter().collect();
+        let excluded = container.into_iter().collect();
         let workspace = *self;
         self.editor.pick_block(
             BlockFilter {
@@ -1494,20 +1491,20 @@ impl Workspace {
                 if !workspace.state.is_alive() {
                     return;
                 }
-                let block_type = Uuid::from_bytes(picked.block_type);
+                let block_type = picked.block_type;
                 if !picked.placed
                     && let Some(container) = container
                 {
                     workspace.host().place_block(
-                        picked.id(),
+                        picked.block_id,
                         block_type,
                         BlockParent::Block(container),
                         picked.linked,
                     );
                 }
-                workspace.open(TabItem::new(picked.id(), block_type), container);
+                workspace.open(TabItem::new(picked.block_id, block_type), container);
                 if picked.wants_a_name() {
-                    workspace.open_rename(picked.id(), PickAnchor::Centre);
+                    workspace.open_rename(picked.block_id, PickAnchor::Centre);
                 }
             },
         );
@@ -1519,7 +1516,7 @@ impl Workspace {
             BlockFilter {
                 name: "Block".to_owned(),
                 block_types: Vec::new(),
-                excluded: vec![parent.into_bytes()],
+                excluded: vec![parent],
                 templates: false,
                 place: None,
             },
@@ -1527,8 +1524,8 @@ impl Workspace {
             move |picked: PickedBlock| {
                 if workspace.state.is_alive() {
                     workspace.host().place_block(
-                        picked.id(),
-                        Uuid::from_bytes(picked.block_type),
+                        picked.block_id,
+                        picked.block_type,
                         BlockParent::Block(parent),
                         picked.linked,
                     );

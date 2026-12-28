@@ -136,7 +136,7 @@ pub fn extension_of(interface: &str) -> Option<&'static str> {
 impl Edits {
     pub const ANY_NAME: &str = "any";
 
-    pub fn block_type(self) -> Option<[u8; 16]> {
+    pub fn block_type(self) -> Option<uuid::Uuid> {
         match self {
             Self::Type(block_type) => Some(block_type),
             Self::Any | Self::Nothing => None,
