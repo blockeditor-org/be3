@@ -2,6 +2,7 @@ use super::*;
 
 use std::cell::RefCell;
 
+mod a_kinds_block_that_is_gone_is_read_as_none_and_made_anew;
 mod a_kind_made_for_an_account_with_no_settings_lands_at_once;
 mod an_owner_only_kind_makes_its_block_owner_only;
 mod no_kinds_block_is_made_while_settings_may_open_later;
@@ -40,6 +41,14 @@ impl SettingsGraph for Graph {
 
     fn unopened(&self, _: Uuid) -> Option<Unopened> {
         None
+    }
+
+    fn gone(&self, _: Uuid) -> bool {
+        false
+    }
+
+    fn report(&self, message: &'static str) {
+        panic!("nothing is gone: {message}");
     }
 
     fn settings_profile(&self, _: Uuid) -> Option<SettingsProfile> {
@@ -97,6 +106,14 @@ impl SettingsGraph for Several {
 
     fn unopened(&self, block: Uuid) -> Option<Unopened> {
         self.held(block).err()
+    }
+
+    fn gone(&self, _: Uuid) -> bool {
+        false
+    }
+
+    fn report(&self, message: &'static str) {
+        panic!("nothing is gone: {message}");
     }
 
     fn settings_profile(&self, _: Uuid) -> Option<SettingsProfile> {

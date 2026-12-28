@@ -697,6 +697,12 @@ fn Kinds<C: Layer>(
             ..CollectionItem::default()
         }
     };
+    // Asked for ahead of a click: one that is gone is made anew.
+    let gone = create_memo(move || {
+        let held = layer.read(|layer| KINDS.map(|(_, kind)| layer.kind(kind)));
+        let held = held.unwrap_or_default().into_iter().flatten();
+        held.filter(|block| editor.gone(*block)).collect::<Vec<_>>()
+    });
     view! {
         <Links
             label
@@ -704,19 +710,28 @@ fn Kinds<C: Layer>(
             item
             shown
             on_open={move |link: Link| match link {
-                Link::Display => open::<C, DisplaySettingsContent>(editor, layer),
-                Link::Input => open::<C, InputSettingsContent>(editor, layer),
-                Link::DefaultEditors => open::<C, EditorSettingsContent>(editor, layer),
-                Link::Offline => open::<C, OfflineSettingsContent>(editor, layer),
+                Link::Display => open::<C, DisplaySettingsContent>(editor, layer, gone),
+                Link::Input => open::<C, InputSettingsContent>(editor, layer, gone),
+                Link::DefaultEditors => open::<C, EditorSettingsContent>(editor, layer, gone),
+                Link::Offline => open::<C, OfflineSettingsContent>(editor, layer, gone),
                 _ => {}
             }}
         />
     }
 }
 
-fn open<C: Layer, K: BlockContent + Default>(editor: Editor, layer: ContentProjection<C>) {
+fn open<C: Layer, K: BlockContent + Default>(
+    editor: Editor,
+    layer: ContentProjection<C>,
+    gone: Memo<Vec<Uuid>>,
+) {
     let held = layer.read(|layer| layer.kind(K::CONTENT_TYPE));
-    let id = held.ok().flatten().unwrap_or_else(|| {
+    let there = |block: &Uuid| gone.with_untracked(|gone| !gone.contains(block));
+    let held = held.ok().flatten();
+    let id = held.filter(there).unwrap_or_else(|| {
+        if held.is_some() {
+            (editor.host()).report_failure(be_block::root_settings::SETTINGS_LOST);
+        }
         let block = editor.create_child(&K::default());
         layer.operate(C::set_kind(K::CONTENT_TYPE, block));
         block

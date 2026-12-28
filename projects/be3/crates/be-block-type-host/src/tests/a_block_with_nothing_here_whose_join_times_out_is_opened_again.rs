@@ -30,9 +30,9 @@ fn a_block_with_nothing_here_whose_join_times_out_is_opened_again() {
                 assert!(!replicas.open_blocks().contains(&block));
                 let wait = std::time::Duration::from_secs(wait);
                 assert_eq!(replicas.opens_at(), Some(clock.now() + wait));
-                assert_eq!(replicas.take_openings_due(), Vec::<Uuid>::new());
+                assert_eq!(replicas.take_openings_due(&peer), Vec::<Uuid>::new());
                 clock.advance(wait);
-                assert_eq!(replicas.take_openings_due(), [block]);
+                assert_eq!(replicas.take_openings_due(&peer), [block]);
             }
             replicas.failing_joins = None;
             replicas

@@ -25,14 +25,12 @@ fn a_block_opened_without_access_opens_once_the_account_has_it() {
                 .open((&peer, &shared), block, CounterContent::CONTENT_TYPE, true)
                 .await
                 .expect("it has not given up");
-            replicas.created((&peer, &shared));
             assert!(!replicas.open_blocks().contains(&block));
+            assert_eq!(replicas.take_openings_due(&peer), Vec::<Uuid>::new());
             assert_eq!(replicas.opens_at(), None);
 
             learn_access(&peer, &summary, summary.access).await;
-            replicas.created((&peer, &shared));
-            assert_eq!(replicas.opens_at(), Some(clock.now()));
-            assert_eq!(replicas.take_openings_due(), [block]);
+            assert_eq!(replicas.take_openings_due(&peer), [block]);
             replicas
                 .open((&peer, &shared), block, CounterContent::CONTENT_TYPE, true)
                 .await

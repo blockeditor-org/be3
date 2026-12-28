@@ -12,7 +12,8 @@ layered setting from an editor, and the settings for the device itself.
   (`be_sdk::root_settings`, over the editor's graph) and be-host alike
   (`be-host-core/src/root_settings.rs` implements its `SettingsGraph` over the host stack, and builds
   sessions and profiles on it). Its `kinds` map points to one block per kind (every device),
-  and a `SettingsProfile` per device does the same for that device.
+  and a `SettingsProfile` per device does the same for that device. A kind's block that is gone is
+  read as if none were named, and the next change makes it anew and says so (`SETTINGS_LOST`).
 - **A block**, usually a workspace: its `SETTINGS` metadata points to a child `Settings` block
   with a `kinds` map. The two edit kinds, the prefix registry and tags
   (`be_block_graph::EDIT_KINDS`), are instead children of the block itself under their own

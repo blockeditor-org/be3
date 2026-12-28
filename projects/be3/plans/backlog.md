@@ -292,3 +292,11 @@ Read in the code, not seen.
   128 MiB each, so one signed-in client can take 8 GiB of the server's memory. Done when: one
   semaphore for the whole server stands beside each connection's bound, with a test that many
   connections together stay under it and that one of them doesn't keep the others from being served.
+
+## 94. Two settings blocks of one account
+
+- **A change made while the lower one is unopened is overruled.** Before two devices' first settings
+  blocks are merged, the lower's value wins. While only the higher opens and the lower is
+  `Unopened::ForNow`, a change goes into the higher, and is overruled without a word when the lower
+  opens. Done when: such a change either waits or wins, with a test in
+  projects/be3/crates/be-block/src/root_settings/tests.
