@@ -128,3 +128,4 @@ impl App for OnTheSecondDisplay {
 }
 
 mod a_window_placed_on_the_second_display_opens_there_at_its_size;
+mod an_app_woken_while_its_next_frame_waits_goes_on_before_it;

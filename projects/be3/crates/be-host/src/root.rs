@@ -2635,6 +2635,17 @@ impl beui::native::Program for RootShell {
         }
     }
 
+    /// The root goes on with what its apps told it, so what they are to draw for the next frame is
+    /// asked of them meanwhile. While the clock is stopped, a frame takes in all that came before it.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn woken(&mut self) {
+        if self.clock_held.is_none()
+            && let Some(Err(why)) = self.root.as_mut().map(Root::go_on)
+        {
+            self.stopped(&why);
+        }
+    }
+
     /// The root hears it.
     fn lifecycle(&mut self, change: be_lib_window_system::app::Lifecycle) {
         use be_wasm_host_types::Lifecycle;

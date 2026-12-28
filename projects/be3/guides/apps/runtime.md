@@ -261,7 +261,9 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   drawn, whose end rings for what is left to step the root for, so a host that
   draws on demand draws for both and counts as busy only while one is owed.
   The bell rings for what the root is to be stepped with, and each step of its
-  is a frame of the window's, so what the root is told and shows nothing of
+  is a frame of the window's, unless the next already waits for the display, when
+  the root goes on between the two (`Root::go_on`, from `Program::woken`). So what
+  the root is told and shows nothing of
   costs a frame: tell it with a call that wants no answer (`fn f(..);` in an
   interface), and ask only while something reads the answer. An instance's step
   that sends the root nothing rings it only while someone waits for the

@@ -79,6 +79,11 @@ pub trait Program: std::any::Any {
 
     fn lifecycle(&mut self, _change: Lifecycle) {}
 
+    /// It was woken while its next frame waits for the display: it goes on with what woke it, if
+    /// that shows nothing, instead of leaving it for that frame
+    /// (`be_lib_window_system::app::App::woken`).
+    fn woken(&mut self) {}
+
     /// Whether it wants what its own window shows as this frame ends (`captured`), read back from
     /// the gpu while the frame waits.
     fn wants_capture(&self) -> bool {
