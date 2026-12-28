@@ -30,6 +30,7 @@ mod module;
 mod picking;
 mod popover;
 mod preview;
+mod recent;
 mod related_content;
 mod rotation;
 pub mod sections;
@@ -42,6 +43,7 @@ pub use child::{ChildBlock, ChildBlockHandle, ChildDockTab, Subregion};
 pub use chrome::{NARROW_WIDTH, SIDE_PANEL_WIDTH, narrow_chrome};
 pub use content::{ContentProjection, DragHold, Lacking, OwnedContentProjection, Payload};
 pub use docked::SavedDockLayout;
+pub use recent::{Recent, RecentTab, SavedDocument};
 pub use drags::Arrival;
 pub use editor::{
     Artifacts, Creation, Editor, KindsAbove, OrganizationLayers, OwnHistory, OwnedEditor, SetKind,

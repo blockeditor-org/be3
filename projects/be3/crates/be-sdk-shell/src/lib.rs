@@ -21,7 +21,7 @@ pub use panel::{Deleted, Refs, TabInfo, Watched, read_info};
 pub use program::{
     END_PROGRAM, ProgramRecord, ProgramTab, ProgramWindow, UnshownWindows, WindowDialog, dialog_tab,
 };
-pub use saved::{ClosedViews, SavedLayout, SavedProgram, saved_programs};
+pub use saved::{SavedLayout, SavedProgram, saved_programs};
 pub use tab::TabItem;
 pub use window_picker::{PickableList, picks_windows};
 pub use workspace::{BlockTab, PanelStatus, PanelWindow, SHELL_BARS, Workspace};

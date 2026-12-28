@@ -77,7 +77,7 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
    the relation field's own `database` does, by a plain UUID until then: decide there whether each
    is a `BlockRef`, which makes it a reference of the block. The other blocks a stored type names
    by a plain UUID stay so, as they are no references: a setting about a block
-   (`PrefixRegistry.databases`, `OfflineSettings.workspaces`), what was opened (`RecentBlock`), the
+   (`PrefixRegistry.databases`, `OfflineSettings.workspaces`), what was open (`SavedDocument`), the
    picture a thumbnail is of, and a checkout's own bookkeeping (`clean`, a conflict's `block`, an
    operation's `checkout`).
    Depends on: step 5.
