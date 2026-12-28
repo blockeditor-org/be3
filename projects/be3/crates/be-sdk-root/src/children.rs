@@ -1981,7 +1981,8 @@ impl Children {
         self.stacking.clear();
         self.unresolved_bodies.clear();
         self.unshown.clear();
-        self.panels.clear();
+        // One placed again goes on showing what the root handed for it (`show_panels`).
+        let panels = std::mem::take(&mut self.panels);
         self.windows.clear();
         let mut docked = docked_children(&placed);
         let taking = self.framing_in(parent, &placed, &self.requests);
@@ -2075,8 +2076,11 @@ impl Children {
                         .get(&place.key())
                         .copied()
                         .unwrap_or_default();
+                    let mut before = panels.iter();
+                    let shown = before.find(|(before, ..)| before.key() == place.key());
+                    let shown = shown.and_then(|(.., shown)| shown.clone());
                     self.panels
-                        .push((place, in_view(placement, placements.view), None));
+                        .push((place, in_view(placement, placements.view), shown));
                     self.unshown.push((
                         (placements.instance, placements.view),
                         ShownChild {
@@ -2919,7 +2923,6 @@ impl Children {
         if pressed.is_empty() {
             return;
         }
-        changed();
         let mut frames_back = Vec::new();
         for child in &self.shown {
             let active =
@@ -2938,8 +2941,8 @@ impl Children {
             let escaped = pressed
                 .iter()
                 .any(|press| press.escape && Some(press.layer) == placer);
-            if outside && active {
-                self.revoked.insert((child.placer, child.view, child.child));
+            if outside && active && (self.revoked).insert((child.placer, child.view, child.child)) {
+                changed();
             }
             if (outside || escaped) && child.framing {
                 frames_back.push((child.placer, child.view));
@@ -2947,9 +2950,11 @@ impl Children {
         }
         for (editor, view) in frames_back {
             for child in &self.shown {
-                if (child.placer, child.view) == (editor, view) && could_frame(&child.placement) {
-                    self.frame_revoked
-                        .insert((child.placer, child.view, child.child));
+                if (child.placer, child.view) == (editor, view)
+                    && could_frame(&child.placement)
+                    && (self.frame_revoked).insert((child.placer, child.view, child.child))
+                {
+                    changed();
                 }
             }
         }
