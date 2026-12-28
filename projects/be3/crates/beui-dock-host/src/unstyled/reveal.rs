@@ -294,7 +294,7 @@ pub(super) fn DockEdgeBand(dock: State, display: usize, edge: DockEdge) -> NodeI
             contains_focus=false
             open={open}
         >|| {
-            let ends = create_signal([0.0_f32; 2]);
+            let taken = create_signal(super::bars::Taken::default());
             let body = view! {
                 <Layers>
                     <DockBarRun
@@ -302,21 +302,21 @@ pub(super) fn DockEdgeBand(dock: State, display: usize, edge: DockEdge) -> NodeI
                         holder={BarHolder::Display(display)}
                         edge
                         placement={DockBarPlacement::Beside(edge, DockAlign::Start)}
-                        ends
+                        taken
                     />
                     <DockBarRun
                         dock
                         holder={BarHolder::Display(display)}
                         edge
                         placement={DockBarPlacement::Beside(edge, DockAlign::Center)}
-                        ends
+                        taken
                     />
                     <DockBarRun
                         dock
                         holder={BarHolder::Display(display)}
                         edge
                         placement={DockBarPlacement::Beside(edge, DockAlign::End)}
-                        ends
+                        taken
                     />
                 </Layers>
             };
