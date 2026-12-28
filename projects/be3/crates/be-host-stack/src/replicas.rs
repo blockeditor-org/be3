@@ -319,7 +319,6 @@ fn to_editor(shared: &Arc<Mutex<Shared>>, block: Uuid, editor: EditorId, bytes: 
 pub fn snapshot_frame(content_type: Uuid, bytes: Vec<u8>) -> Vec<u8> {
     ToEditor::Snapshot(be_sdk_type_guest::editor::Snapshot {
         content_type,
-        length: bytes.len() as u64,
         bytes,
         session: Vec::new(),
         unsettled: Vec::new(),

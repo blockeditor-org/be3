@@ -107,8 +107,6 @@ pub struct Snapshot {
     /// `encode()`: for a type that loads only its first part (`be_block_content::Loads::FirstPart`),
     /// only that part's bytes, the rest read with `FromEditor::Read`.
     pub bytes: Vec<u8>,
-    /// The whole stored form's length.
-    pub length: u64,
     pub session: Vec<u8>,
     pub unsettled: Vec<Vec<u8>>,
     pub applied: u64,
@@ -427,7 +425,6 @@ pub struct EditorMirror<C: LiveEdit> {
     peer_messages: Vec<PeerMessage>,
     revision: u64,
     projected: Option<Vec<Projected<C::Op>>>,
-    length: u64,
     snapshots: u64,
     /// The reloads the last snapshot was made after (`Snapshot::reloads`).
     reloads: u64,
@@ -490,7 +487,6 @@ impl<C: LiveEdit + Clone + Default> Default for EditorMirror<C> {
             peer_messages: Vec::new(),
             revision: 0,
             projected: None,
-            length: 0,
             snapshots: 0,
             reloads: 0,
             reads: 0,
@@ -579,12 +575,6 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
         if let Some(log) = &mut self.projected {
             log.push(projected);
         }
-    }
-
-    /// The whole stored form's length as of the last snapshot, of which a type that loads
-    /// only its first part holds the start.
-    pub fn stored_length(&self) -> u64 {
-        self.length
     }
 
     /// How many snapshots the mirror took: what it holds of a type that loads only its first
@@ -1103,7 +1093,6 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
             self.pending.pop_front();
         }
         self.confirmed = Some(Settling::new(settled, unsettled));
-        self.length = snapshot.length;
         self.snapshots += 1;
         self.resyncing = false;
         self.rebuild();

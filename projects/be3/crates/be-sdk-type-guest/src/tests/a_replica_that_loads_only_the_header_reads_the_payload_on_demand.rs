@@ -21,13 +21,11 @@ fn a_replica_that_loads_only_the_header_reads_the_payload_on_demand() {
     let shown = sim.mirror(0, 1).clone();
     assert_eq!(shown.header(), "take one");
     assert!(shown.data().is_empty(), "the editor was sent the payload");
-    assert_eq!(
-        sim.editors[&(0, 1)].stored_length(),
-        recording.encode().len() as u64
-    );
+    let range = shown.payload_range();
+    assert_eq!(range, header as u64..recording.encode().len() as u64);
     assert_eq!(sim.part_reads, 0, "opening read the payload");
 
-    let offset = (header + 1000) as u64;
+    let offset = range.start + 1000;
     sim.send_from_editor(
         0,
         1,

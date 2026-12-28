@@ -85,6 +85,11 @@ struct Landed#Under
   2 unsettled
   3 above
 
+struct LaterHeader
+  1 source_name
+  2 media_type
+  3 added
+
 struct LogAppended
   1 id
   2 place
