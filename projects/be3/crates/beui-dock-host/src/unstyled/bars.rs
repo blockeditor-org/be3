@@ -288,6 +288,7 @@ impl State {
             DockRequest::HideBar(bar, hidden) => self.hide_bar(bar, hidden),
             DockRequest::Show(_)
             | DockRequest::Open(..)
+            | DockRequest::GiveKeyboard(_)
             | DockRequest::Restore(_)
             | DockRequest::Fullscreen(_)
             | DockRequest::PlaceWindow(..) => {}

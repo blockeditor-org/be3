@@ -20,6 +20,7 @@ fn a_shown_folder_takes_no_tab_and_is_reported_as_focused_in_the_files() {
         via: Some(holder),
         editor: None,
         from: None,
+        keyboard: false,
     });
     fixture.settle();
 

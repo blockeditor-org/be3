@@ -5115,6 +5115,10 @@ impl DockApi {
         self.0.open(tab, from);
     }
 
+    pub(crate) fn give_keyboard(&self, tab: TabId) {
+        self.0.give_keyboard(tab);
+    }
+
     pub(crate) fn focused_dialog(&self) -> Option<TabId> {
         let focus = self.0.dialog_focus;
         focus.is_alive().then(|| focus.get()).flatten()

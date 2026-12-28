@@ -876,6 +876,7 @@ impl be_host_stack::instance::Editors for StackEditors {
             via: None,
             editor: None,
             at,
+            keyboard: false,
         };
         self.show_block(from, request, None, showing);
     }
@@ -1496,6 +1497,7 @@ impl crate::transfers::TransferHost for Acting<'_> {
                 via: Some(container.into_bytes()),
                 editor: None,
                 at: None,
+                keyboard: false,
             },
             from,
             self.showing,

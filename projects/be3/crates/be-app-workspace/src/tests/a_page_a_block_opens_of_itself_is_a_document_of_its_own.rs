@@ -22,6 +22,7 @@ fn a_page_a_block_opens_of_itself_is_a_document_of_its_own() {
             via: None,
             editor,
             from,
+            keyboard: false,
         });
         fixture.settle();
         fixture.test.settle();
@@ -51,6 +52,7 @@ fn a_page_a_block_opens_of_itself_is_a_document_of_its_own() {
         via: None,
         editor: None,
         from: Some(block),
+        keyboard: false,
     });
     fixture.settle();
     fixture.test.settle();
