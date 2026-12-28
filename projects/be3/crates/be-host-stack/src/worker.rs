@@ -4373,7 +4373,7 @@ async fn invite(peer: &Peer<Store>, config: &Config) -> Result<String, ClientErr
         &be_block_client::contacts::Pinned {
             root: peer.keys().organization_root(),
             escrow: peer.keys().escrow(),
-            made: 0,
+            ..be_block_client::contacts::Pinned::default()
         },
         &checked,
     )
@@ -4424,6 +4424,7 @@ async fn create_agent(
         signing: secret.signing(),
         display_name: name.trim().to_owned(),
         email: be_block_protocol::agent_email(account),
+        rest: Default::default(),
     };
     let be_block_protocol::CreatedAgent { agent, token } = ask(be_block_protocol::write::<
         be_block_protocol::CreatedAgent,
@@ -4449,7 +4450,7 @@ async fn create_agent(
                 &be_block_client::contacts::Pinned {
                     root: peer.keys().organization_root(),
                     escrow: peer.keys().escrow(),
-                    made: 0,
+                    ..be_block_client::contacts::Pinned::default()
                 }
                 .stamped(0),
             ),
@@ -4769,8 +4770,8 @@ async fn serve_command(
                 .find(|contact| contact.account == account)
                 .and_then(|contact| {
                     Some(be_block_keys::PublicIdentity {
-                        public: contact.public?,
-                        signing: contact.signing?,
+                        public: contact.public()?,
+                        signing: contact.signing()?,
                     })
                 });
             let granted = match verified {

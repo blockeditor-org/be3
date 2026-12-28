@@ -28,6 +28,7 @@ async fn a_folder_is_written_as_files_and_directories() {
             FileHeader {
                 source_name: "frame.paint".into(),
                 media_type: "application/octet-stream".into(),
+                ..FileHeader::default()
             },
             painting.clone(),
         ),

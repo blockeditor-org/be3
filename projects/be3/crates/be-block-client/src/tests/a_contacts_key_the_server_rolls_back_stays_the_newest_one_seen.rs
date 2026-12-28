@@ -14,7 +14,7 @@ async fn a_contacts_key_the_server_rolls_back_stays_the_newest_one_seen() {
         .unwrap()
         .into_iter()
         .find(|contact| contact.account == owner.account())
-        .and_then(|contact| contact.record())
+        .and_then(|contact| contact.record)
         .unwrap();
     let old = owner.keys().identity().public();
     assert_eq!(guest.keys().contact(owner.account()), Some(old));

@@ -54,8 +54,7 @@ fn a_lowering_this_device_appended_to_the_organizations_log_outdates_its_epochs_
     let book = crate::KeyBook::new(creator_id, organization, creator.clone(), Keyring::new());
     book.set_pinned(Some(crate::contacts::Pinned {
         root: Some(organization_root.hash()),
-        escrow: None,
-        made: 0,
+        ..crate::contacts::Pinned::default()
     }));
     book.note_log(organization, &check_organization(&log), &log, book.marks());
     book.set_organization(Some(&check_organization(&log)));

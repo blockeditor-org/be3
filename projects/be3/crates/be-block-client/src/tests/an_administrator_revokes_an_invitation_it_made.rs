@@ -21,7 +21,7 @@ async fn an_administrator_revokes_an_invitation_it_made() {
         &crate::contacts::Pinned {
             root: admin.keys().organization_root(),
             escrow: admin.keys().escrow(),
-            made: 0,
+            ..crate::contacts::Pinned::default()
         },
         &admin.checked_organization().await.unwrap().unwrap(),
     )

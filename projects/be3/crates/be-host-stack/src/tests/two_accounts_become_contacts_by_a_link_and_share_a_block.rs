@@ -45,7 +45,7 @@ fn two_accounts_become_contacts_by_a_link_and_share_a_block() {
     wait_until("confirmed the guest as a contact", |shared| {
         shared.contacts.iter().any(|contact| {
             contact.account == guest.session.account
-                && contact.public == Some(guest.phrase.secret().public())
+                && contact.public() == Some(guest.phrase.secret().public())
         })
     });
     let theirs = runtime
@@ -57,7 +57,7 @@ fn two_accounts_become_contacts_by_a_link_and_share_a_block() {
         ))
         .expect("the guest lists its contacts");
     assert_eq!(theirs.len(), 1);
-    assert_eq!(theirs[0].public, Some(harness.phrase.secret().public()));
+    assert_eq!(theirs[0].public(), Some(harness.phrase.secret().public()));
 
     set_access(
         block,

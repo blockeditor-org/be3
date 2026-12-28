@@ -586,7 +586,7 @@ impl Harness {
             &crate::contacts::Pinned {
                 root: admin.keys().organization_root(),
                 escrow,
-                made: 0,
+                ..crate::contacts::Pinned::default()
             },
             &admin.checked_organization().await.unwrap().unwrap(),
         )
@@ -999,8 +999,7 @@ fn image(name: &str, bytes: usize, seed: u64) -> ImageContent {
             media_type: "image/png".into(),
             width: 1920,
             height: 1080,
-            failure: None,
-            thumbhash: None,
+            ..ImageHeader::default()
         },
         pseudorandom(bytes, seed),
     )

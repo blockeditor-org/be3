@@ -10,6 +10,7 @@ fn a_contact_verifies_what_another_signed_with_the_key_on_its_card() {
         signing: ada.signing(),
         display_name: "Ada".into(),
         email: "ada@example.com".into(),
+        rest: Default::default(),
     };
     let opened = ContactCard::open(&code, CardRole::Owner, &card.seal(&code, CardRole::Owner))
         .unwrap()

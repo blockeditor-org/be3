@@ -7,7 +7,7 @@ async fn record(peer: &Peer<MemoryStore>, account: Uuid) -> crate::contacts::Own
         .unwrap()
         .into_iter()
         .find(|contact| contact.account == account)
-        .and_then(|contact| contact.record())
+        .and_then(|contact| contact.record)
         .unwrap()
 }
 
@@ -96,7 +96,8 @@ async fn a_link_accepted_after_the_server_serves_an_older_contact_record_outrank
         contact.mismatch, None,
         "this device read its own new link as a rollback"
     );
-    assert!(contact.verified > newer.verified);
+    let record = contact.record.as_ref().unwrap();
+    assert!(record.verified > newer.verified);
 
     harness.stop().await;
 }

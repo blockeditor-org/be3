@@ -32,7 +32,7 @@ fn an_app_changes_only_a_blocks_agent_the_person_made_even_as_an_administrator()
         shared
             .contacts
             .iter()
-            .any(|contact| contact.account == member.session.account && contact.public.is_some())
+            .any(|contact| contact.account == member.session.account && contact.record.is_some())
     });
     // One runtime for the member's peer, whose connection runs on it.
     let runtime = runtime();
