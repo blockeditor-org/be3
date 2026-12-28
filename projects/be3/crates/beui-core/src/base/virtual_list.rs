@@ -165,19 +165,30 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
         }
     }
 
-    fn window(&self, doc: &Document, painter: &Painter, start: f32, main: f32) -> (f32, f32) {
+    /// The part of the list its rows are laid out for, and what of its space that goes by: what
+    /// clips it (its scroll), and the document's viewport only where nothing does, so that a scroll
+    /// moved as a whole keeps its rows.
+    fn window(
+        &self,
+        doc: &Document,
+        painter: &Painter,
+        start: f32,
+        main: f32,
+    ) -> ((f32, f32), SpaceRead) {
         let state = painter.state();
-        let clip = state
-            .clip
-            .intersect(state.space_clip)
-            .intersect(state.to_local(doc.with_insets(doc.viewport_rect())));
-        let (from, to) = match self.direction {
+        let along = |clip: Rect| match self.direction {
             Direction::Horizontal => (clip.left(), clip.right()),
             Direction::Vertical => (clip.top(), clip.bottom()),
         };
-        let first = (from - start).max(0.0);
-        let last = (to - start).min(main).max(first);
-        (first, last)
+        let clip = state.clip.intersect(state.space_clip);
+        let (mut span, mut read) = (along(clip), SpaceRead::Shown);
+        if !(span.0.is_finite() && span.1.is_finite()) {
+            let viewport = state.to_local(doc.with_insets(doc.viewport_rect()));
+            (span, read) = (along(clip.intersect(viewport)), SpaceRead::Place);
+        }
+        let first = (span.0 - start).max(0.0);
+        let last = (span.1 - start).min(main).max(first);
+        ((first, last), read)
     }
 
     fn build(&self, doc: &mut Document, list: NodeId, key: K) -> NodeId {
@@ -501,10 +512,10 @@ impl<K: Clone + Hash + Eq + 'static> Element for VirtualListNode<K> {
         let start = self.direction.main(rect.min.to_vec2());
         let total = self.metrics.total();
         let main = (doc.pixel_grid().snap(total) != main).then_some(main);
-        let window = self.window(doc, painter, start, main.unwrap_or(f32::INFINITY));
+        let (window, read) = self.window(doc, painter, start, main.unwrap_or(f32::INFINITY));
         let shift = self.realize(doc, node, painter, window, main, cross);
         if window.0 > 0.0 || window.1 < self.metrics.total() {
-            painter.ctx().note_space_read(SpaceRead::Shown);
+            painter.ctx().note_space_read(read);
         }
         let grid = doc.pixel_grid();
         for row in self.shown() {

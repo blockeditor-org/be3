@@ -281,9 +281,16 @@ impl Nodes {
             described: &mut self.described,
             reached: HashSet::default(),
             lines: Vec::new(),
+            window: self
+                .nodes
+                .get(&root)
+                .and_then(|root| {
+                    let transform = root.transform().copied().unwrap_or(Affine::IDENTITY);
+                    Some(transform.transform_rect_bbox(root.bounds()?))
+                })
+                .unwrap_or(Rect::new(f64::MIN, f64::MIN, f64::MAX, f64::MAX)),
         };
-        let everywhere = Rect::new(f64::MIN, f64::MIN, f64::MAX, f64::MAX);
-        walk.node(root, Affine::IDENTITY, everywhere, 0);
+        walk.node(root, Affine::IDENTITY, walk.window, 0);
         let Walk { reached, lines, .. } = walk;
         self.nodes.retain(|id, _| reached.contains(id));
         self.described.retain(|id, _| reached.contains(id));
@@ -307,6 +314,8 @@ struct Walk<'a> {
     described: &'a mut HashMap<NodeId, Described>,
     reached: HashSet<NodeId>,
     lines: Vec<Rc<Line>>,
+    /// All a layer can show in, whatever clips where it is anchored.
+    window: Rect,
 }
 
 impl Walk<'_> {
@@ -365,9 +374,7 @@ impl Walk<'_> {
         }
         let depth = depth + usize::from(shown);
         let clip = match rect {
-            _ if node.class_name() == Some(crate::accessibility::LAYER_CLASS) => {
-                Rect::new(f64::MIN, f64::MIN, f64::MAX, f64::MAX)
-            }
+            _ if node.class_name() == Some(crate::accessibility::LAYER_CLASS) => self.window,
             Some(rect) if matches!(node.role(), Role::Window | Role::ScrollView | Role::Pane) => {
                 clip.intersect(rect)
             }
