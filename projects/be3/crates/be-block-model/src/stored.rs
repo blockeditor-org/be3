@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use be_wasm_schema::{
     Decode, Encode, Error, ErrorKind, Items as RawItems, Key, ListForm, MAX_DEPTH, Number, Reader,
-    Schema, Wire, Writer,
+    Wire, Writer,
 };
 use uuid::Uuid;
 
@@ -30,13 +30,6 @@ pub(crate) const DEEPEST_OBJECTS: usize = 30;
 const DEEPEST_VALUE: u32 = 32;
 const _: () = assert!(1 + 3 * DEEPEST_OBJECTS as u32 + 2 + DEEPEST_VALUE <= MAX_DEPTH);
 
-/// The message a value held on its own (`encode`) is the one field of.
-#[derive(Schema)]
-#[schema(unfrozen)]
-struct Held<T> {
-    value: T,
-}
-
 /// Encoding fails only for a value nested past `MAX_DEPTH`.
 pub(crate) const ENCODES: &str = "a value nests as its type does";
 
@@ -49,9 +42,7 @@ pub(crate) fn encode<T: Encode>(value: &T) -> Encoded {
 }
 
 pub(crate) fn decode<T: for<'a> Decode<'a>>(bytes: &[u8]) -> Result<T, Misread> {
-    be_wasm_schema::decode_raw::<Held<T>>(Wire::Message, bytes)
-        .map(|held| held.value)
-        .map_err(|error| Misread::of(&error))
+    be_wasm_schema::decode_held(bytes).map_err(|error| Misread::of(&error))
 }
 
 /// `value` as an item that is there even when it holds nothing: what a `Latest` holds.
