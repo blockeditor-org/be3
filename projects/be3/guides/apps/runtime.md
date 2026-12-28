@@ -669,8 +669,8 @@ in software (`HostEffects`). Glass (be-lib-glass-look) is the only one yet. Whil
 layers are drawn bottom first into a picture (`Glazed`), be-lib-glass drawing each slab over what is there. Glass reads
 nothing further from a pixel than `be_lib_glass::REACH`, so what changed under a slab redraws the slab within that
 (`through_glass`), but for the insides of plates, and panes that came, went or changed redraw themselves and as
-much around them (`changed_glass`). A slab that comes or goes moves those over it nearer or further, which are
-redrawn whole. `Glazier` makes the pipelines on a thread of their own when the first slab is seen,
+much around them (`changed_glass`). A slab that comes or goes, or starts or stops being glass, moves those over it nearer or further, which are
+redrawn whole; so is one whose most frost changes. `Glazier` makes the pipelines on a thread of their own when the first slab is seen,
 plain colours showing until they are ready, and lends all windows one picture and its copy, some 9 bytes a pixel, let
 go of once no window that is shown lists a slab.
 
