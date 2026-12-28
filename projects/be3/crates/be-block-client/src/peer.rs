@@ -2579,21 +2579,26 @@ impl<S: ObjectStore> Peer<S> {
 
     /// The blocks `block`'s content references that this device knows of, from what it holds:
     /// a local account's answer to `Listing::References`, and an offline one's when it kept the
-    /// block's content. None when it holds no summary of the block it may view, or cannot read
-    /// its content.
-    async fn references_here(&self, block: Uuid) -> Option<Vec<BlockSummary>> {
+    /// block's content, and whether those are all it references. None when it holds no summary of
+    /// the block it may view, or cannot read its content.
+    async fn references_here(&self, block: Uuid) -> Option<(Vec<BlockSummary>, bool)> {
         let summary = self
             .refs
             .summary(block)
             .filter(|summary| summary.access.can_view())?;
         let references = self.content_references(&summary).await.ok()?;
-        Some(
-            references
-                .into_iter()
-                .filter_map(|reference| self.refs.summary(reference))
-                .filter(|summary| summary.access.can_know_exists())
-                .collect(),
-        )
+        let mut known = Vec::new();
+        let mut all = true;
+        for reference in references {
+            match self.refs.summary(reference) {
+                Some(summary) if summary.access.can_know_exists() => known.push(summary),
+                Some(_) => {}
+                None => all = false,
+            }
+        }
+        known.sort_by_key(|summary| summary.id);
+        known.dedup_by_key(|summary| summary.id);
+        Some((known, all))
     }
 
     /// The blocks this device holds whose content references `block`: a local account's answer
@@ -4299,7 +4304,10 @@ impl<S: ObjectStore> Peer<S> {
         };
         if self.local {
             let mut blocks = match listing {
-                Listing::References(block) => self.references_here(block).await.unwrap_or_default(),
+                Listing::References(block) => {
+                    let known = self.references_here(block).await;
+                    known.map(|(blocks, _)| blocks).unwrap_or_default()
+                }
                 Listing::Backrefs(block) => self.backrefs_here(block).await,
                 _ => self.refs.local_listing(listing),
             };
@@ -4324,28 +4332,37 @@ impl<S: ObjectStore> Peer<S> {
                 let _ = self.refs.listed(listing, &blocks, sequence);
                 Ok(Listed { sequence, blocks })
             }
-            Err(error) if error.is_unreachable() => self.kept_listing(listing).await.ok_or(error),
+            Err(error) if error.is_unreachable() => match self.held_listing(listing).await {
+                Some((listed, _)) => Ok(listed),
+                None => Err(error),
+            },
             Err(error) => Err(error),
         }
     }
 
-    /// What this device kept of `listing`, as `listing` answers it offline: what a block
-    /// references from the content it kept of it, else the listing as it last fetched it, as
-    /// summaries now place its blocks. None for a listing it never fetched.
+    /// What this device kept of `listing`, to answer until the server does. None for a listing it
+    /// never fetched, unless it is of what a block references and this device knows all of it:
+    /// one with blocks missing would show as if they weren't there.
     pub async fn kept_listing(&self, listing: Listing) -> Option<Listed> {
-        let blocks = match listing {
-            Listing::References(block) => self.references_here(block).await.map(|mut blocks| {
-                blocks.sort_by_key(|summary| summary.id);
-                blocks.dedup_by_key(|summary| summary.id);
-                blocks
-            }),
+        let (held, whole) = self.held_listing(listing).await?;
+        whole.then_some(held)
+    }
+
+    /// What this device has of `listing`, as `listing` answers it offline, and whether that is
+    /// the listing rather than only a part of it: what a block references from the content it
+    /// kept of it, else the listing as it last fetched it, as summaries now place its blocks.
+    async fn held_listing(&self, listing: Listing) -> Option<(Listed, bool)> {
+        let fetched = self.refs.cached_listing(listing);
+        let known = match listing {
+            Listing::References(block) => self.references_here(block).await,
             _ => None,
         };
-        let blocks = blocks.or_else(|| self.refs.cached_listing(listing))?;
-        Some(Listed {
-            sequence: self.refs.newest_sequence(),
-            blocks,
-        })
+        let (blocks, whole) = match known {
+            Some((blocks, all)) => (blocks, all || fetched.is_some()),
+            None => (fetched?, true),
+        };
+        let sequence = self.refs.newest_sequence();
+        Some((Listed { sequence, blocks }, whole))
     }
 
     /// What this device kept of `block`'s summary, as `summary` answers it offline.
@@ -4453,7 +4470,7 @@ impl<S: ObjectStore> Peer<S> {
     /// answer yet: what this device has. What is in force at the block before it is made is
     /// what is in force at its parent.
     async fn listed_here(&self, listing: Listing, block: Uuid) -> Vec<BlockSummary> {
-        if let Some(kept) = self.kept_listing(listing).await {
+        if let Some((kept, _)) = self.held_listing(listing).await {
             return self.with_outbox(listing, kept.blocks, self.sent_since());
         }
         let parent = self
