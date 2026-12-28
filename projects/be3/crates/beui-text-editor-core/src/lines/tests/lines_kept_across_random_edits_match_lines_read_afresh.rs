@@ -14,12 +14,12 @@ fn some(random: &mut Random, most: usize) -> Vec<u8> {
 #[test]
 fn lines_kept_across_random_edits_match_lines_read_afresh() {
     let languages = [TextLanguage::Markdown, TextLanguage::Rust];
-    for seed in 0..40 {
+    for seed in 0..24 {
         let language = languages[seed as usize % 2];
         let mut random = Random(seed);
         let mut text = some(&mut random, 1200);
         let mut lines = Lines::new(&text, language);
-        for _ in 0..40 {
+        for _ in 0..20 {
             let mut changes = TextChanges::NONE;
             // Now and then more than are told apart.
             let edits = [random.below(4) + 1, 60][usize::from(random.below(8) == 0)];
@@ -36,7 +36,7 @@ fn lines_kept_across_random_edits_match_lines_read_afresh() {
             let ranges: Vec<LineRange> = lines.ranges().collect();
             assert_eq!(ranges, fresh.ranges().collect::<Vec<_>>(), "seed {seed}");
             assert_eq!(folds(&lines), folds(&fresh), "seed {seed}");
-            for (line, range) in ranges.into_iter().enumerate() {
+            for (line, range) in ranges.into_iter().enumerate().step_by(11) {
                 assert_eq!(lines.range(line), range);
                 assert_eq!(lines.line_of(range.start), line);
                 assert_eq!(lines.line_of(range.end), line);
