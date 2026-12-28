@@ -36,10 +36,11 @@ pub const THROW_SECONDS: f32 = 0.15;
 pub struct Candidate<D> {
     pub drop: D,
     pub rest: Rect,
-    pub zone: Option<Rect>,
+    /// The stretches the pointer chooses it in; with none, it is chosen by the nearest rest.
+    pub zone: Vec<Rect>,
     /// Its zone while it is the place chosen, if another: a thin one is held further than it is
     /// entered.
-    pub held: Option<Rect>,
+    pub held: Vec<Rect>,
     /// Within its zone, chosen only while the pointer is nearer this side of the rect than any
     /// other, each measured as a fraction of the rect's width or height (relative to `node`).
     pub nearest: Option<(Side, Rect)>,
@@ -52,8 +53,8 @@ impl<D> Candidate<D> {
         Self {
             drop,
             rest,
-            zone: None,
-            held: None,
+            zone: Vec::new(),
+            held: Vec::new(),
             nearest: None,
             node,
             label: None,
@@ -71,20 +72,16 @@ impl<D> Candidate<D> {
     }
 
     /// Chosen while the pointer is inside `zone` (relative to `node`), rather than when its
-    /// rest is the nearest.
-    pub fn zoned(self, zone: Rect) -> Self {
-        Self {
-            zone: Some(zone),
-            ..self
-        }
+    /// rest is the nearest. Called again, it is chosen in that zone too.
+    pub fn zoned(mut self, zone: Rect) -> Self {
+        self.zone.push(zone);
+        self
     }
 
     /// Once chosen, kept while the pointer is inside `zone`, not only the one that chose it.
-    pub fn held_in(self, zone: Rect) -> Self {
-        Self {
-            held: Some(zone),
-            ..self
-        }
+    pub fn held_in(mut self, zone: Rect) -> Self {
+        self.held.push(zone);
+        self
     }
 
     /// What a screen reader announces when the place is chosen.
@@ -842,6 +839,10 @@ fn floated<'s, D>(carried: Rect) -> Found<'s, D> {
     }
 }
 
+fn area(rect: Rect) -> f32 {
+    rect.width() * rect.height()
+}
+
 fn distance(carried: Rect, rest: Rect) -> f32 {
     (carried.center() - rest.center()).length()
 }
@@ -861,10 +862,12 @@ fn walk<'s, D: Clone>(
     match spec {
         DragSpec::Fixed(candidate) => {
             let rest = evaluation.place(&candidate.node, candidate.rest)?;
-            let held = candidate.held.filter(|_| last.chosen == Some(id));
-            let distance = match held.or(candidate.zone) {
-                Some(zone) => {
-                    let zone = evaluation.place(&candidate.node, zone)?;
+            let zone = match last.chosen == Some(id) && !candidate.held.is_empty() {
+                true => &candidate.held,
+                false => &candidate.zone,
+            };
+            let distance = match zone.is_empty() {
+                false => {
                     let pos = evaluation.point.pos;
                     let nearest = match candidate.nearest {
                         Some((edge, of)) => {
@@ -873,12 +876,16 @@ fn walk<'s, D: Clone>(
                         }
                         None => true,
                     };
-                    match zone.contains(pos) && nearest {
+                    let holds = |zone: &Rect| {
+                        let zone = evaluation.place(&candidate.node, *zone);
+                        zone.is_some_and(|zone| zone.contains(pos))
+                    };
+                    match nearest && zone.iter().any(holds) {
                         true => 0.0,
                         false => f32::INFINITY,
                     }
                 }
-                None => match along {
+                true => match along {
                     Some(along) => along.main(carried.center() - rest.center()).abs(),
                     None => distance(carried, rest),
                 },
@@ -890,7 +897,7 @@ fn walk<'s, D: Clone>(
                 floating: false,
                 chain: false,
                 distance,
-                zoned: candidate.zone.is_some(),
+                zoned: !candidate.zone.is_empty(),
                 forced: false,
             })
         }
@@ -1191,7 +1198,8 @@ pub fn rests<D>(spec: &DragSpec<D>, placed: &dyn Fn(NodeId) -> Option<(Rect, f32
                     });
                     into.push(Rest {
                         rest,
-                        zone: candidate.zone.and_then(place),
+                        zone: (candidate.zone.iter().copied().filter_map(place))
+                            .max_by(|a, b| area(*a).total_cmp(&area(*b))),
                         edge: candidate.nearest.map(|(side, _)| side),
                         label: candidate.label.clone(),
                         into: false,

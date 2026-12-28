@@ -86,13 +86,18 @@ impl State {
                 dragged,
                 origin,
                 node,
-                clip: Rect::EVERYTHING,
                 out: &mut candidates,
             };
             // A window of one pane is that pane wherever the pointer is in it, its own bar
             // included, as the pane's own tab bar is the bar's.
             let whole = window.and_then(|window| window.try_get().and_then(window_rect));
-            self.zones_in(&mut zones, Tree::Surface(surface), split, whole);
+            self.zones_in(
+                &mut zones,
+                Tree::Surface(surface),
+                split,
+                whole,
+                Sides::ZERO,
+            );
             if candidates.is_empty() {
                 continue;
             }
@@ -147,7 +152,8 @@ impl State {
         let bars: Vec<_> = (shown.into_iter())
             .filter(|leaf| state.surface_of(*leaf) == Some(surface))
             .filter_map(|leaf| {
-                let rect = self.bar_rect(leaf)?.translate(local);
+                let bar = self.bar_rect(leaf)?;
+                let row = self.row_of(state, leaf, bar).translate(local);
                 let along = match state.is_vertical(leaf) {
                     true => Direction::Vertical,
                     false => Direction::Horizontal,
@@ -168,11 +174,11 @@ impl State {
                 let places = row_places(&spans, own.as_ref(), |onto| {
                     self.bar_takes_into(leaf, dragged, *onto)
                 });
-                Some((leaf, rect, along, places))
+                Some((leaf, row, along, places))
             })
             .collect();
         custom(node, move |local: Pos2, point| {
-            let (leaf, _, along, places) = bars.iter().find(|(_, bar, ..)| bar.contains(local))?;
+            let (leaf, _, along, places) = bars.iter().find(|(_, row, ..)| row.contains(local))?;
             let there = dock.bar_rect(*leaf);
             if there.is_some_and(|bar| bar.contains(point.pos)) {
                 return None;
@@ -199,38 +205,51 @@ impl State {
 
     /// The places of `tree`'s panes. Where a pane's page has places of its own (the panes of a group
     /// it hosts, or beside its tab's only document), the splits of the pane itself are the thin
-    /// outer edge of the page, and all of those lie within it.
-    fn zones_in(&self, zones: &mut Zones, tree: Tree, split: bool, whole: Option<Rect>) {
+    /// outer edge of the page, and all of those lie within it: `taken` is how much of each side of
+    /// the tree the panes around it took.
+    fn zones_in(
+        &self,
+        zones: &mut Zones,
+        tree: Tree,
+        split: bool,
+        whole: Option<Rect>,
+        taken: Sides,
+    ) {
         let Some(area) = self.pane_rect(tree) else {
             return;
         };
         let layout = self.layout_tree(zones.state, tree, area);
-        let alone = layout.leaves.len() == 1;
-        let around = zones.clip;
+        let whole = whole.filter(|_| layout.leaves.len() == 1);
         for (leaf, rect) in layout.leaves {
-            let rect = whole.filter(|_| alone).unwrap_or(rect);
-            let page = self.page_of(zones.state, leaf, rect).intersect(around);
+            let (rect, taken) = match whole {
+                Some(whole) => (whole, taken),
+                None => (rect, only(taken, lying_along(area, rect))),
+            };
+            let pages = self.pages_of(zones.state, leaf, rect, taken);
             let first = zones.out.len();
             if split {
                 let split = |side| DockDrop::Split { leaf, side };
-                self.edges(zones, split, page, Depth::Outer);
+                self.edges(zones, split, &pages, &pages, Depth::Outer);
             }
-            if zones.out.len() > first {
-                let [across, down] = [page.width(), page.height()].map(outer_edge);
-                zones.clip = page.expand2(-Vec2::new(across, down));
-            }
+            let within = match zones.out.len() > first {
+                true => {
+                    let page = around(pages.iter().map(|page| page.rect));
+                    taken + Sides::symmetric(outer_edge(page.width()), outer_edge(page.height()))
+                }
+                false => taken,
+            };
             let inside = zones.out.len();
             let shown = zones.state.active_entry(leaf);
             let hosted = shown.and_then(Entry::group);
             if let Some(group) = hosted {
-                self.zones_in(zones, Tree::Group(group), true, None);
+                self.zones_in(zones, Tree::Group(group), true, None, within);
             }
             let beside = zones.out.len();
             if let Some(onto) = shown {
-                let within = |side| DockDrop::Within { leaf, onto, side };
-                self.edges(zones, within, page, Depth::Inner);
+                let drop = |side| DockDrop::Within { leaf, onto, side };
+                let left = self.pages_of(zones.state, leaf, rect, within);
+                self.edges(zones, drop, &pages, &left, Depth::Inner);
             }
-            zones.clip = around;
             let lonely = zones.out.len() == inside;
             if lonely {
                 zones.out.truncate(first);
@@ -238,7 +257,7 @@ impl State {
             let pinned = hosted.is_some_and(|group| zones.state.is_pinned(group));
             if split && (lonely || pinned && zones.out.len() == beside) {
                 let split = |side| DockDrop::Split { leaf, side };
-                self.edges(zones, split, page, Depth::Inner);
+                self.edges(zones, split, &pages, &pages, Depth::Inner);
             }
             // Into a tab of several documents, or its own dock, it goes by the panes there.
             let carried = match zones.dragged {
@@ -247,44 +266,100 @@ impl State {
                 DockDragged::Bar(_) => Vec::new(),
             };
             if shown.is_none_or(|shown| zones.state.joined_by(shown, &carried).is_none()) {
-                let body = self.body_of(zones.state, leaf, rect);
-                self.zone(zones, middle_target(zones.state, leaf), body, None);
+                let pages = pages.iter().map(|page| page.rect).collect();
+                self.zone(zones, middle_target(zones.state, leaf), pages, None);
             }
         }
     }
 
-    /// The places on `page`'s four edges, as deep as `depth`.
-    fn edges(&self, zones: &mut Zones, drop: impl Fn(Side) -> DockDrop, page: Rect, depth: Depth) {
-        for side in SIDES {
+    /// The places on the four edges of `pages`, as deep as `depth` and as far as they lie in what
+    /// is `left` of each.
+    fn edges(
+        &self,
+        zones: &mut Zones,
+        drop: impl Fn(Side) -> DockDrop,
+        pages: &[Page],
+        left: &[Page],
+        depth: Depth,
+    ) {
+        let page = around(pages.iter().map(|page| page.rect));
+        for (at, side) in SIDES.into_iter().enumerate() {
             let length = side.direction().main(page.size());
+            let bands = |reach: f32| {
+                let along = pages.iter().zip(left).filter(|(page, _)| page.along[at]);
+                along
+                    .map(|(page, left)| {
+                        // Over the splitters between them.
+                        let half = Sides::all(self.thickness / 2.0);
+                        let over = only(half, page.along.map(|along| !along));
+                        band(over.around(page.rect), side, reach).intersect(over.around(left.rect))
+                    })
+                    .collect()
+            };
             let reach = match depth {
                 Depth::Outer => outer_edge(length),
                 Depth::Inner => length * EDGE_ZONE,
             };
-            let held = matches!(depth, Depth::Outer).then(|| {
-                let next = (reach + length * EDGE_ZONE) / 2.0;
-                band(page, side, OUTER_EDGE_HELD.min(next))
-            });
-            let edge = Edge { side, page, held };
-            self.zone(zones, drop(side), band(page, side, reach), Some(edge));
+            let held = match depth {
+                Depth::Outer => {
+                    let next = (reach + length * EDGE_ZONE) / 2.0;
+                    bands(OUTER_EDGE_HELD.min(next))
+                }
+                Depth::Inner => Vec::new(),
+            };
+            self.zone(
+                zones,
+                drop(side),
+                bands(reach),
+                Some(Edge { side, page, held }),
+            );
         }
     }
 
-    /// What a pane shows under its row of tabs, and under those of the panes it holds.
-    fn page_of(&self, state: &DockState, leaf: LeafId, rect: Rect) -> Rect {
-        let body = self.body_of(state, leaf, rect);
+    /// What a pane shows under its row of tabs, or each pane it holds under its own, but for what is
+    /// `taken` of its sides.
+    fn pages_of(&self, state: &DockState, leaf: LeafId, rect: Rect, taken: Sides) -> Vec<Page> {
         let hosted = state.active_entry(leaf).and_then(Entry::group);
         let inner = hosted.and_then(|group| {
             let tree = Tree::Group(group);
-            let layout = self.layout_tree(state, tree, self.pane_rect(tree)?);
-            let pages = layout.leaves.into_iter();
-            pages
-                .map(|(leaf, rect)| self.page_of(state, leaf, rect))
-                .reduce(|all, page| all.union(page))
+            let area = self.pane_rect(tree)?;
+            Some((area, self.layout_tree(state, tree, area)))
         });
-        inner.map_or(body, |inner| {
-            body.intersect(Rect::from_min_max(inner.min, body.max))
-        })
+        let Some((area, layout)) = inner else {
+            let body = self.body_of(state, leaf, rect);
+            return vec![Page {
+                rect: (-taken).around(body),
+                along: [true; 4],
+            }];
+        };
+        let within = layout.leaves.into_iter().flat_map(|(leaf, rect)| {
+            let along = lying_along(area, rect);
+            let mut pages = self.pages_of(state, leaf, rect, only(taken, along));
+            for page in &mut pages {
+                for (held, along) in page.along.iter_mut().zip(along) {
+                    *held &= along;
+                }
+            }
+            pages
+        });
+        within.collect()
+    }
+
+    /// `leaf`'s row of tabs, whose tabs are in `bar`, with what is before and after them.
+    fn row_of(&self, state: &DockState, leaf: LeafId, bar: Rect) -> Rect {
+        let pane = (state.tree_of(leaf)).and_then(|tree| {
+            self.layout_tree(state, tree, self.pane_rect(tree)?)
+                .leaf_rect(leaf)
+        });
+        let Some(mut row) = pane else {
+            return bar;
+        };
+        let body = self.body_of(state, leaf, row);
+        match state.is_vertical(leaf) {
+            true => row.max.x = body.left(),
+            false => row.max.y = body.top(),
+        }
+        row.union(bar)
     }
 
     /// A pane without its tab bar, which is the bar's to part for a carried tab.
@@ -305,23 +380,25 @@ impl State {
 
     /// A place chosen in `zone`; an edge's only where the pointer is nearer its side of the page
     /// than any other, in proportion, so each corner splits along its diagonal.
-    fn zone(&self, zones: &mut Zones, drop: DockDrop, zone: Rect, edge: Option<Edge>) {
-        let zone = zone.intersect(zones.clip);
-        if zone.width() <= 0.0 || zone.height() <= 0.0 {
+    fn zone(&self, zones: &mut Zones, drop: DockDrop, mut zone: Vec<Rect>, edge: Option<Edge>) {
+        zone.retain(|zone| zone.width() > 0.0 && zone.height() > 0.0);
+        if zone.is_empty() {
             return;
         }
         let Some(place) = self.place(zones.state, zones.dragged, drop) else {
             return;
         };
-        let rest = place.rest.unwrap_or(zone);
+        let rest = place.rest.unwrap_or_else(|| around(zone.iter().copied()));
         let label = self.place_label(zones.state, &place);
         let local = -zones.origin.to_vec2();
-        let mut candidate = Candidate::new(place, rest.translate(local), zones.node)
-            .zoned(zone.translate(local))
-            .labelled(label);
+        let mut candidate =
+            Candidate::new(place, rest.translate(local), zones.node).labelled(label);
+        for zone in zone {
+            candidate = candidate.zoned(zone.translate(local));
+        }
         if let Some(Edge { side, page, held }) = edge {
             candidate = candidate.nearest_edge(side, page.translate(local));
-            if let Some(held) = held {
+            for held in held {
                 candidate = candidate.held_in(held.translate(local));
             }
         }
@@ -736,8 +813,6 @@ struct Zones<'a> {
     dragged: DockDragged,
     origin: Pos2,
     node: NodeRef,
-    /// The part of the window its places are chosen in.
-    clip: Rect,
     out: &'a mut Vec<Candidate<DockPlace>>,
 }
 
@@ -745,7 +820,45 @@ struct Zones<'a> {
 struct Edge {
     side: Side,
     page: Rect,
-    held: Option<Rect>,
+    held: Vec<Rect>,
+}
+
+/// Part of what a pane shows: the page of one pane it holds, or its own.
+struct Page {
+    rect: Rect,
+    /// Which of its sides, as `SIDES` lists them, lie along the pane's.
+    along: [bool; 4],
+}
+
+/// `sides`, but nothing on those `along` leaves out.
+fn only(sides: Sides, along: [bool; 4]) -> Sides {
+    let [left, right, top, bottom] = along.map(|along| if along { 1.0 } else { 0.0 });
+    Sides::new(
+        sides.left * left,
+        sides.top * top,
+        sides.right * right,
+        sides.bottom * bottom,
+    )
+}
+
+/// Which sides of `rect`, as `SIDES` lists them, lie along those of `area`.
+fn lying_along(area: Rect, rect: Rect) -> [bool; 4] {
+    SIDES.map(|side| (edge_of(rect, side) - edge_of(area, side)).abs() < 1.0)
+}
+
+fn around(rects: impl IntoIterator<Item = Rect>) -> Rect {
+    (rects.into_iter())
+        .reduce(|all, rect| all.union(rect))
+        .unwrap_or(Rect::ZERO)
+}
+
+fn edge_of(rect: Rect, side: Side) -> f32 {
+    match side {
+        Side::Left => rect.left(),
+        Side::Right => rect.right(),
+        Side::Above => rect.top(),
+        Side::Below => rect.bottom(),
+    }
 }
 
 /// How deep the places on a page's edge are: beside all tabs, around the page's own places, or its
