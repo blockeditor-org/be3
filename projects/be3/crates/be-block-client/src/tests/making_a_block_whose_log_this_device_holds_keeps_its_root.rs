@@ -48,9 +48,9 @@ async fn making_a_block_whose_log_this_device_holds_keeps_its_root() {
     // Before its keys are read here: the server says it is there, and a creation under its id
     // is refused, leaving nothing behind.
     laptop
-        .ensure_type(block, FolderContent::CONTENT_TYPE, BlockParent::Detached)
+        .find(block, FolderContent::CONTENT_TYPE)
         .await
-        .expect("a block that is there already is not made again");
+        .expect("the block is there");
     assert!(!laptop.keys().holds_log(block), "nothing was made for it");
     assert!(matches!(
         laptop
@@ -82,9 +82,9 @@ async fn making_a_block_whose_log_this_device_holds_keeps_its_root() {
 
     // Once it holds the log: refused here, before anything is pinned or kept.
     laptop
-        .ensure_type(block, FolderContent::CONTENT_TYPE, BlockParent::Detached)
+        .find(block, FolderContent::CONTENT_TYPE)
         .await
-        .expect("a block that is there already is not made again");
+        .expect("the block is there");
     assert!(matches!(
         laptop
             .create_block(

@@ -43,26 +43,32 @@ fn a_paste_names_where_a_cut_reference_was_cut_from_once() {
     knows(DatabaseViewContent::CONTENT_TYPE);
     knows(CounterContent::CONTENT_TYPE);
     let (holder, linked, folder) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
-    for block in [linked, folder] {
+    for (block, content_type) in [
+        (holder, DatabaseViewContent::CONTENT_TYPE),
+        (linked, CounterContent::CONTENT_TYPE),
+        (folder, CounterContent::CONTENT_TYPE),
+    ] {
         be_host_stack::create(
             block,
-            CounterContent::CONTENT_TYPE,
+            content_type,
             BlockParent::Root,
             Default::default(),
             None,
             false,
         );
     }
+    be_host_stack::wait_until("the view is made", |shared| {
+        shared.graph.get(holder).map(|_| ())
+    });
     let mut editor = Editor::open(holder, DatabaseViewContent::CONTENT_TYPE);
-    let seeded = editor.ask(|| {
+    let written = editor.ask(|| {
         blocks::write_content(
             holder.into_bytes(),
             DatabaseViewContent::CONTENT_TYPE.into_bytes(),
             DatabaseViewContent::new(&DatabaseView::of(linked)).written(),
-            false,
         )
     });
-    assert_eq!(seeded.take(), Some(Ok(())));
+    assert_eq!(written.take(), Some(Ok(())));
     editor.to_replica(
         holder,
         DatabaseViewContent::CONTENT_TYPE,
@@ -73,7 +79,6 @@ fn a_paste_names_where_a_cut_reference_was_cut_from_once() {
         let node = shared.graph.get(holder)?;
         (node.references.as_deref() == Some(&[linked][..])).then_some(())
     });
-    be_host_stack::set_parent(holder, BlockParent::Root);
 
     assert_eq!(paste(&mut editor, linked, folder), None, "nothing was cut");
 

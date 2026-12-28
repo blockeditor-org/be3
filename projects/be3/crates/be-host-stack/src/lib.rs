@@ -1822,14 +1822,6 @@ pub fn replace(block: Uuid, content_type: Uuid, content: be_lib_parts::WrittenCo
     });
 }
 
-pub fn seed(block: Uuid, content_type: Uuid, content: be_lib_parts::WrittenContent) {
-    send(Command::Seed {
-        block,
-        content_type,
-        content,
-    });
-}
-
 fn show_staged(block: Uuid) {
     if with_seen(|seen| !seen.blocks.contains_key(&block) && seen.staged.contains_key(&block))
         .unwrap_or_default()
