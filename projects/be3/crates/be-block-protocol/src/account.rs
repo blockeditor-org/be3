@@ -1,6 +1,6 @@
 //! Signing in, and the account's other devices.
 
-use be_wasm_schema::Schema;
+use be_wasm_schema::{Schema, UnknownVariant};
 
 use crate::{AccountId, ClientId, LinkId, OrganizationId, Secret};
 
@@ -83,7 +83,7 @@ pub struct Message {
 /// What a message says. The server writes each in the transaction of the change it tells, so none
 /// is lost between a change and its telling.
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen)]
 pub enum Letter {
     /// The server's notice: a way to sign in added or removed, or the email changing. In its first
     /// `NOTICE_HOLD` (a week) no device deletes it, since whoever it warns about may hold a session
@@ -114,4 +114,7 @@ pub enum Letter {
         organization: OrganizationId,
         sealed: Vec<u8>,
     },
+    /// One only a newer build knows: it stays in the mailbox for a device that does.
+    #[schema(unknown)]
+    Later(UnknownVariant),
 }
