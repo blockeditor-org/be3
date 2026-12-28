@@ -52,7 +52,7 @@ pub struct Unplaced {
 #[derive(
     Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, be_wasm_schema::Schema,
 )]
-#[schema(unfrozen, closed)]
+#[schema(unfrozen, grows)]
 pub enum BlockParent {
     #[default]
     Detached,
