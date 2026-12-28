@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashSet};
 use be_block_store::StoreError;
 use uuid::Uuid;
 
-use super::{Refs, Row, Table, row};
+use super::{AnnouncementKey, Refs, Row, Table, gone_row, row};
 
 /// How many sent announcements a block remembers, so an edit made again (a replica restarted
 /// with it) is not told twice.
@@ -41,10 +41,11 @@ pub(crate) struct Announcing {
     pub(crate) made: Made,
 }
 
-fn key_of(block: Uuid, key: &str) -> Vec<u8> {
-    let mut bytes = block.as_bytes().to_vec();
-    bytes.extend(key.as_bytes());
-    bytes
+fn key_of(block: Uuid, key: &str) -> AnnouncementKey {
+    AnnouncementKey {
+        block,
+        key: key.to_owned(),
+    }
 }
 
 /// Forgets every announcement of `block`: this device no longer keeps the block.
@@ -55,11 +56,7 @@ pub(super) fn forget(state: &mut super::State, block: Uuid, rows: &mut Vec<Row>)
         .unwrap_or_default()
         .into_keys()
     {
-        rows.push(Row {
-            table: Table::Announcement,
-            key: key_of(block, &key),
-            value: None,
-        });
+        rows.push(gone_row(Table::Announcement, &key_of(block, &key)));
     }
 }
 
@@ -89,7 +86,7 @@ impl Refs {
                     sent: false,
                     made,
                 };
-                rows.push(row(Table::Announcement, key, &waiting));
+                rows.push(row(Table::Announcement, &key, &waiting));
                 state
                     .announcements
                     .entry(block)
@@ -112,7 +109,7 @@ impl Refs {
                         continue;
                     }
                     waiting.sent = true;
-                    rows.push(row(Table::Announcement, key_of(*block, key), &*waiting));
+                    rows.push(row(Table::Announcement, &key_of(*block, key), &*waiting));
                     taken.push((
                         waiting.order,
                         Announcing {
@@ -130,11 +127,7 @@ impl Refs {
                 let over = sent.len().saturating_sub(REMEMBERED);
                 for (_, key) in sent.into_iter().take(over) {
                     held.remove(&key);
-                    rows.push(Row {
-                        table: Table::Announcement,
-                        key: key_of(*block, &key),
-                        value: None,
-                    });
+                    rows.push(gone_row(Table::Announcement, &key_of(*block, &key)));
                 }
             }
         }
@@ -166,7 +159,7 @@ impl Refs {
                 for (key, waiting) in held.iter_mut() {
                     if waiting.sent && keys.contains(key) {
                         waiting.sent = false;
-                        rows.push(row(Table::Announcement, key_of(block, key), &*waiting));
+                        rows.push(row(Table::Announcement, &key_of(block, key), &*waiting));
                     }
                 }
             }

@@ -37,17 +37,15 @@ fn a_kept_log_a_place_of_which_does_not_read_is_had_again() {
         for block in [placed, headed, other] {
             refs.keep_log(block, kept(block)).unwrap();
         }
-        let mut key = placed.as_bytes().to_vec();
-        key.extend(0u64.to_be_bytes());
         refs.write(vec![
             Row {
                 table: Table::LogPlace,
-                key,
+                key: row_key(&place_key(placed, 0)),
                 value: Some(vec![VERSION, 0xff]),
             },
             Row {
                 table: Table::Logs,
-                key: headed.as_bytes().to_vec(),
+                key: row_key(&headed),
                 value: Some(vec![VERSION, 0xff]),
             },
         ])
