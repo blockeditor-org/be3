@@ -78,6 +78,12 @@ pub(crate) struct Inner {
     pub embed_children: RefCell<HashMap<FocusedEmbed, ChildState>>,
     published_cursor: Cell<Option<TextCursor>>,
     pub focus_confirmed: Cell<bool>,
+    /// The view had the keyboard when a text of it last looked: one built anew, back from its bytes,
+    /// was not given it.
+    pub had_keyboard: Cell<bool>,
+    /// Where the caret is as long as nobody put it there: at the start of the text, or where the view
+    /// had it as it was given the keyboard.
+    pub unplaced_caret: Cell<usize>,
     pub hex_pending_nibble: Cell<Option<u8>>,
     pub hex_selection_anchor: Cell<Option<usize>>,
 }
@@ -154,6 +160,8 @@ impl State {
                 embed_children: RefCell::new(HashMap::new()),
                 published_cursor: Cell::new(None),
                 focus_confirmed: Cell::new(false),
+                had_keyboard: Cell::new(false),
+                unplaced_caret: Cell::new(0),
                 hex_pending_nibble: Cell::new(None),
                 hex_selection_anchor: Cell::new(None),
             }),

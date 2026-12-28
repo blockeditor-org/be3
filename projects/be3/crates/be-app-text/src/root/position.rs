@@ -90,8 +90,8 @@ fn boundary(bytes: &[u8], mut byte: usize) -> usize {
 pub(crate) struct Position {
     pub line_start: Place,
     pub within: f32,
-    pub anchor: Place,
-    pub focus: Place,
+    /// Where the selection was begun and where its caret is, once somebody put it there.
+    pub selection: Option<(Place, Place)>,
 }
 
 impl ViewStateKind for Position {
@@ -114,11 +114,12 @@ impl Position {
                 core.position_index(cursor.pos.focus)?,
             ))
         })?;
+        let unplaced = state.inner().unplaced_caret.get();
+        let placed = (anchor, focus) != (unplaced, unplaced);
         Some(Self {
             line_start: Place::at(&bytes, scrolled.line_start),
             within: scrolled.within,
-            anchor: Place::at(&bytes, anchor),
-            focus: Place::at(&bytes, focus),
+            selection: placed.then(|| (Place::at(&bytes, anchor), Place::at(&bytes, focus))),
         })
     }
 
@@ -129,19 +130,36 @@ impl Position {
             .iter()
             .rposition(|byte| *byte == b'\n')
             .map_or(0, |newline| newline + 1);
-        let (anchor, focus) = state.text.with_core(|core| {
-            (
-                core.position(self.anchor.find(&bytes)),
-                core.position(self.focus.find(&bytes)),
-            )
-        });
-        state
-            .text
-            .execute(EditorCommand::SetSelection { anchor, focus });
+        if let Some((anchor, focus)) = &self.selection {
+            let (anchor, focus) = state.text.with_core(|core| {
+                (
+                    core.position(anchor.find(&bytes)),
+                    core.position(focus.find(&bytes)),
+                )
+            });
+            state
+                .text
+                .execute(EditorCommand::SetSelection { anchor, focus });
+        }
         state.text.scroll_to(ScrollAnchor {
             line_start,
             within: self.within,
         });
+    }
+}
+
+/// Brings a caret nobody placed to the first line in view, if it is in none, as typing goes on where the
+/// person looks.
+pub(crate) fn bring_unplaced_caret_in_view(state: State) {
+    let unplaced = &state.inner().unplaced_caret;
+    let caret = unplaced.get();
+    if state.text.selection_ranges() != [caret..caret] {
+        return;
+    }
+    let layout = state.text.layout().get_untracked();
+    if let Some(shown) = layout.in_view(caret).filter(|shown| *shown != caret) {
+        unplaced.set(shown);
+        state.text.select(shown..shown);
     }
 }
 
