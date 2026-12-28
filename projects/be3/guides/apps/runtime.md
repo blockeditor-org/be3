@@ -363,13 +363,14 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   (its window's close, a login session's log out) tells the root (`host.close-asked`,
   `Root::ask_close`) and stays open; the root waits for its apps to take in the input it was handed
   and to send what they hold back (`be_sdk_root::input_taken`), and for the stack it reaches to take in what they sent it
-  (`Stack::taken_in`), and closes the host (`host-command.close`) once `saving` says all is
-  saved. After a second (`CLOSE_WAIT`) it asks the person to discard what is not: it closes the
-  host all the same, as its menu's Close does, or says the person stays
+  (`Stack::taken_in`), waits until `saving` says all is saved and then has the stack seal it
+  (`Stack::seal`), and closes the host (`host-command.close`). It waits for the seal no longer than
+  a second after it was asked, as a server gone silent may never answer. After that second
+  (`CLOSE_WAIT`) it asks the person to discard what is not saved: it closes the host all the same, as its menu's Close does, or says the person stays
   (`host-command.stay-open`), which ends what the host closed for, such as a restart. Where the
   system stops the host (SIGTERM, SIGHUP, Ctrl-C, the end of the Windows session; be-host's `stopping`), nobody is
   left to answer: the root, told so (`close-asked.stopping`), closes the host once everything is
-  saved, and the host closes by itself after `stopping::WAIT`, whatever is still unsaved. `saving.losing` counts what deleting this
+  saved and sealed, and the host closes by itself after `stopping::WAIT`, whatever is still unsaved. `saving.losing` counts what deleting this
   device's copy of the blocks would lose, which the root's failure card says. `host.open-page` opens a
   page in the person's browser with the host's own capability, as an app's link
   (`Root::take_pages`); the stack's instance hands the pages it asks to open over through

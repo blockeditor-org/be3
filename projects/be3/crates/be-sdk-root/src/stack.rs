@@ -795,6 +795,11 @@ impl Stack {
         self.ask(|connection| stack::lifecycle(connection, change))
     }
 
+    /// Has the stack seal what its open blocks hold, answered once it has.
+    pub fn seal(&self) -> Answer<()> {
+        self.ask(|connection| stack::seal(connection))
+    }
+
     /// The catalog of the apps staged on this device, once it differs from the generation
     /// `seen`, to which the root adds its host's program editors.
     pub fn block_types(&self, seen: u64) -> Answer<BlockCatalog> {

@@ -1393,7 +1393,9 @@ impl Root {
     /// input (`be_sdk_root::input_taken`), every change is saved to the stack the root reaches
     /// (`saving`) and every editor closed before finished closing
     /// (`be_sdk_root::closes_answered`), else once they discard the rest (`close_discards`), or,
-    /// while the system stops it (`stopping`), once the rest is saved.
+    /// while the system stops it (`stopping`), once the rest is saved. What is saved is then sealed
+    /// (`Stack::seal`), as only that outlives an update that writes journals another way, but
+    /// nothing waits for it past `CLOSE_WAIT`. What was typed meanwhile is waited for in turn.
     ///
     /// Asked again while it waits, it goes on waiting. `settle_dialog` takes the answer, says what
     /// it waits for once that takes a while, and offers to close without, unless `stopping`: an edit
@@ -1412,36 +1414,57 @@ impl Root {
             stopping,
             ..CloseWait::default()
         };
-        let (stops, unsaved) = (waits.stops.clone(), Rc::clone(&waits.unsaved));
+        let (stops, step) = (waits.stops.clone(), Rc::clone(&waits.step));
         *self.close_waits.borrow_mut() = Some(waits);
         let redraw = self.redraw.clone();
         be_wasm_ops::guest::spawn(async move {
-            // The stack takes the editors' last edits before it counts what is unsaved, those of
-            // the ones being closed too.
-            let answer = stops.unless_closed(async {
-                be_sdk_root::input_taken().await;
-                let closed = be_sdk_root::closes_answered().await;
-                let mut told = None;
-                if let Some(stack) = be_sdk_root::stack::reach() {
-                    stack.taken_in().await;
-                    // Its device writes now what it would write within a moment. The answer may
-                    // wait on a server, what is saved does not.
-                    told = Some(stack.lifecycle(be_wasm_host_types::Lifecycle::Background));
-                }
-                let mut seen = 0;
-                while let Ok(saving) = be_sdk_root::stack::reached(|stack| stack.saving(seen)).await
-                    && saving.unsaved
-                {
-                    seen = saving.generation;
-                    unsaved.set((!stopping).then_some(true));
-                    redraw.ask();
-                }
-                drop(told);
-                !stopping && !closed
-            });
-            if let Some(answer) = answer.await {
-                unsaved.set(Some(answer));
+            let goes = |to| {
+                step.set(to);
                 redraw.ask();
+            };
+            let unsaved = match stopping {
+                true => CloseStep::Asking,
+                false => CloseStep::Unsaved,
+            };
+            let closes = stops.unless_closed(async {
+                let mut sealed = false;
+                loop {
+                    // The stack takes the editors' last edits before it counts what is unsaved,
+                    // those of the ones being closed too.
+                    be_sdk_root::input_taken().await;
+                    let closed = be_sdk_root::closes_answered().await;
+                    let mut told = None;
+                    if let Some(stack) = be_sdk_root::stack::reach() {
+                        stack.taken_in().await;
+                        // Its device writes now what it would write within a moment, and tells at
+                        // once what is saved.
+                        told = Some(stack.lifecycle(be_wasm_host_types::Lifecycle::Background));
+                    }
+                    let mut seen = 0;
+                    while let Ok(saving) =
+                        be_sdk_root::stack::reached(|stack| stack.saving(seen)).await
+                        && saving.unsaved
+                    {
+                        seen = saving.generation;
+                        sealed = false;
+                        goes(unsaved);
+                    }
+                    drop(told);
+                    if !stopping && !closed {
+                        return CloseStep::Unsaved;
+                    }
+                    if sealed {
+                        return CloseStep::Done;
+                    }
+                    goes(CloseStep::Sealing);
+                    // One that stopped has nothing left to seal.
+                    let _ = be_sdk_root::stack::reached(|stack| stack.seal()).await;
+                    sealed = true;
+                    goes(CloseStep::Asking);
+                }
+            });
+            if let Some(step) = closes.await {
+                goes(step);
             }
         });
         self.redraw.ask();
@@ -2056,19 +2079,19 @@ impl Root {
             open_host,
             Some(HostAsks::Closing | HostAsks::Discard(DiscardReason::Close))
         );
-        let waited = self
-            .close_waits
-            .borrow()
-            .as_ref()
-            .and_then(|waits| waits.unsaved.get());
+        let step = (self.close_waits.borrow().as_ref()).map(|waits| match waits.step.get() {
+            // Something was typed since all was saved.
+            CloseStep::Sealing if self.unsaved.get() => CloseStep::Unsaved,
+            step => step,
+        });
         let late = self.late_to_close();
         if asks_close && matches!(closed, Some(Closed::Confirmed)) {
             self.answer_close(HostCommand::Close);
         } else if asks_close && (closed.is_some() || asked == Some(Asked::Close)) {
             self.answer_close(HostCommand::StayOpen);
-        } else if waited == Some(false) {
+        } else if step == Some(CloseStep::Done) || (step == Some(CloseStep::Sealing) && late) {
             self.answer_close(HostCommand::Close);
-        } else if waited == Some(true) && late {
+        } else if step == Some(CloseStep::Unsaved) && late {
             if let Some(waits) = self.close_waits.take() {
                 waits.stops.close();
             }
@@ -2653,13 +2676,25 @@ struct CloseWait {
     stopping: bool,
     /// The frame clock's time of the first frame since.
     since: Cell<Option<Duration>>,
-    /// Whether anything is unsaved, once that is known, or an editor did not finish closing.
-    unsaved: Rc<Cell<Option<bool>>>,
+    step: Rc<Cell<CloseStep>>,
     /// Rung as the person stops it.
     stops: Closing,
 }
 
-/// How long closing the host waits before the root says what for.
+/// How far a close of the host came (`Root::ask_close`).
+#[derive(Clone, Copy, Default, PartialEq)]
+enum CloseStep {
+    /// Whether anything is unsaved is yet to be known, or is, with nobody to ask.
+    #[default]
+    Asking,
+    /// Something is, or an editor did not finish closing: the person is asked about it.
+    Unsaved,
+    /// All is saved, and only its seal is waited for.
+    Sealing,
+    Done,
+}
+
+/// How long closing the host waits before the root says what for, or for the seal alone.
 const CLOSE_WAIT: Duration = Duration::from_secs(1);
 
 /// Rung once, as a dialog closes, waking whatever waits for it.
@@ -3138,7 +3173,7 @@ impl frames::exports::Guest for Root {
             }
             // An app that has yet to take in its input or finish closing an editor owes that itself,
             // unless held back, and the stack what it has yet to save.
-            let asks = |waits: &CloseWait| waits.unsaved.get() != Some(true);
+            let asks = |waits: &CloseWait| waits.step.get() != CloseStep::Unsaved;
             if root.close_waits.borrow().as_ref().is_some_and(asks)
                 && !be_sdk_root::waits_for_apps()
             {

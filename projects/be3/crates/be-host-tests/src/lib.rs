@@ -428,10 +428,16 @@ impl HostTest {
     }
 
     /// Closes the host and starts it again as [`HostTest::restart`] does, over what it kept once
-    /// `sql` changed it in its database `file` (`accounts.sqlite3`, `be-refs.sqlite3`), as another
-    /// build of the app or a fault may have left it, which then shows `shown`: a host run in
-    /// process only.
+    /// changed ([`HostTest::changed_before_next_start`]), which then shows `shown`.
     pub fn restart_over(&mut self, file: &str, sql: &str, shown: &str) {
+        self.changed_before_next_start(file, sql);
+        self.restart_to(shown);
+    }
+
+    /// Has `sql` change what the host kept in its database `file` (`accounts.sqlite3`,
+    /// `be-refs.sqlite3`) before it next starts, as another build of the app or a fault may have
+    /// left it: a host run in process only.
+    pub fn changed_before_next_start(&mut self, file: &str, sql: &str) {
         self.steps.push(format!("# over {file}: {sql}"));
         let database = self.data_dir().join("granted").join("stack").join(file);
         let sql = sql.to_owned();
@@ -446,7 +452,6 @@ impl HostTest {
         if let Err(why) = changed {
             self.fail(&why);
         }
-        self.restart_to(shown);
     }
 
     /// Closes the host and starts it again as [`HostTest::restart_on_a_phone`] does, with what its

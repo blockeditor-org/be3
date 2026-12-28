@@ -1382,6 +1382,16 @@ impl stack::Guest for Stack {
         Box::pin(async {})
     }
 
+    fn seal(&self) -> LocalFuture<()> {
+        let (done, sealed) = oneshot::channel();
+        crate::send_flush(move |_| {
+            let _ = done.send(());
+        });
+        Box::pin(async {
+            let _ = sealed.await;
+        })
+    }
+
     fn put_away(&self, leaves: u64) -> LocalFuture<()> {
         self.with_core(|core| core.put_away(leaves));
         Box::pin(async {})

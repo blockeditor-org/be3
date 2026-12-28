@@ -597,7 +597,9 @@ Every way the app ends comes to one of the two:
   a flush;
 - closing the window, logging out of a login session, SIGTERM, SIGHUP, Ctrl-C and the end of a
   Windows session: `Root::ask_close`, which tells the stack `Background` and waits until nothing is
-  unsaved;
+  unsaved, then for the stack to seal it (`Stack::seal`, a flush's own answer, so once the server
+  took what was on its way to it), at most a second in all
+  (`CLOSE_WAIT`; three where the system stops be-host): a server gone silent keeps no window open;
 - anything else that ends the window (the display server went, a panic in a frame): be-host has
   the root leave as for the background first (`RootShell::exiting`);
 - signing out, another account or organization: `be_host_stack::stop`;

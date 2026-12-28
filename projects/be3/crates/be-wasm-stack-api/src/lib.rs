@@ -1732,9 +1732,13 @@ pub mod stack {
         async fn dismiss_notice(id: u64);
         /// Tells the stack what happened to the app it runs in (`Lifecycle`), as the platform
         /// tells its host, which its root relays. `Lifecycle::Background` it answers once the
-        /// device keeps what its open blocks held, as the app may be ended from then on, and
-        /// any other at once.
+        /// device keeps what its open blocks held, as the app may be ended from then on, whatever
+        /// the server has yet to take (`seal` waits for that too), and any other at once.
         async fn lifecycle(change: Lifecycle);
+        /// Seals what its open blocks hold once the server took the edits on their way to it, and
+        /// answers then: none may be left that no commit holds, which an update could drop. One
+        /// gone silent may be long, so whoever waits bounds it.
+        async fn seal();
         /// What drive waits on of it (`InStep`), once it differs from the generation `seen`: at
         /// once for any other generation, such as 0. An owed seal is work to wait for while a
         /// hurried stretch lasts (`Lifecycle::Hurried`).
