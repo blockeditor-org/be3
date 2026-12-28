@@ -16,11 +16,14 @@ use beui_view::reactive::*;
 use beui_view::types::Rect;
 
 use crate::controls::{DockBarControl, DockTabControl, DockTabMenu};
-use crate::declare::{DialogParts, DockEntry, DockId, DockKey, DockNode, EntryKind, NodeKind};
+use crate::declare::{
+    ClosedParts, DialogParts, DockEntry, DockId, DockKey, DockNode, EntryKind, NodeKind,
+};
 use crate::link::{
-    DockBodies, DockDeclaration, DockDeclaredBar, DockDeclaredDialog, DockDeclaredGroup,
-    DockDeclaredHost, DockDeclaredTab, DockHostEvent, DockHostLink, DockHostSlot, DockHosted,
-    DockJoin, DockKeeper, DockKept, DockRequest, DockWindowPlace, Joined, Registry, use_dock_join,
+    DockBodies, DockDeclaration, DockDeclaredBar, DockDeclaredClosed, DockDeclaredDialog,
+    DockDeclaredGroup, DockDeclaredHost, DockDeclaredTab, DockHostEvent, DockHostLink,
+    DockHostSlot, DockHosted, DockJoin, DockKeeper, DockKept, DockRequest, DockWindowPlace, Joined,
+    Registry, use_dock_join,
 };
 use crate::styled::DockPanel;
 use beui_components_unstyled::DialogLayout;
@@ -51,6 +54,24 @@ impl<K> DockingSnapshot<K> {
     /// key's number (a tab of a dock joined below may have that).
     pub fn keys(&self) -> impl Iterator<Item = (&K, TabId)> {
         self.keys.iter().map(|(key, tab)| (key, *tab))
+    }
+}
+
+impl<K: Clone> DockingSnapshot<K> {
+    /// The tabs the person knows, each a layout with it alone, the one shown last first, which
+    /// `DockingLayout::put_back` puts back once it was closed.
+    pub fn parts(&self) -> Vec<Self> {
+        let parts = self.state.parts().into_iter();
+        parts
+            .map(|state| {
+                let mut keys = Vec::new();
+                for tab in state.recent_tabs() {
+                    let named = self.keys.iter().filter(|(_, held)| *held == tab);
+                    keys.extend(named.cloned());
+                }
+                Self { state, keys }
+            })
+            .collect()
     }
 }
 
@@ -92,6 +113,8 @@ struct LayoutInner {
     place: Cell<Option<RenderFn<TabId, NodeId>>>,
     /// The tab asked for before the dock had it, and what was asked, in order.
     awaited: RefCell<Option<(DockId, Vec<Asked>)>>,
+    /// The tab to put back as it lay once its documents are declared, with what they are known as.
+    putting_back: RefCell<Option<(DockState, Vec<(DockId, TabId)>)>>,
     /// Whether a layout was restored since the host's was last heard.
     restoring: Cell<bool>,
 }
@@ -226,6 +249,16 @@ impl<K: DockKey> DockingLayout<K> {
             }
         }
         DockingSnapshot { state, keys }
+    }
+
+    /// Has the documents of `part` (`DockingSnapshot::parts`) that are declared next, together, go
+    /// back as they lay in it, as a tab just opened. Call as `restore`, before the write that
+    /// declares them.
+    pub fn put_back(&self, part: DockingSnapshot<K>) {
+        let DockingSnapshot { state, keys } = part;
+        let keys = keys.iter().map(|(key, tab)| (DockId::of(key), *tab));
+        let putting_back = &self.any.inner().putting_back;
+        putting_back.replace(Some((state, keys.collect())));
     }
 
     pub fn tab_of(&self, key: &K) -> Option<TabId> {
@@ -394,6 +427,7 @@ impl AnyDockingLayout {
             dialogs: RefCell::default(),
             place: Cell::new(None),
             awaited: RefCell::default(),
+            putting_back: RefCell::default(),
             restoring: Cell::new(false),
         };
         let layout = move |inner| Self {
@@ -695,6 +729,16 @@ impl AnyDockingLayout {
         groups.extend(foreign_groups);
         groups.sort_by(|left, right| left.key.cmp(&right.key));
         let bars = found.with_untracked(|found| self.declared_bars(&spec, found));
+        let closed = found.with(|found| {
+            let closed = found.closed.iter();
+            closed
+                .map(|(tab, parts)| DockDeclaredClosed {
+                    tab: *tab,
+                    title: parts.title.get(),
+                    icon: parts.icon.get(),
+                })
+                .collect()
+        });
         DockDeclaration {
             spec,
             tabs,
@@ -702,6 +746,7 @@ impl AnyDockingLayout {
             bars,
             groups,
             hosts,
+            closed,
             arranged: untrack(|| self.arranged()),
         }
     }
@@ -960,6 +1005,17 @@ impl AnyDockingLayout {
         if let Some(grafted) = grafted {
             self.ask(DockRequest::Restore(grafted));
         }
+        let put_back = inner
+            .putting_back
+            .borrow()
+            .as_ref()
+            .is_some_and(|(_, keys)| {
+                let mut keys = keys.iter();
+                keys.any(|(id, _)| self.contains_tab(self.tab_of_id(id)))
+            });
+        if put_back {
+            inner.putting_back.take();
+        }
         let awaited = inner.awaited.take();
         if let Some((id, all)) = awaited {
             all.into_iter()
@@ -983,6 +1039,9 @@ impl AnyDockingLayout {
                 let parent = parent.with(|parent| self.mint(parent));
                 found.dialogs.push((dialog, parent));
                 found.parts.insert(dialog, parts.clone());
+            }
+            if let NodeKind::Closed { id, closed } = &node.kind {
+                found.closed.push((self.mint(id), *closed));
             }
             if let NodeKind::Bar {
                 id,
@@ -1029,7 +1088,7 @@ impl AnyDockingLayout {
                     hidden: *hidden,
                     root: self.root(children, key, found),
                 }),
-                NodeKind::Dialog { .. } | NodeKind::Bar { .. } => {}
+                NodeKind::Dialog { .. } | NodeKind::Bar { .. } | NodeKind::Closed { .. } => {}
                 _ if spec.main.is_none() => spec.main = self.node(node, &place.to_string(), found),
                 _ => {}
             }
@@ -1073,6 +1132,16 @@ impl AnyDockingLayout {
             DockOpensIn::Beside(of) => Some((*tab, *of)),
             DockOpensIn::After(_) => None,
         });
+        spec.putting_back = self
+            .inner()
+            .putting_back
+            .borrow()
+            .as_ref()
+            .map(|(part, keys)| {
+                let keys = keys.iter().map(|(id, tab)| (*tab, self.mint(id)));
+                let keys: HashMap<TabId, TabId> = keys.collect();
+                part.renamed(&|tab| keys.get(&tab).copied())
+            });
         spec.side_panes = std::mem::take(&mut found.side_panes);
         spec.side_panes.extend(beside);
         spec
@@ -1093,7 +1162,10 @@ impl AnyDockingLayout {
             .filter(|(_, node)| {
                 !matches!(
                     node.kind,
-                    NodeKind::Window { .. } | NodeKind::Dialog { .. } | NodeKind::Bar { .. }
+                    NodeKind::Window { .. }
+                        | NodeKind::Dialog { .. }
+                        | NodeKind::Bar { .. }
+                        | NodeKind::Closed { .. }
                 )
             })
             .find_map(|(place, node)| self.node(node, &format!("{parent}.{place}"), found))
@@ -1204,7 +1276,10 @@ impl AnyDockingLayout {
                     hide_empty_bar: *hide_empty_bar,
                 }))
             }
-            NodeKind::Window { .. } | NodeKind::Dialog { .. } | NodeKind::Bar { .. } => None,
+            NodeKind::Window { .. }
+            | NodeKind::Dialog { .. }
+            | NodeKind::Bar { .. }
+            | NodeKind::Closed { .. } => None,
         }
     }
 
@@ -1420,6 +1495,7 @@ struct Found {
     /// Each bar's key, its kind (`DockDeclaredBar::kind`) and its content.
     bars: HashMap<TabId, (String, String, BuildFn<NodeId>)>,
     spec_bars: Vec<DockSpecBar>,
+    closed: Vec<(TabId, ClosedParts)>,
     see_through: Vec<TabId>,
     side_panes: BTreeMap<TabId, TabId>,
     /// Whether the dock has a stage, which locks every pane and makes its tabs panels.
@@ -1440,6 +1516,7 @@ impl Default for Found {
         Self {
             bars: HashMap::default(),
             spec_bars: Vec::new(),
+            closed: Vec::new(),
             foreign: HashMap::default(),
             hosts: Vec::new(),
             windows: Vec::new(),
@@ -1475,7 +1552,8 @@ fn staged(node: &DockNode) -> bool {
         NodeKind::Pane { .. }
         | NodeKind::Window { .. }
         | NodeKind::Dialog { .. }
-        | NodeKind::Bar { .. } => false,
+        | NodeKind::Bar { .. }
+        | NodeKind::Closed { .. } => false,
     }
 }
 
@@ -1507,7 +1585,7 @@ fn hold_keys(node: &DockNode, found: &mut Found) {
             }
         }
         NodeKind::Window { children, .. } => nodes(children, found),
-        NodeKind::Dialog { .. } | NodeKind::Bar { .. } => {}
+        NodeKind::Dialog { .. } | NodeKind::Bar { .. } | NodeKind::Closed { .. } => {}
     }
 }
 
@@ -1702,7 +1780,12 @@ pub fn Docking(
             Some((joined, inner)) => Err((Rc::clone(joined), *inner)),
             None => Ok(found
                 .on_close(tab)
-                .or_else(|| found.live_parts(tab).and_then(|parts| parts.on_close))),
+                .or_else(|| found.live_parts(tab).and_then(|parts| parts.on_close))
+                .or_else(|| {
+                    let mut closed = found.closed.iter();
+                    let closed = closed.find(|(held, _)| *held == tab)?;
+                    Some(closed.1.on_open)
+                })),
         });
         match close {
             Ok(Some(close)) => close.call(()),

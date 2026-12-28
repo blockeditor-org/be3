@@ -1259,6 +1259,7 @@ impl Docks {
 
 fn empty_declaration() -> DockDeclaration {
     DockDeclaration {
+        closed: Vec::new(),
         tabs: Vec::new(),
         focus: None,
         groups: Vec::new(),

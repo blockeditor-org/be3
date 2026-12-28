@@ -6,6 +6,7 @@ use be_block_content::{EditorViewContent, ViewState, ViewStateKind};
 use std::cell::Cell;
 
 use beui::reactive::*;
+use uuid::Uuid;
 
 use super::Editor;
 
@@ -37,9 +38,14 @@ impl<K: ViewStateKind> ViewStateHandle<K> {
     /// `keep` does; one whose state is worth recovering by a later build (the shell's layout)
     /// keeps it until the person resets it.
     pub fn get(&self) -> Ready<Option<K>> {
-        let Some(block) = self.editor.view_block() else {
-            return Ok(None);
-        };
+        match self.editor.view_block() {
+            Some(block) => self.get_in(block),
+            None => Ok(None),
+        }
+    }
+
+    /// The value kept in the view block `block`, another's, as `get` reads the editor's own.
+    pub fn get_in(&self, block: Uuid) -> Ready<Option<K>> {
         let view = self.editor.projection_of::<EditorViewContent>(Some(block));
         view.ready().map_err(|pending| match pending {
             Pending::Failed(error) => {

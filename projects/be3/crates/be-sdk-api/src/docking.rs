@@ -169,6 +169,15 @@ impl DockDeclaration {
                 return Err(DecodeError::MalformedPayload);
             }
         }
+        collection(self.closed.len())?;
+        for closed in &self.closed {
+            closed.tab.validate()?;
+            string(&closed.title)?;
+            string(&closed.glyph)?;
+            if declared.contains(&closed.tab) || !bodies.insert(&closed.tab) {
+                return Err(DecodeError::MalformedPayload);
+            }
+        }
         Ok(())
     }
 
@@ -192,6 +201,7 @@ impl DockDeclaration {
             tab.tab.is_own() && tab.side_pane_of.as_ref().is_none_or(DockTabPath::is_own)
         }) && self.focus.as_ref().is_none_or(DockTabPath::is_own)
             && self.groups.iter().all(|group| group.via.is_empty())
+            && self.closed.iter().all(|closed| closed.tab.is_own())
             && (self.dialogs.iter()).all(|dialog| dialog.tab.is_own() && dialog.parent.is_own())
             && bars
                 .into_iter()
