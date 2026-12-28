@@ -204,8 +204,8 @@ pub fn ChartLegend(
     series: Prop<Vec<ChartSeries>>,
     #[prop(default = Vec::new())] values: Prop<Vec<String>>,
 ) -> NodeId {
-    let series = create_memo(move || series.get());
-    let values = create_memo(move || values.get());
+    let series = series.memo();
+    let values = values.memo();
     let rows = create_memo(move || (0..series.with(Vec::len)).collect::<Vec<_>>());
     view! {
         <List spacing=LEGEND_SPACING>

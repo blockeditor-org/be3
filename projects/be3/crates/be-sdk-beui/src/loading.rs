@@ -126,7 +126,7 @@ pub fn Loaded(
     #[prop(default = "Loading".to_owned())] label: Prop<String>,
     #[prop(children)] content: Build<Child>,
 ) -> NodeId {
-    let label = create_memo(move || label.get());
+    let label = label.memo();
     let fallback = move |pending: Pending| match pending {
         Pending::Loading => view! {
             <LoadingPane label={label} />

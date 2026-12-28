@@ -21,7 +21,7 @@ pub fn EmptyState(
     #[prop(default = String::new())] message: Prop<String>,
     action: Option<Child>,
 ) -> NodeId {
-    let message = create_memo(move || message.get());
+    let message = message.memo();
     let explained = create_memo(move || !message.with(String::is_empty));
     let style = create_memo(move || match explained.get() {
         true => TextStyle::HEADING,
@@ -47,7 +47,7 @@ pub fn EmptyState(
 /// room is kept from the start. `label` says what is loading to a screen reader.
 #[component]
 pub fn LoadingState(label: Prop<String>) -> NodeId {
-    let label = create_memo(move || label.get());
+    let label = label.memo();
     let late = create_signal(false);
     let grace = create_timer(move || {
         late.set(true);

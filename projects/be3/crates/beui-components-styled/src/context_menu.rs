@@ -118,7 +118,7 @@ pub fn MenuPopup(
         true => SheetWhen::Always,
         false => SheetWhen::Touched,
     });
-    let anchor = create_memo(move || anchor.get());
+    let anchor = anchor.memo();
     let placement = create_memo(move || match anchor.get() {
         MenuAnchor::Window => Placement::Fill,
         MenuAnchor::Node(_) | MenuAnchor::Point(..) => Placement::Menu,
@@ -168,7 +168,7 @@ pub fn MenuRows(
     view! {
         <unstyled::Menu
             items
-            open={Binding::new(create_memo(move || active.get()), Callback::empty())}
+            open={Binding::new(active.memo(), Callback::empty())}
         >||
             <MenuDropdown on_scroll />
         </unstyled::Menu>
@@ -306,9 +306,9 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
         focused,
         ..
     } = handle;
-    let shortcut = create_memo(move || shortcut.get());
-    let disabled = create_memo(move || disabled.get());
-    let danger = create_memo(move || danger.get());
+    let shortcut = shortcut.memo();
+    let disabled = disabled.memo();
+    let danger = danger.memo();
     let color = create_memo(move || match (disabled.get(), danger.get()) {
         (true, _) => TextColor::Muted,
         (false, true) => TextColor::Danger,
@@ -329,8 +329,8 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
     });
     let has_glyph = create_memo(move || mark.get() != MenuMark::None);
     let glyph = create_memo(move || mark_glyph(mark.get(), tick));
-    let lead = create_memo(move || lead.get());
-    let detail = create_memo(move || detail.get());
+    let lead = lead.memo();
+    let detail = detail.memo();
     let chevron_color = TextColor::Muted;
     let fill_color = create_memo(move || row_background(focused.get(), pointed.get()));
     view! {
@@ -433,7 +433,7 @@ pub(crate) fn MenuTreeLead(
     chevron: Size,
 ) -> DynamicSegment<ListItem> {
     let indent = indent.px();
-    let expanded = create_memo(move || expanded.get());
+    let expanded = expanded.memo();
     let glyph = create_memo(move || match expanded.get() {
         Some(true) => Some(ICON_CHEVRON_DOWN),
         Some(false) => Some(ICON_CHEVRON_RIGHT),
@@ -523,7 +523,7 @@ fn MenuTileFace(handle: MenuRowHandle, padding: Space) -> NodeId {
         focused,
         ..
     } = handle;
-    let disabled = create_memo(move || disabled.get());
+    let disabled = disabled.memo();
     let ticked = create_memo(move || checked.get() == Some(true));
     let color = create_memo(move || match (disabled.get(), ticked.get()) {
         (true, _) => TextColor::Muted,

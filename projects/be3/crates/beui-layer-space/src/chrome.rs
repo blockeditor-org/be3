@@ -711,7 +711,7 @@ pub fn Bars(look: ReadSignal<Look>) -> NodeId {
 /// A round-ended piece of the chrome.
 #[component]
 fn Bar(rect: Prop<Rect>, fill: Prop<ColorRole>, children: Option<Child>) -> CanvasItem {
-    let rect = create_memo(move || rect.get());
+    let rect = rect.memo();
     let filled = fill.clone();
     // What lies on the scene itself is outlined, for a ground of its own colour.
     let border = move || match filled.get() {
@@ -766,7 +766,7 @@ fn Button(part: Part, rect: Prop<Rect>, hot: Prop<bool>, on: Prop<bool>) -> Canv
 
 #[component]
 fn Label(rect: Prop<Rect>, title: Prop<Title>, hot: Prop<bool>) -> CanvasItem {
-    let title = create_memo(move || title.get());
+    let title = title.memo();
     let notice = move || title.with(|title| title.notice);
     let text = create_memo(move || title.with(|title| title.text.clone()));
     let fill = move || match (notice(), hot.get()) {

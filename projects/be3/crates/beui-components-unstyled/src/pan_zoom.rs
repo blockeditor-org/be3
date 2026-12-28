@@ -246,8 +246,8 @@ pub fn PanZoom(
     let camera = Camera {
         view: current,
         node,
-        min_scale: create_memo(move || min_scale.get()),
-        max_scale: create_memo(move || max_scale.get()),
+        min_scale: min_scale.memo(),
+        max_scale: max_scale.memo(),
         gliding: store(Cell::new(None)),
     };
     let frames = create_animation(

@@ -36,10 +36,10 @@ pub fn Link(
     let active = create_signal(false);
     let focused = create_signal(false);
     let (by_pointer, by_key) = crate::press::pressed_by_either(active);
-    let disabled = create_memo(move || disabled.get());
-    let label = create_memo(move || label.get());
-    let glyph = create_memo(move || glyph.get());
-    let href = create_memo(move || href.get());
+    let disabled = disabled.memo();
+    let label = label.memo();
+    let glyph = glyph.memo();
+    let href = href.memo();
     component_accessibility(create_memo(move || {
         let mut node = Node::new(Role::Link);
         label.with(|label| {

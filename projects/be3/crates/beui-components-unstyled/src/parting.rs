@@ -390,7 +390,7 @@ where
 {
     let state = parting.state;
     let direction = parting.direction;
-    let key = create_memo(move || item.get());
+    let key = item.memo();
     let (gap, folded, moves, moved) =
         state.with(|state| (state.gap, state.folded, state.moves, state.moved));
     let lead = create_memo(move || {

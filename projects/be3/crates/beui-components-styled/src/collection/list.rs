@@ -37,8 +37,8 @@ where
     K: Clone + Eq + Hash + 'static,
 {
     let entry_test_id = entry_test_id.unwrap_or_else(|| Func::new(|_| String::new()));
-    let direction = create_memo(move || direction.get());
-    let spacing = create_memo(move || spacing.get());
+    let direction = direction.memo();
+    let spacing = spacing.memo();
     let size = RowSize::here();
     let about = item_size.map(|length| {
         let tall = RowSize::about(size, length);
@@ -195,7 +195,7 @@ where
     mute(&handle);
     let (focused, editing) = (handle.focused, handle.editing);
     let (fill, border) = highlight(&handle);
-    let size = create_memo(move || size.get());
+    let size = size.memo();
     let leads = create_memo(move || Length::Size(size.get().leading()));
     let leading = leading.map(|leading| leading.call(handle).into_run());
     view! {

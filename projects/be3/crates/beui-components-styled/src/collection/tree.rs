@@ -88,7 +88,7 @@ where
     let viewport = NodeRef::new();
     let pointer = use_main_pointer();
     let sized = create_memo(move || metrics(pointer.get()));
-    let spacing = create_memo(move || spacing.get());
+    let spacing = spacing.memo();
     let height = use_text_room(create_memo(move || sized.get().row));
     let row_size = create_memo(move || height.get().px() + spacing.get().px());
     // A row of a `VirtualList` has the space after it as its own.

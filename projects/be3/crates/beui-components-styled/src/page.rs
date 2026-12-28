@@ -148,8 +148,8 @@ fn Heading(
     title: Prop<String>,
     description: Prop<String>,
 ) -> DynamicSegment<ListItem> {
-    let title = create_memo(move || title.get());
-    let description = create_memo(move || description.get());
+    let title = title.memo();
+    let description = description.memo();
     let titled = create_memo(move || !title.with(String::is_empty));
     let described = create_memo(move || !description.with(String::is_empty));
     view! {

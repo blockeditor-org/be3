@@ -55,7 +55,7 @@ impl DialogAction {
     ) -> Self {
         let label = label.into_prop_value();
         Self {
-            label: create_memo(move || label.get()),
+            label: label.memo(),
             role,
             disabled: create_memo(|| false),
             busy: create_memo(|| false),
@@ -95,20 +95,17 @@ impl DialogAction {
     }
 
     pub fn disabled<M>(mut self, disabled: impl IntoPropValue<Prop<bool>, M>) -> Self {
-        let disabled = disabled.into_prop_value();
-        self.disabled = create_memo(move || disabled.get());
+        self.disabled = disabled.into_prop_value().memo();
         self
     }
 
     pub fn busy<M>(mut self, busy: impl IntoPropValue<Prop<bool>, M>) -> Self {
-        let busy = busy.into_prop_value();
-        self.busy = create_memo(move || busy.get());
+        self.busy = busy.into_prop_value().memo();
         self
     }
 
     pub fn shown<M>(mut self, shown: impl IntoPropValue<Prop<bool>, M>) -> Self {
-        let shown = shown.into_prop_value();
-        self.shown = create_memo(move || shown.get());
+        self.shown = shown.into_prop_value().memo();
         self
     }
 
@@ -231,7 +228,7 @@ pub fn DialogTitle(
     text: Prop<Phrase>,
     #[prop(children)] face: Render<Memo<Phrase>, NodeId>,
 ) -> NodeId {
-    let text = create_memo(move || text.get());
+    let text = text.memo();
     DialogContentRoot::of("DialogTitle").title.add(text);
     face.call(text)
 }
@@ -243,7 +240,7 @@ pub fn DialogDescription(
     text: Prop<Phrase>,
     #[prop(children)] face: Render<Memo<Phrase>, NodeId>,
 ) -> NodeId {
-    let text = create_memo(move || text.get());
+    let text = text.memo();
     DialogContentRoot::of("DialogDescription")
         .description
         .add(text);
@@ -270,7 +267,7 @@ pub fn DialogContent(
         description: Registered::new(),
     };
     provide_context(names);
-    let narrow = create_memo(move || narrow.get());
+    let narrow = narrow.memo();
     let footer = create_memo(move || actions.with(|actions| footer_order(actions, narrow.get())));
     let shown_now = use_context::<DialogOpen>().map(|open| open.0);
     let focus = create_memo(move || {
@@ -526,7 +523,7 @@ pub fn Dialog(
     body: BuildFn<NodeId>,
     #[prop(children)] face: RenderFn<DialogHandle, NodeId>,
 ) -> NodeId {
-    let open = create_memo(move || open.get());
+    let open = open.memo();
     let viewport = use_viewport_size();
     let narrow_screen = create_memo(move || {
         let width = viewport.get().x;
@@ -588,7 +585,7 @@ pub fn Dialog(
     provide_context(DialogOpen(open));
     let room = SheetRoom::new();
     provide_context(room);
-    let dismisses = create_memo(move || dismiss_on_outside_press.get());
+    let dismisses = dismiss_on_outside_press.memo();
     let outside = Callback::new(move |()| {
         if dismisses.get_untracked() {
             on_dismiss.call(());

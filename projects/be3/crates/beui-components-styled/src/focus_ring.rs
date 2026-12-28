@@ -12,7 +12,7 @@ pub fn FocusRing(
     #[prop(default = Stroke::None)] offset: Prop<Stroke>,
     children: Child,
 ) -> NodeId {
-    let offset = create_memo(move || offset.get());
+    let offset = offset.memo();
     let around = create_memo(move || Radius::Custom(radius.get().px() + offset.get().px()));
     view! {
         <Frame focus={focused} focus_offset={offset} radius={around}>{children}</Frame>

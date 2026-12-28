@@ -22,9 +22,9 @@ pub fn CollectionGrid<K>(
 where
     K: Clone + Eq + Hash + 'static,
 {
-    let container = create_memo(move || container.get());
+    let container = container.memo();
     CollectionRoot::<K>::of("CollectionGrid").arrange_flat(
-        create_memo(move || keys.get()),
+        keys.memo(),
         container,
         create_memo(|| RovingLayout::Wrapped),
         face,

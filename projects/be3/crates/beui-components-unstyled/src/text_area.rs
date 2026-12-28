@@ -1457,20 +1457,20 @@ pub fn TextArea(
         true => (NodeRef::new(), viewport),
         false => (viewport, NodeRef::new()),
     };
-    let masked = create_memo(move || password.get());
+    let masked = password.memo();
     takes_secret(masked);
-    let placeholder = create_memo(move || placeholder.get());
-    let disabled = create_memo(move || disabled.get());
-    let read_only = create_memo(move || read_only.get());
+    let placeholder = placeholder.memo();
+    let disabled = disabled.memo();
+    let read_only = read_only.memo();
     let locked = create_memo(move || disabled.get() || read_only.get());
-    let geometry = create_memo(move || geometry.get());
-    let document = create_memo(move || document.get());
+    let geometry = geometry.memo();
+    let document = document.memo();
     let font_size = create_memo(move || geometry.get().font_size);
-    let prose = create_memo(move || prose.get());
+    let prose = prose.memo();
     let padding = create_memo(move || geometry.get().padding);
-    let widgets = create_memo(move || widgets.get());
-    let remote_cursors = create_memo(move || remote_cursors.get());
-    let drop_caret = create_memo(move || drop_caret.get());
+    let widgets = widgets.memo();
+    let remote_cursors = remote_cursors.memo();
+    let drop_caret = drop_caret.memo();
     let text_extent = create_signal(Vec2::ZERO);
     let view_width = create_memo(move || (size.get().x - covers.get().amount().x).max(0.0));
 
@@ -1554,7 +1554,7 @@ pub fn TextArea(
         content.track();
         state.with_snapshot(|snapshot| TextCursors::new(told, &snapshot.lines))
     });
-    let line_numbers = create_memo(move || line_numbers.get());
+    let line_numbers = line_numbers.memo();
     let language = state.language();
     let gutter = create_memo(move || {
         let pixels_per_point = scale.get();

@@ -16,8 +16,8 @@ pub struct Memo<T> {
 /// dependency changes; an equal output wakes nothing downstream, and chains and diamonds
 /// settle before any effect sees them.
 ///
-/// A first run that reads nothing and leaves nothing to clean up makes a constant, with no
-/// computation behind it. The closure must be pure: writing a signal in it panics, even
+/// A first run that reads nothing that can change (nothing, or only constants) and leaves nothing to
+/// clean up makes a constant, with no computation behind it. The closure must be pure: writing a signal in it panics, even
 /// under `untrack`, and `./scripts/verify` flags writes in a `create_memo` closure. Nothing
 /// registers with a loading `Boundary` from inside a memo, since it reruns on every read.
 ///
@@ -30,6 +30,7 @@ pub fn create_memo<T: PartialEq + 'static, M>(
     let constant = probed.constant();
     let output = Rc::new(Value::new(Some(probed.value)));
     if constant {
+        output.source.constant.set(true);
         if let Some(owner) = probed.owner {
             owner.dispose();
         }
@@ -38,7 +39,7 @@ pub fn create_memo<T: PartialEq + 'static, M>(
             probed
                 .read
                 .iter()
-                .map(|(dependency, _)| dependency.source()),
+                .map(|(dependency, _, _)| dependency.source()),
         ));
         let written = output.clone();
         let tracked: Rc<dyn Tracked> = output.clone();
@@ -133,6 +134,13 @@ impl<T: 'static> Get<T> for Memo<T> {
 }
 
 impl<T: 'static> Memo<T> {
+    /// One that is always `value`, as `create_memo` makes of what reads nothing.
+    pub fn constant(value: T) -> Self {
+        let output = Value::new(Some(value));
+        output.source.constant.set(true);
+        Self::from_key(arena::insert_owned_tracked(Rc::new(output)))
+    }
+
     pub fn is_alive(&self) -> bool {
         arena::get::<Value<Option<T>>>(self.key).is_some()
     }

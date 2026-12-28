@@ -240,14 +240,14 @@ pub fn Button(
     on_focus_change: Callback<bool>,
 ) -> NodeId {
     let place = Placed::here();
-    let role = create_memo(move || role.get());
+    let role = role.memo();
     let label = unstyled::action_label(action.as_ref(), label);
-    let busy = create_memo(move || busy.get());
+    let busy = busy.memo();
     let disabled = create_memo(move || disabled.get() || busy.get());
     let toggled = toggled.map(|toggled| create_memo(move || toggled.get()));
-    let icon_only = create_memo(move || icon_only.get());
-    let wide = create_memo(move || wide.get());
-    let tab_stop = create_memo(move || tab_stop.get());
+    let icon_only = icon_only.memo();
+    let wide = wide.memo();
+    let tab_stop = tab_stop.memo();
     let pressed = toggled.map_or(Prop::Static(false), IntoProp::into_prop);
     let opens = match (menu.is_empty(), &popover) {
         (true, None) => None,
@@ -408,7 +408,7 @@ pub fn ButtonFace(
         ..
     } = handle;
     let place = Placed::here();
-    let role = create_memo(move || role.get());
+    let role = role.memo();
     let fill_color = create_memo(move || {
         let held = active.get() || pressed.get() || handle.is_open();
         role.get()
@@ -493,12 +493,12 @@ fn ButtonContent(
         false => role.get().label(disabled.get()),
     });
     // The Copy handles the closures below share.
-    let image = create_memo(move || image.get());
-    let trailing_glyph = create_memo(move || trailing_glyph.get());
+    let image = image.memo();
+    let trailing_glyph = trailing_glyph.memo();
     let pictured = create_memo(move || image.with(Option::is_some));
     let has_leading = leading.is_some();
     let widest = widest.map(|widest| create_memo(move || widest.get()));
-    let text = create_memo(move || text.get());
+    let text = text.memo();
     let scale = use_text_scale();
     let picture = create_memo(move || Size::Custom(text.get().at(scale.get()) * ICON_SCALE));
     view! {

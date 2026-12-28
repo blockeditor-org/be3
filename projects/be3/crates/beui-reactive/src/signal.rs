@@ -20,6 +20,8 @@ pub(crate) struct Node {
     /// Whether the value is there: `None` when it is, or why not. A `Source` or async memo
     /// sets it; a memo takes it from what it read on its last run.
     pub(crate) readiness: RefCell<Option<Pending>>,
+    /// Set on a memo that read nothing that can change: what reads only such never runs again.
+    pub(crate) constant: Cell<bool>,
 }
 
 impl Default for Node {
@@ -32,6 +34,7 @@ impl Default for Node {
             freed: Cell::new(false),
             leaving: Cell::new(false),
             readiness: RefCell::new(None),
+            constant: Cell::new(false),
         }
     }
 }
@@ -61,8 +64,13 @@ impl Subscribers {
         if !held.is_some_and(|held| std::ptr::addr_eq(held.as_ptr(), subscriber)) {
             return;
         }
-        self.slots[slot] = None;
-        self.free.push(slot);
+        match slot + 1 == self.slots.len() {
+            true => _ = self.slots.pop(),
+            false => {
+                self.slots[slot] = None;
+                self.free.push(slot);
+            }
+        }
         if self.free.len() == self.slots.len() {
             self.slots.clear();
             self.free.clear();
@@ -104,13 +112,12 @@ pub(crate) fn track(tracked: Rc<dyn Tracked>) {
     let Some(observer) = RUNTIME.with(|runtime| runtime.observer.borrow().upgrade()) else {
         RUNTIME.with(|runtime| {
             if let Some(probe) = runtime.probe.borrow_mut().as_mut()
-                && !probe
-                    .read
-                    .iter()
-                    .any(|(source, _)| std::ptr::addr_eq(Rc::as_ptr(source), Rc::as_ptr(&tracked)))
+                && !probe.read.iter().any(|(source, _, _)| {
+                    std::ptr::addr_eq(Rc::as_ptr(source), Rc::as_ptr(&tracked))
+                })
             {
                 let version = tracked.source().version.get();
-                probe.read.push((tracked, version));
+                probe.read.push((tracked, version, 0));
             }
         });
         return;
