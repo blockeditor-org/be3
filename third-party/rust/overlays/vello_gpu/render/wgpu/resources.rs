@@ -29,7 +29,7 @@ use vello_common::image_cache::ImageCache;
 use vello_common::multi_atlas::AtlasConfig;
 use vello_common::{geometry::SizeU16, tile::Tile};
 use wgpu::{
-    BindGroup, BindGroupLayout, Buffer, BufferDescriptor, BufferViewMut, COPY_BUFFER_ALIGNMENT,
+    BindGroup, BindGroupLayout, Buffer, BufferDescriptor, COPY_BUFFER_ALIGNMENT,
     CommandEncoder, Device, Extent3d, Sampler, Texture, TextureView, TextureViewDescriptor,
     util::{DeviceExt, StagingBelt},
 };
@@ -43,9 +43,20 @@ pub(crate) struct StripBufferArena {
 
 #[derive(Debug)]
 pub(crate) struct UploadStagingBelt {
-    pub(crate) belt: StagingBelt,
+    belt: StagingBelt,
     capacity: u64,
     frame_allocated: u64,
+    /// What `finish` writes, one for each staging buffer the frame takes.
+    staged: Vec<Staged>,
+    /// The last frame's bytes, emptied, whose memory the next fills.
+    spare: Vec<u8>,
+}
+
+#[derive(Debug)]
+struct Staged {
+    buffer: Buffer,
+    start: u64,
+    bytes: Vec<u8>,
 }
 
 impl UploadStagingBelt {
@@ -54,6 +65,8 @@ impl UploadStagingBelt {
             belt: StagingBelt::new(device.clone(), COPY_BUFFER_ALIGNMENT),
             capacity: COPY_BUFFER_ALIGNMENT,
             frame_allocated: 0,
+            staged: Vec::new(),
+            spare: Vec::new(),
         }
     }
 
@@ -66,31 +79,71 @@ impl UploadStagingBelt {
         self.frame_allocated = 0;
     }
 
-    pub(crate) fn write_buffer(
+    pub(crate) fn write_buffer<'a>(
         &mut self,
         encoder: &mut CommandEncoder,
         target: &Buffer,
         offset: u64,
         size: NonZeroU64,
-    ) -> Option<BufferViewMut> {
-        // beui: as `StagingBelt::write_buffer`, but none rather than a panic when the staging
-        // buffer has no mapped range, as on a lost device.
+        chunks: impl IntoIterator<Item = &'a [u8]>,
+    ) {
         debug_assert!(
             offset.is_multiple_of(COPY_BUFFER_ALIGNMENT),
             "write_buffer() offset {offset} must be a multiple of `COPY_BUFFER_ALIGNMENT`"
         );
+        let (buffer, start) = self.stage(size, COPY_BUFFER_ALIGNMENT, chunks);
+        encoder.copy_buffer_to_buffer(&buffer, start, target, offset, size.get());
+    }
+
+    // beui: a mapped range costs an app two calls of its host, which each copy it, so a frame's
+    // uploads are gathered and written into the staging buffer together.
+    /// Makes room for `size` bytes, a multiple of four, which begin with `chunks`: the staging
+    /// buffer they are in once `finish` wrote them, and from where.
+    fn stage<'a>(
+        &mut self,
+        size: NonZeroU64,
+        alignment: u64,
+        chunks: impl IntoIterator<Item = &'a [u8]>,
+    ) -> (Buffer, u64) {
         self.frame_allocated += size.get();
         let slice = self
             .belt
-            .allocate(size, NonZeroU64::new(COPY_BUFFER_ALIGNMENT).unwrap());
-        encoder.copy_buffer_to_buffer(
-            slice.buffer(),
-            slice.offset(),
-            target,
-            offset,
-            size.get(),
-        );
-        slice.get_mapped_range_mut().ok()
+            .allocate(size, NonZeroU64::new(alignment).unwrap());
+        let (buffer, start) = (slice.buffer(), slice.offset());
+        let at = match self.staged.iter().rposition(|held| held.buffer == *buffer) {
+            Some(at) => at,
+            None => {
+                self.staged.push(Staged {
+                    buffer: buffer.clone(),
+                    start,
+                    bytes: core::mem::take(&mut self.spare),
+                });
+                self.staged.len() - 1
+            }
+        };
+        let staged = &mut self.staged[at];
+        staged.bytes.resize((start - staged.start) as usize, 0);
+        for chunk in chunks {
+            staged.bytes.extend_from_slice(chunk);
+        }
+        let end = (start - staged.start + size.get()) as usize;
+        debug_assert!(staged.bytes.len() <= end, "the chunks are longer than told");
+        staged.bytes.resize(end, 0);
+        (staged.buffer.clone(), start)
+    }
+
+    /// Writes what was staged, before `encoder` is submitted, and takes the buffers back after.
+    pub(crate) fn finish(&mut self, encoder: &CommandEncoder) {
+        for mut staged in self.staged.drain(..) {
+            let end = staged.start + staged.bytes.len() as u64;
+            // beui: a lost device's staging buffer has no mapped range; nothing is uploaded.
+            if let Ok(mut view) = staged.buffer.get_mapped_range_mut(staged.start..end) {
+                view.copy_from_slice(&staged.bytes);
+            }
+            staged.bytes.clear();
+            self.spare = staged.bytes;
+        }
+        self.belt.finish_and_recall_on_submit(encoder);
     }
 
     pub(crate) fn upload_texture(
@@ -115,47 +168,41 @@ impl UploadStagingBelt {
             return;
         }
 
+        // beui: only what there is to upload: a last row not filled is copied by itself, as a row
+        // may be a hundred times the data of a small frame.
         let bytes_per_row = texture.width() * bytes_per_texel;
-        let rows = data_len.div_ceil(bytes_per_row as usize) as u32;
-        let size = NonZeroU64::new(u64::from(rows) * u64::from(bytes_per_row)).unwrap();
-        self.frame_allocated += size.get();
-        let slice = self
-            .belt
-            .allocate(size, NonZeroU64::new(u64::from(bytes_per_texel)).unwrap());
-        {
-            // beui: a lost device's staging buffer has no mapped range; nothing is uploaded.
-            let Ok(mut view) = slice.get_mapped_range_mut() else {
-                return;
-            };
-
-            let mut offset = 0;
-            for chunk in chunks {
-                view.slice(offset..offset + chunk.len())
-                    .copy_from_slice(chunk);
-                offset += chunk.len();
+        let full_rows = data_len as u32 / bytes_per_row;
+        let left = (data_len as u32 % bytes_per_row).div_ceil(bytes_per_texel);
+        let full_bytes = u64::from(full_rows) * u64::from(bytes_per_row);
+        let size = NonZeroU64::new(full_bytes + u64::from(left * bytes_per_texel)).unwrap();
+        let (buffer, start) = self.stage(size, u64::from(bytes_per_texel), chunks);
+        for (offset, y, width, height) in [
+            (0, 0, texture.width(), full_rows),
+            (full_bytes, full_rows, left, 1),
+        ] {
+            if width == 0 || height == 0 {
+                continue;
             }
-            debug_assert_eq!(
-                offset, data_len,
-                "mismatched between uploaded chunks size vs provided len"
+            encoder.copy_buffer_to_texture(
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &buffer,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: start + offset,
+                        bytes_per_row: Some(bytes_per_row),
+                        rows_per_image: None,
+                    },
+                },
+                wgpu::TexelCopyTextureInfo {
+                    origin: wgpu::Origin3d { x: 0, y, z: 0 },
+                    ..texture.as_image_copy()
+                },
+                Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
             );
         }
-
-        encoder.copy_buffer_to_texture(
-            wgpu::TexelCopyBufferInfo {
-                buffer: slice.buffer(),
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: slice.offset(),
-                    bytes_per_row: Some(bytes_per_row),
-                    rows_per_image: None,
-                },
-            },
-            texture.as_image_copy(),
-            Extent3d {
-                width: texture.width(),
-                height: rows,
-                depth_or_array_layers: 1,
-            },
-        );
     }
 }
 
@@ -297,6 +344,11 @@ pub(crate) struct GpuResources {
         HashMap<(StripTargetKind, Option<LayerTextureId>), BindGroup>,
     /// Blend bind group cache.
     pub(crate) blend_layer_bind_groups: HashMap<BlendPassBindings, BindGroup>,
+    // beui: making one is among the dearest calls of a frame, and most frames sample what the one
+    // before did.
+    /// The bind group of each texture and sampler the frames sample, and whether one did since
+    /// `Renderer::forget_unused`.
+    pub(crate) sampled_bind_groups: Vec<(TextureView, ExternalSampler, BindGroup, bool)>,
     /// Filter bind group cache.
     pub(crate) filter_pair_bind_groups: HashMap<FilterPassBindings, FilterPairBindGroups>,
     /// Arena holding all [`GpuStrip`](crate::GpuStrip) data.
@@ -433,6 +485,7 @@ impl GpuResources {
             external_samplers,
             strip_layer_bind_groups: HashMap::new(),
             blend_layer_bind_groups: HashMap::new(),
+            sampled_bind_groups: Vec::new(),
             filter_pair_bind_groups: HashMap::new(),
             strips_arena: StripBufferArena::new(device),
             staging_belt: UploadStagingBelt::new(device),
@@ -868,14 +921,13 @@ impl GpuResources {
                 strip_offset_y: scene_offset.1,
                 negate_ndc: 0,
             };
-            if let Some(mut buffer) = self.staging_belt.write_buffer(
+            self.staging_belt.write_buffer(
                 encoder,
                 &self.view_config_buffer,
                 0,
                 SIZE_OF_CONFIG,
-            ) {
-                buffer.copy_from_slice(bytemuck::bytes_of(&config));
-            }
+                [bytemuck::bytes_of(&config)],
+            );
 
             self.render_size = *new_render_size;
             self.scene_offset = scene_offset;
