@@ -3053,9 +3053,7 @@ async fn drain_outbox(
                             Misread::Damaged if peer.unread(block).is_some() => format!(
                                 "What this device keeps of {named} is damaged, so what was changed in it is not sent."
                             ),
-                            Misread::Damaged => format!(
-                                "A change to {named} is damaged on this device, so neither that nor what was changed since can be sent. Discard it among the unsent edits to go on."
-                            ),
+                            Misread::Damaged => change_damaged(&named, true),
                         };
                         shared
                             .lock()
@@ -3327,6 +3325,17 @@ pub(super) fn write_now(peer: &Peer<Store>, shared: &Mutex<Shared>) -> bool {
     wrote
 }
 
+/// Why nothing more of the block `named` is sent, `discardable` once it is among the unsent edits.
+fn change_damaged(named: &str, discardable: bool) -> String {
+    let then = match discardable {
+        true => "Discard it among the unsent edits to go on.",
+        false => "What can be done about it shows once the server is reached.",
+    };
+    format!(
+        "A change to {named} is damaged on this device, so neither that nor what was changed since can be sent. {then}"
+    )
+}
+
 fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
     let now = shared
         .lock()
@@ -3380,6 +3389,12 @@ fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
                 "Something written in {named} was not sent: {why}. Open it to send it again, or discard it among the unsent edits."
             ))
         });
+    // An open block says so itself, offline too, where it may be listed nowhere.
+    let stands = stands.or_else(|| {
+        let mut damaged = peer.waits_damaged().into_iter();
+        let (block, discardable) = damaged.find(|(block, _)| held.blocks.contains_key(block))?;
+        Some(change_damaged(&named_block(peer, block), discardable))
+    });
     held.refused_seals = refused;
     // What went wrong sending stops being news once the device is connected and in step: nothing
     // waits to be sent and nothing was set aside. What was refused of a block stands.
