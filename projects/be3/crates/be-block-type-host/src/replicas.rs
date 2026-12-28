@@ -5947,6 +5947,12 @@ impl<H: Host> Replicas<H> {
             }
             let sides = [&manifests[0], &manifests[1], &manifests[2]].map(Option::as_ref);
             let Some(merged) = self.merge((peer, shared), content_type, sides).await? else {
+                // The server's head may not read, damaged or a newer build's. A search index is
+                // only worked out from the blocks, so what waits of it is let go rather than kept
+                // waiting, and whoever writes it looks at the server's head again.
+                if content_type == be_block_graph::SEARCH_INDEX_TYPE {
+                    peer.set_uncombined_aside(block).await?;
+                }
                 return Ok(None);
             };
             let conflicts = merged.conflicts;
