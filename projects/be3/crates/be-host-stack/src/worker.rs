@@ -6281,23 +6281,17 @@ async fn read_trees(
                 match peer.follow_out(&std::mem::take(&mut more)).await {
                     Ok(summaries) => found.extend(by_id(summaries)),
                     Err(error) => {
-                        lost = Some((unread(peer, &asked_on, &error), error));
+                        lost = Some(error);
                         break;
                     }
                 }
             }
-            let refused = match lost {
-                None => false,
-                Some((why, error)) => {
-                    failed(error);
-                    // Not that the tree was: what left it is gone from it all the same.
-                    if why != super::graph::Unread::Refused {
-                        lock().graph.follow_unread(entry, why);
-                        continue;
-                    }
-                    true
-                }
-            };
+            if let Some(error) = lost {
+                let why = unread(peer, &asked_on, &error);
+                lock().graph.follow_unread(entry, why);
+                failed(error);
+                continue;
+            }
             let opens_inside = summaries.iter().any(|summary| summary.opens_inside);
             let nodes = summaries
                 .iter()
@@ -6316,10 +6310,7 @@ async fn read_trees(
                 }
             }
             drop(held);
-            // The names of what left are let go of only once where it went is read.
-            if !refused {
-                crate::names::followed(peer, shared, entry, sequence);
-            }
+            crate::names::followed(peer, shared, entry, sequence);
         }
     })
     .await;
