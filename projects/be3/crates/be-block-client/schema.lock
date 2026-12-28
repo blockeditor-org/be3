@@ -217,6 +217,17 @@ struct KnownSigner
 struct LaterFile
   1 blocks
   2 made
+  3 locked
+
+struct LaterPlaceKey
+  1 block
+  2 place
+  3 part
+
+struct LaterUnnamedKey
+  1 object
+  2 store
+  3 part
 
 struct ListedBlock
   1 root

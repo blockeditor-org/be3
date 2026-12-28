@@ -14,6 +14,9 @@ pub const MIME_TYPE: &str = "application/x-be3-block";
 
 const MAGIC: &[u8] = b"be3 block file\n";
 
+/// One block of a `BlockFile`. An older build reads past a field added here or there, so one whose
+/// loss a person would notice, as an upload drops it, is `#[schema(critical)]`: that build then
+/// refuses the file.
 #[derive(Clone, Debug, PartialEq, Eq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct SavedBlock {
@@ -49,13 +52,14 @@ pub fn encode(blocks: Vec<SavedBlock>) -> Vec<u8> {
 
 pub fn decode(bytes: &[u8]) -> Result<Vec<SavedBlock>, String> {
     let bytes = (bytes.strip_prefix(MAGIC)).ok_or("this is not a block file")?;
-    let BlockFile { blocks } =
-        be_wasm_schema::decode(bytes).map_err(|error| match error.is_newer() {
-            true => {
-                format!("another version made this block file, and this one can't read it: {error}")
-            }
-            false => format!("this block file is damaged: {error}"),
-        })?;
+    let BlockFile { blocks } = be_wasm_schema::decode(bytes).map_err(|error| {
+        eprintln!("be-block-client: a block file does not read: {error}");
+        // One cut right after its magic misses its only value, as no version writes it.
+        match error.is_newer() && !bytes.is_empty() {
+            true => "another version made this block file, and this one can't read it",
+            false => "this block file is damaged",
+        }
+    })?;
     if blocks.is_empty() || blocks.iter().skip(1).any(|block| block.parent.is_none()) {
         return Err("a block file holds one block and what is inside it".to_owned());
     }
