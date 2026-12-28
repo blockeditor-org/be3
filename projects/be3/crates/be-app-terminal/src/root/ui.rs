@@ -104,7 +104,9 @@ fn Running(session: Session, editor: Editor) -> NodeId {
                                         popover_width=SETUP_WIDTH
                                         @test_id={"terminal.setup"}
                                     >|_|
-                                        <SetupSteps editor={editor} />
+                                        <Scroll fit=true>
+                                            <SetupSteps editor={editor} />
+                                        </Scroll>
                                     </Button>
                                 </Toolbar>
                             </List>
