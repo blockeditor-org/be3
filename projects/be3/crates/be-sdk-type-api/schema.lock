@@ -171,6 +171,7 @@ enum LoadError
   1 NotYet
   2 Unreadable
   3 Unhad
+  4 Gone
 
 struct LoadError#Unreadable
   1 why
@@ -427,6 +428,7 @@ struct Status
   16 retired reads_in_part
   17 positions
   18 misread
+  19 gone
 
 struct Submission
   1 origin

@@ -546,7 +546,7 @@ impl<C: LiveEdit + Clone + Default> EditorMirror<C> {
     /// Notes that the replica read the content and this build does not.
     fn fail_misread(&mut self, error: &ContentError) {
         eprintln!("the content does not open in this app: {error}");
-        self.fail(unopened(Some(error.misread())).to_owned());
+        self.fail(unopened(Some(error.misread()), false).to_owned());
     }
 
     /// How many of its operations this editor was told landed, which a snapshot's `applied`

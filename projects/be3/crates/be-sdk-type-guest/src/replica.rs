@@ -1025,6 +1025,8 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     unreadable: Option<String>,
     /// `Status::misread`.
     misread: Option<Misread>,
+    /// `Status::gone`.
+    gone: bool,
     /// The opening's read was not to be had yet (`LoadError::NotYet`): the replica stays
     /// unopened and runs its jobs as an unreadable one does, on no content, until the host
     /// closes it and opens another once the head moves or the connection comes back.
@@ -1646,6 +1648,7 @@ where
             diverged: false,
             unreadable: None,
             misread: None,
+            gone: false,
             not_yet: false,
             history: H::default(),
             stepped: BTreeMap::new(),
@@ -3297,6 +3300,7 @@ where
         else {
             return;
         };
+        let gone = matches!(result, Err(LoadError::Gone(_)));
         let decoded = match result {
             Ok(stored) => match C::from_stored(&stored) {
                 Ok(content) => {
@@ -3313,7 +3317,9 @@ where
                 Err(error) => Err((error.to_string(), Some(error.misread()))),
             },
             Err(LoadError::Unreadable { why, misread }) => Err((why, Some(misread))),
-            Err(LoadError::NotYet(why) | LoadError::Unhad(why)) => Err((why, None)),
+            Err(LoadError::NotYet(why) | LoadError::Unhad(why) | LoadError::Gone(why)) => {
+                Err((why, None))
+            }
         };
         match decoded {
             Ok(content) => {
@@ -3331,6 +3337,7 @@ where
                         self.opened_content = None;
                         self.unreadable = Some(error);
                         self.misread = misread;
+                        self.gone = gone;
                         // Its editors are told it will not open rather than left loading.
                         self.resnapshot = true;
                     }
@@ -6462,7 +6469,7 @@ where
             return true;
         }
         if self.unreadable.is_some() {
-            let failed = ToEditor::Failed(unopened(self.misread).to_owned());
+            let failed = ToEditor::Failed(unopened(self.misread, self.gone).to_owned());
             self.tell_editor(editor, &failed);
             return true;
         }
@@ -6731,6 +6738,7 @@ where
             diverged: self.diverged,
             unreadable: self.unreadable.clone(),
             misread: self.misread,
+            gone: self.gone,
             undo,
         };
         // Since when there is work to seal, whether or not a seal now would settle it: a seal
