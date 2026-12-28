@@ -947,7 +947,7 @@ fn keep_registered(
                 };
                 let owner = untrack(|| nearest.get().map(|set| set.owner));
                 if registered.unwrap_or_default() != wanted
-                    && owner.is_some_and(|owner| editor.blocks().access(owner).current().can_edit())
+                    && owner.is_some_and(|owner| editor.blocks().access(owner).get().can_edit())
                 {
                     untrack(|| held.operate(PrefixRegistry::register(database, Some(&wanted))));
                 }
