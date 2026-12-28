@@ -32,6 +32,9 @@ pub enum Material {
     /// What lies between the pieces a frame holds: its fill shows there where they are not glass,
     /// and where they are, whatever is behind them all shows faintly through it.
     Seam,
+    /// What a page fades into beside a piece that floats over it, in the page's own background:
+    /// lighter where that piece is glass.
+    Veil,
 }
 
 const NO_LIGHT: [f32; 3] = [0.0; 3];
@@ -41,6 +44,8 @@ const FROST: f32 = 0.16;
 /// How much of a seam's fill stays over what shows between panes, so that a bright page is no brighter
 /// there than the panes' own edges.
 const SEAM_SHADE: f32 = 0.8;
+/// How much of a veil there is beside glass: a phone's clock is still to be read over it.
+const VEIL_SHADE: f32 = 0.7;
 /// How much of each colour glass takes from light along its way through, at full strength.
 const TINT: [f32; 3] = [0.70, 0.19, 0.035];
 const TINT_IN_DARK: f32 = 1.34;
@@ -56,7 +61,7 @@ fn plus(light: [f32; 3], more: f32) -> [f32; 3] {
 }
 
 impl Material {
-    pub const ALL: [Material; 7] = [
+    pub const ALL: [Material; 8] = [
         Material::Plate,
         Material::Bar,
         Material::Chrome,
@@ -64,6 +69,7 @@ impl Material {
         Material::Panel,
         Material::Danger,
         Material::Seam,
+        Material::Veil,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -76,6 +82,7 @@ impl Material {
             Material::Panel => "panel",
             Material::Danger => "danger",
             Material::Seam => "seam",
+            Material::Veil => "veil",
         }
     }
 
@@ -83,7 +90,7 @@ impl Material {
     fn fill(self, hovered: bool) -> ColorRole {
         match (self, hovered) {
             (Material::None, _) => ColorRole::None,
-            (Material::Plate, _) => ColorRole::Background,
+            (Material::Plate | Material::Veil, _) => ColorRole::Background,
             (Material::Active, _) => ColorRole::AccentSoft,
             (Material::Seam, _) => ColorRole::Border,
             (Material::Danger, true) => ColorRole::DangerSoft,
@@ -107,6 +114,7 @@ impl Material {
             _ if !has_glass(kind) => None,
             Material::None => None,
             Material::Seam => Some(EffectPart::Gap { shade: SEAM_SHADE }),
+            Material::Veil => Some(EffectPart::Gap { shade: VEIL_SHADE }),
             _ => Some(EffectPart::Pane {
                 params: self.look(kind, hovered, background).params().into(),
                 reach,

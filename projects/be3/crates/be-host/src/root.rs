@@ -319,7 +319,7 @@ pub struct RootShell {
     /// The background of the host's own window it keeps for its next start (`Kept::Background`).
     background_kept: Option<[u8; 4]>,
     /// Whether it draws effects in its layers, once it knows its GPU (`effects`).
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+    #[cfg(not(target_arch = "wasm32"))]
     draws_effects: std::cell::OnceCell<HostEffects>,
     /// The root the window shows over it, which shows its windows in space, if any.
     #[cfg(not(target_arch = "wasm32"))]
@@ -735,7 +735,7 @@ impl RootShell {
         let (document, surfaces) = Surfaces::document(core.desktop, background);
         Self {
             background_kept: background,
-            #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+            #[cfg(not(target_arch = "wasm32"))]
             draws_effects: std::cell::OnceCell::new(),
             app,
             #[cfg(not(target_arch = "wasm32"))]
@@ -1615,12 +1615,11 @@ impl RootShell {
     }
 
     /// Whether it draws effects in its layers, once it knows its GPU. On the page each layer is a
-    /// canvas of its own, with nothing to draw an effect over, and a phone's design has no glass
-    /// yet (projects/be3/plans/glass.md).
+    /// canvas of its own, with nothing to draw an effect over.
     fn effects(&self) -> HostEffects {
-        #[cfg(any(target_arch = "wasm32", target_os = "android"))]
+        #[cfg(target_arch = "wasm32")]
         return HostEffects::None;
-        #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+        #[cfg(not(target_arch = "wasm32"))]
         self.draws_effects.get().copied().unwrap_or_else(|| {
             let Some((device, _)) = self.display.device() else {
                 return HostEffects::None;
