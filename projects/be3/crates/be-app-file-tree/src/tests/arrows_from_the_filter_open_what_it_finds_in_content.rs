@@ -56,9 +56,13 @@ fn arrows_from_the_filter_open_what_it_finds_in_content() {
         .test
         .take_opens()
         .into_iter()
-        .map(|open| open.block_id)
+        .map(|open| (open.block_id, open.keyboard))
         .collect();
-    assert_eq!(opened, [found[1].id], "the second hit, one arrow down");
+    assert_eq!(
+        opened,
+        [(found[1].id, true)],
+        "the second hit, one arrow down, to go on in"
+    );
 
     fixture.test.key(Key::Tab, Modifiers::NONE);
     fixture.settle();

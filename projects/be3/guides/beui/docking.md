@@ -86,7 +86,8 @@ it starts declaring is placed (beside the tab declared before it, or the tab of 
 else the nearest open declared tab, else a declared window, else a window of its own) and shown,
 since it was just opened. Tabs a restored layout lacks are placed behind instead: a pane goes on
 showing what it did, and one that showed nothing shows its first declared tab (or `active`).
-`DockingLayout::show` of a tab not declared yet waits for it, until the person goes to another.
+What is asked of a tab not declared yet (`DockingLayout::show`, `open`, `give_keyboard`) waits for it,
+until the person goes to another.
 Closing is a request: `on_close` gives the tab a close button (the tab's only pointing-hand cursor),
 a pane or window whose every tab has one gets a close button on its bar too, even with a single tab,
 and the tab goes only when the caller stops declaring it. A tab's `unread` shows beside its title as
@@ -235,6 +236,10 @@ close the documents opened from it, and from them, that are still in its tab. Wh
   itself.
 - `DockingLayout::show` (`DockRequest::Show`), the switcher, a tab bar and the tab keys switch to a tab:
   it keeps the back it had, or none.
+
+Neither moves the keyboard into the tab where it is elsewhere, in the files that opened it.
+`DockingLayout::give_keyboard` (`DockRequest::GiveKeyboard`) does, for one the person goes on in: a double
+click on a file (`EditorHost::go_to_block`).
 
 Opening a page the one shown was itself opened from, however far back, goes back to it, so back always
 ends. Those between stay open. One gone back from or past that stays open forgets what it was opened from,
