@@ -151,6 +151,40 @@ impl Future for Sleep {
     }
 }
 
+/// A sleep kept from one wait to the next, for a loop that works out its next deadline each pass:
+/// most deadlines only move later (a quiet spell starts over at every message), and starting a
+/// sleep and ending it costs a guest two calls to its host.
+pub struct Alarm {
+    clock: Clock,
+    /// When the sleep under way ends, which may be before the deadline waited for now.
+    set: Option<(Duration, Sleep)>,
+}
+
+impl Alarm {
+    pub fn new(clock: Clock) -> Self {
+        Self { clock, set: None }
+    }
+
+    /// Ready once `at` passed, and never with none.
+    pub async fn passed(&mut self, at: Option<Duration>) {
+        let Some(at) = at else {
+            return std::future::pending().await;
+        };
+        loop {
+            let (set, sleep) = match &mut self.set {
+                Some(set) if set.0 <= at => set,
+                set => set.insert((at, self.clock.sleep_until(at))),
+            };
+            sleep.await;
+            let set = *set;
+            self.set = None;
+            if set == at {
+                return;
+            }
+        }
+    }
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 mod real {
     use std::{sync::OnceLock, time::Duration};
@@ -290,3 +324,6 @@ mod real {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -223,13 +223,14 @@ impl be_block_type_host::Host for Shared {
         let undurable = undurable_blocks.len();
         let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
         // A seal moved edits into the outbox, which `waiting` counts only at the next `report`.
-        held.recounting |= unsealed < held.unsealed();
-        if (held.unsealed(), held.owing, held.undurable) != (unsealed, owing, undurable) {
+        held.recounting |= unsealed < held.unsealed;
+        if (held.unsealed, held.owing, held.undurable) != (unsealed, owing, undurable) {
             held.progressed += 1;
         }
-        held.owing_blocks = owing_blocks;
-        held.unsealed_blocks = unsealed_blocks;
-        held.undurable_blocks = undurable_blocks;
+        held.progress.owing_blocks = owing_blocks;
+        held.progress.unsealed_blocks = unsealed_blocks;
+        held.progress.undurable_blocks = undurable_blocks;
+        held.unsealed = unsealed;
         held.owing = owing;
         held.undurable = undurable;
         held.unwritten = unwritten;
@@ -242,7 +243,11 @@ impl be_block_type_host::Host for Shared {
     }
 
     fn asking(shared: &Arc<Mutex<Self>>, asking: Vec<String>) {
-        shared.lock().unwrap_or_else(PoisonError::into_inner).asking = asking;
+        shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .progress
+            .asking = asking;
     }
 }
 

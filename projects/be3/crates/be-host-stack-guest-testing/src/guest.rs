@@ -1,4 +1,4 @@
-use std::str::FromStr;
+use std::{cell::Cell, rc::Rc, str::FromStr};
 
 use be_block_content::{BlockContent, LiveEdit};
 use be_host_base::host_state::HostStateStore;
@@ -118,19 +118,59 @@ impl be_host_stack::instance::Core for FakeCore {
     fn note_push_address(&mut self, _: Option<String>) {}
 }
 
+/// The settings the device takes, counting how often they are stepped: once each time the stack's
+/// instance counts all it is watched for.
+struct CountedSettings {
+    settings: be_host_core::instance::InstanceSettings,
+    stepped: Rc<Cell<u64>>,
+}
+
+impl be_host_stack::instance::Settings for CountedSettings {
+    fn hold(&mut self, layers: be_host_stack::instance::SettingsLayers) {
+        self.settings.hold(layers);
+    }
+
+    fn lacks_display_layer(&self) -> bool {
+        self.settings.lacks_display_layer()
+    }
+
+    fn change_displays(&mut self, change: be_wasm_host_types::DisplayChange) {
+        self.settings.change_displays(change);
+    }
+
+    fn set_theme(&mut self, theme: Option<be_lib_ui_types::ThemeKind>) {
+        self.settings.set_theme(theme);
+    }
+
+    fn step(&mut self) {
+        self.stepped.set(self.stepped.get() + 1);
+        self.settings.step();
+    }
+
+    fn take_resolved(&mut self) -> Option<be_wasm_stack_api::DeviceSettings> {
+        self.settings.take_resolved()
+    }
+}
+
 pub struct HostStack {
     executor: Executor,
     /// `be3:stack`, which it serves as the stack's instance does.
     stack: be_host_stack::instance::Stack,
     /// A count asked for and not yet reached.
     counting: Option<Counting>,
+    /// How often the instance counted all it is watched for (`CountedSettings`).
+    stepped: Rc<Cell<u64>>,
 }
 
 impl Guest for HostStack {
     fn start(waker: Waker, _: &mut Vec<Vec<u8>>) -> Result<Self, String> {
+        let stepped = Rc::new(Cell::new(0));
         let stack = be_host_stack::instance::Stack::new(
             be_host_blocks::stack_editors::StackEditors::default(),
-            be_host_core::instance::InstanceSettings::default(),
+            CountedSettings {
+                settings: Default::default(),
+                stepped: Rc::clone(&stepped),
+            },
             Box::new(|data, background| {
                 match std::path::Path::new(data).join(FAKE_CORE).exists() {
                     true => Ok(Box::new(FakeCore::default())),
@@ -142,6 +182,7 @@ impl Guest for HostStack {
             executor: stack.executor(move || waker.wake()),
             stack,
             counting: None,
+            stepped,
         };
         Ok(guest)
     }
@@ -153,6 +194,10 @@ impl Guest for HostStack {
         let mut reports = Vec::new();
         for command in commands {
             let command = String::from_utf8_lossy(&command).into_owned();
+            if command == "stepped" {
+                reports.push(format!("stepped {}", self.stepped.get()));
+                continue;
+            }
             let mut counting = self.counting;
             let report = self
                 .executor
@@ -253,6 +298,11 @@ fn run(command: &str, counting: &mut Option<Counting>) -> Result<Option<String>,
                 });
                 Ok(None)
             }
+            // What the stack says it has yet to finish.
+            ["busy"] => Ok(Some(format!(
+                "busy {}",
+                be_host_stack::busy(false).join(", ")
+            ))),
             // The organization the stack runs in, or none.
             ["running"] => Ok(Some(format!(
                 "running {}",

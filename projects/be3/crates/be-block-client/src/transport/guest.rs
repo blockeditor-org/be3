@@ -22,8 +22,10 @@ pub(crate) struct Reader {
     _closing: tokio::sync::oneshot::Sender<()>,
 }
 
+/// Beside what the guest serves, whoever connected: a connection changes nothing itself, but wakes
+/// who waits for what it heard.
 pub(crate) fn spawn(future: impl Future<Output = ()> + 'static) {
-    be_wasm_ops::guest::spawn(future);
+    be_wasm_ops::guest::spawn_beside(future);
 }
 
 fn headers(headers: &[(String, String)]) -> Vec<Header> {

@@ -20,7 +20,9 @@ fn a_held_clock_is_offered_a_modules_timer_only_while_nothing_is_in_flight() {
 
     add(owed, 2);
     wait_until("owes a seal for the edit", |shared| shared.owing > 0);
-    let due = crate::wait_until("offered the modules' timer", |shared| shared.modules_due);
+    let due = crate::wait_until("offered the modules' timer", |shared| {
+        shared.progress.modules_due
+    });
     assert!(due > anchor, "the seal is due after the held moment");
     assert_eq!(harness.clock.now(), held, "the modules' clock stood still");
 
@@ -39,7 +41,7 @@ fn a_held_clock_is_offered_a_modules_timer_only_while_nothing_is_in_flight() {
     let due = crate::wait_until("parked the worker with the new edit kept", |shared| {
         (counted(shared, owed) == Some(7) && shared.parked.is_some()).then(|| {
             assert_eq!(shared.undurable, 0, "the device keeps the edit");
-            shared.modules_due
+            shared.progress.modules_due
         })
     });
     assert_eq!(
@@ -67,7 +69,7 @@ fn a_held_clock_is_offered_a_modules_timer_only_while_nothing_is_in_flight() {
     });
     // Before it, with nothing in flight, the owed seal's timer is offered.
     wait_until("the worker rests offering the timer", |shared| {
-        shared.parked.is_some() && shared.modules_due.is_some()
+        shared.parked.is_some() && shared.progress.modules_due.is_some()
     });
     harness.relay().hold_requests(true);
     refetch(Query::Roots);
@@ -76,13 +78,13 @@ fn a_held_clock_is_offered_a_modules_timer_only_while_nothing_is_in_flight() {
         (shared.graph.refreshing()
             && !shared.graph.has_listings_to_take()
             && shared.parked.is_some())
-        .then_some(shared.modules_due)
+        .then_some(shared.progress.modules_due)
     });
     assert_eq!(due, None, "with a listing read again, no timer is offered");
     harness.relay().hold_requests(false);
     // Answered, nothing is in flight again: the timer is offered again.
     wait_until(
         "the listing is answered and the timer offered again",
-        |shared| !shared.graph.refreshing() && shared.modules_due.is_some(),
+        |shared| !shared.graph.refreshing() && shared.progress.modules_due.is_some(),
     );
 }

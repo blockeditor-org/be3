@@ -18,7 +18,6 @@ mod asks;
 mod changes;
 pub mod conflicts;
 pub mod device_push;
-mod diff;
 mod graph;
 mod hosting;
 #[cfg(not(target_arch = "wasm32"))]
@@ -364,14 +363,12 @@ struct Stack {
     held: std::collections::HashSet<Uuid>,
     /// The blocks whose version status each owner shows (`want_versions`).
     versioned: std::collections::HashMap<Owner, Vec<Uuid>>,
-    /// Where the worker hands over what changed in its `Seen` (`seen::Update`).
+    /// Where the worker hands over its `Seen`.
     handover: Arc<seen::Handover>,
-    /// The worker's `Seen` as of the last update taken from `handover`.
-    base: Seen,
+    /// The worker's `Seen` as last taken from `handover`.
+    base: Arc<Seen>,
     /// What each reply the page is waiting on calls back, by its number (`replies::expect`).
     waiting: std::collections::HashMap<u64, replies::Waiting>,
-    /// Updates taken from `handover` and decoded, not applied yet (`fetch`).
-    fetched: Vec<seen::Handed>,
     /// What the page reads: `base`, with the page's edits the worker had not applied by then
     /// laid over it again.
     view: Arc<Seen>,
@@ -409,97 +406,52 @@ struct Stack {
 }
 
 impl Stack {
-    /// Applies the updates the worker handed over since the last take, and answers what to tell
-    /// of them once the stack is let go of: watchers' changes, and the replies' callbacks with
-    /// their answers.
+    /// Takes what the worker handed over since the last take, and answers what to tell of it once
+    /// the stack is let go of: watchers' changes, and the replies' callbacks with their answers.
     fn catch_up(&mut self) -> Taken {
-        let mut taken = Taken::default();
-        self.fetch();
-        let handed = std::mem::take(&mut self.fetched);
-        if handed.is_empty() {
-            return taken;
-        }
-        taken.took = true;
-        for handed in handed {
-            match handed.update {
-                Some(seen::Update::Whole(delta)) => self.base = delta.whole(),
-                Some(seen::Update::Changed(delta)) => diff::Diff::apply(&mut self.base, delta),
-                None => {}
-            }
-            taken.changes.merge(handed.changes);
-            taken.notices.extend(handed.notices);
-            for (id, answer) in handed.answers {
-                if let Some(waiting) = self.waiting.remove(&id) {
-                    taken.answers.push((waiting, answer));
-                }
-            }
-            #[cfg(debug_assertions)]
-            if let Some(check) = handed.check {
-                let mut check = check.whole();
-                // A moment travels as an offset from now, read back as the update carrying it is
-                // taken: the page's copy is shifted by the delay of the update that last changed
-                // it, the check's by this one's, and under load the two differ by any amount. So
-                // the check holds only that both have one or neither.
-                if check.modules_due.is_some() && self.base.modules_due.is_some() {
-                    check.modules_due = self.base.modules_due;
-                }
-                assert!(
-                    self.base == check,
-                    "what the page made of the worker's updates is not the worker's Seen"
-                );
-            }
-        }
+        let seen::Handed { seen, moved, told } = self.handover.take();
+        let Some(seen) = seen else {
+            return Taken::default();
+        };
+        self.base = seen;
         self.edits
             .retain(|(number, _)| *number > self.base.edits_applied);
-        let mut view = self.base.clone();
-        // The page heard of these edits as it made them: laying them over a newer `Seen` tells
-        // it nothing again.
-        changes::quietly(|| {
-            for edit in self.edits.iter().flat_map(|(_, edits)| edits) {
-                edit.apply(&mut view);
-            }
+        self.view = Arc::clone(&self.base);
+        if !self.edits.is_empty() {
+            let view = Arc::make_mut(&mut self.view);
+            // The page heard of these edits as it made them: laying them over a newer `Seen`
+            // tells it nothing again.
+            changes::quietly(|| {
+                for edit in self.edits.iter().flat_map(|(_, edits)| edits) {
+                    edit.apply(view);
+                }
+            });
+        }
+        let answers = told.answers.into_iter().filter_map(|(id, answer)| {
+            let waiting = self.waiting.remove(&id)?;
+            Some((waiting, answer))
         });
-        self.view = Arc::new(view);
-        taken
+        Taken {
+            moved: Some(moved),
+            changes: told.changes,
+            answers: answers.collect(),
+            notices: told.notices,
+        }
     }
 
     fn view(&mut self) -> Arc<Seen> {
         Arc::clone(&self.view)
     }
 
-    /// Decodes the updates handed over since, to apply at the next take (`catch_up`).
-    fn fetch(&mut self) {
-        for bytes in self.handover.take() {
-            // The worker encoded it from a `Handed`: bytes that do not decode are a bug.
-            self.fetched
-                .push(be_wasm_schema::decode(&bytes).expect("the worker's update decodes"));
-        }
-    }
-
     /// The frames the worker has for `editor` that the page has not taken, as of the newest
-    /// update it handed over, though the page has not applied it yet: frames are messages to
+    /// `Seen` it handed over, though the page has not taken that yet: frames are messages to
     /// the editor, which go as soon as they arrive.
-    fn frames_for(&mut self, editor: u64) -> Option<Vec<seen::Frame>> {
-        self.fetch();
-        let mut frames = self.view.editor_frames.get(&editor).cloned();
-        for handed in &self.fetched {
-            match &handed.update {
-                Some(update @ (seen::Update::Whole(delta) | seen::Update::Changed(delta))) => {
-                    if matches!(update, seen::Update::Whole(_)) {
-                        frames = None;
-                    }
-                    if let Some(changed) = &delta.editor_frames {
-                        if changed.removed.contains(&editor) {
-                            frames = None;
-                        }
-                        if let Some((_, put)) = changed.put.iter().find(|(id, _)| *id == editor) {
-                            frames = Some(put.clone());
-                        }
-                    }
-                }
-                None => {}
-            }
-        }
+    fn frames_for(&self, editor: u64) -> Option<Vec<seen::Frame>> {
+        let newest = self
+            .handover
+            .untaken()
+            .unwrap_or_else(|| Arc::clone(&self.view));
+        let frames = newest.editor_frames.get(&editor).cloned();
         let took = self
             .edits
             .iter()
@@ -551,7 +503,8 @@ impl Drop for Stack {
 #[derive(Default)]
 struct Taken {
     /// Whether the worker had handed over anything since the last take.
-    took: bool,
+    /// How far what the worker handed over moved, none if it handed over nothing.
+    moved: Option<seen::Moved>,
     changes: Changes,
     answers: Vec<(replies::Waiting, Option<Vec<u8>>)>,
     notices: Vec<seen::Notice>,
@@ -575,9 +528,26 @@ pub fn take_updates_in_frame() {
     take_updates();
 }
 
+/// Whether the page follows what the worker is doing (`seen::Progress`), which wakes it for
+/// nothing else.
+pub(crate) fn follow_progress(follows: bool) {
+    with_stack(|stack| stack.handover.want_progress(follows));
+}
+
+/// `take_updates` of what moved what the page reads since the last take, and how far: a guest's
+/// steps take each as the worker hands it over, as a frame does.
+pub(crate) fn take_moved() -> Option<seen::Moved> {
+    take_any_updates()
+}
+
+/// Whether the worker handed over what the page has not taken.
+pub(crate) fn has_moved() -> bool {
+    with_stack(|stack| stack.handover.untaken().is_some()).unwrap_or_default()
+}
+
 /// Applies what the worker handed over since the last take: what the page reads changes only
 /// here, so every read between two takes reads one snapshot. A host takes as each frame starts
-/// (`take_updates_in_frame`), a guest as each update is handed over; then the watchers hear what
+/// (`take_updates_in_frame`), a guest in each step (`take_moved`); then the watchers hear what
 /// changed and the replies' callbacks run with their answers, which is when what they read has what the worker did before
 /// answering. Answers that land after the stack stopped are lost with it: a callback for a
 /// command sent just before a stop or a restart may not run.
@@ -593,22 +563,23 @@ pub fn take_updates() {
     take_any_updates();
 }
 
-/// `take_updates`, answering whether the worker had handed over anything to take.
-fn take_any_updates() -> bool {
+/// `take_updates`, answering what moved of what the page reads, none if the worker had handed
+/// over nothing.
+fn take_any_updates() -> Option<seen::Moved> {
     let me = std::thread::current().id();
     let (taken, number) = {
         let mut held = stack().lock().unwrap_or_else(PoisonError::into_inner);
         (held.as_mut().map(Stack::catch_up), telling::began(me))
     };
     let told = telling::Told(number);
-    let took = taken.as_ref().is_some_and(|taken| taken.took);
+    let moved = taken.as_ref().and_then(|taken| taken.moved);
     if let Some(taken) = taken {
         taken.tell();
     }
     drop(told);
     #[cfg(not(target_arch = "wasm32"))]
     telling::await_earlier(me, number);
-    took
+    moved
 }
 
 /// The takes whose updates are not told yet (`take_updates`), by the order they took in.
@@ -866,24 +837,6 @@ pub fn start(config: Config) {
         let running = platform::spawn(start, inbox, Arc::clone(&shared), Arc::clone(&changed));
         (running, shared, changed)
     };
-    // In a guest the reader and the worker share one thread: a task takes each update as the
-    // worker hands it over, as a native test's thread does, since no frame takes them.
-    #[cfg(be_guest)]
-    {
-        let pumped = Arc::clone(&handover);
-        platform::spawn_local(async move {
-            loop {
-                let handed = pumped.handed();
-                take_updates();
-                // A stack that stops closes its handover, which ends this wait and the task.
-                pumped.handed_past(handed).await;
-                if pumped.closed() {
-                    take_updates();
-                    break;
-                }
-            }
-        });
-    }
     *stack().lock().unwrap_or_else(PoisonError::into_inner) = Some(Stack {
         account,
         organization,
@@ -895,9 +848,8 @@ pub fn start(config: Config) {
         held: std::collections::HashSet::new(),
         versioned: std::collections::HashMap::new(),
         handover,
-        base: Seen::default(),
+        base: Arc::default(),
         waiting: std::collections::HashMap::new(),
-        fetched: Vec::new(),
         view: Arc::new(Seen::default()),
         edits: Vec::new(),
         edited: 0,
@@ -1053,7 +1005,7 @@ pub async fn stop_and_tell() -> be_wasm_stack_api::StackStopped {
     let sent = async {
         let _ = sealed.await;
         loop {
-            let handed = handover.handed();
+            let shown = handover.shown();
             take_updates();
             // Drained, the server has every edit: it ordered those no seal holds yet.
             let drained = with_seen(|seen| {
@@ -1063,7 +1015,7 @@ pub async fn stop_and_tell() -> be_wasm_stack_api::StackStopped {
             if let Some(drained) = drained.unwrap_or(Some(false)) {
                 break drained;
             }
-            handover.handed_past(handed).await;
+            handover.shown_past(shown).await;
         }
     };
     let patience = std::pin::pin!(clock.sleep(FLUSH_TIMEOUT));
@@ -2018,7 +1970,7 @@ pub fn status() -> Status {
     // is still on its way, into this device's store.
     let unsealed = match shared.local {
         true => 0,
-        false => shared.unsealed(),
+        false => shared.unsealed,
     };
     Status {
         running: true,
@@ -2026,7 +1978,7 @@ pub fn status() -> Status {
         signed_out: shared.signed_out,
         connecting: !shared.connected && !shared.reached,
         blocks: shared.blocks.len(),
-        wakes: shared.wakes,
+        wakes: shared.progress.wakes,
         unsaved: shared.undurable + shared.unwritten + pending + shared.importing,
         kept: shared.waiting,
         saves: shared.saves,
@@ -2259,11 +2211,11 @@ pub fn busy_on_server(hurried: bool) -> bool {
     let Some((own, shared)) = with_stack(|stack| {
         let view = stack.view();
         let own = view.uploading > 0
-            || !view.typing.is_empty()
+            || !view.progress.typing.is_empty()
             || view.undurable > 0
             || (hurried && view.owing > 0)
             || view.search_busy.is_some()
-            || !view.asking.is_empty();
+            || !view.progress.asking.is_empty();
         (own, Arc::clone(&stack.shared))
     }) else {
         return false;
@@ -2314,7 +2266,7 @@ pub fn unsynced() -> Vec<String> {
 /// While a held clock keeps the type modules' timers from firing, when the soonest comes due
 /// on it (`Shared::modules_due`).
 pub fn modules_due() -> Option<std::time::Instant> {
-    with_seen(|shared| shared.modules_due).flatten()
+    with_seen(|shared| shared.progress.modules_due).flatten()
 }
 
 /// Makes this stack's drains end as failed without reaching the server while `fail`; letting
@@ -2508,18 +2460,19 @@ fn stack_state(held: &Shared) -> String {
         held.reconnect.is_some(),
         held.pending(),
         held.owing,
-        held.owing_blocks
+        held.progress
+            .owing_blocks
             .iter()
             .map(ToString::to_string)
             .collect::<Vec<_>>(),
-        held.seals_owed,
-        held.asking,
+        held.progress.seals_owed,
+        held.progress.asking,
         held.undurable,
         held.draining,
         held.graph.fetching(),
         held.graph.failed_listings(),
         held.progressed,
-        held.wakes,
+        held.progress.wakes,
         held.unwaited_passes,
         held.blocks.len(),
         held.saves,
@@ -2567,14 +2520,14 @@ pub fn finish_commands(limit: std::time::Duration) -> bool {
         true => 0,
         false => held.pending().saturating_sub(held.held_for_server),
     };
-    while running(&held) > 0 || !held.typing.is_empty() {
+    while running(&held) > 0 || !held.progress.typing.is_empty() {
         let left = deadline.saturating_duration_since(std::time::Instant::now());
         if left.is_zero() {
             eprintln!(
                 "be-host: a stopped clock's frame went on after {} s with the block store still busy: {} command(s) to run, type modules: {:?}",
                 limit.as_secs(),
                 running(&held),
-                held.typing
+                held.progress.typing
             );
             return false;
         }
@@ -2600,7 +2553,7 @@ pub fn finish_commands(limit: std::time::Duration) -> bool {
 pub fn take_updates_or_wait(what: &str, done: impl Fn() -> bool) {
     let handover = with_stack(|stack| Arc::clone(&stack.handover)).expect("the stack is running");
     let puts = handover.puts();
-    if take_any_updates() || done() {
+    if take_any_updates().is_some() || done() {
         return;
     }
     let real = be_block_client::Clock::real();

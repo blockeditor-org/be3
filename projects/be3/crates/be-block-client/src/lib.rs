@@ -18,7 +18,7 @@ pub mod share_links;
 pub mod transfer;
 mod transport;
 
-pub use clock::Clock;
+pub use clock::{Alarm, Clock};
 pub use connection::{Answer, Connection, Credentials, Event, ask, out_of_step};
 pub use contacts::Contact;
 pub use keys::{EscrowWarning, KeyBook};

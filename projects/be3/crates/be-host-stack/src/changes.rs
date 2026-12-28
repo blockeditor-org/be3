@@ -91,6 +91,15 @@ impl ChangeWatch {
         Self { held }
     }
 
+    /// Whether anything changed since the last take.
+    pub fn any(&self) -> bool {
+        !self
+            .held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_empty()
+    }
+
     /// What changed since the last take.
     pub fn take(&self) -> Changes {
         std::mem::take(&mut *self.held.lock().unwrap_or_else(PoisonError::into_inner))

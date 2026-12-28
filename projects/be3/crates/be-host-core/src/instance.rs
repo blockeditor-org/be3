@@ -60,6 +60,8 @@ pub struct InstanceCore {
     apps: Apps,
     /// How many times they were asked to (`Core::leaves`).
     leaves: u64,
+    /// How much was watched and called of what it publishes (`watches::asked`) as it last looked.
+    asked: u64,
 }
 
 /// The root's apps, whose editors' last edits and view state go to the block stack that is to
@@ -171,6 +173,7 @@ impl InstanceCore {
             connected: false,
             apps: Apps::InUse,
             leaves: 0,
+            asked: 0,
             dirty: true,
             marks: None,
         }))
@@ -376,11 +379,27 @@ impl Core for InstanceCore {
     }
 
     fn step(&mut self, answer: &mut Answer<'_>) {
-        self.dirty |= crate::desk().deliver(&mut self.stack);
-        let connected = be_host_stack::status().connected;
-        let was = std::mem::replace(&mut self.connected, connected);
-        if connected && !was {
+        let heard = crate::desk().deliver(&mut self.stack);
+        self.dirty |= heard;
+        let asked = be_host_base::watches::asked();
+        let status = be_host_stack::status();
+        let was = std::mem::replace(&mut self.connected, status.connected);
+        if self.connected && !was {
             self.register_kept_push();
+        }
+        // What it does of its own it does on what it heard, or on what the block stack told: the
+        // rest are steps for others (each edit a person types is several).
+        if !heard
+            && self.connected == was
+            && !status.signed_out
+            && !self.changes.any()
+            && self.stack.events.is_empty()
+            && self.secrets.waiting() == (0, 0)
+            && matches!(self.apps, Apps::InUse)
+            && std::mem::replace(&mut self.asked, asked) == asked
+        {
+            self.stack.keep_clean_mark(crate::stack_settled());
+            return;
         }
         self.secrets.answer_made(&mut self.stack, &mut &mut *answer);
         // An agent deferred until the organization's last request was answered.

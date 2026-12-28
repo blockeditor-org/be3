@@ -8,7 +8,6 @@ use be_block_graph::BlockParent;
 use uuid::Uuid;
 
 use super::{Listed, Listing, Node};
-use crate::diff::{Diff, MapDelta};
 
 /// The blocks held, and those of each parent.
 #[derive(Clone, Debug, Default)]
@@ -102,23 +101,6 @@ impl PartialEq for Nodes {
     }
 }
 
-impl Diff for Nodes {
-    type Delta = MapDelta<Uuid, Arc<Node>>;
-
-    fn diff(old: &Self, new: &Self) -> Option<Self::Delta> {
-        Diff::diff(&old.by_id, &new.by_id)
-    }
-
-    fn apply(&mut self, delta: Self::Delta) {
-        for block in delta.removed {
-            self.remove(block);
-        }
-        for (_, node) in delta.put {
-            self.insert(node);
-        }
-    }
-}
-
 /// The listings read, and which of them hold each block.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Listings {
@@ -127,9 +109,6 @@ pub(super) struct Listings {
     /// The blocks that left the last listing holding them, or lost another reason to be kept
     /// (`check`), since `take_to_check`.
     to_check: imbl::OrdSet<Uuid>,
-    /// How many blocks a listing was handed that it did not hold, or was handed without.
-    #[cfg(test)]
-    pub(super) changed: usize,
 }
 
 impl Listings {
@@ -169,10 +148,6 @@ impl Listings {
         members: &imbl::OrdSet<Uuid>,
     ) {
         for change in before.unwrap_or_default().diff(members) {
-            #[cfg(test)]
-            {
-                self.changed += 1;
-            }
             match change {
                 imbl::ordset::DiffItem::Add(block) => {
                     self.holding.entry(*block).or_default().insert(listing);
@@ -262,25 +237,5 @@ impl Deref for Listings {
 impl PartialEq for Listings {
     fn eq(&self, other: &Self) -> bool {
         self.by_listing == other.by_listing
-    }
-}
-
-/// The page is handed the listings alone and lets go of nothing itself, so what `take_to_check`
-/// answers is the worker's.
-impl Diff for Listings {
-    type Delta = MapDelta<Listing, Listed>;
-
-    fn diff(old: &Self, new: &Self) -> Option<Self::Delta> {
-        Diff::diff(&old.by_listing, &new.by_listing)
-    }
-
-    fn apply(&mut self, delta: Self::Delta) {
-        for listing in delta.removed {
-            self.remove(listing);
-        }
-        for (listing, listed) in delta.put {
-            self.insert(listing, listed);
-        }
-        self.to_check = imbl::OrdSet::new();
     }
 }
