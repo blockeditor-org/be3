@@ -27,15 +27,11 @@ fn a_toolbar_keeps_the_pins_it_has_room_for_and_offers_the_rest() {
         let share = Action::new("share", "Share", || {})
             .pin(Pin::Label)
             .detached();
-        let rename = Action::new("rename", "Rename", || {})
-            .pin(Pin::Title)
-            .detached();
         let delete = Action::new("delete", "Delete", || {}).detached();
         let menu = vec![
             MenuNode::action(&undo),
             MenuNode::action(&redo),
             MenuNode::action(&share),
-            MenuNode::action(&rename),
             MenuNode::action(&delete),
         ];
         view! {
@@ -59,13 +55,8 @@ fn a_toolbar_keeps_the_pins_it_has_room_for_and_offers_the_rest() {
     assert!(laid_out(&harness, "actions.pin.undo"));
     assert!(laid_out(&harness, "actions.pin.redo"));
     assert!(laid_out(&harness, "actions.pin.share"));
-    assert!(!laid_out(&harness, "actions.pin.rename"));
     harness.click(harness.center(harness.find("actions.menu")));
     harness.settle();
-    assert!(
-        laid_out(&harness, "actions.menu.rename"),
-        "a title pin stays in the menu"
-    );
     assert!(laid_out(&harness, "actions.menu.delete"));
     assert!(
         !laid_out(&harness, "actions.menu.share"),
@@ -89,8 +80,4 @@ fn a_toolbar_keeps_the_pins_it_has_room_for_and_offers_the_rest() {
     harness.settle();
     assert!(laid_out(&harness, "actions.menu.redo"));
     assert!(laid_out(&harness, "actions.menu.share"));
-    assert!(
-        laid_out(&harness, "actions.menu.rename"),
-        "a title pin stays there however the caller shows it"
-    );
 }

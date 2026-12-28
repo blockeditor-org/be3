@@ -33,9 +33,7 @@ document. Every
 action is also in the command palette, and buttons and menu rows that take it
 as their `action` prop share its label, enabled state, tick and shortcut
 (projects/be3/guides/beui_keyboard.md, Actions and the command palette). An action with
-`.pin(Pin::Icon | Pin::Label)` sits in the tab bar beside More; `Pin::Title`
-runs when a phone's stacked bar's title is tapped (Rename), and is in the
-menu everywhere. The canvas builds
+`.pin(Pin::Icon | Pin::Label)` sits in the tab bar beside More. The canvas builds
 its frame menu and context menu from the same submenus (`root/menu.rs`); the
 text editor offers what does not fit its bar there.
 
