@@ -75,20 +75,6 @@ impl ColorVar {
         }
     }
 
-    /// Another variable of the same name for each `number`, for what is there any number of times
-    /// with colours of its own.
-    pub const fn numbered(self, number: u32) -> Self {
-        let mut hash = self.id;
-        let bytes = number.to_le_bytes();
-        let mut index = 0;
-        while index < bytes.len() {
-            hash ^= bytes[index] as u32;
-            hash = hash.wrapping_mul(0x0100_0193);
-            index += 1;
-        }
-        Self { id: hash, ..self }
-    }
-
     pub fn css_name(self) -> String {
         format!("v-{:08x}", self.id)
     }
