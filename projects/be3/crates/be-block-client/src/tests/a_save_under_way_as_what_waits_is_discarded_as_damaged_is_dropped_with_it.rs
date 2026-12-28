@@ -40,6 +40,10 @@ async fn a_save_under_way_as_what_waits_is_discarded_as_damaged_is_dropped_with_
         async {
             paused.notified().await;
             assert_eq!(laptop.discard_unsent(note).unwrap(), [note]);
+            // A join on its way lets nothing in while the replica that holds it is still open.
+            let joined = laptop.join_session(note, BUILD).await;
+            joined.unwrap();
+            assert!(laptop.discarded(note));
             laptop.may_edit_again(note).unwrap();
             resume.notify_one();
         }

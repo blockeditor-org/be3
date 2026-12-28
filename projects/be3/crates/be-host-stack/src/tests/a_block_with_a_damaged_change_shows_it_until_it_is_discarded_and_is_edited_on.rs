@@ -45,6 +45,14 @@ fn a_block_with_a_damaged_change_shows_it_until_it_is_discarded_and_is_edited_on
         .expect("the row is damaged");
     drop(database);
 
+    harness.start_in(personal);
+    open(block, CounterContent::CONTENT_TYPE);
+    wait_until("told offline, as it opens", |held| {
+        let told = held.sync_error.as_deref();
+        !held.connected && told.is_some_and(|told| told.contains("is damaged on this device"))
+    });
+    stop();
+
     harness.relay().offline(false);
     harness.start_in(personal);
     open(block, CounterContent::CONTENT_TYPE);

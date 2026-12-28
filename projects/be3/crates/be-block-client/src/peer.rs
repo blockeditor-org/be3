@@ -1998,6 +1998,16 @@ impl<S: ObjectStore> Peer<S> {
         })
     }
 
+    /// The blocks something damaged waits of to be sent (`Drained::Unread`), each with whether the
+    /// person may discard it by now: not one whose creation waits, before the server said that it
+    /// does not have it.
+    pub fn waits_damaged(&self) -> Vec<(Uuid, bool)> {
+        let damaged = self.refs.damaged().into_iter();
+        damaged
+            .map(|block| (block, !self.refs.stuck_with(block).is_empty()))
+            .collect()
+    }
+
     /// Whether this device holds the key `block` is sealed with now, its keys asked for again
     /// when it does not: what `sealing_key` finds, read only, never rotating. A server that
     /// cannot be reached for the block's summary or keys fails as that, not as false.
@@ -2830,7 +2840,7 @@ impl<S: ObjectStore> Peer<S> {
             .join_session(self.organization, block, tag)
             .await?;
         if may_edit {
-            self.refs.may_edit_again(block)?;
+            self.refs.joined_to_edit(block)?;
         }
         Ok((client, state, journal))
     }

@@ -860,7 +860,8 @@ sends it. `Peer::write` does both.
   `Replicas::let_go_of_damaged`), and a seal begun before the discard is dropped as it ends
   (`Refs::discards`). A block whose making waits is listed only once the drain asked the server for
   it (`Peer::drain_unread`): the server may have taken it, its answer lost, and then the making is
-  settled and nothing of the block is let go of. A local account takes a damaged creation as final, as it does any. How
+  settled and nothing of the block is let go of. Until then it is listed nowhere, but while it is open the
+  stack says that it is damaged (`Peer::waits_damaged`), offline too. A local account takes a damaged creation as final, as it does any. How
   a form may grow is in kept_ops.rs. `BlockParent`, `Access` and `Unplaced` are be-block-graph's own, used by all that
   is saved.
 - **A row that does not read costs no more than what it is of** (`Table::unread`, `State::load`): it
