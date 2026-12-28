@@ -46,15 +46,15 @@ fn text_on_a_windows_frame_can_be_read_whatever_shows_through_it() {
             ("accent", theme.accent),
             ("danger", theme.danger),
         ];
-        // A plate is its own colour. The close button shows a glyph in the default colour alone.
+        // A plate is its own colour, and nothing is written on a bar. The close button shows a glyph
+        // in the default colour alone, which takes less to be seen.
         let materials = [
-            (Material::Bar, &colors[..]),
-            (Material::Chrome, &colors[..]),
-            (Material::Active, &colors[..]),
-            (Material::Panel, &colors[..]),
-            (Material::Danger, &colors[..1]),
+            (Material::Chrome, &colors[..], 4.5),
+            (Material::Active, &colors[..], 4.5),
+            (Material::Panel, &colors[..], 4.5),
+            (Material::Danger, &colors[..1], 3.0),
         ];
-        for (material, colors) in materials {
+        for (material, colors, least) in materials {
             for hovered in [false, true] {
                 for behind in COLORS {
                     let look = material.look(kind, hovered, rgb(theme.background));
@@ -63,7 +63,7 @@ fn text_on_a_windows_frame_can_be_read_whatever_shows_through_it() {
                     let [red, green, blue, _] = at(&pixels, 128, 90);
                     for (name, color) in colors {
                         let ratio = contrast(rgb(held(*color, kind)), [red, green, blue]);
-                        if ratio < 4.5 {
+                        if ratio < least {
                             dim.push(format!(
                                 "{kind:?} {name} on {material:?}, hovered {hovered}, over \
                                  {behind:?}: {ratio:.2} (glass {:.3})",

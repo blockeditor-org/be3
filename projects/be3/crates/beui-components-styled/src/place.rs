@@ -1,7 +1,7 @@
 use beui_view::reactive::*;
 use beui_view::types::MainPointer;
 
-use crate::button::title_row;
+use crate::button::{slab_row, title_row};
 use crate::text::{provide_on_glass, use_text_room};
 use crate::tokens::Size;
 
@@ -18,6 +18,8 @@ pub enum Place {
     Row,
     /// A title bar, whose pieces its buttons fill.
     Title,
+    /// A phone's bar: as a title bar, with what is in it as large as on a page.
+    Slab,
     /// Beside fields, in a setting, or in a bar for fingers: as tall as on a page.
     Line,
 }
@@ -69,9 +71,11 @@ impl Placed {
     pub(crate) fn row(self) -> Memo<Size> {
         let upright = use_context::<Upright>();
         let title = title_row();
+        let slab = slab_row();
         let control = use_text_room(Size::Control);
         create_memo(move || match self.get() {
             Place::Title => title.get(),
+            Place::Slab => slab.get(),
             Place::Bar if upright.is_some_and(|Upright(upright)| upright.get()) => Size::Toolbar,
             _ => control.get(),
         })
@@ -82,7 +86,7 @@ impl Placed {
         provide_context(self);
         // What opens from a bar is a page again, on nothing that may be glass.
         if matches!(self, Placed::Fixed(Place::Page)) {
-            provide_on_glass(false);
+            provide_on_glass(|| false);
         }
     }
 }
@@ -91,6 +95,11 @@ impl Place {
     /// Says so of what the component holds.
     pub fn provide(self) {
         Placed::Fixed(self).provide();
+    }
+
+    /// Whether its buttons are pieces of the bar they are in, from one side of it to the other.
+    pub fn in_pieces(self) -> bool {
+        matches!(self, Place::Title | Place::Slab)
     }
 
     pub(crate) fn plain(self) -> bool {

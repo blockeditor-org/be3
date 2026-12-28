@@ -2,6 +2,7 @@ use accesskit::Role;
 use beui_components_unstyled as unstyled;
 pub use beui_components_unstyled::ToolbarRoom;
 use beui_components_unstyled::actions::{Action, MenuNode};
+use beui_components_unstyled::anchored::PopupArea;
 use beui_components_unstyled::{MenuNodes, ToggleHandle, ToolbarActionsHandle};
 use beui_view::primitives::Interactive;
 use beui_view::reactive::NodeId;
@@ -12,11 +13,13 @@ use crate::border::Separator;
 use crate::button::{Button, ButtonFace, ButtonRole};
 use crate::frame::Frame;
 use crate::list::List;
+use crate::material::BarCorners;
 use crate::place::{Place, Placed, Upright};
 use crate::text::use_text_room;
-use crate::tokens::{Length, Padding, Size, Space};
+use crate::tokens::{CornerSet, Length, Padding, Size, Space};
 use beui_view::types::MainPointer;
 use beui_view::types::{Align, Align2, Direction};
+use beui_view::types::{MenuAlign, Placement};
 
 const SPACING: Space = Space::Xs2;
 const DIVIDER_HEIGHT: Size = Size::Custom(18.0);
@@ -47,7 +50,7 @@ pub fn Toolbar(
     // A line of tools in a row is no taller than the row lets its buttons be.
     let around = Placed::here();
     let place = create_memo(move || match (around.get(), room.get()) {
-        (around @ (Place::Row | Place::Title), _) => around,
+        (around @ (Place::Row | Place::Title | Place::Slab), _) => around,
         (_, ToolbarRoom::Phone | ToolbarRoom::Named) => Place::Line,
         (_, ToolbarRoom::Wide | ToolbarRoom::Narrow) => Place::Bar,
     });
@@ -130,13 +133,37 @@ fn ToolbarActionsFace(
             },
         }
     };
+    // The last piece of a bar has the corners of its end.
+    let ends = use_context::<BarCorners>();
+    let end = move |last: Memo<bool>| {
+        if let Some(BarCorners(radius, corners)) = ends.clone() {
+            let corners = create_memo(move || match last.get() {
+                true => corners.get(),
+                false => CornerSet::NONE,
+            });
+            provide_context(BarCorners(radius, corners));
+        }
+    };
+    let last_pin = create_memo(move || {
+        let last = |actions: &Vec<Action>| actions.last().map(Action::key);
+        match overflow.with(Vec::is_empty) {
+            true => labelled.with(last).or_else(|| icons.with(last)),
+            false => None,
+        }
+    });
+    let (always, end_pin) = (create_memo(|| true), end.clone());
+    let pin = move |actions, key, labelled| {
+        end_pin(create_memo(move || last_pin.get() == Some(key)));
+        pin(actions, key, labelled)
+    };
     let icon_pin = pin.clone();
     let labelled_pin = pin;
     let never = create_memo(|| false);
     let menu_id = format!("{test_prefix}.menu");
-    // In a title bar its buttons fill their piece between them.
-    let spacing = Placed::here().look(|place| match place {
-        Place::Title => Space::None,
+    // In a bar made of pieces its buttons fill theirs between them.
+    let place = Placed::here();
+    let spacing = place.look(|place| match place {
+        place if place.in_pieces() => Space::None,
         _ => SPACING,
     });
     view! {
@@ -154,7 +181,16 @@ fn ToolbarActionsFace(
                 </Frame>
             </Show>
             <ForEach value={label_keys}>|key: u64| { labelled_pin(labelled, key, named) }</ForEach>
-            <Show value={move || overflow.with(|items| !items.is_empty())}>
+            <Show value={move || overflow.with(|items| !items.is_empty())}>|| {
+                end(always);
+                if untrack(|| place.get().in_pieces()) && use_context::<PopupArea>().is_none() {
+                    provide_context(PopupArea {
+                        area: create_memo(|| None),
+                        placement: create_memo(|| Placement::Menu(MenuAlign::End)),
+                    });
+                }
+                let menu_id = menu_id.clone();
+                view! {
                 <Button
                     icon_only=true
                     @test_id={menu_id.clone()}
@@ -170,7 +206,8 @@ fn ToolbarActionsFace(
                         <MenuNodes nodes={overflow} test_prefix={menu_id.clone()} />
                     }}
                 />
-            </Show>
+                }
+            }</Show>
         </List>
     }
 }
@@ -184,7 +221,7 @@ fn ActionPin(
 ) -> NodeId {
     let id = format!("{prefix}.pin.{}", action.id());
     let key = action.key();
-    // A named one is filled, but in a title bar, where every tool is a piece of the bar.
+    // A named one stands out, but in a title bar, which has room for more of them.
     let place = Placed::here();
     let role = create_memo(
         move || match labelled.get() && place.get() != Place::Title {
@@ -193,7 +230,7 @@ fn ActionPin(
         },
     );
     let icon_only = create_memo(move || !labelled.get());
-    let padding = create_memo(move || match labelled.get() {
+    let padding = create_memo(move || match labelled.get() && !place.get().in_pieces() {
         true => Padding::horizontal(LABEL_MARGIN),
         false => Padding::ZERO,
     });
