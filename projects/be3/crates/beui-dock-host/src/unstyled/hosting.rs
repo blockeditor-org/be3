@@ -73,8 +73,7 @@ impl Declared {
     }
 
     fn knows(&self, tab: TabId) -> bool {
-        self.tabs.contains(&tab)
-            || self.dialogs.contains_key(&tab) || self.bars.contains_key(&tab)
+        self.tabs.contains(&tab) || self.dialogs.contains_key(&tab) || self.bars.contains_key(&tab)
     }
 
     fn frames(&self, tab: TabId) -> bool {

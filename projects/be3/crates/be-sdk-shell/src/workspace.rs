@@ -9,7 +9,7 @@ use std::rc::Rc;
 use be_sdk_beui::be_sdk_ui::{BlockCatalog, BlockLabel, BlockTypes};
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::dock::{
-    DockEntry, DockId, DockNode, DockPane, DockTab, DockWindow, DockWindowOpening, DockWindowPlace,
+    DockClosedTab, DockEntry, DockId, DockNode, DockPane, DockTab, DockWindow, DockWindowOpening, DockWindowPlace,
     DockingLayout, DockingSnapshot, TabId,
 };
 use be_sdk_beui::beui::icons::{Glyph, ICON_APP_WINDOW, ICON_MONITOR};
@@ -907,6 +907,32 @@ impl Workspace {
         documents.find(same)?.view.block()
     }
 
+    /// The tabs closed since they were shown last, each by the view of the document it showed,
+    /// while a phone's switcher lists them (`ClosedTab`).
+    pub fn closed_tabs(&self) -> Memo<Vec<Uuid>> {
+        let workspace = *self;
+        create_memo(move || {
+            if !workspace.phone.get() {
+                return Vec::new();
+            }
+            let closed = workspace.closed().into_iter();
+            closed.filter_map(|documents| documents.first()?.view.block()).collect()
+        })
+    }
+
+    fn closed(&self) -> Vec<Vec<SavedDocument>> {
+        let recent = self.editor.view_state::<Recent>().get();
+        let mut tabs = recent.ok().flatten().unwrap_or_default().listed();
+        self.views.with(|open| {
+            let open: HashSet<Uuid> = open.values().copied().collect();
+            tabs.retain(|documents| {
+                let mut views = documents.iter().filter_map(|held| held.view.block());
+                views.all(|view| !open.contains(&view))
+            });
+        });
+        tabs
+    }
+
     /// Shows the document of a tab shown last whose view is `view`. One that is closed is opened
     /// as it was, with those of its documents that are not open elsewhere since.
     fn show_recent(&self, view: Uuid) {
@@ -1618,6 +1644,38 @@ pub fn BlockTab(
                 on_history
             />
         </DockTab>
+    }
+}
+
+/// The tab closed whose document shown last had the view `view` (`Workspace::closed_tabs`).
+#[component]
+pub fn ClosedTab(workspace: Workspace, view: Uuid) -> DockNode {
+    let documents = create_memo(move || {
+        let closed = workspace.closed().into_iter();
+        let is = |held: &SavedDocument| held.view.block() == Some(view);
+        let mut closed = closed.filter(|documents| documents.first().is_some_and(is));
+        closed.next().unwrap_or_default()
+    });
+    let shown = create_memo(move || {
+        let shown = documents.with(|documents| documents.first().copied())?;
+        match saved::item(&shown).page_editor(&workspace.types()) {
+            Some(page) => Some((page.name.clone(), page.icon)),
+            None => {
+                let label = workspace.label(shown.block, shown.block_type);
+                Some((label.name.clone(), be_sdk_beui::label_glyph(&label)))
+            }
+        }
+    });
+    let title = create_memo(move || {
+        let title = shown.get().map(|(name, _)| name).unwrap_or_default();
+        match documents.with(Vec::len) {
+            0 | 1 => title,
+            several => format!("{title} +{}", several - 1),
+        }
+    });
+    let icon = create_memo(move || shown.get()?.1);
+    view! {
+        <DockClosedTab id={view.to_string()} title icon on_open={move || workspace.show_recent(view)} />
     }
 }
 

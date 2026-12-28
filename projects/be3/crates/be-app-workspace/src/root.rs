@@ -15,7 +15,7 @@ use be_sdk_beui::{
     TopBar,
 };
 use be_sdk_shell::{
-    BlockTab, PanelStatus, PanelWindow, ProgramTab, ProgramWindow, UnshownWindows, WindowDialog,
+    BlockTab, ClosedTab, PanelStatus, PanelWindow, ProgramTab, ProgramWindow, UnshownWindows, WindowDialog,
     Workspace, WorkspaceDialogs,
 };
 use beui::Key;
@@ -160,6 +160,7 @@ fn WorkspaceBody(shell: Shell) -> NodeId {
     });
     let dialog_windows = workspace.dialogs();
     let panels = workspace.panels();
+    let closed = workspace.closed_tabs();
     let histories = create_memo(move || Vec::from_iter(history.open_of()));
     view! {
         <Frame @node_ref={&surface}>
@@ -190,6 +191,9 @@ fn WorkspaceBody(shell: Shell) -> NodeId {
                                 </ForEach>
                             </DockPane>
                         </DockSplit>
+                        <ForEach value={closed}>|view: Uuid|
+                            <ClosedTab workspace view />
+                        </ForEach>
                         <ForEach value={panels}>|panel: HostPanel|
                             <PanelWindow workspace panel />
                         </ForEach>
