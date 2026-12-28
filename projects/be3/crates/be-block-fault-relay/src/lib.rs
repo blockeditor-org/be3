@@ -32,6 +32,8 @@ struct State {
     /// Which requests end the connection they come on (`refuse`).
     refusing: Mutex<Option<Refused>>,
     holding_at: Mutex<Option<Refused>>,
+    /// Which requests the relay answers itself, and with what (`answer`).
+    answering: Mutex<Option<(Refused, Vec<u8>)>>,
     /// How long each read from the server waits before it goes on to the client
     /// (`delay_answers`).
     answer_delay: Mutex<std::time::Duration>,
@@ -65,6 +67,15 @@ struct Link {
     held: watch::Sender<u64>,
     answer_delay: std::time::Duration,
     rewriting: Arc<Mutex<Option<Rewrite>>>,
+    /// The relay's own answers on their way to the client.
+    answers: Arc<Mutex<Vec<u8>>>,
+    answered: Arc<tokio::sync::Notify>,
+}
+
+impl Link {
+    fn take_answers(&self) -> Vec<u8> {
+        std::mem::take(&mut *self.answers.lock().unwrap_or_else(PoisonError::into_inner))
+    }
 }
 
 impl Relay {
@@ -100,6 +111,7 @@ impl Relay {
             counters: Mutex::new(Vec::new()),
             refusing: Mutex::new(None),
             holding_at: Mutex::new(None),
+            answering: Mutex::new(None),
             answer_delay: Mutex::new(std::time::Duration::ZERO),
             rewriting: Arc::default(),
         });
@@ -275,6 +287,17 @@ impl Relay {
             .unwrap_or_else(PoisonError::into_inner) = refused;
     }
 
+    /// Answers each request a client sends that `asked` matches with `answer`, encoded as the
+    /// server encodes its own, before the server does: the client hears what the server says after
+    /// that no more. `None` answers nothing again.
+    pub fn answer(&self, answering: Option<(Refused, Vec<u8>)>) {
+        *self
+            .state
+            .answering
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = answering;
+    }
+
     pub fn count(
         &self,
         counted: impl Fn(be_wasm_ops::MethodId, &[u8]) -> bool + Send + 'static,
@@ -321,6 +344,8 @@ async fn accept(listener: TcpListener, state: Arc<State>) {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner),
             rewriting: Arc::clone(&state.rewriting),
+            answers: Arc::default(),
+            answered: Arc::default(),
         };
         {
             // Checked under the links' lock, which `offline` takes to cut them after setting
@@ -407,12 +432,21 @@ async fn pump(
                 drop(let_go);
                 Woke::LetGo
             }
+            () = link.answered.notified(), if heard.is_none() && frames.unread.is_empty() => {
+                Woke::Answered
+            }
             () = tokio::time::sleep_until(due.unwrap_or_else(tokio::time::Instant::now)),
                 if due.is_some() => Woke::Due,
         };
         let read = match woke {
             Woke::Read(read) => Some(read),
             Woke::LetGo => None,
+            Woke::Answered => {
+                if !send(&mut to, &mut delayed, delay, link.take_answers()).await {
+                    return;
+                }
+                continue;
+            }
             Woke::Due => {
                 if let Some((_, bytes)) = delayed.pop_front()
                     && let Some(to) = &mut to
@@ -470,7 +504,26 @@ async fn pump(
                 }
             }
             state.heard.send_modify(|heard| *heard += read as u64);
-            let messages = frames.heard(&buffer[..read]);
+            let starts = frames.starts(&buffer[..read]);
+            if let Some((asked, answer)) = &*state
+                .answering
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+            {
+                let mut answers = link.answers.lock().unwrap_or_else(PoisonError::into_inner);
+                for (op, ..) in starts
+                    .iter()
+                    .filter(|(_, method, args)| asked(*method, args))
+                {
+                    answers.extend(completed(*op, answer));
+                }
+                if !answers.is_empty() {
+                    link.answered.notify_one();
+                }
+            }
+            let messages: Vec<_> = (starts.into_iter())
+                .map(|(_, method, args)| (method, args))
+                .collect();
             let refused = state
                 .refusing
                 .lock()
@@ -510,6 +563,15 @@ async fn pump(
                     }
                 }
             }
+        }
+        if heard.is_none() {
+            // What the server answers the same requests may be read before this wakes for them.
+            if frames.unread.is_empty()
+                && !send(&mut to, &mut delayed, delay, link.take_answers()).await
+            {
+                return;
+            }
+            frames.starts(&buffer[..read]);
         }
         if heard.is_none()
             && let Some((from, to)) = &*link
@@ -575,6 +637,8 @@ enum Woke {
     Read(std::io::Result<usize>),
     /// What was held back is let go.
     LetGo,
+    /// The relay answered requests itself.
+    Answered,
     /// The first delayed answer is due.
     Due,
 }
@@ -592,6 +656,11 @@ pub struct Requests {
 impl Requests {
     /// The calls `bytes` complete, each its method and encoded arguments.
     pub fn heard(&mut self, bytes: &[u8]) -> Vec<(be_wasm_ops::MethodId, Vec<u8>)> {
+        let starts = self.starts(bytes).into_iter();
+        starts.map(|(_, method, args)| (method, args)).collect()
+    }
+
+    fn starts(&mut self, bytes: &[u8]) -> Vec<Start> {
         self.unread.extend_from_slice(bytes);
         if !self.upgraded {
             let Some(end) = self
@@ -606,15 +675,31 @@ impl Requests {
         }
         let mut messages = Vec::new();
         while let Some((payload, length)) = frame(&self.unread) {
-            if let Ok((be_wasm_ops::FrameHead::Start { method, .. }, args)) =
+            if let Ok((be_wasm_ops::FrameHead::Start { op, method, .. }, args)) =
                 be_wasm_ops::FrameHead::split(&payload)
             {
-                messages.push((method, args.to_vec()));
+                messages.push((op, method, args.to_vec()));
             }
             self.unread.drain(..length);
         }
         messages
     }
+}
+
+/// A call a client starts: its method and encoded arguments.
+type Start = (be_wasm_ops::OpId, be_wasm_ops::MethodId, Vec<u8>);
+
+/// The WebSocket message a server ends the call `op` with, answering `answer`.
+fn completed(op: be_wasm_ops::OpId, answer: &[u8]) -> Vec<u8> {
+    let head = be_wasm_ops::FrameHead::Complete { op, error: None };
+    let payload = head.frame(&be_wasm_ops::Carried::encoded(answer.to_vec()));
+    let length = u16::try_from(payload.len()).expect("the relay's own answers are short");
+    let [high, low] = length.to_be_bytes();
+    let head = match length {
+        ..126 => vec![0x82, low],
+        _ => vec![0x82, 126, high, low],
+    };
+    [head, payload].concat()
 }
 
 fn frame(bytes: &[u8]) -> Option<(Vec<u8>, usize)> {

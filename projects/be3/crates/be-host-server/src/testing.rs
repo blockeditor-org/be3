@@ -21,6 +21,9 @@ use uuid::Uuid;
 
 use crate::EmbeddedServer;
 
+/// The reads a test's server fails, by what they ask (`Server::fail_reads`).
+pub type FailedReads = Arc<dyn Fn(&be_block_protocol::Query) -> bool + Send + Sync>;
+
 /// How a test's server is set up.
 #[derive(Clone)]
 pub struct Options {
@@ -451,6 +454,28 @@ impl Server {
             relay.refuse(refused.clone());
         }
         self.inner.wire.refuse(refused);
+    }
+
+    /// Has each device's relay answer the reads `failing` matches as a server whose store fails
+    /// does, until `fail_reads(None)`.
+    pub fn fail_reads(&self, failing: Option<FailedReads>) {
+        use be_block_protocol::{Error, ErrorCode, Page, server::__args};
+        let refusal: Result<Page, Error> = Err(Error {
+            code: ErrorCode::Storage,
+            message: "a store the test failed".to_owned(),
+        });
+        let answer = be_wasm_ops::encode(&refusal);
+        let answering = failing.map(|failing| {
+            let asked: Refused = Arc::new(move |method, args| {
+                method == __args::SERVER_READ
+                    && be_wasm_ops::decode::<__args::ServerReadArgs>(args)
+                        .is_some_and(|asked| failing(&asked.query))
+            });
+            (asked, answer)
+        });
+        for relay in self.relays() {
+            relay.answer(answering.clone());
+        }
     }
 
     /// Ends every connection to it so far, stalled and held ones too, as a network that comes

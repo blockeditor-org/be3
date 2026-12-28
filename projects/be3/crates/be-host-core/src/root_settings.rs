@@ -44,6 +44,13 @@ pub struct ProfileEntry {
     pub current: bool,
 }
 
+/// Whether `block`, which the settings name or the person chose, is known to be there; `owner` asks
+/// for it.
+fn present(owner: be_host_stack::Owner, block: Uuid) -> bool {
+    be_host_stack::want(owner, vec![be_host_stack::Query::Block(block)]);
+    be_host_stack::node(block).is_some()
+}
+
 fn decode<C: BlockContent>(block: Uuid) -> Option<C> {
     be_host_stack::hold(block, C::CONTENT_TYPE);
     C::decode(be_host_stack::content(block)?.bytes()).ok()
@@ -57,7 +64,6 @@ struct Cache {
     roots: Option<Vec<(Uuid, Uuid, Uuid)>>,
     settings: HashMap<Uuid, Settings>,
     profiles: HashMap<Uuid, SettingsProfile>,
-    editors: HashMap<Uuid, Uuid>,
     offline: HashMap<Uuid, OfflineSettings>,
 }
 
@@ -80,12 +86,9 @@ impl Cache {
     fn heard(&mut self, changes: &be_host_stack::Changes) {
         if changes.graph {
             self.roots = None;
-            // A session's editor is read from its metadata in the graph.
-            self.editors.clear();
         }
         self.settings.retain(|block, _| !changes.block(*block));
         self.profiles.retain(|block, _| !changes.block(*block));
-        self.editors.retain(|block, _| !changes.block(*block));
         self.offline.retain(|block, _| !changes.block(*block));
     }
 }
@@ -143,6 +146,10 @@ impl SettingsGraph for Stack<'_> {
     }
 
     fn settings_profile(&self, block: Uuid) -> Option<SettingsProfile> {
+        // One that is nowhere would be made as it is held.
+        if !present(be_host_stack::Owner::Profile, block) {
+            return None;
+        }
         let mut cache = self.0.borrow_mut();
         Cache::read(
             &mut cache.profiles,
@@ -233,6 +240,12 @@ impl RootSettings {
 
     pub fn find(&self) -> Option<Uuid> {
         self.root.find(&self.graph())
+    }
+
+    /// The settings block that may open later, which nothing is made anew before
+    /// (`be_block::root_settings::RootSettings::awaited`).
+    pub fn awaited(&self) -> Option<Uuid> {
+        self.root.awaited(&self.graph())
     }
 
     pub fn ensure(&mut self) -> Option<Uuid> {
@@ -337,16 +350,11 @@ impl RootSettings {
     }
 
     pub fn session_editor(&self, session: Uuid) -> Option<Uuid> {
-        let mut cache = self.cache.borrow_mut();
-        Cache::read(&mut cache.editors, session, VIEW_TYPE, || {
-            Some(
-                be_host_stack::node(session)?
-                    .metadata
-                    .get(&VIEW_EDITOR)
-                    .filter(|editor| !editor.is_nil())
-                    .unwrap_or(self.shell),
-            )
-        })
+        let editor = be_host_stack::node(session)?.metadata.get(&VIEW_EDITOR);
+        // Once it is known to be there: opening a block that is nowhere makes it.
+        be_host_stack::hold(session, VIEW_TYPE);
+        let named = editor.filter(|editor| !editor.is_nil());
+        Some(named.unwrap_or(self.shell))
     }
 
     fn offline_layer(&self, block: Option<Uuid>) -> Option<OfflineSettings> {
@@ -600,19 +608,24 @@ impl RootSettings {
     pub fn ensure_profile(&mut self, client: Uuid, class: DeviceClass, name: &str) -> Option<Uuid> {
         self.ensure()?;
         let settings = self.settings()?;
+        let nowhere = |profile| Self::nowhere(be_host_stack::Owner::Profile, profile);
         let stored = settings.profile(client);
         if let Some(chosen) = self.chosen_profile {
-            if stored != Some(chosen) {
+            if stored != Some(chosen) && !nowhere(chosen) {
                 return Some(chosen);
             }
             self.chosen_profile = None;
         }
+        let stored = stored.filter(|profile| !nowhere(*profile));
         if stored.is_some() {
             self.created_profile = None;
             return stored;
         }
         if self.created_profile.is_some() {
             return self.created_profile;
+        }
+        if self.awaited().is_some() {
+            return None;
         }
         let display = class.display_settings();
         let defaults = display != be_block::DisplaySettings::default();
@@ -648,30 +661,32 @@ impl RootSettings {
         self.set_up.take()
     }
 
-    /// Whether the settings name a `session` that is no block.
-    fn nowhere(session: Uuid) -> bool {
-        let query = be_host_stack::Query::Block(session);
-        be_host_stack::want(be_host_stack::Owner::Session, vec![query]);
-        be_host_stack::node(session).is_none() && be_host_stack::ready(query)
+    /// Whether `block` is known to be no block (`present`).
+    fn nowhere(owner: be_host_stack::Owner, block: Uuid) -> bool {
+        !present(owner, block) && be_host_stack::ready(be_host_stack::Query::Block(block))
     }
 
     pub fn ensure_session(&mut self, client: Uuid, name: &str) -> Option<Uuid> {
         self.ensure()?;
         let settings = self.settings()?;
+        let nowhere = |session| Self::nowhere(be_host_stack::Owner::Session, session);
         let stored = settings.session(self.shell, client);
-        let stored = stored.filter(|session| !Self::nowhere(*session));
         if let Some(chosen) = self.chosen_session {
-            if stored != Some(chosen) {
+            if stored != Some(chosen) && !nowhere(chosen) {
                 return Some(chosen);
             }
             self.chosen_session = None;
         }
+        let stored = stored.filter(|session| !nowhere(*session));
         if stored.is_some() {
             self.created_session = None;
             return stored;
         }
         if self.created_session.is_some() {
             return self.created_session;
+        }
+        if self.awaited().is_some() {
+            return None;
         }
         let name = match self.shell == DESKTOP_EDITOR {
             true => "Desktop",

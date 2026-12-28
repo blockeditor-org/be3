@@ -6842,9 +6842,10 @@ async fn list(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, wanted: Vec<
     for (listing, answer) in wanted.into_iter().zip(answers) {
         let (sequence, summaries) = match answer {
             Ok(listed) => (listed.sequence, listed.blocks),
-            // The listing is not this account's to read now: nothing heard before it was asked
-            // outlasts that.
-            Err(ClientError::Refused(..)) => (asked_at, Vec::new()),
+            // Nothing heard before it was asked outlasts that.
+            Err(ClientError::Refused(code, _)) if not_to_be_read(listing, code) => {
+                (asked_at, Vec::new())
+            }
             Err(error) => {
                 // See `asked_again`.
                 let unreachable = asked_again(
@@ -6967,6 +6968,28 @@ pub(crate) fn asked_again(
     attached: bool,
 ) -> bool {
     error.is_unreachable() && !on_current_connection && attached
+}
+
+/// Whether a refusal with `code` answers that the block `listing` is of isn't there for this
+/// account, so the listing is empty. Any other says nothing of what the listing holds: it fails,
+/// as what is empty may be made anew (the account's settings, a device's session).
+fn not_to_be_read(listing: Listing, code: be_block_protocol::ErrorCode) -> bool {
+    match listing {
+        Listing::Block(_) => code == be_block_protocol::ErrorCode::BlockNotFound,
+        Listing::Children(BlockParent::Block(_))
+        | Listing::Backrefs(_)
+        | Listing::References(_)
+        | Listing::OpenSettings(_) => {
+            matches!(
+                code,
+                be_block_protocol::ErrorCode::BlockNotFound
+                    | be_block_protocol::ErrorCode::PermissionDenied
+            )
+        }
+        Listing::Children(BlockParent::Root | BlockParent::Detached)
+        | Listing::Deleted
+        | Listing::Shared => false,
+    }
 }
 
 fn listing_failure(listing: Listing) -> &'static str {

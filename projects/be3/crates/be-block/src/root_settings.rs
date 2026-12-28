@@ -100,6 +100,13 @@ impl RootSettings {
         })
     }
 
+    /// The first of the account's settings blocks that doesn't open now and may later. It may name
+    /// what the others don't, so nothing they lack is made while there is one.
+    pub fn awaited(&self, graph: &dyn SettingsGraph) -> Option<Uuid> {
+        let mut blocks = own_settings_blocks(graph)?.into_iter();
+        blocks.find(|block| graph.unopened(*block) == Some(Unopened::ForNow))
+    }
+
     /// The block the account's settings are written to: the first that opens, or else the first
     /// that still may.
     pub fn find(&self, graph: &dyn SettingsGraph) -> Option<Uuid> {
@@ -108,9 +115,7 @@ impl RootSettings {
             let mut blocks = blocks.iter().copied();
             blocks.find(|block| graph.unopened(*block) == unopened)
         };
-        first(None)
-            .or(self.created)
-            .or_else(|| first(Some(Unopened::ForNow)))
+        first(None).or(self.created).or_else(|| self.awaited(graph))
     }
 
     pub fn ensure(&mut self, graph: &dyn SettingsGraph) -> Option<Uuid> {
@@ -268,6 +273,9 @@ impl<C: BlockContent + Default> RootSetting<C> {
         layer: SettingsLayer,
         content: C,
     ) -> Option<Uuid> {
+        if self.settings.awaited(graph).is_some() {
+            return None;
+        }
         let block = Uuid::now_v7();
         let set_kind = Settings::set_kind(C::CONTENT_TYPE, block);
         let parent = match layer {

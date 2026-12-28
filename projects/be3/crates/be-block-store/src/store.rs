@@ -269,7 +269,7 @@ impl ObjectStore for FileStore {
     }
 
     fn has(&self, hash: Hash) -> Result<bool, StoreError> {
-        Ok(self.path(hash).exists())
+        Ok(self.path(hash).try_exists()?)
     }
 
     fn remove(&self, hash: Hash) -> Result<(), StoreError> {

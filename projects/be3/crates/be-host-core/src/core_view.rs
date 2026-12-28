@@ -55,13 +55,15 @@ impl StackState {
         }
         let status = be_host_stack::status();
         let settings = self.root_settings.find();
-        let unopened = settings.and_then(be_host_stack::unopened);
+        // With a session to show, one that doesn't open holds nothing up.
+        let awaited = (self.root_settings.awaited()).filter(|_| self.awaited.is_none());
+        let unopened = awaited.and_then(be_host_stack::unopened);
         // Offline, what this device holds opens all the same: it fails only for what it lacks.
         let lacks = !status.connected
             && match settings {
                 // The session they name is one this device doesn't know.
                 Some(_) if self.awaited.is_some() => true,
-                Some(settings) => be_host_stack::out_of_reach(settings),
+                Some(settings) => be_host_stack::out_of_reach(awaited.unwrap_or(settings)),
                 None => !be_host_stack::ready(be_host_stack::Query::Roots),
             };
         let failed = be_host_stack::failed().filter(|failed| failed.tries.is_none() || lacks);

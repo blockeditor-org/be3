@@ -43,6 +43,7 @@ mod a_first_join_that_fails_while_connected_is_made_again;
 mod a_followers_offline_edit_merges_against_the_holders_seal_the_server_pruned;
 mod a_head_a_newer_version_saved_is_unreadable_and_not_reset;
 mod a_head_gone_everywhere_opens_once_more_then_is_unreadable;
+mod a_head_missing_before_any_join_answered_is_gone_only_once_one_did;
 mod a_head_saved_as_a_damaged_one_opens_is_not_reset;
 mod a_head_that_does_not_open_before_the_server_has_the_block_is_reset_once;
 mod a_head_that_does_not_open_is_reset;
@@ -2038,10 +2039,23 @@ async fn opened_early_after_a_crash(
     replicas: Replicas<Quiet>,
     block: Uuid,
 ) -> Replicas<Quiet> {
-    use be_type_example_counter::CounterContent;
     drop(replicas);
     let clock = be_block_client::Clock::manual();
-    let mut replicas = Replicas::new(test_modules(clock.clone()).await);
+    let replicas = Replicas::new(test_modules(clock.clone()).await);
+    let mut replicas = opened_early(peer, shared, &clock, replicas, block).await;
+    replicas.attach(block, 7, true);
+    replicas
+}
+
+/// Opens the counter `block` in `replicas`, whose modules go by `clock`, while its join waits.
+async fn opened_early(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    clock: &be_block_client::Clock,
+    mut replicas: Replicas<Quiet>,
+    block: Uuid,
+) -> Replicas<Quiet> {
+    use be_type_example_counter::CounterContent;
     let waited = async {
         loop {
             clock.advance(crate::EARLY_OPEN);
