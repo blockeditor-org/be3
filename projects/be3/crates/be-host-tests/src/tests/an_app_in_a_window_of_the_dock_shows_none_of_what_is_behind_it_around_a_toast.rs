@@ -12,7 +12,7 @@ fn an_app_in_a_window_of_the_dock_shows_none_of_what_is_behind_it_around_a_toast
     open_add_to_my_files(&mut host);
     host.run(&["upload", &picture, "\"Import a file…\""]);
     host.wait("Tab \"Blue.png\" selected");
-    host.click("Tab \"Settings\"");
+    open_settings(&mut host);
     host.click("#settings.display");
     host.wait("#display.motion");
     host.run(&["click", "#dock.grip.editors", "right"]);
