@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use be_block_commit::DAY;
-use be_block_model::{Document, Edit, Map, Model, ObjectId};
+use be_block_model::{Document, Edit, Map, Misread, Model, ObjectId};
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 
@@ -85,6 +85,13 @@ pub enum LinkSharing {
     Off,
 }
 
+/// What a policy that is unset in a layer is while something in the layer does not read (`misread`):
+/// the strictest there is, as it may be the one that does not read, set by a newer build to what
+/// this one would otherwise allow.
+fn unread<P>(misread: Option<Misread>, strictest: P) -> Option<P> {
+    misread.map(|_| strictest)
+}
+
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 pub struct OrganizationPolicies {
@@ -95,17 +102,27 @@ pub struct OrganizationPolicies {
     pub storage_quota: Option<u64>,
     /// Who share links may admit.
     pub link_sharing: Option<LinkSharing>,
+    #[schema(unknown)]
+    pub misread: Option<Misread>,
 }
 
 impl OrganizationPolicies {
     pub fn shares_outside(&self) -> bool {
-        self.outside_sharing.unwrap_or_default() == Allowance::Allowed
+        let outside = self.outside_sharing;
+        outside
+            .or(unread(self.misread, Allowance::Blocked))
+            .unwrap_or_default()
+            == Allowance::Allowed
     }
 
     /// Who share links may admit as the policies stand: no one from outside where nothing is
     /// shared outside.
     pub fn link_sharing(&self) -> LinkSharing {
-        match self.link_sharing.unwrap_or_default() {
+        let links = self.link_sharing;
+        match links
+            .or(unread(self.misread, LinkSharing::Off))
+            .unwrap_or_default()
+        {
             LinkSharing::Anyone if !self.shares_outside() => LinkSharing::Members,
             other => other,
         }
@@ -116,7 +133,9 @@ impl OrganizationPolicies {
     }
 
     pub fn workspace_creation(&self) -> WhoMay {
-        self.workspace_creation.unwrap_or_default()
+        self.workspace_creation
+            .or(unread(self.misread, WhoMay::Administrators))
+            .unwrap_or_default()
     }
 
     pub fn history_kept_for(&self) -> i64 {
@@ -159,6 +178,7 @@ impl Layered for OrganizationPolicies {
             history_days: self.history_days.or(lower.history_days),
             storage_quota: self.storage_quota.or(lower.storage_quota),
             link_sharing: self.link_sharing.or(lower.link_sharing),
+            misread: self.misread.or(lower.misread),
         }
     }
 }
@@ -191,6 +211,8 @@ pub struct OfflineSettings {
     pub workspaces: Map<Uuid, bool>,
     pub on_lost_access: Option<LostAccess>,
     pub grace_days: Option<u32>,
+    #[schema(unknown)]
+    pub misread: Option<Misread>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
@@ -224,7 +246,11 @@ impl OfflineSettings {
     }
 
     pub fn choice(resolution: &Resolution<Self>, workspace: Uuid, personal: bool) -> OfflineChoice {
-        let policy = organization(resolution, |layer| layer.policy);
+        let policy = organization(resolution, |layer| {
+            layer
+                .policy
+                .or(unread(layer.misread, OfflinePolicy::Blocked))
+        });
         let own = resolution.value().workspaces.get(&workspace).copied();
         let (keep, fixed) = match policy.unwrap_or_default() {
             OfflinePolicy::Required => (true, true),
@@ -233,7 +259,12 @@ impl OfflineSettings {
         };
         let on_lost_access = match personal {
             true => LostAccess::Keep,
-            false => organization(resolution, |layer| layer.on_lost_access).unwrap_or_default(),
+            false => organization(resolution, |layer| {
+                layer
+                    .on_lost_access
+                    .or(unread(layer.misread, LostAccess::Delete))
+            })
+            .unwrap_or_default(),
         };
         let days =
             organization(resolution, |layer| layer.grace_days).unwrap_or(Self::DEFAULT_GRACE_DAYS);
@@ -271,6 +302,7 @@ impl Layered for OfflineSettings {
             workspaces: union(&self.workspaces, &lower.workspaces),
             on_lost_access: self.on_lost_access.or(lower.on_lost_access),
             grace_days: self.grace_days.or(lower.grace_days),
+            misread: self.misread.or(lower.misread),
         }
     }
 }

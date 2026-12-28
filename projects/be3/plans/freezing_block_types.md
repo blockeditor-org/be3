@@ -85,9 +85,6 @@ No step freezes these; whichever does has more to settle than its bytes.
 
 - Its enums say whether they grow, `#[schema(closed)]` as they are now: `TagColor` (a workspace's
   tags), `MapColor`, `ChatEntry`, and the repository's `Action` and `ConflictKind`.
-- An organization's policies (`WhoMay`, `LinkSharing`, `OfflinePolicy`, `LostAccess`) fail closed. One
-  that does not read is taken for unset, which is the permissive choice, so a stricter one that only a
-  newer version knows would allow what it forbids. An unread one must be the strictest there is.
 - A settings map (what `DisplaySettings` holds by screen) says of an entry it does not read that it
   is there, as a database's cell does. It shows nothing of one now.
 
