@@ -19,7 +19,7 @@ fn a_later_build_may_not_change_what_older_builds_would_misread() {
     refused::<ClosedShape, ShapeV2>(
         "is #[schema(closed)], so an older build could not read a new variant (Square)",
     );
-    refused::<Config, ConfigLater>("#[schema(default = ...)] is what an older build reads");
+    refused::<Config, ConfigLater>("default is what an older build reads");
     refused::<ShapeV2, ShapeOtherDefault>("default variant");
     // Bytes are not packed numbers, and a list of items reads only items of its wire type.
     refused::<Vec<u8>, Vec<u16>>("[] was `u8` and cannot become `u16`");
