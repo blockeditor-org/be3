@@ -2548,6 +2548,7 @@ dependencies = [
  "beui-fonts",
  "beui-paint-format",
  "beui-paint-snapshot",
+ "uuid",
  "wgpu",
 ]
 
@@ -2664,6 +2665,7 @@ dependencies = [
  "be-sdk-api",
  "beui",
  "beui-host",
+ "uuid",
 ]
 
 [[package]]
@@ -2738,6 +2740,7 @@ version = "0.1.0"
 dependencies = [
  "be-wasm-ops",
  "be-wasm-schema",
+ "uuid",
 ]
 
 [[package]]
@@ -4117,6 +4120,7 @@ dependencies = [
  "be-wasm-interface",
  "be-wasm-schema",
  "futures-core",
+ "uuid",
 ]
 
 [[package]]
@@ -4317,6 +4321,7 @@ dependencies = [
  "be-wasm-ops",
  "be-wasm-password",
  "be-wasm-schema",
+ "uuid",
 ]
 
 [[package]]
@@ -4996,6 +5001,7 @@ dependencies = [
  "tree-sitter-md",
  "tree-sitter-rust",
  "tree-sitter-zig",
+ "uuid",
 ]
 
 [[package]]
