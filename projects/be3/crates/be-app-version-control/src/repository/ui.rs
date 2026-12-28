@@ -15,7 +15,7 @@ pub fn RepositoryView(editor: Editor) -> NodeId {
     let content = editor.block_content::<RepositoryContent>();
     let upstream = content.project(|content| content.root().upstream);
     let status = hold(editor.version_status().signal());
-    let editable = editor.editable();
+    let editable = editor.editable().signal();
     let branches = create_memo(move || {
         status.with(|status| {
             status

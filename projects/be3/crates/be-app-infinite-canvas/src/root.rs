@@ -10,7 +10,7 @@ use be_sdk_beui::beui::dock::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{Creation, Editor};
+use be_sdk_beui::{Creation, Editor, LiveExt};
 use uuid::Uuid;
 
 pub(crate) mod actions;
@@ -62,7 +62,7 @@ pub struct CanvasRoot;
 impl be_sdk_beui::BeuiRoot for CanvasRoot {
     #[component]
     fn View(editor: Editor) -> Root {
-        let presented = editor.presenting();
+        let presented = editor.presenting().signal();
         view! {
             <Root>
                 <Loaded>
@@ -107,7 +107,7 @@ fn CanvasEditor(editor: Editor) -> NodeId {
     let content = NodeRef::new();
     editor.content(&content);
     editor.keep_fitted(|| Some(Fit::Centre));
-    let chrome = editor.chrome_shown();
+    let chrome = editor.chrome_shown().signal();
     let scope = NodeRef::new();
     action_scope(&scope);
     let actions = canvas_actions(state);

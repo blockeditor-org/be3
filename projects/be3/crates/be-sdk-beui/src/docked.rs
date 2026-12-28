@@ -5,6 +5,7 @@ use beui::styled::{MenuNode, menu_action};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
+use crate::LiveExt;
 use be_sdk::{EditorHost, ViewId, ViewRef};
 use be_sdk_api as api;
 use be_sdk_api::{
@@ -105,7 +106,7 @@ impl DockedTabs {
             self.kept.handle(),
             Rc::downgrade(&link),
         ));
-        beui::dock::provide_dock_chrome(editor.chrome_shown());
+        beui::dock::provide_dock_chrome(editor.chrome_shown().signal());
         self.built.set(Some(docked));
         match docked {
             true => {

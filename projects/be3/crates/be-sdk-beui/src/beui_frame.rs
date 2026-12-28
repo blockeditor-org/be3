@@ -103,10 +103,9 @@ pub(crate) fn FrameChrome(
     // The editor's own commands: only what its view adds, not another editor's in the same
     // document.
     let items = menu_scope();
-    let anchor = editor.frame_anchor();
-    beui::styled::provide_frame_anchor(create_memo(move || anchor.get()));
+    beui::styled::provide_frame_anchor(editor.frame_anchor().signal());
     let placed = editor.placed_content();
-    beui::dock::provide_dock_shows_through(create_memo(move || placed.get().is_some()));
+    beui::dock::provide_dock_shows_through(create_memo(move || placed.read().is_some()));
     let palette = create_signal(false);
     let host = editor.host();
     let host_palette = host.host_palette();
@@ -315,7 +314,7 @@ impl Watched {
     }
 
     fn read(&self) -> BarState {
-        let editable = self.editor.editable().get() && self.can_edit();
+        let editable = self.editor.editable().read() && self.can_edit();
         // An editor's own history says itself what it can step.
         let steps = editable || self.editor.own_history().is_some();
         let history = self.history();
@@ -517,7 +516,7 @@ fn frame_actions(
         .enabled(can(|state| state.can_redo))
         .register(),
         rename: Action::new("editor.rename", "Rename", move || {
-            let tab = editor.frame_anchor().get_untracked();
+            let tab = editor.frame_anchor().get();
             editor.rename_block(id, crate::PickAnchor::from(tab))
         })
         .glyph(ICON_PENCIL_LINE)
@@ -663,7 +662,7 @@ pub(crate) fn FrameMenu(
 
 #[component]
 fn PlacedHole(editor: Editor) -> NodeId {
-    let placed = editor.placed_content();
+    let placed = editor.placed_content().signal();
     view! {
         <Container>|size: ReadSignal<Vec2>| {
             let strips = create_memo(move || hole_strips(size.get(), placed.get()));

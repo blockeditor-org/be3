@@ -5,6 +5,7 @@ use std::time::Duration;
 use super::*;
 use crate::HostContent;
 
+mod how_an_editor_is_shown_is_told_once_all_of_it_is_set_and_to_no_other_editor;
 mod view_state_is_sent_once_it_is_still_and_every_few_seconds_at_least;
 mod view_state_waiting_goes_at_once_as_its_editor_hides_closes_or_is_put_away;
 

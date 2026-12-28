@@ -1,3 +1,4 @@
+use be_sdk_beui::LiveExt;
 use beui::canvas::{Canvas, CanvasItem};
 use beui::styled::Root;
 use beui::{Align, CanvasView, Rect, Vec2, pos2};
@@ -27,7 +28,7 @@ fn Barred(editor: Editor) -> NodeId {
     let (content, canvas) = (NodeRef::new(), NodeRef::new());
     editor.content(&content);
     editor.name_canvas(&canvas);
-    let view: ReadSignal<Option<CanvasView>> = editor.canvas();
+    let view: Memo<Option<CanvasView>> = editor.canvas().signal();
     view! {
         <List @node_ref=&content spacing=Space::None align=Align::Stretch>
             <Frame height={Size::Custom(BAR)} />

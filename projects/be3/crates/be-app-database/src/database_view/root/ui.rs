@@ -8,7 +8,7 @@ use be_sdk_beui::beui::dock::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Vec2};
-use be_sdk_beui::{Editor, Loaded};
+use be_sdk_beui::{Editor, LiveExt, Loaded};
 use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_database::DatabaseValueEditor;
 use be_sdk_ui_database::DatabaseValueChange;
@@ -67,7 +67,7 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
         editor.set_intrinsic_size(size);
     });
 
-    let chrome = editor.chrome_shown();
+    let chrome = editor.chrome_shown().signal();
     let opened = open_row(data);
     let beside = create_memo(move || opened.get().is_some());
     let code = move || {

@@ -103,7 +103,7 @@ pub use clock::{frame_time, instant_at, utc_offset, wall_clock};
 pub use content::{ContentGesture, LiveContent, Objects, Projected};
 pub use editor_state::{
     ArtifactsCore, ChildState, ChildTarget, ContentCache, CreationCore, EditorCore, Fit,
-    PlacedChild, PointScale, ShownEditor, SubregionContent, fit_content, short_id,
+    PlacedChild, PointScale, SubregionContent, fit_content, short_id,
 };
 pub use events::ShellRequest;
 pub use graph::{BlockGraph, BlockInfo, BlockList, GraphCommand, Search};

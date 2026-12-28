@@ -138,7 +138,7 @@ owns that camera (projects/be3/guides/pan_and_zoom.md;
 projects/be3/decisions/pan_and_zoom_camera_belongs_to_the_host.md): `editor.canvas()` is
 the `CanvasView` a beui `Canvas` takes, in the points of the canvas the editor
 names with `editor.name_canvas(&node_ref)`, and `editor.scale()` the zoom, both
-written before every frame. The editor keeps no zoom or offset of its own and
+set before every frame. The editor keeps no zoom or offset of its own and
 asks to move the view with `editor.pan`, `zoom`, `reveal`, `fit` and
 `keep_fitted`.
 
@@ -246,7 +246,7 @@ for its text too).
 
 ## Presence
 
-`presence_visible()` says whether the editor shows where its person sees it,
+`visible()` says whether the editor shows where its person sees it,
 which is when a collaborative cursor is worth publishing and drawing: be-host
 says so while a view of it is on screen, and under a root from when the root
 opens it to show its block (`Forwarded::open`); `revealed()` asks the editor

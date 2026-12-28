@@ -931,7 +931,7 @@ fn keep_registered(
 ) -> Memo<Vec<Uuid>> {
     let nearest = editor.nearest_settings(editor.block_id(), PrefixRegistryContent::CONTENT_TYPE);
     let registry = create_memo(move || nearest.get().map(|set| set.block));
-    let editable = editor.editable();
+    let editable = editor.editable().signal();
     create_effect(move || {
         let (Some(database), true) = (database_id.get(), editable.get()) else {
             return;

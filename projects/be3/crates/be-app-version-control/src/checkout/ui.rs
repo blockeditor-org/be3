@@ -49,7 +49,7 @@ pub fn CheckoutView(editor: Editor) -> NodeId {
     let content = editor.block_content::<CheckoutContent>();
     let state = content.project(|content| content.root());
     let status = hold(editor.version_status().signal());
-    let editable = editor.editable();
+    let editable = editor.editable().signal();
     let summary = create_memo(move || {
         let branch = state.with(|state| state.branch.clone());
         status.with(|status| match &status.working {

@@ -112,7 +112,7 @@ impl State {
         });
         let hex_insert_mode = create_signal(false);
         let peers = editor.peers::<TextCursor>().signal();
-        let visible = editor.presence_visible();
+        let visible = editor.visible().signal();
         let remote_cursors = create_memo(move || {
             if !visible.get() {
                 return Vec::new();
@@ -124,7 +124,7 @@ impl State {
         let focused_embed = create_signal(None);
         let embed_sizes = create_signal(HashMap::new());
         let (may_edit, locked) = (
-            editor.editable(),
+            editor.editable().signal(),
             content.project(|text| text.is_locked(ObjectId::ROOT)),
         );
         let editable = create_memo(move || may_edit.get() && !locked.get());

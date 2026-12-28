@@ -8,7 +8,7 @@ use be_sdk_beui::beui::icons::{ICON_ARROW_LEFT, ICON_ARROW_RIGHT};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Color32, ImageFit, NodeId, PointerPress, Pos2, Rect, Vec2};
-use be_sdk_beui::{ContentFileReplace, Editor};
+use be_sdk_beui::{ContentFileReplace, Editor, LiveExt};
 
 use super::pages::{Pages, Shown, Viewport};
 use super::{filter, imported};
@@ -29,10 +29,10 @@ pub fn PdfEditor(editor: Editor) -> NodeId {
         .host()
         .performance(format!("PDF ({})", editor.block_id()));
 
-    let placed = editor.placed();
-    let canvas = editor.canvas();
-    let canvas_rect = editor.canvas_rect();
-    let device = editor.pixels_per_point();
+    let placed = editor.placed().signal();
+    let canvas = editor.canvas().signal();
+    let canvas_rect = editor.canvas_rect().signal();
+    let device = editor.pixels_per_point().signal();
     let (waker, rendered) = editor.woken();
     create_effect(move || {
         rendered.track();
@@ -89,7 +89,7 @@ pub fn PdfEditor(editor: Editor) -> NodeId {
 
     let name = block.project(|pdf| pdf.header().source_name.clone());
 
-    let chrome = editor.chrome_shown();
+    let chrome = editor.chrome_shown().signal();
     let content = NodeRef::new();
     editor.content(&content);
     let controls = Controls {
@@ -253,7 +253,7 @@ fn Viewer(editor: Editor, content: NodeRef, shown: Memo<Shown>) -> NodeId {
                     on_pointer={press.on_pointer()}
                     on_wheel={pan.wheel}
                 >
-                    <PageCanvas shown={shown} view={editor.canvas()} canvas />
+                    <PageCanvas shown={shown} view={editor.canvas().signal()} canvas />
                 </Interactive>
             </Bleed>
         </Frame>
@@ -337,8 +337,8 @@ pub fn PdfPreview(editor: Editor) -> NodeId {
     let performance = editor
         .host()
         .performance(format!("PDF preview ({})", editor.block_id()));
-    let placed = editor.placed();
-    let device = editor.pixels_per_point();
+    let placed = editor.placed().signal();
+    let device = editor.pixels_per_point().signal();
     let (waker, rendered) = editor.woken();
     create_effect(move || {
         rendered.track();

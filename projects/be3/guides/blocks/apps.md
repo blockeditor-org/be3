@@ -214,8 +214,8 @@ value has not arrived.
 
 The editor state over `EditorHost` is plain too (`be-sdk/src/editor_state.rs`):
 `EditorCore` (content cache, view state, peers, pan and zoom, reported sizes,
-placed children; `begin_frame` reads a `ShownEditor` in framework points, and
-reads the host only while its `EditorHost::change_flag` is raised),
+placed children, and how it is shown, each value a `Live` in framework points, which
+`begin_frame` sets; it reads the host only while its `EditorHost::change_flag` is raised),
 `ArtifactsCore`, `CreationCore`, `SettingsLayers<R>` and `SettingsChangeLog`.
 be-sdk-beui's `Editor`, `Artifacts`, `Creation`, `Fitting` and
 `LayeredSettings` wrap them with signals; what needs beui (placing children,

@@ -1664,9 +1664,9 @@ fn place_foreign(
 /// Whether the frame around this dock shows its chrome: a pane marked `chrome` is declared only
 /// while it does. An editor's frame provides it; with none, chrome always shows.
 #[derive(Clone, Copy)]
-struct DockChrome(ReadSignal<bool>);
+struct DockChrome(Memo<bool>);
 
-pub fn provide_dock_chrome(shown: ReadSignal<bool>) {
+pub fn provide_dock_chrome(shown: Memo<bool>) {
     provide_context(DockChrome(shown));
 }
 

@@ -12,7 +12,7 @@ reference editor.
 
 ## What the editor is given and asks for
 
-`editor.canvas()` and `editor.scale()` are signals the framework writes before
+`editor.canvas()` and `editor.scale()` are `Live`s the framework sets before
 every frame (`beui::reactive::CanvasView`, a plain `{origin, scale}`). An editor
 never told its view fills its space at a scale of one. It moves the camera by
 asking: `editor.pan(delta)` and `editor.reveal(rect)`, to centre a rectangle of its
@@ -34,7 +34,7 @@ that frame, which reaches out from it:
 ```rust
 <Frame @node_ref={&content}>
     <Bleed>
-        <Canvas @node_ref={&canvas} view={editor.canvas()}>..</Canvas>
+        <Canvas @node_ref={&canvas} view={editor.canvas().signal()}>..</Canvas>
     </Bleed>
 </Frame>
 ```

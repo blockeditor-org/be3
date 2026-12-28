@@ -2198,12 +2198,12 @@ impl EditorHost {
         own.into_iter().chain(any).min()
     }
 
-    pub fn chrome_shown(&self) -> bool {
+    pub(crate) fn chrome_shown(&self) -> bool {
         self.read();
         self.chrome.get().unwrap_or(true)
     }
 
-    pub fn placed_content(&self) -> Option<Rect> {
+    pub(crate) fn placed_content(&self) -> Option<Rect> {
         self.read();
         self.placed_content.get()
     }
@@ -2385,12 +2385,12 @@ impl EditorHost {
         self.changed();
     }
 
-    pub fn presenting(&self) -> bool {
+    pub(crate) fn presenting(&self) -> bool {
         self.read();
         self.presenting.get()
     }
 
-    pub fn on_canvas(&self) -> bool {
+    pub(crate) fn on_canvas(&self) -> bool {
         self.read();
         self.on_canvas.get()
     }

@@ -251,7 +251,7 @@ fn FilesPage(tools: RowTools, query: Signal<String>, content_node: NodeRef) -> N
         Some(Carry::new(carried).leaves_as(vec![blocks.to_item()], named))
     });
 
-    let chrome = editor.chrome_shown();
+    let chrome = editor.chrome_shown().signal();
     let filter = create_memo(move || query.get().trim().to_lowercase());
     let filtering = create_memo(move || !filter.with(String::is_empty));
     let found = create_memo(move || filter.with(|filter| filtered(tree, keys, filter)));

@@ -26,7 +26,7 @@ pub(crate) fn watch(editor: Editor, block: ContentProjection<ImageContent>) -> M
     let header = block.project(|image| image.header().clone());
     let payload = block.payload();
     let decoded: RefCell<Option<(u64, Shown)>> = RefCell::new(None);
-    let editable = editor.editable();
+    let editable = editor.editable().signal();
     create_effect(move || {
         let header = header.get();
         let data = match payload.get() {

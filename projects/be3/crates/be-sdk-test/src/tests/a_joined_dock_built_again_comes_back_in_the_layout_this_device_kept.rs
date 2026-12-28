@@ -1,5 +1,6 @@
 use super::*;
 use be_sdk_api::{DockAlign, DockBarEdge, DockEdge};
+use be_sdk_beui::LiveExt;
 use beui::dock::{DockBar, DockBarPlacement as Placement, DockEdge as Edge};
 use beui::dock::{DockPane, DockTab, Docking, DockingLayout};
 
@@ -11,7 +12,7 @@ struct RebuiltRoot;
 impl BeuiRoot for RebuiltRoot {
     #[component]
     fn View(editor: Editor) -> Root {
-        let presenting = editor.presenting();
+        let presenting = editor.presenting().signal();
         view! {
             <Root>
                 <Layers>
