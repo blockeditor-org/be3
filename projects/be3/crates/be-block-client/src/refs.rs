@@ -24,8 +24,6 @@ pub(crate) use announcements::{Announcing, Made};
 
 type Backend = sqlite::SqliteRefs;
 
-const VERSION: u8 = 1;
-
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct Scope {
     pub server: String,
@@ -1486,12 +1484,14 @@ impl State {
     }
 
     /// What `rows` hold and which of them are to go, or why one of them does not read
-    /// (`Table::found_again`, and of a scope with a server, `served`, `Table::listed_again`).
+    /// (`Table::found_again`, and of a scope with a server, `served`, `Table::listed_again`): a
+    /// newer build's before a damaged one, so that nobody is asked to start over from both.
     fn load(rows: Vec<Row>, served: bool) -> Result<(Self, Vec<Row>), StoreError> {
         let mut state = Self::default();
         let mut gone = Vec::new();
         // The listed rows that do not read, and why.
         let mut unlisted = Vec::new();
+        let mut damaged = None;
         for row in &rows {
             let Some(value) = &row.value else { continue };
             if let Err(error) = state.add(row, value) {
@@ -1503,11 +1503,15 @@ impl State {
                     if kept { "" } else { ", and is found again" }
                 );
                 match (kept, listed_again) {
-                    (true, _) => return Err(error),
+                    (true, _) if error.is_newer() => return Err(error),
+                    (true, _) => damaged = damaged.or(Some(error)),
                     (_, true) => unlisted.push((row, error)),
                     _ => gone.push(row.goes()),
                 }
             }
+        }
+        if let Some(error) = damaged {
+            return Err(error);
         }
         if !unlisted.is_empty() {
             let own = state.holding_own();
@@ -1522,7 +1526,8 @@ impl State {
                         Err(_) => missing,
                     }
             };
-            if let Some((_, error)) = unlisted.into_iter().find(|(row, _)| lost(row)) {
+            let lost = unlisted.into_iter().filter(|(row, _)| lost(row));
+            if let Some((_, error)) = lost.max_by_key(|(_, error)| error.is_newer()) {
                 return Err(error);
             }
             // What is made here of a block goes by its summary until it is listed again.
@@ -4954,18 +4959,13 @@ fn listing_entry_row(listing: &Listing, block: Uuid) -> Row {
 }
 
 fn encode<T: Encode>(value: &T) -> Vec<u8> {
-    let mut w = Writer::new();
-    w.bytes(&[VERSION]);
-    w.field(be_wasm_schema::Key::new(1), value)
-        .expect("a refs record always encodes");
-    w.into_bytes()
+    be_wasm_schema::encode(value).expect("a refs record always encodes")
 }
 
 fn decode<T: for<'any> Decode<'any>>(bytes: &[u8]) -> Result<T, StoreError> {
-    match bytes.split_first() {
-        Some((&VERSION, rest)) => Ok(be_wasm_schema::decode(rest)?),
-        Some(_) => Err(StoreError::Newer),
-        None => Err(StoreError::Corrupt),
+    match bytes.is_empty() {
+        true => Err(StoreError::Corrupt),
+        false => Ok(be_wasm_schema::decode(bytes)?),
     }
 }
 
