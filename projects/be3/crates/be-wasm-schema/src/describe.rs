@@ -93,7 +93,8 @@ pub struct Member {
     pub retired: bool,
     pub critical: bool,
     pub no_copy: bool,
-    /// A field's `#[schema(default = ...)]`, encoded; for a variant, whether it is the enum's
+    /// A field's `#[schema(default = ...)]`, or what a model's field reads as until it is set where
+    /// its type does not tell, encoded; for a variant, whether it is the enum's
     /// default (an empty encoding).
     pub default: Option<Vec<u8>>,
 }
@@ -765,7 +766,7 @@ impl Compare<'_> {
             }
             if fields && was.default != now.default {
                 self.errors.push(format!(
-                    "{at}'s #[schema(default = ...)] is what an older build reads when it is missing, so it stays the same"
+                    "{at}'s default is what an older build reads when it is missing, so it stays the same"
                 ));
             }
             if let (Some(a), Some(b)) = (&was.shape, &now.shape) {
