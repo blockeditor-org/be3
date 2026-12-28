@@ -724,14 +724,16 @@ pub mod types {
         pub scale: f32,
     }
 
-    /// An area a view dims beneath itself. It takes no input: the view's
-    /// `floating` says which presses are the view's.
+    /// An area a view dims beneath itself. The host fills it out to the
+    /// display's edges for a view held to an edge of its bounds, past what
+    /// of the display the view may use (a phone's bars), and for any other
+    /// within what shows of the view it hangs from. It takes no input: the
+    /// view's `floating` says which presses are the view's.
     #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Scrim {
         /// In host coordinates, as `anchored-placement.rect` is.
         pub rect: be_lib_geometry::Rect,
-        pub radius: f32,
         /// As dark as it is now: it may change with every frame.
         pub color: Color,
     }

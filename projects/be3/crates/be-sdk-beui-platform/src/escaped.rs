@@ -110,7 +110,6 @@ pub(crate) fn framed(shown: &mut Shown, description: Option<be_sdk::Description>
             let [red, green, blue, alpha] = scrim.color.to_array();
             Scrim {
                 rect: scrim.rect,
-                radius: scrim.radius,
                 color: Color {
                     red,
                     green,

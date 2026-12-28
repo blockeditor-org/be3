@@ -574,7 +574,6 @@ impl Root {
                 Layer::filled(
                     LayerId::fill_of(lock_layer(shown.window)),
                     shown.size.rect().translate(shown.at.to_vec2()),
-                    0.0,
                     self.backdrop_of(shown.display),
                 )
             })
@@ -661,7 +660,8 @@ impl Root {
         let mut layers = Vec::new();
         // What escapes where it is placed (program windows' popups, presentations), drawn
         // over every window.
-        let mut escaping = be_sdk_root::Escaping::default();
+        let displays = shown.iter().map(DisplayShown::area);
+        let mut escaping = be_sdk_root::Escaping::on(displays.collect());
         // Its overlays as the children it placed left its layer, cut where they show.
         let mut overlays = Vec::new();
         let main: Vec<_> = views.iter().map(|(_, layer)| layer.id).collect();

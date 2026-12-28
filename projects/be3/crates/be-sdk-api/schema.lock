@@ -2221,8 +2221,7 @@ struct ScreenWindow
 
 struct Scrim
   1 rect
-  2 radius
-  3 color
+  2 color
 
 enum ScrollHint
   1 TopLeft
@@ -2531,6 +2530,7 @@ enum Unreadable
   2 PartNewer
   3 PartDamaged
   4 Damaged
+  5 Gone
 
 struct ValueSplice
   1 at
