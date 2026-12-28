@@ -366,6 +366,14 @@ fn unreachable(error: &ClientError) -> bool {
     error.is_unreachable()
 }
 
+/// Whether the server refused a join as there are as many as there may be.
+fn is_full(error: &ClientError) -> bool {
+    matches!(
+        error,
+        ClientError::Refused(be_block_protocol::ErrorCode::OverQuota, _)
+    )
+}
+
 /// `limit` entries of `block`'s signed log from `from`, or its newest for none. A read that lost
 /// a race with another of the log is made again.
 async fn read_log<S: be_block_store::ObjectStore>(
@@ -3447,7 +3455,12 @@ impl<H: Host> Replicas<H> {
         };
         let why = joined.as_ref().err().map(ToString::to_string);
         let joined = match joined {
-            Err(error) if error.is_for_now() && peer.known_summary(block).is_some() => {
+            // Refused for the sessions the connection is in already, it opens all the same where
+            // this device holds it, and joins once there is room.
+            Err(error)
+                if (error.is_for_now() && peer.known_summary(block).is_some())
+                    || (is_full(&error) && peer.held_head(block).is_some()) =>
+            {
                 if !unreachable(&error) {
                     H::record_sync(shared, error);
                 }

@@ -45,6 +45,9 @@ pub enum ErrorCode {
     LastAdministrator,
     PolicyUnreadable,
     PolicyRefused,
+    /// There are as many as there may be, until some go: asking again does not get past it. A
+    /// block whose join it refuses opens where the device holds it, and joins later; any other
+    /// fails to open.
     OverQuota,
     /// It comes too often, and is taken a little later: a sign-in polled sooner than its interval
     /// allows, or more log entries, notifications or host messages than a rate takes.
