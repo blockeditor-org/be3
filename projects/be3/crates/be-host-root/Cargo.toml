@@ -19,5 +19,8 @@ be-host-shipped = { path = "../be-host-shipped" }
 be-lib-layers = { path = "../be-lib-layers" }
 be-wasm-host = { path = "../be-wasm-host" }
 
+[dev-dependencies]
+be-wasm-stack-api = { path = "../be-wasm-stack-api" }
+
 [lints]
 workspace = true

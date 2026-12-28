@@ -36,6 +36,9 @@ module's, and a module from bytes may be granted what any other is.
   it links too, against a compile of its own with that name kept. Nothing trimmed is kept on the
   device: V8 takes the library in parts, a short export section between the bytes as they were read, so
   trimming copies nothing and can't go stale. The web, which never trimmed, still does not.
+- **The host knows one more name**: the module the root spawns first, the block stack's
+  (`be_host_root::BLOCK_STACK`), which it compiles while the root loads, as the page does. It spawns
+  nothing itself: a root that spawns another first finds that one compiled as it loads.
 - **An instance's memory limit is the engine's to hold**, natively and on the web: the host makes
   the memory a module imports, whose maximum is the limit, so growing past it fails in the guest.
   One gap: on the web a shipped pure guest (a type module) defines its memory, so its worker checks
