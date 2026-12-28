@@ -114,6 +114,7 @@ mod a_discarded_block_opened_before_a_join_says_it_may_be_edited_is_read_only;
 mod a_duplicated_block_carries_what_its_source_held;
 mod a_failed_drain_drains_again_when_a_lane_command_ends;
 mod a_file_still_duplicates_and_exports_though_it_saves_in_parts;
+mod a_block_not_on_this_device_loads_until_the_first_connect_ends;
 mod a_first_connect_that_fails_is_retried_without_moving_a_manual_clock_by_hand;
 mod a_first_edit_refused_for_a_key_not_yet_sealed_lands_once_it_is;
 mod a_flush_answered_before_the_lease_comes_back_seals_once_it_does;
@@ -529,6 +530,13 @@ pub struct Harness {
     server: be_host_server::testing::Server,
 }
 
+/// Whether a call is what a device asks the server first as it attaches.
+fn attaches(method: be_wasm_ops::MethodId, args: &[u8]) -> bool {
+    method == be_block_protocol::server::__args::SERVER_READ
+        && be_wasm_ops::decode::<be_block_protocol::server::__args::ServerReadArgs>(args)
+            .is_some_and(|asked| matches!(asked.query, be_block_protocol::Query::ServerInfo))
+}
+
 /// The harness's relay, which goes offline when the harness is dropped.
 struct Relayed(std::sync::Arc<be_block_fault_relay::Relay>);
 
@@ -664,13 +672,6 @@ impl Harness {
     fn reconnect_unanswered(&self) {
         self.relay().offline(true);
         wait_until("noticed the server was gone", |shared| !shared.connected);
-        let attaches = |method, args: &[u8]| {
-            method == be_block_protocol::server::__args::SERVER_READ
-                && be_wasm_ops::decode::<be_block_protocol::server::__args::ServerReadArgs>(args)
-                    .is_some_and(|asked| {
-                        matches!(asked.query, be_block_protocol::Query::ServerInfo)
-                    })
-        };
         let mut attaching = self.relay().count(attaches);
         self.relay().hold_requests_at(std::sync::Arc::new(attaches));
         self.relay().offline(false);

@@ -51,7 +51,9 @@ impl SettingsGraph for Named {
         block
     }
 
-    fn edit_settings(&self, _: Uuid, _: Edit) {}
+    fn edit_settings(&self, _: Uuid, _: Edit) {
+        assert_eq!(self.made.borrow().len(), 1, "named before it is made");
+    }
 
     fn edit_settings_profile(&self, _: Uuid, _: Edit) {}
 }
