@@ -36,29 +36,10 @@ Today `EditorHost`, `EditorCore` (be-sdk), `Editor` and `Blocks` (be-sdk-beui) o
 `EditorHost` has 231 public functions. Of these, 3 have no caller, 11 have only tests, about 50 are called
 only inside be-sdk, and 25 are queues to drain (`take_...`) beside a signal that says the same.
 
-At the end an app has one `Editor`. What it may ask is a method, and what it may read is a
-`Live<T>`: the value now, and a callback when it changes. An app without beui uses it as it is, and
-be-sdk-beui adds only what beui needs: reading a `Live<T>` as a signal, its frame, its dock.
-
-```rust
-// without beui
-let history = editor.history();
-let _held = history.on_change(redraw);
-if history.get().can_undo { editor.undo(); }
-
-// with beui
-let can_undo = editor.history().signal().map(|history| history.can_undo);
-```
-
-- One way to read a thing: no `watch_x`, `x` and `take_x` for one subject. What is an event
-  and not a state (a drop, a picked menu item) is a callback, not a queue.
-- One way to ask a thing: `open_block`, `open_block_with`, `open_block_via` and `open_block_at` become
-  one call that takes the protocol's `OpenRequest`; `block_content`, `content_of` and
-  `related_content` become one.
-- What only be-sdk, the host or a test calls is not public to apps.
-
-Done when be-app-example-triangle, which has no beui, and be-app-file-tree, which asks the most,
-both read as above, and no app names `EditorHost`, `EditorCore` or `Blocks`.
+At the end an app has one `Editor`. What it may ask is a method, what it may read is a `Live<T>` (the
+value now, and a callback when it changes), and what happens is a callback, not a queue. The whole
+interface, what becomes of each function of today and the steps to build it are in
+projects/be3/plans/one_editor.md.
 
 1,000 to 1,500 lines. Depends on: step 1.
 
