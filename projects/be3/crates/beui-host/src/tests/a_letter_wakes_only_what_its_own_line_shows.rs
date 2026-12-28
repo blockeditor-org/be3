@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 /// How many computations a letter typed on the third line of a text of `lines` lines, all of them
 /// shown, wakes, while another person is on the first two.
-fn woken(lines: usize) -> u64 {
+fn woken(lines: usize) -> usize {
     let _root = crate::reactive::RootScope::new();
     let held = create_signal::<Option<TextAreaState>>(None);
     let document = build_node(move || {
@@ -45,12 +45,12 @@ fn woken(lines: usize) -> u64 {
     });
     for _ in 0..2 {
         harness.frame(Vec::new());
-        let before = beui_reactive::computations_woken();
-        crate::native::with_reactive_scope(harness.document_mut(), || {
-            state.execute(EditorCommand::InsertText(b"a"));
+        let frames = frames_of(&mut harness, |harness| {
+            crate::native::with_reactive_scope(harness.document_mut(), || {
+                state.execute(EditorCommand::InsertText(b"a"));
+            });
         });
-        harness.frame(Vec::new());
-        woken = beui_reactive::computations_woken() - before;
+        woken = frames.iter().map(|work| work.woken).sum();
     }
     woken
 }
