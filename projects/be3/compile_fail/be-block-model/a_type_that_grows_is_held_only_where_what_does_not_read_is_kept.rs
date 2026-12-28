@@ -11,13 +11,13 @@ pub enum Tone {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Schema)]
-#[schema(frozen, grows)]
+#[schema(frozen, grows, gains_critical)]
 pub struct Voice {
     pub tone: Option<Tone>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Schema)] //~ ERROR Accent.tone holds Tone, which may gain variants
-#[schema(frozen)]
+#[schema(frozen, gains_critical)]
 pub struct Accent {
     pub tone: Tone,
 }

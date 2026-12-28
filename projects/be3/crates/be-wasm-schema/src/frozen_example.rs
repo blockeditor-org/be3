@@ -4,7 +4,7 @@
 use crate::Schema;
 
 #[derive(Debug, PartialEq, Schema)]
-#[schema(frozen)]
+#[schema(frozen, drops_unknown = "nothing writes the example back")]
 pub struct FrozenPoint {
     pub x: i32,
     pub y: i32,
