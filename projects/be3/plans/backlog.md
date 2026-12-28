@@ -49,12 +49,6 @@ Each fails a whole `./scripts/verify` when it flakes.
   search, for "plan", answered nothing for 60 s though the stack was connected and idle. Alone it
   passes in a second. It installs types for the process (`be_host_staged::install_for_testing`), so
   another test's are the first suspects. Done when: the crate passes in one process.
-- **`a_linked_block_moved_out_of_view_shows_as_no_access_not_where_it_was`** (be-host-stack) fails
-  about 1 run in 25, ten at a time on four cores (20 of 480, December 2026): this device never hears
-  that the linked block moved somewhere hidden, and stands connected and idle for 60 s with the
-  block still shown where it was, no block open and nothing in the outbox. Not looked into: whether
-  the server does not tell, or the device passes it over. Done when: the cause is found and the test
-  passes 200 such runs.
 
 ## 61. The search index's commits
 

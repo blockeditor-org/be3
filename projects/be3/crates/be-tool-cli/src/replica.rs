@@ -250,7 +250,7 @@ impl<S: ObjectStore + 'static, C: LiveEdit + Clone + Default> Session<S, C> {
         let Some(entry) = summary.entry else {
             return;
         };
-        if let Ok((_, _, since)) = self.peer.changed_since(entry, summary.changed, true).await {
+        if let Ok((_, _, since)) = self.peer.changed_since(entry, summary.changed).await {
             self.followed = Some((entry, since));
         }
     }
@@ -260,7 +260,7 @@ impl<S: ObjectStore + 'static, C: LiveEdit + Clone + Default> Session<S, C> {
         let Some((entry, since)) = self.followed else {
             return;
         };
-        let Ok((_, _, sequence)) = self.peer.changed_since(entry, since, false).await else {
+        let Ok((_, _, sequence)) = self.peer.changed_since(entry, since).await else {
             return;
         };
         self.followed = Some((entry, sequence));
