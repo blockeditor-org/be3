@@ -72,6 +72,7 @@ mod floating;
 mod focus;
 mod followed_reveal;
 mod frame;
+mod glided_reveal;
 mod held_reorder;
 mod held_selection;
 mod host;

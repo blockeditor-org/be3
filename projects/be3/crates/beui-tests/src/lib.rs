@@ -256,6 +256,9 @@ pub fn Fixture(name: String) -> Root {
         "covered_scroll" => view! {
             <rows::CoveredScrollFixture />
         },
+        "glided_reveal" => view! {
+            <GlidedRevealFixture />
+        },
         "reveal" => view! {
             <rows::RevealFixture />
         },
@@ -1574,6 +1577,33 @@ fn FollowedRevealFixture() -> NodeId {
                 on_click={move || revealed.get().reveal()}
             />
             <Button id="followed.more" label="More" on_click={move || more.set(30.0)} />
+        </List>
+    }
+}
+
+/// A row that a frame draws far below its place, as one gliding there is.
+#[component]
+fn GlidedRevealFixture() -> NodeId {
+    let glide = create_signal(vec2(0.0, 300.0));
+    let offset = create_signal(0.0_f32);
+    let report = create_memo(move || format!("Scrolled {:.0}", offset.get()));
+    let row = NodeRef::new();
+    view! {
+        <List spacing=12.0>
+            <Frame width=160.0 height=100.0>
+                <Offset on_change={move |now: ScrollPosition| offset.set(now.offset)}>
+                    <List spacing=0.0>
+                        <Frame height=100.0 fill={GREEN} />
+                        <Frame translate={glide}>
+                            <Frame @node_ref=&row height=20.0 fill={BLUE} />
+                        </Frame>
+                        <Frame height=100.0 fill={GREEN} />
+                    </List>
+                </Offset>
+            </Frame>
+            <Text color={INK}>{report}</Text>
+            <Button id="glided.reveal" label="Reveal" on_click={move || row.get().reveal()} />
+            <Button id="glided.home" label="Home" on_click={move || glide.set(Vec2::ZERO)} />
         </List>
     }
 }
