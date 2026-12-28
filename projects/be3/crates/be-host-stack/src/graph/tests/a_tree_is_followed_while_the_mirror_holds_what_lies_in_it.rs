@@ -56,4 +56,23 @@ fn a_tree_is_followed_while_the_mirror_holds_what_lies_in_it() {
         (Vec::new(), vec![entry]),
         "once nothing held lies in the tree, it is unfollowed"
     );
+
+    // A read of several pages follows the tree with each, so what stops it waits for the last.
+    graph.want(Owner::Editor(1), vec![Query::Children(folder)]);
+    graph.take_wanted();
+    graph.listed([(
+        Listing::Children(BlockParent::Block(folder)),
+        vec![changed_at(in_tree(inside, folder), 10)],
+        10,
+    )]);
+    assert_eq!(graph.take_follows(), (vec![(entry, 10)], Vec::new()));
+    graph.want(Owner::Editor(1), Vec::new());
+    assert_eq!(
+        graph.take_follows(),
+        (Vec::new(), Vec::new()),
+        "not unfollowed while a read of it is under way"
+    );
+    graph.advanced(entry, 12);
+    graph.followed(entry, Vec::new(), &[], 11);
+    assert_eq!(graph.take_follows(), (Vec::new(), vec![entry]));
 }
