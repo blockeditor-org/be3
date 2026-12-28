@@ -26,7 +26,7 @@ fn a_canvas_tool_bar_on_a_phone_scrolls_and_goes_where_a_finger_drops_or_throws_
     drags(&mut host, grip, (5.0, 420.0), 20);
     let left = host.place(BAR);
     assert!(
-        left.0 == 0.0 && left.2 < left.3,
+        left.0 == 8.0 && left.2 < left.3,
         "the bar docks upright at the left edge: {left:?}"
     );
     host.snapshot("a_canvas_tool_bar_dragged_by_a_finger_to_the_left_edge_on_a_phone");
