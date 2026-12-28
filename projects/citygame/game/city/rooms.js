@@ -94,7 +94,7 @@ function shopRoom(u) {
   const goods = (o, door) => { shelvesIn(o, 3, { far: door }); many(3, () => o.corner(.75, (x, z) => F.crate(x, z), { far: door })); };
   const o = stock ? new Fit(x0, z0, x1, z1).walls().door(dx, z0, 0, 1.1, 1.85) : mainOf(u);
   if (u.back) backIn(u, goods); if (stock && u.back) o.door(u.back.at - u.back.s * .05, u.back.c, u.back.s > 0 ? 3 : 1, 1, .9);
-  o.W = o.W.filter(q => q.r); o.body.push([x0, z0, dx - .7, z0 + .3], [dx + .7, z0, x1, z0 + .3]); // the shop window and its ledge
+  { const l = Math.max(x0, dx - 3.2), r = Math.min(x1, dx + 3.2); o.W = o.W.filter(q => q.r); if (l > x0) o.wall(0, z0, x0, l); if (r < x1) o.wall(0, z0, r, x1); o.body.push([l, z0, dx - .7, z0 + .3], [dx + .7, z0, r, z0 + .3]); } // the shop window and its ledge
   // the counter stands across the back with its lower end towards the door, whoever sells behind it
   const W = Math.min(2.2, w - 1), z = Math.min(z1 - 1.75, z0 + 4), x = clamp(dx, x0 + W / 2 + .1, x1 - W / 2 - .85), low = Math.min(.8, W * .4), col = pick(CLOTH);
   F.counter(x - low / 2, z, 0, W - low, col); at(x + W / 2 - low / 2, 0, z, 0, () => { box(-low / 2 + .06, .7, -.3, low / 2, .75, .36, 0xf4efe4, 5, 1); box(-low / 2 + .06, 0, .1, low / 2, .7, .27, col, 1, 1); });
@@ -104,9 +104,8 @@ function shopRoom(u) {
   if (stock) { // what is not on the shelves yet is behind the wall
     const c9 = [x1 - .75, x0 + .75].sort((a, b) => Math.abs(b - x) - Math.abs(a - x))[0]; wallsOf(u, () => partX(x0 - (u.ends[0] ? 0 : .05), x1 + (u.ends[1] ? 0 : .05), stock, [{ c: c9, w: .9 }], u.wall)); o.door(c9, z1, 2, 1, .8); NEST = 1; roomIn(u, x0, stock + .05, x1, u.z1, 0x9a9184, 2, u.li, .7, true); const q = roomsIn(u, x0, stock + .05, x1, u.z1, true, '').door(c9, stock + .05, 0, 1, .9); for (const v of u.outs) q.door(v, u.z1, 2, 2, .8); goods(q, [c9, stock]); q.put(1.84, .66, .7, stood(0, (a, b, r) => F.pantry(a, b, r)), { tall: 1 }); R = keep; NEST = nest;
   }
-  o.put(Math.min(2.4, w - .6) + .06, .54, .1, stood(.265, (a, b, r) => F.shelf(a, b, r, Math.min(2.4, w - .6), 2)), { near: [x, z1], r: '2', tall: stock ? 1 : 0 }); shelvesIn(o, w > 6 ? 4 : 3, { near: [dx, z0 + 2] });
-  many(w > 9 ? 3 : 2, () => o.island(1.5, 1, .75, (a, b, r) => at(a, 0, b, r, () => { F.table(0, 0, 1.46, .96, pick(WOOD), .8); for (let i = 0; i < 6; i++) bx(-.5 + (i % 3) * .5, .8, i < 3 ? -.22 : .22, .3, .08 + RN() * .2, .28, pick(CLOTH), RN() < .5 ? 4 : 0); }), { near: [x < (x0 + x1) / 2 ? x1 : x0, z0 + 2] }));
-  o.corner(.75, (a, b) => F.crate(a, b), { near: [dx, z0] }); o.corner(.5, (a, b) => F.plant(a, b, 1.2), { near: [dx, z0] });
+  { const n = Math.min(2.4, w - .6); o.put(n + .08, .4, .1, (a, b, r) => F.wares(...turnedAt(a, b, r, 0, .015), r, n, stock ? 2.05 : 1.2, SOLD9[trade] ? trade : 'Books'), { near: [x, z1], r: '2', tall: stock ? 1 : 0 }); } tradeIn(u, o, x);
+  o.corner(.75, (a, b) => F.crate(a, b), { near: [dx, z0] }); o.corner(.5, (a, b) => F.plant(a, b, 1.2), { near: [dx, z0] }); tradeHang(u, o);
 }
 /** Furnish a unit: x0..x1 along the corridor, z0 (corridor) .. z1 (window). dx = door x. */
 function furnish(type, u) {

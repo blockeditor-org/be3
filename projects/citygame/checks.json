@@ -110,6 +110,7 @@
     {"name": "stepfree-2", "file": "days/stepfree.js", "args": ["part=2"]},
     {"name": "interiors", "file": "days/interiors.js"},
     {"name": "hangings", "file": "days/hangings.js"},
+    {"name": "signature", "file": "days/signature.js"},
     {"name": "aisles", "file": "days/aisles.js"},
     {"name": "inside-0", "file": "days/rooms.js", "args": ["part=0"]},
     {"name": "inside-1", "file": "days/rooms.js", "args": ["part=1"]},

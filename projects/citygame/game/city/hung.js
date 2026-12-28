@@ -40,7 +40,7 @@ Object.assign(F, {
 const leaf9 = (x, y, s, c) => hex([[x - s * .5, y, 0], [x, y - s * .8, 0], [x, y + s * .5, 0], [x + s * .5, y, 0], [x - s * .5, y, .02], [x, y - s * .8, .035], [x, y + s * .5, .05], [x + s * .5, y, .02]], c, 7);
 for (const [k, n] of Object.entries({ mural: 'mural', frames: 'pictures', pinWall: 'pin wall', showcase: 'showcase', hooks: 'things on hooks', wallBars: 'wall bars', neon: 'neon sign', trellis: 'trellis', gauges: 'gauges', bills: 'film posters', highShelf: 'high shelf' })) F[k] = named(n, F[k]);
 /** Nothing may hang at x, z on a wall that faces r, for w to both sides: a sign is there. */
-const signAt9 = (o, x, z, r, w) => (o.hung9 ??= []).push(turned(x, z, r, -w, -.1, w, .3));
+const signAt9 = (o, x, z, r, w) => { (o.hung9 ??= []).push(turned(x, z, r, -w, -.1, w, .3)); o.free.push(turned(x, z, r, -w, -.1, w, .7)); /* nor does a tree stand before it */ };
 /** The free stretches of the walls that something may hang on; `flat9` are those of a room at the end that face the corridor, where nothing can stand. `high`: only other things up there are in the way. */
 function bare9(o, least, high = 0) {
   const L = [], H = high ? [...o.walled || [], ...o.high9 || []] : [...o.body, ...o.hung9 || []]; for (const e of o.flat9 ? [...o.W, ...o.flat9] : o.W) {
