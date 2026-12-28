@@ -20,17 +20,6 @@ pub struct OpenLayers {
     cache: std::cell::RefCell<Option<(LayersKey, Layers)>>,
     /// The windows' own layers asked for of those in `cache` (`Layers::of_window`).
     windows: std::cell::RefCell<Vec<(WindowId, Option<Layers>)>>,
-    /// What each node asked about is in, as of which `Arena::above`.
-    within: std::cell::RefCell<crate::node::NodeMap<((u64, u64), Within)>>,
-}
-
-/// What a node is in (`Document::within`).
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub(crate) enum Within {
-    /// The nearest overlay above it, or itself.
-    Overlay(NodeOf<OverlayNode>),
-    /// The document's own content.
-    Root,
 }
 
 type LayersKey = (u64, u64, Option<NodeId>);
@@ -427,40 +416,16 @@ impl Document {
     }
 
     pub fn layer_of(&self, layers: &Layers, node: NodeId) -> Option<usize> {
-        match self.within(node)? {
-            Within::Overlay(overlay) => layers.index_of(overlay),
-            Within::Root => Some(0),
-        }
-    }
-
-    /// The nearest overlay `node` is in, itself if it is one, or that it is in none: `None` while
-    /// it hangs in no tree. Looked for once until a node moves or goes (`Arena::above`), however
-    /// often and for however many nodes under one another it is asked.
-    pub(crate) fn within(&self, node: NodeId) -> Option<Within> {
-        let above = self.arena.above();
-        let mut held = self.layer_state.within.borrow_mut();
-        let mut path = Vec::new();
-        let mut at = node;
-        // One gone, or out of the arena while it is laid out, is no overlay itself, and is not kept.
-        let gone = !self.arena.contains(node);
+        let mut current = Some(node);
         for _ in 0..ANCESTOR_LIMIT {
-            let known = match held.get(&at) {
-                Some((then, within)) if *then == above => Some(*within),
-                _ => self
-                    .arena
-                    .made_as::<OverlayNode>(at)
-                    .filter(|_| !gone || at != node)
-                    .map(Within::Overlay)
-                    .or_else(|| (Some(at) == self.root).then_some(Within::Root)),
-            };
-            if let Some(within) = known {
-                for id in path.into_iter().skip(usize::from(gone)) {
-                    held.insert(id, (above, within));
-                }
-                return Some(within);
+            let id = current?;
+            if let Some(overlay) = self.arena.kind_of::<OverlayNode>(id) {
+                return layers.index_of(overlay);
             }
-            path.push(at);
-            at = self.arena.parent(at)?;
+            if Some(id) == self.root {
+                return Some(0);
+            }
+            current = self.arena.parent(id);
         }
         None
     }

@@ -814,8 +814,6 @@ pub struct Arena {
     moves: Cell<u64>,
     /// What accessibility has to look at, and for what (`accessibility::Mark`).
     marked: RefCell<Vec<(NodeId, Mark)>>,
-    /// How many nodes were removed.
-    gone: u64,
     watched: Vec<NodeId>,
     watched_slots: Vec<bool>,
 }
@@ -1284,12 +1282,6 @@ impl Arena {
         self.moves.get()
     }
 
-    /// `moves`, with how many nodes were removed: what was read off the nodes above one holds until
-    /// either differs, for one that may outlive them too.
-    pub(crate) fn above(&self) -> (u64, u64) {
-        (self.moves(), self.gone)
-    }
-
     pub fn parent(&self, id: NodeId) -> Option<NodeId> {
         self.adopt();
         self.parents.borrow()[self.slot(id)?]
@@ -1322,7 +1314,6 @@ impl Arena {
         self.owners[slot] = None;
         let element = self.nodes[slot].take()?;
         self.removed[slot] = true;
-        self.gone += 1;
         self.live -= 1;
         self.released.push(id.index());
         Some(element)

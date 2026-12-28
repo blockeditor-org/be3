@@ -20,7 +20,7 @@ fn a_keeper_removed_keeps_nothing_of_what_was_in_it() {
     document.remove_node(bar.id());
     document.press_keeps_focus(WindowId::MAIN);
     let held = document.press_focus.borrow();
-    assert_eq!(held.keepers.keys().collect::<Vec<_>>(), vec![&other.id()]);
+    assert_eq!(held.keepers.iter().collect::<Vec<_>>(), vec![&other.id()]);
     drop(held);
 
     document.append_child(list, field.id(), ItemSize::Intrinsic);
