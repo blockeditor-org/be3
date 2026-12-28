@@ -109,6 +109,16 @@ fn within(p: vec2f, j: u32) -> f32 {
   let P = pieces[j];
   return profile(p - P.rect.xy, P.rect.zw, P.corners);
 }
+// Whether a ray from the eye meets the slab's face within the outline of one of its pieces. The eye
+// sees a slab's side past it, which is cut there and not where the rectangle around the piece ends.
+fn outlined(rd: vec3f, slab: u32) -> bool {
+  let D = slabs[slab].depth;
+  let p = rd.xy * (D.x - D.y) / rd.z;
+  for (var j = u32(D.z); j < u32(D.z) + u32(D.w); j++) {
+    if (within(p, j) <= 0.0) { return true; }
+  }
+  return false;
+}
 struct Hit { at: vec4f, piece: u32 };
 fn slabHit(ro: vec3f, rd: vec3f, slab: u32) -> Hit {
   let first = u32(slabs[slab].depth.z);
@@ -399,7 +409,9 @@ fn ray(at: vec2f) -> vec3f {
   for (var s = 0u; s < count; s++) {
     var j = vec2f(fract(f32(s) * 0.754877666 + 0.5), fract(f32(s) * 0.569840296 + 0.5)) - vec2f(0.5);
     if (count == 1u) { j = vec2f(0.0); }
-    let one = trace(ray(in.at.xy + j), in.which);
+    let rd = ray(in.at.xy + j);
+    var one = Traced(vec3f(0.0), false);
+    if (count == 1u || outlined(rd, in.which)) { one = trace(rd, in.which); }
     let seen = select(under, one.color, one.hit);
     sum += seen;
     taken += 1.0;

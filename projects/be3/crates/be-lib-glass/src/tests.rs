@@ -165,6 +165,7 @@ const EVERYWHERE: Rect = Rect {
 mod a_faded_slab_lets_what_it_lies_on_through;
 mod a_part_drawn_alone_is_as_it_is_in_the_whole;
 mod a_plate_shows_its_own_colour_and_leaves_what_is_outside_it_alone;
+mod a_slab_ends_at_its_rounded_outline_wherever_the_eye_sees_it_from;
 mod a_slab_with_no_panes_draws_nothing;
 mod a_stain_keeps_white_dark_and_black_light_enough_to_read_on;
 mod black_behind_glass_that_does_not_reflect_stays_black;
