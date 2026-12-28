@@ -51,6 +51,7 @@ fn a_closed_tab_opens_as_it_was_also_after_a_restart() {
             via: Some(SESSION),
             editor: None,
             from: None,
+            keyboard: false,
         });
         fixture.settle();
         fixture.test.settle();
