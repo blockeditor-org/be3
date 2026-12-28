@@ -43,8 +43,9 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
   (projects/be3/decisions/a_journal_is_tagged_by_its_formats.md;
   projects/be3/plans/deferred/unsealed_edits_survive_an_update.md);
 - thumbnails and search indexes, which are made again, and in the refs database the listings
-  (`Listing`, `ListingEntry`, `ListedThrough`), the access logs checked so far (`Logs`, `LogPlace`) and
-  local thumbnails;
+  (`Listing`, `ListingEntry`, `ListedThrough`), the access logs checked so far (`Logs`, `LogPlace`),
+  local thumbnails, the names shown of contacts (`ContactNames`, `NameCards`) and what is still to be
+  announced (`Announcement`). `LogRedactions` and `LetGo` are frozen;
 - the app protocol, the server's protocol and presence. Builds refuse each other unless their build
   ids match. So nothing saved holds a type of theirs: it has a form of its own, but for what
   is itself signed or sealed (`EscrowKey`), which is frozen where it is.
@@ -105,11 +106,14 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
 Right after the freeze:
 
 6. **A block whose damaged row the server cannot make good can be started over.** A damaged `Unsure`,
-   `Awaited`, `LogHead` or `LogForks` row of a block a server has keeps it closed at every start
+   `Awaited`, `Replaced`, `LogHead` or `LogForks` row of a block a server has keeps it closed at every start
    (`Table::unread`). The page offers to go on without it, only for a damaged row, never for a newer
    build's. `LogHead` and `LogForks` are never fetched again in silence, as they guard against a
    server that rewrites its log: the page says that this device can no longer tell whether what it
-   saw of the log before was changed.
+   saw of the log before was changed. `Logs` and `LogPlace` guard the access logs the same way, and are
+   dropped and checked again from nothing where they do not read, which lets a server show an older
+   log than this device had checked: keep the length and root of each apart, frozen, so that only a
+   log that goes on from there is taken.
    Depends on: step 3.
 
 ## When another type is frozen

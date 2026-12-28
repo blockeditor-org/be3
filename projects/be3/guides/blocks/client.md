@@ -856,8 +856,8 @@ sends it. `Peer::write` does both.
 - **A row that does not read costs no more than what it is of** (`Table::unread`, `State::load`): it
   goes and is had again where something else has what it holds, a server or what it was worked out
   from; else it stays as it is, nothing is written over it (`Unread`), and its block does not open
-  (`Peer::unread`), says why, and sends nothing. Edits no commit holds yet are
-  of formats any update may change, so their rows say in which form they are (`EDITS_FORM`): a newer
+  (`Peer::unread`), says why, sends nothing, and takes nothing of its log (`Peer::log_held`). Edits
+  no commit holds yet are of formats any update may change, so their rows say in which form they are (`EDITS_FORM`): a newer
   build's stay and close their block as any other row does, else they go as it opens, and the
   person is told (`Peer::let_unread_edits_go`). Edits set aside stay, and hold nothing up. Only what
   judges every block closes the organization: whom the account trusts, its session, a row whose key
