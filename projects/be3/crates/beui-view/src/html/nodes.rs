@@ -33,10 +33,6 @@ pub(crate) fn focus_pending_within(_node: NodeId) -> bool {
     false
 }
 
-pub(crate) fn is_in_inert(node: NodeId) -> bool {
-    beui_core_html::nodes::is_in_inert(node)
-}
-
 pub(crate) fn focusables_within(node: NodeId) -> Vec<NodeId> {
     beui_core_html::nodes::focusables_within(node)
 }

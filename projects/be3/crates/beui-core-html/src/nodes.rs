@@ -20,23 +20,6 @@ pub fn focusables_within(node: NodeId) -> Vec<NodeId> {
     with_tabindex(node, |_| true)
 }
 
-/// Whether `node` is within one that is `inert`.
-pub fn is_in_inert(node: NodeId) -> bool {
-    #[cfg(target_arch = "wasm32")]
-    {
-        use wasm_bindgen::JsCast;
-
-        crate::dom::dom(node)
-            .and_then(|dom| dom.dyn_into::<web_sys::Element>().ok())
-            .is_some_and(|element| element.closest("[inert]").ok().flatten().is_some())
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let _ = node;
-        false
-    }
-}
-
 /// Those of them that Tab stops at.
 pub fn tab_stops_within(node: NodeId) -> Vec<NodeId> {
     with_tabindex(node, |tabindex| tabindex != "-1")

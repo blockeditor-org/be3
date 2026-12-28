@@ -29,8 +29,6 @@ pub trait TreeNode {
     fn focus_into(&self);
     fn focus_is_within(&self) -> bool;
     fn focus_pending_within(&self) -> bool;
-    /// Whether it is within a `Frame` that is `inert`, where nothing takes the focus.
-    fn is_in_inert(&self) -> bool;
     fn focusables_within(&self) -> Vec<NodeId>;
     /// Those of them that Tab stops at, which a disabled control is not.
     fn tab_stops_within(&self) -> Vec<NodeId>;
@@ -84,10 +82,6 @@ impl TreeNode for NodeId {
 
     fn focus_pending_within(&self) -> bool {
         Active::node_focus_pending_within(*self)
-    }
-
-    fn is_in_inert(&self) -> bool {
-        Active::node_is_in_inert(*self)
     }
 
     fn focusables_within(&self) -> Vec<NodeId> {
