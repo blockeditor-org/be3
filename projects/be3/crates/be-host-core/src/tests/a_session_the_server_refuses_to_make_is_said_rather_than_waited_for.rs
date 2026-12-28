@@ -7,8 +7,8 @@ fn a_session_the_server_refuses_to_make_is_said_rather_than_waited_for() {
     let harness = be_host_testing::Harness::start();
     let data = kept_account(&harness);
     let mut core = started(&data, "n".repeat(70 * 1024));
-    let view = opens(&mut core, |opening| {
-        matches!(opening, Some(Opening::Failed(_)))
+    let view = opens(&mut core, |view| {
+        matches!(view.opening, Some(Opening::Failed(_)))
     });
     let Some(Opening::Failed(failure)) = view.opening else {
         unreachable!()

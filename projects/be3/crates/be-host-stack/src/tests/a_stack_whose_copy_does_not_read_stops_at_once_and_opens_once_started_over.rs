@@ -1,4 +1,4 @@
-use be_wasm_stack_api::{Keeps, NotOpened};
+use be_wasm_stack_api::{Keeps, KeptOrganization, NotOpened};
 
 use super::*;
 
@@ -33,7 +33,11 @@ fn a_stack_whose_copy_does_not_read_stops_at_once_and_opens_once_started_over() 
     let stopped = std::pin::pin!(crate::stop_and_tell());
     assert!(futures_util::FutureExt::now_or_never(stopped).is_some());
 
-    crate::start_over(&config(), Keeps::Organization).expect("nothing is done");
+    let organization = Keeps::Organization(KeptOrganization {
+        account: harness.account.into_bytes(),
+        organization: harness.organization.into_bytes(),
+    });
+    crate::start_over(&config(), organization).expect("nothing is done");
     assert!(
         file.exists(),
         "the person was not asked about every organization"
