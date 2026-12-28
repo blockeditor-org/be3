@@ -1,7 +1,7 @@
 use super::*;
 use crate::dock::{DockPane, DockSplit, DockTab, DockingLayout};
 use crate::reactive::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -13,6 +13,8 @@ fn a_carried_page_is_shown_in_every_place_it_would_land_and_laid_out_once() {
     let _root = RootScope::new();
     let slot = EmbedSlot::new();
     let builds = create_signal(0_u32);
+    let laid = Rc::new(Cell::new(0_u32));
+    let counted = Rc::clone(&laid);
     let dock = NodeRef::new();
     let document = build_node(move || {
         let layout = DockingLayout::<u64>::new();
@@ -34,8 +36,16 @@ fn a_carried_page_is_shown_in_every_place_it_would_land_and_laid_out_once() {
                                 title="Tab 3"
                                 content={move || {
                                     builds.update(|builds| *builds += 1);
+                                    let counted = Rc::clone(&counted);
+                                    let counting = CanvasArrangement::new(move |_| {
+                                        counted.set(counted.get() + 1);
+                                        Vec::new()
+                                    });
                                     view! {
-                                        <Embed slot />
+                                        <Layers>
+                                            <Embed slot />
+                                            <Canvas arrangement={Some(counting)} />
+                                        </Layers>
                                     }
                                 }}
                             />
@@ -66,6 +76,7 @@ fn a_carried_page_is_shown_in_every_place_it_would_land_and_laid_out_once() {
         });
     }
 
+    let before = laid.get();
     let from = harness.center(dock_tab(harness.document(), dock, "Tab 3"));
     let beside = harness.rect(harness.find("content.1"));
     let edge = pos2(beside.left() + 40.0, beside.center().y);
@@ -95,9 +106,11 @@ fn a_carried_page_is_shown_in_every_place_it_would_land_and_laid_out_once() {
     let again = carried(&mut harness, beside.center());
     assert!(side.width() < middle.width());
     assert_eq!(again, middle);
+    assert_eq!(laid.get(), before, "no place lays it out");
     harness.up(beside.center(), PointerButton::Primary);
     harness.frames_to_settle();
 
+    assert_eq!(laid.get(), before + 1);
     assert_eq!(builds.get_untracked(), 1, "its panel is not built again");
     let after = slot.placement().expect("in its new pane").rect;
     assert_eq!(

@@ -124,11 +124,15 @@ pub(super) fn DockPage(dock: State, leaf: LeafId) -> NodeId {
                             <DockTabBody dock leaf shown />
                         }
                     }
+                    // The page has its own plate, which may show what lies beneath.
                     Page::After(entry) => view! {
                         <Layers>
                             <DockPlate
                                 dock
-                                see_through={create_memo(|| false)}
+                                see_through={create_memo(move || {
+                                    let alone = pages.with(|pages| pages.first() == Some(&page));
+                                    alone && entry.is_some_and(|entry| dock.is_built(entry))
+                                })}
                                 shape={dock.plate_shape(leaf)}
                             >
                                 <Frame />

@@ -183,6 +183,32 @@ impl State {
         self.keyboard_after_move.set(shown);
     }
 
+    /// Whether `tab`'s page, shown anew, takes the keyboard its move left it, which it then has.
+    pub(super) fn takes_after_move(&self, tab: Option<TabId>) -> bool {
+        let carrying = untrack(|| self.carried().is_some());
+        let takes = tab.is_some() && !carrying && self.keyboard_after_move.get() == tab;
+        if takes {
+            self.keyboard_after_move.set(None);
+        }
+        takes
+    }
+
+    /// A page carried with the keyboard in it loses that on its way, as each place shows it anew. Put
+    /// back where it was, it takes it again.
+    pub(super) fn return_keyboard_after_carry(&self) {
+        let dock = *self;
+        create_effect_on_change(
+            move || dock.carried().is_some(),
+            move |carrying, _| {
+                if let Some(carried) = dock.carried_entry().filter(|_| *carrying) {
+                    let mut shows = dock.entry_shows(carried).into_iter();
+                    let had = shows.find(|tab| dock.remember_focus(*tab));
+                    dock.keyboard_after_move.set(had);
+                }
+            },
+        );
+    }
+
     pub(super) fn give_keyboard(&self, tab: TabId) {
         let given = match self.dialog_focus.get_untracked() {
             Some(dialog) if self.dialog_root(dialog) == Some(tab) => {

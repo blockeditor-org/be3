@@ -193,6 +193,7 @@ mod a_dock_window_lays_its_tab_out_at_the_windows_size_from_the_first_layout;
 mod a_dock_windows_close_button_fills_the_corner_of_its_bar;
 mod a_dock_with_no_tabs_shows_the_view_it_was_given_for_nothing_open;
 mod a_docked_pane_lays_its_content_edge_to_edge;
+mod a_document_carried_out_of_a_tab_of_two_leaves_the_other_its_whole_page;
 mod a_document_carried_over_its_own_tab_of_three_panes_is_shown_only_where_it_would_go;
 mod a_document_drawn_on_two_surfaces_tells_each_only_what_changed_of_its_own;
 mod a_document_held_is_not_handed_out_again;
@@ -490,7 +491,9 @@ mod a_node_whose_scope_is_disposed_leaves_the_parent_that_held_it;
 mod a_number_input_reports_what_was_typed_within_its_range;
 mod a_number_input_shows_its_value_to_the_decimals_asked;
 mod a_paced_host_goes_on_while_its_window_is_minimised;
+mod a_page_carried_with_the_keyboard_in_it_and_put_back_has_it_again;
 mod a_page_gone_back_from_closes_whatever_is_pressed_as_it_slides_away;
+mod a_page_hidden_before_a_carry_is_laid_out_at_no_place_it_passes;
 mod a_page_item_opens_its_page_on_a_click_not_a_hover_and_left_arrow_goes_back;
 mod a_page_not_whole_once_it_slid_in_says_that_it_loads_until_it_is;
 mod a_page_scrolls_under_what_covers_its_windows_edges;
@@ -508,6 +511,7 @@ mod a_palette_keeps_the_order_its_source_ranked_over_its_own_scoring;
 mod a_palette_says_nothing_matches_once_nothing_is_pending;
 mod a_pan_zoom_follows_the_view_its_caller_sets;
 mod a_pane_shows_what_it_did_until_the_tab_opened_in_it_is_whole;
+mod a_pane_that_closes_under_a_carry_held_over_it_takes_its_place_along;
 mod a_pane_whose_every_tab_is_closable_shows_its_close_even_with_one_tab;
 mod a_panel_between_two_damaged_ones_is_left_alone;
 mod a_panel_taken_out_of_its_list_gives_up_its_rectangle_and_damages_it;
@@ -4777,7 +4781,11 @@ fn docks_beside(right: impl Fn() -> dock::DockNode + 'static) -> Docks {
 
 impl Docks {
     fn carry(&mut self) {
-        let tab = dock_tab(self.harness.document(), self.root, "Tab 2");
+        self.carry_tab("Tab 2");
+    }
+
+    fn carry_tab(&mut self, title: &str) {
+        let tab = dock_tab(self.harness.document(), self.root, title);
         let from = self.harness.center(tab);
         self.harness.down(from, PointerButton::Primary);
         self.over(from + vec2(10.0, 0.0));
