@@ -6,6 +6,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use crate::module::Shown;
 use be_sdk::{DragHeard, DropAction, EditorHost, EditorInstanceId, StoredFile, ViewRef};
 use be_sdk_api::ClipItem;
 use be_sdk_api::clipboard::{Blocks, ClipBlock, ClipFormat, StoredFiles};
@@ -254,7 +255,11 @@ impl Drags {
 
     /// Says, once the document drew, whether what is over each of `hosts`' editors is taken where
     /// it is, and that what one dragged out of itself is gone.
-    pub(crate) fn tell(&self, document: &mut Document, hosts: &[(EditorInstanceId, EditorHost)]) {
+    pub(crate) fn tell(
+        &self,
+        document: &mut Document,
+        editors: &[(EditorInstanceId, Rc<dyn Shown>)],
+    ) {
         beui::native::with_reactive_scope(document, || {
             let board = drag_board();
             let taken = |carry| {
@@ -262,7 +267,8 @@ impl Drags {
                     .frame(carry)
                     .is_some_and(|frame| frame.chosen.is_some())
             };
-            for (instance, host) in hosts {
+            for (instance, shown) in editors {
+                let host = shown.host();
                 let left = self.left.get().filter(|(from, _)| from == instance);
                 let arrived = self.arrived.as_ref().filter(|(at, ..)| at == instance);
                 host.accept_drag(

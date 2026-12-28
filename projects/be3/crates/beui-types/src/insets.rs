@@ -201,52 +201,98 @@ pub trait InsetTree {
 }
 
 /// What each node of a tree is offered, worked out for those asked about and what holds them, each
-/// node's children once: all of them take no longer than the tree is large.
-pub struct Offers<'a, T: InsetTree> {
-    tree: &'a T,
-    offered: HashMap<T::Node, Sides>,
+/// node's children once: all of them take no longer than the tree is large. It holds while the tree
+/// does: `forget` drops it all, and `pass_again` follows one node that changed.
+#[derive(Debug)]
+pub struct Offers<N> {
+    /// What the children of each in `passing` are offered.
+    offered: HashMap<N, Sides>,
+    /// The nodes that offered their children what they pass on, with those children.
+    passing: HashMap<N, Vec<N>>,
 }
 
-impl<'a, T: InsetTree> Offers<'a, T> {
-    pub fn new(tree: &'a T) -> Self {
+impl<N> Default for Offers<N> {
+    fn default() -> Self {
         Self {
-            tree,
             offered: HashMap::default(),
+            passing: HashMap::default(),
+        }
+    }
+}
+
+impl<N: Clone + Eq + Hash> Offers<N> {
+    pub fn forget(&mut self) {
+        self.offered.clear();
+        self.passing.clear();
+    }
+
+    pub fn offered(&mut self, tree: &impl InsetTree<Node = N>, node: N) -> Sides {
+        // Up to the nearest that has offered its children what they get, or to the root.
+        let mut unknown = Vec::new();
+        let mut current = node.clone();
+        while let Some(parent) = tree.parent(&current)
+            && !self.passing.contains_key(&parent)
+        {
+            unknown.push(parent.clone());
+            current = parent;
+        }
+        // And down again. Each offers every child, so no node's children are gone over twice.
+        while let Some(parent) = unknown.pop() {
+            let offered = self.known(tree, &parent);
+            self.pass(tree, parent, offered);
+        }
+        self.known(tree, &node)
+    }
+
+    /// What `node` is offered, everything above it having passed on what it does.
+    fn known(&self, tree: &impl InsetTree<Node = N>, node: &N) -> Sides {
+        let known = self.offered.get(node).copied();
+        known.unwrap_or_else(|| match tree.parent(node) {
+            Some(_) => Sides::ZERO,
+            None => tree.at_root(node),
+        })
+    }
+
+    fn pass(&mut self, tree: &impl InsetTree<Node = N>, parent: N, passed: Sides) {
+        let mut children = Vec::new();
+        tree.pass(&parent, passed, &mut |child, passed| {
+            self.offered.insert(child.clone(), passed);
+            children.push(child);
+        });
+        self.passing.insert(parent, children);
+    }
+
+    /// `node` changed in itself or in which children it holds: what it passes on is worked out
+    /// again, and what of its children pass on what they are offered otherwise.
+    pub fn pass_again(&mut self, tree: &impl InsetTree<Node = N>, node: N) {
+        let mut again = vec![node];
+        while let Some(node) = again.pop() {
+            let Some(children) = self.passing.remove(&node) else {
+                continue;
+            };
+            let passing = |(child, _): &(N, Sides)| self.passing.contains_key(child);
+            let before: Vec<(N, Sides)> = children
+                .into_iter()
+                .filter_map(|child| {
+                    let offered = self.offered.remove(&child)?;
+                    Some((child, offered))
+                })
+                .filter(passing)
+                .collect();
+            let offered = self.known(tree, &node);
+            self.pass(tree, node, offered);
+            let changed = before
+                .into_iter()
+                .filter(|(child, before)| self.known(tree, child) != *before);
+            again.extend(changed.map(|(child, _)| child));
         }
     }
 
-    pub fn offered(&mut self, node: T::Node) -> Sides {
-        if let Some(known) = self.offered.get(&node) {
-            return *known;
+    /// `node` is gone: what its children were offered is dropped with it.
+    pub fn let_go(&mut self, node: &N) {
+        for child in self.passing.remove(node).into_iter().flatten() {
+            self.offered.remove(&child);
         }
-        // Up to the nearest known, or to the root.
-        let mut unknown = vec![node];
-        let mut above = None;
-        while let Some(parent) = unknown.last().and_then(|node| self.tree.parent(node)) {
-            if let Some(known) = self.offered.get(&parent) {
-                above = Some((parent, *known));
-                break;
-            }
-            unknown.push(parent);
-        }
-        // And down again. Each parent offers every child, so no node's children are gone over
-        // twice.
-        let mut offered = Sides::ZERO;
-        while let Some(node) = unknown.pop() {
-            if let Some((parent, passed)) = &above {
-                let known = &mut self.offered;
-                self.tree.pass(parent, *passed, &mut |child, passed| {
-                    known.insert(child, passed);
-                });
-            }
-            let at_root = || match &above {
-                Some(_) => Sides::ZERO,
-                None => self.tree.at_root(&node),
-            };
-            offered = *self.offered.entry(node.clone()).or_insert_with(at_root);
-            above = Some((node, offered));
-        }
-        offered
     }
 }
 

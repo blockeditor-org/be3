@@ -200,6 +200,8 @@ pub trait Element: Any {
 
     /// Hands `offer` each child with the insets the node passes it, `offered` those itself
     /// (`beui_types::insets`). One that says nothing passes none.
+    /// Asked again only once the node is marked for layout or what it is offered or
+    /// `Document::any_shows` says changed, so it may read nothing else.
     fn pass_insets(&self, _doc: &Document, _offered: Sides, _offer: &mut dyn FnMut(NodeId, Sides)) {
     }
 
@@ -775,10 +777,14 @@ pub struct Arena {
     pub layout_revision: u64,
     changed: Vec<NodeId>,
     relaid: Vec<NodeId>,
+    /// How many of `relaid` were dropped before its first (`relaid_since`).
+    relaid_from: u64,
     repaints: Vec<NodeId>,
     everything: bool,
     reparented: Cell<bool>,
     moves: Cell<u64>,
+    /// How many nodes were removed.
+    gone: u64,
     watched: Vec<NodeId>,
     watched_slots: Vec<bool>,
 }
@@ -1005,6 +1011,8 @@ impl Arena {
     pub fn invalidate(&mut self) {
         self.revision = self.revision.wrapping_add(1);
         self.layout_revision = self.layout_revision.wrapping_add(1);
+        self.drop_relaid();
+        self.relaid_from += 1;
         self.everything = true;
         self.stale.fill(true);
         self.unplaced.fill(true);
@@ -1144,11 +1152,11 @@ impl Arena {
     }
 
     fn adopt(&self) -> bool {
+        !self.adopting.borrow().is_empty() && self.adopt_queued()
+    }
+
+    fn adopt_queued(&self) -> bool {
         let mut pending = std::mem::take(&mut *self.adopting.borrow_mut());
-        if pending.is_empty() {
-            *self.adopting.borrow_mut() = pending;
-            return false;
-        }
         let mut moved = false;
         let mut parents = self.parents.borrow_mut();
         let mut adoption = self.adoption.borrow_mut();
@@ -1240,18 +1248,33 @@ impl Arena {
         self.moves.get()
     }
 
+    /// `moves`, with how many nodes were removed: what was read off the nodes above one holds until
+    /// either differs, for one that may outlive them too.
+    pub(crate) fn above(&self) -> (u64, u64) {
+        (self.moves(), self.gone)
+    }
+
     pub fn parent(&self, id: NodeId) -> Option<NodeId> {
         self.adopt();
         self.parents.borrow()[self.slot(id)?]
             .filter(|parent| self.slot(*parent).is_some_and(|slot| !self.removed[slot]))
     }
 
-    pub fn relaid_len(&self) -> usize {
-        self.relaid.len()
+    /// How many nodes were marked for layout so far, for `relaid_since`.
+    pub fn relaid_len(&self) -> u64 {
+        self.relaid_from + self.relaid.len() as u64
     }
 
-    pub fn relaid_since(&self, watermark: usize) -> &[NodeId] {
-        self.relaid.get(watermark..).unwrap_or_default()
+    /// The nodes marked for layout since `relaid_len` was `watermark`, some more than once: `None`
+    /// when that is not known any more, all of them marked (`invalidate`) or the frame painted.
+    pub fn relaid_since(&self, watermark: u64) -> Option<&[NodeId]> {
+        let from = watermark.checked_sub(self.relaid_from)?;
+        self.relaid.get(from as usize..)
+    }
+
+    fn drop_relaid(&mut self) {
+        self.relaid_from += self.relaid.len() as u64;
+        self.relaid.clear();
     }
 
     pub fn changed(&self) -> &[NodeId] {
@@ -1259,7 +1282,7 @@ impl Arena {
     }
 
     pub fn take_changed(&mut self) -> Vec<NodeId> {
-        self.relaid.clear();
+        self.drop_relaid();
         let mut changed = std::mem::take(&mut self.changed);
         changed.sort_unstable_by_key(|id| (id.index(), id.generation()));
         changed.dedup();
@@ -1276,6 +1299,7 @@ impl Arena {
         self.owners[slot] = None;
         let element = self.nodes[slot].take()?;
         self.removed[slot] = true;
+        self.gone += 1;
         self.live -= 1;
         self.released.push(id.index());
         Some(element)

@@ -27,13 +27,14 @@ impl Document {
         });
     }
 
-    pub(super) fn log_unsettled(&self, watermark: usize) {
+    pub(super) fn log_unsettled(&self, watermark: u64) {
         if !cfg!(debug_assertions) {
             return;
         }
         let relaid: Vec<String> = self
             .arena
             .relaid_since(watermark)
+            .unwrap_or_default()
             .iter()
             .filter(|id| self.arena.contains(**id))
             .take(8)

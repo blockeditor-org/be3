@@ -88,13 +88,13 @@ pub(crate) fn work_out() -> bool {
         takers.iter().filter_map(Weak::upgrade).collect()
     });
     let page = Page::default();
-    let mut offers = Offers::new(&page);
+    let mut offers = Offers::default();
     let mut moved = Vec::new();
     for taker in takers {
         let Some(element) = element(taker.frame) else {
             continue;
         };
-        let taken = taker.takes.get().of(offers.offered(At(element)));
+        let taken = taker.takes.get().of(offers.offered(&page, At(element)));
         if taker.taken.get_untracked() != taken {
             moved.push((taker, taken));
         }
