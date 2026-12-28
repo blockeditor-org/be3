@@ -63,6 +63,15 @@ Each fails a whole `./scripts/verify` when it flakes.
   cannot read the head (`Replicas::merge` answers none), so `merge_diverged` leaves the commit in the
   outbox, and each later drain finds the same. Read in the code, not seen. Done when: the person is
   told that the block on the server is damaged and that their changes wait.
+- **`on_e_paper_what_a_person_does_with_a_text_is_drawn_once`** (projects/be3/crates/be-host-tests)
+  failed twice in whole runs of the host suite in December 2026, each time as the block picker
+  opened, and differently. Once the root stopped with "be3.text's step in round 1125 ran past 10 s",
+  so "the program never answered ["pause", "400"] in 3600 frames", on a busy build server. Once the
+  picker was drawn twice: "3 changing frames: 1 fast, 2 heavy; 1 settles", frame 2 changing 2,311,896
+  pixels at 0,0 1404x1836 and frame 3, at the same millisecond, 1,834,276 of them back at 0,0
+  1404x1312 ("short-lived: heavy frame 2 at 0 ms is drawn over by heavy frame 3"). The second would
+  be a flash on a panel. Done when: what draws the picker's first frame over the whole page and takes
+  most of it back is found, and 50 runs of the test pass.
 
 ## 61. The search index's commits
 
