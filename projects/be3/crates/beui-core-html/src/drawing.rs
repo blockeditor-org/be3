@@ -4,10 +4,11 @@ use std::fmt::Write as _;
 use std::rc::Rc;
 
 use beui_types::{
-    Color, Color32, Corners, FillRule, Image, ImageId, LineCap, LineJoin, Path, PathElement,
-    PixelGrid, Pos2, Rect, Stroke, Vec2, pos2,
+    Color, Color32, Corners, FillRule, Image, ImageId, LineCap, LineJoin, Palette, Path,
+    PathElement, PixelGrid, Pos2, Rect, Stroke, Vec2, pos2,
 };
 
+use crate::colors::PALETTE;
 use crate::css::{self, number};
 use crate::text_block::TextBlock;
 
@@ -163,6 +164,12 @@ impl Painter {
             format!("clip-path=\"url(#{id})\""),
             self.clip.intersect(clip),
         )
+    }
+
+    /// For what lies on a surface that has `palette`.
+    pub fn in_palette(&self, palette: Palette) -> Self {
+        let palette = palette.css_name();
+        self.layered(format!("{PALETTE}=\"{palette}\""), self.clip)
     }
 
     pub fn rect_filled(

@@ -206,7 +206,7 @@ fn BrowserFieldColors(children: Child) -> NodeId {
             ("color", theme.text),
             ("caret-color", theme.accent),
             ("--beui-placeholder", theme.text_muted),
-            ("--beui-selection", theme.accent_soft),
+            ("--beui-selection", theme.selection),
         ] {
             escape.style(
                 property,

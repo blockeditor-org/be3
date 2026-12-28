@@ -419,7 +419,7 @@ fn ProseNote() -> NodeId {
 fn PlainText(row: TextRowHandle) -> NodeId {
     let theme = use_theme();
     let marks = create_memo(move || {
-        let color = theme.accent_soft.get();
+        let color = theme.selection.get();
         let selections = row.selections.get().into_iter();
         selections
             .map(|selected| TextMark::new(selected.range, color))
@@ -1923,7 +1923,7 @@ fn FolderRow(handle: CollectionEntryHandle<usize>) -> NodeId {
     let label = create_memo(move || item.get().label);
     let fill = create_memo(
         move || match (selected.get(), buries_current.get(), hovered.get()) {
-            (true, _, _) => ColorRole::AccentSoft,
+            (true, _, _) => ColorRole::Picked,
             (false, true, _) => ColorRole::Control,
             (false, false, true) => ColorRole::State(StateShade::Hover),
             (false, false, false) => ColorRole::None,
@@ -2394,7 +2394,7 @@ fn DateSegmentFace(handle: DateTimePickerSegmentHandle) -> NodeId {
         ..
     } = handle;
     let fill = create_memo(move || match focused.get() {
-        true => ColorRole::AccentSoft,
+        true => ColorRole::Picked,
         false => ColorRole::None,
     });
     let ink = create_memo(move || match placeholder.get() {

@@ -10,13 +10,13 @@ use be_type_infinite_canvas::{CanvasPoint, CanvasStyle};
 use crate::freehand;
 use crate::geometry::*;
 
-use super::paint::{Palette, SELECTION, arrowhead, handle, outline, resolve_color, with_opacity};
+use super::canvas::SelectionInk;
+use super::paint::{Palette, arrowhead, handle, outline, resolve_color, with_opacity};
 use super::state::{Gesture, RemoteCursor, RemoteSelection, Tool};
 
 const HINT: &str = "Scroll or use two fingers to move around  ·  Pick a tool to draw\nDrop or paste images, or use Block to add content";
 const HINT_MARGIN: f32 = 16.0;
 const HINT_PADDING: f32 = 8.0;
-const SELECT_BOX_FILL: Color32 = Color32::from_rgba_unmultiplied(66, 153, 225, 28);
 const BADGE_SIDE: f32 = 22.0;
 const BADGE_BELOW: f32 = 20.0;
 const FRAME_OUTLINE: f32 = 1.0;
@@ -120,6 +120,7 @@ impl Badge {
 pub(crate) struct Overlay {
     pub(crate) camera: CanvasView,
     pub(crate) palette: Palette,
+    pub(crate) ink: SelectionInk,
     pub(crate) outlines: Vec<SelectionFrame>,
     pub(crate) frame: Option<SelectionFrame>,
     pub(crate) path: Option<PathGrips>,
@@ -176,7 +177,7 @@ impl Overlay {
             let corners = outline_frame
                 .corners()
                 .map(|corner| self.camera.to_screen(point(corner)));
-            outline(painter, corners, 1.0, SELECTION);
+            outline(painter, corners, 1.0, self.ink.line);
         }
         self.draw_group(painter);
         self.draw_anchors(painter);
@@ -209,7 +210,11 @@ impl Overlay {
             rect.right_bottom(),
             rect.left_bottom(),
         ]);
-        painter.stroke_path(&outline, &Stroke::new(1.0).dashed(DASHES, 0.0), SELECTION);
+        painter.stroke_path(
+            &outline,
+            &Stroke::new(1.0).dashed(DASHES, 0.0),
+            self.ink.line,
+        );
     }
 
     fn draw_anchors(&self, painter: &Painter) {
@@ -221,10 +226,10 @@ impl Overlay {
             painter.stroke_path(
                 &Path::polyline([end, anchor]),
                 &Stroke::new(1.0).dashed(DASHES, 0.0),
-                SELECTION,
+                self.ink.line,
             );
             let dot = Path::ellipse(anchor, Vec2::splat(ANCHOR_RADIUS));
-            painter.fill_path(&dot, FillRule::NonZero, SELECTION);
+            painter.fill_path(&dot, FillRule::NonZero, self.ink.line);
         }
     }
 
@@ -235,17 +240,21 @@ impl Overlay {
                 .iter()
                 .map(|at| self.camera.to_screen(point(*at))),
         );
-        painter.stroke_path(&outline, &Stroke::new(1.0).join(LineJoin::Round), SELECTION);
+        painter.stroke_path(
+            &outline,
+            &Stroke::new(1.0).join(LineJoin::Round),
+            self.ink.line,
+        );
         for middle in &grips.middles {
             let ring = Path::ellipse(
                 self.camera.to_screen(point(*middle)),
                 Vec2::splat(HANDLE_RADIUS - 1.0),
             );
             painter.fill_path(&ring, FillRule::NonZero, self.palette.control);
-            painter.stroke_path(&ring, &Stroke::new(1.5), SELECTION);
+            painter.stroke_path(&ring, &Stroke::new(1.5), self.ink.line);
         }
         for at in &grips.points {
-            handle(painter, self.camera.to_screen(point(*at)), SELECTION);
+            handle(painter, self.camera.to_screen(point(*at)), self.ink.line);
         }
     }
 
@@ -253,11 +262,11 @@ impl Overlay {
         let corners = frame
             .corners()
             .map(|corner| self.camera.to_screen(point(corner)));
-        outline(painter, corners, 1.0, SELECTION);
+        outline(painter, corners, 1.0, self.ink.line);
         if self.resize != ResizeMode::None {
             for (spot, at) in resize_handles(frame) {
                 if resize_handle_allowed(spot, self.resize) {
-                    handle(painter, self.camera.to_screen(point(at)), SELECTION);
+                    handle(painter, self.camera.to_screen(point(at)), self.ink.line);
                 }
             }
         }
@@ -266,8 +275,8 @@ impl Overlay {
                 .camera
                 .to_screen(point(frame.point(CanvasPoint::new(0.0, -0.5))));
             let grip = self.camera.to_screen(point(frame.rotate_handle()));
-            painter.line(top, grip, 1.0, SELECTION);
-            handle(painter, grip, SELECTION);
+            painter.line(top, grip, 1.0, self.ink.line);
+            handle(painter, grip, self.ink.line);
         }
     }
 }
@@ -276,6 +285,7 @@ impl Overlay {
 pub(crate) struct Live {
     pub(crate) camera: CanvasView,
     pub(crate) palette: Palette,
+    pub(crate) ink: SelectionInk,
     pub(crate) gesture: Option<Gesture>,
     pub(crate) cursors: Vec<RemoteCursor>,
     pub(crate) pen: CanvasStyle,
@@ -384,17 +394,17 @@ impl Live {
                 let rect = self
                     .camera
                     .rect_to_screen(gesture_rect(*start, *current, *from_center).rect());
-                painter.rect_filled(rect, 0.0, SELECT_BOX_FILL);
-                painter.rect_stroke(rect, 0.0, 1.0, SELECTION);
+                painter.rect_filled(rect, 0.0, self.ink.fill);
+                painter.rect_stroke(rect, 0.0, 1.0, self.ink.line);
             }
             Some(Gesture::Lasso { points, .. }) => {
                 let lasso =
                     Path::polygon(points.iter().map(|at| self.camera.to_screen(point(*at))));
-                painter.fill_path(&lasso, FillRule::NonZero, SELECT_BOX_FILL);
+                painter.fill_path(&lasso, FillRule::NonZero, self.ink.fill);
                 painter.stroke_path(
                     &lasso,
                     &Stroke::new(1.0).join(LineJoin::Round).dashed(DASHES, 0.0),
-                    SELECTION,
+                    self.ink.line,
                 );
             }
             Some(Gesture::Create { .. })

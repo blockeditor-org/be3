@@ -217,6 +217,7 @@ impl Scene {
                 control: theme.control,
                 border: theme.border,
                 muted: theme.text_muted,
+                shade: theme.shade,
             },
             theme,
             embeds,
