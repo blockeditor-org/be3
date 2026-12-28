@@ -83,8 +83,9 @@ pub fn block_on<T>(future: impl Future<Output = T>) -> T {
 ///
 /// Natively this is `main`, which runs the body to its end. In a browser it is
 /// `beui_start(element_id)`, which the page calls once the module's memory and threads are
-/// bound: [`run`] shows the program in that element, and the promise rejects with what the
-/// body returned, named as a [`web::NamedError`] names it. It also exports `automate(words,
+/// bound: [`run`] shows the program in that element, and the promise settles as it ends (on the
+/// HTML core, as it runs), rejecting with what the body returned, named as a
+/// [`web::NamedError`] names it. It also exports `automate(words,
 /// timeout_milliseconds)`, which answers drive's commands when the page was opened with
 /// `?automation`: text, or for `paint` the painting's bytes. On Android, where the activity
 /// calls the library's `android_main`, the program defines that itself and runs with

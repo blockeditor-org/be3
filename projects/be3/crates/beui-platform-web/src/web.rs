@@ -366,6 +366,8 @@ struct Runner {
     ratio: f32,
     /// Whether the page heard that the program is ready (`READY`).
     ready: bool,
+    /// Hears how the program ended, once it did.
+    ended: Option<futures_channel::oneshot::Sender<Result<(), String>>>,
 }
 
 /// What the page hears of the canvas once the program has all it says it waits for to show
@@ -655,10 +657,12 @@ impl Runner {
 
 impl Runner {
     fn closed(&mut self, window: &web_sys::Window) {
-        if let Err(failure) = self.app.outcome() {
-            web_sys::console::error_1(&failure.into());
+        let outcome = self.app.outcome();
+        let failed = outcome.is_err();
+        if let Some(ended) = self.ended.take() {
+            let _ = ended.send(outcome);
         }
-        if !LEAVING.get() {
+        if !failed && !LEAVING.get() {
             let _ = window.close();
         }
     }
@@ -820,12 +824,14 @@ async fn run(element_id: &str, mut app: Box<dyn App>) -> Result<(), Box<dyn Erro
     };
     app.resumed(&mut platform)?;
     let reports = app.windows()[0].reports.clone();
+    let (ended, end) = futures_channel::oneshot::channel();
     let runner = Runner {
         app,
         platform,
         size: (0, 0),
         ratio: 0.0,
         ready: false,
+        ended: Some(ended),
     };
     RUNNER.with(|slot| *slot.borrow_mut() = Some(Rc::new(RefCell::new(runner))));
     FRAME.with(|frame| *frame.borrow_mut() = Some(Closure::new(run_frame)));
@@ -842,7 +848,7 @@ async fn run(element_id: &str, mut app: Box<dyn App>) -> Result<(), Box<dyn Erro
     }
     watch_preferences(&window, &reports)?;
     schedule();
-    Ok(())
+    Ok(end.await??)
 }
 
 fn watch_preferences(
