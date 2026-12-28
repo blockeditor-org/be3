@@ -6,7 +6,6 @@ use beui_view::types::Placement;
 use beui_view::types::ScrollPosition;
 use beui_view::types::icons::Glyph;
 
-use crate::border::Separator;
 use crate::button::ButtonFace;
 use crate::list::{Grid, List};
 use crate::material::{Material, Pane, unavailable};
@@ -14,8 +13,8 @@ use crate::row::{RowFace, RowSize, RowTrailing};
 use crate::scroll::Scroll;
 use crate::sheet::AnchoredSheet;
 use crate::text::{Icon, Text, TextColor, TextSize, Weight, provide_on_glass, use_text_room};
-use crate::theme::{use_tap_height, use_tap_room};
-use crate::tokens::{CornerSet, Length, Padding, Size, Space};
+use crate::theme::{ThemeKind, use_tap_height, use_tap_room, use_theme};
+use crate::tokens::{CornerSet, Length, Padding, Size, Space, Stroke};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
     ButtonHandle, MenuItem, MenuMark, MenuRowHandle, MenuRowKind, PopupHandle, SheetWhen,
@@ -42,8 +41,9 @@ const MENU_MAX_WIDTH: f32 = 400.0;
 const MENU_ROW_ENDS: Space = Space::Xs;
 const SHORTCUT_SPACING: Space = Space::Xl3;
 const SHEET_PADDING: Space = Space::Md;
+/// Above and below the line between two groups of rows.
+const SEPARATOR_MARGIN: Space = Space::Xs;
 const MENU_ROW_SPACING: Space = Space::Xs2;
-const SHEET_SEPARATOR_SPACING: Space = Space::Xs;
 const SHEET_CAPTION_PADDING: Space = Space::Lg;
 const SHEET_TILE_PADDING: Space = Space::Lg;
 const CAPTION_PADDING_VERTICAL: Space = Space::Xs;
@@ -277,7 +277,7 @@ fn ToolbarPanel(children: Child) -> NodeId {
 fn MenuRow(handle: MenuRowHandle) -> NodeId {
     match handle.kind {
         MenuRowKind::Caption => view! {
-            <MenuCaptionFace handle padding=PADDING_HORIZONTAL spacing=MENU_PADDING />
+            <MenuCaptionFace handle padding=PADDING_HORIZONTAL />
         },
         MenuRowKind::Grid => view! {
             <MenuGridFace separated={handle.separated} tile_padding=PADDING_VERTICAL />
@@ -338,9 +338,9 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
     let row = use_tap_room(MENU_ROW);
     let height = create_memo(move || Length::AtLeast(row.get()));
     view! {
-        <List spacing=MENU_PADDING>
+        <List spacing=Space::None>
             <Show value={separated}>
-                <Separator />
+                <MenuSeparator />
             </Show>
             <Frame
                 fill={fill_color}
@@ -471,14 +471,14 @@ pub(crate) fn MenuTreeLead(
 }
 
 #[component]
-fn MenuCaptionFace(handle: MenuRowHandle, padding: Space, spacing: Space) -> NodeId {
+fn MenuCaptionFace(handle: MenuRowHandle, padding: Space) -> NodeId {
     let MenuRowHandle {
         label, separated, ..
     } = handle;
     view! {
-        <List spacing>
+        <List spacing=Space::None>
             <Show value={separated}>
-                <Separator />
+                <MenuSeparator />
             </Show>
             <Frame padding={Padding::symmetric(padding, CAPTION_PADDING_VERTICAL)}>
                 <Text
@@ -495,12 +495,32 @@ fn MenuCaptionFace(handle: MenuRowHandle, padding: Space, spacing: Space) -> Nod
     }
 }
 
+/// The line between two groups of a menu's rows, as far from one as from the other. A dark menu is
+/// as light as the borders of its theme, so the line in it is of the colour of its text.
+#[component]
+fn MenuSeparator() -> NodeId {
+    let theme = use_theme().kind;
+    let line = create_memo(move || match theme.get() {
+        ThemeKind::Dark | ThemeKind::OledDark => (ColorRole::TextMuted, 0.6),
+        ThemeKind::Light | ThemeKind::EPaper => (ColorRole::Border, 1.0),
+    });
+    view! {
+        <Frame padding={Padding::symmetric(MENU_PADDING, SEPARATOR_MARGIN)}>
+            <Frame
+                fill={move || line.get().0}
+                opacity={move || line.get().1}
+                height={Size::Custom(Stroke::Hairline.px())}
+            />
+        </Frame>
+    }
+}
+
 #[component]
 fn MenuGridFace(separated: Prop<bool>, tile_padding: Space) -> NodeId {
     view! {
-        <List spacing=MENU_ROW_SPACING>
+        <List spacing=Space::None>
             <Show value={separated}>
-                <Separator />
+                <MenuSeparator />
             </Show>
             <Grid
                 columns={vec![Track::Fraction(1.0); unstyled::GRID_COLUMNS]}
@@ -569,7 +589,7 @@ fn MenuTileFace(handle: MenuRowHandle, padding: Space) -> NodeId {
 fn MenuSheetRow(handle: MenuRowHandle) -> NodeId {
     match handle.kind {
         MenuRowKind::Caption => view! {
-            <MenuCaptionFace handle padding=SHEET_CAPTION_PADDING spacing=SHEET_SEPARATOR_SPACING />
+            <MenuCaptionFace handle padding=SHEET_CAPTION_PADDING />
         },
         MenuRowKind::Grid => view! {
             <MenuGridFace separated={handle.separated} tile_padding=SHEET_TILE_PADDING />
@@ -618,9 +638,9 @@ fn MenuSheetRowFace(handle: MenuRowHandle) -> NodeId {
         (false, false) => RowTrailing::None,
     });
     view! {
-        <List spacing=SHEET_SEPARATOR_SPACING>
+        <List spacing=Space::None>
             <Show value={separated}>
-                <Separator />
+                <MenuSeparator />
             </Show>
             <RowFace
                 hovered=pointed

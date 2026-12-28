@@ -334,7 +334,7 @@ fn DockTitle(title: Memo<String>, icon: Memo<Option<Glyph>>, noticed: Memo<bool>
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=TITLE_SPACING>
             <Show value={move || icon.with(Option::is_some)}>
-                <Text color=TextColor::Accent align=TextAlign::Center>
+                <Text color={label} align=TextAlign::Center>
                     <Icon glyph={icon} />
                 </Text>
             </Show>
