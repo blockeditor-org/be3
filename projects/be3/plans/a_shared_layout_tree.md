@@ -1,7 +1,6 @@
 # Layout as one shared tree
 
-Depends on: projects/be3/plans/host_as_platform_adapter.md, step 43 (the surface as a grant), which
-reworks the same parts of be-sdk-root and be-sdk-app-host.
+Depends on: projects/be3/plans/nested_tabs.md, which changes the same dock.
 
 Every app gets the system's tabs, tool bars, panels, windows and popups, through one API that
 serves every way they are used: a desktop whose windows are tabs (several windows in one
@@ -147,7 +146,8 @@ whoever serves the layout interface, never of the host directly, and that a view
    display's area. Apps that publish no tree get their tabs
    placed in their placer's. Done when the desktop, workspace-ui and the canvas run on it with
    their host tests passing. Touches be-sdk-api, be-sdk-app-host, be-sdk-root, be-root,
-   beui-dock*, be-sdk-beui and the shells.
+   beui-dock*, be-sdk-beui and the shells. It removes the most of any step here, 3,000 to 4,000 lines
+   by reading: the bars' types are used in about 500 places. Whoever does it knows the docks.
 3. **Apps' own trees and foreign tabs.** An app publishes the tree of each tab's body, hears what
    the user changed and saves it; tabs move between trees and change owner, foreign tabs kept as
    opaque ids. Done when a browser-like test app's tabs pop out and dock beside another app's and
