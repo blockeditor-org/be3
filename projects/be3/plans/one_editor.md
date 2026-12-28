@@ -367,7 +367,7 @@ fn Chat(editor: Editor) -> NodeId {
     let me = editor.account_id();                             // editor.blocks().account_id()
     let device = editor.client_id();                          // editor.host().client_id()
     let members = editor.members().signal();                  // editor.members()
-    let shown = editor.visible().signal();                    // editor.presence_visible()
+    let shown = editor.visible().signal();
     ...
 }
 
