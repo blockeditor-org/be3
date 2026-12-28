@@ -285,11 +285,6 @@ pub(super) enum Command {
         content_type: Uuid,
         metadata: BlockMetadata,
     },
-    Seed {
-        block: Uuid,
-        content_type: Uuid,
-        content: be_lib_parts::WrittenContent,
-    },
     Replace {
         block: Uuid,
         content_type: Uuid,
@@ -555,8 +550,6 @@ impl Command {
             Command::OfflineChoices(..) => "offline choices",
             Command::Reads { .. } => "reads",
             Command::Duplicate { .. } => "duplicate",
-            Command::Seed { .. } => "seed",
-
             Command::Replace { .. } => "replace",
             Command::Flush(..) => "flush",
             Command::Keep(..) => "keep",
@@ -676,7 +669,6 @@ impl Command {
                 | Command::Detach { .. }
                 | Command::Open { .. }
                 | Command::History { .. }
-                | Command::Seed { .. }
                 | Command::Flush(_)
                 | Command::SealOwed
                 | Command::Storage(_)
@@ -750,7 +742,6 @@ impl Command {
             | Command::StoreDropped { block, .. }
             | Command::Open { block, .. }
             | Command::Operate { block, .. }
-            | Command::Seed { block, .. }
             | Command::Replace { block, .. }
             | Command::History { block, .. }
             | Command::Attach { block, .. }
@@ -5526,20 +5517,6 @@ async fn apply(
             remember_head(peer, shared, block);
             false
         }
-        Command::Seed {
-            block,
-            content_type,
-            content,
-        } => {
-            if replicas.is_open(block) {
-                return false;
-            }
-            if let Err(error) = seed(peer, replicas, shared, block, content_type, content).await {
-                record(shared, error);
-            }
-            remember_head(peer, shared, block);
-            false
-        }
         Command::Create {
             block,
             content_type,
@@ -5734,52 +5711,6 @@ async fn stored(peer: &Peer<Store>, block: Uuid) -> Result<Option<Vec<u8>>, Clie
     };
     let commit = peer.load_head(block, head).await?;
     Ok(Some(peer.read_manifest(&commit.manifest).await?))
-}
-
-/// Makes `block` on the server unless it is there (`Peer::ensure_type`), and has the graph read
-/// its place again, as after a drain sends a creation.
-async fn ensure_type(
-    peer: &Arc<Peer<Store>>,
-    shared: &Arc<Mutex<Shared>>,
-    block: Uuid,
-    content_type: Uuid,
-) -> Result<(), ClientError> {
-    peer.ensure_type(block, content_type, BlockParent::Detached)
-        .await?;
-    if peer.is_attached() {
-        (shared.lock().unwrap_or_else(PoisonError::into_inner))
-            .graph
-            .relist_around(block, Some(BlockParent::Detached));
-    }
-    Ok(())
-}
-
-async fn seed(
-    peer: &Arc<Peer<Store>>,
-    replicas: &mut Replicas,
-    shared: &Arc<Mutex<Shared>>,
-    block: Uuid,
-    content_type: Uuid,
-    content: be_lib_parts::WrittenContent,
-) -> Result<(), ClientError> {
-    if !be_block_type_host::is_known(content_type) {
-        return Ok(());
-    }
-    ensure_type(peer, shared, block, content_type).await?;
-    if peer.newest_head(block).await?.is_some() {
-        return Ok(());
-    }
-    let (content, _resealed) = resealed(peer, block, content).await?;
-    // Seeded only while nothing else wrote it: a write that lands first is kept.
-    if let Some(change) = described(peer, replicas, shared, content_type, content).await {
-        peer.write(
-            block,
-            Write::encoded(content_type, change.parts, None)
-                .described(change.references, change.derived),
-        )
-        .await?;
-    }
-    Ok(())
 }
 
 /// Writes `content` as the block's whole content, over whatever another write left

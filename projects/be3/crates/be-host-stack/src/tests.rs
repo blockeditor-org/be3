@@ -1089,7 +1089,13 @@ fn wait_until_kept<S: be_block_store::ObjectStore>(peer: &be_block_client::Peer<
 pub(crate) fn make(block: Uuid, content_type: Uuid) {
     let peer = crate::wait_until("has its peer", |shared| shared.peer.clone());
     runtime()
-        .block_on(peer.ensure_type(block, content_type, be_block_graph::BlockParent::Detached))
+        .block_on(peer.create_block(
+            block,
+            content_type,
+            be_block_graph::BlockParent::Detached,
+            &be_block_content::BlockMetadata::default(),
+            false,
+        ))
         .expect("the block is made");
 }
 

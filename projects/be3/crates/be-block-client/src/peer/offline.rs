@@ -1336,7 +1336,7 @@ impl<S: ObjectStore> Peer<S> {
                 Ok(Drained::Created { block })
             }
             // Made by this device already, its answer lost; or by someone else, as one this
-            // device opened offline with no summary of it (`ensure_type`): what was made here of
+            // device made under its id offline with no summary of it: what was made here of
             // it is not the block, and is set aside but for its creation, its root and log let go.
             Err(ClientError::Refused(ErrorCode::BlockAlreadyExists, _)) => {
                 if self.made_here(&creation).await? {

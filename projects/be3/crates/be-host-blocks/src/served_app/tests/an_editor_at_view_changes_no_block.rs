@@ -22,13 +22,7 @@ fn an_editor_at_view_changes_no_block() {
     let mut editor = Editor::open(viewed, counter);
 
     let content = CounterContent::default().written();
-    for replace in [true, false] {
-        let content = content.clone();
-        assert!(
-            editor.denied(|| blocks::write_content(id, counter.into_bytes(), content, replace)),
-            "wrote its content, replacing it: {replace}"
-        );
-    }
+    assert!(editor.denied(|| blocks::write_content(id, counter.into_bytes(), content)));
     let define = BlockCommand::Define {
         change: None,
         key: Uuid::from_u128(5).into_bytes(),

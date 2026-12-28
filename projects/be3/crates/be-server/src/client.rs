@@ -284,8 +284,7 @@ pub(crate) fn bound_may_read(query: &Query) -> bool {
 /// moving `root` itself, trashing anything, or making a block anywhere else.
 pub(crate) fn bound_may_write(op: &Op, root: Uuid) -> bool {
     match op {
-        // Opening a block makes it first unless it exists (`Peer::ensure_type`), so making
-        // `root` again goes through, to be answered that it exists.
+        // Making `root` again goes through, to be answered that it exists.
         Op::CreateBlock { block, parent, .. } => {
             *block == root || matches!(parent, BlockParent::Block(_))
         }

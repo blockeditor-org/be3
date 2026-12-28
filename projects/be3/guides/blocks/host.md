@@ -208,7 +208,7 @@ Commit times and an embedded server's history follow `be_block_commit::now_milli
 test pins with `pin_now` to step history a minute at a time (be-host pins it to
 its wall clock while that is pinned, so `drive pause` moves it).
 
-The host refuses an `Operate`, a replacing `write-content` and graph commands
+The host refuses an `Operate`, a `write-content` and graph commands
 for a block the account may only read (be-host-blocks' `editable` asks
 `be_host_stack::access`); it does not rely on the app's `editable()`.
 `be_host_stack::access` is the one answer to whether a block's content may be
@@ -1186,16 +1186,14 @@ settings. The block stack's
 instance runs each exporter as a headless editor its root opens
 (`InstanceArtifact`, `be3:stack`'s `headless`), as it runs host components.
 
-## Creating, seeding and replacing
+## Creating and replacing
 
 - **Creating.** An app's `create_block` carries the first content, written as the first
   commit before any later command for the block; with none the worker writes
   the type's blank content (`Kind::blank`), so a host or app can make a block of
   a type whose format it does not own. Apps pick the new id themselves.
   `be_sdk_database::create_database` makes a schema and a database together.
-- **Seeding.** `editor.seed_content` (`write-content` without `replace`) writes
-  a first commit, and is ignored for a block that has content or is open.
-- **Replacing.** `editor.replace_content` (`write-content` with `replace`)
+- **Replacing.** `editor.replace_content` (`write-content`)
   becomes the replica's `Change::Replace`, or a direct publish when nothing has
   the block open. The replica stashes it as a commit (the bytes take the chunked
   upload, not the session) and submits a barrier reload of it, and the

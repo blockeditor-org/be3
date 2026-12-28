@@ -38,8 +38,7 @@ fn a_revision_preview_cannot_change_any_block() {
             assert!(editor.denied(|| blocks::write_content(
                 id,
                 counter.into_bytes(),
-                content,
-                true
+                content
             )));
             for command in [BlockCommand::Undo, BlockCommand::Share, BlockCommand::Leave] {
                 assert!(editor.denied(|| blocks::act(id, command)));

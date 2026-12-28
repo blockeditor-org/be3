@@ -6,7 +6,7 @@ use be_block_store::{ContentKey, Keyring, MemoryStore, Vault};
 use be_lib_parts::{ChunkerConfig, Hash, Manifest};
 use be_sdk_api::{BlockCommand, EditorInstanceId, HoldsSecrets, ReplicaFrame, StoredHead};
 use be_sdk_beui::be_block_content::{Landed, LiveEdit, Merge, Undo};
-use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery, BlockSize, EditorHost, SeededContent};
+use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery, BlockSize, EditorHost};
 use be_sdk_type_guest::api::{
     Announcement, Change, ClientId, CommitId, EditorId, Endpoint, HOST_EDITOR, Opening, Outlets,
     Publication, PublishOutcome, Recipients, Resume, SessionState, SessionTag,
@@ -20,6 +20,15 @@ use be_sdk_type_guest::editor::{EditorMirror, FromEditor, Gesture, ToEditor};
 use be_sdk_type_guest::holds::{Holds, This, Took};
 use be_sdk_type_guest::{Module, Registration};
 use uuid::Uuid;
+
+/// Content written whole of a block, as it is made or, with `replace`, in place of what it held.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct WrittenBlock {
+    pub block: Uuid,
+    pub content_type: Uuid,
+    pub content: be_lib_parts::WrittenContent,
+    pub replace: bool,
+}
 
 /// Bytes no content type decodes.
 const UNREADABLE: &[u8] = &[0xff; 7];
@@ -219,7 +228,7 @@ struct Inner {
     replies: BTreeMap<OpId, Outcome>,
     elsewhere: u64,
     reverted: Option<Vec<Vec<u8>>>,
-    seeded: Vec<SeededContent>,
+    written: Vec<WrittenBlock>,
     graph: BTreeMap<Uuid, BlockInfo>,
     /// What each block takes, where a test says (`set_size`).
     sizes: BTreeMap<Uuid, BlockSize>,
@@ -2056,11 +2065,11 @@ impl ContentStore {
         }
     }
 
-    pub fn seeded(&self) -> Vec<SeededContent> {
-        self.0.borrow().seeded.clone()
+    pub fn written(&self) -> Vec<WrittenBlock> {
+        self.0.borrow().written.clone()
     }
 
-    fn seed(
+    pub(crate) fn write(
         &self,
         block: Uuid,
         content_type: Uuid,
@@ -2068,7 +2077,7 @@ impl ContentStore {
         replace: bool,
     ) {
         let mut inner = self.0.borrow_mut();
-        inner.seeded.push(SeededContent {
+        inner.written.push(WrittenBlock {
             block,
             content_type,
             content: content.clone(),
@@ -2141,16 +2150,6 @@ impl ContentStore {
             .expect("a dropped file holds a byte")
     }
 
-    pub(crate) fn seed_content(
-        &self,
-        block: Uuid,
-        content_type: Uuid,
-        content: be_lib_parts::WrittenContent,
-        replace: bool,
-    ) {
-        self.seed(block, content_type, content, replace);
-    }
-
     pub(crate) fn create_block(
         &self,
         block_id: [u8; 16],
@@ -2190,7 +2189,7 @@ impl ContentStore {
             }
         }
         match content {
-            Some(content) => self.seed(id, block_type, content, false),
+            Some(content) => self.write(id, block_type, content, false),
             None => {
                 let mut inner = self.0.borrow_mut();
                 if let Some(bytes) = inner.blanks.get(&block_type).cloned() {

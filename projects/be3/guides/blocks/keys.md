@@ -237,8 +237,7 @@ holds anything of a block's log (a root, or how far it checked the log) never
 makes a root for it: making it again is refused as `BlockAlreadyExists` before
 anything is pinned (`KeyBook::holds_log`), as a second root would conflict with
 the real one and overwrite the kept log its contacts' seals are judged by after
-a restart. `Peer::ensure_type` asks the server for a block it has no summary of
-before making it. `Peer::access_log` refuses a log whose root is not the
+a restart. `Peer::access_log` refuses a log whose root is not the
 pinned one, or a block whose root conflicts
 (`ClientError::Forged`). A key the server seals pins nothing. An escrow wrap,
 and a key sealed by a member who is not a contact, open only from a sender the

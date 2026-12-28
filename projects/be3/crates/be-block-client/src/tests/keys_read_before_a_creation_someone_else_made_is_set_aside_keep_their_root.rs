@@ -31,7 +31,13 @@ async fn keys_read_before_a_creation_someone_else_made_is_set_aside_keep_their_r
 
     let offline = harness.offline(&guest, &refs, &store);
     offline
-        .ensure_type(block, TextContent::CONTENT_TYPE, BlockParent::Detached)
+        .create_block(
+            block,
+            TextContent::CONTENT_TYPE,
+            BlockParent::Detached,
+            &be_block_content::BlockMetadata::default(),
+            false,
+        )
         .await
         .expect("offline, the block is made here");
     assert!(offline.creating(block), "its creation waits in the outbox");

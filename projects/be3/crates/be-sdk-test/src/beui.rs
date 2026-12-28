@@ -25,7 +25,7 @@ use be_sdk_beui::be_block_content::{EditorViewContent, LiveEdit, Merge};
 use be_sdk_beui::headless::{Adopted, HeadlessApp};
 use be_sdk_beui::{
     AppEditor, Artifacts, BeuiRoot, ChildMode, ChildPlacement, ChildStatus, Creation, EditorHost,
-    EditorInstanceId, Occluder, OwnedEditor, PeerPresence, SeededContent, ShownPresence,
+    EditorInstanceId, Occluder, OwnedEditor, PeerPresence, ShownPresence,
     ViewChange,
 };
 use be_wasm_sandbox_api::held::embed::Call as HeldCall;
@@ -790,8 +790,9 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.run();
     }
 
-    pub fn seeded(&self) -> Vec<SeededContent> {
-        self.store.seeded()
+    /// The content written of the blocks made with some and of those replaced, in order.
+    pub fn written(&self) -> Vec<crate::WrittenBlock> {
+        self.store.written()
     }
 
     /// Asks the artifact instance to make its artifact again from `data`, its settings as the
