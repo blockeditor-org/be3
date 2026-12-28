@@ -262,6 +262,19 @@ impl AreaGeometry for Surface {
         }
     }
 
+    fn in_view(&self, byte: usize) -> Option<usize> {
+        if Surface::in_view(self, byte) {
+            return Some(byte);
+        }
+        let view = self.clear_rect()?;
+        let first = self.hit(view.min + Vec2::splat(1.0))?;
+        let row = self.caret_rect_at(first)?;
+        match row.min.y >= view.min.y - 0.5 {
+            true => Some(first),
+            false => self.hit(Pos2::new(view.min.x + 1.0, row.max.y + 1.0)),
+        }
+    }
+
     fn index_at(&self, pos: Pos2) -> Option<usize> {
         self.hit(pos)
     }

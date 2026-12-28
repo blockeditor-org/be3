@@ -63,7 +63,7 @@ pub fn TextEditor(editor: Editor) -> NodeId {
 
     let text_surface = move || {
         view! {
-            <TextSurface state={state} />
+            <TextSurface state={state} content />
         }
     };
     let settings = create_signal(false);

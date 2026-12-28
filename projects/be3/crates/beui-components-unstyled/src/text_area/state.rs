@@ -77,6 +77,8 @@ impl Snapshot {
 /// left edge.
 pub trait AreaGeometry: VisualRows {
     fn caret_rect(&self, byte: usize) -> Option<Rect>;
+    /// `byte` where a caret there is in view, else the start of the first row all of which is.
+    fn in_view(&self, byte: usize) -> Option<usize>;
     fn index_at(&self, pos: Pos2) -> Option<usize>;
 }
 
@@ -94,6 +96,11 @@ impl TextAreaLayout {
 
     pub fn caret_rect(&self, byte: usize) -> Option<Rect> {
         self.geometry.as_ref()?.caret_rect(byte)
+    }
+
+    /// `byte` where a caret there is in view, else the start of the first row all of which is.
+    pub fn in_view(&self, byte: usize) -> Option<usize> {
+        self.geometry.as_ref()?.in_view(byte)
     }
 
     pub fn index_at(&self, pos: Pos2) -> Option<usize> {

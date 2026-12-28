@@ -11,11 +11,12 @@ use beui_text_editor_core::{CursorLeftRightStop, EditorCommand};
 
 use super::embeds::ResolvedEmbed;
 use super::large_embed::{LargeEmbed, embed_is_live};
+use super::position::bring_unplaced_caret_in_view;
 use super::state::{FocusedEmbed, State};
 use beui::{Align, PickedFile, Pos2};
 
 #[component]
-pub(crate) fn TextSurface(state: State) -> NodeId {
+pub(crate) fn TextSurface(state: State, content: NodeRef) -> NodeId {
     let embeds = state.embeds;
     let widgets = create_memo(move || {
         embeds
@@ -84,7 +85,7 @@ pub(crate) fn TextSurface(state: State) -> NodeId {
     });
 
     select_where_opened(state);
-    caret_when_given_the_keyboard(state);
+    caret_when_given_the_keyboard(state, content, surface);
     view! {
         <TextArea
             state={state.text}
@@ -105,37 +106,59 @@ pub(crate) fn TextSurface(state: State) -> NodeId {
     }
 }
 
-/// An empty text given the keyboard (an editor that just made it handed it over, as a deck's
-/// "Add notes" does) puts its caret in the text, so typing starts there. It watches this
-/// instance's own views (`Editor::has_keyboard`), not the app's: every text of the app shares one
-/// document, and another empty text taking the caret would take the keyboard from this one.
-fn caret_when_given_the_keyboard(state: State) {
+/// A text given the keyboard (its tab shown, a double click on it in the files, an editor that just
+/// made it, as a deck's "Add notes" does) puts its caret in the text, so typing starts there: where
+/// it was, or, if nobody ever placed it, in the first line in view. It watches this instance's own views (`Editor::has_keyboard`), not the app's: every text of the app shares one
+/// document, and another text taking the caret would take the keyboard from this one.
+fn caret_when_given_the_keyboard(state: State, content: NodeRef, surface: NodeRef) {
     let keyboard = state.editor.has_keyboard();
     let editable = state.editable();
     let armed = StoredCell::new(false);
-    let had = StoredCell::new(false);
+    let unseen = create_signal(false);
     create_effect(move || {
         let given = keyboard.get();
+        let editable = editable.get();
         state.text.content().track();
         if !given {
-            had.set(false);
+            state.inner().had_keyboard.set(false);
             armed.set(false);
+            unseen.set(false);
             return;
         }
-        if !had.replace(true) {
+        if !state.inner().had_keyboard.replace(true) {
             armed.set(true);
         }
         untrack(|| {
-            if !armed.get() || !state.text.loaded() {
+            if !armed.get() || !editable || !state.text.loaded() {
                 return;
             }
             armed.set(false);
             let empty = state.text.bytes().is_empty();
-            // Whatever else has the focus is what the window gave its first focusable (a window
-            // that has just taken the keyboard does), which is not the person's choice; an
-            // embed they pressed into is.
-            if empty && editable.get() && state.focused_embed.get_untracked().is_none() {
+            // The text's scroll has the focus where the window gave it to its first focusable (a
+            // window that has just taken the keyboard does), which is not the person's choice, and
+            // in an empty text nothing is; a field or an embed they pressed into is. The focus may
+            // still be in another text, whose window had the keyboard before this one's.
+            let focus_in = |node: NodeRef| node.try_get().and_then(kept_focus_within).is_some();
+            let find = state.text.find_open().get_untracked();
+            let chosen = !empty && focus_in(content) && (find || !focus_in(surface));
+            if !chosen && state.focused_embed.get_untracked().is_none() {
                 state.text.focus();
+                unseen.set(true);
+            }
+        });
+    });
+    // Once it is laid out, scrolled where it was left.
+    let scrolled = state.text.scrolled();
+    let restored = state.position_restored;
+    create_effect(move || {
+        scrolled.track();
+        if !unseen.get() || !restored.get() || scrolled.with(Option::is_none) {
+            return;
+        }
+        untrack(|| {
+            if state.text.pending_scroll().is_none() {
+                unseen.set(false);
+                bring_unplaced_caret_in_view(state);
             }
         });
     });
