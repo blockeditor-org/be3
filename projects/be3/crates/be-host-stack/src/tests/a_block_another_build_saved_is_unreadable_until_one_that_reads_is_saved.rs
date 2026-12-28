@@ -45,14 +45,14 @@ fn a_block_another_build_saved_is_unreadable_until_one_that_reads_is_saved() {
     });
     let told = || {
         let info = crate::app_graph::answer(be_sdk_api::BlockQuery::Block(shown.into_bytes()));
-        info.first().is_some_and(|info| info.unreadable)
+        info.first().is_some_and(|info| info.damaged)
     };
     for _ in 0..2 {
         open(shown, CounterContent::CONTENT_TYPE);
         wait_until("found the block unreadable", |shared| {
             shared.unreadable.contains_key(&shown)
         });
-        assert!(told(), "apps are told the block cannot be read");
+        assert!(told(), "apps are told the block is damaged");
         close(shown);
         wait_until("let go of the block", |shared| {
             !shared.unreadable.contains_key(&shown)

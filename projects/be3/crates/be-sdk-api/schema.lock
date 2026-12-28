@@ -266,7 +266,7 @@ struct BlockInfo
   12 retired tree_size
   13 out_of_reach
   14 unread
-  15 unreadable
+  15 damaged
 
 enum BlockLocation
   1 Root
