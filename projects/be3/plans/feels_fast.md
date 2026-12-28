@@ -274,6 +274,10 @@ it a problem.
 Undo, Ctrl+End, select all and a paste take 21–46 ms the first time in 1 MB, and select all 23 ms every time.
 
 - Hold: lines measured for each.
+- Not taken: the tree of the Markdown lines around the caret kept from letter to letter saves 0.2 ms of 4.5,
+  but tree-sitter-md's incremental parse may differ from a fresh one, so colours would depend on past edits.
+- Not taken: the copy of the text a letter makes for the views' snapshot is 0.1 ms in 1 MB, and going without
+  it takes two buffers that take turns.
 
 ### 8. A moving sheet costs a frame almost nothing
 
