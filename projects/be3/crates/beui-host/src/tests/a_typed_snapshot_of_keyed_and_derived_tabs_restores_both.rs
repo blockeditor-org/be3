@@ -31,7 +31,10 @@ fn a_typed_snapshot_of_keyed_and_derived_tabs_restores_both() {
     harness.frame(Vec::new());
     assert_eq!(first.state().get_untracked().all_tabs().len(), 2);
     let snapshot = first.snapshot();
-    assert_eq!(snapshot.keys().copied().collect::<Vec<_>>(), vec!["files"]);
+    assert_eq!(
+        snapshot.keys().map(|(key, _)| *key).collect::<Vec<_>>(),
+        vec!["files"]
+    );
     assert_eq!(
         snapshot.state().all_tabs(),
         vec![first.tab_of(&"files").expect("files is keyed")],

@@ -106,7 +106,8 @@ changes.
 
 **Saving.** `DockingSnapshot` has no serialized form of its own. To save one, use be-sdk-beui's
 `SavedDockLayout::of(snapshot)`, the nodes of the app protocol's layout tree and its
-`DockArranged`. Saved: the tree, the
+`DockArranged`. Saved: what each tab is declared as beside its id in the dock (which differ once a
+tab of a dock joined below has the number), the tree, the
 order tabs were shown, history, what is unlocked, bars (with what `DockArranged` cannot
 say of them, `SavedBarPlace`: a pane of a dock joined below and the bar's slot) and compact
 sizes. Not saved: a
