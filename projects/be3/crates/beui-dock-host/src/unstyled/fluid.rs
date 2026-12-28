@@ -14,9 +14,10 @@ use beui_view::drag::{Candidate, DragSpec, closest, custom};
 use beui_view::measure::window_rect;
 use beui_view::primitives::*;
 use beui_view::reactive::*;
+use beui_view::types::pixel_grid::PixelGrid;
 use beui_view::types::window::WindowId;
 use beui_view::types::{
-    CanvasArrangement, CanvasView, Direction, InsetSides, Modifiers, Pos2, Rect, Sides, Vec2, pos2,
+    CanvasArrangement, CanvasView, Direction, InsetSides, Modifiers, Pos2, Rect, Sides, Vec2,
 };
 
 use beui_dock_state::*;
@@ -24,8 +25,8 @@ use beui_dock_state::*;
 use super::{
     DockBarHandle, DockChromeHandle, DockDragged, DockGripHandle, DockPlateShape,
     DockPreviewHandle, DockStripHandle, DockTabHandle, EDGE_ZONE, GRAB_OFFSET, OUTER_EDGE,
-    OUTER_EDGE_HELD, State, arranged, in_window, leaf_key, lines_focus, middle_target, pane_edges,
-    split_key, strip_menu,
+    OUTER_EDGE_HELD, Splitters, State, arranged, in_window, leaf_key, lines_focus, middle_target, pane_edges,
+    split_key, snapped, strip_menu,
 };
 
 /// A place a carried tab or pane can land in the dock: the drop, the state it leaves, the pane that
@@ -816,8 +817,8 @@ pub(super) struct Parting {
     /// The layout they are in, and the one they part to.
     shape: Memo<Option<DockShape>>,
     target: Memo<Option<DockShape>>,
-    /// The width of a splitter, and how far it is reached from.
-    splitters: (f32, f32),
+    thickness: f32,
+    reach: f32,
     /// How much larger each item comes to rest than the last layout drew it, for the growth of
     /// the pane around them that it was asked under.
     grows: Grows,
@@ -860,7 +861,7 @@ impl Parting {
     fn new(
         shape: Memo<Option<DockShape>>,
         target: Memo<Option<DockShape>>,
-        splitters: (f32, f32),
+        (thickness, reach): (f32, f32),
     ) -> Self {
         let settle = use_settle();
         let moving = create_signal(Rc::new(HashMap::<u64, Moving>::default()));
@@ -884,11 +885,20 @@ impl Parting {
             drawn: store(std::cell::RefCell::new((Rect::ZERO, HashMap::default()))),
             shape,
             target,
-            splitters,
+            thickness,
+            reach,
             grows: store(std::cell::RefCell::default()),
             within: store(use_context()),
             scale: pixels_per_point(),
             frames,
+        }
+    }
+
+    fn splitters(&self) -> Splitters {
+        Splitters {
+            thickness: self.thickness,
+            reach: self.reach,
+            grid: PixelGrid::new(self.scale.get_untracked()),
         }
     }
 
@@ -908,7 +918,7 @@ impl Parting {
         if area.width() <= 0.0 && area.height() <= 0.0 {
             return;
         }
-        let laid = targets(shape, target, area, self.splitters);
+        let laid = targets(shape, target, area, self.splitters());
         let here = shape.leaves();
         let grown = target.map(|target| edges(target, &|leaf| !here.contains(&leaf)));
         let mut next = HashMap::<u64, Moving>::default();
@@ -977,12 +987,12 @@ impl Parting {
         moving: &HashMap<u64, Moving>,
         area: Rect,
     ) -> Vec<(u64, Rect)> {
-        let drawn: Vec<(u64, Rect)> = targets(shape, target, area, self.splitters)
+        let drawn: Vec<(u64, Rect)> = targets(shape, target, area, self.splitters())
             .into_iter()
             .map(|(key, rect)| match moving.get(&key) {
                 // Past its place a spring still stays in the dock.
-                Some(moved) => (key, self.snapped(moved.apply(rect).intersect(area))),
-                None => (key, self.snapped(rect)),
+                Some(moved) => (key, snapped(moved.apply(rect).intersect(area), self.splitters().grid)),
+                None => (key, rect),
             })
             .collect();
         self.grows.with(|held| *held.borrow_mut() = None);
@@ -990,15 +1000,6 @@ impl Parting {
             *held.borrow_mut() = (area, drawn.iter().copied().collect());
         });
         drawn
-    }
-
-    /// `rect` with its edges on whole pixels, at rest and on the way, so that what is laid out for
-    /// where an item comes to rest is as large at each place before.
-    fn snapped(&self, rect: Rect) -> Rect {
-        let scale = self.scale.get_untracked();
-        let whole = |at: f32| (at * scale).round() / scale;
-        let snap = |at: Pos2| pos2(whole(at.x), whole(at.y));
-        Rect::from_min_max(snap(rect.min), snap(rect.max))
     }
 
     /// How much larger the item `key` comes to rest than the last layout drew it. The pane around
@@ -1029,12 +1030,9 @@ impl Parting {
         self.drawn.with(|drawn| {
             let (area, drawn) = &*drawn.borrow();
             let area = Rect::from_min_size(area.min, area.size() + around);
-            targets(&shape, target.as_ref(), area, self.splitters)
+            targets(&shape, target.as_ref(), area, self.splitters())
                 .into_iter()
-                .filter_map(|(key, rests)| {
-                    let rests = self.snapped(rests);
-                    Some((key, rests.size() - drawn.get(&key)?.size()))
-                })
+                .filter_map(|(key, rests)| Some((key, rests.size() - drawn.get(&key)?.size())))
                 .collect()
         })
     }
@@ -1102,14 +1100,14 @@ fn targets(
     shape: &DockShape,
     target: Option<&DockShape>,
     area: Rect,
-    (thickness, reach): (f32, f32),
+    splitters: Splitters,
 ) -> Vec<(u64, Rect)> {
     let Some(target) = target else {
-        return arranged(shape, area, thickness, reach);
+        return arranged(shape, area, splitters);
     };
-    let mut out = arranged(target, area, thickness, reach);
+    let mut out = arranged(target, area, splitters);
     let shown: HashMap<u64, ()> = out.iter().map(|(key, _)| (*key, ())).collect();
-    let here = shape.layout(area, thickness);
+    let here = shape.layout(area, splitters.thickness);
     let gone = edges(shape, &|leaf| !shown.contains_key(&leaf_key(leaf)));
     for (leaf, rect) in here.leaves {
         let key = leaf_key(leaf);
@@ -1117,7 +1115,9 @@ fn targets(
             continue;
         }
         let shrunk = match gone.get(&key) {
-            Some((direction, first)) => collapsed(rect, *direction, *first),
+            Some((direction, first)) => {
+                collapsed(snapped(rect, splitters.grid), *direction, *first)
+            }
             None => Rect::from_center_size(rect.center(), Vec2::ZERO),
         };
         out.push((key, shrunk));

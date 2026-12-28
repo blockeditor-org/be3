@@ -54,6 +54,7 @@ use beui_view::reactive::*;
 use beui_view::types::Color;
 use beui_view::types::Image;
 use beui_view::types::Placement;
+use beui_view::types::pixel_grid::PixelGrid;
 use beui_view::types::window::{
     HostPlacement, WindowEdge, WindowId, WindowPlacement, WindowReport,
 };
@@ -1325,18 +1326,18 @@ impl State {
         create_memo(move || shown.get())
     }
 
-    /// Whether what is behind the dock shows through `leaf`, of a floating window or not.
-    fn see_through(&self, leaf: Option<LeafId>, floating: bool) -> Memo<bool> {
-        let state = self.state;
+    /// Whether what is behind the whole dock shows through its panes, but for those of a `floating`
+    /// window.
+    fn shows_through(&self, floating: bool) -> Memo<bool> {
         let through = beui_dock::dock_shows_through();
-        create_memo(move || {
-            (!floating && through.get())
-                || leaf.is_some_and(|leaf| state.with(|state| state.shows_see_through(leaf)))
-        })
+        create_memo(move || !floating && through.get())
     }
 
-    fn is_see_through(&self, tab: TabId) -> bool {
-        self.state.with(|state| state.is_see_through(tab))
+    /// Whether what a pane shows of `tab` lies on no plate, so that what is behind it shows, in a
+    /// dock that `through` says shows through there; tracked.
+    fn is_bare(&self, through: Memo<bool>, tab: Option<TabId>) -> bool {
+        let see_through = |tab| self.state.with(|state| state.is_see_through(tab));
+        through.get() || tab.is_some_and(see_through)
     }
 
     fn plate_shape(&self, pane: LeafId) -> Memo<DockPlateShape> {
@@ -3197,7 +3198,11 @@ fn DockChrome(dock: State, parts: ChromeParts) -> NodeId {
             })}
         </Layers>
     };
-    let see_through = dock.see_through(leaf, floating);
+    let through = dock.shows_through(floating);
+    let see_through = create_memo(move || {
+        let shows = |leaf| dock.state.with(|state| state.shows_see_through(leaf));
+        through.get() || leaf.is_some_and(shows)
+    });
     let state = dock.state;
     let inside = create_memo(move || {
         let leaf = leaf.filter(|_| !window);
@@ -3316,20 +3321,44 @@ fn split_key(split: SplitId) -> u64 {
     split.raw() * 2 + 1
 }
 
-fn arranged(shape: &DockShape, area: Rect, thickness: f32, reach: f32) -> Vec<(u64, Rect)> {
+/// The splitters between a tree's panes, and the pixels both lie on.
+#[derive(Clone, Copy)]
+struct Splitters {
+    thickness: f32,
+    /// How far past either side of its seam each is reached from.
+    reach: f32,
+    grid: PixelGrid,
+}
+
+/// Where `shape`'s panes and splitters lie in `area`, their edges on whole pixels, so that what is
+/// laid out for where a pane comes to rest is as large at each place before.
+fn arranged(shape: &DockShape, area: Rect, splitters: Splitters) -> Vec<(u64, Rect)> {
+    let Splitters {
+        thickness,
+        reach,
+        grid,
+    } = splitters;
     let layout = shape.layout(area, thickness);
     let leaves = layout
         .leaves
         .iter()
-        .map(|(leaf, rect)| (leaf_key(*leaf), *rect));
+        .map(|(leaf, rect)| (leaf_key(*leaf), snapped(*rect, grid)));
+    let reach = grid.snap(reach);
     let splits = layout.splitters.iter().map(|splitter| {
         let outset = match splitter.direction {
             Direction::Horizontal => vec2(reach, 0.0),
             Direction::Vertical => vec2(0.0, reach),
         };
-        (split_key(splitter.id), splitter.handle.expand2(outset))
+        let handle = snapped(splitter.handle, grid);
+        (split_key(splitter.id), handle.expand2(outset))
     });
     leaves.chain(splits).collect()
+}
+
+/// `rect` with its edges on whole pixels.
+fn snapped(rect: Rect, grid: PixelGrid) -> Rect {
+    let snap = |at: Pos2| pos2(grid.snap(at.x), grid.snap(at.y));
+    Rect::from_min_max(snap(rect.min), snap(rect.max))
 }
 
 #[component]
@@ -3554,9 +3583,8 @@ fn DockPanelBody(dock: State, leaf: LeafId) -> NodeId {
 #[component]
 fn DockTabBody(dock: State, leaf: LeafId, shown: Memo<Option<TabId>>) -> NodeId {
     // Of the tab shown here, as a page that stays while the next one opens is no longer the pane's.
-    let bare = dock.see_through(None, dock.floats(leaf));
-    let see_through =
-        create_memo(move || bare.get() || shown.get().is_some_and(|tab| dock.is_see_through(tab)));
+    let through = dock.shows_through(dock.floats(leaf));
+    let see_through = create_memo(move || dock.is_bare(through, shown.get()));
     let shape = dock.plate_shape(leaf);
     let occupied = create_memo(move || shown.with(Option::is_some));
     view! {

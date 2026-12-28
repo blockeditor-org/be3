@@ -16,6 +16,8 @@ fn leaving(dock: State, leaf: LeafId) -> Memo<Option<Entry>> {
         })
     });
     let left = create_signal(None::<Entry>);
+    let own = dock.shows_through(dock.floats(leaf));
+    let grouped = dock.shows_through(false);
     let stays = create_memo(move || {
         let left = left.get()?;
         // One closed or taken elsewhere has nothing to stay for. The first link followed in a tab
@@ -29,8 +31,15 @@ fn leaving(dock: State, leaf: LeafId) -> Memo<Option<Entry>> {
         });
         let held = held?;
         let seen = active.map_or_else(Vec::new, |active| dock.entry_shows(active));
-        let back = dock.entry_shows(held).iter().any(|tab| seen.contains(tab));
-        (!back).then_some(held)
+        // Behind one on no plate the one that opens would show. A group's panes are no window's own.
+        let through = match held {
+            Entry::Tab(_) => own,
+            Entry::Group(_) => grouped,
+        };
+        let shows = dock.entry_shows(held);
+        let mut shows = shows.into_iter();
+        let ends = shows.any(|tab| seen.contains(&tab) || dock.is_bare(through, Some(tab)));
+        (!ends).then_some(held)
     });
     let opens = create_memo(move || {
         let active = state.with(|state| state.active_entry(leaf));
@@ -45,13 +54,6 @@ fn leaving(dock: State, leaf: LeafId) -> Memo<Option<Entry>> {
                 .copied()
                 .flatten()
                 .filter(|before| Some(*before) != shown);
-            // What is behind one that is see-through is the one that opens.
-            let before = before.filter(|before| {
-                let shows = untrack(|| dock.entry_shows(*before));
-                !shows
-                    .iter()
-                    .any(|tab| untrack(|| dock.is_see_through(*tab)))
-            });
             if before.is_some() && opens.get_untracked() && stays.get_untracked().is_none() {
                 left.set(before);
             }
@@ -100,14 +102,11 @@ pub(super) fn DockPage(dock: State, leaf: LeafId) -> NodeId {
                     pages.with(|pages| pages.first() != Some(&page))
                 });
                 let body = match page {
-                    Page::Tab => {
-                        let shown = create_memo(move || state.with(|state| state.active_tab(leaf)));
-                        view! {
-                            <DockTabBody dock leaf shown />
-                        }
-                    }
-                    Page::Left(tab) => {
-                        let shown = create_memo(move || Some(tab));
+                    Page::Tab | Page::Left(_) => {
+                        let shown = create_memo(move || match page {
+                            Page::Left(tab) => Some(tab),
+                            _ => state.with(|state| state.active_tab(leaf)),
+                        });
                         view! {
                             <DockTabBody dock leaf shown />
                         }

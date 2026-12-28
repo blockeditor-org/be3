@@ -21,6 +21,7 @@ use crate::unstyled::{
     DockSwitcherHandle, DockTabHandle,
 };
 use beui_components_styled::Picture;
+use beui_view::types::pixel_grid::PixelGrid;
 use beui_components_styled::backdrop::Backdrop;
 use beui_components_styled::button::{Button, title_row};
 use beui_components_styled::card::BEAK;
@@ -79,7 +80,7 @@ const SPLITTER_REACH: f32 = 3.0;
 /// Where lines alone tell panes apart a seam is a line with paper on either side, over what the
 /// panes lie on. Its padding, rounded up to whole pixels, is to leave none of that beside the paper
 /// at any scale, so it is a little less than what the seam is held from.
-const PAPER_REACH: f32 = SPLITTER_REACH - 0.75;
+const PAPER_SPILL: f32 = 0.75;
 const GROUP_GLYPH: Size = Size::Xs;
 const DROP_OPACITY: f32 = 0.25;
 const AWAY_SPACING: Space = Space::Lg;
@@ -1347,10 +1348,13 @@ fn DockSplitterFace(handle: DockSplitterHandle) -> NodeId {
     });
     let ring = focus_ring(focused);
     let lined = use_theme().lined;
+    let scale = pixels_per_point();
     let padding = create_memo(move || {
+        // As far as it reaches past the seam, which the line then covers from side to side.
+        let reach = PixelGrid::new(scale.get()).snap(SPLITTER_REACH);
         let reach = Space::Custom(match lined.get() {
-            true => PAPER_REACH,
-            false => SPLITTER_REACH,
+            true => reach - PAPER_SPILL,
+            false => reach,
         });
         match direction {
             Direction::Horizontal => Padding::horizontal(reach),
