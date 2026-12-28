@@ -23,6 +23,7 @@ beui-types = { path = "../beui-types" }
 wgpu.workspace = true
 
 [dev-dependencies]
+be-lib-glass-look = { path = "../be-lib-glass-look" }
 beui = { path = "../beui" }
 
 [lints]
