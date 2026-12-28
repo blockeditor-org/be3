@@ -19,7 +19,7 @@ const SMALL: &str = "Tab \"Small text\"";
 type Point = (f32, f32);
 
 #[derive(Clone, Copy, PartialEq)]
-enum Pointer {
+pub enum Pointer {
     Mouse,
     Finger,
 }
@@ -40,7 +40,7 @@ impl Pointer {
         }
     }
 
-    fn lifts(self) -> &'static [&'static str] {
+    pub fn lifts(self) -> &'static [&'static str] {
         match self {
             Self::Mouse => &["up"],
             Self::Finger => &["touch", "up"],
@@ -93,7 +93,7 @@ fn along(corners: &[Point], moves: usize) -> Vec<Point> {
     (1..=moves).map(at).collect()
 }
 
-fn middle((x, y, width, height): (f32, f32, f32, f32)) -> Point {
+pub fn middle((x, y, width, height): (f32, f32, f32, f32)) -> Point {
     (x + width / 2.0, y + height / 2.0)
 }
 
@@ -233,7 +233,7 @@ impl Host {
 
     /// Drags through `corners`, the first a press, and ends with `ends`: what each move cost, what
     /// the drop did, and the CPU of all of it.
-    fn drags(
+    pub fn drags(
         &mut self,
         name: &str,
         pointer: Pointer,
