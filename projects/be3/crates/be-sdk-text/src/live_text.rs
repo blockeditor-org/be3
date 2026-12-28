@@ -5,7 +5,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use be_block_content::Root;
 use be_block_content::be_block_model::marks::Rich;
 use be_block_content::be_block_model::{
-    Change, Document as Content, Edit, FieldRef, ObjectId, RichText, Text, Value,
+    Change, Document as Content, Edit, FieldRef, ObjectId, RichText, Sequence, Text, Value,
 };
 use be_sdk::{EditorHost, LiveContent, Projected};
 use beui_text_editor_core::{
@@ -322,8 +322,8 @@ impl<F: TextField> LiveText<F> {
         self.read_state().bytes().to_vec()
     }
 
-    pub fn with_bytes<T>(&self, read: impl FnOnce(&[u8]) -> T) -> T {
-        read(self.read_state().bytes())
+    pub fn with_text<T>(&self, read: impl FnOnce(&Sequence<u8>) -> T) -> T {
+        read(&self.read_state().rich.text)
     }
 
     fn request(&self, history: History) -> Option<Vec<CursorPosition>> {

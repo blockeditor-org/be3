@@ -1,7 +1,8 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-use be_sdk_beui::be_block_content::block_url::{block_url, parse_block_urls};
+use be_sdk_beui::be_block_content::be_block_model::Sequence;
+use be_sdk_beui::be_block_content::block_url::{block_url, block_urls_in};
 use be_sdk_beui::be_sdk_ui::{BlockLabel, Reach};
 use be_sdk_beui::label_glyph;
 use beui::reactive::Get;
@@ -46,7 +47,10 @@ pub(crate) struct ParsedEmbed {
 
 pub(crate) fn resolve_embeds(state: &State) -> Vec<ResolvedEmbed> {
     let markdown = state.text.language().get_untracked() == TextLanguage::Markdown;
-    let parsed = parse_embeds(&state.text.bytes(), state.organization_id, markdown);
+    let parsed = state
+        .inner()
+        .document
+        .with_text(|text| parse_embeds(text, state.organization_id, markdown));
     let references = state.inner().dependencies.read().unwrap_or_default();
     let types = state.editor.block_types();
     let referenced = references
@@ -106,16 +110,17 @@ pub(crate) fn image_embed_directive(
 }
 
 pub(crate) fn parse_embeds(
-    bytes: &[u8],
+    text: &Sequence<u8>,
     organization_id: Uuid,
     markdown: bool,
 ) -> Vec<ParsedEmbed> {
-    parse_block_urls(bytes)
+    let bytes = text.visible();
+    block_urls_in(text)
         .into_iter()
         .filter(|url| url.organization_id == organization_id)
         .map(|url| {
             let image_range = markdown
-                .then(|| markdown_image_range(bytes, &url.range))
+                .then(|| markdown_image_range(&bytes, &url.range))
                 .flatten();
             ParsedEmbed {
                 range: url.range,

@@ -15,6 +15,7 @@ use crate::presence::TextCursor;
 use crate::root::TextRoot;
 use crate::root::embeds::{image_embed_directive, parse_embeds};
 use crate::root::state::LineNumbers;
+use be_sdk_beui::be_block_content::be_block_model::Sequence;
 use be_sdk_beui::be_block_content::{EditorView, EditorViewContent};
 use be_type_text::{TextBlock, TextContent};
 use beui::Vec2;

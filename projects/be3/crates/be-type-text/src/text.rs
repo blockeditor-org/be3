@@ -195,9 +195,9 @@ impl TextBlock {
     }
 
     pub fn linked_blocks(content: &TextContent, organization: Option<Uuid>) -> Vec<Uuid> {
-        let body = Self::body(content).map_or_else(Default::default, |body| body.visible());
         let mut seen = std::collections::HashSet::new();
-        be_block_content::block_url::parse_block_urls(&body)
+        Self::body(content)
+            .map_or_else(Vec::new, be_block_content::block_url::block_urls_in)
             .into_iter()
             .filter(|url| {
                 organization.is_none_or(|organization| url.organization_id == organization)
@@ -233,8 +233,7 @@ impl Root for TextBlock {
         let ChildChange::Replace { old, new } = change else {
             return None;
         };
-        let ranges =
-            be_block_content::block_url::block_id_ranges(&Self::body(document)?.items(), old);
+        let ranges = be_block_content::block_url::block_id_ranges(Self::body(document)?, old);
         if ranges.is_empty() {
             return None;
         }
