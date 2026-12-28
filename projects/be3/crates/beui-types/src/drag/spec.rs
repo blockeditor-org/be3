@@ -36,13 +36,11 @@ pub const THROW_SECONDS: f32 = 0.15;
 pub struct Candidate<D> {
     pub drop: D,
     pub rest: Rect,
-    pub zone: Option<Rect>,
+    /// The stretches the pointer chooses it in; with none, it is chosen by the nearest rest.
+    pub zone: Vec<Zone>,
     /// Its zone while it is the place chosen, if another: a thin one is held further than it is
     /// entered.
-    pub held: Option<Rect>,
-    /// Within its zone, chosen only while the pointer is nearer this side of the rect than any
-    /// other, each measured as a fraction of the rect's width or height (relative to `node`).
-    pub nearest: Option<(Side, Rect)>,
+    pub held: Vec<Zone>,
     pub node: NodeRef,
     pub label: Option<String>,
 }
@@ -52,45 +50,58 @@ impl<D> Candidate<D> {
         Self {
             drop,
             rest,
-            zone: None,
-            held: None,
-            nearest: None,
+            zone: Vec::new(),
+            held: Vec::new(),
             node,
             label: None,
         }
     }
 
-    /// Chosen in its zone only while the pointer is nearer `side` of `of` than any other, in
-    /// proportion to `of`'s size (`Side::nearest`): a pane's edge bands, which split each
-    /// corner along its diagonal.
-    pub fn nearest_edge(self, side: Side, of: Rect) -> Self {
-        Self {
-            nearest: Some((side, of)),
-            ..self
-        }
-    }
-
-    /// Chosen while the pointer is inside `zone` (relative to `node`), rather than when its
-    /// rest is the nearest.
-    pub fn zoned(self, zone: Rect) -> Self {
-        Self {
-            zone: Some(zone),
-            ..self
-        }
+    /// Chosen while the pointer is inside `zone`, rather than when its rest is the nearest. Called
+    /// again, it is chosen in that zone too.
+    pub fn zoned(mut self, zone: impl Into<Zone>) -> Self {
+        self.zone.push(zone.into());
+        self
     }
 
     /// Once chosen, kept while the pointer is inside `zone`, not only the one that chose it.
-    pub fn held_in(self, zone: Rect) -> Self {
-        Self {
-            held: Some(zone),
-            ..self
-        }
+    pub fn held_in(mut self, zone: impl Into<Zone>) -> Self {
+        self.held.push(zone.into());
+        self
     }
 
     /// What a screen reader announces when the place is chosen.
     pub fn labelled(self, label: impl Into<String>) -> Self {
         Self {
             label: Some(label.into()),
+            ..self
+        }
+    }
+}
+
+/// Where the pointer chooses a place, relative to the place's node.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Zone {
+    pub within: Rect,
+    /// Only while the pointer is nearer this side of the rect than any other.
+    pub nearest: Option<(Side, Rect)>,
+}
+
+impl From<Rect> for Zone {
+    fn from(within: Rect) -> Self {
+        Self {
+            within,
+            nearest: None,
+        }
+    }
+}
+
+impl Zone {
+    /// Only while the pointer is nearer `side` of `of` than any other, in proportion to `of`'s size
+    /// (`Side::nearest`): a pane's edge bands, which split each corner along its diagonal.
+    pub fn nearest_edge(self, side: Side, of: Rect) -> Self {
+        Self {
+            nearest: Some((side, of)),
             ..self
         }
     }
@@ -412,7 +423,6 @@ impl<D: 'static> DragSpec<D> {
                 rest: candidate.rest,
                 zone: candidate.zone,
                 held: candidate.held,
-                nearest: candidate.nearest,
                 node: candidate.node,
                 label: candidate.label,
             }),
@@ -861,24 +871,26 @@ fn walk<'s, D: Clone>(
     match spec {
         DragSpec::Fixed(candidate) => {
             let rest = evaluation.place(&candidate.node, candidate.rest)?;
-            let held = candidate.held.filter(|_| last.chosen == Some(id));
-            let distance = match held.or(candidate.zone) {
-                Some(zone) => {
-                    let zone = evaluation.place(&candidate.node, zone)?;
+            let zone = match last.chosen == Some(id) && !candidate.held.is_empty() {
+                true => &candidate.held,
+                false => &candidate.zone,
+            };
+            let distance = match zone.is_empty() {
+                false => {
                     let pos = evaluation.point.pos;
-                    let nearest = match candidate.nearest {
-                        Some((edge, of)) => {
-                            let of = evaluation.place(&candidate.node, of)?;
-                            Side::nearest(of, pos) == Some(edge)
-                        }
-                        None => true,
+                    let place = |rect| evaluation.place(&candidate.node, rect);
+                    let holds = |zone: &Zone| {
+                        let nearest = zone.nearest.is_none_or(|(side, of)| {
+                            place(of).and_then(|of| Side::nearest(of, pos)) == Some(side)
+                        });
+                        nearest && place(zone.within).is_some_and(|zone| zone.contains(pos))
                     };
-                    match zone.contains(pos) && nearest {
+                    match zone.iter().any(holds) {
                         true => 0.0,
                         false => f32::INFINITY,
                     }
                 }
-                None => match along {
+                true => match along {
                     Some(along) => along.main(carried.center() - rest.center()).abs(),
                     None => distance(carried, rest),
                 },
@@ -890,7 +902,7 @@ fn walk<'s, D: Clone>(
                 floating: false,
                 chain: false,
                 distance,
-                zoned: candidate.zone.is_some(),
+                zoned: !candidate.zone.is_empty(),
                 forced: false,
             })
         }
@@ -1134,7 +1146,7 @@ fn walk<'s, D: Clone>(
 pub struct Rest {
     pub rest: Rect,
     pub zone: Option<Rect>,
-    /// The side its zone is chosen nearest (`Candidate::nearest_edge`), if any.
+    /// The side its zone is chosen nearest (`Zone::nearest_edge`), if any.
     pub edge: Option<Side>,
     pub label: Option<String>,
     pub into: bool,
@@ -1142,6 +1154,18 @@ pub struct Rest {
     /// The node the place is relative to, and the part of it the rest takes, in fractions
     /// of its size: what a keyboard step reveals.
     pub within: Option<(NodeId, Rect)>,
+}
+
+/// Of `zones`, the one nearest the middle of them all.
+fn middlemost(zones: impl Iterator<Item = Rect>) -> Option<Rect> {
+    let zones: Vec<Rect> = zones.collect();
+    let middle = zones
+        .iter()
+        .copied()
+        .reduce(|all, zone| all.union(zone))?
+        .center();
+    let away = |zone: &Rect| (zone.center() - middle).length();
+    zones.into_iter().min_by(|a, b| away(a).total_cmp(&away(b)))
 }
 
 impl Rest {
@@ -1191,8 +1215,12 @@ pub fn rests<D>(spec: &DragSpec<D>, placed: &dyn Fn(NodeId) -> Option<(Rect, f32
                     });
                     into.push(Rest {
                         rest,
-                        zone: candidate.zone.and_then(place),
-                        edge: candidate.nearest.map(|(side, _)| side),
+                        zone: middlemost(
+                            (candidate.zone.iter()).filter_map(|zone| place(zone.within)),
+                        ),
+                        edge: (candidate.zone.first())
+                            .and_then(|zone| zone.nearest)
+                            .map(|(side, _)| side),
                         label: candidate.label.clone(),
                         into: false,
                         id,
@@ -1319,7 +1347,7 @@ pub fn nodes<D>(spec: &DragSpec<D>) -> Vec<NodeRef> {
 
 /// The place a keyboard step `toward` takes from `from`: of the places that lie that way, the
 /// one nearest along the arrow, a step across counting twice as far. A place chosen nearest an
-/// edge (a pane's split, `Candidate::nearest_edge`) answers only the arrow that edge faces, so
+/// edge (a pane's split, `Zone::nearest_edge`) answers only the arrow that edge faces, so
 /// Right reaches "right of" a pane and never its band along the top.
 pub fn step_toward(rests: &[(Rect, Option<Side>)], from: Pos2, toward: Vec2) -> Option<usize> {
     let toward = toward / toward.length().max(f32::EPSILON);
