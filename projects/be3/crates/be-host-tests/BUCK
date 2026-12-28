@@ -260,6 +260,7 @@ APPS = {
     "on_a_phone_a_document_that_takes_long_slides_in_bare_and_then_says_that_it_loads": ["text"],
     "on_a_phone_a_files_menu_rises_as_a_sheet_over_the_whole_host": [],
     "on_a_phone_a_new_text_opens_from_its_row_with_one_tap_after_back": ["text"],
+    "on_a_phone_a_page_picked_from_the_switcher_opens_as_from_the_files": ["infinite-canvas", "text"],
     "on_a_phone_a_second_back_gesture_begun_on_the_page_beneath_does_not_show_it": ["text"],
     "on_a_phone_a_start_shows_nothing_and_then_the_whole_screen": ["text"],
     "on_a_phone_a_start_that_records_shows_the_strip_with_the_first_screen": ["text"],
