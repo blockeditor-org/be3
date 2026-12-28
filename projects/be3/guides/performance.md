@@ -102,7 +102,8 @@ time, so a step that waits for the disk is longer than it says.
 
 The suite's `app-letters` (`host-bench letters`) types a sentence at ten letters a second in a note of
 1 KB, of 100 KB and of 1 MB and in Rust of 1 KB and 1 MB, and says the CPU time and frames a letter costs, by the host's thread, the text app and be3.stack (without
-drawing). What grows with the note is a cost by its length. A letter costs the window a frame for
+drawing), then what a move of the splitter beside the text does (`drawn-in`), which lays it out at a new
+width. What grows with the note is a cost by its length. A letter costs the window a frame for
 each step of the root's, so `frames` says how often it was woken: to find by whom, trace what rings
 its bell (`Bell::ring`, projects/be3/guides/apps/runtime.md) and the calls each step started.
 
