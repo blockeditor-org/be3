@@ -9,7 +9,27 @@ struct Held {
     socket: String,
     token: String,
     clock: Clock,
-    link: Link,
+    link: Result<Link, Unreached>,
+}
+
+/// An attempt to connect that reached no server, for those who waited for it: each would wait as
+/// long for an attempt of its own, one after the other.
+struct Unreached {
+    /// Which attempt of this process it was (`ATTEMPTS`).
+    attempt: u64,
+    why: ClientError,
+}
+
+/// How many attempts to connect ended so far without reaching the server.
+static ATTEMPTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// `error` for one more caller, if it says that the server was not reached.
+fn unreached(error: &ClientError) -> Option<ClientError> {
+    match error {
+        ClientError::Disconnected(why) => Some(ClientError::Disconnected(why.clone())),
+        ClientError::TimedOut(what) => Some(ClientError::TimedOut(what)),
+        _ => None,
+    }
 }
 
 #[derive(Clone)]
@@ -69,29 +89,45 @@ async fn open(
     }
 }
 
+/// The connection held to `server_url` signed in with `token`, or a new one. Of several asking at
+/// once one connects, and the others share what comes of it, the server out of reach too.
 pub async fn signed_in(server_url: &str, token: &str, clock: &Clock) -> Result<Link, ClientError> {
+    use std::sync::atomic::Ordering::Relaxed;
     let socket = be_block_client::socket_url(server_url);
+    let before = ATTEMPTS.load(Relaxed);
     let mut held = held().lock().await;
-    held.retain(|held| !held.link.connection.is_closed());
-    if let Some(held) = held
-        .iter()
-        .find(|held| held.socket == socket && held.token == token && held.clock.same(clock))
-    {
-        return Ok(held.link.clone());
+    let ours = |held: &Held| held.socket == socket && held.token == token && held.clock.same(clock);
+    match held.iter().find(|held| ours(held)).map(|held| &held.link) {
+        Some(Ok(link)) if !link.connection.is_closed() => return Ok(link.clone()),
+        Some(Err(Unreached { attempt, why })) if *attempt > before => {
+            return Err(unreached(why).expect("only such are kept"));
+        }
+        _ => {}
     }
-    let (connection, Authenticated { account, .. }) = open(server_url, token, clock).await?;
-    let link = Link {
+    let opened = open(server_url, token, clock).await;
+    let opened = opened.map(|(connection, Authenticated { account, .. })| Link {
         connection,
         account,
         organization: Arc::new(Mutex::new(())),
+    });
+    let link = match &opened {
+        Ok(link) => Some(Ok(link.clone())),
+        Err(error) => unreached(error).map(|why| {
+            let attempt = ATTEMPTS.fetch_add(1, Relaxed) + 1;
+            Err(Unreached { attempt, why })
+        }),
     };
-    held.push(Held {
-        socket,
+    held.retain(|held| {
+        let closed = |link: &Link| link.connection.is_closed();
+        !ours(held) && !held.link.as_ref().is_ok_and(closed)
+    });
+    held.extend(link.map(|link| Held {
+        socket: socket.clone(),
         token: token.to_owned(),
         clock: clock.clone(),
-        link: link.clone(),
-    });
-    Ok(link)
+        link,
+    }));
+    opened
 }
 
 pub async fn adopt(server_url: &str, token: &str, account: Uuid, connection: Arc<Connection>) {
@@ -102,11 +138,11 @@ pub async fn adopt(server_url: &str, token: &str, account: Uuid, connection: Arc
         socket,
         token: token.to_owned(),
         clock: Clock::real(),
-        link: Link {
+        link: Ok(Link {
             connection,
             account,
             organization: Arc::new(Mutex::new(())),
-        },
+        }),
     });
 }
 
