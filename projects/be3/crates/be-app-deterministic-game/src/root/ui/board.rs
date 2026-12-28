@@ -9,7 +9,7 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{
     Color32, FontId, Key, KeyPress, NodeId, PointerId, PointerPress, Pos2, Rect, SecondaryDrag,
-    TextLayout, Vec2, accesskit, drag, reactive::Painter,
+    Sides, TextLayout, Vec2, accesskit, drag, reactive::Painter,
 };
 use tabletop_api::Spot;
 use tabletop_api::board::{CARD_HEIGHT, CARD_WIDTH, HandCard, ItemId, Sprite};
@@ -384,7 +384,10 @@ pub(crate) fn Stage(
         }) as Draw
     };
 
-    // The stage's presses are caught by the `Interactive` around the table.
+    // The stage's presses are caught by the `Interactive` around the table, which reaches out as far
+    // as the table is drawn. The hand and the board stay in what the bars leave clear.
+    let reaches = create_signal(Sides::ZERO);
+    let clear = create_memo(move || Padding::custom(reaches.get()));
     let built = {
         let press = beui::styled::Press::new()
             .on_press(on_press)
@@ -399,69 +402,77 @@ pub(crate) fn Stage(
             .focusable(true)
             .build();
         view! {
-            <Interactive
-                @node_ref={&drag_source.node()}
-                presses={drag_source.presses()}
-                every_sample={drag_source.every_sample()}
-                on_pointer={drag_source.on_pointer()}
-                takes={drag_source.takes_none()}
-                on_key={drag_source.on_key(on_key)}
-                focusable=true
-                capture_presses=true
-            >
-                <beui::styled::CarryFace carried={drag_source.clone()}>
-                    <Layers @node_ref=&stage>
-                        <List spacing=Space::None>
-                            <ListItem grow=1.0>
-                                <Frame @node_ref={&content}>
-                                    <Bleed>
-                                        <Canvas view={canvas} @node_ref=&table>
-                                            <ForEach value={item_keys}>|id: ItemId|
-                                                <TableItem
-                                                    id
-                                                    layout={layout}
-                                                    faces
-                                                    play={play}
-                                                    hidden={hidden}
-                                                    lift_from
-                                                />
-                                            </ForEach>
-                                            <ForEach value={spot_keys}>|spot: Spot|
-                                                <SpotItem spot layout={layout} play={play} />
-                                            </ForEach>
-                                            <CanvasItem
-                                                x=0.0
-                                                y=0.0
-                                                width={move || bounds.get().width().max(1.0)}
-                                                height={move || bounds.get().height().max(1.0)}
-                                                @test_id={"game.board"}
-                                            >
-                                                <Drawing draw={marks_draw} />
-                                            </CanvasItem>
-                                        </Canvas>
-                                    </Bleed>
-                                </Frame>
-                            </ListItem>
-                            <HandBar hand bar play={play} hidden />
-                        </List>
-                        <Canvas>
-                            <ForEach value={motion.flying}>|id: ItemId|
-                                <FlightItem id motion={motion} canvas_rect />
-                            </ForEach>
-                            <CanvasItem
-                                x={create_memo(move || lifted_rect.get().left())}
-                                y={create_memo(move || lifted_rect.get().top())}
-                                width={create_memo(move || lifted_rect.get().width())}
-                                height={create_memo(move || lifted_rect.get().height())}
-                                clip=false
-                                @test_id={"game.lifted"}
-                            >
-                                <Drawing draw={lifted_draw} />
-                            </CanvasItem>
-                        </Canvas>
-                    </Layers>
-                </beui::styled::CarryFace>
-            </Interactive>
+            <Bleed on_insets={reaches}>
+                <Interactive
+                    @node_ref={&drag_source.node()}
+                    presses={drag_source.presses()}
+                    every_sample={drag_source.every_sample()}
+                    on_pointer={drag_source.on_pointer()}
+                    takes={drag_source.takes_none()}
+                    on_key={drag_source.on_key(on_key)}
+                    focusable=true
+                    capture_presses=true
+                >
+                    <beui::styled::CarryFace carried={drag_source.clone()}>
+                        <Layers @node_ref=&stage>
+                            <Frame padding={clear}>
+                                <List spacing=Space::None>
+                                    <ListItem grow=1.0>
+                                        <Frame @node_ref={&content}>
+                                            <Bleed>
+                                                <Canvas view={canvas} @node_ref=&table>
+                                                    <ForEach value={item_keys}>|id: ItemId|
+                                                        <TableItem
+                                                            id
+                                                            layout={layout}
+                                                            faces
+                                                            play={play}
+                                                            hidden={hidden}
+                                                            lift_from
+                                                        />
+                                                    </ForEach>
+                                                    <ForEach value={spot_keys}>|spot: Spot|
+                                                        <SpotItem
+                                                            spot
+                                                            layout={layout}
+                                                            play={play}
+                                                        />
+                                                    </ForEach>
+                                                    <CanvasItem
+                                                        x=0.0
+                                                        y=0.0
+                                                        width={move || bounds.get().width().max(1.0)}
+                                                        height={move || bounds.get().height().max(1.0)}
+                                                        @test_id={"game.board"}
+                                                    >
+                                                        <Drawing draw={marks_draw} />
+                                                    </CanvasItem>
+                                                </Canvas>
+                                            </Bleed>
+                                        </Frame>
+                                    </ListItem>
+                                    <HandBar hand bar play={play} hidden />
+                                </List>
+                            </Frame>
+                            <Canvas>
+                                <ForEach value={motion.flying}>|id: ItemId|
+                                    <FlightItem id motion={motion} canvas_rect />
+                                </ForEach>
+                                <CanvasItem
+                                    x={create_memo(move || lifted_rect.get().left())}
+                                    y={create_memo(move || lifted_rect.get().top())}
+                                    width={create_memo(move || lifted_rect.get().width())}
+                                    height={create_memo(move || lifted_rect.get().height())}
+                                    clip=false
+                                    @test_id={"game.lifted"}
+                                >
+                                    <Drawing draw={lifted_draw} />
+                                </CanvasItem>
+                            </Canvas>
+                        </Layers>
+                    </beui::styled::CarryFace>
+                </Interactive>
+            </Bleed>
         }
     };
     built

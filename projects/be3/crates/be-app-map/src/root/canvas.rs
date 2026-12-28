@@ -104,38 +104,40 @@ pub(crate) fn MapCanvas(state: MapState) -> NodeId {
     view! {
         <List spacing=Space::None>
             <ListItem grow=1.0>
-                <MapSurface state={state} @node_ref={&content}>
+                <Frame @node_ref={&content}>
                     <Bleed>
-                        <Canvas @node_ref=&canvas view={camera} @test_id={"map.canvas"}>
-                            <ForEach value={covering}>|tile: TileId| {
-                                let world = world;
-                                let scale = scale;
-                                view! {
-                                    <Tile state tile world scale underlay=true />
-                                }
-                            }</ForEach>
-                            <ForEach value={covering}>|tile: TileId| {
-                                let scale = scale;
-                                view! {
-                                    <Tile state tile world scale />
-                                }
-                            }</ForEach>
-                            <ForEach value={label_keys}>|key: labels::LabelKey|
-                                <MapLabel key shown={by_key} scale />
-                            </ForEach>
-                            <RegionOutline shown={has_region} rect={region_rect} />
-                            <ForEach value={ids}>|id: Uuid| {
-                                let selected = selection.memo(move || Some(id));
-                                let world = world;
-                                let scale = scale;
-                                view! {
-                                    <PointMarker state id selected world scale />
-                                }
-                            }</ForEach>
-                            <ArrivingMarker state canvas world scale />
-                        </Canvas>
+                        <MapSurface state={state}>
+                            <Canvas @node_ref=&canvas view={camera} @test_id={"map.canvas"}>
+                                <ForEach value={covering}>|tile: TileId| {
+                                    let world = world;
+                                    let scale = scale;
+                                    view! {
+                                        <Tile state tile world scale underlay=true />
+                                    }
+                                }</ForEach>
+                                <ForEach value={covering}>|tile: TileId| {
+                                    let scale = scale;
+                                    view! {
+                                        <Tile state tile world scale />
+                                    }
+                                }</ForEach>
+                                <ForEach value={label_keys}>|key: labels::LabelKey|
+                                    <MapLabel key shown={by_key} scale />
+                                </ForEach>
+                                <RegionOutline shown={has_region} rect={region_rect} />
+                                <ForEach value={ids}>|id: Uuid| {
+                                    let selected = selection.memo(move || Some(id));
+                                    let world = world;
+                                    let scale = scale;
+                                    view! {
+                                        <PointMarker state id selected world scale />
+                                    }
+                                }</ForEach>
+                                <ArrivingMarker state canvas world scale />
+                            </Canvas>
+                        </MapSurface>
                     </Bleed>
-                </MapSurface>
+                </Frame>
             </ListItem>
             <Attribution />
         </List>
