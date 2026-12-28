@@ -274,6 +274,25 @@ impl<'de> Value<'de> {
     /// is outermost can change as a field does. A field a newer build put beside it is skipped,
     /// unless it is marked must-understand.
     pub fn outermost(bytes: &'de [u8]) -> Result<Self, Error> {
+        Value::held_as_any(bytes)?.ok_or_else(|| Error::new(ErrorKind::Missing))
+    }
+
+    /// `outermost`, or nothing where `bytes` hold no such field. One of wire type `likely`, a
+    /// constant to who asks, is read in a few instructions where it is asked for; any other (an
+    /// integer in fewer bytes than its type's) by a call that looks at what it is.
+    #[inline(always)]
+    pub(crate) fn held(bytes: &'de [u8], likely: Wire) -> Result<Option<Self>, Error> {
+        if bytes.first() == Some(&(1 << 4 | likely as u8)) {
+            let mut reader = Reader::new(&bytes[1..]);
+            let value = reader.value(likely)?;
+            if reader.is_empty() {
+                return Ok(Some(value));
+            }
+        }
+        Self::held_as_any(bytes)
+    }
+
+    fn held_as_any(bytes: &'de [u8]) -> Result<Option<Self>, Error> {
         let mut found = None;
         let mut reader = Reader::new(bytes);
         while !reader.is_empty() {
@@ -286,7 +305,7 @@ impl<'de> Value<'de> {
                 }
             }
         }
-        found.ok_or_else(|| Error::new(ErrorKind::Missing))
+        Ok(found)
     }
 
     /// A value from its wire type and bytes alone (`Reader::raw_value`).
@@ -414,6 +433,7 @@ impl<'de> Reader<'de> {
         self.bytes.as_ptr() as usize + self.at
     }
 
+    #[inline(always)]
     fn take(&mut self, length: usize) -> Result<&'de [u8], Error> {
         let end = self
             .at
@@ -427,6 +447,7 @@ impl<'de> Reader<'de> {
         Ok(bytes)
     }
 
+    #[inline(always)]
     fn array<const N: usize>(&mut self) -> Result<[u8; N], Error> {
         Ok(self.take(N)?.try_into().expect("N bytes"))
     }
@@ -451,6 +472,7 @@ impl<'de> Reader<'de> {
     }
 
     /// A value of wire type `wire`, as a field's value or a list's item is written.
+    #[inline(always)]
     pub fn value(&mut self, wire: Wire) -> Result<Value<'de>, Error> {
         Ok(match wire {
             Wire::Empty => Value::Empty,

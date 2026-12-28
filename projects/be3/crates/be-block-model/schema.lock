@@ -281,9 +281,6 @@ struct FuzzColumn
   1 name
   2 cards
 
-struct Held
-  1 value
-
 struct Item
   1 id
   2 value
