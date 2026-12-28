@@ -11,9 +11,10 @@ struct Nowhere;
 
 impl PlatformHandle for Nowhere {}
 
-/// Animates, and closes a few frames after it was asked to.
+/// Animates, and closes a few frames after it was asked to, or raises its window to ask.
 struct Saving {
     frames: Rc<Cell<u32>>,
+    asks: Rc<Cell<bool>>,
     closes_in: Option<u32>,
 }
 
@@ -23,7 +24,11 @@ impl Program for Saving {
         context.request_repaint();
         self.closes_in = self.closes_in.map(|left| left - 1);
         if self.closes_in == Some(0) {
-            context.windows().close();
+            self.closes_in = None;
+            match self.asks.get() {
+                true => context.windows().raise(),
+                false => context.windows().close(),
+            }
         }
     }
 
@@ -37,8 +42,10 @@ impl Program for Saving {
 fn a_window_with_no_size_has_frames_until_the_program_asked_to_close_does() {
     let _root = crate::reactive::RootScope::new();
     let frames = Rc::new(Cell::new(0));
+    let asks = Rc::new(Cell::new(true));
     let program = Saving {
         frames: Rc::clone(&frames),
+        asks: Rc::clone(&asks),
         closes_in: None,
     };
     let mut runner = Runner::new(context(), Box::new(program));
@@ -57,14 +64,21 @@ fn a_window_with_no_size_has_frames_until_the_program_asked_to_close_does() {
     assert_eq!(frames.get(), 0, "a minimised window waits to come back");
 
     assert!(!runner.os_close());
-    for _ in 0..2 {
-        let wait = frame(&mut runner).and_then(|frame| frame.wait());
-        assert!(
-            wait.is_some_and(|wait| wait >= Duration::from_millis(100)),
-            "what animates there does not run at the display's rate: {wait:?}"
-        );
+    for _ in 0..5 {
+        frame(&mut runner);
     }
+    assert_eq!(frames.get(), 3, "it raised its window to ask, and waits there");
+
+    runner.windows()[0].reports.resized(200, 100);
+    asks.set(false);
+    assert!(!runner.os_close());
+    frame(&mut runner);
+    runner.windows()[0].reports.resized(0, 0);
+    let wait = frame(&mut runner).and_then(|frame| frame.wait());
+    assert!(
+        wait.is_some_and(|wait| wait >= Duration::from_millis(100)),
+        "what animates there does not run at the display's rate: {wait:?}"
+    );
     assert!(frame(&mut runner).is_none());
-    assert_eq!(frames.get(), 3);
     assert!(runner.exited(), "it closed without being shown again");
 }

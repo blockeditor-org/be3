@@ -2194,6 +2194,12 @@ impl Root {
             _ => None,
         };
         let opening = opening.filter(|_| !holding);
+        // The window may be minimised, or behind others, as it is asked to close.
+        if let Some(Asking::Host(HostAsks::Closing | HostAsks::Discard(DiscardReason::Close))) =
+            &opening
+        {
+            ask_host(HostCommand::Raise);
+        }
         let withdrawn = withdrawn && !holding;
         let closing =
             closed.is_some() || asked == Some(Asked::Close) || withdrawn || opening.is_some();

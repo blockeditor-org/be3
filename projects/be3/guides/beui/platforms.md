@@ -156,8 +156,8 @@ again it asks each such app for a full frame, which `drawing` waits for.
 
 A window with no surface (minimised to nothing, or an Android surface between
 `surfaceDestroyed` and the next) runs no frames, unless a layer paces them or the
-program was asked to close and is yet to (`Runner::os_close`): then ten a second at most, so a
-minimised window closes from the taskbar. While none run, the
+program was asked to close (`Runner::os_close`) and has neither closed nor raised its window to
+ask the person: then ten a second at most, so a minimised window closes from the taskbar. While none run, the
 runner drops the input that arrives meanwhile but keeps what ends something (a
 lift or cancel, a key or button release, focus, the input method's events, a
 cancelled back gesture) for the next frame that runs; a back gesture invoked

@@ -121,8 +121,9 @@ pub struct Runner {
     /// How its last frame went, which the program hears as the next begins (`Program::framed`).
     timed: Option<FrameTiming>,
     last_physical: Option<Vec2>,
-    /// Whether the program was asked to close and goes on (`os_close`), since the main window last
-    /// had a size: what it does before it closes takes frames, so it has them without one too.
+    /// Whether the program was asked to close (`os_close`) and has neither closed nor raised its
+    /// window to ask the person: what it does before takes frames, so it has them without a size
+    /// too.
     asked_to_close: bool,
     platform_keyboard: Option<bool>,
     keyboard_attached: Option<bool>,
@@ -330,8 +331,9 @@ impl Runner {
     }
 
     /// For a window closed from outside: asks the program's `close_requested`, and
-    /// exits only if it agrees. Until then a window with no size (minimised) has frames, one each
-    /// `HIDDEN_PACE` at most, so the program can close from there.
+    /// exits only if it agrees. One that goes on closes later or raises its window to ask the
+    /// person, and until then has frames though the window has no size (minimised), one each
+    /// `HIDDEN_PACE` at most.
     pub fn os_close(&mut self) -> bool {
         let accepted = self
             .contain(|runner| runner.program.close_requested())
@@ -518,7 +520,6 @@ impl Runner {
                 .fold(None, |paced, layer| paced.or(layer.pace())),
             (None, None) => None,
         };
-        self.asked_to_close &= visible.is_none();
         let frames = paced.is_some() || self.asked_to_close;
         let Some(physical) = visible.or(self.last_physical.filter(|_| frames)) else {
             self.events.retain(intake::event_ends_something);
@@ -771,6 +772,7 @@ impl Runner {
             services(&mut self.layers, platform).set_fullscreen(fullscreen);
         }
         if output.raise_requested {
+            self.asked_to_close = false;
             services(&mut self.layers, platform).raise_window();
         }
 

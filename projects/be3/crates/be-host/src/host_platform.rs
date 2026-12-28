@@ -651,6 +651,7 @@ impl Platform {
                 #[cfg(target_os = "linux")]
                 self.power.answer(be_sdk_api::EndingAnswer::Cancel);
             }
+            HostCommand::Raise => host::raise_window(),
             HostCommand::OpenInspector => self.inspector_requested = Some(true),
             // The shell's, which runs the root (`serve_host`).
             HostCommand::Refuse(_) => {}
