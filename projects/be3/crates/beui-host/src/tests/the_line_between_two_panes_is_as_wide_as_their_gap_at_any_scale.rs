@@ -33,27 +33,34 @@ fn the_line_between_two_panes_is_as_wide_as_their_gap_at_any_scale() {
             harness.settle();
             let left = harness.rect(harness.find("left"));
             let right = harness.rect(harness.find("right"));
-            let gap = (
-                (left.right() * scale).round(),
-                (right.left() * scale).round(),
-            );
             let output = harness.frame(Vec::new());
             let painted = quads(output.main(), output.pixels_per_point());
-            let (x, y) = ((gap.0 + gap.1) / 2.0, left.center().y * scale);
-            let line = painted.list.iter().rev().find_map(|quad| match quad {
-                Quad::Rect {
-                    rect: [left, top, right, bottom],
-                    color,
-                    ..
-                } if color.alpha() == 255
-                    && (*left..*right).contains(&x)
-                    && (*top..*bottom).contains(&y) =>
-                {
-                    Some((left.round(), right.round()))
-                }
-                _ => None,
-            });
-            assert_eq!(line, Some(gap), "at {scale}, {part}");
+            let y = left.center().y * scale;
+            let shown = |x: i32| {
+                let x = x as f32 + 0.5;
+                painted.list.iter().rev().find_map(|quad| match quad {
+                    Quad::Rect {
+                        rect: [left, top, right, bottom],
+                        color,
+                        stroke_width,
+                        ..
+                    } if *stroke_width == 0.0
+                        && color.alpha() == 255
+                        && (*left..*right).contains(&x)
+                        && (*top..*bottom).contains(&y) =>
+                    {
+                        Some(*color)
+                    }
+                    _ => None,
+                })
+            };
+            let from = (left.right() * scale).round() as i32;
+            let to = (right.left() * scale).round() as i32;
+            let mut across: Vec<_> = (from..to).map(shown).collect();
+            across.dedup();
+            let seen = format!("at {scale}, {part}: {across:?}");
+            assert_eq!(across.len(), 3, "plate, line, plate {seen}");
+            assert_eq!(across[0], across[2], "{seen}");
         }
     }
 }
