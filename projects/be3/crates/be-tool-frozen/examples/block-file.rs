@@ -3,7 +3,7 @@ use std::{fmt::Display, path::PathBuf};
 
 use be_block_client::{Credentials, Peer, PeerConfig};
 use be_block_content::{BlockContent, BlockMetadata};
-use be_block_frozen::scene;
+use be_tool_frozen::scene;
 use be_block_graph::BlockParent;
 use be_block_store::MemoryStore;
 use be_tool_cli::{cli, tracker::Tracker};
@@ -13,7 +13,7 @@ use uuid::Uuid;
 fn main() -> Result<(), String> {
     let Some(file) = std::env::args().nth(1) else {
         return Err(
-            "usage: block-file FILE, such as projects/be3/crates/be-block-frozen/src/fixtures/tracker.block"
+            "usage: block-file FILE, such as projects/be3/crates/be-tool-frozen/src/fixtures/tracker.block"
                 .to_owned(),
         );
     };

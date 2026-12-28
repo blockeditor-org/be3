@@ -1,7 +1,6 @@
+pub mod freeze;
 pub mod scene;
-
-#[cfg(test)]
-mod snapshots;
+pub mod snapshots;
 
 #[cfg(test)]
 mod tests;
