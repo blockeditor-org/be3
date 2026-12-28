@@ -38,6 +38,7 @@ mod a_field_written_as_another_type_is_that_type_on_the_wire;
 mod a_frozen_member_is_removed_only_once_the_lockfile_retires_it;
 mod a_frozen_member_may_be_moved;
 mod a_frozen_record_is_found_by_its_type_name;
+mod a_frozen_struct_keeps_what_it_gains_or_says_why_not;
 mod a_frozen_type_never_gives_a_retired_name_again;
 mod a_frozen_type_stays_frozen;
 mod a_new_type_is_numbered_in_source_order;

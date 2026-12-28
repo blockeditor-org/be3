@@ -1,7 +1,7 @@
 use std::{collections::BTreeMap, fmt, marker::PhantomData};
 
 use be_block_model::BlockRef;
-use be_wasm_schema::{Decode, Encode, Schema};
+use be_wasm_schema::{Decode, Encode, Schema, Unknown};
 use uuid::Uuid;
 
 /// The longest a block's name is, in UTF-8 bytes: `Blocks::set_name` refuses a longer one, and a
@@ -178,6 +178,8 @@ pub struct Artifact {
     /// "Exporting").
     pub exporter: String,
     pub settings: Vec<u8>,
+    #[schema(unknown)]
+    pub rest: Unknown,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
