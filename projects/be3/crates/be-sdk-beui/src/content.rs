@@ -3,15 +3,8 @@ use std::rc::Rc;
 use be_block_content::be_block_model::{Document, FieldRef, List, Model, ReadWhole};
 use be_block_content::{LiveEdit, ObjectId, Root, Touched};
 use be_sdk::LackingEdit;
-use be_sdk::{BlockWatch, ContentGesture, LiveContent, Objects, Projected, Subscription, Unready};
+use be_sdk::{BlockWatch, ContentGesture, LiveContent, Objects, Projected, Subscription};
 use beui::reactive::*;
-
-pub(crate) fn ready<T>(read: Result<T, Unready>) -> Ready<T> {
-    read.map_err(|unready| match unready {
-        Unready::Loading => Pending::Loading,
-        Unready::Failed(error) => Pending::Failed(error),
-    })
-}
 
 pub(crate) fn keep(subscription: Subscription) {
     on_cleanup(move || drop(subscription));
@@ -141,7 +134,7 @@ fn arrival<C: LiveEdit + Clone + Default + 'static>(
         Some(Ok(list)) => list.first().is_some_and(|info| info.access.can_view()),
         _ => true,
     };
-    match ready(live.ready()) {
+    match live.ready() {
         Err(Pending::Loading) if !viewable() => Ok(()),
         arrived => arrived,
     }
@@ -306,14 +299,14 @@ impl<C: LiveEdit + Clone + Default + 'static> ContentProjection<C> {
         let projection = self.inner();
         projection.announced.track();
         projection.arrived.get()?;
-        ready(projection.live.revision())
+        projection.live.revision()
     }
 
     pub fn read<T>(&self, read: impl FnOnce(&C) -> T) -> Ready<T> {
         let projection = self.inner();
         projection.announced.track();
         projection.arrived.get()?;
-        ready(projection.live.read(read))
+        projection.live.read(read)
     }
 
     /// `signal`, pending until the content arrived: an editor never shows the empty content

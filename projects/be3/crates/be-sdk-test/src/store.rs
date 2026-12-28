@@ -1514,7 +1514,7 @@ impl ContentStore {
 
     /// Holds content of type `C` that does not decode in this build, so the block's replica
     /// cannot open it, as the host's replica cannot open a block stored in a form it cannot
-    /// read: its editors read it as failed (`Unready::Failed`).
+    /// read: its editors read it as failed (`Pending::Failed`).
     pub fn hold_unreadable<C: LiveEdit + Merge + Clone + Default>(&self, block: Option<Uuid>) {
         let key = self.key(block);
         self.know::<C>();

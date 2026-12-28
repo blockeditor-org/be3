@@ -3410,7 +3410,7 @@ impl<H: Host> Replicas<H> {
                     }
                 }
             }
-            // Told it will not open rather than left loading (be_sdk::Unready::Failed).
+            // Told it will not open rather than left loading (be_sdk::Pending::Failed).
             Err(reason) => {
                 let failed = be_sdk_type_guest::editor::ToEditor::Failed(reason.clone()).encode();
                 for editor in opening.editors.keys() {

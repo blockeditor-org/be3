@@ -1,5 +1,5 @@
 use super::*;
-use crate::Unready;
+use crate::Pending;
 
 #[test]
 fn an_edit_before_the_content_arrives_is_dropped() {
@@ -13,7 +13,7 @@ fn an_edit_before_the_content_arrives_is_dropped() {
     assert!(host.take_content_operations().is_empty());
     assert_eq!(
         projection.read(|content| content.root().items.len()),
-        Err(Unready::Loading)
+        Err(Pending::Loading)
     );
 
     let (_, kept) = Checklist::add("milk");

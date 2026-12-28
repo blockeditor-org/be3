@@ -2337,6 +2337,10 @@ name = "be-lib-rank"
 version = "0.1.0"
 
 [[package]]
+name = "be-lib-ready"
+version = "0.1.0"
+
+[[package]]
 name = "be-lib-remap"
 version = "0.1.0"
 dependencies = [
@@ -2579,6 +2583,7 @@ dependencies = [
  "be-block-content",
  "be-lib-geometry",
  "be-lib-parts",
+ "be-lib-ready",
  "be-lib-stable-hash",
  "be-sdk-api",
  "be-sdk-app-host",
@@ -4899,6 +4904,7 @@ dependencies = [
 name = "beui-reactive"
 version = "0.1.0"
 dependencies = [
+ "be-lib-ready",
  "be-lib-stable-hash",
  "beui-reactive-macros",
 ]

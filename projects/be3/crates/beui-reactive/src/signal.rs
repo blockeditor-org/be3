@@ -5,8 +5,8 @@ use std::rc::{Rc, Weak};
 use crate::arena::{self, Key};
 
 use crate::computation::{Computation, State, no_computation};
-use crate::loading::Pending;
 use crate::runtime::{RUNTIME, check_tracked_read, untrack};
+use be_lib_ready::Pending;
 
 pub(crate) struct Node {
     pub(crate) version: Cell<u64>,

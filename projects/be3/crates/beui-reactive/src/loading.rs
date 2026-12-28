@@ -1,3 +1,4 @@
+use be_lib_ready::{Pending, Ready};
 use be_lib_stable_hash::HashMap;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -8,17 +9,6 @@ use crate::{
     Get, Memo, Stored, Trigger, create_memo, create_trigger, on_cleanup, provide_context, store,
     use_context,
 };
-
-/// Why a `Ready` value is not there yet. Data that may not have arrived is a `Ready<T>`, so
-/// a memo derives from it with `?` and no `Option` or `loaded` flag sits beside it
-/// (projects/be3/decisions/loading_state_is_ready_and_waits_at_a_boundary.md).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Pending {
-    Loading,
-    Failed(String),
-}
-
-pub type Ready<T> = Result<T, Pending>;
 
 type Probe = Rc<dyn Fn() -> Ready<()>>;
 

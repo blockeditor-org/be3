@@ -31,7 +31,7 @@ fn a_block_is_projected_as_one_content_type() {
     for refused in [&other, &again] {
         assert!(matches!(
             refused.read(|_| ()),
-            Err(crate::Unready::Failed(reason)) if reason.contains("another content type")
+            Err(crate::Pending::Failed(reason)) if reason.contains("another content type")
         ));
     }
     assert_eq!(

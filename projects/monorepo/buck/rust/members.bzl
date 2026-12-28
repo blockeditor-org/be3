@@ -96,6 +96,7 @@ members = [
     "projects/be3/crates/be-lib-qr",
     "projects/be3/crates/be-lib-quoted-name",
     "projects/be3/crates/be-lib-rank",
+    "projects/be3/crates/be-lib-ready",
     "projects/be3/crates/be-lib-remap",
     "projects/be3/crates/be-lib-remap-module",
     "projects/be3/crates/be-lib-search",

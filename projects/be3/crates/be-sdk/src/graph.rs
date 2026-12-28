@@ -4,12 +4,13 @@ use std::collections::{BTreeSet, VecDeque};
 use std::rc::Rc;
 
 use be_block_content::{BlockMetadata, Definition, Entries};
+use be_lib_ready::{Pending, Ready};
 use be_sdk_api::blocks::BlockSubject;
 use be_sdk_api::{AccessLevel, BlockParent, BlockQuery, BlockSize};
 use uuid::Uuid;
 
 use crate::host::Waker;
-use crate::state::{Callbacks, Counted, Subscription, Unready};
+use crate::state::{Callbacks, Counted, Subscription};
 
 const RETIRED: usize = 64;
 
@@ -206,7 +207,7 @@ pub(crate) struct GraphState {
     /// What the editor watches through `block-watch`, but for what it watches as a whole
     /// (`EditorHost::take_block_subjects`).
     pub(crate) watches: Counted<BlockSubject>,
-    results: RefCell<HashMap<BlockQuery, Result<Vec<BlockInfo>, Unready>>>,
+    results: RefCell<HashMap<BlockQuery, Ready<Vec<BlockInfo>>>>,
     retired: RefCell<VecDeque<(BlockQuery, Vec<BlockInfo>)>>,
     known: RefCell<HashMap<Uuid, BlockInfo>>,
     revision: Cell<u64>,
@@ -368,14 +369,14 @@ impl GraphState {
     }
 
     pub(crate) fn set_failure(&self, query: BlockQuery, error: String) {
-        self.set_unready(query, Unready::Failed(error));
+        self.set_unready(query, Pending::Failed(error));
     }
 
     pub(crate) fn set_waiting(&self, query: BlockQuery) {
-        self.set_unready(query, Unready::Loading);
+        self.set_unready(query, Pending::Loading);
     }
 
-    fn set_unready(&self, query: BlockQuery, why: Unready) {
+    fn set_unready(&self, query: BlockQuery, why: Pending) {
         self.watches.heard(&BlockSubject::Blocks(query));
         self.results.borrow_mut().insert(query, Err(why));
         self.changed_queries.borrow_mut().insert(query);
@@ -383,12 +384,12 @@ impl GraphState {
         self.changed();
     }
 
-    pub(crate) fn result(&self, query: BlockQuery) -> Result<Vec<BlockInfo>, Unready> {
+    pub(crate) fn result(&self, query: BlockQuery) -> Ready<Vec<BlockInfo>> {
         self.results
             .borrow()
             .get(&query)
             .cloned()
-            .unwrap_or(Err(Unready::Loading))
+            .unwrap_or(Err(Pending::Loading))
     }
 
     pub(crate) fn known(&self, id: Uuid) -> Option<BlockInfo> {
@@ -600,7 +601,7 @@ impl BlockGraph {
     pub fn failing(&self) -> bool {
         let results = self.graph.results.borrow();
         let mut results = results.values();
-        results.any(|result| matches!(result, Err(Unready::Failed(_))))
+        results.any(|result| matches!(result, Err(Pending::Failed(_))))
     }
 
     /// Runs `run` when what a query found changed, or failed, whichever it is.
@@ -636,7 +637,7 @@ pub struct BlockWatch {
 }
 
 impl BlockWatch {
-    pub fn read(&self) -> Result<Vec<BlockInfo>, Unready> {
+    pub fn read(&self) -> Ready<Vec<BlockInfo>> {
         self.graph.result(self.query)
     }
 
@@ -645,11 +646,11 @@ impl BlockWatch {
     }
 
     /// The ids of the blocks found, in order: what `read` finds, without their info.
-    pub fn ids(&self) -> Result<Vec<Uuid>, Unready> {
+    pub fn ids(&self) -> Ready<Vec<Uuid>> {
         match self.graph.results.borrow().get(&self.query) {
             Some(Ok(blocks)) => Ok(blocks.iter().map(|block| block.id).collect()),
             Some(Err(unready)) => Err(unready.clone()),
-            None => Err(Unready::Loading),
+            None => Err(Pending::Loading),
         }
     }
 
@@ -674,9 +675,9 @@ pub struct SizesWatch {
 impl SizesWatch {
     /// The size of block `id`: loading until the host answers, and none of a block the query does
     /// not list or one whose size the host cannot say.
-    pub fn of(&self, id: Uuid) -> Result<Option<BlockSize>, Unready> {
+    pub fn of(&self, id: Uuid) -> Ready<Option<BlockSize>> {
         let sizes = self.graph.sizes.borrow();
-        let said = sizes.get(&self.query).ok_or(Unready::Loading)?;
+        let said = sizes.get(&self.query).ok_or(Pending::Loading)?;
         Ok(said.get(&id).copied())
     }
 
