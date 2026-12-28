@@ -29,6 +29,7 @@ suite(
         "space-bench": "//projects/be3/crates/beui-demo:example-space-bench",
         "text-bench": "//projects/be3/crates/beui-host:example-text-bench",
         "text-snapshot-bench": "//projects/be3/crates/be-block-model:example-text-snapshot-bench",
+        "wayland-window": "//projects/be3/crates/be-tool-wayland-window:bin",
     },
     runner = ":bin",
 )

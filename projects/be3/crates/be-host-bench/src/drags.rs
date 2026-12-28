@@ -16,7 +16,7 @@ const TEXT: &str = "Tab \"Large text\"";
 const CANVAS: &str = "Tab \"Large canvas\"";
 const SMALL: &str = "Tab \"Small text\"";
 
-type Point = (f32, f32);
+pub type Point = (f32, f32);
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Pointer {
@@ -134,11 +134,13 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
 fn displays(settings: &Settings) -> Result<(), String> {
     let displays = format!("{SIZE},{SIZE}");
     let environment = vec![("BEUI_HEADLESS_DISPLAYS".to_owned(), displays)];
-    let mut host = Host::start_on(
+    let mut host = Host::start_desktop(
         settings,
-        SIZE,
-        &["--dev-workspace", "--desktop"],
-        environment,
+        be_tool_drive::Start {
+            size: SIZE.to_owned(),
+            environment,
+            ..be_tool_drive::Start::default()
+        },
     )?;
     let windows = host.run(&["windows"])?;
     let second = windows
@@ -150,20 +152,12 @@ fn displays(settings: &Settings) -> Result<(), String> {
         from: 1100.0,
         window: second.to_owned(),
     };
-    host.within(LONG, &["wait", "#desktop.apps"])?;
     // The first display's Apps button, both displays' bars having one.
     host.run(&["click", "52,700"])?;
     host.click("#desktop.apps.sessions.new")?;
     host.within(LONG, &["wait", "Pane \"Files\""])?;
     for block in ["Text", "Canvas"] {
-        host.click("#file-tree.new")?;
-        host.click("MenuItem \"New in My files…\"")?;
-        host.click("#picker.more")?;
-        host.run(&["type", block])?;
-        host.click(&format!("ListBoxOption \"{block}\""))?;
-        host.wait(&format!("TextInput \"Name\" value=\"{block}\" focused"))?;
-        host.run(&["key", "Enter"])?;
-        host.within(LONG, &["wait", &format!("Tab \"{block}\"")])?;
+        host.adds(block)?;
     }
     host.within(LONG, &["settle"])?;
     let ids = host.run(&["ids"])?;
@@ -203,7 +197,7 @@ impl Onto {
 
 impl Host {
     /// Lets the tabs of the pane blocks open in, `tab` one of them, leave it.
-    fn unlock(&mut self, tab: &str) -> Result<(), String> {
+    pub fn unlock(&mut self, tab: &str) -> Result<(), String> {
         let grip = self.pane_grip(tab)?;
         self.run(&["click", &grip, "right"])?;
         self.click("MenuItemCheckBox \"Locked\"")?;
@@ -211,7 +205,7 @@ impl Host {
     }
 
     /// The grip of the pane whose bar `tab` is in.
-    fn pane_grip(&mut self, tab: &str) -> Result<String, String> {
+    pub fn pane_grip(&mut self, tab: &str) -> Result<String, String> {
         let tab = self.place(tab)?;
         let ids = self.run(&["ids"])?;
         let mut best: Option<(f32, String)> = None;
