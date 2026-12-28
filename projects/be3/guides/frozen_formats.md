@@ -101,11 +101,13 @@ data").
   its descriptor and golden bytes recorded in the crate's `schema.frozen`. A document's record
   holds what each field reads as until it is set, as a field equal to that is not saved: changing it
   would change every old document that never set it.
-- **The tables of a database.** Nothing yet notices a change of `schema` that a database already
-  out there does not take (`Database::check` tests the steps alone): a test must open the schema
-  recorded at the freeze, with rows in it, for each frozen database. A snapshot of a whole server
-  (below) does so for the server's and `be-refs.sqlite3`; `accounts.sqlite3` needs a test of its
-  own, beside be-host-stack's store. `host.sqlite3` holds only settings, which are not to be frozen.
+- **The tables of a database.** A change of `schema` that a database already out there does not
+  take shows only as one is opened that an earlier build wrote (`Database::check` tests the steps alone). A snapshot of a whole server (below)
+  holds the server's and `be-refs.sqlite3`. `accounts.sqlite3` is written out, its `CREATE`
+  statements and a row in each table, in
+  `projects/be3/crates/be-host-stack/src/accounts/store/tests/accounts.sql`, which a test opens
+  (`every_kept_accounts_database_opens_with_all_it_holds`). `host.sqlite3` holds only settings,
+  which are not to be frozen.
 
 The rest exist with zero instances:
 
