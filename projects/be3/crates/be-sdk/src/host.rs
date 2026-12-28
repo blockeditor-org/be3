@@ -664,13 +664,14 @@ impl EditorHost {
         self.changed();
     }
 
-    /// Runs `run` with each size a person gives the editor where it is embedded.
+    /// Runs `run` with the size a person gave the editor where it is embedded: the last of those
+    /// given between two turns.
     pub fn on_resized(&self, run: impl Fn(Vec2) + 'static) -> Subscription {
         self.happened.resizes.on(run)
     }
 
     pub(crate) fn resized(&self, size: Vec2) {
-        self.happened.resizes.came(size);
+        self.happened.resizes.came_last(size);
         self.changed();
     }
 
@@ -727,8 +728,9 @@ impl EditorHost {
     }
 
     pub(crate) fn set_hosting(&self, hosting: HostingHere) {
-        self.hosting.set(Some(hosting));
-        self.told().changed(Subject::Hosting);
+        if self.hosting.replace(Some(hosting)) != Some(hosting) {
+            self.told().changed(Subject::Hosting);
+        }
     }
 
     /// Keeps this device hosting `block_id` after its last editor here closes, or no longer.
@@ -1007,8 +1009,10 @@ impl EditorHost {
     /// Keeps what the host answered of `subject`, one of those `answers` has.
     pub(crate) fn answer(&self, subject: BlockSubject, value: BlockValue) {
         self.graph.watches.heard(&subject);
-        self.answers.borrow_mut().insert(subject, value);
-        self.told().changed(Subject::Block(subject));
+        let before = self.answers.borrow_mut().insert(subject, value);
+        if before.as_ref() != self.answers.borrow().get(&subject) {
+            self.told().changed(Subject::Block(subject));
+        }
     }
 
     /// A search's latest results (projects/be3/guides/blocks/host.md, "Search"): none until the
@@ -1035,8 +1039,13 @@ impl EditorHost {
 
     pub fn set_search(&self, search: crate::Search, results: crate::SearchResults) {
         self.watched_searches.heard(&search);
-        self.searches.borrow_mut().insert(search.clone(), results);
-        self.told().changed(Subject::Search(search));
+        let mut searches = self.searches.borrow_mut();
+        let before = searches.insert(search.clone(), results);
+        let differs = before.as_ref() != searches.get(&search);
+        drop(searches);
+        if differs {
+            self.told().changed(Subject::Search(search));
+        }
     }
 
     pub fn undo(&self, block_id: Uuid) {
@@ -1100,8 +1109,10 @@ impl EditorHost {
     }
 
     pub(crate) fn set_focused(&self, focused: Focus) {
-        *self.focused.borrow_mut() = focused;
-        self.told().changed(Subject::Focus);
+        let before = self.focused.replace(focused);
+        if before != *self.focused.borrow() {
+            self.told().changed(Subject::Focus);
+        }
     }
 
     /// Drags something out of the editor, held by a pointer pressing one of its views: the host
@@ -1724,8 +1735,10 @@ impl EditorHost {
     }
 
     pub fn set_peers(&self, block: Option<Uuid>, peers: Vec<PeerPresence>) {
-        self.peers.borrow_mut().insert(block, peers);
-        self.told().changed(Subject::Peers);
+        let before = self.peers.borrow_mut().insert(block, peers);
+        if before.as_ref() != self.peers.borrow().get(&block) {
+            self.told().changed(Subject::Peers);
+        }
         self.waker.wake();
     }
 

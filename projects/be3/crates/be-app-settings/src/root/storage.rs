@@ -103,20 +103,24 @@ fn BlocksBySize(editor: Editor) -> NodeId {
         Some(block) => BlockQuery::Children(block),
     });
     let blocks = create_memo(move || editor.blocks().blocks(query.get()).get());
-    let sizes = create_memo(move || editor.blocks().block_sizes(query.get()).get());
+    let sizes = KeyedItems::new(move |(query, block)| {
+        create_memo(move || editor.blocks().block_size(query, block).get())
+    });
     let own = create_memo(move || {
         let block = level.get()?;
-        let sizes = editor.blocks().block_sizes(BlockQuery::Block(block));
-        Some((block, sizes.get()?.get(&block)?.own))
+        let size = editor.blocks().block_size(BlockQuery::Block(block), block);
+        Some((block, size.get().ok()??.own))
     });
     let items = create_memo(move || {
-        let (listed, sizes) = (blocks.get().unwrap_or_default(), sizes.get());
-        let seen = listed
-            .iter()
-            .filter(|info| info.access.can_view() && !info.deleted);
+        let mut seen = blocks.get().unwrap_or_default();
+        seen.retain(|info| info.access.can_view() && !info.deleted);
+        let query = query.get();
+        let sizes = sizes.map(seen.iter().map(|info| (query, info.id)).collect());
         let mut items: Vec<TreemapItem<Uuid>> = seen
-            .filter_map(|info| {
-                let size = sizes.as_ref()?.get(&info.id)?;
+            .iter()
+            .zip(sizes.items())
+            .filter_map(|(info, size)| {
+                let size = size.get().ok()??;
                 Some(TreemapItem {
                     key: info.id,
                     label: info.file_name().unwrap_or_else(|| "Untitled".to_owned()),

@@ -469,11 +469,11 @@ impl Container {
             (None, BlockQuery::Unfiled) => Sort::Created,
             (None, _) => Sort::BlockOrder,
         });
-        let sizing = client.clone();
         let sizes = create_memo(move || {
             let sized = sort.get() == Sort::Size;
             sized.then(|| Sizes {
-                now: sizing.block_sizes(query).signal(),
+                editor,
+                query,
                 placed: Rc::default(),
             })
         });
@@ -514,23 +514,22 @@ impl Container {
 /// What the children of a container sorted by size take, and what each is placed by.
 #[derive(Clone)]
 struct Sizes {
-    now: Memo<Option<HashMap<Uuid, BlockSize>>>,
+    editor: Editor,
+    query: BlockQuery,
     placed: Rc<RefCell<HashMap<Uuid, u64>>>,
 }
 
 impl PartialEq for Sizes {
     fn eq(&self, other: &Self) -> bool {
-        self.now == other.now
+        Rc::ptr_eq(&self.placed, &other.placed)
     }
 }
 
 impl Sizes {
     /// What `id` and all below it take, loading until the host answers.
     fn of(&self, id: Uuid) -> Ready<Option<u64>> {
-        self.now.with(|sizes| {
-            let sizes = sizes.as_ref().ok_or(Pending::Loading)?;
-            Ok(sizes.get(&id).map(|size| size.tree))
-        })
+        let size = self.editor.blocks().block_size(self.query, id).get()?;
+        Ok(size.map(|size| size.tree))
     }
 
     /// The size `id` is placed by: the one it has, but while `pointed` the

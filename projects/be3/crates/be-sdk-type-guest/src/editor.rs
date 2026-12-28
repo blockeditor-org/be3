@@ -431,7 +431,6 @@ pub struct EditorMirror<C: LiveEdit> {
     reads: u64,
     ranges: Vec<(u64, Result<Vec<u8>, String>)>,
     puts: Vec<(u64, Result<be_block_content::PartRef, String>)>,
-    /// What `ToEditor::Appended` answered, by token, until taken.
     /// The entries of the block's signed log this editor heard or read, by place, each id once
     /// at its first place: the latest `LOG_HELD`, and all from where it paged back to.
     log: HeldLog,

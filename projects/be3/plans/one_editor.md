@@ -39,14 +39,14 @@ a parameter (a block, a query, a search) goes with its last holder. Both as toda
 long as the `Subscription` it returns.
 
 - **Set late, it misses nothing.** An event that comes while no callback is set is kept, and the next one set
-  hears everything kept, in order, before the function that sets it returns. Of a reveal only the last is
-  kept, as an older one means nothing. So an app sets a callback once it can act on what it hears.
-- **A second one hears only what comes from then on.** What was kept went to the first. After that each event goes to
+  hears everything kept, in order, before the function that sets it returns. Of a reveal, and of a size its
+  placer gives, only the last between two turns is told, as an older one means nothing. So an app sets a callback once it can act on what it hears.
+- **A second one hears only what is told from then on.** What was kept went to the first. After that each event goes to
   every callback set, in the order they were set. Once the last one goes, events are kept again.
 - **It may do anything to its own subscription.** If it drops it, the call that is running ends as usual and is the last;
   events of the same turn that it has not heard go to the other callbacks, or are kept if there are none. One it sets
   for the same event while it runs is a second one: it first hears the next event. A callback of
-  another's that it drops isn't called again, not for this event either.
+  another's that it drops isn't called again, not for this event either. The same holds for `on_change`.
 - **It is called in the editor's turn:** as the app takes in what came, just before the editor's
   frame, or in place of one for an editor that gets none (a host component). So a callback never
   interrupts other code of the app, and what it changes is in the frame that follows. `on_change`
@@ -100,7 +100,7 @@ are no event but something it reads when it is ready (see below).
 ```rust
 fn blocks(&self, query: BlockQuery) -> Live<Ready<Vec<BlockInfo>>>;  // children, references, roots, ...
 fn block_ids(&self, query: BlockQuery) -> Live<Ready<Vec<Uuid>>>;    // changes only as the list itself does
-fn block_sizes(&self, query: BlockQuery) -> Live<Option<HashMap<Uuid, BlockSize>>>;  // None until said
+fn block_size(&self, query: BlockQuery, block: Uuid) -> Live<Ready<Option<BlockSize>>>;  // of one it lists
 fn info(&self, block: Uuid) -> Live<Option<BlockInfo>>;
 fn access(&self, block: Uuid) -> Live<AccessLevel>;
 fn members(&self) -> Live<Ready<Vec<BlockMember>>>;
@@ -491,7 +491,7 @@ Not listed: what keeps its name and its place.
 |---|---|
 | `Blocks::watch`, `BlockList::read`, `Editor::watch_blocks` | `blocks(query)` |
 | `BlockList::ids`, `on_order_change` | `block_ids(query)` |
-| `watch_sizes`, `BlockSizes::of` | `block_sizes(query)` |
+| `watch_sizes`, `BlockSizes::of` | `block_size(query, block)` |
 | `info`, `on_info`, `access` | `info(block)`, `access(block)` |
 | `create`, `create_child` | `create(content, parent)`, with `editor.here()` for a child |
 | `create_named`, `create_with`, `create_at` | `create_block(NewBlock)`: `NewBlock::of(&content, parent).named("Notes")` |
