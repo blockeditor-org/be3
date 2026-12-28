@@ -174,7 +174,7 @@ impl BlockGame {
             .shown
             .get()
             .filter(|shown| *shown < table.history.len());
-        let editable = self.editor.editable().get();
+        let editable = self.editor.editable().read();
         let Some(shown) = shown else {
             return GameSnapshot::screen(live, seat, editable, table, None);
         };

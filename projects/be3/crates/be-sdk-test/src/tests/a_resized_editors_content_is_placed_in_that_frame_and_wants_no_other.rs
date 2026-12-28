@@ -1,3 +1,4 @@
+use be_sdk_beui::LiveExt;
 use beui::styled::Root;
 use beui::{Rect, Vec2};
 
@@ -17,7 +18,7 @@ impl BeuiRoot for PlacedRoot {
     fn View(editor: Editor) -> Root {
         let content = NodeRef::new();
         editor.content(&content);
-        let placed = editor.placed();
+        let placed = editor.placed().signal();
         create_effect(move || PLACED.with_borrow_mut(|held| held.push(placed.get())));
         view! {
             <Root>

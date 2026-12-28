@@ -191,7 +191,7 @@ fn calendar_block(editor: Editor) -> Memo<Option<Uuid>> {
                 })
         })
     });
-    let editable = editor.editable();
+    let editable = editor.editable().signal();
     create_effect(move || {
         let ready = editor.view_block().is_some() && !matches!(kept.get(), Err(Pending::Loading));
         if !ready || !editable.get() || held.get().is_some() {

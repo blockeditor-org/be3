@@ -105,7 +105,7 @@ fn Placed(editor: Editor, block: Uuid, place: Place) -> NodeId {
                 |info| info.label(types.as_ref()).name,
             )
     };
-    let editable = editor.editable();
+    let editable = editor.editable().signal();
     let home = editor.block_content::<HomeContent>();
     let remove = move || {
         home.operate(match place {

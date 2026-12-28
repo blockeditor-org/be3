@@ -13,7 +13,7 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Color32, Key, KeyPress, NodeId, Vec2};
 use be_sdk_beui::{
-    ChildBlock, ChildBlockHandle, ChildMode, ChildState, Editor, FailedChild, LoadingPane,
+    ChildBlock, ChildBlockHandle, ChildMode, ChildState, Editor, FailedChild, LiveExt, LoadingPane,
 };
 use uuid::Uuid;
 
@@ -39,8 +39,8 @@ const PLAYBACK_SHADE: Color32 = Color32::from_rgba_unmultiplied(0, 0, 0, 180);
 #[component]
 pub fn PresentationView(editor: Editor) -> NodeId {
     let slides = Slides::new(editor);
-    let presenting = editor.presenting();
-    let chrome = editor.chrome_shown();
+    let presenting = editor.presenting().signal();
+    let chrome = editor.chrome_shown().signal();
     let docked_stage = NodeRef::new();
     let bare_stage = NodeRef::new();
 

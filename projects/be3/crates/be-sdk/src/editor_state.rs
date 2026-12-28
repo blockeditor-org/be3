@@ -11,13 +11,14 @@ use be_lib_geometry::{CanvasView, Pos2, Rect, Vec2};
 use be_sdk_api::{ChildContent, FitArea, HostPanel, HostWindowId, ViewTarget};
 use uuid::Uuid;
 
-use crate::state::{Callbacks, Subscription};
+use crate::state::Subscription;
 use crate::{BlockFilter, BlockGraph, BlockParent, EditorHost, LiveContent, Waker};
 
 mod artifacts;
 mod children;
 mod creation;
 mod fitting;
+mod shown;
 #[cfg(test)]
 mod tests;
 
@@ -25,6 +26,7 @@ pub use artifacts::ArtifactsCore;
 pub use children::{ChildState, PlacedChild};
 pub use creation::CreationCore;
 pub use fitting::Fit;
+pub(crate) use shown::ShownValue;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PointScale {
@@ -164,41 +166,6 @@ pub fn short_id(id: &[u8]) -> String {
         .collect()
 }
 
-#[derive(Clone, PartialEq)]
-pub struct ShownEditor {
-    pub chrome: bool,
-    pub placed_content: Option<Rect>,
-    pub frame_anchor: Option<Rect>,
-    pub editable: bool,
-    pub presenting: bool,
-    pub on_canvas: bool,
-    pub placed: Rect,
-    pub canvas: Option<CanvasView>,
-    pub world: Option<Vec2>,
-    pub scale: f32,
-    pub pixels_per_point: f32,
-    pub presence_visible: bool,
-}
-
-impl ShownEditor {
-    fn of(host: &EditorHost) -> Self {
-        Self {
-            chrome: true,
-            placed_content: None,
-            frame_anchor: None,
-            editable: host.editable(),
-            presenting: false,
-            on_canvas: false,
-            placed: Rect::ZERO,
-            canvas: None,
-            world: None,
-            scale: 1.0,
-            pixels_per_point: 1.0,
-            presence_visible: false,
-        }
-    }
-}
-
 type Pump = Rc<dyn Fn()>;
 
 #[derive(Default)]
@@ -221,13 +188,10 @@ struct Inner {
     scale: Rc<Cell<PointScale>>,
     contents: Rc<ContentCache>,
     content_rect: Cell<Rect>,
-    canvas_rect: Cell<Option<Rect>>,
     intrinsic: Cell<Option<Vec2>>,
-    pending_presence: Cell<Option<bool>>,
     pushed: Rc<Cell<bool>>,
     seen_ratio: Cell<Option<f32>>,
-    shown: RefCell<ShownEditor>,
-    on_shown: Callbacks<(), dyn Fn(&ShownEditor)>,
+    shown: shown::ShownEditor,
     children: children::Children,
     wakes: Rc<RefCell<Vec<Wake>>>,
     next_wake: Cell<u64>,
@@ -246,18 +210,15 @@ impl EditorCore {
     ) -> Self {
         let pushed = host.change_flag();
         Self(Rc::new(Inner {
-            shown: RefCell::new(ShownEditor::of(&host)),
+            shown: shown::ShownEditor::of(&host),
             host,
             block,
             scale,
             contents,
             content_rect: Cell::new(Rect::ZERO),
-            canvas_rect: Cell::new(None),
             intrinsic: Cell::new(None),
-            pending_presence: Cell::new(None),
             pushed,
             seen_ratio: Cell::new(None),
-            on_shown: Callbacks::default(),
             children: children::Children::default(),
             wakes: Rc::default(),
             next_wake: Cell::new(0),
@@ -280,20 +241,8 @@ impl EditorCore {
         Rc::clone(&self.0.contents)
     }
 
-    pub fn scale(&self) -> PointScale {
-        self.0.scale.get()
-    }
-
     pub fn ratio(&self) -> f32 {
         self.0.scale.get().ratio
-    }
-
-    pub fn shown(&self) -> ShownEditor {
-        self.0.shown.borrow().clone()
-    }
-
-    pub fn on_shown(&self, run: impl Fn(&ShownEditor) + 'static) -> Subscription {
-        self.0.on_shown.add((), Rc::new(run))
     }
 
     pub fn content<C>(&self, block: Option<Uuid>) -> LiveContent<C>
@@ -468,7 +417,7 @@ impl EditorCore {
     }
 
     pub fn report_presence_visible(&self, visible: bool) {
-        self.0.pending_presence.set(Some(visible));
+        self.0.shown.presence_visible.set(visible);
     }
 
     pub fn content_rect(&self) -> Rect {
@@ -488,39 +437,37 @@ impl EditorCore {
         self.0.host.report_content(self.to_host(rect));
     }
 
-    /// Reports where the editor's content was laid out, in the frame's points. Whether it moved.
-    ///
-    /// A move does not go through `begin_frame`'s `on_shown`: `shown.placed` is set here, in the
-    /// layout that moved it, by the caller (`Editor::follow_content`, which sets the signal
-    /// itself), and `begin_frame` then finds nothing changed. So is a canvas's
-    /// (`place_canvas`). Where an editor with a camera is first is heard in the next frame, as
-    /// the host sets the camera by it: until then the editor would load what it never shows.
-    pub fn place_content(&self, rect: Rect) -> bool {
+    /// Reports where the editor's content was laid out, in the frame's points: `placed` tells of a
+    /// move here, in the layout that moved it. Where an editor with a camera is first is heard in
+    /// the next frame, as the host sets the camera by it: until then the editor would load what it
+    /// never shows.
+    pub fn place_content(&self, rect: Rect) {
         self.0.content_rect.set(rect);
-        let placed = self.0.shown.borrow().placed;
+        let (host, shown) = (&self.0.host, &self.0.shown);
+        let placed = shown.placed.get();
         if placed == rect {
-            return false;
+            return;
         }
-        let host = &self.0.host;
         if !placed.is_positive() && host.capabilities().pan_and_zoom {
             host.request_frame_in(std::time::Duration::ZERO);
-            return false;
+            return;
         }
-        self.0.shown.borrow_mut().placed = rect;
-        true
+        shown.placed.set(rect);
+        shown.tell();
     }
 
     /// Reports where the editor's canvas was laid out, in the frame's points: `canvas()` is
-    /// the camera in its own points from then on. Whether it moved, which changes `canvas()`.
-    pub fn place_canvas(&self, rect: Rect) -> bool {
-        if self.0.canvas_rect.replace(Some(rect)) == Some(rect) {
-            return false;
+    /// the camera in its own points from then on, and tells of it here.
+    pub fn place_canvas(&self, rect: Rect) {
+        let shown = &self.0.shown;
+        if shown.canvas_rect.get() == rect {
+            return;
         }
+        shown.canvas_rect.set(rect);
         // A preview is drawn through no camera, which only its frame knows it is (`begin_frame`).
-        let framed = self.0.shown.borrow().world.is_some();
-        let canvas = self.canvas().filter(|_| framed);
-        self.0.shown.borrow_mut().canvas = canvas;
-        true
+        let framed = shown.world.get().is_some();
+        shown.canvas.set(self.canvas_view().filter(|_| framed));
+        shown.tell();
     }
 
     fn view_rect(&self) -> Option<Rect> {
@@ -540,13 +487,11 @@ impl EditorCore {
             .map(|rect| CanvasView::new(rect.min, scale))
     }
 
-    /// The camera in the points of the canvas the editor reported (`place_canvas`), what a
-    /// `Canvas` there is handed. Until the canvas is first laid out it is taken to be at the
-    /// frame's corner.
-    pub fn canvas(&self) -> Option<CanvasView> {
-        let corner = self.0.canvas_rect.get().map_or(Pos2::ZERO, |rect| rect.min);
+    /// The camera in the points of the editor's canvas.
+    fn canvas_view(&self) -> Option<CanvasView> {
+        let corner = self.0.shown.canvas_rect.get().min.to_vec2();
         self.frame_view()
-            .map(|view| CanvasView::new(view.origin - corner.to_vec2(), view.scale))
+            .map(|view| CanvasView::new(view.origin - corner, view.scale))
     }
 
     pub fn pan(&self, delta: Vec2) {
@@ -615,36 +560,27 @@ impl EditorCore {
                 run();
             }
         }
-        let mut shown = inner.shown.borrow().clone();
-        shown.placed = inner.content_rect.get();
-        let host = &inner.host;
+        let (host, shown) = (&inner.host, &inner.shown);
+        shown.placed.set(inner.content_rect.get());
         if pushed {
-            shown.chrome = host.chrome_shown();
-            shown.placed_content = host.placed_content().map(|rect| rect.scaled(ratio));
-            shown.frame_anchor = host.frame_anchor().map(|rect| rect.scaled(ratio));
-            shown.editable = host.editable();
-            shown.presenting = host.presenting();
-            shown.on_canvas = host.on_canvas();
-        }
-        if pushed {
+            let in_frame = |rect: Rect| rect.scaled(ratio);
+            shown.chrome.set(host.chrome_shown());
+            shown
+                .placed_content
+                .set(host.placed_content().map(in_frame));
+            shown.frame_anchor.set(host.frame_anchor().map(in_frame));
+            shown.editable.set(host.editable());
+            shown.presenting.set(host.presenting());
+            shown.on_canvas.set(host.on_canvas());
             let scale = self.view_scale();
-            let divisor = scale.max(f32::EPSILON);
-            shown.canvas = self.canvas();
-            shown.world = self
-                .view_rect()
-                .map(|rect| Vec2::new(rect.width() / divisor, rect.height() / divisor));
-            shown.scale = scale;
+            let world = |rect: Rect| rect.size() / scale.max(f32::EPSILON);
+            shown.canvas.set(self.canvas_view());
+            shown.world.set(self.view_rect().map(world));
+            shown.scale.set(scale);
         }
-        shown.pixels_per_point = inner.scale.get().pixels_per_point;
-        if let Some(visible) = inner.pending_presence.take() {
-            shown.presence_visible = visible;
-        }
-        if *inner.shown.borrow() != shown {
-            *inner.shown.borrow_mut() = shown.clone();
-            for run in inner.on_shown.all() {
-                run(&shown);
-            }
-        }
+        let pixels_per_point = inner.scale.get().pixels_per_point;
+        shown.pixels_per_point.set(pixels_per_point);
+        shown.tell();
         if pushed || inner.children.take_moved() {
             inner.children.follow(host);
         }

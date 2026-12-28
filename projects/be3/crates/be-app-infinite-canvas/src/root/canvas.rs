@@ -12,7 +12,7 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{
     KeyPress, NodeId, PointerPress, Pos2, Rect, Vec2, pos2, reactive::Painter,
 };
-use be_sdk_beui::{ChildBlock, ChildMode, ChildState, ChildTarget};
+use be_sdk_beui::{ChildBlock, ChildMode, ChildState, ChildTarget, LiveExt};
 use uuid::Uuid;
 
 use crate::geometry::*;
@@ -40,7 +40,7 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
     // The stage, and where its canvas is laid out: beyond the stage, beneath what covers its edges.
     let clear = create_signal(Rect::ZERO);
     let placed = create_signal(Rect::ZERO);
-    let parent = state.editor().placed_content();
+    let parent = state.editor().placed_content().signal();
     let shown = create_memo(move || match parent.get() {
         Some(parent) => parent.intersect(placed.get()),
         None => placed.get(),
@@ -52,8 +52,8 @@ pub(crate) fn CanvasStage(state: CanvasState) -> NodeId {
     let canvas = NodeRef::new();
     state.editor().name_canvas(&canvas);
     let seen = create_memo(move || Rect::from_min_size(Pos2::ZERO, shown.get().size()));
-    let view = state.editor().canvas();
-    let world = state.editor().world();
+    let view = state.editor().canvas().signal();
+    let world = state.editor().world().signal();
     let within = move |rect: Rect| rect.translate(-shown.get().min.to_vec2());
     let clear_seen = create_memo(move || within(clear_shown.get()));
     let camera = create_memo(move || {

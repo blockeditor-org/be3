@@ -13,7 +13,7 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Vec2};
-use be_sdk_beui::{Creation, Editor};
+use be_sdk_beui::{Creation, Editor, LiveExt};
 use be_type_video::{VideoFrameRate, VideoOperation};
 use uuid::Uuid;
 
@@ -86,7 +86,7 @@ impl be_sdk_beui::BeuiRoot for VideoRoot {
 #[component]
 fn VideoEditor(editor: Editor) -> NodeId {
     let state = VideoState::new(editor);
-    let chrome = editor.chrome_shown();
+    let chrome = editor.chrome_shown().signal();
     let layout = DockingLayout::<&'static str>::new();
     view! {
         <Docking layout focus=PLAYER>

@@ -64,7 +64,7 @@ pub(crate) fn TextSurface(state: State, content: NodeRef) -> NodeId {
         state.text.content().track();
         state.refresh_embeds();
     });
-    let visible = state.editor.presence_visible();
+    let visible = state.editor.visible().signal();
     create_effect_on(
         move || {
             state.text.cursors().track();

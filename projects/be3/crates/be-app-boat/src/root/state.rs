@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use be_sdk_beui::be_block_content::{SettingsLayer, ViewStateKind};
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::{ContentProjection, Editor, KeptEdit, LayeredSettings, Task, Unwritten};
+use be_sdk_beui::{ContentProjection, Editor, KeptEdit, LayeredSettings, LiveExt, Task, Unwritten};
 use be_type_boat::{Boat, BoatContent, BoatKey, BoatSettings, BoatTerminal, TerminalAgent};
 use uuid::Uuid;
 
@@ -196,7 +196,7 @@ impl State {
             }
         });
         let connected = create_memo(move || state.account().is_some());
-        let shown = editor.presence_visible();
+        let shown = editor.visible().signal();
         create_effect(move || match shown.get() && connected.get() {
             true => polling.start(untrack(|| state.interval())),
             false => polling.stop(),
@@ -225,7 +225,7 @@ impl State {
     }
 
     fn visible(&self) -> bool {
-        self.editor.presence_visible().get_untracked()
+        self.editor.visible().get()
     }
 
     fn interval(&self) -> Duration {

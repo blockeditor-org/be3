@@ -211,7 +211,7 @@ pub(crate) fn FormatBar(state: State, insert: Action, formats: Vec<Action>) -> N
 /// Whether the format bar has anything to offer: the Markdown formats, or Done to put away an
 /// on-screen keyboard.
 pub(crate) fn format_bar_shown(state: State) -> Memo<bool> {
-    let chrome = state.editor.chrome_shown();
+    let chrome = state.editor.chrome_shown().signal();
     let hex = state.hex_view;
     let touch = state.text.touch_mode();
     let markdown = markdown_shown(state);

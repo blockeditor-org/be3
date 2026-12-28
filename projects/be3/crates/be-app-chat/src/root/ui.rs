@@ -955,7 +955,7 @@ fn unread_count(
         let place = read.with(|reads| reads.place(block));
         Some(log.with(|log| log.unread(place, me)))
     });
-    let shown = editor.presence_visible();
+    let shown = editor.visible().signal();
     let keyboard = editor.has_keyboard();
     create_effect(move || {
         let reading = at_end.get() && shown.get() && keyboard.get();

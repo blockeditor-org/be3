@@ -225,15 +225,14 @@ impl MapState {
         let size = self
             .editor
             .world()
-            .get_untracked()
+            .get()
             .unwrap_or_else(|| self.editor.content_rect().size())
             .max(Vec2::new(1.0, 1.0));
         Rect::from_min_size(Pos2::ZERO, size)
     }
 
     pub(crate) fn sized(&self) -> bool {
-        self.editor.world().get_untracked().is_some()
-            || self.editor.placed().get_untracked().is_positive()
+        self.editor.world().get().is_some() || self.editor.placed().get().is_positive()
     }
 
     /// The host's camera in the frame's points, which the pointer, drops and a fit's room are in:
@@ -242,17 +241,16 @@ impl MapState {
         if self.preview {
             return None;
         }
-        let view = self.editor.canvas().get_untracked()?;
-        let corner = self.editor.canvas_rect().get_untracked().min.to_vec2();
+        let view = self.editor.canvas().get()?;
+        let corner = self.editor.canvas_rect().get().min.to_vec2();
         Some(CanvasView::new(view.origin + corner, view.scale))
     }
 
     /// The camera the map's canvas is handed: the anchored one, in the canvas's own points.
     pub(crate) fn camera(&self) -> Option<CanvasView> {
-        self.editor.canvas().track();
-        self.editor.canvas_rect().track();
+        self.editor.canvas().read();
         self.anchor.track();
-        let corner = self.editor.canvas_rect().get_untracked().min.to_vec2();
+        let corner = self.editor.canvas_rect().read().min.to_vec2();
         self.anchored_camera()
             .map(|camera| CanvasView::new(camera.origin - corner, camera.scale))
     }
@@ -272,7 +270,7 @@ impl MapState {
 
     /// The part of the frame the map is looked at in, clear of what covers its canvas.
     fn screen_rect(&self) -> Rect {
-        let placed = self.editor.placed().get_untracked();
+        let placed = self.editor.placed().get();
         match self.host_camera().is_some() && placed.is_positive() {
             true => placed,
             false => self.content_rect(),
@@ -291,10 +289,9 @@ impl MapState {
 
     /// What of the map its canvas draws, beneath what covers it too.
     pub(crate) fn drawn(&self) -> Rect {
-        self.editor.canvas().track();
-        self.editor.canvas_rect().track();
+        self.editor.canvas().read();
         self.anchor.track();
-        let canvas = self.editor.canvas_rect().get_untracked();
+        let canvas = self.editor.canvas_rect().read();
         let screen = match self.host_camera().is_some() && canvas.is_positive() {
             true => canvas,
             false => self.content_rect(),
@@ -303,8 +300,8 @@ impl MapState {
     }
 
     fn visible(&self) -> Rect {
-        self.editor.canvas().track();
-        self.editor.placed().track();
+        self.editor.canvas().read();
+        self.editor.placed().read();
         self.anchor.track();
         let screen = self.screen_rect();
         Rect::from_min_max(self.unscreen(screen.min), self.unscreen(screen.max))
@@ -414,9 +411,9 @@ impl MapState {
         if self.preview {
             return;
         }
-        let world = self.editor.world();
-        let placed = self.editor.placed();
-        let canvas = self.editor.canvas();
+        let world = self.editor.world().signal();
+        let placed = self.editor.placed().signal();
+        let canvas = self.editor.canvas().signal();
         create_effect_on(
             move || {
                 world.track();
@@ -447,7 +444,7 @@ impl MapState {
         inner.view_center.set(view.coordinate(visible.center()));
         // The fit waits for the map's place: until then its world is the whole editor's, and the
         // region it fits would move once the map is laid out.
-        if self.editor.placed().get_untracked().is_positive()
+        if self.editor.placed().get().is_positive()
             && let Some(host) = self.host_camera()
             && self.fit_requested.get_untracked()
             && let Some(preview) = self.preview_region.get_untracked()
@@ -469,7 +466,7 @@ impl MapState {
 
     /// Whether what is dragged in from elsewhere can go on the map.
     pub(crate) fn takes(&self, arrival: &Arrival) -> bool {
-        self.editor.editable().get_untracked()
+        self.editor.editable().get()
             && (arrival.files().is_some() || arrival.blocks_into(self.block_id()).is_some())
     }
 

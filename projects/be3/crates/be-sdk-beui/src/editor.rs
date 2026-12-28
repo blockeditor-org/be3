@@ -21,7 +21,7 @@ use crate::content::keep;
 use crate::{
     ArtifactsCore, BlockFilter, BlockGraph, BlockInfo, BlockList, BlockParent, BlockQuery, ChildState,
     ContentCache, ContentProjection, CreationCore, EditorCore, EditorHost, OwnedContentProjection,
-    PickedBlock, PlacedChild, PointScale, ShownEditor, SubregionContent, Subscription, Task, Waker,
+    PickedBlock, PlacedChild, PointScale, SubregionContent, Subscription, Task, Waker,
 };
 use crate::{BlockHistory, Focus, Live, LiveExt};
 use be_sdk_api::FitArea;
@@ -197,58 +197,6 @@ pub struct OwnedEditor {
     _state: OwnedStored<EditorState>,
 }
 
-#[derive(Clone, Copy)]
-struct ShownSignals {
-    chrome: Signal<bool>,
-    placed_content: Signal<Option<Rect>>,
-    frame_anchor: Signal<Option<Rect>>,
-    editable: Signal<bool>,
-    presenting: Signal<bool>,
-    on_canvas: Signal<bool>,
-    placed: Signal<Rect>,
-    canvas: Signal<Option<CanvasView>>,
-    canvas_rect: Signal<Rect>,
-    world: Signal<Option<Vec2>>,
-    scale: Signal<f32>,
-    pixels_per_point: Signal<f32>,
-    presence_visible: Signal<bool>,
-}
-
-impl ShownSignals {
-    fn new(shown: &ShownEditor) -> Self {
-        Self {
-            chrome: create_signal(shown.chrome),
-            placed_content: create_signal(shown.placed_content),
-            frame_anchor: create_signal(shown.frame_anchor),
-            editable: create_signal(shown.editable),
-            presenting: create_signal(shown.presenting),
-            on_canvas: create_signal(shown.on_canvas),
-            placed: create_signal(shown.placed),
-            canvas: create_signal(shown.canvas),
-            canvas_rect: create_signal(Rect::ZERO),
-            world: create_signal(shown.world),
-            scale: create_signal(shown.scale),
-            pixels_per_point: create_signal(shown.pixels_per_point),
-            presence_visible: create_signal(shown.presence_visible),
-        }
-    }
-
-    fn set(&self, shown: &ShownEditor) {
-        self.chrome.set(shown.chrome);
-        self.placed_content.set(shown.placed_content);
-        self.frame_anchor.set(shown.frame_anchor);
-        self.editable.set(shown.editable);
-        self.presenting.set(shown.presenting);
-        self.on_canvas.set(shown.on_canvas);
-        self.placed.set(shown.placed);
-        self.canvas.set(shown.canvas);
-        self.world.set(shown.world);
-        self.scale.set(shown.scale);
-        self.pixels_per_point.set(shown.pixels_per_point);
-        self.presence_visible.set(shown.presence_visible);
-    }
-}
-
 impl OwnedEditor {
     pub fn new(host: EditorHost, block: Uuid) -> Self {
         Self::scaled(host, block, Rc::default(), Rc::default())
@@ -273,8 +221,6 @@ impl OwnedEditor {
         run_async_memos();
         let core = EditorCore::scaled(host.clone(), block, scale, Rc::clone(&contents.live));
         let owner = RootScope::new();
-        let shown = ShownSignals::new(&core.shown());
-        let showing = core.on_shown(move |now| shown.set(now));
         let frame_children = create_signal(Vec::<(u64, Memo<Vec<MenuNode>>)>::new());
         let picking = create_signal(None::<crate::picking::Picking>);
         let popped = create_signal(None::<crate::popover::Popped>);
@@ -288,8 +234,6 @@ impl OwnedEditor {
             _scope: owner.into_scope(),
             shared: SharedScope::new(),
             core,
-            _showing: showing,
-            shown,
             roots: RefCell::new(None),
             named: RefCell::default(),
             settings: RefCell::default(),
@@ -363,8 +307,6 @@ struct EditorState {
     /// watches), so it outlives the view that first read it.
     shared: SharedScope,
     core: EditorCore,
-    _showing: Subscription,
-    shown: ShownSignals,
     roots: RefCell<Option<BlockList>>,
     /// The blocks the account's settings name, as asked for (`SettingsGraph::gone`).
     named: RefCell<BTreeMap<Uuid, BlockList>>,
@@ -459,13 +401,13 @@ impl Editor {
     /// so this is the only thing keeping a reader from editing: guard every gesture that
     /// would write the block with it, and don't write back derived values (a decoded size)
     /// on a reader's behalf.
-    pub fn editable(&self) -> ReadSignal<bool> {
-        self.state().shown.editable.read_only()
+    pub fn editable(&self) -> Live<bool> {
+        self.state().core.editable()
     }
 
     pub fn read_only(&self) -> Memo<bool> {
-        let editable = self.state().shown.editable;
-        create_memo(move || !editable.get())
+        let editable = self.editable();
+        create_memo(move || !editable.read())
     }
 
     /// The editor's own content, which reads as loading until it arrives.
@@ -760,54 +702,54 @@ impl Editor {
     /// The host's camera in the points of the canvas `name_canvas` named: hand it to that
     /// `Canvas`. A point the pointer gives, in the frame's points, is in the canvas's once the
     /// canvas's corner is taken off it.
-    pub fn canvas(&self) -> ReadSignal<Option<CanvasView>> {
-        self.state().shown.canvas.read_only()
+    pub fn canvas(&self) -> Live<Option<CanvasView>> {
+        self.state().core.canvas()
     }
 
     /// Where the named canvas is laid out, in the frame's points: the corner to take off a
     /// point the pointer gives to have it in `canvas()`'s points. It changes in the layout
     /// that moved the canvas, together with `canvas()`, so the two never disagree for a
     /// frame. It is `Rect::ZERO` until the canvas is first laid out.
-    pub fn canvas_rect(&self) -> ReadSignal<Rect> {
-        self.state().shown.canvas_rect.read_only()
+    pub fn canvas_rect(&self) -> Live<Rect> {
+        self.state().core.canvas_rect()
     }
 
-    pub fn world(&self) -> ReadSignal<Option<Vec2>> {
-        self.state().shown.world.read_only()
+    pub fn world(&self) -> Live<Option<Vec2>> {
+        self.state().core.world()
     }
 
-    pub fn scale(&self) -> ReadSignal<f32> {
-        self.state().shown.scale.read_only()
+    pub fn scale(&self) -> Live<f32> {
+        self.state().core.scale()
     }
 
     /// Whether the host shows this instance's chrome this frame. It is false for a block
     /// edited inside a canvas, a slide in a deck, or while a child has taken the frame; hide
     /// sidebars and bars when it reads false.
-    pub fn chrome_shown(&self) -> ReadSignal<bool> {
-        self.state().shown.chrome.read_only()
+    pub fn chrome_shown(&self) -> Live<bool> {
+        self.state().core.chrome_shown()
     }
 
     /// For a child that took its parent's frame: the rect it was placed at. Content outside
     /// it is where the parent's world shows, and a press there gives the frame back, so a
     /// child drawing a world of its own clips it here.
-    pub fn placed_content(&self) -> ReadSignal<Option<Rect>> {
-        self.state().shown.placed_content.read_only()
+    pub fn placed_content(&self) -> Live<Option<Rect>> {
+        self.state().core.placed_content()
     }
 
-    pub fn frame_anchor(&self) -> ReadSignal<Option<Rect>> {
-        self.state().shown.frame_anchor.read_only()
+    pub fn frame_anchor(&self) -> Live<Option<Rect>> {
+        self.state().core.frame_anchor()
     }
 
-    pub fn presenting(&self) -> ReadSignal<bool> {
-        self.state().shown.presenting.read_only()
+    pub fn presenting(&self) -> Live<bool> {
+        self.state().core.presenting()
     }
 
     /// The text size it is shown at: the person's, or the usual one where it lies on a canvas,
     /// which everyone sees the same amount of.
     pub(crate) fn text_scale(&self) -> ReadSignal<TextScale> {
-        let on_canvas = self.state().shown.on_canvas.read_only();
+        let on_canvas = self.state().core.on_canvas();
         let person = use_text_scale();
-        create_linked_signal(move || match on_canvas.get() {
+        create_linked_signal(move || match on_canvas.read() {
             true => TextScale::default(),
             false => person.get(),
         })
@@ -1189,10 +1131,8 @@ impl Editor {
     fn follow_content(&self) {
         let state = self.state();
         let laid = beui::native::with_document(|document| Self::laid_out(&state.content, document));
-        if let Some((_, rect)) = laid
-            && state.core.place_content(rect)
-        {
-            state.shown.placed.set(rect);
+        if let Some((_, rect)) = laid {
+            state.core.place_content(rect);
         }
     }
 
@@ -1207,11 +1147,8 @@ impl Editor {
                 content.is_none_or(|window| document.window_of(*node) == window)
             })
         });
-        if let Some((_, rect)) = laid
-            && state.core.place_canvas(rect)
-        {
-            state.shown.canvas.set(state.core.shown().canvas);
-            state.shown.canvas_rect.set(rect);
+        if let Some((_, rect)) = laid {
+            state.core.place_canvas(rect);
         }
     }
 
@@ -1219,12 +1156,12 @@ impl Editor {
         self.state().core.content_rect()
     }
 
-    pub fn placed(&self) -> ReadSignal<Rect> {
-        self.state().shown.placed.read_only()
+    pub fn placed(&self) -> Live<Rect> {
+        self.state().core.placed()
     }
 
-    pub fn pixels_per_point(&self) -> ReadSignal<f32> {
-        self.state().shown.pixels_per_point.read_only()
+    pub fn pixels_per_point(&self) -> Live<f32> {
+        self.state().core.pixels_per_point()
     }
 
     pub fn report_resize(&self, size: Vec2) {
@@ -1302,8 +1239,8 @@ impl Editor {
         self.core().host().keep_hosting(self.block_id(), keep);
     }
 
-    pub fn presence_visible(&self) -> ReadSignal<bool> {
-        self.state().shown.presence_visible.read_only()
+    pub fn visible(&self) -> Live<bool> {
+        self.state().core.visible()
     }
 
     pub fn report_presence_visible(&self, visible: bool) {

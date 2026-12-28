@@ -3,6 +3,7 @@
 //! step (`beui::styled::ZOOM_STEP`), and `ZoomBar` shows them. "Fit" fits what the editor
 //! keeps fitted (`Editor::keep_fitted`), or what it says fitting means (`Editor::fit_with`).
 
+use crate::LiveExt;
 use std::rc::Rc;
 
 use beui::NodeId;
@@ -99,7 +100,7 @@ const WIDEST_NARROW: &str = "444%";
 #[component]
 pub fn ZoomBar(editor: Editor) -> NodeId {
     let actions = editor.zoom_actions();
-    let scale = editor.scale();
+    let scale = editor.scale().signal();
     let narrow = narrow_chrome();
     let widest = create_memo(move || match narrow.get() {
         true => WIDEST_NARROW.to_owned(),

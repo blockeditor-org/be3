@@ -8,6 +8,7 @@ use be_sdk_api::BlockQuery;
 use be_sdk_api::blocks::BlockSubject;
 use uuid::Uuid;
 
+use crate::editor_state::ShownValue;
 use crate::graph::Search;
 use crate::state::{Callbacks, ChangeFlags, Subscription};
 
@@ -28,6 +29,8 @@ pub(crate) enum Subject {
     Peers,
     Watch(TypeId),
     Docks,
+    /// How an editor is shown.
+    Shown(ShownValue),
 }
 
 /// What the host tells an editor now, which changes: `get` reads it, and `on_change` hears that

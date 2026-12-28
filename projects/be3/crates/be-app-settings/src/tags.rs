@@ -53,7 +53,7 @@ pub fn TagsView(editor: Editor) -> NodeId {
     ));
     let tags = editor.block_content::<TagsContent>();
     let ids = tags.project(|tags| tags.root().tags());
-    let editable = editor.editable();
+    let editable = editor.editable().signal();
     let description = move || match owner_name(editor) {
         Some(owner) => format!(
             "Anyone who can edit {owner} puts these on the blocks in it, and anyone who can view a block there sees them."
@@ -109,7 +109,7 @@ fn TagRow(editor: Editor, tag: Uuid) -> NodeId {
     let content = editor.content_of::<TagContent>(tag);
     let name = content.project(|content| content.root().name.clone());
     let color = content.project(|content| content.root().color);
-    let editable = editor.editable();
+    let editable = editor.editable().signal();
     let rename = move |text: String| content.operate(Tag::rename(&text));
     let selected = create_memo(move || Some(color.get()));
     let recolor = move |chosen: Option<TagColor>| {
