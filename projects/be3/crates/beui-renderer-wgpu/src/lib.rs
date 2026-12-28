@@ -1,5 +1,5 @@
 use be_lib_stable_hash::HashMap;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 use beui_core::display::{Display, Group, Layer, Part, bounds_of};
 use beui_core::draw::{Quad, Turn, push_quads};
@@ -324,17 +324,15 @@ pub(crate) struct Space {
 }
 
 const OPEN: [f32; 4] = [-1.0e9, -1.0e9, 1.0e9, 1.0e9];
-const LISTED: usize = 4096;
 const REACH: f32 = 2.0;
 
 pub struct Renderer {
     id: u64,
     resources: Resources,
     format: wgpu::TextureFormat,
-    lists: HashMap<ListKey, Encoded>,
-    drawn: be_lib_stable_hash::HashSet<ListKey>,
+    /// Which of the lists the displays keep are its own (`Listed`).
+    lists: Rc<()>,
     frames: u64,
-    live: usize,
     pub encoded: usize,
     steps: Vec<Step>,
     /// The drawings among `steps` that did not prepare yet, which they do as the frame renders.
@@ -379,8 +377,52 @@ struct Vello {
 
 #[derive(Clone)]
 enum Run {
-    Items { space: u32, items: Vec<Item> },
+    Items { space: u32, items: Items },
     Drawing(Drawing, DrawAt),
+}
+
+/// The items of a run, in order: those of the lists the displays keep stay where they are.
+#[derive(Clone, Default)]
+struct Items(Vec<Piece>);
+
+#[derive(Clone)]
+enum Piece {
+    Own(Vec<Item>),
+    Listed {
+        encoded: Rc<Encoded>,
+        start: usize,
+        count: usize,
+    },
+}
+
+impl Items {
+    fn of(items: Vec<Item>) -> Self {
+        Self(vec![Piece::Own(items)])
+    }
+
+    fn is_empty(&self) -> bool {
+        self.iter().next().is_none()
+    }
+
+    fn iter(&self) -> impl DoubleEndedIterator<Item = &Item> {
+        self.0.iter().flat_map(|piece| match piece {
+            Piece::Own(items) => &items[..],
+            Piece::Listed {
+                encoded,
+                start,
+                count,
+            } => &encoded.items[*start..*start + *count],
+        })
+    }
+
+    fn extend(&mut self, items: Self) {
+        for piece in items.0 {
+            match (self.0.last_mut(), piece) {
+                (Some(Piece::Own(held)), Piece::Own(items)) => held.extend(items),
+                (_, piece) => self.0.push(piece),
+            }
+        }
+    }
 }
 
 struct Emitted {
@@ -427,7 +469,7 @@ impl Step {
     }
 }
 
-fn push_items(steps: &mut Vec<Step>, space: u32, items: &[Item]) {
+fn push_items(steps: &mut Vec<Step>, space: u32, items: Items) {
     if items.is_empty() {
         return;
     }
@@ -435,15 +477,12 @@ fn push_items(steps: &mut Vec<Step>, space: u32, items: &[Item]) {
         Run::extend(runs, space, items);
         return;
     }
-    steps.push(Step::Runs(vec![Run::Items {
-        space,
-        items: items.to_vec(),
-    }]));
+    steps.push(Step::Runs(vec![Run::Items { space, items }]));
 }
 
 fn push_run(steps: &mut Vec<Step>, run: Run) {
     match run {
-        Run::Items { space, items } => push_items(steps, space, &items),
+        Run::Items { space, items } => push_items(steps, space, items),
         run => match steps.last_mut() {
             Some(Step::Runs(runs)) => runs.push(run),
             _ => steps.push(Step::Runs(vec![run])),
@@ -452,29 +491,36 @@ fn push_run(steps: &mut Vec<Step>, run: Run) {
 }
 
 impl Run {
-    fn extend(runs: &mut Vec<Self>, space: u32, items: &[Item]) {
+    fn extend(runs: &mut Vec<Self>, space: u32, items: Items) {
         if let Some(Self::Items {
             space: held,
             items: holding,
         }) = runs.last_mut()
             && *held == space
         {
-            holding.extend_from_slice(items);
+            holding.extend(items);
             return;
         }
-        runs.push(Self::Items {
-            space,
-            items: items.to_vec(),
-        });
+        runs.push(Self::Items { space, items });
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-struct ListKey {
-    display: u64,
-    factor: u32,
-    offset: [u32; 2],
-    clip: [u32; 4],
+/// Where a display's own shapes are placed: all their items go by.
+#[derive(Clone, Copy, PartialEq)]
+struct Placed {
+    factor: f32,
+    offset: Vec2,
+    clip: Rect,
+}
+
+/// A display's own shapes as one renderer placed them, which the display keeps
+/// (`beui_core::display::Kept`), so they go with it.
+struct Listed {
+    renderer: Weak<()>,
+    placed: Placed,
+    /// The renderer's last frame that drew them.
+    seen: u64,
+    encoded: Rc<Encoded>,
 }
 
 struct Encoded {
@@ -482,7 +528,6 @@ struct Encoded {
     runs: Vec<ListRun>,
     parts: Vec<(usize, usize)>,
     atlas: u64,
-    seen: u64,
 }
 
 enum ListRun {
@@ -518,17 +563,11 @@ struct Walk {
 }
 
 impl Walk {
-    fn key(&self, display: &Display) -> ListKey {
-        ListKey {
-            display: display.key,
-            factor: self.factor.to_bits(),
-            offset: [self.offset.x.to_bits(), self.offset.y.to_bits()],
-            clip: [
-                self.clip.min.x.to_bits(),
-                self.clip.min.y.to_bits(),
-                self.clip.max.x.to_bits(),
-                self.clip.max.y.to_bits(),
-            ],
+    fn placed(&self) -> Placed {
+        Placed {
+            factor: self.factor,
+            offset: self.offset,
+            clip: self.clip,
         }
     }
 
@@ -699,7 +738,7 @@ impl Frame<'_> {
                 );
                 let space =
                     self.faded_space(held.translation, held.clip, fade, held.opacity * opacity);
-                push_items(into, space, &punches);
+                push_items(into, space, Items::of(punches));
             }
         }
         into.push(Step::Group {
@@ -740,10 +779,8 @@ impl Renderer {
             id: RENDERERS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             resources: resources.clone(),
             format,
-            lists: HashMap::default(),
-            drawn: be_lib_stable_hash::HashSet::default(),
+            lists: Rc::default(),
             frames: 0,
-            live: 0,
             encoded: 0,
             steps: Vec::new(),
             unrecorded: Vec::new(),
@@ -778,11 +815,12 @@ impl Renderer {
         let Some((image, level)) = item.picture() else {
             return;
         };
+        if self.levels.contains(&(image.id(), level)) {
+            return;
+        }
+        self.levels.push((image.id(), level));
         self.resources.0.borrow_mut().upload(queue, image);
         self.using.insert(image.id());
-        if !self.levels.contains(&(image.id(), level)) {
-            self.levels.push((image.id(), level));
-        }
     }
 
     fn settle_pictures(&mut self) {
@@ -966,10 +1004,7 @@ impl Renderer {
         frame.space([0.0; 2], OPEN, Fade::NONE);
         let steps = self.emit(&mut frame, output, repaint);
         self.unrecorded = std::mem::take(&mut frame.drawings);
-        self.release_drawings();
-        if self.lists.len() > 2 * self.live + LISTED {
-            self.sweep(output, pixels_per_point);
-        }
+        self.frames += 1;
 
         self.opacities = std::mem::take(&mut frame.opacities);
         self.translucent = output.layers.iter().any(Layer::translucent);
@@ -1009,14 +1044,14 @@ impl Renderer {
                 Run::extend(
                     &mut runs,
                     0,
-                    &[Item::Rect {
+                    Items::of(vec![Item::Rect {
                         rect: *region,
                         clip: *region,
                         color: background.to_array(),
                         radii: [0.0; 4],
                         stroke: 0.0,
                         turn: Turn::NONE,
-                    }],
+                    }]),
                 );
             }
         }
@@ -1065,7 +1100,7 @@ impl Renderer {
                         match encoding {
                             Encoding::Item(item) => {
                                 self.upload(frame.queue, &item);
-                                push_items(steps, at.space, std::slice::from_ref(&item));
+                                push_items(steps, at.space, Items::of(vec![item]));
                             }
                             Encoding::Drawing {
                                 drawing,
@@ -1126,22 +1161,41 @@ impl Renderer {
         if !frame.damages(reach) {
             return;
         }
-        let key = at.key(display);
-        let mut encoded = match self.lists.remove(&key) {
-            Some(encoded) if encoded.atlas == self.resources.0.borrow().epoch => encoded,
-            _ => self.encode_list(frame.queue, display, &at),
-        };
-        encoded.seen = self.frames;
-        if encoded
-            .runs
-            .iter()
-            .any(|run| matches!(run, ListRun::Drawing { .. }))
-        {
-            self.drawn.insert(key);
-        }
+        let encoded = self.listed(frame.queue, display, &at);
         let mut shapes = 0;
         self.walk_parts(frame, &display.parts, at, &encoded, &mut shapes, steps);
-        self.lists.insert(key, encoded);
+    }
+
+    /// `display`'s own shapes as items placed at `at`: those it keeps, or made and kept in place of
+    /// what this renderer last drew it as elsewhere, and of what one that is gone did.
+    fn listed(&mut self, queue: &wgpu::Queue, display: &Display, at: &Walk) -> Rc<Encoded> {
+        let (placed, epoch, seen) = (at.placed(), self.resources.0.borrow().epoch, self.frames);
+        let lists = Rc::downgrade(&self.lists);
+        let own = |listed: &Listed| listed.renderer.ptr_eq(&lists);
+        let kept = display.kept.with(|kept: &mut Vec<Listed>| {
+            let listed = kept
+                .iter_mut()
+                .find(|listed| listed.placed == placed && own(listed))?;
+            listed.seen = seen;
+            (listed.encoded.atlas == epoch).then(|| Rc::clone(&listed.encoded))
+        });
+        if let Some(encoded) = kept {
+            return encoded;
+        }
+        let encoded = Rc::new(self.encode_list(queue, display, at));
+        display.kept.with(|kept: &mut Vec<Listed>| {
+            kept.retain(|listed| match own(listed) {
+                true => listed.seen == seen && listed.placed != placed,
+                false => listed.renderer.strong_count() > 0,
+            });
+            kept.push(Listed {
+                renderer: lists.clone(),
+                placed,
+                seen,
+                encoded: Rc::clone(&encoded),
+            });
+        });
+        encoded
     }
 
     fn walk_parts(
@@ -1149,7 +1203,7 @@ impl Renderer {
         frame: &mut Frame,
         parts: &[Part],
         at: Walk,
-        encoded: &Encoded,
+        encoded: &Rc<Encoded>,
         shapes: &mut usize,
         steps: &mut Vec<Step>,
     ) {
@@ -1165,7 +1219,12 @@ impl Renderer {
                                 for item in items {
                                     self.upload(frame.queue, item);
                                 }
-                                push_items(steps, at.space, items);
+                                let listed = Piece::Listed {
+                                    encoded: Rc::clone(encoded),
+                                    start: *start,
+                                    count: *count,
+                                };
+                                push_items(steps, at.space, Items(vec![listed]));
                             }
                             ListRun::Drawing {
                                 drawing,
@@ -1230,7 +1289,6 @@ impl Renderer {
             runs: Vec::new(),
             parts: Vec::new(),
             atlas: self.resources.0.borrow().epoch,
-            seen: self.frames,
         };
         self.encode_parts(queue, display, &display.parts, *at, &mut encoded);
         self.encoded += encoded.items.len();
@@ -1290,36 +1348,6 @@ impl Renderer {
                 }
             }
         }
-    }
-
-    fn release_drawings(&mut self) {
-        let frames = self.frames;
-        let lists = &mut self.lists;
-        self.drawn.retain(|key| match lists.get(key) {
-            Some(encoded) if encoded.seen == frames => true,
-            Some(_) => {
-                lists.remove(key);
-                false
-            }
-            None => false,
-        });
-        self.frames += 1;
-    }
-
-    fn sweep(&mut self, output: &WindowOutput, pixels_per_point: f32) {
-        let mut live = be_lib_stable_hash::HashSet::default();
-        let at = Walk {
-            factor: pixels_per_point,
-            space: 0,
-            origin: [0.0; 2],
-            bound: OPEN,
-            offset: Vec2::ZERO,
-            clip: Rect::EVERYTHING,
-            fade: Fade::NONE,
-        };
-        mark_layers(&output.layers, at, &mut live);
-        self.lists.retain(|key, _| live.contains(key));
-        self.live = live.len();
     }
 
     /// The items `shape` draws at `factor` pixels a point, leaving out what lies outside
@@ -1641,6 +1669,7 @@ impl Renderer {
             vello.renderer = None;
         }
         if self.empty() {
+            self.forget_unused();
             return;
         }
         self.record_drawings(device, queue, encoder);
@@ -1672,6 +1701,15 @@ impl Renderer {
         self.steps = held;
         // No view outlives the frame: a presented swapchain texture, a layer replaced.
         self.views.0.clear();
+        self.forget_unused();
+    }
+
+    /// Has Vello let go of the textures the frame did not sample.
+    fn forget_unused(&mut self) {
+        let vello = self.vello.as_mut();
+        if let Some((renderer, _)) = vello.and_then(|vello| vello.renderer.as_mut()) {
+            renderer.forget_unused();
+        }
     }
 
     /// What the scene that draws `runs` and then `steps` draws straight on its target, in order,
@@ -1872,6 +1910,7 @@ impl Renderer {
                                     .unwrap_or(base)
                                 };
                                 let canvas = &mut scene::Gpu(&mut vello.scene);
+                                let items: Vec<&Item> = items.iter().collect();
                                 let mut rest = &items[..];
                                 while !onto.layered
                                     && !onto.holes.is_empty()
@@ -2117,37 +2156,6 @@ impl Renderer {
     }
 }
 
-fn mark(display: &Display, at: Walk, live: &mut be_lib_stable_hash::HashSet<ListKey>) {
-    let reach = at.reach(display);
-    if reach[0] >= reach[2] || reach[1] >= reach[3] {
-        return;
-    }
-    live.insert(at.key(display));
-    mark_parts(&display.parts, at, live);
-}
-
-fn mark_parts(parts: &[Part], at: Walk, live: &mut be_lib_stable_hash::HashSet<ListKey>) {
-    for part in parts {
-        match part {
-            Part::Shapes { .. } => {}
-            Part::Child(_, translation, child) => mark(child, at.child(*translation), live),
-            Part::Group(group, inner) => mark_parts(inner, at.group(group, &mut |_, _, _| 0), live),
-        }
-    }
-}
-
-fn mark_layers(layers: &[Layer], at: Walk, live: &mut be_lib_stable_hash::HashSet<ListKey>) {
-    for layer in layers {
-        match layer {
-            Layer::Shape(_) => {}
-            Layer::Display(translation, display) => mark(display, at.child(*translation), live),
-            Layer::Group(group, inner) => {
-                mark_layers(inner, at.group(group, &mut |_, _, _| 0), live)
-            }
-        }
-    }
-}
-
 fn physical(region: Rect, origin: Vec2, screen: Vec2, pixels_per_point: f32) -> [f32; 4] {
     [
         (region.left() * pixels_per_point)
@@ -2325,8 +2333,10 @@ fn laid(
                 return Some(None);
             };
             let space = &spaces[*space as usize];
-            for laid in
-                (items.iter().rev()).filter_map(|item| scene::lays(space, item, origin, area))
+            for laid in items
+                .iter()
+                .rev()
+                .filter_map(|item| scene::lays(space, item, origin, area))
             {
                 match laid {
                     Some(Laid { color, .. }) if fades.is_some_and(|over| over != color) => {

@@ -408,7 +408,7 @@ fn turned(base: Affine, turn: Turn) -> Affine {
 pub(crate) fn run(
     canvas: &mut Gpu<'_>,
     space: &Space,
-    items: &[Item],
+    items: &[&Item],
     origin: [f32; 2],
     textures: &Textures,
     (pixels, holes): (&[[u32; 4]], &[[u32; 4]]),
@@ -652,7 +652,7 @@ fn joined(one: [f32; 4], other: [f32; 4]) -> [f32; 4] {
 fn placed(
     canvas: &mut Gpu<'_>,
     space: &Space,
-    items: &[Item],
+    items: &[&Item],
     shift: [f32; 2],
     textures: &Textures,
     bound: [f32; 4],
@@ -667,7 +667,7 @@ fn placed(
 fn placed_in(
     canvas: &mut Gpu<'_>,
     space: &Space,
-    items: &[Item],
+    items: &[&Item],
     shift: [f32; 2],
     textures: &Textures,
     bound: [f32; 4],
