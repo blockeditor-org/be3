@@ -16,8 +16,7 @@ use beui_view::primitives::*;
 use beui_view::reactive::*;
 use beui_view::types::window::WindowId;
 use beui_view::types::{
-    CanvasArrangement, CanvasView, Direction, InsetSides, Modifiers, Pos2, Rect, Sides, Vec2,
-    pos2,
+    CanvasArrangement, CanvasView, Direction, InsetSides, Modifiers, Pos2, Rect, Sides, Vec2, pos2,
 };
 
 use beui_dock_state::*;
