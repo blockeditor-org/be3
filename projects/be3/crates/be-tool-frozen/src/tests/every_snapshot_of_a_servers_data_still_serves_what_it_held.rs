@@ -320,7 +320,7 @@ pub(super) async fn check(snapshot: &Snapshot, files: &[u8]) {
     let program: TextContent = owner.open(id(snapshot.program)).await.unwrap().unwrap();
     assert_eq!(TextBlock::text(&program), scene::PROGRAM);
     assert_eq!(program.root().language, TextLanguage::of("rs"));
-    assert_eq!(program.root().indentation, TextIndentation::Tabs);
+    assert_eq!(program.root().indentation, Some(TextIndentation::Tabs));
 
     let archive: FolderContent = owner.open(id(snapshot.archive)).await.unwrap().unwrap();
     assert_eq!(archive.root().blocks(), [id(snapshot.long)]);
