@@ -6,6 +6,17 @@ struct Header
   1 index
   2 lengths
 
+struct LaterHeader
+  1 index
+
+struct LaterIndex
+  1 watermark
+  2 segments
+  3 retired
+  4 removed_blocks
+  5 table
+  6 ranks
+
 struct SetIndex
   1 header
   2 parts

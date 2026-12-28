@@ -100,7 +100,10 @@ async fn one_bad_entry_among_good_ones_is_the_only_one_refused() {
     assert!(laptop.expire_unsent(chat).unwrap().is_empty());
     laptop.forget_cached(chat).unwrap();
     assert_eq!(listed(&laptop), 1);
-    assert_eq!(laptop.unsent()[0].access, be_block_graph::Access::Manage);
+    assert_eq!(
+        laptop.unsent()[0].access,
+        Some(be_block_graph::Access::Manage)
+    );
     drop(laptop);
     kept().lose_access(chat).unwrap();
     let laptop = harness.device(&owner, &refs, &store).await;

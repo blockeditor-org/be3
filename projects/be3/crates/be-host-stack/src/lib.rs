@@ -2047,7 +2047,7 @@ pub fn unsent() -> Vec<UnsentEdit> {
             let made_in = usize::from(unsent.made_in.is_some() && unsent.belongs_to.is_none());
             match rows.iter_mut().find(|row| row.block == block) {
                 Some(row) => {
-                    row.offerable &= unsent.access.can_edit();
+                    row.offerable &= unsent.may_be_sent();
                     row.kept_edits += unsent.kept_edits;
                     row.entries += unsent.entries;
                     row.made_in += made_in;
@@ -2064,7 +2064,7 @@ pub fn unsent() -> Vec<UnsentEdit> {
                         .get(block)
                         .and_then(|node| node.metadata.name())
                         .or_else(|| own.then(|| unsent.name.clone()).flatten()),
-                    offerable: unsent.access.can_edit(),
+                    offerable: unsent.may_be_sent(),
                     refused: unsent.refused.map(aside),
                     aside: unsent.refused,
                     kept_edits: unsent.kept_edits,

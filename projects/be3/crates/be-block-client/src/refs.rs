@@ -847,8 +847,9 @@ pub struct UnsentBlock {
     pub since: i64,
     /// What this account may do with the block, as last heard: only what it may edit is offered
     /// to be sent again, and what it may not read is let go of where losing access deletes it
-    /// (`Peer::expire_unsent`).
-    pub access: be_block_graph::Access,
+    /// (`Peer::expire_unsent`). None while no summary this device keeps says it, which is no
+    /// access lost.
+    pub access: Option<be_block_graph::Access>,
     /// Why it was set aside, when it was refused or outdated rather than this account losing
     /// access (`Unsent::refused`): what lost access does to it does not apply.
     pub refused: Option<Aside>,
@@ -869,6 +870,23 @@ pub struct UnsentBlock {
     /// search index, thumbnail or an edit kind: `be_block_graph::held_by_metadata`), which a
     /// person knows only as that block.
     pub belongs_to: Option<Uuid>,
+}
+
+impl UnsentBlock {
+    /// Whether it may be sent again, as this account may edit the block.
+    pub fn may_be_sent(&self) -> bool {
+        self.access.is_some_and(be_block_graph::Access::can_edit)
+    }
+
+    /// Whether this account lost the access it needs: to edit the block, or once the server
+    /// refused what was made of it, which losing the right to edit does nothing to, to read it.
+    /// Access that came back is not lost, nor is access not known.
+    pub fn lost(&self) -> bool {
+        self.access.is_some_and(|access| match self.refused {
+            None => !access.can_edit(),
+            Some(_) => !access.can_view(),
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -1508,7 +1526,8 @@ impl State {
                 return Err(error);
             }
             // What is made here of a block goes by its summary until it is listed again.
-            state.summaries.retain(|block, _| own.contains(block));
+            let made_in = state.set_aside_places();
+            (state.summaries).retain(|block, _| own.contains(block) || made_in.contains(block));
             let stays = |row: &&Row| {
                 row.table == Table::Summary
                     && (row.key()).is_ok_and(|block| state.summaries.contains_key(&block))
@@ -1552,6 +1571,16 @@ impl State {
             .chain(self.not_appended.keys().copied())
             .chain(edited.map(|(block, _)| *block))
             .chain(journaled.map(|(block, _)| *block))
+            .collect()
+    }
+
+    /// The blocks that creations set aside were to be made in, whose summaries say whether they may
+    /// be made again (`Peer::access_again`), so they are kept as long.
+    fn set_aside_places(&self) -> HashSet<Uuid> {
+        self.unsent
+            .iter()
+            .filter(|(block, unsent)| unsent.holds_creation_of(**block))
+            .filter_map(|(block, _)| self.summaries.get(block)?.parent?.block())
             .collect()
     }
 
@@ -4305,7 +4334,8 @@ impl Refs {
                     rows.push(gone_row(Table::ListingEntry, &listing_entry(listing, left)));
                 }
             }
-            for block in &gone {
+            let made_in = state.set_aside_places();
+            for block in gone.difference(&made_in) {
                 if state.drop_summary(*block) {
                     rows.push(gone_row(Table::Summary, &block));
                 }

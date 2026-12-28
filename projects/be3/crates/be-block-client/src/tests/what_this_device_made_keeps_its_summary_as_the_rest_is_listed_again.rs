@@ -108,7 +108,10 @@ async fn what_this_device_made_keeps_its_summary_as_the_rest_is_listed_again() {
     }
     let unsent = healed.unsent();
     assert_eq!(unsent.len(), 1);
-    assert!(unsent[0].access.can_view(), "it is no block out of reach");
+    assert!(
+        unsent[0].access.is_some_and(Access::can_view),
+        "it is no block out of reach"
+    );
     let unsealed = healed.unsealed_here();
     assert!(unsealed.iter().any(|summary| summary.id == edited));
     healed.write_waiting().unwrap();
@@ -142,7 +145,7 @@ async fn what_this_device_made_keeps_its_summary_as_the_rest_is_listed_again() {
     rename(&key(edited), &key(edited)[..3]);
     let healed = harness.offline(carol, &file.open(), &store);
     assert!(healed.kept_summary(edited).is_none());
-    assert!(healed.unsent()[0].access.can_view());
+    assert!(healed.unsent()[0].access.is_some_and(Access::can_view));
     healed.write_waiting().unwrap();
     drop(healed);
 

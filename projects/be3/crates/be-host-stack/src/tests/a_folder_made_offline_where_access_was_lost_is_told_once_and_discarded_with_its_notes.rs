@@ -56,7 +56,7 @@ fn a_folder_made_offline_where_access_was_lost_is_told_once_and_discarded_with_i
     with_shared_mut(|held| held.sync_error = None);
     shared.grant(Access::Edit);
     wait_until("may be sent again", |held| {
-        held.unsent.iter().all(|unsent| unsent.access.can_edit())
+        held.unsent.iter().all(|unsent| unsent.may_be_sent())
     });
     assert_eq!(
         crate::wait_until("read the error", |held| Some(held.sync_error.clone())),
