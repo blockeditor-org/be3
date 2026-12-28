@@ -93,7 +93,7 @@ fn a_nested_dock_saved_with_a_tab_moved_out_comes_back_once_it_joins_again() {
     let layout = LAYOUT.with(Cell::get).expect("the outer dock was built");
     let saved = with_reactive_scope(test.document_mut(), || layout.snapshot());
     assert_eq!(
-        saved.keys().copied().collect::<Vec<_>>(),
+        saved.keys().map(|(key, _)| *key).collect::<Vec<_>>(),
         vec![1, 2],
         "the outer dock saves only its own tabs, the host tab standing for the inner dock"
     );
