@@ -42,9 +42,28 @@ impl Host {
     /// Restarts be-host and says how long until `shown` is there and until all is still.
     fn restarts(&mut self, name: &str, shown: &str) -> Result<(), String> {
         self.driven().shut()?;
+        forget(&std::env::temp_dir());
         let started = Instant::now();
         self.driven().start_again()?;
         self.wait(shown)?;
         self.measured(name, started, Some(started.elapsed()), Duration::ZERO)
+    }
+}
+
+/// Moves every code cache under `directory` aside, where HOST_BENCH_FORGET says to.
+fn forget(directory: &std::path::Path) {
+    let Ok(kept) = std::env::var("HOST_BENCH_FORGET") else {
+        return;
+    };
+    for entry in std::fs::read_dir(directory).into_iter().flatten().flatten() {
+        if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            continue;
+        }
+        if entry.file_name() == "code-cache" {
+            let _ = std::fs::remove_dir_all(&kept);
+            eprintln!("forgot {:?} {:?}", entry.path(), std::fs::rename(entry.path(), &kept));
+        } else {
+            forget(&entry.path());
+        }
     }
 }

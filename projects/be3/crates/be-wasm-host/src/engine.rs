@@ -547,6 +547,23 @@ fn compile_with_cache(
         false => bytes,
     };
     let cached = entry.as_deref().and_then(crate::cache::read);
+    let hinted;
+    let bytes = match (&cached, std::env::var_os("BE3_HINTS"), entry.as_deref()) {
+        (None, Some(hints), Some(entry)) => {
+            let listed = std::path::Path::new(&hints).join(entry.file_name().unwrap_or_default());
+            match std::fs::read(listed) {
+                Ok(listed) => {
+                    hinted = with_hints(bytes, &listed, &shape);
+                    &hinted
+                }
+                Err(_) => {
+                    eprintln!("no hints for {entry:?}");
+                    bytes
+                }
+            }
+        }
+        _ => bytes,
+    };
     let offered = cached.as_ref().map_or(0, Vec::len);
     v8::tc_scope!(let caught, scope);
     let module = match cached {
@@ -569,6 +586,34 @@ fn compile_with_cache(
         crate::cache::remember(&compiled, path, if took { offered } else { 0 });
     }
     Ok(compiled)
+}
+
+fn with_hints(bytes: &[u8], listed: &[u8], shape: &Shape) -> Vec<u8> {
+    fn leb(out: &mut Vec<u8>, mut value: u32) {
+        while value >= 0x80 {
+            out.push(value as u8 | 0x80);
+            value >>= 7;
+        }
+        out.push(value as u8);
+    }
+    let imported = (shape.imports.iter())
+        .filter(|import| import.kind == Kind::Function)
+        .count() as u32;
+    let mut section = Vec::new();
+    let name = b"metadata.code.compilation_priority";
+    leb(&mut section, name.len() as u32);
+    section.extend_from_slice(name);
+    let listed = listed.as_chunks::<4>().0;
+    leb(&mut section, listed.len() as u32);
+    for index in listed {
+        leb(&mut section, imported + u32::from_le_bytes(*index));
+        section.extend_from_slice(&[0, 1, 0]);
+    }
+    let mut out = bytes.to_vec();
+    out.push(0);
+    leb(&mut out, section.len() as u32);
+    out.extend_from_slice(&section);
+    out
 }
 
 /// `stack`, what a guest of `modules` threw as V8 writes it, with the functions named whose names
