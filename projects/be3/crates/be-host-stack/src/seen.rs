@@ -156,8 +156,9 @@ pub struct Seen {
     pub write_error: Option<String>,
     pub connected: bool,
     /// Offline, the blocks this device holds no version of whole, so it can neither open nor
-    /// change them (`BlockInfo::out_of_reach`); empty while connected.
+    /// change them (`BlockInfo::out_of_reach`); empty while connected or first `connecting`.
     pub out_of_reach: imbl::OrdSet<Uuid>,
+    /// Its first attempt to connect ended, in a connection or a failure.
     pub reached: bool,
     /// The server refused the account's token as the stack connected: its sign-in ended, which
     /// its host asks to sign in again for. Until it connects again.
@@ -495,6 +496,11 @@ impl Notice {
 }
 
 impl Seen {
+    /// Whether it connects to its server for the first time since it started.
+    pub fn connecting(&self) -> bool {
+        !self.connected && !self.reached
+    }
+
     /// What keeps the device from being in step with the server, apart from `busy`: drive's
     /// `synced` waits until there is nothing.
     pub fn unsynced(&self) -> Vec<String> {

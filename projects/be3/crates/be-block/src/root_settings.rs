@@ -317,29 +317,26 @@ impl<C: BlockContent + Default> RootSetting<C> {
         let lost = self.lost(graph, client, layer);
         let block = Uuid::now_v7();
         let set_kind = Settings::set_kind(C::CONTENT_TYPE, block);
-        let parent = match layer {
+        let (parent, named) = match layer {
             SettingsLayer::EveryDevice => {
                 let mut made = SettingsContent::default();
                 made.apply(&set_kind);
                 let (settings, created) = self.settings.ensure_with(graph, made)?;
                 if !created {
                     graph.settings(settings)?;
-                    graph.edit_settings(settings, set_kind);
                 }
-                settings
+                (settings, created)
             }
             SettingsLayer::ThisDevice => {
                 let settings = self.settings.ensure(graph)?;
                 graph.settings(settings)?;
                 let profile = self.settings.read(graph)?.settings.profile(client)?;
                 graph.settings_profile(profile)?;
-                graph.edit_settings_profile(
-                    profile,
-                    SettingsProfile::set_kind(C::CONTENT_TYPE, block),
-                );
-                profile
+                (profile, false)
             }
         };
+        // Made before it is named, so that no other device hears of a block that isn't there yet,
+        // and makes another in its place.
         graph.create(
             block,
             C::CONTENT_TYPE,
@@ -348,8 +345,17 @@ impl<C: BlockContent + Default> RootSetting<C> {
             self.owner_only,
         );
         match layer {
-            SettingsLayer::EveryDevice => self.created = Some(block),
-            SettingsLayer::ThisDevice => self.created_here = Some(block),
+            SettingsLayer::EveryDevice => {
+                if !named {
+                    graph.edit_settings(parent, set_kind);
+                }
+                self.created = Some(block);
+            }
+            SettingsLayer::ThisDevice => {
+                let set_kind = SettingsProfile::set_kind(C::CONTENT_TYPE, block);
+                graph.edit_settings_profile(parent, set_kind);
+                self.created_here = Some(block);
+            }
         }
         if lost {
             graph.report(SETTINGS_LOST);
