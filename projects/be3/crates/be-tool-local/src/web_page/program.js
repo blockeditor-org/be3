@@ -21,16 +21,26 @@ import { bindMemory } from "./wasi.js";
             );
             // The program ended and draws nothing more, so the page says it, once.
             let over = false;
-            const ended = (said) => {
-                if (!over) {
-                    over = true;
-                    status.hidden = false;
-                    status.textContent = said;
+            const ended = (said, why = "") => {
+                if (over) {
+                    return;
                 }
+                over = true;
+                const [title, detail] = [said, why].map((text) => {
+                    const line = document.createElement("div");
+                    line.textContent = text;
+                    return line;
+                });
+                detail.className = "detail";
+                const reload = document.createElement("button");
+                reload.textContent = "Reload";
+                reload.addEventListener("click", () => location.reload());
+                status.hidden = false;
+                status.replaceChildren(title, reload, detail);
             };
             const failed = (error) => {
                 console.error(error);
-                ended(`The program stopped.\n\n${error}`);
+                ended("The program stopped.", String(error));
             };
             // A panic in the module, in a call of the page's or in a task.
             const trapped = (error) => {
