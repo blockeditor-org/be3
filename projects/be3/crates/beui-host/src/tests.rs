@@ -794,7 +794,9 @@ mod a_tab_dropped_where_windows_overlap_joins_the_one_on_top;
 mod a_tab_hidden_while_it_has_the_focus_hands_the_focus_to_the_tab_shown;
 mod a_tab_let_go_on_the_middle_of_another_goes_into_it;
 mod a_tab_let_go_while_the_page_parts_for_it_goes_on_from_there;
+mod a_tab_opened_from_a_menu_takes_the_keyboard_once_it_shows;
 mod a_tab_past_the_edge_of_a_narrow_inspectors_strip_scrolls_into_view_and_opens;
+mod a_tab_picked_from_the_switcher_takes_the_keyboard_once_it_shows;
 mod a_tab_split_out_of_a_window_keeps_its_panel_on_screen;
 mod a_tab_whose_drag_is_cut_short_goes_back_and_one_let_go_has_the_focus;
 mod a_tag_can_take_a_node_ref_and_a_test_id_slot_at_once;
@@ -4467,6 +4469,7 @@ const FILES: u64 = 1;
 struct Stack {
     harness: Harness,
     layout: crate::dock::DockingLayout<u64>,
+    host: dock_host::styled::DockHostLayout,
     open: Signal<Vec<u64>>,
     /// The tabs that have their picture.
     whole: Signal<Vec<u64>>,
@@ -4504,6 +4507,7 @@ fn pages_of(size: Vec2, open: Vec<u64>, saved: Option<dock::DockingSnapshot<u64>
     let typed = create_signal(HashMap::<u64, String>::default());
     let built = Rc::new(std::cell::Cell::new(None));
     let handle = Rc::clone(&built);
+    let host = dock_host::styled::DockHostLayout::new();
     let document = build_node(move || {
         let layout = DockingLayout::<u64>::new();
         if let Some(saved) = saved {
@@ -4511,7 +4515,7 @@ fn pages_of(size: Vec2, open: Vec<u64>, saved: Option<dock::DockingSnapshot<u64>
         }
         handle.set(Some(layout));
         view! {
-            <dock_host::styled::DockHost>
+            <dock_host::styled::DockHost layout=host>
                 <dock::Docking layout focus=FILES>
                     <DockPane id="tabs">
                         <DockTab id=FILES title="Files">
@@ -4544,6 +4548,7 @@ fn pages_of(size: Vec2, open: Vec<u64>, saved: Option<dock::DockingSnapshot<u64>
     Stack {
         harness,
         layout: built.get().expect("the dock was built"),
+        host,
         open,
         whole,
         joins,
