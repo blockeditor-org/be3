@@ -2778,16 +2778,24 @@ impl<H: Host> Replicas<H> {
         }
     }
 
+    /// Resolves once the modules said something to take in (`drain`), or stand otherwise than they
+    /// did (`Modules::stands`): not for a module that only took in what it was sent, the most of
+    /// what a letter has them say.
     pub async fn woken(&mut self) {
-        if self.modules.kept() {
-            return;
-        }
-        let notified = std::pin::pin!(self.modules.notified());
-        let answered = std::pin::pin!(self.answers.recv());
-        if let futures_util::future::Either::Right((Some(io), _)) =
-            futures_util::future::select(notified, answered).await
-        {
-            self.pending.push(io);
+        let stood = self.modules.stands();
+        while self.pending.is_empty() && !self.modules.kept() {
+            let notified = std::pin::pin!(self.modules.notified());
+            let answered = std::pin::pin!(self.answers.recv());
+            if let futures_util::future::Either::Right((Some(io), _)) =
+                futures_util::future::select(notified, answered).await
+            {
+                self.pending.push(io);
+                return;
+            }
+            self.modules.keep_heard();
+            if self.modules.stands().sooner_or_other(&stood) {
+                return;
+            }
         }
     }
 
