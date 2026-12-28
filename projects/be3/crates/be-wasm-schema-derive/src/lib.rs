@@ -13,7 +13,7 @@
 
 use be_wasm_schema_lock::{
     Described, Entry, FROZEN_FILE, Lock, frozen_record, has_schema_word, keeps_what_it_gains,
-    numbered, read_beside, schema_default, schema_secrecy, schema_with,
+    numbered, read_beside, schema_default, schema_secrecy, schema_value, schema_with,
 };
 use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
@@ -121,6 +121,7 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
     let (decode_impl, _, decode_where) = generics.decode.split_for_impl();
     let (_, ty_generics, _) = input.generics.split_for_impl();
     let ty = quote!(#name #ty_generics);
+    let mirrored = mirrored(input).map_err(|error| vec![error])?;
     let arguments = input.generics.type_params().map(|param| &param.ident);
     // The path its descriptor names it by, with its type arguments' shapes.
     let path = quote! {
@@ -506,6 +507,56 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
         }
         #forced
         #frozen_test
+        #mirrored
+    })
+}
+
+/// `Via` for the type a `#[schema(mirrors = Of)]` one is written in the place of. Naming every
+/// member, so that one `Of` gains does not compile until the mirror says what becomes of it.
+fn mirrored(input: &DeriveInput) -> Result<TokenStream, String> {
+    let Some(of) = schema_value(&input.attrs, "mirrors") else {
+        return Ok(quote!());
+    };
+    let name = &input.ident;
+    let refused = || {
+        format!("{name}: a mirror is a struct with named fields, or an enum whose variants hold one value or none")
+    };
+    let (to, into_value) = match &input.data {
+        Data::Struct(data) => {
+            let Fields::Named(fields) = &data.fields else {
+                return Err(refused());
+            };
+            let field = fields.named.iter().map(|field| &field.ident);
+            let fields = quote!({ #(#field),* });
+            (
+                quote!(let #of #fields = ::std::clone::Clone::clone(value); Ok(Self #fields)),
+                quote!(let Self #fields = self; Ok(#of #fields)),
+            )
+        }
+        Data::Enum(data) => {
+            let variants = (data.variants.iter())
+                .map(|variant| {
+                    let ident = &variant.ident;
+                    match &variant.fields {
+                        Fields::Unit => Ok(quote!(#ident)),
+                        Fields::Unnamed(_) => Ok(quote!(#ident(held))),
+                        Fields::Named(_) => Err(refused()),
+                    }
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            (
+                quote!(Ok(match ::std::clone::Clone::clone(value) { #(#of::#variants => Self::#variants,)* })),
+                quote!(Ok(match self { #(Self::#variants => #of::#variants,)* })),
+            )
+        }
+        Data::Union(_) => return Err(refused()),
+    };
+    let s = quote!(::be_wasm_schema);
+    Ok(quote! {
+        impl #s::Via<#of> for #name {
+            fn to(value: &#of) -> ::std::result::Result<Self, #s::Error> { #to }
+            fn into_value(self) -> ::std::result::Result<#of, #s::Error> { #into_value }
+        }
     })
 }
 
