@@ -7,7 +7,12 @@ struct Globals {
   reach: vec4f,  // how far from the pixel it draws glass reads, the blurriest copy it reads, how far
                  // `around` looks, how far light goes on sideways, in pixels
 };
-struct Slab { rect: vec4f, depth: vec4f };  // centre and half size; middle z, half thickness, first piece, pieces
+struct Slab {
+  rect: vec4f,   // centre and half size
+  depth: vec4f,  // middle z, half thickness, first piece, pieces
+  soft: vec4f,   // the frost `soft` is of, 0 none; how far that scatters light on the floor, and how far
+                 // from the pixel it draws glass reads it, in pixels
+};
 struct Piece {
   rect: vec4f,        // centre and half size
   corners: vec4f,     // top left, top right, bottom left, bottom right
@@ -29,20 +34,24 @@ const RAYS = 6u;
 @group(0) @binding(2) var<storage, read> pieces: array<Piece>;
 @group(0) @binding(3) var smooth_: sampler;
 @group(1) @binding(0) var behind: texture_2d<f32>;
-// The pixel being drawn.
+// What is behind a slab as its frost shows it, one pixel of it for `SOFT` by `SOFT` of the picture.
+@group(2) @binding(0) var soft: texture_2d<f32>;
+const SOFT = 4.0;
+// The pixel being drawn, and how far from it is read.
 var<private> here: vec2f;
+var<private> reads: f32;
 
 fn linear(c: vec3f) -> vec3f { return pow(max(c, vec3f(0.0)), vec3f(2.2)); }
 fn encoded(c: vec3f) -> vec3f { return pow(clamp(c, vec3f(0.0), vec3f(1.0)), vec3f(0.4545)); }
 fn luminance(c: vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722)); }
 // Whether `p` is further from the pixel than glass reads. Nothing shown may depend on what is there,
 // not even on whether a slab is, since the pixel is not drawn again when that changes.
-fn far(p: vec2f) -> bool { return any(abs(p - here) > vec2f(G.reach.x)); }
+fn far(p: vec2f) -> bool { return any(abs(p - here) > vec2f(reads)); }
 // What is behind at the pixel `p`, or as near it as glass reads. The copy may be larger than the
 // picture, and holds nothing past its edges.
 fn picture(p: vec2f, lod: f32) -> vec3f {
   let level = clamp(lod, 0.0, G.reach.y);
-  let near = clamp(p, here - G.reach.x, here + G.reach.x);
+  let near = clamp(p, here - reads, here + reads);
   let last = max(G.size.zw - 0.5 * exp2(ceil(level)), vec2f(0.5));
   let at = clamp(near, vec2f(0.0), last) / vec2f(textureDimensions(behind));
   return linear(textureSampleLevel(behind, smooth_, at, level).rgb);
@@ -234,10 +243,20 @@ fn meets(ro: vec3f, rd: vec3f, slab: u32, spread: f32) -> f32 {
   }
   return (FLOOR - ro.z) / rd.z;
 }
+// What all of the samples show together around `at`, read at once, where the slab has that.
+fn softly(at: vec2f, slab: u32, spread: f32) -> vec4f {
+  let S = slabs[slab].soft;
+  if (S.x != spread || any(abs(at - here) > vec2f(S.z - SOFT))) { return vec4f(0.0); }
+  let last = (ceil(G.size.zw / SOFT) - 0.5) * SOFT;
+  let read = clamp(at, vec2f(0.0), last) / SOFT / vec2f(textureDimensions(soft));
+  return vec4f(linear(textureSampleLevel(soft, smooth_, read, 0.0).rgb), 1.0);
+}
 fn beyondFrost(ro: vec3f, rd: vec3f, slab: u32, spread: f32, tinted: f32) -> vec3f {
   let all_ = meets(ro, rd, slab, spread);
   var sum = vec3f(0.0);
   if (all_ > 0.0) {
+    let once = softly(pixelOf(ro + rd * all_), slab, spread);
+    if (once.a > 0.0) { return once.rgb; }
     let wide = 1.0 + 0.35 * all_;
     for (var i = 0; i < SCATTERED; i++) {
       sum += blurred(ro + rd * all_ + scattered(i, spread) * wide, spread * wide);
@@ -399,6 +418,7 @@ fn ray(at: vec2f) -> vec3f {
   let texel = textureLoad(behind, vec2i(in.at.xy), 0);
   let under = linear(texel.rgb);
   here = in.at.xy;
+  reads = G.reach.x;
   var count = RAYS;
   if (plain(ray(in.at.xy), in.which)) { count = 1u; }
   var sum = vec3f(0.0);
@@ -435,5 +455,19 @@ fn ray(at: vec2f) -> vec3f {
     sum += textureSampleLevel(behind, smooth_, min(tap, last) / size, 0.0);
   }
   return sum * 0.25;
+}
+// What the frost of slab `which` shows of what is behind around a pixel, all its samples meeting that
+// on one plane.
+@fragment fn softFragment(in: Vertex) -> @location(0) vec4f {
+  let S = slabs[in.which].soft;
+  here = in.at.xy * SOFT;
+  // No further than the pixels that read this may.
+  reads = G.reach.x - S.z;
+  let level = log2(max(S.y * 0.45, 1.0));
+  var sum = vec3f(0.0);
+  for (var i = 0; i < SCATTERED; i++) {
+    sum += picture(here + scattered(i, S.y).xy * vec2f(1.0, -1.0), level);
+  }
+  return vec4f(encoded(sum / f32(SCATTERED)), 1.0);
 }
 @fragment fn clearFragment() -> @location(0) vec4f { return vec4f(0.0); }
