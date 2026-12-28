@@ -35,5 +35,14 @@ fn opens_the_share_dialog_an_editor_asks_for() {
     host.wait("TextInput \"Add contacts\" value=\"Ada\" focused");
     host.run(&["settle"]);
     host.snapshot("be_root_opens_the_share_dialog_an_editor_asks_for");
+    // Quick open stays shut beneath the dialog, which would be over what it opened.
+    host.key("ctrl+k");
+    host.run(&["settle"]);
+    assert_eq!(host.count("#root.palette.search"), 0);
+    host.wait("TextInput \"Add contacts\" value=\"Ada\" focused");
+    host.key("Escape");
+    host.gone("#share.query");
+    host.key("ctrl+k");
+    host.wait("#root.palette.search");
     host.close();
 }

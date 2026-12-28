@@ -295,9 +295,11 @@ impl Embedding {
         let app = self.apps.iter().find(|app| app.instance() == instance)?;
         let layers = self.windows.layers(window).iter();
         let mut shown = layers.filter_map(|layer| {
-            let of_app =
-                matches!(layer.surface, Surface::Screen { instance: of, .. } if of == instance);
-            let (of, screen) = app.screen_at(layer.id).filter(|_| of_app)?;
+            match layer.surface {
+                Surface::Screen { instance: of, .. } if of == instance => {}
+                _ => return None,
+            }
+            let (of, screen) = app.screen_at(layer.id)?;
             (of == editor).then_some((screen, (layer.id, layer.surface)))
         });
         let first = shown.next()?;
@@ -324,7 +326,6 @@ impl Embedding {
             _ => None,
         };
         let compositor = self.windows.compositor();
-        let to = self.hand_to(window);
         if let Some((at, layer)) = self.intercepting.taken_back
             && at == window
             && (self
@@ -337,10 +338,10 @@ impl Embedding {
         {
             self.intercepting.taken_back = None;
         }
-        let presses = |delivery: &Delivery| matches!(delivery.input, Input::Key(_));
-        let focus = match routed.iter().any(presses) {
-            true => self.hearer(window),
-            false => Hearer::default(),
+        // Only a key's press or a tap, which one ends too, is handed on.
+        let (to, focus) = match input {
+            Input::Key(_) => (self.hand_to(window), self.hearer(window)),
+            _ => Default::default(),
         };
         let held = self.windows.modifiers(window);
         let tap = self.intercepting.tap(window, input, held);

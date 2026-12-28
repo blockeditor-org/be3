@@ -146,7 +146,7 @@ fn WorkspaceBody(shell: Shell) -> NodeId {
     );
     let surface = NodeRef::new();
     workspace.editor().content(&surface);
-    workspace_actions(workspace);
+    workspace_actions(shell);
     let block_tabs = workspace.block_tabs();
     let top_windows = workspace.program_tabs();
     let opens = opens_windows();
@@ -212,8 +212,12 @@ fn WorkspaceBody(shell: Shell) -> NodeId {
 }
 
 /// What the workspace offers the host's palette and its keys. Quick open asks the host for its
-/// palette of blocks, from its documents too; the tab keys are the dock's.
-fn workspace_actions(workspace: Workspace) {
+/// palette of blocks, from its documents too, but not over a dialog or sheet of its own, which would
+/// stay over what it opens; the tab keys are the dock's.
+fn workspace_actions(shell: Shell) {
+    let Shell {
+        workspace, sheet, ..
+    } = shell;
     let host = workspace.host();
     Action::new("workspace.quick-open", "Go to a file", move || {
         host.open_palette(be_sdk_beui::PaletteMode::Blocks)
@@ -222,6 +226,7 @@ fn workspace_actions(workspace: Workspace) {
     .shortcut(Chord::ctrl(Key::K))
     .at(KeyAt::Window)
     .capture()
+    .enabled(move || !workspace.in_dialog() && sheet.get() == PhoneSheet::Closed)
     .register();
     Action::new("workspace.files", "Show files", move || {
         workspace.show(FILES)

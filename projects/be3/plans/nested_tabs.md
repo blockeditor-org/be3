@@ -13,7 +13,7 @@ The look was settled with the user in a mockup, private to them: https://claude.
 ## Today
 
 - A tab holds one document or several, with a row and splits of its own (`Entry::Group`), at two levels and no more, also
-  alone in its pane, named and drawn as below, and saved. Ctrl+Tab and Ctrl+KageDown go between tabs and documents.
+  alone in its pane, named and drawn as below, and saved. Ctrl+Tab and Ctrl+PageDown go between tabs and documents.
   projects/be3/guides/beui/docking.md, Tabs that hold documents, describes it. A document a link opens goes in the tab of the one it was in.
   So does a document's history, beside it, and the page a row of the settings opens. A document in a window of the desktop's own
   (be-app-desktop) has no History yet: `RevisionHistory` and the bar over a previewed revision are be-app-workspace's.

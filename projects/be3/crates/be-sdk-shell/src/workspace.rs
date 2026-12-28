@@ -939,6 +939,11 @@ impl Workspace {
         let _ = self.editor.view_state::<SavedLayout>().get_untracked();
     }
 
+    /// Whether a dialog of its own is open over it.
+    pub fn in_dialog(&self) -> bool {
+        self.dialog.with(Option::is_some) || self.unreadable.with(Option::is_some)
+    }
+
     pub fn unreadable_layout(&self) -> ReadSignal<Option<String>> {
         self.unreadable.read_only()
     }
