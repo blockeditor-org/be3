@@ -16,6 +16,8 @@
 //! - `start ORGANIZATION`: starts be-host-stack's block stack for a local account of that
 //!   organization (no server), its data in `/data`, starting the type modules of the apps it
 //!   adopted through the sandbox its spawner granted it, and reports `started`;
+//! - `sign-in ORGANIZATION URL TOKEN ACCOUNT IDENTITY`: `start`, for ACCOUNT on the server at URL
+//!   instead, IDENTITY its identity's secret, each byte a number, with commas between;
 //! - `restart ORGANIZATION BLOCK`: holds the counter block BLOCK, which the stack's worker sets
 //!   about, and starts the stack again before it is done, reporting `restarted`;
 //! - `count BLOCK BY TO`: opens the counter block BLOCK, adds BY to it, and reports `counted TO`

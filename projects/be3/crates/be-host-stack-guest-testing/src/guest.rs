@@ -279,6 +279,22 @@ fn run(command: &str, counting: &mut Option<Counting>) -> Result<Option<String>,
                 start(uuid(organization)?);
                 Ok(Some("started".to_owned()))
             }
+            ["sign-in", organization, url, token, account, identity] => {
+                be_host_stack::start(be_host_stack::Config {
+                    local: false,
+                    server_url: url.to_string(),
+                    token: token.to_string(),
+                    account: uuid(account)?,
+                    identity: identity
+                        .split(',')
+                        .map(|byte| byte.parse().ok())
+                        .collect::<Option<Vec<u8>>>()
+                        .and_then(|bytes| bytes.try_into().ok())
+                        .ok_or("no identity")?,
+                    ..local(uuid(organization)?)
+                });
+                Ok(Some("started".to_owned()))
+            }
             // Holds BLOCK, which the stack's worker sets about (its type module starts), and
             // starts the stack again before it is done.
             ["restart", organization, block] => {
@@ -331,7 +347,11 @@ fn run(command: &str, counting: &mut Option<Counting>) -> Result<Option<String>,
 
 /// Starts a local account's stack in `organization`, on the directory granted.
 fn start(organization: Uuid) {
-    be_host_stack::start(be_host_stack::Config {
+    be_host_stack::start(local(organization));
+}
+
+fn local(organization: Uuid) -> be_host_stack::Config {
+    be_host_stack::Config {
         local: true,
         server_url: String::new(),
         token: String::new(),
@@ -342,7 +362,7 @@ fn start(organization: Uuid) {
         email: "guest@example.com".to_owned(),
         data_dir: "/data".into(),
         clock: be_block_client::Clock::real(),
-    });
+    }
 }
 
 fn uuid(text: &str) -> Result<Uuid, String> {

@@ -73,6 +73,8 @@ pub struct StackEditors {
     closing: Vec<(u64, u64)>,
     /// Places blocks were opened at (a search hit's), until the editor showing them is open.
     reveals: crate::reveals::Reveals,
+    /// When, by the frame clock, it is to step though nothing comes (`give_up_later`).
+    looks_at: Option<std::time::Duration>,
     /// What quick open was asked to find since the last step (`find_blocks`) that the search
     /// index has not answered yet, which the step wants searched.
     searching: Vec<String>,
@@ -1131,10 +1133,32 @@ impl be_host_stack::instance::Editors for StackEditors {
                 .collect(),
         );
         self.send();
+        // What its editors asked for as they were served, which the next step acts on.
+        if !self.raised.borrow().is_empty() {
+            be_host_base::host::wake();
+        }
+        self.give_up_later();
     }
 }
 
 impl StackEditors {
+    /// Has the instance step once the first of what waits here for something that may never come
+    /// gives up.
+    fn give_up_later(&mut self) {
+        let now = be_host_base::host::now();
+        let (reveals, transfers) = (self.reveals.gives_up_at(), self.transfers.gives_up_at(now));
+        let Some(at) = reveals.into_iter().chain(transfers).min() else {
+            return;
+        };
+        if self
+            .looks_at
+            .is_none_or(|looks_at| looks_at <= now || looks_at > at)
+        {
+            self.looks_at = Some(at);
+            be_host_stack::step_again_in(at.saturating_sub(now));
+        }
+    }
+
     /// Serves the editor `key` over the grant `grant` its app holds.
     fn serve(&mut self, key: (u64, u64), grant: &str) {
         let served = Rc::new(Served::new(grant.to_owned()));
