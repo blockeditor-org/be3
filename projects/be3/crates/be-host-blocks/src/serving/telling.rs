@@ -184,7 +184,7 @@ impl Serving {
         }
         self.relaying.insert(instance);
         if stale || graph_moved {
-            blocks.reattach(instance);
+            blocks.reattach(instance, &self.app_id);
         }
         // A host component hears its block's host channel members come, speak and go
         // (projects/be3/guides/blocks/hosted.md, "Hosting"), as the stack admits them.

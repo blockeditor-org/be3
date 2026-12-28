@@ -39,6 +39,8 @@ uuid = { workspace = true, features = ["default", "v4", "v7"] }
 be-block-model = { path = "../be-block-model" }
 be-host-testing = { path = "../be-host-testing" }
 be-lib-parts = { path = "../be-lib-parts" }
+be-tool-cli = { path = "../be-tool-cli" }
+be-type-bundle = { path = "../be-type-bundle" }
 pollster.workspace = true
 be-block-repository = { path = "../be-block-repository" }
 be-block-store = { path = "../be-block-store" }

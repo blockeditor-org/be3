@@ -1715,6 +1715,8 @@ dependencies = [
  "be-sdk-manifest",
  "be-sdk-type-api",
  "be-sdk-type-guest",
+ "be-tool-cli",
+ "be-type-bundle",
  "be-type-checklist",
  "be-type-database",
  "be-type-example-counter",
