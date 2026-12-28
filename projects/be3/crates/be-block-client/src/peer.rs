@@ -5688,7 +5688,8 @@ impl<S: ObjectStore> Peer<S> {
     /// One page of what changed in the tree of `entry` (`BlockSummary::entry`) after `after`
     /// (`ChangeCursor { changed: since, block: Uuid::max() }` starts): see `changed_since`.
     /// With `follow`, this connection follows the entry from then on: `Event::TreeAdvanced`
-    /// tells as its tree changes, until `unfollow`.
+    /// tells as its tree changes, until `unfollow`. Every page of a read that is to follow does:
+    /// one that does not leaves what the connection is told as it was, and is told of nothing.
     pub async fn changed_page(
         &self,
         entry: Uuid,
@@ -5711,29 +5712,21 @@ impl<S: ObjectStore> Peer<S> {
 
     /// Everything that changed after the sequence `since` in the tree of `entry`, every page of
     /// it: the summaries of the blocks in the tree that changed, the blocks that left it, and
-    /// the sequence to continue from. With `follow`, the connection follows the entry first.
+    /// the sequence to continue from. The connection follows the entry first.
     pub async fn changed_since(
         &self,
         entry: Uuid,
         since: u64,
-        follow: bool,
     ) -> Result<(Vec<BlockSummary>, Vec<Uuid>, u64), ClientError> {
         let (mut summaries, mut removed) = (Vec::new(), Vec::new());
         let mut after = ChangeCursor {
             changed: since,
             block: Uuid::max(),
         };
-        let mut follow = follow;
         loop {
             let page = self
-                .changed_page(
-                    entry,
-                    after,
-                    be_block_protocol::MAX_CHANGES_PER_PAGE,
-                    follow,
-                )
+                .changed_page(entry, after, be_block_protocol::MAX_CHANGES_PER_PAGE, true)
                 .await?;
-            follow = false;
             self.learn(&page.summaries).await?;
             summaries.extend(page.summaries);
             removed.extend(page.removed);

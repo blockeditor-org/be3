@@ -716,14 +716,16 @@ block below it), finds their followers (`WatchHub::followers`) and, for each
 that may still view what it follows (`ServerStore::viewing`), calls
 `WatchHub::advance`, which sends `tree-advanced(organization, entry, sequence)`
 on the events stream. The hub tells a connection once, then nothing more of that
-entry until it reads the tree to its end (`tree` answering no `next`,
+entry until it reads the tree to its end (`tree` with `follow` answering no `next`,
 `WatchHub::read`), and then once more if the tree advanced past what it read
 (`Told`): a burst of a hundred publishes reaches a follower as one or two
 events, and a follower of a sibling subtree hears nothing. A change is told only
 if it is newer than the connection's last read to the end: its connection calls
 `advance` after the write commits, so a read can take the change first, and
 telling it then would leave the entry outstanding for a read the client, whose
-cursor is already past it, never makes. Who changed a block
+cursor is already past it, never makes. Only a read with `follow` counts, each page of it: a
+device reads a tree it follows for other ends too (its names, its search index), and such a read
+that took a change before it was told would have the follower never hear of it. Who changed a block
 is not told; a client tells its own publishes from others' by their heads. A
 follower that may no longer view what it follows (a grant revoked, a move out
 of view) is told once more (`WatchHub::left`) and unfollowed, so it reads the

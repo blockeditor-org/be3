@@ -43,7 +43,7 @@ async fn a_change_made_while_a_follow_is_read_is_read_or_told() {
                         after,
                         limit: 1,
                     },
-                    false,
+                    true,
                 )
             })
             .await
