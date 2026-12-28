@@ -16,16 +16,11 @@ struct Registry {
 
 thread_local! {
     static NEXT: Cell<u64> = const { Cell::new(0) };
-    static CURRENT: Signal<Option<Registry>> = {
-        let owned = ::beui_reactive::OwnedSignal::new(None);
-        let handle = owned.handle();
-        std::mem::forget(owned);
-        handle
-    };
 }
 
+/// The colours of the document whose tree asks: others on the thread have their own.
 fn registry() -> Registry {
-    let registry = tree_local(|| {
+    untrack(|| tree_local(|| {
         let defined = create_signal(Vec::<(u64, ColorDefinitions)>::new());
         let merged = create_memo(move || {
             defined.with(|defined| {
@@ -43,15 +38,7 @@ fn registry() -> Registry {
             merged,
             scheme,
         }
-    });
-    CURRENT.with(|current| current.set(Some(registry)));
-    registry
-}
-
-fn current() -> Option<Registry> {
-    CURRENT
-        .with(|current| current.get())
-        .filter(|registry| registry.defined.is_alive() && registry.scheme.is_alive())
+    }))
 }
 
 pub fn define_colors<M1>(definitions: impl IntoPropValue<Prop<ColorDefinitions>, M1>) {
@@ -64,7 +51,7 @@ pub fn define_colors<M1>(definitions: impl IntoPropValue<Prop<ColorDefinitions>,
         let registry = match defined.get() {
             Some(registry) => registry,
             None => {
-                let registry = untrack(registry);
+                let registry = registry();
                 defined.set(Some(registry));
                 registry
             }
@@ -87,17 +74,11 @@ pub fn define_colors<M1>(definitions: impl IntoPropValue<Prop<ColorDefinitions>,
     });
 }
 
-pub fn color_scheme() -> ColorScheme {
-    current().map_or_else(ColorScheme::default, |registry| registry.scheme.get())
-}
-
 pub fn resolve_color(color: Color) -> Color32 {
     if let Some(color) = color.as_literal() {
         return color;
     }
-    let Some(registry) = current() else {
-        return color.resolve(|_| None);
-    };
+    let registry = registry();
     let scheme = registry.scheme.get();
     registry
         .merged
