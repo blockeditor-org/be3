@@ -12,6 +12,7 @@ fn a_version_command_waiting_on_a_silent_server_holds_up_no_edit() {
         be_block_repository::CheckoutContent::CONTENT_TYPE,
     );
     let counter = Uuid::new_v4();
+    make(counter, CounterContent::CONTENT_TYPE);
     open(counter, CounterContent::CONTENT_TYPE);
     add(counter, 1);
     wait_for_count(counter, 1);

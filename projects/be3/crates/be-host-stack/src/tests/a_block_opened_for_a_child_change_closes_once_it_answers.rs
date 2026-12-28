@@ -25,6 +25,9 @@ fn a_block_opened_for_a_child_change_closes_once_it_answers() {
         let open = shared.graph.wanted(Owner::Open);
         open.contains(&Query::Parents(block))
     };
+    for block in [closed, shown] {
+        make(block, PresentationContent::CONTENT_TYPE);
+    }
     let first = changed(shown);
     open(shown, PresentationContent::CONTENT_TYPE);
     assert!(made(first));
@@ -32,6 +35,7 @@ fn a_block_opened_for_a_child_change_closes_once_it_answers() {
     let changes = [changed(closed), changed(closed)];
     assert!(changes.into_iter().all(made));
     let counter = Uuid::new_v4();
+    make(counter, CounterContent::CONTENT_TYPE);
     open(counter, CounterContent::CONTENT_TYPE);
     for count in 1..=2 {
         add(counter, 1);

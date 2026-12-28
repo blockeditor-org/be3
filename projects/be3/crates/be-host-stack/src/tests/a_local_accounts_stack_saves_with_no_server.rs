@@ -15,6 +15,7 @@ fn a_local_accounts_stack_saves_with_no_server() {
     };
     start(local());
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 2);
     wait_for_count(block, 2);

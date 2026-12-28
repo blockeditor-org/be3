@@ -36,6 +36,7 @@ fn a_part_an_editor_puts_is_held_for_its_block_once_the_server_has_it() {
         .collect();
 
     let block = Uuid::new_v4();
+    make(block, TextContent::CONTENT_TYPE);
     open(block, TextContent::CONTENT_TYPE);
     let mut editor = Editor::<TextContent>::attach(block);
     type_into(&mut editor, 0, "an index\n");
@@ -60,6 +61,7 @@ fn a_part_an_editor_puts_is_held_for_its_block_once_the_server_has_it() {
     harness.stop_server();
     wait_until("noticed the server was gone", |shared| !shared.connected);
     let made_offline = Uuid::new_v4();
+    make(made_offline, TextContent::CONTENT_TYPE);
     open(made_offline, TextContent::CONTENT_TYPE);
     let mut editor = Editor::<TextContent>::attach(made_offline);
     type_into(&mut editor, 0, "made offline\n");

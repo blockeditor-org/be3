@@ -6,6 +6,7 @@ fn a_block_opens_from_what_this_device_saved_before_its_session_is_joined() {
     harness.connect();
     let block = Uuid::new_v4();
 
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 4);
     wait_for_count(block, 4);

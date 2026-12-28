@@ -1081,6 +1081,16 @@ fn wait_until_kept<S: be_block_store::ObjectStore>(peer: &be_block_client::Peer<
     });
 }
 
+/// Makes `block`, blank and nowhere in the tree, for a test to open: opening one that is nowhere
+/// makes nothing.
+#[track_caller]
+pub(crate) fn make(block: Uuid, content_type: Uuid) {
+    let peer = crate::wait_until("has its peer", |shared| shared.peer.clone());
+    runtime()
+        .block_on(peer.ensure_type(block, content_type, be_block_graph::BlockParent::Detached))
+        .expect("the block is made");
+}
+
 /// Whether the container's type made a child change (`change_child`), once it answers.
 #[track_caller]
 fn made(changed: Option<crate::ChildChanged>) -> bool {
@@ -2452,6 +2462,7 @@ fn counter_with_two_seals_waiting(harness: &Harness) -> Uuid {
 /// holds.
 fn counter_with_an_edit_ordered_past_its_seal() -> Uuid {
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 1);
     wait_for_count(block, 1);
@@ -2519,6 +2530,7 @@ impl HostedPlayer {
             false,
         );
         flush();
+        make(block, CounterContent::CONTENT_TYPE);
         open(block, CounterContent::CONTENT_TYPE);
         set_access(
             block,

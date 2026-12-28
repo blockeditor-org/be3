@@ -8,6 +8,7 @@ fn a_seal_the_server_refuses_of_a_closed_block_stays_told_until_the_block_moves_
     let harness = Harness::relayed().on_manual_clock();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, DatabaseContent::CONTENT_TYPE);
     open(block, DatabaseContent::CONTENT_TYPE);
     let mut editor = Editor::<DatabaseContent>::attach(block);
     editor.wait("was sent the database", |_| true);

@@ -9,6 +9,7 @@ fn an_edit_submitted_before_a_crash_that_reaches_the_server_after_it_is_given_ag
     let harness = Harness::relayed().on_manual_clock();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 1);
     wait_for_count(block, 1);

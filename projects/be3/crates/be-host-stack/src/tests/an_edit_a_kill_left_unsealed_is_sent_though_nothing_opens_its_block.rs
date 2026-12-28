@@ -7,6 +7,7 @@ fn an_edit_a_kill_left_unsealed_is_sent_though_nothing_opens_its_block() {
     let mut harness = Harness::start();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 2);
     wait_for_count(block, 2);

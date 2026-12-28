@@ -6,7 +6,9 @@ fn closing_a_block_while_the_server_is_silent_holds_up_no_edit() {
     harness.connect();
     let closing = Uuid::new_v4();
     let editing = Uuid::new_v4();
+    make(closing, CounterContent::CONTENT_TYPE);
     open(closing, CounterContent::CONTENT_TYPE);
+    make(editing, CounterContent::CONTENT_TYPE);
     open(editing, CounterContent::CONTENT_TYPE);
     add(closing, 1);
     add(editing, 1);

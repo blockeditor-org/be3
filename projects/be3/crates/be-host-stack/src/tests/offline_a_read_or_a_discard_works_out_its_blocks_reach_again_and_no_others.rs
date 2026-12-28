@@ -13,6 +13,7 @@ fn offline_a_read_or_a_discard_works_out_its_blocks_reach_again_and_no_others() 
     let mut harness = Harness::start();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 2);
     wait_for_count(block, 2);

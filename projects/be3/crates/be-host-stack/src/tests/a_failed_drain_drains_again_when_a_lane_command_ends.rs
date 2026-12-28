@@ -9,6 +9,7 @@ fn a_failed_drain_drains_again_when_a_lane_command_ends() {
     let harness = Harness::start().on_manual_clock();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 1);
     wait_for_count(block, 1);

@@ -5,6 +5,7 @@ fn a_holder_cut_off_before_it_seals_leaves_its_edits_to_the_next_holder() {
     let harness = Harness::relayed().on_manual_clock();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 4);
     wait_for_count(block, 4);

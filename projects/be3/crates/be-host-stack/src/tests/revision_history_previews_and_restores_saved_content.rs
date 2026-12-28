@@ -20,6 +20,7 @@ fn revision_history_previews_and_restores_saved_content() {
     minutes(0);
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     wait_for_count(block, 0);
     add(block, 5);
@@ -101,6 +102,7 @@ fn revision_history_previews_and_restores_saved_content() {
     }
     assert!(saw_ten, "the unsaved edits were sealed before restoring");
     let other = Uuid::new_v4();
+    make(other, CounterContent::CONTENT_TYPE);
     open(other, CounterContent::CONTENT_TYPE);
     wait_for_count(other, 0);
     assert!(

@@ -6,6 +6,7 @@ fn a_half_open_connection_is_noticed_and_the_peer_reconnects() {
     harness.connect();
     let block = Uuid::new_v4();
 
+    make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 4);
     wait_for_count(block, 4);

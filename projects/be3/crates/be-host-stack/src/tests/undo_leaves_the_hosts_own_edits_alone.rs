@@ -38,6 +38,7 @@ fn undo_leaves_the_hosts_own_edits_alone() {
     let harness = Harness::start();
     harness.connect();
     let block = Uuid::new_v4();
+    make(block, ChecklistContent::CONTENT_TYPE);
     open(block, ChecklistContent::CONTENT_TYPE);
     let mut editor = Editor::<ChecklistContent>::attach(block);
 
