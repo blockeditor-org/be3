@@ -86,6 +86,15 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
     );
 
     assert!(changed_area(&drawn, &drawn, 1.0).is_some_and(|damage| damage.is_empty()));
+    for (was, is) in [(&drawn[..1], &drawn[..]), (&drawn[..], &drawn[..1])] {
+        let damage = changed_area(was, is, 1.0).expect("the rest are in the same order");
+        assert_eq!(
+            damage.bounds(),
+            Rect::from_min_max(pos2(99.0, -1.0), pos2(121.0, 21.0)),
+            "one that comes or goes redraws where it is or was"
+        );
+    }
+
     let restacked = vec![drawn[1].clone(), drawn[0].clone()];
     assert_eq!(
         changed_area(&drawn, &restacked, 1.0),
