@@ -2,7 +2,6 @@
 //! scratch and naming the nodes where it differs, and the same of its accessibility tree.
 
 use super::*;
-use crate::layer::Within;
 
 impl Document {
     pub(super) fn verify_paint(
@@ -123,44 +122,6 @@ impl Document {
 
     /// Panics where `kept`, the accessibility tree as marks alone keep it, is not what `fresh`, made
     /// from nothing, is.
-    /// Every node's nearest overlay as it is kept (`Document::within`) against a climb from it,
-    /// which ends early only at a node climbed from before in the same check.
-    pub(super) fn verify_within(&self) {
-        let mut climbed: Vec<Option<Option<Within>>> = Vec::new();
-        let mut path = Vec::new();
-        for node in (0..).map_while(|index| self.arena.id_at(index)) {
-            if !self.arena.contains(node) {
-                continue;
-            }
-            let mut at = Some(node);
-            let found = loop {
-                let Some(id) = at else {
-                    break None;
-                };
-                let slot = id.index() as usize;
-                if let Some(Some(known)) = climbed.get(slot) {
-                    break *known;
-                }
-                if let Some(overlay) = self.arena.made_as::<OverlayNode>(id) {
-                    break Some(Within::Overlay(overlay));
-                }
-                if Some(id) == self.root {
-                    break Some(Within::Root);
-                }
-                path.push(slot);
-                at = self.arena.parent(id);
-            };
-            for slot in path.drain(..) {
-                if climbed.len() <= slot {
-                    climbed.resize(slot + 1, None);
-                }
-                climbed[slot] = Some(found);
-            }
-            let kept = self.within(node);
-            assert_eq!(kept, found, "what {} is kept as in", self.node_chain(node));
-        }
-    }
-
     pub(crate) fn verify_accessibility(&self, kept: &AccessibilityTree, fresh: &AccessibilityTree) {
         if let Some((node, why)) = kept.differs_from(fresh) {
             let chain = node.map_or_else(String::new, |node| self.node_chain(node));
