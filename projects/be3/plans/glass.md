@@ -191,13 +191,17 @@ GPU; what they say is how much more there is to draw.
 
 | | off | on |
 |---|---|---|
-| a page scrolled under a phone's bar (390 by 844 at 3) | 330 ms | 596 ms |
-| a page scrolled at 4K (1920 by 1080 at 2) | 778 ms | 1,052 ms |
-| a menu of 16 rows opened or closed at 4K | 70 ms | 2,182 ms |
-| a small window dragged at 4K | 91 ms | 966 ms |
+| a page scrolled under a phone's bar (390 by 844 at 3) | 330 ms | 570 ms |
+| a page scrolled at 4K (1920 by 1080 at 2) | 778 ms | 1,080 ms |
+| a tab's menu opened or closed at 4K | 70 ms | 485 ms |
+| a small window dragged at 4K | 91 ms | 890 ms |
 
-Its pictures take 31 MB on the phone and 83 MB at 4K, and nothing where glass is off. A frosted panel is the dearest: each
-of its pixels reads the picture 12 times.
+Its pictures take 31 MB on the phone and 85 MB at 4K, and nothing where glass is off. What keeps it to that:
+
+- Only what changed is drawn anew (`changed_area`), also where a window, a popup or a slab comes or goes.
+- A pixel of frost whose samples all land on one plane reads them at once, from a quarter-size picture that holds them
+  (`softFragment`). Only near a window's edge under the glass does it follow 12 rays.
+- Each part of a slab is drawn with the panes near it alone, so a row of 40 tabs costs little more than one of four.
 
 ### What went wrong in the mock-up
 
