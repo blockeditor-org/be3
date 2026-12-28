@@ -926,13 +926,15 @@ impl<S: ObjectStore> Peer<S> {
         keys.set_unmade(refs.unmade());
         let mut kept = refs.keys();
         for (_, op) in refs.outbox() {
-            if let crate::refs::Op::Create(creation) = op {
-                if let Some(root) = made_root(&creation) {
-                    keys.note_made(creation.block, root);
-                }
-                // The server has none of them to give again, should a row of one not have read.
-                kept.extend(creation.keys);
+            if let crate::refs::Op::Create(creation) = op
+                && let Some(root) = made_root(&creation)
+            {
+                keys.note_made(creation.block, root);
             }
+        }
+        // The server has none of them to give again, should a row of one not have read.
+        for creation in refs.creations() {
+            kept.extend(creation.keys);
         }
         keys.absorb(kept);
         let unnamed = config.refs.unnamed(store.identity())?;
