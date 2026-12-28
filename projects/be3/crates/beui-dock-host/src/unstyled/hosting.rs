@@ -24,9 +24,9 @@ use beui_view::types::{Color, Modifiers, Pos2, Rect};
 use super::dialog::{DialogParts, DockDialogHandle, DockDialogSheetHandle};
 use super::{
     BarCovers, Dock, DockApi, DockAwayHandle, DockBarBandHandle, DockBarHandle, DockChromeHandle,
-    DockConfig, DockCurves, DockGripHandle, DockPlateHandle, DockPreviewHandle, DockSplitterHandle,
-    DockStackHandle, DockStripHandle, DockSwitchHandle, DockSwitcherHandle, DockTabHandle,
-    DockTabKeys,
+    DockConfig, DockCoverHandle, DockCurves, DockGripHandle, DockPlateHandle, DockPreviewHandle,
+    DockSplitterHandle, DockStackHandle, DockStripHandle, DockSwitchHandle, DockSwitcherHandle,
+    DockTabHandle, DockTabKeys,
 };
 use beui_components_unstyled::PopupHandle;
 pub(crate) use manager::holding_area;
@@ -588,7 +588,7 @@ struct HostStyle {
     frame: Option<RenderFn<NodeId, NodeId>>,
     fullscreen: Option<RenderFn<NodeId, NodeId>>,
     away: Option<RenderFn<DockAwayHandle, NodeId>>,
-    loading: Option<RenderFn<Memo<bool>, NodeId>>,
+    loading: Option<RenderFn<DockCoverHandle, NodeId>>,
     chrome: Option<RenderFn<DockChromeHandle, NodeId>>,
     plate: Option<RenderFn<DockPlateHandle, NodeId>>,
     bar: Option<RenderFn<DockBarHandle, NodeId>>,
@@ -1015,7 +1015,7 @@ pub fn DockHost(
     frame: Option<RenderFn<NodeId, NodeId>>,
     fullscreen: Option<RenderFn<NodeId, NodeId>>,
     away: Option<RenderFn<DockAwayHandle, NodeId>>,
-    loading: Option<RenderFn<Memo<bool>, NodeId>>,
+    loading: Option<RenderFn<DockCoverHandle, NodeId>>,
     chrome: Option<RenderFn<DockChromeHandle, NodeId>>,
     plate: Option<RenderFn<DockPlateHandle, NodeId>>,
     bar: Option<RenderFn<DockBarHandle, NodeId>>,

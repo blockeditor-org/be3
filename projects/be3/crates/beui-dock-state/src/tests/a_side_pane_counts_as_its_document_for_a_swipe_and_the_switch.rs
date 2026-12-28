@@ -14,15 +14,12 @@ fn a_side_pane_counts_as_its_document_for_a_swipe_and_the_switch() {
     state.reconcile(&declared);
     state.show(TabId::new(10));
 
-    let (_, documents, at) = state
-        .among_documents(TabId::new(10))
-        .expect("it is in a tab of documents");
-    assert_eq!((tabs(&state, documents), at), (vec![2, 3], 0));
+    let of = state.documents_of(Entry::Tab(TabId::new(10)));
     assert_eq!(
-        state.document_beside(TabId::new(10), true),
-        Some(TabId::new(3))
+        (of.beside(true), of.beside(false)),
+        (Some(Entry::Tab(TabId::new(3))), None)
     );
-    assert_eq!(state.document_beside(TabId::new(10), false), None);
+    assert_eq!((tabs(&state, of.documents), of.at), (vec![2, 3], 0));
 
     state.begin_switch(false);
     let switch = state.switch().expect("it switches");

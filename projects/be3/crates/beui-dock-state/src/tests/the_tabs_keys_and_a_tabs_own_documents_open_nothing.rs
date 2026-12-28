@@ -26,9 +26,9 @@ fn the_tabs_keys_and_a_tabs_own_documents_open_nothing() {
         },
     );
     assert_eq!(
-        state.top_entry(a),
-        state.top_entry(b),
+        state.tab_of(a),
+        state.tab_of(b),
         "two documents of one tab are one page"
     );
-    assert_ne!(state.top_entry(a), state.top_entry(files));
+    assert_ne!(state.tab_of(a), state.tab_of(files));
 }

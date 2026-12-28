@@ -33,8 +33,12 @@ fn a_side_pane_goes_by_its_documents_stage_and_closes_going_back() {
         .host_group(document, &key, &own, None)
         .expect("its dock stays joined");
     assert_eq!(state.stacked_tab(), Some(about));
-    assert_eq!(state.document_of(about), stage);
-    assert_eq!(state.document_of(panel), panel);
+    let joined = state.hosted_by(document).expect("its dock joined");
+    for tab in [about, panel, stage] {
+        let of = state.documents_of(Entry::Tab(tab)).shown();
+        assert_eq!(of, Entry::Group(joined), "{tab:?}");
+    }
+    assert!(state.is_side_pane(about) && !state.is_side_pane(panel));
 
     let back = state.back().expect("it was opened from the document");
     assert!(!state.stays_going_back(back), "opened there, it closes");

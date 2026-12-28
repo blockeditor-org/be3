@@ -277,6 +277,7 @@ mod on_a_phone_a_closed_texts_picture_goes_with_its_tab;
 mod on_a_phone_a_demos_dock_tabs_are_tabs_of_the_workspace;
 mod on_a_phone_a_document_a_link_opens_slides_in_over_the_one_it_was_in;
 mod on_a_phone_a_document_slides_in_and_shows_its_body_and_tools_at_once;
+mod on_a_phone_a_document_swiped_to_before_it_opened_is_named_while_it_is_held;
 mod on_a_phone_a_document_that_takes_long_slides_in_bare_and_then_says_that_it_loads;
 mod on_a_phone_a_files_menu_rises_as_a_sheet_over_the_whole_host;
 mod on_a_phone_a_new_text_opens_from_its_row_with_one_tap_after_back;
@@ -686,6 +687,36 @@ fn nothing_open(host: &mut HostTest) {
     host.run(&["back"]);
     host.pause(600);
     host.gone("#sheet.handle");
+}
+
+/// Makes First, a document of the type labelled `first`, and the text Notes, and shows them as a phone does
+/// with Notes in front: it links to First, so that one followed made them two documents of one tab.
+fn notes_and_first_in_a_tab_on_a_phone(host: &mut HostTest, first: &str) {
+    for (name, label) in [("First", first), ("Notes", "Text")] {
+        start_adding_to_my_files(host, label);
+        host.type_text(name);
+        host.key("Enter");
+        host.wait(&format!("TreeItem \"{name}\""));
+    }
+    let menu = row_menu(host, "First");
+    host.click(&menu);
+    host.click("MenuItem \"Copy\"");
+    let copied = host.run(&["clipboard"]);
+    let url = copied.split_whitespace().last().expect("a link is copied");
+    host.click("TreeItem \"Notes\"");
+    host.click("#text.surface");
+    host.type_text(&format!(" {url}"));
+    host.synced();
+    host.run(&["click", "Tab \"First\"", "right"]);
+    host.click("MenuItem \"Close tab\"");
+    host.gone("Tab \"First\"");
+    host.become_a_phone("390x844");
+    host.click("Label value=\" First \"");
+    host.click("#text.embed.open");
+    host.wait("Button \"First\"");
+    host.run(&["back"]);
+    host.pause(600);
+    host.wait("Toolbar \"Notes tools\"");
 }
 
 fn row_menu(host: &mut HostTest, title: &str) -> String {

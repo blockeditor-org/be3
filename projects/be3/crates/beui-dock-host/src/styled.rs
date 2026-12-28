@@ -15,10 +15,10 @@ pub use crate::unstyled::{
     HiddenBand,
 };
 use crate::unstyled::{
-    DockAwayHandle, DockBarBandHandle, DockBarHandle, DockChromeHandle, DockCurves,
-    DockDialogHandle, DockDialogSheetHandle, DockGripHandle, DockPlateHandle, DockPlateShape,
-    DockPreviewHandle, DockSplitterHandle, DockStackHandle, DockStripHandle, DockSwitchHandle,
-    DockSwitcherHandle, DockTabHandle,
+    DockAwayHandle, DockBarBandHandle, DockBarHandle, DockChromeHandle, DockCoverHandle,
+    DockCurves, DockDialogHandle, DockDialogSheetHandle, DockGripHandle, DockPlateHandle,
+    DockPlateShape, DockPreviewHandle, DockSplitterHandle, DockStackHandle, DockStripHandle,
+    DockSwitchHandle, DockSwitcherHandle, DockTabHandle,
 };
 use beui_components_styled::Picture;
 use beui_components_styled::backdrop::Backdrop;
@@ -32,7 +32,7 @@ use beui_components_styled::theme::{NARROW_WIDTH, PHONE_LANDSCAPE_WIDTH, SHORT_H
 use beui_components_styled::tokens::{CornerSet, Movement, Padding, Size, Space, Stroke};
 use beui_components_styled::toolbar::{Toolbar, ToolbarRoom};
 use beui_components_styled::tooltip::Tooltip;
-use beui_components_styled::{Length, List, LoadingLate, MenuNodes, Scroll, Separator};
+use beui_components_styled::{Length, List, MenuNodes, Scroll, Separator};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::Container;
 use beui_components_unstyled::PopupHandle;
@@ -59,7 +59,7 @@ use beui_view::types::icons::{
     ICON_CHEVRON_DOWN, ICON_ELLIPSIS, ICON_GRIP_VERTICAL, ICON_LOCK, ICON_MAXIMIZE, ICON_MINIMIZE,
     ICON_X,
 };
-use stack::{DockStackBar, DockSwitcher};
+use stack::{DockCover, DockStackBar, DockSwitcher};
 use switch::DockSwitchPanel;
 
 const TAB_PADDING_HORIZONTAL: Space = Space::Md;
@@ -162,16 +162,8 @@ pub fn DockHost(
             away={move |handle: DockAwayHandle| view! {
                 <DockAwayFace handle />
             }}
-            loading={move |late: Memo<bool>| view! {
-                <Frame fill=ColorRole::Background fill_insets=true>
-                    <List spacing=Space::None>
-                        <Show value={late}>
-                            <ListItem grow=1.0>
-                                <LoadingLate label="Opening" />
-                            </ListItem>
-                        </Show>
-                    </List>
-                </Frame>
+            loading={move |handle: DockCoverHandle| view! {
+                <DockCover handle />
             }}
             stack={move |handle: DockStackHandle| view! {
                 <DockStackBar handle />

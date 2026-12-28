@@ -30,6 +30,6 @@ fn a_link_in_a_window_opens_in_it_and_shows_one_that_is_hidden() {
 
     state.reconcile(&declared(&[1, 3], &[(3, 2)]));
     assert_eq!(state.focused_tab(), Some(opened));
-    assert_eq!(state.top_entry(opened), state.top_entry(window));
+    assert_eq!(state.tab_of(opened), state.tab_of(window));
     assert!(state.in_window(opened));
 }
