@@ -672,9 +672,11 @@ much around them (`changed_glass`). `Glazier` makes the pipelines on a thread of
 plain colours showing until they are ready, and lends all windows one picture and its copy, some 9 bytes a pixel, let
 go of once no window that is shown lists a slab.
 
-The root lists the panes of its dock (`Children::docked_layers`), a slab for each of the document's layers, only where
+The root lists the panes of its dock (`Children::docked_layers`), a slab for each of the document's layers and one more
+for the panes a layer draws over a view it has already placed (a phone's bar over its page), only where
 the host draws effects and the person's `glass` display setting has it: Automatic leaves out software rendering.
-The E-paper theme has none, and the web and Android offer none, so the setting isn't shown there. What is laid out is
+The E-paper theme has none. The web offers none, nor does a graphics device that gives a fragment shader fewer than two
+storage buffers (some of Android's that only have GLES), and the setting isn't shown there. What is laid out is
 the same with glass or without. be-lib-glass's tests draw on lavapipe; a painting of the window shows each pane as a
 flat fill.
 

@@ -490,6 +490,7 @@ mod a_page_swiped_back_goes_on_at_the_speed_the_finger_has_as_it_lets_go;
 mod a_page_switched_to_is_there_at_once_and_goes_back_where_it_did;
 mod a_page_taken_by_a_back_gesture_on_its_way_back_goes_on_from_where_it_is;
 mod a_page_takes_no_press_while_it_is_covered;
+mod a_page_that_stays_lies_on_glass_of_its_own;
 mod a_page_that_turns_whole_as_it_slides_in_is_there_and_slides_on;
 mod a_pager_wheels_and_keys_back_between_its_stops;
 mod a_palette_keeps_the_order_its_source_ranked_over_its_own_scoring;
@@ -3318,7 +3319,9 @@ fn counted_with_measures(document: &mut Document, node: impl Into<NodeId>) -> Co
     }
 }
 
+use crate::EffectPane;
 use crate::LayerLevel;
+use crate::NodeId;
 use crate::dock::DockGroup;
 use crate::dock::DockSplit;
 use crate::dock::DockingLayout;
@@ -3333,6 +3336,7 @@ use crate::unstyled::ScrollOverscrollHandle;
 use crate::unstyled::WindowAnchor;
 use crate::{PreferenceLayer, PreferenceSource};
 use crate::{WindowId, WindowPlacement, WindowRequest};
+use be_lib_glass_look::{GlassLook, NAME};
 use beui::WHEEL_LATCH_TIMEOUT;
 use beui::input::{BackEdge, BackGesture};
 
@@ -4954,3 +4958,17 @@ fn leave_focus(tree: &mut LongTree) {
 
 const LEFT: Vec2 = vec2(-120.0, 0.0);
 const RIGHT: Vec2 = vec2(120.0, 0.0);
+
+fn laid_out(harness: &mut Harness, effect: Option<&'static str>) -> Vec<(NodeId, Option<Rect>)> {
+    harness.context().windows().set_hosted_effect(effect);
+    harness.frame(Vec::new());
+    harness.frame(Vec::new());
+    let document = harness.document();
+    let mut left = Vec::from_iter(document.root());
+    let mut nodes = Vec::new();
+    while let Some(node) = left.pop() {
+        nodes.push((node, document.node_rect(node)));
+        left.extend(document.children(node));
+    }
+    nodes
+}

@@ -34,8 +34,10 @@ use super::{SHOWN, WindowRoot};
 
 mod glass;
 
+#[cfg(test)]
+pub(crate) use glass::is_glass;
 pub(crate) use glass::{Cut, Glazed, Glazier};
-use glass::{Step, changed_glass, is_glass, through_glass};
+use glass::{Step, changed_glass, through_glass};
 
 /// What the windows show of the root's frames: the surfaces of the last, drawn into the
 /// document as one drawing per window, the host's own and each the root opened.
@@ -945,7 +947,7 @@ fn shown_of(
             Host::picture(window).map(Shown::Window)
         }
         // Glass is the only effect it draws.
-        Surface::Fill if is_glass(layer) => Some(Shown::Glass(Cut::default())),
+        Surface::Fill if glass::is_glass(layer) => Some(Shown::Glass(Cut::default())),
         surface => texture(surface),
     };
     // A layer whose surface shows nothing yet (a child its app has not drawn) still shows its

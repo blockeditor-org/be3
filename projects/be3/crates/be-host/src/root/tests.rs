@@ -1,4 +1,4 @@
-use crate::root::window::{Cut, Shown, changed_area};
+use crate::root::window::{self, Cut, Shown, changed_area};
 use be_lib_glass::{GlassLook, NAME};
 use be_lib_layers::{Affine, Layer, LayerId, LayerInput, Surface};
 use be_lib_ui_types::effect::{EffectPane, EffectSlab};
@@ -8,6 +8,7 @@ use beui_renderer_wgpu::present::OpenDevice;
 
 mod a_host_frame_steps_the_root_again_only_for_answers_within_its_bound_and_deadline;
 mod a_long_first_pass_that_waited_on_apps_still_allows_a_short_re_pass;
+mod a_slab_with_a_pane_no_one_can_read_shows_its_plain_fills;
 mod a_window_of_its_own_is_found_by_the_roots_id_and_an_overlay_is_not;
 mod a_window_opens_over_the_background_kept_and_takes_the_one_the_root_asks;
 mod glass_is_redrawn_where_what_changed_near_it_shows_through;
