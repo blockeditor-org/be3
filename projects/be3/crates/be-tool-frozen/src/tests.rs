@@ -9,6 +9,7 @@ use uuid::Uuid;
 use crate::scene;
 use crate::snapshots::{SNAPSHOTS, Snapshot};
 
+mod a_snapshot_made_now_serves_what_it_held;
 mod every_snapshot_of_a_servers_data_still_serves_what_it_held;
 
 pub(crate) fn sources() -> be_tool_cli::tracker::Sources {
@@ -24,8 +25,12 @@ fn config() -> be_server::ServerConfig {
     }
 }
 
-async fn start(data: Option<PathBuf>) -> Running {
+fn install() {
     be_lib_build_id::install("frozen");
+}
+
+async fn start(data: Option<PathBuf>) -> Running {
+    install();
     match data {
         Some(data) => Running::at(data, config()).await,
         None => Running::start(config()).await,
@@ -44,14 +49,14 @@ impl Drop for Unpacked {
     }
 }
 
-fn unpack(snapshot: &Snapshot) -> Unpacked {
+fn unpack(snapshot: &Snapshot, files: &[u8]) -> Unpacked {
     let root = std::env::temp_dir().join(format!("be-frozen-{}-{}", snapshot.name, Uuid::new_v4()));
     let unpacked = Unpacked {
         data: root.join("data"),
         backup: root.join("backup"),
         root,
     };
-    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(snapshot.files)).unwrap();
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(files)).unwrap();
     for index in 0..archive.len() {
         let mut file = archive.by_index(index).unwrap();
         let name = file.enclosed_name().unwrap();

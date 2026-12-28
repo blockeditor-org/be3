@@ -239,7 +239,7 @@ Two registrations trip agents up:
   Rust type. A test that undoes, or holds blocks of a type it never names (an
   embedded child), registers them first with
   `test.store().register(my_block_types::registrations())`.
-- The unit tests of be-host, be-tool-cli, be-block-sync and be-block-frozen
+- The unit tests of be-host, be-tool-cli, be-block-sync and be-tool-frozen
   run every app's module in process from `be_type_bundle::sources()`: add the
   new crate to `sources()` and `knows()` in `projects/be3/crates/be-type-bundle`, named by
   the app's manifest id. A module's session tag is a hash of that name, so

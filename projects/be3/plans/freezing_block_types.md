@@ -55,7 +55,7 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
    update, and so does its entry in the add menu; the host knows which types are frozen
    (`kind.frozen`).
 5. **Freeze storage, text, `Folder`, `Workspace`, images and files together**, with a whole-server
-   snapshot and a `.block` fixture in be-block-frozen. A text's language is blank for Markdown, which
+   snapshot and a `.block` fixture in be-tool-frozen. A text's language is blank for Markdown, which
    it means for good. A struct a build writes back keeps the fields it does not know
    (`#[schema(unknown)]`), as the headers, contacts, pins and commits do: one frozen here that gained
    none is made again whole by what writes it. Update projects/be3/guides/frozen_formats.md and the design principle in AGENTS.md that says no format is frozen (the user approves that edit).

@@ -56,22 +56,22 @@ another branch may be misread later; it is thrown away, never kept.
 
 The rest exist with zero instances:
 
-- **Whole servers.** `projects/be3/crates/be-block-frozen/src/snapshots/` holds zipped
+- **Whole servers.** `projects/be3/crates/be-tool-frozen/src/snapshots/` holds zipped
   servers (a data directory and a backup of it, and what a device keeps that has
   work waiting to be sent), made by the `freeze` example
-  from `scene.rs` (whose doc comment lists what is in it) and listed in
+  (`src/freeze.rs`) from `scene.rs` (whose doc comment lists what is in it) and listed in
   `SNAPSHOTS` (src/snapshots.rs), which is empty. Its test serves each and
   reads it as the host and `be` do: signing in by emailed code, token and phrase,
   keys, names, content and history, contacts, the escrow chain, links,
   invitations, what the device kept, read with no connection and then sent, and
-  restoring the backup. While none is listed the test checks nothing, so run it
-  over one made for that before taking another. Take one with:
+  restoring the backup. Another test makes one and checks it the same way, so both keep up
+  with the server. Take one to keep with:
 
 ```
-./scripts/buck run //projects/be3/crates/be-block-frozen:example-freeze -- $PWD/projects/be3/crates/be-block-frozen/src/snapshots NAME
+./scripts/buck run //projects/be3/crates/be-tool-frozen:example-freeze -- $PWD/projects/be3/crates/be-tool-frozen/src/snapshots NAME
 ```
 
-- **Block files.** The `block-file` example of `projects/be3/crates/be-block-frozen` writes a
+- **Block files.** The `block-file` example of `projects/be3/crates/be-tool-frozen` writes a
   `.block` fixture (a folder with a text block and a linked tracker database);
   a test that uploads it into a new server as `be upload` does and reads it
   back would guard it.
