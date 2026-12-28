@@ -164,10 +164,10 @@ A scrim is a `Backdrop { color, radius }` the caller places in the overlay's
 content, around its panel. It marks the overlay's scrim rather than being a
 subtree of its own: the core keeps the scrim's node and lays it beneath the
 content over what the layer makes inert (the window, or the node it hangs
-from), counts it in the layer's covers for presses and embeds, makes the layer
-modal to assistive technology while it dims, and hands it to a host that paints
-scrims itself across other apps (`Context::windows().hosts_scrims()`) as a colour and a
-radius. No component draws one of its own: the face of a `Modal`, `Dialog`,
+from), counts it in the layer's covers for presses and embeds, and makes the layer
+modal to assistive technology while it dims. A program that paints none
+(`Context::windows().set_paints_scrims(false)`, as an app does) blocks what it covers and
+shows it undimmed. No component draws one of its own: the face of a `Modal`, `Dialog`,
 `ModalSheet` or `Window` places it, always as a `Backdrop` (the styled one names a `Scrim` and
 a `Radius`; Modals and dialogs).
 

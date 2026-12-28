@@ -66,16 +66,6 @@ fn frame_screens_and_reports_round_trip() {
             )],
             marks: Vec::new(),
             marks_painted: Vec::new(),
-            scrims: vec![Scrim {
-                rect: Rect::from_min_size(Pos2::new(0.0, 0.0), Vec2::new(640.0, 480.0)),
-                color: crate::accessibility::Color {
-                    red: 0,
-                    green: 0,
-                    blue: 0,
-                    alpha: 96,
-                },
-                radius: 10.0,
-            }],
             drawing: vec![Rect::from_min_size(
                 Pos2::new(0.0, 0.0),
                 Vec2::new(640.0, 400.0),

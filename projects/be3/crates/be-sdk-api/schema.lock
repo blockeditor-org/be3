@@ -1096,7 +1096,7 @@ struct FrameReport
   5 floating_painted
   6 marks
   7 marks_painted
-  8 scrims
+  8 retired scrims
   9 drawing
   10 claims
   11 description
@@ -2217,11 +2217,6 @@ struct ScreenRequest
 struct ScreenWindow
   1 screen
   2 window
-
-struct Scrim
-  1 rect
-  2 color
-  3 radius
 
 enum ScrollHint
   1 TopLeft
