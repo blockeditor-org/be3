@@ -1597,14 +1597,13 @@ impl Core {
         for cursor in &self.cursor_positions {
             let range = resolve_selection(document, cursor.pos);
             let first = lines.line_of(range.left);
-            for line in first..=lines.line_of(range.right) {
-                let start = lines.start(line);
-                let touched = line == first || start < range.right;
-                if touched && lines.folds(line) && !starts.contains(&start) {
-                    starts.push(start);
-                }
-            }
+            let last = lines.line_of(range.right);
+            // A selection that ends where a line starts does not touch it.
+            let ends_before = last > first && lines.start(last) == range.right;
+            starts.extend(lines.fold_starts(first..last + usize::from(!ends_before)));
         }
+        starts.sort_unstable();
+        starts.dedup();
         starts
     }
 
