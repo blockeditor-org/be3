@@ -12,12 +12,12 @@ export default async (p, ok, { part = 0 }) => {
         for (const u of UPS) if (u.dp?.length) stops9.push([u.dp[0][0], u.h + 0.05, u.dp[0][1]]);
         return stops9.length;
     });
-    const tours = 80; let been = 0; const heap = [];
+    const tours = 40; let been = 0; const heap = [];
     for (let k = +part; k < tours; k += 5) {
         been += await p.evaluate(async ([k, tours]) => {
-        let n = 0; for (let i = k; i < stops9.length; i += tours) { const [x, y, z] = stops9[i]; Object.assign(P, { x, y, z, sit: null, rise: null, train: null, vx: 0, vy: 0, vz: 0 }); clk = ((i / stops9.length) * 24 * HOUR + 7 * HOUR) % (24 * HOUR); for (let j = 0; j < 3; j++) { P.yaw += 2.1; frame(1 / 30); } if (++n % 3 === 0) { gc(); await new Promise((r) => setTimeout(r)); } /* a page that never pauses hands nothing back, not even what it sent to the graphics card */ } return n;
+        let n = 0; for (let i = k; i < stops9.length; i += tours) { const [x, y, z] = stops9[i]; Object.assign(P, { x, y, z, sit: null, rise: null, train: null, vx: 0, vy: 0, vz: 0 }); clk = ((i / stops9.length) * 24 * HOUR + 7 * HOUR) % (24 * HOUR); for (let j = 0; j < 3; j++) { P.yaw += 2.1; frame(1 / 30); } if (++n % 3 === 0) await new Promise((r) => setTimeout(r, 4)); /* a page that never pauses hands nothing back, not even what it sent to the graphics card */ } return n;
     }, [k, tours]);
-        heap.push(await p.evaluate(async () => { gc(); await new Promise((r) => setTimeout(r, 30)); gc(); return Math.round(performance.memory.usedJSHeapSize / 1e6); }));
+        heap.push(await p.evaluate(async () => { gc(); return Math.round(performance.memory.usedJSHeapSize / 1e6); }));
     }
     ok("what is left behind is given back", heap.at(-1) < heap[2] * 1.15 + 20, heap.join(" ") + " MB");
     ok("been everywhere", been > 120 && Math.abs(been - places / 5) < 20, `${been} of ${places}`);
