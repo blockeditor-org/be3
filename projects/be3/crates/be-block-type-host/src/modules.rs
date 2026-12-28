@@ -249,6 +249,24 @@ pub enum Heard {
     },
 }
 
+/// How the modules stand (`Modules::stands`).
+pub struct Stands {
+    settled: bool,
+    held_due: Option<Instant>,
+    wake_at: Option<Duration>,
+}
+
+impl Stands {
+    /// Whether they stand otherwise than they did `before`, or are to be looked at sooner.
+    pub fn sooner_or_other(&self, before: &Self) -> bool {
+        self.settled != before.settled
+            || self.held_due != before.held_due
+            || self
+                .wake_at
+                .is_some_and(|at| before.wake_at.is_none_or(|before| at < before))
+    }
+}
+
 pub struct Modules {
     modules: Vec<Module>,
     notify: Arc<Notify>,
@@ -659,7 +677,22 @@ impl Modules {
     /// that wait, so whoever pumps the modules must take it without waiting for another
     /// (`Replicas::woken`), or it sits there, unsettled, until a module next speaks.
     pub fn kept(&self) -> bool {
-        !self.backlog.is_empty() || !self.restarted.is_empty()
+        !self.backlog.is_empty() || !self.restarted.is_empty() || !self.stopped.is_empty()
+    }
+
+    /// Takes in what the modules sent, keeping for later what of it is the host's to act on
+    /// (`kept`).
+    pub fn keep_heard(&mut self) {
+        self.backlog = self.collect().into();
+    }
+
+    /// How the modules stand, for whoever waits for that to change.
+    pub fn stands(&mut self) -> Stands {
+        Stands {
+            settled: self.settled(),
+            held_due: self.held_due(),
+            wake_at: self.wake_at(),
+        }
     }
 
     /// The tag of the sessions of blocks of `content_type`, once its module described it.
@@ -922,6 +955,7 @@ impl Modules {
         }
     }
 
+    /// What the modules said since, after what was kept of it.
     fn collect(&mut self) -> Vec<(usize, Heard)> {
         let clock_now = self.now();
         let mut heard: Vec<(usize, Heard)> = self.backlog.drain(..).collect();

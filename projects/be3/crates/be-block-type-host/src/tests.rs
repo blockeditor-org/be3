@@ -113,6 +113,7 @@ mod a_stream_of_relays_under_keys_that_cannot_be_got_costs_one_search_per_key;
 mod a_submission_heard_after_its_replica_rejoined_lands_once;
 mod a_text_edit_waiting_behind_one_in_flight_over_a_restart_lands_after_a_crash;
 mod a_type_module_runs_in_rounds_with_the_same_trace_one_at_a_time_and_in_parallel;
+mod a_wake_of_a_module_that_said_nothing_is_not_passed_on;
 mod a_write_on_a_head_whose_root_does_not_open_fails;
 mod an_edit_and_a_definition_kept_beside_another_devices_head_both_reach_the_server;
 mod an_edit_carried_over_a_restart_goes_again_as_it_was_carried_after_a_crash;
@@ -481,8 +482,13 @@ fn listen(peer: &Peer<MemoryStore>) {
     });
 }
 
-/// Hands the replicas what the connection said since this was last asked.
-fn hear(peer: &Arc<Peer<MemoryStore>>, shared: &Arc<Mutex<Quiet>>, replicas: &mut Replicas<Quiet>) {
+/// Hands the replicas what the connection said since this was last asked, and answers whether it
+/// said anything: the replicas act on it at their next pump.
+fn hear(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+) -> bool {
     listen(peer);
     let heard: Vec<be_block_client::Event> = EVENTS.with(|events| {
         let mut events = events.borrow_mut();
@@ -491,9 +497,10 @@ fn hear(peer: &Arc<Peer<MemoryStore>>, shared: &Arc<Mutex<Quiet>>, replicas: &mu
         };
         std::iter::from_fn(|| receiver.try_recv().ok()).collect()
     });
-    for event in heard {
-        replicas.heard((peer, shared), &event);
+    for event in &heard {
+        replicas.heard((peer, shared), event);
     }
+    !heard.is_empty()
 }
 
 /// Waits for a module or the connection to say something, and hands the replicas all of it.
@@ -502,7 +509,10 @@ async fn step(
     shared: &Arc<Mutex<Quiet>>,
     replicas: &mut Replicas<Quiet>,
 ) {
-    hear(peer, shared, replicas);
+    if hear(peer, shared, replicas) {
+        replicas.pump((peer, shared)).await;
+        return;
+    }
     let listened = EVENTS.with(|events| events.borrow_mut().take());
     // A module's timer (a seal due once its edits go quiet) is fired as the worker's loop would.
     let wake_at = replicas.modules.wake_at();
@@ -1052,6 +1062,10 @@ async fn step_until_replicas(
     done: impl Fn(&Replicas<Quiet>, &Arc<Mutex<Quiet>>) -> bool,
 ) {
     let waited = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        // Listens before anything else runs, or what the server says meanwhile is missed. What a
+        // test let go of (`hold_rejoins`) goes on at the next pump, which no module asks for.
+        hear(peer, shared, replicas);
+        replicas.pump((peer, shared)).await;
         while !done(replicas, shared) {
             step(peer, shared, replicas).await;
         }
@@ -2127,7 +2141,10 @@ async fn joined_after_a_drain(
             if replicas.joined_blocks().contains(&block) {
                 return;
             }
-            step(peer, shared, replicas).await;
+            // What the pump published is to be sent first.
+            if peer.pending_commits(block).is_empty() {
+                step(peer, shared, replicas).await;
+            }
         }
     })
     .await;
