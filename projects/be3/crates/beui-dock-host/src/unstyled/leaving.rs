@@ -93,17 +93,16 @@ pub(super) fn DockPage(dock: State, leaf: LeafId) -> NodeId {
                     pages.with(|pages| pages.first() != Some(&page))
                 });
                 let body = match page {
-                    Page::Tab => view! {
-                        <DockTabBody dock leaf />
-                    },
-                    Page::Left(tab) => {
-                        let tab = create_memo(move || Some(tab));
+                    Page::Tab => {
+                        let shown = create_memo(move || state.with(|state| state.active_tab(leaf)));
                         view! {
-                            <DockBarred dock holder={BarHolder::Tab(tab)}>
-                                <fluid::DockHeldSize dock>
-                                    <DockPanel dock tab />
-                                </fluid::DockHeldSize>
-                            </DockBarred>
+                            <DockTabBody dock leaf shown />
+                        }
+                    }
+                    Page::Left(tab) => {
+                        let shown = create_memo(move || Some(tab));
+                        view! {
+                            <DockTabBody dock leaf shown />
                         }
                     }
                     Page::Group(group) => view! {
