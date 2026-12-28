@@ -290,7 +290,7 @@ chords do not reach it while a child has the focus
 (projects/be3/plans/deferred/command_palette_shortcuts.md).
 
 `open-palette(instance, blocks)` is quick open: the workspace's Ctrl+P (while
-the workspace itself has the focus) asks for it, and the palette lists the
+the workspace itself or nothing has the focus) asks for it, and the palette lists the
 blocks the stack's instance finds for what is typed (`stack.find-blocks`,
 be-host-blocks' `quick_open`: the blocks an editor shows whose names or
 folders match, of all the account may view, then the search index's hits, or

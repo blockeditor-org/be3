@@ -1,7 +1,6 @@
 use super::*;
 
 const SPLITTER: &str = "#dock.splitter.workspace";
-const SETTINGS_TAB: &str = "#dock.tab.549755813888";
 
 fn at(x: f32, y: f32) -> String {
     format!("{x:.0},{y:.0}")
@@ -10,8 +9,18 @@ fn at(x: f32, y: f32) -> String {
 #[test]
 fn the_workspace_splitter_reaches_over_the_files_and_its_tabs_scroll_with_the_wheel() {
     let mut host = HostTest::start(Options::default());
+    // More documents than the tab bar has room for, scrolled to the last.
+    let names = ["First", "Second", "Third", "Fourth", "Last"];
+    let names = names.map(|name| format!("{name} text of a long row"));
+    for name in &names {
+        start_adding_to_my_files(&mut host, "Text");
+        host.key("ctrl+a");
+        host.type_text(name);
+        host.key("Enter");
+        host.wait(&format!("Tab \"{name}\" selected"));
+    }
+    let last = format!("Tab \"{}\"", names[names.len() - 1]);
     host.wait(SPLITTER);
-    host.wait("#file-tree.unfiled.row");
     host.run(&["settle"]);
 
     let (x, y, _, height) = host.place(SPLITTER);
@@ -24,13 +33,14 @@ fn the_workspace_splitter_reaches_over_the_files_and_its_tabs_scroll_with_the_wh
     );
     host.snapshot("the_workspace_splitter_reaches_over_the_files_hovered");
 
-    let tab = host.place(SETTINGS_TAB);
-    let over_tabs = at(tab.0 + tab.2, tab.1 + tab.3 / 2.0);
-    host.run(&["wheel", &over_tabs, "2"]);
+    let tab = host.place(&last);
+    // Its start: its end is under the button that lists all tabs.
+    let over_tabs = at(tab.0 + 40.0, tab.1 + tab.3 / 2.0);
+    host.run(&["wheel", &over_tabs, "-2"]);
     host.run(&["settle"]);
-    let scrolled = host.place(SETTINGS_TAB);
+    let scrolled = host.place(&last);
     assert!(
-        scrolled.0 < tab.0,
+        scrolled.0 > tab.0,
         "a vertical wheel over the tab bar scrolls it sideways, {tab:?} to {scrolled:?}"
     );
     host.snapshot("the_workspace_splitter_reaches_over_the_files_tabs_scrolled");

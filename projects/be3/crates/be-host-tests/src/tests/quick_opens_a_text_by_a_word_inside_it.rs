@@ -25,11 +25,7 @@ fn quick_opens_a_text_by_a_word_inside_it() {
     host.run(&["settle"]);
     assert_eq!(host.count("Tab \"Orchard notes\""), 0, "the text is closed");
 
-    // The workspace's own focus, whose Ctrl+P opens quick open: its All tabs button, once its
-    // menu closes.
-    host.click("#dock.files.all-tabs");
-    host.key("Escape");
-    host.run(&["settle"]);
+    // Nothing is open any more, and the keyboard is where the person can go on.
     host.key("ctrl+p");
     host.wait("#root.palette.search");
     host.type_text("quinc");
