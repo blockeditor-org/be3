@@ -776,9 +776,7 @@ impl Editor {
     pub fn version_status(&self) -> Memo<Ready<be_sdk::VersionStatus>> {
         self.host().watch_version();
         let core = self.core();
-        answered(self.pushed(Pushed::Version), move || {
-            crate::content::ready(core.version_status())
-        })
+        answered(self.pushed(Pushed::Version), move || core.version_status())
     }
 
     /// The accounts that may view the editor's own block, each named by its contact card or by

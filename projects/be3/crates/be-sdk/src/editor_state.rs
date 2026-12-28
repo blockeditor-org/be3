@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use be_block_content::presence::{ChannelKind, PresenceKind};
 use be_block_content::{EditorViewContent, ViewStateKind};
 use be_lib_geometry::{CanvasView, Pos2, Rect, Vec2};
+use be_lib_ready::{Pending, Ready};
 use be_sdk_api::{ChildContent, FitArea, HostPanel, HostWindowId, ViewTarget};
 use uuid::Uuid;
 
@@ -435,10 +436,10 @@ impl EditorCore {
             .create_of_file(file, BlockParent::Block(self.0.block))
     }
 
-    pub fn version_status(&self) -> Result<crate::VersionStatus, crate::Unready> {
+    pub fn version_status(&self) -> Ready<crate::VersionStatus> {
         match self.0.host.version_known() {
             true => Ok(self.0.host.version_status()),
-            false => Err(crate::Unready::Loading),
+            false => Err(Pending::Loading),
         }
     }
 

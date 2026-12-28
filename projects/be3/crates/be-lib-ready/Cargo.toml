@@ -1,0 +1,9 @@
+[package]
+name = "be-lib-ready"
+description = "A value that may not have arrived yet, as an app's host and beui both name it"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true

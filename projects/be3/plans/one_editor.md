@@ -3,7 +3,7 @@
 Depends on: projects/be3/plans/simpler_code.md step 1.
 
 The interface step 2 of projects/be3/plans/simpler_code.md is to build: what an app's author sees of the
-app they write for. It is written down first, to be agreed to before it is built. No code of it exists.
+app they write for. It is agreed to; "Building it" says what is left.
 
 Today an author meets five objects that overlap: `EditorHost` (231 public functions), `EditorCore`,
 be-sdk-beui's `Editor`, `Blocks`, and `BlockGraph` under it. The same thing is reached several ways
@@ -539,28 +539,15 @@ Not listed: what keeps its name and its place.
 | `canvas_rect`, `content_rect`, `frame_anchor` | `Surface`, but for `canvas_rect`, which the map, the PDF and the game read: `canvas().rect` |
 | `revealed`, `resized` | `on_show_peer`, `on_resized` |
 
-## What to decide
-
-The document says what is recommended; these are the places where it could be otherwise.
-
-1. **`editor.content::<C>(editor.block_id())` for the editor's own content.** It is the call every app makes, and longer than
-   today's `block_content`. It is one call where there were three, as agreed. The alternative is to keep a
-   short form for the own block, which is a second way to say one thing. Written here: the one.
-2. **The shell's requests in the order they were asked** (the table above) is a change of behaviour,
-   though it looks like a mend. Written here: in order.
-3. **`Opening` in place of `Instance`** goes beyond the plan's step. Without it the triangle keeps an empty `connect` and an
-   `open_view` that sets up a module, which are the parts of it that read worst.
-
 ## Building it
 
 Each lands by itself, callers moved, nothing kept beside it:
 
-1. `Pending` and `Ready` in one crate that both be-sdk and beui use, in place of be-sdk's `Unready` and beui-reactive's.
-2. `Live<T>` and its `read` and `signal`, and the reads moved to it; `Pushed` goes.
-3. The callbacks, with the tests of "set late", of a second one, of one that drops itself, and of each row above that says **changes**.
-4. `Opening`, `App::views`, and `ShownView` with its editor.
-5. The six objects only some apps get, and `Surface`.
-6. `Editor` in be-sdk and be-sdk-beui's as traits on it; `EditorHost`, `EditorCore`, `BlockGraph` and `Blocks` go. The
+1. `Live<T>` and its `read` and `signal`, and the reads moved to it; `Pushed` goes.
+2. The callbacks, with the tests of "set late", of a second one, of one that drops itself, and of each row above that says **changes**.
+3. `Opening`, `App::views`, and `ShownView` with its editor.
+4. The six objects only some apps get, and `Surface`.
+5. `Editor` in be-sdk and be-sdk-beui's as traits on it; `EditorHost`, `EditorCore`, `BlockGraph` and `Blocks` go. The
    apps' callers are moved by a script that can be run again.
 
 What must not get slower is what is read most: `info` for each row of the file tree, and `scale` and `canvas` at each step of a

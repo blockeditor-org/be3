@@ -6,13 +6,14 @@ use std::task::{Context, Poll, Waker};
 
 use crate::computation::{Effect, create_binding};
 use crate::handed_on::on_handed_on;
-use crate::loading::{ErrorBoundary, Pending, Ready};
+use crate::loading::ErrorBoundary;
 use crate::runtime::check_tracked_read;
 use crate::scope::on_cleanup;
 use crate::signal::{Get, Set, Signal, create_signal};
 use crate::source::{Source, create_source};
 use crate::stored::StoredCell;
 use crate::trigger::{Trigger, create_trigger};
+use be_lib_ready::{Pending, Ready};
 
 /// A future the host's executor runs for an async memo.
 pub type LocalFuture = Pin<Box<dyn Future<Output = ()>>>;
