@@ -288,8 +288,7 @@ impl EditorSession {
             self.host.set_editable(context.editable);
         }
         if held.focus != context.focus {
-            self.host
-                .set_focused_block(context.focus.unwrap_or_default());
+            self.host.set_focused(context.focus.unwrap_or_default());
         }
         if held.hosting != context.hosting {
             self.host.set_hosting(context.hosting);
@@ -360,17 +359,8 @@ impl EditorSession {
     pub fn presence_visible(&mut self, visible: bool) {
         if self.own_block.is_some() {
             let value = visible.then(|| {
-                let peers = self
-                    .host
-                    .peers_since(None, 0)
-                    .map(|(_, peers)| peers)
-                    .unwrap_or_default();
-                let used = peers
-                    .iter()
-                    .filter(|peer| peer.kind == UserActive::ID)
-                    .filter_map(|peer| UserActive::decoded(&peer.value))
-                    .map(|user| user.color);
-                let color = pick_free_color(used);
+                let others = self.host.peers::<UserActive>().get();
+                let color = pick_free_color(others.into_iter().map(|(_, user)| user.color));
                 UserActive { color }.encoded()
             });
             self.host.show_presence(None, UserActive::ID, value);

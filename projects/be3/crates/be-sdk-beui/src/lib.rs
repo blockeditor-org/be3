@@ -21,10 +21,10 @@ mod editor;
 mod export;
 mod file_chooser;
 mod fitting;
-mod graph;
 pub mod headless;
 mod instance;
 mod layered_settings;
+mod live;
 mod loading;
 mod module;
 mod picking;
@@ -50,11 +50,11 @@ pub use editor::{
 pub use export::{ExportSettings, Exporter, ExporterOf, Made};
 pub use file_chooser::{ContentFileCreation, ContentFileReplace, FileChooser};
 pub use fitting::Fitting;
-pub use graph::{BlockList, BlockSizes, Blocks};
 pub use instance::BeuiApp;
 pub use layered_settings::{
     ChangesToast, LayeredSettings, LayeredSettingsRow, SettingHandle, SettingsChanges,
 };
+pub use live::LiveExt;
 pub use loading::{FailedChild, FailedPane, Loaded, LoadingPane, answer, hold_picture_while};
 pub use picking::PickAnchor;
 pub use related_content::RelatedContent;

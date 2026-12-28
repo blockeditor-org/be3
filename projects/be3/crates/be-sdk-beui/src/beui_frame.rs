@@ -17,7 +17,7 @@ use beui::{Key, KeyAt, KeyPhase, Pos2, Rect, Vec2, pos2};
 use crate::chrome::ChromeRoot;
 use crate::docked::DockedTabs;
 use crate::picking::Pickers;
-use crate::{BlockHistory, BlockInfo, BlockList, BlockQuery, Editor};
+use crate::{BlockHistory, BlockInfo, BlockList, BlockQuery, Editor, LiveExt};
 
 const PALETTE: Chord = Chord::ctrl(Key::P).shift();
 
@@ -193,7 +193,7 @@ pub(crate) fn FrameChrome(
                 on_action={move |(id, key): (u64, String)| {
                     notices.update(|shown| shown.retain(|toast| toast.id != id));
                     if key == VERSION_HISTORY {
-                        let history = editor.host().history(block);
+                        let history = editor.history(block).get();
                         editor.host().show_history(block, history.and_then(|it| it.restarted_at));
                     }
                 }}
@@ -295,7 +295,7 @@ impl Watched {
         let list = list.get_or_insert_with(|| {
             self.editor
                 .blocks()
-                .watch(BlockQuery::Block(self.editor.block_id()))
+                .blocks(BlockQuery::Block(self.editor.block_id()))
         });
         list.read().ok()?.into_iter().next()
     }
@@ -439,7 +439,7 @@ fn export_actions(editor: Editor, live: Memo<bool>) -> Vec<Action> {
             // The type's exporter of this name, as the catalog lists it: the host runs the
             // one of the type's own editor, so an editor that is not it offers none.
             let listed = create_memo(move || {
-                let types = editor.block_types();
+                let types = editor.block_types().read();
                 editor.host().block_type().and_then(|block_type| {
                     types
                         .exporters(block_type)
@@ -475,7 +475,7 @@ fn frame_actions(
 ) -> FrameActions {
     let id = editor.block_id();
     let can = |read: fn(&BarState) -> bool| create_memo(move || live.get() && state.with(read));
-    let hosting = editor.hosting();
+    let hosting = editor.hosting().signal();
     let hosted = create_memo(move || hosting.get() != HostingHere::No);
     let keep_hosting = create_signal(None);
     // Registered while this device hosts the block and gone with this effect's run when it no
@@ -571,7 +571,7 @@ pub(crate) fn FrameMenu(
     let watched = store(Watched {
         editor,
         list: RefCell::new(None),
-        history: editor.history(editor.block_id()),
+        history: editor.history(editor.block_id()).signal(),
     });
     let told_lost = Cell::new(false);
     create_effect(move || {

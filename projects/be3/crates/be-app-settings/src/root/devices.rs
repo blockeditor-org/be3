@@ -11,7 +11,7 @@ use be_sdk_beui::be_block_content::setting::Setting;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{BlockQuery, ContentProjection, Editor};
+use be_sdk_beui::{BlockQuery, ContentProjection, Editor, LiveExt};
 use uuid::Uuid;
 
 use crate::display::modes::{lock_after_label, rate_label, screen_off_label, size_label};
@@ -275,7 +275,10 @@ fn values(editor: Editor, kinds: impl Fn(uuid::Uuid) -> Option<Uuid>) -> Values 
 
 #[component]
 fn DevicesTable(editor: Editor, settings: ContentProjection<SettingsContent>) -> NodeId {
-    let children = editor.watch_blocks(BlockQuery::Children(editor.block_id()));
+    let children = editor
+        .blocks()
+        .blocks(BlockQuery::Children(editor.block_id()))
+        .signal();
     let model = create_memo(move || {
         let Ok(root) = settings.read(|settings| settings.root()) else {
             return Model::default();

@@ -17,7 +17,7 @@ use be_sdk_beui::beui::{
     Color32, FontFamily, FontId, Image, LineCap, LineJoin, NodeId, Path, PathElement, Pos2, Rect,
     Stroke, TextAlign, TextLayout, Vec2, native::line_height, pos2, reactive::Painter,
 };
-use be_sdk_beui::{Editor, ExportSettings, ExporterOf, Made, ThemeKind};
+use be_sdk_beui::{Editor, ExportSettings, ExporterOf, LiveExt, Made, ThemeKind};
 use be_type_infinite_canvas::{
     CanvasEntity, CanvasPoint, CanvasRaster, CanvasShape, CanvasTextWeight,
 };
@@ -157,6 +157,7 @@ impl Scene {
                     .editor
                     .blocks()
                     .info(state.editor.block_id())
+                    .read()
                     .and_then(|info| info.name())
                     .filter(|name| !name.trim().is_empty())
                     .unwrap_or_else(|| "Canvas".to_owned());
@@ -172,7 +173,7 @@ impl Scene {
         if entities.is_empty() {
             return Err(Pending::Failed("There is nothing to export.".to_owned()));
         }
-        let catalog = state.editor.block_types();
+        let catalog = state.editor.block_types().read();
         let embeds = entities
             .iter()
             .filter(|entity| entity.shape.embeds_block())
@@ -286,7 +287,7 @@ impl CanvasReader {
         let content = editor.block_content::<CanvasContent>();
         let listed = editor
             .blocks()
-            .watch(BlockQuery::References(editor.block_id()));
+            .blocks(BlockQuery::References(editor.block_id()));
         Self {
             editor,
             content,

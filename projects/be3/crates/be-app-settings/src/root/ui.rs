@@ -15,8 +15,8 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, TextAlign};
 use be_sdk_beui::root_settings::is_own_settings;
 use be_sdk_beui::{
-    BlockParent, BlockQuery, ContentProjection, Editor, FailedPane, LayeredSettings, LoadingPane,
-    PreferenceSourcesWatch, PushDevice, PushDeviceWatch,
+    BlockParent, BlockQuery, ContentProjection, Editor, FailedPane, LayeredSettings, LiveExt,
+    LoadingPane, PreferenceSourcesWatch, PushDevice, PushDeviceWatch,
 };
 use be_type_settings::EditorSettingsContent;
 use uuid::Uuid;
@@ -66,8 +66,8 @@ pub fn SettingsView(editor: Editor) -> NodeId {
     let own = create_memo(move || ours.get() == Some(true));
     let blocked = blocked(editor, settings, own);
     let blocks = editor.blocks();
-    let roots = store(blocks.watch(BlockQuery::Roots));
-    let _children = store(blocks.watch(BlockQuery::Children(block)));
+    let roots = store(blocks.blocks(BlockQuery::Roots));
+    let _children = store(blocks.blocks(BlockQuery::Children(block)));
     let shown = page_shown(editor, settings);
     let push_device = editor.watch::<PushDeviceWatch>();
     let display = LayeredSettings::<DisplaySettings>::this_device(editor).effective();
@@ -324,7 +324,7 @@ fn kept_offline(editor: Editor) -> Memo<String> {
 }
 
 pub(super) fn workspaces(editor: Editor) -> Memo<Vec<Uuid>> {
-    let roots = editor.watch_blocks(BlockQuery::Roots);
+    let roots = editor.blocks().blocks(BlockQuery::Roots).signal();
     let account = editor.blocks().account_id();
     create_memo(move || {
         let mut found: Vec<Uuid> = roots
@@ -336,7 +336,12 @@ pub(super) fn workspaces(editor: Editor) -> Memo<Vec<Uuid>> {
             .collect();
         found.sort_by_key(|id| {
             (
-                editor.blocks().info(*id).and_then(|info| info.author) != Some(account),
+                editor
+                    .blocks()
+                    .info(*id)
+                    .read()
+                    .and_then(|info| info.author)
+                    != Some(account),
                 *id,
             )
         });
@@ -356,7 +361,7 @@ fn Workspaces(editor: Editor, shown: Memo<Option<Link>>) -> DynamicSegment<ListI
             return CollectionItem::default();
         };
         let set = editor.settings_block(workspace).is_some();
-        let manages = editor.blocks().access(workspace).can_manage();
+        let manages = editor.blocks().access(workspace).read().can_manage();
         CollectionItem {
             label: block::name_of(editor, workspace),
             description: match (set, manages) {
@@ -399,7 +404,7 @@ fn Devices(
     let profiles = settings.project(|settings| settings.root().profiles());
     let client = editor.host().client_id();
     let used = settings.project(move |settings| settings.root().profile(client));
-    let children = editor.watch_blocks(BlockQuery::Children(block));
+    let children = editor.blocks().blocks(BlockQuery::Children(block)).signal();
     let links = create_memo(move || {
         let profiles = profiles.get().into_iter().map(Link::Profile);
         std::iter::once(Link::Devices)
@@ -491,7 +496,7 @@ fn Organization(editor: Editor, shown: Memo<Option<Link>>) -> DynamicSegment<Lis
                     links={vec![Link::Policies]}
                     item={move |_| CollectionItem {
                         label: "Policies".to_owned(),
-                        description: match editor.blocks().access(settings.get()).can_manage() {
+                        description: match editor.blocks().access(settings.get()).read().can_manage() {
                             true => "You administer them",
                             false => "Set by its administrators",
                         }
@@ -516,8 +521,8 @@ fn Organization(editor: Editor, shown: Memo<Option<Link>>) -> DynamicSegment<Lis
 pub fn SettingsProfileView(editor: Editor) -> NodeId {
     let profile = editor.block_content::<SettingsProfileContent>();
     let block = editor.block_id();
-    let listed = editor.blocks().watch(BlockQuery::Block(block));
-    let _roots = store(editor.blocks().watch(BlockQuery::Roots));
+    let listed = editor.blocks().blocks(BlockQuery::Block(block));
+    let _roots = store(editor.blocks().blocks(BlockQuery::Roots));
     let parent = create_memo(move || {
         listed
             .read()
@@ -624,7 +629,7 @@ const KINDS: [(Link, Uuid); 5] = [
 
 /// Which of `KINDS` has the page shown beside the list, of those `layer` holds.
 fn kind_shown<C: Layer>(editor: Editor, layer: ContentProjection<C>) -> Memo<Option<Link>> {
-    let focused = editor.focused_block();
+    let focused = editor.focused().signal();
     let blocks = layer.project(|layer| KINDS.map(|(_, kind)| layer.kind(kind)));
     create_memo(move || {
         let shown = focused.with(|focused| focused.block_id)?;
@@ -635,7 +640,7 @@ fn kind_shown<C: Layer>(editor: Editor, layer: ContentProjection<C>) -> Memo<Opt
 
 /// The link whose page is shown beside the list of `settings`: one, whichever section it is in.
 fn page_shown(editor: Editor, settings: ContentProjection<SettingsContent>) -> Memo<Option<Link>> {
-    let focused = editor.focused_block();
+    let focused = editor.focused().signal();
     let kind = kind_shown(editor, settings);
     let profiles = settings.project(|settings| settings.root().profiles());
     let workspaces = workspaces(editor);

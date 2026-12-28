@@ -1,3 +1,5 @@
+use be_sdk_api::blocks::{BlockSubject, BlockValue};
+
 use super::*;
 use crate::{BlockHistory, BlockQuery, BlockSize, Search, SearchResults};
 
@@ -10,8 +12,11 @@ fn answer(host: &EditorHost, block: Uuid, query: BlockQuery, search: &Search) {
         tree: 2,
     };
     host.set_sizes(query, [size]);
-    host.set_history(block, BlockHistory::default());
-    host.set_head(block, Ok(None));
+    host.answer(
+        BlockSubject::History(block),
+        BlockValue::History(BlockHistory::default()),
+    );
+    host.answer(BlockSubject::Head(block), BlockValue::Head(Ok(None)));
     host.set_search(search.clone(), SearchResults::default());
 }
 
@@ -32,11 +37,11 @@ fn an_answer_that_comes_as_nobody_watches_is_kept_for_who_watches_next_in_the_st
     };
     let watch = || {
         (
-            host.graph().watch(query),
-            host.graph().watch_sizes(query),
-            host.watch_history(block),
-            host.watch_head(block),
-            host.watch_search(search.clone()),
+            host.graph().blocks(query),
+            host.graph().block_sizes(query),
+            host.history(block),
+            host.stored_head(block),
+            host.search(search.clone()),
         )
     };
 
@@ -44,19 +49,19 @@ fn an_answer_that_comes_as_nobody_watches_is_kept_for_who_watches_next_in_the_st
     answer(&host, block, query, &search);
     let watched = watch();
     step();
-    assert!(watched.0.read().is_ok(), "the blocks");
-    assert!(watched.1.of(block).is_ok(), "the sizes");
-    assert!(host.history(block).is_some(), "the history");
-    assert!(host.head(block).is_some(), "the head");
-    assert!(host.search(&search).is_some(), "the search");
+    assert!(watched.0.get().is_ok(), "the blocks");
+    assert!(watched.1.get().is_some(), "the sizes");
+    assert!(watched.2.get().is_some(), "the history");
+    assert!(watched.3.get().is_ok(), "the head");
+    assert!(watched.4.get().is_some(), "the search");
 
     drop(watched);
     step();
     answer(&host, block, query, &search);
     step();
     let watched = watch();
-    assert!(watched.1.of(block).is_err(), "no old sizes");
-    assert!(host.history(block).is_none(), "no old history");
-    assert!(host.head(block).is_none(), "no old head");
-    assert!(host.search(&search).is_none(), "no old search");
+    assert!(watched.1.get().is_none(), "no old sizes");
+    assert!(watched.2.get().is_none(), "no old history");
+    assert!(watched.3.get().is_err(), "no old head");
+    assert!(watched.4.get().is_none(), "no old search");
 }

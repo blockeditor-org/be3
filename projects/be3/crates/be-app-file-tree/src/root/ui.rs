@@ -17,7 +17,8 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{ClipItem, MainPointer, NodeId, Rect};
 use be_sdk_beui::{
-    AccountRole, Arrival, BlockFilter, Editor, Press, RoleWatch, block_icon_color, phone_layout,
+    AccountRole, Arrival, BlockFilter, Editor, LiveExt, Press, RoleWatch, block_icon_color,
+    phone_layout,
 };
 use be_sdk_beui::{BlockParent, BlockQuery, DropAction};
 use be_sdk_database::tags::{ShownTag, TagChip};
@@ -72,7 +73,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
         arrangements,
         selection,
     };
-    let focused_block = editor.focused_block();
+    let focused_block = editor.focused().signal();
     let focused = create_memo(move || focused_block.with(focused_key));
 
     // A container has no editor, so opening one (from quick open, a card or its row) reveals
@@ -80,7 +81,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
     let container = create_memo(move || {
         focused_block.with(|focused| {
             let id = focused.block_id?;
-            let types = editor.block_types();
+            let types = editor.block_types().read();
             (types.press(focused.block_type) == Press::Zoom).then_some(id)
         })
     });
@@ -138,12 +139,12 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
 
 /// Shows the row of `key` in the files, open to it.
 fn reveal(editor: Editor, tree: FileTree, zoom: Zoom, key: &RowKey) {
-    let focused = editor.host().focused_block();
+    let focused = editor.focused().get();
     zoom.leave_for(key);
     tree.show_orphans();
     if focused
         .block_id
-        .and_then(|id| editor.blocks().info(id))
+        .and_then(|id| editor.blocks().info(id).read())
         .is_some_and(|info| info.parent == Some(BlockParent::Unfiled))
     {
         tree.show_unfiled();
@@ -177,7 +178,7 @@ fn FilesPage(tools: RowTools, query: Signal<String>, content_node: NodeRef) -> N
             .with(|focus| focus.as_ref().and_then(|focus| focus.row.id))
             .map_or(Display::Tree, |id| arrangements.of(id).display)
     });
-    let focused_block = editor.focused_block();
+    let focused_block = editor.focused().signal();
     let focused = create_memo(move || focused_block.with(focused_key));
 
     let item = move |key: RowKey| {
@@ -467,17 +468,15 @@ fn Inspector(
     let generated = field(|shown| &shown.generated);
     let shown_as = field(|shown| &shown.shown_as);
     // Asked for only while the dialog shows it, as every edit in the block changes it.
-    let sizes = create_memo(move || {
-        let block = block.get()?;
-        Some((block, editor.blocks().watch_sizes(BlockQuery::Block(block))))
-    });
     let size = create_memo(move || {
-        let size = sizes.with(|sizes| sizes.as_ref().map(|(block, sizes)| sizes.of(*block)));
-        match size {
-            None | Some(Err(_)) => "Loading…".to_owned(),
-            Some(Ok(None)) => "Unknown".to_owned(),
-            Some(Ok(Some(size))) => size_label(size),
-        }
+        let block = block.get()?;
+        let sizes = editor.blocks().block_sizes(BlockQuery::Block(block));
+        Some(sizes.read().map(|sizes| sizes.get(&block).copied()))
+    });
+    let size = create_memo(move || match size.get() {
+        None | Some(None) => "Loading…".to_owned(),
+        Some(Some(None)) => "Unknown".to_owned(),
+        Some(Some(Some(size))) => size_label(size),
     });
     let dismiss = move || inspecting.set(None);
     view! {
@@ -804,6 +803,7 @@ fn row_kind(editor: Editor, row: &Row) -> String {
     }
     editor
         .block_types()
+        .read()
         .display_name(row.block_type)
         .unwrap_or("Block")
         .to_owned()
@@ -842,7 +842,7 @@ pub(crate) fn OpenWith(editor: Editor, row: Memo<Option<Row>>) -> MenuItem {
     });
     let file_name = create_memo(move || row.get().and_then(|row| row.file_name));
     let editors = create_memo(move || {
-        let types = editor.block_types();
+        let types = editor.block_types().read();
         block.get().map_or_else(Vec::new, |(_, block_type)| {
             types
                 .editors_for(block_type, file_name.get().as_deref())
@@ -1060,7 +1060,11 @@ fn row_drops(tools: RowTools) -> Vec<RowDrops<RowKey>> {
 
 /// Where a block carried in from elsewhere is.
 fn source_of(editor: Editor, block: &ClipBlock) -> BlockParent {
-    let parent = editor.blocks().info(block.id).and_then(|info| info.parent);
+    let parent = editor
+        .blocks()
+        .info(block.id)
+        .read()
+        .and_then(|info| info.parent);
     parent.unwrap_or(BlockParent::Detached)
 }
 
@@ -1337,7 +1341,7 @@ fn picker(
     let phone = phone_layout();
     let picked: Picked = std::rc::Rc::new(move |picked, parent| {
         let block_type = picked.block_type;
-        let container = editor.block_types().press(block_type) == Press::Zoom;
+        let container = editor.block_types().read().press(block_type) == Press::Zoom;
         if picked.wants_a_name() && (container || !phone.get_untracked()) {
             renaming.rename_when_shown(picked.block_id, Some(parent));
         }

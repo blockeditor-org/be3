@@ -4,8 +4,8 @@ use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{
-    BlockFilter, BlockLink, ChildTarget, Editor, VersionCommand, VersionHistory, VersionSteps,
-    short_id,
+    BlockFilter, BlockLink, ChildTarget, Editor, LiveExt, VersionCommand, VersionHistory,
+    VersionSteps, short_id,
 };
 use beui::Overflow;
 use beui::{Align, Direction};
@@ -14,7 +14,7 @@ use beui::{Align, Direction};
 pub fn RepositoryView(editor: Editor) -> NodeId {
     let content = editor.block_content::<RepositoryContent>();
     let upstream = content.project(|content| content.root().upstream);
-    let status = hold(editor.version_status());
+    let status = hold(editor.version_status().signal());
     let editable = editor.editable();
     let branches = create_memo(move || {
         status.with(|status| {

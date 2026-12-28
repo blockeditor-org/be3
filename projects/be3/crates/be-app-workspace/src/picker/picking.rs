@@ -8,7 +8,7 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::sheet_stands_at;
 use be_sdk_beui::{
     BlockInfo, BlockList, BlockParent, BlockQuery, ChildState, CreationProgress, DialogAnswer,
-    Editor, EditorHost, ImportedBlock,
+    Editor, EditorHost, ImportedBlock, LiveExt,
 };
 use uuid::Uuid;
 
@@ -88,7 +88,7 @@ impl Picker {
             && !state.named.get()
         {
             let answered = !matches!(self.watched(id), Err(Pending::Loading))
-                || self.editor.blocks().info(id).is_some();
+                || self.editor.blocks().info(id).read().is_some();
             state.named.set(answered);
             return state.named.get();
         }
@@ -96,14 +96,14 @@ impl Picker {
     }
 
     pub(crate) fn types(&self) -> Rc<BlockCatalog> {
-        self.editor.block_types()
+        self.editor.block_types().read()
     }
 
     pub(crate) fn info(&self, id: Uuid) -> Option<BlockInfo> {
         self.watched(id)
             .ok()
             .and_then(|list| list.into_iter().next())
-            .or_else(|| self.editor.blocks().info(id))
+            .or_else(|| self.editor.blocks().info(id).read())
     }
 
     fn watched(&self, id: Uuid) -> Ready<Vec<BlockInfo>> {
@@ -112,7 +112,7 @@ impl Picker {
         let mut handles = inner.handles.borrow_mut();
         let list = handles
             .entry(id)
-            .or_insert_with(|| blocks.watch(BlockQuery::Block(id)));
+            .or_insert_with(|| blocks.blocks(BlockQuery::Block(id)));
         list.read()
     }
 
@@ -122,8 +122,8 @@ impl Picker {
         let mut held = inner.roots.borrow_mut();
         let (roots, shared) = held.get_or_insert_with(|| {
             (
-                blocks.watch(BlockQuery::Roots),
-                blocks.watch(BlockQuery::Shared),
+                blocks.blocks(BlockQuery::Roots),
+                blocks.blocks(BlockQuery::Shared),
             )
         });
         (
@@ -194,7 +194,7 @@ impl Picker {
         let mut changed = lists.len() != before;
         for query in wants {
             if !lists.contains_key(query) {
-                lists.insert(*query, blocks.watch(*query));
+                lists.insert(*query, blocks.blocks(*query));
                 changed = true;
             }
         }

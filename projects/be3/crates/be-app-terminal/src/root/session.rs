@@ -3,7 +3,7 @@ use std::rc::Rc;
 use be_sdk_beui::be_block_content::ObjectId;
 use be_sdk_beui::be_block_content::be_block_model::{FieldRef, List};
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::{ContentProjection, Editor};
+use be_sdk_beui::{ContentProjection, Editor, LiveExt};
 use be_sdk_terminal::{Fit, Lines, TerminalInput};
 use be_type_terminal::{
     Terminal, TerminalColors, TerminalContent, TerminalCursor, TerminalHost, TerminalLine,
@@ -43,7 +43,7 @@ impl Session {
     pub(crate) fn new(editor: Editor) -> Self {
         let content = editor.block_content::<TerminalContent>();
         let writer = content.field(ObjectId::ROOT, Terminal::HOST);
-        let peers = editor.peers::<TerminalHost>();
+        let peers = editor.peers::<TerminalHost>().signal();
         let host = create_memo(move || {
             let writer = writer.get();
             peers.with(|hosts| {

@@ -16,7 +16,7 @@ impl Editor {
     }
 
     pub fn set_tagged(&self, block: Uuid, tag: Uuid, on: bool) {
-        let Some(info) = untrack(|| self.blocks().info(block)) else {
+        let Some(info) = self.blocks().info(block).get() else {
             return;
         };
         let tags = retagged(&info.metadata, tag, on);

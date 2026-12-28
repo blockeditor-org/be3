@@ -4,7 +4,7 @@ use be_sdk_beui::be_block_content::Root;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{BlockParent, Editor, LayeredSettingsRow};
+use be_sdk_beui::{BlockParent, Editor, LayeredSettingsRow, LiveExt};
 
 use uuid::Uuid;
 
@@ -20,6 +20,7 @@ pub(super) fn RemapperSetting(editor: Editor, settings: Settings, read_only: Mem
     let remappers = create_memo(move || {
         editor
             .block_types()
+            .read()
             .editors_for(InputRemapper::CONTENT_TYPE, None)
             .into_iter()
             .filter(|entry| entry.edits == be_sdk_beui::Edits::Type(InputRemapper::CONTENT_TYPE))

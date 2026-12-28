@@ -4,7 +4,7 @@ use std::ops::Range;
 use be_sdk_beui::be_block_content::be_block_model::Sequence;
 use be_sdk_beui::be_block_content::block_url::{block_url, block_urls_in};
 use be_sdk_beui::be_sdk_ui::{BlockLabel, Reach};
-use be_sdk_beui::label_glyph;
+use be_sdk_beui::{LiveExt, label_glyph};
 use beui::reactive::Get;
 use beui::styled::TextWidget;
 use beui_text_editor_core::TextLanguage;
@@ -52,7 +52,7 @@ pub(crate) fn resolve_embeds(state: &State) -> Vec<ResolvedEmbed> {
         .document
         .with_text(|text| parse_embeds(text, state.organization_id, markdown));
     let references = state.inner().dependencies.read().unwrap_or_default();
-    let types = state.editor.block_types();
+    let types = state.editor.block_types().read();
     let referenced = references
         .iter()
         .map(|reference| (reference.id, reference.label(types.as_ref())))
@@ -68,6 +68,7 @@ pub(crate) fn resolve_embeds(state: &State) -> Vec<ResolvedEmbed> {
                     .inner()
                     .client
                     .info(id)
+                    .read()
                     .map(|block| block.label(types.as_ref()))
             });
             let available = label.is_some();

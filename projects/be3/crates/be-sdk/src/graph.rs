@@ -1,6 +1,6 @@
 use be_lib_stable_hash::HashMap;
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::VecDeque;
 use std::rc::Rc;
 
 use be_block_content::{BlockMetadata, Definition, Entries};
@@ -10,7 +10,8 @@ use be_sdk_api::{AccessLevel, BlockParent, BlockQuery, BlockSize};
 use uuid::Uuid;
 
 use crate::host::Waker;
-use crate::state::{Callbacks, Counted, Subscription};
+use crate::live::{Live, Subject, Told};
+use crate::state::{Counted, Subscription};
 
 const RETIRED: usize = 64;
 
@@ -210,70 +211,14 @@ pub(crate) struct GraphState {
     results: RefCell<HashMap<BlockQuery, Ready<Vec<BlockInfo>>>>,
     retired: RefCell<VecDeque<(BlockQuery, Vec<BlockInfo>)>>,
     known: RefCell<HashMap<Uuid, BlockInfo>>,
-    revision: Cell<u64>,
-    changed_queries: RefCell<BTreeSet<BlockQuery>>,
-    /// The queries whose blocks, or their order, changed since announced: a change to one block's
-    /// info alone (its name) is in `changed_blocks`, not here.
-    changed_orders: RefCell<BTreeSet<BlockQuery>>,
-    changed_blocks: RefCell<BTreeSet<Uuid>>,
-    pub(crate) changes: crate::state::ChangeFlags,
-    ready: RefCell<Option<Rc<dyn Fn() -> bool>>>,
     commands: RefCell<Vec<GraphCommand>>,
-    on_query: Callbacks<BlockQuery, dyn Fn()>,
-    on_order: Callbacks<BlockQuery, dyn Fn()>,
-    on_info: Callbacks<Uuid, dyn Fn()>,
-    /// The sizes the host said of the blocks each query lists, while a `SizesWatch` follows it.
+    /// The sizes the host said of the blocks each query lists, while `BlockGraph::block_sizes`
+    /// follows it.
     sizes: RefCell<HashMap<BlockQuery, HashMap<Uuid, BlockSize>>>,
-    changed_sizes: RefCell<BTreeSet<(BlockQuery, Uuid)>>,
-    on_size: Callbacks<(BlockQuery, Uuid), dyn Fn()>,
-    on_any: Callbacks<(), dyn Fn()>,
+    pub(crate) told: Rc<Told>,
 }
 
 impl GraphState {
-    pub(crate) fn defer_unless(&self, ready: Rc<dyn Fn() -> bool>) {
-        *self.ready.borrow_mut() = Some(ready);
-    }
-
-    fn changed(&self) {
-        let ready = self.ready.borrow().clone();
-        match ready.is_none_or(|ready| ready()) {
-            true => self.announce(),
-            false => self.changes.raise(),
-        }
-    }
-
-    fn announce(&self) {
-        let queries = std::mem::take(&mut *self.changed_queries.borrow_mut());
-        let orders = std::mem::take(&mut *self.changed_orders.borrow_mut());
-        let blocks = std::mem::take(&mut *self.changed_blocks.borrow_mut());
-        let sizes = std::mem::take(&mut *self.changed_sizes.borrow_mut());
-        if queries.is_empty() && blocks.is_empty() && sizes.is_empty() {
-            return;
-        }
-        if !(queries.is_empty() && blocks.is_empty()) {
-            self.revision.set(self.revision.get() + 1);
-        }
-        let runs = self
-            .on_query
-            .of(&queries)
-            .into_iter()
-            .chain(self.on_order.of(&orders))
-            .chain(self.on_info.of(&blocks))
-            .chain(self.on_size.of(&sizes));
-        for run in runs.collect::<Vec<_>>() {
-            run();
-        }
-        if !queries.is_empty() {
-            for run in self.on_any.all() {
-                run();
-            }
-        }
-    }
-
-    pub(crate) fn flush(&self) {
-        self.announce();
-    }
-
     fn watch(&self, query: BlockQuery) -> Subscription {
         let subject = BlockSubject::Blocks(query);
         if !self.watches.holds(&subject) {
@@ -311,31 +256,19 @@ impl GraphState {
             .map(|size| (size.block_id, size))
             .collect();
         self.watches.heard(&BlockSubject::Sizes(query));
-        let was = self.sizes.borrow_mut().insert(query, sizes);
-        let (said, mut changed) = (self.sizes.borrow(), self.changed_sizes.borrow_mut());
-        match was {
-            // Everyone who asked is answered, for a block the query does not list too.
-            None => changed.extend(
-                self.on_size
-                    .keys()
-                    .into_iter()
-                    .filter(|(of, _)| *of == query),
-            ),
-            Some(was) => {
-                let ids: BTreeSet<Uuid> = was.keys().chain(said[&query].keys()).copied().collect();
-                let differs = |id: &Uuid| was.get(id) != said[&query].get(id);
-                changed.extend(ids.into_iter().filter(differs).map(|id| (query, id)));
-            }
+        let differs = self.sizes.borrow().get(&query) != Some(&sizes);
+        self.sizes.borrow_mut().insert(query, sizes);
+        if differs {
+            self.told
+                .changed(Subject::Block(BlockSubject::Sizes(query)));
         }
-        drop((said, changed));
-        self.changed();
     }
 
     fn know(&self, block: BlockInfo) {
         let id = block.id;
         let previous = self.known.borrow_mut().insert(id, block);
         if previous.as_ref() != self.known.borrow().get(&id) {
-            self.changed_blocks.borrow_mut().insert(id);
+            self.told.note(Subject::Info(id));
         }
     }
 
@@ -352,7 +285,7 @@ impl GraphState {
             _ => true,
         };
         if reordered {
-            self.changed_orders.borrow_mut().insert(query);
+            self.told.note(Subject::Order(query));
         }
         for block in &blocks {
             self.know(block.clone());
@@ -361,11 +294,9 @@ impl GraphState {
             && blocks.is_empty()
             && self.known.borrow_mut().remove(&id).is_some()
         {
-            self.changed_blocks.borrow_mut().insert(id);
+            self.told.note(Subject::Info(id));
         }
-        self.results.borrow_mut().insert(query, Ok(blocks));
-        self.changed_queries.borrow_mut().insert(query);
-        self.changed();
+        self.answer(query, Ok(blocks));
     }
 
     pub(crate) fn set_failure(&self, query: BlockQuery, error: String) {
@@ -378,26 +309,36 @@ impl GraphState {
 
     fn set_unready(&self, query: BlockQuery, why: Pending) {
         self.watches.heard(&BlockSubject::Blocks(query));
-        self.results.borrow_mut().insert(query, Err(why));
-        self.changed_queries.borrow_mut().insert(query);
-        self.changed_orders.borrow_mut().insert(query);
-        self.changed();
+        self.told.note(Subject::Order(query));
+        self.answer(query, Err(why));
     }
 
-    pub(crate) fn result(&self, query: BlockQuery) -> Ready<Vec<BlockInfo>> {
-        self.results
-            .borrow()
-            .get(&query)
-            .cloned()
-            .unwrap_or(Err(Pending::Loading))
+    fn answer(&self, query: BlockQuery, answer: Ready<Vec<BlockInfo>>) {
+        let failed = self.failing();
+        self.results.borrow_mut().insert(query, answer);
+        if self.failing() != failed {
+            self.told.note(Subject::Failing);
+        }
+        self.told
+            .changed(Subject::Block(BlockSubject::Blocks(query)));
+    }
+
+    fn failing(&self) -> bool {
+        let results = self.results.borrow();
+        let mut results = results.values();
+        results.any(|result| matches!(result, Err(Pending::Failed(_))))
+    }
+
+    fn result<T>(&self, query: BlockQuery, read: impl FnOnce(&Vec<BlockInfo>) -> T) -> Ready<T> {
+        match self.results.borrow().get(&query) {
+            Some(Ok(blocks)) => Ok(read(blocks)),
+            Some(Err(why)) => Err(why.clone()),
+            None => Err(Pending::Loading),
+        }
     }
 
     pub(crate) fn known(&self, id: Uuid) -> Option<BlockInfo> {
         self.known.borrow().get(&id).cloned()
-    }
-
-    pub(crate) fn revision(&self) -> u64 {
-        self.revision.get()
     }
 
     /// Asks `command` of the host. What it makes or names is known so at once, so an editor
@@ -427,7 +368,7 @@ impl GraphState {
         };
         if let Some(info) = known {
             self.know(info);
-            self.changed();
+            self.told.tell();
         }
         self.commands.borrow_mut().push(command);
     }
@@ -445,7 +386,7 @@ impl GraphState {
         };
         if let Some(info) = last {
             self.know(info);
-            self.changed();
+            self.told.tell();
         }
     }
 
@@ -548,12 +489,22 @@ impl BlockGraph {
         self.waker.wake();
     }
 
-    /// Answers the change's id, for `EditorHost::step_changes`.
-    pub fn set_name(&self, id: Uuid, name: Option<String>) -> Uuid {
+    /// Names the block, or clears its name; refuses a name past
+    /// `be_block_content::metadata::MAX_NAME_BYTES` (a rename shows why), where one taken from
+    /// content is cut to it first (`metadata::clip_name`). Answers the change's id, for
+    /// `EditorHost::step_changes`.
+    pub fn set_name(&self, id: Uuid, name: Option<String>) -> Result<Uuid, String> {
+        use be_block_content::metadata::{MAX_NAME_BYTES, name_too_long};
+        if name
+            .as_ref()
+            .is_some_and(|name| name.len() > MAX_NAME_BYTES)
+        {
+            return Err(name_too_long());
+        }
         let change = Uuid::now_v7();
         let named = be_block_content::NAME.definition(name.as_ref());
         self.define_as(id, Some(change), named);
-        change
+        Ok(change)
     }
 
     pub fn define(&self, id: Uuid, definition: Definition) {
@@ -570,121 +521,82 @@ impl BlockGraph {
         self.waker.wake();
     }
 
-    pub fn watch(&self, query: BlockQuery) -> BlockWatch {
+    /// The blocks `query` finds.
+    pub fn blocks(&self, query: BlockQuery) -> BlockList {
+        self.listed(
+            query,
+            Subject::Block(BlockSubject::Blocks(query)),
+            Vec::clone,
+        )
+    }
+
+    /// The ids of the blocks `query` finds, in order: it changes as they or their order do, and
+    /// not when only what is known of one does (its name), which `info` tells of that block alone.
+    pub fn block_ids(&self, query: BlockQuery) -> Live<Ready<Vec<Uuid>>> {
+        self.listed(query, Subject::Order(query), |blocks| {
+            blocks.iter().map(|block| block.id).collect()
+        })
+    }
+
+    fn listed<T: 'static>(
+        &self,
+        query: BlockQuery,
+        subject: Subject,
+        read: fn(&Vec<BlockInfo>) -> T,
+    ) -> Live<Ready<T>> {
         let held = self.graph.watch(query);
         self.waker.wake();
-        BlockWatch {
-            _held: held,
-            graph: Rc::clone(&self.graph),
-            query,
-        }
+        let graph = Rc::clone(&self.graph);
+        Live::awaited(&self.graph.told, subject, move || graph.result(query, read)).held_by(held)
     }
 
-    pub fn info(&self, id: Uuid) -> Option<BlockInfo> {
-        self.graph.known(id)
+    /// The sizes of the blocks `query` lists, but for one the host cannot say, none until it
+    /// answers. They change with every edit in one or below it: follow them only while something
+    /// shows or sorts by them.
+    pub fn block_sizes(&self, query: BlockQuery) -> Live<Option<HashMap<Uuid, BlockSize>>> {
+        let subject = BlockSubject::Sizes(query);
+        let held = self.graph.watches.hold(subject);
+        self.waker.wake();
+        let graph = Rc::clone(&self.graph);
+        Live::new(&self.graph.told, Subject::Block(subject), move || {
+            graph.sizes.borrow().get(&query).cloned()
+        })
+        .held_by(held)
     }
 
-    pub fn access(&self, id: Uuid) -> AccessLevel {
-        self.info(id).map_or(AccessLevel::None, |info| info.access)
+    /// What is known of block `id`, from whatever listed it: this asks for nothing.
+    pub fn info(&self, id: Uuid) -> Live<Option<BlockInfo>> {
+        let graph = Rc::clone(&self.graph);
+        Live::new(&self.graph.told, Subject::Info(id), move || graph.known(id))
     }
 
-    pub fn revision(&self) -> u64 {
-        self.graph.revision()
-    }
-
-    pub fn on_info(&self, id: Uuid, run: impl Fn() + 'static) -> Subscription {
-        self.graph.on_info.add(id, Rc::new(run))
+    pub fn access(&self, id: Uuid) -> Live<AccessLevel> {
+        let graph = Rc::clone(&self.graph);
+        Live::new(&self.graph.told, Subject::Info(id), move || {
+            let known = graph.known.borrow();
+            known.get(&id).map_or(AccessLevel::None, |info| info.access)
+        })
     }
 
     /// Whether the host failed to list something the editor watches, which it asks for again as
-    /// `EditorHost::try_again` says so.
-    pub fn failing(&self) -> bool {
-        let results = self.graph.results.borrow();
-        let mut results = results.values();
-        results.any(|result| matches!(result, Err(Pending::Failed(_))))
-    }
-
-    /// Runs `run` when what a query found changed, or failed, whichever it is.
-    pub fn on_any_change(&self, run: impl Fn() + 'static) -> Subscription {
-        self.graph.on_any.add((), Rc::new(run))
-    }
-
-    /// Follows the sizes of the blocks `query` lists, until dropped.
-    pub fn watch_sizes(&self, query: BlockQuery) -> SizesWatch {
-        let held = self.graph.watches.hold(BlockSubject::Sizes(query));
-        self.waker.wake();
-        SizesWatch {
-            _held: held,
-            graph: Rc::clone(&self.graph),
-            query,
-        }
+    /// `EditorHost::try_again` says so: read where what failed is shown, so that it offers to try
+    /// again only where that helps.
+    pub fn failing(&self) -> Live<bool> {
+        let graph = Rc::clone(&self.graph);
+        Live::new(&self.graph.told, Subject::Failing, move || graph.failing())
     }
 }
 
+/// The blocks a query lists (`BlockGraph::blocks`).
+pub type BlockList = Live<Ready<Vec<BlockInfo>>>;
+
 /// A full-text search over names and content (projects/be3/guides/blocks/host.md, "Search"): words, `"quoted
 /// phrases"`, the last word a prefix, over everything the account views or within a block's tree.
-/// Watched with `EditorHost::watch_search`, it is answered again whenever an index it read changes.
+/// `EditorHost::search` answers it again whenever an index it read changes.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct Search {
     pub text: String,
     pub within: Option<Uuid>,
-}
-
-pub struct BlockWatch {
-    _held: Subscription,
-    graph: Rc<GraphState>,
-    query: BlockQuery,
-}
-
-impl BlockWatch {
-    pub fn read(&self) -> Ready<Vec<BlockInfo>> {
-        self.graph.result(self.query)
-    }
-
-    pub fn on_change(&self, run: impl Fn() + 'static) -> Subscription {
-        self.graph.on_query.add(self.query, Rc::new(run))
-    }
-
-    /// The ids of the blocks found, in order: what `read` finds, without their info.
-    pub fn ids(&self) -> Ready<Vec<Uuid>> {
-        match self.graph.results.borrow().get(&self.query) {
-            Some(Ok(blocks)) => Ok(blocks.iter().map(|block| block.id).collect()),
-            Some(Err(unready)) => Err(unready.clone()),
-            None => Err(Pending::Loading),
-        }
-    }
-
-    /// Runs `run` when the blocks found, or their order, change, or the query fails: not when only
-    /// a found block's info changes, which `BlockGraph::on_info` tells of that block alone.
-    pub fn on_order_change(&self, run: impl Fn() + 'static) -> Subscription {
-        self.graph.on_order.add(self.query, Rc::new(run))
-    }
-
-    pub fn query(&self) -> BlockQuery {
-        self.query
-    }
-}
-
-/// Follows the sizes of the blocks a query lists, until dropped (`BlockGraph::watch_sizes`).
-pub struct SizesWatch {
-    _held: Subscription,
-    graph: Rc<GraphState>,
-    query: BlockQuery,
-}
-
-impl SizesWatch {
-    /// The size of block `id`: loading until the host answers, and none of a block the query does
-    /// not list or one whose size the host cannot say.
-    pub fn of(&self, id: Uuid) -> Ready<Option<BlockSize>> {
-        let sizes = self.graph.sizes.borrow();
-        let said = sizes.get(&self.query).ok_or(Pending::Loading)?;
-        Ok(said.get(&id).copied())
-    }
-
-    /// Runs `run` when what `of` says of block `id` changes.
-    pub fn on_change(&self, id: Uuid, run: impl Fn() + 'static) -> Subscription {
-        self.graph.on_size.add((self.query, id), Rc::new(run))
-    }
 }
 
 #[cfg(test)]

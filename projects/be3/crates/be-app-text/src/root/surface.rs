@@ -1,5 +1,5 @@
 use be_sdk_beui::be_block_content::BlockContent;
-use be_sdk_beui::{Arrival, Pushed, SearchLocation, be_sdk_ui::BlockLabel};
+use be_sdk_beui::{Arrival, LiveExt, Pushed, SearchLocation, be_sdk_ui::BlockLabel};
 use be_type_image::BlobFile as _;
 use be_type_image::ImageContent;
 use beui::NodeId;
@@ -200,9 +200,9 @@ fn embed_blocks(state: State, blocks: &[ClipBlock], byte: usize) {
         anchor: position,
         focus: position,
     });
-    let types = state.host().block_types();
+    let types = state.host().block_types().get();
     for block in blocks {
-        let name = match state.inner().client.info(block.id) {
+        let name = match state.inner().client.info(block.id).read() {
             Some(info) => info.label(types.as_ref()).name,
             None => BlockLabel::new(types.as_ref(), block.block_type, None, false).name,
         };

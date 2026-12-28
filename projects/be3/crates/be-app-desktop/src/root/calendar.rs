@@ -9,7 +9,7 @@ use be_sdk_beui::beui::icons::ICON_CALENDAR_DAYS;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::calendar::use_calendar_width;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{BlockParent, BlockQuery, Editor, utc_offset};
+use be_sdk_beui::{BlockParent, BlockQuery, Editor, LiveExt, utc_offset};
 use be_sdk_shell::Workspace;
 use be_type_database::database::{Database, DatabaseContent, DatabaseValue};
 use be_type_database::database_schema::{DatabaseFieldType, DatabaseSchema, DatabaseSchemaContent};
@@ -176,7 +176,10 @@ fn calendar_block(editor: Editor) -> Memo<Option<Uuid>> {
             .flatten()
             .and_then(|calendar| calendar.0.block())
     });
-    let children = editor.watch_blocks(BlockQuery::Children(editor.block_id()));
+    let children = editor
+        .blocks()
+        .blocks(BlockQuery::Children(editor.block_id()))
+        .signal();
     let created = create_signal(None::<Uuid>);
     let held = create_memo(move || {
         stored.get().filter(|id| {

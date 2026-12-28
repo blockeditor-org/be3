@@ -4,7 +4,7 @@ use be_sdk_beui::beui::datetime::DateTime;
 use be_sdk_beui::beui::dock::{DockEntry, DockId, DockOpensIn, DockTab, TabId};
 use be_sdk_beui::beui::icons::ICON_ROTATE_CCW_CLOCK;
 use be_sdk_beui::beui::{NodeId, reactive::*, styled::*};
-use be_sdk_beui::{ChildTarget, Editor, answer};
+use be_sdk_beui::{ChildTarget, Editor, LiveExt, answer};
 use be_sdk_beui::{Revision, RevisionPreview, RevisionsPage};
 use uuid::Uuid;
 
@@ -89,14 +89,10 @@ impl RevisionHistory {
             let shown = workspace.layout().is_shown(&history_tab(of.get()?));
             target.get().filter(|_| shown)
         });
-        let history = create_memo(move || {
-            let item = listed.get()?;
-            Some((item.id, editor.history(item.id)))
-        });
         // None until the host answers, so that what it lists is what the head names.
         let head = create_memo(move || {
-            let (block, history) = history.get()?;
-            Some((block, history.get()?.head))
+            let block = listed.get()?.id;
+            Some((block, editor.history(block).read()?.head))
         });
         let host = editor.host();
         let state = store(Requests::default());

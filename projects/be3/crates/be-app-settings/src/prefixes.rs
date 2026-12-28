@@ -2,7 +2,7 @@ use be_sdk_beui::be_block::PrefixRegistryContent;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Vec2};
-use be_sdk_beui::{BlockQuery, Editor, Loaded};
+use be_sdk_beui::{BlockQuery, Editor, LiveExt, Loaded};
 use uuid::Uuid;
 
 const INTRINSIC_WIDTH: f32 = 360.0;
@@ -69,9 +69,9 @@ fn PrefixesView(editor: Editor) -> NodeId {
 
 #[component]
 fn DatabaseName(editor: Editor, database: Uuid) -> NodeId {
-    let found = editor.watch_blocks(BlockQuery::Block(database));
+    let found = editor.blocks().blocks(BlockQuery::Block(database)).signal();
     let name = create_memo(move || {
-        let types = editor.block_types();
+        let types = editor.block_types().read();
         found
             .get()
             .ok()
