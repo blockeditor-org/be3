@@ -33,6 +33,10 @@ impl SettingsGraph for Listing {
         Some(Settings::default())
     }
 
+    fn unopened(&self, _: Uuid) -> Option<Unopened> {
+        None
+    }
+
     fn settings_profile(&self, _: Uuid) -> Option<SettingsProfile> {
         None
     }

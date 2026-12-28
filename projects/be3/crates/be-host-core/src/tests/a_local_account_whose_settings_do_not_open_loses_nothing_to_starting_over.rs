@@ -1,7 +1,5 @@
 use super::*;
 
-const IDENTITY: [u8; 32] = [7; 32];
-
 struct Newer;
 
 impl be_block_content::BlockContent for Newer {
@@ -22,34 +20,10 @@ impl be_block_content::BlockContent for Newer {
 #[test]
 fn a_local_account_whose_settings_do_not_open_loses_nothing_to_starting_over() {
     let harness = be_host_testing::Harness::start();
-    // Its one organization goes by its own id.
-    let organization = Uuid::new_v4();
-    let account = SavedAccount {
-        server: ServerLocation::Local,
-        id: organization,
-        email: String::new(),
-        name: "Local".to_owned(),
-        token: String::new(),
-        last_organization_id: Some(organization),
-        authorization: None,
-    };
-    let data = kept(&account, IDENTITY);
+    let (account, data) = local();
     let mut core = started(&data, String::new());
-    let settings = opens(&mut core, |view| view.settings.is_some()).settings;
-    core.stop();
-    be_host_stack::stop_and_wait();
-    drop(core);
-    let stack = std::path::Path::new(be_host_stack::instance::DATA);
-    let config = be_host_stack::Config {
-        local: true,
-        server_url: String::new(),
-        account: account.id,
-        organization,
-        identity: IDENTITY,
-        ..harness.config(stack.to_owned())
-    };
-    let settings = Uuid::from_bytes(settings.expect("they are shown").block);
-    be_host_stack::testing::save_locally(&config, settings, &Newer);
+    let settings = settings_of(&mut core);
+    stopped_over(core, &harness, &account, settings, &Newer);
 
     let mut core = started(&data, String::new());
     let view = opens(&mut core, |view| {
@@ -60,17 +34,18 @@ fn a_local_account_whose_settings_do_not_open_loses_nothing_to_starting_over() {
     };
     assert_eq!(failure.why, NotOpened::Settings, "{}", failure.detail);
 
-    let refs = be_host_stack::refs_in(stack).expect("the database opens");
+    let refs =
+        be_host_stack::refs_in(be_host_stack::instance::DATA.as_ref()).expect("the database opens");
     for keeps in [
         Keeps::Accounts,
         Keeps::Organizations,
         Keeps::Organization(KeptOrganization {
             account: account.id.into_bytes(),
-            organization: organization.into_bytes(),
+            organization: account.id.into_bytes(),
         }),
     ] {
         core.ask(CoreCommand::StartOver(keeps));
-        assert!(refs.knows("", account.id, organization).expect("it reads"));
+        assert!(refs.knows("", account.id, account.id).expect("it reads"));
     }
     let _ = std::fs::remove_dir_all(&data);
 }

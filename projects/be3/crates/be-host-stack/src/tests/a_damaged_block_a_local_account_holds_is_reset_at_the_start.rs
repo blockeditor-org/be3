@@ -1,17 +1,4 @@
-use be_block_model::{Document, Model};
-
 use super::*;
-
-/// A build whose count is in words.
-#[derive(Clone, Debug, Default, Model, PartialEq)]
-#[schema(unfrozen)]
-struct Worded {
-    count: String,
-}
-
-impl be_block_content::Root for Worded {
-    const CONTENT_TYPE: Uuid = CounterContent::CONTENT_TYPE;
-}
 
 /// What a device holds itself, such as its settings, is reset when it does not read, with no
 /// server either: an account kept on this device alone opens again.
@@ -25,10 +12,7 @@ fn a_damaged_block_a_local_account_holds_is_reset_at_the_start() {
         ..harness.config(harness.directory.join("local"))
     };
     let block = Uuid::new_v4();
-    let words = Document::new(&Worded {
-        count: "five".to_owned(),
-    });
-    crate::testing::save_locally(&config, block, &words);
+    crate::testing::save_locally(&config, block, &Damaged);
 
     start(config);
     hold(block, CounterContent::CONTENT_TYPE);

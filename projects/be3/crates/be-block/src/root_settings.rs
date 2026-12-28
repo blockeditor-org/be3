@@ -10,6 +10,16 @@ use uuid::Uuid;
 use crate::SettingsContent;
 use crate::settings::{Settings, SettingsProfile};
 
+/// Why settings are not waited for.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Unopened {
+    /// They don't open here as they are: of a newer build, damaged, or not on this device while
+    /// their server is out of reach.
+    ForNow,
+    /// Part of them is nowhere to be found any more.
+    ForGood,
+}
+
 pub trait SettingsGraph {
     /// The blocks at the root with their types and authors, or `None` until the roots have
     /// been listed. The rules read only the `Settings` among them, so a reader may leave the
@@ -17,6 +27,8 @@ pub trait SettingsGraph {
     fn roots(&self) -> Option<Vec<(Uuid, Uuid, Uuid)>>;
     fn account(&self) -> Uuid;
     fn settings(&self, block: Uuid) -> Option<Settings>;
+    /// Whether the settings `block` don't open rather than having yet to.
+    fn unopened(&self, block: Uuid) -> Option<Unopened>;
     fn settings_profile(&self, block: Uuid) -> Option<SettingsProfile>;
     /// Makes `block` at `parent`, the root or a block; `owner_only` makes one only this
     /// account reads (`KindVisibility::Owner`).
@@ -70,30 +82,35 @@ pub struct RootSettings {
 }
 
 impl RootSettings {
+    /// The account's settings, once each of its blocks loaded that opens: one that doesn't says
+    /// nothing until it does.
     pub fn read(&self, graph: &dyn SettingsGraph) -> Option<HeldSettings> {
-        let blocks = own_settings_blocks(graph)?;
-        let Some(&block) = blocks.first() else {
-            let block = self.created?;
-            return Some(HeldSettings {
-                block,
-                settings: graph.settings(block)?,
-            });
-        };
+        let mut blocks = own_settings_blocks(graph)?;
+        blocks.retain(|block| graph.unopened(*block).is_none());
+        if blocks.is_empty() {
+            blocks.extend(self.created);
+        }
         let held: Vec<Settings> = blocks
             .iter()
             .map(|block| graph.settings(*block))
             .collect::<Option<_>>()?;
         Some(HeldSettings {
-            block,
+            block: *blocks.first()?,
             settings: Settings::merged(held),
         })
     }
 
+    /// The block the account's settings are written to: the first that opens, or else the first
+    /// that still may.
     pub fn find(&self, graph: &dyn SettingsGraph) -> Option<Uuid> {
-        own_settings_blocks(graph)?
-            .first()
-            .copied()
+        let blocks = own_settings_blocks(graph)?;
+        let first = |unopened: Option<Unopened>| {
+            let mut blocks = blocks.iter().copied();
+            blocks.find(|block| graph.unopened(*block) == unopened)
+        };
+        first(None)
             .or(self.created)
+            .or_else(|| first(Some(Unopened::ForNow)))
     }
 
     pub fn ensure(&mut self, graph: &dyn SettingsGraph) -> Option<Uuid> {
@@ -101,7 +118,8 @@ impl RootSettings {
             .map(|(block, _)| block)
     }
 
-    /// The account's `Settings` block, made with `content` when it has none, and whether it
+    /// The account's `Settings` block, made with `content` when it has none but ones gone for
+    /// good (`Unopened::ForGood`), and whether it
     /// was made here: a block just made can't be read back yet, so whatever it should hold
     /// goes in `content` rather than in an edit after it.
     pub fn ensure_with(

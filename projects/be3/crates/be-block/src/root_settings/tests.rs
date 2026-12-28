@@ -5,6 +5,7 @@ use std::cell::RefCell;
 mod a_kind_made_for_an_account_with_no_settings_lands_at_once;
 mod an_owner_only_kind_makes_its_block_owner_only;
 mod settings_are_made_only_once_the_roots_are_listed_and_never_beside_the_accounts;
+mod settings_that_do_not_open_leave_the_others_to_read;
 mod the_blocks_settings_are_read_from_are_named_as_far_as_they_were_read;
 
 #[derive(Default)]
@@ -34,6 +35,10 @@ impl SettingsGraph for Graph {
 
     fn settings(&self, block: Uuid) -> Option<Settings> {
         (self.loaded && *self.settings.borrow() == Some(block)).then(Settings::default)
+    }
+
+    fn unopened(&self, _: Uuid) -> Option<Unopened> {
+        None
     }
 
     fn settings_profile(&self, _: Uuid) -> Option<SettingsProfile> {

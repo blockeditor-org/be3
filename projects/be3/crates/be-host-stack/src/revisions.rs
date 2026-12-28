@@ -118,7 +118,12 @@ pub(super) async fn load_child(
             Ok(content) => preview.content = Some(content),
             Err(told) => {
                 let damaged = false;
-                held.unreadable.insert(alias, Unopened { told, damaged });
+                let unopened = Unopened {
+                    told,
+                    damaged,
+                    gone: false,
+                };
+                held.unreadable.insert(alias, unopened);
             }
         }
         held.touch(alias);

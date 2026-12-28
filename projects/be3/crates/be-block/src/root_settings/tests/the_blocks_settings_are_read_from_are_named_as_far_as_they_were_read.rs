@@ -20,6 +20,10 @@ impl SettingsGraph for Read {
         (block == self.settings.0).then(|| self.settings.1.root().clone())
     }
 
+    fn unopened(&self, _: Uuid) -> Option<Unopened> {
+        None
+    }
+
     fn settings_profile(&self, block: Uuid) -> Option<SettingsProfile> {
         let (profile, content) = self.profile.as_ref()?;
         (block == *profile).then(|| content.root().clone())
