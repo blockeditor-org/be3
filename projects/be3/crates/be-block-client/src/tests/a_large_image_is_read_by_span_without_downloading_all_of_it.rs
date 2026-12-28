@@ -32,7 +32,7 @@ async fn a_large_image_is_read_by_span_without_downloading_all_of_it() {
     );
     let after_header = reader.commits().vault().store().total_bytes();
 
-    let start = loaded.payload_offset();
+    let start = loaded.payload_range().start;
     let slice = reader
         .read_span(&manifest, start + 300_000, 512)
         .await

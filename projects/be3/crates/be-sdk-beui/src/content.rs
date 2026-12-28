@@ -454,10 +454,9 @@ impl<K: be_block_content::BlobKind> ContentProjection<be_block_content::Blob<K>>
     /// The payload, which a kind that loads only its header (`BlobKind::LOADS`) leaves in the
     /// store: read by range once the first snapshot arrives, and again with each new one (a
     /// replacement), never on a header edit; a read that failed is read again at the next
-    /// revision announced. The range is where the payload starts in the
-    /// visible blob, as the replica reads its visible content, and the payload's length in the
-    /// snapshot (`Blob::payload_range`): a header edited since the snapshot (the size and
-    /// thumbhash an image records) moves where the payload starts but not how long it is.
+    /// revision announced. The range is the visible blob's (`Blob::payload_range`), as the replica
+    /// reads its visible content: a header edited since the snapshot (the size and thumbhash an
+    /// image records) moves where the payload starts.
     ///
     /// A preview it is asked for in waits for it (`hold_picture_while`).
     pub fn payload(&self) -> AsyncMemo<Payload> {
@@ -478,26 +477,17 @@ impl<K: be_block_content::BlobKind> ContentProjection<be_block_content::Blob<K>>
             let stored = create_memo(move || {
                 announced.track();
                 this.ready()?;
-                let live = this.live();
-                ready(live.stored_length()).map(|length| (length, live.snapshots()))
+                Ok::<_, Pending>(this.live().snapshots())
             });
             let payload = create_async_memo(move || {
                 let stored = stored.get();
                 let live = this.live();
-                let read = stored.map(|(length, _)| {
-                    let (start, length, held) = live.visible(|blob| {
-                        let (start, length) = blob.payload_range(length);
-                        let whole = blob.data().len() as u64 == length;
-                        (
-                            start,
-                            length,
-                            whole.then(|| Payload(Rc::new(blob.data().to_vec()))),
-                        )
-                    });
-                    match held {
-                        Some(held) => Ok(held),
-                        None => Err(live.read_range(start, length)),
-                    }
+                let read = stored.map(|_| {
+                    live.visible(|blob| match blob.is_loaded() {
+                        true => Ok(Payload(Rc::new(blob.data().to_vec()))),
+                        false => Err(blob.payload_range()),
+                    })
+                    .map_err(|range| live.read_range(range.start, range.end - range.start))
                 });
                 async move {
                     match read? {

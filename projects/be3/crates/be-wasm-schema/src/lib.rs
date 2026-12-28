@@ -93,6 +93,7 @@ extern crate self as be_wasm_schema;
 
 mod describe;
 pub mod frozen;
+mod head;
 mod impls;
 pub mod interface;
 mod kept;
@@ -105,6 +106,7 @@ use std::fmt;
 
 pub use be_wasm_schema_derive::Schema;
 pub use describe::{Definition, Describer, Descriptor, Growth, Member, Shape, compatible};
+pub use head::{decode_head, encode_head};
 pub use kept::{Kept, Raw, Unknown, UnknownVariant};
 pub use walk::{dump, dump_as, levels, map_references, references};
 pub use wire::{Items, ItemsReader, Key, Nested, Number, Packed, Reader, Reference, Value, Wire};

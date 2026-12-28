@@ -243,13 +243,6 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
         self.0.lacking_changes.add((), Rc::new(run))
     }
 
-    /// The whole stored form's length, of which a type that loads only its first part
-    /// (`be_block_content::Loads::FirstPart`) holds the start.
-    pub fn stored_length(&self) -> Result<u64, Unready> {
-        self.ready()
-            .map(|()| self.0.mirror.borrow().stored_length())
-    }
-
     /// How many snapshots the projection took (`EditorMirror::snapshots`).
     pub fn snapshots(&self) -> u64 {
         self.0.mirror.borrow().snapshots()
