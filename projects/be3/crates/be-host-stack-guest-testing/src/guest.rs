@@ -160,6 +160,8 @@ pub struct HostStack {
     counting: Option<Counting>,
     /// How often the instance counted all it is watched for (`CountedSettings`).
     stepped: Rc<Cell<u64>>,
+    /// How often it was stepped.
+    steps: u64,
 }
 
 impl Guest for HostStack {
@@ -183,11 +185,13 @@ impl Guest for HostStack {
             stack,
             counting: None,
             stepped,
+            steps: 0,
         };
         Ok(guest)
     }
 
     fn step(&mut self, inbound: Vec<Vec<u8>>, outbound: &mut Vec<Vec<u8>>) -> Result<Flow, String> {
+        self.steps += 1;
         let (commands, frames): (Vec<_>, Vec<_>) = inbound
             .into_iter()
             .partition(|frame| frame.first().is_some_and(u8::is_ascii_lowercase));
@@ -196,6 +200,10 @@ impl Guest for HostStack {
             let command = String::from_utf8_lossy(&command).into_owned();
             if command == "stepped" {
                 reports.push(format!("stepped {}", self.stepped.get()));
+                continue;
+            }
+            if command == "steps" {
+                reports.push(format!("steps {}", self.steps));
                 continue;
             }
             let mut counting = self.counting;
