@@ -26,7 +26,7 @@ fn a_swipe_carries_both_pages_and_turned_back_changes_nothing() {
     let page = stack.left(11).expect("the page follows the finger");
     assert_eq!(stack.left(10), Some(page - VIEWPORT.x));
     assert_eq!(stack.left(12), None);
-    finger = stack.drags(finger, &[LEFT / 2.0, LEFT / 4.0]);
+    finger = stack.drags(finger, &[LEFT / 2.0; 2]);
     stack.harness.pause(Duration::from_millis(200));
     stack.harness.touch(TouchPhase::End, finger);
     stack.harness.settle();
