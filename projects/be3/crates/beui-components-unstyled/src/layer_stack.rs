@@ -624,10 +624,10 @@ pub fn Overlay(
     on_dismiss: Callback<Dismiss>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
-    let open = create_memo(move || open.get());
-    let policy = create_memo(move || policy.get());
-    let level = create_memo(move || level.get());
-    let dismissable = create_memo(move || dismissable.get());
+    let open = open.memo();
+    let policy = policy.memo();
+    let level = level.memo();
+    let dismissable = dismissable.memo();
     let presence = OverlayPresence::new(
         open,
         create_memo(move || policy.get() == LayerPolicy::BlocksAll),

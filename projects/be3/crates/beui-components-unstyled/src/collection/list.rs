@@ -22,7 +22,7 @@ where
     K: Clone + Eq + Hash + 'static,
 {
     CollectionRoot::<K>::of("CollectionList").arrange_flat(
-        create_memo(move || keys.get()),
+        keys.memo(),
         create_memo(|| None),
         create_memo(move || match direction.get() {
             Direction::Vertical => RovingLayout::Column,

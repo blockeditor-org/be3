@@ -15,7 +15,7 @@ pub fn Toolbar(
     children: NodeId,
 ) -> NodeId {
     arrow_focus(component_node(), direction);
-    let label = create_memo(move || label.get());
+    let label = label.memo();
     component_accessibility(create_memo(move || {
         let label = label.get();
         match label.is_empty() {
@@ -63,9 +63,9 @@ pub fn ToolbarActions(
     #[prop(default = ToolbarRoom::Wide)] room: Prop<ToolbarRoom>,
     #[prop(children)] face: Render<ToolbarActionsHandle, NodeId>,
 ) -> NodeId {
-    let menu = create_memo(move || actions.get());
-    let direction = create_memo(move || direction.get());
-    let room = create_memo(move || room.get());
+    let menu = actions.memo();
+    let direction = direction.memo();
+    let room = room.memo();
     let named = create_memo(move || {
         direction.get() == Direction::Horizontal && room.get() == ToolbarRoom::Wide
     });

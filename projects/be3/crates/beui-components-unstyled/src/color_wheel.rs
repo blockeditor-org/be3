@@ -210,7 +210,7 @@ pub fn ColorWheel(
     let point = value;
     let hovered = create_signal(false);
     let has_focus = create_signal(false);
-    let disabled = create_memo(move || disabled.get());
+    let disabled = disabled.memo();
     api.fill(ColorWheelApi(point));
 
     match accessibility {

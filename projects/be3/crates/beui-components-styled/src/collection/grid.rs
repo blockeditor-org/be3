@@ -36,7 +36,7 @@ where
     K: Clone + Eq + Hash + 'static,
 {
     let entry_test_id = entry_test_id.unwrap_or_else(|| Func::new(|_| String::new()));
-    let size = create_memo(move || size.get());
+    let size = size.memo();
     view! {
         <Scroll>
             <Frame padding={padding.map(Padding::all)}>

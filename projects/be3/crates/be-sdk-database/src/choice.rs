@@ -130,7 +130,7 @@ pub fn ChoiceMark(
     #[prop(default = TextSize::Base)] size: TextSize,
 ) -> NodeId {
     let colors = use_choice_colors();
-    let option = create_memo(move || option.get());
+    let option = option.memo();
     let dot_color = create_memo(move || {
         option.with(|option| match option {
             Some(option) => ColorRole::Custom(colors.get(option.color)),

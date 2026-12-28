@@ -409,7 +409,7 @@ fn AllKeysTab(query: Signal<String>, wheel: Memo<bool>, pick: Callback<Picked>) 
 
 #[component]
 fn KeyButtons(title: Prop<String>, names: Prop<Vec<String>>, pick: Callback<Picked>) -> NodeId {
-    let title = create_memo(move || title.get());
+    let title = title.memo();
     view! {
         <List spacing=CATEGORY_SPACING>
             <Text style=TextStyle::CAPTION>{title}</Text>

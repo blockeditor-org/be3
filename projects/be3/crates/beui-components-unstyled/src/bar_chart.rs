@@ -67,8 +67,8 @@ pub fn BarChart(
     on_hover_change: Callback<Option<u64>>,
     #[prop(children)] face: Render<BarChartHandle, NodeId>,
 ) -> NodeId {
-    let bars = create_memo(move || bars.get());
-    let slots = create_memo(move || slots.get());
+    let bars = bars.memo();
+    let slots = slots.memo();
     // Where the pointer is across the chart; the bar under it follows the bars as they move.
     let pointer = create_signal(None::<f32>);
     let hovered = create_memo(move || {

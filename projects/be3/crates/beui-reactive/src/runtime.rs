@@ -2,9 +2,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::{Rc, Weak};
 
-use crate::computation::{Computation, no_computation};
+use crate::computation::{Computation, Dependency, no_computation, only_constants};
 use crate::scope::Owner;
-use crate::signal::Tracked;
 
 type Wake = Rc<dyn Fn()>;
 
@@ -108,23 +107,23 @@ impl<T: Copy> Drop for Reset<T> {
     }
 }
 
-pub(crate) type Read = (Rc<dyn Tracked>, u64);
-
 pub(crate) struct Probe {
-    pub(crate) read: Vec<Read>,
+    /// What it read, in no slot of theirs yet (`Computation::watch`).
+    pub(crate) read: Vec<Dependency>,
     pub(crate) parent: Weak<Owner>,
     pub(crate) owner: Option<Rc<Owner>>,
 }
 
 pub(crate) struct Probed<T> {
     pub(crate) value: T,
-    pub(crate) read: Vec<Read>,
+    pub(crate) read: Vec<Dependency>,
     pub(crate) owner: Option<Rc<Owner>>,
 }
 
 impl<T> Probed<T> {
+    /// Whether it would never run again, and left nothing to clean up.
     pub(crate) fn constant(&self) -> bool {
-        self.read.is_empty() && self.owner.as_ref().is_none_or(|owner| owner.is_inert())
+        only_constants(&self.read) && self.owner.as_ref().is_none_or(|owner| owner.is_inert())
     }
 }
 
@@ -157,10 +156,10 @@ impl Context {
 impl Drop for Context {
     fn drop(&mut self) {
         RUNTIME.with(|runtime| {
-            runtime.observer.replace(self.observer.clone());
-            runtime.owner.replace(self.owner.clone());
-            runtime.pending.replace(self.pending.clone());
-            runtime.probe.replace(self.probe.take());
+            std::mem::swap(&mut *runtime.observer.borrow_mut(), &mut self.observer);
+            std::mem::swap(&mut *runtime.owner.borrow_mut(), &mut self.owner);
+            std::mem::swap(&mut *runtime.pending.borrow_mut(), &mut self.pending);
+            std::mem::swap(&mut *runtime.probe.borrow_mut(), &mut self.probe);
         });
     }
 }
