@@ -917,7 +917,7 @@ impl Root {
     /// and what an app does in answer to a press (opening a tab) comes after the tell the press
     /// made, whenever each reaches the app.
     pub(super) fn follow_focus(&self) {
-        let now = self.embedding.borrow().focused(None).map(|layer| layer.id);
+        let now = self.focused_layer();
         if self.followed_focus.replace(now) == now {
             return;
         }
@@ -947,11 +947,25 @@ impl Root {
     /// `follow_focus`, once a person moved the keyboard, by a press or a key: the root's dock's ask for
     /// it gives way, but to its own bars.
     pub(super) fn follow_person(&self) {
-        let now = self.embedding.borrow().focused(None).map(|layer| layer.id);
-        if let Some(into) = now.filter(|layer| *layer != DOCK_LAYER) {
+        if let Some(into) = self.focused_layer().filter(|layer| *layer != DOCK_LAYER) {
             self.with_children(|children| children.went_into(into));
         }
         self.follow_focus();
+    }
+
+    /// `follow_person` if what a person did moved the keyboard from `before`, else `follow_focus`: a
+    /// scroll, or F6 with nowhere to go, takes it from nothing.
+    pub(super) fn follow_move(&self, before: Option<LayerId>) {
+        match self.focused_layer() == before {
+            true => self.follow_focus(),
+            false => self.follow_person(),
+        }
+    }
+
+    /// The layer that has the keyboard.
+    pub(super) fn focused_layer(&self) -> Option<LayerId> {
+        let embedding = self.embedding.borrow();
+        embedding.focused(None).map(|layer| layer.id)
     }
 
     /// The display `shown` is on as the windows its apps open are kept on it: clear of the bars of

@@ -3190,6 +3190,7 @@ fn switcher_handle(
                     switching.set(false);
                     if let Some(tab) = tab.get_untracked() {
                         dock.show(tab);
+                        dock.give_keyboard(tab);
                     }
                 }),
                 close: Callback::new(move |()| dock.close_entry(entry)),
