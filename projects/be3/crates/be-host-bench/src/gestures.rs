@@ -17,6 +17,8 @@ const UNDO: &str = "Button \"Undo\"";
 /// Between two presses that are not to be a double click.
 const APART: &[&str] = &["pause", "1000"];
 const FILTER: &str = "SearchInput \"Filter files\"";
+/// Where the files are, beside the open block.
+const LIST: &str = "130,400";
 const PALETTE: &str = "Dialog \"Command palette\"";
 /// The kinds of block opened, as the documents are named, and what shows once one opened.
 pub const KINDS: [(&str, &str); 4] = [
@@ -170,8 +172,10 @@ impl Host {
     /// What is done outside any block.
     fn around(&mut self) -> Result<(), String> {
         let (text, canvas) = ("Tab \"Large text\"", "Tab \"Large canvas\"");
+        // The folder gone into last stays expanded once left, and the list scrolled to it.
+        self.run(&["scroll", LIST, "-100000"])?;
         for (block, shows) in [("Large text", KINDS[0].1), ("Large canvas", KINDS[1].1)] {
-            self.run(&["click", &format!("TreeItem \"{block}\"")])?;
+            self.click(&format!("TreeItem \"{block}\""))?;
             self.within(LONG, &["wait", shows])?;
         }
         self.twice(
