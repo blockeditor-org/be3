@@ -9,7 +9,7 @@ use be_sdk_api::{
 };
 use uuid::Uuid;
 
-use crate::{Artifact, EditorHost, ExportDialogRequest};
+use crate::{EditorHost, OpenArtifact, OpenExport};
 
 pub trait App: 'static {
     fn open(host: EditorHost) -> Box<dyn Instance>;
@@ -45,15 +45,15 @@ pub trait Instance: std::any::Any {
 
     /// Opens to keep an artifact block made (`opening-kind.artifact`) from `data`, its settings as
     /// stored.
-    fn connect_artifact(&mut self, _artifact: Artifact, _data: &[u8]) {}
+    fn connect_artifact(&mut self, _artifact: OpenArtifact, _data: &[u8]) {}
 
     /// Opens as the dialog of an artifact's settings (`opening-kind.artifact-settings`), which
     /// makes nothing.
-    fn connect_artifact_settings(&mut self, _artifact: Artifact) {}
+    fn connect_artifact_settings(&mut self, _artifact: OpenArtifact) {}
 
     /// Opens as the Export dialog of another block (`opening-kind.export`), which the instance
     /// draws and closes with a dialog answer once the export is done or cancelled.
-    fn connect_export(&mut self, _export: ExportDialogRequest) {}
+    fn connect_export(&mut self, _export: OpenExport) {}
 
     fn describe_artifact(&mut self, _data: &[u8]) -> Result<String, String> {
         Err("this editor does not generate artifacts".into())

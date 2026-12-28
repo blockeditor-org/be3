@@ -26,7 +26,7 @@ fn a_block_deleted_from_unfiled_remembers_it_and_apps_never_see_its_id() {
         false,
     );
     assert_eq!(
-        crate::app_graph::parent_of(be_sdk_api::BlockLocation::Unfiled),
+        crate::app_graph::parent_of(be_sdk_api::BlockParent::Unfiled),
         Some(BlockParent::Block(unfiled)),
         "an app's Unfiled is the account's own"
     );
@@ -38,7 +38,7 @@ fn a_block_deleted_from_unfiled_remembers_it_and_apps_never_see_its_id() {
     );
     assert_eq!(
         read[0].parent,
-        Some(be_sdk_api::BlockLocation::Unfiled),
+        Some(be_sdk_api::BlockParent::Unfiled),
         "and reads its parent as Unfiled, never by its id"
     );
     assert!(

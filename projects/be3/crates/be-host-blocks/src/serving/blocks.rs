@@ -1,11 +1,8 @@
 use be_sdk_api::BlockCommand;
 use be_sdk_api::BlockIdRole;
 use be_sdk_api::ReplicaFrame;
-use be_sdk_api::blocks::BlockHistory;
-use be_sdk_api::blocks::BlockValue;
-use be_sdk_api::blocks::OpenRequest;
-use be_sdk_api::blocks::ShowRequest;
 use be_sdk_api::blocks::embed::Call;
+use be_sdk_api::blocks::{BlockHistory, BlockSubject, BlockValue, OpenRequest, ShowRequest};
 use be_sdk_api::ops::OpError;
 use be_sdk_api::ops::OpId;
 use be_sdk_app_host::blocks::{
@@ -28,7 +25,7 @@ impl InstanceBlocks {
             .held
             .watching()
             .filter_map(|watched| match watched {
-                Subject::Artifact(block) => Some(block),
+                BlockSubject::Artifact(block) => Some(block),
                 _ => None,
             })
             .collect();
@@ -201,7 +198,7 @@ impl Serving {
             }
             entry
                 .held
-                .offer(Subject::Artifact(block), &BlockValue::Artifact(state));
+                .offer(BlockSubject::Artifact(block), &BlockValue::Artifact(state));
         }
     }
 }
@@ -350,7 +347,7 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
         editable(block)
     }
 
-    fn may_place_in(&self, _: EditorInstanceId, parent: be_sdk_api::BlockLocation) -> bool {
+    fn may_place_in(&self, _: EditorInstanceId, parent: be_sdk_api::BlockParent) -> bool {
         be_host_stack::app_graph::parent_of(parent)
             .is_some_and(|parent| parent.block().is_none_or(editable))
     }
@@ -393,7 +390,7 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
             block,
             block_type,
             parent,
-            defined,
+            mut defined,
             content,
             owner_only,
         } = created;
@@ -403,7 +400,6 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
         if owner_only && !own_settings(parent) {
             return Err(OpError::Denied);
         }
-        let mut defined = be_host_stack::app_graph::entries_of(defined);
         defined.remove(&be_block_content::LOCAL_ID.id);
         let mut metadata = be_block_content::BlockMetadata {
             defined,
@@ -580,16 +576,18 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
         };
         self.serving.owners.insert(op, instance);
         match subject {
-            Subject::Blocks(_) | Subject::Sizes(_) => entry.blocks_due = true,
+            Subject::Block(BlockSubject::Blocks(_) | BlockSubject::Sizes(_)) => {
+                entry.blocks_due = true
+            }
             Subject::Search(_) => entry.searches_due = true,
-            Subject::Head(block) => entry.heads.watch(block),
-            Subject::Artifact(_) => self.host.emit(
+            Subject::Block(BlockSubject::Head(block)) => entry.heads.watch(block),
+            Subject::Block(BlockSubject::Artifact(_)) => self.host.emit(
                 &self.serving.app_id,
                 instance,
                 ServedEvent::ArtifactWatch(entry.artifact_blocks()),
             ),
-            Subject::Version => entry.version_sent = None,
-            Subject::History(_) | Subject::Members | Subject::Shows => {}
+            Subject::Block(BlockSubject::Version) => entry.version_sent = None,
+            Subject::Block(BlockSubject::History(_) | BlockSubject::Members) | Subject::Shows => {}
         }
         entry.stale = true;
         true
@@ -615,16 +613,16 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
             return;
         };
         match subject {
-            Subject::Head(block) => {
+            Subject::Block(BlockSubject::Head(block)) => {
                 if !entry
                     .held
                     .watching()
-                    .any(|watched| watched == Subject::Head(block))
+                    .any(|watched| watched == BlockSubject::Head(block))
                 {
                     entry.heads.unwatch(block);
                 }
             }
-            Subject::Artifact(_) => self.host.emit(
+            Subject::Block(BlockSubject::Artifact(_)) => self.host.emit(
                 &self.serving.app_id,
                 instance,
                 ServedEvent::ArtifactWatch(entry.artifact_blocks()),
@@ -632,11 +630,13 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
             Subject::Search(op) => {
                 entry.searches.remove(&op);
             }
-            Subject::Blocks(_)
-            | Subject::Sizes(_)
-            | Subject::History(_)
-            | Subject::Version
-            | Subject::Members
+            Subject::Block(
+                BlockSubject::Blocks(_)
+                | BlockSubject::Sizes(_)
+                | BlockSubject::History(_)
+                | BlockSubject::Version
+                | BlockSubject::Members,
+            )
             | Subject::Shows => {}
         }
     }

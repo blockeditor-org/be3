@@ -1,4 +1,4 @@
-use be_sdk_beui::BlockLocation;
+use be_sdk_beui::BlockParent;
 use be_sdk_beui::beui::{Key, Modifiers};
 
 use super::*;
@@ -7,7 +7,7 @@ use super::*;
 fn escape_closes_the_add_menu_and_only_its_cards_ask_to_be_framed() {
     let (mut fixture, _) = editor();
     fixture.test.catalog(catalog());
-    let mut fixture = picking(&fixture, filter(), BlockLocation::Root);
+    let mut fixture = picking(&fixture, filter(), BlockParent::Root);
     fixture.test.fit_to_content();
     fixture.test.settle();
     assert!(

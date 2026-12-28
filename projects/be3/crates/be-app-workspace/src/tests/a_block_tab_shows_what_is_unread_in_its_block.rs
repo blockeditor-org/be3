@@ -8,11 +8,14 @@ use super::*;
 fn a_block_tab_shows_what_is_unread_in_its_block() {
     let (mut fixture, _) = editor();
     let chat = unread_chat(&mut fixture, BlockParent::Root, "Lunch", 3);
-    fixture.host.show_block(be_sdk_beui::ShowRequest {
-        block_id: chat,
-        block_type: be_type_chat::ChatContent::CONTENT_TYPE,
-        via: None,
-        editor: None,
+    fixture.host.show_block(be_sdk_beui::ShowBlock {
+        open: be_sdk_beui::OpenRequest {
+            block_id: chat,
+            block_type: be_type_chat::ChatContent::CONTENT_TYPE,
+            via: None,
+            editor: None,
+            at: None,
+        },
         from: None,
     });
     fixture.settle();

@@ -38,7 +38,7 @@ fn a_folder_shown_as_icons_takes_a_paste_on_its_tiles() {
             BlockCommand::Place {
                 change: Uuid::nil(),
                 block_type: PLAIN,
-                parent: BlockParent::Block(inbox.id).encode(),
+                parent: BlockParent::Block(inbox.id),
                 linked: true,
             }
         )],
@@ -72,7 +72,7 @@ fn a_folder_shown_as_icons_takes_a_paste_on_its_tiles() {
         .collect();
     assert_eq!(
         parents,
-        vec![be_sdk_beui::BlockParent::Block(inbox.id).encode()],
+        vec![be_sdk_beui::BlockParent::Block(inbox.id)],
         "a paste with the keyboard on the folder's tile goes into it"
     );
 }

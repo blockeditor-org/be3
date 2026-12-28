@@ -17,7 +17,7 @@ fn paste(editor: &mut Editor, block: Uuid, folder: Uuid) -> Option<Uuid> {
 /// Pastes as `paste`, by an editor that `moves` what was cut itself.
 fn paste_by(editor: &mut Editor, block: Uuid, folder: Uuid, moves: bool) -> Option<Uuid> {
     let pasted = editor
-        .ask(|| services::paste_blocks(vec![block], BlockLocation::Block(folder), moves))
+        .ask(|| services::paste_blocks(vec![block], be_sdk_api::BlockParent::Block(folder), moves))
         .take()
         .expect("the paste is answered at once")
         .expect("the host answers it")

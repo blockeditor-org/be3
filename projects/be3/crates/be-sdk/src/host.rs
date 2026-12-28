@@ -8,14 +8,13 @@ use std::{
 };
 
 use crate::asked::{Asked, Task, asking};
-use crate::graph::BlockParent;
-use crate::link::Subject;
 use crate::network::{Request, Response};
 use crate::state::{Counted, Subscription};
 use be_lib_geometry::{Rect, Vec2};
 use be_sdk_api::ClipItem;
 use be_sdk_api::Insets;
 use be_sdk_api::TopBar;
+use be_sdk_api::blocks::{BlockHistory, BlockSubject, HistoryRequest, OpenRequest, ShowBlock};
 use be_sdk_api::host_services::guest as host_services;
 use be_sdk_api::network::guest as network;
 use be_sdk_api::ops::OpError;
@@ -23,15 +22,18 @@ use be_sdk_api::shell_types::{
     ActionOf, ActionRun, ChildCreation, CopiedItems, DragStart, ShellMessage,
 };
 use be_sdk_api::{
-    AccessLevel, AccessListing, ArtifactAction, BlockAgent, BlockCommand, BlockPick, ChildContent,
-    ChildId, ChildLayer, ChildMode, ChildPlacement, ChildStatus, DialogAnswer, DialogFrame,
-    EditorInstanceId, EditorState, Failure, FileSave, FitArea, HostPanel, HostView, HostWindowId,
-    ImportedBlock, LinkAdmits, NotifyMode, Occluder, ParentView, PerformanceMeasurement,
-    RevisionsPage, SecretText, ShareLink, ShellDialog, Stepped, TerminalHostBe, ViewChange, ViewId,
-    ViewPlacement, ViewState, ViewTarget, Watched,
+    AccessLevel, AccessListing, ArtifactAction, ArtifactState, BlockAgent, BlockCommand,
+    BlockMember, BlockParent, BlockPick, ChildContent, ChildId, ChildLayer, ChildMode,
+    ChildPlacement, ChildStatus, DialogAnswer, DialogFrame, EditorInstanceId, EditorState, Failure,
+    FileSave, FitArea, Focus, HostPanel, HostView, HostWindowId, ImportedBlock, LinkAdmits,
+    NotifyMode, Occluder, OpenPicker, OpenRename, ParentView, PerformanceMeasurement,
+    RevisionsPage, SecretText, ShareLink, ShellDialog, Stepped, StoredHead, TerminalHostBe,
+    ViewChange, ViewId, ViewPlacement, ViewState, ViewTarget, Watched,
 };
 pub use be_sdk_api::{BlockFilter, FileFilter, SavedFile};
-use be_sdk_type_guest::editor::{EditorOperation, FromEditor, Snapshot, ToEditor};
+use be_sdk_type_guest::editor::{
+    EditorOperation, FromEditor, PeerMessage, PeerPresence, Snapshot, ToEditor,
+};
 use be_sdk_ui::BlockCatalog;
 use uuid::Uuid;
 
@@ -108,13 +110,6 @@ type Peers = (u64, Vec<PeerPresence>);
 const PEER_MESSAGE_LIMIT: usize = 4096;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct PeerMessage {
-    pub from: u64,
-    pub channel: Uuid,
-    pub payload: Vec<u8>,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SentToPeers {
     pub block: Option<Uuid>,
     pub to: Option<u64>,
@@ -129,75 +124,6 @@ struct PeerMessages {
     sent: Vec<SentToPeers>,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct PeerPresence {
-    pub client: u64,
-    pub kind: Uuid,
-    pub value: Vec<u8>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct OpenRequest {
-    pub block_id: Uuid,
-    pub block_type: Uuid,
-    pub via: Option<Uuid>,
-    pub editor: Option<Uuid>,
-    /// Where in the block to show it (a search hit's place).
-    pub at: Option<be_sdk_api::SearchLocation>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct PickerRequest {
-    pub filter: BlockFilter,
-    pub parent: BlockParent,
-    /// It draws itself as a sheet, which goes on from this height (`sheet_stands_at`): that of the
-    /// sheet it takes the place of, or 0.
-    pub sheet: Option<u32>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RenameRequest {
-    pub block: Uuid,
-    /// As `PickerRequest::sheet`.
-    pub sheet: Option<u32>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ShowRequest {
-    pub block_id: Uuid,
-    pub block_type: Uuid,
-    pub via: Option<Uuid>,
-    pub editor: Option<Uuid>,
-    /// The block this shell shows in whose editor, or in what that places, it was asked for.
-    pub from: Option<Uuid>,
-}
-
-/// A block's version history to show, at a commit when named.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct HistoryRequest {
-    pub block_id: Uuid,
-    pub commit: Option<[u8; 32]>,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct BlockHistory {
-    pub head: Option<[u8; 32]>,
-    pub can_undo: bool,
-    pub can_redo: bool,
-    /// Undo stopped at the session restart that committed this; version history holds what
-    /// came before.
-    pub restarted_at: Option<[u8; 32]>,
-    /// Edits in other formats of the block's type were lost when it opened.
-    pub lost_edits: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct StoredHead {
-    pub commit: [u8; 32],
-    pub content_type: Uuid,
-    pub bytes: Vec<u8>,
-}
-
 /// A revision preview the host opened (`EditorHost::preview_revision`): a read-only block
 /// showing a block as it was at a commit. Dropping it closes the preview.
 pub struct RevisionPreview {
@@ -206,91 +132,6 @@ pub struct RevisionPreview {
 }
 
 pub type HeadRead = Result<Option<StoredHead>, Failure>;
-
-/// An account that may view the editor's own block, named (`EditorHost::watch_members`).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BlockMember {
-    pub account: Uuid,
-    pub name: String,
-    /// The name is on the account's contact card, which this device verified, or is the
-    /// signed-in account's own; otherwise the server gave it, and could have changed it.
-    pub verified: bool,
-}
-
-impl BlockMember {
-    pub fn decode(member: be_sdk_api::BlockMember) -> Self {
-        Self {
-            account: member.account,
-            name: member.name,
-            verified: member.verified,
-        }
-    }
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ArtifactState {
-    pub block_id: Uuid,
-    pub source_type: Uuid,
-    pub source: Uuid,
-    pub summary: Option<String>,
-    pub error: Option<String>,
-    pub regenerating: bool,
-}
-
-#[derive(Clone, Default, PartialEq)]
-pub struct FocusedBlock {
-    pub block_id: Option<Uuid>,
-    pub block_type: Uuid,
-    /// The editor it is shown with when one was asked for by id; `None` for its default.
-    pub editor: Option<Uuid>,
-    pub via: Vec<Uuid>,
-}
-
-impl FocusedBlock {
-    pub(crate) fn decode(focus: Option<be_sdk_api::Focus>) -> Self {
-        focus.map_or_else(Self::default, |focus| Self {
-            block_id: focus.block_id,
-            block_type: focus.block_type,
-            editor: focus.editor,
-            via: focus.via,
-        })
-    }
-
-    fn encoded(&self) -> be_sdk_api::Focus {
-        be_sdk_api::Focus {
-            block_id: self.block_id,
-            block_type: self.block_type,
-            editor: self.editor,
-            via: self.via.clone(),
-        }
-    }
-
-    fn same(&self, other: &Self) -> bool {
-        self.block_id == other.block_id
-            && self.block_type == other.block_type
-            && self.editor == other.editor
-            && self.via == other.via
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Artifact {
-    pub block_id: Uuid,
-    pub block_type: Uuid,
-    pub source: Uuid,
-    /// The exporter of the source's editor that makes it.
-    pub exporter: String,
-}
-
-/// The Export dialog an instance opened as (`opening-kind.export`): of block `source`, running
-/// `exporter` from `settings` (empty for the exporter's own defaults).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ExportDialogRequest {
-    pub source: Uuid,
-    pub source_type: Uuid,
-    pub exporter: String,
-    pub settings: Vec<u8>,
-}
 
 /// A block a paste of `be3/blocks` placed (`EditorHost::paste_blocks`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -650,8 +491,8 @@ pub struct EditorHost {
     /// The number of the copy it started last.
     copies: Rc<Cell<u64>>,
     watches: Rc<RefCell<Watches>>,
-    picker: Rc<RefCell<Option<PickerRequest>>>,
-    renaming: Rc<Cell<Option<RenameRequest>>>,
+    picker: Rc<RefCell<Option<OpenPicker>>>,
+    renaming: Rc<Cell<Option<OpenRename>>>,
     picked: Rc<Cell<bool>>,
     /// What the editor says of itself to its host and to what placed it, which its session
     /// sends as it changes.
@@ -681,8 +522,8 @@ pub struct EditorHost {
     /// It heard a drop it has yet to answer.
     drop_owed: Rc<Cell<bool>>,
     hosting: Rc<Cell<Option<be_sdk_api::blocks::HostingHere>>>,
-    shows: Rc<RefCell<Vec<ShowRequest>>>,
-    focused: Rc<RefCell<FocusedBlock>>,
+    shows: Rc<RefCell<Vec<ShowBlock>>>,
+    focused: Rc<RefCell<Focus>>,
     artifacts: Rc<RefCell<HashMap<Uuid, ArtifactState>>>,
     watched_artifacts: Rc<RefCell<Vec<Uuid>>>,
     histories: Rc<RefCell<HashMap<Uuid, BlockHistory>>>,
@@ -991,7 +832,7 @@ impl EditorHost {
         );
     }
 
-    pub fn take_show_requests(&self) -> Vec<ShowRequest> {
+    pub fn take_show_requests(&self) -> Vec<ShowBlock> {
         self.shows_watched.set(true);
         std::mem::take(&mut self.shows.borrow_mut())
     }
@@ -1020,20 +861,20 @@ impl EditorHost {
         self.push(Pushed::Shows);
     }
 
-    pub fn renaming(&self) -> Option<RenameRequest> {
+    pub fn renaming(&self) -> Option<OpenRename> {
         self.renaming.get()
     }
 
-    pub(crate) fn set_renaming(&self, rename: RenameRequest) {
+    pub(crate) fn set_renaming(&self, rename: OpenRename) {
         self.renaming.set(Some(rename));
         self.push(Pushed::Shows);
     }
 
-    pub fn picker(&self) -> Option<PickerRequest> {
+    pub fn picker(&self) -> Option<OpenPicker> {
         self.picker.borrow().clone()
     }
 
-    pub(crate) fn set_picker(&self, picker: PickerRequest) {
+    pub(crate) fn set_picker(&self, picker: OpenPicker) {
         *self.picker.borrow_mut() = Some(picker);
         self.push(Pushed::Shows);
     }
@@ -1066,7 +907,7 @@ impl EditorHost {
     pub fn commit_child(&self, child: ChildId, parent: BlockParent, name: Option<String>) {
         self.tell(ShellMessage::CommitChild(ChildCreation {
             child,
-            parent: parent.encode(),
+            parent,
             name,
         }));
         self.changed();
@@ -1206,20 +1047,20 @@ impl EditorHost {
         std::mem::take(&mut self.watches.borrow_mut().calls)
     }
 
-    pub fn show_block(&self, request: ShowRequest) {
+    pub fn show_block(&self, request: ShowBlock) {
         self.shows.borrow_mut().push(request);
         self.push(Pushed::Shows);
     }
 
-    pub fn focused_block(&self) -> FocusedBlock {
+    pub fn focused_block(&self) -> Focus {
         self.focused.borrow().clone()
     }
 
     /// The editor's focus is now `focused`, which the host makes the focus every editor hears
     /// where the editor is the shell, or is where the shell's focus is.
-    pub fn report_focus(&self, focused: FocusedBlock) {
-        self.say(|said| said.focus = Some(focused.encoded()));
-        if self.focused.borrow().same(&focused) {
+    pub fn report_focus(&self, focused: Focus) {
+        self.say(|said| said.focus = Some(focused.clone()));
+        if *self.focused.borrow() == focused {
             return;
         }
         self.set_focused_block(focused);
@@ -1244,7 +1085,7 @@ impl EditorHost {
     /// Follows a block's undo history, for `history` to say, until dropped: its head changes
     /// with every edit saved.
     pub fn watch_history(&self, block: Uuid) -> Subscription {
-        self.graph.watches.hold(Subject::History(block))
+        self.graph.watches.hold(BlockSubject::History(block))
     }
 
     /// The undo history of a block watched, None until the host answers.
@@ -1253,14 +1094,14 @@ impl EditorHost {
     }
 
     pub fn set_history(&self, block_id: Uuid, history: BlockHistory) {
-        self.graph.watches.heard(&Subject::History(block_id));
+        self.graph.watches.heard(&BlockSubject::History(block_id));
         self.histories.borrow_mut().insert(block_id, history);
         self.push(Pushed::Histories);
     }
 
     /// Follows the head stored for a block, for `head` to say, until dropped.
     pub fn watch_head(&self, block: Uuid) -> Subscription {
-        self.graph.watches.hold(Subject::Head(block))
+        self.graph.watches.hold(BlockSubject::Head(block))
     }
 
     pub fn head(&self, block: Uuid) -> Option<HeadRead> {
@@ -1268,7 +1109,7 @@ impl EditorHost {
     }
 
     pub fn set_head(&self, block: Uuid, head: HeadRead) {
-        self.graph.watches.heard(&Subject::Head(block));
+        self.graph.watches.heard(&BlockSubject::Head(block));
         self.heads.borrow_mut().insert(block, head);
         self.push(Pushed::Heads);
     }
@@ -1370,7 +1211,7 @@ impl EditorHost {
         std::mem::take(&mut self.told.borrow_mut())
     }
 
-    pub(crate) fn set_focused_block(&self, focused: FocusedBlock) {
+    pub(crate) fn set_focused_block(&self, focused: Focus) {
         *self.focused.borrow_mut() = focused;
         self.push(Pushed::Focus);
     }
@@ -1522,7 +1363,7 @@ impl EditorHost {
             BlockCommand::Place {
                 change,
                 block_type,
-                parent: parent.encode(),
+                parent,
                 linked,
             },
         );
@@ -1569,33 +1410,33 @@ impl EditorHost {
 
     /// Everything the editor watches through `block-watch`, once it changed since the last
     /// call.
-    pub(crate) fn take_block_subjects(&self) -> Option<std::collections::BTreeSet<Subject>> {
+    pub(crate) fn take_block_subjects(&self) -> Option<std::collections::BTreeSet<BlockSubject>> {
         let watched = self.graph.watches.take_changed();
         if !(self.subjects_changed.replace(false) || watched) {
             return None;
         }
-        let holds = |subject: Subject| self.graph.watches.holds(&subject);
+        let holds = |subject: BlockSubject| self.graph.watches.holds(&subject);
         self.graph.let_go();
         self.histories
             .borrow_mut()
-            .retain(|block, _| holds(Subject::History(*block)));
+            .retain(|block, _| holds(BlockSubject::History(*block)));
         self.heads
             .borrow_mut()
-            .retain(|block, _| holds(Subject::Head(*block)));
-        let mut subjects: std::collections::BTreeSet<Subject> =
+            .retain(|block, _| holds(BlockSubject::Head(*block)));
+        let mut subjects: std::collections::BTreeSet<BlockSubject> =
             self.graph.watches.keys().into_iter().collect();
         subjects.extend(
             self.watched_artifacts
                 .borrow()
                 .iter()
                 .copied()
-                .map(Subject::Artifact),
+                .map(BlockSubject::Artifact),
         );
         if self.version_watched.get() {
-            subjects.insert(Subject::Version);
+            subjects.insert(BlockSubject::Version);
         }
         if self.members_watched.get() {
-            subjects.insert(Subject::Members);
+            subjects.insert(BlockSubject::Members);
         }
         Some(subjects)
     }
@@ -1668,28 +1509,8 @@ impl EditorHost {
             }
         }
         match message {
-            ToEditor::Presence { peers, .. } => self.set_peers(
-                block,
-                peers
-                    .into_iter()
-                    .map(|peer| PeerPresence {
-                        client: peer.client,
-                        kind: peer.kind,
-                        value: peer.value,
-                    })
-                    .collect(),
-            ),
-            ToEditor::PeerMessages(messages) => self.push_peer_messages(
-                block,
-                messages
-                    .into_iter()
-                    .map(|message| PeerMessage {
-                        from: message.from,
-                        channel: message.channel,
-                        payload: message.payload,
-                    })
-                    .collect(),
-            ),
+            ToEditor::Presence { peers, .. } => self.set_peers(block, peers),
+            ToEditor::PeerMessages(messages) => self.push_peer_messages(block, messages),
             content @ (ToEditor::Snapshot(_)
             | ToEditor::GestureEnded { .. }
             | ToEditor::Operations(_)
@@ -2354,7 +2175,7 @@ impl EditorHost {
         &self,
         parent: BlockParent,
     ) -> Asked<Result<Option<ImportedBlock>, Failure>> {
-        Asked::of(self.ask(|| host_services::import_blocks(parent.encode())))
+        Asked::of(self.ask(|| host_services::import_blocks(parent)))
     }
 
     /// Records a cut of references to `blocks` held in `holder`, when the
@@ -2379,7 +2200,7 @@ impl EditorHost {
     ) -> Asked<Vec<Pasted>> {
         let blocks = blocks.to_vec();
         let host = self.clone();
-        Asked::of(self.ask(|| host_services::paste_blocks(blocks, parent.encode(), moves))).map(
+        Asked::of(self.ask(|| host_services::paste_blocks(blocks, parent, moves))).map(
             move |pasted| {
                 pasted
                     .unwrap_or_else(|failure| {
@@ -2403,7 +2224,7 @@ impl EditorHost {
         source: Uuid,
         parent: BlockParent,
     ) -> Asked<Result<Option<(Uuid, Uuid)>, Failure>> {
-        Asked::of(self.ask(|| host_services::copy_blocks(source, parent.encode()))).map(|copied| {
+        Asked::of(self.ask(|| host_services::copy_blocks(source, parent))).map(|copied| {
             copied.map(|copied| copied.map(|copied| (copied.block_id, copied.block_type)))
         })
     }
@@ -2980,7 +2801,7 @@ impl EditorHost {
     pub fn set_sizes(
         &self,
         query: crate::BlockQuery,
-        sizes: impl IntoIterator<Item = (Uuid, crate::BlockSize)>,
+        sizes: impl IntoIterator<Item = crate::BlockSize>,
     ) {
         self.graph.set_sizes(query, sizes.into_iter().collect());
         self.waker.wake();
@@ -2990,7 +2811,7 @@ impl EditorHost {
     pub fn watched_sizes(&self) -> Vec<crate::BlockQuery> {
         let subjects = self.graph.watches.keys().into_iter();
         let sizes = subjects.filter_map(|subject| match subject {
-            Subject::Sizes(query) => Some(query),
+            BlockSubject::Sizes(query) => Some(query),
             _ => None,
         });
         sizes.collect()
@@ -2999,7 +2820,7 @@ impl EditorHost {
     pub fn watched_blocks(&self) -> Vec<crate::BlockQuery> {
         let subjects = self.graph.watches.keys().into_iter();
         let blocks = subjects.filter_map(|subject| match subject {
-            Subject::Blocks(query) => Some(query),
+            BlockSubject::Blocks(query) => Some(query),
             _ => None,
         });
         blocks.collect()

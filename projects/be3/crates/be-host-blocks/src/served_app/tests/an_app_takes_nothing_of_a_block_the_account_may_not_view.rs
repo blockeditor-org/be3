@@ -14,7 +14,7 @@ fn an_app_takes_nothing_of_a_block_the_account_may_not_view() {
     be_host_stack::simulate_access(hidden, Some(Access::KnowExists));
     let mut editor = Editor::open(own, CounterContent::CONTENT_TYPE);
 
-    let copied = editor.ask(|| services::copy_blocks(hidden, BlockLocation::Block(own)));
+    let copied = editor.ask(|| services::copy_blocks(hidden, BlockParent::Block(own)));
     assert_eq!(copied.take(), Some(Ok(Err(Failure::Denied))));
     let read = editor.ask(|| services::read_plain_file(hidden));
     assert_eq!(read.take(), Some(Ok(Err(Failure::Denied))));

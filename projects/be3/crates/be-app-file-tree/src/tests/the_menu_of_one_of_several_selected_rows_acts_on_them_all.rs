@@ -38,7 +38,7 @@ fn the_menu_of_one_of_several_selected_rows_acts_on_them_all() {
             BlockCommand::Delete {
                 change: Uuid::nil(),
                 block_type: PLAIN,
-                source: BlockParent::Block(folder.id).encode(),
+                source: BlockParent::Block(folder.id),
             },
         )
     };

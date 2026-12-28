@@ -23,7 +23,7 @@ use crate::{
     ContentCache, ContentProjection, CreationCore, EditorCore, EditorHost, OwnedContentProjection,
     PickedBlock, PlacedChild, PointScale, ShownEditor, SubregionContent, Subscription, Task, Waker,
 };
-use crate::{BlockHistory, FocusedBlock, Pushed};
+use crate::{BlockHistory, Focus, Pushed};
 use be_sdk_api::FitArea;
 use be_sdk_beui_dock::{Placed, stacked};
 
@@ -44,7 +44,7 @@ struct ArtifactSignals {
 }
 
 impl Artifacts {
-    pub fn new(host: EditorHost, artifact: crate::Artifact) -> Self {
+    pub fn new(host: EditorHost, artifact: crate::OpenArtifact) -> Self {
         defer_graph_changes(&host);
         run_async_memos();
         let core = ArtifactsCore::new(host, artifact);
@@ -808,7 +808,7 @@ impl Editor {
         }
     }
 
-    pub fn focused_block(&self) -> Memo<FocusedBlock> {
+    pub fn focused_block(&self) -> Memo<Focus> {
         let host = self.host();
         let changed = self.pushed(Pushed::Focus);
         create_memo(move || {

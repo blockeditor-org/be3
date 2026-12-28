@@ -43,27 +43,31 @@ pub fn named(block: be_host_stack::NamedBlock) -> OpenableBlock {
 /// named after its block (else its type) with the text around its match as its detail.
 pub fn with_hits(
     mut blocks: Vec<OpenableBlock>,
-    hits: Vec<be_host_stack::SearchHit>,
+    hits: Vec<be_sdk_api::SearchHit>,
     type_name: impl Fn(Uuid) -> Option<String>,
 ) -> Vec<OpenableBlock> {
     for hit in hits {
-        if blocks.iter().any(|block| block.id == hit.block) {
+        if blocks.iter().any(|block| block.id == hit.block_id) {
             continue;
         }
-        let Some(node) = be_host_stack::node(hit.block) else {
+        let Some(node) = be_host_stack::node(hit.block_id) else {
             continue;
         };
         let Some(type_name) = type_name(node.content_type) else {
             continue;
         };
+        let at = hit
+            .matched()
+            .next()
+            .map(|range| be_sdk_api::SearchLocation {
+                key: hit.key.clone(),
+                text: hit.snippet[range].to_owned(),
+            });
         blocks.push(OpenableBlock {
             id: node.id,
             block_type: node.content_type,
             name: node.metadata.name().unwrap_or(type_name),
-            at: hit.matches.first().map(|range| be_sdk_api::SearchLocation {
-                key: hit.key.clone(),
-                text: hit.snippet[range.clone()].to_owned(),
-            }),
+            at,
             detail: hit.snippet,
         });
     }

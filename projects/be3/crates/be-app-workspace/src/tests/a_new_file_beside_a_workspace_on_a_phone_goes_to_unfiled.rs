@@ -1,4 +1,4 @@
-use be_sdk_beui::{BlockLocation, ChildContent};
+use be_sdk_beui::{BlockParent, ChildContent};
 
 use super::*;
 
@@ -39,7 +39,7 @@ fn a_new_file_beside_a_workspace_on_a_phone_goes_to_unfiled() {
     };
     assert_eq!(
         filter.place,
-        Some(BlockLocation::Unfiled),
+        Some(BlockParent::Unfiled),
         "nothing beside the block takes a new file, so the person chose no place for it"
     );
 }

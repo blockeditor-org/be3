@@ -61,9 +61,9 @@ fn enter_in_the_filter_opens_the_file_it_names_over_what_it_finds_in_content() {
             hits: found
                 .iter()
                 .map(|info| SearchHit {
-                    block: info.id,
+                    block_id: info.id,
                     key: String::new(),
-                    matches: vec![2..6],
+                    matches: vec![(2, 6)],
                     snippet: "A note".to_owned(),
                 })
                 .collect(),

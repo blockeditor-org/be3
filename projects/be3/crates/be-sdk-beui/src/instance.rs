@@ -6,8 +6,8 @@ use std::rc::Rc;
 
 use be_lib_stable_hash::HashMap;
 use be_sdk::{
-    Artifact, EditorHost, EditorInstanceId, HostView, Instance, ParentView, View as ShownView,
-    ViewPlacement,
+    EditorHost, EditorInstanceId, HostView, Instance, OpenArtifact, OpenExport, ParentView,
+    View as ShownView, ViewPlacement,
 };
 use be_sdk_beui_platform_api::{Report, View};
 use beui::WindowId;
@@ -69,7 +69,7 @@ struct Views<A: BeuiRoot> {
     artifact_run: Option<crate::export::ArtifactRun>,
     /// The Export dialog this instance draws, with an editor reading its block
     /// (`connect_export`).
-    exporting: Option<(be_sdk::ExportDialogRequest, OwnedEditor)>,
+    exporting: Option<(OpenExport, OwnedEditor)>,
     root: PhantomData<A>,
 }
 
@@ -99,23 +99,23 @@ impl<A: BeuiRoot> Parts<A> {
 
     fn frame_content(&self, docked: bool) -> RenderFn<WindowHandle, NodeId> {
         let mut views = self.views.borrow_mut();
-        if let Some((request, source)) = &views.exporting {
-            let (request, source) = (request.clone(), source.editor());
+        if let Some((open, source)) = &views.exporting {
+            let (open, source) = (open.clone(), source.editor());
             let dialog = Rc::clone(&self.dialog);
             let control = Rc::clone(&self.dialog_control);
             let host = self.host.clone();
             return RenderFn::new(move |_: WindowHandle| {
-                let request = request.clone();
+                let open = open.clone();
                 let host = host.clone();
                 let control = Rc::clone(&control);
-                let exporter = crate::export::named(&A::exporters(), &request.exporter);
+                let exporter = crate::export::named(&A::exporters(), &open.request.exporter);
                 let node = beui::reactive::view! {
                     <beui::styled::Root clear_color=beui::styled::ColorRole::Surface>
                         <AppDialog host={host.clone()} control>|| {
-                            let (host, request, exporter) =
-                                (host.clone(), request.clone(), exporter.clone());
+                            let (host, open, exporter) =
+                                (host.clone(), open.clone(), exporter.clone());
                             beui::reactive::view! {
-                                <ExportDialog host source exporter request />
+                                <ExportDialog host source exporter open />
                             }
                         }</AppDialog>
                     </beui::styled::Root>
@@ -750,7 +750,7 @@ impl<A: BeuiRoot> Instance for BeuiInstance<A> {
         A::create_block(creation)
     }
 
-    fn connect_artifact(&mut self, artifact: Artifact, data: &[u8]) {
+    fn connect_artifact(&mut self, artifact: OpenArtifact, data: &[u8]) {
         self.connect_artifact_settings(artifact);
         let mut views = self.parts.views.borrow_mut();
         let run = views.artifacts.as_ref().map(|artifacts| {
@@ -760,7 +760,7 @@ impl<A: BeuiRoot> Instance for BeuiInstance<A> {
         views.artifact_run = run;
     }
 
-    fn connect_artifact_settings(&mut self, artifact: Artifact) {
+    fn connect_artifact_settings(&mut self, artifact: OpenArtifact) {
         let mut views = self.parts.views.borrow_mut();
         let artifacts = match views.artifacts.take() {
             Some(artifacts) if *artifacts.artifact() == artifact => artifacts,
@@ -769,9 +769,9 @@ impl<A: BeuiRoot> Instance for BeuiInstance<A> {
         views.artifacts = Some(artifacts);
     }
 
-    fn connect_export(&mut self, export: be_sdk::ExportDialogRequest) {
+    fn connect_export(&mut self, export: OpenExport) {
         let mut views = self.parts.views.borrow_mut();
-        let source = OwnedEditor::reading(self.host.clone(), export.source);
+        let source = OwnedEditor::reading(self.host.clone(), export.block_id);
         source.set_exporters(Rc::from(A::exporters()));
         views.exporting = Some((export, source));
         drop(views);

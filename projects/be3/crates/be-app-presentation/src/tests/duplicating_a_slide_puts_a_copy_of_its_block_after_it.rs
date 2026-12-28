@@ -1,6 +1,6 @@
 use super::*;
 use be_sdk_beui::beui::Modifiers;
-use be_sdk_beui::{BlockInfo, BlockLocation, BlockParent, BlockQuery, ImportedBlock};
+use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery, ImportedBlock};
 use be_sdk_test::HostCall;
 use be_type_presentation::Presentation;
 
@@ -24,7 +24,7 @@ fn copied(test: &mut Harness, deck: Uuid, source: Uuid, copy: Uuid, block_type: 
         .try_into()
         .unwrap_or_else(|asked: Vec<_>| panic!("duplicating asks for one copy, asked {asked:?}"));
     assert_eq!(asked, source, "the slide's own block is copied");
-    assert_eq!(parent, BlockLocation::Block(deck), "into the deck");
+    assert_eq!(parent, BlockParent::Block(deck), "into the deck");
     test.answer(
         reply,
         Ok(Some(ImportedBlock {

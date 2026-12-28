@@ -50,7 +50,7 @@ fn the_new_menu_offers_each_workspace_then_a_new_workspace() {
     let ChildContent::Picker { filter, .. } = picker.content else {
         unreachable!("placed_picker finds a picker")
     };
-    assert_eq!(filter.place, Some(BlockParent::Block(MY_FILES).encode()));
+    assert_eq!(filter.place, Some(BlockParent::Block(MY_FILES)));
     let button = fixture.test.rect_of("file-tree.new");
     assert!(
         picker.rect.min.y >= button.max.y - 1.0,
@@ -66,7 +66,7 @@ fn the_new_menu_offers_each_workspace_then_a_new_workspace() {
     let ChildContent::Picker { filter, .. } = picker.content else {
         unreachable!("placed_picker finds a picker")
     };
-    assert_eq!(filter.place, Some(BlockParent::Block(team).encode()));
+    assert_eq!(filter.place, Some(BlockParent::Block(team)));
 
     fixture.test.click("file-tree.new");
     fixture.settle();

@@ -50,7 +50,7 @@ fn a_local_account_finds_the_text_it_wrote() {
     want_searches(Owner::Host, vec![ask.clone()]);
     crate::wait_until("found the text it wrote, with its snippet", |shared| {
         let answer = shared.search.answer(&ask)?;
-        let found: Vec<Uuid> = answer.hits.iter().map(|hit| hit.block).collect();
+        let found: Vec<Uuid> = answer.hits.iter().map(|hit| hit.block_id).collect();
         let snippet = answer.hits.first().map(|hit| hit.snippet.as_str());
         (answer.complete
             && found == [note]

@@ -156,7 +156,7 @@ struct Running {
     answered: BTreeMap<BlockQuery, Vec<BlockInfo>>,
     /// The queries it follows the sizes of, and those it was last told.
     watched_sizes: Vec<BlockQuery>,
-    sizes_sent: BTreeMap<BlockQuery, Vec<(Uuid, BlockSize)>>,
+    sizes_sent: BTreeMap<BlockQuery, Vec<BlockSize>>,
 }
 
 struct Inner {
@@ -1369,7 +1369,7 @@ impl Inner {
 pub(crate) struct Outgoing {
     pub(crate) heads: Vec<(Uuid, Result<Option<StoredHead>, String>)>,
     pub(crate) listings: Vec<(BlockQuery, Vec<be_sdk_api::BlockInfo>)>,
-    pub(crate) sizes: Vec<(BlockQuery, Vec<be_sdk_api::BlockSize>)>,
+    pub(crate) sizes: Vec<(BlockQuery, Vec<BlockSize>)>,
 }
 
 #[derive(Clone, Default)]
@@ -1398,8 +1398,8 @@ impl ContentStore {
 
     /// Says what a block takes on the server, as whoever watches the sizes of a listing it is in
     /// is told.
-    pub fn set_size(&self, block: Uuid, size: BlockSize) {
-        self.0.borrow_mut().sizes.insert(block, size);
+    pub fn set_size(&self, size: BlockSize) {
+        self.0.borrow_mut().sizes.insert(size.block_id, size);
     }
 
     /// The blocks whose owners offered them to the account (`BlockQuery::OwnerOffers`), each
@@ -2155,7 +2155,7 @@ impl ContentStore {
         &self,
         block_id: Uuid,
         content_type: Uuid,
-        parent: be_sdk_api::BlockLocation,
+        parent: be_sdk_api::BlockParent,
         defined: be_sdk_api::MetadataEntries,
         content: Option<be_lib_parts::WrittenContent>,
         owner_only: bool,
@@ -2198,9 +2198,9 @@ impl ContentStore {
         }
     }
 
-    pub(crate) fn set_parent(&self, block: Uuid, parent: be_sdk_api::BlockLocation) {
+    pub(crate) fn set_parent(&self, block: Uuid, parent: be_sdk_api::BlockParent) {
         if let Some(info) = self.0.borrow_mut().graph.get_mut(&block) {
-            info.parent = Some(BlockParent::decode(parent));
+            info.parent = Some(parent);
         }
     }
 
@@ -2227,10 +2227,7 @@ impl ContentStore {
     }
 
     /// The sizes `instance` follows and was not told as they are.
-    fn unsent_sizes(
-        &self,
-        instance: EditorInstanceId,
-    ) -> Vec<(BlockQuery, Vec<(Uuid, BlockSize)>)> {
+    fn unsent_sizes(&self, instance: EditorInstanceId) -> Vec<(BlockQuery, Vec<BlockSize>)> {
         let queries = self.running(instance).watched_sizes.clone();
         queries
             .into_iter()
@@ -2238,7 +2235,7 @@ impl ContentStore {
             .map(|query| {
                 let listed = self.query(query);
                 let inner = self.0.borrow();
-                let size = |block: BlockInfo| Some((block.id, *inner.sizes.get(&block.id)?));
+                let size = |block: BlockInfo| inner.sizes.get(&block.id).copied();
                 (
                     query,
                     listed.into_iter().filter_map(size).collect::<Vec<_>>(),
@@ -2318,14 +2315,7 @@ impl ContentStore {
                 .push((query, listed.iter().map(BlockInfo::encode).collect()));
         }
         for (query, sizes) in self.unsent_sizes(instance) {
-            let encode = |(id, size): &(Uuid, BlockSize)| be_sdk_api::BlockSize {
-                block_id: id,
-                own: size.own,
-                tree: size.tree,
-            };
-            outgoing
-                .sizes
-                .push((query, sizes.iter().map(encode).collect()));
+            outgoing.sizes.push((query, sizes.clone()));
             self.running(instance).sizes_sent.insert(query, sizes);
         }
         outgoing

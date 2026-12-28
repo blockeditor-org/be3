@@ -749,25 +749,13 @@ impl Screens {
                 session.connect_join(open.block_id, open.block_type);
             }
             OpeningKind::Creation(open) => session.connect_creation(open.template),
-            OpeningKind::Picker(open) => session.connect_picker(crate::host::PickerRequest {
-                filter: open.filter,
-                parent: crate::graph::BlockParent::decode(open.parent),
-                sheet: open.sheet,
-            }),
-            OpeningKind::Rename(open) => session.connect_rename(crate::host::RenameRequest {
-                block: open.block_id,
-                sheet: open.sheet,
-            }),
-            OpeningKind::Artifact(open) => session.connect_artifact(artifact(open)),
+            OpeningKind::Picker(open) => session.connect_picker(open),
+            OpeningKind::Rename(open) => session.connect_rename(open),
+            OpeningKind::Artifact(open) => session.connect_artifact(open),
             OpeningKind::ArtifactSettings(open) => {
-                session.connect_artifact_settings(artifact(open));
+                session.connect_artifact_settings(open);
             }
-            OpeningKind::Export(open) => session.connect_export(crate::host::ExportDialogRequest {
-                source: open.block_id,
-                source_type: open.block_type,
-                exporter: open.request.exporter,
-                settings: open.request.settings,
-            }),
+            OpeningKind::Export(open) => session.connect_export(open),
         }
         session.set_context(context);
     }
@@ -1111,16 +1099,6 @@ static NEXT_SURFACE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32
 
 pub(crate) fn new_surface() -> u32 {
     NEXT_SURFACE.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-}
-
-/// The artifact `open` names.
-fn artifact(open: be_sdk_api::OpenArtifact) -> crate::Artifact {
-    crate::Artifact {
-        block_id: open.block_id,
-        block_type: open.block_type,
-        source: open.source,
-        exporter: open.exporter,
-    }
 }
 
 #[cfg(test)]

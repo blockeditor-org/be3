@@ -55,12 +55,16 @@ fn a_host_component_reaches_only_its_own_block_and_asks_no_one() {
         "a fork, placed where the service picks"
     );
     assert_eq!(
-        host.create(Uuid::now_v7(), BlockLocation::Root, Vec::new()),
+        host.create(Uuid::now_v7(), be_sdk_api::BlockParent::Root, Vec::new()),
         Some(Err(OpError::Denied)),
         "a block made at the root"
     );
     assert_eq!(
-        host.create(Uuid::now_v7(), BlockLocation::Block(own), Vec::new()),
+        host.create(
+            Uuid::now_v7(),
+            be_sdk_api::BlockParent::Block(own),
+            Vec::new()
+        ),
         Some(Ok(())),
         "a block made in its own"
     );

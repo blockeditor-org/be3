@@ -41,12 +41,12 @@ fn a_revision_preview_cannot_change_any_block() {
             assert!(editor.denied(|| services::restore_revision(target, head)));
         }
         assert_eq!(
-            editor.create(Uuid::now_v7(), BlockLocation::Root, Vec::new()),
+            editor.create(Uuid::now_v7(), BlockParent::Root, Vec::new()),
             Some(Err(OpError::Denied))
         );
         assert!(editor.denied(|| blocks::create_block_of_file(
             Uuid::now_v7(),
-            BlockLocation::Root,
+            BlockParent::Root,
             "notes.txt".to_owned(),
             Vec::new(),
         )));
