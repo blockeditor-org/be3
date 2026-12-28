@@ -137,7 +137,9 @@ pub fn PopoverContent(children: Child) -> NodeId {
         node
     }));
     view! {
-        <List spacing=0.0>{children}</List>
+        <List spacing=0.0>
+            <ListItem shrink=1.0>{children}</ListItem>
+        </List>
     }
 }
 

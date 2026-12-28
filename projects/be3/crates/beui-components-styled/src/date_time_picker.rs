@@ -10,7 +10,7 @@ use crate::popover::{PANEL_PADDING, PopupFace};
 use crate::scroll::Scroll;
 use crate::segmented_control::SegmentedControl;
 use crate::text::{Icon, Text, TextColor, use_text_room};
-use crate::theme::{field_border, use_tap_height, use_tap_room};
+use crate::theme::{field_border, use_tap_room};
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use be_lib_datetime::{Date, DateTime, Time};
@@ -110,7 +110,7 @@ fn FieldBox(handle: DateTimePickerFieldHandle, trigger: Option<NodeId>) -> NodeI
     view! {
         <FocusRing focused={move || outer && focused.get()} offset=Stroke::Focus>
             <Frame
-                height={use_tap_room(Size::Field)}
+                height={use_text_room(Size::Control)}
                 fill={fill}
                 border={border}
                 radius=Radius::Md
@@ -119,7 +119,7 @@ fn FieldBox(handle: DateTimePickerFieldHandle, trigger: Option<NodeId>) -> NodeI
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
                     <ListItem grow=1.0>
                         <Frame
-                            height={use_tap_room(Size::Field)}
+                            height={use_text_room(Size::Control)}
                             padding={Padding::horizontal(PADDING_HORIZONTAL)}
                         >
                             <unstyled::DateTimePickerSegments>|handle: DateTimePickerSegmentHandle|
@@ -202,7 +202,8 @@ fn PickerTrigger(handle: ButtonHandle, parts: DateTimeParts) -> NodeId {
         DateTimeParts::Time => ICON_CLOCK,
         DateTimeParts::Date | DateTimeParts::DateTime => ICON_CALENDAR_DAYS,
     };
-    let room = use_tap_height();
+    let control = use_text_room(Size::Control);
+    let room = create_memo(move || Length::AtLeast(control.get()));
     view! {
         <Tooltip label={tooltip}>
             <FocusRing focused radius=SEGMENT_RADIUS offset=Stroke::Hairline>
