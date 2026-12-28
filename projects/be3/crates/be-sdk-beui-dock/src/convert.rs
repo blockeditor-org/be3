@@ -4,10 +4,10 @@ use be_sdk_api::{DockTabPath, ViewState};
 use beui::Image;
 use beui::dock::{
     DockAlign, DockBand, DockBarMove, DockBarPane, DockBarPlacement, DockCompact, DockDeclaration,
-    DockDeclaredBar, DockDeclaredClosed, DockDeclaredDialog, DockDeclaredGroup, DockDeclaredHost, DockDeclaredTab,
-    DockDragStage, DockEdge, DockGoingBack, DockHosted, DockHostedArea, DockMode, DockOpener,
-    DockRequest, DockSnap, DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode, DockSpecPane,
-    DockState, DockWindowOpening, DockWindowPlace, TabId, joined_host,
+    DockDeclaredBar, DockDeclaredClosed, DockDeclaredDialog, DockDeclaredGroup, DockDeclaredHost,
+    DockDeclaredTab, DockDragStage, DockEdge, DockGoingBack, DockHosted, DockHostedArea, DockMode,
+    DockOpener, DockRequest, DockSnap, DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode,
+    DockSpecPane, DockState, DockWindowOpening, DockWindowPlace, TabId, joined_host,
 };
 use beui::icons::Glyph;
 

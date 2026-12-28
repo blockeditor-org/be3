@@ -59,7 +59,13 @@ fn a_tab_closed_is_put_back_with_its_documents_and_splits() {
     assert_eq!(state.focused_tab(), Some(id(13)), "shown last, it is shown");
     let holder = state.locate(tab).expect("it is open").0;
     assert_eq!(state.entries(holder)[0], Entry::Tab(id(6)), "in its pane");
-    assert_eq!(state.back(), Some(DockStep { from: id(12), to: id(13) }));
+    assert_eq!(
+        state.back(),
+        Some(DockStep {
+            from: id(12),
+            to: id(13)
+        })
+    );
     state.go_back(false);
     assert_eq!(
         left(&state),

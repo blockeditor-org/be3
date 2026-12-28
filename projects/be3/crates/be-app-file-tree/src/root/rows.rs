@@ -16,8 +16,8 @@ use be_sdk_beui::be_block_content::{BlockContent, CREATED_BY, SETTINGS, ViewStat
 use be_sdk_beui::be_sdk_ui::{BlockTypes, Reach, bytes_label};
 use be_sdk_beui::beui::Thumbhash;
 use be_sdk_beui::beui::icons::{
-    Glyph, ICON_BOXES, ICON_CLOCK, ICON_CROWN, ICON_DATABASE, ICON_INBOX, ICON_PIN, ICON_ROTATE_CCW_CLOCK,
-    ICON_USERS, named,
+    Glyph, ICON_BOXES, ICON_CLOCK, ICON_CROWN, ICON_DATABASE, ICON_INBOX, ICON_PIN,
+    ICON_ROTATE_CCW_CLOCK, ICON_USERS, named,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::carrying;
@@ -944,14 +944,18 @@ pub(crate) fn shell_view(editor: Editor) -> Option<Uuid> {
 
 fn recent_tabs(editor: Editor) -> Memo<Vec<Vec<SavedDocument>>> {
     let client = editor.blocks();
-    let own = editor.view_block().map(|own| client.watch(BlockQuery::Block(own)));
+    let own = editor
+        .view_block()
+        .map(|own| client.watch(BlockQuery::Block(own)));
     let shell = create_memo(move || {
         own.as_ref()?.ids().ok()?;
         shell_view(editor)
     });
     let there = watch_there(client);
     create_memo(move || {
-        let kept = shell.get().map(|shell| editor.view_state::<Recent>().get_in(shell));
+        let kept = shell
+            .get()
+            .map(|shell| editor.view_state::<Recent>().get_in(shell));
         let mut tabs = kept
             .and_then(|kept| kept.ok().flatten())
             .unwrap_or_default()

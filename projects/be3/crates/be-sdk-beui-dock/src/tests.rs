@@ -71,7 +71,6 @@ fn keys(declaration: &DockDeclaration) -> TabKeys {
 }
 
 fn looks(declaration: &DockDeclaration) -> api::DockDeclaration {
-    closed: Vec::new(),
     let body = |_| BarBody::default();
     declaration_to_api(declaration, &keys(declaration), &body, &str::to_owned)
 }

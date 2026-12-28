@@ -29,7 +29,10 @@ fn on_a_phone_back_to_the_files_puts_the_whole_tab_in_recent() {
     assert_eq!(fixture.shown(), vec![places.minutes]);
     let kept = profile(&mut fixture);
     assert_eq!(
-        kept.stored(SavedLayout::ID).expect("saved").references().len(),
+        kept.stored(SavedLayout::ID)
+            .expect("saved")
+            .references()
+            .len(),
         2,
         "both its documents are open again"
     );

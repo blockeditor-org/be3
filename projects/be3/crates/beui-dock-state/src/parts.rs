@@ -31,7 +31,10 @@ impl DockState {
 
     fn only_entry(&self) -> Option<Entry> {
         let leaves = self.leaves(self.main());
-        leaves.into_iter().flat_map(|leaf| self.entries(leaf)).next()
+        leaves
+            .into_iter()
+            .flat_map(|leaf| self.entries(leaf))
+            .next()
     }
 
     fn part(&self, entry: Entry, tab: &dyn Fn(TabId) -> Option<TabId>) -> DockState {
@@ -47,9 +50,8 @@ impl DockState {
             part.show(shown);
         }
         let openers = map.openers(self).into_iter();
-        let openers = openers.filter(|(page, opener)| {
-            part.contains(*page) && part.contains(opener.from)
-        });
+        let openers =
+            openers.filter(|(page, opener)| part.contains(*page) && part.contains(opener.from));
         let openers: Vec<_> = openers.collect();
         part.set_openers(openers);
         part.mark_seeded();

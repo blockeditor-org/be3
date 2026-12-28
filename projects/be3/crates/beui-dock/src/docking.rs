@@ -16,11 +16,14 @@ use beui_view::reactive::*;
 use beui_view::types::Rect;
 
 use crate::controls::{DockBarControl, DockTabControl, DockTabMenu};
-use crate::declare::{ClosedParts, DialogParts, DockEntry, DockId, DockKey, DockNode, EntryKind, NodeKind};
+use crate::declare::{
+    ClosedParts, DialogParts, DockEntry, DockId, DockKey, DockNode, EntryKind, NodeKind,
+};
 use crate::link::{
-    DockBodies, DockDeclaration, DockDeclaredBar, DockDeclaredClosed, DockDeclaredDialog, DockDeclaredGroup,
-    DockDeclaredHost, DockDeclaredTab, DockHostEvent, DockHostLink, DockHostSlot, DockHosted,
-    DockJoin, DockKeeper, DockKept, DockRequest, DockWindowPlace, Joined, Registry, use_dock_join,
+    DockBodies, DockDeclaration, DockDeclaredBar, DockDeclaredClosed, DockDeclaredDialog,
+    DockDeclaredGroup, DockDeclaredHost, DockDeclaredTab, DockHostEvent, DockHostLink,
+    DockHostSlot, DockHosted, DockJoin, DockKeeper, DockKept, DockRequest, DockWindowPlace, Joined,
+    Registry, use_dock_join,
 };
 use crate::styled::DockPanel;
 use beui_components_unstyled::DialogLayout;
@@ -988,10 +991,14 @@ impl AnyDockingLayout {
         if let Some(grafted) = grafted {
             self.ask(DockRequest::Restore(grafted));
         }
-        let put_back = inner.putting_back.borrow().as_ref().is_some_and(|(_, keys)| {
-            let mut keys = keys.iter();
-            keys.any(|(id, _)| self.contains_tab(self.tab_of_id(id)))
-        });
+        let put_back = inner
+            .putting_back
+            .borrow()
+            .as_ref()
+            .is_some_and(|(_, keys)| {
+                let mut keys = keys.iter();
+                keys.any(|(id, _)| self.contains_tab(self.tab_of_id(id)))
+            });
         if put_back {
             inner.putting_back.take();
         }
@@ -1110,11 +1117,16 @@ impl AnyDockingLayout {
             DockOpensIn::Beside(of) => Some((*tab, *of)),
             DockOpensIn::After(_) => None,
         });
-        spec.putting_back = self.inner().putting_back.borrow().as_ref().map(|(part, keys)| {
-            let keys = keys.iter().map(|(id, tab)| (*tab, self.mint(id)));
-            let keys: HashMap<TabId, TabId> = keys.collect();
-            part.renamed(&|tab| keys.get(&tab).copied())
-        });
+        spec.putting_back = self
+            .inner()
+            .putting_back
+            .borrow()
+            .as_ref()
+            .map(|(part, keys)| {
+                let keys = keys.iter().map(|(id, tab)| (*tab, self.mint(id)));
+                let keys: HashMap<TabId, TabId> = keys.collect();
+                part.renamed(&|tab| keys.get(&tab).copied())
+            });
         spec.side_panes = std::mem::take(&mut found.side_panes);
         spec.side_panes.extend(beside);
         spec

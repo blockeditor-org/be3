@@ -50,10 +50,11 @@ impl DockDeclaration {
                 ..dialog.clone()
             }));
         let closed = inner.closed.iter();
-        self.closed.extend(closed.map(|closed| crate::DockClosedTab {
-            tab: closed.tab.clone().through(child),
-            ..closed.clone()
-        }));
+        self.closed
+            .extend(closed.map(|closed| crate::DockClosedTab {
+                tab: closed.tab.clone().through(child),
+                ..closed.clone()
+            }));
         self.bars.retain_mut(|bar| {
             if bar.owner.as_ref() != Some(&host) {
                 return true;

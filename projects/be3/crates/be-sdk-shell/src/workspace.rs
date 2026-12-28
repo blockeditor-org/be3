@@ -9,8 +9,8 @@ use std::rc::Rc;
 use be_sdk_beui::be_sdk_ui::{BlockCatalog, BlockLabel, BlockTypes};
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::dock::{
-    DockClosedTab, DockEntry, DockId, DockNode, DockPane, DockTab, DockWindow, DockWindowOpening, DockWindowPlace,
-    DockingLayout, DockingSnapshot, TabId,
+    DockClosedTab, DockEntry, DockId, DockNode, DockPane, DockTab, DockWindow, DockWindowOpening,
+    DockWindowPlace, DockingLayout, DockingSnapshot, TabId,
 };
 use be_sdk_beui::beui::icons::{Glyph, ICON_APP_WINDOW, ICON_MONITOR};
 use be_sdk_beui::beui::reactive::*;
@@ -19,7 +19,8 @@ use be_sdk_beui::{
     AccessLevel, AccessListing, BlockFilter, ChildState, ContactsWatch, Editor, EditorHost,
     FailedChild, Failure, FocusedBlock, HostPanel, HostProgram, HostWindow, HostWindowId,
     LoadingPane, MutesWatch, NotifyMode, PickAnchor, PickedBlock, Press, ProgramsWatch, Pushed,
-    Recent, RecentTab, SavedDockLayout, SavedDocument, SecretText, ShareLink, ShellDialog, WindowsWatch,
+    Recent, RecentTab, SavedDockLayout, SavedDocument, SecretText, ShareLink, ShellDialog,
+    WindowsWatch,
 };
 use be_sdk_beui::{BlockInfo, BlockList, BlockParent, BlockQuery, Blocks, ChildTarget};
 use uuid::Uuid;
@@ -916,7 +917,9 @@ impl Workspace {
                 return Vec::new();
             }
             let closed = workspace.closed().into_iter();
-            closed.filter_map(|documents| documents.first()?.view.block()).collect()
+            closed
+                .filter_map(|documents| documents.first()?.view.block())
+                .collect()
         })
     }
 
@@ -968,7 +971,9 @@ impl Workspace {
             opened.insert(TabId::new(held.tab), tab);
         }
         let part = closed.layout.snapshot();
-        let keys = part.keys().filter_map(|(was, id)| Some((*opened.get(was)?, id)));
+        let keys = part
+            .keys()
+            .filter_map(|(was, id)| Some((*opened.get(was)?, id)));
         let part = DockingSnapshot::new(part.state().clone(), keys.collect::<Vec<_>>());
         inner.layout.put_back(part);
         self.views.set(views);
@@ -1675,7 +1680,12 @@ pub fn ClosedTab(workspace: Workspace, view: Uuid) -> DockNode {
     });
     let icon = create_memo(move || shown.get()?.1);
     view! {
-        <DockClosedTab id={view.to_string()} title icon on_open={move || workspace.show_recent(view)} />
+        <DockClosedTab
+            id={view.to_string()}
+            title
+            icon
+            on_open={move || workspace.show_recent(view)}
+        />
     }
 }
 

@@ -91,8 +91,8 @@ use switch::DockSwitchView;
 use tab_menu::{AskedTabMenu, TabItems};
 
 use beui_dock::{
-    DockDeclaredClosed, DockMenus, DockOpenings, DockPaneControl, DockRequest, DockTabControl, DockTabDriver,
-    DockTabMenu, DockTabOpening, dock_menu_items,
+    DockDeclaredClosed, DockMenus, DockOpenings, DockPaneControl, DockRequest, DockTabControl,
+    DockTabDriver, DockTabMenu, DockTabOpening, dock_menu_items,
 };
 use beui_dock_state::*;
 

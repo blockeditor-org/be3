@@ -1044,7 +1044,13 @@ impl DockState {
         });
     }
 
-    pub(super) fn settle_entry(&mut self, sites: &[Site<'_>], index: usize, position: usize, entry: Entry) {
+    pub(super) fn settle_entry(
+        &mut self,
+        sites: &[Site<'_>],
+        index: usize,
+        position: usize,
+        entry: Entry,
+    ) {
         let site = &sites[index];
         if let Some(leaf) = self.leaf_by_key(&site.pane.key) {
             let at = self.neighbour_index(leaf, site.pane, position);

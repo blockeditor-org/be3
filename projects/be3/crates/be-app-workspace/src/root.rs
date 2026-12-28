@@ -15,8 +15,8 @@ use be_sdk_beui::{
     TopBar,
 };
 use be_sdk_shell::{
-    BlockTab, ClosedTab, PanelStatus, PanelWindow, ProgramTab, ProgramWindow, UnshownWindows, WindowDialog,
-    Workspace, WorkspaceDialogs,
+    BlockTab, ClosedTab, PanelStatus, PanelWindow, ProgramTab, ProgramWindow, UnshownWindows,
+    WindowDialog, Workspace, WorkspaceDialogs,
 };
 use beui::Key;
 use uuid::Uuid;

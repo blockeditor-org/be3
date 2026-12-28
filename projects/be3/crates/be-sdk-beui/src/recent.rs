@@ -1,6 +1,5 @@
-use std::collections::HashSet;
-
 use be_block_content::{ViewRef, ViewStateKind};
+use be_lib_stable_hash::HashSet;
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 
@@ -61,7 +60,7 @@ impl Recent {
 
     /// The documents of each tab, to list: each block once, where it was shown last.
     pub fn listed(&self) -> Vec<Vec<SavedDocument>> {
-        let mut seen = HashSet::new();
+        let mut seen = HashSet::default();
         let tabs = self.0.iter().map(|tab| {
             let documents = tab.documents.iter().copied();
             documents

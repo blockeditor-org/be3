@@ -43,7 +43,6 @@ pub use child::{ChildBlock, ChildBlockHandle, ChildDockTab, Subregion};
 pub use chrome::{NARROW_WIDTH, SIDE_PANEL_WIDTH, narrow_chrome};
 pub use content::{ContentProjection, DragHold, Lacking, OwnedContentProjection, Payload};
 pub use docked::SavedDockLayout;
-pub use recent::{Recent, RecentTab, SavedDocument};
 pub use drags::Arrival;
 pub use editor::{
     Artifacts, Creation, Editor, KindsAbove, OrganizationLayers, OwnHistory, OwnedEditor, SetKind,
@@ -59,6 +58,7 @@ pub use layered_settings::{
 };
 pub use loading::{FailedChild, FailedPane, Loaded, LoadingPane, answer, hold_picture_while};
 pub use picking::PickAnchor;
+pub use recent::{Recent, RecentTab, SavedDocument};
 pub use related_content::RelatedContent;
 pub use rotation::RotationPicker;
 pub use version_control::{VersionHistory, VersionSteps};
