@@ -57,10 +57,11 @@ pub use completion::{Completion, CompletionMenu, CompletionRowHandle};
 pub use emoji::search_emoji;
 pub use geometry::{DocumentGeometry, TextAreaGeometry};
 pub use hooks::{
-    CaretKind, Margin, MarkerColumn, MarkerKind, PlainLine, QuoteBar, RowCaret, TextFold,
-    TextGutterHandle, TextInlineHandle, TextInvisible, TextLeafHandle, TextLineHandle,
-    TextMarkerHandle, TextRowHandle, TextSelection, TextWidgetHandle,
+    CaretKind, MarkerColumn, MarkerKind, PlainLine, QuoteBar, RowCaret, TextFold, TextGutterHandle,
+    TextInlineHandle, TextInvisible, TextLeafHandle, TextLineHandle, TextMarkerHandle,
+    TextRowHandle, TextSelection, TextWidgetHandle,
 };
+use hooks::{Margin, Margins};
 pub use lines::TextRuns;
 pub use rows::{Lettering, Prose, RowTable, TextTone, TextWidget};
 pub use state::{Cursors, ProseLine, ScrollAnchor, TextAreaLayout, TextAreaState};
@@ -190,10 +191,13 @@ struct Surface {
     font_size: Memo<f32>,
     prose: Memo<Option<Prose>>,
     metrics: Memo<(f32, u64)>,
-    gutter: Memo<f32>,
+    gutter: ReadSignal<f32>,
     /// The room a document's lines leave at their sides, the same for every row.
-    margin: Memo<Margin>,
-    padding: Memo<Sides>,
+    margin: Margins,
+    /// The room a code block leaves inside its background on each side, around its text: some
+    /// where markers hang into the margin, none where its background stands just outside it.
+    code_padding: ReadSignal<f32>,
+    padding: ReadSignal<Sides>,
     scroll: ReadSignal<ScrollPosition>,
     offset: Signal<f32>,
     shift: Signal<f32>,
@@ -1351,7 +1355,7 @@ struct Field {
 /// `on_change` where it is. Nothing that scrolls shows where the `gutter` ends, so its edge is
 /// drawn here.
 pub struct TextAreaScrollHandle {
-    pub gutter: Memo<f32>,
+    pub gutter: ReadSignal<f32>,
     pub offset: ReadSignal<f32>,
     pub on_change: Callback<ScrollPosition>,
     pub content: NodeId,
@@ -1565,7 +1569,8 @@ pub fn TextArea(
             false => gutter_width(font_size.get(), &document.get(), pixels_per_point),
         }
     });
-    let margin = create_memo(move || {
+    let gutter = create_linked_signal(move || gutter.get()).read_only();
+    let margin = Margins::of(create_memo(move || {
         let writes = matches!(
             language.get(),
             TextLanguage::Markdown | TextLanguage::RichText
@@ -1585,6 +1590,10 @@ pub fn TextArea(
             gutter.get() == 0.0 && view_width.get() >= size * document.margin_min_width_em,
             &document,
         )
+    }));
+    let code_padding = create_linked_signal(move || match margin.hangs.get() {
+        true => font_size.get() * document.get().code_padding_em,
+        false => 0.0,
     });
     let composition = create_linked_signal(move || {
         state.cursors().track();
@@ -1649,7 +1658,8 @@ pub fn TextArea(
         }),
         gutter,
         margin,
-        padding,
+        code_padding: code_padding.read_only(),
+        padding: create_linked_signal(move || padding.get()).read_only(),
         scroll: scrolled.read_only(),
         offset,
         shift,

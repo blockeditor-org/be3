@@ -4,9 +4,13 @@ use beui_view::primitives::*;
 use beui_view::reactive::*;
 use beui_view::types::{Align, Align2, Color, Extent, Sides};
 
+use super::RULE_WIDTH;
+use crate::theme::use_theme;
+
 #[component]
-pub(super) fn TableFill(line: TextLineHandle, fill: Memo<Color>) -> NodeId {
-    let left = line.left();
+pub(super) fn TableFill(line: TextLineHandle) -> NodeId {
+    let fill = use_theme().surface;
+    let left = line.left;
     let table = line.table;
     let span = create_memo(move || {
         let table = table.get()?;
@@ -33,8 +37,9 @@ pub(super) fn TableFill(line: TextLineHandle, fill: Memo<Color>) -> NodeId {
 }
 
 #[component]
-pub(super) fn TableLines(line: TextLineHandle, color: Memo<Color>, rule: f32) -> NodeId {
-    let left = line.left();
+pub(super) fn TableLines(line: TextLineHandle) -> NodeId {
+    let color = use_theme().border;
+    let left = line.left;
     let table = line.table;
     let edges = create_memo(move || {
         let left = left.get();
@@ -53,7 +58,7 @@ pub(super) fn TableLines(line: TextLineHandle, color: Memo<Color>, rule: f32) ->
         let last = table.edges.last()?.0;
         Some((
             left.get() + first,
-            last - first + rule,
+            last - first + RULE_WIDTH,
             table.row == TableRow::Header,
         ))
     });
@@ -76,15 +81,15 @@ pub(super) fn TableLines(line: TextLineHandle, color: Memo<Color>, rule: f32) ->
                         padding={Sides::new(f32::from_bits(edge), 0.0, 0.0, 0.0)}
                         align={Align2::new(Align::Start, Align::Stretch)}
                     >
-                        <Frame width={Extent::px(rule)} fill=color />
+                        <Frame width={Extent::px(RULE_WIDTH)} fill=color />
                     </Frame>
                 </ForEach>
             </Layers>
             <Frame padding align={Align2::new(Align::Start, Align::Start)}>
-                <Frame width height={Extent::px(rule)} fill=top />
+                <Frame width height={Extent::px(RULE_WIDTH)} fill=top />
             </Frame>
             <Frame padding align={Align2::new(Align::Start, Align::End)}>
-                <Frame width height={Extent::px(rule)} fill=bottom />
+                <Frame width height={Extent::px(RULE_WIDTH)} fill=bottom />
             </Frame>
         </Layers>
     }

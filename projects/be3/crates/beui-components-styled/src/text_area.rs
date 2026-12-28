@@ -1,44 +1,39 @@
-use crate::place::{AtPlace, Place};
 pub mod emoji;
 pub mod find;
 pub mod format_bar;
+mod line;
 mod row;
 mod table;
 
+pub use line::DocumentLine;
 pub use row::{DocumentGutter, DocumentText, FieldText};
 
 use crate::frame::{Border, Frame, Radius};
-use be_lib_window_system::clip::Clip;
 
-use crate::button::Button;
 use crate::checkbox::Checkbox;
 use crate::context_menu::TextMenuParts;
 use crate::frame::ColorRole;
 use crate::scroll::Scroll;
-use crate::text::{Text, TextColor, TextSize};
-use crate::theme::use_theme;
+use crate::text::{TextColor, TextSize};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    DocumentGeometry, MarkerColumn, MarkerKind, Prose, QuoteBar, RemoteTextCursor,
-    TextAreaGeometry, TextAreaScrollHandle, TextAreaState, TextGutterHandle, TextLineHandle,
-    TextMarkerHandle, TextRowHandle, TextWidget,
+    DocumentGeometry, MarkerColumn, MarkerKind, Prose, RemoteTextCursor, TextAreaGeometry,
+    TextAreaScrollHandle, TextAreaState, TextGutterHandle, TextLineHandle, TextMarkerHandle,
+    TextRowHandle, TextWidget,
 };
 use beui_view::primitives::{self, Interactive, Layers};
 use beui_view::reactive::NodeId;
+use beui_view::types::Align;
 use beui_view::types::PickedFile;
-use beui_view::types::icons::ICON_COPY;
-use beui_view::types::{Align, Direction};
 use beui_view::types::{Rect, TextScale, Vec2};
 
-use crate::list::List;
-use crate::tokens::{CornerSet, Padding, Size, Space, Stroke};
+use crate::tokens::{Padding, Size, Space, Stroke};
 use beui_view::reactive::*;
 use emoji::emoji_menu;
 
-use beui_view::types::{Align2, Sides};
+use beui_view::types::Align2;
 use find::FindBar;
 use row::{GUTTER_ARROW, GUTTER_PADDING, TextInk, use_ink};
-use table::{TableFill, TableLines};
 
 pub const CARET_WIDTH: f32 = Stroke::Focus.px();
 
@@ -183,9 +178,6 @@ const QUOTE_BAR_WIDTH: f32 = 3.0;
 const QUOTE_BAR_INSET: Space = Space::Xs;
 const CODE_INSET: f32 = 3.0;
 const CODE_RADIUS: Radius = Radius::Sm;
-const CODE_BLOCK_RADIUS: Radius = Radius::Md;
-const QUOTE_BAR_RADIUS: Radius = Radius::Xs;
-const COPY_INSET: Space = Space::Xs;
 const HOLLOW_BULLET_WIDTH: Stroke = Stroke::Custom(1.25);
 /// A bullet's size in its line's font size.
 const BULLET_EM: f32 = 0.375;
@@ -277,131 +269,6 @@ pub fn DocumentMarker(marker: TextMarkerHandle) -> NodeId {
     };
     view! {
         <MarkerColumn marker content />
-    }
-}
-
-#[component]
-pub fn DocumentLine(line: TextLineHandle) -> NodeId {
-    let look = line.look;
-    let left = line.left();
-    let column = line.column();
-    let right = line.right();
-    let code_padding = line.code_padding();
-    let (code_start, code_lead) = (line.code_start(), line.code_lead());
-    // The code block's background is drawn apart from the text, from past any quote's gutter
-    // (whose prefix the row lays over it), so a quoted code line's carets have room there.
-    let outset = create_memo(move || match code_padding.get() > 0.0 {
-        true => 0.0,
-        false => CODE_INSET.min(left.get() + code_start.get()),
-    });
-    let background = create_memo(move || {
-        let outset = outset.get();
-        Padding::custom(Sides::new(
-            left.get() + code_start.get() - outset,
-            0.0,
-            (right.get() - outset).max(0.0),
-            0.0,
-        ))
-    });
-    let inner = create_memo(move || {
-        let (above, below) = line.space.get();
-        Padding::custom(Sides::new(
-            left.get() + code_lead.get(),
-            above,
-            right.get() + code_padding.get(),
-            below,
-        ))
-    });
-    let code = create_memo(move || match look.get().code_block {
-        true => ColorRole::Shade,
-        false => ColorRole::None,
-    });
-    let corners = create_memo(move || {
-        let look = look.get();
-        CornerSet::new(
-            !look.code_above,
-            !look.code_above,
-            !look.code_below,
-            !look.code_below,
-        )
-    });
-    let quotes = line.quotes();
-    let quote = line.quote_indent();
-    let width = create_memo(move || Size::Custom(quote.get()));
-    let room = create_memo(move || {
-        Padding::ZERO.left(QUOTE_BAR_INSET).right(Space::Custom(
-            quote.get() - QUOTE_BAR_INSET.px() - QUOTE_BAR_WIDTH,
-        ))
-    });
-    let bars = create_memo(move || Padding::ZERO.left(Space::Custom(column.get())));
-    let (rule_start, rule_short) = (line.rule_start, line.rule_short);
-    let ruled = create_memo(move || {
-        Padding::ZERO
-            .left(Space::Custom(left.get() + rule_start.get()))
-            .right(Space::Custom(right.get() + rule_short.get()))
-    });
-    let rule = create_memo(move || match look.get().rule {
-        true => ColorRole::Border,
-        false => ColorRole::None,
-    });
-    let opens = line.opens_code();
-    let language = line.code_language();
-    let corner = create_memo(move || {
-        let right = (right.get() - outset.get()).max(0.0) + COPY_INSET.px();
-        Padding::custom(Sides::new(
-            0.0,
-            line.space.get().0 + COPY_INSET.px(),
-            right,
-            0.0,
-        ))
-    });
-    let text = line.text;
-    let theme = use_theme();
-    let border = create_memo(move || theme.border.get());
-    let header = create_memo(move || theme.surface.get());
-    view! {
-        <Layers>
-            <TableFill line fill=header />
-            <Frame padding=background>
-                <Frame fill=code radius=CODE_BLOCK_RADIUS corners />
-            </Frame>
-            <Frame padding=inner>{text}</Frame>
-            <TableLines line color=border rule=RULE_WIDTH />
-            <Show value={opens}>
-                <Frame padding=corner align={Align2::new(Align::End, Align::Start)}>
-                    <List direction=Direction::Horizontal spacing=COPY_INSET align=Align::Center>
-                        <Text size=TextSize::Xs color=TextColor::Muted>{language}</Text>
-                        <Interactive capture_presses=true press_focus=false>
-                            <AtPlace place=Place::Row>||
-                                <Button
-                                    icon_only=true
-                                    @test_id={format!("text.copy_code.{}", line.line.get_untracked())}
-                                    glyph={ICON_COPY.to_owned()}
-                                    label="Copy code"
-                                    on_click={move || copy(Clip::text(line.code_text()))}
-                                />
-                            </AtPlace>
-                        </Interactive>
-                    </List>
-                </Frame>
-            </Show>
-            <Frame padding=bars>
-                <List direction=Direction::Horizontal spacing=Space::None>
-                    <ForEach value={quotes}>|bar: QuoteBar|
-                        <Frame width padding=room>
-                            <Frame
-                                fill=ColorRole::Accent
-                                radius=QUOTE_BAR_RADIUS
-                                corners={CornerSet::new(bar.opens, bar.opens, bar.closes, bar.closes)}
-                            />
-                        </Frame>
-                    </ForEach>
-                </List>
-            </Frame>
-            <Frame padding=ruled align={Align2::new(Align::Stretch, Align::Center)}>
-                <Frame height={Size::Custom(RULE_WIDTH)} fill=rule />
-            </Frame>
-        </Layers>
     }
 }
 

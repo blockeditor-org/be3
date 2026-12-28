@@ -189,8 +189,6 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
     let line = create_memo(move || line.get());
     let model = row_model(cx, line);
     let gutter = create_memo(move || Some(cx.gutter.get()));
-    let look = create_memo(move || model.row.get().look.clone());
-    let padding = create_memo(move || cx.padding.get());
     let block = create_memo(move || model.row.get().block);
     let renders = cx.block.is_some();
     let block_ref = NodeRef::new();
@@ -226,25 +224,10 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
             }</Dynamic>
         </List>
     };
-    let line = TextLineHandle {
-        state: cx.state,
-        model,
-        line: model.line,
-        look,
-        padding,
-        size: cx.font_size,
-        document: cx.document,
-        margin: cx.margin,
-        outdent: create_memo(move || model.row.get().outdent),
-        space: create_memo(move || model.row.get().space),
-        table: create_memo(move || model.row.get().table.clone()),
-        rule_short: create_memo(move || model.row.get().rule_short),
-        rule_start: create_memo(move || model.row.get().rule_start),
-        text: lines,
-    };
+    let line = TextLineHandle::new(cx, model, lines);
     // How far right the row's text reaches from the area's left, in the area's own units: its
     // gutter, the line's indent (`TextLineHandle::left`) and the text's own width.
-    let (left, lead) = (line.left(), line.code_lead());
+    let (left, lead) = (line.left, line.code_lead);
     create_effect(move || {
         let extent = cx.gutter.get() + left.get() + lead.get() + width.get();
         untrack(|| {
@@ -444,11 +427,6 @@ impl RowModel {
 
 fn row_model(cx: Context, line: Memo<usize>) -> RowModel {
     let content = cx.state.content();
-    let code_padding = create_memo(move || {
-        cx.margin
-            .get()
-            .code_padding(cx.font_size.get(), &cx.document.get())
-    });
     let row = create_linked_signal(move || {
         content.track();
         let line = line.get();
@@ -465,7 +443,7 @@ fn row_model(cx: Context, line: Memo<usize>) -> RowModel {
                 single_line: cx.single_line,
                 prose: cx.prose.get(),
                 geometry: cx.document.get(),
-                code_padding: code_padding.get(),
+                code_padding: cx.code_padding.get(),
             },
         };
         cx.state.with_snapshot(|snapshot| {
