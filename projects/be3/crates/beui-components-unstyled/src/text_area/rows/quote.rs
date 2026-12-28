@@ -11,7 +11,7 @@ use crate::text_area::geometry::DocumentGeometry;
 /// Whether a line's row lays out its quote's gutter itself, every level's column with the `>`
 /// and space it holds, then any list nesting or a code block's padding, rather than its text
 /// being indented past them: a quote line holding a `>`. The one answer the row and its line's
-/// indent both follow (`TextLineHandle::indent`, `TextLineHandle::code_start`).
+/// indent both follow (`TextLineHandle::left`, `TextLineHandle::code_start`).
 pub fn quote_in_text(look: &LineLook) -> bool {
     look.quote_marks > 0
 }
