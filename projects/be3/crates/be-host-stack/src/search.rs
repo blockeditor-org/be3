@@ -1560,7 +1560,10 @@ async fn index(
             let graph = &state.seen.graph;
             state.search.release_unplaced(
                 |missing| graph.get(missing).is_some(),
-                |missing| graph.ready(GraphQuery::Block(missing)),
+                |missing| {
+                    let query = GraphQuery::Block(missing);
+                    graph.ready(query) || graph.failure(query).is_some()
+                },
                 |block, missing| view_starts_below(graph, block, missing),
             );
             // Not while a move made here may yet be refused, which the mirror shows already.

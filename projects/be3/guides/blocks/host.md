@@ -50,9 +50,14 @@ when it does not open for damage, with a notice, and never when it opens; one th
 builds share it, and a notice says that this device needs an update. Nor is one reset that is locked,
 or gone for good (below), which for a local account is every block whose head this device lacks.
 
-Opening a block makes none. One that is nowhere, or that this account may not view, is told as gone
-(`be_block_content::NOWHERE`) and opened again once this device lists it
-(`Replicas::take_openings_due`); a block is made by the one creating it (`be_host_stack::create`).
+Opening a block makes none; it is made by the one creating it (`be_host_stack::create`). Editors of
+one that is nowhere, or that this account may not view, say so in one sentence
+(`be_block_content::NOWHERE`), and it is opened again once this device lists it as one to view
+(`Replicas::take_openings_due`). Only one that is nowhere counts as gone (`Unopened::gone`), so that
+what names it may have another made. That is the server's word, or a local account's own lookup: a
+block the server refused to make is on this device among the unsent edits, so asking for it alone
+fails with why (`Graph::refused`) rather than answering that there is none. Offline, a block this
+device holds nothing of is said to open once back online (`be_block_content::NOT_HERE_YET`).
 
 A load that fails otherwise answers `load-error.not-yet`, and the replica, if it had not loaded yet,
 is opened again (`Replicas::not_yet`): once the block's head moves on, the connection comes back or
@@ -545,9 +550,9 @@ the connection a stopping stack closed.
   may view it (`created`), and one that lacks a key once keys arrive
   (`unlocked`). A block this device holds nothing of has no replica to ask:
   the worker opens it again on the same waits (`Replicas::take_openings_due`),
-  its editors loading meanwhile, and told why from the third failure on
-  (`ToEditor::Failed`, which the snapshot clears once it opens). One this
-  account may not view is opened again once it may.
+  its editors loading meanwhile, and told why from the third failure on, or
+  at once while offline (`ToEditor::Failed`, which the snapshot clears once it
+  opens). One this account may not view is opened again once it may.
 - **After a kill**: an app that is killed leaves edits in the journal and in no
   commit: a folder's head lacks its new block, and nothing sends the edit. At
   its start the stack opens each such block (`Session::open_unsealed`), one a

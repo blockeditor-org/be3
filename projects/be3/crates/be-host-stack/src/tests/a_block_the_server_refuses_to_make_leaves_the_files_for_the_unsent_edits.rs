@@ -16,6 +16,7 @@ fn a_block_the_server_refuses_to_make_leaves_the_files_for_the_unsent_edits() {
         None,
         false,
     );
+    ask_for(vec![Query::Block(block)]);
     open(block, CounterContent::CONTENT_TYPE);
     add(block, 2);
     wait_for_count(block, 2);
@@ -46,4 +47,21 @@ fn a_block_the_server_refuses_to_make_leaves_the_files_for_the_unsent_edits() {
             && !said.contains("InvalidRequest"),
         "the refusal is said in words, its code kept out: {said}"
     );
+
+    // Asked for by itself it is said to be refused, by a listing asked later too: an empty answer
+    // would say that it is nowhere, and what names it would have another made in its place.
+    for _ in 0..2 {
+        wait_until("said that it was refused", |shared| {
+            let why = shared.graph.failure(Query::Block(block));
+            why.is_some_and(|why| why.contains("refused"))
+        });
+        assert!(!crate::ready(Query::Block(block)));
+        want(Owner::Editor(u64::MAX), Vec::new());
+        flush();
+        ask_for(vec![Query::Block(block)]);
+    }
+    discard_unsent(block);
+    wait_until("heard that it is nowhere", |shared| {
+        shared.graph.ready(Query::Block(block))
+    });
 }
