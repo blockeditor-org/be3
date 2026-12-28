@@ -874,6 +874,7 @@ enum DockRequest
   7 PlaceWindow
   8 Arrange
   9 Open
+  10 GiveKeyboard
 
 struct DockSide
   1 second
@@ -1802,6 +1803,7 @@ struct OpenRequest
   3 via
   4 editor
   5 at
+  6 keyboard
 
 struct Opening
   1 instance
