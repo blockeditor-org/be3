@@ -1,5 +1,6 @@
+use std::any::Any;
+use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::context::scale_shape;
 use crate::damage::with_edge;
@@ -116,10 +117,24 @@ impl Group {
     }
 }
 
+/// What renderers made of a drawing's own shapes, kept with it: shared by the displays that draw the
+/// same shapes over other children, and gone with the last of them.
+#[derive(Clone, Default)]
+pub struct Kept(Rc<RefCell<Option<Box<dyn Any>>>>);
+
+impl Kept {
+    /// Has `act` read or change what is kept, a `T` in every call.
+    pub fn with<T: Default + 'static, R>(&self, act: impl FnOnce(&mut T) -> R) -> R {
+        let mut kept = self.0.borrow_mut();
+        let kept = kept.get_or_insert_with(|| Box::new(T::default()));
+        act(kept.downcast_mut().expect("renderers keep one type"))
+    }
+}
+
 pub struct Display {
     pub document: u64,
     pub node: NodeId,
-    pub key: u64,
+    pub kept: Kept,
     pub shapes: Rc<[Shape]>,
     pub parts: Box<[Part]>,
     pub bounds: Rect,
@@ -169,14 +184,12 @@ fn translucent(parts: &[Part]) -> bool {
     })
 }
 
-static KEYS: AtomicU64 = AtomicU64::new(1);
-
 impl Display {
     pub fn new(document: u64, node: NodeId, shapes: Vec<Shape>, parts: Vec<Part>) -> Self {
         Self {
             document,
             node,
-            key: KEYS.fetch_add(1, Ordering::Relaxed),
+            kept: Kept::default(),
             shapes: shapes.into(),
             bounds: bounds_of(&parts),
             count: count_of(&parts),
@@ -190,7 +203,7 @@ impl Display {
         Some(Self {
             document: self.document,
             node: self.node,
-            key: self.key,
+            kept: self.kept.clone(),
             shapes: Rc::clone(&self.shapes),
             bounds: bounds_of(&parts),
             count: count_of(&parts),
@@ -210,7 +223,7 @@ impl Display {
         Self {
             document: self.document,
             node: self.node,
-            key: self.key,
+            kept: self.kept.clone(),
             shapes,
             bounds: bounds_of(&parts),
             count: self.count,

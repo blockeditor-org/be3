@@ -20,6 +20,11 @@ Run it from the commit the report is of (the second command names its tree; `git
 talk changes from build to build, and with it what a recording means. The tool says so where a replay
 fails and the two differ.
 
+A recording from before a change of the wire format, or of how a report is packed, cannot be read by a
+tool or a guest from after it: its frames show as ones that cannot be read. To play newer
+code against such a recording, check out the report's commit, put only the commits in question on it,
+and build the tool and the `--module` there.
+
 `window` in a guest's place plays the root and every app it showed to one time, that long after the
 root began, and writes what the window showed to `target/replays/REPORT-window.png`, `.paint` and
 `.tree`, which is what `drive tree` prints of the root: search it for a test id or a label and where
