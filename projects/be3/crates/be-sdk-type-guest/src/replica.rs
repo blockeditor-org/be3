@@ -4853,7 +4853,13 @@ where
             self.lacking.numbered(op.id.counter, op.sequence);
         }
         match entry {
-            Entry::Operation(payload) => self.apply_operation(op, mine, payload, passed),
+            Entry::Operation(payload) => {
+                self.apply_operation(op, mine, payload, passed);
+                // The edit may have taken away the last of what did not read.
+                if self.misread.is_some() {
+                    self.misread = self.confirmed.misread();
+                }
+            }
             Entry::Reload {
                 commit,
                 restart,
