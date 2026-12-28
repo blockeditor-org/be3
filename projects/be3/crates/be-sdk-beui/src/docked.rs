@@ -258,7 +258,8 @@ impl DockedTabs {
 
     /// Measures each bar as long as it would be with room for all of it: what the dock hosting this
     /// one gives it where it has that room, known from the frame that declares the bar. A bar given
-    /// less is laid out in what it has (`BarPanel`), so its layout does not say. One of an editor
+    /// less is laid out in what it has (`BarPanel`), so its layout does not say; how thick it is then,
+    /// with text wrapped to that length, is measured apart. One of an editor
     /// that shows its dock itself and only lends its bars is measured once it is asked for.
     pub(crate) fn measure_bars(
         &self,
@@ -272,11 +273,21 @@ impl DockedTabs {
                 if !link.docked && !link.panels.borrow().contains_key(&tab) {
                     continue;
                 }
-                let measured = beui::native::with_reactive_scope(document, || {
+                let bar = beui::native::with_reactive_scope(document, || {
                     link.panel(tab, None)?;
                     link.panels.borrow().get(&tab)?.bar
-                })
-                .and_then(|bar| document.measure_node(context, bar, beui::Vec2::splat(BAR_ROOM)));
+                });
+                let given = document.window_rect(self.window_id(tab.value()));
+                let mut measure = |room: beui::Vec2| document.measure_node(context, bar?, room);
+                let mut measured = measure(beui::Vec2::splat(BAR_ROOM));
+                if let Some(size) = &mut measured
+                    && let Some((run, length)) = link.bar_length(tab, given.map(|rect| rect.size()))
+                    && length < run.main(*size)
+                    && let Some(squeezed) = measure(run.axes(length, BAR_ROOM))
+                {
+                    let (_, thickness) = run.main_and_cross(squeezed);
+                    *size = run.axes(run.main(*size), thickness);
+                }
                 let sized = bodies.with_untracked(|bodies| bodies.get(&tab).map(|bar| bar.size));
                 if let Some(size) = measured
                     && sized != Some(size)
@@ -433,6 +444,15 @@ impl ProtocolLink {
         let declared = self.declared.borrow();
         let bars = declared.iter().flat_map(|declared| &declared.bars);
         bars.map(|bar| bar.tab).collect()
+    }
+
+    /// Which way `bar` runs along its edge, and how long the view it was `given` is that way. One in
+    /// a window is as large as it measured.
+    fn bar_length(&self, bar: TabId, given: Option<beui::Vec2>) -> Option<(beui::Direction, f32)> {
+        let hosted = self.watched.get()?;
+        let placement = hosted.with_untracked(|hosted| hosted.as_ref()?.state.bar_placement(bar))?;
+        let run = placement.direction();
+        (!placement.is_window()).then_some((run, run.main(given?)))
     }
 
     fn declares_bar(&self, tab: TabId) -> bool {

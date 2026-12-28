@@ -570,7 +570,9 @@ alone even inside another dock's tab.
   A bar is as long as its content where there is room and scrolls along its length where there
   is not: bars at the two ends of an edge leave each other room, up to half of the edge, and one in
   the middle keeps clear of both. An app measures each bar it declares in unlimited room, which the
-  root holds the bar's screen to, and lays it out in the screen it gets (be-sdk-beui's `docked.rs`).
+  root holds the bar's screen to, and lays it out in the screen it gets (be-sdk-beui's `docked.rs`), where it
+  measures how thick the bar is with its text wrapped to that. One whose `DockBarFrame` has `fill` is as long as its edge
+  whatever it holds: a chat's message box.
 - **The dock's own bands** (`DockEdgeBand`, `unstyled/reveal.rs`) are drawn in a layer of their own
   at `LayerLevel::Raised`, over room the dock leaves them, so its windows pass beneath them as they
   do beneath a floating bar.

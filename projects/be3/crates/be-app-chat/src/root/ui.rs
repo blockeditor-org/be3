@@ -8,6 +8,10 @@ use be_sdk_beui::be_block_content::{Along, SettingsLayer, Signer};
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::accesskit::{Node, Role};
 use be_sdk_beui::beui::datetime::{DateTime, HourCycle};
+use be_sdk_beui::beui::dock::styled::DockBarFrame;
+use be_sdk_beui::beui::dock::{
+    DockAlign, DockBar, DockBarPlacement, DockEdge, DockPane, DockTab, Docking,
+};
 use be_sdk_beui::beui::icons::{
     Glyph, ICON_ARROW_DOWN, ICON_ARROW_UP, ICON_CHECK, ICON_EYE, ICON_HEART, ICON_LOCK,
     ICON_PAPERCLIP, ICON_PARTY_POPPER, ICON_PENCIL, ICON_REPLY, ICON_SEND, ICON_STICKER,
@@ -24,6 +28,9 @@ use beui::{Align, Direction, ScrollPosition};
 use uuid::Uuid;
 
 type Chat = ContentProjection<ChatContent>;
+
+const MESSAGES: &str = "messages";
+const MESSAGE_BOX: &str = "message-box";
 
 /// The reactions offered, each a Lucide icon by name (what a reaction stores) and what it
 /// says.
@@ -786,9 +793,8 @@ pub fn Chat(editor: Editor) -> NodeId {
         }
     };
 
-    view! {
-        <List spacing=Space::None>
-            <ListItem grow=1.0>
+    let messages = move || {
+        view! {
                 <Scroll
                     api={scroll}
                     follow_end=true
@@ -827,9 +833,13 @@ pub fn Chat(editor: Editor) -> NodeId {
                         </List>
                     </Frame>
                 </Scroll>
-            </ListItem>
-            <Separator />
-            <Frame padding={Padding::all(Space::Lg)}>
+        }
+    };
+    let message_box = move || {
+        view! {
+            <DockBarFrame padding={Padding::symmetric(Space::Md, Space::Lg)} fill=true>
+                // Clear of the curve the ends of a floating bar are cut to.
+                <Frame padding={Padding::symmetric(Space::Xs, Space::None)}>
                 <List spacing=Space::Sm>
                     <Show
                         value={move || unread.get().filter(|count| *count > 0)}
@@ -889,6 +899,7 @@ pub fn Chat(editor: Editor) -> NodeId {
                                 direction=Direction::Horizontal
                                 align=Align::Center
                                 spacing=Space::Sm
+                                wrap=true
                             >
                                 <ForEach value={attaching_ids} view={attaching_chip} />
                             </List>
@@ -933,8 +944,23 @@ pub fn Chat(editor: Editor) -> NodeId {
                         />
                     </List>
                 </List>
-            </Frame>
-        </List>
+                </Frame>
+            </DockBarFrame>
+        }
+    };
+    view! {
+        <Docking focus=MESSAGES>
+            <DockPane id="chat" locked=true bare=true>
+                <DockTab id=MESSAGES title="Chat">{messages()}</DockTab>
+            </DockPane>
+            <DockBar
+                id=MESSAGE_BOX
+                parent=MESSAGES
+                placement={DockBarPlacement::Beside(DockEdge::Bottom, DockAlign::Start)}
+            >
+                {message_box()}
+            </DockBar>
+        </Docking>
     }
 }
 

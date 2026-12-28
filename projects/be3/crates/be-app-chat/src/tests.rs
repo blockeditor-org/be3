@@ -120,6 +120,16 @@ impl Harness {
         self.editor.run();
     }
 
+    /// The blocks made in the chat.
+    fn made(&self) -> Vec<Uuid> {
+        let store = self.editor.store();
+        let mut made = store.created();
+        made.retain(|id| {
+            store.block(*id).and_then(|info| info.parent) == Some(BlockParent::Block(CHAT))
+        });
+        made
+    }
+
     /// An entry `author` appended on another device, which the server took now.
     fn arrive(&mut self, author: Uuid, entry: &ChatEntry) -> u64 {
         let seq = self

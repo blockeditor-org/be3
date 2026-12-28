@@ -9,7 +9,7 @@ use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::icons::{ICON_GRIP_HORIZONTAL, ICON_GRIP_VERTICAL};
-use beui_view::types::{Direction, FingerClaim, PointerPress};
+use beui_view::types::{Direction, Extent, FingerClaim, PointerPress};
 
 use crate::{DockBarControl, use_dock_bar};
 
@@ -29,9 +29,91 @@ pub const BAND_FILL: ColorRole = ColorRole::Surface;
 /// How far inside its pane's edges a tab's content lies, but along the dock's own.
 pub const PLATE_EDGE: Space = Space::Xs2;
 
-/// The surface of a dock's bar, around a [`Toolbar`] of its `children`: raised and rounded where
-/// it floats over its page, flat in a band beside it. Offered less than it needs, it lets `.shrink(..)`
-/// children narrow (through `least_length`) before it scrolls.
+/// How round the ends of a floating bar that fills its edge are: half of what it is high around one
+/// row of controls by touch, and no more where it holds several.
+const FILLING_RADIUS: Radius = Radius::Custom(28.0);
+
+/// Longer than any edge, which the edge a bar is at squeezes it to.
+const LONGEST: f32 = 4096.0;
+
+/// The face of a dock's bar around `children`: raised and rounded where it floats over its page, flat
+/// in a band beside it.
+#[component]
+pub fn DockBarFrame(
+    /// What it leaves around its content in a band.
+    #[prop(default = Padding::all(Space::Xs))]
+    padding: Padding,
+    /// Whether what it holds is cut to it as it scrolls, and brings its own padding.
+    #[prop(default = false)]
+    bare: bool,
+    /// Whether it is as long as the edge it is at, whatever it holds.
+    #[prop(default = false)]
+    fill: bool,
+    children: Child,
+) -> NodeId {
+    let bar = use_dock_bar();
+    let surface = bar.map_or_else(NodeRef::new, |bar| bar.surface());
+    let band = create_memo(move || in_band(bar));
+    let colour = create_memo(move || match band.get() {
+        true => BAND_FILL,
+        false => ColorRole::Control,
+    });
+    let border = create_memo(move || (!band.get()).then_some(Border::DEFAULT));
+    let radius = create_memo(move || match (band.get(), fill) {
+        (true, _) => Radius::None,
+        (false, true) => FILLING_RADIUS,
+        (false, false) => Radius::Full,
+    });
+    let around = bar_padding(bar, padding);
+    let padding = create_memo(move || match bare {
+        true => Padding::ZERO,
+        false => around.get(),
+    });
+    let along = move |direction: Direction| {
+        create_memo(move || {
+            let runs = bar.map_or(Direction::Horizontal, |bar| bar.direction()) == direction;
+            match fill && runs {
+                true => Extent::at_most(LONGEST),
+                false => Extent::INTRINSIC,
+            }
+        })
+    };
+    let (width, height) = (along(Direction::Horizontal), along(Direction::Vertical));
+    view! {
+        <Interactive @node_ref=&surface press_focus=false>
+            <PanelFrame
+                width={width}
+                height={height}
+                fill={colour}
+                border={border}
+                radius={radius}
+                padding={padding}
+            >
+                {children}
+            </PanelFrame>
+        </Interactive>
+    }
+}
+
+fn in_band(bar: Option<DockBarControl>) -> bool {
+    bar.is_some_and(|bar| !bar.floats())
+}
+
+/// What `bar` leaves around its content, `band` in a band. Floating, the first and last tools stand
+/// further in than the rest of its edge, clear of the curve its ends are cut to.
+fn bar_padding(bar: Option<DockBarControl>, band: Padding) -> Memo<Padding> {
+    create_memo(move || {
+        let direction = bar.map_or(Direction::Horizontal, |bar| bar.direction());
+        match (in_band(bar), direction) {
+            (true, _) => band,
+            (false, Direction::Horizontal) => Padding::symmetric(Space::Md, Space::Xs),
+            (false, Direction::Vertical) => Padding::symmetric(Space::Xs, Space::Md),
+        }
+    })
+}
+
+/// The surface of a dock's bar (`DockBarFrame`), around a [`Toolbar`] of its `children`. Offered less
+/// than it needs, it lets `.shrink(..)` children narrow (through `least_length`) before it scrolls.
 #[component]
 pub fn DockBarSurface(
     /// What its tools are for.
@@ -40,46 +122,27 @@ pub fn DockBarSurface(
     #[prop(children)] children: Build<Children<ListItem>>,
 ) -> NodeId {
     let bar = use_dock_bar();
-    let surface = bar.map_or_else(NodeRef::new, |bar| bar.surface());
     let direction = create_memo(move || bar.map_or(Direction::Horizontal, |bar| bar.direction()));
-    let band = create_memo(move || bar.is_some_and(|bar| !bar.floats()));
-    let fill = create_memo(move || match band.get() {
-        true => BAND_FILL,
-        false => ColorRole::Control,
-    });
-    let border = create_memo(move || (!band.get()).then_some(Border::DEFAULT));
-    let radius = create_memo(move || match band.get() {
-        true => Radius::None,
-        false => Radius::Full,
-    });
-    // The first and last tools stand further in than the rest of the bar's edge, clear of the
-    // curve its ends are cut to.
-    let padding = create_memo(move || match (band.get(), direction.get()) {
-        (true, _) => Padding::all(Space::Xs),
-        (false, Direction::Horizontal) => Padding::symmetric(Space::Md, Space::Xs),
-        (false, Direction::Vertical) => Padding::symmetric(Space::Xs, Space::Md),
-    });
+    let padding = bar_padding(bar, Padding::all(Space::Xs));
     view! {
-        <Interactive @node_ref=&surface press_focus=false>
-            <PanelFrame fill={fill} border={border} radius={radius}>
-                <PanelList direction={direction} spacing=Space::None>
-                    <ListItem shrink=1.0>
-                        <Scroll direction={direction} fit=true>
-                            <ListItem shrink=1.0>
-                                <PanelFrame padding={padding}>
-                                    <Toolbar
-                                        label
-                                        direction={direction}
-                                        spacing={spacing}
-                                        children
-                                    />
-                                </PanelFrame>
-                            </ListItem>
-                        </Scroll>
-                    </ListItem>
-                </PanelList>
-            </PanelFrame>
-        </Interactive>
+        <DockBarFrame bare=true>
+            <PanelList direction={direction} spacing=Space::None>
+                <ListItem shrink=1.0>
+                    <Scroll direction={direction} fit=true>
+                        <ListItem shrink=1.0>
+                            <PanelFrame padding={padding}>
+                                <Toolbar
+                                    label
+                                    direction={direction}
+                                    spacing={spacing}
+                                    children
+                                />
+                            </PanelFrame>
+                        </ListItem>
+                    </Scroll>
+                </ListItem>
+            </PanelList>
+        </DockBarFrame>
     }
 }
 

@@ -93,7 +93,6 @@ whole window, and the stacked bar floats over it at the top. Still to come:
   tree declares them as a `DockBar` in a `Docking` of its own, marked `in_title`: the stacked bar shows such a bar in place
   of the icon, name and actions, and a tiled pane shows it as a band along its top, as the `Toolbar` is
   now. Its second row (Up and the path, `Location`) becomes the first row of the page and scrolls with it.
-- A chat's message box becomes a `DockBar` along the bottom, which floats as a tab's other bars do.
 - A sheet is a `Panel` of radius 22, 8 from the window's sides and bottom, with the stops sheets have
   today, and a scrim under it, so its glass shows the dimmed page. A menu that is not a sheet is a `Panel` of radius 18.
 - An editor's gathered side panels stay one foldable panel below its stage: a plate with its row of tabs, parted
@@ -236,14 +235,12 @@ Its pictures take 31 MB on the phone and 85 MB at 4K, and nothing where glass is
    Done when: paintings of the files in every theme. projects/be3/guides/apps/editor.md
    (Phones) and projects/be3/guides/beui/docking.md (Modes) describe it. Depends on: none.
    Crates: be-sdk-api, be-sdk-beui-dock, beui-dock-host, beui-dock, be-app-workspace, beui-dock-state, be-app-file-tree.
-5. **The chat's message box.** The chat's message box as a `DockBar`. Done when: paintings of a chat at a phone's size and of a
-   sheet over it. Depends on: none. Crates: be-sdk-root, be-app-chat.
 6. **Glass on the rest of a phone.** The stacked bar is glass; the other bars over the page and the sheets, which apps' views draw, are
    to be. The root offers glass to a phone's shell, bars and sheets. Done when: a host test at a
    phone's size finds the format bar's panes over the page and a sheet's over both; scrolling
    the page redraws the page and the bars within their reach, and lays neither bar out; lavapipe images of a page scrolled under both bars
    in the light, dark and OLED themes; and the Android build compiles with it. Record here, from lavapipe, a frame of scrolling
-   against the same with glass off. Depends on: steps 1, 4 and 5. Crates: beui-dock-host, be-sdk-root, be-host.
+   against the same with glass off. Depends on: steps 1 and 4. Crates: beui-dock-host, be-sdk-root, be-host.
 7. **Glass in Space.** The host composites an offscreen window with its lowest glass layer left out and hands back
    that layer's panes with the texture. Any glass above it in the same window is drawn into the
    texture as from the front, since a window's layers are not drawn apart in 3D
