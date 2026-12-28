@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use crate::items::ItemsState;
 use crate::rebase::Spot;
+use crate::references::{names, names_only};
 use crate::schema::AcceptsEntry;
 use crate::{
     Anchor, Change, Encoded, Fields, Items, KeptField, Kind, Malformed, Misread, Object, ObjectId,
@@ -279,16 +280,27 @@ impl Tree {
         })
     }
 
-    /// Whether what only a newer build reads of `object`, which holds a reference to `block`, may
-    /// hold it (`Document::locks_naming`).
-    pub(crate) fn locks_naming(&self, root: fn() -> Kind, object: ObjectId, block: Uuid) -> bool {
-        self.is_locked(object)
-            || self
-                .unread_entries(root, object, block)
-                .any(|(.., misread)| misread == Misread::Newer)
+    /// Why this build does not read what of `object`, which holds a reference to `block`, holds it,
+    /// if it does not (`Document::unread_naming`).
+    pub(crate) fn unread_naming(
+        &self,
+        root: fn() -> Kind,
+        object: ObjectId,
+        block: Uuid,
+    ) -> Option<Misread> {
+        let held = self.object(object)?;
+        if held.is_locked() {
+            return Some(Misread::Newer);
+        }
+        let kept = held.kept.fields.values();
+        let kept = kept
+            .filter(|field| names(&field.bytes, block))
+            .filter_map(|field| field.misread);
+        let entries = self.unread_entries(root, object, block);
+        kept.chain(entries.map(|(.., misread)| misread)).max()
     }
 
-    /// The changes that drop what is damaged of `object` and names `block`
+    /// The changes that drop what is damaged of `object` and names `block` and no other
     /// (`Document::drop_naming`).
     pub(crate) fn drop_naming(
         &self,
@@ -297,21 +309,25 @@ impl Tree {
         block: Uuid,
         out: &mut Vec<Change>,
     ) {
-        let entries = self.unread_entries(root, object, block);
-        let damaged = entries.filter(|(.., misread)| *misread == Misread::Damaged);
-        out.extend(damaged.map(|(field, key, _)| Change::Put {
-            object,
-            field,
-            key: key.clone(),
-            value: None,
-        }));
+        for (field, key, value, misread) in self.unread_entries(root, object, block) {
+            if misread == Misread::Damaged && names_only(key, block) && names_only(value, block) {
+                out.push(Change::PutIf {
+                    object,
+                    field,
+                    key: key.clone(),
+                    expected: Some(value.clone()),
+                    value: None,
+                });
+            }
+        }
         let Some(held) = self.object(object) else {
             return;
         };
         let naming = |(id, field): (&u32, &KeptField)| {
-            let named = field.misread == Some(Misread::Damaged)
-                && crate::references::names(&field.bytes, block);
-            named.then_some(*id)
+            let goes = field.misread == Some(Misread::Damaged)
+                && names(&field.bytes, block)
+                && names_only(&field.bytes, block);
+            goes.then_some(*id)
         };
         for id in held.kept.fields.iter().filter_map(naming) {
             let kind = self.kind_of(root, object);
@@ -320,26 +336,27 @@ impl Tree {
                 continue;
             };
             // The blank it reads as.
-            let value = match self.value(object, field) {
+            let blank = match self.value(object, field) {
                 Some(Value::Register(held)) => held.clone(),
                 _ => Encoded::default(),
             };
-            out.push(Change::Set {
+            out.push(Change::SetIf {
                 object,
                 field,
-                value,
+                expected: blank.clone(),
+                value: blank,
             });
         }
     }
 
     /// The entries of the maps of `object` that name `block` and this build does not read: the
-    /// map's field, the key, and why.
+    /// map's field, the key, the value, and why.
     fn unread_entries(
         &self,
         root: fn() -> Kind,
         object: ObjectId,
         block: Uuid,
-    ) -> impl Iterator<Item = (u16, &Encoded, Misread)> {
+    ) -> impl Iterator<Item = (u16, &Encoded, &Encoded, Misread)> {
         let fields = self.object(object).map(|held| held.fields.iter().zip(0..));
         fields
             .into_iter()
@@ -350,13 +367,13 @@ impl Tree {
                     _ => None,
                 };
                 let naming = move |(key, value): &(&Encoded, &Encoded)| {
-                    crate::references::names(key, block) || crate::references::names(value, block)
+                    names(key, block) || names(value, block)
                 };
                 let naming = entries.into_iter().flatten().filter(naming);
                 naming.filter_map(move |(key, value)| {
                     let accepts = self.map_accepts(root, object, field)?;
                     let misread = accepts(key, value).err()?;
-                    Some((field, key, misread))
+                    Some((field, key, value, misread))
                 })
             })
     }
@@ -609,6 +626,18 @@ impl Tree {
         let sets = || match (change, self.value(place.object, place.field)) {
             (Change::Set { value, .. }, Some(Value::Register(held))) => held == value,
             (Change::Set { value, .. }, Some(_)) => value.is_empty(),
+            (
+                Change::SetIf {
+                    expected, value, ..
+                },
+                Some(Value::Register(held)),
+            ) => held == value && expected == value,
+            (
+                Change::SetIf {
+                    expected, value, ..
+                },
+                Some(_),
+            ) => value.is_empty() && expected.is_empty(),
             _ => false,
         };
         (made || sets())

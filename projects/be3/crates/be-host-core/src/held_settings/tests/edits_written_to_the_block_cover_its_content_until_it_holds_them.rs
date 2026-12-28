@@ -4,9 +4,8 @@ use super::*;
 fn edits_written_to_the_block_cover_its_content_until_it_holds_them() {
     let fast = showing(FAST);
     let write = slow_mode(&fast);
-    let fast = Document::new(&fast);
     let (slow, edit) = (
-        Document::new(&write.wanted),
+        write.wanted.clone(),
         write.edit_over(&fast).expect("the write is made"),
     );
     let mut outbox = Outbox::default();

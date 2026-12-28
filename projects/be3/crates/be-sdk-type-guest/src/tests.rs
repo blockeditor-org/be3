@@ -526,8 +526,8 @@ impl LiveEdit for Logbook {
         LiveEdit::locked(&self.counter, operation)
     }
 
-    fn locks_naming(&self, block: Uuid) -> bool {
-        LiveEdit::locks_naming(&self.counter, block)
+    fn unread_naming(&self, block: Uuid) -> Option<be_block_content::Misread> {
+        LiveEdit::unread_naming(&self.counter, block)
     }
 
     fn apply(&mut self, operation: &Edit) {

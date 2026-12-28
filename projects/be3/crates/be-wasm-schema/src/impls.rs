@@ -91,7 +91,7 @@ fn no_wider(value: &Value<'_>, size: usize, wire: Wire) -> Result<(), Error> {
 }
 
 macro_rules! integers {
-    ($($ty:ty: $wire:ident, $number:ident, $kind:ident, [$($narrower:ident),*];)*) => {$(
+    ($($ty:ty: $wire:ident, $number:ident, $kind:ident;)*) => {$(
         impl Encode for $ty {
             const WIRE: Wire = Wire::$wire;
             const FROZEN: bool = true;
@@ -130,9 +130,9 @@ macro_rules! integers {
                 let packed = value.packed()?;
                 match packed.number {
                     Number::$number => numbers_from(packed.bytes, <$ty>::swap_bytes),
-                    $(Number::$narrower => widened(packed, |item| {
+                    narrower if Number::$number.widens(narrower) => widened(packed, |item| {
                         integers!(@widen $kind item, $ty)
-                    }),)*
+                    }),
                     found => Err(number_mismatch(Number::$number, found)),
                 }
             }
@@ -159,15 +159,15 @@ macro_rules! integers {
 }
 
 integers! {
-    i8: Fixed8, I8, signed, [];
-    u16: Fixed16, U16, unsigned, [];
-    i16: Fixed16, I16, signed, [I8];
-    u32: Fixed32, U32, unsigned, [U16];
-    i32: Fixed32, I32, signed, [I8, I16];
-    u64: Fixed64, U64, unsigned, [U16, U32];
-    i64: Fixed64, I64, signed, [I8, I16, I32];
-    u128: Fixed128, U128, unsigned, [U16, U32, U64];
-    i128: Fixed128, I128, signed, [I8, I16, I32, I64];
+    i8: Fixed8, I8, signed;
+    u16: Fixed16, U16, unsigned;
+    i16: Fixed16, I16, signed;
+    u32: Fixed32, U32, unsigned;
+    i32: Fixed32, I32, signed;
+    u64: Fixed64, U64, unsigned;
+    i64: Fixed64, I64, signed;
+    u128: Fixed128, U128, unsigned;
+    i128: Fixed128, I128, signed;
 }
 
 /// Bytes: a list of them is `Wire::Bytes`, as they are.

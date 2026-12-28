@@ -39,7 +39,7 @@ fn a_child_change_some_of_which_is_locked_is_refused_whole() {
     let held = twice.encode();
     assert!(sim.change(0, Change::Replace(held.clone())));
     let replace = Change::Child(ChildChange::Replace { old, new });
-    assert_eq!(sim.changed(0, replace), Changed::Locked);
+    assert_eq!(sim.changed(0, replace), Changed::Locked(Misread::Newer));
     assert_eq!(sim.content(0).encode(), held);
 
     // An entry it reads whole goes, and one it doesn't goes with the row that is removed.

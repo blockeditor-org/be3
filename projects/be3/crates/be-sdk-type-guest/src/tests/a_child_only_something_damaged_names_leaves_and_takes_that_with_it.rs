@@ -43,12 +43,16 @@ fn a_child_only_something_damaged_names_leaves_and_takes_that_with_it() {
     let mut sim = Sim::<FolderContent>::new(1, folder_module);
     sim.open(0);
     let misread = |sim: &Sim<FolderContent>| sim.devices[0].status.misread;
-    for change in [ChildChange::Replace { old, new }, ChildChange::Delete(old)] {
-        assert!(sim.change(0, Change::Replace(renamed.encode())));
-        assert_eq!(misread(&sim), Some(Misread::Damaged));
-        assert!(sim.content(0).block_refs().contains(&old));
-        assert_eq!(sim.changed(0, Change::Child(change)), Changed::Made);
-        assert!(!sim.content(0).block_refs().contains(&old));
-        assert_eq!(misread(&sim), None);
-    }
+    let held = renamed.encode();
+    assert!(sim.change(0, Change::Replace(held.clone())));
+    assert_eq!(misread(&sim), Some(Misread::Damaged));
+    // One that takes its place would be listed nowhere.
+    let replace = Change::Child(ChildChange::Replace { old, new });
+    assert_eq!(sim.changed(0, replace), Changed::Locked(Misread::Damaged));
+    assert_eq!(sim.content(0).encode(), held);
+
+    let delete = Change::Child(ChildChange::Delete(old));
+    assert_eq!(sim.changed(0, delete), Changed::Made);
+    assert!(!sim.content(0).block_refs().contains(&old));
+    assert_eq!(misread(&sim), None);
 }

@@ -4,7 +4,6 @@ use super::*;
 fn a_local_setting_edited_across_a_stack_restart_is_written() {
     let fast = showing(FAST);
     let write = slow_mode(&fast);
-    let fast = Document::new(&fast);
     let edit = write.edit_over(&fast).expect("the write is made");
     let mut sync = HeldSettings::<DisplaySettings>::default();
     sync.outboxes[0].queue(write.clone());
@@ -17,7 +16,7 @@ fn a_local_setting_edited_across_a_stack_restart_is_written() {
     sync.heard(&be_host_stack::Changes::everything());
     assert_eq!(
         sync.outboxes[0].overlay(4, fast),
-        (Document::new(&write.wanted), vec![edit]),
+        (write.wanted, vec![edit]),
         "the edit is written again"
     );
 }
