@@ -20,6 +20,10 @@ pub(super) fn line(bytes: &[u8], state: &mut State, scopes: &mut [Scope]) {
             index = end;
             continue;
         }
+        if at_line_start && state.tables == 0 && begins_anew(bytes, index) {
+            // One left open above, as while it is typed, ends here.
+            state.arrays = 0;
+        }
         if byte == b'[' && at_line_start && state.arrays == 0 {
             index = header(bytes, index, scopes, state);
             continue;
@@ -37,10 +41,7 @@ pub(super) fn line(bytes: &[u8], state: &mut State, scopes: &mut [Scope]) {
             let token = &bytes[index..end];
             let scope = if followed_by_equals(bytes, end) {
                 Scope::Variable
-            } else if matches!(token, b"true" | b"false" | b"inf" | b"nan")
-                || token[0].is_ascii_digit()
-                || matches!(token[0], b'+' | b'-')
-            {
+            } else if is_value(token) {
                 Scope::Literal
             } else {
                 Scope::Invalid
@@ -52,6 +53,8 @@ pub(super) fn line(bytes: &[u8], state: &mut State, scopes: &mut [Scope]) {
         match byte {
             b'[' => state.arrays = state.arrays.saturating_add(1),
             b']' => state.arrays = state.arrays.saturating_sub(1),
+            b'{' => state.tables = state.tables.saturating_add(1),
+            b'}' => state.tables = state.tables.saturating_sub(1),
             _ => {}
         }
         scopes[index] = match byte {
@@ -61,6 +64,23 @@ pub(super) fn line(bytes: &[u8], state: &mut State, scopes: &mut [Scope]) {
         };
         index += 1;
     }
+}
+
+fn is_value(token: &[u8]) -> bool {
+    matches!(token, b"true" | b"false" | b"inf" | b"nan")
+        || token[0].is_ascii_digit()
+        || matches!(token[0], b'+' | b'-')
+}
+
+/// Whether a line that begins like this can't go on with an array: `name =`, or `[name`, as a name
+/// is no value.
+fn begins_anew(bytes: &[u8], start: usize) -> bool {
+    let opens = bytes[start..].iter();
+    let opens = opens.take_while(|byte| matches!(byte, b'[' | b' ' | b'\t'));
+    let start = start + opens.count();
+    let end = bare_end(bytes, start);
+    let named = end > start && !is_value(&bytes[start..end]);
+    named && (bytes[..start].contains(&b'[') || followed_by_equals(bytes, end))
 }
 
 fn is_bare(byte: u8) -> bool {
