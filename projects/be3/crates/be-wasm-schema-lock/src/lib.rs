@@ -606,9 +606,12 @@ pub fn shape_of(ty: &syn::Type) -> String {
     tokens_text(ty.to_token_stream())
 }
 
-/// Refuses a frozen struct derived `Schema` that a build which writes it back would rob of the
-/// fields a newer one gave it, unless it says why none does (a `Model` keeps them on its object).
-pub fn keeps_what_it_gains(input: &syn::DeriveInput) -> Result<(), String> {
+/// Refuses a struct numbered `entry` that an older build would write back without what a newer one
+/// gave it. A frozen one keeps the fields it does not know, or says why it need not:
+/// `drops_unknown = "..."`, as no build writes back what another wrote, or `gains_critical`, as each
+/// field it gains is critical, so an older build refuses it whole. One marked `never_critical` is
+/// read by every build for good. (A `Model` keeps them on its object, and is not asked.)
+pub fn keeps_what_it_gains(input: &syn::DeriveInput, entry: &Entry) -> Result<(), String> {
     let syn::Data::Struct(syn::DataStruct {
         fields: syn::Fields::Named(fields),
         ..
@@ -616,18 +619,38 @@ pub fn keeps_what_it_gains(input: &syn::DeriveInput) -> Result<(), String> {
     else {
         return Ok(());
     };
+    let name = &input.ident;
+    let says = |word| has_schema_word(&input.attrs, word);
+    let gains_critical = says("gains_critical");
+    for field in &fields.named {
+        let critical = has_schema_word(&field.attrs, "critical");
+        let member = field
+            .ident
+            .as_ref()
+            .map(ToString::to_string)
+            .unwrap_or_default();
+        if critical && says("never_critical") {
+            return Err(format!(
+                "{name}.{member}: every build reads a {name}, whatever a newer one put in it (#[schema(never_critical)]), so none of its fields is #[schema(critical)]"
+            ));
+        }
+        let gained =
+            (entry.id(&member).zip(entry.frozen_from)).is_some_and(|(id, from)| id >= from);
+        if gained && gains_critical && !critical {
+            return Err(format!(
+                "{name}.{member}: an older build writes a {name} back without it (#[schema(gains_critical)]), so mark it #[schema(critical)], which has such a build refuse the {name}"
+            ));
+        }
+    }
     let keeps = fields
         .named
         .iter()
         .any(|field| has_schema_word(&field.attrs, "unknown"));
-    match has_schema_word(&input.attrs, "frozen")
-        && !keeps
-        && schema_value(&input.attrs, "drops_unknown").is_none()
-    {
+    let says_why = gains_critical || schema_value(&input.attrs, "drops_unknown").is_some();
+    match says("frozen") && !keeps && !says_why {
         false => Ok(()),
         true => Err(format!(
-            "{}: a frozen struct an older build writes back loses the fields it has gained by then: give it a #[schema(unknown)] rest: Unknown field, or say why no build writes back what another wrote, #[schema(drops_unknown = \"it is made once\")]",
-            input.ident
+            "{name}: a frozen struct an older build writes back loses the fields it has gained by then: give it a #[schema(unknown)] rest: Unknown field, mark it #[schema(gains_critical)] so that such a build refuses it, or say why no build writes back what another wrote, #[schema(drops_unknown = \"it is made once\")]"
         )),
     }
 }

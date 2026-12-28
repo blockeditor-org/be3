@@ -20,8 +20,8 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
 - the encoding, and how a document splits into parts;
 - commits, manifests, block metadata, and the envelopes of sealed bytes;
 - what a key is made from: the recovery phrase, derivation labels and inputs, associated data and
-  what is hashed, each held by a test of recorded values, as no type describes them (those of
-  be-block-keys are; a vouch's, a signed statement's and a part's are not);
+  what is hashed, each held by a test of recorded values, as no type describes them; a backup's sealing
+  has none, and is held by the snapshot of step 5;
 - access logs, signed logs, key rows and the keys in them, escrow, mailbox letters, and the account
   block (contacts, link codes, retired keys);
 - the server's SQLite database, passkey rows among it, its objects and backups;
@@ -33,7 +33,9 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
 - terminals, and every other block type, PDF, audio and video among them: a frozen canvas or text
   keeps its reference to one, whose content may not survive an update;
 - what a device or a person has set up: settings, profiles and their display and input settings, an
-  organization's policies, sessions and tabs;
+  organization's policies, sessions and tabs. Freezing them takes more than marking them: the values
+  an edit writes back whole keep the fields they do not know (`RecentBlock`, `Arrangement`,
+  `ScreenPlace`, `OfflineChoice` and the preferences);
 - journals: the edits no seal holds yet are lost by an update that changes a format they are written in
   (projects/be3/decisions/a_journal_is_tagged_by_its_formats.md;
   projects/be3/plans/deferred/unsealed_edits_survive_an_update.md);
