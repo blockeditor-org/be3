@@ -1,6 +1,7 @@
 use std::ops::Range;
 
 use beui_components_styled::frame::{Border, ColorRole, Frame, Radius};
+use beui_components_styled::material::{Material, Pane};
 use beui_components_styled::place::{AtPlace, Place};
 use beui_components_styled::state_shade::StateShade;
 use beui_view::types::{AboveEmbeds, DragGesture, InsetSides, Overflow, Sides, Vec2, vec2};
@@ -15,9 +16,9 @@ use beui_components_styled::button::Button;
 use beui_components_styled::empty_state::{EmptyState, LoadingLate};
 use beui_components_styled::pressable::Pressable;
 use beui_components_styled::sheet::ModalSheet;
-use beui_components_styled::text::{Icon, Text, TextColor, TextStyle};
+use beui_components_styled::text::{Icon, Text, TextColor, TextStyle, provide_on_glass};
 use beui_components_styled::theme::{ThemeKind, use_theme};
-use beui_components_styled::tokens::{Padding, Size, Space, Stroke};
+use beui_components_styled::tokens::{CornerSet, Padding, Size, Space, Stroke};
 use beui_components_styled::{Grid, List};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::gestures::scroll_drag;
@@ -66,6 +67,7 @@ const CARD_LINES: Space = Space::Sm;
 
 #[component]
 pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
+    provide_on_glass(true);
     let DockStackHandle {
         page,
         beneath,
@@ -125,21 +127,23 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
                     <primitives::Frame takes_insets={InsetSides::ALL.bottom(false)} on_insets={covers}>
                         <Frame
                             @node_ref=&over
-                            fill=ColorRole::Background
                             fade_edges={fade}
                             inert=true
                             @test_id={"dock.stack.fade"}
-                        />
+                        >
+                            <Pane material=Material::Veil />
+                        </Frame>
                     </primitives::Frame>
                 </ListItem>
             </List>
             <Frame padding={Padding::all(BAR_MARGIN).bottom(BAR_CLEAR)}>
                 <Interactive press_focus=false>
-                    <Frame
+                    <Pane
                         @node_ref=&slab
-                        fill=ColorRole::Surface
+                        material=Material::Chrome
                         border={Border::new(ColorRole::Border)}
                         radius=Radius::Full
+                        corners=CornerSet::ALL
                         padding={Padding::symmetric(BAR_ENDS, BAR_PADDING)}
                         @test_id={"dock.stack"}
                     >
@@ -173,7 +177,7 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
                                 </Layers>
                             </ListItem>
                         </List>
-                    </Frame>
+                    </Pane>
                 </Interactive>
             </Frame>
         </Layers>
