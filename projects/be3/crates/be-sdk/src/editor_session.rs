@@ -1084,6 +1084,12 @@ impl EditorSession {
             .with_handler(|handler| handler.paint(id, target))?
     }
 
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn unrendered(&mut self, view: ViewId) {
+        let id = self.id(view);
+        self.module.with_handler(|handler| handler.unrendered(id));
+    }
+
     pub(crate) fn dismiss_anchored(&mut self, view: ViewId, anchored: &[ViewId]) {
         self.open(view);
         let context = self.context(view);

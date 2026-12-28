@@ -140,6 +140,7 @@ impl<R: Regions> Driver<R> {
         };
         if let Some(surface) = surface {
             frame.changed |= surface.unpainted();
+            #[cfg(not(target_arch = "wasm32"))]
             surface.settle();
         }
         frame
@@ -279,5 +280,16 @@ impl<R: Regions> ViewHandler for Driver<R> {
         surface.paint(target, |painter, target, size, repaint| {
             R::paint(painter, self.gpu.as_ref()?, target, size, repaint)
         })
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn unrendered(&mut self, region: ViewRef) {
+        let surface = match self.regions.anchored(region) {
+            Some(surface) => Some(surface),
+            None => self.surfaces.get_mut(region),
+        };
+        if let Some(surface) = surface {
+            surface.settle();
+        }
     }
 }
