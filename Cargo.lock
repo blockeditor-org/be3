@@ -3494,6 +3494,7 @@ dependencies = [
  "be-lib-git",
  "be-lib-layers",
  "be-lib-texture-readback",
+ "be-lib-ui-types",
  "be-sdk-api",
  "be-sdk-app-host",
  "be-tool-build-helper-protocol",
