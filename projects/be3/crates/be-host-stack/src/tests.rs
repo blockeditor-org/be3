@@ -1089,7 +1089,7 @@ fn made(changed: Option<crate::ChildChanged>) -> bool {
     answer == crate::ChildAnswer::Made
 }
 
-fn add(block: Uuid, by: i64) {
+pub(crate) fn add(block: Uuid, by: i64) {
     operate(block, CounterContent::encode_operation(&Counter::add(by)));
 }
 
@@ -1262,7 +1262,7 @@ fn copy_of(block: Uuid, checkout: Uuid) -> Uuid {
     be_block_repository::masked(block, be_block_repository::scope_mask(checkout))
 }
 
-fn runtime() -> tokio::runtime::Runtime {
+pub(crate) fn runtime() -> tokio::runtime::Runtime {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

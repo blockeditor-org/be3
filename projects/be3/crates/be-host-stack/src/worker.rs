@@ -1928,6 +1928,13 @@ impl Session<'_> {
                 (woken, polls == 1)
             };
             let (woken, unwaited) = woken;
+            {
+                let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                held.unwaited_passes = match unwaited {
+                    true => held.unwaited_passes + 1,
+                    false => 0,
+                };
+            }
             let handled = self.replicas.handled;
             step(shared, Some(woken.name()));
             let mut pumped = false;
@@ -1964,13 +1971,6 @@ impl Session<'_> {
                     .unwrap_or_else(PoisonError::into_inner)
                     .progress
                     .wakes += 1;
-            }
-            {
-                let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-                held.unwaited_passes = match unwaited {
-                    true => held.unwaited_passes + 1,
-                    false => 0,
-                };
             }
             // The tasks spawned beside the loop (publishes, drains, reads) run only while it
             // waits: a pass whose wait was over before it began lets them run, so a loop that

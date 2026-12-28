@@ -510,7 +510,6 @@ impl Drop for Stack {
 /// What taking the worker's updates has to tell, once the stack is let go of (`Stack::catch_up`).
 #[derive(Default)]
 struct Taken {
-    /// Whether the worker had handed over anything since the last take.
     /// How far what the worker handed over moved, none if it handed over nothing.
     moved: Option<seen::Moved>,
     changes: Changes,
@@ -534,12 +533,6 @@ impl Taken {
 pub fn take_updates_in_frame() {
     with_stack(|stack| stack.handover.frames_take_now());
     take_updates();
-}
-
-/// Whether the page follows what the worker is doing (`seen::Progress`), which wakes it for
-/// nothing else.
-pub(crate) fn follow_progress(follows: bool) {
-    with_stack(|stack| stack.handover.want_progress(follows));
 }
 
 /// `take_updates` of what moved what the page reads since the last take, and how far: a guest's
@@ -893,6 +886,13 @@ pub fn running_clock() -> Option<be_block_client::Clock> {
         .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .map(|stack| stack.clock.clone())
+}
+
+/// Has the stack's instance step once `wait` is over on the stack's clock, or on the device's
+/// while no stack runs: for what gives up on something by then though nothing comes.
+pub fn step_again_in(wait: std::time::Duration) {
+    let clock = running_clock().unwrap_or_default();
+    be_wasm_ops::guest::spawn(clock.sleep(wait));
 }
 
 pub fn installed_for(account: Uuid, organization: Uuid) -> bool {

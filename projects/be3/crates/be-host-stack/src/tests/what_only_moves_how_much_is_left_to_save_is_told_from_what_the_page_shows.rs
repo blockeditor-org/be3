@@ -10,18 +10,22 @@ fn what_only_moves_how_much_is_left_to_save_is_told_from_what_the_page_shows() {
         change(&mut seen);
         seen.moved_from(&last)
     };
-    assert_eq!(moved(|seen| seen.progress.wakes += 1), Moved::Progress);
-    assert_eq!(moved(|seen| seen.undurable += 1), Moved::Counts);
+    assert_eq!(
+        moved(|seen| seen.progress.wakes += 1),
+        Some(Moved::Progress)
+    );
+    assert_eq!(moved(|seen| seen.undurable += 1), Some(Moved::Counts));
+    assert_eq!(moved(|_| ()), None);
     let both = |seen: &mut Seen| {
         seen.progress.wakes += 1;
         seen.done += 1;
     };
-    assert_eq!(moved(both), Moved::Counts);
-    assert_eq!(moved(|seen| seen.connected = true), Moved::Shown);
+    assert_eq!(moved(both), Some(Moved::Counts));
+    assert_eq!(moved(|seen| seen.connected = true), Some(Moved::Shown));
     let all = |seen: &mut Seen| {
         seen.progress.wakes += 1;
         seen.done += 1;
         seen.signed_out = true;
     };
-    assert_eq!(moved(all), Moved::Shown);
+    assert_eq!(moved(all), Some(Moved::Shown));
 }
