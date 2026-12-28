@@ -516,7 +516,7 @@ async fn write_scene(url: &str, data: &Path) -> Result<Written, String> {
         .await
         .map_err(text)?;
     let mut content = TextBlock::of(scene::PROGRAM);
-    content.apply(&TextBlock::set_language(TextLanguage::Rust));
+    content.apply(&TextBlock::set_language(TextLanguage::of("rs")));
     content.apply(&TextBlock::set_indentation(TextIndentation::Tabs));
     owner
         .save(program, &content, None)
