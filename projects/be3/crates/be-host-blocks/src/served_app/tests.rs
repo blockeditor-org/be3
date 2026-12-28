@@ -153,6 +153,7 @@ mod closing_an_editor_keeps_the_undo_group_it_left_open;
 mod editors_that_go_with_their_app_let_go_of_their_blocks;
 mod only_a_blocks_host_tells_its_members_and_only_a_member_its_host;
 mod only_the_shell_says_how_the_host_lays_out;
+mod opening_a_block_sends_its_editor_the_content_once;
 
 thread_local! {
     /// The editor last opened: each is numbered afresh, as the stack's instance numbers them.

@@ -1426,7 +1426,7 @@ impl Editor {
     {
         let peers = create_signal(Vec::new());
         let core = self.core();
-        core.host().ask_for_peers(None);
+        core.host().hear_of(None);
         let changed = self.pushed(Pushed::Peers);
         let seen = Cell::new(0);
         create_effect(move || {
@@ -1447,7 +1447,7 @@ impl Editor {
         M: ChannelKind + 'static,
     {
         let core = self.core();
-        core.host().ask_for_peers(None);
+        core.host().hear_of(None);
         let changed = self.pushed(Pushed::PeerMessages);
         let seen = Cell::new(core.host().peer_messages_seen());
         create_effect(move || {
