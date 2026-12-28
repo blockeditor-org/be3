@@ -60,7 +60,7 @@ says so, so `Connection` decides: see `CONNECT_TIMEOUT`, `PING_INTERVAL` and
 read fails by itself (`READ_WAIT`, `ClientError::Unanswered`), whoever asked,
 once nothing has come for it or for what was sent before it for that long and
 the server says that it has caught up (`Server::caught_up`, answered in turn
-where a ping goes ahead), so one it still works out, or whose answer is still
+where a ping goes ahead, of any number of requests that wait: `INBOUND_BYTES`), so one it still works out, or whose answer is still
 arriving over a slow line, is waited for. What changes something never fails
 so, as asked again it might be done twice. `ClientError::is_unreachable` covers
 a timed-out connect and a disconnect; a key lookup that could not reach the

@@ -336,7 +336,13 @@ pub(crate) const OUTBOUND_BYTES: usize = MAX_FRAME_BYTES;
 /// before it is closed: a client that does not read what it is sent is disconnected rather
 /// than buffered.
 pub(crate) const MAX_OUTBOUND_BYTES: usize = 8 * MAX_FRAME_BYTES;
-const INBOUND_FRAMES: usize = 16;
+/// The bytes of what one connection sent that may wait for their turn, each frame counted as
+/// `INBOUND_FRAME_BYTES` at least: past them the server stops reading it, its pings too, which its
+/// client takes for a server that is gone. Behind one long read there may be many small requests. So
+/// a client makes the server hold at most 16 of the largest frames that wait, 128 MiB, beside the
+/// one it works on and the one it reads.
+const INBOUND_BYTES: usize = 16 * MAX_FRAME_BYTES;
+const INBOUND_FRAME_BYTES: usize = 1024;
 const PING_FRAME_BYTES: usize = 32;
 
 /// What a connection has waiting to be written.
@@ -401,6 +407,9 @@ enum Arrived {
     Events(Vec<Incoming>),
 }
 
+/// What arrived, with its share of `INBOUND_BYTES` until its turn is over.
+type Waiting = (Arrived, tokio::sync::OwnedSemaphorePermit);
+
 /// A push or a frame from the client, as a connection takes them in turn (`in_turn`).
 enum Turn<P, A> {
     Pushed(Option<P>),
@@ -435,7 +444,7 @@ fn in_turn<P, A>(
 enum Next {
     SessionChanged,
     Pushed(Option<Push>),
-    Arrived(Option<Arrived>),
+    Arrived(Option<Waiting>),
     Late(Option<client::Late>),
     Room,
     Ping,
@@ -956,7 +965,20 @@ where
     }
     // Signed in, it no longer counts among the connections that are not.
     drop(anonymous);
-    let (arrived, mut arriving) = mpsc::channel::<Arrived>(INBOUND_FRAMES);
+    let (arrived, mut arriving) =
+        mpsc::channel::<Waiting>(INBOUND_BYTES / INBOUND_FRAME_BYTES);
+    let room = Arc::new(tokio::sync::Semaphore::new(INBOUND_BYTES));
+    let arrive = async move |arriving: Arrived| {
+        let size = match &arriving {
+            Arrived::Frame(bytes) => bytes.len(),
+            Arrived::Events(_) => 0,
+        };
+        let share = size.clamp(INBOUND_FRAME_BYTES, INBOUND_BYTES) as u32;
+        match Arc::clone(&room).acquire_many_owned(share).await {
+            Ok(share) => arrived.send((arriving, share)).await.is_ok(),
+            Err(_) => false,
+        }
+    };
     let (finish, mut finished) = tokio::sync::oneshot::channel::<()>();
 
     let writing = {
@@ -1000,9 +1022,9 @@ where
                 let sent = match frame? {
                     Message::Binary(bytes) if is_ping(&bytes) => {
                         let others = pong(&peer, &bytes);
-                        others.is_empty() || arrived.send(Arrived::Events(others)).await.is_ok()
+                        others.is_empty() || arrive(Arrived::Events(others)).await
                     }
-                    Message::Binary(bytes) => arrived.send(Arrived::Frame(bytes)).await.is_ok(),
+                    Message::Binary(bytes) => arrive(Arrived::Frame(bytes)).await,
                     Message::Ping(payload) => outgoing.send(Message::Pong(payload)).is_ok(),
                     Message::Close(_) => return Ok(()),
                     Message::Text(_) | Message::Pong(_) | Message::Frame(_) => true,
@@ -1074,8 +1096,8 @@ where
                         turn += 1;
                         match arrived {
                             None => return Ok(()),
-                            Some(Arrived::Frame(bytes)) => client.receive(&bytes).await?,
-                            Some(Arrived::Events(events)) => client.handle(events).await,
+                            Some((Arrived::Frame(bytes), _share)) => client.receive(&bytes).await?,
+                            Some((Arrived::Events(events), _share)) => client.handle(events).await,
                         }
                         if client.connection.closing {
                             let _ = outgoing.send(Message::Close(None));
