@@ -155,8 +155,8 @@ impl Writer {
     }
 
     /// Writes how long what follows is.
-    fn prefix(&mut self, length: usize) {
-        let (prefix, size) = prefix(length as u64);
+    pub(crate) fn prefix(&mut self, length: u64) {
+        let (prefix, size) = prefix(length);
         self.bytes(&prefix[..size]);
     }
 
@@ -235,7 +235,7 @@ impl Writer {
     /// A value of wire type `wire` from its bytes alone (`Reader::raw_value`).
     pub fn raw_value(&mut self, wire: Wire, contents: &[u8]) {
         if wire.has_length() {
-            self.prefix(contents.len());
+            self.prefix(contents.len() as u64);
         }
         self.bytes(contents);
     }
@@ -275,7 +275,7 @@ impl Writer {
     /// A list's header: its items' wire type and how many there are.
     pub fn list_header(&mut self, wire: Wire, count: usize) {
         self.bytes(&[wire as u8]);
-        self.prefix(count);
+        self.prefix(count as u64);
     }
 }
 

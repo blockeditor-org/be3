@@ -336,9 +336,11 @@ the payload's ref when loaded, so a rename uploads only the header. Its
 replicas load only the header (`Loads::FirstPart`): the payload stays in the
 store (`Blob::is_loaded`, `payload_length`), and an editor reads it with
 `ContentProjection::payload`, a signal that reads it by range with each
-snapshot and holds it. Its stored form is `[u32 header length][header][payload]`,
-and `Blob::payload_offset` is where the payload starts, so a reader that loaded the
-first part reads the payload by range (`Peer::read_span`). Its only live edit is
+snapshot and holds it. Its stored form is a message of exactly two fields, the header and the
+payload, and its first part all that comes before the payload
+(`be_wasm_schema::encode_head`, which the search index uses too), so a reader that loaded it reads the
+payload by range (`Blob::payload_range`, `Peer::read_span`). Whatever is added to a file goes in its
+header: a third field would come after the payload. Its only live edit is
 `BlobOp::SetHeader`, and an offline merge takes whichever side changed. The
 payload never travels as an operation (session frames are at most 8 MB): it
 arrives as a commit, from `write-content` seeding a new block or replacing an

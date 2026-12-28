@@ -22,7 +22,7 @@ fn a_blob_made_of_a_stored_part_reuses_it_without_its_bytes() {
     let [header_part, reused] = &children[..] else {
         panic!("its header and its payload: {children:?}");
     };
-    assert_eq!(header_part.length(), content.payload_offset());
+    assert_eq!(header_part.length(), content.payload_range().start);
     assert!(
         matches!(reused, Part::Reused(part) if *part == payload),
         "the payload is the stored part, reused: {reused:?}"

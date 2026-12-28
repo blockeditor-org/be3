@@ -6523,13 +6523,8 @@ where
             "the stored form is what is shown"
         );
         let bytes = stored.map_or_else(|| settled.encode(), |stored| stored.bytes);
-        let length = match C::LOADS {
-            be_block_content::Loads::Whole => bytes.len() as u64,
-            be_block_content::Loads::FirstPart => settled.parts().length(),
-        };
         Snapshot {
             content_type: self.content_type,
-            length,
             bytes,
             session: settled.session_state(),
             unsettled: self

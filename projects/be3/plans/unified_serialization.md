@@ -39,7 +39,7 @@ marker, with every rule an older build relies on already in place.
   and the frames and answers (`ZeroedBytes`) a secret travels in are zeroed as be-wasm-interface's
   docs say.
 - **Saved and signed data** (decided): all of it is in the format, but for the exceptions
-  projects/be3/decisions/everything_saved_or_signed_uses_one_format.md lists. Steps 13 to 17 move what
+  projects/be3/decisions/everything_saved_or_signed_uses_one_format.md lists. Steps 16 and 17 move what
   is not.
 - **JSON** (decided) stays for source people write and tools' output, never for a type be3 saves.
 - **Ids of a frozen type can collide across branches** (decided: accepted): two branches that
@@ -83,17 +83,8 @@ examples.
    Frames held as `ZeroedBytes` from where they are encoded to where they are decoded do most of
    it, in place of `ZeroedFrames` and the calls of `scrub`.
 
-Steps 13, 16 and 17 change bytes, so what an earlier build saved is deleted. Step 13 comes
-before any storage is frozen (projects/be3/plans/freezing_block_types.md); 16 and 17 may come at any time.
+Steps 16 and 17 change bytes, so what an earlier build saved is deleted. They may come at any time.
 
-13. **Files and the search index.** Both are a length, a header in the format, then the raw payload
-    (be-block-content's blob.rs, be-block-search-index), so a reader finds the payload without loading
-    it. Make a file a struct of exactly two fields, the header, a message, and the payload: a field
-    added beside them would be written after the payload, out of the part a replica loads, so all that
-    is added goes in the header. The index is its header and its many parts, likewise. be-wasm-schema
-    gains reading a message's first field from a prefix of it, saying where the next one's contents
-    start (also when they are empty and left out), and writing all but the last field's contents. The
-    payload stays a part of its own, so changing the header still uploads only the header.
 16. **No JSON for saved types.** Delete be-wasm-schema-json, once neither user is left:
     - a standalone beui program's `preferences.json` (beui-host-window) becomes a file in the format;
     - app manifests are compiled. `ManifestDocument` (the source) gets serde types of its own for the

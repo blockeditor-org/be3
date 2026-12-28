@@ -66,7 +66,6 @@ impl Copying {
 pub struct HostContent {
     pub content_type: Uuid,
     pub bytes: Vec<u8>,
-    pub length: u64,
     pub session: Vec<u8>,
     pub unsettled: Vec<Vec<u8>>,
     pub applied: u64,
@@ -74,15 +73,9 @@ pub struct HostContent {
 
 impl HostContent {
     pub fn of<C: be_block_content::LiveEdit>(content: &C) -> Self {
-        let bytes = content.encode();
-        let length = match C::LOADS {
-            be_block_content::Loads::Whole => bytes.len() as u64,
-            be_block_content::Loads::FirstPart => content.parts().length(),
-        };
         Self {
             content_type: C::CONTENT_TYPE,
-            bytes,
-            length,
+            bytes: content.encode(),
             session: content.session_state(),
             unsettled: Vec::new(),
             applied: 0,
@@ -93,7 +86,6 @@ impl HostContent {
         Snapshot {
             content_type: self.content_type,
             bytes: self.bytes,
-            length: self.length,
             session: self.session,
             unsettled: self.unsettled.into_iter().map(Into::into).collect(),
             applied: self.applied,

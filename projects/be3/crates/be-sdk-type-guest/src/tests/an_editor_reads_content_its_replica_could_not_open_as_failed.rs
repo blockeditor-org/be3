@@ -17,7 +17,6 @@ fn an_editor_reads_content_its_replica_could_not_open_as_failed() {
     let snapshot = |bytes: Vec<u8>| {
         ToEditor::Snapshot(Snapshot {
             content_type: ChecklistContent::CONTENT_TYPE,
-            length: bytes.len() as u64,
             bytes,
             session: Vec::new(),
             unsettled: Vec::new(),

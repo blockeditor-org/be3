@@ -1,4 +1,4 @@
-use std::fmt::Debug;
+use std::{fmt::Debug, ops::Range};
 
 use be_block_commit::MergeResult;
 use be_wasm_schema::{Decode, Descriptor, Encode, Schema};
@@ -7,9 +7,6 @@ use uuid::Uuid;
 use crate::{
     BlockContent, BlockMetadata, ContentError, LiveEdit, Loads, Merge, Part, PartRef, Stored,
 };
-
-/// The stored form's prefix: the header's length, as a little-endian `u32`.
-const HEADER_PREFIX_BYTES: usize = 4;
 
 pub trait BlobKind: Send + Sync + 'static {
     const CONTENT_TYPE: Uuid;
@@ -31,20 +28,20 @@ pub trait BlobKind: Send + Sync + 'static {
     }
 }
 
-/// Saved as two parts, the encoded header and the payload, so a header change seals and
-/// uploads only the header. A blob loaded with `from_stored` hands its payload back as
+/// Stored as a message of two fields, the header and the payload, and saved as two parts, what comes
+/// before the payload (`be_wasm_schema::encode_head`) and the payload, so a header change seals and
+/// uploads only the header, and a reader that loads the first part knows where the payload is. Never
+/// a third field, which would come after the payload: what is added goes in the header. A blob loaded with `from_stored` hands its payload back as
 /// `Part::Reused`.
 pub struct Blob<K: BlobKind> {
     header: K::Header,
     data: Vec<u8>,
     saved: Option<PartRef>,
-    unloaded: bool,
+    /// The payload's, loaded or not.
+    length: u64,
     /// Where the payload starts in the stored form this blob was decoded from, while its header
-    /// is the one decoded: `payload_offset` then reads it rather than encoding the header again.
+    /// is the one decoded: `payload_range` then reads it rather than encoding the header again.
     stored_start: Option<u64>,
-    /// Where the payload started in the stored form this blob was decoded from, kept as its
-    /// header changes: the payload's length in that form (`payload_range`).
-    decoded_start: Option<u64>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
@@ -57,11 +54,10 @@ impl<K: BlobKind> Blob<K> {
     pub fn new(header: K::Header, data: Vec<u8>) -> Self {
         Self {
             header,
+            length: data.len() as u64,
             data,
             saved: None,
-            unloaded: false,
             stored_start: None,
-            decoded_start: None,
         }
     }
 
@@ -71,7 +67,7 @@ impl<K: BlobKind> Blob<K> {
     pub fn stored(header: K::Header, payload: PartRef) -> Self {
         Self {
             saved: Some(payload),
-            unloaded: true,
+            length: payload.length(),
             ..Self::new(header, Vec::new())
         }
     }
@@ -88,31 +84,25 @@ impl<K: BlobKind> Blob<K> {
     /// False for a blob a replica loaded, which holds only its header: its payload stays in
     /// the store, and editors read it by range (`ContentProjection::payload` in be-sdk-beui).
     pub const fn is_loaded(&self) -> bool {
-        !self.unloaded
+        self.data.len() as u64 == self.length
     }
 
-    /// Where the payload starts in the stored form, after the encoded header: a reader of a
-    /// blob loaded without its payload reads the payload's bytes from here on.
-    pub fn payload_offset(&self) -> u64 {
-        self.stored_start
-            .unwrap_or_else(|| encode_streamed(&self.header, &[]).len() as u64)
+    /// Where the payload is in the stored form: what a reader of a blob loaded without it reads,
+    /// of the store or of its replica, whose content has the same header.
+    pub fn payload_range(&self) -> Range<u64> {
+        let start = self
+            .stored_start
+            .unwrap_or_else(|| self.head().len() as u64);
+        start..start + self.length
     }
 
-    /// Where the payload starts now (`payload_offset`), and how long it is, of a blob decoded
-    /// from the start of a stored form `stored_length` long: what a reader of a blob loaded
-    /// without its payload asks of its replica, whose content has the same header. A header
-    /// edited since it was decoded moves where the payload starts but keeps its length.
-    pub fn payload_range(&self, stored_length: u64) -> (u64, u64) {
-        let start = self.payload_offset();
-        let decoded = self.decoded_start.unwrap_or(start);
-        (start, stored_length.saturating_sub(decoded))
+    /// The stored form up to the payload.
+    fn head(&self) -> Vec<u8> {
+        be_wasm_schema::encode_head(&self.header, self.length).expect("a header encodes")
     }
 
-    pub fn payload_length(&self) -> u64 {
-        match self.unloaded {
-            true => self.saved.map_or(0, PartRef::length),
-            false => self.data.len() as u64,
-        }
+    pub const fn payload_length(&self) -> u64 {
+        self.length
     }
 
     pub fn set_header(&mut self, header: K::Header) {
@@ -127,34 +117,24 @@ impl<K: BlobKind> Clone for Blob<K> {
             header: self.header.clone(),
             data: self.data.clone(),
             saved: self.saved,
-            unloaded: self.unloaded,
+            length: self.length,
             stored_start: self.stored_start,
-            decoded_start: self.decoded_start,
         }
     }
 }
 
 impl<K: BlobKind> Default for Blob<K> {
     fn default() -> Self {
-        Self {
-            header: K::Header::default(),
-            data: Vec::new(),
-            saved: None,
-            unloaded: false,
-            stored_start: None,
-            decoded_start: None,
-        }
+        Self::new(K::Header::default(), Vec::new())
     }
 }
 
 impl<K: BlobKind> PartialEq for Blob<K> {
     fn eq(&self, other: &Self) -> bool {
-        let payload = match (self.unloaded, other.unloaded) {
-            (false, false) => self.data == other.data,
-            (true, true) => self.saved == other.saved,
-            _ => false,
-        };
-        self.header == other.header && payload
+        self.header == other.header
+            && self.length == other.length
+            && self.data == other.data
+            && (self.is_loaded() || self.saved == other.saved)
     }
 }
 
@@ -165,7 +145,7 @@ impl<K: BlobKind> Debug for Blob<K> {
         formatter
             .debug_struct("Blob")
             .field("header", &self.header)
-            .field("bytes", &self.data.len())
+            .field("bytes", &self.length)
             .finish()
     }
 }
@@ -182,7 +162,9 @@ impl<K: BlobKind> BlockContent for Blob<K> {
     }
 
     fn encode(&self) -> Vec<u8> {
-        encode_streamed(&self.header, &self.data)
+        let mut bytes = self.head();
+        bytes.extend_from_slice(&self.data);
+        bytes
     }
 
     fn decode(bytes: &[u8]) -> Result<Self, ContentError> {
@@ -192,38 +174,42 @@ impl<K: BlobKind> BlockContent for Blob<K> {
                 "a blob whose header does not read is refused whole"
             )
         }
-        let (header, data) = decode_streamed(bytes)?;
-        let start = (bytes.len() - data.len()) as u64;
+        let (header, payload) = be_wasm_schema::decode_head(bytes)
+            .map_err(|error| ContentError::of("header", crate::Misread::of(&error)))?;
+        let data = &bytes[payload.start as usize..];
+        let length = payload.end - payload.start;
+        // All of the payload, or none, left in the store.
+        if !data.is_empty() && data.len() as u64 != length {
+            return Err(ContentError::Malformed("payload length"));
+        }
         Ok(Self {
-            stored_start: Some(start),
-            decoded_start: Some(start),
-            ..Self::new(header, data)
+            stored_start: Some(payload.start),
+            length,
+            ..Self::new(header, data.to_vec())
         })
     }
 
     fn parts(&self) -> Part<'_> {
-        let header = encode_streamed(&self.header, &[]);
         let payload = match self.saved {
             Some(saved) => Part::Reused(saved),
             None => Part::from(self.data.as_slice()),
         };
-        Part::node(vec![Part::from(header), payload])
+        Part::node(vec![Part::from(self.head()), payload])
     }
 
     fn from_stored(stored: &Stored) -> Result<Self, ContentError> {
         let mut blob = Self::decode(&stored.bytes)?;
-        let header = (stored.bytes.len() - blob.data.len()) as u64;
+        let range = blob.payload_range();
         let Some(payload) = stored
             .root
             .as_ref()
             .filter(|root| root.children.len() == 2)
             .map(|root| &root.children[1])
-            .filter(|payload| payload.range().start == header)
+            .filter(|payload| payload.range() == range)
         else {
             return Ok(blob);
         };
         blob.saved = Some(payload.reference);
-        blob.unloaded = !stored.holds(payload);
         Ok(blob)
     }
 
@@ -267,35 +253,4 @@ impl<K: BlobKind> Merge for Blob<K> {
             conflicts: 1,
         }
     }
-}
-
-/// `[u32 header length][header][payload]`, so a reader takes the header from the start.
-fn encode_streamed<H: Encode>(header: &H, payload: &[u8]) -> Vec<u8> {
-    let encoded = be_wasm_schema::encode(header).unwrap_or_default();
-    let length = u32::try_from(encoded.len()).unwrap_or(u32::MAX);
-    let mut bytes = Vec::with_capacity(HEADER_PREFIX_BYTES + encoded.len() + payload.len());
-    bytes.extend_from_slice(&length.to_le_bytes());
-    bytes.extend_from_slice(&encoded);
-    bytes.extend_from_slice(payload);
-    bytes
-}
-
-fn decode_streamed<H: for<'a> Decode<'a>>(bytes: &[u8]) -> Result<(H, Vec<u8>), ContentError> {
-    let start = payload_start(bytes)?;
-    if bytes.len() < start {
-        return Err(ContentError::Truncated);
-    }
-    let header = be_wasm_schema::decode(&bytes[HEADER_PREFIX_BYTES..start])
-        .map_err(|error| ContentError::of("header", crate::Misread::of(&error)))?;
-    Ok((header, bytes[start..].to_vec()))
-}
-
-fn payload_start(prefix: &[u8]) -> Result<usize, ContentError> {
-    let length = prefix
-        .get(..HEADER_PREFIX_BYTES)
-        .ok_or(ContentError::Truncated)?;
-    let length = u32::from_le_bytes(length.try_into().expect("four bytes")) as usize;
-    HEADER_PREFIX_BYTES
-        .checked_add(length)
-        .ok_or(ContentError::Malformed("header length"))
 }

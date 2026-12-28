@@ -1,7 +1,9 @@
 //! The search index block (projects/be3/guides/blocks/host.md, "Search"): a `be_lib_search::Index` kept as the
-//! block's parts. The first part is the index's header with the length of every part it names, in
-//! `Index::parts` order; each of those parts is a child after it, so a replica loads only the
-//! header (`Loads::FirstPart`) and a query or a batch reads the rest by range.
+//! block's parts. It is stored as a message of two fields: a header, which is the index's own and the
+//! length of every part it names, in `Index::parts` order, and those parts' bytes, one after another.
+//! The first part is all that comes before those bytes (`be_wasm_schema::encode_head`); each of
+//! the index's parts is a child after it, so a replica loads only the header (`Loads::FirstPart`) and
+//! a query or a batch reads the rest by range.
 //!
 //! Hand-written rather than a `Document`, which loads whole. Two sides merge by parts
 //! (`MergeParts`) as `Index::merge` unions them; within a session, where nothing can be read,
@@ -15,8 +17,8 @@ use be_wasm_schema::Schema;
 use uuid::Uuid;
 
 use be_block_content::{
-    BlockContent, ContentError, LiveEdit, Loads, Merge, MergeParts, Part, PartReader, PartRef,
-    Stored,
+    BlockContent, ContentError, LiveEdit, Loads, Merge, MergeParts, Misread, Part, PartReader,
+    PartRef, Stored,
 };
 
 /// A part of the index: its bytes, written here and not saved yet, or the saved part a save
@@ -54,9 +56,6 @@ const MERGES_PER_PASS: usize = 2;
 /// up to five read windows of about 1 MiB per input and the table chunks its documents' entries
 /// live in, not its inputs' bytes.
 pub const MERGE_BYTES: u64 = 8 << 20;
-
-/// The header's length goes before it, as the parts follow it.
-const HEADER_LENGTH_BYTES: usize = 4;
 
 #[derive(Clone, Debug, Default, Schema)]
 #[schema(unfrozen)]
@@ -228,35 +227,32 @@ impl SearchIndexContent {
         Ok(Self { index, parts })
     }
 
+    /// The stored form up to the parts.
     fn header(&self) -> Vec<u8> {
-        let header = be_wasm_schema::encode(&Header {
-            index: self.index.encode(),
-            lengths: self.parts.iter().map(|(_, part)| part.length()).collect(),
-        })
-        .expect("a header encodes");
-        let length = u32::try_from(header.len()).expect("a header is under 4 GiB");
-        [&length.to_le_bytes()[..], &header].concat()
+        let lengths: Vec<u64> = self.parts.iter().map(|(_, part)| part.length()).collect();
+        let length = lengths.iter().sum();
+        let index = self.index.encode();
+        be_wasm_schema::encode_head(&Header { index, lengths }, length).expect("a header encodes")
     }
 
-    fn decode_header(bytes: &[u8]) -> Result<(Index, Vec<PartName>, Vec<u64>), ContentError> {
-        let encoded = bytes
-            .get(HEADER_LENGTH_BYTES..Self::header_length(bytes)?)
-            .ok_or(ContentError::Truncated)?;
-        let header: Header =
-            be_wasm_schema::decode(encoded).map_err(|_| ContentError::Malformed("header"))?;
-        let index = Index::decode(&header.index).map_err(|_| ContentError::Truncated)?;
+    /// The index, and the name of each of its parts and where in the stored form it is, from what
+    /// `header` gives or anything that starts with it.
+    fn decode_header(bytes: &[u8]) -> Result<(Index, Vec<(PartName, Range<u64>)>), ContentError> {
+        let (header, range): (Header, _) = be_wasm_schema::decode_head(bytes)
+            .map_err(|error| ContentError::of("header", Misread::of(&error)))?;
+        let index = Index::decode(&header.index).map_err(|_| ContentError::Malformed("index"))?;
         let names = index.parts();
-        if names.len() != header.lengths.len() {
-            return Err(ContentError::Truncated);
+        let mut at = range.start;
+        let mut parts = Vec::with_capacity(names.len());
+        for (name, length) in names.iter().zip(&header.lengths) {
+            let end = at.checked_add(*length).ok_or(ContentError::Truncated)?;
+            parts.push((*name, at..end));
+            at = end;
         }
-        Ok((index, names, header.lengths))
-    }
-
-    fn header_length(bytes: &[u8]) -> Result<usize, ContentError> {
-        let length = bytes
-            .first_chunk::<HEADER_LENGTH_BYTES>()
-            .ok_or(ContentError::Truncated)?;
-        Ok((u32::from_le_bytes(*length) as usize).saturating_add(HEADER_LENGTH_BYTES))
+        if names.len() != header.lengths.len() || at != range.end {
+            return Err(ContentError::Malformed("part lengths"));
+        }
+        Ok((index, parts))
     }
 }
 
@@ -380,18 +376,16 @@ impl BlockContent for SearchIndexContent {
         if bytes.is_empty() {
             return Ok(Self::default());
         }
-        let (index, names, lengths) = Self::decode_header(bytes)?;
-        let mut at = Self::header_length(bytes)?;
-        let mut parts = Vec::with_capacity(names.len());
-        for (name, length) in names.into_iter().zip(lengths) {
-            let end = usize::try_from(length)
-                .ok()
-                .and_then(|length| at.checked_add(length))
-                .ok_or(ContentError::Truncated)?;
-            let held = bytes.get(at..end).ok_or(ContentError::Truncated)?;
-            parts.push((name, Held::Bytes(held.to_vec())));
-            at = end;
-        }
+        let (index, parts) = Self::decode_header(bytes)?;
+        let parts = parts
+            .into_iter()
+            .map(|(name, range)| {
+                let at = |place| usize::try_from(place).unwrap_or(usize::MAX);
+                let held = bytes.get(at(range.start)..at(range.end));
+                let held = held.ok_or(ContentError::Truncated)?;
+                Ok((name, Held::Bytes(held.to_vec())))
+            })
+            .collect::<Result<_, _>>()?;
         Ok(Self { index, parts })
     }
 
@@ -413,20 +407,20 @@ impl BlockContent for SearchIndexContent {
             return Self::decode(&stored.bytes);
         };
         let first = &root.children[0];
-        let (index, names, lengths) = match stored.holds(first) {
+        let (index, named) = match stored.holds(first) {
             true => Self::decode_header(stored.bytes_of(first))?,
             false => return Err(ContentError::Truncated),
         };
         // A node leaves out empty parts, so only the others are children.
         let mut children = root.children[1..].iter();
-        let mut parts = Vec::with_capacity(names.len());
-        for (name, length) in names.into_iter().zip(lengths) {
-            if length == 0 {
+        let mut parts = Vec::with_capacity(named.len());
+        for (name, range) in named {
+            if range.is_empty() {
                 parts.push((name, Held::Bytes(Vec::new())));
                 continue;
             }
             let child = children.next().ok_or(ContentError::Truncated)?;
-            if child.reference.length() != length {
+            if child.range() != range {
                 return Err(ContentError::Truncated);
             }
             parts.push((
@@ -450,18 +444,20 @@ impl LiveEdit for SearchIndexContent {
 
     /// An index whose header or parts do not agree is ignored.
     fn apply(&mut self, operation: &SetIndex) {
-        let Ok((index, names, lengths)) = Self::decode_header(&operation.header) else {
+        let Ok((index, named)) = Self::decode_header(&operation.header) else {
             return;
         };
         let mut saved = operation.parts.iter();
-        let mut parts = Vec::with_capacity(names.len());
-        for (name, length) in names.into_iter().zip(lengths) {
-            if length == 0 {
+        let mut parts = Vec::with_capacity(named.len());
+        for (name, range) in named {
+            if range.is_empty() {
                 parts.push((name, Held::Bytes(Vec::new())));
                 continue;
             }
             match saved.next() {
-                Some(part) if part.length() == length => parts.push((name, Held::Saved(*part))),
+                Some(part) if part.length() == range.end - range.start => {
+                    parts.push((name, Held::Saved(*part)))
+                }
                 _ => return,
             }
         }
