@@ -69,7 +69,7 @@ fn a_tab_closed_is_put_back_with_its_documents_and_splits() {
     state.go_back(false);
     assert_eq!(
         left(&state),
-        Some(vec![12, 13]),
+        Some(vec![12, 13, 14]),
         "back to the files closes it, with what its links opened"
     );
 

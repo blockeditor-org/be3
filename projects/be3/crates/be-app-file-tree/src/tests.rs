@@ -501,7 +501,8 @@ fn beside_tabs(phone: bool, tabs: &[&[u128]]) -> Fixture {
     let edit = kept
         .root()
         .set_view_state(Some(&Recent(recent.collect())), 1, Uuid::nil());
-    kept.apply(&edit.expect("it is written"));
+    let edit = edit.expect("it is written");
+    kept.apply(&edit.expect("it is new"));
     fixture.test.hold(Some(SHELL), kept);
     let blocks = tabs.iter().flat_map(|tab| tab.iter());
     let blocks: Vec<BlockInfo> = blocks

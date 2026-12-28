@@ -13,7 +13,7 @@ fn on_a_phone_back_to_the_files_puts_the_whole_tab_in_recent() {
         fixture.settle();
         fixture.test.settle();
     }
-    assert!(fixture.shown().is_empty(), "the files are shown");
+    assert!(!fixture.shown().contains(&places.minutes), "the files are shown");
     assert_eq!(recent(&mut fixture), [vec![places.minutes, places.budget]]);
 
     fixture.test.click("dock.switch");

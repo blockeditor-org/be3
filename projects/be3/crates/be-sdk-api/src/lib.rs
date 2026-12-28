@@ -5577,7 +5577,7 @@ pub use types::{
     DockAlign, DockArea, DockArranged, DockBand, DockBar, DockBarEdge, DockBarHide, DockBarMove,
     DockBarPlace, DockBarPlacement, DockBarWindow, DockCalled, DockChild, DockChildClose,
     DockChildEdit, DockChildHosted, DockChildRequest, DockCompact, DockCover, DockDeclaration,
-    DockDeclare, DockDeclaredChild, DockDialog, DockDirection, DockDragStage, DockEdge, DockEdit,
+    DockClosedTab, DockDeclare, DockDeclaredChild, DockDialog, DockDirection, DockDragStage, DockEdge, DockEdit,
     DockFree, DockGoingBack, DockGroupTitle, DockHold, DockHosted, DockHostedArea,
     DockInstanceEdit, DockInstanceRequest, DockJoined, DockJoinedEdit, DockLeft, DockLength,
     DockMessage, DockMode, DockNodeId, DockNodeKind, DockNodePlace, DockOpen, DockOpener,

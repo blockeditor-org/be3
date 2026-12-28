@@ -1147,7 +1147,7 @@ impl AnyDockingLayout {
             .filter(|(_, node)| {
                 !matches!(
                     node.kind,
-                    NodeKind::Window { .. } | NodeKind::Dialog { .. } | NodeKind::Bar { .. }
+                    NodeKind::Window { .. } | NodeKind::Dialog { .. } | NodeKind::Bar { .. } | NodeKind::Closed { .. }
                 )
             })
             .find_map(|(place, node)| self.node(node, &format!("{parent}.{place}"), found))
@@ -1258,7 +1258,7 @@ impl AnyDockingLayout {
                     hide_empty_bar: *hide_empty_bar,
                 }))
             }
-            NodeKind::Window { .. } | NodeKind::Dialog { .. } | NodeKind::Bar { .. } => None,
+            NodeKind::Window { .. } | NodeKind::Dialog { .. } | NodeKind::Bar { .. } | NodeKind::Closed { .. } => None,
         }
     }
 
@@ -1564,7 +1564,7 @@ fn hold_keys(node: &DockNode, found: &mut Found) {
             }
         }
         NodeKind::Window { children, .. } => nodes(children, found),
-        NodeKind::Dialog { .. } | NodeKind::Bar { .. } => {}
+        NodeKind::Dialog { .. } | NodeKind::Bar { .. } | NodeKind::Closed { .. } => {}
     }
 }
 
