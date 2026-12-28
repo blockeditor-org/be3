@@ -117,6 +117,7 @@ fn derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
         members.push(quote! {
             s::Member::new(#id, #stored_name, ::be_block_model::schema::describe::<#ty>(d))
                 .flagged(#critical, false)
+                .with_default(<#ty as ::be_block_model::Field>::unset())
         });
     }
     let retired_ids: Vec<u32> = entry.retired().map(|member| member.id).collect();

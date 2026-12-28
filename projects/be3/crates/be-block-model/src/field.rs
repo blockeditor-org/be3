@@ -22,6 +22,12 @@ pub trait Field: Sized {
 
     fn blank() -> Value;
 
+    /// What it reads as until it is set, encoded, unless the descriptor of `Stored` tells: recorded
+    /// of a frozen type as the field's default, since a field that is blank is not saved.
+    fn unset() -> Option<Vec<u8>> {
+        None
+    }
+
     fn shape() -> Shape;
 
     fn read(tree: &Tree, value: &Value) -> Self;
@@ -64,6 +70,10 @@ impl<T: Register> Field for T {
             std::any::type_name::<T>()
         );
         Value::Register(encode(&T::default()))
+    }
+
+    fn unset() -> Option<Vec<u8>> {
+        schema::untold_default::<T>()
     }
 
     fn shape() -> Shape {
