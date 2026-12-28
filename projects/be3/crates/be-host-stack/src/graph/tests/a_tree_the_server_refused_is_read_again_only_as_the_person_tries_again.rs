@@ -16,12 +16,12 @@ fn a_tree_the_server_refused_is_read_again_only_as_the_person_tries_again() {
     let read = (vec![(entry, 5)], Vec::new());
     assert_eq!(graph.take_follows(), read);
 
-    graph.follow_unanswered(entry);
+    graph.follow_unread(entry, Unread::Unanswered);
     assert!(graph.asks_again());
     graph.ask_again(false);
     assert_eq!(graph.take_follows(), read);
 
-    graph.follow_failed(entry);
+    graph.follow_unread(entry, Unread::Refused);
     assert!(!graph.asks_again());
     graph.ask_again(false);
     assert!(!graph.has_follows_to_take());

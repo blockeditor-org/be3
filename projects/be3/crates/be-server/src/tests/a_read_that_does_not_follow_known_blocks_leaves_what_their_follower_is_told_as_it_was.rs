@@ -2,7 +2,11 @@ use super::a_block_followed_as_known_is_told_of_its_own_changes_alone::describe;
 use super::*;
 
 /// Reads the summaries of `blocks`, following them as blocks known of (`Topic::Known`) or not.
-async fn read(client: &mut TestClient, blocks: &[Uuid], follow: bool) -> Vec<Option<BlockSummary>> {
+pub(super) async fn read(
+    client: &mut TestClient,
+    blocks: &[Uuid],
+    follow: bool,
+) -> Vec<Option<BlockSummary>> {
     client
         .call(|peer| {
             peer.ask::<Vec<Option<BlockSummary>>>(
