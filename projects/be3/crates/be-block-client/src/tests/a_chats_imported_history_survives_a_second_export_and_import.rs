@@ -2,7 +2,7 @@ use super::*;
 
 /// The block file of a block saved with `log`.
 fn file_of(id: Uuid, log: Vec<crate::ExportedEntry>) -> Vec<u8> {
-    crate::transfer::encode(&[crate::transfer::SavedBlock {
+    crate::transfer::encode(vec![crate::transfer::SavedBlock {
         id,
         block_type: be_type_workspace::WorkspaceContent::CONTENT_TYPE,
         parent: None,
