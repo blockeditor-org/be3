@@ -724,6 +724,18 @@ pub mod types {
         pub scale: f32,
     }
 
+    /// An area a view dims beneath itself. It takes no input: the view's
+    /// `floating` says which presses are the view's.
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct Scrim {
+        /// In host coordinates, as `anchored-placement.rect` is.
+        pub rect: be_lib_geometry::Rect,
+        pub radius: f32,
+        /// As dark as it is now: it may change with every frame.
+        pub color: Color,
+    }
+
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct FrameReport {
@@ -743,9 +755,7 @@ pub mod types {
         /// the view's children and takes no input, which the host draws
         /// above the view's children: their content, with the view's clear
         /// color erased under it, so only what the overlays and the view
-        /// draw there shows over the children and windows. A scrim is never
-        /// painted, into the view's surface or by the host: it only blocks
-        /// input.
+        /// draw there shows over the children and windows.
         pub floating_painted: Vec<be_lib_geometry::Rect>,
         /// The parts of `floating` that are marks over the view's own
         /// children (a dock splitter reaching over them), not overlays, and
@@ -766,6 +776,10 @@ pub mod types {
         /// The view closes when the app's layout no longer lists its
         /// screen.
         pub anchored: Option<AnchoredPlacement>,
+        /// What a view the app anchored dims, if it dims anything (a sheet,
+        /// a dialog): the host fills it under the view, over everything
+        /// beneath, whoever drew that.
+        pub scrim: Option<Scrim>,
         /// The opaque color the view is cleared to, when it is opaque: the
         /// host fills the view's rect with it under the view's children, so
         /// space the view leaves for a child shows it, never what is behind
@@ -5553,7 +5567,7 @@ pub use types::{
     Focus, FrameChrome, FrameReport, FrameSpec, Hello, HelloAccepted, HostPanel, HostTransform,
     HostView, InputBatch, Insets, LayoutCommit, Occluder, OpenArtifact, OpenBlock, OpenCreation,
     OpenHost, OpenJoin, Opening, OpeningKind, Picture, PresentCommit, PresentedFrame, PressClaim,
-    ScreenLayout, ScreenPlacement, ScreenRequest, ScreenWindow, SurfaceFormat, SurfaceRect,
+    ScreenLayout, ScreenPlacement, ScreenRequest, ScreenWindow, Scrim, SurfaceFormat, SurfaceRect,
     SurfaceSpec, SurfaceSupport, TimedInput, TopBar, ViewAnchor, ViewEdge, ViewFrame,
     ViewPlacement, ViewReport, ViewSize, ViewState, ViewportMetrics,
 };

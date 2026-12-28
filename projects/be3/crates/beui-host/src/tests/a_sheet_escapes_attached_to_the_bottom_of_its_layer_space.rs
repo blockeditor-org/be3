@@ -25,6 +25,9 @@ fn a_sheet_escapes_attached_to_the_bottom_of_its_layer_space() {
         layer.rect, LAYER_SPACE.bounds,
         "the sheet's layer is the layer space"
     );
+    let scrim = layer.scrim.expect("it dims what lies beneath it");
+    assert_eq!(scrim.rect, LAYER_SPACE.bounds);
+    assert!(scrim.color.alpha() > 0);
     let sheet = LAYER_SPACE.to_host.rect(harness.rect(body.get()));
     assert!(
         sheet.bottom() > LAYER_SPACE.to_host.point(pos2(0.0, 300.0)).y,

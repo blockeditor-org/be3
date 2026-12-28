@@ -32,6 +32,14 @@ impl LayerId {
         ))
     }
 
+    /// The layer showing what `layer` dims beneath itself, hashed from it as `fill_of` is.
+    pub fn scrim_of(layer: LayerId) -> Self {
+        Self(std::hash::BuildHasher::hash_one(
+            &be_lib_stable_hash::State::default(),
+            ("scrim", layer.0),
+        ))
+    }
+
     /// The layer showing the slab numbered `slab` of those `layer`'s surface lies on
     /// (`Layer::effect`), hashed from it as `fill_of` is.
     pub fn effect_of(layer: LayerId, slab: usize) -> Self {
@@ -322,6 +330,34 @@ pub struct Layer {
 }
 
 impl Layer {
+    /// `color` over `rect` of the window, its corners rounded by `radius`: no surface, and no
+    /// input.
+    pub fn filled(id: LayerId, rect: Rect, radius: f32, color: [u8; 4]) -> Self {
+        let size = rect.size();
+        Self {
+            id,
+            surface: Surface::Fill,
+            size: (size.x.ceil() as u32, size.y.ceil() as u32),
+            transform: Affine {
+                x: rect.min.x,
+                y: rect.min.y,
+                ..Affine::IDENTITY
+            },
+            clip: Rect::from_min_size(Pos2::ZERO, size),
+            corner_radius: radius,
+            opacity: 1.0,
+            fill: Some(color),
+            effect: None,
+            shown: true,
+            keeps_finger: false,
+            input: LayerInput {
+                hit: Area::Nowhere,
+                focuses: false,
+                ..LayerInput::default()
+            },
+        }
+    }
+
     /// The slab `effect`, numbered `slab` of those `layer`'s surface lies on, which lies in the
     /// window as that surface does and is in its pixels. It takes no input.
     pub fn effect(layer: &Layer, slab: usize, effect: EffectSlab) -> Self {

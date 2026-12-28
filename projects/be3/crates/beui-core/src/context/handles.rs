@@ -574,17 +574,6 @@ impl<'a> Windows<'a> {
         self.context.inner.windows.set_keyboard_in_a_window(own)
     }
 
-    /// Whether the scrims of the program's modal layers dim what they cover.
-    pub fn paints_scrims(&self) -> bool {
-        self.context.inner.windows.paints_scrims()
-    }
-
-    /// Says whether the scrims of the program's modal layers dim what they cover: not in a program
-    /// whose views have others' among them (an app's), which it cannot paint over.
-    pub fn set_paints_scrims(&self, paints: bool) {
-        self.context.inner.windows.set_paints_scrims(paints)
-    }
-
     /// The effect the host draws under the program's windows (`Document::effect_panes`), by name.
     pub fn hosted_effect(&self) -> Option<&'static str> {
         self.context.inner.windows.hosted_effect.get()

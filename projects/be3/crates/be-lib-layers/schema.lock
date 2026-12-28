@@ -43,8 +43,8 @@ struct LayerInput
   4 captures
   5 focuses
   6 placer
-  7 claims
-  8 keeps_focus
+  7 retired claims
+  8 retired keeps_focus
   9 retired keeps_finger
   10 inert
 

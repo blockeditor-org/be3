@@ -87,10 +87,11 @@ where it draws its own window.
 
 `Views` (`setup.get::<Views>()`) gives the platform each view's size, scale,
 placement and `FrameSpec`, and takes its `Report`: content, painted and
-floating rectangles and press claims. An app paints no scrims
-(`Context::windows().set_paints_scrims(false)`), and the host none for it: what an app's sheet or
-dialog blocks shows undimmed. be-sdk-beui's `HeadlessApp` paints them, so a painting of an app's
-test does show it dimmed. Under the rects its
+floating rectangles and press claims. What an anchored view dims (an app's sheet
+or dialog) it doesn't paint: its report says the rectangle, radius and colour
+(`frame-report.scrim`), and the root lists a layer that is only that fill right under the view's, so
+it dims what other apps and the host show there too. A colour that changes, as a sheet moves, is put
+in the layers as they are drawn and settles nothing. Under the rects its
 overlays paint (`floating_painted`, less the marks) the platform erases the
 view's clear color before painting (`surface.rs`, `erased_under`): the host
 draws those parts above the view's children and the windows it opens, and backs
