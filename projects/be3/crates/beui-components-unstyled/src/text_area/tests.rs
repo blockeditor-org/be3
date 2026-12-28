@@ -3,3 +3,4 @@ use super::*;
 mod a_long_selection_by_another_is_told_by_an_excerpt_and_its_length;
 mod others_are_told_by_their_selections_and_the_lines_of_their_carets;
 mod others_in_a_masked_text_are_told_without_its_words_or_lines;
+mod people_whose_selections_overlap_stack_the_same_on_every_line;

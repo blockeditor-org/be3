@@ -8,15 +8,15 @@ const TEXT: &str = "first\nsecond\nthird line\n- [ ] buy milk\nlast";
 
 type Rows = Rc<RefCell<Vec<TextRowHandle>>>;
 
-fn shown(rows: &Rows) -> Vec<String> {
+/// What marks each line that has a cursor, by the row that shows it.
+fn shown(rows: &Rows) -> Vec<(usize, String)> {
     let rows = rows.borrow();
     let marked = rows.iter().map(|row| {
         let selected = row.selections.get_untracked().into_iter();
         let selected = selected.map(|selected| {
-            let who = if selected.remote.is_some() {
-                "they"
-            } else {
-                "I"
+            let who = match selected.remote {
+                Some(color) => format!("{color:?}"),
+                None => "I".to_owned(),
             };
             format!("{who} {}..{}", selected.range.start, selected.range.end)
         });
@@ -25,20 +25,22 @@ fn shown(rows: &Rows) -> Vec<String> {
         let carets = carets.map(|caret| format!("they {}", caret.at));
         selected.chain(carets).collect::<Vec<_>>().join(", ")
     });
-    marked.filter(|marked| !marked.is_empty()).collect()
+    let marked = marked.enumerate();
+    marked.filter(|(_, marked)| !marked.is_empty()).collect()
 }
 
 #[test]
 fn cursors_below_an_edit_stand_where_they_did_on_their_lines() {
     let _root = crate::reactive::RootScope::new();
     let held = create_signal::<Option<TextAreaState>>(None);
+    let text =
+        Arc::new(TextBuffer::new(TEXT.as_bytes())) as Arc<dyn beui_text_editor_core::Document>;
+    let edited = text.clone();
     let remote = create_signal(Vec::new());
     let rows = Rows::default();
     let seen = rows.clone();
     let document = build_node(move || {
-        let document =
-            Arc::new(TextBuffer::new(TEXT.as_bytes())) as Arc<dyn beui_text_editor_core::Document>;
-        let state = TextAreaState::new(document);
+        let state = TextAreaState::new(text);
         state.execute(EditorCommand::SetLanguage(TextLanguage::Markdown));
         held.update(|held| *held = Some(state));
         view! {
@@ -92,16 +94,38 @@ fn cursors_below_an_edit_stand_where_they_did_on_their_lines() {
     place(&mut harness);
     assert_eq!(shown(&rows), before, "each stands where it did on its line");
 
+    // A newline in place of a letter above: each cursor is at the byte it was, a line further down.
+    crate::native::with_reactive_scope(harness.document_mut(), || {
+        edited.edit(Vec::new(), &mut |edit| edit.replace(2, 1, b"\n"));
+        state.sync();
+    });
+    harness.frame(Vec::new());
+    let below = |(row, marked): &(usize, String)| (row + 1, marked.clone());
+    assert_eq!(shown(&rows), before.iter().map(below).collect::<Vec<_>>());
+
+    // Another colour, and nothing else.
+    let other: beui_view::types::Color = Color32::from_rgb(40, 40, 200).into();
+    crate::native::with_reactive_scope(harness.document_mut(), || {
+        remote.update(|remote| remote[0].color = other);
+    });
+    harness.frame(Vec::new());
+    let (is, was) = (format!("{other:?}"), format!("{color:?}"));
+    let recolored = |(row, marked): &(usize, String)| (row + 1, marked.replace(&was, &is));
+    assert_eq!(
+        shown(&rows),
+        before.iter().map(recolored).collect::<Vec<_>>()
+    );
+
     let line = at(state, "third") + 7;
     let caret = text_caret(&mut harness, state, line);
     harness.click(pos2(caret.min.x + 0.25, caret.center().y));
     assert_eq!(state.caret_indices(), [line], "a click lands on its byte");
 
-    let checkbox = harness.center(harness.find("text.checkbox.3"));
+    let checkbox = harness.center(harness.find("text.checkbox.4"));
     harness.click(checkbox);
     harness.frame(Vec::new());
     assert_eq!(
         String::from_utf8(state.bytes().to_vec()).expect("the text is text"),
-        "fixyzrst\nsecond\nthird line\n- [x] buy milk\nlast"
+        "fi\nyzrst\nsecond\nthird line\n- [x] buy milk\nlast"
     );
 }
