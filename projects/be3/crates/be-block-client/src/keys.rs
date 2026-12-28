@@ -2383,7 +2383,7 @@ impl KeyBook {
 }
 
 /// What a vouch names a wrap's sealed bytes by (`KeyBook::vouch`).
-fn sealed_digest(sealed: &[u8]) -> [u8; 32] {
+pub(crate) fn sealed_digest(sealed: &[u8]) -> [u8; 32] {
     use sha2::Digest;
     sha2::Sha256::new()
         .chain_update(b"be3.vouched.v1")

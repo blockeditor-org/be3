@@ -1,6 +1,7 @@
 use super::*;
 use crate::noise::{Initiator, Responder, hosted_prologue};
 use crate::signed::SignedBytes;
+use sha2::Digest;
 
 mod a_ban_checks_only_from_an_editor_and_only_a_grant_lifts_it;
 mod a_block_is_above_another_only_as_signed_parent_records_place_it;
@@ -33,6 +34,7 @@ mod a_seal_of_another_scheme_does_not_open;
 mod a_sealed_key_opens_only_from_the_account_that_sealed_it;
 mod a_share_link_grants_whoever_opens_it_until_it_is_revoked;
 mod a_signature_over_one_statement_is_none_over_another;
+mod a_statement_its_verifier_makes_again_is_the_bytes_it_was_before;
 mod a_typed_code_is_normalized;
 mod an_access_root_checks_only_as_its_creator_signed_it;
 mod an_administrators_demotion_commits_to_a_chain_several_levels_below;
@@ -54,7 +56,11 @@ mod pairing_with_a_different_code_fails;
 mod pairing_with_the_same_code_shares_a_key;
 mod the_empty_tree_is_a_prefix_only_under_its_own_root;
 mod the_hosted_handshake_makes_noises_published_ik_vector;
+mod the_words_of_a_phrase_are_what_they_were_before;
+mod what_a_code_makes_is_what_it_was_before;
+mod what_a_phrase_makes_is_what_it_was_before;
 mod what_an_account_seals_for_itself_opens_only_with_its_secret;
+mod what_is_hashed_is_what_it_was_before;
 
 /// The organization the blocks of these tests are in.
 const ORGANIZATION: [u8; 16] = [77; 16];
@@ -91,4 +97,10 @@ fn hex(text: &str) -> Vec<u8> {
 }
 fn key(text: &str) -> [u8; 32] {
     hex(text).try_into().unwrap()
+}
+
+/// A phrase whose entropy is 0x7f throughout, as one of BIP 39's test vectors has it.
+fn phrase() -> RecoveryPhrase {
+    let words = "legal winner thank year wave sausage worth useful legal winner thank yellow";
+    RecoveryPhrase::parse(words).unwrap()
 }
