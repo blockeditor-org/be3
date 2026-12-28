@@ -1,44 +1,63 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use super::*;
 use be_block_protocol::{ErrorCode, Listing, Query};
 
-/// Nothing asks by itself for a listing refused for good: a device that keeps nothing of it says
-/// in the files why it is missing, with a button that has it asked for again.
+/// Nothing asks by itself for a listing refused for good, as a folder's is here once the device
+/// connects again: the files say why it is missing, with a button that has it asked for again.
+/// Sorted by size, the folder has its sizes asked for too.
 #[test]
 fn a_listing_the_server_refused_is_listed_once_it_is_tried_again() {
     let server = server();
     let mut host = HostTest::device(&server.account("Dev"));
-    let deleted = |query: &Query| {
-        matches!(
-            query,
-            Query::List {
-                listing: Listing::Deleted,
-                ..
-            }
-        )
-    };
-    server.refuse_reads(
-        ErrorCode::InvalidRequest,
-        Some(std::sync::Arc::new(deleted)),
-    );
-    start_adding_to_my_files(&mut host, "Text");
-    host.type_text("Recipes");
+    start_adding_folder_to_my_files(&mut host);
     host.key("Enter");
-    host.wait("TreeItem \"Recipes\"");
-    let more = row_menu(&mut host, "Recipes");
-    host.click(&more);
-    host.click("MenuItem \"Delete\"");
+    host.gone("TextInput \"Name\" value=\"Folder\"");
+    let menu = row_menu(&mut host, "Folder");
+    host.click(&menu);
+    host.click("MenuItem \"Add\"");
+    choose_type(&mut host, "Text");
+    host.wait("TextInput \"Name\" value=\"Text\" focused");
+    host.key("Enter");
+    host.wait("TreeItem \"Text\"");
+    host.click(&menu);
+    host.click("#file-tree.view");
+    host.click("#file-tree.sort.size");
     host.synced();
 
-    let failed = "Couldn't load Recently Deleted";
-    let again = "#file-tree.note.orphans.try-again";
-    host.click("#file-tree.orphans.chevron");
+    let id = menu
+        .strip_prefix("#file-tree.")
+        .and_then(|menu| menu.strip_suffix(".more"));
+    let folder: uuid::Uuid = id.and_then(|id| id.parse().ok()).expect("the folder's id");
+    let refused = Arc::new(AtomicUsize::new(0));
+    let refusing = Arc::clone(&refused);
+    let within = move |query: &Query| {
+        let refuses = matches!(
+            query,
+            Query::List { listing: Listing::References(listed), .. } if *listed == folder
+        );
+        refusing.fetch_add(usize::from(refuses), Ordering::Relaxed);
+        refuses
+    };
+    server.refuse_reads(ErrorCode::InvalidRequest, Some(Arc::new(within)));
+    server.cut();
+    let failed = "Couldn't load what this block links to";
+    let again = "#file-tree.note.2.try-again";
     host.wait(failed);
+
+    // Slow enough that it is loading for a while first.
+    server.slow(std::time::Duration::from_millis(200));
+    let before = refused.load(Ordering::Relaxed);
     host.click(again);
+    while refused.load(Ordering::Relaxed) == before {
+        host.synced();
+    }
     host.wait(failed);
 
     server.fail_reads(None);
     host.click(again);
-    host.wait("TreeItem \"Recipes\"");
+    host.wait("TreeItem \"Text\"");
     assert!(!host.shown(again) && !host.shown(failed));
     host.close();
 }
