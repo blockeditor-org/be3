@@ -277,23 +277,22 @@ Measured by `host-bench sheets`' gestures on the Linux VM, CPU a frame, all proc
 | | Median | Of it the root |
 |---|---|---|
 | the host menu follows a finger | 1.7 ms | 1.4 |
-| the files' New menu follows a finger | 2.3 ms | 0.8, its app 1.15 |
+| the files' New menu follows a finger | 2.6 ms | 0.95, its app 1.3 |
 | the frame that opens the host menu | 18 ms | 12 |
 | the frame that opens the New menu | 11 ms | 3, its app 9 |
 
-A moving sheet settles nothing, sends no layers and lays out two nodes. What is left of a frame is the
-drawing of the whole surface, as the scrim's strength changes everywhere: some 35 % of the root's
-thread, with the compositing after it.
+A moving sheet settles nothing and lays out two nodes. What is left of a frame is the drawing of the
+whole surface the sheet is in: some 35 % of the root's thread for its own menu, with the compositing
+after it, and most of what an app does for one of its own.
 
-- A scrim is a layer of its own (`Surface::Fill`, of changing opacity), and the sheet a surface of its
-  own that a transform moves, for the root's sheets and the apps' alike. So a moving sheet paints
-  nothing. An app's sheet and dialog then dim what they block, as the host menu does: they dim
-  nothing now, and a frame's report has to say again where and how strongly. It waits for the glass, which changes the
-  same surfaces.
-- The frame that opens a sheet misses the display's next one. Two thirds of the root's part is the
-  menu being built and first laid out and drawn; a row costs some 580,000 instructions natively and
-  three to four times that in a guest's code before V8 optimizes it, spread flat over
-  some 1,000 allocations, 35 memos and 40 scopes. What makes a row of fewer parts makes every menu and list
+- A sheet is a surface of its own that a transform moves, for the root's sheets and the apps' alike, so a
+  moving sheet paints nothing. An app's scrim is a layer of its own already (`frame-report.scrim`); the
+  root's sheets still paint theirs, and say it the same way.
+- The frame that opens a sheet misses the display's next one. Its cost is spread flat: a third is building
+  the menu, a fifth laying it out and drawing it, an eighth settling the session, a tenth telling the dock and
+  its apps where the keyboard went, and no function takes 3 %. Nearly two thirds of it runs in code V8 has not
+  optimized, as each part runs only a few times. The first opening after a start takes some 8 ms more, as it is
+  the first call of functions V8 has yet to compile. What makes a row of fewer parts makes every menu and list
   open sooner.
 
 The goal is 1 ms of CPU a frame, 4 at the longest. Hold: while a sheet moves, what is painted, laid out
