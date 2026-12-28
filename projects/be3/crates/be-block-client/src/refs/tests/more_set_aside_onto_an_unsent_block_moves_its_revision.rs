@@ -30,9 +30,7 @@ fn more_set_aside_onto_an_unsent_block_moves_its_revision() {
         whole: false,
         references: Vec::new(),
         metadata: Vec::new(),
-        journal: None,
-        journaled: false,
-        numbered: Vec::new(),
+        journals: Default::default(),
     };
     let first = CommitId::from_hash(Hash::of(b"first"));
     refs.push_publish(publish(first, remote)).unwrap();

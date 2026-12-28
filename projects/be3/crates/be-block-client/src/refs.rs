@@ -577,18 +577,25 @@ pub struct Pending {
     pub whole: bool,
     pub references: Vec<Uuid>,
     pub metadata: Vec<u8>,
+    #[schema(with = kept_ops::OfJournals)]
+    pub journals: InJournals,
+}
+
+/// What a waiting publish says of its block's journal: all of it goes as one, as `journaled` is
+/// true only of the journal the rest is of.
+#[derive(Clone, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+pub struct InJournals {
     /// For a seal of the block's live session, the journal base it trims the server's journal
     /// to if it wins the head, its state sealed, and the build that sealed it
     /// (`Write::seals_journal`).
-    #[schema(with = kept_ops::OfJournals)]
-    pub journal: Option<be_block_protocol::JournalSeal>,
+    pub seal: Option<be_block_protocol::JournalSeal>,
     /// Whether every edit in it is in the server's journal too, or in a commit it goes on or
     /// brings in (`Write::journaled`): refused, it is taken back rather than set aside.
     pub journaled: bool,
     /// What this device's journal held of the server's order as it moved on while this waited
     /// (`Refs::keep_numbered`), sealed: what a merge with another head replays of the entries both
     /// count (`Peer::shared_journal`).
-    #[schema(with = kept_ops::OfJournals)]
     pub numbered: Vec<Journal>,
 }
 
@@ -721,6 +728,7 @@ pub struct Unsealed {
     pub said: crate::Said,
     pub signature: Vec<u8>,
     /// What the server pushes once it takes the entry, its text sealed with the entry.
+    #[schema(with = Option<kept_ops::KeptAnnouncement>)]
     pub(crate) announcement: Option<be_block_content::Announcement>,
     pub(crate) redacts: Option<u64>,
 }
@@ -812,7 +820,7 @@ impl Pending {
     pub fn objects(&self) -> Vec<Hash> {
         let mut objects = vec![self.commit.hash()];
         objects.extend(&self.chunks);
-        objects.extend(self.journal.iter().flat_map(|seal| &seal.base.parts));
+        objects.extend(self.journals.seal.iter().flat_map(|seal| &seal.base.parts));
         objects
     }
 
@@ -1489,10 +1497,12 @@ impl State {
     }
 
     /// Whether the server's journal holds every edit in the waiting `commits`
-    /// (`Pending::journaled`).
+    /// (`InJournals::journaled`).
     fn all_journaled(&self, block: Uuid, commits: &HashSet<CommitId>) -> bool {
         self.outbox.of(block).all(|(_, op)| match op {
-            Op::Publish(pending) => pending.journaled || !commits.contains(&pending.commit),
+            Op::Publish(pending) => {
+                pending.journals.journaled || !commits.contains(&pending.commit)
+            }
             _ => true,
         })
     }
@@ -3775,7 +3785,7 @@ impl Refs {
     }
 
     /// What this device has of the entries of `block`'s order the server numbered, sealed, newest
-    /// first: its journal, and what its waiting commits keep (`Pending::numbered`).
+    /// first: its journal, and what its waiting commits keep (`InJournals::numbered`).
     pub fn numbered(&self, block: Uuid) -> Vec<Journal> {
         let mut journals: Vec<Journal> = self.journal(block).into_iter().collect();
         let state = self.state.lock().unwrap();
@@ -3783,7 +3793,7 @@ impl Refs {
             .outbox
             .of(block)
             .filter_map(|(_, op)| match op {
-                Op::Publish(pending) => Some(pending.numbered.clone()),
+                Op::Publish(pending) => Some(pending.journals.numbered.clone()),
                 _ => None,
             })
             .flatten()
@@ -3880,7 +3890,7 @@ impl Refs {
             let Op::Publish(pending) = op else {
                 continue;
             };
-            if pending.numbered.iter().any(|held| {
+            if pending.journals.numbered.iter().any(|held| {
                 from(held) == from(&numbered)
                     && held
                         .entries
@@ -3893,9 +3903,10 @@ impl Refs {
         }
         let (sequence, mut pending) = newest?;
         pending
+            .journals
             .numbered
             .retain(|held| from(held) != from(&numbered));
-        pending.numbered.push(numbered);
+        pending.journals.numbered.push(numbered);
         let op = Op::Publish(pending);
         let row = outbox_row(sequence, &op);
         state.outbox.insert(sequence, op);
@@ -4628,8 +4639,15 @@ impl Refs {
         }
     }
 
+    /// Whether an operation of `block` waits that this build can not read (`Op::Unread`).
+    pub fn holds_unread(&self, block: Uuid) -> bool {
+        let state = self.state.lock().unwrap();
+        let mut waiting = state.outbox.of(block);
+        waiting.any(|(_, op)| matches!(op, Op::Unread(_)))
+    }
+
     /// Whether `commit` waits in `block`'s outbox and the server's journal holds every edit in it
-    /// and in what it goes on there (`Pending::journaled`).
+    /// and in what it goes on there (`InJournals::journaled`).
     pub fn waits_journaled(&self, block: Uuid, commit: CommitId) -> bool {
         let state = self.state.lock().unwrap();
         let waiting = state.waiting_below(block, HashSet::from([commit]));
@@ -4649,7 +4667,7 @@ impl Refs {
     }
 
     /// Takes `commit`, a seal or merge of `block` whose edits the server's journal holds
-    /// (`Pending::journaled`), out of the outbox again with those that go on it, as the server
+    /// (`InJournals::journaled`), out of the outbox again with those that go on it, as the server
     /// refused it for good (`why`), answering whether it did. A merge takes along the waiting
     /// commits it brings in if the journal holds all of theirs. With anything else on it,
     /// whose edits may be on this device alone, all stay, to be set aside together.
@@ -4675,7 +4693,7 @@ impl Refs {
                 if !commits.contains(&pending.commit) && !pending.goes_on(&commits) {
                     continue;
                 }
-                if !pending.journaled {
+                if !pending.journals.journaled {
                     return Ok(false);
                 }
                 commits.insert(pending.commit);
