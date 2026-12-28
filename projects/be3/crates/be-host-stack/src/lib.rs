@@ -2485,7 +2485,7 @@ pub fn wait_until<T>(what: &str, read: impl Fn(&Shared) -> Option<T>) -> T {
 fn stack_state(held: &Shared) -> String {
     format!(
         "\n  connected: {}, reached the server: {}, error: {:?}, sync error: {:?}, waiting to reconnect: {}\n  \
-         commands not run: {}, edits owed: {} {:?} (sealed what was owed {} time(s)), asking the modules for {:?}, not yet durable: {}, draining the outbox: {}\n  \
+         commands not run: {}, edits owed: {} {:?} (sealed what was owed {} time(s)), asking the modules for {:?}, not yet durable: {}, in the outbox: {} {:?}, draining it: {}\n  \
          listings loading: {}, listings failed: {}\n  \
          progressed: {}, wakes: {}, passes in a row that never waited: {}, open blocks: {}, saves: {}, graph revision: {}\n  \
          versions that failed: {:?}\n  \
@@ -2506,6 +2506,8 @@ fn stack_state(held: &Shared) -> String {
         held.progress.seals_owed,
         held.progress.asking,
         held.undurable,
+        held.waiting,
+        held.progress.outbox,
         held.draining,
         held.graph.fetching(),
         held.graph.failed_listings(),

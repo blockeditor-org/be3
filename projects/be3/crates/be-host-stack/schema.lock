@@ -528,6 +528,17 @@ struct KnownKind
   5 reads
   6 secrets
 
+struct LaterHeader
+  1 index
+
+struct LaterIndex
+  1 watermark
+  2 segments
+  3 retired
+  4 removed_blocks
+  5 table
+  6 ranks
+
 struct Listed
   1 members
   2 fetch

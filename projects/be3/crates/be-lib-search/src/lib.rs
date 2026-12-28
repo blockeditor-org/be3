@@ -139,7 +139,7 @@ impl PartName {
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
-        be_wasm_schema::decode(bytes).map_err(|_| Error::Corrupt("part name"))
+        be_wasm_schema::decode(bytes).map_err(|error| Error::unread("part name", &error))
     }
 }
 
@@ -149,8 +149,20 @@ pub enum Error {
     Read(String),
     /// A part's bytes are not what the index wrote.
     Corrupt(&'static str),
+    /// A newer build wrote a part another way: it is whole, and to be left as it is.
+    Newer(&'static str),
     /// A part could not be written; the caller's message.
     Write(String),
+}
+
+impl Error {
+    /// That a record in the index's `what` does not read.
+    fn unread(what: &'static str, error: &be_wasm_schema::Error) -> Self {
+        match error.is_newer() {
+            true => Self::Newer(what),
+            false => Self::Corrupt(what),
+        }
+    }
 }
 
 impl std::fmt::Display for Error {
@@ -158,6 +170,7 @@ impl std::fmt::Display for Error {
         match self {
             Error::Read(message) => write!(f, "reading an index part: {message}"),
             Error::Corrupt(what) => write!(f, "the index's {what} is corrupt"),
+            Error::Newer(what) => write!(f, "a newer version wrote the index's {what}"),
             Error::Write(message) => write!(f, "writing an index part: {message}"),
         }
     }

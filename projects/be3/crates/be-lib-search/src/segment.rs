@@ -133,7 +133,7 @@ impl Meta {
         let record = parts
             .read(&name, base + u64::from(start)..base + u64::from(end))
             .await?;
-        be_wasm_schema::decode(&record).map_err(|_| Error::Corrupt("document"))
+        be_wasm_schema::decode(&record).map_err(|error| Error::unread("document", &error))
     }
 
     #[cfg(test)]
@@ -157,7 +157,7 @@ impl Meta {
                     .zip(base.checked_add(end))
                     .and_then(|(start, end)| bytes.get(start..end))
                     .ok_or(Error::Corrupt("documents"))?;
-                be_wasm_schema::decode(record).map_err(|_| Error::Corrupt("document"))
+                be_wasm_schema::decode(record).map_err(|error| Error::unread("document", &error))
             })
             .collect()
     }

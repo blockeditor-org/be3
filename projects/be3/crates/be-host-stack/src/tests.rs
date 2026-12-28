@@ -99,6 +99,7 @@ mod a_copy_put_in_a_childs_place_is_made_before_the_answer;
 mod a_copy_whose_source_is_gone_puts_the_source_back;
 mod a_counter_lives_in_the_new_stack_and_survives_a_reconnect;
 mod a_damaged_block_a_local_account_holds_is_reset_at_the_start;
+mod a_damaged_search_index_is_made_again_and_one_a_newer_build_saved_is_left_alone;
 mod a_data_directory_another_process_holds_is_refused;
 mod a_debug_print_shows_no_phrase_or_invite_link;
 mod a_defined_index_keeps_the_host_busy_until_its_root_is_read_again;
@@ -1528,6 +1529,22 @@ impl Device {
                 .expect("the other device publishes the index");
         });
         (workspace, index)
+    }
+
+    /// Saves `bytes` as what `index` holds, and publishes it.
+    fn overwrite_index(&self, index: Uuid, bytes: Vec<u8>) {
+        let peer = std::sync::Arc::clone(&self.peer.borrow());
+        self.runtime.block_on(async {
+            let head = peer.remote_head(index).await.expect("the server answers");
+            let write =
+                be_block_client::Write::encoded(be_block_graph::SEARCH_INDEX_TYPE, bytes, head);
+            peer.seal(index, write)
+                .await
+                .expect("the other device writes");
+            peer.drain(|_| false)
+                .await
+                .expect("the other device publishes it");
+        });
     }
 
     /// Makes a note under `workspace` and indexes it in `index`, as the device that edits it
