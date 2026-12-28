@@ -1,4 +1,4 @@
-use be_wasm_schema::Schema;
+use be_wasm_schema::{Schema, Unknown};
 use uuid::Uuid;
 
 use be_block_content::blob::{Blob, BlobKind, BlobOp};
@@ -15,6 +15,8 @@ pub struct ImageHeader {
     pub height: u32,
     pub failure: Option<String>,
     pub thumbhash: Option<Vec<u8>>,
+    #[schema(unknown)]
+    pub rest: Unknown,
 }
 
 impl ImageHeader {

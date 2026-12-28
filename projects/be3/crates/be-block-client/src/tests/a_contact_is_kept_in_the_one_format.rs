@@ -13,6 +13,7 @@ fn a_contact_is_kept_in_the_one_format() {
         signing: SigningPublic([3; 32]),
         display_name: "Ada".into(),
         email: "ada@example.com".into(),
+        rest: Default::default(),
     };
     let bytes = card.encode();
     assert_eq!(ContactCard::decode(&bytes), Ok(card.clone()));
@@ -27,6 +28,7 @@ fn a_contact_is_kept_in_the_one_format() {
         verified: 4,
         through: 5,
         holds: Some(RecoveryPublic([6; 32])),
+        rest: Default::default(),
     };
     assert_eq!(
         OwnContact::decode(&record.encode(), account),

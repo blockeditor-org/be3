@@ -115,7 +115,7 @@ async fn a_contacts_row_a_new_phrase_could_not_seal_again_outlasts_it() {
     assert!(
         contacts
             .iter()
-            .any(|listed| listed.account == contact.account() && listed.public.is_some()),
+            .any(|listed| listed.account == contact.account() && listed.record.is_some()),
         "the reader did not follow the contact's change: {contacts:?}"
     );
     after.refresh_keys(None).await.unwrap();

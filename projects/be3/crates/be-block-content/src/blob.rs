@@ -11,6 +11,8 @@ use crate::{
 pub trait BlobKind: Send + Sync + 'static {
     const CONTENT_TYPE: Uuid;
 
+    /// Edited whole (`BlobOp::SetHeader`), so it keeps what a newer build put in it that this one
+    /// does not know: a `#[schema(unknown)]` field.
     type Header: Clone
         + Debug
         + Default

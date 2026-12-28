@@ -86,7 +86,7 @@ async fn a_key_a_contact_sealed_to_a_replaced_phrase_before_its_own_new_one_open
     assert!(
         contacts
             .iter()
-            .any(|contact| contact.account == admin.account() && contact.public.is_some()),
+            .any(|contact| contact.account == admin.account() && contact.record.is_some()),
         "the guest did not follow the admin's key change sealed to its old key: {contacts:?}"
     );
     renewed.refresh_keys(None).await.unwrap();

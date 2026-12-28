@@ -48,8 +48,7 @@ async fn a_contact_whose_key_changes_outran_the_mailbox_is_not_confirmed_until_l
         .find(|contact| contact.account == owner.account())
         .unwrap();
     assert_eq!(
-        (shown.public, shown.verified),
-        (None, 0),
+        shown.record, None,
         "the owner is listed as not confirmed, not on the old key"
     );
     assert_eq!(

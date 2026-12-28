@@ -15,8 +15,8 @@ async fn an_older_pin_the_server_sends_again_is_not_taken() {
 
     let older = crate::contacts::Pinned {
         root: Some([9; 32]),
-        escrow: None,
         made: 1,
+        ..crate::contacts::Pinned::default()
     };
     harness
         .database()

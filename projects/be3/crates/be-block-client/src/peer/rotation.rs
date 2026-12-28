@@ -357,7 +357,7 @@ impl<S: ObjectStore> Peer<S> {
         let pinned = crate::contacts::Pinned {
             root: self.keys.organization_root(),
             escrow: Some(escrow),
-            made: 0,
+            ..crate::contacts::Pinned::default()
         };
         crate::contacts::keep_pin(
             &self.connection(),
@@ -624,7 +624,7 @@ impl<S: ObjectStore> Peer<S> {
     async fn named(&self, mut contacts: Vec<crate::Contact>) -> Vec<crate::Contact> {
         let asked: Vec<Uuid> = contacts
             .iter()
-            .filter(|contact| contact.signing.is_some())
+            .filter(|contact| contact.record.is_some())
             .map(|contact| contact.account)
             .collect();
         if asked.is_empty() {
@@ -641,7 +641,7 @@ impl<S: ObjectStore> Peer<S> {
         .and_then(Result::ok)
         .unwrap_or_default();
         for contact in &mut contacts {
-            let Some(signing) = contact.signing else {
+            let Some(signing) = contact.signing() else {
                 continue;
             };
             let card = served

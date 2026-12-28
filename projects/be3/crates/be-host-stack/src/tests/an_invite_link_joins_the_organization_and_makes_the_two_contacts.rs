@@ -63,7 +63,7 @@ fn an_invite_link_joins_the_organization_and_makes_the_two_contacts() {
     wait_until("confirmed the invited account as a contact", |shared| {
         shared.contacts.iter().any(|contact| {
             contact.account == guest.session.account
-                && contact.public == Some(guest.phrase.secret().public())
+                && contact.public() == Some(guest.phrase.secret().public())
         })
     });
     let runtime = runtime();
@@ -79,7 +79,7 @@ fn an_invite_link_joins_the_organization_and_makes_the_two_contacts() {
     assert_eq!(
         theirs
             .iter()
-            .map(|contact| (contact.account, contact.public))
+            .map(|contact| (contact.account, contact.public()))
             .collect::<Vec<_>>(),
         vec![(harness.account, Some(harness.phrase.secret().public()))]
     );

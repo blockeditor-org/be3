@@ -4,6 +4,7 @@ use be_sdk_type_guest::api::{Change, FileChange, PlainFile, replicas::exports::G
 
 use crate::{ImageContent, ImageFile, ImageHeader, ImageOp};
 
+mod a_field_of_a_newer_builds_header_outlives_an_edit_of_the_rest;
 mod a_picture_file_becomes_an_image_and_back;
 mod an_image_is_decoded_into_its_header_and_keeps_its_bytes;
 mod an_image_merges_only_when_one_side_changed_it;
@@ -16,8 +17,7 @@ fn image(name: &str, payload: &[u8]) -> ImageContent {
             media_type: "image/png".into(),
             width: 640,
             height: 480,
-            failure: None,
-            thumbhash: None,
+            ..ImageHeader::default()
         },
         payload.to_vec(),
     )

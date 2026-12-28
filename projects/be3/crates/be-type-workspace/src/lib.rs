@@ -18,6 +18,7 @@ impl BlobFile for AnyFile {
         FileHeader {
             source_name: name.to_owned(),
             media_type: media_type_of(name).to_owned(),
+            ..FileHeader::default()
         }
     }
 

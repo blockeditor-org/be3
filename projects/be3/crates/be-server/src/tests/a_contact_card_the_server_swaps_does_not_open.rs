@@ -14,6 +14,7 @@ async fn a_contact_card_the_server_swaps_does_not_open() {
         signing: RecoveryPhrase::generate().secret().signing(),
         display_name: "Owner".into(),
         email: "owner@example.com".into(),
+        rest: Default::default(),
     };
     let code = InviteCode::generate();
     let link = Uuid::from_bytes(code.lookup());
