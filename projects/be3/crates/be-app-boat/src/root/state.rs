@@ -225,7 +225,7 @@ impl State {
     }
 
     fn visible(&self) -> bool {
-        self.editor.visible().get()
+        self.editor.visible().current()
     }
 
     fn interval(&self) -> Duration {

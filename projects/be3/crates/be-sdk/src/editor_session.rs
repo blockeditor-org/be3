@@ -359,7 +359,7 @@ impl EditorSession {
     pub fn presence_visible(&mut self, visible: bool) {
         if self.own_block.is_some() {
             let value = visible.then(|| {
-                let others = self.host.peers::<UserActive>().get();
+                let others = self.host.peers::<UserActive>().current();
                 let color = pick_free_color(others.into_iter().map(|(_, user)| user.color));
                 UserActive { color }.encoded()
             });

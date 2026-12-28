@@ -942,8 +942,8 @@ impl CanvasState {
     /// it (`world_at`) has none either, and bails.
     pub(crate) fn camera(&self) -> Option<CanvasView> {
         camera_view(
-            self.editor.canvas().get(),
-            self.editor.world().get(),
+            self.editor.canvas().current(),
+            self.editor.world().current(),
             self.clear(),
             self.framed(),
         )
@@ -1687,7 +1687,7 @@ impl CanvasState {
 
     /// Whether a pen draws because no tool is chosen, unless the canvas is only to be read.
     pub(crate) fn pen_draws(&self) -> bool {
-        self.chosen.with(Option::is_none) && !self.editor.read_only().get()
+        self.chosen.with(Option::is_none) && self.editor.editable().read()
     }
 
     pub(crate) fn set_tool(&self, tool: Tool) {
@@ -3774,7 +3774,7 @@ impl CanvasState {
 
     /// Whether what is dragged in from elsewhere can go on the canvas.
     pub(crate) fn takes(&self, arrival: &Arrival) -> bool {
-        self.editor.editable().get()
+        self.editor.editable().current()
             && self.focused_editor.get_untracked().is_none()
             && (arrival.files().is_some()
                 || arrival.blocks_into(self.block_id()).is_some()
@@ -3867,7 +3867,7 @@ impl CanvasState {
     }
 
     fn publish_presence(&self) {
-        let cursor = self.editor.visible().get().then(|| {
+        let cursor = self.editor.visible().current().then(|| {
             let color = self.cells.value().color.get().unwrap_or_else(|| {
                 let used = self
                     .peers
@@ -3954,7 +3954,7 @@ impl CanvasState {
     }
 
     fn fit_into_view_within(&self, bounds: WorldRect, max_scale: f32) {
-        let Some(view) = self.editor.canvas().get() else {
+        let Some(view) = self.editor.canvas().current() else {
             return;
         };
         let Some(camera) = self.camera() else {

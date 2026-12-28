@@ -456,7 +456,7 @@ fn rename(host: &EditorHost, block: Uuid, name: &str) {
     let named = host
         .graph()
         .info(block)
-        .get()
+        .current()
         .and_then(|info| info.metadata.name());
     if named.as_deref() != Some(name) {
         let _change = host.graph().set_name(block, Some(name.to_owned()));

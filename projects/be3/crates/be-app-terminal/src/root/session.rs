@@ -82,7 +82,7 @@ impl Session {
     }
 
     fn send(&self, message: TerminalMessage) {
-        if !self.editor.editable().get() {
+        if !self.editor.editable().current() {
             return;
         }
         if let Some((client, _)) = self.host.get_untracked() {

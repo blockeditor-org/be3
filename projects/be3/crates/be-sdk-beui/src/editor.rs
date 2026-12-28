@@ -617,7 +617,7 @@ impl Editor {
         }
         self.host().cut_blocks(&[], Uuid::nil());
         let organization = self.host().organization_id();
-        let base = self.host().watched::<be_sdk::LinkBaseWatch>().get();
+        let base = self.host().watched::<be_sdk::LinkBaseWatch>().current();
         let clip = beui::clipboard::Blocks {
             blocks: blocks
                 .iter()
@@ -1243,8 +1243,8 @@ impl Editor {
         self.state().core.visible()
     }
 
-    pub fn report_presence_visible(&self, visible: bool) {
-        self.state().core.report_presence_visible(visible);
+    pub fn report_visible(&self, visible: bool) {
+        self.state().core.report_visible(visible);
     }
 
     pub fn pan(&self, delta: Vec2) {

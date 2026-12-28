@@ -373,7 +373,7 @@ impl Editor {
     }
 
     fn create_settings_block(&self, owner: Uuid, content: SettingsContent) -> Option<Uuid> {
-        if !self.blocks().access(owner).get().can_manage() {
+        if !self.blocks().access(owner).current().can_manage() {
             return None;
         }
         let blocks = self.blocks();
@@ -462,7 +462,7 @@ impl Editor {
         if let Some(found) = untrack(|| self.edit_kind(owner, kind)) {
             return Some(found);
         }
-        if !self.blocks().access(owner).get().can_edit() {
+        if !self.blocks().access(owner).current().can_edit() {
             return None;
         }
         let block = Uuid::now_v7();

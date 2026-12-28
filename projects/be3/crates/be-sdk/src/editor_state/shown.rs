@@ -22,7 +22,7 @@ pub(crate) enum ShownValue {
     World,
     Scale,
     PixelsPerPoint,
-    PresenceVisible,
+    Visible,
 }
 
 /// How an editor is shown, in its frame's points. It is told apart from what its host says of the
@@ -41,7 +41,7 @@ pub(super) struct ShownEditor {
     pub(super) world: Shown<Option<Vec2>>,
     pub(super) scale: Shown<f32>,
     pub(super) pixels_per_point: Shown<f32>,
-    pub(super) presence_visible: Shown<bool>,
+    pub(super) visible: Shown<bool>,
 }
 
 pub(super) struct Shown<T> {
@@ -92,7 +92,7 @@ impl ShownEditor {
             world: Shown::new(told, ShownValue::World, None),
             scale: Shown::new(told, ShownValue::Scale, 1.0),
             pixels_per_point: Shown::new(told, ShownValue::PixelsPerPoint, 1.0),
-            presence_visible: Shown::new(told, ShownValue::PresenceVisible, false),
+            visible: Shown::new(told, ShownValue::Visible, false),
             told: Rc::clone(told),
         }
     }
@@ -112,7 +112,7 @@ impl EditorCore {
 
     /// Whether the person sees it now, for what is shared of who looks at it.
     pub fn visible(&self) -> Live<bool> {
-        self.0.shown.presence_visible.live()
+        self.0.shown.visible.live()
     }
 
     /// Whether it has the whole window with no chrome (`EditorHost::present`).

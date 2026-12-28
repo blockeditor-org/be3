@@ -192,7 +192,7 @@ pub(crate) fn FrameChrome(
                 on_action={move |(id, key): (u64, String)| {
                     notices.update(|shown| shown.retain(|toast| toast.id != id));
                     if key == VERSION_HISTORY {
-                        let history = editor.history(block).get();
+                        let history = editor.history(block).current();
                         editor.host().show_history(block, history.and_then(|it| it.restarted_at));
                     }
                 }}
@@ -516,7 +516,7 @@ fn frame_actions(
         .enabled(can(|state| state.can_redo))
         .register(),
         rename: Action::new("editor.rename", "Rename", move || {
-            let tab = editor.frame_anchor().get();
+            let tab = editor.frame_anchor().current();
             editor.rename_block(id, crate::PickAnchor::from(tab))
         })
         .glyph(ICON_PENCIL_LINE)

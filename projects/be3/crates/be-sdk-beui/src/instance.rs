@@ -382,7 +382,7 @@ fn take_turn(editor: Option<&crate::Editor>, document: &mut Document) {
 }
 
 fn shows_through(editor: Option<&crate::Editor>) -> bool {
-    editor.is_some_and(|editor| editor.placed_content().get().is_some())
+    editor.is_some_and(|editor| editor.placed_content().current().is_some())
 }
 
 fn steer(document: &mut Document, control: Option<DialogControl>, host: &EditorHost, view: &View) {
@@ -831,7 +831,7 @@ impl<A: BeuiRoot> Instance for BeuiInstance<A> {
 
     fn presence_visible(&mut self, visible: bool) {
         if let Some(editor) = &self.parts.views.borrow().editor {
-            editor.report_presence_visible(visible);
+            editor.report_visible(visible);
         }
     }
 

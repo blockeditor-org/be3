@@ -47,8 +47,8 @@ fn Running(session: Session, editor: Editor) -> NodeId {
         })
     });
     let status = create_memo(move || {
-        let read_only = editor.read_only().get();
-        let typing = connected.get() && !read_only;
+        let editable = editor.editable().read();
+        let typing = connected.get() && editable;
         match session.shell.get() {
             Some(shell) if !shell.running => match (shell.status, typing) {
                 (Some(code), true) => {
@@ -59,7 +59,7 @@ fn Running(session: Session, editor: Editor) -> NodeId {
                 (None, false) => "The shell exited.".to_owned(),
             },
             None if connected.get() => "Connecting…".to_owned(),
-            _ if read_only => "View only".to_owned(),
+            _ if !editable => "View only".to_owned(),
             _ => String::new(),
         }
     });

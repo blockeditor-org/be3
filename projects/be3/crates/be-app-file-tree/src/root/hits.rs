@@ -61,7 +61,7 @@ impl HitKey {
 /// Goes to the block of the hit `key` names at its match, where its editor supports a location.
 pub(crate) fn open_hit(editor: Editor, hits: Memo<Vec<SearchHit>>, key: &HitKey) {
     let hit = hits.with_untracked(|hits| hits.iter().find(|hit| HitKey::of(hit) == *key).cloned());
-    let info = editor.blocks().info(key.block).get();
+    let info = editor.blocks().info(key.block).current();
     let (Some(hit), Some(info)) = (hit, info) else {
         return;
     };
