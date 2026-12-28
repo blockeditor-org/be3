@@ -39,7 +39,7 @@ struct State {
 }
 
 /// The bytes to find in what the server answers, and what goes to the client in their place
-/// (`Relay::serve_as_newer`).
+/// (`Relay::serve_as_newer`, `Relay::serve_as_another_build`).
 type Rewrite = (Vec<u8>, Vec<u8>);
 
 /// The requests a test's network refuses or holds back, by method and encoded arguments
@@ -247,6 +247,16 @@ impl Relay {
             );
             (known[2..].to_vec(), newer[2..].to_vec())
         });
+        self.rewrite(rewrite);
+    }
+
+    /// Has the server greet as another build than `build`, which it is.
+    pub fn serve_as_another_build(&self, build: &str) {
+        // As long as it was, so frames keep their lengths.
+        self.rewrite(Some((build.into(), vec![b'x'; build.len()])));
+    }
+
+    fn rewrite(&self, rewrite: Option<Rewrite>) {
         *self
             .state
             .rewriting
