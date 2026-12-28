@@ -1800,14 +1800,14 @@ impl crate::root_settings::SettingsGraph for Editor {
     }
 
     fn unopened(&self, block: Uuid) -> Option<be_block::root_settings::Unopened> {
+        use be_block::root_settings::Unopened;
+        let info = self.blocks().info(block);
+        if (info.as_ref()).is_some_and(|info| info.unreadable == Some(be_sdk::Unreadable::Gone)) {
+            return Some(Unopened::ForGood);
+        }
         let content = self.content_of::<be_block::SettingsContent>(block);
         let failed = matches!(content.ready(), Err(Pending::Failed(_)));
-        let away = || {
-            self.blocks()
-                .info(block)
-                .is_some_and(|info| info.out_of_reach)
-        };
-        (failed || away()).then_some(be_block::root_settings::Unopened::ForNow)
+        (failed || info.is_some_and(|info| info.out_of_reach)).then_some(Unopened::ForNow)
     }
 
     fn create(

@@ -9,7 +9,7 @@ use be_block_content::{
 use uuid::Uuid;
 
 use crate::EditorCore;
-use crate::root_settings::{RootSetting, SettingsGraph};
+use crate::root_settings::{RootSetting, SettingsGraph, awaited};
 use crate::state::{Callbacks, Subscription};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -33,6 +33,9 @@ pub enum Unwritten {
     /// What it reads hasn't loaded yet (the account's settings, the layer's block): try again
     /// once it has, as a reading of them wakes an effect.
     NotLoaded,
+    /// Some of the account's settings don't open now and may hold the layer, so none is made
+    /// (`root_settings::awaited`).
+    Unopened,
     /// A newer build changed the layer, so the write would never show; what the person is told
     /// of it.
     Newer(String),
@@ -42,6 +45,7 @@ impl fmt::Display for Unwritten {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Self::NotLoaded => "Your settings have not loaded yet.",
+            Self::Unopened => "Some of your settings can't be opened now, so this wasn't changed.",
             Self::Newer(why) => why,
         })
     }
@@ -73,10 +77,15 @@ where
         self.blocks.borrow().layer_blocks(graph, client)
     }
 
-    pub fn ensure(&self, graph: &dyn SettingsGraph, layer: SettingsLayer) -> Option<Uuid> {
-        self.layer_blocks(graph)
-            .block(layer)
-            .or_else(|| self.create(graph, layer, Document::new(&R::default())))
+    pub fn ensure(
+        &self,
+        graph: &dyn SettingsGraph,
+        layer: SettingsLayer,
+    ) -> Result<Uuid, Unwritten> {
+        match self.layer_blocks(graph).block(layer) {
+            Some(block) => Ok(block),
+            None => self.create(graph, layer, Document::new(&R::default())),
+        }
     }
 
     pub fn create(
@@ -84,12 +93,15 @@ where
         graph: &dyn SettingsGraph,
         layer: SettingsLayer,
         content: Document<R>,
-    ) -> Option<Uuid> {
+    ) -> Result<Uuid, Unwritten> {
         let client = self.core.host().client_id();
         let mut blocks = self.blocks.take();
         let block = blocks.create_layer(graph, client, layer, content);
         self.blocks.replace(blocks);
-        block
+        block.ok_or_else(|| match awaited(graph) {
+            Some(_) => Unwritten::Unopened,
+            None => Unwritten::NotLoaded,
+        })
     }
 
     /// Sets `setting` in `layer` (`write_all`).
@@ -122,12 +134,9 @@ where
             let made = edit(&content.root());
             content.apply(&made);
         }
-        if self.create(graph, layer, content).is_some() {
-            return Ok(());
-        }
-        match layers.top() {
-            Some(block) => self.edit_block(block, edits),
-            None => Err(Unwritten::NotLoaded),
+        match (self.create(graph, layer, content), layers.top()) {
+            (Err(Unwritten::NotLoaded), Some(block)) => self.edit_block(block, edits),
+            (made, _) => made.map(|_| ()),
         }
     }
 

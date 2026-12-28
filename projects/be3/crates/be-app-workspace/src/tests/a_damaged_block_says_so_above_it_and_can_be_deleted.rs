@@ -9,7 +9,7 @@ fn a_damaged_block_says_so_above_it_and_can_be_deleted() {
     let mut damaged = BlockInfo::new(opened, SHOWN_TYPE, BlockParent::Root);
     damaged.set_name("Plans");
     damaged.unreadable = Some(Unreadable::Damaged);
-    store.add_block(damaged);
+    store.add_block(damaged.clone());
 
     show(&mut fixture, opened, None);
     fixture.test.snapshot("a_damaged_block_says_so_above_it");
@@ -25,4 +25,12 @@ fn a_damaged_block_says_so_above_it_and_can_be_deleted() {
         fixture.test.take_block_commands()[..],
         [(block, BlockCommand::Delete { .. })] if block == opened
     ));
+
+    // One gone for good says so in its place.
+    damaged.unreadable = Some(Unreadable::Gone);
+    store.add_block(damaged);
+    fixture.settle();
+    assert!(fixture.test.shown("workspace.gone"));
+    assert!(fixture.test.shown("workspace.unreadable.delete"));
+    assert!(!fixture.test.shown("workspace.damaged"));
 }
