@@ -25,8 +25,9 @@ struct Place
 struct Position
   1 line_start
   2 within
-  3 anchor
-  4 focus
+  3 retired anchor
+  4 retired focus
+  5 selection
 
 struct TextCursor
   1 caret
