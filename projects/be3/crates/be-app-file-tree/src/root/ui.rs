@@ -202,7 +202,11 @@ fn FilesPage(tools: RowTools, query: Signal<String>, content_node: NodeRef) -> N
         }
     };
 
-    let open = move |CollectionOpen { key, beside, .. }: CollectionOpen<RowKey>| {
+    let open = move |CollectionOpen {
+                         key,
+                         clicks,
+                         beside,
+                     }: CollectionOpen<RowKey>| {
         let Some(row) = tree.find(&key) else {
             return;
         };
@@ -222,7 +226,10 @@ fn FilesPage(tools: RowTools, query: Signal<String>, content_node: NodeRef) -> N
         let (Some(id), true) = (row.id, row.access.can_join()) else {
             return;
         };
+        // One click shows a block and leaves the keyboard in the files, to go through them; two, or
+        // Enter, go on in it.
         match row.container {
+            container if clicks >= 2 => editor.host().go_to_block(id, row.block_type, container),
             Some(container) => editor.host().open_block_via(id, row.block_type, container),
             None => editor.host().open_block(id, row.block_type),
         }

@@ -2267,6 +2267,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 via: open.via.map(Uuid::from_bytes),
                 editor: open.editor.map(Uuid::from_bytes),
                 at: open.at.clone(),
+                keyboard: open.keyboard,
             }),
             _ => None,
         })

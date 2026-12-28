@@ -90,8 +90,8 @@ struct LayoutInner {
     arranged: RefCell<Option<(u64, DockState)>>,
     dialogs: RefCell<HashMap<TabId, ForeignDialog>>,
     place: Cell<Option<RenderFn<TabId, NodeId>>>,
-    /// The tab asked for before the dock had it.
-    awaited: RefCell<Option<(DockId, Asked)>>,
+    /// The tab asked for before the dock had it, and what was asked, in order.
+    awaited: RefCell<Option<(DockId, Vec<Asked>)>>,
     /// Whether a layout was restored since the host's was last heard.
     restoring: Cell<bool>,
 }
@@ -101,6 +101,7 @@ struct LayoutInner {
 enum Asked {
     Show,
     Open { from: Option<DockId> },
+    Keyboard,
 }
 
 /// The caller's handle on a dock: where everything is, keyed by the caller's `DockKey`. `Copy`, and
@@ -280,6 +281,12 @@ impl<K: DockKey> DockingLayout<K> {
         (self.any).ask_for(DockId::of(key), Asked::Open { from });
     }
 
+    /// Gives its tab the keyboard as it shows, or as it is declared, unless the person goes to
+    /// another tab first.
+    pub fn give_keyboard(&self, key: &K) {
+        self.any.ask_for(DockId::of(key), Asked::Keyboard);
+    }
+
     pub fn bar_placement(&self, key: &K) -> Option<DockBarPlacement> {
         let bar = self.tab_of(key)?;
         self.any.state.with(|state| state.bar_placement(bar))
@@ -416,12 +423,18 @@ impl AnyDockingLayout {
         let tab = self.tab_of_id(&id);
         let held = tab.filter(|tab| untrack(|| self.contains_tab(Some(*tab))));
         let Some(tab) = held else {
-            self.inner().awaited.replace(Some((id, asked)));
+            let inner = self.inner();
+            let mut awaited = inner.awaited.borrow_mut();
+            match &mut *awaited {
+                Some((held, all)) if *held == id => all.push(asked),
+                awaited => *awaited = Some((id, vec![asked])),
+            }
             return;
         };
         self.inner().awaited.take();
         self.ask(match asked {
             Asked::Show => DockRequest::Show(tab),
+            Asked::Keyboard => DockRequest::GiveKeyboard(tab),
             Asked::Open { from } => {
                 DockRequest::Open(tab, from.and_then(|from| self.tab_of_id(&from)))
             }
@@ -948,8 +961,9 @@ impl AnyDockingLayout {
             self.ask(DockRequest::Restore(grafted));
         }
         let awaited = inner.awaited.take();
-        if let Some((id, asked)) = awaited {
-            self.ask_for(id, asked);
+        if let Some((id, all)) = awaited {
+            all.into_iter()
+                .for_each(|asked| self.ask_for(id.clone(), asked));
         }
     }
 
