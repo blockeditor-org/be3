@@ -44,7 +44,10 @@ fn a_dialog_with_nothing_to_point_at_opens_at_the_top_of_its_frame_and_a_large_o
     give_layer_space(&mut harness);
     let layers = harness.document().escaped_layers();
     assert_eq!(layers.len(), 1, "it escapes as one card");
-    assert!(layers[0].scrims.is_empty(), "dimming nothing");
+    assert!(
+        scrim_of(&harness, small_body.get()).is_none(),
+        "dimming nothing"
+    );
     assert!(layers[0].dismiss_on_outside_press && layers[0].blocks_owner);
     harness
         .context()
@@ -63,5 +66,9 @@ fn a_dialog_with_nothing_to_point_at_opens_at_the_top_of_its_frame_and_a_large_o
     give_layer_space(&mut harness);
     let layers = harness.document().escaped_layers();
     assert_eq!(layers.len(), 1, "it escapes, attached to its frame");
-    assert_eq!(layers[0].scrims.len(), 1, "and dims its frame");
+    assert_eq!(
+        scrim_of(&harness, large_body.get()),
+        Some(Rect::from_min_size(Pos2::ZERO, WIDE_VIEWPORT)),
+        "and dims its frame"
+    );
 }

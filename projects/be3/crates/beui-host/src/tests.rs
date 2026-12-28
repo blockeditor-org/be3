@@ -456,7 +456,6 @@ mod a_modal_sheet_opened_after_the_window_turned_lays_out_for_it_from_its_first_
 mod a_modal_sheet_opened_again_rests_where_it_did_the_first_time;
 mod a_modal_sheet_rests_where_it_would_when_measurement_comes_late;
 mod a_modal_sheet_slides_in_and_out;
-mod a_moving_sheet_places_only_what_moved;
 mod a_modal_sheets_room_is_less_its_own_grip_not_one_of_a_sheet_inside_it;
 mod a_modal_with_nothing_to_focus_hears_escape;
 mod a_modifier_drag_moves_a_floating_window_by_its_content_or_its_tab_bar;
@@ -464,6 +463,7 @@ mod a_modifier_drag_on_a_docked_pane_moves_nothing_and_reaches_nothing;
 mod a_mouse_away_from_a_held_finger_still_moves_the_pointer;
 mod a_mouse_nears_a_scrolls_bar_over_its_own_width_in_a_zoomed_canvas;
 mod a_mouse_press_lifts_a_source_that_lifts_on_press_and_a_finger_lifts_past_its_threshold;
+mod a_moving_sheet_places_only_what_moved;
 mod a_multi_root_view_fills_a_children_prop_in_order;
 mod a_narrow_dock_gathers_the_panes_beside_its_stage_below_it;
 mod a_narrow_inspector_covering_the_program_unplaces_its_embeds;
@@ -2877,6 +2877,22 @@ pub(crate) fn kind_of<T: Element>(document: &Document, id: NodeId) -> NodeOf<T> 
         .arena
         .kind_of(id)
         .expect("the node is of the kind the test expects")
+}
+
+/// Where the overlay `node` is in dims what it covers, if it does.
+fn scrim_of(harness: &Harness, node: NodeId) -> Option<Rect> {
+    let document = harness.document();
+    let mut above = std::iter::successors(Some(node), |node| document.arena.parent(*node));
+    let overlay = above.find_map(|node| {
+        document
+            .arena
+            .kind_of::<crate::base::overlay::OverlayNode>(node)
+    })?;
+    let dims = document
+        .arena
+        .get_as::<crate::base::overlay::OverlayNode>(overlay)
+        .dims();
+    dims.then(|| harness.rect(document.overlay_scrim(overlay)))
 }
 
 pub(crate) fn text_of(document: &Document, id: NodeId) -> &str {

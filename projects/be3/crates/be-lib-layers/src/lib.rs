@@ -9,6 +9,7 @@
 
 use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
 use be_lib_input_router::HitTest;
+use be_lib_stable_hash::HashMap;
 use be_lib_ui_types::WindowId;
 use be_lib_ui_types::effect::{EffectPane, EffectSlab};
 use be_lib_ui_types::input::Modifiers;
@@ -266,17 +267,8 @@ pub struct LayerInput {
     pub inert: bool,
     /// Whether a press gives it the keyboard (popups and the on-screen keyboard never take it).
     pub focuses: bool,
-    /// Where a press leaves the keyboard where it is all the same, in its pixels: an app's screen
-    /// (its tool bars) with another of the app's, so that the text one of them edits keeps it, and
-    /// a surface of the root's own (a dock's tab bars) with whatever has it.
-    pub keeps_focus: Vec<Rect>,
     /// The layer whose surface placed it, so a gesture reaches the right camera.
     pub placer: Option<LayerId>,
-    /// Where it takes a press while these modifiers are held, in its pixels, ahead of every
-    /// layer it places (the desktop's Super+drag over a window's content): the app's
-    /// `frame-report.claims`. Only presses go by it and by `keeps_focus`, which the root routes: the
-    /// list its host is handed holds neither.
-    pub claims: Vec<(Modifiers, Rect)>,
 }
 
 impl Default for LayerInput {
@@ -288,9 +280,7 @@ impl Default for LayerInput {
             captures: false,
             inert: false,
             focuses: true,
-            keeps_focus: Vec::new(),
             placer: None,
-            claims: Vec::new(),
         }
     }
 }
@@ -512,9 +502,39 @@ impl WindowLayers {
     }
 }
 
+/// Where the surface a layer shows takes a press its own way, in its pixels. Only a press goes by
+/// them, which the root routes, so they are no part of the layers: what moves them alone, such as a
+/// sheet, changes no layer, and the list the root hands its host holds none.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PressAreas {
+    /// Where it takes a press while these modifiers are held, ahead of every layer it places (the
+    /// desktop's Super+drag over a window's content): the app's `frame-report.claims`.
+    pub claims: Vec<(Modifiers, Rect)>,
+    /// Where a press leaves the keyboard where it is: an app's screen (its tool bars) with another
+    /// of the app's, so that the text one of them edits keeps it, and a surface of the root's own
+    /// (a dock's tab bars) with whatever has it.
+    pub keeps_focus: Vec<Rect>,
+}
+
+/// A window's layers as its input is routed over them.
+#[derive(Clone, Debug, Default)]
+pub struct PressedLayers {
+    pub window: WindowLayers,
+    /// Of the layers whose surface has any.
+    pub areas: HashMap<LayerId, PressAreas>,
+}
+
+impl std::ops::Deref for PressedLayers {
+    type Target = WindowLayers;
+
+    fn deref(&self) -> &WindowLayers {
+        &self.window
+    }
+}
+
 /// The 2D hit test the forwarding router routes a window's input with: against the last
 /// committed layers, so a surface that moved this frame is hit where it was, as in a browser.
-impl HitTest for WindowLayers {
+impl HitTest for PressedLayers {
     type Target = LayerId;
 
     fn hit(&self, at: Pos2) -> Option<LayerId> {
@@ -538,14 +558,11 @@ impl HitTest for WindowLayers {
     }
 
     fn claims(&self, target: LayerId, at: Pos2, held: Modifiers) -> bool {
-        self.layer(target).is_some_and(|layer| {
-            layer.local(at).is_some_and(|local| {
-                layer
-                    .input
-                    .claims
-                    .iter()
-                    .any(|(modifiers, rect)| held.holds(*modifiers) && rect.contains(local))
-            })
+        let areas = self.areas.get(&target);
+        let mut claims = areas.into_iter().flat_map(|areas| &areas.claims);
+        let local = self.layer(target).and_then(|layer| layer.local(at));
+        local.is_some_and(|local| {
+            claims.any(|(modifiers, rect)| held.holds(*modifiers) && rect.contains(local))
         })
     }
 
@@ -556,7 +573,8 @@ impl HitTest for WindowLayers {
     fn takes_focus(&self, target: LayerId, at: Pos2, focused: Option<LayerId>) -> bool {
         self.layer(target).is_some_and(|layer| {
             let keeps = || {
-                let mut keeps = layer.input.keeps_focus.iter();
+                let areas = self.areas.get(&target);
+                let mut keeps = areas.into_iter().flat_map(|areas| &areas.keeps_focus);
                 (layer.local(at)).is_some_and(|local| keeps.any(|rect| rect.contains(local)))
             };
             let leaves = || match layer.surface {

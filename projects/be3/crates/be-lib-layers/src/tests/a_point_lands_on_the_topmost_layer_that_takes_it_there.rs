@@ -16,9 +16,9 @@ fn a_point_lands_on_the_topmost_layer_that_takes_it_there() {
         pos2(20.0, 20.0)
     ));
     let mut hidden = layers.clone();
-    hidden.layers[1].shown = false;
+    hidden.window.layers[1].shown = false;
     assert_eq!(hidden.hit(pos2(60.0, 60.0)), Some(LayerId(1)));
     let mut through = layers.clone();
-    through.layers[1].input.hit = Area::Nowhere;
+    through.window.layers[1].input.hit = Area::Nowhere;
     assert_eq!(through.hit(pos2(60.0, 60.0)), Some(LayerId(1)));
 }

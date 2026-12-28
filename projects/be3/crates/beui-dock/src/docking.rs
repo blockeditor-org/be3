@@ -889,7 +889,7 @@ impl AnyDockingLayout {
             {
                 held.described.set(declared.clone());
             }
-            return Some(held.parts);
+            return Some(held.parts.clone());
         }
         let scope = layout._scope.context().child()?;
         let stored = self.inner;
@@ -901,6 +901,7 @@ impl AnyDockingLayout {
                 create_memo(move || described.with(read))
             };
             let parts = DialogParts {
+                declared: scope.context(),
                 title: create_memo(move || described.with(|described| described.title.clone())),
                 notice: create_memo(move || described.with(|described| described.notice.clone())),
                 icon: create_memo(move || described.with(|described| described.icon)),
@@ -923,7 +924,7 @@ impl AnyDockingLayout {
             tab,
             ForeignDialog {
                 described,
-                parts,
+                parts: parts.clone(),
                 _scope: scope,
             },
         );
@@ -967,7 +968,7 @@ impl AnyDockingLayout {
                 );
                 let parent = parent.with(|parent| self.mint(parent));
                 found.dialogs.push((dialog, parent));
-                found.parts.insert(dialog, *parts);
+                found.parts.insert(dialog, parts.clone());
             }
             if let NodeKind::Bar {
                 id,
@@ -1510,7 +1511,7 @@ impl Found {
     }
 
     fn live_parts(&self, tab: TabId) -> Option<DialogParts> {
-        self.parts.get(&tab).copied().filter(DialogParts::alive)
+        self.parts.get(&tab).filter(|parts| parts.alive()).cloned()
     }
 
     fn declared_tabs(&self) -> Vec<DockDeclaredTab> {
@@ -1518,6 +1519,7 @@ impl Found {
             .iter()
             .filter_map(|(tab, entry)| match &entry.kind {
                 EntryKind::Tab {
+                    declared,
                     id,
                     title,
                     icon,
@@ -1530,22 +1532,20 @@ impl Found {
                     group,
                     notice,
                     ..
-                } if title.is_alive() && icon.is_alive() && picture.is_alive() => {
-                    Some(DockDeclaredTab {
-                        tab: *tab,
-                        key: id.keyed().key().to_owned(),
-                        title: title.get(),
-                        icon: icon.get(),
-                        picture: picture.get(),
-                        unread: unread.is_alive().then(|| unread.get()).unwrap_or(0),
-                        closable: on_close.is_some(),
-                        back_closes: *back_closes,
-                        group: group.is_alive().then(|| group.get()).flatten(),
-                        notice: notice.is_alive().then(|| notice.get()).flatten(),
-                        may_fullscreen: may_fullscreen.is_alive() && may_fullscreen.get(),
-                        may_hide: *may_hide,
-                    })
-                }
+                } if declared.is_alive() => Some(DockDeclaredTab {
+                    tab: *tab,
+                    key: id.keyed().key().to_owned(),
+                    title: title.get(),
+                    icon: icon.get(),
+                    picture: picture.get(),
+                    unread: unread.get(),
+                    closable: on_close.is_some(),
+                    back_closes: *back_closes,
+                    group: group.get(),
+                    notice: notice.get(),
+                    may_fullscreen: may_fullscreen.get(),
+                    may_hide: *may_hide,
+                }),
                 EntryKind::Tab { .. } | EntryKind::Group { .. } => None,
             })
             .collect()
@@ -1556,8 +1556,10 @@ impl Found {
             .iter()
             .filter_map(|(key, entry)| match &entry.kind {
                 EntryKind::Group {
-                    title: Some(title), ..
-                } if title.is_alive() => Some(DockDeclaredGroup {
+                    declared,
+                    title: Some(title),
+                    ..
+                } if declared.is_alive() => Some(DockDeclaredGroup {
                     key: key.clone(),
                     title: title.get(),
                 }),
