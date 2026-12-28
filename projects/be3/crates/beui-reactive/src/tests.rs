@@ -8,6 +8,7 @@ use crate::{
     create_effect, create_memo, create_selector, create_set_selector, create_signal, flush,
     on_cleanup, owner_scope, store, untrack,
 };
+use crate::{KeyOrder, Reordered};
 use crate::{KeyedStore, Signal, create_binding, enter_zone};
 
 mod a_binding_hears_a_memo_that_its_first_run_changed;
@@ -94,6 +95,7 @@ mod an_effect_waits_for_its_zone_while_no_zone_is_entered;
 mod an_effect_with_cleanup_is_kept_without_dependencies;
 mod an_effect_woken_in_an_inner_zone_runs_when_its_own_zone_is_returned_to;
 mod an_inner_boundary_keeps_its_reads_from_the_outer_one;
+mod an_order_of_keys_changed_keeps_what_is_before_and_says_where_the_rest_was;
 mod cleanup_precedes_next_execution;
 mod cleanup_reads_do_not_become_dependencies;
 mod conditional_dependencies_are_replaced;

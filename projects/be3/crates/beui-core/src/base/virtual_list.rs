@@ -1,5 +1,6 @@
-use be_lib_stable_hash::{HashMap, HashSet};
+use be_lib_stable_hash::HashSet;
 use std::any::Any;
+use std::cell::RefCell;
 use std::hash::Hash;
 use std::rc::Rc;
 
@@ -8,7 +9,7 @@ use crate::document::{Document, ROWS_READY};
 use crate::node::{Element, FocusChild, NodeOf, Rects};
 use crate::painter::Painter;
 use crate::sight::Sight;
-use ::beui_reactive::{KeyedItems, ScopeContext, numbered, owner_scope};
+use ::beui_reactive::{KeyOrder, KeyedItems, Numbered, Reordered, ScopeContext, owner_scope};
 use beui_types::Direction;
 use beui_types::NodeId;
 use beui_types::rows::RowMetrics;
@@ -20,7 +21,7 @@ const ANCHOR_SLACK: f32 = 4.0;
 #[derive(Clone)]
 struct Row<K> {
     index: usize,
-    key: K,
+    key: Numbered<K>,
     node: NodeId,
     position: f32,
     length: f32,
@@ -28,11 +29,9 @@ struct Row<K> {
 
 pub struct VirtualListNode<K> {
     pub direction: Direction,
-    keys: Vec<K>,
-    indices: HashMap<K, usize>,
-    sizes: HashMap<K, f32>,
+    order: Rc<RefCell<KeyOrder<K>>>,
     metrics: RowMetrics,
-    rows: Rc<KeyedItems<K, NodeId>>,
+    rows: Rc<KeyedItems<Numbered<K>, NodeId>>,
     owner: Option<ScopeContext>,
     placed: Vec<Row<K>>,
     held: Vec<Row<K>>,
@@ -41,22 +40,23 @@ pub struct VirtualListNode<K> {
     /// How many rows are left to make ready before one leaves (`Element::build_ready`).
     unready: usize,
     /// Those made ready so far, let go of together so that none is made of another.
-    ready: Vec<K>,
-    origin: Option<(K, f32)>,
+    ready: Vec<Numbered<K>>,
+    origin: Option<(Numbered<K>, f32)>,
     /// The row its owner keeps in place (`set_virtual_list_anchor`): while built, it is the
     /// origin the next layout lays the rows out from, so rows around it measured anew move
     /// only what is beyond them.
-    anchor: Option<K>,
+    anchor: Option<Numbered<K>>,
     overscan: f32,
 }
 
 impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
-    fn new(build: impl Fn(K) -> NodeId + 'static) -> Self {
+    fn new(
+        order: Rc<RefCell<KeyOrder<K>>>,
+        build: impl Fn(Numbered<K>) -> NodeId + 'static,
+    ) -> Self {
         Self {
             direction: Direction::Vertical,
-            keys: Vec::new(),
-            indices: HashMap::default(),
-            sizes: HashMap::default(),
+            order,
             metrics: RowMetrics::new(0, 0.0),
             rows: Rc::new(KeyedItems::new(build)),
             owner: owner_scope(),
@@ -71,45 +71,38 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
         }
     }
 
-    /// Answers what drops the rows of the keys gone, whose cleanups may ask for the document.
-    fn set_keys(&mut self, keys: Vec<K>) -> impl FnOnce() + use<K> {
-        let indices: HashMap<K, usize> = keys
-            .iter()
-            .enumerate()
-            .map(|(index, key)| (key.clone(), index))
-            .collect();
-        self.sizes.retain(|key, _| indices.contains_key(key));
-        let mut entries: Vec<(usize, f32)> = self
-            .sizes
-            .iter()
-            .map(|(key, length)| (indices[key], *length))
-            .collect();
-        entries.sort_unstable_by_key(|(index, _)| *index);
-        self.metrics = RowMetrics::measured(keys.len(), self.metrics.estimated(), entries);
+    /// Its order's keys changed. Answers what drops the rows of those gone, whose cleanups may ask
+    /// for the document.
+    fn reordered(&mut self, changed: &Reordered) -> impl FnOnce() + use<K> {
+        self.metrics.reorder(changed.first, &changed.before);
+        let order = self.order.borrow();
         self.origin = self.origin.take().and_then(|(key, position)| {
-            if indices.contains_key(&key) {
+            if order.place(&key).is_some() {
                 return Some((key, position));
             }
             let head = self.placed.first()?.position;
             self.placed
                 .iter()
-                .find(|row| indices.contains_key(&row.key))
+                .find(|row| order.place(&row.key).is_some())
                 .map(|row| (row.key.clone(), position + row.position - head))
         });
-        self.placed.retain(|row| indices.contains_key(&row.key));
-        self.held.retain(|row| indices.contains_key(&row.key));
-        self.ready.retain(|key| indices.contains_key(key));
-        for row in self.placed.iter_mut().chain(&mut self.held) {
-            row.index = indices[&row.key];
+        for rows in [&mut self.placed, &mut self.held] {
+            rows.retain_mut(|row| match order.place(&row.key) {
+                Some(index) => {
+                    row.index = index;
+                    true
+                }
+                None => false,
+            });
         }
+        self.ready.retain(|key| order.place(key).is_some());
         self.held.sort_unstable_by_key(|row| row.index);
-        self.keys = keys;
-        self.indices = indices;
+        drop(order);
         self.unkept()
     }
 
     fn unkept(&self) -> impl FnOnce() + use<K> {
-        let kept: Vec<K> = self
+        let kept: Vec<Numbered<K>> = self
             .placed
             .iter()
             .chain(&self.held)
@@ -141,7 +134,7 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
 
     /// The built rows laid out beside `rows`, those the window shows.
     fn holding(&self, doc: &Document, revealed: Option<NodeId>, rows: &[Row<K>]) -> Vec<Row<K>> {
-        let shown: HashSet<&K> = rows.iter().map(|row| &row.key).collect();
+        let shown: HashSet<&Numbered<K>> = rows.iter().map(|row| &row.key).collect();
         let mut held: Vec<Row<K>> = self
             .placed
             .iter()
@@ -226,7 +219,7 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
         ))
     }
 
-    fn build(&self, doc: &mut Document, list: NodeId, key: K) -> NodeId {
+    fn build(&self, doc: &mut Document, list: NodeId, key: Numbered<K>) -> NodeId {
         if let Some(node) = self.rows.get(&key) {
             return node;
         }
@@ -245,15 +238,14 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
         painter: &Painter,
         index: usize,
         cross: f32,
-    ) -> (K, NodeId, f32) {
-        let key = self.keys[index].clone();
+    ) -> (Numbered<K>, NodeId, f32) {
+        let key = self.order.borrow().keys()[index].clone();
         let node = self.build(doc, list, key.clone());
         let offer = self.direction.axes(f32::INFINITY, cross);
         let length = self
             .direction
             .main(crate::layout::measure(doc, painter, node, offer));
         self.metrics.record(index, length);
-        self.sizes.insert(key.clone(), length);
         (key, node, length)
     }
 
@@ -262,7 +254,7 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
         let slack = (last - first) + ANCHOR_SLACK * self.metrics.estimated().max(1.0);
         if !at_start
             && let Some((key, position)) = &self.origin
-            && let Some(&index) = self.indices.get(key)
+            && let Some(index) = self.order.borrow().place(key)
             && *position >= first - slack
             && *position <= last + slack
         {
@@ -503,10 +495,12 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
 
     /// The next row to make ahead, beyond those in view: none where that is fewer than all of them,
     /// as in a list that fits, until it grows.
-    fn next_ready(&self) -> Option<&K> {
+    fn next_ready(&self) -> Option<Numbered<K>> {
         let last = self.placed.last().filter(|_| self.unready > 0)?.index;
-        self.keys.get(last + ROWS_READY)?;
-        self.keys.get(last + 1 + ROWS_READY - self.unready)
+        let order = self.order.borrow();
+        order.keys().get(last + ROWS_READY)?;
+        let next = order.keys().get(last + 1 + ROWS_READY - self.unready);
+        next.cloned()
     }
 
     fn end_readying(&mut self) {
@@ -515,7 +509,7 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
     }
 
     fn keep(&mut self, doc: &mut Document, rows: Vec<Row<K>>, held: Vec<Row<K>>) {
-        let kept: HashSet<&K> = rows.iter().chain(&held).map(|row| &row.key).collect();
+        let kept: HashSet<&Numbered<K>> = rows.iter().chain(&held).map(|row| &row.key).collect();
         if (self.placed.iter()).any(|row| !kept.contains(&row.key)) {
             self.end_readying();
         }
@@ -641,7 +635,7 @@ impl<K: Clone + Hash + Eq + 'static> Element for VirtualListNode<K> {
         if let Some(row) = self.shown().find(|row| row.index == index) {
             return Some(row.node);
         }
-        let key = self.keys.get(index)?.clone();
+        let key = self.order.borrow().keys().get(index)?.clone();
         let node = self.build(doc, id, key.clone());
         let drift = self.placed.first().map_or(0.0, |head| {
             head.position - self.metrics.position(head.index)
@@ -665,7 +659,7 @@ impl<K: Clone + Hash + Eq + 'static> Element for VirtualListNode<K> {
     }
 
     fn build_ready(&mut self, doc: &mut Document, id: NodeId, painter: &Painter) -> bool {
-        let Some(key) = self.next_ready().cloned() else {
+        let Some(key) = self.next_ready() else {
             if !self.ready.is_empty() {
                 self.ready.clear();
                 self.unready = ROWS_READY;
@@ -728,46 +722,42 @@ impl<K: Clone + Hash + Eq + 'static> Element for VirtualListNode<K> {
 }
 
 impl Document {
+    /// `order` holds the keys, which `set_virtual_list_keys` alone sets.
     pub fn create_virtual_list<K: Clone + Hash + Eq + 'static>(
         &mut self,
-        build: impl Fn(K, usize) -> NodeId + 'static,
-    ) -> NodeOf<VirtualListNode<(K, usize)>> {
-        self.arena
-            .insert(VirtualListNode::new(move |(key, repeat): (K, usize)| {
-                build(key, repeat)
-            }))
+        order: Rc<RefCell<KeyOrder<K>>>,
+        build: impl Fn(Numbered<K>) -> NodeId + 'static,
+    ) -> NodeOf<VirtualListNode<K>> {
+        self.arena.insert(VirtualListNode::new(order, build))
     }
 
     pub fn set_virtual_list_direction<K: Clone + Hash + Eq + 'static>(
         &mut self,
-        list: NodeOf<VirtualListNode<(K, usize)>>,
+        list: NodeOf<VirtualListNode<K>>,
         direction: Direction,
     ) {
-        if self
-            .arena
-            .get_as::<VirtualListNode<(K, usize)>>(list)
-            .direction
-            == direction
-        {
+        if self.arena.get_as::<VirtualListNode<K>>(list).direction == direction {
             return;
         }
-        let node = self.arena.get_mut_as::<VirtualListNode<(K, usize)>>(list);
+        let node = self.arena.get_mut_as::<VirtualListNode<K>>(list);
         node.direction = direction;
         node.origin = None;
     }
 
+    /// Whether they are others than it had.
     pub fn set_virtual_list_keys<K: Clone + Hash + Eq + 'static>(
         &mut self,
-        list: NodeOf<VirtualListNode<(K, usize)>>,
-        keys: Vec<K>,
-    ) {
-        let keys = numbered(keys);
-        if self.arena.get_as::<VirtualListNode<(K, usize)>>(list).keys == keys {
-            return;
-        }
-        let node = self.arena.get_mut_as::<VirtualListNode<(K, usize)>>(list);
-        let gone = node.set_keys(keys);
+        list: NodeOf<VirtualListNode<K>>,
+        keys: &[K],
+    ) -> bool {
+        let order = Rc::clone(&self.arena.get_as::<VirtualListNode<K>>(list).order);
+        let Some(changed) = order.borrow_mut().set(keys) else {
+            return false;
+        };
+        let node = self.arena.get_mut_as::<VirtualListNode<K>>(list);
+        let gone = node.reordered(&changed);
         self.lend(gone);
+        true
     }
 
     pub fn virtual_list_offset<K: Clone + Hash + Eq + 'static>(
@@ -775,9 +765,9 @@ impl Document {
         list: NodeId,
         key: &K,
     ) -> Option<f32> {
-        let list = self.arena.kind_of::<VirtualListNode<(K, usize)>>(list)?;
+        let list = self.arena.kind_of::<VirtualListNode<K>>(list)?;
         let node = self.arena.get_as(list);
-        let index = *node.indices.get(&(key.clone(), 0))?;
+        let index = node.order.borrow().place(&(key.clone(), 0))?;
         Some(node.metrics.position(index))
     }
 
@@ -785,51 +775,41 @@ impl Document {
     /// anew, in place of the first row it builds; `None` goes back to that.
     pub fn set_virtual_list_anchor<K: Clone + Hash + Eq + 'static>(
         &mut self,
-        list: NodeOf<VirtualListNode<(K, usize)>>,
+        list: NodeOf<VirtualListNode<K>>,
         key: Option<K>,
     ) {
         let anchor = key.map(|key| (key, 0));
-        self.arena
-            .get_mut_as::<VirtualListNode<(K, usize)>>(list)
-            .anchor = anchor;
+        self.arena.get_mut_as::<VirtualListNode<K>>(list).anchor = anchor;
     }
 
     pub fn set_virtual_list_overscan<K: Clone + Hash + Eq + 'static>(
         &mut self,
-        list: NodeOf<VirtualListNode<(K, usize)>>,
+        list: NodeOf<VirtualListNode<K>>,
         overscan: f32,
     ) {
         let overscan = overscan.max(0.0);
-        if self
-            .arena
-            .get_as::<VirtualListNode<(K, usize)>>(list)
-            .overscan
-            == overscan
-        {
+        if self.arena.get_as::<VirtualListNode<K>>(list).overscan == overscan {
             return;
         }
-        self.arena
-            .get_mut_as::<VirtualListNode<(K, usize)>>(list)
-            .overscan = overscan;
+        self.arena.get_mut_as::<VirtualListNode<K>>(list).overscan = overscan;
     }
 
     pub fn set_virtual_list_item_size<K: Clone + Hash + Eq + 'static>(
         &mut self,
-        list: NodeOf<VirtualListNode<(K, usize)>>,
+        list: NodeOf<VirtualListNode<K>>,
         item_size: f32,
     ) {
         let item_size = item_size.max(0.0);
         if self
             .arena
-            .get_as::<VirtualListNode<(K, usize)>>(list)
+            .get_as::<VirtualListNode<K>>(list)
             .metrics
             .estimated()
             == item_size
         {
             return;
         }
-        let node = self.arena.get_mut_as::<VirtualListNode<(K, usize)>>(list);
-        node.sizes.clear();
+        let node = self.arena.get_mut_as::<VirtualListNode<K>>(list);
         node.metrics = RowMetrics::new(node.metrics.count(), item_size);
     }
 }

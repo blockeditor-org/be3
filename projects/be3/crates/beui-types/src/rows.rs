@@ -1,5 +1,4 @@
 pub struct RowMetrics {
-    count: usize,
     estimated: f32,
     lengths: Vec<f32>,
     counts: Vec<u32>,
@@ -10,27 +9,60 @@ pub struct RowMetrics {
 
 impl RowMetrics {
     pub fn new(count: usize, estimated: f32) -> Self {
-        Self::measured(count, estimated, Vec::new())
-    }
-
-    pub fn measured(count: usize, estimated: f32, entries: Vec<(usize, f32)>) -> Self {
         let mut metrics = Self {
-            count,
             estimated: estimated.max(0.0),
-            lengths: vec![f32::NAN; count],
-            counts: vec![0; count + 1],
-            sums: vec![0.0; count + 1],
+            lengths: Vec::with_capacity(count),
+            counts: vec![0],
+            sums: vec![0.0],
             measured: 0.0,
             measured_rows: 0,
         };
-        for (index, length) in entries {
-            metrics.record(index, length);
-        }
+        metrics.reorder(0, &vec![None; count]);
         metrics
     }
 
+    /// The rows from `first` on are those that were at `before`, or new ones. What is before them
+    /// is not looked at.
+    pub fn reorder(&mut self, first: usize, before: &[Option<usize>]) {
+        let lengths: Vec<Option<f32>> = (before.iter())
+            .map(|at| at.and_then(|at| self.length(at)))
+            .collect();
+        self.lengths.truncate(first);
+        self.counts.truncate(first + 1);
+        self.sums.truncate(first + 1);
+        for length in lengths {
+            let at = self.lengths.len() + 1;
+            let mut count = u32::from(length.is_some());
+            let mut sum = f64::from(length.unwrap_or_default());
+            let (mut within, start) = (at - 1, at & (at - 1));
+            while within > start {
+                count += self.counts[within];
+                sum += self.sums[within];
+                within &= within - 1;
+            }
+            self.lengths.push(length.unwrap_or(f32::NAN));
+            self.counts.push(count);
+            self.sums.push(sum);
+        }
+        let (rows, sum) = self.measured_before(self.count());
+        self.measured_rows = rows;
+        self.measured = sum as f32;
+    }
+
+    /// How many of the rows before `index` were measured, and how long those are together.
+    fn measured_before(&self, index: usize) -> (usize, f64) {
+        let (mut rows, mut sum) = (0, 0.0);
+        let mut at = index.min(self.count());
+        while at > 0 {
+            rows += self.counts[at] as usize;
+            sum += self.sums[at];
+            at &= at - 1;
+        }
+        (rows, sum)
+    }
+
     pub fn count(&self) -> usize {
-        self.count
+        self.lengths.len()
     }
 
     pub fn estimated(&self) -> f32 {
@@ -45,7 +77,7 @@ impl RowMetrics {
     }
 
     pub fn record(&mut self, index: usize, length: f32) -> bool {
-        if index >= self.count {
+        if index >= self.count() {
             return false;
         }
         let length = length.max(0.0);
@@ -63,7 +95,7 @@ impl RowMetrics {
         };
         self.lengths[index] = length;
         let mut at = index + 1;
-        while at <= self.count {
+        while at <= self.count() {
             self.counts[at] += added;
             self.sums[at] += change;
             at += at.isolate_lowest_one();
@@ -83,25 +115,20 @@ impl RowMetrics {
     }
 
     pub fn position(&self, index: usize) -> f32 {
-        let (mut measured, mut sum) = (0_usize, 0.0_f64);
-        let mut at = index.min(self.count);
-        while at > 0 {
-            measured += self.counts[at] as usize;
-            sum += self.sums[at];
-            at &= at - 1;
-        }
-        (index.min(self.count) - measured) as f32 * self.guess() + sum as f32
+        let index = index.min(self.count());
+        let (measured, sum) = self.measured_before(index);
+        (index - measured) as f32 * self.guess() + sum as f32
     }
 
     pub fn total(&self) -> f32 {
-        (self.count - self.measured_rows) as f32 * self.guess() + self.measured
+        (self.count() - self.measured_rows) as f32 * self.guess() + self.measured
     }
 
     pub fn index_at(&self, position: f32) -> usize {
-        if self.count == 0 {
+        if self.count() == 0 {
             return 0;
         }
-        let (mut low, mut high) = (0, self.count - 1);
+        let (mut low, mut high) = (0, self.count() - 1);
         while low < high {
             let mid = low + (high - low).div_ceil(2);
             match self.position(mid) <= position {
@@ -112,3 +139,6 @@ impl RowMetrics {
         low
     }
 }
+
+#[cfg(test)]
+mod tests;
