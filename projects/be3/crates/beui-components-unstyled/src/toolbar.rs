@@ -77,7 +77,7 @@ pub fn ToolbarActions(
         })
     });
     let shows = move |action: &Action| match (action.pinned(), direction.get()) {
-        (None | Some(Pin::Title), _) => false,
+        (None, _) => false,
         (Some(Pin::Icon), _) => {
             room.get() != ToolbarRoom::Named || first.get() == Some(action.key())
         }
@@ -132,12 +132,6 @@ fn holds_action(nodes: &[MenuNode], key: u64) -> bool {
         MenuNode::Submenu(submenu) => holds_action(&submenu.items, key),
         MenuNode::Separator => false,
     })
-}
-
-pub fn title_action(nodes: &[MenuNode]) -> Option<Action> {
-    pinned(nodes)
-        .into_iter()
-        .find(|action| action.pinned() == Some(Pin::Title))
 }
 
 fn pinned(nodes: &[MenuNode]) -> Vec<Action> {

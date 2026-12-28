@@ -54,8 +54,8 @@ fn a_narrow_desktop_shows_one_program_window_filling_it_under_the_dock_bar() {
         .expect("the bar names the window");
     drop(document);
     assert!(
-        title.right() <= bar.left() + 0.5,
-        "the long title ends before the switch button, at {title:?} and {bar:?}"
+        title.left() >= bar.left() && title.right() <= bar.right() + 0.5,
+        "the long title ends within its button, at {title:?} and {bar:?}"
     );
     fixture
         .test
