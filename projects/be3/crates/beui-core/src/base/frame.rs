@@ -190,7 +190,7 @@ impl FrameNode {
     }
 
     /// The pane of an effect with `params` it is, going `reach` past its edges, the frame being at
-    /// `rect` in its window and `shown` of it seen.
+    /// `rect` in its window, `shown` of it seen and what it lies on in `palette`.
     fn pane(
         &self,
         doc: &Document,
@@ -198,6 +198,7 @@ impl FrameNode {
         reach: Sides,
         rect: Rect,
         shown: Rect,
+        palette: Option<Palette>,
     ) -> EffectPane {
         let grid = doc.pixel_grid();
         let whole = self.box_rect(grid, rect).translate(self.moved(grid));
@@ -212,7 +213,7 @@ impl FrameNode {
         let past = reach;
         let reach = |whole: bool, reach: f32| if whole { reach } else { 0.0 };
         let radius = self.style.radius;
-        let fill = doc.preferences().resolve_color(self.style.fill, None);
+        let fill = doc.preferences().resolve_color(self.style.fill, palette);
         EffectPane {
             rect: Rect::from_min_max(
                 shown.min - vec2(reach(left, past.left), reach(top, past.top)),
@@ -765,7 +766,8 @@ impl Document {
                 return None;
             };
             let rect = self.node_rect(node)?;
-            let pane = frame.pane(self, params, *reach, rect, shown);
+            let palette = self.paint_cache.borrow().palette(node.id());
+            let pane = frame.pane(self, params, *reach, rect, shown, palette);
             Some((node.id(), pane))
         });
         panes.collect()
