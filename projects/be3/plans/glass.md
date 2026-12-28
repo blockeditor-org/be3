@@ -248,8 +248,8 @@ Its pictures take 31 MB on the phone and 85 MB at 4K, and nothing where glass is
    (Phones) and projects/be3/guides/beui/docking.md (Modes) describe it. Depends on: none.
    Crates: be-sdk-root, beui-dock-host, beui-dock, beui-components-styled, be-app-workspace, beui-dock-state, be-app-file-tree,
    be-app-text, be-app-infinite-canvas.
-5. **The chat's message box and scrims.** The chat's message box as a `DockBar`. Apps report the scrims under their overlays
-   (`FrameReport.scrims`), but nothing on the root's side reads them: the root lists each as a fill over the
+5. **The chat's message box and scrims.** The chat's message box as a `DockBar`. A frame's report says where its
+   app's overlays dim what is under them, and how strongly, and the root lists each as a fill over the
    view and its children, under the overlay's own view. Done when: paintings of a chat at a phone's size and of a sheet over it,
    and a test in be-sdk-root finds a scrim's fill between the view and its overlay. Depends on: step 4 for the box, and
    projects/be3/plans/a_smaller_app_protocol.md for the scrims. Crates: be-sdk-api, be-sdk-app-host, be-sdk-root, be-app-chat.
