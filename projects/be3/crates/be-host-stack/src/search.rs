@@ -1530,8 +1530,12 @@ async fn index(
         let roots = unindexed_roots(&mut held);
         let state = &mut *held;
         let (graph, named) = (&state.seen.graph, &state.search.named);
-        let roots_naming: HashSet<Uuid> = graph
-            .below(BlockParent::Root)
+        // Asked only of what waits for an index: nothing does on most passes.
+        let waits = !(state.search.parked.is_empty() && state.search.moving.is_empty());
+        let roots_naming: HashSet<Uuid> = waits
+            .then(|| graph.below(BlockParent::Root))
+            .into_iter()
+            .flatten()
             .filter_map(|node| index_of(graph, named, node.id))
             .collect();
         state.search.release_parked(
@@ -2883,8 +2887,8 @@ fn confirm_names(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, tasks: &T
     }
 }
 
-/// Reads ranges of saved parts through a peer, a few milliseconds a step, noting when one is
-/// nowhere to be found.
+/// Reads ranges of saved parts through a peer, and does what a change does between them, a few
+/// milliseconds a step, noting when a part is nowhere to be found.
 struct PeerParts<'a, S: ObjectStore> {
     peer: &'a Peer<S>,
     gone: std::cell::Cell<bool>,
@@ -2919,6 +2923,10 @@ impl<S: ObjectStore> AsyncRead for PeerParts<'_, S> {
                     error.to_string()
                 })
         })
+    }
+
+    fn rest(&self) -> std::pin::Pin<Box<dyn Future<Output = ()> + '_>> {
+        Box::pin(self.pace.pause())
     }
 }
 
