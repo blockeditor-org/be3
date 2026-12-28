@@ -54,12 +54,12 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
 
 1. **A value this build cannot read is kept and shown.** A document read by a build older than its
    writer (after a rollback, or from an imported file) keeps a register it cannot read and locks its
-   object, but nothing says so: a text of an unknown language refuses typing without a word, and an
+   object, but nothing says so: a text of an unknown indentation refuses typing without a word, and an
    entity of an unknown shape is not drawn. A map drops an entry it cannot read (`Map::read`), so a
    database's cell looks empty and can be written over. Keep such an entry and lock it as a register
    is, and show both kinds as made by a newer version, with a placeholder where nothing can be drawn.
 2. **Enums that can grow.** Nearly every enum in these types is `#[schema(closed)]`, and one frozen
-   closed can never gain a variant, so no text language, shape, field type, view or filter could ever
+   closed can never gain a variant, so no shape, field type, view or filter could ever
    be added. Add one marker, `#[schema(grows)]`: the enum may gain variants, and only a holder that
    keeps what it cannot read (a register, a map's entry) may hold it, which the derive checks.
    `Other(UnknownVariant)` is not for these: it is not `Copy`, and every match would need a case for it.
@@ -72,14 +72,12 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
 4. **The warning.** A block of an unfrozen type shows a standing badge that it may not survive an
    update, and so does its entry in the add menu; the host knows which types are frozen
    (`kind.frozen`).
-5. **Text, tidied** while its bytes may still change: hold the language as a name rather than an enum of
-   five.
-6. **Freeze storage, text, `Folder`, `Workspace`, images and files together**, with a whole-server
+5. **Freeze storage, text, `Folder`, `Workspace`, images and files together**, with a whole-server
    snapshot and a `.block` fixture in be-block-frozen. Every frozen struct a build writes back keeps the
    fields it does not know (`#[schema(unknown)]`), so an older one drops nothing. Update projects/be3/guides/frozen_formats.md and
    the design principle in AGENTS.md that says no format is frozen (the user approves that edit).
-   Depends on: steps 1 to 5.
-7. **The database types, tidied and frozen**, with a new snapshot. A relation has three stored forms
+   Depends on: steps 1 to 4.
+6. **The database types, tidied and frozen**, with a new snapshot. A relation has three stored forms
    (`DatabaseValue::Relation`, `DatabaseValue::Links` and the `links` map); keep one that a canvas's
    components, which hold values and no such map, can hold too. That form names its database, as
    the relation field's own `database` does, by a plain UUID until then: decide there whether each
@@ -88,6 +86,6 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
    (`PrefixRegistry.databases`, `OfflineSettings.workspaces`), what was opened (`RecentBlock`), the
    picture a thumbnail is of, and a checkout's own bookkeeping (`clean`, a conflict's `block`, an
    operation's `checkout`).
-   Depends on: step 6.
-8. **Freeze the canvas**, with a new snapshot.
-    Depends on: step 7.
+   Depends on: step 5.
+7. **Freeze the canvas**, with a new snapshot.
+    Depends on: step 6.

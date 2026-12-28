@@ -10,7 +10,7 @@ fn text_edited_in_different_paragraphs_merges_cleanly() {
         &TextBlock::of(
             "# Title\n\nfirst paragraph\n\nsecond paragraph\n\nthird paragraph, edited\n",
         ),
-        [TextBlock::set_language(TextLanguage::PlainText)],
+        [TextBlock::set_language(TextLanguage::of("txt"))],
     );
 
     let (result, conflicts) = merged(&base, &ours, &theirs);
@@ -20,7 +20,7 @@ fn text_edited_in_different_paragraphs_merges_cleanly() {
         TextBlock::text(&result),
         "# Title\n\nfirst paragraph, edited\n\nsecond paragraph\n\nthird paragraph, edited\n"
     );
-    assert_eq!(result.root().language, TextLanguage::PlainText);
+    assert_eq!(result.root().language, TextLanguage::of("txt"));
     let (same, conflicts) = merged(&base, &ours, &ours);
     assert_eq!((same, conflicts), (ours, 0));
 }
