@@ -131,6 +131,9 @@ FIXUPS = {
     # And it makes all nine before the first frame, which draws with two: those that
     # take long are made as they are first drawn with (`LazyPipeline` in strip.rs),
     # which in blend.rs and filter.rs mostly indents what was there.
+    # And each upload maps a range of its own, two calls of its host for an app, and
+    # each frame makes the bind groups of the textures it samples: resources.rs
+    # writes a scene's uploads at once, and strip.rs keeps the bind groups.
     # Drop each once vello_gpu has it.
     "vello_gpu": {
         "overlay": {

@@ -46,12 +46,14 @@ pub(crate) struct UploadStagingBelt {
     belt: StagingBelt,
     capacity: u64,
     frame_allocated: u64,
-    /// What `finish` writes, one for each staging buffer the frame takes.
+    // beui: gathered and written at once (`stage`).
+    /// What `finish` writes, one for each staging buffer the scene takes.
     staged: Vec<Staged>,
-    /// The last frame's bytes, emptied, whose memory the next fills.
+    /// The last scene's bytes, emptied, whose memory the next fills.
     spare: Vec<u8>,
 }
 
+// beui: a scene's uploads into one staging buffer (`UploadStagingBelt::stage`).
 #[derive(Debug)]
 struct Staged {
     buffer: Buffer,
@@ -79,6 +81,8 @@ impl UploadStagingBelt {
         self.frame_allocated = 0;
     }
 
+    // beui: takes what it writes, rather than giving out a mapped range (`stage`).
+    /// Has `target` hold `chunks`, `size` bytes together, from `offset`.
     pub(crate) fn write_buffer<'a>(
         &mut self,
         encoder: &mut CommandEncoder,
@@ -91,24 +95,26 @@ impl UploadStagingBelt {
             offset.is_multiple_of(COPY_BUFFER_ALIGNMENT),
             "write_buffer() offset {offset} must be a multiple of `COPY_BUFFER_ALIGNMENT`"
         );
-        let (buffer, start) = self.stage(size, COPY_BUFFER_ALIGNMENT, chunks);
+        let (buffer, start) = self.stage(size.get(), COPY_BUFFER_ALIGNMENT, chunks);
         encoder.copy_buffer_to_buffer(&buffer, start, target, offset, size.get());
     }
 
-    // beui: a mapped range costs an app two calls of its host, which each copy it, so a frame's
-    // uploads are gathered and written into the staging buffer together.
-    /// Makes room for `size` bytes, a multiple of four, which begin with `chunks`: the staging
-    /// buffer they are in once `finish` wrote them, and from where.
+    // beui: a mapped range costs an app two calls of its host, which each copy it, so a
+    // rendered scene's uploads are gathered and written into the staging buffer together.
+    /// Makes room for `chunks`, `data_len` bytes together, in a multiple of `alignment`: the
+    /// staging buffer they are in once `finish` wrote them, and from where.
     fn stage<'a>(
         &mut self,
-        size: NonZeroU64,
+        data_len: u64,
         alignment: u64,
         chunks: impl IntoIterator<Item = &'a [u8]>,
     ) -> (Buffer, u64) {
-        self.frame_allocated += size.get();
-        let slice = self
-            .belt
-            .allocate(size, NonZeroU64::new(alignment).unwrap());
+        let size = data_len.next_multiple_of(alignment);
+        self.frame_allocated += size;
+        let slice = self.belt.allocate(
+            NonZeroU64::new(size).unwrap(),
+            NonZeroU64::new(alignment).unwrap(),
+        );
         let (buffer, start) = (slice.buffer(), slice.offset());
         let at = match self.staged.iter().rposition(|held| held.buffer == *buffer) {
             Some(at) => at,
@@ -126,12 +132,17 @@ impl UploadStagingBelt {
         for chunk in chunks {
             staged.bytes.extend_from_slice(chunk);
         }
-        let end = (start - staged.start + size.get()) as usize;
-        debug_assert!(staged.bytes.len() <= end, "the chunks are longer than told");
-        staged.bytes.resize(end, 0);
+        let from = (start - staged.start) as usize;
+        debug_assert_eq!(
+            staged.bytes.len() - from,
+            data_len as usize,
+            "mismatched between uploaded chunks size vs provided len"
+        );
+        staged.bytes.resize(from + size as usize, 0);
         (staged.buffer.clone(), start)
     }
 
+    // beui: writes what `stage` gathered, too.
     /// Writes what was staged, before `encoder` is submitted, and takes the buffers back after.
     pub(crate) fn finish(&mut self, encoder: &CommandEncoder) {
         for mut staged in self.staged.drain(..) {
@@ -174,8 +185,7 @@ impl UploadStagingBelt {
         let full_rows = data_len as u32 / bytes_per_row;
         let left = (data_len as u32 % bytes_per_row).div_ceil(bytes_per_texel);
         let full_bytes = u64::from(full_rows) * u64::from(bytes_per_row);
-        let size = NonZeroU64::new(full_bytes + u64::from(left * bytes_per_texel)).unwrap();
-        let (buffer, start) = self.stage(size, u64::from(bytes_per_texel), chunks);
+        let (buffer, start) = self.stage(data_len as u64, u64::from(bytes_per_texel), chunks);
         for (offset, y, width, height) in [
             (0, 0, texture.width(), full_rows),
             (full_bytes, full_rows, left, 1),
@@ -348,7 +358,7 @@ pub(crate) struct GpuResources {
     // before did.
     /// The bind group of each texture and sampler the frames sample, and whether one did since
     /// `Renderer::forget_unused`.
-    pub(crate) sampled_bind_groups: Vec<(TextureView, ExternalSampler, BindGroup, bool)>,
+    pub(crate) sampled_bind_groups: HashMap<(TextureView, ExternalSampler), (BindGroup, bool)>,
     /// Filter bind group cache.
     pub(crate) filter_pair_bind_groups: HashMap<FilterPassBindings, FilterPairBindGroups>,
     /// Arena holding all [`GpuStrip`](crate::GpuStrip) data.
@@ -485,7 +495,7 @@ impl GpuResources {
             external_samplers,
             strip_layer_bind_groups: HashMap::new(),
             blend_layer_bind_groups: HashMap::new(),
-            sampled_bind_groups: Vec::new(),
+            sampled_bind_groups: HashMap::new(),
             filter_pair_bind_groups: HashMap::new(),
             strips_arena: StripBufferArena::new(device),
             staging_belt: UploadStagingBelt::new(device),
