@@ -6,21 +6,40 @@ import { bindMemory } from "./wasi.js";
             // until it ends (the HTML core's until it runs), and automate, which drive's browser
             // tests call once beuiStarted gives them the module.
             const status = document.getElementById("status");
-            const ready = new Promise((resolve) =>
-                document.addEventListener("beui-ready", resolve, { once: true }),
+            let ready = false;
+            document.addEventListener(
+                "beui-ready",
+                () => {
+                    ready = true;
+                    status.hidden = true;
+                },
+                { once: true },
             );
-            ready.then(() => (status.hidden = true));
-            // The program failed: it draws nothing more, so the page says it.
-            const ended = (error) => {
-                console.error(error);
-                status.hidden = false;
-                status.textContent = `The program stopped.\n\n${error}`;
-            };
-            addEventListener("error", ({ error }) => {
-                if (error instanceof WebAssembly.RuntimeError) {
-                    ended(error);
+            // What drive asks is answered from here on, whether or not the program is ready.
+            const drivable = new Promise((resolve) =>
+                document.addEventListener("beui-running", resolve, { once: true }),
+            );
+            // The program ended and draws nothing more, so the page says it, once.
+            let over = false;
+            const ended = (said) => {
+                if (!over) {
+                    over = true;
+                    status.hidden = false;
+                    status.textContent = said;
                 }
-            });
+            };
+            const failed = (error) => {
+                console.error(error);
+                ended(`The program stopped.\n\n${error}`);
+            };
+            // A panic in the module, in a call of the page's or in a task.
+            const trapped = (error) => {
+                if (error instanceof WebAssembly.RuntimeError) {
+                    failed(error);
+                }
+            };
+            addEventListener("error", ({ error }) => trapped(error));
+            addEventListener("unhandledrejection", ({ reason }) => trapped(reason));
             globalThis.beuiStarted = (async () => {
                 if (!self.crossOriginIsolated) {
                     throw new Error(
@@ -33,9 +52,13 @@ import { bindMemory } from "./wasi.js";
                 const wasm = await init({ module_or_path: module });
                 bindMemory(wasm.memory);
                 bindThreads(module, wasm.memory);
-                const running = program.beui_start("app");
-                running.catch(ended);
-                await Promise.race([running, ready]);
+                const running = program.beui_start("app").then(() => {
+                    if (!ready) {
+                        ended("The program closed.");
+                    }
+                });
+                running.catch(failed);
+                await Promise.race([running, drivable]);
                 return program;
             })();
-            globalThis.beuiStarted.catch(ended);
+            globalThis.beuiStarted.catch((error) => over || failed(error));

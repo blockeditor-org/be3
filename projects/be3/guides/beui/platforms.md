@@ -76,7 +76,9 @@ under DRM the displays keep what they show. In a
 browser nothing holds back the page's first paint for long (Chrome keeps the page before it only
 within one origin, and until the first contentful paint or a timeout), so the page paints its
 background at once and may say itself that it loads, until the canvas dispatches `beui-ready`, once
-the program is `Ready`: that is why a program that shows its own bar says `Loading`.
+the program is `Ready`: that is why a program that shows its own bar says `Loading`. `beui-running`
+comes before it, once the program can be asked things (`drive`), and a page whose program ends or
+traps says so in a sentence, with a button to reload and the error below it.
 
 **Windows.** `App::windows` lists every window the app has, main first (`WindowId::MAIN`) and
 like any other: each an `AppWindow` with its placement, size, `WindowState` and

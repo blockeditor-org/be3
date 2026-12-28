@@ -375,6 +375,10 @@ struct Runner {
 /// need not hear that the program shows that too.
 const READY: &str = "beui-ready";
 
+/// What the page hears of the canvas once the program runs, showing something or not: what drive
+/// asks is answered from here on.
+const RUNNING: &str = "beui-running";
+
 /// Writes the clip's ready representations the browser carries: plain text,
 /// HTML and PNG everywhere, be3 formats as `web ` types holding their
 /// `stored` bytes, refs and all, where supported.
@@ -644,7 +648,7 @@ impl Runner {
         let readiness = self.app.windows()[0].state.appearance.readiness;
         if !self.ready && !presenting && readiness == Readiness::Ready {
             self.ready = true;
-            announce_ready(&self.platform.surface);
+            announce(&self.platform.surface, READY);
         }
         match frame.next(presenting) {
             // A timer counts in milliseconds.
@@ -738,10 +742,10 @@ fn waker() -> Waker {
     })
 }
 
-fn announce_ready(surface: &web_sys::HtmlElement) {
+fn announce(surface: &web_sys::HtmlElement, event: &str) {
     let bubbles = web_sys::EventInit::new();
     bubbles.set_bubbles(true);
-    if let Ok(event) = web_sys::Event::new_with_event_init_dict(READY, &bubbles) {
+    if let Ok(event) = web_sys::Event::new_with_event_init_dict(event, &bubbles) {
         let _ = surface.dispatch_event(&event);
     }
 }
@@ -848,6 +852,7 @@ async fn run(element_id: &str, mut app: Box<dyn App>) -> Result<(), Box<dyn Erro
     }
     watch_preferences(&window, &reports)?;
     schedule();
+    announce(&surface, RUNNING);
     Ok(end.await??)
 }
 
