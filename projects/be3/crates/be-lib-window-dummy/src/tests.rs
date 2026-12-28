@@ -9,7 +9,7 @@ use be_lib_ui_types::window::WindowPlacement;
 use be_lib_window_system::app::{
     AccessibilityRequest, App, AppWindow, Frame, Lifecycle, SafeArea, Setup,
 };
-use be_lib_window_system::display::Displays;
+use be_lib_window_system::display::{Display, Displays};
 use be_lib_window_system::event::Event;
 use be_lib_window_system::platform::{Platform, PlatformHandle, Surface};
 use be_lib_window_system::window::WindowSize;
@@ -26,15 +26,32 @@ struct Seen {
     surface: Option<(u32, u32)>,
 }
 
-/// An app that opens a window on the second display it is handed, and keeps what each of its
-/// windows was reported and given until the second has its size.
-struct OnTheSecondDisplay {
+/// What an app is called for that a test looks at.
+enum Call<'a> {
+    Resumed(&'a mut dyn PlatformHandle),
+    Frame(&'a mut dyn PlatformHandle),
+    Woken,
+}
+
+/// A frame that asks for no other.
+const STILL: Frame = Frame {
+    pending: false,
+    deferred: false,
+    repaint: false,
+    repaint_after: Duration::MAX,
+    animating: false,
+    unpaced: false,
+};
+
+/// An app that has `act` answer each `Call` with its windows at hand, and ends with the frame it
+/// answers with none.
+struct Acting<F> {
     windows: Vec<AppWindow>,
-    seen: Rc<RefCell<Vec<Seen>>>,
+    act: F,
     exited: bool,
 }
 
-impl App for OnTheSecondDisplay {
+impl<F: FnMut(&mut Vec<AppWindow>, Call) -> Option<Frame> + 'static> App for Acting<F> {
     fn app_id(&self) -> Option<String> {
         None
     }
@@ -44,15 +61,7 @@ impl App for OnTheSecondDisplay {
     }
 
     fn resumed(&mut self, platform: &mut dyn PlatformHandle) -> Result<(), String> {
-        let mut setup = Setup::new(be_lib_window_system::app::Waker::new(|| {}));
-        platform.provide(&mut setup);
-        let displays = setup.get::<Displays>().ok_or("no displays")?;
-        let second = &displays.displays()[1];
-        self.windows.push(AppWindow::new(
-            WindowId::from_raw(7),
-            displays.placement(&second.id),
-            second.size,
-        ));
+        (self.act)(&mut self.windows, Call::Resumed(platform));
         Ok(())
     }
 
@@ -65,37 +74,13 @@ impl App for OnTheSecondDisplay {
     }
 
     fn frame(&mut self, platform: &mut dyn PlatformHandle, _safe_area: SafeArea) -> Option<Frame> {
-        for window in &self.windows {
-            let size = window.reports.take_size();
-            let scale = window.reports.take_scale();
-            let origin = window.reports.take_origin();
-            if size.is_some() || scale.is_some() || origin.is_some() {
-                let surface = match platform.surface(window.id) {
-                    Some(Surface::Offscreen { width, height }) => Some((width, height)),
-                    _ => None,
-                };
-                self.seen.borrow_mut().push(Seen {
-                    window: window.id,
-                    size,
-                    scale,
-                    origin,
-                    surface,
-                });
-            }
-        }
-        self.exited = self
-            .seen
-            .borrow()
-            .iter()
-            .any(|seen| seen.window != WindowId::MAIN);
-        (!self.exited).then_some(Frame {
-            pending: false,
-            deferred: false,
-            repaint: false,
-            repaint_after: Duration::MAX,
-            animating: false,
-            unpaced: false,
-        })
+        let frame = (self.act)(&mut self.windows, Call::Frame(platform));
+        self.exited = frame.is_none();
+        frame
+    }
+
+    fn woken(&mut self) {
+        (self.act)(&mut self.windows, Call::Woken);
     }
 
     fn present(&mut self) -> bool {
@@ -125,6 +110,37 @@ impl App for OnTheSecondDisplay {
     fn outcome(&mut self) -> Result<(), String> {
         Ok(())
     }
+}
+
+/// Runs an app that acts as `act` in a window of `size`, on `displays` if any, until it ends.
+fn runs(
+    size: WindowSize,
+    displays: Vec<Display>,
+    act: impl FnMut(&mut Vec<AppWindow>, Call) -> Option<Frame> + 'static,
+) {
+    let dummy = Dummy {
+        window: size,
+        screen: None,
+        displays,
+        epaper: false,
+    };
+    let app = Acting {
+        windows: vec![AppWindow::new(
+            WindowId::MAIN,
+            WindowPlacement::AtPointer,
+            size.size,
+        )],
+        act,
+        exited: false,
+    };
+    let mut running = Box::new(dummy).run(Box::new(app));
+    let Poll::Ready(outcome) = running
+        .as_mut()
+        .poll(&mut Context::from_waker(Waker::noop()))
+    else {
+        panic!("the dummy runs to its end in one poll");
+    };
+    outcome.unwrap();
 }
 
 mod a_window_placed_on_the_second_display_opens_there_at_its_size;
