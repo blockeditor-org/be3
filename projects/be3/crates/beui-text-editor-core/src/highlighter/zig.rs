@@ -1,5 +1,5 @@
 use super::lexed::{Inside, State};
-use super::rust::string_body;
+use super::rust::{line_comment, quoted, string_body};
 use super::{SynHlColorScope as Scope, identifier_end};
 
 pub(super) fn chain_start_offset(kind: &str, source: &[u8]) -> usize {
@@ -18,28 +18,19 @@ pub(super) fn line(bytes: &[u8], state: &mut State, scopes: &mut [Scope]) {
             continue;
         }
         if bytes[index..].starts_with(b"//") {
-            let end = bytes[index..]
-                .iter()
-                .position(|byte| *byte == b'\n')
-                .map_or(bytes.len(), |offset| index + offset);
-            let doc =
-                bytes[index..end].starts_with(b"///") || bytes[index..end].starts_with(b"//!");
-            let punctuation_len = if doc { 3 } else { 2 };
-            for scope in &mut scopes[index..(index + punctuation_len).min(end)] {
-                *scope = if doc {
-                    Scope::Keyword
-                } else {
-                    Scope::Punctuation
-                };
-            }
-            for scope in &mut scopes[(index + punctuation_len).min(end)..end] {
-                *scope = if doc {
-                    Scope::MarkdownPlainText
-                } else {
-                    Scope::Comment
-                };
-            }
+            index = line_comment(bytes, scopes, index);
+            continue;
+        }
+        if bytes[index..].starts_with(b"\\\\") {
+            // A line of a string of several.
+            let end = bytes.len();
+            scopes[index..index + 2].fill(Scope::Punctuation);
+            scopes[index + 2..end].fill(Scope::LiteralString);
             index = end;
+            continue;
+        }
+        if bytes[index] == b'\'' {
+            index = quoted(bytes, scopes, index);
             continue;
         }
         if bytes[index] == b'"' {
@@ -100,7 +91,7 @@ pub(super) fn line(bytes: &[u8], state: &mut State, scopes: &mut [Scope]) {
         }
         scopes[index] = if matches!(
             bytes[index],
-            b'\'' | b'{' | b'}' | b'(' | b')' | b'[' | b']' | b';' | b',' | b'\\'
+            b'{' | b'}' | b'(' | b')' | b'[' | b']' | b';' | b',' | b'\\'
         ) {
             Scope::Punctuation
         } else if matches!(bytes[index], b'.' | b'|') {

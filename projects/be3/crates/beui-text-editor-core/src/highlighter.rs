@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use tree_sitter::{InputEdit, Parser, Point, Tree};
 
-use crate::document::{Document, DocumentView, TextLanguage};
+use crate::document::{Document, TextLanguage};
 use crate::rich::Formats;
 use crate::schema::{LineLook, Plain, Schema};
 use crate::{TextChange, TextChanges};
@@ -71,7 +71,6 @@ pub enum SynHlColorScope {
     PunctuationImportant,
     Punctuation,
     VariableFunction,
-    VariableParameter,
     VariableConstant,
     VariableMutable,
     Variable,
@@ -96,7 +95,6 @@ impl SynHlColorScope {
             Self::PunctuationImportant => "punctuation_important",
             Self::Punctuation => "punctuation",
             Self::VariableFunction => "variable_function",
-            Self::VariableParameter => "variable_parameter",
             Self::VariableConstant => "variable_constant",
             Self::VariableMutable => "variable_mutable",
             Self::Variable => "variable",
@@ -470,7 +468,8 @@ struct SyntaxTree {
     parser: Parser,
     tree: Option<Tree>,
     revision: u64,
-    bytes: Vec<u8>,
+    /// The text it is of, shared with the colours of that revision.
+    bytes: Arc<[u8]>,
 }
 
 pub(crate) fn decorations(language: Language, bytes: &[u8]) -> Vec<SynHlStyle> {
@@ -513,9 +512,7 @@ impl Highlighter {
             .tree
             .as_ref()
             .and_then(|held| self.document.changes_since(held.revision));
-        let read = self.document.read()?;
-        let document = DocumentView::new(&*read);
-        let bytes = document.bytes();
+        let bytes = self.highlight().bytes()?;
         let held = self.tree.get_or_insert_with(|| {
             let mut parser = Parser::new();
             parser
@@ -525,21 +522,21 @@ impl Highlighter {
                 parser,
                 tree: None,
                 revision,
-                bytes: Vec::new(),
+                bytes: Arc::from([]),
             }
         });
         if let Some(tree) = held.tree.as_mut()
             && held.revision != revision
         {
-            let changes = changes.unwrap_or_else(|| TextChanges::between(&held.bytes, bytes));
+            let changes = changes.unwrap_or_else(|| TextChanges::between(&held.bytes, &bytes));
             // From the last, so each is still where it was.
             for change in changes.iter().rev() {
-                tree.edit(&input_edit(change, &held.bytes, bytes));
+                tree.edit(&input_edit(change, &held.bytes, &bytes));
             }
         }
         if held.tree.is_none() || held.revision != revision {
-            held.tree = held.parser.parse(bytes, held.tree.as_ref());
-            held.bytes = bytes.to_vec();
+            held.tree = held.parser.parse(&bytes[..], held.tree.as_ref());
+            held.bytes = bytes;
             held.revision = revision;
         }
         Some((held.tree.as_ref()?, &held.bytes))
