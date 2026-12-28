@@ -944,7 +944,7 @@ impl Root {
         let into = self
             .with_children(|children| children.focused_into(focused))
             .unwrap_or_default();
-        let docked = self.with_children(|children| children.went_into(focused));
+        let docked = self.with_children(|children| children.docked_into(focused));
         if let Some((dock, body)) = self.dock.borrow_mut().as_mut().zip(docked.flatten()) {
             dock.focused_into(body);
         }
@@ -959,6 +959,16 @@ impl Root {
                 be_sdk_api::shell_types::SurfaceEvent::ChildFocused(child),
             );
         }
+    }
+
+    /// `follow_focus`, once a person moved the keyboard, by a press or a key: the root's dock's ask for
+    /// it gives way, but to its own bars.
+    pub(super) fn follow_person(&self) {
+        let now = self.embedding.borrow().focused(None).map(|layer| layer.id);
+        if let Some(into) = now.filter(|layer| *layer != DOCK_LAYER) {
+            self.with_children(|children| children.went_into(into));
+        }
+        self.follow_focus();
     }
 
     /// The display `shown` is on as the windows its apps open are kept on it: clear of the bars of

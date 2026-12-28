@@ -310,16 +310,13 @@ impl Children {
         body.or_else(surface).or_else(child)
     }
 
-    /// The keyboard went into `layer`: the body of the root's dock that shows, as `docked_into` says.
-    /// An ask for another body ends, as the person went elsewhere meanwhile.
-    pub fn went_into(&mut self, layer: LayerId) -> Option<ChildId> {
-        let into = self.docked_into(layer);
-        if let Some(asked) = self.root_dock.ask.filter(|_| into.is_some())
-            && !self.docked_holds(asked, layer)
-        {
+    /// The person moved the keyboard into `layer`, not the root's dock's own: an ask of that dock's
+    /// for a body `layer` shows nothing of ends.
+    pub fn went_into(&mut self, layer: LayerId) {
+        let asked = self.root_dock.ask;
+        if asked.is_some_and(|asked| !self.docked_holds(asked, layer)) {
             self.root_dock.ask = None;
         }
-        into
     }
 
     /// Whether `layer` shows the body `asked` of the root's dock, or something in it.
