@@ -3251,6 +3251,12 @@ impl<H: Host> Replicas<H> {
                 ),
             );
         }
+        // That the account may not view it is the server's to say, not what was kept of it.
+        let hidden = cannot_join(peer, block) && !peer.uncreated(block);
+        let unsaid = match hidden && peer.is_attached() {
+            true => (peer.summary(block).await.err()).filter(ClientError::is_for_now),
+            false => None,
+        };
         let known = peer
             .known_summary(block)
             .is_some_and(|summary| summary.content_type == content_type);
@@ -3296,6 +3302,9 @@ impl<H: Host> Replicas<H> {
             return Ok(());
         } else {
             async {
+                if let Some(error) = unsaid {
+                    return Err(error);
+                }
                 peer.find(block, content_type).await?;
                 // Until the drain sends its creation the server does not know the block, and
                 // without access to it the server refuses its session: it opens as offline does
@@ -3511,9 +3520,9 @@ impl<H: Host> Replicas<H> {
                         H::status(shared, block, &status);
                         return Err(be_block_content::unopened(status.misread, gone).to_owned());
                     }
-                    // It opens once the account may view it (`take_openings_due`).
-                    if cannot_join(peer, block) {
-                        // What is kept may be out of date, and the server is about to say.
+                    // It opens once the account may view it (`take_openings_due`). Of one the server
+                    // did not answer for, nothing is said.
+                    if cannot_join(peer, block) && why.is_none() {
                         let hidden = !peer.uncreated(block) && !peer.is_attached();
                         if hidden && H::connecting(shared) {
                             self.unlinked.insert(block);
