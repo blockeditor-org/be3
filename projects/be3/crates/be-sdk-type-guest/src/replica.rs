@@ -5852,12 +5852,7 @@ where
                 operations
             }
         };
-        if !undone
-            && self
-                .visible
-                .refuses_child(&operations, &of.leaving(into))
-                .is_none()
-        {
+        if !undone && !self.visible.refuses_child(&operations, &of.leaving(into)) {
             let mut content = content.clone();
             for operation in &operations {
                 self.history.record_move(&content, operation, of.clone());
@@ -6326,8 +6321,8 @@ where
                 let Some(operations) = self.visible.child_operations(change, self.client) else {
                     return self.reply(id, Answer::Changed(false));
                 };
-                if let Some(why) = self.visible.refuses_child(&operations, leaving.as_slice()) {
-                    return self.reply(id, Answer::Locked(why));
+                if (self.visible).refuses_child(&operations, leaving.as_slice()) {
+                    return self.reply(id, Answer::Locked);
                 }
                 for operation in operations {
                     self.record_and_edit(operation, None, None, self.now);
@@ -6340,12 +6335,12 @@ where
                 into,
                 made,
             } => {
-                let mut locked = None;
+                let mut locked = false;
                 let leaving = of.leaving(into);
                 let moved = self.step(|replica| {
                     let operations = replica.step_move(of, step, into, made)?;
                     locked = replica.visible.refuses_child(&operations, &leaving);
-                    locked.is_none().then(|| Stepped {
+                    (!locked).then(|| Stepped {
                         operations,
                         ..Stepped::default()
                     })
@@ -6358,7 +6353,8 @@ where
                         }
                         Answer::Moved(encoded)
                     }
-                    None => locked.map_or(Answer::Changed(false), Answer::Locked),
+                    None if locked => Answer::Locked,
+                    None => Answer::Changed(false),
                 };
                 self.reply(id, answer);
             }

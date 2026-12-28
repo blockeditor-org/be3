@@ -254,13 +254,36 @@ impl Error {
         }
     }
 
-    /// Whether what was read is a newer build's, holding a variant or a must-understand member this
-    /// one does not know, rather than no value of the type at all.
+    /// Whether what was read may be a newer build's, by any change `compatible` allows or a limit
+    /// raised since, rather than what no build that shares the type writes. In doubt it is: what
+    /// is taken for damage is written over.
     pub fn is_newer(&self) -> bool {
-        matches!(
-            self.kind,
-            ErrorKind::UnknownVariant(_) | ErrorKind::NotUnderstood(_)
-        )
+        match self.kind {
+            ErrorKind::UnknownForm
+            | ErrorKind::UnknownVariant(_)
+            | ErrorKind::NotUnderstood(_)
+            // A nonzero number that may be zero since, which a field leaves out, or a list where an
+            // array was.
+            | ErrorKind::OutOfRange
+            | ErrorKind::Missing
+            // Bytes where text was.
+            | ErrorKind::Utf8
+            // Keys told apart by a field added since.
+            | ErrorKind::RepeatedKey
+            | ErrorKind::NotCanonical
+            | ErrorKind::TooDeep
+            | ErrorKind::OverBudget => true,
+            ErrorKind::Wire { expected, found } => expected.may_become(found),
+            ErrorKind::Number { expected, found } => found.widens(expected),
+            ErrorKind::Truncated
+            | ErrorKind::BadKey
+            | ErrorKind::BadLength
+            | ErrorKind::BadList
+            | ErrorKind::Repeated(_)
+            | ErrorKind::NotOneVariant
+            | ErrorKind::TooLarge
+            | ErrorKind::Trailing(_) => false,
+        }
     }
 
     /// The error, found under field `name`.

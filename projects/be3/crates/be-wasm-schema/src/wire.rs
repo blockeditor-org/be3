@@ -50,6 +50,19 @@ impl Wire {
         })
     }
 
+    /// Whether a later build may write as `found` what is written as this now: a wider number, or
+    /// something where there was nothing (`()` become a struct or an option).
+    pub(crate) fn may_become(self, found: Wire) -> bool {
+        match (self, found) {
+            (Wire::Empty, _) => true,
+            (Wire::Reference, _) | (_, Wire::Reference | Wire::Empty) => false,
+            _ => match (self.fixed_size(), found.fixed_size()) {
+                (Some(size), Some(wider)) => size < wider,
+                _ => false,
+            },
+        }
+    }
+
     /// Whether a value of this wire type has a length first.
     pub const fn has_length(self) -> bool {
         matches!(
@@ -120,6 +133,31 @@ impl Number {
             13 => Number::Char,
             _ => return None,
         })
+    }
+
+    /// Whether a list of these reads a list of `narrower` numbers, each widened (`widened`).
+    pub fn widens(self, narrower: Number) -> bool {
+        use Number::{F32, F64, I8, I16, I32, I64, I128, U16, U32, U64, U128};
+        let within = |kind: &[Number]| kind.contains(&self) && kind.contains(&narrower);
+        self.size() > narrower.size()
+            && (within(&[U16, U32, U64, U128])
+                || within(&[I8, I16, I32, I64, I128])
+                || within(&[F32, F64]))
+    }
+
+    /// `item`, a `narrower` number's bytes, as this one's, which `widens` it.
+    pub fn widened(self, narrower: Number, item: &[u8]) -> Vec<u8> {
+        if let (Number::F64, Ok(bytes)) = (self, item.try_into()) {
+            return f64::from(f32::from_le_bytes(bytes)).to_le_bytes().to_vec();
+        }
+        let signed = matches!(
+            narrower,
+            Number::I8 | Number::I16 | Number::I32 | Number::I64
+        );
+        let negative = signed && item.last().is_some_and(|byte| byte & 0x80 != 0);
+        let mut wide = item.to_vec();
+        wide.resize(self.size(), if negative { 0xff } else { 0 });
+        wide
     }
 
     pub const fn size(self) -> usize {

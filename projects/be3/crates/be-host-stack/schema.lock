@@ -722,7 +722,7 @@ struct Read
 
 enum Refusal
   1 Type
-  2 Unread
+  2 Newer
 
 struct SearchAsk
   1 text

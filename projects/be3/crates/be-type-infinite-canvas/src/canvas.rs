@@ -513,17 +513,21 @@ pub struct CanvasEntity {
     pub hidden: bool,
     pub group_id: Option<Uuid>,
     pub locked: bool,
-    /// Why this build does not read all the entity is, if it does not, so that it takes no change
-    /// here but to be removed. One whose shape is not read is a dashed box that says so.
+    /// Why this build does not read all the entity is, if it does not: a newer version's takes no
+    /// change here but to be removed. One whose shape is not read is a dashed box that says so.
     pub misread: Option<Misread>,
     pub components: Vec<CanvasComponent>,
 }
 
 impl CanvasEntity {
-    /// Whether it takes no change here: the person locked it, or this build does not read all of
+    /// Whether it takes no change here: the person locked it, or only a newer build reads all of
     /// it.
     pub fn is_locked(&self) -> bool {
-        self.locked || self.misread.is_some()
+        self.locked || self.is_newer()
+    }
+
+    pub fn is_newer(&self) -> bool {
+        self.misread == Some(Misread::Newer)
     }
 
     /// Whether it holds what this build does not read, itself or in a component's value, which a

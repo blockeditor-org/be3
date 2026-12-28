@@ -202,8 +202,8 @@ pub struct DatabaseEnumOption {
     pub color: ChoiceColor,
     pub icon: ChoiceIcon,
     pub closed: bool,
-    /// Why this build does not read all the option is, such as its icon, if it does not, so that
-    /// it takes no change here.
+    /// Why this build does not read all the option is, such as its icon, if it does not: a newer
+    /// version's takes no change here.
     pub misread: Option<Misread>,
 }
 
@@ -218,15 +218,19 @@ pub struct DatabaseField {
     pub relation_options: DatabaseRelationOptions,
     pub default_option: Option<Uuid>,
     /// Why this build does not read all the field is, such as its type, if it does not: neither
-    /// the field nor a cell of it is changed here.
+    /// a newer version's nor a cell of it is changed here.
     pub misread: Option<Misread>,
 }
 
 impl DatabaseField {
-    /// Whether `row`'s cell of the field takes no change here: this build does not read all the
-    /// field is, or only a newer one reads the cell. A damaged cell is written over or cleared.
+    /// Whether `row`'s cell of the field takes no change here: only a newer build reads all the
+    /// field is, or the cell. A damaged cell is written over or cleared.
     pub fn locks(&self, row: &DatabaseRow) -> bool {
-        self.misread.is_some() || row.misread(self.id) == Some(Misread::Newer)
+        self.is_newer() || row.misread(self.id) == Some(Misread::Newer)
+    }
+
+    pub fn is_newer(&self) -> bool {
+        self.misread == Some(Misread::Newer)
     }
 
     pub fn option(&self, id: Uuid) -> Option<&DatabaseEnumOption> {

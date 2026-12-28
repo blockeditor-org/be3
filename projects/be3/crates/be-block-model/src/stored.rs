@@ -194,7 +194,7 @@ fn fits(kept: &Kept, depth: usize) -> Result<(), Misread> {
     for field in kept.fields.values() {
         let levels = be_wasm_schema::levels(&field.bytes)?;
         if 3 * depth as u32 + 1 + levels > MAX_DEPTH {
-            return Err(Misread::Damaged);
+            return Err(Misread::Newer);
         }
     }
     Ok(())
@@ -674,7 +674,7 @@ impl Loading {
         depth: usize,
     ) -> Result<(), Misread> {
         if depth > DEEPEST_OBJECTS {
-            return Err(Misread::Damaged);
+            return Err(Misread::Newer);
         }
         let mut fields = layout.blank.clone();
         let mut kept = Kept::default();
@@ -730,8 +730,8 @@ impl Loading {
         Ok(())
     }
 
-    /// A field's value, or why it is not one this build can read. What no build reads fails the
-    /// whole document.
+    /// A field's value, or why it is not one this build can read. What cannot be written back
+    /// fails the whole document.
     fn field(
         &mut self,
         wire: Wire,
@@ -747,7 +747,9 @@ impl Loading {
                 .map_or(true, |value| self.sound(value, shape))
             {
                 true => Ok(value),
-                false => Err(Misread::Damaged),
+                // Too deep, unless it does not even walk.
+                false => be_wasm_schema::levels(&hold(Key::new(1), wire, contents))
+                    .map_or_else(|error| Err(error.into()), |_| Err(Misread::Newer)),
             };
         };
         let items = match messages(wire, contents) {
@@ -845,13 +847,20 @@ fn load_series(
         }
         ListForm::Packed(number) => {
             let (&found, numbers) = contents.split_first().ok_or(Misread::Damaged)?;
-            if Number::of(found).is_none() {
-                return Err(Misread::Newer);
+            let found = Number::of(found).ok_or(Misread::Newer)?;
+            let items = numbers.chunks_exact(found.size());
+            if !items.remainder().is_empty() {
+                return Err(Misread::Damaged);
             }
-            let items = numbers.chunks_exact(number.size());
-            (found == number as u8 && items.remainder().is_empty())
-                .then(|| items.map(held).collect())
-                .ok_or(Misread::Damaged)
+            if found == number {
+                Ok(items.map(held).collect())
+            } else if number.widens(found) {
+                let wide = items.map(|item| held(&number.widened(found, item)));
+                Ok(wide.collect())
+            } else {
+                let expected = number;
+                Err(Error::new(ErrorKind::Number { expected, found }).into())
+            }
         }
         ListForm::Bytes => Ok(contents.chunks_exact(1).map(held).collect()),
     }

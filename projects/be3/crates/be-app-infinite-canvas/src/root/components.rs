@@ -139,7 +139,7 @@ fn ComponentRow(state: CanvasState, schema_id: Uuid) -> NodeId {
             || state
                 .selected_entities()
                 .iter()
-                .any(|entity| entity.misread.is_some())
+                .any(|entity| entity.is_newer())
     });
     let add_all = move || {
         state.edit_components(|entities, selected| {

@@ -254,9 +254,9 @@ pub mod types {
     pub enum Changed {
         /// It did not apply.
         Not,
-        /// It did not apply, as the container holds what this build does not read there
-        /// (`Status::misread`), for that reason.
-        Locked(Misread),
+        /// It did not apply, as the container holds what only a newer build reads there
+        /// (`Status::misread`).
+        Locked,
         Made,
         /// A container's part of a move (`Change::Move`), by these operations.
         Moved(Vec<Vec<u8>>),

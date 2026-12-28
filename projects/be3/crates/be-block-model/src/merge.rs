@@ -6,7 +6,9 @@ use be_lib_diff::changed_regions;
 
 use be_lib_sequence::marks::{Rich, Scope, Seed};
 
-use crate::{Encoded, Items, Kept, Kind, Object, ObjectId, Objects, Place, Sequence, Tree, Value};
+use crate::{
+    Encoded, Items, Kept, KeptField, Kind, Object, ObjectId, Objects, Place, Sequence, Tree, Value,
+};
 
 /// How a merge settles what both sides changed, and how many such places it met.
 #[derive(Default)]
@@ -82,7 +84,14 @@ pub(crate) fn merge3(
                 &mut dropped,
                 &mut conflicts,
             ),
-            (before, mine, other) => merge_object(before, mine, other, &mut conflicts),
+            (before, mine, other) => {
+                let kind = || {
+                    [ours, theirs]
+                        .iter()
+                        .find_map(|side| side.kind_of(root, id))
+                };
+                merge_object(before, mine, other, kind, &mut conflicts)
+            }
         };
         if let Some(object) = resolved {
             kept.insert(id, object);
@@ -117,6 +126,7 @@ pub(crate) fn merge3(
     rebuild_lists(root, &mut merged, base, ours, theirs, &mut conflicts);
     // Moves each side could make may nest too deep together.
     conflicts.count += merged.lift(root);
+    merged.drop_filled(root);
     // Its sequences keep ours's identities where the merge left them as they were (`spliced`):
     // an edit made on ours and applied after the merge still lands.
     (merged, conflicts)
@@ -168,6 +178,7 @@ fn merge_object(
     base: Option<&Object>,
     ours: Option<&Object>,
     theirs: Option<&Object>,
+    kind: impl Fn() -> Option<Kind>,
     conflicts: &mut Conflicts,
 ) -> Option<Object> {
     if theirs == ours {
@@ -178,7 +189,7 @@ fn merge_object(
         // (`spliced`), which the session's edits name.
         return match (base, ours, theirs) {
             (Some(base), Some(ours), Some(theirs)) => {
-                Some(merge_fields(base, ours, theirs, conflicts))
+                Some(merge_fields(base, ours, theirs, kind, conflicts))
             }
             _ => theirs.cloned(),
         };
@@ -187,10 +198,16 @@ fn merge_object(
         return ours.cloned();
     }
     match (base, ours, theirs) {
-        (Some(base), Some(ours), Some(theirs)) => Some(merge_fields(base, ours, theirs, conflicts)),
-        (None, Some(ours), Some(theirs)) => {
-            Some(merge_fields(&blank_like(ours), ours, theirs, conflicts))
+        (Some(base), Some(ours), Some(theirs)) => {
+            Some(merge_fields(base, ours, theirs, kind, conflicts))
         }
+        (None, Some(ours), Some(theirs)) => Some(merge_fields(
+            &blank_like(ours),
+            ours,
+            theirs,
+            kind,
+            conflicts,
+        )),
         (_, Some(ours), _) => {
             conflicts.count += 1;
             Some(ours.clone())
@@ -206,60 +223,123 @@ fn merge_fields(
     base: &Object,
     ours: &Object,
     theirs: &Object,
+    kind: impl Fn() -> Option<Kind>,
     conflicts: &mut Conflicts,
 ) -> Object {
     let parent = pick(&base.parent, &ours.parent, &theirs.parent, conflicts);
+    let mut kept = [base, ours, theirs].map(|side| side.kept.fields.clone());
+    let settled = settle_unread([base, ours, theirs], &mut kept, kind, conflicts);
     let fields = ours.fields.mapped(|index, mine| {
-        if base.fields.same_at(index, &theirs.fields) {
-            return None;
+        let other = theirs.fields.get(index)?;
+        match settled.get(&index) {
+            Some(Side::Ours) => None,
+            // All theirs, made into ours, but for a `Latest`, whose stamps would tell.
+            Some(Side::Theirs) => match other {
+                Value::Latest(_) => Some(other.clone()),
+                _ => merge_value(mine, mine, other, conflicts),
+            },
+            None if base.fields.same_at(index, &theirs.fields) => None,
+            None => merge_value(base.fields.get(index)?, mine, other, conflicts),
         }
-        let (before, other) = (base.fields.get(index)?, theirs.fields.get(index)?);
-        Some(match (before, mine, other) {
-            (Value::Count(before), Value::Count(mine), Value::Count(other)) => Value::Count(
-                before
-                    .saturating_add(mine.saturating_sub(*before))
-                    .saturating_add(other.saturating_sub(*before)),
-            ),
-            (Value::Register(_), Value::Register(_), Value::Register(_)) => {
-                pick(before, mine, other, conflicts)
-            }
-            (Value::Map(before), Value::Map(mine), Value::Map(other)) => {
-                Value::Map(merge_entries(before, mine, other, conflicts))
-            }
-            (Value::Grid(before), Value::Grid(mine), Value::Grid(other)) => {
-                Value::Grid(crate::Cells::merge(before, mine, other, conflicts))
-            }
-            (Value::Latest(before), Value::Latest(mine), Value::Latest(other)) => {
-                Value::Latest(match conflicts.toward {
-                    true => crate::latest::merged_toward(before, mine, other),
-                    false => crate::latest::merge(mine, other),
-                })
-            }
-            (Value::Text(before), Value::Text(mine), Value::Text(other)) => {
-                Value::Text(Box::new(merge_text(before, mine, other, conflicts)))
-            }
-            (Value::Rich(before), Value::Rich(mine), Value::Rich(other)) => {
-                Value::Rich(Box::new(merge_rich(before, mine, other, conflicts)))
-            }
-            (Value::Series(before), Value::Series(mine), Value::Series(other)) => {
-                Value::Series(Box::new(merge_series(before, mine, other, conflicts)))
-            }
-            _ => return None,
-        })
     });
+    let [before, mine, other] = kept;
     let kept = Kept {
-        fields: merge_entries(
-            &base.kept.fields,
-            &ours.kept.fields,
-            &theirs.kept.fields,
-            conflicts,
-        ),
+        fields: merge_entries(&before, &mine, &other, conflicts),
     };
     Object {
         parent,
         fields,
         kept,
     }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Side {
+    Ours,
+    Theirs,
+}
+
+/// Whose each field is, by its place, that `ours` and `theirs` keep differently for not reading
+/// it: its value and what is kept of it are one, taken whole from either side. `kept` is what
+/// each side keeps, and then agrees on those.
+fn settle_unread(
+    sides: [&Object; 3],
+    kept: &mut [BTreeMap<u32, KeptField>; 3],
+    kind: impl Fn() -> Option<Kind>,
+    conflicts: &mut Conflicts,
+) -> BTreeMap<usize, Side> {
+    let mut settled = BTreeMap::new();
+    if kept[1] == kept[2] {
+        return settled;
+    }
+    let Some(kind) = kind() else {
+        return settled;
+    };
+    for (index, property) in kind.properties.iter().enumerate() {
+        let id = property.id;
+        let [before, mine, other] =
+            sides.map(|side| (side.fields.get(index), side.kept.fields.get(&id)));
+        if mine.1 == other.1 {
+            continue;
+        }
+        let side = match pick(&before, &mine, &other, conflicts) == other {
+            true => Side::Theirs,
+            false => Side::Ours,
+        };
+        settled.insert(index, side);
+        let taken = match side {
+            Side::Ours => mine.1,
+            Side::Theirs => other.1,
+        };
+        for kept in kept.iter_mut() {
+            match taken {
+                Some(field) => kept.insert(id, field.clone()),
+                None => kept.remove(&id),
+            };
+        }
+    }
+    settled
+}
+
+/// `mine` with what both sides made of `before`, but for a list, which `rebuild_lists` merges.
+fn merge_value(
+    before: &Value,
+    mine: &Value,
+    other: &Value,
+    conflicts: &mut Conflicts,
+) -> Option<Value> {
+    Some(match (before, mine, other) {
+        (Value::Count(before), Value::Count(mine), Value::Count(other)) => Value::Count(
+            before
+                .saturating_add(mine.saturating_sub(*before))
+                .saturating_add(other.saturating_sub(*before)),
+        ),
+        (Value::Register(_), Value::Register(_), Value::Register(_)) => {
+            pick(before, mine, other, conflicts)
+        }
+        (Value::Map(before), Value::Map(mine), Value::Map(other)) => {
+            Value::Map(merge_entries(before, mine, other, conflicts))
+        }
+        (Value::Grid(before), Value::Grid(mine), Value::Grid(other)) => {
+            Value::Grid(crate::Cells::merge(before, mine, other, conflicts))
+        }
+        (Value::Latest(before), Value::Latest(mine), Value::Latest(other)) => {
+            Value::Latest(match conflicts.toward {
+                true => crate::latest::merged_toward(before, mine, other),
+                false => crate::latest::merge(mine, other),
+            })
+        }
+        (Value::Text(before), Value::Text(mine), Value::Text(other)) => {
+            Value::Text(Box::new(merge_text(before, mine, other, conflicts)))
+        }
+        (Value::Rich(before), Value::Rich(mine), Value::Rich(other)) => {
+            Value::Rich(Box::new(merge_rich(before, mine, other, conflicts)))
+        }
+        (Value::Series(before), Value::Series(mine), Value::Series(other)) => {
+            Value::Series(Box::new(merge_series(before, mine, other, conflicts)))
+        }
+        _ => return None,
+    })
 }
 
 /// The client a merge's own insertions are made under (`spliced`): one of its own for each

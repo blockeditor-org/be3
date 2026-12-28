@@ -5272,7 +5272,7 @@ async fn apply(
                     };
                     reply.send(match made.await {
                         None => ChildAnswer::Lost,
-                        Some(Changed::Locked(why)) => ChildAnswer::Refused(Refusal::Unread(why)),
+                        Some(Changed::Locked) => ChildAnswer::Refused(Refusal::Newer),
                         Some(Changed::Not) => ChildAnswer::Refused(Refusal::Type),
                         Some(_) if copied() => ChildAnswer::Made,
                         Some(_) => ChildAnswer::Refused(Refusal::Type),

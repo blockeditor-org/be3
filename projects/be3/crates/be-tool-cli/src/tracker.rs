@@ -1431,8 +1431,7 @@ impl<S: ObjectStore> Tracker<S> {
         labels: &Labels,
     ) -> Result<be_block_content::Edit, String> {
         if field.locks(current) {
-            let why = field.misread.unwrap_or(be_block_content::Misread::Newer);
-            return Err(be_block_content::not_changed(&field.name, why));
+            return Err(be_block_content::changed_by_newer(&field.name));
         }
         if field.field_type == DatabaseFieldType::Relation && field.relation_options.multiple {
             let wanted = self.wanted_links(current, field, assignment, labels)?;

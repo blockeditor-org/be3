@@ -12,6 +12,7 @@ struct DamagedRow
 
 enum DamagedValue
   1 String
+  2 Number
 
 enum NewerColor
   1 Gray
@@ -73,4 +74,11 @@ struct PaintedOption
   2 color
 
 struct PaintedSchema
+  1 fields
+
+struct RuinedField
+  1 name
+  2 field_type
+
+struct RuinedSchema
   1 fields

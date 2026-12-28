@@ -142,6 +142,13 @@ struct KeepsAll
 struct KeepsSetting
   1 setting
 
+struct KeyFar
+  1 at
+  2 far
+
+struct KeyNear
+  1 at
+
 struct Linked
   1 to
   2 many
@@ -279,6 +286,18 @@ enum ShapeV2
 struct ShapeV2#Square
   1 side
   2 label
+
+struct SizedV1
+  1 size
+
+struct SizedV2
+  1 size
+
+struct SizesV1
+  1 sizes
+
+struct SizesV2
+  1 sizes
 
 enum ToneClosed
   1 Plain

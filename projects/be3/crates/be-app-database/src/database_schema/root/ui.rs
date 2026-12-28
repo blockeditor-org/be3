@@ -1,5 +1,5 @@
 use be_sdk_beui::be_block_content::BlockContent;
-use be_sdk_beui::be_block_content::{Edit, unread as unread_words};
+use be_sdk_beui::be_block_content::{Edit, Misread, unread as unread_words};
 use be_sdk_beui::beui::canvas::Interactive;
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::styled::*;
@@ -184,17 +184,18 @@ fn FieldRow(
     });
     let kind = create_memo(move || {
         field.with(|field| {
-            let field = field.as_ref().filter(|field| field.misread.is_none())?;
+            let field = field.as_ref().filter(|field| !field.is_newer())?;
             Some(field.field_type)
         })
     });
     let misread =
         create_memo(move || field.with(|field| field.as_ref().and_then(|field| field.misread)));
-    let unread = create_memo(move || misread.get().is_some());
+    let newer = create_memo(move || misread.get() == Some(Misread::Newer));
+    let damaged = create_memo(move || misread.get() == Some(Misread::Damaged));
     let said = create_memo(move || {
         (misread.get()).map_or_else(String::new, |misread| unread_words(misread).to_owned())
     });
-    let off = create_memo(move || read_only.get() || unread.get());
+    let off = create_memo(move || read_only.get() || newer.get());
     let renamed = move |name: String| {
         schema.operate(DatabaseSchema::rename_field(id, name));
     };
@@ -232,7 +233,7 @@ fn FieldRow(
                             />
                         </Frame>
                         <Show
-                            value={unread}
+                            value={newer}
                             fallback={move || view! {
                                 <Select
                                     options={view! {
@@ -283,6 +284,9 @@ fn FieldRow(
                     </Toolbar>
                 </Interactive>
             </List>
+            <Show value={damaged}>
+                <Text color=TextColor::Muted>{said}</Text>
+            </Show>
             <Show value={kind}>|kind: ReadSignal<DatabaseFieldType>|
                 <Match value={kind}>
                     <Case is={DatabaseFieldType::Number}>
@@ -568,7 +572,7 @@ fn EnumOptionRow(
     let option_id = option.with_untracked(|option| option.id);
     let name = create_memo(move || option.with(|option| option.name.clone()));
     let misread = create_memo(move || option.with(|option| option.misread));
-    let off = create_memo(move || read_only.get() || misread.get().is_some());
+    let off = create_memo(move || read_only.get() || misread.get() == Some(Misread::Newer));
     let closed = create_memo(move || option.with(|option| option.closed));
     let default = create_memo(move || {
         field

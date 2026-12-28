@@ -37,8 +37,8 @@ fn an_entry_this_build_cannot_read_is_kept_and_takes_no_change() {
         "only the entry is locked"
     );
 
-    assert_eq!(older.unread_naming(block), Some(Misread::Newer));
-    assert_eq!(older.unread_naming(Uuid::from_u128(8)), None);
+    assert!(older.locks_naming(block));
+    assert!(!older.locks_naming(Uuid::from_u128(8)));
 
     for value in [Some(&Cell::Number(9)), None] {
         let edit = CellRow::CELLS.put(row, &2, value).into();

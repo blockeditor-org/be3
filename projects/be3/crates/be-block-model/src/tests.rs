@@ -29,12 +29,15 @@ mod a_column_removed_on_one_side_stays_removed_when_the_other_edits_a_card_in_it
 mod a_column_removed_on_one_side_stays_removed_when_the_other_moves_a_card_into_it;
 mod a_damaged_entry_is_written_over_or_removed;
 mod a_damaged_field_is_kept_until_it_is_written_over;
+mod a_damaged_field_of_any_kind_is_written_over_by_an_edit_of_it;
+mod a_damaged_field_or_entry_that_names_a_block_lets_it_go;
 mod a_document_follows_another_over_an_entry_it_cannot_read;
 mod a_document_reads_back_what_it_was_built_from;
 mod a_document_round_trips_every_kind_of_field_through_bytes;
 mod a_document_split_into_parts_loads_back_whole;
 mod a_field_added_to_a_type_after_a_document_was_saved_can_be_set;
 mod a_field_changed_on_one_side_merges_to_that_change_from_either_side;
+mod a_field_one_side_wrote_and_the_other_a_newer_build_did_conflicts;
 mod a_form_only_a_newer_build_knows_is_told_from_damage_in_a_document_in_parts;
 mod a_gestures_steps_fold_into_one_that_stays_as_small_as_its_last_values;
 mod a_grid_grown_the_same_way_on_both_sides_keeps_both_paints;
@@ -53,6 +56,7 @@ mod a_model_built_too_deep_makes_a_document_that_loads;
 mod a_model_encodes_as_its_document_is_saved;
 mod a_move_that_changes_nothing_has_no_step;
 mod a_node_cannot_move_inside_itself;
+mod a_number_a_later_build_made_wider_is_told_from_damage;
 mod a_paint_the_other_side_cropped_away_counts_as_a_conflict;
 mod a_peer_edit_under_local_edits_touches_only_what_either_changed;
 mod a_pending_edit_of_any_kind_carries_over_onto_content_loaded_afresh;
@@ -729,8 +733,8 @@ enum Cell {
 #[schema(unfrozen, closed)]
 enum NewerCell {
     Number(u32),
-    /// Not a word, whose bytes are no text.
-    Word(Vec<u8>),
+    /// Not a word.
+    Word(u32),
     Linked(BlockRef),
 }
 #[derive(Clone, Debug, Default, Model, PartialEq)]

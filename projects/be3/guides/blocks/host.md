@@ -41,12 +41,11 @@ was added, opens as any other. Only content that was had and does not read
 is unreadable. Its editors show one sentence for it, the same in every app
 (`be_block_content::unopened`), and the reason in full goes to the log.
 
-`Status::misread` says why content does not read, wholly or in part: `Damaged`, or `Newer` when it
-holds a variant or a critical field this build does not know. A part that does not read shows the
-field's default and is kept as it was through this build's saves: a newer one takes no change here,
-and a damaged one is written over. A block the host holds itself (settings, input remaps) is reset
-when it does not open for damage, with a notice, and never when it opens; one the server has yet to take too, as the blank is
-written here. One a newer build wrote is left as it is, as devices of other
+`Status::misread` says why content does not read, wholly or in part: `Damaged`, or `Newer` when a
+later version may have written it, as with a variant or a critical field this build does not know. A
+part that does not read shows the field's default and is kept as it was through this build's saves: a
+newer one takes no change here, and a damaged one is written over. A block the host holds itself (settings, input remaps) is reset
+when it does not open for damage, with a notice, and never when it opens; one the server has yet to take too, as the blank is written here. One a newer build wrote is left as it is, as devices of other
 builds share it, and a notice says that this device needs an update. Nor is one reset that is locked,
 or gone for good (below), which for a local account is every block whose head this device lacks.
 

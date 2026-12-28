@@ -412,7 +412,7 @@ where
 
     fn shape() -> Shape {
         Shape::Map {
-            accepts: schema::accepts::<V>,
+            accepts: schema::accepts_entry::<K, V>,
         }
     }
 

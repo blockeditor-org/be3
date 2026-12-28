@@ -70,5 +70,7 @@ fn a_log_stops_at_an_entry_only_a_newer_build_knows() {
         let step = be_wasm_schema::encode(&Served::Entry(sent)).unwrap();
         assert_eq!(Step::decode(&step), Err(KeyError::Newer));
     }
-    assert_eq!(Entry::decode(b"noise"), Err(KeyError::Record));
+    let sent = entry(None).encode();
+    let cut = &sent[..sent.len() - 1];
+    assert_eq!(Entry::decode(cut), Err(KeyError::Record));
 }

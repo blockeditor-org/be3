@@ -5037,7 +5037,7 @@ impl<H: Host> Replicas<H> {
         self.wait_for(ctx, answered)
             .await
             .and_then(Outcome::decode)
-            .is_ok_and(|changed: Changed| !matches!(changed, Changed::Not | Changed::Locked(_)))
+            .is_ok_and(|changed: Changed| !matches!(changed, Changed::Not | Changed::Locked))
     }
 
     pub async fn seal(&mut self, ctx: Ctx<'_, H>, block: Uuid, force: bool) {

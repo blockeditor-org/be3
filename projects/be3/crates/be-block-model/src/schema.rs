@@ -60,6 +60,9 @@ pub struct Property {
 /// Why a type does not read an encoded value, if it does not.
 pub type Accepts = fn(&[u8]) -> Result<(), Misread>;
 
+/// Why a map does not read an entry's encoded key and value, if it does not.
+pub type AcceptsEntry = fn(&[u8], &[u8]) -> Result<(), Misread>;
+
 pub enum Shape {
     Register {
         /// Why the field's type does not read a value, if it does not.
@@ -70,8 +73,8 @@ pub enum Shape {
     Rich,
     List(fn() -> Kind),
     Map {
-        /// Why its values' type does not read an entry's value, if it does not.
-        accepts: Accepts,
+        /// Why its types do not read an entry's key and value, if they do not.
+        accepts: AcceptsEntry,
     },
     Grid,
     Latest,
@@ -102,6 +105,15 @@ impl Shape {
 
 pub(crate) fn accepts<T: for<'a> Decode<'a>>(bytes: &[u8]) -> Result<(), Misread> {
     stored::decode::<T>(bytes).map(drop)
+}
+
+pub(crate) fn accepts_entry<K, V>(key: &[u8], value: &[u8]) -> Result<(), Misread>
+where
+    K: for<'a> Decode<'a>,
+    V: for<'a> Decode<'a>,
+{
+    accepts::<K>(key)?;
+    accepts::<V>(value)
 }
 
 /// The fields of `model`, as its document's root holds them.
