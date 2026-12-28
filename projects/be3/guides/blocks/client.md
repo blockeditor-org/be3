@@ -861,7 +861,7 @@ sends it. `Peer::write` does both.
   says, or for one made here that the server never had, as making it in its
   parent would give now, its parent judged the same way when it waits too. It is none
   while no summary says so, which never counts as lost; a parent's summary is kept as
-  long as a creation set aside in it (`State::set_aside_places`).
+  long as something waits to be made in it (`State::places_to_make_in`).
   Entries said in the log of a block the server has are not moved with them: the
   drain has each refused on its own (`Peer::not_appended`).
   A block set aside before the server had it and what was made in it go only

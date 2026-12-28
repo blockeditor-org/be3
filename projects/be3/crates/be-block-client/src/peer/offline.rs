@@ -1993,7 +1993,14 @@ impl<S: ObjectStore> Peer<S> {
                 if let Op::Create(creation) = op
                     && creation.block == block
                 {
+                    let place = (self.refs.summary(block)).and_then(|made| made.parent?.block());
                     self.forget_made(creation)?;
+                    // Where it was to be made was kept for it alone, if access to that was lost.
+                    if let Some(place) = place.and_then(|place| self.refs.summary(place))
+                        && !place.access.can_know_exists()
+                    {
+                        self.refs.forget(&[place.id].into())?;
+                    }
                     self.made_as(block, &HashSet::new())?;
                 }
             }

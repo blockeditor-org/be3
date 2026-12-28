@@ -2,7 +2,8 @@ use super::*;
 
 /// A note made offline in a workspace this account is taken out of whole, so the server says
 /// nothing of the workspace to it: the note is set aside, not tried for ever, whether the server
-/// refuses it or this device can not get it a key.
+/// refuses it or this device can not get it a key. Once it is discarded nothing is kept of the
+/// workspace either.
 #[tokio::test]
 async fn a_note_made_offline_where_nothing_is_any_more_is_set_aside() {
     for outdated in [false, true] {
@@ -23,6 +24,8 @@ async fn a_note_made_offline_where_nothing_is_any_more_is_set_aside() {
         let unsent = device.unsent();
         assert_eq!(unsent.len(), 1);
         assert_eq!(unsent[0].access, Some(Access::None));
+        assert_eq!(device.expire_unsent(note).unwrap(), [note]);
+        assert!(device.known_summary(away.team).is_none(), "nothing of it");
 
         away.harness.stop().await;
     }
