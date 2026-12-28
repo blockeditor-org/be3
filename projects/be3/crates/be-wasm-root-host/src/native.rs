@@ -916,6 +916,18 @@ impl Root {
         self.core.drag_files(window, drag)
     }
 
+    /// Steps the root with what came for it since its last frame, until `until`, while the host's
+    /// next frame waits for the display. What is left, or what it asks of its host, waits for that
+    /// frame. Under `sim` only a frame's rounds step it.
+    pub fn go_on(&mut self, until: Instant) -> Result<(), String> {
+        if self.pacer.is_some() || self.drawing() {
+            return Ok(());
+        }
+        self.core.settle(Some(until))?;
+        self.ring_if_owed();
+        Ok(())
+    }
+
     /// Draws a frame for `request`, waiting for the root's children until `deadline` and for the
     /// root itself as long as it takes, up to its patience past the deadline. A root that
     /// trapped, panicked or took longer says why, and draws nothing again.

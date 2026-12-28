@@ -69,7 +69,12 @@ impl Frames {
 
     fn apps(&self) -> impl Iterator<Item = (&str, (u64, f64))> {
         let all = self.0.iter().map(|(name, said)| (name.as_str(), *said));
-        all.filter(|(name, _)| !matches!(*name, "window" | "root passes" | "app rounds"))
+        all.filter(|(name, _)| {
+            !matches!(
+                *name,
+                "window" | "root passes" | "root between frames" | "app rounds"
+            )
+        })
     }
 }
 

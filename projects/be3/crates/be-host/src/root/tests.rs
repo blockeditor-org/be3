@@ -17,9 +17,25 @@ mod glass_over_a_slab_that_ceases_to_be_glass_is_redrawn;
 mod glass_whose_most_frost_changes_is_redrawn_whole;
 mod growing_and_shrinking_a_window_keeps_one_picture_for_its_glass;
 mod keys_go_to_the_hosts_window_once_the_one_last_pressed_in_closed;
+mod the_root_steps_between_two_frames_only_until_the_display_refreshes;
+mod the_root_steps_between_two_frames_within_one_budget_however_often_it_is_woken;
 mod the_root_window_redraws_only_the_layers_a_frame_changed;
 mod what_the_core_asks_another_frame_for_gets_one;
 mod what_the_root_window_repaints_is_what_it_shows_drawn_whole;
+
+/// A frame that began at `started`, of a display that does not say when it refreshes.
+fn framed(started: std::time::Instant) -> beui::native::FrameTiming {
+    use std::time::Duration;
+    beui::native::FrameTiming {
+        refreshed: None,
+        started,
+        updated: Duration::ZERO,
+        prepared: Duration::ZERO,
+        presented: Duration::ZERO,
+        missed: 0,
+        moves: false,
+    }
+}
 
 fn layer(id: u64, x: f32, size: f32) -> Layer {
     Layer {

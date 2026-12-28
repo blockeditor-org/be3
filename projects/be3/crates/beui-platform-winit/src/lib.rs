@@ -803,6 +803,8 @@ impl ApplicationHandler for Runner {
             .reports
             .system_preferences(self.preferences.layer());
         self.prepared = false;
+        // The redraw comes as the display next refreshes.
+        self.app.woken();
         self.request_redraw();
         let Some(surface) = &self.surface else {
             return;

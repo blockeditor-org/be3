@@ -929,7 +929,12 @@ impl Runner {
                     });
                 }
             }
-            Message::Wake => self.redraw = true,
+            Message::Wake => {
+                self.redraw = true;
+                if self.refreshes.awaited {
+                    self.app.woken();
+                }
+            }
         }
     }
 

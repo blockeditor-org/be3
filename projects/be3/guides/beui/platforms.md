@@ -423,6 +423,11 @@ take the next one's. The runner asks the view for the next `Choreographer` callb
 (`BeuiView.askRefresh`), which says when it was (`WindowReports::refreshed`, the time the frame is
 drawn for) and how often the display refreshes now. At rest none is asked for.
 
+**Wakes between frames.** On every native platform, an app woken while its next frame waits for the
+display is told at once (`App::woken`, `Program::woken`), for what shows nothing: the frame still comes
+as it would have. winit tells of every wake, also at rest, so a program goes by when the last frame it was
+told of began (`Program::framed`).
+
 **Missed frames.** Once what moved in a window, by itself or under a finger, is still, the runner
 logs how many refreshes it had no new frame for, if any (`beui-runner/src/missed.rs`).
 

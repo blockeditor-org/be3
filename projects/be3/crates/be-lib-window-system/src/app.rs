@@ -215,6 +215,11 @@ pub trait App {
     /// Runs a frame, if the app has one to run; `None` once it exited or before it resumed.
     fn frame(&mut self, platform: &mut dyn PlatformHandle, safe_area: SafeArea) -> Option<Frame>;
 
+    /// The app was woken, and the frame that follows has yet to come: it may go on with what woke it
+    /// meanwhile, if that shows nothing. A platform may call this at every wake, also at rest, when
+    /// that frame is not near, so the app goes by when its last one began.
+    fn woken(&mut self) {}
+
     /// Presents what the last frame drew: whether it presents again.
     fn present(&mut self) -> bool;
 
