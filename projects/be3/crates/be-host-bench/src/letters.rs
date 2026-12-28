@@ -3,7 +3,9 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
-use crate::documents::{NOTES, PARAGRAPH, notes_of};
+use be_type_text::{TextBlock, TextLanguage};
+
+use crate::documents::{NOTES, PARAGRAPH, texts_of};
 use crate::measured::{drawn, metric, steps};
 use crate::{Host, LONG, SIZE, Settings, longest, longest_app, server};
 
@@ -11,19 +13,35 @@ const SENTENCE: &str = "call the office about the keys, then buy bread. ";
 /// Between a letter and the next.
 const EACH: Duration = Duration::from_millis(100);
 const TEXT: &str = "#text.surface";
-const SIZES: [(&str, usize); 3] = [
-    ("Text of 1 KB", 1_000),
-    ("Text of 100 KB", 100_000),
-    ("Text of 1 MB", 1_000_000),
-];
+const FUNCTION: &str = "/// Adds two numbers.
+fn add(first: u32, second: u32) -> u32 {
+    let sum = first + second; // of both
+    sum
+}
+
+";
+
+fn note(bytes: usize) -> TextBlock {
+    TextBlock::new(PARAGRAPH.repeat(bytes / PARAGRAPH.len()))
+}
+
+fn code(bytes: usize) -> TextBlock {
+    TextBlock::new(FUNCTION.repeat(bytes / FUNCTION.len())).with_language(TextLanguage::of("rs"))
+}
 
 pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), String> {
     let mut host = Host::start(settings, SIZE)?;
     host.signs_in(server)?;
-    let texts = SIZES.map(|(name, bytes)| (name, bytes / PARAGRAPH.len()));
-    host.imports("letters, import", settings, NOTES, &notes_of(&texts))?;
+    let texts = [
+        ("Text of 1 KB", note(1_000)),
+        ("Text of 100 KB", note(100_000)),
+        ("Text of 1 MB", note(1_000_000)),
+        ("Rust of 1 KB", code(1_000)),
+        ("Rust of 1 MB", code(1_000_000)),
+    ];
+    host.imports("letters, import", settings, NOTES, &texts_of(&texts))?;
     host.click(&format!("TreeItem \"{NOTES}\""))?;
-    for (name, _) in SIZES {
+    for (name, _) in &texts {
         host.click(&format!("TreeItem \"{name}\""))?;
         host.within(LONG, &["wait", TEXT])?;
         host.within(LONG, &["settle"])?;
