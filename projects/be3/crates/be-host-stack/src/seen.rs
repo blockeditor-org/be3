@@ -494,7 +494,7 @@ where
 
 /// What a host component hears of a member of its block's host channel (`member-event`).
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, grows)]
+#[schema(unfrozen, closed)]
 pub enum MemberNews {
     Joined {
         member: u64,
@@ -1033,7 +1033,7 @@ impl SeenDelta {
 /// What the worker hands over: its whole `Seen` first, as what makes it out of an empty one
 /// (`SeenDelta::whole`), then what changed since the one before.
 #[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen, grows)]
+#[schema(unfrozen, closed)]
 pub(crate) enum Update {
     Whole(SeenDelta),
     Changed(SeenDelta),
@@ -1042,7 +1042,7 @@ pub(crate) enum Update {
 /// An update as it is handed over: what changed in the `Seen`, with what the worker tells the
 /// page of it, which the page hears once it has applied the change.
 #[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen, grows)]
+#[schema(unfrozen)]
 pub(crate) struct Handed {
     pub(crate) update: Option<Update>,
     /// What changed, for the page's watchers (`changes::post`).
