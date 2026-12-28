@@ -21,8 +21,8 @@ fn field(document: &mut Document) -> NodeOf<InteractiveNode> {
 fn asked(document: &Document, typed_into: NodeId) -> Vec<NodeId> {
     document.press_keeps_focus(WindowId::MAIN);
     let held = document.press_focus.borrow();
-    let above = held.typed_into[&typed_into].as_ref();
-    above.expect("it is in the tree").keepers.clone()
+    let keepers = held.typed_into[&typed_into].clone();
+    keepers.expect("it is in the tree")
 }
 
 fn holds(document: &Document, typed_into: NodeId) -> bool {

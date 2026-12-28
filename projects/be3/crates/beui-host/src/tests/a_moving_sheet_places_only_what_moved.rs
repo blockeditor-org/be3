@@ -1,0 +1,30 @@
+use super::*;
+use crate::primitives::Frame;
+use crate::reactive::*;
+use crate::styled::*;
+
+/// What it scrolls, and the surface beneath that follows it: its scrim's strength follows it too,
+/// which only paints.
+#[test]
+fn a_moving_sheet_places_only_what_moved() {
+    let _root = RootScope::new();
+    let open = create_signal(false);
+    let document = build_node(move || {
+        view! {
+            <ModalSheet open={open} detent=Detent::Fit on_close={move || open.set(false)}>
+                <Frame height=120.0 />
+            </ModalSheet>
+        }
+    });
+    let mut harness = Harness::sized(document, Vec2::new(400.0, 600.0));
+    harness.frame(Vec::new());
+    open.set(true);
+    for _ in 0..4 {
+        harness.frame(Vec::new());
+    }
+    for frame in 0..4 {
+        harness.frame(Vec::new());
+        let work = harness.document().performance().latest().work;
+        assert_eq!(work.placed, 2, "frame {frame}: {work:?}");
+    }
+}
