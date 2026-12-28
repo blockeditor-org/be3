@@ -29,6 +29,10 @@ impl Parts for Bounded<'_> {
             Ok(bytes)
         })
     }
+
+    fn rest(&self) -> std::pin::Pin<Box<dyn Future<Output = ()> + '_>> {
+        Box::pin(std::future::ready(()))
+    }
 }
 
 /// Parts in memory, noting the longest write.

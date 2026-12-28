@@ -18,7 +18,9 @@
 use be_wasm_schema::Schema;
 use std::collections::BTreeMap;
 
-use crate::{Commit, DocId, Error, Id, PartKind, PartName, Parts, Text, Written, tokens, varint};
+use crate::{
+    Commit, DocId, Error, Id, PartKind, PartName, Parts, Rests, Text, Written, tokens, varint,
+};
 
 /// Parts with their bytes, as `Written::added` holds them.
 pub(crate) type Named = Vec<(PartName, Vec<u8>)>;
@@ -645,14 +647,17 @@ pub(crate) fn record(document: &Document) -> Vec<u8> {
 }
 
 /// Builds a segment from documents in local id order and their terms.
-pub(crate) fn build(
+pub(crate) async fn build(
+    parts: &impl Parts,
     id: Id,
     documents: &[Document],
     terms: &BTreeMap<Vec<u8>, Vec<Posting>>,
 ) -> (Meta, Named) {
     let (mut dictionary, mut postings, mut positions) = (Vec::new(), Vec::new(), Vec::new());
     let mut writer = TermWriter::new();
+    let mut rests = Rests::default();
     for (term, list) in terms {
+        rests.went_over_one(parts).await;
         writer
             .add(term, list, &mut |kind, bytes| {
                 match kind {
@@ -678,13 +683,13 @@ pub(crate) fn build(
     }
     offsets.extend(records);
     let meta = writer.finish(id, documents.len() as u32, lengths);
-    let parts = vec![
+    let built = vec![
         (meta.part(PartKind::Dictionary), dictionary),
         (meta.part(PartKind::Postings), postings),
         (meta.part(PartKind::Positions), positions),
         (meta.part(PartKind::Documents), offsets),
     ];
-    (meta, parts)
+    (meta, built)
 }
 
 /// Orders documents newest first and gives each its local id: the returned
@@ -711,14 +716,15 @@ pub(crate) fn sorted(documents: Vec<Document>, local: &[u32]) -> Vec<Document> {
 }
 
 /// A segment of fresh documents: its meta, parts, and each input's local id.
-pub(crate) fn build_from_text<'a>(
+pub(crate) async fn build_from_text<'a>(
+    parts: &impl Parts,
     id: Id,
     input: impl Iterator<Item = (&'a DocId, Commit, &'a Text)>,
 ) -> (Meta, Named, Vec<u32>) {
     let mut documents = Vec::new();
     let mut texts = Vec::new();
     for (doc, commit, text) in input {
-        let (keys, lengths) = tokens::document_terms(text);
+        let (keys, lengths) = tokens::document_terms(parts, text).await;
         documents.push(Document {
             doc: doc.clone(),
             commit,
@@ -727,15 +733,13 @@ pub(crate) fn build_from_text<'a>(
         texts.push(keys);
     }
     let local = assign(&documents);
+    let mut rests = Rests::default();
     let mut terms: BTreeMap<Vec<u8>, Vec<Posting>> = BTreeMap::new();
     for (index, keys) in texts.into_iter().enumerate() {
         let doc = local[index];
         let lengths = documents[index].lengths;
-        let mut per_term: BTreeMap<Vec<u8>, Vec<u32>> = BTreeMap::new();
-        for (key, position) in keys {
-            per_term.entry(key).or_default().push(position);
-        }
-        for (key, positions) in per_term {
+        for (key, positions) in keys {
+            rests.went_over_one(parts).await;
             let norm = encode_norm(lengths[key[0] as usize]);
             terms.entry(key).or_default().push(Posting {
                 doc,
@@ -746,9 +750,10 @@ pub(crate) fn build_from_text<'a>(
         }
     }
     for list in terms.values_mut() {
+        rests.went_over_one(parts).await;
         list.sort_by_key(|posting| posting.doc);
     }
     let documents = sorted(documents, &local);
-    let (meta, parts) = build(id, &documents, &terms);
-    (meta, parts, local)
+    let (meta, built) = build(parts, id, &documents, &terms).await;
+    (meta, built, local)
 }
