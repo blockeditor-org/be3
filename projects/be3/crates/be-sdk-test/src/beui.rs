@@ -173,6 +173,8 @@ pub struct BeuiTest<A: BeuiRoot + AppEditor> {
     said: EditorState,
     /// How often it said something of itself or of a view.
     reported: usize,
+    /// How far the host draws over the view from each of its edges.
+    insets: be_sdk_api::Insets,
     /// What the host says of the editor.
     context: EditorContext,
     exited: bool,
@@ -597,6 +599,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             drew: false,
             input_waiting: false,
             recording: Recording::default(),
+            insets: Default::default(),
             viewport: None,
             max_zoom: max_zoom::<A>(),
             children: Vec::new(),
@@ -705,7 +708,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 anchor_space: self.anchor_space,
                 fit: self.fit,
                 shown: self.shown,
-                insets: Default::default(),
+                insets: self.insets,
             }]
         })
     }
@@ -1144,6 +1147,20 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self
     }
 
+    /// Has the host draw over the view's edges as far in as `over` says, as a phone's bars float
+    /// over a page.
+    pub fn beneath(mut self, over: beui::Sides) -> Self {
+        self.insets = be_sdk_api::Insets {
+            left: over.left,
+            top: over.top,
+            right: over.right,
+            bottom: over.bottom,
+        };
+        self.place();
+        self.run();
+        self
+    }
+
     pub fn docked(mut self) -> Self {
         self.docked = true;
         self.place();
@@ -1255,6 +1272,12 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         });
         self.run();
         self
+    }
+
+    /// How many presses the editor gave its host to pan the view with (`Editor::pan_drag`), which
+    /// this only counts: what the pointer does after that is the host's.
+    pub fn pan_drags(&self) -> usize {
+        self.viewport.as_ref().map_or(0, |held| held.pan_drags)
     }
 
     pub fn wants_another_frame(&self) -> bool {
@@ -2731,6 +2754,7 @@ struct Viewport {
     world: Option<Vec2>,
     fitted: Option<FitArea>,
     sent: Option<(Rect, f32)>,
+    pan_drags: usize,
 }
 
 impl Viewport {
@@ -2744,6 +2768,7 @@ impl Viewport {
             world: None,
             fitted: None,
             sent: None,
+            pan_drags: 0,
         }
     }
 
@@ -2819,7 +2844,7 @@ impl Viewport {
                         - region.center();
                     self.moved = true;
                 }
-                ViewChange::PanDrag => {}
+                ViewChange::PanDrag => self.pan_drags += 1,
             }
         }
         if let Some(area) = self.fitted.filter(|_| drawn && !self.moved) {

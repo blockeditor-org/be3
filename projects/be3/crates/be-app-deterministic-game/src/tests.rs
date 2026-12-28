@@ -14,6 +14,7 @@ use uuid::Uuid;
 use crate::root::{DeterministicGameRoot, module_filter, seats};
 use be_sdk_beui::beui::{Key, Modifiers};
 
+mod a_board_is_dragged_from_beside_a_bar_the_host_draws_over_it;
 mod a_carried_piece_snaps_onto_a_square_it_can_move_to;
 mod a_chess_move_is_played_with_the_keys_alone;
 mod a_module_that_is_not_a_game_is_reported;

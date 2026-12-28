@@ -247,15 +247,15 @@ fn Viewer(editor: Editor, content: NodeRef, shown: Memo<Shown>) -> NodeId {
         .listening(pan.pointer);
     view! {
         <Frame @node_ref={&content}>
-            <Interactive
-                presses={press.presses()}
-                on_pointer={press.on_pointer()}
-                on_wheel={pan.wheel}
-            >
-                <Bleed>
+            <Bleed>
+                <Interactive
+                    presses={press.presses()}
+                    on_pointer={press.on_pointer()}
+                    on_wheel={pan.wheel}
+                >
                     <PageCanvas shown={shown} view={editor.canvas()} canvas />
-                </Bleed>
-            </Interactive>
+                </Interactive>
+            </Bleed>
         </Frame>
     }
 }
