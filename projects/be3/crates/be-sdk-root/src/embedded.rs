@@ -1828,12 +1828,12 @@ impl Embedded {
         )
     }
 
-    /// Whether it hears of its screens' places only once let go (`Embedding::place_carried`).
+    /// Whether it hears of its screens' places only once let go (`Embedding::place_carried`). What
+    /// it anchored goes along meanwhile (`anchored`), past the bounds the app would keep it in.
     pub(crate) fn hold_places(&self, held: bool) {
         let mut state = self.state.quietly();
-        let follows = !state.anchored.is_empty();
         let State { places, run, .. } = &mut *state;
-        if places.hold(held, follows, &run.screens) {
+        if places.hold(held, &run.screens) {
             state.send_screens();
         }
     }
@@ -2930,7 +2930,7 @@ impl State {
         let only_moved = only_moved(&self.run.screens, &screens);
         let before = std::mem::replace(&mut self.run.screens, screens);
         self.show_left_out();
-        if !(only_moved && self.places.keep(!self.anchored.is_empty(), before)) {
+        if !(only_moved && self.places.keep(before)) {
             self.send_screens();
         }
     }
@@ -4533,24 +4533,22 @@ struct HeldPlaces<P> {
 }
 
 impl<P: PartialEq> HeldPlaces<P> {
-    /// Holds its places back, or no longer: whether it is told now of where they went, which one
-    /// that `follows` them (with a view anchored to one) always is. Let go of where it
-    /// heard they were, it has nothing to hear.
-    fn hold(&mut self, held: bool, follows: bool, now: &P) -> bool {
+    /// Holds its places back, or no longer: whether it is told now of where they went. Let go of
+    /// where it heard they were, it has nothing to hear.
+    fn hold(&mut self, held: bool, now: &P) -> bool {
         self.held = held;
-        if held && !follows {
+        if held {
             return false;
         }
         self.heard.take().is_some_and(|heard| heard != *now)
     }
 
     /// Whether the change of its screens' places from `before` is kept from it.
-    fn keep(&mut self, follows: bool, before: P) -> bool {
-        let kept = self.held && !follows;
-        if kept {
+    fn keep(&mut self, before: P) -> bool {
+        if self.held {
             self.heard.get_or_insert(before);
         }
-        kept
+        self.held
     }
 
     fn sent(&mut self) {
