@@ -86,7 +86,9 @@ fn ImageArea(
                 <Artwork editor={editor} image={image} thumbhash={thumbhash} />
             </ListItem>
             <Show value={error}>|reason: ReadSignal<String>|
-                <Text style=TextStyle::CAPTION color=TextColor::Danger>{reason}</Text>
+                <Text style=TextStyle::CAPTION color=TextColor::Danger @test_id="image.error">
+                    {reason}
+                </Text>
             </Show>
         </List>
     }

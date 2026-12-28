@@ -29,13 +29,6 @@ pub(crate) fn watch(editor: Editor, block: ContentProjection<ImageContent>) -> M
     let editable = editor.editable();
     create_effect(move || {
         let header = header.get();
-        if let Some(failure) = &header.failure {
-            shown.set(Shown {
-                image: None,
-                error: Some(failure.clone()),
-            });
-            return;
-        }
         let data = match payload.get() {
             Ok(data) => data,
             Err(Pending::Loading) => return,
@@ -48,49 +41,36 @@ pub(crate) fn watch(editor: Editor, block: ContentProjection<ImageContent>) -> M
             }
         };
         let fingerprint = digest(&data);
-        let mut decoded = decoded.borrow_mut();
-        if let Some((held, cached)) = decoded.as_ref()
+        if let Some((held, cached)) = decoded.borrow().as_ref()
             && *held == fingerprint
         {
             shown.set(cached.clone());
             return;
         }
-        let result = crate::decode::decode(&data);
-        let (found, decoded_shown) = match result {
+        let found = match crate::decode::decode(&data) {
             Ok(found) => {
                 let image = Image::from_rgba(found.width, found.height, found.pixels);
-                let recorded = ImageHeader {
-                    media_type: found.media_type,
-                    width: found.width,
-                    height: found.height,
-                    failure: None,
-                    thumbhash: Some(image.thumbhash().hash),
-                    ..header.clone()
-                };
-                let shown = Shown {
+                if editable.get_untracked() && !header.measured() {
+                    block.operate(ImageOp::SetHeader(ImageHeader {
+                        media_type: found.media_type,
+                        width: found.width,
+                        height: found.height,
+                        thumbhash: Some(image.thumbhash().hash),
+                        ..header
+                    }));
+                }
+                Shown {
                     image: Some(image),
                     error: None,
-                };
-                (recorded, shown)
+                }
             }
-            Err(error) => (
-                ImageHeader {
-                    failure: Some(error.clone()),
-                    thumbhash: None,
-                    ..header.clone()
-                },
-                Shown {
-                    image: None,
-                    error: Some(error),
-                },
-            ),
+            Err(error) => Shown {
+                image: None,
+                error: Some(error),
+            },
         };
-        *decoded = Some((fingerprint, decoded_shown.clone()));
-        drop(decoded);
-        shown.set(decoded_shown);
-        if editable.get_untracked() && found != header {
-            block.operate(ImageOp::SetHeader(found));
-        }
+        *decoded.borrow_mut() = Some((fingerprint, found.clone()));
+        shown.set(found);
     });
     // The size the image wants, whichever view shows it: a canvas card shows its preview and
     // takes its first size from this (`Editor::set_intrinsic_size`).
