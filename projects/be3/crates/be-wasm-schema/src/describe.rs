@@ -766,7 +766,7 @@ impl Compare<'_> {
             }
             if fields && was.default != now.default {
                 self.errors.push(format!(
-                    "{at}'s default is what an older build reads when it is missing, so it stays the same"
+                    "{at}'s default is what an older build reads when it is missing, and what the data that never set it means, so it stays the same: give a new field the new default, or have an Option whose none is what the app picks"
                 ));
             }
             if let (Some(a), Some(b)) = (&was.shape, &now.shape) {
