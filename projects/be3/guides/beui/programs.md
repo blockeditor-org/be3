@@ -39,10 +39,11 @@ impl Program for CounterProgram {
 
 Natively the macro is `main`, which runs the body to its end, and `run` returns
 once the window closes. In a browser it is the module's `beui_start(element_id)`
-and `automate(words, timeout)`: `run` shows the program in that element and
-returns once it runs, drawn with wgpu on the native core (`?automation` stacks
-the drive layer, which `automate` asks) or as the page itself on the HTML core
-(`automate` is the core's own). `web_program(entry = "src/main.rs")` in
+and `automate(words, timeout)`: `run` shows the program in that element, drawn
+with wgpu on the native core (`?automation` stacks the drive layer, which
+`automate` asks), and returns as it does natively, so `beui_start` rejects with
+why a program stopped and its page says so. On the HTML core the program is the
+page itself, and `run` returns once it runs (`automate` is the core's own). `web_program(entry = "src/main.rs")` in
 projects/be3/buck/wasm/defs.bzl builds `main.rs` for the browser and gives it a page that
 calls `beui_start("app")`. A library whose `android_main` the activity calls,
 such as be-host's or the launcher's, runs `run_program` with `block_on`.

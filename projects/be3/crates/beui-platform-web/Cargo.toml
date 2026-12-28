@@ -11,6 +11,7 @@ be-lib-window-system = { path = "../be-lib-window-system" }
 beui-web-input = { path = "../beui-web-input" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+futures-channel.workspace = true
 futures-util.workspace = true
 js-sys.workspace = true
 wasm-bindgen.workspace = true

@@ -428,6 +428,15 @@ web_host_test(
     test = "web-test/a_page_starts_its_root_and_block_stack_alongside_its_host.mjs",
 )
 
+# A host that fails after it started draws nothing, so only the page can say it.
+web_host_test(
+    name = "stopped-web-host-test",
+    bundle = ":web",
+    caddyfile = ":Caddyfile",
+    server = "//projects/be3/crates/be-server-bin:bin",
+    test = "web-test/a_page_whose_root_does_not_start_says_so_and_no_longer_loads.mjs",
+)
+
 # A build whose host settled is kept whole, so its next start asks the network for no module.
 web_host_test(
     name = "kept-web-host-test",

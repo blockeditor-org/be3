@@ -4809,6 +4809,7 @@ dependencies = [
  "be-lib-ui-types",
  "be-lib-window-system",
  "beui-web-input",
+ "futures-channel",
  "futures-util",
  "js-sys",
  "wasm-bindgen",

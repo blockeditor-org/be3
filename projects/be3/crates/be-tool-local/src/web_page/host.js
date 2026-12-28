@@ -23,7 +23,15 @@ import { prepare } from "./app.js";
             // The page's own bar (`#status`) stays over the canvas until the root shows its first
             // screen: until then the canvas shows nothing, or a bar of the root's just as this one.
             const status = document.getElementById("status");
-            document.addEventListener("beui-ready", () => (status.hidden = true), { once: true });
+            let ready = false;
+            document.addEventListener(
+                "beui-ready",
+                () => {
+                    ready = true;
+                    status.hidden = true;
+                },
+                { once: true },
+            );
             // The next start's background, before anything of the program loaded (`background.js`):
             // kept only while the app is light on a dark system or the other way round.
             addEventListener("pagehide", () => {
@@ -61,6 +69,27 @@ import { prepare } from "./app.js";
                 body.textContent = detail;
                 status.append(title, body);
             }
+
+            // The host failed: it draws nothing more, so the page says it.
+            function ended(error) {
+                if (error?.name === "BeSavedData") {
+                    fail("be-host could not open its saved data:", error.message);
+                } else if (ready) {
+                    fail("be-host stopped.", `${error}\n\nCheck the browser console for details.`);
+                } else {
+                    fail(
+                        "be-host could not start.",
+                        `${error}\n\nbe-host draws with WebGPU or WebGL through a canvas. ` +
+                            "Check the browser console for details.",
+                    );
+                }
+            }
+            // A panic in the module, which nothing after it runs on.
+            addEventListener("error", ({ error }) => {
+                if (error instanceof WebAssembly.RuntimeError) {
+                    ended(error);
+                }
+            });
 
             function show(text) {
                 status.hidden = false;
@@ -221,17 +250,10 @@ import { prepare } from "./app.js";
                 }
                 started.resolve();
 
+                // Until the host ends.
                 await beui_start("host");
             } catch (error) {
                 console.error(error);
                 started.reject(error);
-                if (error?.name === "BeSavedData") {
-                    fail("be-host could not open its saved data:", error.message);
-                } else {
-                    fail(
-                        "be-host could not start.",
-                        `${error}\n\nbe-host draws with WebGPU or WebGL through a canvas. ` +
-                            "Check the browser console for details.",
-                    );
-                }
+                ended(error);
             }
