@@ -82,6 +82,7 @@ pub fn SoftwareKeyboard() -> NodeId {
     }
 }
 
+/// Its tool bar is upright, so that its one tool is no higher than the line above the keys.
 #[component]
 fn KeyboardBar() -> NodeId {
     view! {
