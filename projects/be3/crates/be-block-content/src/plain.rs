@@ -50,15 +50,30 @@ pub fn extension_of(media_type: &str) -> &'static str {
     }
 }
 
+/// The longest name a file is offered under, in bytes, and the longest extension kept whole of one
+/// cut to that.
+const LONGEST_NAME: usize = 200;
+const LONGEST_EXTENSION: usize = 32;
+
 pub fn export_name(name: &str, extension: &str) -> String {
-    let safe = |text: &str| text.replace(FORBIDDEN, "-");
+    let unsafe_in_names =
+        |character: char| character.is_control() || FORBIDDEN.contains(&character);
+    let safe = |text: &str| text.replace(unsafe_in_names, "-");
     let (stem, extension) = (safe(name.trim()), safe(extension));
     let stem = match stem.is_empty() {
         true => "Untitled".to_owned(),
         false => stem,
     };
-    match extension.is_empty() || self::extension(&stem) == extension {
+    let name = match extension.is_empty() || self::extension(&stem) == extension {
         true => stem,
         false => format!("{stem}.{extension}"),
+    };
+    if name.len() <= LONGEST_NAME {
+        return name;
     }
+    let end = (name.rfind('.'))
+        .filter(|dot| name.len() - dot <= LONGEST_EXTENSION)
+        .map_or("", |dot| &name[dot..]);
+    let cut = name.floor_char_boundary(LONGEST_NAME - end.len());
+    format!("{}{end}", &name[..cut])
 }

@@ -14,12 +14,15 @@ use beui::styled::*;
 use beui_text_editor_core::{EditorCommand, MarkdownCommand, TextIndentation, TextLanguage};
 
 use super::state::State;
+use crate::document::editor_language;
 use beui::{Align, Direction};
 
 const TOOLBAR_SPACING: Space = Space::Sm;
 const SETTINGS_SPACING: Space = Space::Md;
-const SELECT_WIDTH: Size = Size::Custom(120.0);
+const SELECT_WIDTH: Size = Size::Custom(180.0);
 const NUMBER_WIDTH: Size = Size::Custom(70.0);
+const NARROWEST: f64 = *be_type_text::TextIndentation::WIDTHS.start() as f64;
+const WIDEST: f64 = *be_type_text::TextIndentation::WIDTHS.end() as f64;
 
 #[component]
 pub(crate) fn SettingsDialog(state: State, open: Signal<bool>) -> NodeId {
@@ -253,6 +256,19 @@ fn TextSettings(state: State) -> NodeId {
         content.track();
         state.text.language()
     });
+    let named = state.named_language();
+    // Plain text says which language it is where the editor doesn't know it.
+    let label = move |choice: TextLanguage| {
+        named.with(|named| match named.extension() {
+            name if choice == TextLanguage::PlainText
+                && name != "txt"
+                && editor_language(named) == choice =>
+            {
+                format!("{} ({name})", choice.label())
+            }
+            _ => choice.label().to_owned(),
+        })
+    };
     let indentation = create_memo(move || {
         content.track();
         state.text.indentation()
@@ -264,7 +280,7 @@ fn TextSettings(state: State) -> NodeId {
     });
     // A scrubbed width shows here and is set once, when it is kept.
     let width_held = HeldValue::new(Binding::new(width, move |value: f64| {
-        let width = value.round().clamp(1.0, 8.0) as u8;
+        let width = value.round().clamp(NARROWEST, WIDEST) as u8;
         state
             .text
             .execute(EditorCommand::SetIndentation(TextIndentation::Spaces {
@@ -291,7 +307,7 @@ fn TextSettings(state: State) -> NodeId {
                     @test_id={"text.language"}
                     options={view! {
                         <ForEach value={TextLanguage::ALL.to_vec()}>|choice: TextLanguage|
-                            <ChoiceItem value=choice label={choice.label().to_owned()} />
+                            <ChoiceItem value=choice label={Prop::dynamic(move || label(choice))} />
                         </ForEach>
                     }}
                 />
@@ -330,8 +346,8 @@ fn TextSettings(state: State) -> NodeId {
                             label="Indentation width"
                             value={width_held.value}
                             on_scrub={width_held.on_drag}
-                            min=1.0
-                            max=8.0
+                            min=NARROWEST
+                            max=WIDEST
                             @test_id={"text.indentation-width"}
                         />
                     </Frame>
