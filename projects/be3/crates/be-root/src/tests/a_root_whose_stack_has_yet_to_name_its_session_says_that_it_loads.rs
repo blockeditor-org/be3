@@ -41,5 +41,11 @@ fn a_root_whose_stack_has_yet_to_name_its_session_says_that_it_loads() {
     let layer = layer_of(&done, SESSION_NOTICE_LAYER).expect("it still shows");
     assert!(!layer.takes(be_lib_geometry::pos2(10.0, 10.0)));
     time = NO_SESSION;
-    assert!(layer_of(&step(&mut root, time), MENU_LAYER).is_some());
+    let done = step(&mut root, time);
+    assert!(layer_of(&done, MENU_LAYER).is_some());
+    assert_eq!(
+        done.shows,
+        Shows::Stuck,
+        "its menu beside the bar is not what it opened"
+    );
 }

@@ -357,7 +357,7 @@ can overlap running at once (projects/be3/decisions/host_startup_overlaps_app_lo
 - The session comes to the window whole (be-root's `guest/arrival.rs`): until its main view and what
   it shows there, or in the root's dock, are drawn with what they waited for, `frame-done.shows` is
   `Nothing` and the window stays unseen, and after a second it is `Loading` and the root shows one
-  bar. Two seconds after its main view first drew it shows what there is. What a view still waits
+  bar, with its menu beside it from five seconds on (`Stuck`). Two seconds after its main view first drew it shows what there is. What a view still waits
   for is its `Loads` (`presented-frame.loading`), so what fills in later from the network must
   hold none.
 - The page fetches and compiles its root, the libraries that is linked to and the block stack's

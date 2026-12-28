@@ -1230,6 +1230,8 @@ pub mod frames {
         Nothing,
         /// That what the root opened loads.
         Loading,
+        /// That it still loads, with the root's menu beside it to go elsewhere from.
+        Stuck,
         /// What the root opened, or what it asks the person before it opens anything.
         Opened,
     }
