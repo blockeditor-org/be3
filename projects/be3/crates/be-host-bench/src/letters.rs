@@ -50,23 +50,28 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
         host.letters(SENTENCE)?;
         host.costs_a_letter(name)?;
     }
-    host.recolours_to_the_end()?;
+    host.reads_it_all()?;
     host.close()
 }
 
 impl Host {
-    /// The longest step of the text app as a comment opened at the top of the text shown changes
-    /// the colour of all that follows, and the end of it is shown next.
-    fn recolours_to_the_end(&mut self) -> Result<(), String> {
-        self.run(&["key", "ctrl+Home"])?;
-        self.within(LONG, &["settle"])?;
-        self.run(&["frames"])?;
-        self.within(LONG, &["type", "/*"])?;
-        let opened = longest_app(&self.run(&["frames"])?);
-        be_tool_bench::time("comment-opened.longest-app-step", opened);
-        self.within(LONG, &["key", "ctrl+End"])?;
-        let shown = longest_app(&self.run(&["frames"])?);
-        be_tool_bench::time("comment-shown-at-its-end.longest-app-step", shown);
+    /// The longest step of the text app for what reads all of the text shown: a selection grown by
+    /// syntax, the first and once more, and a comment opened at the top, which changes the colour
+    /// of all that follows, and the end of it shown next.
+    fn reads_it_all(&mut self) -> Result<(), String> {
+        for (name, arguments) in [
+            ("selection-grown", ["key", "alt+Up"]),
+            ("selection-grown-again", ["key", "alt+Up"]),
+            ("top-shown", ["key", "ctrl+Home"]),
+            ("comment-opened", ["type", "/*"]),
+            ("comment-shown-at-its-end", ["key", "ctrl+End"]),
+        ] {
+            self.within(LONG, &["settle"])?;
+            self.run(&["frames"])?;
+            self.within(LONG, &arguments)?;
+            let longest = longest_app(&self.run(&["frames"])?);
+            be_tool_bench::time(&format!("{name}.longest-app-step"), longest);
+        }
         Ok(())
     }
 
