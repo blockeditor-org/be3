@@ -249,8 +249,7 @@ for its text too).
 `visible()` says whether the editor shows where its person sees it,
 which is when a collaborative cursor is worth publishing and drawing: be-host
 says so while a view of it is on screen, and under a root from when the root
-opens it to show its block (`Forwarded::open`); `revealed()` asks the editor
-to scroll a peer's cursor into view. `editor.show(Some(&value))` publishes a
+opens it to show its block (`Forwarded::open`). `editor.show(Some(&value))` publishes a
 `be_block_content::presence::PresenceKind` value through the replica (never saved,
 removed when the instance closes); `editor.peers::<P>()` is everyone else's.
 A peer never sees its own, so an editor never draws a cursor for the person
