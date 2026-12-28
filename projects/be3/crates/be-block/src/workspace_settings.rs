@@ -11,20 +11,17 @@ pub const fn edit_kind_key(kind: Uuid) -> MetaKey<BlockRef> {
     MetaKey::defined(kind.as_u128(), "edit_kind")
 }
 
-pub const PREFIXES: MetaKey<BlockRef> = edit_kind_key(PREFIXES_TYPE);
+be_block_content::metadata_keys! {
+    PREFIXES: BlockRef = defined(PREFIXES_TYPE.as_u128(), "edit_kind");
 
-pub const TAG_DEFINITIONS: MetaKey<BlockRef> = edit_kind_key(TAGS_TYPE);
+    TAG_DEFINITIONS: BlockRef = defined(TAGS_TYPE.as_u128(), "edit_kind");
 
-pub const TAGGED: MetaKey<Vec<BlockRef>> =
-    MetaKey::defined(0x6be3_6d65_7461_5400_8a1e_7461_6773_0001, "tagged");
+    TAGGED: Vec<BlockRef> = defined(0x6be3_6d65_7461_5400_8a1e_7461_6773_0001, "tagged");
 
-pub const TAG_COLOR: MetaKey<TagColor> =
-    MetaKey::derived(0x6be3_6d65_7461_5400_8a1e_7461_6763_0001, "tag_color");
+    TAG_COLOR: TagColor = derived(0x6be3_6d65_7461_5400_8a1e_7461_6763_0001, "tag_color");
 
-pub const PREFERRED_EDITOR: MetaKey<Uuid> = MetaKey::defined(
-    0x6be3_6d65_7461_4500_8a1e_6564_6974_0001,
-    "preferred_editor",
-);
+    PREFERRED_EDITOR: Uuid = defined(0x6be3_6d65_7461_4500_8a1e_6564_6974_0001, "preferred_editor");
+}
 
 pub fn normal_prefix(prefix: &str) -> String {
     prefix.trim().to_ascii_uppercase()
