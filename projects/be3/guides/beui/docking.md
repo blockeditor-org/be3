@@ -389,8 +389,10 @@ board (projects/be3/guides/beui/components.md, Drag and drop): a bar's row lifts
 `DragSource`, and `DockTiles` is a drop site (`unstyled/fluid.rs`). At the lift, `State::spec`
 offers every drop the state admits as a place (`DockPlace`), so a locked place is no place: those
 above for each pane laid out now (`zones_in`), chosen in bands along its page's edges, each corner
-split along its diagonal (`Candidate::nearest_edge`), and in its middle, each zone leaving the
-pane's tab bar to the bar. A bar's places are read from where its tabs rested (`row_places`), however
+split along its diagonal (`Zone::nearest_edge`), and in its middle, each zone leaving every
+row of tabs to its bar: a pane holding others has a band for each page along its edge (`pages_of`),
+under rows of any depth. So one place alone is under a point wherever the panes are at rest, and a
+tab held still stays at it while they part. A bar's places are read from where its tabs rested (`row_places`), however
 they are shown since. Each place carries the `DockState` its drop leaves and where the carried
 item rests in it. A surface's places are reached only where it is the topmost of the dock's surfaces
 under the pointer and nothing but the dock's own layers covers it (`open_where`, `State::topmost`),
