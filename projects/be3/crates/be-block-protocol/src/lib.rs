@@ -52,6 +52,9 @@ pub mod server {
         /// Answers at once, so a client learns its socket is alive; the server answers it ahead of
         /// anything else it is doing.
         async fn ping();
+        /// Answers once every call sent before it is answered, so a client learns that one still
+        /// without an answer never gets one.
+        async fn caught_up();
         /// A browser sign-in's step. Made as a one-shot call, like the read of an invitation: a
         /// connection signs in with its greeting (`Greeting`), before any call.
         async fn device_login(step: DeviceLoginStep) -> Result<DeviceLoginAnswer, Error>;
