@@ -100,8 +100,8 @@ pub(crate) enum Table {
     LogRedactions,
     /// The first fork of each block's signed log this device found (`Refs::log_fork`).
     LogForks,
-    /// Each commit sealed again (`Refs::replace_publishes`), by its old id, with its block and
-    /// the id of the one in its place.
+    /// Each commit sealed again (`Refs::replace_publishes`), by its block and its old id, with the
+    /// id of the one in its place.
     Replaced,
     /// The blocks each listing holds, one row each keyed by the listing and the block, so a
     /// change to a listing writes what it changed (`Refs::put_listing`). `Listing` keeps each
@@ -253,16 +253,19 @@ impl Table {
     /// What a row of it that does not read costs, in a scope with a server (`served`) or without.
     fn unread(self, served: bool) -> Unreads {
         match self {
-            // Checked, drawn, listed or told again, by itself.
+            // Checked, drawn, said or listed again; an announcement alone is not, and goes untold.
             Self::Logs
             | Self::LogPlace
             | Self::LocalThumbnail
             | Self::LocalThumbnailPicture
-            | Self::LogRedactions
             | Self::LetGo
             | Self::ContactNames
             | Self::NameCards
-            | Self::Announcement => Unreads::HadAgain,
+            | Self::Announcement
+            // Of no scope, or read before there is one (`RefsDb::unnamed`, `RefsDb::workspaces`).
+            | Self::Unnamed
+            | Self::Workspaces => Unreads::HadAgain,
+            Self::LogRedactions => Unreads::FromNone,
             Self::Summary | Self::Listing | Self::ListingEntry | Self::ListedThrough if served => {
                 Unreads::ListedAgain
             }
@@ -282,16 +285,14 @@ impl Table {
             | Self::LogHead
             | Self::LogForks
             | Self::Awaited
-            | Self::Unsure => Unreads::Block,
+            | Self::Unsure
+            | Self::Replaced => Unreads::Block,
             Self::Session
             | Self::Contacts
             | Self::Signers
-            | Self::Replaced
             | Self::Outbox
             | Self::Dropped
-            | Self::Objects
-            | Self::Workspaces
-            | Self::Unnamed => Unreads::Scope,
+            | Self::Objects => Unreads::Scope,
             Self::JournalBase | Self::JournalEntry | Self::OpenEdits | Self::OpenEdit => {
                 Unreads::Edits
             }
@@ -322,6 +323,9 @@ impl Table {
 enum Unreads {
     /// Nothing: it goes, and is had again.
     HadAgain,
+    /// Nothing: it counts from none again, so that every redaction is asked for. Gone, it would say
+    /// that the log was never read, and what was redacted of it would stay.
+    FromNone,
     /// As `HadAgain`, but it takes all of these tables along, as a server says only what changed
     /// since the others.
     ListedAgain,
@@ -407,6 +411,7 @@ impl Row {
             | Table::OpenEdit
             | Table::JournalEntry
             | Table::SetAside => Ok(self.key::<PlaceKey>()?.block),
+            Table::Replaced => Ok(self.key::<ReplacedKey>()?.block),
             _ => self.key(),
         }
     }
@@ -1573,6 +1578,31 @@ impl State {
         commit
     }
 
+    /// The rows that drop `block`'s kept edits, and with `journaled` its journal
+    /// (`unsealed_go`).
+    fn unsealed_gone(&self, block: Uuid, journaled: bool) -> Vec<Row> {
+        let mut rows = Vec::new();
+        if let Some(kept) = self.open_edits.get(&block) {
+            rows.extend(open_edit_rows_gone(block, kept));
+            rows.push(gone_row(Table::OpenEdits, &block));
+        }
+        if let Some(journal) = self.journals.get(&block).filter(|_| journaled) {
+            let entries = journal.entries.keys();
+            rows.extend(entries.map(|at| gone_row(Table::JournalEntry, &place_key(block, *at))));
+            rows.push(gone_row(Table::JournalBase, &block));
+        }
+        rows
+    }
+
+    fn unsealed_go(&mut self, block: Uuid, journaled: bool) {
+        if self.open_edits.remove(&block).is_some() {
+            self.unsent_changed(block);
+        }
+        if journaled {
+            self.journals.remove(&block);
+        }
+    }
+
     fn is_unsealed_here(&self, block: Uuid) -> bool {
         let kept = self.open_edits.get(&block);
         let origin = kept.map(|kept| kept.origin);
@@ -1660,6 +1690,11 @@ impl State {
             );
             match costs {
                 Unreads::HadAgain => gone.push(row.goes()),
+                Unreads::FromNone => {
+                    let block = row.block()?;
+                    state.log_redactions.insert(block, 0);
+                    gone.push(self::row(row.table, &block, &0_u64));
+                }
                 Unreads::ListedAgain => unlisted.push((row, error)),
                 Unreads::HadUnlessOwn => unless_own.push((row, row.block()?, error)),
                 Unreads::Edits if matches!(error, StoreError::Newer) => {
@@ -2068,7 +2103,8 @@ impl State {
                 self.unsure.insert(row.key()?, decode(value)?);
             }
             Table::Replaced => {
-                self.replaced.insert(row.key()?, decode(value)?);
+                let ReplacedKey { block, before } = row.key()?;
+                self.replaced.insert(before, (block, decode(value)?));
             }
             Table::LogPlace => {
                 let PlaceKey { block, place } = row.key()?;
@@ -3952,7 +3988,8 @@ impl Refs {
             if *of != block {
                 return true;
             }
-            rows.push(gone_row(Table::Replaced, &before));
+            let before = *before;
+            rows.push(gone_row(Table::Replaced, &ReplacedKey { block, before }));
             false
         });
     }
@@ -4502,8 +4539,9 @@ impl Refs {
                 state.heads.insert(block, head);
             }
             for (before, after) in moved {
-                rows.push(row(Table::Replaced, &before, &(block, *after)));
-                state.replaced.insert(*before, (block, *after));
+                let before = *before;
+                rows.push(row(Table::Replaced, &ReplacedKey { block, before }, after));
+                state.replaced.insert(before, (block, *after));
             }
         }
         self.write(rows)?;
@@ -4955,6 +4993,18 @@ impl Refs {
             .is_some_and(|unsent| unsent.refused.is_none() || unsent.holds_creation_of(block))
     }
 
+    /// Each block's making that no server took: what waits, and what is set aside.
+    pub fn creations(&self) -> Vec<Creation> {
+        let state = self.state.lock().unwrap();
+        let unsent = state.unsent.values().flat_map(|unsent| &unsent.ops);
+        (state.outbox.values().chain(unsent))
+            .filter_map(|op| match op {
+                Op::Create(creation) => Some(creation.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
     pub fn unsent(&self) -> Vec<(Uuid, Unsent)> {
         let state = self.state.lock().unwrap();
         state
@@ -5048,25 +5098,8 @@ impl Refs {
         // discarded commit once it may edit again.
         Self::head_falls_back(state, block, rows);
         rows.extend(state.unread_edits.remove(&block).unwrap_or_default());
-        Self::open_edits_go(state, block, rows);
-        Self::journal_goes(state, block, rows);
-    }
-
-    fn open_edits_go(state: &mut State, block: Uuid, rows: &mut Vec<Row>) {
-        if let Some(kept) = state.open_edits.remove(&block) {
-            state.unsent_changed(block);
-            rows.extend(open_edit_rows_gone(block, &kept));
-            rows.push(gone_row(Table::OpenEdits, &block));
-        }
-    }
-
-    fn journal_goes(state: &mut State, block: Uuid, rows: &mut Vec<Row>) {
-        if let Some(journal) = state.journals.remove(&block) {
-            for sequence in journal.entries.into_keys() {
-                rows.push(gone_row(Table::JournalEntry, &place_key(block, sequence)));
-            }
-            rows.push(gone_row(Table::JournalBase, &block));
-        }
+        rows.extend(state.unsealed_gone(block, true));
+        state.unsealed_go(block, true);
     }
 
     /// Lets go of `block`'s edits that no commit holds yet where some of what holds them does not
@@ -5074,16 +5107,17 @@ impl Refs {
     /// that does not read, the journal too, which they go on.
     pub fn let_unread_edits_go(&self, block: Uuid) -> Result<bool, StoreError> {
         let mut state = self.state.lock().unwrap();
-        let Some(mut rows) = state.unread_edits.remove(&block) else {
+        let Some(mut rows) = state.unread_edits.get(&block).cloned() else {
             return Ok(false);
         };
-        let journal = |row: &Row| matches!(row.table, Table::JournalBase | Table::JournalEntry);
-        if rows.iter().any(journal) {
-            Self::journal_goes(&mut state, block, &mut rows);
-        }
-        Self::open_edits_go(&mut state, block, &mut rows);
-        drop(state);
+        let journaled = rows
+            .iter()
+            .any(|row| matches!(row.table, Table::JournalBase | Table::JournalEntry));
+        rows.extend(state.unsealed_gone(block, journaled));
+        // Written before they are let go of, so that refused they are told of again.
         self.write(rows)?;
+        state.unread_edits.remove(&block);
+        state.unsealed_go(block, journaled);
         Ok(true)
     }
 
@@ -5163,6 +5197,14 @@ struct ListingEntryKey {
     block: Uuid,
 }
 
+/// The key of `Table::Replaced`.
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+struct ReplacedKey {
+    block: Uuid,
+    before: CommitId,
+}
+
 /// The key of `Table::Wrap`.
 #[derive(be_wasm_schema::Schema)]
 #[schema(unfrozen)]
@@ -5205,7 +5247,8 @@ fn row_key<K: Encode>(key: &K) -> Vec<u8> {
 /// The form this build keeps edits in, one more at each change of a type they are kept as
 /// (`tests::a_change_of_how_edits_are_kept_raises_their_form`). Those types are not frozen, so
 /// what does not read of them says by nothing else whether a newer build kept it, which reads it
-/// again, or an older one, which no build does.
+/// again, or an older one, which no build does. So a field or case number that one of those types
+/// had is never used again for another: an older build's edits would read as what they were not.
 const EDITS_FORM: u8 = 1;
 
 /// A row of a table: its value in be-wasm-schema's format, after `EDITS_FORM` where the table holds

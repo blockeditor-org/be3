@@ -930,9 +930,11 @@ impl<S: ObjectStore> Peer<S> {
                 if let Some(root) = made_root(&creation) {
                     keys.note_made(creation.block, root);
                 }
-                // The server has none of them to give again, should a row of one not have read.
-                kept.extend(creation.keys);
             }
+        }
+        // The server has none of them to give again, should a row of one not have read.
+        for creation in refs.creations() {
+            kept.extend(creation.keys);
         }
         keys.absorb(kept);
         let unnamed = config.refs.unnamed(store.identity())?;
