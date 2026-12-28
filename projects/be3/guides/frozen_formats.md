@@ -100,9 +100,10 @@ data").
   holds what each field reads as until it is set, as a field equal to that is not saved: changing it
   would change every old document that never set it.
 - **The tables of a database.** Nothing yet notices a change of `schema` that a database already
-  out there does not take: a test must compare it with the schema recorded at the freeze, for each
-  database. A snapshot of a whole server (below) covers the server's and `be-refs.sqlite3`, not
-  `accounts.sqlite3`.
+  out there does not take (`Database::check` tests the steps alone): a test must open the schema
+  recorded at the freeze, with rows in it, for each frozen database. A snapshot of a whole server
+  (below) does so for the server's and `be-refs.sqlite3`; `accounts.sqlite3` needs a test of its
+  own, beside be-host-stack's store. `host.sqlite3` holds only settings, which are not to be frozen.
 
 The rest exist with zero instances:
 
