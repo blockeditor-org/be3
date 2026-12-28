@@ -73,7 +73,14 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
     let next = format!("Toolbar \"{} tools\"", note_name(3));
     let other = note_name(3);
     let copied = link(&mut host, &other)?;
-    swipes(&mut host, "swipe to the next note", 4, &other, &copied, &next)?;
+    swipes(
+        &mut host,
+        "swipe to the next note",
+        4,
+        &other,
+        &copied,
+        &next,
+    )?;
     host.wait(&short)?;
     host.run(&["tap", "#file-tree.new"])?;
     host.run(&["tap", &format!("MenuItem \"{CANVAS}\"")])?;
