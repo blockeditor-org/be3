@@ -10,6 +10,7 @@
     let now = 0;
     let last = 0;
     globalThis.setTimeout = (run, wait) => (timers.set(++last, { run, at: now + wait }), last);
+    Date.now = () => now;
     globalThis.clearTimeout = (id) => timers.delete(id);
     const pass = (seconds) => {
         now += seconds * 1000;
@@ -56,6 +57,9 @@
         globalThis.fetch = (_, { signal }) =>
             new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
         const silent = outcome(fetchModule("silent"));
+        // The device slept, and then it still does not come.
+        pass(3600);
+        if (timers.size === 0) return "one was given up on as the device woke";
         pass(31);
         const unanswered = await silent;
         if (unanswered !== "silent stopped downloading") return `one never answered: ${unanswered}`;
