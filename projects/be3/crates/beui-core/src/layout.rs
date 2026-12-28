@@ -1,6 +1,6 @@
 pub mod share;
 
-use crate::painter::Painter;
+use crate::painter::{Painter, SpaceRead};
 use beui_types::layout::Direction;
 use beui_types::{Pos2, Rect, Vec2, vec2};
 
@@ -133,7 +133,7 @@ pub(crate) fn lay_out_again(
     }
     let mut element = doc.arena.take(id);
     let frame = doc.enter_layout(id);
-    let outer = painter.ctx().swap_space_read(false);
+    let outer = painter.ctx().swap_space_read(SpaceRead::Nothing);
     let local = Rect::from_min_size(Pos2::ZERO, rect.size());
     element.layout(doc, &own, local, out);
     let reads = painter.ctx().swap_space_read(outer);

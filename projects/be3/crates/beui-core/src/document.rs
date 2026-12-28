@@ -32,7 +32,7 @@ use crate::interact;
 use crate::layout;
 use crate::node::{ANCESTOR_LIMIT, Arena, Element, NodeMap, NodeOf, Placed, Rects, SpaceId};
 use crate::paint::{self, PaintCache};
-use crate::painter::{Painter, PainterState, Zoom};
+use crate::painter::{Painter, PainterState, SpaceRead, Zoom};
 use crate::performance::{FrameMeasurement, FrameWork, PerformanceTracker};
 use crate::screen_simulation::{self, Placement};
 use crate::sight::Sight;
@@ -1747,12 +1747,12 @@ impl Document {
         None
     }
 
-    pub(crate) fn note_space_reads(&mut self, id: NodeId, reads: bool, base: usize) {
+    pub(crate) fn note_space_reads(&mut self, id: NodeId, reads: SpaceRead, base: usize) {
         let Some(held) = self.placements.get(id) else {
             return;
         };
         let own = held.own;
-        let mut sight = held.sight.exact(reads);
+        let mut sight = held.sight.reading(reads);
         for child in self.placements.placed_since(base) {
             if let Some(held) = self.placements.get(*child) {
                 sight = sight.and(held.sight.beneath(held.own, own));

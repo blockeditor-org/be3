@@ -6,7 +6,7 @@ use std::rc::Rc;
 use crate::base::offset::item_rect;
 use crate::document::{Document, ROWS_READY};
 use crate::node::{Element, FocusChild, NodeOf, Rects};
-use crate::painter::Painter;
+use crate::painter::{Painter, SpaceRead};
 use ::beui_reactive::{KeyedItems, ScopeContext, numbered, owner_scope};
 use beui_types::Direction;
 use beui_types::NodeId;
@@ -504,7 +504,7 @@ impl<K: Clone + Hash + Eq + 'static> Element for VirtualListNode<K> {
         let window = self.window(doc, painter, start, main.unwrap_or(f32::INFINITY));
         let shift = self.realize(doc, node, painter, window, main, cross);
         if window.0 > 0.0 || window.1 < self.metrics.total() {
-            painter.ctx().note_space_read();
+            painter.ctx().note_space_read(SpaceRead::Shown);
         }
         let grid = doc.pixel_grid();
         for row in self.shown() {

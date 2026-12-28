@@ -1,4 +1,4 @@
-use crate::painter::PainterState;
+use crate::painter::{PainterState, SpaceRead};
 use beui_types::{Pos2, Rect, Vec2, pos2};
 
 pub const CULLING_MARGIN: f32 = 256.0;
@@ -6,14 +6,14 @@ const BINDING: f32 = 0.01;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Sight {
-    exact: bool,
+    read: SpaceRead,
     within: Rect,
     reach: Rect,
 }
 
 impl Sight {
     pub const ANYWHERE: Self = Self {
-        exact: false,
+        read: SpaceRead::Nothing,
         within: Rect::EVERYTHING,
         reach: Rect::NOTHING,
     };
@@ -55,20 +55,20 @@ impl Sight {
         sight
     }
 
-    pub fn exact(self, exact: bool) -> Self {
+    pub fn reading(self, read: SpaceRead) -> Self {
         Self {
-            exact: self.exact || exact,
+            read: self.read.max(read),
             ..self
         }
     }
 
     pub fn holds(self, before: PainterState, now: PainterState) -> bool {
-        (!self.exact || before.sees(now)) && self.covers(Self::region(now))
+        before.reads_same(now, self.read) && self.covers(Self::region(now))
     }
 
     pub fn and(self, other: Self) -> Self {
         Self {
-            exact: self.exact || other.exact,
+            read: self.read.max(other.read),
             within: self.within.intersect(other.within),
             reach: self.reach.union(other.reach),
         }
@@ -76,7 +76,7 @@ impl Sight {
 
     pub fn beneath(self, own: PainterState, parent: PainterState) -> Self {
         if own.rotation.turns() {
-            return Self::ANYWHERE.exact(true);
+            return Self::ANYWHERE.reading(SpaceRead::Place);
         }
         let ratio = own.scale / parent.scale;
         let offset = (own.origin - parent.origin) / parent.scale;

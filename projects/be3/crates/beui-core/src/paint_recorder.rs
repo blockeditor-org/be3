@@ -24,7 +24,7 @@ pub(crate) struct PaintRecorder {
     grouping: RefCell<Vec<usize>>,
     /// The node painting now, innermost last.
     stack: RefCell<Vec<PaintFrame>>,
-    pub(crate) space_read: Cell<bool>,
+    pub(crate) space_read: Cell<crate::painter::SpaceRead>,
     pub(crate) verifying: Cell<bool>,
     pub(crate) damage: RefCell<Vec<Rect>>,
     moves: RefCell<Vec<ReportedMove>>,

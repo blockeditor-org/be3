@@ -7,7 +7,7 @@ use crate::display::{Display, Group, Part, bounds_of};
 use crate::document::Document;
 use crate::fade::Fade;
 use crate::node::{ANCESTOR_LIMIT, Arena, Element, NodeMap, Rects, SpaceId};
-use crate::painter::{Painter, PainterState, Scope, Shape, placed_shape};
+use crate::painter::{Painter, PainterState, Scope, Shape, SpaceRead, placed_shape};
 use beui_types::NodeId;
 use beui_types::WindowId;
 use beui_types::geometry::Region;
@@ -32,15 +32,16 @@ struct Placement {
 pub struct Recorded {
     pub items: Vec<Item>,
     pub deadline: Option<Instant>,
-    pub reads: bool,
+    pub reads: SpaceRead,
 }
 
 struct Painted {
     placement: Placement,
     at: Vec2,
     display: Rc<Display>,
-    reads: bool,
-    below: bool,
+    reads: SpaceRead,
+    /// The most that what is painted below it read.
+    below: SpaceRead,
     given: Option<HashMap<NodeId, PainterState>>,
 }
 
@@ -328,17 +329,17 @@ impl PaintCache {
         }) else {
             return Visit::Record;
         };
-        let sees = painted.placement.own.sees(placement.own);
-        if painted.reads && !sees {
+        let own = painted.placement.own;
+        if !own.reads_same(placement.own, painted.reads) {
             return Visit::Record;
         }
-        let same = painted.placement.own == placement.own;
+        let same = own == placement.own;
         painted.placement = placement;
         painted.at = at;
         if !same {
             painted.given = None;
         }
-        if !dirt.below && (sees || !painted.below) {
+        if !dirt.below && own.reads_same(placement.own, painted.below) {
             return Visit::Reuse;
         }
         if same {
@@ -392,20 +393,15 @@ impl PaintCache {
                 _ => true,
             }
         });
-        let rebuilt = match every || changed {
+        let rebuilt = match changed {
             true => held.with_children(&|child| self.display(child)),
             false => None,
         };
         let below = match every {
             true => self.reads_below(&held),
-            false => {
-                painted.below
-                    || visited.iter().any(|(child, _)| {
-                        self.entries
-                            .get(child)
-                            .is_some_and(|painted| painted.reads || painted.below)
-                    })
-            }
+            false => visited.iter().fold(painted.below, |below, (child, _)| {
+                below.max(self.read_in(*child))
+            }),
         };
         if let Some(painted) = self.entries.get_mut(&id) {
             if let Some(rebuilt) = rebuilt {
@@ -416,11 +412,15 @@ impl PaintCache {
         }
     }
 
-    fn reads_below(&self, display: &Display) -> bool {
-        display.children().into_iter().any(|(child, ..)| {
-            self.entries
-                .get(&child)
-                .is_some_and(|painted| painted.reads || painted.below)
+    fn reads_below(&self, display: &Display) -> SpaceRead {
+        let children = display.children().into_iter();
+        (children.map(|(child, ..)| self.read_in(child)).max()).unwrap_or_default()
+    }
+
+    fn read_in(&self, id: NodeId) -> SpaceRead {
+        let painted = self.entries.get(&id);
+        painted.map_or(SpaceRead::Nothing, |painted| {
+            painted.reads.max(painted.below)
         })
     }
 
@@ -1227,15 +1227,11 @@ pub fn paint(doc: &Document, painter: &Painter, rects: &Rects, id: NodeId) {
         Visit::Reuse => doc.note_painted(true),
         Visit::Descend { children, every } => {
             doc.note_painted(true);
-            let visited: Vec<(NodeId, Option<Rc<Display>>)> = match every {
-                true => Vec::new(),
-                false => {
-                    let cache = doc.paint_cache.borrow();
-                    children
-                        .iter()
-                        .map(|(child, _)| (*child, cache.display(*child)))
-                        .collect()
-                }
+            let visited: Vec<(NodeId, Option<Rc<Display>>)> = {
+                let cache = doc.paint_cache.borrow();
+                (children.iter())
+                    .map(|(child, _)| (*child, cache.display(*child)))
+                    .collect()
             };
             ctx.measure_paint(|| {
                 for (child, state) in children {
@@ -1255,7 +1251,7 @@ pub fn paint(doc: &Document, painter: &Painter, rects: &Rects, id: NodeId) {
         Visit::Record => {
             doc.note_painted(false);
             ctx.enter_paint(id);
-            let outer = ctx.swap_space_read(false);
+            let outer = ctx.swap_space_read(SpaceRead::Nothing);
             let local = Rect::from_min_size(Pos2::ZERO, rect.size());
             doc.arena.get(id).paint(doc, &own, rects, local);
             let reads = ctx.swap_space_read(outer);

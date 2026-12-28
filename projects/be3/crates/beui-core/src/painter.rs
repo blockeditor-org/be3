@@ -149,6 +149,18 @@ impl Zoom {
 
 static SCOPES: AtomicU64 = AtomicU64::new(1);
 
+/// What a node asked, as it was laid out or painted, of the space it is in: a change of no more
+/// than the rest leaves it as it is.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Debug)]
+pub enum SpaceRead {
+    #[default]
+    Nothing,
+    /// How much of the node shows, as all of its space moving does not change.
+    Shown,
+    /// Where it is in the document, or what depends on that.
+    Place,
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct PainterState {
     pub clip: Rect,
@@ -175,6 +187,15 @@ impl PainterState {
         self.space_clip == other.space_clip
             && self.origin == other.origin
             && self.scale == other.scale
+    }
+
+    /// Whether what was read of it, `read`, is the same in `other`.
+    pub(crate) fn reads_same(self, other: Self, read: SpaceRead) -> bool {
+        match read {
+            SpaceRead::Nothing => true,
+            SpaceRead::Shown => self.clip == other.clip && self.space_clip == other.space_clip,
+            SpaceRead::Place => self.sees(other),
+        }
     }
 
     pub fn to_screen(self, rect: Rect) -> Rect {
@@ -407,7 +428,7 @@ impl Painter {
     /// For a drawing that paints in document coordinates (through a camera, as the
     /// infinite canvas does) rather than relative to the rect it was handed.
     pub fn in_document(&self) -> Self {
-        self.context.note_space_read();
+        self.context.note_space_read(SpaceRead::Place);
         let scale = self.state.scale.recip();
         self.grouped(Group::Transform {
             offset: -self.state.origin * scale,
@@ -420,26 +441,26 @@ impl Painter {
     }
 
     /// What of the node's space is visible, in that space. Asking marks the node as
-    /// depending on its place, so it is laid out or painted again when that changes.
+    /// depending on that, so it is laid out or painted again when it changes.
     pub fn clip_rect(&self) -> Rect {
-        self.context.note_space_read();
+        self.context.note_space_read(SpaceRead::Shown);
         self.state.clip.intersect(self.state.space_clip)
     }
 
     /// Where the node's space starts in document coordinates. Asking marks the node
-    /// as depending on its place, as `clip_rect` does.
+    /// as depending on its place.
     pub fn origin(&self) -> Vec2 {
-        self.context.note_space_read();
+        self.context.note_space_read(SpaceRead::Place);
         self.state.origin
     }
 
     pub fn to_screen(&self, rect: Rect) -> Rect {
-        self.context.note_space_read();
+        self.context.note_space_read(SpaceRead::Place);
         self.state.to_screen(rect)
     }
 
     pub fn to_local(&self, rect: Rect) -> Rect {
-        self.context.note_space_read();
+        self.context.note_space_read(SpaceRead::Place);
         self.state.to_local(rect)
     }
 

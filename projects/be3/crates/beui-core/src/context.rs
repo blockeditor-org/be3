@@ -12,7 +12,7 @@ use crate::font::{FontBackend, Fonts};
 use crate::frame_output::{EscapedOutput, FrameOutput, Moved, WindowOutput};
 use crate::input::InputState;
 use crate::paint::Recorded;
-use crate::painter::{Painter, PainterState, Scope, Shape, WindowPainter};
+use crate::painter::{Painter, PainterState, Scope, Shape, SpaceRead, WindowPainter};
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::window::Appearance;
 use beui_text_layout::Galley;
@@ -736,11 +736,12 @@ impl Context {
         self.inner.paint.verifying.get()
     }
 
-    pub(crate) fn note_space_read(&self) {
-        self.inner.paint.space_read.set(true);
+    pub(crate) fn note_space_read(&self, read: SpaceRead) {
+        let space_read = &self.inner.paint.space_read;
+        space_read.set(space_read.get().max(read));
     }
 
-    pub(crate) fn swap_space_read(&self, read: bool) -> bool {
+    pub(crate) fn swap_space_read(&self, read: SpaceRead) -> SpaceRead {
         self.inner.paint.space_read.replace(read)
     }
 
@@ -765,7 +766,7 @@ impl Context {
         Recorded {
             items: frame.items,
             deadline: (frame.delay < Duration::MAX).then(|| self.clock().now() + frame.delay),
-            reads: false,
+            reads: SpaceRead::Nothing,
         }
     }
 
