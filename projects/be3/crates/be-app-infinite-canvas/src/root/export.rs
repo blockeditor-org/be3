@@ -367,6 +367,7 @@ pub(crate) fn svg_exporter() -> ExporterOf<FileContent, ImageExport> {
             let header = FileHeader {
                 source_name: name.clone(),
                 media_type: "image/svg+xml".to_owned(),
+                ..FileHeader::default()
             };
             let data = svg(&scene, settings, &images).into_bytes();
             Ok(Made::named(Blob::new(header, data), name))

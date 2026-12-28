@@ -9,6 +9,7 @@ fn a_contact_card_opens_only_with_its_code_in_its_role() {
         signing: RecoveryPhrase::generate().secret().signing(),
         display_name: "Ada".into(),
         email: "ada@example.com".into(),
+        rest: Default::default(),
     };
     let sealed = card.seal(&code, CardRole::Owner);
     assert_eq!(

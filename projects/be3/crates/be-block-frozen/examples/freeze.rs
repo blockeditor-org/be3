@@ -428,6 +428,7 @@ async fn write_scene(url: &str, data: &Path) -> Result<Written, String> {
         signing: agent_phrase.secret().signing(),
         display_name: scene::AGENT_NAME.into(),
         email: be_block_protocol::agent_email(agent_account),
+        rest: Default::default(),
     };
     let be_block_protocol::CreatedAgent {
         agent,

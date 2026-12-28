@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 use be_block_protocol::{
     ErrorCode, EscrowKey, Invitation, KeyChange, Link, LinkKind, RecoveryKeyPart, SealedKey,
 };
+use be_wasm_schema::Unknown;
 use uuid::Uuid;
 
 use std::sync::{Arc, Mutex};
@@ -22,16 +23,9 @@ pub struct Contact {
     /// not opened keeps the row's, and has no key to seal to.
     pub email: String,
     pub display_name: String,
-    /// The identity key verified through a contact link, or a key change sealed with the one
-    /// before; `None` while the card has not opened.
-    pub public: Option<RecoveryPublic>,
-    /// The signing key verified with it.
-    pub signing: Option<SigningPublic>,
-    /// When this account verified the card or last followed a key change (`OwnContact`); 0
-    /// while unverified.
-    pub verified: u64,
-    /// The newest mailbox message its record reflects (`OwnContact::through`).
-    pub through: u64,
+    /// What this account verified of the contact, which this device pins: its card, by a contact
+    /// link or a key change sealed with the key before. `None` while the card has not opened.
+    pub record: Option<OwnContact>,
     /// How the server's record of this contact differed from the newest this device had
     /// seen, which it kept and seals to; `None` when it served that one or a newer one.
     pub mismatch: Option<Mismatch>,
@@ -51,20 +45,12 @@ pub enum Mismatch {
 }
 
 impl Contact {
-    /// The record this device pins for the contact, when verified.
-    pub fn record(&self) -> Option<OwnContact> {
-        Some(OwnContact {
-            card: ContactCard {
-                account: self.account.into_bytes(),
-                public: self.public?,
-                signing: self.signing?,
-                display_name: self.display_name.clone(),
-                email: self.email.clone(),
-            },
-            verified: self.verified,
-            through: self.through,
-            holds: self.holds,
-        })
+    pub fn public(&self) -> Option<RecoveryPublic> {
+        self.record.as_ref().map(|record| record.card.public)
+    }
+
+    pub fn signing(&self) -> Option<SigningPublic> {
+        self.record.as_ref().map(|record| record.card.signing)
     }
 }
 
@@ -88,6 +74,8 @@ pub struct OwnContact {
     /// account's current key nothing the contact seals to it opens with a retired secret
     /// (`open_by_any`); `None` when the device cannot tell.
     pub holds: Option<RecoveryPublic>,
+    #[schema(unknown)]
+    pub rest: Unknown,
 }
 
 impl OwnContact {
@@ -101,6 +89,7 @@ impl OwnContact {
             verified: now.max(after.saturating_add(1)),
             through: 0,
             holds: None,
+            rest: Unknown::default(),
         }
     }
 
@@ -335,6 +324,7 @@ pub fn card(
         signing: identity.signing(),
         display_name: display_name.to_owned(),
         email: email.to_owned(),
+        rest: Unknown::default(),
     }
 }
 
@@ -350,6 +340,8 @@ pub struct Pinned {
     pub escrow: Option<EscrowKey>,
     /// When it was pinned, in milliseconds since the epoch, as `KeptLink::made`.
     pub made: u64,
+    #[schema(unknown)]
+    pub rest: Unknown,
 }
 
 impl Pinned {
@@ -596,12 +588,12 @@ pub async fn keep_pin(
     };
     block
         .update(move |content| {
-            let after = content
-                .root()
-                .pin(organization)
-                .and_then(Pinned::decode)
-                .map_or(0, |held| held.made);
-            let pinned = pinned.clone().stamped(after);
+            let held = (content.root().pin(organization)).and_then(Pinned::decode);
+            let held = held.unwrap_or_default();
+            let pinned = Pinned {
+                rest: held.rest,
+                ..pinned.clone().stamped(held.made)
+            };
             answered(vec![be_block::AccountBlock::set_pin(
                 organization,
                 Some(pinned.encode()),
@@ -629,8 +621,7 @@ pub async fn create_organization(
     );
     let pinned = Pinned {
         root: Some(root.hash()),
-        escrow: None,
-        made: 0,
+        ..Pinned::default()
     }
     .stamped(0);
     crate::ask(
@@ -962,36 +953,21 @@ async fn pass(
             *record = OwnContact {
                 through: letters[followed - 1].0,
                 holds: Some(changed.holds),
+                rest: record.rest.clone(),
                 ..OwnContact::new(card, record.verified)
             };
         }
         taken.extend(letters[..followed].iter().map(|(id, _)| *id));
         let record = record.clone();
-        listed.push(match broken {
-            // Its key changed past what this device can follow: not confirmed, as a contact
-            // whose card never opened, though named as it was verified.
-            true => Contact {
-                account: contact,
-                email: record.card.email,
-                display_name: record.card.display_name,
-                public: None,
-                signing: None,
-                verified: 0,
-                through: record.through,
-                mismatch: None,
-                holds: record.holds,
-            },
-            false => Contact {
-                account: contact,
-                email: record.card.email,
-                display_name: record.card.display_name,
-                public: Some(record.card.public),
-                signing: Some(record.card.signing),
-                verified: record.verified,
-                through: record.through,
-                mismatch,
-                holds: record.holds,
-            },
+        listed.push(Contact {
+            account: contact,
+            email: record.card.email.clone(),
+            display_name: record.card.display_name.clone(),
+            mismatch: mismatch.filter(|_| !broken),
+            holds: record.holds,
+            // One whose key changed past what this device can follow is not confirmed, as a
+            // contact whose card never opened, though named as it was verified.
+            record: (!broken).then_some(record),
         });
     }
     let mut edits = Vec::new();
@@ -1875,6 +1851,7 @@ pub async fn accept_link(
     // The link's owner takes this account's key from `me`, its card the accepter seals.
     let record = OwnContact {
         holds: Some(me.public),
+        rest: (previous.as_ref()).map_or_else(Unknown::default, |record| record.rest.clone()),
         ..OwnContact::new(card.clone(), after)
     };
     let changes = outdated(
@@ -2034,9 +2011,14 @@ pub(crate) async fn finish_links(
                 // Newer than whatever the block held, a removal included.
                 let pin = pins.get(&accepter).map_or(0, |pin| pin.verified);
                 // The accepter took this account's key from the card the link carries.
+                let rest = match &before {
+                    Some(KeptContact::Record(before)) => before.rest.clone(),
+                    _ => Unknown::default(),
+                };
                 let record = OwnContact {
                     through: letter,
                     holds: Some(own.public),
+                    rest,
                     ..OwnContact::new(
                         card.clone(),
                         before.map_or(0, |before| before.verified()).max(pin),

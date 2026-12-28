@@ -572,6 +572,8 @@ pub struct ContactCard {
     pub signing: SigningPublic,
     pub display_name: String,
     pub email: String,
+    #[schema(unknown)]
+    pub rest: be_wasm_schema::Unknown,
 }
 
 impl ContactCard {

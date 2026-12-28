@@ -122,7 +122,7 @@ fn a_thumbnail_drawn_again_with_the_same_picture_uploads_only_its_header_and_rea
         shared
             .contacts
             .iter()
-            .any(|contact| contact.account == guest.session.account && contact.public.is_some())
+            .any(|contact| contact.account == guest.session.account && contact.record.is_some())
     });
     set_access(
         block,

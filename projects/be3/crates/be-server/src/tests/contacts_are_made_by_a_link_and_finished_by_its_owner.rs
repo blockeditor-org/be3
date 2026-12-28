@@ -21,6 +21,7 @@ async fn contacts_are_made_by_a_link_and_finished_by_its_owner() {
         signing: secret.signing(),
         display_name: email.into(),
         email: email.into(),
+        rest: Default::default(),
     };
     let owner_card = card(owner_id, &owner_secret, "owner@example.com");
     let other_card = card(other_id, &other_secret, "other@example.com");

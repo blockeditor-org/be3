@@ -30,7 +30,7 @@ fn taking_a_share_back_rotates_its_keys_and_reseals_the_open_block() {
         shared
             .contacts
             .iter()
-            .any(|contact| contact.account == guest.session.account && contact.public.is_some())
+            .any(|contact| contact.account == guest.session.account && contact.record.is_some())
     });
     set_access(
         block,

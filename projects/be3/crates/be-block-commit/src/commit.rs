@@ -1,7 +1,7 @@
 use std::fmt;
 
 use be_lib_parts::{Hash, Manifest};
-use be_wasm_schema::{Schema, UnknownVariant};
+use be_wasm_schema::{Schema, Unknown, UnknownVariant};
 use uuid::Uuid;
 
 #[derive(Clone, Copy, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
@@ -119,6 +119,10 @@ pub struct Commit {
     /// its own (projects/be3/guides/blocks/keys.md, "Forks"). Sealed with the commit, so the server can
     /// neither change nor drop it, and signed, so no other member can make one up.
     pub log_through: Option<LogThrough>,
+    /// What a newer build put in it that this one does not know, kept as it is sealed again under
+    /// another key.
+    #[schema(unknown)]
+    pub rest: Unknown,
 }
 
 /// A head of a block's signed log (`Commit::log_through`): its size and Merkle root, and the
@@ -204,6 +208,7 @@ impl Commit {
             sealed_through: None,
             ordered: None,
             log_through: None,
+            rest: Unknown::default(),
         }
     }
 
