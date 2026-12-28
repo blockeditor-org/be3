@@ -29,6 +29,8 @@ pub struct RootBody {
 #[derive(Default)]
 pub(super) struct RootDock {
     session: Option<(Embedded, EditorInstanceId)>,
+    /// What it was last given to place (`Children::place_docked`).
+    placed: (Vec<RootBody>, Vec<Occluder>),
     bodies: Vec<TabAsk>,
     /// The bodies yet to open: nothing is looked at for the others.
     opening: Vec<ChildId>,
@@ -108,15 +110,15 @@ impl Children {
     ) -> Vec<ScreenRequest> {
         let (app, editor) = (&hosted.app, hosted.editor);
         let held = self.root_dock.session.as_ref();
-        if held.is_none_or(|(_, held)| *held != editor)
-            || !bodies.is_empty()
-            || !self.root_dock.bodies.is_empty()
-        {
+        let placed = (bodies, occluders);
+        if held.is_none_or(|(_, held)| *held != editor) || self.root_dock.placed != placed {
             changed();
         }
         if held.is_some_and(|(_, held)| *held != editor) {
             self.root_dock = RootDock::default();
         }
+        self.root_dock.placed.clone_from(&placed);
+        let (bodies, occluders) = placed;
         self.docks.set_outermost(editor);
         let placements = ChildPlacements {
             instance: editor,
@@ -172,6 +174,9 @@ impl Children {
 
     /// What the root's dock says of the session's, which the docks hear with the next settle.
     pub fn hear_root_dock(&mut self, said: Vec<DockMessage>) {
+        if !said.is_empty() {
+            changed();
+        }
         self.root_dock.said.extend(said);
     }
 
