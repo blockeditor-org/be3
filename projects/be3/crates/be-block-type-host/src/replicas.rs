@@ -3219,6 +3219,21 @@ impl<H: Host> Replicas<H> {
             H::status(shared, block, &status);
             return Err(be_block_content::unopened(status.misread, false).to_owned());
         }
+        match peer.let_unread_edits_go(block) {
+            Ok(false) => {}
+            Ok(true) => H::report(
+                shared,
+                Some(block),
+                "Some edits this device kept of this block and had not saved could not be read, \
+                 so they are gone"
+                    .to_owned(),
+            ),
+            Err(error) => {
+                let reason = error.to_string();
+                H::record(shared, error);
+                return Err(reason);
+            }
+        }
         let arrivals = peer.arrivals();
         // Edits this device kept of the block that do not open while its key is not here stay
         // kept, and the block waits for keys as one whose content is locked does: opened

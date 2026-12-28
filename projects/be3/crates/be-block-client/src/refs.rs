@@ -262,7 +262,9 @@ impl Table {
             | Self::LetGo
             | Self::ContactNames
             | Self::NameCards
-            | Self::Announcement => Unreads::HadAgain,
+            | Self::Announcement
+            // The person was told that they were not sent as they were set aside.
+            | Self::SetAside => Unreads::HadAgain,
             Self::Summary | Self::Listing | Self::ListingEntry | Self::ListedThrough if served => {
                 Unreads::ListedAgain
             }
@@ -291,12 +293,10 @@ impl Table {
             | Self::Dropped
             | Self::Objects
             | Self::Workspaces
-            | Self::Unnamed
-            | Self::JournalBase
-            | Self::JournalEntry
-            | Self::OpenEdits
-            | Self::OpenEdit
-            | Self::SetAside => Unreads::Scope,
+            | Self::Unnamed => Unreads::Scope,
+            Self::JournalBase | Self::JournalEntry | Self::OpenEdits | Self::OpenEdit => {
+                Unreads::Edits
+            }
         }
     }
 
@@ -316,6 +316,9 @@ enum Unreads {
     ListedAgain,
     /// Nothing, unless its block has something of this device's own: then as `Block`.
     HadUnlessOwn,
+    /// The edits of its block that no commit holds yet, which go as the block opens, with a word to
+    /// the person (`Refs::let_unread_edits_go`): they are of formats that change with any update.
+    Edits,
     /// Its block does not open (`Unread::blocks`), and it stays.
     Block,
     /// What a key of an account with no server opens does not open, and it stays.
@@ -1235,6 +1238,8 @@ struct State {
     /// (`grow`).
     objects: HashMap<Uuid, HashSet<Hash>>,
     open_edits: HashMap<Uuid, OpenEdits>,
+    /// The rows of a block's edits that do not read, to go as it opens (`Unreads::Edits`).
+    unread_edits: HashMap<Uuid, Vec<Row>>,
     set_aside: HashMap<Uuid, Vec<SetAside>>,
     /// Blocks whose local edits were discarded with their unsent edits (`discard_unsent`):
     /// none are kept or sealed for them until a join says this account may edit them again
@@ -1575,6 +1580,7 @@ impl State {
         let kept = self.open_edits.get(&block);
         let origin = kept.map(|kept| kept.origin);
         kept.is_some_and(|kept| !kept.edits.is_empty())
+            || self.unread_edits.contains_key(&block)
             || self.journals.get(&block).is_some_and(|journal| {
                 let mut entries = journal.entries.values();
                 entries.any(|entry| entry.received.is_none() || Some(entry.origin) == origin)
@@ -1659,6 +1665,10 @@ impl State {
                 Unreads::HadAgain => gone.push(row.goes()),
                 Unreads::ListedAgain => unlisted.push((row, error)),
                 Unreads::HadUnlessOwn => unless_own.push((row, row.block()?, error)),
+                Unreads::Edits => {
+                    let edits = state.unread_edits.entry(row.block()?).or_default();
+                    edits.push(row.goes());
+                }
                 Unreads::Block => unread.close(row.block()?, row, why_unread(&error)),
                 Unreads::Key => {
                     unread.keep(row);
@@ -1763,6 +1773,7 @@ impl State {
         (self.outbox.values().map(Op::block))
             .chain(self.unsent.keys().copied())
             .chain(self.not_appended.keys().copied())
+            .chain(self.unread_edits.keys().copied())
             .chain(edited.map(|(block, _)| *block))
             .chain(journaled.map(|(block, _)| *block))
             .collect()
@@ -3630,10 +3641,11 @@ impl Refs {
             return true;
         }
         let state = self.state.lock().unwrap();
-        state
-            .open_edits
-            .get(&block)
-            .is_some_and(|kept| !kept.edits.is_empty() || !kept.carried.is_empty())
+        state.unread_edits.contains_key(&block)
+            || state
+                .open_edits
+                .get(&block)
+                .is_some_and(|kept| !kept.edits.is_empty() || !kept.carried.is_empty())
             || state
                 .set_aside
                 .get(&block)
@@ -3656,7 +3668,9 @@ impl Refs {
     /// The blocks holding edits this device made that no commit holds (`is_unsealed_here`).
     pub(crate) fn unsealed_here(&self) -> Vec<Uuid> {
         let state = self.state.lock().unwrap();
-        let blocks = state.open_edits.keys().chain(state.journals.keys());
+        let blocks = (state.open_edits.keys())
+            .chain(state.journals.keys())
+            .chain(state.unread_edits.keys());
         let mut blocks: Vec<Uuid> = blocks
             .filter(|block| state.is_unsealed_here(**block))
             .copied()
@@ -5023,17 +5037,44 @@ impl Refs {
         // What it sealed is discarded: a block kept for another reason must not build on the
         // discarded commit once it may edit again.
         Self::head_falls_back(state, block, rows);
+        rows.extend(state.unread_edits.remove(&block).unwrap_or_default());
+        Self::open_edits_go(state, block, rows);
+        Self::journal_goes(state, block, rows);
+    }
+
+    fn open_edits_go(state: &mut State, block: Uuid, rows: &mut Vec<Row>) {
         if let Some(kept) = state.open_edits.remove(&block) {
             state.unsent_changed(block);
             rows.extend(open_edit_rows_gone(block, &kept));
             rows.push(gone_row(Table::OpenEdits, &block));
         }
+    }
+
+    fn journal_goes(state: &mut State, block: Uuid, rows: &mut Vec<Row>) {
         if let Some(journal) = state.journals.remove(&block) {
             for sequence in journal.entries.into_keys() {
                 rows.push(gone_row(Table::JournalEntry, &place_key(block, sequence)));
             }
             rows.push(gone_row(Table::JournalBase, &block));
         }
+    }
+
+    /// Lets go of `block`'s edits that no commit holds yet where some of what holds them does not
+    /// read, telling whether any did not: those a replica would be given again, and with a journal
+    /// that does not read, the journal too, which they go on.
+    pub fn let_unread_edits_go(&self, block: Uuid) -> Result<bool, StoreError> {
+        let mut state = self.state.lock().unwrap();
+        let Some(mut rows) = state.unread_edits.remove(&block) else {
+            return Ok(false);
+        };
+        let journal = |row: &Row| matches!(row.table, Table::JournalBase | Table::JournalEntry);
+        if rows.iter().any(journal) {
+            Self::journal_goes(&mut state, block, &mut rows);
+        }
+        Self::open_edits_go(&mut state, block, &mut rows);
+        drop(state);
+        self.write(rows)?;
+        Ok(true)
     }
 
     /// Takes `block`'s unsent edits away, discarding them. Set aside as this account lost access
