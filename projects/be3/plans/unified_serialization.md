@@ -39,7 +39,7 @@ marker, with every rule an older build relies on already in place.
   and the frames and answers (`ZeroedBytes`) a secret travels in are zeroed as be-wasm-interface's
   docs say.
 - **Saved and signed data** (decided): all of it is in the format, but for the exceptions
-  projects/be3/decisions/everything_saved_or_signed_uses_one_format.md lists. Steps 12 to 17 move what
+  projects/be3/decisions/everything_saved_or_signed_uses_one_format.md lists. Steps 13 to 17 move what
   is not.
 - **JSON** (decided) stays for source people write and tools' output, never for a type be3 saves.
 - **Ids of a frozen type can collide across branches** (decided: accepted): two branches that
@@ -83,12 +83,9 @@ examples.
    Frames held as `ZeroedBytes` from where they are encoded to where they are decoded do most of
    it, in place of `ZeroedFrames` and the calls of `scrub`.
 
-Steps 12 to 14, 16 and 17 change bytes, so what an earlier build saved is deleted. Steps 12 to 14 come
+Steps 13, 14, 16 and 17 change bytes, so what an earlier build saved is deleted. Steps 13 and 14 come
 before any storage is frozen (projects/be3/plans/freezing_block_types.md); 16 and 17 may come at any time.
 
-12. **Block files.** be-block-client's transfer.rs writes a `.block` file by hand and refuses any
-    version but its own. After its magic, make it one message of `SavedBlock`s, which already derives
-    `Schema`. It holds content over 4 GiB today, and must after.
 13. **Files and the search index.** Both are a length, a header in the format, then the raw payload
     (be-block-content's blob.rs, be-block-search-index), so a reader finds the payload without loading
     it. Make a file a struct of exactly two fields, the header, a message, and the payload: a field
