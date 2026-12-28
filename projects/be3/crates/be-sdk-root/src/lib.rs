@@ -125,6 +125,18 @@ pub struct OwnShown {
     pub serial: u64,
     /// Whether what it shows goes back on the system's back.
     pub handles_back: bool,
+    pub presses: PressAreas,
+}
+
+/// Where a surface takes a press its own way, in its pixels, as `LayerInput` says of a layer. Only
+/// a press goes by them, so the root's layers hold none until they are taken as drawn
+/// (`Embedding::drew`): what moves them alone, such as a sheet, changes no layer.
+#[derive(Debug, Default)]
+pub struct PressAreas {
+    /// `LayerInput::claims`.
+    pub claims: Vec<(be_lib_ui_types::input::Modifiers, Rect)>,
+    /// `LayerInput::keeps_focus`.
+    pub keeps_focus: Vec<Rect>,
 }
 
 /// One of the root's own surfaces as `Embedding::describe` hears it: its id, which its layers
@@ -2123,6 +2135,7 @@ impl Embedding {
             }
             shut.extend(blocked);
         }
+        self.take_presses(&mut list);
         let mut told = self.windows.drew(list);
         // A press handed to a child that took its placer's frame is replayed once it is drawn
         // at its new size.
@@ -2165,6 +2178,27 @@ impl Embedding {
             layers,
             own: self.forward(told).own,
             moved: self.windows.take_moved(None),
+        }
+    }
+
+    /// Has the layers of `list` take presses where the surfaces they show last said (`PressAreas`).
+    fn take_presses(&self, list: &mut LayerList) {
+        let layers = |list: &mut LayerList, shows: &dyn Fn(&Layer) -> bool, areas: &PressAreas| {
+            let windows = list.windows.iter_mut();
+            let layers = windows.flat_map(|window| &mut window.layers);
+            for layer in layers.filter(|layer| shows(layer)) {
+                layer.input.claims.clone_from(&areas.claims);
+                layer.input.keeps_focus.clone_from(&areas.keeps_focus);
+            }
+        };
+        for own in &self.own_surfaces {
+            let shows = |layer: &Layer| layer.surface == Surface::Root(own.surface);
+            layers(list, &shows, &own.presses);
+        }
+        for app in &self.apps {
+            for (id, areas) in app.press_areas() {
+                layers(list, &|layer| layer.id == id, &areas);
+            }
         }
     }
 

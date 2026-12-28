@@ -10,6 +10,7 @@ use std::{
     time::Duration,
 };
 
+use crate::PressAreas;
 use crate::changes::{self, Marked, changed};
 use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
 use be_lib_layers::{Affine, Area, Layer, LayerId, LayerInput, Surface};
@@ -1437,7 +1438,6 @@ impl Embedded {
                     input: LayerInput {
                         focuses: false,
                         placer: None,
-                        claims: Vec::new(),
                         ..base.input.clone()
                     },
                     ..base.clone()
@@ -1772,6 +1772,18 @@ impl Embedded {
     /// screen's points. Its id is the same every frame for the same instance and screen.
     pub fn layer(&self, screen: ScreenId, origin: Pos2) -> Option<Layer> {
         self.state.borrow().layer(self.instance, screen, origin)
+    }
+
+    /// Where its screens take a press their own way, each by the layer showing it (`layer`).
+    pub(crate) fn press_areas(&self) -> Vec<(LayerId, PressAreas)> {
+        let state = self.state.borrow();
+        let screens = state.claims.keys().chain(state.keeps_focus.keys());
+        let screens: HashSet<ScreenId> = screens.copied().collect();
+        let areas = screens.into_iter().filter_map(|screen| {
+            let areas = state.press_areas(screen)?;
+            Some((screen_layer(self.instance, screen), areas))
+        });
+        areas.collect()
     }
 
     /// The opaque color the view on `screen` is cleared to, which the root fills the view's laid
@@ -2784,21 +2796,6 @@ impl State {
         let pixels = raster(placement);
         let points = 1.0 / pixels;
         let size = (placement.width, placement.height);
-        let scaled = |rect: &Rect| {
-            Rect::from_min_max(
-                pos2(rect.min.x * pixels, rect.min.y * pixels),
-                pos2(rect.max.x * pixels, rect.max.y * pixels),
-            )
-        };
-        let claims = self
-            .claims
-            .get(&screen)
-            .into_iter()
-            .flatten()
-            .map(|claim| (claim.modifiers, scaled(&claim.rect)))
-            .collect();
-        let keeps_focus = self.keeps_focus.get(&screen).into_iter().flatten();
-        let keeps_focus = keeps_focus.map(scaled).collect();
         Some(Layer {
             id: screen_layer(instance, screen),
             surface: Surface::Screen {
@@ -2814,11 +2811,20 @@ impl State {
             effect: None,
             shown: true,
             keeps_finger: self.keeps_finger(screen),
-            input: LayerInput {
-                claims,
-                keeps_focus,
-                ..LayerInput::default()
-            },
+            input: LayerInput::default(),
+        })
+    }
+
+    /// Where `screen` takes a press its own way, in the pixels its layer shows.
+    fn press_areas(&self, screen: ScreenId) -> Option<PressAreas> {
+        let pixels = raster(shown_from(&self.run, &self.painted, screen)?);
+        let claims = self.claims.get(&screen).into_iter().flatten();
+        let keeps_focus = self.keeps_focus.get(&screen).into_iter().flatten();
+        Some(PressAreas {
+            claims: claims
+                .map(|claim| (claim.modifiers, claim.rect.scaled(pixels)))
+                .collect(),
+            keeps_focus: keeps_focus.map(|rect| rect.scaled(pixels)).collect(),
         })
     }
 
@@ -3354,21 +3360,12 @@ impl State {
                             .copied()
                             .collect(),
                     );
-                    keep(
-                        &mut self.keeps_focus,
-                        report.screen,
-                        report.keeps_focus.clone(),
-                    );
-                    keep(
-                        &mut self.claims,
-                        report.screen,
-                        report
-                            .claims
-                            .iter()
-                            .filter(|claim| claim.modifiers.any())
-                            .copied()
-                            .collect(),
-                    );
+                    // Only a press goes by these (`PressAreas`), so neither marks a change.
+                    let claims = report.claims.iter().copied();
+                    let claims = claims.filter(|claim| claim.modifiers.any()).collect();
+                    self.claims.insert(report.screen, claims);
+                    self.keeps_focus
+                        .insert(report.screen, report.keeps_focus.clone());
                     match report.laid_view {
                         Some(view) => {
                             keep(&mut self.laid_views, report.screen, (view.view, view.scale))

@@ -10,6 +10,7 @@ fn the_systems_back_passes_over_a_layer_only_to_be_looked_at() {
         embedding.own_surfaces = vec![OwnShown {
             surface: 7,
             handles_back: true,
+            presses: PressAreas::default(),
             serial: 0,
         }];
         let own = |id, surface| Layer {
