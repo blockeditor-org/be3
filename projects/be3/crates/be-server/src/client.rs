@@ -1331,7 +1331,7 @@ impl Client {
                     })
                     .collect();
                 // Followed before they are read, so no change during the read is missed.
-                let new = hub.follow_known(connection.client, &places).await?;
+                let new = hub.follow_known(connection.client, &places).await;
                 let read = connection
                     .store
                     .read_summaries(identity, blocks, SUMMARY_BYTES)

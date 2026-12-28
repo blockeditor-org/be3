@@ -2641,7 +2641,7 @@ impl Session<'_> {
         let mut held = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
         let (due, failures) = self.listings_due;
         // Those asked again count as failing until they are answered, so the wait goes on growing.
-        let awaiting = held.graph.asks_again() || failures > 0 && held.graph.fetching();
+        let awaiting = held.graph.asks_again() || failures > 0 && held.graph.asking();
         let now = self.config.clock.now();
         if due.is_some_and(|at| at <= now) {
             held.graph.ask_again(false);
@@ -5990,12 +5990,15 @@ pub(super) fn spawn_listings(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>
         let (peer, shared) = (Arc::clone(peer), Arc::clone(shared));
         tasks.spawn(async move { read_trees(&peer, &shared, trees, unfollowed).await });
     }
-    let (known, unknown) = shared
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .graph
-        .take_known();
-    if (!known.is_empty() || !unknown.is_empty()) && peer.is_attached() {
+    let (known, unknown) = match peer.is_attached() {
+        true => shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .graph
+            .take_known(),
+        false => Default::default(),
+    };
+    if !known.is_empty() || !unknown.is_empty() {
         let (peer, shared) = (Arc::clone(peer), Arc::clone(shared));
         tasks.spawn(async move { follow_known(&peer, &shared, known, unknown).await });
     }
@@ -6020,18 +6023,10 @@ async fn follow_known(
         let found = match peer.follow_known(&known).await {
             Ok(found) => found,
             Err(error) => {
-                let again = asked_again(
-                    &error,
-                    Arc::ptr_eq(&asked_on, &peer.connection()),
-                    peer.is_attached(),
-                );
+                let why = unread(peer, &asked_on, &error);
                 let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
                 for block in known {
-                    match again {
-                        true => held.graph.known_changed(block),
-                        false if error.is_for_now() => held.graph.known_unanswered(block),
-                        false => {}
-                    }
+                    held.graph.known_unread(block, why);
                 }
                 drop(held);
                 return record(shared, error);
@@ -6040,12 +6035,14 @@ async fn follow_known(
         if let Err(error) = peer.learn(&found).await {
             record(shared, error);
         }
+        let found = by_id(found);
         let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
         for block in known {
-            match found.iter().find(|summary| summary.id == block) {
+            match found.get(&block) {
                 Some(summary) => {
                     let node = answered(peer, summary, since);
                     held.graph.put(node, summary.changed);
+                    held.graph.known_answered(block);
                 }
                 None => {
                     held.graph.known_gone(block);
@@ -6058,6 +6055,28 @@ async fn follow_known(
         }
     })
     .await;
+}
+
+fn by_id(summaries: Vec<BlockSummary>) -> HashMap<Uuid, BlockSummary> {
+    let by_id = |summary: BlockSummary| (summary.id, summary);
+    summaries.into_iter().map(by_id).collect()
+}
+
+/// What `error` says of a read that follows what it reads, asked on `asked_on`. As a listing's, it
+/// is asked again at once only when another connection replaced that one (`asked_again`).
+fn unread(
+    peer: &Peer<Store>,
+    asked_on: &Arc<be_block_client::Connection>,
+    error: &ClientError,
+) -> super::graph::Unread {
+    use super::graph::Unread;
+    let current = Arc::ptr_eq(asked_on, &peer.connection());
+    match asked_again(error, current, peer.is_attached()) {
+        true => Unread::Replaced,
+        false if error.is_unreachable() => Unread::Stalled,
+        false if error.is_for_now() => Unread::Unanswered,
+        false => Unread::Refused,
+    }
 }
 
 fn take_reads(shared: &Arc<Mutex<Shared>>) -> Vec<(Uuid, CommitId)> {
@@ -6162,54 +6181,58 @@ async fn read_trees(
         );
         let (_, answers) = futures_util::future::join(unfollows, reads).await;
         for ((entry, _), answer) in trees.into_iter().zip(answers) {
+            // A refusal is the tree's news, as a listing's is: the block is not there for this
+            // account, or not yet (made here and still in the outbox). Only following more trees
+            // than the server keeps for a connection is an error to show.
+            let failed = |error: ClientError| {
+                if !matches!(error, ClientError::Refused(code, _) if code != be_block_protocol::ErrorCode::OverQuota)
+                {
+                    record(shared, error);
+                }
+            };
+            let lock = || shared.lock().unwrap_or_else(PoisonError::into_inner);
+            let (summaries, removed, sequence) = match answer {
+                Ok(read) => read,
+                Err(error) => {
+                    let why = unread(peer, &asked_on, &error);
+                    lock().graph.follow_unread(entry, why);
+                    crate::names::lost(peer, entry, &error).await;
+                    failed(error);
+                    continue;
+                }
+            };
             // Where what left it went, or that it is gone for this account: what the mirror holds,
             // and any this device knew of. Read before the graph takes the tree as read to
             // `sequence`: one of which this could not be read would show where it was until it
-            // changed again.
-            let read = async {
-                let (summaries, removed, sequence) = answer?;
-                let mut left: HashSet<Uuid> = peer.viewed(&removed).into_iter().collect();
-                left.extend(
-                    shared
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .graph
-                        .held(&removed),
-                );
-                let found = match left.is_empty() {
-                    true => Vec::new(),
-                    false => peer.follow_out(&Vec::from_iter(left.iter().copied())).await?,
-                };
-                Ok((summaries, removed, sequence, left, found))
-            };
-            let (summaries, removed, sequence, left, found) = match read.await {
-                Ok(read) => read,
-                Err(error) => {
-                    let unreachable = asked_again(
-                        &error,
-                        Arc::ptr_eq(&asked_on, &peer.connection()),
-                        peer.is_attached(),
-                    );
-                    let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-                    // As a listing's: asked again only when another connection replaced the one it
-                    // was asked on; a connection that went is followed again as the next one
-                    // relists everything (`Graph::relist_all`).
-                    match unreachable {
-                        true => held.graph.unfetch_follow(entry),
-                        false if error.is_unreachable() => held.graph.follow_stalled(entry),
-                        false if error.is_for_now() => held.graph.follow_unanswered(entry),
-                        false => held.graph.follow_failed(entry),
+            // changed again. One a listing laid in meanwhile is read too.
+            let mut left: HashSet<Uuid> = HashSet::new();
+            let mut found = HashMap::new();
+            let mut lost = None;
+            let mut more = peer.viewed(&removed);
+            loop {
+                more.extend(lock().graph.held(&removed));
+                more.retain(|block| left.insert(*block));
+                if more.is_empty() {
+                    break;
+                }
+                match peer.follow_out(&std::mem::take(&mut more)).await {
+                    Ok(summaries) => found.extend(by_id(summaries)),
+                    Err(error) => {
+                        lost = Some((unread(peer, &asked_on, &error), error));
+                        break;
                     }
-                    drop(held);
-                    crate::names::lost(peer, entry, &error).await;
-                    // A refusal is the tree's news, as a listing's is: the block is not there for
-                    // this account, or not yet (made here and still in the outbox). Only following
-                    // more trees than the server keeps for a connection is an error to show.
-                    if !matches!(error, ClientError::Refused(code, _) if code != be_block_protocol::ErrorCode::OverQuota)
-                    {
-                        record(shared, error);
+                }
+            }
+            let refused = match lost {
+                None => false,
+                Some((why, error)) => {
+                    failed(error);
+                    // Not that the tree was: what left it is gone from it all the same.
+                    if why != super::graph::Unread::Refused {
+                        lock().graph.follow_unread(entry, why);
+                        continue;
                     }
-                    continue;
+                    true
                 }
             };
             let opens_inside = summaries.iter().any(|summary| summary.opens_inside);
@@ -6218,21 +6241,21 @@ async fn read_trees(
                 .filter(|summary| peer.refused_creation(summary.id).is_none())
                 .map(|summary| answered(peer, summary, since))
                 .collect();
-            let departed = {
-                let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-                if opens_inside {
-                    held.graph.relist_open_settings();
-                }
-                held.graph.followed(entry, nodes, &removed, sequence)
-            };
-            crate::names::followed(peer, shared, entry, sequence);
-            let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-            // One the mirror took since is as new as the read that brought it.
+            let mut held = lock();
+            if opens_inside {
+                held.graph.relist_open_settings();
+            }
+            let departed = held.graph.followed(entry, nodes, &removed, sequence);
             for block in departed.into_iter().filter(|block| left.contains(block)) {
-                match found.iter().find(|summary| summary.id == block) {
+                match found.get(&block) {
                     Some(summary) => held.graph.put(answered(peer, summary, since), sequence),
                     None => held.graph.remove(block, sequence),
                 }
+            }
+            drop(held);
+            // The names of what left are let go of only once where it went is read.
+            if !refused {
+                crate::names::followed(peer, shared, entry, sequence);
             }
         }
     })
