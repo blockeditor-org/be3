@@ -360,7 +360,7 @@ impl<K: Clone + Eq + Hash + 'static, V: Clone + PartialEq + 'static> KeyedStore<
 
 /// Pairs each key with its occurrence, so a repeated key gets a row per appearance,
 /// matched in order.
-pub fn numbered<K: Clone + Hash + Eq>(keys: Vec<K>) -> Vec<(K, usize)> {
+fn numbered<K: Clone + Hash + Eq>(keys: Vec<K>) -> Vec<(K, usize)> {
     let mut seen: HashMap<K, usize> = HashMap::default();
     keys.into_iter()
         .map(|key| {

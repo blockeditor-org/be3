@@ -18,8 +18,8 @@ use crate::selection::RowWatcher;
 use crate::selection::SelectableRows;
 use crate::selection::register_rows;
 use crate::selection::unregister_rows;
-use be_lib_stable_hash::HashMap;
 use beui_core::current::with_document;
+use beui_reactive::{KeyOrder, Numbered};
 use beui_types::NodeId;
 use std::cell::Cell;
 use std::cell::RefCell;
@@ -67,10 +67,10 @@ where
         live: 0,
         peak: 0,
     }));
+    let order = Rc::new(RefCell::new(KeyOrder::default()));
     let rows = Rc::new(Rows {
         list: Cell::new(None),
-        keys: RefCell::new(Vec::new()),
-        indices: RefCell::new(None),
+        order: Rc::clone(&order),
         pool: Rc::clone(&pool),
         text,
         watchers: RefCell::new(Vec::new()),
@@ -81,8 +81,9 @@ where
     let building = Rc::clone(&pool);
     let announcing = Rc::clone(&rows);
     let list = with_document(|document| {
-        document.create_virtual_list(move |key: K, repeat: usize| {
-            let index = announcing.place(&key, repeat).unwrap_or(0);
+        document.create_virtual_list(order, move |numbered: Numbered<K>| {
+            let index = announcing.place(&numbered).unwrap_or(0);
+            let (key, repeat) = numbered;
             let slot = match reusable(&building, &key) {
                 Some(mut slot) => {
                     let handed = slot.key.with_untracked(|shown| *shown != key);
@@ -150,7 +151,7 @@ where
                     // What a row still does for a key that is gone, such as being dragged, ends.
                     let gone = slot
                         .key
-                        .with_untracked(|key| leaving.place(key, slot.repeat).is_none());
+                        .with_untracked(|key| leaving.place(&(key.clone(), slot.repeat)).is_none());
                     if !gone && held.free.len() < held.peak {
                         slot.scope.pause();
                         held.free.push(slot);
@@ -193,20 +194,18 @@ where
     }
     create_effect(move || {
         let keys = keys.get();
-        let changed = rows.set_keys(keys.clone());
-        if changed.is_some()
-            && let Some(fill) = rows.fill
-        {
-            fill.keys(Rc::from(keys.as_slice()));
+        let previous = rows.told_keys();
+        if !with_document(|document| document.set_virtual_list_keys(list, &keys)) {
+            return;
         }
-        with_document(|document| document.set_virtual_list_keys(list, keys));
-        if let Some(previous) = changed {
-            untrack(|| {
-                rows.place_shown();
-                rows.built.notify();
-                rows.keys_changed(previous);
-            });
+        if let Some(fill) = rows.fill {
+            fill.keys(Rc::from(keys));
         }
+        untrack(|| {
+            rows.place_shown();
+            rows.built.notify();
+            rows.keys_changed(&previous);
+        });
     });
     create_effect(move || {
         let overscan = overscan.get();
@@ -244,9 +243,8 @@ fn reusable<K: Eq>(pool: &Rc<RefCell<Pool<K>>>, key: &K) -> Option<Slot<K>> {
 
 struct Rows<K: 'static> {
     list: Cell<Option<NodeId>>,
-    keys: RefCell<Vec<K>>,
-    /// Each row's place, by its key and which of the key's rows it is.
-    indices: RefCell<Option<HashMap<(K, usize), usize>>>,
+    /// The document's list sets it.
+    order: Rc<RefCell<KeyOrder<K>>>,
     pool: Rc<RefCell<Pool<K>>>,
     text: Callback<K, String>,
     watchers: RefCell<Vec<Weak<dyn RowWatcher>>>,
@@ -264,25 +262,22 @@ impl<K: Clone + Hash + Eq + 'static> Rows<K> {
         watchers.iter().filter_map(Weak::upgrade).collect()
     }
 
-    fn set_keys(&self, keys: Vec<K>) -> Option<Vec<K>> {
-        if *self.keys.borrow() == keys {
-            return None;
+    /// The keys as its watchers are told them, none if nothing watches.
+    fn told_keys(&self) -> Vec<RowKey> {
+        if self.watchers().is_empty() {
+            return Vec::new();
         }
-        let previous = self.keys.replace(keys);
-        *self.indices.borrow_mut() = None;
-        Some(previous)
+        let order = self.order.borrow();
+        let keys = order.keys().iter();
+        keys.map(|(key, _)| RowKey::new(key.clone())).collect()
     }
 
-    fn keys_changed(&self, previous: Vec<K>) {
-        let (watchers, Some(list)) = (self.watchers(), self.list.get()) else {
+    fn keys_changed(&self, previous: &[RowKey]) {
+        let Some(list) = self.list.get() else {
             return;
         };
-        if watchers.is_empty() {
-            return;
-        }
-        let previous: Vec<RowKey> = previous.into_iter().map(RowKey::new).collect();
-        for watcher in watchers {
-            watcher.keys_changed(list, &previous);
+        for watcher in self.watchers() {
+            watcher.keys_changed(list, previous);
         }
     }
 
@@ -295,7 +290,7 @@ impl<K: Clone + Hash + Eq + 'static> Rows<K> {
                 continue;
             };
             let key = slot.key.with_untracked(Clone::clone);
-            if let Some(index) = self.place(&key, slot.repeat)
+            if let Some(index) = self.place(&(key, slot.repeat))
                 && slot.index.get_untracked() != index
             {
                 slot.index.set(index);
@@ -336,40 +331,24 @@ impl<K: Clone + Hash + Eq + 'static> Rows<K> {
         }
     }
 
-    /// Where `key` sits: its first place, if it repeats.
-    fn position(&self, key: &K) -> Option<usize> {
-        self.place(key, 0)
-    }
-
-    /// Where the `repeat`th row of `key` sits.
-    fn place(&self, key: &K, repeat: usize) -> Option<usize> {
-        let mut indices = self.indices.borrow_mut();
-        let indices = indices.get_or_insert_with(|| {
-            let keys = self.keys.borrow();
-            let mut indices = HashMap::with_capacity_and_hasher(keys.len(), Default::default());
-            let mut repeats = HashMap::<&K, usize>::default();
-            for (index, key) in keys.iter().enumerate() {
-                let repeat = repeats.entry(key).or_default();
-                indices.insert((key.clone(), *repeat), index);
-                *repeat += 1;
-            }
-            indices
-        });
-        indices.get(&(key.clone(), repeat)).copied()
+    fn place(&self, key: &Numbered<K>) -> Option<usize> {
+        self.order.borrow().place(key)
     }
 }
 
 impl<K: Clone + Hash + Eq + 'static> SelectableRows for Rows<K> {
     fn count(&self) -> usize {
-        self.keys.borrow().len()
+        self.order.borrow().keys().len()
     }
 
     fn key_at(&self, index: usize) -> Option<RowKey> {
-        self.keys.borrow().get(index).cloned().map(RowKey::new)
+        let order = self.order.borrow();
+        let (key, _) = order.keys().get(index)?;
+        Some(RowKey::new(key.clone()))
     }
 
     fn index_of(&self, key: &RowKey) -> Option<usize> {
-        self.position(key.get::<K>()?)
+        self.place(&(key.get::<K>()?.clone(), 0))
     }
 
     fn shown(&self) -> Vec<(RowKey, NodeId)> {
