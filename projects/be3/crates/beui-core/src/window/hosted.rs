@@ -14,7 +14,7 @@ use crate::damage::Taken;
 use crate::display::Display;
 use crate::document::Document;
 use crate::frame_output::Moved;
-use crate::layer::Layers;
+use crate::layer::{Layers, Within};
 use crate::node::{ANCESTOR_LIMIT, NodeOf};
 use beui_types::NodeId;
 use beui_types::geometry::Region;
@@ -212,23 +212,29 @@ impl Document {
         if !self.opens_windows() {
             return WindowId::MAIN;
         }
+        // Out of the arena while it is laid out, in the window being laid out.
+        let laid_out = |id| self.arena.current(id) && !self.arena.contains(id);
         let mut current = Some(node);
         for _ in 0..ANCESTOR_LIMIT {
             let Some(id) = current else {
                 break;
             };
-            if self.arena.current(id) && self.arena.try_get(id).is_none() {
+            if laid_out(id) {
                 return self.viewport_window();
             }
-            if let Some(overlay) = self.arena.kind_of::<OverlayNode>(id)
-                && let Some(window) = self.window_by(overlay)
-            {
+            let Some(Within::Overlay(overlay)) = self.within(id) else {
+                break;
+            };
+            if laid_out(overlay.id()) {
+                return self.viewport_window();
+            }
+            if let Some(window) = self.window_by(overlay) {
                 return window;
             }
-            if Some(id) == self.root {
+            if Some(overlay.id()) == self.root {
                 break;
             }
-            current = self.arena.parent(id);
+            current = self.arena.parent(overlay.id());
         }
         WindowId::MAIN
     }
@@ -317,7 +323,8 @@ impl Document {
     /// use it, so a press in one window never reaches another's nodes at the same
     /// coordinates.
     pub fn window_layers(&self, window: WindowId) -> Option<Layers> {
-        self.layers().of_window(window)
+        let layers = self.layers();
+        self.layer_state.of_window(&layers, window)
     }
 
     pub(crate) fn window_size(&self, window: WindowId) -> Option<Vec2> {
@@ -1007,3 +1014,6 @@ fn finite_or(length: f32, otherwise: f32) -> f32 {
         false => otherwise,
     }
 }
+
+#[cfg(test)]
+mod tests;

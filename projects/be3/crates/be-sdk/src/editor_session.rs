@@ -73,8 +73,8 @@ struct ViewState {
     used: Option<Vec2>,
     /// The room and whether a card fills it (`view-size.card`).
     reported: Option<(Vec2, bool)>,
-    report: Option<FrameReport>,
-    reported_frame: Option<FrameReport>,
+    report: Option<Rc<FrameReport>>,
+    reported_frame: Option<Rc<FrameReport>>,
     tree: Option<TreeUpdate>,
     /// What nodes of `tree` leave out, which the host holds (`Description::kept`).
     kept: HashMap<NodeId, be_sdk_api::accessibility::KeptNode>,
@@ -733,8 +733,8 @@ impl EditorSession {
             if state.reported_frame.as_ref() == Some(report) && state.tree.is_none() {
                 continue;
             }
-            state.reported_frame = Some(report.clone());
-            let mut report = report.clone();
+            state.reported_frame = Some(Rc::clone(report));
+            let mut report = FrameReport::clone(report);
             report.description =
                 state
                     .tree
@@ -1011,35 +1011,37 @@ impl EditorSession {
                 let be_sdk_api::Description { tree, kept } = description;
                 merge_tree(&mut state.tree, &mut state.kept, tree, kept);
             }
-            state.report = reports.then(|| FrameReport {
-                screen,
-                content: reported_content
-                    .map(|reported| be_sdk_api::Insets::between(host, reported)),
-                painted: frame.painted.clone(),
-                floating: frame.floating.clone(),
-                floating_painted: frame.floating_painted.clone(),
-                marks: frame.marks.clone(),
-                marks_painted: frame.marks_painted.clone(),
-                scrims: frame.scrims.clone(),
-                drawing: frame.drawing.clone(),
-                claims: frame
-                    .claims
-                    .iter()
-                    .map(|claim| be_sdk_api::PressClaim {
-                        modifiers: claim.modifiers,
-                        rect: claim.rect,
-                    })
-                    .collect(),
-                keeps_focus: frame.keeps_focus.clone(),
-                // Merged above, and taken in as the report is sent (`frame_reports`).
-                description: None,
-                anchored: state.anchored,
-                laid_view: self
-                    .host
-                    .view()
-                    .zip(self.host.view_scale())
-                    .map(|(view, scale)| be_sdk_api::ViewFrame { view, scale }),
-                backdrop: frame.backdrop,
+            state.report = reports.then(|| {
+                Rc::new(FrameReport {
+                    screen,
+                    content: reported_content
+                        .map(|reported| be_sdk_api::Insets::between(host, reported)),
+                    painted: frame.painted.clone(),
+                    floating: frame.floating.clone(),
+                    floating_painted: frame.floating_painted.clone(),
+                    marks: frame.marks.clone(),
+                    marks_painted: frame.marks_painted.clone(),
+                    scrims: frame.scrims.clone(),
+                    drawing: frame.drawing.clone(),
+                    claims: frame
+                        .claims
+                        .iter()
+                        .map(|claim| be_sdk_api::PressClaim {
+                            modifiers: claim.modifiers,
+                            rect: claim.rect,
+                        })
+                        .collect(),
+                    keeps_focus: frame.keeps_focus.clone(),
+                    // Merged above, and taken in as the report is sent (`frame_reports`).
+                    description: None,
+                    anchored: state.anchored,
+                    laid_view: self
+                        .host
+                        .view()
+                        .zip(self.host.view_scale())
+                        .map(|(view, scale)| be_sdk_api::ViewFrame { view, scale }),
+                    backdrop: frame.backdrop,
+                })
             });
         }
         frame
@@ -1129,7 +1131,7 @@ impl EditorSession {
     pub fn report(&self, view: ViewId) -> Option<&FrameReport> {
         self.views
             .get(&view)
-            .and_then(|state| state.report.as_ref())
+            .and_then(|state| state.report.as_deref())
     }
 
     pub fn placed_children(&self, view: ViewId) -> &[ChildPlacement] {

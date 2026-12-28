@@ -117,13 +117,17 @@ impl FrameInsets {
 }
 
 /// Offers each child of a list along `direction` what of `offered` reaches it: the cross
-/// direction's insets all of them, the start one the first shown and the end one the last.
+/// direction's insets all of them, the start one the first shown and the end one the last. Offered
+/// none itself, it offers none, and its children aren't gone over.
 pub fn pass_along<N>(
     direction: Direction,
     offered: Sides,
     children: impl IntoIterator<Item = (N, bool)>,
     offer: &mut dyn FnMut(N, Sides),
 ) {
+    if offered == Sides::ZERO {
+        return;
+    }
     let mut started = false;
     let mut last = None;
     let along = |first: bool, last: bool| match direction {
@@ -147,13 +151,16 @@ pub fn pass_along<N>(
 }
 
 /// Offers each child of a grid of `columns`, spanning as many as each says, what of `offered`
-/// reaches it: a side's inset those in the row or column at that side.
+/// reaches it: a side's inset those in the row or column at that side. As for a list, none of none.
 pub fn pass_to_cells<N>(
     columns: usize,
     offered: Sides,
     children: impl IntoIterator<Item = (N, usize)>,
     offer: &mut dyn FnMut(N, Sides),
 ) {
+    if offered == Sides::ZERO {
+        return;
+    }
     let (children, spans): (Vec<N>, Vec<usize>) = children.into_iter().unzip();
     let cells = grid_cells(columns, spans);
     let last = cells.last().map_or(0, |cell| cell.row);
