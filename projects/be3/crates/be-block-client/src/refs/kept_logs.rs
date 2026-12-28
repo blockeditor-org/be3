@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use be_block_keys::{Level, Placement, Step};
 use uuid::Uuid;
 
-use super::{KeptLog, Row, Table, row};
+use super::{KeptLog, Row, Table, gone_row, place_key, row};
 
 /// What a kept log holds at one of its places.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
@@ -42,12 +42,6 @@ fn first(kept: &KeptLog) -> u64 {
 /// Whether places of `old` and `new` are kept alike, so a place both keep is the same row.
 fn alike(old: &KeptLog, new: &KeptLog) -> bool {
     old.checked.is_some() == new.checked.is_some() && old.steps.is_empty() == new.steps.is_empty()
-}
-
-fn key(block: Uuid, place: u64) -> Vec<u8> {
-    let mut key = block.as_bytes().to_vec();
-    key.extend(place.to_be_bytes());
-    key
 }
 
 /// The hash `kept` holds at `place`, if it holds one.
@@ -126,7 +120,7 @@ fn places(block: Uuid, kept: &KeptLog, from: u64) -> Vec<Row> {
     }
     places
         .into_iter()
-        .map(|(place, held)| row(Table::LogPlace, key(block, place), &held))
+        .map(|(place, held)| row(Table::LogPlace, &place_key(block, place), &held))
         .collect()
 }
 
@@ -149,11 +143,7 @@ fn own(kept: &KeptLog) -> KeptLog {
 }
 
 fn deleted(block: Uuid, place: u64) -> Row {
-    Row {
-        table: Table::LogPlace,
-        key: key(block, place),
-        value: None,
-    }
+    gone_row(Table::LogPlace, &place_key(block, place))
 }
 
 /// The rows that keep `new` as `block`'s log where `old` was kept. A log that grew from `old`,
@@ -162,7 +152,7 @@ fn deleted(block: Uuid, place: u64) -> Row {
 /// `old` kept beyond them.
 pub(super) fn rows(block: Uuid, old: Option<&KeptLog>, new: &KeptLog) -> Vec<Row> {
     let from = first(new);
-    let mut rows = vec![row(Table::Logs, block.as_bytes().to_vec(), &own(new))];
+    let mut rows = vec![row(Table::Logs, &block, &own(new))];
     let grew = old.filter(|old| {
         alike(old, new)
             && new.place >= old.place
@@ -190,11 +180,7 @@ pub(super) fn rows(block: Uuid, old: Option<&KeptLog>, new: &KeptLog) -> Vec<Row
 
 /// The rows that drop `kept`, `block`'s log, whole.
 pub(super) fn removed(block: Uuid, kept: &KeptLog) -> Vec<Row> {
-    let mut rows = vec![Row {
-        table: Table::Logs,
-        key: block.as_bytes().to_vec(),
-        value: None,
-    }];
+    let mut rows = vec![gone_row(Table::Logs, &block)];
     rows.extend((first(kept)..=kept.place).map(|place| deleted(block, place)));
     rows
 }

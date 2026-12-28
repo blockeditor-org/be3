@@ -1,6 +1,7 @@
 use super::*;
 
 mod a_block_this_account_lost_is_forgotten_once_what_was_set_aside_is_discarded;
+mod a_blocks_keys_all_begin_with_its_own_and_read_back;
 mod a_discarded_blocks_edits_are_kept_again_only_on_the_servers_word;
 mod a_fork_a_later_build_kept_reads_back_as_it_was;
 mod a_kept_log_a_place_of_which_does_not_read_is_had_again;

@@ -6,7 +6,7 @@ use be_block_protocol::{BlockSummary, KeySet};
 use be_block_store::StoreError;
 use uuid::Uuid;
 
-use super::{KeptLog, Listing, Op, Refs, Row, State, Table, kept_logs, row, wrap_key};
+use super::{KeptLog, Listing, Op, Refs, Row, State, Table, WrapKey, kept_logs, row};
 
 /// Changes to what `Refs` holds, written to the database in one commit however many they are
 /// (`write`). Memory has each at once, so no one else may run between the first and the write,
@@ -62,8 +62,7 @@ impl Batch<'_> {
         ops.into_iter()
             .map(|op| {
                 let sequence = state.take();
-                self.rows
-                    .push(row(Table::Outbox, sequence.to_be_bytes().to_vec(), &op));
+                self.rows.push(row(Table::Outbox, &sequence, &op));
                 state.outbox.insert(sequence, op);
                 self.before.push(Box::new(move |state| {
                     state.outbox.remove(&sequence);
@@ -80,8 +79,7 @@ impl Batch<'_> {
             if held != Some(*key) {
                 let before = restore(key.id, held, |state| &mut state.keys);
                 self.before.push(before);
-                self.rows
-                    .push(row(Table::Key, key.id.as_bytes().to_vec(), key));
+                self.rows.push(row(Table::Key, &key.id, key));
             }
         }
         for wrap in &set.wrapped {
@@ -90,9 +88,12 @@ impl Batch<'_> {
                 continue;
             }
             let sequence = state.take();
-            let key = wrap_key(wrap.key, &wrap.wrapped_by);
+            let key = WrapKey {
+                key: wrap.key,
+                wrapped_by: wrap.wrapped_by,
+            };
             self.rows
-                .push(row(Table::Wrap, key, &(sequence, wrap.clone())));
+                .push(row(Table::Wrap, &key, &(sequence, wrap.clone())));
             let held = state.wraps.insert(slot, (sequence, wrap.clone()));
             self.before
                 .push(restore(slot, held, |state| &mut state.wraps));
@@ -142,8 +143,7 @@ impl Batch<'_> {
         if held != Some(head) {
             self.before
                 .push(restore(block, held, |state| &mut state.heads));
-            self.rows
-                .push(row(Table::Head, block.as_bytes().to_vec(), &head));
+            self.rows.push(row(Table::Head, &block, &head));
         }
     }
 

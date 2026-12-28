@@ -84,7 +84,10 @@ async fn what_this_device_made_keeps_its_summary_as_the_rest_is_listed_again() {
             .unwrap()
             .execute(
                 "UPDATE refs SET value = X'ff' WHERE kind = ?1 AND key = ?2",
-                rusqlite::params![refs::Table::Summary.code(), block.as_bytes().as_slice()],
+                rusqlite::params![
+                    refs::Table::Summary.code(),
+                    be_wasm_schema::encode(&block).unwrap()
+                ],
             )
             .unwrap();
         assert_eq!(damaged, 1);

@@ -83,7 +83,7 @@ examples.
    Frames held as `ZeroedBytes` from where they are encoded to where they are decoded do most of
    it, in place of `ZeroedFrames` and the calls of `scrub`.
 
-Steps 13, 14, 16 and 17 change bytes, so what an earlier build saved is deleted. Steps 13 and 14 come
+Steps 13, 16 and 17 change bytes, so what an earlier build saved is deleted. Step 13 comes
 before any storage is frozen (projects/be3/plans/freezing_block_types.md); 16 and 17 may come at any time.
 
 13. **Files and the search index.** Both are a length, a header in the format, then the raw payload
@@ -94,9 +94,6 @@ before any storage is frozen (projects/be3/plans/freezing_block_types.md); 16 an
     gains reading a message's first field from a prefix of it, saying where the next one's contents
     start (also when they are empty and left out), and writing all but the last field's contents. The
     payload stays a part of its own, so changing the header still uploads only the header.
-14. **Row keys of the refs database.** One key type a table, encoded, in place of UUIDs joined to
-    big-endian numbers and `encode_raw` with a UUID after it. `edits_wait` finds a block's keys by their
-    first 16 bytes: block becomes each such key's first field, and it looks for that field's encoding.
 16. **No JSON for saved types.** Delete be-wasm-schema-json, once neither user is left:
     - a standalone beui program's `preferences.json` (beui-host-window) becomes a file in the format;
     - app manifests are compiled. `ManifestDocument` (the source) gets serde types of its own for the

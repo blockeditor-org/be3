@@ -19,9 +19,9 @@ async fn a_kept_record_that_does_not_read_keeps_its_scope_from_opening_until_for
             .unwrap()
             .execute(
                 "INSERT INTO refs (server, account, organization, kind, key, value)
-                 SELECT server, account, organization, ?1, X'00112233445566778899aabbccddeeff', X'01ff'
+                 SELECT server, account, organization, ?1, ?2, X'01ff'
                  FROM refs WHERE kind = 1",
-                [kind],
+                rusqlite::params![kind, be_wasm_schema::encode(&Uuid::from_u128(1)).unwrap()],
             )
             .unwrap();
         assert_eq!(damaged, 1);
