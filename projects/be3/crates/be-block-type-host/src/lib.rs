@@ -64,8 +64,8 @@ pub trait Host: Sized + 'static {
     /// attached, so a `false` means its editors' edits are taken.
     fn set_marked(_shared: &Arc<Mutex<Self>>, _block: Uuid, _marked: bool) {}
 
-    /// Whether this device holds `block` as its own (its settings), so a replica that finds some of
-    /// it damaged resets it. None by default.
+    /// Whether this device holds `block` as its own (its settings), so one that does not open
+    /// for damage is reset. None by default.
     fn owned(_shared: &Arc<Mutex<Self>>, _block: Uuid) -> bool {
         false
     }
