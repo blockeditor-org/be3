@@ -244,8 +244,8 @@ should push the platform forward, and must never slow the core apps down.
 
 ### 8.1 For everyone
 
-Every feature must be usable with any one supported way of giving input, and with any one supported
-way of getting output, alone:
+Every feature of BE3 and its own apps must be usable with any one supported way of giving input, and
+with any one supported way of getting output, alone:
 
 - **Input:** only a keyboard, only a mouse, only touch, only a game controller or TV remote, or only
   VR controllers.
@@ -254,8 +254,11 @@ way of getting output, alone:
 Some ways will be slower for some tasks, but no feature may be missing from any of them. This serves
 people who can't use the others, and equally someone on a sofa with a remote or with one hand free.
 
-BE3 must also work at any text size, and in any language and writing direction. All of this holds
-for apps by default, so an author has to go out of their way to break it.
+They must also work at any text size, and in any language and writing direction.
+
+Apps from others are not held to this, but the platform should make it easy. An app made of ordinary
+controls should get it without trying. What is particular to an app, such as drawing freehand with a
+remote, is for that app to design.
 
 ## 9. Servers and trust
 
@@ -342,9 +345,10 @@ In order. When two conflict, the earlier one wins.
 1. **Right for the person using it.** Text, selection, scrolling, keyboard, touch, pen and input
    methods do what that person expects on that device. Being easier to build is no excuse for a
    control that feels wrong.
-2. **Everyone can use it.** Any one kind of input and any one kind of output is enough (section 8.1).
-   That, large text, high contrast, reduced motion, and every language and writing direction work
-   without the author having to ask for them.
+2. **Everyone can use it.** In beui's own components, any one kind of input and any one kind of output
+   is enough (section 8.1). That, large text, high contrast, reduced motion, and every language and
+   writing direction work without the author having to ask for them. For content an app draws and
+   handles itself, beui can't promise this, but it provides the parts that such apps have in common.
 3. **Fast because it does little.** Work follows what changed and not how much is on the screen. An
    idle program does nothing. Very long lists and documents are as smooth as short ones.
 4. **One source for every platform.** An author writes for beui and not for its platforms. Differences
