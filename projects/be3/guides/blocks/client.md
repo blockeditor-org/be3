@@ -842,15 +842,22 @@ sends it. `Peer::write` does both.
   `Link` with its owner's card; accepting an invitation pins the
   escrow key it carries. Agents are members: `Peer::members` lists them with
   their creator, and `Peer::remove_member` removes one.
-- **What waits is kept in forms of its own** (`refs/kept_ops.rs`), never the protocol's
-  types, which change with the server: it may be days of work made offline, and an update has to
-  read it. What a publish says of its block's journal is the exception, let go of whole by a build
+- **What is kept has forms of its own** (`refs/kept_ops.rs` for what waits,
+  `refs/kept_rows.rs` for the rest), never the protocol's types, which change with the server: it
+  may be days of work made offline, and an update has to read it. What a publish says of its block's journal is the exception, let go of whole by a build
   that writes journals another way: the commit says itself what it counts of them, and is no longer
-  taken to be in the server's journal. An operation that
+  taken to be in the server's journal. So is the operation of a lowering whose answer never came
+  (`SentLowering`): its signed records say whether it landed. An operation that
   does not read all the same (`Op::Unread`, a newer build's or a damaged one) stays as it is: the
   drain says `Drained::Failed` of it and holds back what was made of its block since, the block's
   making and what was made in it if that waits too, and sends the rest. How a form may grow is in
-  kept_ops.rs. `BlockParent` alone is be-block-graph's own, used by all that is saved.
+  kept_ops.rs. `BlockParent`, `Access` and `Unplaced` are be-block-graph's own, used by all that
+  is saved.
+- **A row that does not read costs no more than what it is of** (`Table::unread`, `State::load`): it
+  goes and is had again where something else has what it holds, a server or what it was worked out
+  from; else it stays as it is, nothing is written over it (`Unread`), and its block does not open
+  (`Peer::unread`), says why, and sends nothing. Only what judges every block closes the
+  organization: whom the account trusts, its session, a row whose key does not read.
 - **`Peer::drain`** publishes the outbox in order once attached and reports a
   `Drained` per block. A rejected publish whose remote head already contains
   the commit is settled, not diverged; an entry is settled once a published
