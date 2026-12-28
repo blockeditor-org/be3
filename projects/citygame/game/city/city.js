@@ -168,8 +168,10 @@ function facadeBand(b, f, w, h, gr, op, X) {
   else if (k === 'ribbon') { for (let i = 0; i < w.n; i++) if (!op[i]) box(X(i), .1, h, X(i + 1), 1.0, h + .27, tr, 0); box(a, 3.1, h, c, 3.65, h + .21, b.acc === 0xdfe5e8 ? 0x8fa3ae : b.acc, 0); }
   else if (k === 'curtain' || k === 'fins') box(a, 3.6, h - .01, c, 3.72, h + .12, f % 3 ? tr : b.acc, 0);
 }
+/** The colour of the walls round stair and lift: that of the floor's other walls, for they meet without a corner. */
+const PUBWALL = [0xf1eee6, 0xe8d3c2, 0xd8e2d6], pubWall = (b, f) => PUBWALL[hsh(b.id, f, 41) * 3 | 0], unitWall = (b, f, t) => PRIVATE[t][2][(b.id + f) % PRIVATE[t][2].length], coreWall = (b, f) => { const [k, t] = floorType(b, f); return k === 'pub' ? pubWall(b, f) : PRIVATE[t] ? unitWall(b, f, t) : b.p ? 0xdcebea : 0xf0dcc0; };
 function core(b, f, tgt) { // stair + lift walls around the core; z 1.1..4.1
-  const c = tgt === 'roof' ? b.c : b.p ? 0xdcebea : 0xf0dcc0, h = tgt === 'roof' ? 3 : 3.7, a = b.acc, m = tgt === 'roof' ? 0 : 20;
+  const c = tgt === 'roof' ? b.c : coreWall(b, f), h = tgt === 'roof' ? 3 : 3.7, a = b.acc, m = tgt === 'roof' ? 0 : 20;
   box(-CW, 0, 1.05, -4.0, h, 1.15, c, m, 1); box(-4.0, 2.4, 1.05, -2.8, h, 1.15, a, 0, 1); box(-2.8, 0, 1.05, 2.15, h, 1.15, c, m, 1); box(2.15, 2.25, 1.05, 3.45, h, 1.15, a, 0, 1); if (CR > CW) { box(3.45, 0, 1.05, 2.15 + LIFT2, h, 1.15, c, m, 1); box(2.15 + LIFT2, 2.25, 1.05, 3.45 + LIFT2, h, 1.15, a, 0, 1); box(3.45 + LIFT2, 0, 1.05, CR, h, 1.15, c, m, 1); box(CR - .05, 0, 1.056, CR + .05, h, 4.15, c, m, 1); } else box(3.45, 0, 1.05, CW, h, 1.15, c, m, 1);
   box(-CW, 0, 4.05, CR, h, 4.15, c, m, 1); box(-CW - .05, 0, 1.056, -CW + .05, h, 4.15, c, m, 1); box(CW - .05, 0, 1.056, CW + .05, h, 4.15, c, m, 1);
   box(1.4, -.29, 1.15, 1.5, h, 4.05, 0xb9bcb8, 1, 1);
@@ -230,7 +232,7 @@ function* chunkBits(b, f, dry, mesher) {
   yield* atBits(0, f * FH, 0, 0, function* () {
     // stairs and lift doors
     const sr = newRoom(-CW, 0, 1.15, 1.4, roof ? 2.96 : 4, 4.05, 0xfff0d8, .85); R = sr; UN = -1;
-    CH.hang = []; finishAs(lookOf(ty[0] === 'priv' ? 'hall' : ty[1], b.id, ty[0] === 'priv' ? f >> 2 : f)); if (!roof) { core(b, f); if (CR > CW) { const S9 = sideOf(b, f, 0); if (noWing(S9)) box(CR, 0, 1.05, outTo(S9.A, S9.hi, 1.1, 1), 3.7, 1.15, b.p ? 0xdcebea : 0xf0dcc0, 0, 1); } box(-CW, 0, HZ0, HX0, .035, HZ1, 0x9a9184, 2, 0, 4); if (low) box(HX0, 0, HZ0, 1.4, .035, HZ1, 0x9a9184, 2, 0, 4); box(-CW, 3.62, HZ0, HX0, 3.7, HZ1, 0xf4f1ea, 0, 0, 8); box(-3.8, 3.6, 2.2, -3.1, 3.62, 3, 0xffe8cc, 6, 0, 8);
+    CH.hang = []; finishAs(lookOf(ty[0] === 'priv' ? 'hall' : ty[1], b.id, ty[0] === 'priv' ? f >> 2 : f)); if (!roof) { core(b, f); if (CR > CW) { const S9 = sideOf(b, f, 0); if (noWing(S9)) box(CR, 0, 1.05, outTo(S9.A, S9.hi, 1.1, 1), 3.7, 1.15, coreWall(b, f), 20, 1); } box(-CW, 0, HZ0, HX0, .035, HZ1, 0x9a9184, 2, 0, 4); if (low) box(HX0, 0, HZ0, 1.4, .035, HZ1, 0x9a9184, 2, 0, 4); box(-CW, 3.62, HZ0, HX0, 3.7, HZ1, 0xf4f1ea, 0, 0, 8); box(-3.8, 3.6, 2.2, -3.1, 3.62, 3, 0xffe8cc, 6, 0, 8);
       const k0 = G.nv; for (let i = 0; i < 10; i++) { const y = (i + 1) * .2, x = HX0 + i * .28; box(x, y - .24, 2.65, x + .28, y, 4.05, i & 1 ? 0xd8cdb8 : 0xcfc4ae, 0, 1); box(x - .008, y - .04, 2.655, x + .04, y + .012, 4.04, b.acc, 0); const u = .05 - i * .28; box(u - .28, y + 1.76, 1.15, u, y + 2, 2.55, i & 1 ? 0xd8cdb8 : 0xcfc4ae, 0, 1); box(u - .04, y + 1.96, 1.155, u + .008, y + 2.012, 2.545, b.acc, 0); }
       box(.05, 1.8, 1.15, 1.4, 2, 4.05, 0xd8cdb8, 0, 1); box(HX0, 0, 2.56, .05, 3.7, 2.64, b.acc, 0, 1); box(1.37, 2.6, 2.2, 1.4, 3.6, 3, 0xffe8cc, 6, 0, 2); if (b.p !== GIANT.p && LEVELS[b.p].includes(f + 1) && !G.dry) for (let k = k0; k < G.nv; k++) G.c[k * 4 + 3] |= 224; // these steps reach through the band: see game/city/rise.js
     }

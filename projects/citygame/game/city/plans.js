@@ -99,7 +99,7 @@ function hotelHall(b, f, o) {
 }
 /** A floor of rooms: the corridor and the passages from it, the walls, and every tenant's rooms with a lock on the door. */
 function* roomsFloor(b, f, ty, low) {
-  const t = ty[1], o = planOf(b, f), E = ext(b, f), [, , paint, fc, fm, li] = PRIVATE[t], wall = paint[(b.id + f) % paint.length], shops = t === 'shops', A = pts(b, f, -.3), top = 3.55, hallC = shops ? 0xb59a7c : b.p ? 0x7f8f92 : 0x9c5a48, hallM = shops ? 19 : 4, glow9 = shops ? 0xffd6a0 : 0xffe9cf;
+  const t = ty[1], o = planOf(b, f), E = ext(b, f), [, , , fc, fm, li] = PRIVATE[t], wall = unitWall(b, f, t), shops = t === 'shops', A = pts(b, f, -.3), top = 3.55, hallC = shops ? 0xb59a7c : b.p ? 0x7f8f92 : 0x9c5a48, hallM = shops ? 19 : 4, glow9 = shops ? 0xffd6a0 : 0xffe9cf;
   if (b.poly) { const big = Math.max(...A.map(p => Math.hypot(...p))); R = newRoom(-big, 0, -big, big, top, big, glow9, .9); polySlab(A, 0, .012, hallC, hallM, low ? [] : [HOLE], 1); polySlab(A, top + .02, 3.7, 0xf4f1ea, 21, [HOLE], 2); polySolid(A, top, 3.7, [HX0, HZ0, HX1, HZ1]); for (let x = -6; x <= 6; x += 3) box(x - .35, top - .02, -.38, x + .35, top, .32, li, 6, 0, 59); }
   else { const ax = E[0] + .3, hx = E[2] - .3, z0 = oneSided(E) ? E[1] + .3 : -1.05; finish(ax, z0, hx, 1.05, hallC, hallM, glow9, .85); if (shops) for (let x = ax + 1.2; x < hx - .3; x += 2.4) { box(x - .09, 3.18, z0, x + .09, 3.5, 1.05, 0x5b3f2c, 3); bx(x, 2.86, -.02, .2, .3, .2, 0xffc98a, 6); } }
   const hall = R, edge = outTo;
