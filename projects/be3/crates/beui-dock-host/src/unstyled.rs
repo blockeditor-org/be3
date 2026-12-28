@@ -1278,14 +1278,19 @@ impl State {
         create_memo(move || leaf.is_some_and(|leaf| state.with(|state| state.is_icons_only(leaf))))
     }
 
+    /// How wide `leaf`'s tabs down its side are in `state`; tracked.
+    fn sidebar_of(&self, state: &DockState, leaf: LeafId) -> f32 {
+        let narrow = self.icon_sidebar_width.get();
+        match state.is_icons_only(leaf) {
+            true => narrow,
+            false => state.sidebar_width(leaf).max(narrow),
+        }
+    }
+
     fn sidebar_target(&self, leaf: Option<LeafId>) -> Memo<f32> {
-        let state = self.state;
-        let narrow = self.icon_sidebar_width;
+        let dock = *self;
         create_memo(move || match leaf {
-            Some(leaf) => state.with(|state| match state.is_icons_only(leaf) {
-                true => narrow.get(),
-                false => state.sidebar_width(leaf).max(narrow.get()),
-            }),
+            Some(leaf) => dock.state.with(|state| dock.sidebar_of(state, leaf)),
             None => SIDEBAR_WIDTH,
         })
     }
