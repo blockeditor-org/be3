@@ -2105,6 +2105,7 @@ impl Embedding {
     /// focus; the root's own surfaces are answered what they hear of these.
     pub fn drew(&mut self, mut list: LayerList) -> Drawn {
         let mut layers = None;
+        self.color_scrims(&mut list);
         if !self.drawn.stands(&list) {
             let encoded = self.encode_with_kept(&mut list);
             if self.sent != encoded {
@@ -2167,6 +2168,25 @@ impl Embedding {
             layers,
             own: self.forward(told).own,
             moved: self.windows.take_moved(None),
+        }
+    }
+
+    /// Has what the anchored views dim be as dark as their apps last said.
+    fn color_scrims(&self, list: &mut LayerList) {
+        let colors: HashMap<LayerId, [u8; 4]> = (self.apps.iter())
+            .flat_map(Embedded::scrim_colors)
+            .collect();
+        if colors.is_empty() {
+            return;
+        }
+        for layer in list
+            .windows
+            .iter_mut()
+            .flat_map(|window| &mut window.layers)
+        {
+            if let Some(color) = colors.get(&layer.id) {
+                layer.fill = Some(*color);
+            }
         }
     }
 

@@ -1,5 +1,6 @@
 use be_lib_geometry::{Pos2, Rect, Vec2, pos2};
 
+use crate::color::Color32;
 use crate::window::WindowId;
 
 /// What an open layer makes inert beneath it: a mechanism a core keeps for the layer. Which one
@@ -355,6 +356,14 @@ pub enum LayerPlacement {
     Edge(LayerEdge),
 }
 
+/// What dims all that lies beneath a layer: `rect`, in host coordinates, filled with `color`.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Scrim {
+    pub rect: Rect,
+    pub color: Color32,
+    pub radius: f32,
+}
+
 /// One escaped layer, painted into a surface of its own. `rect`, `painted` and `floating`
 /// are in host coordinates; `placement` is in window points for a layer of the
 /// window and host coordinates for one nested in another escaped layer (`parent`).
@@ -369,6 +378,8 @@ pub struct EscapedLayer {
     pub rect: Rect,
     pub painted: Vec<Rect>,
     pub floating: Vec<Rect>,
+    /// What its host fills beneath it, over everything else: no part of what it paints.
+    pub scrim: Option<Scrim>,
     pub dismiss_on_outside_press: bool,
     pub trigger: Option<Rect>,
     pub keyboard: bool,

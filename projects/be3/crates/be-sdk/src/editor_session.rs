@@ -1034,6 +1034,7 @@ impl EditorSession {
                     // Merged above, and taken in as the report is sent (`frame_reports`).
                     description: None,
                     anchored: state.anchored,
+                    scrim: frame.scrim,
                     laid_view: self
                         .host
                         .view()
