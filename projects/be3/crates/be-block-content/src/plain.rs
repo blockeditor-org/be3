@@ -51,14 +51,8 @@ pub fn extension_of(media_type: &str) -> &'static str {
 }
 
 pub fn export_name(name: &str, extension: &str) -> String {
-    let stem: String = name
-        .trim()
-        .chars()
-        .map(|character| match character {
-            character if FORBIDDEN.contains(&character) => '-',
-            character => character,
-        })
-        .collect();
+    let safe = |text: &str| text.replace(FORBIDDEN, "-");
+    let (stem, extension) = (safe(name.trim()), safe(extension));
     let stem = match stem.is_empty() {
         true => "Untitled".to_owned(),
         false => stem,
