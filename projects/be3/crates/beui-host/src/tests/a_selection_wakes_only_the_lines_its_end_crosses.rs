@@ -27,12 +27,12 @@ fn woken(lines: usize) -> u64 {
     let state = held.get_untracked().expect("the text area was built");
     let mut runs = 0;
     for back in [3, 2] {
-        let before = beui_reactive::computations_run();
+        let before = beui_reactive::computations_woken();
         crate::native::with_reactive_scope(harness.document_mut(), || {
             state.select(2..(lines - back) * "a line\n".len() + 3);
         });
         harness.frame(Vec::new());
-        runs = beui_reactive::computations_run() - before;
+        runs = beui_reactive::computations_woken() - before;
     }
     runs
 }

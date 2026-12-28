@@ -4,6 +4,7 @@ use std::ops::Range;
 use be_sdk_beui::be_block_content::block_url::{block_url, parse_block_urls};
 use be_sdk_beui::be_sdk_ui::{BlockLabel, Reach};
 use be_sdk_beui::label_glyph;
+use beui::reactive::Get;
 use beui::styled::TextWidget;
 use beui_text_editor_core::TextLanguage;
 use uuid::Uuid;
@@ -44,7 +45,7 @@ pub(crate) struct ParsedEmbed {
 }
 
 pub(crate) fn resolve_embeds(state: &State) -> Vec<ResolvedEmbed> {
-    let markdown = state.text.language() == TextLanguage::Markdown;
+    let markdown = state.text.language().get_untracked() == TextLanguage::Markdown;
     let parsed = parse_embeds(&state.text.bytes(), state.organization_id, markdown);
     let references = state.inner().dependencies.read().unwrap_or_default();
     let types = state.editor.block_types();
