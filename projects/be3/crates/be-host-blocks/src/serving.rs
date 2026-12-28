@@ -326,6 +326,9 @@ pub struct ContentLink {
     /// Whether the editor asked for the content while the account might not read the block: it
     /// is attached, which sends the content, once the account may (`reattach`).
     refused: bool,
+    /// The presence the editor changed while the account might not read the block, the last of
+    /// each kind: the replica hears it once the account may (`reattach`).
+    unheard: std::collections::BTreeMap<Uuid, Option<Vec<u8>>>,
     delivered: bool,
     /// How many times the content reached the editor after it lacked it: a `Resend` says it
     /// lacks it again (an app that starts, an editor out of step), until the answer is relayed.
@@ -348,6 +351,7 @@ impl ContentLink {
             content_type,
             attached: None,
             refused: false,
+            unheard: std::collections::BTreeMap::new(),
             delivered: false,
             deliveries: 0,
             awaiting_preview: false,
@@ -427,6 +431,7 @@ impl InstanceBlocks {
         self.channel = channel::ChannelNews::default();
         for link in self.content.iter_mut().chain(self.watched.values_mut()) {
             link.delivered = false;
+            link.unheard.clear();
         }
         self.stale = true;
     }
@@ -684,7 +689,7 @@ impl InstanceBlocks {
             .collect()
     }
 
-    pub fn reattach(&mut self, instance: EditorInstanceId) {
+    pub fn reattach(&mut self, instance: EditorInstanceId, app_id: &str) {
         let own = self.role.block().map(|block| block.id);
         // An editor of a revision preview only reads the blocks it names (`replica_frame`).
         let reads = own.is_some_and(|own| be_host_stack::revisions::source(own).is_some());
@@ -700,6 +705,13 @@ impl InstanceBlocks {
                 link.refused &= !refused;
                 link.attached = Some(editable);
                 be_host_stack::attach(block, link.content_type, instance.0, editable);
+            }
+            if link.attached.is_some() && !link.unheard.is_empty() && be_host_stack::may_load(block)
+            {
+                for (kind, value) in std::mem::take(&mut link.unheard) {
+                    let shown = FromEditor::ShowPresence { kind, value };
+                    be_host_stack::from_editor(block, instance.0, app_id, &shown.encode());
+                }
             }
         }
     }
@@ -902,7 +914,13 @@ impl Serving {
         }
         if !viewable {
             link.refused |= resend;
+            if let Some(FromEditor::ShowPresence { kind, value }) = message {
+                link.unheard.insert(kind, value);
+            }
             return false;
+        }
+        if let Some(FromEditor::ShowPresence { kind, .. }) = &message {
+            link.unheard.remove(kind);
         }
         let attaching = link.attached.is_none();
         if link.attached != Some(editable) {
