@@ -770,11 +770,14 @@ nothing, but only a frame takes news into an editor's signals, so the app cannot
 
 What an app says it needs a frame for once the root's frame is over, or said in it too late, is
 asked of it at once, not as the next frame begins: that waits for the display, and the app draws
-meanwhile (`frame_over`, `State::ask_ahead` in be-sdk-root's `embedded.rs`). So content that
+meanwhile (`awaits_frame`, `State::ask_ahead` in be-sdk-root's `embedded.rs`). So content that
 arrives, or a block another app opens, shows a refresh sooner, whatever it is. The window draws no
 more frames for it, and the app is asked so once between two: what else it hears until then is drawn
 in the same step, or in the next frame. One that animates is asked in the frame, whose time it draws
-for, as is every app while the clock is stopped.
+for, as is every app while the clock is stopped, and while the root wants no frame by the display's
+next refresh: what is asked ahead is drawn for the time of the last frame, which at rest is long
+past. be-host steps the root between two frames for 4 ms in all, and leaves the next frame the time
+the root usually takes (be-host's `root/between.rs`).
 
 An app that was told nothing and asked for nothing takes no step however many frames the window
 draws; one that is told something takes a frame whether or not it changed what it shows, as

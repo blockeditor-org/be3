@@ -12,6 +12,7 @@ mod a_view_is_listed_at_the_raster_it_is_presented_at_late;
 mod a_view_is_named_to_its_host_from_its_layout_until_its_last_frame_is_kept;
 mod a_view_shown_again_shows_what_its_app_last_painted_until_it_paints_it;
 mod an_app_another_app_asks_something_of_is_drawn_again_in_the_same_frame;
+mod an_app_is_asked_for_two_frames_at_most_in_each_of_the_roots;
 mod an_app_is_taken_to_stop_on_what_it_was_opening_if_anything;
 mod an_app_nothing_shows_wants_no_frame_for_what_it_said_to_be_shown;
 mod an_app_owes_its_root_only_what_is_due_now;
@@ -102,6 +103,58 @@ pub(crate) fn needs_frame(app: &Embedded) {
 /// How many frames `app` was asked for.
 pub(crate) fn asked_frames(app: &Embedded) -> u64 {
     app.state.borrow().run.pacing.answered().0
+}
+
+/// The executor a root's tasks run in, and what `app` is told and asked in its frames.
+struct Root {
+    executor: be_wasm_ops::guest::Executor,
+}
+
+impl Root {
+    fn new() -> Self {
+        let executor = be_wasm_ops::guest::Executor::new(Box::new(|_, _| {
+            be_wasm_ops::guest::Serve::Done(be_wasm_ops::Outcome::Err(
+                be_wasm_ops::OpError::Canceled,
+            ))
+        }));
+        Self { executor }
+    }
+
+    /// The root's frame for `now` begins, and asks `app` for the frame it needs.
+    fn begins(&self, app: &Embedded, now: Duration) {
+        self.executor.enter(|| {
+            set_clock(now, now, 0);
+            let mut context = std::task::Context::from_waker(Waker::noop());
+            let _ = pin!(app.frame(now)).poll(&mut context);
+        });
+    }
+
+    /// The root's frame is over, and its next comes as the display refreshes, or it rests.
+    fn ends(&self, wants_next: bool) {
+        self.executor
+            .enter(|| awaits_frame(wants_next.then_some(Duration::ZERO)));
+    }
+
+    /// `app` says it needs a frame, which the root hears in a step of its own.
+    fn needs(&self, app: &Embedded) {
+        let heard = Heard::FrameNeeded {
+            for_another_app: false,
+        };
+        self.executor.enter(|| app.state.borrow_mut().heard(heard));
+        for _ in 0..2 {
+            self.executor
+                .step(Vec::new(), &mut Vec::new())
+                .expect("nothing arrives");
+        }
+    }
+}
+
+/// `app` answers the frame it was asked for.
+fn presents(app: &Embedded, animating: bool) {
+    let mut state = app.state.borrow_mut();
+    let now = state.now;
+    state.run.pacing.laid_out();
+    state.run.pacing.presented(now, animating, None, false);
 }
 
 /// What `state`'s app sends as it draws a frame placing `children`, at `raster` pixels a

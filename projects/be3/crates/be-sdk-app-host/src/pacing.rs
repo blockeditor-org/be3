@@ -66,6 +66,12 @@ pub struct Pacing {
     /// The host frame, by its time, that has a picture due and could not ask for it yet, as the app
     /// had input to take in first (`Ask::AfterInput`).
     held_by_input: Option<Duration>,
+    /// The frame in flight was asked for since the host's last frame, for the time of that
+    /// (`asked_ahead`).
+    ahead: bool,
+    /// The host frame, by its time, that the frame in flight was asked for ahead of: it comes too
+    /// late for that one, or not.
+    ahead_of: Option<Duration>,
 }
 
 /// What `Pacing::ask` decides from.
@@ -212,6 +218,9 @@ impl Pacing {
     /// A picture may still come in its own frame, which waited for another app. It shows in that, so
     /// the next frame has none left to show and waits for its own too.
     pub fn shows_earlier(&mut self, now: Duration, its_own: bool) -> bool {
+        if std::mem::take(&mut self.ahead) {
+            self.ahead_of = Some(now);
+        }
         // Drawn again, the frame still shows what it did.
         if let Some((at, earlier)) = self.began
             && at == now
@@ -247,6 +256,14 @@ impl Pacing {
         self.behind = false;
         self.missed = 0;
         self.held_by_input = None;
+        self.ahead = false;
+        self.ahead_of = None;
+    }
+
+    /// The frame just asked for (`ask`) is for the host's next frame, which has yet to begin:
+    /// whether it comes too late counts for that one (`went_without`).
+    pub fn asked_ahead(&mut self) {
+        self.ahead = true;
     }
 
     /// The host frame for `now` goes on without the frame it asked for.
@@ -273,7 +290,9 @@ impl Pacing {
         // Not asked for, it has no bit of its own yet (`request`).
         let held = self.held_by_input == Some(now);
         self.missed <<= u32::from(held);
-        if held || self.requested_at == Some(now) {
+        let asked = self.requested_at == Some(now)
+            || (self.requested_at.is_some() && self.ahead_of == Some(now));
+        if held || asked {
             self.missed |= 1;
             self.behind = self.missed.count_ones() >= MISSES;
         }
@@ -309,6 +328,8 @@ impl Pacing {
             self.missed <<= 1;
         }
         self.requested_at = Some(now);
+        self.ahead = false;
+        self.ahead_of = None;
         self.animated = pass;
         self.asked_in = pass;
     }

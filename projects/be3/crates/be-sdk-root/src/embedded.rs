@@ -89,6 +89,9 @@ const APP_INSTANCES_MEMORY: u64 = 16 << 30;
 /// root's dock for it, lets it open the palette for.
 const ACTED_ON_COMMITS: u32 = 2;
 
+/// A frame wanted no later than this comes as the display next refreshes (`awaits_frame`).
+const REFRESH: Duration = Duration::from_micros(16_667);
+
 /// What `Embedded::spawn_block` starts: the editor of a block, which the stack's instance opens and
 /// serves (`be3:stack`'s `open-editor`), in the app it names (`stack.editor-of`).
 pub struct BlockSpawn {
@@ -3063,7 +3066,9 @@ impl State {
         }
         self.ahead = true;
         self.pass += 1;
-        self.ask();
+        if self.ask() == Ask::Draw {
+            self.run.pacing.asked_ahead();
+        }
     }
 
     /// Takes the frames the app sent, answers what it asked, and sends what that readied.
@@ -4294,7 +4299,7 @@ thread_local! {
 /// reaches only apps that start after).
 pub fn set_clock(now: Duration, wall: Duration, utc_offset: i32) {
     CLOCK.set((now, wall, utc_offset));
-    BETWEEN_FRAMES.set(false);
+    AWAITS_FRAME.set(false);
     FRAMES.set(FRAMES.get() + 1);
     for waker in FRAME_WAITERS.take() {
         waker.wake();
@@ -4302,8 +4307,9 @@ pub fn set_clock(now: Duration, wall: Duration, utc_offset: i32) {
 }
 
 thread_local! {
-    /// Whether the root draws no frame now (`frame_over`).
-    static BETWEEN_FRAMES: Cell<bool> = const { Cell::new(false) };
+    /// Whether the root's frame is over and its next comes as the display refreshes
+    /// (`awaits_frame`).
+    static AWAITS_FRAME: Cell<bool> = const { Cell::new(false) };
     /// Whether a task asks the apps ahead (`ask_ahead`) in the root's next step.
     static ASKS_AHEAD: Cell<bool> = const { Cell::new(false) };
     /// How many frames the root was handed (`set_clock`).
@@ -4313,12 +4319,16 @@ thread_local! {
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// The root's frame is over: what an app says it needs a frame for from here on, or said once it was
-/// asked for this one, is asked of it at once and shown in the next (`State::ask_ahead`), as that
-/// waits for the display.
-pub fn frame_over() {
-    BETWEEN_FRAMES.set(true);
-    ask_ahead();
+/// The root's frame is over, and it wants its `next` this long after. If that comes as the display
+/// next refreshes, what an app says it needs a frame for from here on, or said once it was asked for
+/// this one, is asked of it at once and shown in the next (`State::ask_ahead`). A root at rest, or
+/// waiting on a timer, asks nothing until its next frame: the clock last told is that of a frame
+/// long past, which an animation would begin at.
+pub fn awaits_frame(next: Option<Duration>) {
+    if next.is_some_and(|next| next <= REFRESH) {
+        AWAITS_FRAME.set(true);
+        ask_ahead();
+    }
 }
 
 fn ask_ahead() {
@@ -4332,13 +4342,13 @@ fn ask_ahead() {
 /// An app said between the root's frames that it needs one. It is asked in the root's next step, by
 /// when a frame that came along with what it said has begun, which asks it itself.
 fn needed_between_frames() {
-    if !BETWEEN_FRAMES.get() || ASKS_AHEAD.replace(true) {
+    if !AWAITS_FRAME.get() || ASKS_AHEAD.replace(true) {
         return;
     }
     be_wasm_ops::guest::spawn(async {
         be_wasm_ops::guest::next_step().await;
         ASKS_AHEAD.set(false);
-        if BETWEEN_FRAMES.get() {
+        if AWAITS_FRAME.get() {
             ask_ahead();
         }
     });
