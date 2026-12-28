@@ -1,6 +1,7 @@
 use std::{collections::HashMap, hash::Hash};
 
 use be_block_commit::CommitId;
+use be_block_graph::BlockParent;
 use be_block_protocol::{BlockSummary, KeySet};
 use be_block_store::StoreError;
 use uuid::Uuid;
@@ -98,12 +99,21 @@ impl Batch<'_> {
         }
     }
 
-    /// Adds a block made here to `listing`.
+    /// Keeps a block made here, in `listing` if this device knows what that lists: it fetched it,
+    /// or it is of a block whose own creation still waits here, which holds only what is made in
+    /// it here. Else the listing stays unknown, not one of this block alone.
     pub fn add_to_listing(&mut self, listing: Listing, summary: &BlockSummary) {
         let mut state = self.refs.state.lock().unwrap();
         let id = summary.id;
         let held = state.summaries.get(&id).cloned();
         let listed = state.listings.get(&listing).map(|held| held.contains(&id));
+        let made_here = match listing {
+            Listing::Children(BlockParent::Block(parent)) => state
+                .outbox
+                .of(parent)
+                .any(|(_, op)| matches!(op, Op::Create(_))),
+            _ => false,
+        };
         self.before.push(Box::new(move |state| {
             // Of what goes no row was written.
             let rows = &mut Vec::new();
@@ -122,7 +132,9 @@ impl Batch<'_> {
             }
         }));
         Refs::put(&mut state, summary, &mut self.rows);
-        Refs::join_listing(&mut state, listing, summary.id, &mut self.rows);
+        if listed.is_some() || made_here {
+            Refs::join_listing(&mut state, listing, summary.id, &mut self.rows);
+        }
     }
 
     pub fn set_head(&mut self, block: Uuid, head: CommitId) {
