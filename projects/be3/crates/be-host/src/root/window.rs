@@ -1550,6 +1550,18 @@ impl ShownLayers {
         self.glazed.borrow_mut().moved();
     }
 
+    /// Lets go of the pixels made for another renderer, and of what `layers` no longer fill: a
+    /// fill that fades is another at every step.
+    fn keep_pixels(&self, renderer: u64, layers: &[(Layer, Shown)]) {
+        self.fills.borrow_mut().retain(|(made_for, color, _)| {
+            let filled = |layer: &Layer| {
+                let mut panes = layer.effect.iter().flat_map(|slab| &slab.panes);
+                layer.fill == Some(*color) || panes.any(|pane| pane.fill == *color)
+            };
+            *made_for == renderer && layers.iter().any(|(layer, _)| filled(layer))
+        });
+    }
+
     /// A texture of one pixel of `fill`, premultiplied, made once for `renderer`.
     fn fill_pixel(
         &self,
@@ -1559,7 +1571,6 @@ impl ShownLayers {
         fill: [u8; 4],
     ) -> wgpu::Texture {
         let mut fills = self.fills.borrow_mut();
-        fills.retain(|(made_for, ..)| *made_for == renderer);
         if let Some((.., texture)) = fills.iter().find(|(_, color, _)| *color == fill) {
             return texture.clone();
         }
@@ -1708,6 +1719,7 @@ impl Draw for ShownLayers {
         ready(at.format);
         let mut steps = Vec::new();
         let layers = self.layers.borrow();
+        self.keep_pixels(at.renderer, &layers);
         let glass = match slabs(&layers).next() {
             Some(_) => self.glazier.glass(device, &self.display),
             None => None,

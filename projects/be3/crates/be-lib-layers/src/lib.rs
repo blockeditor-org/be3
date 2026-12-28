@@ -330,9 +330,8 @@ pub struct Layer {
 }
 
 impl Layer {
-    /// `color` over `rect` of the window, its corners rounded by `radius`: no surface, and no
-    /// input.
-    pub fn filled(id: LayerId, rect: Rect, radius: f32, color: [u8; 4]) -> Self {
+    /// `color` over `rect` of the window: no surface, and no input.
+    pub fn filled(id: LayerId, rect: Rect, color: [u8; 4]) -> Self {
         let size = rect.size();
         Self {
             id,
@@ -344,7 +343,7 @@ impl Layer {
                 ..Affine::IDENTITY
             },
             clip: Rect::from_min_size(Pos2::ZERO, size),
-            corner_radius: radius,
+            corner_radius: 0.0,
             opacity: 1.0,
             fill: Some(color),
             effect: None,

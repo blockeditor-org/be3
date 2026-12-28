@@ -6,6 +6,7 @@ use be_sdk_app_host::pacing::{Ask, Asking};
 use super::*;
 
 mod a_carry_let_go_as_it_is_placed_tells_the_places_it_held;
+mod a_dialog_dims_no_more_than_shows_of_the_view_it_is_opened_in;
 mod a_hidden_views_last_frame_costs_the_frames_after_it_nothing;
 mod a_popovers_layer_says_its_drag_keeps_its_finger;
 mod a_view_is_listed_at_the_raster_it_is_presented_at_late;
@@ -186,4 +187,50 @@ fn report(screen: ScreenId) -> be_sdk_api::FrameReport {
         scrim: None,
         laid_view: None,
     }
+}
+
+/// `app` draws a frame in which the view on its second screen hangs from the one on its first by
+/// `anchor`, dimming `dims` as dark as `alpha`.
+pub(crate) fn draws_dimming(app: &Embedded, anchor: be_sdk_api::ViewAnchor, dims: Rect, alpha: u8) {
+    let mut state = app.state.quietly();
+    let mut sent = drawing(&state, Vec::new(), 1.0);
+    for heard in &mut sent {
+        let Heard::LaidOut(commit) = heard else {
+            continue;
+        };
+        let hung = commit.reports.iter_mut();
+        for report in hung.filter(|report| report.screen == ScreenId(2)) {
+            report.anchored = Some(AnchoredPlacement {
+                parent: be_sdk_api::ViewId(1),
+                anchor,
+                rect: dims,
+                dismiss_on_outside_press: false,
+                trigger: None,
+                keyboard: true,
+                blocks_owner: true,
+            });
+            report.scrim = Some(Scrim {
+                rect: dims,
+                color: Color {
+                    red: 0,
+                    green: 0,
+                    blue: 0,
+                    alpha,
+                },
+            });
+        }
+    }
+    state.take_in(sent, false);
+}
+
+/// An app showing its editor on screen 1, in view 1, and on screen 2, in view 2.
+pub(crate) fn on_two_screens() -> Embedded {
+    let app = running("app", &[1]);
+    let screens = [1, 2].map(|screen| ScreenRequest {
+        screen: ScreenId(screen),
+        view: be_sdk_api::ViewId(screen),
+        ..crate::children::tests::screen()
+    });
+    app.show_editor(EditorInstanceId(1), screens.to_vec());
+    app
 }

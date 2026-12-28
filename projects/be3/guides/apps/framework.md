@@ -88,9 +88,10 @@ where it draws its own window.
 `Views` (`setup.get::<Views>()`) gives the platform each view's size, scale,
 placement and `FrameSpec`, and takes its `Report`: content, painted and
 floating rectangles and press claims. What an anchored view dims (an app's sheet
-or dialog) it doesn't paint: its report says the rectangle, radius and colour
+or dialog) it doesn't paint: its report says the rectangle and colour
 (`frame-report.scrim`), and the root lists a layer that is only that fill right under the view's, so
-it dims what other apps and the host show there too. A colour that changes, as a sheet moves, is put
+it dims what other apps and the host show there too: out to the display's edges for a sheet, else
+within what shows of the view it is opened in. A colour that changes, as a sheet moves, is put
 in the layers as they are drawn and settles nothing. Under the rects its
 overlays paint (`floating_painted`, less the marks) the platform erases the
 view's clear color before painting (`surface.rs`, `erased_under`): the host
