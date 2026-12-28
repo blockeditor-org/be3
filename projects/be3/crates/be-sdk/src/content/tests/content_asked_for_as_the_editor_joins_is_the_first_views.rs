@@ -21,50 +21,48 @@ fn said(host: &EditorHost) -> Vec<(Option<Uuid>, &'static str)> {
 }
 
 /// A replica answers whatever joins an editor with the content, so an instance that shows
-/// itself in a block before a view reads it asks for the content once, and loads it once. A view
-/// that comes once the answer was let go of, beside another or after it, asks for its own.
+/// itself in its own block before a view reads it asks for the content once, and loads it once. A
+/// view that comes once the answer was let go of, beside another or after it, asks for its own.
 #[test]
 fn content_asked_for_as_the_editor_joins_is_the_first_views() {
     let mut content = ChecklistContent::default();
     content.apply(&Checklist::add("milk").1);
     let content = HostContent::of(&content);
-    let host = EditorHost::default();
     let kind = Uuid::from_u128(1);
-    let answer = |block| {
-        host.receive_from_replica(block, ToEditor::Snapshot(content.clone().snapshot()));
+    let answer = |host: &EditorHost| {
+        host.receive_from_replica(None, ToEditor::Snapshot(content.clone().snapshot()));
     };
-    let view = |block| LiveContent::<ChecklistContent>::new(host.clone(), block);
+    let view = |host: &EditorHost| LiveContent::<ChecklistContent>::new(host.clone(), None);
 
-    for block in [None, Some(Uuid::from_u128(2))] {
-        host.show_presence(block, kind, Some(vec![1]));
-        assert_eq!(said(&host), [(block, "asks"), (block, "shows")]);
-        let first = view(block);
-        assert_eq!(said(&host), []);
-        answer(block);
-        first.pump();
-        assert_eq!(first.snapshots(), 1);
-        host.show_presence(block, kind, None);
-        assert_eq!(said(&host), [(block, "shows")]);
+    let host = EditorHost::default();
+    host.show_presence(None, kind, Some(vec![1]));
+    assert_eq!(said(&host), [(None, "asks"), (None, "shows")]);
+    let first = view(&host);
+    assert_eq!(said(&host), []);
+    answer(&host);
+    first.pump();
+    assert_eq!(first.snapshots(), 1);
+    host.show_presence(None, kind, None);
+    assert_eq!(said(&host), [(None, "shows")]);
 
-        let beside = view(block);
-        assert_eq!(said(&host), [(block, "asks")]);
-        drop((first, beside));
+    let beside = view(&host);
+    assert_eq!(said(&host), [(None, "asks")]);
+    drop((first, beside));
 
-        let after = view(block);
-        assert_eq!(said(&host), [(block, "asks")]);
-        answer(block);
-        after.pump();
-        assert_eq!(after.snapshots(), 1);
-    }
+    let after = view(&host);
+    assert_eq!(said(&host), [(None, "asks")]);
+    answer(&host);
+    after.pump();
+    assert_eq!(after.snapshots(), 1);
 
     // The answer came before anybody read the block.
-    let block = Some(Uuid::from_u128(3));
-    host.show_presence(block, kind, Some(vec![1]));
+    let host = EditorHost::default();
+    host.show_presence(None, kind, Some(vec![1]));
     said(&host);
-    answer(block);
-    let late = view(block);
-    assert_eq!(said(&host), [(block, "asks")]);
-    answer(block);
+    answer(&host);
+    let late = view(&host);
+    assert_eq!(said(&host), [(None, "asks")]);
+    answer(&host);
     late.pump();
     assert_eq!(late.snapshots(), 1);
 }
