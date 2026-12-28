@@ -397,6 +397,8 @@ pub struct RowInputs<'a> {
     pub options: RowOptions,
     pub placeholder: Option<&'a str>,
     pub columns: Option<std::rc::Rc<TableColumns>>,
+    /// Whether lines are hidden under this one.
+    pub collapsed: bool,
 }
 
 pub fn style_size(style: SynHlStyle, body_size: f32) -> f32 {
@@ -698,7 +700,7 @@ pub fn row_key(inputs: &RowInputs, line: LineRange) -> RowKey {
         newline,
         styles: highlight.styles_in(held..(end + 1).min(bytes.len())),
         styled_from_start: held == start,
-        collapsed: snapshot.collapsed(start),
+        collapsed: inputs.collapsed,
         widgets: inputs
             .widgets
             .iter()
@@ -987,7 +989,7 @@ pub fn build_row(inputs: &RowInputs, line: LineRange) -> Row {
             always: false,
         });
     }
-    if snapshot.collapsed(start) {
+    if inputs.collapsed {
         builder.gap(GapWidth::px(options.geometry.ellipsis_gap), body);
         let style = Lettering::new(FontId::monospace(options.body_size), TextTone::Fold);
         builder.push(ELLIPSIS, end..end, false, style, SpanKind::Text);

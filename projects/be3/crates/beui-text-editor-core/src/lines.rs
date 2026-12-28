@@ -155,6 +155,30 @@ impl Lines {
         next.is_some_and(|next| self.depth(next) > depth)
     }
 
+    /// Where those of `lines` start that others fold under.
+    pub(crate) fn fold_starts(&self, lines: Range<usize>) -> Vec<usize> {
+        let mut starts = Vec::new();
+        let (block, within) = self.block_of(lines.start);
+        let mut start = self.start(lines.start);
+        let mut above: Option<(usize, u32)> = None;
+        let held = self.blocks[block..].iter().flat_map(|block| &block.lines);
+        for (line, held) in (lines.start..).zip(held.skip(within)) {
+            if held.depth != BLANK {
+                starts.extend(
+                    above
+                        .take_if(|above| above.1 < held.depth)
+                        .map(|above| above.0),
+                );
+                if line >= lines.end {
+                    break;
+                }
+                above = Some((start, held.depth));
+            }
+            start += held.len as usize;
+        }
+        starts
+    }
+
     /// The last of the lines that fold under `line`, if any do.
     pub fn fold_end(&self, line: usize) -> Option<usize> {
         if !self.folds(line) {
@@ -171,8 +195,8 @@ impl Lines {
         Some(last)
     }
 
-    /// The first line from `from` on of a depth that is `wanted`, which one deeper than another
-    /// that is not must not be either, or a blank one.
+    /// The first line from `from` on of a depth that is `wanted`, which must hold for a block's
+    /// least depth whenever it holds for any line in it.
     fn find(&self, from: usize, wanted: impl Fn(u32) -> bool) -> Option<usize> {
         let mut first = 0;
         for block in &self.blocks {
@@ -241,8 +265,11 @@ impl Lines {
     fn splice(&mut self, replaced: Range<usize>, lines: &[Line]) {
         let (mut first, before) = self.block_of(replaced.start);
         let (mut last, after) = self.block_of(replaced.end - 1);
+        let held = self.blocks[first..=last]
+            .iter()
+            .flat_map(|block| &block.lines);
         let kept = replaced.len() == lines.len()
-            && (replaced.clone().zip(lines)).all(|(line, now)| self.depth(line) == now.depth);
+            && (held.skip(before).zip(lines)).all(|(held, now)| held.depth == now.depth);
         if !kept {
             self.folding = Folding::default();
         }
@@ -275,8 +302,7 @@ fn place(start: usize, line: Line, newline: bool) -> LineRange {
 fn read(bytes: &[u8], language: TextLanguage) -> Vec<Line> {
     let mut start = 0;
     let ends = memchr::memchr_iter(b'\n', bytes).map(|newline| newline + 1);
-    let mut lines: Vec<Line> = ends
-        .chain([bytes.len()])
+    ends.chain([bytes.len()])
         .map(|end| {
             let line = &bytes[start..end];
             start = end;
@@ -285,9 +311,7 @@ fn read(bytes: &[u8], language: TextLanguage) -> Vec<Line> {
                 depth: depth(line, language),
             }
         })
-        .collect();
-    lines.shrink_to_fit();
-    lines
+        .collect()
 }
 
 /// How deep a line stands, from its own bytes: by its indentation, or for markdown by its

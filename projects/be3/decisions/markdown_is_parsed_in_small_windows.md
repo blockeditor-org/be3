@@ -9,3 +9,4 @@ tree-sitter-md gets nothing from an old tree: re-parsing unchanged text costs as
 ## Rejected
 
 - Incremental tree-sitter parsing of the whole document.
+- Windows of one block, cut at every blank line. A letter in a note went from 1.7 to 1.4 ms natively, but a blank line is inside a loose list, an indented continuation and an HTML block or comment, which would be read apart from what they begin with.

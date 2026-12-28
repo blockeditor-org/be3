@@ -482,6 +482,7 @@ fn row_model(cx: Context, line: Memo<usize>) -> RowModel {
                 options: env.options,
                 placeholder,
                 columns: None,
+                collapsed: snapshot.collapsed(line),
             };
             let held = cx.held.value();
             if let Some(table) = snapshot.highlight().line_look(start).table {

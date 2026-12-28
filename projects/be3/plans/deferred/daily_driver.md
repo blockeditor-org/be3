@@ -58,8 +58,8 @@ llvmpipe, `perf` with `BE3_PERF_MAP=1` for the app's wasm): holding an arrow key
 profile); typing near the top 27 ms of app CPU per key: about 6.5 ms in the app
 framework's frame, about 6 ms parsing the edited markdown window
 (projects/be3/decisions/markdown_is_parsed_in_small_windows.md), about 2 ms splicing the
-block content's flat `Vec<u8>`, and 1-2 ms each for the section scan,
-`parse_block_urls` in `refresh_embeds`, and laying out the edited row. Outside
+block content's flat `Vec<u8>`, and 1-2 ms each for
+`parse_block_urls` in `refresh_embeds` and laying out the edited row. Outside
 the app, per key, the be worker spends about 100 ms, mostly SHA-256 over the
 whole document when it seals, and the host's main thread about 140 ms, mostly
 llvmpipe.
@@ -67,19 +67,15 @@ llvmpipe.
 1. **The text's bytes.** They are a flat `Vec<u8>`, spliced in O(n) at several
    layers. A rope or piece table is worth it once the whole-document copies
    below stop and measuring says the splice matters.
-2. **Sections.** The collapsible section shapes are cached per document
-   revision (`beui-text-editor-core/src/core.rs`), but a content change rescans
-   the whole document, and the scan can reach far past an edit (a new heading
-   ends the section above it). Make it incremental.
-3. **Whole-document copies on every edit.** Left: the highlighter's own copy of
+2. **Whole-document copies on every edit.** Left: the highlighter's own copy of
    the bytes; `parse_block_urls` over the whole text in `refresh_embeds`
    (`be-app-text/src/root/embeds.rs`), in `be-app-text/src/document.rs` and in
    `be-type-text`; the host's `session.bytes()` re-encode when it publishes.
-4. **Sealing.** Every seal re-encodes, re-chunks, re-hashes and re-encrypts the
+3. **Sealing.** Every seal re-encodes, re-chunks, re-hashes and re-encrypts the
    whole document (`be-block-store/src/vault.rs`, `write`). Reuse the chunks
    before the first edited byte, since content-defined chunking resynchronises
    after the edit.
-5. **Scrolling in apps.** It repaints the whole viewport, because the app path
+4. **Scrolling in apps.** It repaints the whole viewport, because the app path
    unions the moved region into its damage (`be-sdk-beui-platform/src/surface.rs`,
    `output.damaged()`). Carry the native presenter's GPU move copy across the
    app surface.
