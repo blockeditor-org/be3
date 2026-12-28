@@ -245,6 +245,7 @@ pub fn Pane(
     let hover = hovered.clone();
     let made = material.clone();
     let fill = Prop::dynamic(move || made.get().fill(hover.get()));
+    let around = fill.clone();
     let (fill, palette, border) = filled(fill, border, theme);
     let effect = Prop::dynamic(move || {
         if solid {
@@ -257,7 +258,7 @@ pub fn Pane(
             .part(theme.kind.get(), hovered.get(), background, reach.get())?;
         Some(Effect { name: NAME, part })
     });
-    let outline = focus_outline(focus, Prop::Static(Stroke::None), border, theme);
+    let outline = focus_outline(focus, Prop::Static(Stroke::None), around, border, theme);
     let radius = rounded(radius, corners);
     let width = width.map(Length::px);
     let height = height.map(Length::px);

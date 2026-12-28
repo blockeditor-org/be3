@@ -240,6 +240,21 @@ impl ColorRole {
         }
     }
 
+    /// Whether it is a solid fill that the accent itself makes.
+    const fn accented(self) -> bool {
+        matches!(
+            self,
+            ColorRole::Accent
+                | ColorRole::DangerFill
+                | ColorRole::State(
+                    StateShade::AccentHover
+                        | StateShade::AccentActive
+                        | StateShade::DangerFillHover
+                        | StateShade::DangerFillActive
+                )
+        )
+    }
+
     const fn themed(self) -> bool {
         !matches!(self, ColorRole::None | ColorRole::Custom(_))
     }
@@ -395,11 +410,26 @@ fn border_outline(border: Prop<Option<Border>>, theme: ThemeStore) -> Prop<Optio
     }
 }
 
-/// The outline a frame draws: the keyboard focus ring, an accent outline `offset` outside the
-/// frame, while `focus` shows one, and the border's the rest of the time.
+/// The keyboard focus ring `offset` outside a frame with `fill`.
+fn ring_outline(fill: ColorRole, offset: Stroke, theme: &ThemeStore) -> Outline {
+    let (offset, width) = (offset.px(), Stroke::Focus.px());
+    let accent = ColorRole::Accent.resolve(theme);
+    let (color, offset) = match theme.picked_ring.get() {
+        None => (accent, offset),
+        Some(_) if offset > 0.0 => (accent, offset + width),
+        Some(ring) if fill.palette().is_some() => (ring, offset - width),
+        Some(_) if fill.accented() => (ColorRole::OnAccent.resolve(theme), offset - width),
+        Some(_) => (accent, offset),
+    };
+    Outline::new(color, width).offset(offset).over_effect(true)
+}
+
+/// The outline a frame with `fill` draws: the keyboard focus ring while `focus` shows one, and
+/// the border's the rest of the time.
 pub(crate) fn focus_outline(
     focus: Prop<bool>,
     offset: Prop<Stroke>,
+    fill: Prop<ColorRole>,
     under: Prop<Option<Outline>>,
     theme: ThemeStore,
 ) -> Prop<Option<Outline>> {
@@ -408,11 +438,7 @@ pub(crate) fn focus_outline(
     }
     let ring = focus_ring(focus);
     Prop::dynamic(move || match ring.get() {
-        true => Some(
-            Outline::new(ColorRole::Accent.resolve(&theme), Stroke::Focus.px())
-                .offset(offset.get().px())
-                .over_effect(true),
-        ),
+        true => Some(ring_outline(fill.get(), offset.get(), &theme)),
         false => under.get(),
     })
 }
@@ -470,8 +496,9 @@ pub fn Frame(
     children: Option<Child>,
 ) -> NodeId {
     let theme = use_theme();
+    let around = fill.clone();
     let (fill, palette, border) = filled(fill, border, theme);
-    let outline = focus_outline(focus, focus_offset, border, theme);
+    let outline = focus_outline(focus, focus_offset, around, border, theme);
     let radius = rounded(radius, corners);
     let width = width.map(Length::px);
     let height = height.map(Length::px);

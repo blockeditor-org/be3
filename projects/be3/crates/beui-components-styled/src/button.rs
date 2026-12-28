@@ -439,6 +439,7 @@ pub fn ButtonFace(
                 focused
                 radius={place.look(Place::radius)}
                 offset={place.look(Place::focus_ring_offset)}
+                fill={fill_color}
             >
                 <Frame
                     fill={fill_color}

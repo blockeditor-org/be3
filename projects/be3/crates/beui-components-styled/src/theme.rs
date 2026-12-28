@@ -69,6 +69,9 @@ pub struct Theme {
     /// Around a fill that says something, a hovered one, a tinted one or a track, where the fill
     /// alone would not show it (`ColorRole::marks`).
     pub tint_outline: Option<Color32>,
+    /// The keyboard focus ring within a `picked` fill, where the accent does not show on one. Any
+    /// ring then keeps a gap from what it goes around, or from the edge of a fill it lies within.
+    pub picked_ring: Option<Color32>,
     pub dim: Color32,
     /// Dims the program under a dialog, sheet or dock dialog.
     pub scrim: Color32,
@@ -134,6 +137,7 @@ impl Theme {
         control_outline: None,
         knob_outline: None,
         tint_outline: None,
+        picked_ring: None,
         dim: Color32::from_rgba_unmultiplied(0, 0, 0, 96),
         scrim: Color32::from_rgba_unmultiplied(0, 0, 0, 150),
         scrim_soft: Color32::from_rgba_unmultiplied(0, 0, 0, 90),
@@ -186,6 +190,7 @@ impl Theme {
         control_outline: None,
         knob_outline: None,
         tint_outline: None,
+        picked_ring: None,
         dim: Color32::from_rgba_unmultiplied(0, 0, 0, 96),
         scrim: Color32::from_rgba_unmultiplied(0, 0, 0, 150),
         scrim_soft: Color32::from_rgba_unmultiplied(0, 0, 0, 90),
@@ -238,6 +243,7 @@ impl Theme {
         control_outline: None,
         knob_outline: Some(Color32::from_rgb(190, 197, 210)),
         tint_outline: None,
+        picked_ring: None,
         dim: Color32::from_rgba_unmultiplied(16, 24, 40, 40),
         scrim: Color32::from_rgba_unmultiplied(0, 0, 0, 150),
         scrim_soft: Color32::from_rgba_unmultiplied(0, 0, 0, 90),
@@ -295,6 +301,7 @@ impl Theme {
         control_outline: Some(Color32::BLACK),
         knob_outline: Some(Color32::BLACK),
         tint_outline: Some(Color32::BLACK),
+        picked_ring: Some(Color32::WHITE),
         dim: Color32::TRANSPARENT,
         scrim: Color32::TRANSPARENT,
         scrim_soft: Color32::TRANSPARENT,
@@ -356,6 +363,7 @@ impl Theme {
         control_outline: Some(Color32::WHITE),
         knob_outline: Some(Color32::WHITE),
         tint_outline: Some(Color32::WHITE),
+        picked_ring: Some(Color32::WHITE),
         dim: Color32::TRANSPARENT,
         scrim: Color32::TRANSPARENT,
         scrim_soft: Color32::TRANSPARENT,
@@ -566,7 +574,7 @@ color_roles! {
         scroll_thumb, scroll_thumb_hover, scroll_thumb_active, track, track_hover, knob, dim, scrim, scrim_soft,
         scrim_strong,
     ],
-    outlines: [control_outline, knob_outline, tint_outline],
+    outlines: [control_outline, knob_outline, tint_outline, picked_ring],
     syntax: [
         invalid, keyword, keyword_storage, keyword_primitive_type, literal, literal_string, comment,
         punctuation, punctuation_important, variable, variable_constant, variable_function,

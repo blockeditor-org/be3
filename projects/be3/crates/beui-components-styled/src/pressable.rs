@@ -39,7 +39,7 @@ pub fn Pressable(
             } = handle;
             let fill = move || ButtonRole::Secondary.fill(Place::Row, disabled.get(), hovered.get(), active.get());
             view! {
-                <FocusRing focused radius>
+                <FocusRing focused radius fill={fill}>
                     <Frame fill={fill} radius padding>{content.call(handle)}</Frame>
                 </FocusRing>
             }
