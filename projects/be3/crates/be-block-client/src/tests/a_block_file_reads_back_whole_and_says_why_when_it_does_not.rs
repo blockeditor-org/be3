@@ -7,6 +7,8 @@ use crate::transfer::{SavedBlock, decode, encode};
 struct LaterFile {
     blocks: Vec<SavedBlock>,
     made: u64,
+    #[schema(critical)]
+    locked: bool,
 }
 
 #[test]
@@ -48,9 +50,10 @@ fn a_block_file_reads_back_whole_and_says_why_when_it_does_not() {
 
     let refused = |bytes: &[u8]| decode(bytes).expect_err("it does not read");
     assert_eq!(refused(b"%PDF-1.7"), "this is not a block file");
-    for broken in [&file[..file.len() - 1], &[&file[..], b"!"].concat()] {
-        let why = refused(broken);
-        assert!(why.starts_with("this block file is damaged"), "{why}");
+    let magic = b"be3 block file\n";
+    assert!(file.starts_with(magic));
+    for broken in [magic, &file[..file.len() - 1], &[&file[..], b"!"].concat()] {
+        assert_eq!(refused(broken), "this block file is damaged");
     }
     let moved = |change: fn(&mut Vec<SavedBlock>)| {
         let mut blocks = blocks.clone();
@@ -68,17 +71,18 @@ fn a_block_file_reads_back_whole_and_says_why_when_it_does_not() {
         "the block file holds one block twice"
     );
 
-    // What a later version adds is read past.
-    let magic = &file[..file.len()
-        - be_wasm_schema::encoded_len(&LaterFile {
+    // What a later version adds is read past, unless it says it may not be.
+    let later = |locked| {
+        let file = LaterFile {
             blocks: blocks.clone(),
-            made: 0,
-        })
-        .unwrap()];
-    let later = LaterFile {
-        blocks: blocks.clone(),
-        made: 5,
+            made: 5,
+            locked,
+        };
+        [&magic[..], &be_wasm_schema::encode(&file).unwrap()].concat()
     };
-    let later = [magic, &be_wasm_schema::encode(&later).unwrap()].concat();
-    assert_eq!(decode(&later), Ok(blocks));
+    assert_eq!(decode(&later(false)), Ok(blocks.clone()));
+    assert_eq!(
+        refused(&later(true)),
+        "another version made this block file, and this one can't read it"
+    );
 }
