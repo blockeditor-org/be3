@@ -182,10 +182,9 @@ pub enum DockPreviewHandle {
         title: Memo<String>,
         icons: Memo<Vec<Glyph>>,
     },
-    /// The pane that a drop on the place it is over would show it in: its row of tabs, laid out
-    /// where it would be in the pane (`row`), over the empty page.
+    /// The pane that a drop on the place it is over would show it in: its row of tabs and its page.
     Opening {
-        row: NodeId,
+        content: NodeId,
         shape: Memo<DockPlateShape>,
     },
 }
@@ -399,6 +398,8 @@ struct State {
     bars: Stored<RefCell<HashMap<LeafId, TabBar>>>,
     /// The panels built now, kept by the dock's `KeepAlive` (`Held::Panel`).
     panels: Signal<HashMap<TabId, NodeId>>,
+    /// How large the page of each tab was as the dock's carry was lifted.
+    page_sizes: Signal<HashMap<Entry, Vec2>>,
     /// How many views show each tab's panel now: panes and the fullscreen view, not the back
     /// preview, which only pictures the page a back gesture goes to.
     showing: Stored<RefCell<HashMap<TabId, usize>>>,
@@ -2312,6 +2313,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         fullscreen_layer: NodeRef::new(),
         fullscreen_window: NodeRef::new(),
         panels: create_signal(HashMap::default()),
+        page_sizes: create_signal(HashMap::default()),
         showing: store(RefCell::default()),
         hosts,
         shown: kept_shown().unwrap_or_else(|| create_memo(|| true)),
@@ -3472,7 +3474,7 @@ fn DockTreeCanvas(
     // would leave them, and spring between that and where they were drawn.
     let target = create_memo(move || {
         let after = dock.previewed()?;
-        dock.shape(&after, tree)
+        dock.shape_after(&after, tree)
     });
     let (parting, arrangement) = fluid::parted(dock, shape, target);
     let hoisted = hoisted.get_untracked();
