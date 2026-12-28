@@ -2,6 +2,7 @@
 //! there, so what was shown stays over the new one while that opens, but no longer than a moment, from
 //! which on its app says itself what it waits for.
 
+use super::keyboard::provide_covered;
 use super::patience::waited;
 use super::*;
 
@@ -37,7 +38,7 @@ fn leaving(dock: State, leaf: LeafId) -> Memo<Option<Entry>> {
         active.is_some_and(|active| dock.entry_opens(active))
     });
     let waiting = create_memo(move || left.get().filter(|_| stays.get().is_some()));
-    let waits = waited(waiting, move || !opens.get(), create_signal(false));
+    let waits = waited(waiting, move || !opens.get(), None);
     create_effect_on(
         move || shown.get(),
         move |&shown, before| {
@@ -70,7 +71,8 @@ enum Page {
 }
 
 /// What a pane shows under its strip: its tab or its group, beneath what it showed before while that
-/// stays (`leaving`), to be seen and not pressed.
+/// stays (`leaving`). Neither is pressed or has the keyboard meanwhile: the one is only seen, the other
+/// not yet.
 #[component]
 pub(super) fn DockPage(dock: State, leaf: LeafId) -> NodeId {
     let state = dock.state;
@@ -86,10 +88,12 @@ pub(super) fn DockPage(dock: State, leaf: LeafId) -> NodeId {
         });
         std::iter::once(shown).chain(left).collect::<Vec<_>>()
     });
-    view! {
+    let inert = create_memo(move || left.with(Option::is_some));
+    let covered = provide_covered(inert);
+    let view = view! {
         <Layers>
             <ForEach value={pages}>|page: Page| {
-                let inert = create_memo(move || {
+                let stays = create_memo(move || {
                     pages.with(|pages| pages.first() != Some(&page))
                 });
                 let body = match page {
@@ -112,14 +116,26 @@ pub(super) fn DockPage(dock: State, leaf: LeafId) -> NodeId {
                 view! {
                     <Layers>
                         <Frame inert>{body}</Frame>
-                        <Show value={inert}>
+                        <Show value={stays}>
                             <Lingering dock page />
                         </Show>
                     </Layers>
                 }
             }</ForEach>
         </Layers>
-    }
+    };
+    dock.keep_keyboard_from(
+        covered,
+        move || {
+            let active = state.with(|state| state.active_entry(leaf));
+            active.map_or_else(Vec::new, |active| dock.entry_shows(active))
+        },
+        move || {
+            left.get()
+                .map_or_else(Vec::new, |left| dock.entry_shows(left))
+        },
+    );
+    view
 }
 
 /// Counts what `page` shows among what is seen, and takes the presses on it.

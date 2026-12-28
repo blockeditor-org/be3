@@ -397,6 +397,9 @@ impl Document {
 
     pub fn focusables_within(&self, root: NodeId) -> Vec<NodeId> {
         let mut out = Vec::new();
+        if self.is_in_inert(root) {
+            return out;
+        }
         let blocked = self.blocked_roots(&self.layers());
         self.collect_focusables(root, &mut out, &blocked);
         out

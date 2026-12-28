@@ -4,11 +4,12 @@ use super::*;
 use beui_components_unstyled::settle::LOADING_GRACE;
 
 /// Whether what `waiting` names is still waited for: until it is `whole`, or `LOADING_GRACE` passed
-/// since it was named or `held` ended. One waited for once is not again until another is named.
+/// since it was named, or since `held` ended if there is one. One waited for once is not again until
+/// another is named.
 pub(super) fn waited<K: Copy + PartialEq + 'static>(
     waiting: Memo<Option<K>>,
     whole: impl Fn() -> bool + 'static,
-    held: Signal<bool>,
+    held: Option<Signal<bool>>,
 ) -> Memo<bool> {
     let seen = create_signal(None);
     let waited = create_memo(move || {
@@ -25,7 +26,10 @@ pub(super) fn waited<K: Copy + PartialEq + 'static>(
         None
     });
     create_effect_on(
-        move || (waiting.get().filter(|_| waited.get()), held.get()),
+        move || {
+            let held = held.is_some_and(|held| held.get());
+            (waiting.get().filter(|_| waited.get()), held)
+        },
         move |&(waits, held), _| {
             patience.stop();
             if waits.is_some() && !held {

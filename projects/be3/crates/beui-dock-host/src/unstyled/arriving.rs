@@ -24,7 +24,7 @@ pub(super) fn arriving(dock: State, stacked: Memo<Option<TabId>>) -> Arriving {
     let covered = waited(
         page,
         move || stacked.get().is_none_or(|tab| dock.whole(tab)),
-        dock.holding_page,
+        Some(dock.holding_page),
     );
 
     // The page waited for that slid in.

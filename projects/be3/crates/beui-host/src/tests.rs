@@ -8,6 +8,7 @@ use crate::native::{Embed, EmbedPlacement, EmbedSlot};
 use crate::primitives::Offset;
 use crate::reactive::Painter;
 use crate::{CanvasView, FontId};
+use be_lib_stable_hash::HashMap;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 mod a_back_button_on_a_sheet_is_what_back_does_and_a_press_outside_closes_the_sheet;
@@ -1469,6 +1470,7 @@ mod what_a_pane_still_shows_follows_its_size;
 mod what_an_invisible_frame_holds_is_no_overflow;
 mod what_grows_in_a_canvas_seen_small_is_painted_to_its_edge;
 mod what_is_paused_asks_for_no_frames_and_goes_on_after;
+mod what_is_typed_while_a_pane_shows_what_it_left_reaches_neither_page;
 mod what_moves_between_two_surfaces_is_always_told_as_if_told_whole;
 mod what_moves_what_it_holds_tells_only_who_follows_it;
 mod what_on_laid_out_changes_is_laid_out_before_the_frame_is_painted;
@@ -4370,6 +4372,8 @@ struct Stack {
     opens_in: Signal<Option<dock::DockOpensIn<u64>>>,
     closed: Signal<Vec<TabId>>,
     pressed: Signal<usize>,
+    /// What was typed into each page's field.
+    typed: Signal<HashMap<u64, String>>,
     _root: crate::reactive::RootScope,
 }
 /// A stacked dock of the files and whatever `open` names, each with a page yet to open until `whole`
@@ -4385,6 +4389,7 @@ fn pages(size: Vec2) -> Stack {
     let opens_in = create_signal(None::<dock::DockOpensIn<u64>>);
     let closed = create_signal(Vec::new());
     let pressed = create_signal(0);
+    let typed = create_signal(HashMap::<u64, String>::default());
     let built = Rc::new(std::cell::Cell::new(None));
     let handle = Rc::clone(&built);
     let document = build_node(move || {
@@ -4395,7 +4400,9 @@ fn pages(size: Vec2) -> Stack {
                 <dock::Docking layout focus=FILES>
                     <DockPane id="tabs">
                         <DockTab id=FILES title="Files">
-                            <Frame @test_id="content.1" />
+                            <Frame @test_id="content.1">
+                                <PageField id=FILES typed />
+                            </Frame>
                         </DockTab>
                         <ForEach value={open}>|id: u64|
                             <DockTab
@@ -4409,7 +4416,7 @@ fn pages(size: Vec2) -> Stack {
                                     open.update(|open| open.retain(|other| *other != id));
                                 }}
                             >
-                                <OpeningPage id whole pressed />
+                                <OpeningPage id whole pressed typed />
                             </DockTab>
                         </ForEach>
                     </DockPane>
@@ -4427,19 +4434,44 @@ fn pages(size: Vec2) -> Stack {
         opens_in,
         closed,
         pressed,
+        typed,
         _root: root,
     }
 }
 #[component]
-fn OpeningPage(id: u64, whole: Signal<Vec<u64>>, pressed: Signal<usize>) -> NodeId {
+fn OpeningPage(
+    id: u64,
+    whole: Signal<Vec<u64>>,
+    pressed: Signal<usize>,
+    typed: Signal<HashMap<u64, String>>,
+) -> NodeId {
     dock_opening(create_memo(move || {
         !whole.with(|whole| whole.contains(&id))
     }));
     let press = unstyled::Press::new().on_click(move || pressed.update(|pressed| *pressed += 1));
     view! {
         <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
-            <Frame @test_id={format!("content.{id}")} />
+            <Frame @test_id={format!("content.{id}")}>
+                <PageField id typed />
+            </Frame>
         </Interactive>
+    }
+}
+#[component]
+fn PageField(id: u64, typed: Signal<HashMap<u64, String>>) -> NodeId {
+    let value = create_signal(String::new());
+    create_effect_on_change(
+        move || value.get(),
+        move |text, _| {
+            typed.update(|typed| {
+                typed.insert(id, text.clone());
+            });
+        },
+    );
+    view! {
+        <List spacing=0.0>
+            <TextInput @test_id={format!("field.{id}")} value label="Field" />
+        </List>
     }
 }
 impl Stack {

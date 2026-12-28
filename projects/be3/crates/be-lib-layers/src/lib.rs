@@ -252,7 +252,7 @@ pub struct LayerInput {
     /// either, while it shows (`WindowLayers::keyable`).
     pub captures: bool,
     /// Whether it is there only to be looked at: a page on its way out, or one yet to be uncovered.
-    /// It has no keyboard and is in no accessibility tree (`WindowLayers::keyable`).
+    /// It takes no press, has no keyboard and is in no accessibility tree (`WindowLayers::keyable`).
     pub inert: bool,
     /// Whether a press gives it the keyboard (popups and the on-screen keyboard never take it).
     pub focuses: bool,
@@ -395,11 +395,12 @@ pub struct WindowLayers {
 }
 
 impl WindowLayers {
-    /// The layer a pointer at `at`, in the window's points, lands on: the topmost shown layer
-    /// that takes `at`, or the placer of a layer over it that captures presses
+    /// The layer a pointer at `at`, in the window's points, lands on: the topmost layer shown for more
+    /// than its looks (`LayerInput::inert`) that takes `at`, or the placer of a layer over it that captures presses
     /// (`HitTest::hit`).
     pub fn topmost(&self, at: Pos2) -> Option<LayerId> {
-        for layer in self.layers.iter().rev().filter(|layer| layer.shown) {
+        let taking = |layer: &&Layer| layer.shown && !layer.input.inert;
+        for layer in self.layers.iter().rev().filter(taking) {
             if layer.takes(at) {
                 return Some(layer.id);
             }
@@ -414,7 +415,7 @@ impl WindowLayers {
     /// keyboard too: only it, what it placed and what is over it may have it (`keyable`).
     pub fn capturing(&self) -> Option<&Layer> {
         let mut layers = self.layers.iter().rev();
-        layers.find(|layer| layer.shown && layer.input.captures)
+        layers.find(|layer| layer.shown && layer.input.captures && !layer.input.inert)
     }
 
     /// Whether the layer `id` may have the keyboard: it is drawn, not only to be looked at
