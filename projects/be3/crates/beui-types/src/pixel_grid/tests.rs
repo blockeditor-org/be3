@@ -1,5 +1,6 @@
 use super::*;
 
 mod a_fractional_scale_snaps_to_whole_device_pixels;
+mod a_rect_covers_the_whole_pixels_it_reaches_into;
 mod infinite_values_pass_through_untouched;
 mod snapping_up_tolerates_floating_point_drift;

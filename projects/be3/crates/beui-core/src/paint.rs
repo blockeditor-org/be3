@@ -65,7 +65,10 @@ enum Visit {
 pub struct Move {
     pub window: WindowId,
     pub space: SpaceId,
-    pub viewport: Rect,
+    /// Where what is in the space showed.
+    pub from: Rect,
+    /// Where it shows now.
+    pub to: Rect,
     pub by: Vec2,
 }
 
@@ -597,17 +600,17 @@ impl PaintCache {
             if previous.offset == scroll.offset && previous.scale == scroll.scale {
                 continue;
             }
-            let viewport = now.to_screen(scroll.viewport.intersect(now.space_clip));
             match still && previous.viewport == scroll.viewport && previous.scale == scroll.scale {
                 true => self.moves.push(Move {
                     window: self.window,
                     space: scroll.space,
-                    viewport,
+                    from: absolute(previous.shown, now),
+                    to: absolute(scroll.shown, now),
                     by: (scroll.offset - previous.offset) * now.scale,
                 }),
                 false => {
-                    stale(&mut self.stale, (previous.viewport, previous.around));
-                    self.damage.add(self.window, viewport);
+                    stale(&mut self.stale, (previous.shown, previous.around));
+                    self.damage.add(self.window, absolute(scroll.shown, now));
                 }
             }
         }
@@ -672,6 +675,8 @@ struct Drawn<'a> {
 struct Scrolled {
     space: SpaceId,
     viewport: Rect,
+    /// Where what is in it shows, within the viewport.
+    shown: Rect,
     offset: Vec2,
     scale: f32,
     raster: f32,
@@ -753,11 +758,16 @@ impl<'a> Elements<'a> {
                             scale,
                             raster,
                         } => {
-                            if !self.scrolls.iter().any(|held| held.space == space) {
+                            let shown = self.place(path, group.place(bounds_of(inner)));
+                            let held = self.scrolls.iter_mut().find(|held| held.space == space);
+                            if let Some(held) = held {
+                                held.shown = held.shown.union(shown);
+                            } else {
                                 let viewport = self.place(path, viewport);
                                 self.scrolls.push(Scrolled {
                                     space,
                                     viewport,
+                                    shown,
                                     offset,
                                     scale,
                                     raster,
@@ -1002,18 +1012,22 @@ pub fn uncovered(rect: Rect, cover: Rect) -> Vec<Rect> {
     left
 }
 
+/// What `painting` paints outside the space `scroll` where a copy of what that shows, from `from`
+/// to `to`, would carry it or cover it; and within which that is so of nothing else.
 pub fn fixed_damage(
     painting: &[(Rc<Display>, Vec2)],
     scroll: SpaceId,
-    viewport: Rect,
+    from: Rect,
+    to: Rect,
     by: Vec2,
 ) -> (Region, Rect) {
     let mut fixed = Fixed {
         scroll,
-        viewport,
+        from,
+        to,
         by,
         damage: Region::NOTHING,
-        inner: viewport,
+        inner: from.union(to),
         faded: 0,
     };
     for (display, at) in painting {
@@ -1024,7 +1038,8 @@ pub fn fixed_damage(
 
 struct Fixed {
     scroll: SpaceId,
-    viewport: Rect,
+    from: Rect,
+    to: Rect,
     by: Vec2,
     damage: Region,
     inner: Rect,
@@ -1033,12 +1048,7 @@ struct Fixed {
 
 impl Fixed {
     fn display(&mut self, display: &Display, at: Vec2, clip: Rect) {
-        if !display
-            .bounds
-            .translate(at)
-            .intersect(clip)
-            .intersects(self.viewport)
-        {
+        if !self.reaches(display.bounds.translate(at).intersect(clip)) {
             return;
         }
         self.parts(display, &display.parts, at, clip);
@@ -1088,19 +1098,23 @@ impl Fixed {
         }
     }
 
+    fn reaches(&self, rect: Rect) -> bool {
+        rect.intersects(self.from) || rect.intersects(self.to)
+    }
+
     fn both(&mut self, rect: Rect) {
-        self.damage.add(rect.intersect(self.viewport));
-        self.damage
-            .add(rect.translate(self.by).intersect(self.viewport));
+        self.damage.add(rect.intersect(self.to));
+        let carried = rect.intersect(self.from).translate(self.by);
+        self.damage.add(carried.intersect(self.to));
     }
 
     fn shape(&mut self, shape: &Shape) {
         let bounds = crate::damage::bounds(shape);
-        if !bounds.intersects(self.viewport) {
+        if !self.reaches(bounds) {
             return;
         }
         if let Some(even) = even(shape)
-            && bounds.contains_rect(self.viewport)
+            && bounds.contains_rect(self.from.union(self.to))
         {
             // What lies under an opaque fill does not show, where the fill is even.
             if self.faded == 0

@@ -554,7 +554,8 @@ them:
 - **Retained paint and damage.** A node records a tree (`display.rs`) of shapes,
   children by id and groups; the new tree is set against the old by identity to
   find damage, and a scrolled group becomes a copy (`WindowOutput::moved`)
-  instead. A window copies at most one move a frame, by a whole number of
+  instead: only where what is in the group showed and shows now is copied or damaged, not all of
+  what it may show in. A window copies at most one move a frame, by a whole number of
   pixels; with two or more, none is copied (`Context::settle_moves`). What its
   other documents and shapes paint under the moved area, by their shapes rather
   than their bounds (a document's root spans its window), takes the copy away;

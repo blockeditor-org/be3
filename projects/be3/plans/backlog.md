@@ -282,3 +282,18 @@ Read in the code, not seen.
   each frame, so the root window draws all of the app's layer again rather than what the app
   painted. Done when: only what a layer draws counts, with a case in
   the_root_window_redraws_only_the_layers_a_frame_changed.rs.
+
+## 93. Measuring what a frame costs
+
+- **Every `drive` command draws a frame.** Seen: asking `drive frames` after each letter doubled the
+  frames per letter, with `--no-settle` too. Done when: a command that only asks (`frames`, `tree`,
+  `get`) wakes no frame.
+- **The hit test and accessibility go over every node shown after each layout.** Seen in a profile
+  of typing: the hit bounds made anew cost about 0.05 ms of a letter's 3, and accessibility looking
+  through `detached` less. Done when: a layout costs both by the nodes it moved.
+- **The render bench reports nothing on a software adapter.** Seen: on an agent's machine
+  (llvmpipe) `beui-renderer-wgpu:example-render-bench` measures its scenes, then refuses to tell.
+  Done when: it tells what the renderer costs the CPU on any adapter, and what the GPU does only on
+  a real one.
+- **A `:fix` build that failed reads like one that worked.** Seen: `./scripts/buck` ends it in a
+  warning about changes, with `BUILD FAILED` far above. Done when: its last line says it failed.

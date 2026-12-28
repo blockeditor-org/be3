@@ -45,6 +45,15 @@ impl PixelGrid {
         snapped / self.scale
     }
 
+    /// The whole pixels `rect` reaches into.
+    pub fn cover(self, rect: Rect) -> Rect {
+        let down = |value: f32| -self.snap_up(-value);
+        Rect::from_min_max(
+            pos2(down(rect.min.x), down(rect.min.y)),
+            pos2(self.snap_up(rect.max.x), self.snap_up(rect.max.y)),
+        )
+    }
+
     pub fn snap_vec(self, size: Vec2) -> Vec2 {
         vec2(self.snap(size.x), self.snap(size.y))
     }

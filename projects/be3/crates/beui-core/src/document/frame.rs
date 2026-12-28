@@ -279,7 +279,9 @@ impl Document {
                 let escaped = stale
                     .iter()
                     .map(|stale| (stale.window, stale.rect))
-                    .chain(moves.iter().map(|moved| (moved.window, moved.viewport)))
+                    .chain(moves.iter().flat_map(|moved| {
+                        [moved.from, moved.to].map(|shown| (moved.window, shown))
+                    }))
                     .filter(|(window, _)| self.escapes.paints_into(*window));
                 for (window, rect) in escaped {
                     taken.add(window, rect);
@@ -510,9 +512,10 @@ impl Document {
             .iter()
             .filter(|moved| moved.window == window)
             .collect();
-        let stale: Vec<&paint::Stale> = stale
+        let mut stale: Vec<paint::Stale> = stale
             .iter()
             .filter(|stale| stale.window == window)
+            .copied()
             .collect();
         let painting = match window.is_main() {
             true => self.painting.as_slice(),
@@ -524,7 +527,7 @@ impl Document {
                 .map_or(&[][..], |(_, painting)| painting.as_slice()),
         };
         let shown_area = |moved: &paint::Move| {
-            let visible = moved.viewport.intersect(viewport);
+            let visible = moved.to.intersect(viewport);
             visible.width().max(0.0) * visible.height().max(0.0)
         };
         let Some(largest) =
@@ -539,14 +542,21 @@ impl Document {
         let mut region = region;
         for (index, moved) in moves.iter().enumerate() {
             if index != largest {
-                region.add(moved.viewport.intersect(viewport));
+                region.add(moved.to.intersect(viewport));
+                stale.push(paint::Stale {
+                    window,
+                    rect: moved.from.intersect(viewport),
+                    scroll: Some(moved.space),
+                });
             }
         }
         let only = moves[largest];
-        let visible = only.viewport.intersect(viewport);
-        let (fixed, inner) = paint::fixed_damage(painting, only.space, visible, only.by);
-        let shown = visible.intersect(inner);
-        let landed = shown.intersect(shown.translate(only.by));
+        // Whole pixels, as a copy takes them.
+        let grid = self.pixel_grid_in(window);
+        let [from, to] = [only.from, only.to].map(|shown| grid.cover(shown).intersect(viewport));
+        let (fixed, inner) = paint::fixed_damage(painting, only.space, from, to, only.by);
+        let shown = to.intersect(inner);
+        let landed = shown.intersect(from.intersect(inner).translate(only.by));
         let source = landed.translate(-only.by);
         let cache = self.paint_cache.borrow();
         let mut damaged: Vec<Rect> = region.rects().to_vec();
@@ -558,15 +568,16 @@ impl Document {
         }
         damaged.extend(fixed.rects().iter().copied());
         let mut settled = Region::NOTHING;
-        for rect in paint::uncovered(visible, shown)
+        for rect in paint::uncovered(from, to)
             .into_iter()
+            .chain(paint::uncovered(to, shown))
             .chain(paint::uncovered(shown, landed))
         {
             settled.add(rect);
         }
         for rect in damaged {
             settled.add(rect.intersect(shown));
-            for outside in paint::uncovered(rect, visible) {
+            for outside in paint::uncovered(rect, to) {
                 settled.add(outside);
             }
         }
@@ -576,7 +587,8 @@ impl Document {
                 .iter()
                 .any(|rect| rect.contains_rect(landed))
         {
-            settled.add(visible);
+            settled.add(from);
+            settled.add(to);
             return (settled, None);
         }
         let moved = Moved {
