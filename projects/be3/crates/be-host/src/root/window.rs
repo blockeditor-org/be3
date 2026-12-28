@@ -34,10 +34,10 @@ use super::{SHOWN, WindowRoot};
 
 mod glass;
 
+use be_lib_glass::Eye;
 #[cfg(test)]
 pub(crate) use glass::is_glass;
 pub(crate) use glass::{Cut, Glazed, Glazier};
-use be_lib_glass::Eye;
 use glass::{Step, changed_glass, through_glass};
 
 /// What the windows show of the root's frames: the surfaces of the last, drawn into the
@@ -1197,11 +1197,7 @@ pub(crate) enum Change {
 }
 
 /// Hands on the glass read for `drawn` to those of `layers` that are as they were.
-pub(super) fn keep_glass(
-    drawn: &[(Layer, Shown)],
-    layers: &mut [(Layer, Shown)],
-    eye: Eye,
-) {
+pub(super) fn keep_glass(drawn: &[(Layer, Shown)], layers: &mut [(Layer, Shown)], eye: Eye) {
     for (layer, shown) in layers {
         let Shown::Glass(cut) = shown else { continue };
         let was = drawn.iter().find(|(was, _)| was.id == layer.id);

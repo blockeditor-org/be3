@@ -355,7 +355,11 @@ impl Cut {
             slab.clip = with_sides(slab.clip, slab.bounds(), eye);
             let scale = eye.pixels_per_point.recip();
             Slabbed {
-                sees: slab.sees(eye).iter().map(|part| part.scaled(scale)).collect(),
+                sees: slab
+                    .sees(eye)
+                    .iter()
+                    .map(|part| part.scaled(scale))
+                    .collect(),
                 slab,
                 eye,
             }
