@@ -546,8 +546,8 @@ impl Element for FrameNode {
         self.child.into_iter().collect()
     }
 
-    fn scroll_anchor_shift(&self) -> Option<Vec2> {
-        (self.rotate == 0.0).then_some(self.laid_by)
+    fn passes_scroll_anchor(&self) -> bool {
+        self.rotate == 0.0
     }
 
     fn scroll_anchor_inset(&self) -> Vec2 {
