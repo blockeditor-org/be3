@@ -145,6 +145,7 @@ fn compile_now(id: ModuleId, bytes: Vec<u8>) -> Result<Module, String> {
     let bytes = crate::source(bytes)?;
     let impure = engine::check_pure(&bytes).err().map(Arc::from);
     let (bytes, _) = be_wasm_dylink::importing_memory(&bytes)?;
+    let source = engine::Source::whole(bytes)?;
     let engine::Isolate {
         shared: isolate,
         context,
@@ -156,7 +157,7 @@ fn compile_now(id: ModuleId, bytes: Vec<u8>) -> Result<Module, String> {
         v8::scope!(let scope, &mut *locker);
         let local = v8::Local::new(scope, &context);
         let scope = &mut v8::ContextScope::new(scope, local);
-        engine::compile_uncached(scope, &bytes)
+        engine::compile_uncached(scope, &source)
     };
     drop(context);
     drop(isolate);

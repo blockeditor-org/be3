@@ -380,54 +380,51 @@ impl Host {
             .map(str::to_owned)
             .collect();
         kept.extend(app.shape.imports.iter().map(|import| import.name.clone()));
-        let mut trimmed = Vec::with_capacity(identities.len());
-        for index in (0..identities.len()).rev() {
+        let poisoned = || "the library cache was poisoned".to_owned();
+        let failed =
+            |identity, error| format!("the library {identity} could not be loaded: {error}");
+        // Each library, compiled for an earlier load or to compile now.
+        let mut found = Vec::with_capacity(identities.len());
+        for (identity, (shape, read)) in identities.iter().zip(sources).rev() {
             // A library's own imports too: dylink resolves its GOT.func and GOT.mem entries
             // against its own exports first.
-            kept.extend(
-                sources[index]
-                    .0
-                    .imports
-                    .iter()
-                    .map(|import| import.name.clone()),
-            );
+            kept.extend(shape.imports.iter().map(|import| import.name.clone()));
             let mut names: Vec<&str> = kept.iter().map(String::as_str).collect();
             names.sort_unstable();
-            let key = format!(
-                "{}:{}",
-                identities[index],
-                be_wasm_dylink::identity(names.join("\n").as_bytes())
-            );
-            let cached = self
-                .libraries
-                .lock()
-                .map_err(|_| "the library cache was poisoned".to_owned())?
-                .contains_key(&key);
-            let bytes = match cached {
-                true => Ok(Vec::new()),
-                false => match sources[index].1.take() {
-                    Some(bytes) => Ok(bytes),
-                    None => read_library(&identities[index], beside.library),
+            let names = be_wasm_dylink::identity(names.join("\n").as_bytes());
+            let key = format!("{identity}:{names}");
+            let known = (self.libraries.lock().map_err(|_| poisoned())?)
+                .get(&key)
+                .map(Arc::clone);
+            let library = match known {
+                Some(module) => Ok(module),
+                None => {
+                    let bytes = match read {
+                        Some(bytes) => bytes,
+                        None => read_library(identity, beside.library)?,
+                    };
+                    let kept = |name: &str| kept.contains(name);
+                    let source = engine::Source::library(bytes, shape, key.clone(), kept);
+                    Err(source.map_err(|error| failed(identity, error))?)
                 }
-                .and_then(|bytes| engine::trimmed(&bytes, |name| kept.contains(name))),
             };
-            trimmed.push((key, bytes));
+            found.push((identity, key, library));
         }
-        trimmed.reverse();
         let mut modules = Vec::with_capacity(identities.len() + 1);
-        for (identity, (key, bytes)) in identities.iter().zip(trimmed) {
-            let mut libraries = self
-                .libraries
-                .lock()
-                .map_err(|_| "the library cache was poisoned".to_owned())?;
+        for (identity, key, library) in found.into_iter().rev() {
+            let source = match library {
+                Ok(module) => {
+                    modules.push(module);
+                    continue;
+                }
+                Err(source) => source,
+            };
+            let mut libraries = self.libraries.lock().map_err(|_| poisoned())?;
             let module = match libraries.get(&key) {
                 Some(module) => Arc::clone(module),
                 None => {
-                    let module = bytes
-                        .and_then(|bytes| engine::compile(scope, &bytes, &key))
-                        .map_err(|error| {
-                            format!("the library {identity} could not be loaded: {error}")
-                        })?;
+                    let module = engine::compile(scope, &source)
+                        .map_err(|error| failed(identity, error))?;
                     libraries.insert(key, Arc::clone(&module));
                     module
                 }
@@ -637,7 +634,7 @@ impl Running {
                     (_, Some(limit)) => engine::limited(bytes, limit)?,
                     (_, None) => bytes,
                 };
-                engine::compile(scope, &bytes, "")?
+                engine::compile(scope, &engine::Source::whole(bytes)?)?
             }
             Code::Compiled(_, module) => module,
         };

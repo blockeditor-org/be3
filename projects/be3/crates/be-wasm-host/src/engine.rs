@@ -4,11 +4,13 @@
 //! calls (`WebAssembly.Memory`, `Instance`, `Global`, a table's `grow` and `set`) the host makes
 //! from Rust. No JavaScript is compiled: the host reaches the API through V8's object calls.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
+use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 
 use be_wasm_guest_host::canonical::exports::program;
-use wasmparser::{ExternalKind, Parser, Payload, TypeRef, Validator, WasmFeatures};
+use wasmparser::{Chunk, ExternalKind, Parser, Payload, TypeRef, Validator, WasmFeatures};
 
 /// V8 keeps this many frames of a trap's stack, which is the backtrace an app's failure shows.
 const BACKTRACE_FRAMES: usize = 100;
@@ -374,13 +376,116 @@ pub(crate) struct Shape {
     pub(crate) plan: Option<Arc<be_wasm_dylink::Plan>>,
 }
 
+/// Why V8 would not take a module either.
+fn invalid(error: wasmparser::BinaryReaderError) -> String {
+    format!("the module is not valid: {error}")
+}
+
+/// Each section of a module with where it lies, its header included: the code's as a whole, which
+/// is most of a module, walked by nobody but V8.
+pub(crate) fn sections(
+    bytes: &[u8],
+) -> impl Iterator<Item = Result<(Range<usize>, Payload<'_>), String>> {
+    let mut parser = Parser::new(0);
+    let mut at = Some(0);
+    std::iter::from_fn(move || {
+        let start = at.take()?;
+        let parsed = match bytes.get(start..) {
+            Some(rest) => parser.parse(rest, true).map_err(invalid),
+            None => Err("the module ends within its code".to_owned()),
+        };
+        let (consumed, payload) = match parsed {
+            Ok(Chunk::Parsed {
+                payload: Payload::End(_),
+                ..
+            }) => return None,
+            Ok(Chunk::Parsed { consumed, payload }) => (consumed, payload),
+            Ok(Chunk::NeedMoreData(_)) => return Some(Err("the module is cut short".to_owned())),
+            Err(error) => return Some(Err(error)),
+        };
+        let mut end = start + consumed;
+        if let Payload::CodeSectionStart { size, .. } = payload {
+            parser.skip_section();
+            end += size as usize;
+        }
+        at = Some(end);
+        Some(Ok((start..end, payload)))
+    })
+}
+
+/// `section` as it lies in a module.
+fn encoded(section: &impl wasm_encoder::Section) -> Vec<u8> {
+    let mut bytes = vec![section.id()];
+    section.encode(&mut bytes);
+    bytes
+}
+
+/// A module to compile: the bytes it was read as, of which one stretch may be replaced. V8 is
+/// handed the parts, so the tens of megabytes of a library with other exports are neither copied
+/// nor walked for them.
+pub(crate) struct Source<'a> {
+    bytes: Cow<'a, [u8]>,
+    replaced: Option<(Range<usize>, Vec<u8>)>,
+    shape: Arc<Shape>,
+    /// What says which library it is, and what its exports were made for (`cache::entry`).
+    library: String,
+}
+
+impl<'a> Source<'a> {
+    pub(crate) fn whole(bytes: impl Into<Cow<'a, [u8]>>) -> Result<Self, String> {
+        let bytes = bytes.into();
+        Ok(Self {
+            shape: Arc::new(Shape::read(&bytes)?),
+            bytes,
+            replaced: None,
+            library: String::new(),
+        })
+    }
+
+    /// The library `named` says it is, of `shape` and checked to be it, with only the exports
+    /// `kept` names (`trimmed`).
+    pub(crate) fn library(
+        bytes: Vec<u8>,
+        shape: Arc<Shape>,
+        named: String,
+        kept: impl Fn(&str) -> bool,
+    ) -> Result<Self, String> {
+        Ok(Self {
+            replaced: trimmed(&bytes, kept)?,
+            bytes: bytes.into(),
+            shape,
+            library: named,
+        })
+    }
+
+    pub(crate) fn parts(&self) -> [&[u8]; 3] {
+        match &self.replaced {
+            Some((range, new)) => [&self.bytes[..range.start], new, &self.bytes[range.end..]],
+            None => [&self.bytes, &[], &[]],
+        }
+    }
+
+    /// Where the code cache keeps what V8 makes of it: found by what is not known of it already,
+    /// all of it or what a library's exports became.
+    fn entry(&self) -> Option<std::path::PathBuf> {
+        let new = self.replaced.as_ref().map(|(_, new)| new.as_slice());
+        crate::cache::entry(new.unwrap_or(&self.bytes), &self.library)
+    }
+
+    pub(crate) fn is(&self, mut bytes: &[u8]) -> bool {
+        self.parts().into_iter().all(|part| {
+            let same = bytes.strip_prefix(part);
+            bytes = same.unwrap_or_default();
+            same.is_some()
+        }) && bytes.is_empty()
+    }
+}
+
 impl Shape {
     pub(crate) fn read(bytes: &[u8]) -> Result<Self, String> {
-        let invalid =
-            |error: wasmparser::BinaryReaderError| format!("the module is not valid: {error}");
         let mut shape = Self::default();
-        for payload in Parser::new(0).parse_all(bytes) {
-            match payload.map_err(invalid)? {
+        for section in sections(bytes) {
+            match section?.1 {
                 Payload::TypeSection(reader) => {
                     for group in reader {
                         shape.collected |= group.map_err(invalid)?.into_types().any(|kind| {
@@ -466,26 +571,25 @@ impl Shape {
 /// A module compiled once, which any isolate instantiates without compiling it again.
 pub(crate) struct Compiled {
     pub(crate) module: v8::CompiledWasmModule,
-    pub(crate) shape: Shape,
+    pub(crate) shape: Arc<Shape>,
 }
 
 pub(crate) type Module = Arc<Compiled>;
 
-/// Compiles `bytes`, through the code cache if there is one. `made_of` says what they were made of
-/// if a guest had a say in it, as in a library's kept names, for `cache::entry`.
+/// Compiles `source`, through the code cache if there is one.
 pub(crate) fn compile(
     scope: &mut v8::PinScope<'_, '_>,
-    bytes: &[u8],
-    made_of: &str,
+    source: &Source<'_>,
 ) -> Result<Module, String> {
     let Some(kept) = KEPT.get() else {
-        return compile_with_cache(scope, bytes, crate::cache::entry(bytes, made_of));
+        let entry = source.entry();
+        return compile_with_cache(scope, source, entry);
     };
     let lock = || kept.lock().unwrap_or_else(|held| held.into_inner());
     // Each kept module's bytes are V8's own (its wire bytes), held for it anyway.
     let found = |kept: &[Module]| {
         kept.iter()
-            .find(|module| module.module.get_wire_bytes_ref() == bytes)
+            .find(|module| source.is(module.module.get_wire_bytes_ref()))
             .map(Arc::clone)
     };
     if let Some(module) = found(&lock()) {
@@ -493,7 +597,7 @@ pub(crate) fn compile(
     }
     // Compiled apart from the lock, so apps starting together compile together; two compiles of
     // the same bytes at once keep the first. What is kept needs no code cache.
-    let module = compile_with_cache(scope, bytes, None)?;
+    let module = compile_with_cache(scope, source, None)?;
     let mut kept = lock();
     if let Some(module) = found(&kept) {
         return Ok(module);
@@ -518,40 +622,46 @@ pub fn keep_compiled() {
     let _ = KEPT_PURE.set(std::sync::Mutex::default());
 }
 
-/// Compiles `bytes` past the code cache: nothing is read from it or written to it, and the module
+/// Compiles `source` past the code cache: nothing is read from it or written to it, and the module
 /// is held only by whoever holds it (the sandbox's modules from bytes).
 pub(crate) fn compile_uncached(
     scope: &mut v8::PinScope<'_, '_>,
-    bytes: &[u8],
+    source: &Source<'_>,
 ) -> Result<Module, String> {
-    compile_with_cache(scope, bytes, None)
+    compile_with_cache(scope, source, None)
+}
+
+fn joined<'a>(parts: &[&'a [u8]; 3]) -> Cow<'a, [u8]> {
+    match parts {
+        [whole, [], []] => Cow::Borrowed(whole),
+        parts => Cow::Owned(parts.concat()),
+    }
 }
 
 fn compile_with_cache(
     scope: &mut v8::PinScope<'_, '_>,
-    bytes: &[u8],
+    source: &Source<'_>,
     entry: Option<std::path::PathBuf>,
 ) -> Result<Module, String> {
-    let shape = Shape::read(bytes)?;
-    shape.bounded()?;
-    let _compiling = entry.as_ref().and_then(|_| crate::cache::compiling());
+    source.shape.bounded()?;
+    let _compiling = entry.as_deref().and_then(crate::cache::compiling);
     if let Some(module) = entry.as_deref().and_then(crate::cache::compiled) {
         return Ok(module);
     }
     let unpacked;
-    let bytes = match perf_map() {
+    let parts = match perf_map() {
         true => {
-            unpacked = be_wasm_dylink::names::unpacked(bytes)?;
-            &unpacked
+            unpacked = be_wasm_dylink::names::unpacked(&source.parts().concat())?;
+            [unpacked.as_slice(), &[], &[]]
         }
-        false => bytes,
+        false => source.parts(),
     };
     let cached = entry.as_deref().and_then(crate::cache::read);
     let offered = cached.as_ref().map_or(0, Vec::len);
     v8::tc_scope!(let caught, scope);
     let module = match cached {
-        Some(cached) => crate::cache::compile_with(caught, bytes, cached),
-        None => match v8::WasmModuleObject::compile(caught, bytes) {
+        Some(cached) => crate::cache::compile_with(caught, &parts, cached),
+        None => match v8::WasmModuleObject::compile(caught, &joined(&parts)) {
             Some(module) => Ok(module),
             None => Err(thrown!(caught)),
         },
@@ -560,7 +670,7 @@ fn compile_with_cache(
         module.map_err(|error| format!("the app module could not be compiled: {error}"))?;
     let compiled = Arc::new(Compiled {
         module: module.get_compiled_module(),
-        shape,
+        shape: Arc::clone(&source.shape),
     });
     if let Some(path) = entry {
         // What V8 took holds optimised code; an entry it refused (another CPU's) holds none of
@@ -648,8 +758,8 @@ pub(crate) fn capped_maximum(memory: &Memory, cap: u64) -> Result<u64, String> {
 /// `bytes` with the memory the module defines, if any, held to `limit` bytes. One it imports is
 /// held to it as it is made (`capped_maximum`).
 pub(crate) fn limited(bytes: Vec<u8>, limit: usize) -> Result<Vec<u8>, String> {
-    for payload in Parser::new(0).parse_all(&bytes) {
-        match payload.map_err(|error| format!("the module is not valid: {error}"))? {
+    for section in sections(&bytes) {
+        match section?.1 {
             Payload::MemorySection(_) => return capped(&bytes, pages(limit)),
             // The memories come before the exports, and those before the code.
             Payload::ExportSection(_) | Payload::CodeSectionStart { .. } => break,
@@ -660,42 +770,37 @@ pub(crate) fn limited(bytes: Vec<u8>, limit: usize) -> Result<Vec<u8>, String> {
 }
 
 fn capped(bytes: &[u8], cap: u64) -> Result<Vec<u8>, String> {
-    let invalid =
-        |error: wasmparser::BinaryReaderError| format!("the module is not valid: {error}");
-    let mut module = wasm_encoder::Module::new();
-    for payload in Parser::new(0).parse_all(bytes) {
-        let payload = payload.map_err(invalid)?;
-        if let Payload::MemorySection(reader) = &payload {
-            let mut section = wasm_encoder::MemorySection::new();
-            for memory in reader.clone() {
-                let memory = memory.map_err(invalid)?;
-                let maximum = capped_maximum(
-                    &Memory {
-                        initial: memory.initial,
-                        maximum: memory.maximum,
-                        shared: memory.shared,
-                    },
-                    cap,
-                )?;
-                section.memory(wasm_encoder::MemoryType {
-                    minimum: memory.initial,
-                    maximum: Some(maximum),
-                    memory64: memory.memory64,
-                    shared: memory.shared,
-                    page_size_log2: memory.page_size_log2,
-                });
-            }
-            module.section(&section);
+    for section in sections(bytes) {
+        let (range, Payload::MemorySection(reader)) = section? else {
             continue;
-        }
-        if let Some((id, range)) = payload.as_section() {
-            module.section(&wasm_encoder::RawSection {
-                id,
-                data: &bytes[range.start as usize..range.end as usize],
+        };
+        let mut memories = wasm_encoder::MemorySection::new();
+        for memory in reader {
+            let memory = memory.map_err(invalid)?;
+            let maximum = capped_maximum(
+                &Memory {
+                    initial: memory.initial,
+                    maximum: memory.maximum,
+                    shared: memory.shared,
+                },
+                cap,
+            )?;
+            memories.memory(wasm_encoder::MemoryType {
+                minimum: memory.initial,
+                maximum: Some(maximum),
+                memory64: memory.memory64,
+                shared: memory.shared,
+                page_size_log2: memory.page_size_log2,
             });
         }
+        return Ok([
+            &bytes[..range.start],
+            &encoded(&memories),
+            &bytes[range.end..],
+        ]
+        .concat());
     }
-    Ok(module.finish())
+    Ok(bytes.to_vec())
 }
 
 /// The host functions and values an isolate offers its guests, by module and name.
@@ -743,50 +848,44 @@ const HOST_ENTRIES: [&str; 7] = [
     program::SHUTDOWN,
 ];
 
-/// A library's module with only the function and global exports `kept` names, and every export
-/// the loader reads itself (`__`-prefixed). A library exports every symbol, since it cannot know
-/// what an app will use, and instantiating makes a function object and a property for each: in
-/// beui's, a hundred thousand of them, which was most of what instantiating an app cost.
-pub(crate) fn trimmed(bytes: &[u8], kept: impl Fn(&str) -> bool) -> Result<Vec<u8>, String> {
-    let invalid =
-        |error: wasmparser::BinaryReaderError| format!("the module is not valid: {error}");
-    let mut module = wasm_encoder::Module::new();
-    for payload in Parser::new(0).parse_all(bytes) {
-        let payload = payload.map_err(invalid)?;
-        if let Payload::ExportSection(reader) = &payload {
-            let mut section = wasm_encoder::ExportSection::new();
-            for export in reader.clone() {
-                let export = export.map_err(invalid)?;
-                let kind = match export.kind {
-                    ExternalKind::Func | ExternalKind::FuncExact => wasm_encoder::ExportKind::Func,
-                    ExternalKind::Table => wasm_encoder::ExportKind::Table,
-                    ExternalKind::Memory => wasm_encoder::ExportKind::Memory,
-                    ExternalKind::Global => wasm_encoder::ExportKind::Global,
-                    ExternalKind::Tag => wasm_encoder::ExportKind::Tag,
-                };
-                let named = matches!(
-                    kind,
-                    wasm_encoder::ExportKind::Func | wasm_encoder::ExportKind::Global
-                );
-                if !named
-                    || export.name.starts_with("__")
-                    || HOST_ENTRIES.contains(&export.name)
-                    || kept(export.name)
-                {
-                    section.export(export.name, kind, export.index);
-                }
-            }
-            module.section(&section);
+/// Where a library's exports lie, and those that take their place: only the functions and globals
+/// `kept` names, and every export the loader reads itself (`__`-prefixed). A library exports every
+/// symbol, since it cannot know what an app will use, and instantiating makes a function object and
+/// a property for each: in beui's, a hundred thousand of them, which was most of what instantiating
+/// an app cost.
+fn trimmed(
+    bytes: &[u8],
+    kept: impl Fn(&str) -> bool,
+) -> Result<Option<(Range<usize>, Vec<u8>)>, String> {
+    for section in sections(bytes) {
+        let (range, Payload::ExportSection(reader)) = section? else {
             continue;
+        };
+        let mut exports = wasm_encoder::ExportSection::new();
+        for export in reader {
+            let export = export.map_err(invalid)?;
+            let kind = match export.kind {
+                ExternalKind::Func | ExternalKind::FuncExact => wasm_encoder::ExportKind::Func,
+                ExternalKind::Table => wasm_encoder::ExportKind::Table,
+                ExternalKind::Memory => wasm_encoder::ExportKind::Memory,
+                ExternalKind::Global => wasm_encoder::ExportKind::Global,
+                ExternalKind::Tag => wasm_encoder::ExportKind::Tag,
+            };
+            let named = matches!(
+                kind,
+                wasm_encoder::ExportKind::Func | wasm_encoder::ExportKind::Global
+            );
+            if !named
+                || export.name.starts_with("__")
+                || HOST_ENTRIES.contains(&export.name)
+                || kept(export.name)
+            {
+                exports.export(export.name, kind, export.index);
+            }
         }
-        if let Some((id, range)) = payload.as_section() {
-            module.section(&wasm_encoder::RawSection {
-                id,
-                data: &bytes[range.start as usize..range.end as usize],
-            });
-        }
+        return Ok(Some((range, encoded(&exports))));
     }
-    Ok(module.finish())
+    Ok(None)
 }
 
 pub(crate) fn key<'s>(scope: &mut v8::PinScope<'s, '_>, name: &str) -> v8::Local<'s, v8::Value> {
