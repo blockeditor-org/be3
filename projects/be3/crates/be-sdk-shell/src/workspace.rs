@@ -998,7 +998,7 @@ impl Workspace {
             let panels: Vec<HostPanel> = restored
                 .dock
                 .keys()
-                .filter_map(|tab| tab_panel(*tab))
+                .filter_map(|(tab, _)| tab_panel(*tab))
                 .collect();
             self.tabs.set(tabs);
             self.views.set(views);

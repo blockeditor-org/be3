@@ -1026,10 +1026,21 @@ fn DockTabBody(editor: Editor, shown: Option<(ChildId, DockTabPath)>) -> NodeId 
 #[derive(Clone, Debug, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct SavedDockLayout {
+    keys: Vec<SavedKey>,
     nodes: Vec<DockTreeNode>,
     arranged: api::DockArranged,
     recent: Vec<u64>,
     bars: Vec<SavedBarPlace>,
+}
+
+/// The number a session declares a tab or bar by, and its id in the dock, which the rest of the
+/// layout is saved in: a dock this one is joined in may name it by that id in its own
+/// (`SavedBarPlace`), which it could not translate.
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
+struct SavedKey {
+    key: u64,
+    tab: u64,
 }
 
 /// What `arranged`'s bars cannot say: a pane of a dock joined below this one, named through the
@@ -1086,7 +1097,12 @@ impl SavedDockLayout {
     pub fn of(snapshot: &DockingSnapshot<TabId>) -> Self {
         let state = snapshot.state();
         let spec = state.spec();
+        let keys = snapshot.keys().map(|(key, tab)| SavedKey {
+            key: key.value(),
+            tab: tab.value(),
+        });
         Self {
+            keys: keys.collect(),
             bars: spec.bars.iter().filter_map(SavedBarPlace::of).collect(),
             nodes: kept_nodes(state, &numbered(state)),
             arranged: own_arranged(state),
@@ -1111,12 +1127,11 @@ impl SavedDockLayout {
         spec.focus = self.recent.first().copied().map(TabId::new);
         let mut state = DockState::from_spec(&spec);
         state.keep_recent(self.recent.iter().copied().map(TabId::new));
-        let mut tabs = state.all_tabs();
-        tabs.extend(state.bars());
-        tabs.extend(state.outside().iter().map(|outside| outside.tab));
-        tabs.sort();
-        tabs.dedup();
-        DockingSnapshot::new(state, tabs.into_iter().map(|tab| (tab, tab)))
+        let keys = self.keys.iter();
+        DockingSnapshot::new(
+            state,
+            keys.map(|saved| (TabId::new(saved.key), TabId::new(saved.tab))),
+        )
     }
 }
 

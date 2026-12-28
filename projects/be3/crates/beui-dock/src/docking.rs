@@ -47,8 +47,10 @@ impl<K> DockingSnapshot<K> {
         &self.state
     }
 
-    pub fn keys(&self) -> impl Iterator<Item = &K> {
-        self.keys.iter().map(|(key, _)| key)
+    /// What each tab is declared as, and its id in `state`: the dock's own, which need not be the
+    /// key's number (a tab of a dock joined below may have that).
+    pub fn keys(&self) -> impl Iterator<Item = (&K, TabId)> {
+        self.keys.iter().map(|(key, tab)| (key, *tab))
     }
 }
 
