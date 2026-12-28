@@ -61,7 +61,7 @@ disposed later in the same flush; one still alive that reads it panics.
 | A prop that only asks when something changed, an event or a value | `Trackable`: a `Trigger`, `Signal`, `ReadSignal`, `Memo` or `Reader` converts into one (and into `Option<Trackable>`), or `Trackable::new`; read it with `track()` |
 | A value derived from others | `create_memo`: lazy, cached, and an equal output wakes nothing |
 | A prop's value read more than once | `Prop::memo`: the memo it was passed, or a constant, and a new memo only for a closure |
-| A value every row of a list reads, whose source changes more often than it does | a signal a `create_binding` writes: a change to a memo's source has every reader checked, equal output or not |
+| A value every row of a list reads, whose source changes more often than it does | `create_linked_signal(..).read_only()`: a change to a memo's source has every reader checked, equal output or not. It is as of the last flush, so read it tracked, or in an event or a timer |
 | State the user edits that resets when what it came from changes (a draft of a saved name) | `create_linked_signal`: a `Signal` that resets when its source returns something new, when effects next run (not at the write); never a signal seeded with `get_untracked` and an effect copying into it |
 | Keep an existing node's property in step | `create_binding`: runs now, costs nothing if it reads nothing |
 | A side effect, or work that needs the tree built around it (moving focus) | `create_effect`: queued, runs at the end of the entry |
