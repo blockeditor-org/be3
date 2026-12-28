@@ -16,11 +16,11 @@ fn a_failed_drain_drains_again_when_a_lane_command_ends() {
     let before = crate::node(block).and_then(|node| node.head);
 
     crate::fail_drains(true);
-    let drains = crate::wait_until("the drains so far", |shared| Some(shared.drains));
+    let drains = crate::wait_until("the drains so far", |shared| Some(shared.progress.drains));
     add(block, 2);
     flush();
     wait_until("the drain the flush started failed", |shared| {
-        !shared.draining && shared.drains > drains
+        !shared.draining && shared.progress.drains > drains
     });
     crate::fail_drains(false);
     wait_until("the edit still waits to be sent", |shared| {

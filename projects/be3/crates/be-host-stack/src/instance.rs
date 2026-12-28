@@ -11,7 +11,10 @@
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use be_lib_ui_types::ThemeKind;
@@ -30,7 +33,7 @@ use be_wasm_stack_api::{
 use tokio::sync::oneshot;
 use uuid::Uuid;
 
-use crate::Device;
+use crate::{Device, seen::Moved};
 
 mod saving;
 
@@ -40,6 +43,10 @@ pub const DATA: &str = "/data";
 
 /// Why a call it had yet to answer as it stopped failed.
 const STOPPED: &str = "the stack stopped";
+
+/// How many times a step counts the watches again, at most, for what counting them changed: more
+/// waits for the next step, so nothing holds one.
+const MAX_COUNTS: usize = 8;
 
 /// `be3:stack`'s calls, answered from the stack this guest runs.
 #[derive(Clone)]
@@ -104,9 +111,8 @@ pub trait Editors {
     fn show_panel(&mut self, instance: u64, editor: u64, panel: Vec<u8>);
     /// Acts on what the editors raised (a block one opens, a dialog it asks for), the
     /// session's editor being the one showing `showing` (the `shell`, once its editor is
-    /// known), and serves the editors what they asked and what the stack changed. Whether it
-    /// heard from an app or sent one anything.
-    fn step(&mut self, showing: Option<Uuid>, shell: Option<Shell>) -> bool;
+    /// known), and serves the editors what they asked and what the stack changed.
+    fn step(&mut self, showing: Option<Uuid>, shell: Option<Shell>);
     /// The blocks the editors asked to leave since this was last called, which the core asks
     /// the person about (`Core::ask_to_leave`).
     fn take_leaving(&mut self) -> Vec<Uuid>;
@@ -287,7 +293,18 @@ pub type Answer<'a> = dyn FnMut(u64, Option<CoreSecret>) -> bool + 'a;
 /// not, which `core` shows until it can.
 pub type OpenCore = Box<dyn Fn(&str, bool) -> Result<Box<dyn Core>, OpeningFailure>>;
 
+/// What asks for a count of the watches.
+#[derive(Default)]
+struct Waking {
+    /// Something woke the host (`be_host_base::host::wake`) since the last count: a letter, or what
+    /// the reader hears of what the worker did (`crate::changes`).
+    woken: AtomicBool,
+    /// A step runs, which goes on until nothing more changed and asks its host for no other.
+    stepping: AtomicBool,
+}
+
 struct Served {
+    waking: Arc<Waking>,
     /// The editors it serves.
     editors: RefCell<Box<dyn Editors>>,
     /// The asks for an editor that wait for the stack to list their block.
@@ -476,25 +493,22 @@ impl CoreWatch {
     }
 
     /// Counts `now`, a change if any field differs from what it held, answering those waiting
-    /// with what changed. Whether it answered any.
-    fn count(&self, now: CoreView) -> bool {
+    /// with what changed.
+    fn count(&self, now: CoreView) {
         let mut held = self.held.borrow_mut();
         let last = held.as_ref().map(|(view, _)| view);
         if last.is_some_and(|last| !now.differs(last)) {
-            return false;
+            return;
         }
         let now = CoreView {
             generation: last.map_or(0, |last| last.generation) + 1,
             ..now
         };
         let changes = now.changes_since(last);
-        let watching = std::mem::take(&mut *self.watching.borrow_mut());
-        let answered = !watching.is_empty();
-        for watching in watching {
+        for watching in std::mem::take(&mut *self.watching.borrow_mut()) {
             let _ = watching.send(changes.clone());
         }
         *held = Some((now, changes));
-        answered
     }
 
     /// What changed since the generation `seen`, once something did: the last change for the
@@ -522,24 +536,20 @@ impl CoreWatch {
 
 impl<T: Generations> Watch<T> {
     /// Counts `now`, a change if it differs from what it held, answering those waiting on it.
-    /// Whether it answered any.
-    fn count(&self, now: T) -> bool {
+    fn count(&self, now: T) {
         let mut value = self.value.borrow_mut();
         let generation = value.as_ref().map_or(0, T::generation);
         if value
             .as_ref()
             .is_some_and(|value| *value == now.clone().at(generation))
         {
-            return false;
+            return;
         }
         let changed = now.at(generation + 1);
-        let watching = std::mem::take(&mut *self.watching.borrow_mut());
-        let answered = !watching.is_empty();
-        for watching in watching {
+        for watching in std::mem::take(&mut *self.watching.borrow_mut()) {
             let _ = watching.send(changed.clone());
         }
         *value = Some(changed);
-        answered
     }
 
     /// Whether a call waits for it to change, or it holds nothing yet: a value dear to read is
@@ -559,15 +569,20 @@ impl<T: Generations> Watch<T> {
             && value.generation() != seen
         {
             let value = value.clone();
-            return Box::pin(async move { value });
+            return be_wasm_ops::guest::waiting(async move { value });
         }
         let (answer, answered) = tokio::sync::oneshot::channel();
         self.watching.borrow_mut().push(answer);
-        Box::pin(async move {
+        let changed = async move {
             let value = answered.await;
             drop(served);
             value.expect("a watch is answered before it is let go of")
-        })
+        };
+        // One nothing counted yet is counted for this call.
+        match self.value.borrow().is_some() {
+            true => be_wasm_ops::guest::waiting(changed),
+            false => Box::pin(changed),
+        }
     }
 }
 
@@ -580,6 +595,7 @@ impl Stack {
         open_core: OpenCore,
     ) -> Self {
         Self(Rc::new(Served {
+            waking: Default::default(),
             editors: RefCell::new(Box::new(editors)),
             settings: RefCell::new(Box::new(settings)),
             device_settings: Watch::default(),
@@ -616,7 +632,19 @@ impl Stack {
     /// for work done outside a step that sends frames, and for a letter posted between steps (a
     /// request answered, the organizations listed), which the step delivers.
     pub fn executor(&self, wake: impl Fn() + Send + Sync + Clone + 'static) -> Executor {
-        be_host_base::host::install_waker(wake.clone());
+        let wake = {
+            let waking = Arc::clone(&self.0.waking);
+            move || {
+                if !waking.stepping.load(Ordering::Acquire) {
+                    wake();
+                }
+            }
+        };
+        let (waking, asks) = (Arc::clone(&self.0.waking), wake.clone());
+        be_host_base::host::install_waker(move || {
+            waking.woken.store(true, Ordering::Release);
+            asks();
+        });
         let executor = be_wasm_stack_api::executor(self.clone());
         executor.set_waker(wake);
         executor
@@ -624,21 +652,58 @@ impl Stack {
 
     /// Steps `executor` with `inbound`, then answers the watches the step changed, sending the
     /// answers with the step: every change to the stack happens in a step of the guest, so
-    /// each is seen by the step it happens in.
+    /// each is seen by the step it happens in, which goes on until nothing more changed. Most
+    /// steps while a person types are the worker's, and change nothing or how much is yet to be
+    /// saved alone (`crate::seen::Moved`).
     pub fn step(
         &self,
         executor: &Executor,
         inbound: Vec<Vec<u8>>,
         outbound: &mut Vec<Vec<u8>>,
     ) -> Result<(), String> {
+        self.0.waking.stepping.store(true, Ordering::Release);
+        let stepped = self.step_until_still(executor, inbound, outbound);
+        self.0.waking.stepping.store(false, Ordering::Release);
+        // What is left it asks a step for: what waits for the next one, and what was still
+        // changing.
+        if self.0.waking.woken.load(Ordering::Acquire) || crate::has_moved() {
+            be_host_base::host::wake();
+        }
+        executor.ask_if_owed();
+        stepped
+    }
+
+    fn step_until_still(
+        &self,
+        executor: &Executor,
+        inbound: Vec<Vec<u8>>,
+        outbound: &mut Vec<Vec<u8>>,
+    ) -> Result<(), String> {
         executor.step(inbound, outbound)?;
-        // Each step that answered a watch may change what they watch, which the next counts.
-        while self.count(executor) {
+        for _ in 0..MAX_COUNTS {
+            let moved = crate::take_moved();
+            // Both are asked, as each forgets what it answered.
+            let (called, woken) = (
+                executor.take_called(),
+                self.0.waking.woken.swap(false, Ordering::AcqRel),
+            );
+            match moved {
+                _ if called || woken => self.count(executor),
+                Some(Moved::Shown) => self.count(executor),
+                Some(Moved::Counts) => self.count_kept(executor),
+                _ if self.0.telling.take_due() => self.count_kept(executor),
+                Some(Moved::Progress) | None => break,
+            }
+            // Runs what it answered, which may change what is watched.
             executor.step_again(Vec::new(), outbound)?;
         }
-        // What the counts sent the worker (the searches quick open asks for) woke its task,
-        // which runs at the step this asks for.
-        executor.ask_for_woken();
+        // What the worker is doing, which only what drive waits on and a hurried seal follow:
+        // each step may change it, as one that brings the server's answer to a request does
+        // (`crate::busy`), though the worker handed over nothing.
+        if self.0.hurried.get() || self.0.in_step.wanted() {
+            self.count_kept(executor);
+            executor.step_again(Vec::new(), outbound)?;
+        }
         Ok(())
     }
 
@@ -661,46 +726,66 @@ impl Stack {
         }
     }
 
-    /// Takes in what the step changed and counts it in the watches, answering those waiting on
-    /// them. Whether it answered any.
-    fn count(&self, executor: &Executor) -> bool {
-        // What the core's requests answered, which they posted in the step.
-        be_host_base::host::deliver();
-        let secrets = Rc::clone(&self.0);
-        // A secret handed over wakes the `make-secret` call waiting on it, which the next
-        // step answers.
-        let mut handed = false;
+    /// Counts what says whether all is saved in the watches, answering those waiting on them.
+    fn count_kept(&self, executor: &Executor) {
+        self.step_core(executor);
+        self.count_saved(executor);
+    }
+
+    /// Steps the core, and seals what is owed while hurried.
+    fn step_core(&self, executor: &Executor) {
         // Only a core a call opened: opening it, and trying again after it failed, is the
         // calls' (`core`, `ask-core`, `make-secret`, `open-editor`), not every pass's.
         // Entered, as what it does may start a request (listing the organizations, starting
         // the block stack).
         if let Some(core) = self.0.core_state.borrow_mut().as_mut() {
-            executor.enter(|| {
-                core.step(&mut |id, secret| {
-                    let waited = answer_secret(&secrets, id, secret);
-                    handed |= waited;
-                    waited
-                })
-            });
+            executor.enter(|| core.step(&mut |id, secret| answer_secret(&self.0, id, secret)));
             self.0.pages.borrow_mut().extend(core.sign_in_pages());
         }
-        let paged = self.page();
         // While hurried, what its blocks owe is sealed as each step ends, as be-host seals on
         // each hurried frame: only when something is owed and nothing else waits.
         if self.0.hurried.get() {
             crate::seal_owed();
         }
-        let saved = self.count_saving(executor);
-        let stated = self.0.state.wanted() && self.0.state.count(state_now());
-        let stepped = self.0.in_step.wanted() && self.0.in_step.count(self.in_step_now());
+    }
+
+    fn count_saved(&self, executor: &Executor) {
+        // What the worker is doing wakes the stack while drive waits on it or the stack is
+        // hurried, which seals what the worker owes a seal.
+        let stepping = self.0.in_step.wanted();
+        crate::follow_progress(stepping || self.0.hurried.get());
+        self.count_saving(executor);
+        if self.0.state.wanted() {
+            self.0.state.count(state_now());
+        }
+        if stepping {
+            self.0.in_step.count(self.in_step_now());
+        }
+    }
+
+    /// Takes in what the step changed, then counts it in the watches, answering those waiting on
+    /// them.
+    fn count(&self, executor: &Executor) {
+        // What the core's requests answered, which they posted in the step.
+        be_host_base::host::deliver();
+        self.step_core(executor);
+        self.page();
+        self.hold();
+        // Entered, as one that opens an editor takes the grant it is served over (`Served`).
+        executor.enter(|| self.0.asks.step());
+        self.open_pressed();
+        self.step_editors(executor);
+        self.count_saved(executor);
         let core = self.0.core_state.borrow();
-        let closed = self.0.editor_asks.count(EditorAsks {
+        self.0.editor_asks.count(EditorAsks {
             leaves: core.as_ref().map_or(0, |core| core.leaves()),
             ..self.0.editors.borrow().editor_asks()
         });
         drop(core);
         let catalog = self.0.editors.borrow_mut().changed_block_types();
-        let typed = catalog.is_some_and(|catalog| self.0.block_types.count(catalog));
+        if let Some(catalog) = catalog {
+            self.0.block_types.count(catalog);
+        }
         // Built only once something it shows may have changed (`Core::view`).
         let built = match (
             &mut *self.0.core_state.borrow_mut(),
@@ -722,51 +807,29 @@ impl Stack {
         if hosted {
             *self.0.hosting_shown.borrow_mut() = hosting.clone();
         }
-        let shown = match built.or_else(|| moved.then(|| self.0.core.view()).flatten()) {
-            Some(view) => self.0.core.count(CoreView {
+        if let Some(view) = built.or_else(|| moved.then(|| self.0.core.view()).flatten()) {
+            self.0.core.count(CoreView {
                 hosting,
                 connected,
                 ..view
-            }),
-            None => false,
-        };
+            });
+        }
         // Read again only once they changed.
         let generation = be_host_base::notices::generation();
-        let noticed = self.0.notices_seen.replace(Some(generation)) != Some(generation)
-            && self.0.notices.count(notices_now());
-        let held = self.hold();
-        // Entered, as one that opens an editor takes the grant it is served over (`Served`).
-        let asked = executor.enter(|| self.0.asks.step());
-        let pressed = self.open_pressed();
-        let served = self.step_editors(executor);
-        let headless = self.0.headless.count(HeadlessEditors {
+        if self.0.notices_seen.replace(Some(generation)) != Some(generation) {
+            self.0.notices.count(notices_now());
+        }
+        self.0.headless.count(HeadlessEditors {
             generation: 0,
             editors: self.0.editors.borrow().headless(),
         });
-        let moved = self
-            .0
-            .previewed_heads
-            .count(heads_of(self.0.editors.borrow().previewed()));
-        saved
-            || moved
-            || stated
-            || stepped
-            || closed
-            || typed
-            || shown
-            || noticed
-            || held
-            || asked
-            || pressed
-            || served
-            || headless
-            || handed
-            || paged
+        let previewed = self.0.editors.borrow().previewed();
+        self.0.previewed_heads.count(heads_of(previewed));
     }
 
     /// Counts whether the person's changes are saved, that they are only once they have been for
-    /// a moment (`saving::Telling`). Whether it answered any.
-    fn count_saving(&self, executor: &Executor) -> bool {
+    /// a moment (`saving::Telling`).
+    fn count_saving(&self, executor: &Executor) {
         let now = saving_now(self.0.editors.borrow().transfers());
         let Some(clock) = crate::running_clock() else {
             return self.0.saving.count(now);
@@ -783,8 +846,8 @@ impl Stack {
         self.0.saving.count(told)
     }
 
-    /// Steps the settings the device itself takes. Whether it answered any.
-    fn hold(&self) -> bool {
+    /// Steps the settings the device itself takes.
+    fn hold(&self) {
         let mut settings = self.0.settings.borrow_mut();
         if let Some(core) = &mut *self.0.core_state.borrow_mut()
             && let Some(layers) = core.settings_layers()
@@ -795,22 +858,21 @@ impl Stack {
             }
         }
         settings.step();
-        settings
-            .take_resolved()
-            .is_some_and(|resolved| self.0.device_settings.count(resolved))
+        if let Some(resolved) = settings.take_resolved() {
+            self.0.device_settings.count(resolved);
+        }
     }
 
     /// Opens the pressed notifications' blocks that wait (`open-pushed`): their organization
     /// asked to open once, if another runs, and each shown once the stack lists it there, or
-    /// answered that it did not open past `PRESSED_PATIENCE`. Whether it answered any.
-    fn open_pressed(&self) -> bool {
+    /// answered that it did not open past `PRESSED_PATIENCE`.
+    fn open_pressed(&self) {
         let pressed = std::mem::take(&mut *self.0.pressed.borrow_mut());
         if pressed.is_empty() {
-            return false;
+            return;
         }
         let now = be_host_base::host::now();
         let showing = self.showing();
-        let mut answered = false;
         let mut waiting = Vec::new();
         for mut pressed in pressed {
             if pressed.reply.is_closed() {
@@ -831,14 +893,12 @@ impl Stack {
                     showing,
                 );
                 let _ = pressed.reply.send(Ok(()));
-                answered = true;
                 continue;
             }
             if now >= pressed.until {
                 let _ = pressed.reply.send(Err(
                     "the notification's block did not open in time".to_owned()
                 ));
-                answered = true;
                 continue;
             }
             if running {
@@ -852,40 +912,39 @@ impl Stack {
             waiting.push(pressed);
         }
         self.0.pressed.borrow_mut().extend(waiting);
-        answered
     }
 
-    /// Steps the editors. Whether they heard from an app or sent one anything.
-    fn step_editors(&self, executor: &Executor) -> bool {
+    /// Steps the editors.
+    fn step_editors(&self, executor: &Executor) {
         let (showing, shell) = (self.showing(), self.shell());
         // Entered, as the core's step is: what the editors' step does may call the host (an
         // artifact's export, a copy rendered for the clipboard, an editor's answers).
-        let (served, leaving) = executor.enter(|| {
+        let leaving = executor.enter(|| {
             let mut editors = self.0.editors.borrow_mut();
-            (editors.step(showing, shell), editors.take_leaving())
+            editors.step(showing, shell);
+            editors.take_leaving()
         });
+        // The core steps again for what it is asked.
+        if !leaving.is_empty() {
+            self.0.waking.woken.store(true, Ordering::Release);
+        }
         for block in leaving {
             self.with_core(|core| core.ask_to_leave(block));
         }
-        served
     }
 
     /// Answers the `sign-in-pages` calls waiting with the pages the core asked to open: the
     /// first still waited for with all of them, and any after it with none, as they were taken.
-    /// Whether it answered one.
-    fn page(&self) -> bool {
+    fn page(&self) {
         let mut held = self.0.pages.borrow_mut();
         if held.is_empty() {
-            return false;
+            return;
         }
-        let mut answered = false;
         for waiting in std::mem::take(&mut *self.0.paging.borrow_mut()) {
-            match waiting.send(std::mem::take(&mut *held)) {
-                Ok(()) => answered = true,
-                Err(unanswered) => *held = unanswered,
+            if let Err(unanswered) = waiting.send(std::mem::take(&mut *held)) {
+                *held = unanswered;
             }
         }
-        answered
     }
 
     /// This device, as an editor opens for it.
@@ -993,6 +1052,8 @@ impl stack::Guest for Stack {
     }
 
     fn state(&self, seen: u64) -> LocalFuture<StackStateShown> {
+        // As `in_step`.
+        self.0.state.count(state_now());
         self.0.state.get(seen, Rc::clone(&self.0))
     }
 
@@ -1112,6 +1173,10 @@ impl stack::Guest for Stack {
             reply,
         });
         let served = Rc::clone(&self.0);
+        // Looked at again once its time is over.
+        if let Some(clock) = crate::running_clock() {
+            be_wasm_ops::guest::spawn(clock.sleep(be_wasm_stack_api::PRESSED_PATIENCE));
+        }
         Box::pin(async move {
             let opened = answer.await;
             drop(served);
@@ -1315,9 +1380,7 @@ impl stack::Guest for Stack {
 
     fn in_step(&self, seen: u64) -> LocalFuture<InStep> {
         // Counted only while someone asks, so what it holds may be from when someone last did.
-        if seen == 0 {
-            self.0.in_step.count(self.in_step_now());
-        }
+        self.0.in_step.count(self.in_step_now());
         self.0.in_step.get(seen, Rc::clone(&self.0))
     }
 

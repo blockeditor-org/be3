@@ -71,7 +71,10 @@ whether to keep only the latest value or a bounded queue.
 host's frames, runs every task they wake until none is ready, and returns
 the frames to send, so a step is deterministic. A task woken between steps (a channel
 sent on outside `step` and `enter`) only waits in the ready queue: what woke it calls
-`Executor::ask_for_woken`, which asks the host for the step that runs it. A call has happened once the
+`Executor::ask_if_owed`, which asks the host for the step that runs it. A guest that looks at
+what changed after each step (the block stack's) asks `Executor::take_called` whether one could
+have: not where only tasks started with `spawn_beside` ran, which tell of what they did
+themselves, or calls that only wait to answer (`waiting`). A call has happened once the
 generated function returns (it queued the `Start`); dropping its `Pending`
 only asks to cancel. `Pending` is `#[must_use]`: `.detach()` says nobody
 waits for the answer.

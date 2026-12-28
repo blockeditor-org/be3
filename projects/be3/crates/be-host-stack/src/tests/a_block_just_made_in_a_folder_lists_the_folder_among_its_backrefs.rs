@@ -64,7 +64,7 @@ fn a_block_just_made_in_a_folder_lists_the_folder_among_its_backrefs() {
     });
     let (unsealed, unlisted) = crate::wait_until("read what the answer did", |shared| {
         Some((
-            shared.unsealed(),
+            shared.unsealed,
             shared
                 .unlisted_logged
                 .iter()

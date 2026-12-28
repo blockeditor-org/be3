@@ -110,6 +110,37 @@ type HeadReply = Reply<Result<Vec<u8>, String>>;
 
 type PlainReply = Reply<Result<be_block_type_host::PlainFile, String>>;
 
+/// A moment as nanoseconds from now, negative for one already past: a held clock stands still
+/// behind the real one, so what is due on it is often in the past. The page and its worker
+/// read one clock.
+#[derive(be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+struct Ahead(i64);
+
+impl be_wasm_schema::Via<Instant> for Ahead {
+    fn to(at: &Instant) -> Result<Self, be_wasm_schema::Error> {
+        let now = Instant::now();
+        let nanos = |span: Duration| {
+            i64::try_from(span.as_nanos())
+                .map_err(|_| be_wasm_schema::Error::new(be_wasm_schema::ErrorKind::OutOfRange))
+        };
+        Ok(Self(match at.checked_duration_since(now) {
+            Some(ahead) => nanos(ahead)?,
+            None => -nanos(now.duration_since(*at))?,
+        }))
+    }
+
+    fn into_value(self) -> Result<Instant, be_wasm_schema::Error> {
+        let now = Instant::now();
+        let span = Duration::from_nanos(self.0.unsigned_abs());
+        match self.0 < 0 {
+            true => now.checked_sub(span),
+            false => now.checked_add(span),
+        }
+        .ok_or_else(|| be_wasm_schema::Error::new(be_wasm_schema::ErrorKind::OutOfRange))
+    }
+}
+
 #[derive(be_wasm_schema::Schema)]
 #[schema(unfrozen, closed)]
 pub(super) enum Command {
@@ -183,7 +214,7 @@ pub(super) enum Command {
     Operate {
         block: Uuid,
         operation: Vec<u8>,
-        #[schema(with = crate::seen::Ahead)]
+        #[schema(with = Ahead)]
         at: Instant,
     },
     ChangeChild {
@@ -236,10 +267,10 @@ pub(super) enum Command {
         /// The app whose editor sent it.
         app: String,
         bytes: Vec<u8>,
-        #[schema(with = crate::seen::Ahead)]
+        #[schema(with = Ahead)]
         at: Instant,
     },
-    HoldClock(#[schema(with = Option<crate::seen::Ahead>)] Option<Instant>),
+    HoldClock(#[schema(with = Option<Ahead>)] Option<Instant>),
     /// What the organization's settings choose to keep offline (`offline_choice::publish`).
     OfflineChoices(Option<crate::offline_choice::Choices>),
     /// The account's layers of a settings kind a type counts what is unread from
@@ -1012,11 +1043,8 @@ pub struct Shared {
     #[cfg(test)]
     pub(crate) answer_waits_ended: u64,
     pub seen: crate::Seen,
-    /// The last `Seen` the worker handed over, which the next update says what changed since
-    /// (`seen::publish`); `None` until the first, which goes whole.
-    pub(crate) handed: Option<crate::Seen>,
-    /// How many updates the worker handed over, for a debug build to check one now and then.
-    pub(crate) updates: u64,
+    /// The last `Seen` the worker handed over (`seen::publish`).
+    pub(crate) handed: Option<Arc<crate::Seen>>,
     pub presence: HashMap<Uuid, (u64, Vec<Presence>)>,
     pub presence_revision: u64,
     pub peer_messages: HashMap<Uuid, std::collections::VecDeque<(u64, PeerMessage)>>,
@@ -1175,9 +1203,10 @@ impl Shared {
         for dropped in self.graph.take_dropped() {
             let parent = self.graph.get(dropped.parent);
             let replica = self
+                .progress
                 .owing_blocks
                 .iter()
-                .chain(&self.undurable_blocks)
+                .chain(&self.progress.undurable_blocks)
                 .find(|owing| owing.block == dropped.parent)
                 .map_or_else(|| "none owing or undurable".to_owned(), ToString::to_string);
             eprintln!(
@@ -1827,6 +1856,7 @@ impl Session<'_> {
         let mut kept_for_flushes = false;
         let mut keyed: HashMap<Uuid, Uuid> = HashMap::new();
         let mut stopping = false;
+        let mut alarm = be_block_client::Alarm::new(self.config.clock.clone());
         loop {
             // A crash ends the worker before its next pass, so nothing more is written.
             #[cfg(not(target_arch = "wasm32"))]
@@ -1879,14 +1909,11 @@ impl Session<'_> {
                     &mut self.calls.1,
                     stopping
                 ));
-                let timer = wake_at.map(|at| self.config.clock.sleep_until(at));
+                let passed = std::pin::pin!(alarm.passed(wake_at));
                 let woken = async move {
-                    match timer {
-                        Some(timer) => match select(waited, timer).await {
-                            Either::Left((woken, _)) => woken,
-                            Either::Right(_) => Woken::Deadline,
-                        },
-                        None => waited.await,
+                    match select(waited, passed).await {
+                        Either::Left((woken, _)) => woken,
+                        Either::Right(_) => Woken::Deadline,
                     }
                 };
                 #[cfg(test)]
@@ -1903,13 +1930,40 @@ impl Session<'_> {
             let (woken, unwaited) = woken;
             let handled = self.replicas.handled;
             step(shared, Some(woken.name()));
-            let pumped = matches!(woken, Woken::Module) && self.replicas.pump((peer, shared)).await;
-            for stopped in self.replicas.take_stopped_modules() {
-                be_host_base::notices::report(stopped);
+            let mut pumped = false;
+            if matches!(woken, Woken::Module) {
+                let progressed = || {
+                    shared
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .progressed
+                };
+                let before = progressed();
+                pumped = self.replicas.pump((peer, shared)).await;
+                let stopped = self.report_stopped();
+                // A module that is done with what it was sent says so on its own, after what it
+                // had to say: nothing here changed since the last pass, which did all there was
+                // but for what waits for the modules to be done.
+                let unheard = !pumped
+                    && !stopped
+                    && self.replicas.handled == handled
+                    && progressed() == before;
+                let waited_for =
+                    stopping || !(keeps.is_empty() && flushes.is_empty() && after_order.is_empty());
+                if unheard && !waited_for && !unwaited {
+                    step(shared, None);
+                    self.end_pass(false, after_order.len());
+                    continue;
+                }
             }
+            self.report_stopped();
             if !matches!(woken, Woken::Module | Woken::Finished) || self.replicas.handled != handled
             {
-                shared.lock().unwrap_or_else(PoisonError::into_inner).wakes += 1;
+                shared
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .progress
+                    .wakes += 1;
             }
             {
                 let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
@@ -2345,50 +2399,66 @@ impl Session<'_> {
             self.open_unsealed().await;
             #[cfg(test)]
             self.count_unsealed();
-            let typing = self.replicas.unsettled();
-            // A held clock is moved to a module's timer only when nothing but that timer can
-            // make progress: the line is up, nothing sent waits for an answer, and no module is
-            // still working. Offline, the reconnect is what's next, not a module's timer.
-            let idle = self.line.is_up()
-                && self.line.quiet()
-                && !self.tasks.0.syncing()
-                && self.uploads.is_empty()
-                && typing.is_empty();
-            let (typing_changed, was_due, due) = {
-                let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-                // Progress is the modules settling or starting work, not why they have not: a
-                // module that keeps busy changes its reasons without moving anything on.
-                let typing_changed = held.typing.is_empty() != typing.is_empty();
-                if moved || typing_changed {
-                    held.progressed += 1;
-                }
-                // A listing read again waits on the server, whose answer can make progress.
-                let due = (idle
-                    && held.waiting == 0
-                    && held.pending() == 0
-                    && !held.arriving
-                    && !held.graph.refreshing())
-                .then(|| self.replicas.modules.held_due())
-                .flatten();
-                held.typing = typing;
-                held.held_for_server = after_order.len()
-                    + self.wanted.after_closing.len()
-                    + self.uploads.deferred()
-                    + self.served.deferred()
-                    + self.served.held();
-                (
-                    typing_changed,
-                    std::mem::replace(&mut held.modules_due, due),
-                    due,
-                )
-            };
-            self.changed.notify_all();
-            if moved || typing_changed || was_due != due {
-                crate::changes::wake();
-            }
-            // The pass is over: the page reads what it did, and hears of it.
-            crate::seen::publish_now();
+            self.end_pass(moved, after_order.len());
         }
+    }
+
+    /// Tells the person of each type module that stopped for good, answering whether one did.
+    fn report_stopped(&mut self) -> bool {
+        let stopped = self.replicas.take_stopped_modules();
+        let any = !stopped.is_empty();
+        for stopped in stopped {
+            be_host_base::notices::report(stopped);
+        }
+        any
+    }
+
+    /// Ends a pass that `moved` something on or not, with `after_order` flushes yet to go: takes
+    /// in how the modules stand, wakes who waits on it, and hands the page what the pass did.
+    fn end_pass(&self, moved: bool, after_order: usize) {
+        let typing = self.replicas.unsettled();
+        // A held clock is moved to a module's timer only when nothing but that timer can
+        // make progress: the line is up, nothing sent waits for an answer, and no module is
+        // still working. Offline, the reconnect is what's next, not a module's timer.
+        let idle = self.line.is_up()
+            && self.line.quiet()
+            && !self.tasks.0.syncing()
+            && self.uploads.is_empty()
+            && typing.is_empty();
+        let (typing_changed, was_due, due) = {
+            let mut held = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
+            // Progress is the modules settling or starting work, not why they have not: a
+            // module that keeps busy changes its reasons without moving anything on.
+            let typing_changed = held.progress.typing.is_empty() != typing.is_empty();
+            if moved || typing_changed {
+                held.progressed += 1;
+            }
+            // A listing read again waits on the server, whose answer can make progress.
+            let due = (idle
+                && held.waiting == 0
+                && held.pending() == 0
+                && !held.arriving
+                && !held.graph.refreshing())
+            .then(|| self.replicas.modules.held_due())
+            .flatten();
+            held.progress.typing = typing;
+            held.held_for_server = after_order
+                + self.wanted.after_closing.len()
+                + self.uploads.deferred()
+                + self.served.deferred()
+                + self.served.held();
+            (
+                typing_changed,
+                std::mem::replace(&mut held.progress.modules_due, due),
+                due,
+            )
+        };
+        self.changed.notify_all();
+        if moved || typing_changed || was_due != due {
+            crate::changes::wake();
+        }
+        // The pass is over: the page reads what it did, and hears of it.
+        crate::seen::publish_now();
     }
 
     #[cfg(test)]
@@ -2739,9 +2809,7 @@ impl Session<'_> {
 
 fn step(shared: &Arc<Mutex<Shared>>, step: Option<&'static str>) {
     let mut shared = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    if shared.step.as_deref() != step {
-        shared.step = step.map(str::to_owned);
-    }
+    shared.progress.step = step;
 }
 
 /// The device has asked for everything it missed while away (`Shared::arriving`).
@@ -2819,6 +2887,7 @@ async fn drain_outbox(
             shared
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
+                .progress
                 .last_drain = drained
                 .iter()
                 .filter(|outcome| {
@@ -3086,7 +3155,7 @@ fn set_draining(shared: &Arc<Mutex<Shared>>, draining: bool) {
         held.draining = draining;
         held.progressed += 1;
         if !draining {
-            held.drains += 1;
+            held.progress.drains += 1;
         }
     }
     crate::changes::wake();
@@ -3255,7 +3324,7 @@ fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
     held.reach_dirty.extend(expired);
     let mut changed = held.waiting != counts.operations || held.recounting;
     held.waiting = counts.operations;
-    held.outbox = outbox
+    held.progress.outbox = outbox
         .into_iter()
         .map(|(kind, block)| (kind.to_owned(), block))
         .collect();
@@ -3297,7 +3366,7 @@ fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
     // waits to be sent and nothing was set aside. What was refused of a block stands.
     let in_step = held.connected
         && !held.draining
-        && held.waiting + held.unsealed() == 0
+        && held.waiting + held.unsealed == 0
         && held
             .unsent
             .iter()
@@ -3998,21 +4067,15 @@ impl Ran<'_> {
 
     /// `done`, for a command that changes nothing the person made if `quiet`.
     fn done_with(&self, sealed_owed: bool, quiet: bool) {
+        self.replicas.counted((self.peer, self.shared));
         {
             let mut held = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
             held.log_dropped();
             held.done += 1;
             held.quiet_done += usize::from(quiet);
-            let (unsealed, owing, undurable) = self.replicas.counts();
-            held.unsealed_blocks = unsealed;
-            held.owing = owing.len();
-            held.owing_blocks = owing;
-            held.undurable = undurable.len();
-            held.undurable_blocks = undurable;
-            held.unwritten = self.replicas.unwritten(self.peer);
-            held.seals_owed += u64::from(sealed_owed);
+            held.progress.seals_owed += u64::from(sealed_owed);
             held.recounting = true;
-            held.typing = self.replicas.unsettled();
+            held.progress.typing = self.replicas.unsettled();
         }
         crate::changes::wake();
     }

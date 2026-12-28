@@ -30,7 +30,7 @@ fn a_folder_lists_a_new_child_before_its_edit_is_sealed() {
     // The server is out of reach before the change, so its edit cannot be sealed while the
     // folder lists the child: the listing does not race the seal.
     wait_until("sealed the creates", |shared| {
-        shared.connected && shared.unsealed() == 0
+        shared.connected && shared.unsealed == 0
     });
     harness.relay().offline(true);
     wait_until("noticed the server was gone", |shared| !shared.connected);
@@ -44,7 +44,7 @@ fn a_folder_lists_a_new_child_before_its_edit_is_sealed() {
             .graph
             .get(folder)
             .filter(|node| node.refers_to(child) == Some(true))
-            .map(|_| shared.unsealed())
+            .map(|_| shared.unsealed)
     });
     assert!(
         unsealed > 0,

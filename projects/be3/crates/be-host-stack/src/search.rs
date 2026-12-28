@@ -1397,7 +1397,7 @@ fn compact_idle_indexes(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, ta
     let quiet = |held: &Shared| {
         held.waiting == 0
             && held.pending() == 0
-            && held.typing.is_empty()
+            && held.progress.typing.is_empty()
             && !held.arriving
             && !held.draining
             && held.search.busy_with(wants_index(held)).is_none()
@@ -1411,6 +1411,7 @@ fn compact_idle_indexes(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, ta
         // seal may be under way, so only its parts are passed over.
         (held.importing == 0).then(|| {
             held.seen
+                .progress
                 .unsealed_blocks
                 .iter()
                 .map(|owing| owing.block)
@@ -2555,7 +2556,7 @@ async fn name_indexes(
                 let waiting = std::mem::take(&mut held.search.waiting);
                 held.search.dirty.extend(waiting);
                 if peer.is_attached() {
-                    let drains = held.drains;
+                    let drains = held.progress.drains;
                     held.search.confirming.insert(
                         root,
                         Confirm {
@@ -2867,7 +2868,7 @@ fn confirm_names(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, tasks: &T
         held.search.confirming.clear();
         return;
     }
-    let (waiting, draining, drains) = (held.waiting, held.draining, held.drains);
+    let (waiting, draining, drains) = (held.waiting, held.draining, held.progress.drains);
     for root in held.search.confirm_due(waiting, draining, drains) {
         let (peer, shared) = (Arc::clone(peer), Arc::clone(shared));
         tasks.spawn(async move {

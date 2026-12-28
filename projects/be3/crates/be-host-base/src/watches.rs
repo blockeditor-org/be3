@@ -1,7 +1,10 @@
 use std::{
     cell::Cell,
     collections::HashMap,
-    sync::{Arc, Mutex, PoisonError, Weak},
+    sync::{
+        Arc, Mutex, PoisonError, Weak,
+        atomic::{AtomicU64, Ordering},
+    },
     thread::ThreadId,
 };
 
@@ -183,6 +186,7 @@ impl GrantedPart {
     pub fn open(&mut self, open: MethodId) {
         *self.opens.entry(open).or_default() += 1;
         *self.openings.entry(open).or_default() += 1;
+        note_asked();
     }
 
     /// Closes a watch of `open` it opened.
@@ -191,20 +195,29 @@ impl GrantedPart {
             *count -= 1;
             if *count == 0 {
                 self.opens.remove(&open);
+                note_asked();
             }
         }
     }
 
     /// Holds open exactly the watches `opens`, one each, in place of what it held: what a process
-    /// gathers of editors it serves itself, whose openings their own serving counts.
-    pub fn watching(&mut self, opens: impl IntoIterator<Item = MethodId>) {
-        self.opens = opens.into_iter().map(|open| (open, 1)).collect();
+    /// gathers of editors it serves itself, whose openings their own serving counts. Whether they
+    /// are others than it held.
+    pub fn watching(&mut self, opens: impl IntoIterator<Item = MethodId>) -> bool {
+        let opens = opens.into_iter().map(|open| (open, 1)).collect();
+        let others = self.opens != opens;
+        self.opens = opens;
+        if others {
+            note_asked();
+        }
+        others
     }
 
     /// Closes every watch of `open`, as one it may no longer hold (a shell-only watch once it is
     /// not the shell's). Its `openings` stay counted: they were opened.
     pub fn close_all(&mut self, open: MethodId) {
         self.opens.remove(&open);
+        note_asked();
     }
 
     /// Queues `started` for the platform to take (`take_calls`). False, and not queued, once
@@ -219,6 +232,7 @@ impl GrantedPart {
             return false;
         }
         self.calls.push(started);
+        note_asked();
         true
     }
 
@@ -281,6 +295,18 @@ pub fn call_granted_if(
         crate::host::wake();
     }
     queued
+}
+
+/// How many times what the granted parts watch changed or one called, of any scope: what a host that
+/// polls them (`watched`, `take_calls`) looks at again only once it grew.
+static ASKED: AtomicU64 = AtomicU64::new(0);
+
+pub fn asked() -> u64 {
+    ASKED.load(Ordering::Acquire)
+}
+
+fn note_asked() {
+    ASKED.fetch_add(1, Ordering::AcqRel);
 }
 
 /// `read` of each granted part still held whose publishing scope is this thread's, forgetting

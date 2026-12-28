@@ -480,9 +480,13 @@ impl ServedWatching {
             }
             opens.extend(app.published_opens());
         }
-        part.lock()
+        let others = part
+            .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .watching(opens);
+        if others {
+            be_host_base::host::wake();
+        }
     }
 }
 

@@ -59,7 +59,8 @@ pub(super) fn spawn(
         FileStore::open(&directory)
             .map_err(|error| format!("the local object store cannot open: {error}"))
     };
-    spawn_local(async move {
+    // It tells the reader what it did (`seen::publish`), which then looks (`instance::Stack`).
+    be_wasm_ops::guest::spawn_beside(super::seen::scope::scoped(async move {
         for previous in previous {
             let _ = previous.await;
         }
@@ -70,7 +71,7 @@ pub(super) fn spawn(
         serve(start, store, inbox, shared, changed).await;
         SERVING.set(false);
         let _ = ending.send(());
-    });
+    }));
     Running(Some(ended.shared()))
 }
 

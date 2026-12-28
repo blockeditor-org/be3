@@ -15,6 +15,6 @@ fn an_unknown_content_type_has_no_content_in_the_new_stack() {
 
     open(block, Uuid::from_u128(0xdead_beef));
 
-    wait_until("took the open", |shared| shared.wakes > asked);
+    wait_until("took the open", |shared| shared.progress.wakes > asked);
     assert!(content(block).is_none());
 }

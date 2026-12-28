@@ -39,7 +39,7 @@ fn a_flush_that_runs_ahead_of_an_edit_waiting_behind_a_revoke_seals_it_once_it_r
             .get(block)
             .is_some_and(|node| node.head.is_some() && node.head != before)
             && counted(shared, block) == Some(3)
-            && shared.unsealed() == 0
+            && shared.unsealed == 0
             && shared.owing == 0
     });
 }

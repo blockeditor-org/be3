@@ -30,13 +30,13 @@ fn an_edit_counts_as_unsaved_until_the_device_keeps_it_though_the_server_does_no
     let mut waited_out = 0;
     runtime().block_on(async {
         while with_shared(|shared| counted(shared, block)).flatten() != Some(3) {
-            let handed = handover.handed();
+            let shown = handover.shown();
             let seen = waited_out;
             let read = log_reads.wait_for(move |reads| *reads > seen);
             if let futures_util::future::Either::Left((Ok(reads), _)) =
                 futures_util::future::select(
                     std::pin::pin!(read),
-                    std::pin::pin!(handover.handed_past(handed)),
+                    std::pin::pin!(handover.shown_past(shown)),
                 )
                 .await
             {

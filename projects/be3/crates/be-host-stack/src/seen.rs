@@ -1,20 +1,18 @@
-//! What the page reads (`Seen`), and how the worker hands it over without the page ever
-//! taking a lock the worker holds (projects/be3/decisions/the_web_page_never_waits.md).
+//! What the page reads (`Seen`), and how the worker hands it over: the page and the worker are of
+//! one process (in a guest, tasks of one thread), and the page never waits for the worker.
 //!
-//! The worker keeps `Seen` inside its `Shared` and hands it over in bytes, as it will to a page
-//! whose memory it does not share: the whole `Seen` first, then each time what changed since the
-//! last (`Update`, `diff`), onto a lock-free stack (`Handover`) the page takes every update from
-//! at once. Neither side ever waits on the other. The large parts are `Part`s and persistent
-//! maps, which the worker's last handed-over copy shares until the worker changes them, so
-//! working out what changed walks only what the worker wrote.
+//! The worker keeps `Seen` inside its `Shared` and hands over a copy (`Handover`). The large
+//! parts are `Part`s and persistent maps, which the copies share until the worker changes them,
+//! so a copy costs a count each, and telling whether one changed walks only what the worker
+//! wrote.
 //!
 //! The worker publishes at the end of each pass of its loop, and before the page hears of
 //! anything from the worker thread: a change notice (`changes::post`), a wake, or a reply to a
-//! page call (`hold_answer`) is held until the update that has it is handed over. So a read
-//! changes when the update lands, as a signal does, and the page never hears of a change it
-//! cannot read yet.
+//! page call (`hold_answer`) is held until the `Seen` that has it is handed over. So a read
+//! changes when that lands, as a signal does, and the page never hears of a change it cannot
+//! read yet.
 //!
-//! The page keeps the worker's `Seen` as its updates made it, and what it changed itself since
+//! The page keeps the worker's `Seen` as it last took it, and what it changed itself since
 //! (`Edit`s), each sent to the worker as a command too: its own view is that `Seen` with the
 //! edits the worker had not applied by then laid over it again.
 
@@ -24,9 +22,9 @@ use std::{
     ops::{Deref, DerefMut},
     sync::{
         Arc, PoisonError,
-        atomic::{AtomicPtr, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
-    time::{Duration, Instant},
+    time::Instant,
 };
 
 use be_block_content::{BlockMetadata, Entries};
@@ -95,64 +93,15 @@ impl<T: PartialEq> PartialEq for Part<T> {
     }
 }
 
-/// A part the worker did not write since the last `Seen` it handed over is the same `Arc` in
-/// both, and sends nothing.
-impl<T: crate::diff::Diff + Clone> crate::diff::Diff for Part<T> {
-    type Delta = T::Delta;
-
-    fn diff(old: &Self, new: &Self) -> Option<T::Delta> {
-        if Arc::ptr_eq(&old.0, &new.0) {
-            return None;
-        }
-        T::diff(&old.0, &new.0)
-    }
-
-    fn apply(&mut self, delta: T::Delta) {
-        T::apply(Arc::make_mut(&mut self.0), delta);
-    }
-}
-
 impl<T: std::fmt::Debug> std::fmt::Debug for Part<T> {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         self.0.fmt(formatter)
     }
 }
 
-/// A moment as nanoseconds from now, negative for one already past: a held clock stands still
-/// behind the real one, so what is due on it is often in the past. The page and its worker
-/// read one clock.
-#[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen)]
-pub(crate) struct Ahead(i64);
-
-impl be_wasm_schema::Via<Instant> for Ahead {
-    fn to(at: &Instant) -> Result<Self, be_wasm_schema::Error> {
-        let now = Instant::now();
-        let nanos = |span: Duration| {
-            i64::try_from(span.as_nanos())
-                .map_err(|_| be_wasm_schema::Error::new(be_wasm_schema::ErrorKind::OutOfRange))
-        };
-        Ok(Self(match at.checked_duration_since(now) {
-            Some(ahead) => nanos(ahead)?,
-            None => -nanos(now.duration_since(*at))?,
-        }))
-    }
-
-    fn into_value(self) -> Result<Instant, be_wasm_schema::Error> {
-        let now = Instant::now();
-        let span = Duration::from_nanos(self.0.unsigned_abs());
-        match self.0 < 0 {
-            true => now.checked_sub(span),
-            false => now.checked_add(span),
-        }
-        .ok_or_else(|| be_wasm_schema::Error::new(be_wasm_schema::ErrorKind::OutOfRange))
-    }
-}
-
 /// Why a block's content does not open here: what the person is told, and whether it is damaged
 /// rather than a newer build's or not all had.
-#[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Unopened {
     pub told: String,
     pub damaged: bool,
@@ -179,47 +128,9 @@ pub struct Frame {
 /// An invitation code made or listed here, with the server and account whose own it is.
 pub type OwnInvitation = (String, Uuid, be_block_keys::InviteCode);
 
-crate::diff::whole!(
-    Vec<be_block_type_host::Owing>,
-    Vec<be_block_client::UnsentBlock>,
-    Vec<PairingRequest>,
-    Vec<be_block_client::Contact>,
-    HashMap<Uuid, be_block_client::contacts::OwnContact>,
-    Vec<OwnInvitation>,
-    Vec<(String, Uuid)>,
-    Vec<Frame>,
-    Vec<Conflict>,
-    Option<be_block_protocol::AccountStorage>,
-    Option<be_wasm_stack_api::OpeningFailure>,
-    Option<Comparison>,
-    Option<HashMap<Uuid, be_block_protocol::NotifyMode>>,
-    HashSet<Uuid>,
-    HashMap<SearchAsk, Searched>,
-    Preview,
-    Content,
-    Description,
-    History,
-    VersionState,
-    Staged,
-);
-
-/// A moment sent whole when it changed, as an offset from now.
-impl crate::diff::Diff for Option<Instant> {
-    type Delta = Option<Ahead>;
-
-    fn diff(old: &Self, new: &Self) -> Option<Option<Ahead>> {
-        (old != new).then(|| be_wasm_schema::Via::to(new).expect("a moment is within 292 years"))
-    }
-
-    fn apply(&mut self, ahead: Option<Ahead>) {
-        *self = be_wasm_schema::Via::into_value(ahead).unwrap_or_default();
-    }
-}
-
-crate::diff::diffed! {
 /// What the page's synchronous API reads: the part of the worker's `Shared` it hands over.
 #[derive(Clone, Default, PartialEq)]
-pub struct Seen, delta SeenDelta {
+pub struct Seen {
     pub revision_previews: Part<imbl::OrdMap<Uuid, Preview>>,
     pub preview_aliases: Part<imbl::OrdMap<(Uuid, Uuid), Uuid>>,
     pub released_previews: Vec<Uuid>,
@@ -231,20 +142,10 @@ pub struct Seen, delta SeenDelta {
     /// The number the next frame queued gets.
     pub frames_queued: u64,
     pub histories: Part<imbl::OrdMap<Uuid, History>>,
-    pub wakes: u64,
     pub saves: u64,
     pub owing: usize,
-    /// The blocks `owing` counts, with what their seals wait on, for `busy` to name.
-    pub owing_blocks: Vec<be_block_type_host::Owing>,
-    /// The open blocks whose edits are not all committed (`Replicas::counts`).
-    pub unsealed_blocks: Vec<be_block_type_host::Owing>,
-    /// The blocks `undurable` counts, for `busy` to name.
-    pub undurable_blocks: Vec<be_block_type_host::Owing>,
-    /// How many `Command::SealOwed` the worker has carried out, for `busy` to say whether the
-    /// host keeps asking.
-    pub seals_owed: u64,
-    /// What the worker waits on the type modules for (`Host::asking`), for `busy` to name.
-    pub asking: Vec<String>,
+    /// How many open blocks have edits not all committed (`Progress::unsealed_blocks`).
+    pub unsealed: usize,
     /// Open replicas with edits this device does not keep yet.
     pub undurable: usize,
     /// Those with edits it keeps and has yet to write, which the server does not hold
@@ -278,11 +179,6 @@ pub struct Seen, delta SeenDelta {
     /// a session's journal. Unlike `error`, it is about being in step with the server, so it
     /// clears once the device is connected and nothing waits to be sent (`report`).
     pub sync_error: Option<String>,
-    /// What the last drain that ran answered of what it did not send (`Drained` other than
-    /// `Created`, `Published`, `Moved` and `Defined`), which `unsynced` names beside the outbox
-    /// they leave waiting, with the errors recorded. A drain that fails as a whole leaves the
-    /// outcomes of the one before, its error in `sync_error`.
-    pub last_drain: Vec<String>,
     pub conflicts: Part<imbl::OrdMap<Uuid, Vec<Conflict>>>,
     pub pairing: Vec<PairingRequest>,
     pub contacts: Part<Vec<be_block_client::Contact>>,
@@ -313,31 +209,15 @@ pub struct Seen, delta SeenDelta {
     pub done: usize,
     /// How many of them change nothing the person made (`Command::changes_nothing`).
     pub quiet_done: usize,
-    /// Why the block type modules have yet to settle (`Modules::unsettled`): empty once they
-    /// have.
-    pub typing: Vec<String>,
-    /// While the host holds the modules' clock and nothing else is in flight, when their
-    /// soonest timer that keeps a block in step comes due on it (`Modules::held_due`): what a
-    /// stopped clock must reach for that work to happen. `None` while anything else could still
-    /// make progress.
-    pub modules_due: Option<Instant>,
     pub uploading: usize,
     pub listing_revisions: usize,
     /// Commands in the lane beside the loop that need only the server (`Served`).
     pub serving: usize,
     pub importing: usize,
-    /// What the worker's loop awaits while it is not waiting for its next wake-up, for the
-    /// busy reason that names what queued commands wait behind.
-    pub step: Option<String>,
     pub previewed: Part<HashSet<Uuid>>,
     pub staged: Part<imbl::OrdMap<Uuid, Staged>>,
     pub unreadable: Part<imbl::OrdMap<Uuid, Unopened>>,
     pub waiting: usize,
-    /// The first `WAITING_NAMED` of what the outbox held when `waiting` was counted, for
-    /// `unsynced` to name.
-    pub outbox: Vec<(String, Uuid)>,
-    /// Counts finished drains of the outbox.
-    pub drains: u64,
     pub unsent: Part<Vec<be_block_client::UnsentBlock>>,
     pub comparison: Option<Comparison>,
     /// The answers to the searches the page wants, as of `searched_at` (`Searching::shown`).
@@ -372,7 +252,87 @@ pub struct Seen, delta SeenDelta {
     /// The account hosting each block a Join editor here joins, while its channel is open
     /// (`crate::joining`).
     pub channel_hosts: imbl::OrdMap<Uuid, Uuid>,
+    pub progress: Progress,
 }
+
+/// How far a newer `Seen` moved from the one before.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) enum Moved {
+    /// What the worker is doing (`Progress`), and nothing else.
+    #[default]
+    Progress,
+    /// How much is yet to be done, kept or sent, too: what says whether all is saved.
+    Counts,
+    Shown,
+}
+
+impl Seen {
+    /// How far `self` moved from `last`, which it differs from.
+    pub(crate) fn moved_from(&self, last: &Self) -> Moved {
+        let mut last = last.clone();
+        if last.progress != self.progress {
+            last.progress = self.progress.clone();
+            if last == *self {
+                return Moved::Progress;
+            }
+        }
+        // A count missed here only has the page look at more than it needs to.
+        last.done = self.done;
+        last.quiet_done = self.quiet_done;
+        last.edits_applied = self.edits_applied;
+        last.saves = self.saves;
+        last.owing = self.owing;
+        last.unsealed = self.unsealed;
+        last.undurable = self.undurable;
+        last.unwritten = self.unwritten;
+        last.waiting = self.waiting;
+        last.recounting = self.recounting;
+        last.draining = self.draining;
+        last.serving = self.serving;
+        match last == *self {
+            true => Moved::Counts,
+            false => Moved::Shown,
+        }
+    }
+}
+
+/// What names the work the worker has under way, for `busy` and `unsynced`. It moves several
+/// times a letter typed, so its moving wakes no one who does not wait on it (`publish`).
+#[derive(Clone, Default, PartialEq)]
+pub struct Progress {
+    pub wakes: u64,
+    /// The blocks `owing` counts, with what their seals wait on, for `busy` to name.
+    pub owing_blocks: Vec<be_block_type_host::Owing>,
+    /// The open blocks whose edits are not all committed (`Replicas::counts`).
+    pub unsealed_blocks: Vec<be_block_type_host::Owing>,
+    /// The blocks `undurable` counts, for `busy` to name.
+    pub undurable_blocks: Vec<be_block_type_host::Owing>,
+    /// How many `Command::SealOwed` the worker has carried out, for `busy` to say whether the
+    /// host keeps asking.
+    pub seals_owed: u64,
+    /// What the worker waits on the type modules for (`Host::asking`), for `busy` to name.
+    pub asking: Vec<String>,
+    /// What the last drain that ran answered of what it did not send (`Drained` other than
+    /// `Created`, `Published`, `Moved` and `Defined`), which `unsynced` names beside the outbox
+    /// they leave waiting, with the errors recorded. A drain that fails as a whole leaves the
+    /// outcomes of the one before, its error in `sync_error`.
+    pub last_drain: Vec<String>,
+    /// Why the block type modules have yet to settle (`Modules::unsettled`): empty once they
+    /// have.
+    pub typing: Vec<String>,
+    /// While the host holds the modules' clock and nothing else is in flight, when their
+    /// soonest timer that keeps a block in step comes due on it (`Modules::held_due`): what a
+    /// stopped clock must reach for that work to happen. `None` while anything else could still
+    /// make progress.
+    pub modules_due: Option<Instant>,
+    /// What the worker's loop awaits while it is not waiting for its next wake-up, for the
+    /// busy reason that names what queued commands wait behind.
+    pub step: Option<&'static str>,
+    /// The first `WAITING_NAMED` of what the outbox held when `waiting` was counted, for
+    /// `unsynced` to name.
+    pub outbox: Vec<(String, Uuid)>,
+    /// Counts finished drains of the outbox.
+    pub drains: u64,
 }
 
 /// How much news of a block's host channel waits for an editor to take it: one that falls this
@@ -458,41 +418,6 @@ impl<T: Clone> NewsQueue<T> {
     }
 }
 
-/// What changed in a `NewsQueue`: the news queued and taken, the counts, and the last number.
-#[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen)]
-pub(crate) struct NewsDelta<T> {
-    news: Option<crate::diff::MapDelta<(Uuid, u64), T>>,
-    held: Option<crate::diff::MapDelta<Uuid, u64>>,
-    queued: u64,
-}
-
-impl<T> crate::diff::Diff for NewsQueue<T>
-where
-    T: Clone + PartialEq + be_wasm_schema::Encode + for<'de> be_wasm_schema::Decode<'de>,
-{
-    type Delta = NewsDelta<T>;
-
-    fn diff(old: &Self, new: &Self) -> Option<NewsDelta<T>> {
-        let delta = NewsDelta {
-            news: crate::diff::Diff::diff(&old.news, &new.news),
-            held: crate::diff::Diff::diff(&old.held, &new.held),
-            queued: new.queued,
-        };
-        (delta.news.is_some() || delta.held.is_some() || old.queued != new.queued).then_some(delta)
-    }
-
-    fn apply(&mut self, delta: NewsDelta<T>) {
-        if let Some(news) = delta.news {
-            crate::diff::Diff::apply(&mut self.news, news);
-        }
-        if let Some(held) = delta.held {
-            crate::diff::Diff::apply(&mut self.held, held);
-        }
-        self.queued = delta.queued;
-    }
-}
-
 /// What a host component hears of a member of its block's host channel (`member-event`).
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen, closed)]
@@ -563,16 +488,6 @@ impl Notice {
 }
 
 impl Seen {
-    /// How many open blocks have edits not all committed (`unsealed_blocks`).
-    pub fn unsealed(&self) -> usize {
-        self.unsealed_blocks.len()
-    }
-
-    /// What makes this out of an empty one (`SeenDelta::whole`): how a whole `Seen` travels.
-    pub(crate) fn whole(&self) -> SeenDelta {
-        crate::diff::Diff::diff(&Self::default(), self).unwrap_or_default()
-    }
-
     /// What keeps the device from being in step with the server, apart from `busy`: drive's
     /// `synced` waits until there is nothing.
     pub fn unsynced(&self) -> Vec<String> {
@@ -605,32 +520,34 @@ impl Seen {
         if self.recounting {
             reasons.push("the block store has yet to count what waits to be sent".to_owned());
         }
-        let waiting = self.unsealed() + self.waiting;
+        let waiting = self.unsealed + self.waiting;
         if waiting > 0 {
             // Named, so a wait that never ends says what it waited on: whether the edits were
             // never sealed or sat in the outbox with no drain to send them.
             let outbox: Vec<String> = self
+                .progress
                 .outbox
                 .iter()
                 .map(|(kind, block)| format!("{kind} {block}"))
                 .collect();
             let unsealed: Vec<String> = self
+                .progress
                 .unsealed_blocks
                 .iter()
                 .map(ToString::to_string)
                 .collect();
             reasons.push(format!(
                 "{waiting} edit(s) wait to be sent: {} unsealed [{}], {} in the outbox, first [{}]; {} drain(s) ended, {}; the last left [{}]; errors: {:?}, {:?}",
-                self.unsealed(),
+                self.unsealed,
                 unsealed.join("; "),
                 self.waiting,
                 outbox.join(", "),
-                self.drains,
+                self.progress.drains,
                 match self.draining {
                     true => "one under way",
                     false => "none under way",
                 },
-                self.last_drain.join(", "),
+                self.progress.last_drain.join(", "),
                 self.error,
                 self.sync_error,
             ));
@@ -657,14 +574,15 @@ impl Seen {
         .into_iter()
         .filter_map(|(busy, reason)| busy.then_some(reason.to_owned()))
         .collect();
-        if !self.typing.is_empty() {
+        if !self.progress.typing.is_empty() {
             reasons.push(format!(
                 "a block type module has yet to settle: {}",
-                self.typing.join("; ")
+                self.progress.typing.join("; ")
             ));
         }
         if self.undurable > 0 {
             let blocks: Vec<String> = self
+                .progress
                 .undurable_blocks
                 .iter()
                 .map(ToString::to_string)
@@ -675,25 +593,30 @@ impl Seen {
             ));
         }
         if hurried && self.owing > 0 {
-            let blocks: Vec<String> = self.owing_blocks.iter().map(ToString::to_string).collect();
+            let blocks: Vec<String> = self
+                .progress
+                .owing_blocks
+                .iter()
+                .map(ToString::to_string)
+                .collect();
             reasons.push(format!(
                 "the block store owes edits a seal, for {} (sealed what was owed {} time(s))",
                 blocks.join(", "),
-                self.seals_owed
+                self.progress.seals_owed
             ));
         }
         if let Some(searching) = searching {
             reasons.push(format!("the block store's search is busy: {searching}"));
         }
         if pending > 0
-            && let Some(step) = &self.step
+            && let Some(step) = self.progress.step
         {
             reasons.push(format!("the block store's loop is busy with {step}"));
         }
-        if !self.asking.is_empty() {
+        if !self.progress.asking.is_empty() {
             reasons.push(format!(
                 "the block store waits on its type modules for {}",
-                self.asking.join(", ")
+                self.progress.asking.join(", ")
             ));
         }
         reasons
@@ -1022,83 +945,41 @@ fn stop_comparing(seen: &mut Seen) {
     }
 }
 
-impl SeenDelta {
-    /// The `Seen` this makes out of an empty one (`Seen::whole`).
-    pub(crate) fn whole(self) -> Seen {
-        let mut seen = Seen::default();
-        crate::diff::Diff::apply(&mut seen, self);
-        seen
-    }
-}
-
-/// What the worker hands over: its whole `Seen` first, as what makes it out of an empty one
-/// (`SeenDelta::whole`), then what changed since the one before.
-#[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen, closed)]
-pub(crate) enum Update {
-    Whole(SeenDelta),
-    Changed(SeenDelta),
-}
-
-/// An update as it is handed over: what changed in the `Seen`, with what the worker tells the
-/// page of it, which the page hears once it has applied the change.
-#[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+/// What the worker hands over and the page has not taken: its newest `Seen`, with what it tells
+/// the page of it, which the page hears once it reads that `Seen`.
+#[derive(Default)]
 pub(crate) struct Handed {
-    pub(crate) update: Option<Update>,
-    /// What changed, for the page's watchers (`changes::post`).
-    pub(crate) changes: crate::Changes,
-    /// Answers to the page's commands by reply number, `None` for a reply dropped unanswered
-    /// (`replies::Reply`).
-    pub(crate) answers: Vec<(u64, Option<Vec<u8>>)>,
-    /// What the worker shows the person (`notice`).
-    pub(crate) notices: Vec<Notice>,
-    /// In a debug build, now and then (every time in this crate's tests) the worker's whole
-    /// `Seen` as well, which the page checks what it made of the updates against: a field the
-    /// diff left out cannot drift apart unnoticed.
-    #[cfg(debug_assertions)]
-    pub(crate) check: Option<SeenDelta>,
+    pub(crate) seen: Option<Arc<Seen>>,
+    /// The furthest anything moved since the page last took.
+    pub(crate) moved: Moved,
+    pub(crate) told: Told,
 }
 
-/// How often a debug build's update carries the whole `Seen` to check against (`Handed::check`).
-#[cfg(all(debug_assertions, test))]
-const CHECK_EVERY: u64 = 1;
-#[cfg(all(debug_assertions, not(test)))]
-const CHECK_EVERY: u64 = 64;
-
-/// The updates the worker handed over and the page has not taken, in bytes, as they will travel
-/// to a page whose memory the worker does not share: a lock-free stack the worker pushes each
-/// onto and the page takes all of at once, so neither ever waits on the other. A page that runs
-/// no frames (a hidden tab) takes nothing, so past `HELD_UPDATES` updates or `HELD_BYTES` bytes
-/// the worker puts its whole `Seen` in their place in one swap (`publish`, `replace`): a whole
-/// `Seen` is a valid next update whatever the page took.
+/// Where the worker puts its newest `Seen` for the page to take, which puts it in place of one
+/// the page has not taken.
 #[derive(Default)]
 pub(crate) struct Handover {
-    head: AtomicPtr<Link>,
-    /// How many updates, and how many bytes of them, were put since the last take.
-    held: AtomicUsize,
-    held_bytes: AtomicUsize,
-    /// Natively, how many updates were put and whether the page closed the handover, for a
-    /// thread that waits on an answer to wait on (`wait_past`). The web's page never waits.
-    /// Shared with what wakes such a thread as a manual clock moves on (`PutWaker`).
+    handed: Mutex<Handed>,
+    /// Natively, how many times something was put and whether the page closed the handover, for a
+    /// thread that waits on an answer to wait on (`wait_past`). Shared with what wakes such a
+    /// thread as a manual clock moves on (`PutWaker`).
     #[cfg(not(target_arch = "wasm32"))]
-    put: Arc<(std::sync::Mutex<(u64, bool)>, std::sync::Condvar)>,
-    /// How many updates were put, and who awaits the next (`handed_past`): in a guest, the task
-    /// that takes the updates, since no frame does, and a stop.
-    handed: std::sync::atomic::AtomicU64,
+    put: Arc<(Mutex<(u64, bool)>, std::sync::Condvar)>,
+    /// How many times what the page shows was put, and who awaits the next (`shown_past`): a stop.
+    shown: AtomicU64,
     woken: Mutex<Vec<std::task::Waker>>,
+    /// Someone waits on what the worker is doing (`Progress`), so its moving wakes the page too.
+    progress_wanted: AtomicBool,
     /// The stack stopped (`close`).
-    closed: std::sync::atomic::AtomicBool,
+    closed: AtomicBool,
     /// Frames take the updates (`take_updates_in_frame`), so a test's thread that takes them
     /// for a test that runs none stops.
-    frames_take: std::sync::atomic::AtomicBool,
-    /// What the worker tells of what it did since the last update (`hold_changes`,
-    /// `hold_answer`, `notice`), for whichever update hands over its `Seen` next: one the worker
-    /// hands over as an edit of its own lands (`here_mut`), or a test's (`wait_until`), carries
-    /// it as much as the one at the end of the worker's pass, so the page never reads what the
-    /// worker did without hearing of it. Only threads that may wait take it, never the page: on
-    /// the web only the worker's handover holds anything here.
-    told: std::sync::Mutex<Told>,
+    frames_take: AtomicBool,
+    /// What the worker tells of what it did since it last put a `Seen` (`hold_changes`,
+    /// `hold_answer`, `notice`), for the next: one the worker hands over as an edit of its own
+    /// lands (`here_mut`), or a test's (`wait_until`), carries it as much as the one at the end
+    /// of the worker's pass, so the page never reads what the worker did without hearing of it.
+    told: Mutex<Told>,
 }
 
 /// Wakes a thread waiting on a handover (`Handover::wait_past`) as a manual clock moves on.
@@ -1114,57 +995,20 @@ impl std::task::Wake for PutWaker {
     }
 }
 
-/// How many updates the handover holds before the worker gathers them into one (`Handover`).
-const HELD_UPDATES: usize = 64;
-/// How many bytes of updates the handover holds before the worker gathers them into one.
-const HELD_BYTES: usize = 4 << 20;
-
-struct Link {
-    bytes: Vec<u8>,
-    /// Put in place of every update before it (`replace`).
-    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-    replaces: bool,
-    next: *mut Link,
-}
-
 impl Handover {
-    pub(crate) fn put(&self, bytes: Vec<u8>) {
-        self.held.fetch_add(1, Ordering::AcqRel);
-        self.held_bytes.fetch_add(bytes.len(), Ordering::AcqRel);
-        let link = Box::into_raw(Box::new(Link {
-            bytes,
-            replaces: false,
-            next: std::ptr::null_mut(),
-        }));
-        let mut head = self.head.load(Ordering::Acquire);
-        loop {
-            // `link` came from `Box::into_raw` above and is not in the stack yet, so only this
-            // thread reaches it.
-            // unsafe(memory)
-            unsafe { (*link).next = head };
-            match self
-                .head
-                .compare_exchange_weak(head, link, Ordering::AcqRel, Ordering::Acquire)
-            {
-                Ok(_) => break,
-                Err(now) => head = now,
-            }
+    /// Puts `seen`, with what the worker tells of it and how far it moved, for the page to take;
+    /// `shows` says whether it wakes those who await what the page shows.
+    pub(crate) fn put(&self, seen: Arc<Seen>, moved: Moved, told: Told, shows: bool) {
+        {
+            let mut handed = self.handed.lock().unwrap_or_else(PoisonError::into_inner);
+            handed.seen = Some(seen);
+            handed.moved = handed.moved.max(moved);
+            handed.told.absorb(told);
         }
-        self.signal();
-    }
-
-    /// Wakes the tasks that await the next update (`handed_past`).
-    fn wake_waiting(&self) {
-        let woken = std::mem::take(&mut *self.woken.lock().unwrap_or_else(PoisonError::into_inner));
-        for waker in woken {
-            waker.wake();
+        if shows {
+            self.shown.fetch_add(1, Ordering::AcqRel);
+            self.wake_waiting();
         }
-    }
-
-    /// Tells whoever waits that an update was put.
-    fn signal(&self) {
-        self.handed.fetch_add(1, Ordering::AcqRel);
-        self.wake_waiting();
         #[cfg(not(target_arch = "wasm32"))]
         {
             let (count, put) = &*self.put;
@@ -1173,11 +1017,34 @@ impl Handover {
         }
     }
 
-    /// Wakes the host to take what was handed over. On the web the worker's handover asks its
-    /// messenger to wake the page (`take_wake`), unless an update goes anyway.
+    /// Takes what was put since the last take.
+    pub(crate) fn take(&self) -> Handed {
+        std::mem::take(&mut *self.handed.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// The newest `Seen` put, unless the page took it.
+    pub(crate) fn untaken(&self) -> Option<Arc<Seen>> {
+        let handed = self.handed.lock().unwrap_or_else(PoisonError::into_inner);
+        handed.seen.clone()
+    }
+
+    /// Whether the worker's progress moving wakes the page.
+    pub(crate) fn want_progress(&self, wanted: bool) {
+        self.progress_wanted.store(wanted, Ordering::Release);
+    }
+
+    /// Wakes the tasks that await the next update (`shown_past`).
+    fn wake_waiting(&self) {
+        let woken = std::mem::take(&mut *self.woken.lock().unwrap_or_else(PoisonError::into_inner));
+        for waker in woken {
+            waker.wake();
+        }
+    }
+
+    /// Wakes the host to take what was handed over. A guest's step takes it itself as it ends
+    /// (`instance::Stack::step`), which every task of its worker runs in.
     pub(crate) fn wake_page(&self) {
-        // In a guest the host is the reader on the worker's own thread, woken as natively.
-        #[cfg(any(not(target_arch = "wasm32"), be_guest))]
+        #[cfg(not(target_arch = "wasm32"))]
         be_host_base::host::wake();
     }
 
@@ -1190,15 +1057,15 @@ impl Handover {
         self.frames_take.load(Ordering::Acquire)
     }
 
-    /// How many updates were put so far, to await past (`handed_past`).
-    pub(crate) fn handed(&self) -> u64 {
-        self.handed.load(Ordering::Acquire)
+    /// How many times what the page shows was put so far, to await past (`shown_past`).
+    pub(crate) fn shown(&self) -> u64 {
+        self.shown.load(Ordering::Acquire)
     }
 
-    /// Ready once more than `handed` updates were put, or the handover closed.
+    /// Ready once what the page shows was put more than `shown` times, or the handover closed.
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-    pub(crate) async fn handed_past(&self, handed: u64) {
-        let past = || self.handed() > handed || self.closed.load(Ordering::Acquire);
+    pub(crate) async fn shown_past(&self, shown: u64) {
+        let past = || self.shown() > shown || self.closed.load(Ordering::Acquire);
         std::future::poll_fn(|context| {
             if past() {
                 return std::task::Poll::Ready(());
@@ -1286,87 +1153,10 @@ impl Handover {
         }
     }
 
-    /// Puts `bytes`, a whole `Seen`, in place of every update the page has not taken, in one
-    /// swap: the page takes either those or this, never neither. Only one thread puts at a time
-    /// (`publish` holds the lock on `Shared`), so no put lands in between.
-    /// Answers the updates it put `bytes` in place of, oldest first.
-    fn replace(&self, bytes: Vec<u8>) -> Vec<Vec<u8>> {
-        self.held.store(1, Ordering::Release);
-        self.held_bytes.store(bytes.len(), Ordering::Release);
-        let link = Box::into_raw(Box::new(Link {
-            bytes,
-            replaces: true,
-            next: std::ptr::null_mut(),
-        }));
-        let mut old = self.head.swap(link, Ordering::AcqRel);
-        let mut replaced = Vec::new();
-        while !old.is_null() {
-            // As in `take`: each link came from `Box::into_raw` in `put`, and the swap took the
-            // whole stack out, so nothing else reaches it.
-            // unsafe(memory)
-            let held = unsafe { Box::from_raw(old) };
-            old = held.next;
-            replaced.push(held.bytes);
-        }
-        replaced.reverse();
-        self.signal();
-        replaced
-    }
-
-    /// Whether the updates not taken are past what the handover holds (`HELD_UPDATES`).
-    fn crowded(&self) -> bool {
-        self.held.load(Ordering::Acquire) >= HELD_UPDATES
-            || self.held_bytes.load(Ordering::Acquire) >= HELD_BYTES
-    }
-
-    /// How many updates the handover holds, for a test.
-    #[cfg(test)]
-    pub(crate) fn len(&self) -> usize {
-        let mut link = self.head.load(Ordering::Acquire);
-        let mut held = 0;
-        while !link.is_null() {
-            held += 1;
-            // Only the test's thread takes while it counts, so no link goes meanwhile.
-            // unsafe(memory)
-            link = unsafe { (*link).next };
-        }
-        held
-    }
-
-    /// The updates handed over since the last take, oldest first.
-    pub(crate) fn take(&self) -> Vec<Vec<u8>> {
-        self.held.store(0, Ordering::Release);
-        self.held_bytes.store(0, Ordering::Release);
-        let taken: Vec<Vec<u8>> = self.links().into_iter().map(|(bytes, _)| bytes).collect();
-        taken
-    }
-
-    /// Takes every link out, oldest first, with whether each was put in place of those before.
-    fn links(&self) -> Vec<(Vec<u8>, bool)> {
-        let mut link = self.head.swap(std::ptr::null_mut(), Ordering::AcqRel);
-        let mut taken = Vec::new();
-        while !link.is_null() {
-            // Each link came from `Box::into_raw` in `put`, and the swap took the whole stack out,
-            // so nothing else reaches it.
-            // unsafe(memory)
-            let held = unsafe { Box::from_raw(link) };
-            link = held.next;
-            taken.push((held.bytes, held.replaces));
-        }
-        taken.reverse();
-        taken
-    }
-
     /// Whether the handover is closed (`close`).
-    #[cfg(any(target_arch = "wasm32", test))]
+    #[cfg(test)]
     pub(crate) fn closed(&self) -> bool {
         self.closed.load(Ordering::Acquire)
-    }
-}
-
-impl Drop for Handover {
-    fn drop(&mut self) {
-        self.take();
     }
 }
 
@@ -1383,27 +1173,10 @@ impl Told {
         self.changes.is_empty() && self.answers.is_empty() && self.notices.is_empty()
     }
 
-    fn merge(&mut self, handed: Handed) {
-        self.changes.merge(handed.changes);
-        self.answers.extend(handed.answers);
-        self.notices.extend(handed.notices);
-    }
-
     fn absorb(&mut self, other: Told) {
         self.changes.merge(other.changes);
         self.answers.extend(other.answers);
         self.notices.extend(other.notices);
-    }
-
-    pub(crate) fn handed(self) -> Handed {
-        Handed {
-            update: None,
-            changes: self.changes,
-            answers: self.answers,
-            notices: self.notices,
-            #[cfg(debug_assertions)]
-            check: None,
-        }
     }
 }
 
@@ -1420,59 +1193,28 @@ impl Handover {
     }
 }
 
-/// Hands over what changed in the worker's `Seen` since the last one it handed over (the whole
-/// `Seen` the first time) with what it tells the page of it, and answers whether it put an
-/// update: nothing goes when nothing changed and there is nothing to tell. Called with the lock
-/// on `Shared` held, so updates land in the order the state they copy changed.
+/// Hands the worker's `Seen` over if it changed since the last one handed over, with what it
+/// tells the page of it, and answers whether the page is to be woken for it: not for progress no
+/// one waits on (`Progress`). Called with the lock on `Shared` held, so what is put lands in the
+/// order the state it copies changed.
 pub(crate) fn publish(shared: &mut Shared, handover: &Handover) -> bool {
     shared.refresh_seen();
     // Taken under the lock on `Shared`, as what it tells of was done under it.
     let told = handover.take_told();
-    // The page has not taken what the handover holds: the worker hands over the whole `Seen` in
-    // its place.
-    let crowded = handover.crowded();
-    let update = match &shared.handed {
-        None => Some(Update::Whole(shared.seen.whole())),
-        Some(_) if crowded => Some(Update::Whole(shared.seen.whole())),
-        Some(last) => crate::diff::Diff::diff(last, &shared.seen).map(Update::Changed),
-    };
-    if update.is_none() && told.is_empty() {
+    let last = shared.handed.as_deref();
+    let same = last.is_some_and(|last| *last == shared.seen);
+    if same && told.is_empty() {
         return false;
     }
-    #[cfg(debug_assertions)]
-    let check = shared
-        .updates
-        .is_multiple_of(CHECK_EVERY)
-        .then(|| shared.seen.whole());
-    shared.updates += 1;
-    let handed = Handed {
-        update,
-        changes: told.changes,
-        answers: told.answers,
-        notices: told.notices,
-        #[cfg(debug_assertions)]
-        check,
+    let moved = match last {
+        Some(last) if told.is_empty() => shared.seen.moved_from(last),
+        _ => Moved::Shown,
     };
-    let bytes = be_wasm_schema::encode(&handed).expect("an update encodes");
-    shared.handed = Some(shared.seen.clone());
-    match crowded {
-        true => put_in_place(handover, bytes),
-        false => handover.put(bytes),
-    }
-    true
-}
-
-/// Puts `bytes`, a whole `Seen`, in place of the updates `handover` holds (`Handover::replace`).
-/// What the replaced updates told the page still has to reach it: in an update of its own after
-/// the whole `Seen`, which has what they changed.
-pub(crate) fn put_in_place(handover: &Handover, bytes: Vec<u8>) {
-    let mut told = Told::default();
-    for replaced in handover.replace(bytes) {
-        told.merge(be_wasm_schema::decode(&replaced).expect("an update decodes"));
-    }
-    if !told.is_empty() {
-        handover.put(be_wasm_schema::encode(&told.handed()).expect("an update encodes"));
-    }
+    let shows = moved > Moved::Progress || handover.progress_wanted.load(Ordering::Acquire);
+    let seen = Arc::new(shared.seen.clone());
+    shared.handed = Some(Arc::clone(&seen));
+    handover.put(seen, moved, told, shows);
+    shows
 }
 
 /// The worker thread's way to its stack, and whether it holds a wake of the host back until the
