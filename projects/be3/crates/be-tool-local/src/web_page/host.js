@@ -59,37 +59,44 @@ import { prepare } from "./app.js";
             });
             globalThis.blockStarted.catch(() => {});
 
-            function fail(heading, detail) {
-                status.hidden = false;
-                status.innerHTML = "";
-                const title = document.createElement("div");
-                title.textContent = heading;
-                const body = document.createElement("div");
-                body.className = "detail";
-                body.textContent = detail;
-                status.append(title, body);
-            }
-
-            // The host failed: it draws nothing more, so the page says it.
+            // The host ended, by itself or as it failed with `error`: it draws nothing more, so the
+            // page says it. What fails after that fails for it, and says nothing new.
+            let over = false;
             function ended(error) {
-                if (error?.name === "BeSavedData") {
-                    fail("be-host could not open its saved data:", error.message);
-                } else if (ready) {
-                    fail("be-host stopped.", `${error}\n\nCheck the browser console for details.`);
-                } else {
-                    fail(
-                        "be-host could not start.",
-                        `${error}\n\nbe-host draws with WebGPU or WebGL through a canvas. ` +
-                            "Check the browser console for details.",
-                    );
+                if (over) {
+                    return;
                 }
+                over = true;
+                const title = document.createElement("div");
+                const reload = document.createElement("button");
+                reload.textContent = "Reload";
+                reload.addEventListener("click", () => location.reload());
+                const parts = [title, reload];
+                if (error === undefined) {
+                    title.textContent = "be-host closed.";
+                } else {
+                    title.textContent =
+                        error?.name === "BeSavedData"
+                            ? "be-host couldn't open its saved data."
+                            : ready
+                              ? "be-host stopped because of an error."
+                              : "be-host couldn't start.";
+                    const detail = document.createElement("div");
+                    detail.className = "detail";
+                    detail.textContent = error?.message ?? String(error);
+                    parts.push(detail);
+                }
+                status.hidden = false;
+                status.replaceChildren(...parts);
             }
-            // A panic in the module, which nothing after it runs on.
-            addEventListener("error", ({ error }) => {
+            // A panic in the module, in a call of the page's or in a task: nothing runs on after it.
+            const trapped = (error) => {
                 if (error instanceof WebAssembly.RuntimeError) {
                     ended(error);
                 }
-            });
+            };
+            addEventListener("error", ({ error }) => trapped(error));
+            addEventListener("unhandledrejection", ({ reason }) => trapped(reason));
 
             function show(text) {
                 status.hidden = false;
@@ -252,6 +259,7 @@ import { prepare } from "./app.js";
 
                 // Until the host ends.
                 await beui_start("host");
+                ended();
             } catch (error) {
                 console.error(error);
                 started.reject(error);

@@ -437,6 +437,14 @@ web_host_test(
     test = "web-test/a_page_whose_root_does_not_start_says_so_and_no_longer_loads.mjs",
 )
 
+web_host_test(
+    name = "panicked-web-host-test",
+    bundle = ":web",
+    caddyfile = ":Caddyfile",
+    server = "//projects/be3/crates/be-server-bin:bin",
+    test = "web-test/a_page_whose_host_panics_says_so_once_and_reloads.mjs",
+)
+
 # A build whose host settled is kept whole, so its next start asks the network for no module.
 web_host_test(
     name = "kept-web-host-test",
