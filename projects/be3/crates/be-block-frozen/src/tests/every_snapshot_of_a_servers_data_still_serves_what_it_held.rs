@@ -1,10 +1,11 @@
 use std::sync::Arc;
 
 use be_block_client::ask;
-use be_block_client::{Connection, contacts};
+use be_block_client::{Connection, RefsDb, contacts};
 use be_block_content::{MY_FILES, NAME, ROW_PREFIX};
 use be_block_keys::{InviteCode, RecoveryPhrase};
 use be_block_protocol::{KeyKind, OrganizationKind, OrganizationRole, server};
+use be_block_store::FileStore;
 use be_server::backup::{self, BackupKey, Directory};
 use be_server::store::codes::{CodePurpose, CodeRequest};
 use be_tool_cli::{cli, session};
@@ -21,7 +22,8 @@ use super::*;
 #[tokio::test(flavor = "multi_thread")]
 async fn every_snapshot_of_a_servers_data_still_serves_what_it_held() {
     for snapshot in SNAPSHOTS {
-        check(snapshot).await;
+        // Too large for a test's stack.
+        Box::pin(check(snapshot)).await;
     }
 }
 
@@ -106,6 +108,15 @@ async fn sign_in(server: &Running, email: &str) -> (Arc<Connection>, String) {
     (connection, token)
 }
 
+async fn storage(connection: &Arc<Connection>) -> be_block_protocol::AccountStorage {
+    ask(be_block_protocol::read::<
+        be_block_protocol::AccountStorage,
+        _,
+    >(connection, None, be_block_protocol::Query::Storage))
+    .await
+    .unwrap()
+}
+
 /// A code request from the test's browser.
 fn request<'a>(
     purpose: CodePurpose,
@@ -171,6 +182,13 @@ async fn check(snapshot: &Snapshot) {
     let personal = id(snapshot.personal);
 
     let (by_code, owner_token) = sign_in(&server, scene::OWNER_EMAIL).await;
+    // Before a device of theirs starts, which writes in its account's own block.
+    let owner_storage = storage(&by_code).await;
+    assert_eq!(
+        (owner_storage.held, owner_storage.pending),
+        (snapshot.usage.owner_held, snapshot.usage.owner_pending),
+        "{name}: the owner's usage changed"
+    );
     let store = be_server::ServerStore::open(&server.directory).unwrap();
     assert!(
         store.resolve_token(snapshot.owner_token).await.is_ok(),
@@ -358,7 +376,8 @@ async fn check(snapshot: &Snapshot) {
             .keys()
             .keys_of(id(snapshot.team), KeyKind::Scope)
             .len(),
-        2,
+        // The first, one since the administrator's demotion and one since the revoked grant.
+        3,
         "{name}: the team's scope key lost an epoch"
     );
     assert!(owner.keys().keys_of(id(snapshot.plan), KeyKind::Data).len() >= 2);
@@ -383,7 +402,7 @@ async fn check(snapshot: &Snapshot) {
         .find(|contact| contact.email == scene::FRIEND_EMAIL)
         .expect("the friend is still a contact");
     assert_eq!(
-        friend.public,
+        friend.public(),
         Some(friend_public),
         "{name}: the friend's change of phrase was not followed"
     );
@@ -460,7 +479,12 @@ async fn check(snapshot: &Snapshot) {
     );
     assert_eq!(editor.keys().escrow(), latest);
 
-    let (_, friend_token) = sign_in(&server, scene::FRIEND_EMAIL).await;
+    let (by_code, friend_token) = sign_in(&server, scene::FRIEND_EMAIL).await;
+    assert_eq!(
+        storage(&by_code).await.held,
+        snapshot.usage.friend_held,
+        "{name}: the friend is charged for a block in the owner's tree"
+    );
     let friend = peer(&server, snapshot.friend_phrase, &friend_token, personal).await;
     assert_eq!(
         text(&friend, snapshot.holiday_note).await,
@@ -486,21 +510,6 @@ async fn check(snapshot: &Snapshot) {
         holiday.tree_size,
         holiday.size + holiday_note.tree_size + friend_note.tree_size,
         "{name}: what the friend made in the owner's folder is not in its tree"
-    );
-    let friend_storage = ask(be_block_protocol::read::<
-        be_block_protocol::AccountStorage,
-        _,
-    >(
-        &friend.connection(),
-        None,
-        be_block_protocol::Query::Storage,
-    ))
-    .await
-    .unwrap();
-    assert_eq!(
-        (friend_storage.held, snapshot.usage.friend_held),
-        (0, 0),
-        "{name}: the friend is charged for a block in the owner's tree"
     );
     assert_eq!(
         text(&owner_personal, snapshot.holiday_note).await,
@@ -595,6 +604,7 @@ async fn check(snapshot: &Snapshot) {
         text(&owner, snapshot.shopping).await,
         format!("{}- bread\n", scene::SHOPPING[2])
     );
+    check_device(snapshot, &unpacked, &server, &owner).await;
     drop((owner, owner_personal, friend, editor, agent, taker, invited));
     server.stop().await;
 
@@ -616,6 +626,79 @@ async fn check(snapshot: &Snapshot) {
     assert_eq!(text(&owner, snapshot.plan).await, scene::PLAN[1]);
     drop(owner);
     server.stop().await;
+}
+
+/// What a device of the owner's held as it lost its connection: it reads all of it with none, and
+/// sends what waited once it has one again.
+async fn check_device(
+    snapshot: &Snapshot,
+    unpacked: &Unpacked,
+    server: &Running,
+    owner: &Peer<MemoryStore>,
+) {
+    let name = snapshot.name;
+    let kept = unpacked.root.join("device");
+    let device = Peer::cached(
+        PeerConfig::new(
+            snapshot.device_url,
+            owner.keys().identity().clone(),
+            Credentials::Token(owner.token().to_owned()),
+        )
+        .organization(Some(owner.organization()))
+        .refs(RefsDb::open(kept.join(scene::DEVICE_REFS)).unwrap()),
+        owner.account(),
+        FileStore::open(kept.join(scene::DEVICE_OBJECTS)).unwrap(),
+    )
+    .unwrap_or_else(|error| panic!("{name}: what a device kept no longer opens: {error}"));
+    let away = id(snapshot.away);
+    let waiting = device.outbox_front(usize::MAX);
+    let new = id(snapshot.away_new);
+    assert_eq!(
+        waiting,
+        [
+            ("publish", away),
+            ("publish", away),
+            ("move", away),
+            ("append", away),
+            ("append", away),
+            ("create", new),
+            ("define", new),
+            ("publish", new),
+        ],
+        "{name}"
+    );
+    assert_eq!(text(&device, snapshot.away).await, scene::AWAY[1]);
+    assert_eq!(text(&device, snapshot.away_new).await, scene::AWAY_NEW);
+    assert_eq!(text(owner, snapshot.away).await, scene::AWAY[0]);
+
+    let (connection, signed_in) = Connection::connect(
+        &socket(server),
+        &be_block_client::Clock::real(),
+        &Credentials::Token(owner.token().to_owned()),
+    )
+    .await
+    .unwrap();
+    device.attach(connection, signed_in.token.0).await.unwrap();
+    let drained = device.drain(|_| false).await.unwrap();
+    assert_eq!(
+        device.pending(),
+        Default::default(),
+        "{name}: not all of what waited was sent: {drained:?}"
+    );
+    assert_eq!(text(owner, snapshot.away).await, scene::AWAY[1]);
+    assert_eq!(text(owner, snapshot.away_new).await, scene::AWAY_NEW);
+    let summary = owner.summary(away).await.unwrap();
+    for (block, named) in [(away, scene::AWAY_NAME), (new, scene::AWAY_NEW_NAME)] {
+        let metadata = owner.metadata(&owner.summary(block).await.unwrap());
+        assert_eq!(metadata.unwrap().get(&NAME).as_deref(), Some(named));
+    }
+    assert_eq!(
+        summary.parent.and_then(|parent| parent.block()),
+        Some(id(snapshot.notes))
+    );
+    let log = owner.read_log(away, 0, 10).await.unwrap();
+    let said: Vec<_> = log.entries.iter().map(|entry| entry.bytes()).collect();
+    assert_eq!(said, scene::AWAY_LOG.map(|said| Some(said.as_bytes())));
 }
 
 /// Storage accounting: block and subtree sizes, usage, the quota policy, an agent's charges, and
@@ -657,27 +740,13 @@ async fn check_storage(
         my_files.size + notes.tree_size,
         "{name}"
     );
-    let storage = ask(be_block_protocol::read::<
-        be_block_protocol::AccountStorage,
-        _,
-    >(
-        &owner.connection(),
-        None,
-        be_block_protocol::Query::Storage,
-    ))
-    .await
-    .unwrap();
+    let held = storage(&owner.connection()).await;
     assert!(
-        storage.held >= long.size,
+        held.held >= long.size,
         "{name}: the owner is charged less than one of its blocks holds"
     );
 
     let usage = &snapshot.usage;
-    assert_eq!(
-        (storage.held, storage.pending),
-        (usage.owner_held, usage.owner_pending),
-        "{name}: the owner's usage changed"
-    );
     assert!(
         usage.owner_pending >= scene::PENDING_UPLOAD.len() as u64,
         "{name}: the upload no block holds no longer counts"
@@ -702,15 +771,10 @@ async fn check_storage(
     )
     .await
     .unwrap();
-    let charged = ask(be_block_protocol::read::<
-        be_block_protocol::AccountStorage,
-        _,
-    >(&agent, None, be_block_protocol::Query::Storage))
-    .await
-    .unwrap();
+    let charged = storage(&agent).await;
     assert_eq!(
         (charged.held, charged.pending),
-        (storage.held, storage.pending),
+        (held.held, held.pending),
         "{name}: the agent is no longer charged to the account that created it"
     );
 
