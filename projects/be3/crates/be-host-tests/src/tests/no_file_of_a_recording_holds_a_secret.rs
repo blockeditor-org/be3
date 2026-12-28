@@ -2,18 +2,19 @@ use std::path::Path;
 
 use super::*;
 
-/// What every file kept for reports holds, the recordings unpacked.
-fn kept(directory: &Path) -> Vec<(String, Vec<u8>)> {
+/// What every file kept for reports holds, the recordings unpacked. An error where the recorder,
+/// which goes on, took one away since they were listed.
+fn kept(directory: &Path) -> std::io::Result<Vec<(String, Vec<u8>)>> {
     let mut files = Vec::new();
     let mut directories = vec![directory.to_path_buf()];
     while let Some(directory) = directories.pop() {
-        for entry in std::fs::read_dir(&directory).expect("the reports are readable") {
-            let path = entry.expect("the reports are readable").path();
+        for entry in std::fs::read_dir(&directory)? {
+            let path = entry?.path();
             if path.is_dir() {
                 directories.push(path);
                 continue;
             }
-            let bytes = std::fs::read(&path).expect("a file of the reports is readable");
+            let bytes = std::fs::read(&path)?;
             let logged = directory.ends_with("logs") && path.extension().is_none();
             let name = path.display().to_string();
             let bytes = match logged {
@@ -23,13 +24,17 @@ fn kept(directory: &Path) -> Vec<(String, Vec<u8>)> {
             files.push((name, bytes));
         }
     }
-    files
+    Ok(files)
 }
 
 /// Which files hold `text`, once everything recorded so far is in them.
 pub(super) fn holding(host: &HostTest, text: &str) -> Vec<String> {
     host.recordings();
-    let mut files = kept(&host.data_dir().join("reports"));
+    let reports = host.data_dir().join("reports");
+    // What it took away may have gone to another file, so they are all read again.
+    let mut files = (0..100)
+        .find_map(|_| kept(&reports).ok())
+        .expect("the reports are readable");
     files.retain(|(_, bytes)| String::from_utf8_lossy(bytes).contains(text));
     files.into_iter().map(|(name, _)| name).collect()
 }
