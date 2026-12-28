@@ -186,6 +186,9 @@ Each fails a whole `./scripts/verify` when it flakes.
   (projects/be3/crates/be-host-blocks/src/transfers.rs): the parent goes back and the block reads as
   deleted there, a link in the new folder. Done when: a refused parent change lists the block in its
   old folder again.
+- **A new block refused for quota stays behind.** It is set aside among the unsent changes and
+  doesn't go again by itself once there is room. Done when: it does, as an account's blocks or
+  their limit change, or the notice says that it needs a tap, with a test.
 
 ## 85. Returning to the app on Android
 
@@ -282,3 +285,10 @@ Read in the code, not seen.
   each frame, so the root window draws all of the app's layer again rather than what the app
   painted. Done when: only what a layer draws counts, with a case in
   the_root_window_redraws_only_the_layers_a_frame_changed.rs.
+
+## 93. What the server holds for its connections
+
+- **Waiting frames are bounded for each connection only.** An account may have 64 connections of
+  128 MiB each, so one signed-in client can take 8 GiB of the server's memory. Done when: one
+  semaphore for the whole server stands beside each connection's bound, with a test that many
+  connections together stay under it and that one of them doesn't keep the others from being served.
