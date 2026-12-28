@@ -21,7 +21,7 @@ use beui_host::native::enter;
 use beui_host::native::testing::{Screen, Showing};
 use beui_runner::Runner;
 use beui_runner::renderer::Loaded;
-use beui_text_editor_core::TextBuffer;
+use beui_text_editor_core::{Document as _, TextBuffer, TextLanguage};
 
 const VIEWPORT: Vec2 = Vec2::new(1000.0, 800.0);
 const FRAME_INTERVAL: Duration = Duration::from_micros(16_667);
@@ -329,14 +329,38 @@ fn markdown(lines: usize) -> String {
     text
 }
 
-fn type_in_text_area(frames: usize) -> Report {
+/// Some Rust, a megabyte of it or more.
+fn rust() -> String {
+    let mut text = String::new();
+    for item in 0.. {
+        if text.len() >= 1 << 20 {
+            break;
+        }
+        text.push_str(&format!(
+            "/// What item {item} does.\nimpl Item{item} {{\n    \
+             pub fn of(&self, at: usize) -> Option<&str> {{\n        \
+             // Every {item}th is \"named\".\n        \
+             match at % {item} {{\n            \
+             0 => Some(\"zero {item}\"),\n            \
+             _ => None,\n        }}\n    }}\n}}\n\n"
+        ));
+    }
+    text
+}
+
+fn type_in_text_area(
+    name: &'static str,
+    frames: usize,
+    text: String,
+    language: TextLanguage,
+) -> Report {
     let held: Rc<RefCell<Option<TextAreaState>>> = Rc::default();
     let document = build({
         let held = held.clone();
         move || {
-            let buffer = Arc::new(TextBuffer::new(markdown(3000).as_bytes()))
-                as Arc<dyn beui_text_editor_core::Document>;
-            let state = TextAreaState::new(buffer);
+            let buffer = TextBuffer::new(text.as_bytes());
+            buffer.set_language(language);
+            let state = TextAreaState::new(Arc::new(buffer));
             *held.borrow_mut() = Some(state);
             view! {
                 <Root>
@@ -348,7 +372,7 @@ fn type_in_text_area(frames: usize) -> Report {
     let state = taken(&held);
     let before = state.bytes().len();
     measure(
-        "type-in-text-area",
+        name,
         frames,
         document,
         |bench| bench.click(pos2(300.0, 60.0)),
@@ -369,14 +393,30 @@ fn type_in_text_area(frames: usize) -> Report {
     )
 }
 
+fn type_in_a_note(frames: usize) -> Report {
+    let text = markdown(3000);
+    type_in_text_area("type-in-text-area", frames, text, TextLanguage::Markdown)
+}
+
+fn type_in_a_long_note(frames: usize) -> Report {
+    let text = markdown(30_000);
+    type_in_text_area("type-in-long-note", frames, text, TextLanguage::Markdown)
+}
+
+fn type_in_long_rust(frames: usize) -> Report {
+    type_in_text_area("type-in-long-rust", frames, rust(), TextLanguage::Rust)
+}
+
 type Scenario = (&'static str, fn(usize) -> Report);
 
-const SCENARIOS: [Scenario; 5] = [
+const SCENARIOS: [Scenario; 7] = [
     ("resize-paragraphs", resize_paragraphs),
     ("resize-labels", resize_labels),
     ("edit-plain-paragraph", edit_plain_paragraph),
     ("edit-one-span", edit_one_span),
-    ("type-in-text-area", type_in_text_area),
+    ("type-in-text-area", type_in_a_note),
+    ("type-in-long-note", type_in_a_long_note),
+    ("type-in-long-rust", type_in_long_rust),
 ];
 
 fn main() {
