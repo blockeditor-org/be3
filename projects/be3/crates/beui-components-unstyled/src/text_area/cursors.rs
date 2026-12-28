@@ -1,12 +1,12 @@
 use std::ops::Range;
 
 use be_lib_stable_hash::HashMap;
+use beui_text_editor_core::Lines;
 use beui_view::reactive::Selection;
 use beui_view::types::{CaretHandle, Color};
 
 use super::RemoteTextCursor;
 use super::hooks::CaretKind;
-use super::rows::line_of;
 
 /// The cursors as one line shows them, their bytes counted from its start. A selection that goes
 /// on past the line ends at `usize::MAX`.
@@ -48,11 +48,11 @@ pub(super) struct Told {
 }
 
 impl TextCursors {
-    pub fn new(told: Told, starts: &[usize]) -> Self {
+    pub fn new(told: Told, lines: &Lines) -> Self {
         let mut cursors = Self::default();
         let place = |byte: usize| {
-            let line = line_of(starts, byte);
-            (line, byte - starts.get(line).copied().unwrap_or(0))
+            let line = lines.line_of(byte);
+            (line, byte - lines.start(line))
         };
         for (at, caret) in told.carets.into_iter().enumerate() {
             let (line, byte) = place(caret);

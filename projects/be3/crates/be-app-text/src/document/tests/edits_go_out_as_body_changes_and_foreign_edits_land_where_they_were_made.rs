@@ -25,11 +25,7 @@ fn edits_go_out_as_body_changes_and_foreign_edits_land_where_they_were_made() {
     assert!(document.take_external_edit());
     assert_eq!(
         document.changes_since(revision),
-        Some(TextChange {
-            start: 0,
-            old_end: 0,
-            new_end: 3,
-        })
+        Some(TextChanges::replace(0, 0, 3))
     );
     assert!(
         !document.apply(&TextBlock::set_language(be_type_text::TextLanguage::of(

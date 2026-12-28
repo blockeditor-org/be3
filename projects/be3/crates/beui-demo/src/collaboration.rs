@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 
 use beui_text_editor_core::{
     Change, ChangeLog, CursorPosition, Document, DocumentEdit, DocumentRead, FormatOp, Formats,
-    Mark, MarkId, Marks, Pos, Position, RichOp, Seed, SeqOp, Sequence, Splice, TextChange,
-    TextIndentation, TextLanguage, anchor_in, anchor_index_in, changed, deleted_anchor_index_in,
+    Mark, MarkId, Marks, Pos, Position, RichOp, Seed, SeqOp, Sequence, Splice, TextChanges,
+    TextIndentation, TextLanguage, anchor_in, anchor_index_in, deleted_anchor_index_in,
     format_change, format_op, formats_in, remint,
 };
 
@@ -106,7 +106,7 @@ impl Peer {
         }
     }
 
-    fn bump(&mut self, change: Option<TextChange>) {
+    fn bump(&mut self, change: Option<TextChanges>) {
         self.revision += 1;
         self.changes.record(self.revision, change);
     }
@@ -117,7 +117,7 @@ impl Peer {
         Some(splices)
     }
 
-    fn rebuild(&mut self) -> TextChange {
+    fn rebuild(&mut self) -> TextChanges {
         let before = self.visible.items();
         let mut visible = self.confirmed.clone();
         visible.mirror();
@@ -126,7 +126,7 @@ impl Peer {
         }
         self.visible = visible;
         self.marks.invalidate();
-        TextChange::between(&before, self.visible.mirrored().unwrap_or_default())
+        TextChanges::between(&before, self.visible.mirrored().unwrap_or_default())
     }
 }
 
@@ -322,9 +322,9 @@ impl Simulation {
             }
             Message::Edit(author, op) => {
                 owner.confirmed.apply(&op);
-                let change = owner.show(&op).map_or(TextChange::NONE, |splices| {
-                    changed(TextChange::NONE, &splices)
-                });
+                let change = owner
+                    .show(&op)
+                    .map_or(TextChanges::NONE, |splices| TextChanges::of(&splices));
                 owner.external = true;
                 owner.bump(Some(change));
                 let sent = self.sent(now);
@@ -357,9 +357,11 @@ impl Simulation {
                     follower.pending.pop_front();
                     None
                 } else if follower.pending.is_empty() {
-                    Some(follower.show(&op).map_or(TextChange::NONE, |splices| {
-                        changed(TextChange::NONE, &splices)
-                    }))
+                    Some(
+                        follower
+                            .show(&op)
+                            .map_or(TextChanges::NONE, |splices| TextChanges::of(&splices)),
+                    )
                 } else {
                     Some(follower.rebuild())
                 };
@@ -371,7 +373,7 @@ impl Simulation {
         }
     }
 
-    fn submit(&mut self, side: Side, op: SeqOp<u8>, now: Instant) -> Option<TextChange> {
+    fn submit(&mut self, side: Side, op: SeqOp<u8>, now: Instant) -> Option<TextChanges> {
         let peer = &mut self.peers[side.index()];
         let splices = peer.show(&op)?;
         if side == Side::Left {
@@ -388,10 +390,10 @@ impl Simulation {
                 None => pending.push_back(op),
             }
         }
-        Some(changed(TextChange::NONE, &splices))
+        Some(TextChanges::of(&splices))
     }
 
-    fn mark(&mut self, side: Side, op: FormatOp, now: Instant) -> (TextChange, MarkId) {
+    fn mark(&mut self, side: Side, op: FormatOp, now: Instant) -> (TextChanges, MarkId) {
         let peer = &mut self.peers[side.index()];
         let change = format_change(&peer.visible, &op);
         let mark = peer.marks.mint(&peer.visible, side.client(), op);
@@ -401,10 +403,10 @@ impl Simulation {
         (change, id)
     }
 
-    fn unmark(&mut self, side: Side, id: MarkId, now: Instant) -> TextChange {
+    fn unmark(&mut self, side: Side, id: MarkId, now: Instant) -> TextChanges {
         let peer = &mut self.peers[side.index()];
         let Some(op) = peer.marks.remove(id) else {
-            return TextChange::NONE;
+            return TextChanges::NONE;
         };
         let change = format_change(&peer.visible, &op);
         let sent = self.sent(now);
@@ -414,21 +416,21 @@ impl Simulation {
 
     fn replay(&mut self, side: Side, ops: &[RichOp]) -> Vec<MarkId> {
         let now = beui::reactive::now();
-        let mut change = TextChange::NONE;
+        let mut change = TextChanges::NONE;
         let mut minted = Vec::new();
         for op in ops {
             match op {
                 RichOp::Text(op) => {
                     if let Some(made) = self.submit(side, op.clone(), now) {
-                        change = change.then(made);
+                        change.then(&made);
                     }
                 }
                 RichOp::Format(op) => {
                     let (made, id) = self.mark(side, op.clone(), now);
-                    change = change.then(made);
+                    change.then(&made);
                     minted.push(id);
                 }
-                RichOp::Unformat(id) => change = change.then(self.unmark(side, *id, now)),
+                RichOp::Unformat(id) => change.then(&self.unmark(side, *id, now)),
             }
         }
         self.peers[side.index()].bump(Some(change));
@@ -474,7 +476,7 @@ impl Document for SideDocument {
         self.read_simulation().peers[self.side.index()].revision
     }
 
-    fn changes_since(&self, revision: u64) -> Option<TextChange> {
+    fn changes_since(&self, revision: u64) -> Option<TextChanges> {
         let simulation = self.read_simulation();
         let peer = &simulation.peers[self.side.index()];
         peer.changes.since(revision, peer.revision)
@@ -500,7 +502,7 @@ impl Document for SideDocument {
             simulation: &mut simulation,
             side: self.side,
             now: beui::reactive::now(),
-            change: TextChange::NONE,
+            change: TextChanges::NONE,
             group: Group {
                 undo: Vec::new(),
                 redo: Vec::new(),
@@ -605,7 +607,7 @@ struct Transaction<'a> {
     simulation: &'a mut Simulation,
     side: Side,
     now: Instant,
-    change: TextChange,
+    change: TextChanges,
     group: Group,
 }
 
@@ -624,7 +626,7 @@ impl Transaction<'_> {
         let Some(made) = self.simulation.submit(self.side, op, self.now) else {
             return;
         };
-        self.change = self.change.then(made);
+        self.change.then(&made);
         self.group.undo.push(RichOp::Text(undo));
         self.group.redo.push(RichOp::Text(redo));
     }
@@ -710,7 +712,7 @@ impl DocumentEdit for Transaction<'_> {
             return;
         };
         let (made, id) = self.simulation.mark(self.side, op.clone(), self.now);
-        self.change = self.change.then(made);
+        self.change.then(&made);
         self.group.undo.push(RichOp::Unformat(id));
         self.group.redo.push(RichOp::Format(op));
     }

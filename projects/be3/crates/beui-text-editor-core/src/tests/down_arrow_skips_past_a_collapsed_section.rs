@@ -8,7 +8,7 @@ fn down_arrow_skips_past_a_collapsed_section() {
 
     tester.set_cursor(tester.pos(1));
     tester.execute(EditorCommand::Collapse);
-    assert!(tester.editor.collapsible_sections()[0].collapsed);
+    assert_eq!(tester.folded(), [0]);
 
     tester.execute(EditorCommand::MoveCursorUpDown {
         direction: UDDirection::Down,

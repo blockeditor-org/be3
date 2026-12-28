@@ -1,4 +1,4 @@
-use std::{cmp::Ordering, ops::Range, sync::Arc};
+use std::{cmp::Ordering, ops::Range, rc::Rc, sync::Arc};
 
 use be_lib_diff::text_regions;
 use be_lib_graphemes::{WordClass, is_grapheme_boundary, word_around, word_classes};
@@ -14,7 +14,7 @@ use rows::step_row;
 pub use rows::{RowStep, VerticalMoveStart, VisualRows};
 
 use crate::{
-    Highlighter, Language, Pos, SyntaxHighlight,
+    Highlighter, Language, Lines, Pos, SyntaxHighlight,
     document::{Document, DocumentRead, DocumentView, TextIndentation, TextLanguage},
     rich::{MarkSet, Name, Value},
     schema::{ListMarker, Schema},
@@ -298,17 +298,24 @@ pub struct FindStatus {
     pub current: Option<usize>,
 }
 
+/// Lines folded under the one before them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct CollapsibleSection {
-    pub line_start: usize,
-
-    pub line_end: usize,
-
-    pub content_end: usize,
-
-    pub collapsed: bool,
-
+pub struct Fold {
+    pub line: usize,
+    /// The last of those under it.
+    pub last: usize,
+    /// Whether a cursor among them shows them for as long as it is there.
     pub revealed: bool,
+}
+
+impl Fold {
+    /// The lines it hides, none while it is revealed.
+    pub fn hidden(&self) -> Range<usize> {
+        match self.revealed {
+            true => self.line..self.line,
+            false => self.line + 1..self.last + 1,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -356,17 +363,10 @@ pub struct Core {
     highlighter_language: Option<TextLanguage>,
 
     collapse_state: Vec<Position>,
-    section_shapes: std::cell::RefCell<Option<(u64, Arc<[SectionShape]>)>>,
+    lines: std::cell::RefCell<Option<(u64, Rc<Lines>)>>,
     composition: Option<(Position, Pos)>,
     typing: Option<(Position, MarkSet)>,
     schema: Option<Arc<dyn Schema>>,
-}
-
-#[derive(Clone, Copy)]
-struct SectionShape {
-    line_start: usize,
-    line_end: usize,
-    content_end: usize,
 }
 
 impl Core {
@@ -379,7 +379,7 @@ impl Core {
             highlighter: None,
             highlighter_language: None,
             collapse_state: Vec::new(),
-            section_shapes: std::cell::RefCell::new(None),
+            lines: std::cell::RefCell::new(None),
             composition: None,
             typing: None,
             schema: None,
@@ -612,83 +612,70 @@ impl Core {
             })
     }
 
-    pub fn get_line_start(&self, position: Position) -> Position {
+    /// The lines of the text as it is now.
+    pub fn lines(&self) -> Rc<Lines> {
+        let revision = self.document.revision();
+        let held = self.lines.borrow().clone();
+        if let Some((of, lines)) = &held
+            && *of == revision
+        {
+            return Rc::clone(lines);
+        }
+        let changes = held
+            .as_ref()
+            .and_then(|(of, _)| self.document.changes_since(*of));
         let Some(read) = self.document.read() else {
-            return position;
+            return Rc::default();
         };
         let document = DocumentView::new(&*read);
-        Position::at(
-            &document,
-            line_start(document.bytes(), position.resolve(&document)),
-        )
+        let (bytes, language) = (document.bytes(), document.language());
+        let lines = Rc::new(match (held, changes) {
+            (Some((_, lines)), Some(changes)) if lines.language() == language => {
+                lines.after(bytes, &changes)
+            }
+            _ => Lines::new(bytes, language),
+        });
+        *self.lines.borrow_mut() = Some((revision, Rc::clone(&lines)));
+        lines
     }
 
-    pub fn collapsible_sections(&self) -> Vec<CollapsibleSection> {
-        let revision = self.document.revision();
+    /// What is folded, by line.
+    pub fn folds(&self) -> Vec<Fold> {
+        if self.collapse_state.is_empty() {
+            return Vec::new();
+        }
+        let lines = self.lines();
         let Some(read) = self.document.read() else {
             return Vec::new();
         };
-        let document = DocumentView::new(&*read);
-        self.collapsible_sections_in(&document, revision)
+        self.folds_in(&*read, &lines)
     }
 
-    fn section_shapes(&self, document: &DocumentView<'_>, revision: u64) -> Arc<[SectionShape]> {
-        if let Some((held, shapes)) = &*self.section_shapes.borrow()
-            && *held == revision
-        {
-            return Arc::clone(shapes);
-        }
-        let bytes = document.bytes();
-        let language = document.language();
-        let mut shapes = Vec::new();
-        let mut start = 0;
-        while start < bytes.len() {
-            if let Some(content_end) = collapsible_section_end(bytes, language, start) {
-                shapes.push(SectionShape {
-                    line_start: start,
-                    line_end: line_end(bytes, start),
-                    content_end,
+    fn folds_in(&self, document: &dyn DocumentRead, lines: &Lines) -> Vec<Fold> {
+        let within = |fold: Range<usize>, position: Position| {
+            fold.contains(&lines.line_of(position.resolve(document)))
+        };
+        let mut folds: Vec<Fold> = self
+            .collapse_state
+            .iter()
+            .filter_map(|position| {
+                let line = line_at(document, lines, *position)?;
+                let last = lines.fold_end(line)?;
+                let under = line + 1..last + 1;
+                let revealed = self.cursor_positions.iter().any(|cursor| {
+                    within(under.clone(), cursor.pos.anchor)
+                        || within(under.clone(), cursor.pos.focus)
                 });
-            }
-            start = next_line_start(bytes, start);
-        }
-        let shapes: Arc<[SectionShape]> = shapes.into();
-        *self.section_shapes.borrow_mut() = Some((revision, Arc::clone(&shapes)));
-        shapes
-    }
-
-    fn collapsible_sections_in(
-        &self,
-        document: &DocumentView<'_>,
-        revision: u64,
-    ) -> Vec<CollapsibleSection> {
-        let bytes = document.bytes();
-        let mut sections = Vec::new();
-        for shape in self.section_shapes(document, revision).iter() {
-            let (start, content_end) = (shape.line_start, shape.content_end);
-            {
-                let hidden_start = next_line_start(bytes, start);
-                let stored = self
-                    .collapse_state
-                    .iter()
-                    .any(|position| position.resolve(document) == start);
-                let revealed = stored
-                    && self.cursor_positions.iter().any(|cursor| {
-                        let anchor = cursor.pos.anchor.resolve(document);
-                        let focus = cursor.pos.focus.resolve(document);
-                        (hidden_start..=content_end).contains(&anchor)
-                            || (hidden_start..=content_end).contains(&focus)
-                    });
-                sections.push(CollapsibleSection {
-                    line_start: start,
-                    line_end: shape.line_end,
-                    content_end,
-                    collapsed: stored && !revealed,
+                Some(Fold {
+                    line,
+                    last,
                     revealed,
-                });
-            }
-        }
-        sections
+                })
+            })
+            .collect();
+        folds.sort_unstable_by_key(|fold| fold.line);
+        folds.dedup();
+        folds
     }
 
     pub fn normalize_cursors(&mut self) {
@@ -849,13 +836,13 @@ impl Core {
         stop: CursorLeftRightStop,
         mode: MoveMode,
     ) {
-        let revision = self.document.revision();
+        let lines = self.lines();
         let Some(read) = self.document.read() else {
             return;
         };
         let document = DocumentView::new(&*read);
         let stops = self.cursor_stops();
-        let sections = self.collapsible_sections_in(&document, revision);
+        let folds = self.folds_in(&document, &lines);
         let mut opened = Vec::new();
         for cursor in &mut self.cursor_positions {
             let current = resolve_selection(&document, cursor.pos);
@@ -875,11 +862,11 @@ impl Core {
             let focus = cursor.pos.focus.resolve(&document);
             if direction == LRDirection::Right
                 && stop != CursorLeftRightStop::Document
-                && let Some(section) = sections
+                && let Some(fold) = folds
                     .iter()
-                    .find(|section| section.collapsed && section.line_end == focus)
+                    .find(|fold| !fold.revealed && lines.range(fold.line).end == focus)
             {
-                opened.push(section.line_start);
+                opened.push(lines.start(fold.line));
                 continue;
             }
             let moved = match stop == CursorLeftRightStop::Line
@@ -983,12 +970,16 @@ impl Core {
         if mode == VerticalMoveMode::Move && self.open_line_past_edge(direction) {
             return;
         }
-        let revision = self.document.revision();
+        let lines = self.lines();
         let Some(read) = self.document.read() else {
             return;
         };
         let document = DocumentView::new(&*read);
-        let sections = self.collapsible_sections_in(&document, revision);
+        let folds = self.folds_in(&document, &lines);
+        let shown = Shown {
+            lines: &lines,
+            folds: &folds,
+        };
         let stops = self.cursor_stops();
         let original_len = self.cursor_positions.len();
         for index in 0..original_len {
@@ -1003,18 +994,10 @@ impl Core {
             let stopped = rows
                 .zip(x)
                 .and_then(|(rows, x)| {
-                    step_row(&document, &sections, rows, focus, direction, x, stop, stops)
+                    step_row(&document, shown, rows, focus, direction, x, stop, stops)
                 })
                 .unwrap_or_else(|| {
-                    step_line(
-                        &document,
-                        &sections,
-                        focus,
-                        start_index,
-                        direction,
-                        stop,
-                        stops,
-                    )
+                    step_line(&document, shown, focus, start_index, direction, stop, stops)
                 });
             let stopped_position = Position::at(&document, stopped);
             let start = Some(VerticalMoveStart::new(
@@ -1608,36 +1591,31 @@ impl Core {
         }
     }
 
-    fn touched_collapsible_line_starts(&self, document: &DocumentView<'_>) -> Vec<usize> {
-        let bytes = document.bytes();
-        let language = document.language();
+    /// Where the lines start that a cursor touches and others fold under.
+    fn touched_fold_starts(&self, document: &DocumentView<'_>, lines: &Lines) -> Vec<usize> {
         let mut starts = Vec::new();
         for cursor in &self.cursor_positions {
             let range = resolve_selection(document, cursor.pos);
-            let mut line = line_start(bytes, range.left);
-            loop {
-                if collapsible_section_end(bytes, language, line).is_some()
-                    && !starts.contains(&line)
-                {
-                    starts.push(line);
+            let first = lines.line_of(range.left);
+            for line in first..=lines.line_of(range.right) {
+                let start = lines.start(line);
+                let touched = line == first || start < range.right;
+                if touched && lines.folds(line) && !starts.contains(&start) {
+                    starts.push(start);
                 }
-                let next = next_line_start(bytes, line);
-                if next >= range.right || next == bytes.len() {
-                    break;
-                }
-                line = next;
             }
         }
         starts
     }
 
     fn collapse(&mut self) {
+        let lines = self.lines();
         let Some(read) = self.document.read() else {
             return;
         };
         let document = DocumentView::new(&*read);
         let additions = self
-            .touched_collapsible_line_starts(&document)
+            .touched_fold_starts(&document, &lines)
             .into_iter()
             .filter(|start| {
                 !self
@@ -1651,24 +1629,25 @@ impl Core {
     }
 
     fn uncollapse(&mut self) {
+        let lines = self.lines();
         let Some(read) = self.document.read() else {
             return;
         };
         let document = DocumentView::new(&*read);
-        let starts = self.touched_collapsible_line_starts(&document);
+        let starts = self.touched_fold_starts(&document, &lines);
         self.collapse_state
             .retain(|position| !starts.contains(&position.resolve(&document)));
     }
 
     fn toggle_collapse_at(&mut self, position: Position) {
+        let lines = self.lines();
         let Some(read) = self.document.read() else {
             return;
         };
         let document = DocumentView::new(&*read);
-        let start = line_start(document.bytes(), position.resolve(&document));
-        let Some(content_end) =
-            collapsible_section_end(document.bytes(), document.language(), start)
-        else {
+        let line = lines.line_of(position.resolve(&document));
+        let start = lines.start(line);
+        let Some(last) = lines.fold_end(line) else {
             return;
         };
         match self
@@ -1680,14 +1659,12 @@ impl Core {
                 self.collapse_state.remove(index);
             }
             None => {
-                let hidden_start = next_line_start(document.bytes(), start);
                 let header = Position::at(&document, start);
+                let hidden = |position: Position| {
+                    (line + 1..=last).contains(&lines.line_of(position.resolve(&document)))
+                };
                 for cursor in &mut self.cursor_positions {
-                    let anchor = cursor.pos.anchor.resolve(&document);
-                    let focus = cursor.pos.focus.resolve(&document);
-                    if (hidden_start..=content_end).contains(&anchor)
-                        || (hidden_start..=content_end).contains(&focus)
-                    {
+                    if hidden(cursor.pos.anchor) || hidden(cursor.pos.focus) {
                         *cursor = CursorPosition::at(header);
                     }
                 }
@@ -2231,62 +2208,28 @@ fn line_end(bytes: &[u8], index: usize) -> usize {
     memchr::memchr(b'\n', &bytes[start..]).map_or(bytes.len(), |newline| start + newline)
 }
 
-fn heading_level(bytes: &[u8], start: usize) -> Option<u8> {
-    let rest = bytes.get(start..)?;
-    let hashes = rest.iter().take_while(|&&byte| byte == b'#').count();
-    ((1..=6).contains(&hashes) && rest.get(hashes) == Some(&b' ')).then_some(hashes as u8)
+/// The line `position` is at the very start of, if it is.
+fn line_at(document: &dyn DocumentRead, lines: &Lines, position: Position) -> Option<usize> {
+    let byte = position.resolve(document);
+    let line = lines.line_of(byte);
+    (lines.start(line) == byte).then_some(line)
 }
 
-fn indent_columns(bytes: &[u8], start: usize) -> Option<usize> {
-    let mut columns = 0;
-    let mut index = start;
-    loop {
-        match bytes.get(index) {
-            Some(b' ') => columns += 1,
-            Some(b'\t') => columns += 4 - columns % 4,
-            Some(b'\n') | None => return None,
-            Some(_) => return Some(columns),
-        }
-        index += 1;
-    }
+/// The lines of a text and those among them it folds.
+#[derive(Clone, Copy)]
+struct Shown<'a> {
+    lines: &'a Lines,
+    folds: &'a [Fold],
 }
 
-fn markdown_section_end(bytes: &[u8], start: usize) -> Option<usize> {
-    let level = heading_level(bytes, start)?;
-    let mut cursor = next_line_start(bytes, start);
-    let mut end = None;
-    while cursor < bytes.len() {
-        if heading_level(bytes, cursor).is_some_and(|next| next <= level) {
-            break;
+impl Shown<'_> {
+    /// The fold that hides the line `byte` is in.
+    fn hiding(&self, byte: usize) -> Option<&Fold> {
+        if self.folds.is_empty() {
+            return None;
         }
-        if indent_columns(bytes, cursor).is_some() {
-            end = Some(line_end(bytes, cursor));
-        }
-        cursor = next_line_start(bytes, cursor);
-    }
-    end
-}
-
-fn indent_section_end(bytes: &[u8], start: usize) -> Option<usize> {
-    let indent = indent_columns(bytes, start)?;
-    let mut cursor = next_line_start(bytes, start);
-    let mut end = None;
-    while cursor < bytes.len() {
-        match indent_columns(bytes, cursor) {
-            Some(next) if next <= indent => break,
-            Some(_) => end = Some(line_end(bytes, cursor)),
-            None => {}
-        }
-        cursor = next_line_start(bytes, cursor);
-    }
-    end
-}
-
-fn collapsible_section_end(bytes: &[u8], language: TextLanguage, start: usize) -> Option<usize> {
-    match language {
-        TextLanguage::Markdown => markdown_section_end(bytes, start),
-        TextLanguage::RichText => None,
-        _ => indent_section_end(bytes, start),
+        let line = self.lines.line_of(byte);
+        self.folds.iter().find(|fold| fold.hidden().contains(&line))
     }
 }
 
@@ -2294,7 +2237,7 @@ fn collapsible_section_end(bytes: &[u8], language: TextLanguage, start: usize) -
 /// `goal` in its own line: what vertical moves do when no view answers.
 fn step_line(
     document: &DocumentView<'_>,
-    sections: &[CollapsibleSection],
+    shown: Shown<'_>,
     focus: usize,
     goal: usize,
     direction: UDDirection,
@@ -2311,7 +2254,11 @@ fn step_line(
         UDDirection::Up => line_start(bytes, current_line_start - 1),
         UDDirection::Down => next_line_start(bytes, current_line_start),
     };
-    let new_line_start = skip_hidden_line(bytes, sections, new_line_start, direction);
+    let new_line_start = match (shown.hiding(new_line_start), direction) {
+        (None, _) => new_line_start,
+        (Some(fold), UDDirection::Up) => shown.lines.start(fold.line),
+        (Some(fold), UDDirection::Down) => shown.lines.start(fold.last + 1),
+    };
     let new_line_end = line_end(bytes, new_line_start);
     if direction == UDDirection::Down && line_end(bytes, current_line_start) == document.len() {
         return new_line_end;
@@ -2342,25 +2289,6 @@ fn step_line(
     } else {
         right
     }
-}
-
-fn skip_hidden_line(
-    bytes: &[u8],
-    sections: &[CollapsibleSection],
-    line_start_idx: usize,
-    direction: UDDirection,
-) -> usize {
-    sections
-        .iter()
-        .find(|section| {
-            section.collapsed
-                && line_start_idx > section.line_start
-                && line_start_idx <= section.content_end
-        })
-        .map_or(line_start_idx, |section| match direction {
-            UDDirection::Down => next_line_start(bytes, section.content_end),
-            UDDirection::Up => section.line_start,
-        })
 }
 
 fn measure_indent(bytes: &[u8], start: usize, width: usize) -> (usize, usize) {

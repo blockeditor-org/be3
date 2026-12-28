@@ -400,7 +400,7 @@ impl TextLineHandle {
                 return String::new();
             }
             content.track();
-            let start = model.start();
+            let start = model.start.get();
             state.with_snapshot(|snapshot| {
                 snapshot
                     .formats
@@ -414,7 +414,7 @@ impl TextLineHandle {
     }
 
     pub fn code_text(&self) -> String {
-        let start = untrack(|| self.model.start());
+        let start = untrack(|| self.model.start.get());
         self.state
             .with_snapshot(|snapshot| code_block_text(&snapshot.bytes, snapshot.highlight(), start))
     }

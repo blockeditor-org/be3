@@ -1,17 +1,5 @@
 use super::*;
 
-struct Random(u64);
-
-impl Random {
-    fn below(&mut self, bound: usize) -> usize {
-        self.0 = self
-            .0
-            .wrapping_mul(6364136223846793005)
-            .wrapping_add(1442695040888963407);
-        ((self.0 >> 33) as usize) % bound.max(1)
-    }
-}
-
 fn afresh(marks: &Marks, text: &Sequence<u8>) -> std::sync::Arc<Formats> {
     let mut fresh = Marks::default();
     for mark in marks.marks() {

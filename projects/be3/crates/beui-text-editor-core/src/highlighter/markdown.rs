@@ -2,7 +2,7 @@ use std::ops::Range;
 use tree_sitter_md::{MarkdownCursor, MarkdownTree};
 
 use super::{Language, SynHlColorScope, SynHlFontFamily, SynHlStyle, SynHlTextSize};
-use crate::TextChange;
+use crate::TextChanges;
 use crate::schema::{LineLook, ListMarker, TableLine, TableRow, join_neighbours};
 
 pub(super) fn styles_in(tree: &MarkdownTree, window: Range<usize>) -> Vec<SynHlStyle> {
@@ -525,8 +525,8 @@ fn line_end_after(bytes: &[u8], index: usize) -> usize {
         .map_or(bytes.len(), |newline| index + newline + 1)
 }
 
-pub(super) fn touched_lines(bytes: &[u8], start: usize, end: usize) -> Range<usize> {
-    line_start_before(bytes, start)..line_end_after(bytes, end)
+pub(super) fn touched_lines(bytes: &[u8], touched: &Range<usize>) -> Range<usize> {
+    line_start_before(bytes, touched.start)..line_end_after(bytes, touched.end)
 }
 
 fn is_fence_line(line: &[u8]) -> bool {
@@ -550,16 +550,16 @@ pub(super) fn shifted_fences(
     old_bytes: &[u8],
     old_fences: &[Range<usize>],
     bytes: &[u8],
-    change: TextChange,
+    changes: &TextChanges,
 ) -> Vec<Range<usize>> {
-    let old_lines = touched_lines(old_bytes, change.start, change.old_end);
-    let new_lines = touched_lines(bytes, change.start, change.new_end);
-    if has_fence_line(&old_bytes[old_lines]) || has_fence_line(&bytes[new_lines]) {
+    let fenced = |bytes: &[u8], touched| has_fence_line(&bytes[touched_lines(bytes, touched)]);
+    let mut changed = changes.iter();
+    if changed.any(|change| fenced(old_bytes, &change.old) || fenced(bytes, &change.new)) {
         return fences(bytes);
     }
     let shifted: Option<Vec<Range<usize>>> = old_fences
         .iter()
-        .map(|fence| Some(change.moved(fence.start)?..change.moved(fence.end)?))
+        .map(|fence| Some(changes.moved(fence.start)?..changes.moved(fence.end)?))
         .collect();
     shifted.unwrap_or_else(|| fences(bytes))
 }

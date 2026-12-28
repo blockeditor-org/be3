@@ -5,10 +5,10 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use beui_text_editor_core::{
-    CollapsibleSection, CopyMode, Core, CursorHorizontalPositionMetric, CursorLeftRightStop,
-    CursorPosition, EditorCommand, FindDirection, FindStatus, Formats, MarkdownCommand, Position,
-    RowStep, Schema, Selected, SyntaxHighlight, TextChange, TextFragment, TextIndentation,
-    TextLanguage, UDDirection, VerticalMoveMode, VisualRows,
+    CopyMode, Core, CursorHorizontalPositionMetric, CursorLeftRightStop, CursorPosition,
+    EditorCommand, FindDirection, FindStatus, Fold, Formats, Lines, MarkdownCommand, Position,
+    RowStep, Schema, Selected, SyntaxHighlight, TextFragment, TextIndentation, TextLanguage,
+    UDDirection, VerticalMoveMode, VisualRows,
 };
 
 use beui_view::reactive::*;
@@ -20,7 +20,7 @@ use beui_view::types::{Piece, RichOptions};
 use beui_view::types::{Pos2, Rect, Vec2};
 
 use super::geometry::DocumentGeometry;
-use super::rows::{Prose, RowInputs, RowOptions, build_row, line_range, line_starts};
+use super::rows::{Prose, RowInputs, RowOptions, build_row};
 
 /// Where a text area is scrolled to, as a place in the text: the line at the top of the view,
 /// by the byte it starts at, and how far into that line the view begins. A width or font change
@@ -51,10 +51,9 @@ pub struct Snapshot {
     pub loaded: bool,
     pub revision: u64,
     pub bytes: Arc<[u8]>,
-    pub starts: Rc<Vec<usize>>,
+    pub lines: Rc<Lines>,
     pub language: TextLanguage,
-    pub sections: Vec<CollapsibleSection>,
-    pub hidden: Vec<Range<usize>>,
+    pub folds: Vec<Fold>,
     pub highlight: Option<SyntaxHighlight>,
     pub formats: Option<Arc<Formats>>,
 }
@@ -64,6 +63,12 @@ impl Snapshot {
         self.highlight
             .as_ref()
             .expect("a snapshot is only read once it has been filled in")
+    }
+
+    /// Whether lines are hidden under the one that starts at `start`.
+    pub fn collapsed(&self, start: usize) -> bool {
+        let mut folds = self.folds.iter().filter(|fold| !fold.revealed);
+        folds.any(|fold| self.lines.start(fold.line) == start)
     }
 }
 
@@ -457,16 +462,13 @@ impl TextAreaState {
         let Some(cursor) = core.cursor_positions().first() else {
             return false;
         };
-        let line_start = core.get_line_start(cursor.pos.focus);
-        let Some(line_start) = core.position_index(line_start) else {
+        let Some(focus) = core.position_index(cursor.pos.focus) else {
             return false;
         };
-        inner
-            .snapshot
-            .borrow()
-            .sections
-            .iter()
-            .any(|section| section.line_start == line_start && section.collapsed)
+        let snapshot = inner.snapshot.borrow();
+        let line = snapshot.lines.line_of(focus);
+        let mut folds = snapshot.folds.iter();
+        folds.any(|fold| fold.line == line && !fold.revealed)
     }
 
     pub fn reveal_cursor(&self) {
@@ -578,9 +580,12 @@ impl TextAreaState {
         inner.layout.set(layout);
     }
 
-    pub fn sections(&self) -> Vec<CollapsibleSection> {
+    /// Whether what is under `line` is folded, `None` where nothing is.
+    pub fn fold_of(&self, line: usize) -> Option<bool> {
         let inner = self.0.value();
-        inner.snapshot.borrow().sections.clone()
+        let snapshot = inner.snapshot.borrow();
+        let folds = line < snapshot.lines.count() && snapshot.lines.folds(line);
+        folds.then(|| snapshot.folds.iter().any(|fold| fold.line == line))
     }
 
     pub fn selecting(&self) -> bool {
@@ -677,13 +682,8 @@ impl TextAreaState {
             true => wrap_width.max(1.0),
             false => f32::INFINITY,
         };
-        let starts = match snapshot.starts.is_empty() {
-            true => vec![0],
-            false => snapshot.starts.to_vec(),
-        };
-        let mut lines = Vec::with_capacity(starts.len());
-        for line in 0..starts.len() {
-            let (start, end, newline) = line_range(&snapshot.bytes, &starts, line)?;
+        let mut lines = Vec::with_capacity(snapshot.lines.count());
+        for (line, range) in snapshot.lines.ranges().enumerate() {
             let shown = (snapshot.bytes.is_empty() && !placeholder.is_empty() && line == 0)
                 .then_some(placeholder);
             let inputs = RowInputs {
@@ -694,7 +694,7 @@ impl TextAreaState {
                 placeholder: shown,
                 columns: None,
             };
-            let row = build_row(&inputs, start, end, newline);
+            let row = build_row(&inputs, range);
             let quote = row.look.quote;
             let options = RichOptions {
                 wrap_width: (wrap - quote as f32 * square).max(1.0),
@@ -881,9 +881,9 @@ impl TextAreaState {
     fn sync_document(&self) {
         let inner = self.0.value();
         let revision = inner.core.borrow().document().revision();
-        let (sections, language) = {
+        let (folds, language) = {
             let core = inner.core.borrow();
-            (core.collapsible_sections(), core.language())
+            (core.folds(), core.language())
         };
         let loaded = inner.core.borrow().document().read().is_some();
         {
@@ -892,7 +892,7 @@ impl TextAreaState {
                 && snapshot.loaded == loaded
                 && snapshot.revision == revision
                 && snapshot.language == language
-                && snapshot.sections == sections
+                && snapshot.folds == folds
             {
                 return;
             }
@@ -901,26 +901,7 @@ impl TextAreaState {
         let bytes = highlight
             .bytes()
             .unwrap_or_else(|| read_bytes(&inner.core.borrow()).into());
-        let change = {
-            let snapshot = inner.snapshot.borrow();
-            (snapshot.highlight.is_some() && snapshot.loaded && snapshot.language == language)
-                .then(|| {
-                    inner
-                        .core
-                        .borrow()
-                        .document()
-                        .changes_since(snapshot.revision)
-                })
-                .flatten()
-        };
-        let starts = {
-            let snapshot = inner.snapshot.borrow();
-            match change {
-                Some(change) => Rc::new(shifted_line_starts(&snapshot.starts, &bytes, change)),
-                None => Rc::new(line_starts(&bytes)),
-            }
-        };
-        let hidden = hidden_ranges(&sections);
+        let lines = inner.core.borrow().lines();
         let formats = (language == TextLanguage::RichText)
             .then(|| {
                 let core = inner.core.borrow();
@@ -930,11 +911,10 @@ impl TextAreaState {
         *inner.snapshot.borrow_mut() = Snapshot {
             loaded,
             revision,
-            starts,
+            lines,
             bytes,
             language,
-            sections,
-            hidden,
+            folds,
             highlight: Some(highlight),
             formats,
         };
@@ -965,37 +945,9 @@ impl TextAreaState {
     }
 }
 
-fn shifted_line_starts(starts: &[usize], bytes: &[u8], change: TextChange) -> Vec<usize> {
-    if starts.is_empty() {
-        return line_starts(bytes);
-    }
-    let kept = starts.partition_point(|start| *start <= change.start);
-    let after = starts.partition_point(|start| *start <= change.old_end);
-    let mut shifted = Vec::with_capacity(starts.len());
-    shifted.extend_from_slice(&starts[..kept]);
-    shifted.extend(
-        memchr::memchr_iter(b'\n', &bytes[change.start..change.new_end])
-            .map(|at| change.start + at + 1),
-    );
-    shifted.extend(
-        starts[after..]
-            .iter()
-            .map(|start| start - change.old_end + change.new_end),
-    );
-    shifted
-}
-
 fn read_bytes(core: &Core) -> Vec<u8> {
     let Some(read) = core.document().read() else {
         return Vec::new();
     };
     read.slice(0..read.len()).into_owned()
-}
-
-pub fn hidden_ranges(sections: &[CollapsibleSection]) -> Vec<Range<usize>> {
-    sections
-        .iter()
-        .filter(|section| section.collapsed)
-        .map(|section| section.line_end + 1..section.content_end + 1)
-        .collect()
 }

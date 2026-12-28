@@ -13,7 +13,7 @@ fn a_long_selection_by_another_is_told_by_an_excerpt_and_its_length() {
     };
 
     assert_eq!(
-        others(text.as_bytes(), &[0], &[cursor], false).as_deref(),
+        others(text.as_bytes(), &Lines::default(), &[cursor], false).as_deref(),
         Some(
             "Another person selects \u{201c}brave new w\u{f6}rld, \u{e9}t\u{e9} aft\u{2026}\u{201d} \
              (30 characters)"

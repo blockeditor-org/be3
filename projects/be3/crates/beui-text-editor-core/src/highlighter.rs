@@ -3,10 +3,10 @@ use std::sync::{Arc, Mutex};
 
 use tree_sitter::{InputEdit, Parser, Point, Tree};
 
-use crate::TextChange;
 use crate::document::{Document, DocumentView, TextLanguage};
 use crate::rich::Formats;
 use crate::schema::{LineLook, Plain, Schema};
+use crate::{TextChange, TextChanges};
 
 mod markdown;
 mod rust;
@@ -291,13 +291,17 @@ impl MarkdownSource {
         (range.start, window)
     }
 
-    fn successor(&self, bytes: Arc<[u8]>, change: TextChange) -> Self {
-        let fences = markdown::shifted_fences(&self.bytes, &self.fences, &bytes, change);
+    fn successor(&self, bytes: Arc<[u8]>, changes: &TextChanges) -> Self {
+        let fences = markdown::shifted_fences(&self.bytes, &self.fences, &bytes, changes);
         let fences_kept = fences.len() == self.fences.len()
             && self.fences.iter().zip(&fences).all(|(old, new)| {
-                change.moved(old.start) == Some(new.start) && change.moved(old.end) == Some(new.end)
+                changes.moved(old.start) == Some(new.start)
+                    && changes.moved(old.end) == Some(new.end)
             });
-        let touched = markdown::touched_lines(&self.bytes, change.start, change.old_end);
+        let touched: Vec<Range<usize>> = changes
+            .iter()
+            .map(|change| markdown::touched_lines(&self.bytes, &change.old))
+            .collect();
         let held = match fences_kept {
             false => Vec::new(),
             true => self
@@ -308,15 +312,11 @@ impl MarkdownSource {
                 .iter()
                 .filter_map(|held| {
                     let end = held.start + held.window.len;
-                    let start = if end < touched.start {
-                        held.start
-                    } else if held.start >= touched.end {
-                        change.moved(held.start)?
-                    } else {
-                        return None;
-                    };
-                    Some(HeldWindow {
-                        start,
+                    let kept = touched
+                        .iter()
+                        .all(|lines| end < lines.start || held.start >= lines.end);
+                    kept.then_some(HeldWindow {
+                        start: changes.moved(held.start)?,
                         window: Arc::clone(&held.window),
                         used: held.used,
                     })
@@ -519,51 +519,17 @@ impl Highlighter {
         let read = self.document.read()?;
         let document = DocumentView::new(&*read);
         let bytes = document.bytes();
-        let logged = self
-            .parsed_revision
-            .and_then(|parsed| self.document.changes_since(parsed));
-        let edit = if let Some(change) = logged {
-            Some(InputEdit {
-                start_byte: change.start,
-                old_end_byte: change.old_end,
-                new_end_byte: change.new_end,
-                start_position: byte_point(&self.parsed_bytes, change.start),
-                old_end_position: byte_point(&self.parsed_bytes, change.old_end),
-                new_end_position: byte_point(bytes, change.new_end),
-            })
-        } else if self.parsed_revision.is_some() {
-            let prefix = self
-                .parsed_bytes
-                .iter()
-                .zip(bytes)
-                .take_while(|(left, right)| left == right)
-                .count();
-            let maximum_suffix = self.parsed_bytes.len().min(bytes.len()) - prefix;
-            let suffix = self
-                .parsed_bytes
-                .iter()
-                .rev()
-                .zip(bytes.iter().rev())
-                .take(maximum_suffix)
-                .take_while(|(left, right)| left == right)
-                .count();
-            let old_end = self.parsed_bytes.len() - suffix;
-            let new_end = bytes.len() - suffix;
-            Some(InputEdit {
-                start_byte: prefix,
-                old_end_byte: old_end,
-                new_end_byte: new_end,
-                start_position: byte_point(&self.parsed_bytes, prefix),
-                old_end_position: byte_point(&self.parsed_bytes, old_end),
-                new_end_position: byte_point(bytes, new_end),
-            })
-        } else {
-            None
-        };
+        let changes = self.parsed_revision.map(|parsed| {
+            let logged = self.document.changes_since(parsed);
+            logged.unwrap_or_else(|| TextChanges::between(&self.parsed_bytes, bytes))
+        });
         match &mut self.backend {
             ParserBackend::TreeSitter { parser, tree } => {
-                if let (Some(tree), Some(edit)) = (tree.as_mut(), edit.as_ref()) {
-                    tree.edit(edit);
+                if let (Some(tree), Some(changes)) = (tree.as_mut(), &changes) {
+                    // From the last, so each is still where it was.
+                    for change in changes.iter().rev() {
+                        tree.edit(&input_edit(change, &self.parsed_bytes, bytes));
+                    }
                 }
                 *tree = parser.parse(bytes, tree.as_ref());
             }
@@ -606,7 +572,7 @@ impl Highlighter {
                 .as_ref()
                 .and_then(|(held, _)| self.document.changes_since(*held));
             let source = Arc::new(match (self.markdown.take(), change) {
-                (Some((_, previous)), Some(change)) => previous.successor(bytes, change),
+                (Some((_, previous)), Some(change)) => previous.successor(bytes, &change),
                 _ => MarkdownSource::new(bytes),
             });
             self.markdown = Some((revision, Arc::clone(&source)));
@@ -674,6 +640,26 @@ impl Highlighter {
             node = current.parent();
         }
         result
+    }
+}
+
+fn input_edit(change: &TextChange, old: &[u8], new: &[u8]) -> InputEdit {
+    let start = byte_point(old, change.old.start);
+    let inserted = &new[change.new.clone()];
+    let within = byte_point(inserted, inserted.len());
+    InputEdit {
+        start_byte: change.old.start,
+        old_end_byte: change.old.end,
+        new_end_byte: change.old.start + inserted.len(),
+        start_position: start,
+        old_end_position: byte_point(old, change.old.end),
+        new_end_position: Point {
+            row: start.row + within.row,
+            column: match within.row {
+                0 => start.column + within.column,
+                _ => within.column,
+            },
+        },
     }
 }
 
