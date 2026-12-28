@@ -8,6 +8,7 @@ use beui_types::Color;
 use beui_types::Corners;
 use beui_types::Direction;
 use beui_types::NodeId;
+use beui_types::Palette;
 use beui_types::PixelGrid;
 use beui_types::{Rect, Vec2, vec2};
 
@@ -53,6 +54,8 @@ pub struct FrameNode {
     laid_inset: Vec2,
     pub rotate: f32,
     pub opacity: f32,
+    /// What the colour variables of what it holds are drawn as.
+    palette: Option<Palette>,
     pub fade_edges: Sides,
     /// Laid out at no size, drawing nothing, and given no spacing in a list (`Element::collapsed`).
     pub collapsed: bool,
@@ -135,28 +138,38 @@ impl FrameNode {
                 EffectPart::Pane { .. } => painter.punch(rect, self.style.radius.least()),
                 EffectPart::Gap { shade } if !fill.is_clear() => {
                     painter.punch(rect, self.style.radius.least());
-                    let fill = doc.preferences().resolve_color(fill);
+                    let fill = painter.color(doc, fill);
                     painter.rect_filled(rect, self.style.radius, fill.scale_alpha(shade));
                 }
                 EffectPart::Gap { .. } => {}
             }
-            if let Some(child) = self.child {
-                crate::paint::paint(doc, painter, rects, child);
-            }
+            self.paint_child(doc, painter, rects);
             self.paint_outline(doc, painter, rect, |outline| outline.over_effect);
             return;
         }
         if !self.style.fill.is_clear() {
-            painter.rect_filled(
-                rect,
-                self.style.radius,
-                doc.preferences().resolve_color(self.style.fill),
-            );
+            painter.rect_filled(rect, self.style.radius, painter.color(doc, self.style.fill));
         }
-        if let Some(child) = self.child {
-            crate::paint::paint(doc, painter, rects, child);
-        }
+        self.paint_child(doc, painter, rects);
         self.paint_outline(doc, painter, rect, |_| true);
+    }
+
+    fn paint_child(&self, doc: &Document, painter: &Painter, rects: &Rects) {
+        let Some(child) = self.child else {
+            return;
+        };
+        let held;
+        let painter = match self
+            .palette
+            .filter(|palette| doc.preferences().has(*palette))
+        {
+            Some(palette) => {
+                held = painter.in_palette(palette);
+                &held
+            }
+            None => painter,
+        };
+        crate::paint::paint(doc, painter, rects, child);
     }
 
     fn paint_outline(
@@ -171,7 +184,7 @@ impl FrameNode {
                 rect.expand(outline.offset),
                 self.style.radius,
                 outline.width,
-                doc.preferences().resolve_color(outline.color),
+                painter.color(doc, outline.color),
             );
         }
     }
@@ -199,7 +212,7 @@ impl FrameNode {
         let past = reach;
         let reach = |whole: bool, reach: f32| if whole { reach } else { 0.0 };
         let radius = self.style.radius;
-        let fill = doc.preferences().resolve_color(self.style.fill);
+        let fill = doc.preferences().resolve_color(self.style.fill, None);
         EffectPane {
             rect: Rect::from_min_max(
                 shown.min - vec2(reach(left, past.left), reach(top, past.top)),
@@ -303,6 +316,7 @@ impl Default for FrameNode {
             laid_inset: Vec2::ZERO,
             rotate: 0.0,
             opacity: 1.0,
+            palette: None,
             fade_edges: Sides::ZERO,
             collapsed: false,
             inert: false,
@@ -618,6 +632,10 @@ impl Element for FrameNode {
             ),
             ("rotate", self.rotate.to_string()),
             ("opacity", self.opacity.to_string()),
+            (
+                "palette",
+                (self.palette).map_or("none", Palette::name).to_owned(),
+            ),
             ("fade edges", sides_label(self.fade_edges)),
         ]
     }
@@ -793,6 +811,12 @@ impl Document {
         };
         if self.arena.get_as::<FrameNode>(frame).opacity != opacity {
             self.arena.paint_mut_as::<FrameNode>(frame).opacity = opacity;
+        }
+    }
+
+    pub fn set_frame_palette(&mut self, frame: NodeOf<FrameNode>, palette: Option<Palette>) {
+        if self.arena.get_as::<FrameNode>(frame).palette != palette {
+            self.arena.paint_mut_as::<FrameNode>(frame).palette = palette;
         }
     }
 

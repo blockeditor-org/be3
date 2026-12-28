@@ -845,7 +845,7 @@ impl Document {
         Rc::clone(&self.animations)
     }
 
-    pub fn set_color_definitions(&mut self, colors: beui_types::ColorDefinitions) {
+    pub fn set_colors(&mut self, colors: beui_types::ColorSheet) {
         if self.preferences.set_colors(colors) {
             self.arena.invalidate();
         }

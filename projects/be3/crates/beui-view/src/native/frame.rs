@@ -22,6 +22,7 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
         translate,
         rotate,
         opacity,
+        palette,
         fade_edges,
         raised,
         collapsed,
@@ -47,6 +48,9 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
     }
     bind_prop(frame, rotate, Document::set_frame_rotate);
     bind_prop(frame, opacity, Document::set_frame_opacity);
+    if !matches!(palette, Prop::Static(None)) {
+        bind_prop(frame, palette, Document::set_frame_palette);
+    }
     bind_prop(frame, fade_edges, Document::set_frame_fade_edges);
     bind_prop(frame, collapsed, Document::set_frame_collapsed);
     bind_prop(frame, inert, Document::set_frame_inert);

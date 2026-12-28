@@ -355,6 +355,7 @@ impl PaintCache {
                     None => {}
                 }
             }
+            self.keep_palettes(&mut children);
             return Visit::Descend {
                 children,
                 every: false,
@@ -368,9 +369,20 @@ impl PaintCache {
         {
             return Visit::Record;
         }
+        self.keep_palettes(&mut children);
         Visit::Descend {
             children,
             every: true,
+        }
+    }
+
+    /// Hands `children` the palettes they were drawn in: a node that stands as it was recorded
+    /// draws its children in those it did.
+    fn keep_palettes(&self, children: &mut [(NodeId, PainterState)]) {
+        for (child, state) in children {
+            if let Some(painted) = self.entries.get(child) {
+                state.palette = painted.placement.own.palette;
+            }
         }
     }
 

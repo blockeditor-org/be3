@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::context::Context;
 use crate::display::Group;
+use crate::document::Document;
 use crate::drawing::Drawing;
 use crate::fade::Fade;
 use crate::node::{SpaceId, SpaceTransform};
@@ -12,6 +13,7 @@ use beui_text_layout::rich::{RichLayout, RichRun, Shaper, SpanKind};
 use beui_types::Color32;
 use beui_types::Image;
 use beui_types::NodeId;
+use beui_types::Palette;
 use beui_types::PixelGrid;
 use beui_types::{FillRule, Path, PathStyle, Stroke};
 use beui_types::{FontId, TextLayout};
@@ -161,6 +163,8 @@ pub struct PainterState {
     pub space: Option<SpaceId>,
     pub scroll: Option<SpaceId>,
     pub rotation: Rotation,
+    /// What it draws colour variables as, where that is not what the document says.
+    pub palette: Option<Palette>,
 }
 
 impl PainterState {
@@ -169,6 +173,7 @@ impl PainterState {
             && self.space == other.space
             && self.rotation == other.rotation
             && self.pixels_per_point == other.pixels_per_point
+            && self.palette == other.palette
     }
 
     pub fn sees(self, other: Self) -> bool {
@@ -250,16 +255,16 @@ impl PainterState {
 }
 
 thread_local! {
-    static COLORS: std::cell::RefCell<Option<(Rc<beui_types::ColorDefinitions>, beui_types::ColorScheme)>> =
+    static COLORS: std::cell::RefCell<Option<(Rc<beui_types::ColorSheet>, beui_types::ColorScheme)>> =
         const { std::cell::RefCell::new(None) };
 }
 
 pub(crate) fn with_colors<R>(
-    definitions: Rc<beui_types::ColorDefinitions>,
+    colors: Rc<beui_types::ColorSheet>,
     scheme: beui_types::ColorScheme,
     run: impl FnOnce() -> R,
 ) -> R {
-    let held = COLORS.with(|colors| colors.replace(Some((definitions, scheme))));
+    let held = COLORS.with(|current| current.replace(Some((colors, scheme))));
     let result = run();
     COLORS.with(|colors| *colors.borrow_mut() = held);
     result
@@ -299,9 +304,14 @@ impl Painter {
             return color;
         }
         COLORS.with(|colors| match &*colors.borrow() {
-            Some((definitions, scheme)) => color.resolve_in(definitions, *scheme),
+            Some((colors, scheme)) => colors.resolve(color, self.state.palette, *scheme),
             None => color.resolve(|_| None),
         })
+    }
+
+    /// What `color` is drawn as here, in `doc`.
+    pub(crate) fn color(&self, doc: &Document, color: beui_types::Color) -> Color32 {
+        doc.preferences().resolve_color(color, self.state.palette)
     }
 
     pub fn new(context: Context, clip: Rect) -> Self {
@@ -318,6 +328,7 @@ impl Painter {
                 space: None,
                 scroll: None,
                 rotation: Rotation::NONE,
+                palette: None,
             },
             scope: None,
         }
@@ -457,6 +468,14 @@ impl Painter {
     pub fn rotated(&self, pivot: Pos2, angle: f32) -> Self {
         self.with(PainterState {
             rotation: self.state.rotation.then(Rotation::new(pivot, angle)),
+            ..self.state
+        })
+    }
+
+    /// For what lies on a surface that has `palette`.
+    pub fn in_palette(&self, palette: Palette) -> Self {
+        self.with(PainterState {
+            palette: Some(palette),
             ..self.state
         })
     }

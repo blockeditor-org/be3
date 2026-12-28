@@ -771,24 +771,19 @@ impl TextNode {
             Some(span) => {
                 let content = span.content();
                 (
-                    doc.preferences()
-                        .resolve_color(content.color.unwrap_or(self.color)),
+                    painter.color(doc, content.color.unwrap_or(self.color)),
                     content.underline.unwrap_or(self.underline),
                     content.strikethrough.unwrap_or(false),
                 )
             }
-            None => (
-                doc.preferences().resolve_color(self.color),
-                self.underline,
-                false,
-            ),
+            None => (painter.color(doc, self.color), self.underline, false),
         };
         let fill = |areas: Vec<Rect>, background: SpanBackground| {
             for area in areas {
                 painter.rect_filled(
                     area.expand2(background.outset).translate(origin),
                     background.radius,
-                    doc.preferences().resolve_color(background.color),
+                    painter.color(doc, background.color),
                 );
             }
         };
@@ -835,11 +830,7 @@ impl TextNode {
                     area.center().x - shaped.size().x / 2.0,
                     baseline - shaped.baseline(),
                 );
-                painter.galley(
-                    at + origin,
-                    shaped.clone(),
-                    doc.preferences().resolve_color(glyph.color),
-                );
+                painter.galley(at + origin, shaped.clone(), painter.color(doc, glyph.color));
             }
         }
         for item in self.parts.nodes() {
@@ -884,12 +875,12 @@ impl TextNode {
                 }
                 continue;
             }
-            painter.rect_filled(area, 0.0, doc.preferences().resolve_color(caret.color));
+            painter.rect_filled(area, 0.0, painter.color(doc, caret.color));
             if caret.flag {
                 painter.rect_filled(
                     Rect::from_min_size(pos2(area.min.x, area.min.y - CARET_FLAG.y), CARET_FLAG),
                     0.0,
-                    doc.preferences().resolve_color(caret.color),
+                    painter.color(doc, caret.color),
                 );
             }
         }
@@ -1593,7 +1584,7 @@ impl HungHandle {
         painter.rotated(shape.center(), angle).rect_filled(
             shape,
             corners,
-            doc.preferences().resolve_color(self.color),
+            painter.color(doc, self.color),
         );
     }
 }

@@ -13,7 +13,7 @@ use crate::types::{
 pub use crate::animation::{
     Animation, AnimationFrame, Easing, Fling, Motion, create_animation, motion, tween,
 };
-pub use crate::colors::{define_colors, resolve_color};
+pub use crate::colors::{define_colors, define_palette, resolve_color};
 pub use crate::component_ref::ComponentRef;
 pub use crate::components::list::ListItem;
 pub use crate::file_picker::{
