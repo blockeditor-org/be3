@@ -250,7 +250,9 @@ struct Parts {
     opacity: f64,
     /// How far around a pixel its frost reads `Picture::soft`, if it does.
     softened: Option<f32>,
+    /// Where its glass is drawn, each with what draws it there.
     sees: Vec<Rect>,
+    first: u32,
     /// The insides of plates, which are but filled, each with its piece.
     insides: Vec<(u32, Rect)>,
 }
@@ -529,7 +531,8 @@ impl Glass {
             size.1 as f32 / pixels_per_point,
         );
         let (mut placed, mut pieces, mut parts) = (Vec::new(), Vec::new(), Vec::new());
-        for (slab, face) in slabs.iter().zip(faces(slabs.len(), height)) {
+        let mut cut: Vec<Slab> = Vec::new();
+        for (under, (slab, face)) in slabs.iter().zip(faces(slabs.len(), height)).enumerate() {
             // Its face is as large as shows it on the panes' own places, however far away it is.
             let unit = face / FOCAL / height;
             let half = THICKNESS * unit / 2.0;
@@ -593,20 +596,41 @@ impl Glass {
             let scattered = floor / FLOOR * FOCAL * size.1 as f32;
             let aside = ASIDE * pixels_per_point;
             let softened = (scattered >= SOFTENED).then_some(aside);
-            placed.push(Slab {
+            let [frost, scattered, aside] = match softened {
+                Some(aside) => [frost, scattered, aside],
+                None => [0.0; 3],
+            };
+            let whole = Slab {
                 rect: rect(slab.bounds()),
                 depth: [face + half, half, first as f32, count as f32],
-                soft: match softened {
-                    Some(aside) => [frost, scattered, aside, 0.0],
-                    None => [0.0; 4],
-                },
-            });
+                soft: [frost, scattered, aside, under as f32],
+            };
+            placed.push(whole);
             let insides = slab.insides(pixels_per_point);
             let held = insides.iter().map(|(_, inside)| *inside).collect();
+            let sees = slab.around(held, pixels_per_point);
+            let drawn = (slabs.len() + cut.len()) as u32;
+            for part in &sees {
+                // Light goes on no further than this, and a ray of a pixel starts within it.
+                let near = part.scaled(pixels_per_point.recip()).expand(SPILL + 2.0);
+                let start = pieces.len();
+                for (at, pane) in slab.panes.iter().enumerate() {
+                    if pane.rect.intersects(near) {
+                        pieces.push(pieces[first + at]);
+                    }
+                }
+                let [middle, half, ..] = whole.depth;
+                let near = (pieces.len() - start) as f32;
+                cut.push(Slab {
+                    depth: [middle, half, start as f32, near],
+                    ..whole
+                });
+            }
             parts.push(Parts {
                 opacity: f64::from(slab.opacity),
                 softened,
-                sees: slab.around(held, pixels_per_point),
+                sees,
+                first: drawn,
                 insides: insides
                     .into_iter()
                     .map(|(pane, inside)| ((first + pane) as u32, inside))
@@ -629,6 +653,7 @@ impl Glass {
                 SPILL * pixels_per_point,
             ],
         };
+        placed.append(&mut cut);
         // A binding holds something, even where nothing is laid.
         if placed.is_empty() {
             placed.push(Slab::zeroed());
@@ -713,7 +738,6 @@ impl Glass {
         pass.set_bind_group(0, &laid.scene, &[]);
         pass.set_bind_group(1, &picture.reads, &[]);
         pass.set_bind_group(2, &picture.soft.1, &[]);
-        let slab = slab as u32;
         let mut fill = |pipeline, rect: &Rect, which: u32| {
             for area in damage {
                 if within(&mut pass, rect.intersect(*area), laid.size) {
@@ -729,8 +753,8 @@ impl Glass {
                 fill(&self.plate, &part, *piece);
             }
         }
-        for part in &parts.sees {
-            fill(&self.glass, part, slab);
+        for (part, which) in parts.sees.iter().zip(parts.first..) {
+            fill(&self.glass, part, which);
         }
     }
 
