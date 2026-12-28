@@ -20,7 +20,8 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
 - the encoding, and how a document splits into parts;
 - commits, manifests, block metadata, and the envelopes of sealed bytes;
 - what a key is made from: the recovery phrase, derivation labels and inputs, associated data and
-  what is hashed, each held by a test of recorded values, as no type describes them;
+  what is hashed, each held by a test of recorded values, as no type describes them (those of
+  be-block-keys are; a vouch's, a signed statement's and a part's are not);
 - access logs, signed logs, key rows and the keys in them, escrow, mailbox letters, and the account
   block (contacts, link codes, retired keys);
 - the server's SQLite database, passkey rows among it, its objects and backups;
@@ -55,9 +56,9 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
    (`kind.frozen`).
 5. **Freeze storage, text, `Folder`, `Workspace`, images and files together**, with a whole-server
    snapshot and a `.block` fixture in be-block-frozen. A text's language is blank for Markdown, which
-   it means for good. Every frozen struct a build writes back keeps the
-   fields it does not know (`#[schema(unknown)]`), so an older one drops nothing. Update projects/be3/guides/frozen_formats.md and
-   the design principle in AGENTS.md that says no format is frozen (the user approves that edit).
+   it means for good. A struct a build writes back keeps the fields it does not know
+   (`#[schema(unknown)]`), as the headers, contacts, pins and commits do: one frozen here that gained
+   none is made again whole by what writes it. Update projects/be3/guides/frozen_formats.md and the design principle in AGENTS.md that says no format is frozen (the user approves that edit).
    How a saved part is named never gains a kind
    (projects/be3/decisions/the_kinds_of_a_saved_part_are_closed.md).
    Depends on: step 4.
@@ -69,9 +70,13 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
    by a plain UUID stay so, as they are no references: a setting about a block
    (`PrefixRegistry.databases`, `OfflineSettings.workspaces`), what was opened (`RecentBlock`), the
    picture a thumbnail is of, and a checkout's own bookkeeping (`clean`, a conflict's `block`, an
-   operation's `checkout`).
+   operation's `checkout`). What an edit writes back whole keeps the fields it does not know:
+   `DatabaseNumberOptions`, `DatabaseBlockOptions`, `DatabaseRelationOptions`, `DatabaseViewSort`,
+   `RowRef`, `RowLink` and `DatabaseColor`.
    Depends on: step 5.
-7. **Freeze the canvas**, with a new snapshot.
+7. **Freeze the canvas**, with a new snapshot. What an edit writes back whole keeps the fields it
+   does not know, though it is then no longer `Copy`: `CanvasStyle`, `CanvasTextStyle`, `CanvasGrid`,
+   `CanvasTransform`, `CanvasPoint`, `CanvasPathPoint`, `CanvasBinding` and `CanvasPointsFrame`.
     Depends on: step 6.
 
 ## When another type is frozen
