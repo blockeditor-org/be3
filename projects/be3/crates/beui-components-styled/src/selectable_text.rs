@@ -34,7 +34,7 @@ pub fn SelectableText(
     let on_mark = move |mark: SelectionMark| {
         untrack(|| match mark {
             SelectionMark::Text { text, range } => {
-                text.set_text_selection(range.map(|range| (range, theme.accent_soft.get())));
+                text.set_text_selection(range.map(|range| (range, theme.selection.get())));
             }
             SelectionMark::Handles { text, handles } => {
                 let color = theme.accent.get();
@@ -44,7 +44,7 @@ pub fn SelectableText(
         });
     };
     create_effect(move || {
-        theme.accent_soft.track();
+        theme.selection.track();
         theme.accent.track();
         untrack(|| state.mark());
     });

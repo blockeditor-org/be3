@@ -110,7 +110,7 @@ fn RowText(
 ) -> NodeId {
     let theme = use_theme();
     let marks = create_memo(move || {
-        let selected = theme.accent_soft.get();
+        let selected = theme.selection.get();
         let mark = |selection: unstyled::TextSelection| {
             let color = selection
                 .remote
@@ -213,7 +213,7 @@ fn WidgetPill(widget: TextWidgetHandle) -> NodeId {
     } = widget;
     let fill = create_memo(move || match broken.get() {
         true => ColorRole::DangerSoft,
-        false => ColorRole::State(StateShade::Pressed),
+        false => ColorRole::State(StateShade::Hover),
     });
     let color = create_memo(move || ink.tone(style.get().tone));
     let font = create_memo(move || style.get().font);

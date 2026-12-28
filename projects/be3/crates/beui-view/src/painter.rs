@@ -2,7 +2,9 @@ use std::rc::Rc;
 
 use crate::types::path::{FillRule, Path, Stroke};
 use crate::types::pixel_grid::PixelGrid;
-use crate::types::{Color, Color32, Corners, FontId, Image, LineBox, Pos2, Rect, TextLayout, Vec2};
+use crate::types::{
+    Color, Color32, Corners, FontId, Image, LineBox, Palette, Pos2, Rect, TextLayout, Vec2,
+};
 
 pub type Draw = Rc<dyn Fn(&Painter, Rect)>;
 
@@ -40,6 +42,11 @@ impl Painter {
 
     pub fn with_clip_rect(&self, clip: Rect) -> Painter {
         Painter(self.0.with_clip_rect(clip))
+    }
+
+    /// For what lies on a surface that has `palette`.
+    pub fn in_palette(&self, palette: Palette) -> Painter {
+        Painter(self.0.in_palette(palette))
     }
 
     pub fn rect_filled(

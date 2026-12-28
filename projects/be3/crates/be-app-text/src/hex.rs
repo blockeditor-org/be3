@@ -375,14 +375,14 @@ fn page(state: State, theme: &Theme, geometry: &HexGeometry, size: Vec2, scale: 
                         hex_pos,
                         Vec2::new(geometry.char_width * 2.0, row_height),
                     ),
-                    color: theme.accent_soft,
+                    color: theme.selection,
                 });
                 shapes.push(PageShape::Rect {
                     rect: Rect::from_min_size(
                         ascii_pos,
                         Vec2::new(geometry.char_width, row_height),
                     ),
-                    color: theme.accent_soft,
+                    color: theme.selection,
                 });
             }
             shapes.extend(push_text(hex_pos, &format!("{byte:02x}"), theme.text));

@@ -304,7 +304,7 @@ fn ChevronFace(
     } = handle;
     let fill = create_memo(move || match (active.get(), marked.get(), hovered.get()) {
         (true, _, _) => ColorRole::State(StateShade::Pressed),
-        (false, true, _) => ColorRole::AccentSoft,
+        (false, true, _) => ColorRole::Picked,
         (false, false, true) => ColorRole::State(StateShade::Hover),
         (false, false, false) => ColorRole::None,
     });

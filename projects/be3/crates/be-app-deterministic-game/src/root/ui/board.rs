@@ -746,11 +746,16 @@ fn paint_item(
         Sprite::Frame => painter.rect_filled(rect, PLATE_RADIUS * zoom, BOARD_EDGE),
         Sprite::Tray => painter.rect_filled(rect, PLATE_RADIUS * zoom, theme.surface),
         Sprite::Cell => {
-            let fill = match mark {
-                Mark::Target | Mark::Over => theme.accent_soft,
-                _ => theme.control,
-            };
-            painter.rect_filled(rect, CELL_RADIUS * zoom, fill);
+            let radius = CELL_RADIUS * zoom;
+            match mark {
+                Mark::Target | Mark::Over => {
+                    painter.rect_filled(rect, radius, theme.accent_soft);
+                    if let Some(outline) = theme.tint_outline {
+                        painter.rect_stroke(rect, radius, 1.0, outline);
+                    }
+                }
+                _ => painter.rect_filled(rect, radius, theme.control),
+            }
         }
         Sprite::Slot => {
             let card = Vec2::new(CARD_WIDTH as f32, CARD_HEIGHT as f32) * zoom;

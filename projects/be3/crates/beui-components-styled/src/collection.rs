@@ -170,8 +170,8 @@ fn highlight<K>(handle: &CollectionEntryHandle<K>) -> (Memo<ColorRole>, Memo<Opt
             enabled && active.get(),
         ) {
             (_, _, true) => ColorRole::State(StateShade::Pressed),
-            (true, true, _) => ColorRole::State(StateShade::AccentSoftHover),
-            (true, false, _) => ColorRole::AccentSoft,
+            (true, true, _) => ColorRole::State(StateShade::PickedHover),
+            (true, false, _) => ColorRole::Picked,
             (false, true, _) => ColorRole::State(StateShade::Hover),
             (false, false, _) if current.get() => ColorRole::Control,
             (false, false, _) => ColorRole::None,
