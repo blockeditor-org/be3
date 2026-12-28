@@ -378,38 +378,30 @@ impl WatchHub {
 
     /// Follows `places` as blocks the connection knows of (`Topic::Known`), before they are read
     /// (`known_read`), answering those it did not follow before: each is told of the next change
-    /// from here on, one during the read too. Refused, following none of them, once the connection
-    /// would follow more than `MAX_FOLLOWS_PER_CONNECTION`; none while it does not work in the
-    /// organization.
-    pub async fn follow_known(
-        &self,
-        client: u64,
-        places: &[Place],
-    ) -> Result<BTreeSet<Place>, ServerError> {
+    /// from here on, one during the read too. Past `MAX_FOLLOWS_PER_CONNECTION` it follows no new
+    /// one: a block past them is as its last read says, and the connection is not told of its
+    /// changes. None while it does not work in the organization.
+    pub async fn follow_known(&self, client: u64, places: &[Place]) -> BTreeSet<Place> {
         let mut joined = self.joined.lock().await;
         let joined = &mut *joined;
         let Some(organizations) = joined.organizations.get(&client) else {
-            return Ok(BTreeSet::new());
+            return BTreeSet::new();
         };
         let follows = joined.known_follows.entry(client).or_default();
-        let places = (places.iter().copied())
-            .filter(|place| organizations.contains_key(&place.organization));
-        let new: BTreeSet<Place> = places
-            .clone()
-            .filter(|place| !follows.contains_key(place))
-            .collect();
-        if follows.len() + new.len() > MAX_FOLLOWS_PER_CONNECTION {
-            return Err(crate::limits::too_many(
-                "known blocks one connection follows; unfollow some first",
-                MAX_FOLLOWS_PER_CONNECTION,
-            ));
-        }
+        let mut new = BTreeSet::new();
         for place in places {
-            follows.entry(place).or_default().outstanding = false;
-            let followers = joined.known_followers.entry(place).or_default();
-            followers.insert(client);
+            if let Some(told) = follows.get_mut(place) {
+                told.outstanding = false;
+            } else if follows.len() < MAX_FOLLOWS_PER_CONNECTION
+                && organizations.contains_key(&place.organization)
+            {
+                follows.insert(*place, KnownTold::default());
+                let followers = joined.known_followers.entry(*place).or_default();
+                followers.insert(client);
+                new.insert(*place);
+            }
         }
-        Ok(new)
+        new
     }
 
     /// `client` read the summaries of blocks it follows as ones it knows of, with that follow:

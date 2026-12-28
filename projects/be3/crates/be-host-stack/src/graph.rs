@@ -251,12 +251,77 @@ struct Follow {
     nodes: u32,
     /// The sequence its tree was read to.
     cursor: u64,
+    asked: Asked,
+}
+
+/// How a read that follows what it reads stands: of a followed tree, or of a block known of.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Asked {
     fetch: Fetch,
-    /// Advanced while a read was under way: read once more when it lands.
+    /// Changed while a read was under way: read once more when it lands.
     again: bool,
     /// The server did not answer the last read, rather than refusing it: read again after a
     /// while (`Graph::ask_again`).
     unanswered: bool,
+}
+
+/// Why a read that follows what it reads got no answer.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Unread {
+    /// Another connection replaced the one it was asked on: it is asked on that one.
+    Replaced,
+    /// Its connection went: the next one reads everything again (`Graph::relist_all`).
+    Stalled,
+    /// The server did not answer it: it is read again after a while (`Graph::ask_again`).
+    Unanswered,
+    /// Read again only once something changed.
+    Refused,
+}
+
+impl Asked {
+    /// What it reads changed, or may have.
+    fn want(&mut self) {
+        match self.fetch {
+            Fetch::Fetching => self.again = true,
+            _ => self.fetch = Fetch::Wanted,
+        }
+    }
+
+    fn take(&mut self) -> bool {
+        let wanted = self.fetch == Fetch::Wanted;
+        if wanted {
+            self.fetch = Fetch::Fetching;
+        }
+        wanted
+    }
+
+    fn answered(&mut self) {
+        self.fetch = match std::mem::take(&mut self.again) {
+            true => Fetch::Wanted,
+            false => Fetch::Loaded,
+        };
+    }
+
+    fn unread(&mut self, why: Unread) {
+        self.fetch = match why {
+            // A new connection wants it already, and may be reading it.
+            Unread::Replaced if self.fetch != Fetch::Fetching => return,
+            Unread::Replaced => Fetch::Wanted,
+            Unread::Stalled => Fetch::Loaded,
+            Unread::Unanswered | Unread::Refused => Fetch::Failed,
+        };
+        self.again = false;
+        self.unanswered = why == Unread::Unanswered;
+    }
+
+    /// Whether it waits to be read again after a while.
+    fn asks_again(&self) -> bool {
+        self.fetch == Fetch::Failed && self.unanswered
+    }
+
+    fn fetching(&self) -> bool {
+        matches!(self.fetch, Fetch::Wanted | Fetch::Fetching)
+    }
 }
 
 /// What `member` reads of the graph: borrowed field by field, so a listing can be changed while
@@ -313,10 +378,10 @@ pub struct Graph {
     /// Entry points no node lies in any more, to unfollow.
     unfollowed: Vec<Uuid>,
     /// The blocks held that this account may only know exist, each followed as a block it
-    /// knows of (`Peer::follow_known`), since no tree tells of them: `Wanted` until that read is
-    /// asked on this connection, and again as the server tells of a change (`known_changed`);
-    /// `Failed` where the server did not answer it, read again after a while (`ask_again`).
-    known: imbl::OrdMap<Uuid, Fetch>,
+    /// knows of (`Peer::follow_known`), since no tree tells of them: read as it is first held, and
+    /// again as the server tells of a change (`known_changed`). One that no longer is stays while
+    /// a read of it is under way, which would follow it again (`known_read`).
+    known: imbl::OrdMap<Uuid, Asked>,
     /// Blocks followed as known that no longer are (viewable now, or gone), to unfollow.
     unknown: Vec<Uuid>,
     /// Blocks made here that the drain has not sent yet (`made`): no listing the server answers
@@ -876,12 +941,32 @@ impl Graph {
         self.moved();
     }
 
+    /// How the reads that follow what they read stand.
+    fn asked(&self) -> impl Iterator<Item = &Asked> {
+        let follows = self.follows.values().map(|follow| &follow.asked);
+        follows.chain(self.known.values())
+    }
+
+    /// `ask` of each read that follows what it reads and is `which`.
+    fn ask_each(&mut self, which: impl Fn(&Asked) -> bool, ask: impl Fn(&mut Asked)) {
+        let follows = self.follows.iter();
+        let follows = follows.filter(|(_, follow)| which(&follow.asked));
+        let follows: Vec<Uuid> = follows.map(|(entry, _)| *entry).collect();
+        for entry in follows {
+            ask(&mut self.follows[&entry].asked);
+        }
+        let known = self.known.iter().filter(|(_, asked)| which(asked));
+        let known: Vec<Uuid> = known.map(|(block, _)| *block).collect();
+        for block in known {
+            ask(&mut self.known[&block]);
+        }
+    }
+
     /// Whether something the server did not answer for now waits to be asked again.
     pub fn asks_again(&self) -> bool {
         let mut listings = self.listings.values();
         listings.any(|listed| listed.fetch == Fetch::Failed && listed.unanswered)
-            || self.follows.values().any(|follow| follow.unanswered)
-            || self.known.values().any(|fetch| *fetch == Fetch::Failed)
+            || self.asked().any(Asked::asks_again)
     }
 
     /// Asks again for what the server did not answer for now: `afresh`, as the person asked for it,
@@ -905,22 +990,7 @@ impl Graph {
                 }
             }
         }
-        let unanswered = self.follows.iter().filter(|(_, follow)| follow.unanswered);
-        let unanswered: Vec<Uuid> = unanswered.map(|(entry, _)| *entry).collect();
-        for entry in unanswered {
-            if let Some(follow) = self.follows.get_mut(&entry) {
-                follow.unanswered = false;
-                follow.fetch = Fetch::Wanted;
-            }
-        }
-        let unanswered = self
-            .known
-            .iter()
-            .filter(|(_, fetch)| **fetch == Fetch::Failed);
-        let unanswered: Vec<Uuid> = unanswered.map(|(block, _)| *block).collect();
-        for block in unanswered {
-            self.known.insert(block, Fetch::Wanted);
-        }
+        self.ask_each(Asked::asks_again, Asked::want);
     }
 
     /// A listing whose request never got an answer is asked for again.
@@ -1012,18 +1082,17 @@ impl Graph {
         self.reading.clear();
         self.retrying.clear();
         self.to_read_changed = true;
-        // The server follows no known block for the new connection either.
-        self.know_again();
-        self.unknown.clear();
+        self.ask_each(|_| true, |asked| *asked = Asked::default());
         let entries: Vec<Uuid> = self.follows.keys().copied().collect();
         for entry in entries {
-            if let Some(follow) = self.follows.get_mut(&entry) {
-                follow.fetch = Fetch::Wanted;
-                follow.again = false;
-                follow.unanswered = false;
-            }
             self.follow_read(entry);
         }
+        let known: Vec<Uuid> = self.known.keys().copied().collect();
+        for block in known {
+            self.known_read(block);
+        }
+        // Followed on the connection that went.
+        self.unknown.clear();
         let fetched: Vec<Listing> = self
             .listings
             .iter()
@@ -1089,6 +1158,11 @@ impl Graph {
         self.listings
             .values()
             .any(|listed| matches!(listed.fetch, Fetch::Wanted | Fetch::Fetching))
+    }
+
+    /// Whether a listing or a read that follows what it reads is not answered yet.
+    pub fn asking(&self) -> bool {
+        self.fetching() || self.asked().any(Asked::fetching)
     }
 
     /// Whether a listing the server never answered, and of which this device kept nothing, is
@@ -1236,8 +1310,8 @@ impl Graph {
                 follow.nodes += 1;
                 // A tree read refused before (a grant given back since, room to follow made)
                 // is tried again for what joins it.
-                if follow.fetch == Fetch::Failed {
-                    follow.fetch = Fetch::Wanted;
+                if follow.asked.fetch == Fetch::Failed {
+                    follow.asked.want();
                 }
             }
             false => {
@@ -1245,48 +1319,48 @@ impl Graph {
                     return;
                 };
                 follow.nodes = follow.nodes.saturating_sub(1);
-                if follow.fetch != Fetch::Fetching {
+                if follow.asked.fetch != Fetch::Fetching {
                     self.follow_read(entry);
                 }
             }
         }
     }
 
-    /// `block` changed, says the server, or its read failed with a connection another replaced: it
-    /// is read again, if it is one this account may still only know exists.
+    /// `block` changed, says the server: it is read again, if it is one this account may still only
+    /// know exists.
     pub fn known_changed(&mut self, block: Uuid) {
-        if let Some(fetch) = self.known.get_mut(&block) {
-            *fetch = Fetch::Wanted;
+        if let Some(asked) = self.known.get_mut(&block) {
+            asked.want();
         }
     }
 
-    /// The server did not answer the read of `block`, one this account may only know exists.
-    pub fn known_unanswered(&mut self, block: Uuid) {
-        if let Some(fetch) = self.known.get_mut(&block) {
-            *fetch = Fetch::Failed;
+    /// The read of `block`, one this account may only know exists, was answered.
+    pub fn known_answered(&mut self, block: Uuid) {
+        if let Some(asked) = self.known.get_mut(&block) {
+            asked.answered();
         }
+        self.known_read(block);
+    }
+
+    pub(crate) fn known_unread(&mut self, block: Uuid, why: Unread) {
+        if let Some(asked) = self.known.get_mut(&block) {
+            asked.unread(why);
+        }
+        self.known_read(block);
     }
 
     /// The blocks to read and follow as known (`Graph::known`), and those to follow so no longer.
     pub fn take_known(&mut self) -> (Vec<Uuid>, Vec<Uuid>) {
-        let wanted: Vec<Uuid> = self
-            .known
-            .iter()
-            .filter(|(_, fetch)| **fetch == Fetch::Wanted)
-            .map(|(block, _)| *block)
-            .collect();
+        let mut wanted: Vec<Uuid> = Vec::new();
+        for (block, asked) in &self.known {
+            if asked.fetch == Fetch::Wanted {
+                wanted.push(*block);
+            }
+        }
         for block in &wanted {
-            self.known.insert(*block, Fetch::Loaded);
+            self.known[block].take();
         }
         (wanted, std::mem::take(&mut self.unknown))
-    }
-
-    /// Every block this account may only know exists is read again.
-    fn know_again(&mut self) {
-        let known: Vec<Uuid> = self.known.keys().copied().collect();
-        for block in known {
-            self.known.insert(block, Fetch::Wanted);
-        }
     }
 
     /// A read of `block`'s summary answered that this account may not know of it: the server
@@ -1295,13 +1369,23 @@ impl Graph {
         self.known.remove(&block);
     }
 
+    /// Lets go of `block` as one this account may only know exists, if it no longer is one, once
+    /// no read of it is under way.
+    fn known_read(&mut self, block: Uuid) {
+        let only = (self.nodes.get(&block)).is_some_and(|node| !node.access.can_view());
+        if !only && self.known.remove(&block).is_some() {
+            self.unknown.push(block);
+        }
+    }
+
     /// Keeps `known` to the nodes this account may only know exist.
     fn track_known(&mut self, block: Uuid, known_only: bool) {
-        match (known_only, self.known.contains_key(&block)) {
-            (true, false) => {
-                self.known.insert(block, Fetch::Wanted);
+        match (known_only, self.known.get(&block)) {
+            (true, None) => {
+                self.known.insert(block, Asked::default());
             }
-            (false, true) if self.known.remove(&block) != Some(Fetch::Wanted) => {
+            (false, Some(asked)) if asked.fetch != Fetch::Fetching => {
+                self.known.remove(&block);
                 self.unknown.push(block);
             }
             _ => {}
@@ -1314,7 +1398,7 @@ impl Graph {
             || self
                 .follows
                 .values()
-                .any(|follow| follow.fetch == Fetch::Wanted)
+                .any(|follow| follow.asked.fetch == Fetch::Wanted)
     }
 
     /// The entry points to read (and follow) from their cursors, and those to unfollow.
@@ -1322,13 +1406,11 @@ impl Graph {
         let wanted: Vec<(Uuid, u64)> = self
             .follows
             .iter()
-            .filter(|(_, follow)| follow.fetch == Fetch::Wanted)
+            .filter(|(_, follow)| follow.asked.fetch == Fetch::Wanted)
             .map(|(entry, follow)| (*entry, follow.cursor))
             .collect();
         for (entry, _) in &wanted {
-            if let Some(follow) = self.follows.get_mut(entry) {
-                follow.fetch = Fetch::Fetching;
-            }
+            self.follows[entry].asked.take();
         }
         (wanted, std::mem::take(&mut self.unfollowed))
     }
@@ -1338,10 +1420,8 @@ impl Graph {
         let Some(follow) = self.follows.get_mut(&entry) else {
             return;
         };
-        match follow.fetch {
-            Fetch::Fetching => follow.again = true,
-            _ if follow.cursor < sequence => follow.fetch = Fetch::Wanted,
-            _ => {}
+        if follow.asked.fetch == Fetch::Fetching || follow.cursor < sequence {
+            follow.asked.want();
         }
     }
 
@@ -1360,10 +1440,7 @@ impl Graph {
         if let Some(follow) = self.follows.get_mut(&entry) {
             // Earlier than before from a server restored from a backup.
             follow.cursor = sequence;
-            follow.fetch = match std::mem::take(&mut follow.again) {
-                true => Fetch::Wanted,
-                false => Fetch::Loaded,
-            };
+            follow.asked.answered();
         }
         for node in nodes {
             // A block whose references changed, or that a block started or stopped referencing,
@@ -1392,58 +1469,23 @@ impl Graph {
             .collect()
     }
 
-    /// A read of the tree of `entry` was refused: it is not read again until something follows
-    /// it anew, and the listings holding what lies in it are read again.
-    pub fn follow_failed(&mut self, entry: Uuid) {
+    /// A read of the tree of `entry` got no answer. Of one refused, the listings holding what lies
+    /// in it are read again.
+    pub(crate) fn follow_unread(&mut self, entry: Uuid, why: Unread) {
         if let Some(follow) = self.follows.get_mut(&entry) {
-            follow.fetch = Fetch::Failed;
-            follow.again = false;
+            follow.asked.unread(why);
         }
-        let holding: Vec<Listing> = self
-            .listings
-            .iter()
-            .filter(|(_, listed)| {
-                listed.members.iter().any(|block| {
-                    self.nodes
-                        .get(block)
-                        .is_some_and(|node| node.entry == Some(entry))
-                })
-            })
-            .map(|(listing, _)| *listing)
-            .collect();
-        for listing in holding {
-            self.relist(listing);
-        }
-        self.follow_read(entry);
-    }
-
-    /// A read of the tree of `entry` failed with the connection it was asked on: it waits for
-    /// the next one, which reads every followed tree again (`relist_all`).
-    pub fn follow_stalled(&mut self, entry: Uuid) {
-        if let Some(follow) = self.follows.get_mut(&entry) {
-            follow.fetch = Fetch::Loaded;
-            follow.again = false;
-        }
-        self.follow_read(entry);
-    }
-
-    /// The server did not answer a read of the tree of `entry`, which is read again after a while
-    /// (`Graph::ask_again`).
-    pub fn follow_unanswered(&mut self, entry: Uuid) {
-        if let Some(follow) = self.follows.get_mut(&entry) {
-            follow.fetch = Fetch::Loaded;
-            follow.again = false;
-            follow.unanswered = true;
-        }
-        self.follow_read(entry);
-    }
-
-    /// A read of the tree of `entry` never got an answer: it is read again.
-    pub fn unfetch_follow(&mut self, entry: Uuid) {
-        if let Some(follow) = self.follows.get_mut(&entry)
-            && follow.fetch == Fetch::Fetching
-        {
-            follow.fetch = Fetch::Wanted;
+        if why == Unread::Refused {
+            let lies_in = |block: &Uuid| {
+                let node = self.nodes.get(block);
+                node.is_some_and(|node| node.entry == Some(entry))
+            };
+            let holding = self.listings.iter();
+            let holding = holding.filter(|(_, listed)| listed.members.iter().any(lies_in));
+            let holding: Vec<Listing> = holding.map(|(listing, _)| *listing).collect();
+            for listing in holding {
+                self.relist(listing);
+            }
         }
         self.follow_read(entry);
     }
@@ -1462,7 +1504,11 @@ impl Graph {
             self.relist(listing);
         }
         self.relist_open_settings();
-        self.know_again();
+        self.ask_each(|asked| asked.fetch == Fetch::Failed, Asked::want);
+        let known: Vec<Uuid> = self.known.keys().copied().collect();
+        for block in known {
+            self.known_changed(block);
+        }
         // A block asked for before it was made (an editor opened on a new block) answered
         // nothing; made at the top or shared since, it answers now.
         let absent: Vec<Listing> = self
@@ -1473,17 +1519,6 @@ impl Graph {
             .collect();
         for listing in absent {
             self.relist(listing);
-        }
-        let failed: Vec<Uuid> = self
-            .follows
-            .iter()
-            .filter(|(_, follow)| follow.fetch == Fetch::Failed)
-            .map(|(entry, _)| *entry)
-            .collect();
-        for entry in failed {
-            if let Some(follow) = self.follows.get_mut(&entry) {
-                follow.fetch = Fetch::Wanted;
-            }
         }
     }
 
