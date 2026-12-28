@@ -1,7 +1,12 @@
 use std::collections::BTreeMap;
 
 use be_wasm_dylink::{PLAN_SECTION, Plan};
+use be_lib_ui_types::{
+    ImeEvent, Input, Keystroke,
+    input::{Timed, decode},
+};
 use be_wasm_ops::{FrameHead, MethodId, OpId, method_id, open::MethodNames};
+use be_wasm_root_api::input::__args::{INPUT_DELIVER, InputDeliverArgs};
 
 /// The libraries `module` links, each by its SHA-256.
 pub fn libraries(module: &[u8]) -> Result<Vec<String>, String> {
@@ -54,8 +59,8 @@ impl Names {
 
     /// What `frame` is, in the order they went.
     pub fn frame(&mut self, frame: &[u8]) -> String {
-        let head = match FrameHead::of(frame) {
-            Ok(head) => head,
+        let (head, carried) = match FrameHead::split(frame) {
+            Ok(split) => split,
             Err(why) => return format!("a frame that cannot be read: {why}"),
         };
         if let FrameHead::Start { op, method, .. } = head {
@@ -68,6 +73,10 @@ impl Names {
         };
         let size = frame.len();
         match head {
+            FrameHead::Start {
+                method: INPUT_DELIVER,
+                ..
+            } => format!("{method}, {size} B{}", delivered(carried)),
             FrameHead::Start { .. } => format!("{method}, {size} B"),
             FrameHead::Yield { .. } => format!("an item of {method}, {size} B"),
             FrameHead::Complete { error, .. } => {
@@ -80,5 +89,82 @@ impl Names {
             FrameHead::Cancel { .. } => format!("{method} canceled"),
             FrameHead::Credit { items, .. } => format!("{items} more items of {method} asked"),
         }
+    }
+}
+
+/// Each event a root was delivered with `args`, a line each.
+fn delivered(args: &[u8]) -> String {
+    let Some(InputDeliverArgs { scale, events, .. }) = be_wasm_ops::decode(args) else {
+        return ", which cannot be read".to_owned();
+    };
+    match decode(&events) {
+        Ok(events) => events
+            .into_iter()
+            .map(|Timed { input, time }| {
+                let at = time.map_or_else(String::new, |time| {
+                    format!(", sampled at {:.4} s", time as f64 / 1e9)
+                });
+                format!("\n           {}{at}", said(&input.scaled(1.0 / scale)))
+            })
+            .collect(),
+        Err(why) => format!(", and {why}"),
+    }
+}
+
+/// What `input` is, in points: of what was typed or pasted only how long it is, and of a key only
+/// that it was pressed, as it may be a letter of a text.
+fn said(input: &Input) -> String {
+    let point = |pos: &beui_types::Pos2| format!("at {:.1}, {:.1}", pos.x, pos.y);
+    match input {
+        Input::Touch { id, phase, pos, .. } => {
+            format!("finger {} {phase:?} {}", id.finger, point(pos))
+        }
+        Input::Pen { phase, pos, .. } => format!("pen {phase:?} {}", point(pos)),
+        Input::PointerButton {
+            pos,
+            button,
+            pressed,
+        } => {
+            let did = if *pressed { "pressed" } else { "released" };
+            format!("pointer {button:?} {did} {}", point(pos))
+        }
+        Input::PointerMoved(pos) => format!("pointer moved {}", point(pos)),
+        Input::PointerRested(pos) => format!("pointer rested {}", point(pos)),
+        Input::Predicted(pos) => format!("predicted {}", point(pos)),
+        Input::Key(Keystroke { pressed, .. })
+        | Input::InterceptedKey { pressed, .. } => {
+            format!("a key {}", if *pressed { "pressed" } else { "released" })
+        }
+        Input::InterceptedTap(_) => "a key tapped".to_owned(),
+        Input::Text(text) => format!("text of {} B", text.len()),
+        Input::Paste(item) | Input::PastePiece(item) => {
+            format!("a paste of {} B", item.data.len())
+        }
+        Input::Ime(
+            ImeEvent::SetComposingText(text)
+            | ImeEvent::CommitText(text)
+            | ImeEvent::ReplaceText { text, .. },
+        ) => format!("text of {} B from the input method", text.len()),
+        // Named one by one: another that holds text has to be told apart here before it compiles.
+        Input::Ime(
+            ImeEvent::Enabled
+            | ImeEvent::Disabled
+            | ImeEvent::FinishComposing
+            | ImeEvent::SetComposingRegion(_)
+            | ImeEvent::DeleteSurrounding { .. }
+            | ImeEvent::SetSelection { .. },
+        )
+        | Input::Focus(_)
+        | Input::Modifiers(_)
+        | Input::PointerLeft
+        | Input::PointersCancelled
+        | Input::PointerMotion(_)
+        | Input::PointerUnlocked
+        | Input::ScrollStarted
+        | Input::Scroll(_)
+        | Input::ScrollEnded
+        | Input::Zoom(_)
+        | Input::Touchpad(_)
+        | Input::Back(_) => format!("{input:?}"),
     }
 }

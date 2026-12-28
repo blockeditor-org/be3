@@ -11,6 +11,7 @@ be-host-recorder = { path = "../be-host-recorder" }
 be-lib-layers = { path = "../be-lib-layers" }
 be-lib-git = { path = "../../../monorepo/crates/be-lib-git" }
 be-lib-texture-readback = { path = "../be-lib-texture-readback" }
+be-lib-ui-types = { path = "../be-lib-ui-types" }
 be-sdk-app-host = { path = "../be-sdk-app-host" }
 be-sdk-api = { path = "../be-sdk-api" }
 be-tool-build-helper-protocol = { path = "../be-tool-build-helper-protocol" }
