@@ -8,6 +8,7 @@ use std::{
 };
 
 use crate::asked::{Asked, Task, asking};
+use crate::events::{Happened, ShellRequest};
 use crate::live::{Live, Subject, Told};
 use crate::network::{Request, Response};
 use crate::state::{Counted, Subscription};
@@ -17,9 +18,7 @@ use be_lib_ready::{Pending, Ready};
 use be_sdk_api::ClipItem;
 use be_sdk_api::Insets;
 use be_sdk_api::TopBar;
-use be_sdk_api::blocks::{
-    BlockHistory, BlockSubject, BlockValue, HistoryRequest, HostingHere, OpenRequest, ShowBlock,
-};
+use be_sdk_api::blocks::{BlockHistory, BlockSubject, BlockValue, HostingHere, OpenRequest};
 use be_sdk_api::host_services::guest as host_services;
 use be_sdk_api::network::guest as network;
 use be_sdk_api::ops::OpError;
@@ -32,13 +31,11 @@ use be_sdk_api::{
     ChildPlacement, ChildStatus, DialogAnswer, DialogFrame, EditorInstanceId, EditorState, Failure,
     FileSave, FitArea, Focus, HostPanel, HostView, HostWindowId, ImportedBlock, LinkAdmits,
     NotifyMode, Occluder, OpenPicker, OpenRename, ParentView, PerformanceMeasurement,
-    RevisionsPage, SecretText, ShareLink, ShellDialog, Stepped, StoredHead, TerminalHostBe,
-    ViewChange, ViewId, ViewPlacement, ViewState, ViewTarget, Watched,
+    RevisionsPage, SecretText, ShareLink, Stepped, StoredHead, TerminalHostBe, ViewChange, ViewId,
+    ViewPlacement, ViewState, ViewTarget, Watched,
 };
 pub use be_sdk_api::{BlockFilter, FileFilter, SavedFile};
-use be_sdk_type_guest::editor::{
-    EditorOperation, FromEditor, PeerMessage, PeerPresence, Snapshot, ToEditor,
-};
+use be_sdk_type_guest::editor::{EditorOperation, FromEditor, PeerPresence, Snapshot, ToEditor};
 use be_sdk_ui::BlockCatalog;
 use uuid::Uuid;
 
@@ -110,21 +107,12 @@ pub struct ShownPresence {
     pub value: Option<Vec<u8>>,
 }
 
-const PEER_MESSAGE_LIMIT: usize = 4096;
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SentToPeers {
     pub block: Option<Uuid>,
     pub to: Option<u64>,
     pub channel: Uuid,
     pub payload: Vec<u8>,
-}
-
-#[derive(Default)]
-struct PeerMessages {
-    received: HashMap<Option<Uuid>, std::collections::VecDeque<(u64, PeerMessage)>>,
-    count: u64,
-    sent: Vec<SentToPeers>,
 }
 
 /// A revision preview the host opened (`EditorHost::preview_revision`): a read-only block
@@ -387,22 +375,6 @@ struct View {
     scale: f32,
 }
 
-/// What came that the editor takes from the host once (`EditorHost::pushed`).
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub enum Pushed {
-    Shows,
-    PeerMessages,
-    Docks,
-    /// The editor was opened at a place in its block (`take_reveal`).
-    Reveal,
-    /// A host component's block's host channel members came, spoke or went
-    /// (`take_member_events`).
-    MemberEvents,
-    /// A Join member's host channel opened, closed or carried what the host said
-    /// (`take_channel_events`).
-    Channel,
-}
-
 type Opening = Box<dyn FnOnce(&EditorHost, EditorInstanceId)>;
 
 #[derive(Default)]
@@ -452,7 +424,6 @@ enum OwnContent {
 #[derive(Clone, Default)]
 pub struct EditorHost {
     waker: Waker,
-    shown_panels: Rc<RefCell<Vec<HostPanel>>>,
     /// What this editor tells the shell, in the order it made it (`shell-message`); the frame
     /// sends them in one `tell`.
     told: Rc<RefCell<Vec<ShellMessage>>>,
@@ -467,27 +438,22 @@ pub struct EditorHost {
     said: Rc<RefCell<EditorState>>,
     /// Whether it is a picker showing a card (`view-size.card`).
     card: Rc<Cell<bool>>,
-    dialog_requests: Rc<RefCell<Vec<(Uuid, ShellDialog)>>>,
-    history_requests: Rc<RefCell<Vec<HistoryRequest>>>,
-    /// Another app asked something of it (`Pushed::Shows`) since `take_asked_by_another_app`.
+    /// Another app asked something of it since `take_asked_by_another_app`.
     asked_by_another_app: Rc<Cell<bool>>,
     reads: Rc<Cell<u64>>,
     /// The last id given a gesture of this editor's (`LiveContent::begin_gesture`), unique
     /// across the blocks it edits.
     gestures: Rc<Cell<u64>>,
     opens: Rc<RefCell<Vec<OpenRequest>>>,
-    reveal: Rc<RefCell<Option<be_sdk_api::SearchLocation>>>,
-    member_events: Rc<RefCell<Vec<be_sdk_api::blocks::MemberEvent>>>,
     /// Opened as a Join member (`opening-kind.join`): no content, only the host channel.
     joined: Rc<Cell<bool>>,
     /// What the app's manifest says this editor can do (`editors.<name>.capabilities`).
     capabilities: Rc<RefCell<crate::EditorCapabilities>>,
-    channel_events: Rc<RefCell<Vec<be_sdk_api::blocks::ChannelEvent>>>,
     drags_heard: Rc<RefCell<Vec<DragHeard>>>,
     /// It heard a drop it has yet to answer.
     drop_owed: Rc<Cell<bool>>,
     hosting: Rc<Cell<Option<HostingHere>>>,
-    shows: Rc<RefCell<Vec<ShowBlock>>>,
+    happened: Rc<Happened>,
     focused: Rc<RefCell<Focus>>,
     /// What the host answered of each subject watched, but for blocks and their sizes, which the
     /// graph has.
@@ -548,7 +514,7 @@ pub struct EditorHost {
     replaced: Rc<RefCell<Vec<ReplacedContent>>>,
     shown: Rc<RefCell<Vec<ShownPresence>>>,
     peers: Rc<RefCell<HashMap<Option<Uuid>, Vec<PeerPresence>>>>,
-    peer_messages: Rc<RefCell<PeerMessages>>,
+    sent_to_peers: Rc<RefCell<Vec<SentToPeers>>>,
     reported_content: Rc<RefCell<Option<std::collections::BTreeMap<Uuid, Uuid>>>>,
     graph: Rc<crate::graph::GraphState>,
     account: Rc<Cell<Uuid>>,
@@ -597,22 +563,21 @@ impl EditorHost {
         &self.graph.told
     }
 
-    pub(crate) fn push(&self, pushed: Pushed) {
-        if matches!(pushed, Pushed::Shows) {
-            self.asked_by_another_app.set(true);
-        }
-        self.told().changed(Subject::Pushed(pushed));
-    }
-
-    /// Whether another app asked something of this editor (`Pushed::Shows`) since last asked.
+    /// Whether another app asked something of this editor since last asked.
     #[cfg(target_arch = "wasm32")]
     pub(crate) fn take_asked_by_another_app(&self) -> bool {
         self.asked_by_another_app.take()
     }
 
-    /// Changes each time the host pushes `pushed`, which is then there to take.
-    pub fn pushed(&self, pushed: Pushed) -> Live<()> {
-        Live::new(self.told(), Subject::Pushed(pushed), || ())
+    fn asked_by_another_app(&self) {
+        self.asked_by_another_app.set(true);
+        self.changed();
+    }
+
+    /// Tells of each change of the docks: what hosts the editor's own, what the root changed in it
+    /// or asks of it, and what the children declare in theirs.
+    pub fn dock_changes(&self) -> Live<()> {
+        Live::new(self.told(), Subject::Docks, || ())
     }
 
     /// A flag raised whenever anything the editor mirrors from the host changes, or the
@@ -693,31 +658,48 @@ impl EditorHost {
         self.opens.borrow_mut().push(request);
     }
 
-    /// The editor was opened at this place in its block (`Pushed::Reveal`): the latest, taken
-    /// once.
-    pub fn take_reveal(&self) -> Option<be_sdk_api::SearchLocation> {
-        self.reveal.borrow_mut().take()
+    /// Runs `run` with the place in its block the editor is opened at, each time it is: a search
+    /// hit's. Like every `on_…` of what happens, it hears each event once, in the editor's turn and
+    /// until the subscription is dropped, and one set while there is none hears first what came
+    /// before it: of these the last.
+    pub fn on_reveal(&self, run: impl Fn(be_sdk_api::SearchLocation) + 'static) -> Subscription {
+        self.happened.reveals.on(run)
     }
 
     pub(crate) fn reveal(&self, at: be_sdk_api::SearchLocation) {
-        *self.reveal.borrow_mut() = Some(at);
-        self.push(Pushed::Reveal);
+        self.happened.reveals.came_last(at);
+        self.changed();
     }
 
-    /// What a host component's block's host channel members did since this was last taken
-    /// (`Pushed::MemberEvents`; projects/be3/guides/blocks/hosted.md, "Hosting"), in order.
-    pub fn take_member_events(&self) -> Vec<be_sdk_api::blocks::MemberEvent> {
-        std::mem::take(&mut self.member_events.borrow_mut())
+    /// Runs `run` with each size a person gives the editor where it is embedded.
+    pub fn on_resized(&self, run: impl Fn(Vec2) + 'static) -> Subscription {
+        self.happened.resizes.on(run)
+    }
+
+    pub(crate) fn resized(&self, size: Vec2) {
+        self.happened.resizes.came(size);
+        self.changed();
+    }
+
+    /// For a host component (`BeuiRoot::host`): runs `run` with each member of the block's host
+    /// channel that comes, speaks or goes (projects/be3/guides/blocks/hosted.md, "Hosting"), in
+    /// order. A member is known by the number the host gives it while it stays. `Joined` means to
+    /// send it the block's state, and may come more than once.
+    pub fn on_member(
+        &self,
+        run: impl Fn(be_sdk_api::blocks::MemberEvent) + 'static,
+    ) -> Subscription {
+        self.happened.members.on(run)
     }
 
     pub(crate) fn member(&self, event: be_sdk_api::blocks::MemberEvent) {
-        self.member_events.borrow_mut().push(event);
-        self.push(Pushed::MemberEvents);
+        self.happened.members.came(event);
+        self.changed();
     }
 
     /// Whether the editor opened as a Join member of its block (`opening-kind.join`;
     /// projects/be3/guides/blocks/hosted.md, "Hosting"): it is given no content, and speaks to whoever hosts
-    /// the block on its host channel (`take_channel_events`, `tell_host`).
+    /// the block on its host channel (`on_channel`, `tell_host`).
     pub fn joined(&self) -> bool {
         self.joined.get()
     }
@@ -726,15 +708,19 @@ impl EditorHost {
         self.joined.set(joined);
     }
 
-    /// What a Join member's host channel did since this was last taken (`Pushed::Channel`), in
-    /// order: opened to the account that hosts, closed, or carried what the host said.
-    pub fn take_channel_events(&self) -> Vec<be_sdk_api::blocks::ChannelEvent> {
-        std::mem::take(&mut self.channel_events.borrow_mut())
+    /// For a Join member: runs `run` with each change of the block's host channel, in order: opened
+    /// to the account that hosts, closed, or what the host said. The host's state may come at any
+    /// time, after changes to it too, and replaces what the editor had.
+    pub fn on_channel(
+        &self,
+        run: impl Fn(be_sdk_api::blocks::ChannelEvent) + 'static,
+    ) -> Subscription {
+        self.happened.channel.on(run)
     }
 
     pub(crate) fn channel(&self, event: be_sdk_api::blocks::ChannelEvent) {
-        self.channel_events.borrow_mut().push(event);
-        self.push(Pushed::Channel);
+        self.happened.channel.came(event);
+        self.changed();
     }
 
     /// Whether this device hosts the editor's block (projects/be3/guides/blocks/hosted.md, "Hosting"): runs
@@ -772,33 +758,20 @@ impl EditorHost {
         );
     }
 
-    pub fn take_show_requests(&self) -> Vec<ShowBlock> {
+    /// For the shell: runs `run` with what other apps ask of it, in the order they asked. The host
+    /// is asked for none until one is set.
+    pub fn on_request(&self, run: impl Fn(ShellRequest) + 'static) -> Subscription {
         self.shows_watched.set(true);
-        std::mem::take(&mut self.shows.borrow_mut())
+        self.happened.requests.on(run)
+    }
+
+    pub fn request(&self, request: ShellRequest) {
+        self.happened.requests.came(request);
+        self.asked_by_another_app();
     }
 
     pub(crate) fn wants_shows(&self) -> bool {
         self.shows_watched.get()
-    }
-
-    /// What the host asked this shell to show of blocks' version history.
-    pub fn take_history_requests(&self) -> Vec<HistoryRequest> {
-        self.shows_watched.set(true);
-        std::mem::take(&mut self.history_requests.borrow_mut())
-    }
-
-    pub fn history_requested(&self, request: HistoryRequest) {
-        self.history_requests.borrow_mut().push(request);
-        self.push(Pushed::Shows);
-    }
-
-    pub fn take_dialog_requests(&self) -> Vec<(Uuid, ShellDialog)> {
-        std::mem::take(&mut self.dialog_requests.borrow_mut())
-    }
-
-    pub fn show_dialog(&self, block_id: Uuid, dialog: ShellDialog) {
-        self.dialog_requests.borrow_mut().push((block_id, dialog));
-        self.push(Pushed::Shows);
     }
 
     pub fn renaming(&self) -> Option<OpenRename> {
@@ -807,7 +780,7 @@ impl EditorHost {
 
     pub(crate) fn set_renaming(&self, rename: OpenRename) {
         self.renaming.set(Some(rename));
-        self.push(Pushed::Shows);
+        self.asked_by_another_app();
     }
 
     pub fn picker(&self) -> Option<OpenPicker> {
@@ -816,7 +789,7 @@ impl EditorHost {
 
     pub(crate) fn set_picker(&self, picker: OpenPicker) {
         *self.picker.borrow_mut() = Some(picker);
-        self.push(Pushed::Shows);
+        self.asked_by_another_app();
     }
 
     pub fn answer_pick(&self, answer: BlockPick) {
@@ -851,16 +824,6 @@ impl EditorHost {
             name,
         }));
         self.changed();
-    }
-
-    pub fn take_panel_requests(&self) -> Vec<HostPanel> {
-        self.shows_watched.set(true);
-        std::mem::take(&mut self.shown_panels.borrow_mut())
-    }
-
-    pub fn show_panel(&self, panel: HostPanel) {
-        self.shown_panels.borrow_mut().push(panel);
-        self.push(Pushed::Shows);
     }
 
     /// What the host says of `W`: none until it does, or where it has no such thing.
@@ -952,11 +915,6 @@ impl EditorHost {
 
     pub(crate) fn take_acts(&self) -> Vec<Box<dyn FnOnce()>> {
         std::mem::take(&mut self.watches.borrow_mut().calls)
-    }
-
-    pub fn show_block(&self, request: ShowBlock) {
-        self.shows.borrow_mut().push(request);
-        self.push(Pushed::Shows);
     }
 
     /// Where the person is, in any app.
@@ -1392,7 +1350,8 @@ impl EditorHost {
         }
         match message {
             ToEditor::Presence { peers, .. } => self.set_peers(block, peers),
-            ToEditor::PeerMessages(messages) => self.push_peer_messages(block, messages),
+            // They are for a replica outside the apps, such as a terminal's host.
+            ToEditor::PeerMessages(_) => {}
             content @ (ToEditor::Snapshot(_)
             | ToEditor::GestureEnded { .. }
             | ToEditor::Operations(_)
@@ -1592,7 +1551,7 @@ impl EditorHost {
         let resends = std::mem::take(&mut *self.resend_requests.borrow_mut());
         let operations = std::mem::take(&mut *self.content_operations.borrow_mut());
         let shown = std::mem::take(&mut *self.shown.borrow_mut());
-        let sent = std::mem::take(&mut self.peer_messages.borrow_mut().sent);
+        let sent = std::mem::take(&mut *self.sent_to_peers.borrow_mut());
         let outgoing = resends
             .into_iter()
             .map(|block| (block, FromEditor::Resend))
@@ -1636,7 +1595,7 @@ impl EditorHost {
                 to,
                 channel,
                 payload,
-            } => self.peer_messages.borrow_mut().sent.push(SentToPeers {
+            } => self.sent_to_peers.borrow_mut().push(SentToPeers {
                 block,
                 to,
                 channel,
@@ -1777,7 +1736,7 @@ impl EditorHost {
         if block.is_none() {
             self.hear_of();
         }
-        self.peer_messages.borrow_mut().sent.push(SentToPeers {
+        self.sent_to_peers.borrow_mut().push(SentToPeers {
             block,
             to,
             channel,
@@ -1787,46 +1746,7 @@ impl EditorHost {
     }
 
     pub fn take_sent_to_peers(&self) -> Vec<SentToPeers> {
-        std::mem::take(&mut self.peer_messages.borrow_mut().sent)
-    }
-
-    pub fn push_peer_messages(&self, block: Option<Uuid>, messages: Vec<PeerMessage>) {
-        if messages.is_empty() {
-            return;
-        }
-        {
-            let mut held = self.peer_messages.borrow_mut();
-            for message in messages {
-                held.count += 1;
-                let sequence = held.count;
-                let queue = held.received.entry(block).or_default();
-                queue.push_back((sequence, message));
-                if queue.len() > PEER_MESSAGE_LIMIT {
-                    queue.pop_front();
-                }
-            }
-        }
-        self.push(Pushed::PeerMessages);
-        self.waker.wake();
-    }
-
-    pub fn peer_messages_seen(&self) -> u64 {
-        self.peer_messages.borrow().count
-    }
-
-    pub fn peer_messages_since(&self, block: Option<Uuid>, seen: u64) -> Vec<(u64, PeerMessage)> {
-        self.peer_messages
-            .borrow()
-            .received
-            .get(&block)
-            .map(|queue| {
-                queue
-                    .iter()
-                    .filter(|(sequence, _)| *sequence > seen)
-                    .cloned()
-                    .collect()
-            })
-            .unwrap_or_default()
+        std::mem::take(&mut *self.sent_to_peers.borrow_mut())
     }
 
     pub fn take_replaced_content(&self) -> Vec<ReplacedContent> {
@@ -2408,7 +2328,7 @@ impl EditorHost {
         self.menu_picks.borrow_mut().push((view, id));
         match view.is_main() {
             true => self.changed(),
-            false => self.push(Pushed::Docks),
+            false => self.told().changed(Subject::Docks),
         }
     }
 
@@ -2652,6 +2572,11 @@ impl EditorHost {
     pub fn flush_changes(&self) {
         self.read();
         self.told().flush();
+    }
+
+    /// Tells the callbacks of what happened (`Happened`), at the end of the editor's turn.
+    pub(crate) fn tell_happened(&self) {
+        self.happened.tell();
     }
 
     pub fn defer_changes_unless(&self, ready: impl Fn() -> bool + 'static) {

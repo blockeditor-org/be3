@@ -45,10 +45,12 @@ fn a_revision_saved_behind_another_tab_is_shown_once_it_is_listed() {
     list(&mut fixture, opened, &[1]);
     show(&mut fixture, Uuid::new_v4(), None);
     saved(&mut fixture, opened, 2);
-    fixture.host.history_requested(HistoryRequest {
-        block_id: opened,
-        commit: Some([2; 32]),
-    });
+    fixture.host.request(be_sdk_beui::ShellRequest::Show(
+        be_sdk_beui::ShowRequest::History(HistoryRequest {
+            block_id: opened,
+            commit: Some([2; 32]),
+        }),
+    ));
     fixture.settle();
     assert!(
         fixture.test.take_revision_previews().is_empty(),

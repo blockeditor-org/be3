@@ -23,7 +23,7 @@ use uuid::Uuid;
 #[cfg(target_arch = "wasm32")]
 use crate::app::PaintTarget;
 use crate::app::{Frame, Instance, ShownView};
-use crate::{EditorHost, Module, Waker};
+use crate::{EditorHost, Module, ShellRequest, Waker};
 use be_sdk_api::{Insets, ViewRef};
 
 pub type Open = fn(EditorHost) -> Box<dyn Instance>;
@@ -353,7 +353,7 @@ impl EditorSession {
     }
 
     pub(crate) fn show_dialog(&self, block_id: Uuid, dialog: be_sdk_api::ShellDialog) {
-        self.host.show_dialog(block_id, dialog);
+        self.host.request(ShellRequest::Dialog(block_id, dialog));
     }
 
     pub fn presence_visible(&mut self, visible: bool) {

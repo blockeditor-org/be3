@@ -320,19 +320,13 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
     }
 
     /// Appends `bytes` to the block's signed log (a type with a log): the host signs them as
-    /// this app's, for the person. Where it went is taken with `take_appended` under the token
-    /// this answers; the entry joins `with_log` as it reaches the log, which moves the
-    /// revision. What goes `along` with it is done once the server takes it.
+    /// this app's, for the person. The entry joins `with_log` as it reaches the log, which moves the
+    /// revision; one not appended is refused under the token this answers. What goes `along` with
+    /// it is done once the server takes it.
     pub fn append(&self, bytes: Vec<u8>, along: be_block_content::Along) -> u64 {
         let (token, message) = self.0.mirror.borrow_mut().append(bytes, along);
         self.send(message);
         token
-    }
-
-    /// Where the entries `append` asked for went, by token, since this was last asked: their
-    /// place and arrival, none while one waits on the device, or why it was refused.
-    pub fn take_appended(&self) -> Vec<(u64, Result<be_block_content::LogAppended, String>)> {
-        self.0.mirror.borrow_mut().take_appended()
     }
 
     /// Asks for at most `limit` entries of the block's signed log from `from`, or for its newest

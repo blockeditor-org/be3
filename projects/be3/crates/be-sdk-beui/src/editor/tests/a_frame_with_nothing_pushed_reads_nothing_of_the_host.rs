@@ -5,7 +5,6 @@ fn a_frame_with_nothing_pushed_reads_nothing_of_the_host() {
     let host = EditorHost::default();
     let editor = OwnedEditor::new(host.clone(), Uuid::new_v4());
     let _root = RootScope::new();
-    let _chrome = editor.pushed(Pushed::Shows);
     // The first frames read everything once and settle the placed rect.
     editor.begin_frame();
     editor.begin_frame();

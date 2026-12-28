@@ -6,7 +6,7 @@ The interface step 2 of projects/be3/plans/simpler_code.md is to build: what an 
 app they write for. It is agreed to; "Building it" says what is left.
 
 Today an author meets five objects that overlap: `EditorHost` (231 public functions), `EditorCore`,
-be-sdk-beui's `Editor`, `Blocks`, and `BlockGraph` under it. The same thing is reached several ways
+be-sdk-beui's `Editor`, and `BlockGraph` under it. The same thing is reached several ways
 (`editor.host().account_id()`, `editor.blocks().account_id()`), and what arrives is read by a watch, a
 getter, a trigger and a `take_…` that go together only by convention.
 
@@ -91,8 +91,7 @@ fn set_view_state<K>(&self, value: Option<&K>);
 ```
 
 `Content<C>` reads and edits, and is today's `LiveContent` as it is (`read`, `operate`, the gestures, `append`,
-the log, `on_change`), but for `take_appended`, which goes: where an append went shows in the log, and one
-refused in `with_refused`. `take_projected` stays, with `record` and `stop_recording`: the edits a text has yet to take in
+the log, `on_change`). `take_projected` stays, with `record` and `stop_recording`: the edits a text has yet to take in
 are no event but something it reads when it is ready (see below).
 
 ### Other blocks
@@ -202,7 +201,6 @@ fn placed_content(&self) -> Live<Option<Rect>>;
 fn pixels_per_point(&self) -> Live<f32>;
 fn set_intrinsic_size(&self, size: Option<Vec2>);
 fn on_resized(&self, run: impl Fn(Vec2) + 'static) -> Subscription;         // by its placer
-fn on_show_peer(&self, run: impl Fn(u64) + 'static) -> Subscription;        // scroll to that peer
 
 // where the host holds the camera (the manifest's pan_and_zoom)
 fn canvas(&self) -> Live<Option<CanvasView>>;
@@ -396,15 +394,9 @@ fn paste_image(editor: Editor, chat: Chat, me: Uuid, composer: Composer, file: P
 }
 ```
 
-The effect that took the answers to its appends, only so that they would not pile up, goes with `take_appended`.
-
 ### The canvas, where the host pushes the most
 
 ```rust
-// Today two effects over signals that hold a value for one frame only.
-keep(editor.on_resized(move |size| state.resize_first_frame(size)));
-keep(editor.on_show_peer(move |peer| state.reveal_peer(peer)));
-
 let dependencies = editor.blocks(BlockQuery::References(editor.block_id())).signal();
 let labels = create_memo(move || {
     let types = editor.block_types().read()?;
@@ -433,20 +425,12 @@ which is where the queues are drained today, so the times are the same but where
 
 | today | then | when it is heard | what could be lost, and what holds it |
 |---|---|---|---|
-| `take_reveal` | `on_reveal` | same: once the app can jump | Set as the text opens, a callback would look for the words in an empty text, and the jump would be gone; set before the text's saved position is back, that position would win over it. The text app sets it once both are there, and hears the reveal kept until then. It is the only app that has one. A second search hit before that replaces the first. If the content never comes, nothing is told, as now |
-| `resized` (for one frame) | `on_resized` | same | **changes:** missed today if nobody reads it in that frame; kept now |
-| `revealed` (for one frame) | `on_show_peer` | same | **changes:** as above. The last one only. A peer who left meanwhile is not found, as now |
 | `take_drags`, `answer_drop` | `Surface::on_drag`, `DragOver::answer` | same: before the frame, whose layout then says what is under the pointer | A drop has to be answered within the frame it came in. beui keeps the `DragOver` from the callback to its layout and answers there. Dropped unanswered it refuses, as the host is told now at the end of the frame. A drop over an editor whose content is still loading is refused, as now: there is no drop zone yet |
 | `take_menu_picks` | `Surface::on_menu_pick` | same | A row picked for a hidden view waits for its next frame, as now. beui's menu is made in the frame and the callback comes before it, so beui keeps the pick until the menu is there, as it does now |
 | `take_view_menu_picks` | the same callback, with the view | same | A pick for a dock tab that is gone is dropped, as now |
 | `take_dismiss_request` | `Surface::on_dismiss` | same | Setting the callback is what tells the host that the dialog handles its own dismissal (today `handles_dismiss`). A request from before that is the host's own to act on |
 | `take_child_details`, `take_child_focus` | two callbacks of a placed child | same: once the child's id is known | none |
-| `take_member_events` | `on_member` | same | A member who joined before the callback was set is heard first, as now. The rules need the content too, which may still load: the app looks after the members itself, as gem hunt does |
-| `take_channel_events` | `on_channel` | same | as above |
-| `take_show_requests`, `take_history_requests`, `take_panel_requests`, `take_dialog_requests` | one `Shell::on_request` | same, and still sooner than other frames for a request of another app | **changes:** heard in the order they were asked, over all four kinds. Today each kind has a queue and they are drained dialogs first and blocks last, so "open this block, then its share dialog" opens the dialog first. The host is asked for requests only once a callback is set, so none is sent to an app that doesn't listen |
-| `take_appended` | goes | | Nothing: its one reader, the chat, empties it and looks at none of it |
 | `take_projected` | **stays**, as a read | when the text asks | As a callback it would break the text. The text first sends what was typed, then takes in the others' edits, and reads the whole content again where both happened. An edit told in the turn would come before what was typed is sent, and be applied to a text the content doesn't have |
-| `peer_messages_since` | goes | | No app receives messages of peers. `send_to_peers`, which the terminal uses, stays |
 
 The answer of `pick_block` is no event but the `FnOnce` handed to it. The editor keeps it, not the view, until a row is
 picked or the picker is closed. If the editor is hidden meanwhile the row is taken in its next frame, as now.
@@ -456,17 +440,16 @@ picked or the picker is closed. If the editor is hidden meanwhile the row is tak
 Not listed: what keeps its name and its place.
 
 **Goes, as nothing calls it but tests or nothing at all:** `reads`, `watch_revision`, `on_watched`,
-`push_content_operations_of`, `peer_messages_seen`, `peer_messages_since`, `Editor::on_peer_message`,
+`push_content_operations_of`,
 `request_content_resend` (inside be-sdk only), `EditorCore::snapshots`.
 
 **No longer public, as be-sdk calls it itself, or the test harness through be-sdk's `testing` module:** every `set_…` and
 `push_…` that says what the host said (`set_blocks`, `set_sizes`, `fail_blocks`, `set_head`, `set_search`, `set_history`,
-`set_artifact`, `set_members`, `set_version_status`, `set_watched`, `set_peers`, `push_peer_messages`, `set_editable`,
+`set_artifact`, `set_members`, `set_version_status`, `set_watched`, `set_peers`, `set_editable`,
 `set_view`, `set_view_block`, `set_block_type`, `set_block_content`, `set_content_of`, `push_content_operations`,
 `set_client_id`, `set_account_id`, `set_organization_id`, `set_offers_share`, `set_page_origin`, `set_presenting`,
 `set_on_canvas`, `set_placed_content`, `set_chrome_shown`, `set_child_statuses`, `retain_child_statuses`, `set_host_palette`,
-`set_capabilities`, `show_block`, `show_dialog`, `show_panel`, `history_requested`, `receive_from_replica`,
-`report_resize`, `report_presence_visible`, `report_reveal`); every queue that be-sdk sends out (`take_told`, `take_opens`,
+`set_capabilities`, `request`, `receive_from_replica`, `report_resize`, `report_presence_visible`); every queue that be-sdk sends out (`take_told`, `take_opens`,
 `take_graph_commands`, `take_shown_presence`, `take_seeded_content`, `take_sent_to_peers`, `take_content_operations`,
 `take_content_operations_of`, `take_content_updates`, `take_frame_request`, `flush_changes`, `operate_content`,
 `updated_content`, `watched_content`, `watched_blocks`, `watched_sizes`); `join_module`, `module`, `instance`, `hear_of`,
@@ -501,7 +484,7 @@ Not listed: what keeps its name and its place.
 | `create_block_agent`, `rotate_agent_token`, `remove_agent`, `terminal_host_binary`, `terminal_host_build` | `Agents` |
 | `list_data`, `read_data` | `Debug` |
 
-**Of `EditorCore`, `BlockGraph` and `Blocks`:** all three go.
+**Of `EditorCore` and `BlockGraph`:** both go.
 
 | today | then |
 |---|---|
@@ -534,10 +517,7 @@ Not listed: what keeps its name and its place.
 | `focused_block` | `focused` |
 | `watch::<W>`, `offered::<W>` | the subject's `Live` |
 | `watch_while::<W>` | the two callbacks of `Desktop` above, set while they are needed |
-| `pushed(Pushed)` and `Pushed` itself | go: each `Live` tells of its own changes |
-| `take_panel_requests` | `Shell::on_request` |
 | `canvas_rect`, `content_rect`, `frame_anchor` | `Surface`, but for `canvas_rect`, which the map, the PDF and the game read: `canvas().rect` |
-| `revealed`, `resized` | `on_show_peer`, `on_resized` |
 
 ## Building it
 
@@ -545,14 +525,13 @@ Each lands by itself, callers moved, nothing kept beside it:
 
 1. What an editor is told of how it is shown (`editable`, `visible`, `presenting`, `chrome_shown`, `placed`,
    `placed_content`, `pixels_per_point`, `canvas`, `world`, `scale`) as a `Live<T>` each, as what it is told of blocks and people is.
-2. The callbacks, with which `Pushed`, whose six are the events left, goes, with the tests of "set late", of a second one, of one that drops itself, and of each row above that says **changes**.
-3. `Opening`, `App::views`, and `ShownView` with its editor.
-4. The six objects only some apps get, and `Surface`.
-5. `Editor` in be-sdk and be-sdk-beui's as traits on it; `EditorHost`, `EditorCore`, `BlockGraph` and `Blocks` go. The
+2. `Opening`, `App::views`, and `ShownView` with its editor.
+3. The six objects only some apps get, and `Surface`, with the callbacks of its events and of `Desktop`'s.
+4. `Editor` in be-sdk and be-sdk-beui's as traits on it; `EditorHost`, `EditorCore` and `BlockGraph` go. The
    apps' callers are moved by a script that can be run again.
 
 What must not get slower is what is read most: `info` for each row of the file tree, and `scale` and `canvas` at each step of a
 pan. Each `Live` of one subject shares one source, so reading it again opens nothing and wakes only its own readers.
 
-Done when be-app-example-triangle and be-app-file-tree read as above, and no app names `EditorHost`,
-`EditorCore`, `Blocks` or `Pushed`.
+Done when be-app-example-triangle and be-app-file-tree read as above, and no app names `EditorHost`
+or `EditorCore`.
