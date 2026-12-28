@@ -376,6 +376,14 @@ struct Spot {
     scale: f32,
 }
 
+impl Spot {
+    /// Whether a node here is told to be where it is in `other`: it says where it is in what lists
+    /// it, and that tells itself of listing it.
+    fn told_as(self, other: Self) -> bool {
+        (self.at, self.scale) == (other.at, other.scale)
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Frame {
     space: Option<SpaceId>,
@@ -969,8 +977,8 @@ impl Pass<'_> {
                 entry.node.set_children(children);
                 changed = true;
             }
-            if mark.has(Mark::MOVED) || entry.key != key {
-                entry.key = key;
+            let placed = std::mem::replace(&mut entry.key, key);
+            if mark.has(Mark::MOVED) || !placed.told_as(key) {
                 place(&mut entry.node, key, size);
                 changed = true;
             }
@@ -1126,7 +1134,7 @@ impl Pass<'_> {
     ) -> Result<(), Vec<AccessNodeId>> {
         let document = self.document;
         if let Some(entry) = self.tree.spaces.get_mut(&space) {
-            let moved = look.mark.has(Mark::MOVED) || entry.key != key;
+            let moved = look.mark.has(Mark::MOVED) || !entry.key.told_as(key);
             if moved && !document.place_space(&mut entry.node, space, key) {
                 self.tree.spaces.remove(&space);
                 return Err(children);
