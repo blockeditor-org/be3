@@ -1,3 +1,4 @@
+use super::lexed::{Inside, State};
 use super::{SynHlColorScope as Scope, identifier_end};
 
 pub(super) fn chain_start_offset(kind: &str, source: &[u8]) -> usize {
@@ -21,27 +22,31 @@ pub(super) fn chain_start_offset(kind: &str, source: &[u8]) -> usize {
     if spaces == 0 { 0 } else { offset + spaces }
 }
 
-pub(super) fn scopes(bytes: &[u8]) -> Vec<Scope> {
-    let mut scopes = vec![Scope::Invalid; bytes.len()];
+pub(super) fn line(bytes: &[u8], state: &mut State, scopes: &mut [Scope]) {
     let mut index = 0;
-    let mut declaration: Option<Scope> = None;
     while index < bytes.len() {
+        match state.inside {
+            Inside::Comment { depth, doc } => {
+                index = comment_body(bytes, scopes, index, depth, doc, state);
+                continue;
+            }
+            Inside::Text { raw, hashes } => {
+                index = string_body(bytes, scopes, index, raw, hashes, state);
+                continue;
+            }
+            Inside::Code | Inside::Quotes(_) => {}
+        }
         let byte = bytes[index];
         if byte.is_ascii_whitespace() {
-            scopes[index] = if index == 0 {
-                Scope::Unstyled
-            } else {
-                scopes[index - 1]
-            };
             index += 1;
             continue;
         }
         if bytes[index..].starts_with(b"//") {
-            index = line_comment(bytes, &mut scopes, index);
+            index = line_comment(bytes, scopes, index);
             continue;
         }
         if bytes[index..].starts_with(b"/*") {
-            index = block_comment(bytes, &mut scopes, index);
+            index = block_comment(bytes, scopes, index, state);
             continue;
         }
         if byte == b'#'
@@ -52,25 +57,24 @@ pub(super) fn scopes(bytes: &[u8]) -> Vec<Scope> {
             continue;
         }
         if let Some(literal) = string_start(bytes, index) {
-            index = string_literal(bytes, &mut scopes, index, literal);
+            index = string_literal(scopes, index, literal, state);
             continue;
         }
         if byte == b'\'' {
-            index = quoted(bytes, &mut scopes, index);
+            index = quoted(bytes, scopes, index);
             continue;
         }
         if byte.is_ascii_alphabetic() || byte == b'_' {
-            index = word(bytes, &mut scopes, index, &mut declaration);
+            index = word(bytes, scopes, index, &mut state.declared);
             continue;
         }
         if byte.is_ascii_digit() {
-            index = number(bytes, &mut scopes, index);
+            index = number(bytes, scopes, index);
             continue;
         }
         scopes[index] = punctuation_scope(byte);
         index += 1;
     }
-    scopes
 }
 
 fn line_comment(bytes: &[u8], scopes: &mut [Scope], start: usize) -> usize {
@@ -88,33 +92,40 @@ fn line_comment(bytes: &[u8], scopes: &mut [Scope], start: usize) -> usize {
     end
 }
 
-fn block_comment(bytes: &[u8], scopes: &mut [Scope], start: usize) -> usize {
+fn block_comment(bytes: &[u8], scopes: &mut [Scope], start: usize, state: &mut State) -> usize {
     let doc =
         matches!(bytes.get(start + 2), Some(b'*' | b'!')) && bytes.get(start + 3) != Some(&b'/');
     let marker_len = if doc { 3 } else { 2 };
+    let index = (start + marker_len).min(bytes.len());
+    scopes[start..index].fill(comment_scopes(doc).0);
+    state.inside = Inside::Comment { depth: 1, doc };
+    index
+}
+
+fn comment_body(
+    bytes: &[u8],
+    scopes: &mut [Scope],
+    mut index: usize,
+    mut depth: u32,
+    doc: bool,
+    state: &mut State,
+) -> usize {
     let (marker, body) = comment_scopes(doc);
-    let mut index = (start + marker_len).min(bytes.len());
-    scopes[start..index].fill(marker);
-    let mut depth = 1usize;
-    while index < bytes.len() {
-        if bytes[index..].starts_with(b"/*") {
-            depth += 1;
+    while index < bytes.len() && depth > 0 {
+        let opens = bytes[index..].starts_with(b"/*");
+        if opens || bytes[index..].starts_with(b"*/") {
+            depth = if opens { depth + 1 } else { depth - 1 };
             scopes[index..index + 2].fill(marker);
             index += 2;
-            continue;
-        }
-        if bytes[index..].starts_with(b"*/") {
-            depth -= 1;
-            scopes[index..index + 2].fill(marker);
-            index += 2;
-            if depth == 0 {
-                break;
-            }
             continue;
         }
         scopes[index] = body;
         index += 1;
     }
+    state.inside = match depth {
+        0 => Inside::Code,
+        _ => Inside::Comment { depth, doc },
+    };
     index
 }
 
@@ -169,39 +180,44 @@ fn string_start(bytes: &[u8], start: usize) -> Option<StringLiteral> {
 }
 
 fn string_literal(
-    bytes: &[u8],
     scopes: &mut [Scope],
     start: usize,
     literal: StringLiteral,
+    state: &mut State,
 ) -> usize {
     let quote = start + literal.prefix;
     scopes[start..quote - literal.hashes].fill(Scope::KeywordStorage);
     scopes[quote - literal.hashes..=quote].fill(Scope::Punctuation);
-    let mut index = quote + 1;
-    if literal.raw {
-        while index < bytes.len() {
-            if bytes[index] == b'"'
-                && bytes
-                    .get(index + 1..index + 1 + literal.hashes)
-                    .is_some_and(|tail| tail.iter().all(|byte| *byte == b'#'))
-            {
-                let end = index + 1 + literal.hashes;
-                scopes[index..end].fill(Scope::Punctuation);
-                return end;
-            }
-            scopes[index] = Scope::LiteralString;
-            index += 1;
-        }
-        return index;
-    }
+    state.inside = Inside::Text {
+        raw: literal.raw,
+        hashes: u32::try_from(literal.hashes).unwrap_or(u32::MAX),
+    };
+    quote + 1
+}
+
+pub(super) fn string_body(
+    bytes: &[u8],
+    scopes: &mut [Scope],
+    mut index: usize,
+    raw: bool,
+    hashes: u32,
+    state: &mut State,
+) -> usize {
+    let hashes = hashes as usize;
     while index < bytes.len() {
+        let closes = bytes[index] == b'"'
+            && bytes
+                .get(index + 1..index + 1 + hashes)
+                .is_some_and(|tail| tail.iter().all(|byte| *byte == b'#'));
+        if closes {
+            let end = index + 1 + hashes;
+            scopes[index..end].fill(Scope::Punctuation);
+            state.inside = Inside::Code;
+            return end;
+        }
         match bytes[index] {
-            b'"' => {
-                scopes[index] = Scope::Punctuation;
-                return index + 1;
-            }
-            b'\\' => index = escape(bytes, scopes, index),
-            b'{' | b'}' => index = format_placeholder(bytes, scopes, index),
+            b'\\' if !raw => index = escape(bytes, scopes, index),
+            b'{' | b'}' if !raw => index = format_placeholder(bytes, scopes, index),
             _ => {
                 scopes[index] = Scope::LiteralString;
                 index += 1;
