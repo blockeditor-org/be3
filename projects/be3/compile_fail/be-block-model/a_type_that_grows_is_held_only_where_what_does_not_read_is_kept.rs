@@ -2,7 +2,7 @@ use be_block_model::{Latest, LatestMap, Map, Model, Series};
 use be_wasm_schema::Schema;
 
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Schema)]
-#[schema(unfrozen, grows)]
+#[schema(frozen, grows)]
 pub enum Tone {
     #[default]
     #[schema(default)]
@@ -11,19 +11,19 @@ pub enum Tone {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Schema)]
-#[schema(unfrozen, grows)]
+#[schema(frozen, grows)]
 pub struct Voice {
     pub tone: Option<Tone>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Schema)] //~ ERROR Accent.tone holds Tone, which may gain variants
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct Accent {
     pub tone: Tone,
 }
 
 #[derive(Clone, Debug, PartialEq, Schema)] //~ ERROR Sound::Spoken holds Vec<Voice>, which may gain variants
-#[schema(unfrozen, closed)]
+#[schema(frozen, closed)]
 pub enum Sound {
     Spoken(Vec<Voice>),
 }
