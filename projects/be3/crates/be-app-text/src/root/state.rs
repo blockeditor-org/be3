@@ -243,7 +243,7 @@ impl State {
     ///
     /// With several carets it goes to the first, which is left alone: one block is embedded once.
     pub fn embed(&self, id: Uuid, block_type: Uuid, name: &str) {
-        let markdown = self.text.language() == TextLanguage::Markdown;
+        let markdown = self.text.language().get_untracked() == TextLanguage::Markdown;
         let link_base = self.link_base.get_untracked();
         if let [first, _, ..] = &self.text.selection_ranges()[..] {
             self.text.select(first.clone());

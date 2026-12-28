@@ -28,6 +28,7 @@ pub(crate) struct Runtime {
     pub(crate) removals: Cell<u64>,
     pub(crate) endings: RefCell<Vec<Box<dyn FnOnce()>>>,
     pub(crate) runs: Cell<u64>,
+    pub(crate) wakes_counted: Cell<u64>,
     #[cfg(debug_assertions)]
     pub(crate) component_body: Cell<bool>,
 }
@@ -54,6 +55,7 @@ impl Runtime {
             removals: Cell::new(0),
             endings: RefCell::new(Vec::new()),
             runs: Cell::new(0),
+            wakes_counted: Cell::new(0),
             #[cfg(debug_assertions)]
             component_body: Cell::new(false),
         }
@@ -74,6 +76,13 @@ thread_local! {
 /// made run is the difference across it.
 pub fn computations_run() -> u64 {
     RUNTIME.with(|runtime| runtime.runs.get())
+}
+
+/// How many times an effect or a memo has been woken on this thread, by what it reads or by what
+/// that reads in turn: each is gone through as effects run, also where it finds that nothing it
+/// reads is another and doesn't run.
+pub fn computations_woken() -> u64 {
+    RUNTIME.with(|runtime| runtime.wakes_counted.get())
 }
 
 pub(crate) struct Reset<T: Copy + 'static> {

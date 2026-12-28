@@ -179,13 +179,13 @@ struct Surface {
     held: Stored<Held>,
     visible: Memo<Vec<usize>>,
     /// How the text's lines fold, and which are folded.
-    folding: Memo<(Folding, Vec<Fold>)>,
+    folding: ReadSignal<(Folding, Vec<Fold>)>,
     /// Every cursor in the text, of which a line hears of its own.
     cursors: Selector<usize, TextCursors>,
     widgets: Memo<Vec<TextWidget>>,
     geometry: Memo<TextAreaGeometry>,
     document: Memo<DocumentGeometry>,
-    composition: Memo<Option<Composition>>,
+    composition: ReadSignal<Option<Composition>>,
     placeholder: Memo<String>,
     font_size: Memo<f32>,
     prose: Memo<Option<Prose>>,
@@ -1527,7 +1527,8 @@ pub fn TextArea(
             (snapshot.lines.count(), hidden)
         })
     });
-    let folding = create_memo(move || {
+    // Every row reads this and `composition`, and each letter asks for them anew.
+    let folding = create_linked_signal(move || {
         content.track();
         state.with_snapshot(|snapshot| (snapshot.lines.folding(), snapshot.folds.clone()))
     });
@@ -1554,24 +1555,21 @@ pub fn TextArea(
         state.with_snapshot(|snapshot| TextCursors::new(told, &snapshot.lines))
     });
     let line_numbers = create_memo(move || line_numbers.get());
+    let language = state.language();
     let gutter = create_memo(move || {
         let pixels_per_point = scale.get();
         fonts.track();
-        content.track();
-        let rich = state.with_snapshot(|snapshot| snapshot.language == TextLanguage::RichText);
+        let rich = language.get() == TextLanguage::RichText;
         match single_line || gutter_face.is_none() || !line_numbers.get() || rich {
             true => 0.0,
             false => gutter_width(font_size.get(), &document.get(), pixels_per_point),
         }
     });
     let margin = create_memo(move || {
-        content.track();
-        let writes = state.with_snapshot(|snapshot| {
-            matches!(
-                snapshot.language,
-                TextLanguage::Markdown | TextLanguage::RichText
-            )
-        });
+        let writes = matches!(
+            language.get(),
+            TextLanguage::Markdown | TextLanguage::RichText
+        );
         if !writes || prose.with(Option::is_some) || single_line {
             return Margin::default();
         }
@@ -1588,7 +1586,7 @@ pub fn TextArea(
             &document,
         )
     });
-    let composition = create_memo(move || {
+    let composition = create_linked_signal(move || {
         state.cursors().track();
         state.content().track();
         Some(Composition {
@@ -1601,12 +1599,10 @@ pub fn TextArea(
         if !completes || !focused.get() || locked.get() || state.composition().is_some() {
             return None;
         }
-        let prose = state.with_snapshot(|snapshot| {
-            matches!(
-                snapshot.language,
-                TextLanguage::PlainText | TextLanguage::Markdown | TextLanguage::RichText
-            )
-        });
+        let prose = matches!(
+            language.get(),
+            TextLanguage::PlainText | TextLanguage::Markdown | TextLanguage::RichText
+        );
         prose.then(|| query(state)).flatten()
     });
     let completions = create_memo(move || {
@@ -1636,12 +1632,12 @@ pub fn TextArea(
         scroll_past_end,
         held,
         visible,
-        folding,
+        folding: folding.read_only(),
         cursors,
         widgets,
         geometry,
         document,
-        composition,
+        composition: composition.read_only(),
         placeholder,
         font_size,
         prose,

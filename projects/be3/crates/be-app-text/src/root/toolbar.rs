@@ -148,12 +148,9 @@ const FORMATS: [(&str, &str, Glyph, MarkdownCommand, Option<Chord>); 9] = [
 ];
 
 pub(crate) fn format_actions(state: State) -> Vec<Action> {
-    let content = state.text.content();
     let edits = state.text_edits();
-    let markdown = create_memo(move || {
-        content.track();
-        edits.get() && state.text.language() == TextLanguage::Markdown
-    });
+    let language = state.text.language();
+    let markdown = create_memo(move || edits.get() && language.get() == TextLanguage::Markdown);
     FORMATS
         .iter()
         .map(|(id, label, glyph, command, chord)| {
@@ -222,11 +219,8 @@ pub(crate) fn format_bar_shown(state: State) -> Memo<bool> {
 }
 
 fn markdown_shown(state: State) -> Memo<bool> {
-    let content = state.text.content();
-    create_memo(move || {
-        content.track();
-        state.text.language() == TextLanguage::Markdown
-    })
+    let language = state.text.language();
+    create_memo(move || language.get() == TextLanguage::Markdown)
 }
 
 #[component]
@@ -251,12 +245,8 @@ fn HexSettings(state: State) -> NodeId {
 
 #[component]
 fn TextSettings(state: State) -> NodeId {
-    let content = state.text.content();
     let off = move || !state.editable().get();
-    let language = create_memo(move || {
-        content.track();
-        state.text.language()
-    });
+    let language = state.text.language();
     let named = state.named_language();
     // Plain text says which language it is where the editor doesn't know it.
     let label = move |choice: TextLanguage| {
@@ -270,10 +260,7 @@ fn TextSettings(state: State) -> NodeId {
             _ => choice.label().to_owned(),
         })
     };
-    let indentation = create_memo(move || {
-        content.track();
-        state.text.indentation()
-    });
+    let indentation = state.text.indentation();
     let spaces = create_memo(move || matches!(indentation.get(), TextIndentation::Spaces { .. }));
     let width = create_memo(move || match indentation.get() {
         TextIndentation::Spaces { width } => f64::from(width),

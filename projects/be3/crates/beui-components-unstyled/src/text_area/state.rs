@@ -183,6 +183,8 @@ struct Inner {
     focus_pending: Signal<bool>,
     typing_on: Signal<bool>,
     content: Trigger,
+    language: Signal<TextLanguage>,
+    indentation: Signal<TextIndentation>,
     cursors: Signal<Cursors>,
     selected: Signal<Option<Selected>>,
     rows_built: Cell<u64>,
@@ -217,6 +219,8 @@ impl TextAreaState {
 
     fn from_core(core: Core) -> Self {
         let core = from_the_start(core);
+        let language = create_signal(core.language());
+        let indentation = create_signal(core.indentation());
         let content = create_trigger();
         let cursors = create_signal(Cursors::default());
         let layout = create_signal(TextAreaLayout::default());
@@ -246,6 +250,8 @@ impl TextAreaState {
             focus_pending,
             typing_on,
             content,
+            language,
+            indentation,
             cursors,
             selected,
             rows_built: Cell::new(0),
@@ -405,14 +411,12 @@ impl TextAreaState {
         self.0.with(|inner| inner.snapshot.borrow().bytes.clone())
     }
 
-    pub fn language(&self) -> TextLanguage {
-        let inner = self.0.value();
-        inner.core.borrow().language()
+    pub fn language(&self) -> ReadSignal<TextLanguage> {
+        self.0.with(|inner| inner.language.read_only())
     }
 
-    pub fn indentation(&self) -> TextIndentation {
-        let inner = self.0.value();
-        inner.core.borrow().indentation()
+    pub fn indentation(&self) -> ReadSignal<TextIndentation> {
+        self.0.with(|inner| inner.indentation.read_only())
     }
 
     pub fn selection_ranges(&self) -> Vec<Range<usize>> {
@@ -881,10 +885,12 @@ impl TextAreaState {
     fn sync_document(&self) {
         let inner = self.0.value();
         let revision = inner.core.borrow().document().revision();
-        let (folds, language) = {
+        let (folds, language, indentation) = {
             let core = inner.core.borrow();
-            (core.folds(), core.language())
+            (core.folds(), core.language(), core.indentation())
         };
+        inner.language.set(language);
+        inner.indentation.set(indentation);
         let loaded = inner.core.borrow().document().read().is_some();
         {
             let snapshot = inner.snapshot.borrow();

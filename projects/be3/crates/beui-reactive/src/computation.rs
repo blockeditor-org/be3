@@ -184,6 +184,9 @@ impl Computation {
             return;
         }
         self.state.set(state);
+        if previous == State::Clean {
+            RUNTIME.with(|runtime| runtime.wakes_counted.set(runtime.wakes_counted.get() + 1));
+        }
         if let Some(source) = &self.source {
             let subscribers = source.source().subscribers.borrow().live();
             for subscriber in subscribers {

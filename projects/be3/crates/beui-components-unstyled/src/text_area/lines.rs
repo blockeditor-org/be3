@@ -421,13 +421,15 @@ fn bytes_hash(bytes: &[u8]) -> u64 {
     foldhash::fast::FixedState::with_seed(0).hash_one(bytes)
 }
 
-/// The row of a line: `row` as its text has it, wherever the line is.
+/// The row of a line: `row` as its text has it, wherever the line is. Each edit asks for the row and
+/// the start of every line shown, so they are signals rather than memos: what a row shows is woken
+/// by the row that changed alone.
 #[derive(Clone, Copy)]
 pub(super) struct RowModel {
-    pub row: Memo<Rc<Row>>,
+    pub row: ReadSignal<Rc<Row>>,
     pub line: Memo<usize>,
     /// Where its line starts in the document, which every edit above it moves.
-    pub start: Memo<usize>,
+    pub start: ReadSignal<usize>,
 }
 
 impl RowModel {
@@ -446,7 +448,7 @@ fn row_model(cx: Context, line: Memo<usize>) -> RowModel {
             .get()
             .code_padding(cx.font_size.get(), &cx.document.get())
     });
-    let row = create_memo(move || {
+    let row = create_linked_signal(move || {
         content.track();
         let line = line.get();
         let widgets = cx.widgets.get();
@@ -505,13 +507,17 @@ fn row_model(cx: Context, line: Memo<usize>) -> RowModel {
             row
         })
     });
-    let start = create_memo(move || {
+    let start = create_linked_signal(move || {
         content.track();
         let line = line.get();
         cx.state
             .with_snapshot(|snapshot| snapshot.lines.start(line))
     });
-    RowModel { row, line, start }
+    RowModel {
+        row: row.read_only(),
+        line,
+        start: start.read_only(),
+    }
 }
 
 #[component]
