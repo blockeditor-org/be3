@@ -212,7 +212,9 @@ chords ahead of the focus while the focus is on one of that editor's children's
 views and hands them to the session's screen as intercepted keys; while the
 focus is on the session's screen itself or on a surface of the root's own (its
 palette, a dialog), the key goes to the focus in order, as if no one had
-intercepted it. A document with a focus-trapping layer open reports
+intercepted it. With no view focused at all (the last document closed), a chord with
+Ctrl, Alt or Super goes to the session's screen, whose own shortcuts so work, and
+Tab goes into the root's dock, which takes the keyboard by it. A document with a focus-trapping layer open reports
 `WindowRequests::wants_keyboard` (projects/be3/guides/apps/framework.md, Views), so its host gives an app's view the focus
 while its dialog is open.
 

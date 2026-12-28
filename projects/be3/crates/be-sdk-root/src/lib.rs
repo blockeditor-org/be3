@@ -770,7 +770,8 @@ impl Embedding {
         // session's editor intercepts) keeps its place among the rest.
         let mut routed = Vec::new();
         for event in events {
-            let mut delivered = self.windows.route(window, vec![event.clone()]);
+            let mut delivered = self.keyboard_home(window, &event.input);
+            delivered.extend(self.windows.route(window, vec![event.clone()]));
             delivered.retain(|delivery| {
                 !(points(&delivery.input) && blocked.contains(&delivery.target))
             });
@@ -778,6 +779,9 @@ impl Embedding {
                 self.windows.unheard(window, &blocked);
             }
             let delivered = self.hand_intercepted(window, &event, delivered);
+            if delivered.is_empty() {
+                self.hand_unfocused(window, &event.input);
+            }
             let mut delivered = self.hand_back(window, delivered);
             // The gestures over a camera's content move it, and reach no app (`camera`).
             if window.is_none() {
@@ -1563,13 +1567,16 @@ impl Embedding {
     }
 
     /// The editor whose view has the keyboard in `window`, with the app running it and the screen
-    /// showing that view, the session's own while the root's dock has it: what the root's command
-    /// palette lists the actions of first.
+    /// showing that view, the session's own while the root's dock or nothing has it: what the root's
+    /// command palette lists the actions of first.
     pub fn focused_editor(
         &self,
         window: Option<u64>,
     ) -> Option<(Embedded, EditorInstanceId, be_sdk_api::ScreenId)> {
-        let focused = self.acting_for(window, self.focused(window)?.id);
+        let focused = match self.focused(window) {
+            Some(focused) => self.acting_for(window, focused.id),
+            None => self.interceptor(window)?.0,
+        };
         self.apps.iter().find_map(|app| {
             let (editor, screen) = app.screen_at(focused)?;
             Some((app.clone(), editor, screen))

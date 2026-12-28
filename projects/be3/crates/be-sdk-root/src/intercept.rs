@@ -159,6 +159,46 @@ impl Embedding {
         }
     }
 
+    /// With nothing focused in `window`, as once the view that had the keyboard is gone, Tab
+    /// begins at the root's own surface that shows the session's (`Embedding::intercept_by`),
+    /// which takes the keyboard to hear it: what that tells it.
+    pub(crate) fn keyboard_home(&mut self, window: Option<u64>, input: &Input) -> Vec<Delivery> {
+        let home = self.intercepting.by.as_ref().map(|by| by.layer);
+        match self.pressed_unfocused(window, input) {
+            Some(press) if press.key == Key::Tab && !press.modifiers.command() => {
+                self.windows.focus(window, home)
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// Presses the chord `input` presses in the intercepting screen while nothing in `window` is
+    /// focused, and so nothing heard it. The focus stays nowhere: what waits for the keyboard (a
+    /// tab's content that shows in another view) still gets it.
+    pub(crate) fn hand_unfocused(&mut self, window: Option<u64>, input: &Input) {
+        if let Some(press) = self.pressed_unfocused(window, input)
+            && press.modifiers.command()
+        {
+            self.press_in_screen(KeyChord::new(press.key, press.modifiers));
+        }
+    }
+
+    /// The key `input` presses while nothing in `window` is focused.
+    fn pressed_unfocused(&self, window: Option<u64>, input: &Input) -> Option<KeyPress> {
+        let Input::Key(stroke) = input else {
+            return None;
+        };
+        let key = stroke
+            .key
+            .filter(|key| stroke.pressed && !stroke.repeat && !key.is_modifier())?;
+        self.windows.focused(window).is_none().then(|| KeyPress {
+            key,
+            pressed: true,
+            repeat: false,
+            modifiers: self.windows.modifiers(window),
+        })
+    }
+
     /// The layer whose app acts for `focused`, which has the keyboard in `window`: the
     /// intercepting screen's for the root's own dock, which shows that screen's.
     pub(crate) fn acting_for(&self, window: Option<u64>, focused: LayerId) -> LayerId {
@@ -215,7 +255,7 @@ impl Embedding {
     }
 
     /// The layer and surface showing the intercepting screen in `window`, if it shows there.
-    fn interceptor(&self, window: Option<u64>) -> Option<(LayerId, Surface)> {
+    pub(crate) fn interceptor(&self, window: Option<u64>) -> Option<(LayerId, Surface)> {
         let (instance, screen) = self.intercepting.screen?;
         let app = self.apps.iter().find(|app| app.instance() == instance)?;
         let (surface, _) = app.screen_window(screen)?;
