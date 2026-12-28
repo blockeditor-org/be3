@@ -5,6 +5,7 @@
 struct Amount
   1 size
   2 label
+  3 of
 
 enum Anchor
   1 Start
@@ -297,7 +298,7 @@ struct Kept
 
 struct KeptField
   1 bytes
-  2 locks
+  2 misread
 
 struct Layers
   1 back
@@ -541,6 +542,7 @@ struct View
 struct Worded
   1 size
   2 label
+  3 of
 
 struct Written
   1 key

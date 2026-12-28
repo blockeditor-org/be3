@@ -245,12 +245,12 @@ pub(crate) fn sound_objects(
                     && match known {
                         Some(index) => {
                             let shape = &kind.properties[index].shape;
-                            field.locks.is_some()
+                            field.misread.is_some()
                                 && object.fields.same_at(index, &blank)
-                                && field.locks == misread(wire, contents, shape)
+                                && field.misread == misread(wire, contents, shape)
                         }
                         None => {
-                            field.locks == key.critical.then_some(Misread::Newer)
+                            field.misread == key.critical.then_some(Misread::Newer)
                                 && !kind.retired.contains(id)
                         }
                     }
@@ -279,8 +279,7 @@ pub(crate) fn sound_objects(
 }
 
 /// Holds `object`'s field `index` as loading what is saved of it would when it is a register whose
-/// type does not read what it was set to: blank, with what it was set to kept, which locks the
-/// object.
+/// type does not read what it was set to: blank, with what it was set to kept.
 pub(crate) fn keep_unread(object: &mut Object, index: usize, kind: &Kind) {
     let (Some(Value::Register(bytes)), Some(property)) =
         (object.fields.get(index), kind.properties.get(index))
@@ -300,7 +299,7 @@ pub(crate) fn keep_unread(object: &mut Object, index: usize, kind: &Kind) {
             property.id,
             KeptField {
                 bytes,
-                locks: Some(misread),
+                misread: Some(misread),
             },
         );
         object.fields.set(index, (kind.blank)().swap_remove(index));
@@ -678,7 +677,7 @@ impl Loading {
             {
                 return Err(Misread::Damaged);
             }
-            let locks = match index {
+            let misread = match index {
                 Some(index) => {
                     let field = u16::try_from(index).map_err(|_| Misread::Damaged)?;
                     let place = Place { object: id, field };
@@ -695,7 +694,7 @@ impl Loading {
             };
             let field = KeptField {
                 bytes: hold(key, wire, contents),
-                locks,
+                misread,
             };
             if kept.fields.insert(key.id, field).is_some() {
                 return Err(Misread::Damaged);

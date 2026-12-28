@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use be_wasm_schema::Schema;
 use uuid::Uuid;
@@ -31,6 +31,9 @@ pub(crate) fn session_schema() -> String {
 #[derive(Clone, Debug, Default)]
 pub struct Tree {
     objects: Objects,
+    /// Every object that holds what this build does not read (`Object::misread`), and some that no
+    /// longer do or are gone.
+    unread: BTreeSet<ObjectId>,
 }
 
 impl PartialEq for Tree {
@@ -43,9 +46,29 @@ impl Eq for Tree {}
 
 impl Tree {
     pub(crate) fn from_objects(objects: impl IntoIterator<Item = (ObjectId, Object)>) -> Self {
-        Self {
-            objects: objects.into_iter().collect(),
+        let mut tree = Self::default();
+        tree.hold(objects);
+        tree
+    }
+
+    /// Holds each of `objects`, in place of the one of its id.
+    fn hold(&mut self, objects: impl IntoIterator<Item = (ObjectId, Object)>) {
+        for (id, object) in objects {
+            self.objects.insert(id, object);
+            self.note(id);
         }
+    }
+
+    /// Notes `id` if this build does not read all it holds, after what it keeps may have changed.
+    fn note(&mut self, id: ObjectId) {
+        if self.misread(id).is_some() {
+            self.unread.insert(id);
+        }
+    }
+
+    /// Why this build does not read all some object holds, if there is one: newer when any is.
+    pub(crate) fn any_misread(&self) -> Option<Misread> {
+        self.unread.iter().filter_map(|id| self.misread(*id)).max()
     }
 
     pub fn objects(&self) -> &Objects {
@@ -167,7 +190,7 @@ impl Tree {
         self.object(id).and_then(Object::misread)
     }
 
-    /// Whether `id` holds something this build does not read, so takes no change.
+    /// Whether `id` takes no change (`Object::is_locked`).
     pub fn is_locked(&self, id: ObjectId) -> bool {
         self.object(id).is_some_and(Object::is_locked)
     }
@@ -256,29 +279,35 @@ impl Tree {
         })
     }
 
-    /// Whether an entry of a map of `object`'s that is locked (`locks_entry`) names `block`.
-    pub(crate) fn locks_entry_naming(
+    /// Why this build does not read what of `object`, which holds a reference to `block`, holds it,
+    /// if it does not (`Document::unread_naming`).
+    pub(crate) fn unread_naming(
         &self,
         root: fn() -> Kind,
         object: ObjectId,
         block: Uuid,
-    ) -> bool {
-        let Some(held) = self.object(object) else {
-            return false;
-        };
-        held.fields.iter().zip(0..).any(|(value, field)| {
+    ) -> Option<Misread> {
+        let held = self.object(object)?;
+        if held.is_locked() {
+            return Some(Misread::Newer);
+        }
+        let kept = held.kept.fields.values();
+        let kept = kept
+            .filter(|field| crate::references::names(&field.bytes, block))
+            .filter_map(|field| field.misread);
+        let entries = held.fields.iter().zip(0..).filter_map(|(value, field)| {
             let Value::Map(entries) = value else {
-                return false;
+                return None;
             };
             let naming = |(key, value): &(&Encoded, &Encoded)| {
                 crate::references::names(key, block) || crate::references::names(value, block)
             };
             let mut naming = entries.iter().filter(naming).peekable();
-            naming.peek().is_some()
-                && (self.map_accepts(root, object, field)).is_some_and(|accepts| {
-                    naming.any(|(_, value)| accepts(value) == Err(Misread::Newer))
-                })
-        })
+            naming.peek()?;
+            let accepts = self.map_accepts(root, object, field)?;
+            naming.filter_map(|(_, value)| accepts(value).err()).max()
+        });
+        kept.chain(entries).max()
     }
 
     /// What says whether the values' type of the map in `field` of `object` reads one.
@@ -466,7 +495,11 @@ impl Tree {
 
     /// `apply`, whatever is locked: for a tree made to show what another holds.
     pub(crate) fn apply_to_locked(&mut self, root: fn() -> Kind, change: &Change) -> bool {
-        if !self.permits(root, change) || !self.make(change) {
+        if !self.permits(root, change) {
+            return false;
+        }
+        let made = self.make(change);
+        if !self.write_over(root, change, made) && !made {
             return false;
         }
         // What loading would not read is held at once as loading holds it, so a replica that
@@ -477,6 +510,7 @@ impl Tree {
                     && let Some(held) = self.objects.get_mut(object)
                 {
                     stored::keep_unread(held, usize::from(*field), &kind);
+                    self.note(*object);
                 }
             }
             Change::Insert { place, objects, .. } => {
@@ -489,6 +523,33 @@ impl Tree {
         true
     }
 
+    /// Drops what is kept of the field `change` writes in, if that is damaged, and says whether it
+    /// did. One `made` nothing of does so when it sets the field to what it reads as.
+    fn write_over(&mut self, root: fn() -> Kind, change: &Change, made: bool) -> bool {
+        let Some(place) = change.written() else {
+            return false;
+        };
+        let damaged = self.object(place.object).is_some_and(|held| {
+            let mut kept = held.kept.fields.values();
+            kept.any(|field| field.misread == Some(Misread::Damaged))
+        });
+        let sets = || match (change, self.value(place.object, place.field)) {
+            (Change::Set { value, .. }, Some(Value::Register(held))) => held == value,
+            _ => false,
+        };
+        if !damaged || !made && !sets() {
+            return false;
+        }
+        let property = self.kind_of(root, place.object).and_then(|kind| {
+            let properties = kind.properties.into_iter();
+            properties.map(|held| held.id).nth(usize::from(place.field))
+        });
+        let held = self.objects.get_mut(&place.object);
+        property
+            .zip(held)
+            .is_some_and(|(id, held)| held.drop_damaged(id))
+    }
+
     /// Keeps unread in each object what `other` does in the same one, and nothing else.
     pub(crate) fn keep_as(&mut self, other: &Self) {
         for (id, wanted) in other.objects.iter() {
@@ -498,6 +559,7 @@ impl Tree {
                 && let Some(held) = self.objects.get_mut(id)
             {
                 held.kept = wanted.kept.clone();
+                self.note(*id);
             }
         }
     }
@@ -513,6 +575,9 @@ impl Tree {
                 };
                 for index in 0..object.fields.len() {
                     stored::keep_unread(object, index, &kind);
+                }
+                if object.misread().is_some() {
+                    self.unread.insert(id);
                 }
                 for (value, property) in object.fields.iter().zip(&kind.properties) {
                     if let (Value::List(items), Shape::List(child)) = (value, &property.shape)
@@ -1067,12 +1132,13 @@ impl Tree {
         {
             if held.kept != source.kept {
                 held.kept.clone_from(&source.kept);
+                self.note(object);
             }
             return;
         }
         match from.objects.get(&object) {
             Some(source) => {
-                self.objects.insert(object, source.clone());
+                self.hold([(object, source.clone())]);
             }
             None => {
                 self.objects.remove(&object);
@@ -1190,7 +1256,7 @@ impl Tree {
         {
             return false;
         }
-        self.objects.extend(inside);
+        self.hold(inside);
         true
     }
 

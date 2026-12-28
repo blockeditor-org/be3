@@ -255,8 +255,8 @@ pub mod types {
         /// It did not apply.
         Not,
         /// It did not apply, as the container holds what this build does not read there
-        /// (`Status::misread`).
-        Locked,
+        /// (`Status::misread`), for that reason.
+        Locked(Misread),
         Made,
         /// A container's part of a move (`Change::Move`), by these operations.
         Moved(Vec<Vec<u8>>),

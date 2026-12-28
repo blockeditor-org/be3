@@ -4602,7 +4602,9 @@ pub(super) fn set_unreadable(shared: &Arc<Mutex<Shared>>, block: Uuid, status: O
         }
         None => held.unreadable.remove(&block).is_some(),
     };
-    let misread = status.filter(|_| unread.is_none()).and_then(|status| status.misread);
+    let misread = status
+        .filter(|_| unread.is_none())
+        .and_then(|status| status.misread);
     let changed = match misread {
         Some(misread) => held.part_unread.insert(block, misread) != Some(misread),
         None => held.part_unread.remove(&block).is_some(),
@@ -5203,7 +5205,7 @@ async fn apply(
                     };
                     reply.send(match made.await {
                         None => ChildAnswer::Lost,
-                        Some(Changed::Locked) => ChildAnswer::Refused(Refusal::Newer),
+                        Some(Changed::Locked(why)) => ChildAnswer::Refused(Refusal::Unread(why)),
                         Some(Changed::Not) => ChildAnswer::Refused(Refusal::Type),
                         Some(_) if copied() => ChildAnswer::Made,
                         Some(_) => ChildAnswer::Refused(Refusal::Type),

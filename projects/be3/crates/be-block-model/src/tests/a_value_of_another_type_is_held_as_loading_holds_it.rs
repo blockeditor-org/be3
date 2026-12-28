@@ -17,10 +17,9 @@ fn reloaded(document: &Document<Shelf>) -> Document<Shelf> {
 }
 
 /// A replica that applied an edit whose value is well formed but of another type and one that
-/// loaded the document since hold the same, locked alike: what is edited next lands on both or
-/// on neither.
+/// loaded the document since hold the same: what is edited next lands alike on both.
 #[test]
-fn a_value_of_another_type_locks_its_object_as_it_is_applied() {
+fn a_value_of_another_type_is_held_as_loading_holds_it() {
     let root = ObjectId::ROOT;
     let base = Document::new(&Shelf {
         size: 3,
@@ -68,7 +67,8 @@ fn a_value_of_another_type_locks_its_object_as_it_is_applied() {
         let mut live = base.clone();
         live.block_refs();
         live.apply(&change.clone().into());
-        assert!(live.is_locked(locked), "{change:?} locks");
+        let held = live.tree.object(locked).expect("it is there");
+        assert_eq!(held.misread(), Some(Misread::Damaged), "{change:?}");
         let mut later = reloaded(&live);
         assert_eq!(live, later, "{change:?}");
         for next in [

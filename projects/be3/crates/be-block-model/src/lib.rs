@@ -144,10 +144,10 @@ pub struct Kept {
 struct KeptField {
     /// A message of the field as field 1, with its flags.
     bytes: Encoded,
-    /// Why the object may not be changed while it holds it, if it may not: the field is one a
-    /// newer build says must be understood (`#[schema(critical)]`), or one this build knows and
-    /// could not decode, which a change would write over.
-    locks: Option<Misread>,
+    /// Why this build does not read the object whole, if that is why: the field is one a newer
+    /// build says must be understood (`#[schema(critical)]`), or one this build knows and could not
+    /// decode, which stays until a change writes over it (`Object::is_locked`).
+    misread: Option<Misread>,
 }
 
 impl Kept {
@@ -190,18 +190,27 @@ impl Object {
         &self.kept
     }
 
-    /// Why this build does not read all of it, if it does not, so that it takes no change: newer
-    /// when any of it is.
+    /// Why this build does not read all of it, if it does not: newer when any of it is.
     pub fn misread(&self) -> Option<Misread> {
         self.kept
             .fields
             .values()
-            .filter_map(|field| field.locks)
+            .filter_map(|field| field.misread)
             .max()
     }
 
+    /// Whether it takes no change: a newer build reads what this one does not, which a change made
+    /// without it may not be right for. What is damaged is lost already, so a field that is takes
+    /// a change as any, which writes over it.
     pub fn is_locked(&self) -> bool {
-        self.misread().is_some()
+        self.misread() == Some(Misread::Newer)
+    }
+
+    /// Drops what it keeps of the field `id` if that is damaged, and says whether it did.
+    fn drop_damaged(&mut self, id: u32) -> bool {
+        let kept = self.kept.fields.get(&id);
+        kept.is_some_and(|field| field.misread == Some(Misread::Damaged))
+            && self.kept.fields.remove(&id).is_some()
     }
 }
 
@@ -320,6 +329,31 @@ pub enum Change {
 }
 
 impl Change {
+    /// The field it writes in, if it writes in one.
+    fn written(&self) -> Option<Place> {
+        match self {
+            Self::Set { object, field, .. }
+            | Self::SetIf { object, field, .. }
+            | Self::Add { object, field, .. }
+            | Self::Put { object, field, .. }
+            | Self::PutIf { object, field, .. }
+            | Self::Paint { object, field, .. }
+            | Self::Reshape { object, field, .. }
+            | Self::Stamp { object, field, .. }
+            | Self::Text { object, field, .. }
+            | Self::Mark { object, field, .. }
+            | Self::Unmark { object, field, .. }
+            | Self::Series { object, field, .. } => Some(Place {
+                object: *object,
+                field: *field,
+            }),
+            Self::Insert { place, .. }
+            | Self::Move { place, .. }
+            | Self::MoveRange { place, .. } => Some(*place),
+            Self::Remove { .. } | Self::RemoveIf { .. } => None,
+        }
+    }
+
     pub fn remove(object: ObjectId) -> Self {
         Self::Remove { object }
     }
@@ -351,8 +385,7 @@ impl FromIterator<Change> for Edit {
 /// A struct whose fields each merge on their own. Derived with `#[derive(Model)]`, which makes
 /// it a be-wasm-schema type too: `#[schema(unfrozen)]` (or `frozen`), its fields' ids in the
 /// crate's `schema.lock`. An `Option<Misread>` marked `#[schema(unknown)]` is not stored: it
-/// says why this build does not read all of the object, if it does not, so that it takes no
-/// change (`Document::is_locked`).
+/// says why this build does not read all of the object, if it does not (`Document::is_locked`).
 pub trait Model: Encode + for<'a> Decode<'a> {
     fn blank() -> Vec<Value>;
 
@@ -540,16 +573,17 @@ impl<R: Model> Document<R> {
             }
             _ => Vec::new(),
         };
+        let written = change.written().map(|place| place.object);
+        let keeps = |tree: &Tree| {
+            written.filter(|id| tree.object(*id).is_some_and(|held| !held.kept.is_empty()))
+        };
+        let kept = keeps(&self.tree);
         if !self.tree.apply(R::kind, change) {
             return;
         }
         match change {
             Change::Set { object, field, .. } | Change::SetIf { object, field, .. } => {
                 index.refresh_field(&self.tree, *object, *field);
-                // A value its type does not read is kept instead.
-                if self.tree.object(*object).is_some_and(Object::is_locked) {
-                    index.refresh(&self.tree, *object);
-                }
             }
             Change::Put { object, field, .. }
             | Change::PutIf { object, field, .. }
@@ -582,6 +616,10 @@ impl<R: Model> Document<R> {
             | Change::Text { .. }
             | Change::Mark { .. }
             | Change::Unmark { .. } => {}
+        }
+        // A value its type does not read is kept instead, and one written over no more.
+        if let Some(object) = kept.or(keeps(&self.tree)) {
+            index.refresh(&self.tree, object);
         }
     }
 
@@ -703,21 +741,21 @@ impl<R: Model> Document<R> {
         self.tree.is_locked(id)
     }
 
-    /// Whether what is locked (`is_locked`, `Map::unread`) holds a reference to `block`, which stays
-    /// there whatever an edit asks of it.
-    pub fn locks_in(&self, block: Uuid) -> bool {
-        let mut holders = self.index().holders(block);
-        holders.any(|holder| {
-            self.is_locked(holder) || self.tree.locks_entry_naming(R::kind, holder, block)
-        })
+    /// Why this build does not read what holds a reference to `block`, if it holds one there: an
+    /// edit that lets go of the block does not find it. All a locked object (`is_locked`) holds is
+    /// such, as it stays whatever an edit asks.
+    pub fn unread_naming(&self, block: Uuid) -> Option<Misread> {
+        let holders = self.index().holders(block);
+        holders
+            .filter_map(|holder| self.tree.unread_naming(R::kind, holder, block))
+            .max()
     }
 
-    /// Why this build does not read all of it, if some object is locked (`is_locked`): newer when
-    /// any of it is. A map's entries are not looked at, as there may be very many: what shows one
-    /// asks for it (`Map::unread`).
+    /// Why this build does not read all of it, if some object holds what it does not
+    /// (`Object::misread`): newer when any of it is. A map's entries are not looked at, as there may
+    /// be very many: what shows one asks for it (`Map::unread`).
     pub fn misread(&self) -> Option<Misread> {
-        let objects = self.tree.objects().values();
-        objects.filter_map(Object::misread).max()
+        self.tree.any_misread()
     }
 
     fn index(&self) -> &references::Index {

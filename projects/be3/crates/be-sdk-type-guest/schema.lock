@@ -148,6 +148,13 @@ struct PeerPresence
   2 kind
   3 value
 
+struct PinnedChecklist
+  1 items
+
+struct PinnedItem
+  1 text
+  30 pinned
+
 struct Prose
   1 body
 
