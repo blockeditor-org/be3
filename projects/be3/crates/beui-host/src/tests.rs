@@ -196,6 +196,7 @@ mod a_document_drawn_on_two_surfaces_tells_each_only_what_changed_of_its_own;
 mod a_document_held_is_not_handed_out_again;
 mod a_document_is_lent_on_and_back_whatever_runs_inside_it;
 mod a_document_swiped_to_before_it_opened_is_named_and_says_that_it_loads_once_it_rests;
+mod a_document_that_joins_while_it_is_swiped_to_is_gone_to;
 mod a_document_that_does_not_close_is_listed_with_those_opened_in_its_tab;
 mod a_document_that_hands_tab_on_says_which_end_tab_went_past;
 mod a_document_whose_link_is_followed_stays_until_the_one_it_opens_is_whole;
@@ -4425,6 +4426,8 @@ struct Stack {
     open: Signal<Vec<u64>>,
     /// The tabs that have their picture.
     whole: Signal<Vec<u64>>,
+    /// The pages that hold a dock of their own, which joins.
+    joins: Signal<Vec<u64>>,
     /// Which page's tab the next one opens in.
     opens_in: Signal<Option<dock::DockOpensIn<u64>>>,
     closed: Signal<Vec<TabId>>,
@@ -4443,6 +4446,7 @@ fn pages(size: Vec2) -> Stack {
     let root = crate::reactive::RootScope::new();
     let open = create_signal(Vec::<u64>::new());
     let whole = create_signal(Vec::<u64>::new());
+    let joins = create_signal(Vec::<u64>::new());
     let opens_in = create_signal(None::<dock::DockOpensIn<u64>>);
     let closed = create_signal(Vec::new());
     let pressed = create_signal(0);
@@ -4473,7 +4477,7 @@ fn pages(size: Vec2) -> Stack {
                                     open.update(|open| open.retain(|other| *other != id));
                                 }}
                             >
-                                <OpeningPage id whole pressed typed />
+                                <OpeningPage id whole joins pressed typed />
                             </DockTab>
                         </ForEach>
                     </DockPane>
@@ -4488,6 +4492,7 @@ fn pages(size: Vec2) -> Stack {
         layout: built.get().expect("the dock was built"),
         open,
         whole,
+        joins,
         opens_in,
         closed,
         pressed,
@@ -4499,6 +4504,7 @@ fn pages(size: Vec2) -> Stack {
 fn OpeningPage(
     id: u64,
     whole: Signal<Vec<u64>>,
+    #[prop(default = create_signal(Vec::new()))] joins: Signal<Vec<u64>>,
     pressed: Signal<usize>,
     typed: Signal<HashMap<u64, String>>,
 ) -> NodeId {
@@ -4509,7 +4515,18 @@ fn OpeningPage(
     view! {
         <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
             <Frame @test_id={format!("content.{id}")}>
-                <PageField id typed />
+                <Layers>
+                    <PageField id typed />
+                    <Show value={move || joins.with(|joins| joins.contains(&id))}>
+                        <dock::Docking layout={DockingLayout::<u64>::new()}>
+                            <DockPane id="inner">
+                                <DockTab id title={format!("Page {id}")}>
+                                    <Frame @test_id={format!("joined.{id}")} />
+                                </DockTab>
+                            </DockPane>
+                        </dock::Docking>
+                    </Show>
+                </Layers>
             </Frame>
         </Interactive>
     }
