@@ -1,13 +1,11 @@
 # Glass
 
-**Where it stands.** Steps 4 to 6, glass on the phone, are next. The stacked bar floats over a phone's page already, opaque, and
+**Where it stands.** Steps 4 to 6, the rest of a phone, are next. The stacked bar floats over a phone's page as glass already, and
 the page behind it is told its insets (projects/be3/guides/beui/docking.md, Modes); "How a phone is laid out" is what the
-other bars and the bar's pieces are still to become. Until step 6 Android's host
-offers no glass (`HostEffects::None`). Steps 1 and 2 wait for projects/be3/plans/a_smaller_app_protocol.md, which
+other bars and the bar's pieces are still to become. Steps 1 and 2 wait for projects/be3/plans/a_smaller_app_protocol.md, which
 rewrites the types every view would report its glass in.
 
-What is known and left so: Space draws with a `Glazier` of its own, since only one listener hears when glass is newly ready;
-and a pane whose parameters cannot be read shows nothing in its hole.
+What is known and left so: Space draws with a `Glazier` of its own, since only one listener hears when glass is newly ready.
 
 Windows, title bars, tabs, tool bars and popups can be slabs of refracting glass, after
 github.com/pfgithub/glassui: what lies behind bends through their edges, blurs behind frosted parts and
@@ -15,10 +13,10 @@ shifts as a window moves. It is for every host that draws with wgpu: the desktop
 (`be-host --desktop`), the ordinary app window, phones, and Space last. On the web, and wherever it is
 turned off, the same components paint solid colours.
 
-The root's dock is glass already: its windows, title bars, tabs and menus, on the desktop and in the app window
+The root's dock is glass already: its windows, title bars, tabs and menus, on the desktop and in the app window, and a phone's bar
 (projects/be3/guides/apps/runtime.md, The layer list; `Material` and `Pane` in projects/be3/guides/beui/components.md;
 projects/be3/decisions/the_host_draws_the_glass_under_a_view_which_only_says_where_it_is.md). What is left is every other
-view's glass, a wallpaper to see through it, the desktop's bars, phones and Space.
+view's glass, a wallpaper to see through it, the desktop's bars, a phone's sheets and other bars, and Space.
 
 **A view reports its glass panes, and what composites the view draws them under its surface.** Text and
 content stay pixels on a surface that is transparent where the panes are. Only the host holds
@@ -86,11 +84,11 @@ In points, in every theme and with glass on or off:
 The stacked dock (`DockMode::Stacked`), in points, in every theme and with glass on or off. The page has the
 whole window, and the stacked bar floats over it at the top. Still to come:
 
-- The stacked bar is one slab of `Chrome` cut 0.5 apart into Back (50 wide), the icon and name (what is left), the
-  tab's pinned actions with More (44 each, one piece), and the count of open tabs (50). A button whose menu or
+- The stacked bar is one slab of `Chrome` cut 0.5 apart into Back (50 wide), the icon and name (what is left), and the
+  tab's pinned actions with More (44 each, one piece). A button whose menu or
   sheet is open, and a chosen tool, is `Active` and a piece of its own.
 - On the files, the bar's middle holds the files' own controls in place of a name: the filter, then Add and the
-  account, then the count. So there is one bar, not the stacked bar with the files' tool bar under it. The file
+  account. So there is one bar, not the stacked bar with the files' tool bar under it. The file
   tree declares them as a `DockBar` in a `Docking` of its own, marked `in_title`: the stacked bar shows such a bar in place
   of the icon, name and actions, and a tiled pane shows it as a band along its top, as the `Toolbar` is
   now. Its second row (Up and the path, `Location`) becomes the first row of the page and scrolls with it.
@@ -119,8 +117,7 @@ would show what is under the window in place of the page. So there a `Frame` wit
 
 - in the document's bottom layer or in a layer that escaped its window (`escape.rs`), with nothing of its own
   surface drawn under it but the holes of children; or
-- a mark over the view's children (`AboveEmbeds`), with children under the whole of it. This is a phone's
-  stacked bar over the page.
+- a mark over the view's children (`AboveEmbeds`), with children under the whole of it, such as a bar over a placed page.
 
 An editor's tool bar needs neither: its owner draws all of it (`ToolPill`, grip included), in a view of its own
 where the editor's dock is joined, so its panes are that view's plain ones.
@@ -228,7 +225,7 @@ theme's `Background`, as today.
    and every `Beside` bar drawn over the page while the dock is stacked, as laid out above.
    Done when: paintings in every theme of the files, of a canvas, of a sheet, and of the format bar over the keyboard; a test finds one
    that focusing a field or finding text under a bar scrolls it clear. projects/be3/guides/apps/editor.md
-   (Phones) and projects/be3/guides/beui/docking.md (Modes) describe it. Depends on: the floating bars.
+   (Phones) and projects/be3/guides/beui/docking.md (Modes) describe it. Depends on: none.
    Crates: be-sdk-root, beui-dock-host, beui-dock, beui-components-styled, be-app-workspace, beui-dock-state, be-app-file-tree,
    be-app-text, be-app-infinite-canvas.
 5. **The chat's message box and scrims.** The chat's message box as a `DockBar`. Apps report the scrims under their overlays
@@ -236,11 +233,9 @@ theme's `Background`, as today.
    view and its children, under the overlay's own view. Done when: paintings of a chat at a phone's size and of a sheet over it,
    and a test in be-sdk-root finds a scrim's fill between the view and its overlay. Depends on: step 4 for the box, and
    projects/be3/plans/a_smaller_app_protocol.md for the scrims. Crates: be-sdk-api, be-sdk-app-host, be-sdk-root, be-app-chat.
-6. **Glass on the phone.** The dock marks the stacked bar as over the children (`AboveEmbeds`). The strip that
-   fades the page above the bar (`dock.stack.fade`) is drawn over the page by the dock too, and the bar's pane would cut it out
-   where it lies behind the bar, leaving the page there unfaded: either the glass sees the strip, or its ramp ends at the bar's
-   edge. The root offers glass to a phone's shell, bars and sheets, and Android's host says it can draw it. Done when: a host test at a
-   phone's size finds the stacked bar's and the format bar's panes over the page and a sheet's over both; scrolling
+6. **Glass on the rest of a phone.** The stacked bar is glass; the other bars over the page and the sheets, which apps' views draw, are
+   to be. The root offers glass to a phone's shell, bars and sheets. Done when: a host test at a
+   phone's size finds the format bar's panes over the page and a sheet's over both; scrolling
    the page redraws the page and the bars within their reach, and lays neither bar out; lavapipe images of a page scrolled under both bars
    in the light, dark and OLED themes; and the Android build compiles with it. Record here, from lavapipe, a frame of scrolling
    against the same with glass off. Depends on: steps 1, 4 and 5. Crates: beui-dock-host, be-sdk-root, be-host.

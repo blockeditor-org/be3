@@ -29,7 +29,11 @@ fn growing_and_shrinking_a_window_keeps_one_picture_for_its_glass() {
     drop(window);
     other.take(&glazier, &glass, (300, 200));
     other.shown();
-    assert_eq!(glazier.bytes(), bytes(&glass, (300, 200)), "the larger one closed");
+    assert_eq!(
+        glazier.bytes(),
+        bytes(&glass, (300, 200)),
+        "the larger one closed"
+    );
 
     // None of a device that was lost.
     let anew = device();

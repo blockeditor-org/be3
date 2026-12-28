@@ -185,7 +185,7 @@ it is on a phone; thresholds are the styled `Docking`'s `NARROW_WIDTH`, `SHORT_H
 `PHONE_LANDSCAPE_WIDTH`):
 
 - **Stacked** (`DockMode::Stacked`): the focused tab fills the whole dock, and the dock's own stacked
-  bar floats over it, opaque, its size offered to the page as insets (core.md, Insets): a scroll and
+  bar floats over it, a `Chrome` pane, its size offered to the page as insets (core.md, Insets): a scroll and
   a surface with `fill_insets` (the standard panel, a band of bars) run on beneath the bar, and the
   rest is laid out below it. On a phone the page fills the screen, as what the system covers at its
   edges is offered with the bar's: the page fades out from beneath the bar's edge to the screen's, so

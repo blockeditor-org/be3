@@ -115,7 +115,7 @@ pub(super) fn AppearanceSection(
                 <LayeredSettingsRow
                     setting={glass_row}
                     label="Glass"
-                    description="Draws window frames and tabs as glass. Automatic turns it off where only software would draw it."
+                    description="Draws window frames, tabs and bars as glass. Automatic turns it off where only software would draw it."
                     locked={read_only}
                     id={"display.glass".to_owned()}
                 >||
