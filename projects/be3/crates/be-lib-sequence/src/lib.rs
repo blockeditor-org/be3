@@ -243,6 +243,7 @@ pub struct Sequence<T> {
     /// None until something asks (`placed`).
     places: OnceLock<Box<Places>>,
     flat: Option<Vec<T>>,
+    found: OnceLock<Box<search::Found<T>>>,
 }
 
 /// Where each element of a sequence is, and what each client's next offset is.
@@ -376,6 +377,7 @@ impl<T: Clone> Sequence<T> {
             runs,
             places: Box::new(Places::of(state.next, &fragments)).into(),
             flat: None,
+            found: OnceLock::new(),
         })
     }
 
@@ -415,6 +417,7 @@ impl<T> Sequence<T> {
             runs: BTreeMap::new(),
             places: OnceLock::new(),
             flat: None,
+            found: OnceLock::new(),
         }
     }
 
@@ -740,6 +743,7 @@ impl<T> Sequence<T> {
                 self.relocate(*first, *last, *after, &mut splices)?;
             }
         }
+        self.search_again(&splices);
         Some(splices)
     }
 
@@ -1597,6 +1601,9 @@ impl<'de, T: Decode<'de> + Clone> Decode<'de> for Sequence<T> {
 }
 
 pub mod marks;
+mod search;
+
+pub use search::Search;
 
 #[cfg(any(test, feature = "fuzzing"))]
 pub mod fuzz;

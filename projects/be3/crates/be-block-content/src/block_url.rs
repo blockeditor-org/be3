@@ -1,5 +1,6 @@
 use std::ops::Range;
 
+use be_block_model::{Search, Sequence};
 use uuid::Uuid;
 
 pub const MARKER: &str = "#block/";
@@ -87,10 +88,34 @@ pub fn parse_block_urls(bytes: &[u8]) -> Vec<BlockUrl> {
     urls
 }
 
-/// Where the id of `block` sits in each block URL in `bytes` that names it: the ranges to
+/// `parse_block_urls` of a text that is edited, which goes over what changed alone.
+pub fn block_urls_in(text: &Sequence<u8>) -> Vec<BlockUrl> {
+    const URLS: Search<u8> = Search {
+        // The one before it, up to whose end one may start, and that one's own.
+        reach: 2 * BLOCK_URL_MAX_BYTES,
+        find: |bytes| {
+            parse_block_urls(bytes)
+                .into_iter()
+                .map(|url| url.range)
+                .collect()
+        },
+    };
+    let read = |range: &Range<usize>| {
+        let ids = range.end - UUID_TEXT_BYTES * 2 - 1..range.end;
+        let (_, block, organization_id) = parse_fragment(&text.items_in(ids), 0)?;
+        Some(BlockUrl {
+            range: range.clone(),
+            block,
+            organization_id,
+        })
+    };
+    text.found(URLS).iter().filter_map(read).collect()
+}
+
+/// Where the id of `block` sits in each block URL in `text` that names it: the ranges to
 /// rewrite to point those URLs at another block.
-pub fn block_id_ranges(bytes: &[u8], block: Uuid) -> Vec<Range<usize>> {
-    parse_block_urls(bytes)
+pub fn block_id_ranges(text: &Sequence<u8>, block: Uuid) -> Vec<Range<usize>> {
+    block_urls_in(text)
         .into_iter()
         .filter(|url| url.block == block)
         .map(|url| url.range.end - UUID_TEXT_BYTES..url.range.end)

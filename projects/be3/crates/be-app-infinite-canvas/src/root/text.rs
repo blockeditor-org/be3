@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use be_sdk_beui::be_block_content::be_block_model::ObjectId;
+use be_sdk_beui::be_block_content::be_block_model::{ObjectId, Sequence};
 use be_sdk_beui::beui::TextScale;
 use be_sdk_beui::beui::native::with_document;
 use be_sdk_beui::beui::reactive::*;
@@ -375,7 +375,7 @@ fn live_text(
             }
             let first = !adopted.get();
             // A new text box is written with what is first typed, composed or pasted into it.
-            if state.drafts(id) && !document.with_bytes(<[u8]>::is_empty) {
+            if state.drafts(id) && !document.with_text(Sequence::is_empty) {
                 state.write_draft(id);
             }
             match document.sync(&content.live(), &editor.host(), state.block_id(), first) {
