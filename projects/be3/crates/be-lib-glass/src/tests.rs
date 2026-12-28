@@ -62,6 +62,14 @@ fn frosted() -> GlassLook {
     }
 }
 
+/// Frost that scatters light so far that its samples are read at once.
+fn hoary() -> GlassLook {
+    GlassLook {
+        frost: 0.3,
+        ..GlassLook::CLEAR
+    }
+}
+
 /// White on the left, black on the right.
 fn halves(x: u32, _: u32) -> [u8; 4] {
     match x < SIZE.0 / 2 {
@@ -171,6 +179,7 @@ mod a_stain_keeps_white_dark_and_black_light_enough_to_read_on;
 mod black_behind_glass_that_does_not_reflect_stays_black;
 mod clear_glass_shows_what_is_behind_it;
 mod everything_shows_through_a_slab_but_the_insides_of_its_plates;
+mod frost_read_at_once_is_as_it_is_ray_by_ray;
 mod frost_softens_an_edge_that_clear_glass_keeps_sharp;
 mod glass_looks_as_it_does_whatever_is_further_from_it_than_it_reaches;
 mod glass_shows_the_plate_of_the_slab_under_it;
