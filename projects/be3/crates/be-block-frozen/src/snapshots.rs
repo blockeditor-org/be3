@@ -1,5 +1,6 @@
 /// What opens one zipped server snapshot: the tokens, recovery phrases, link and invite codes and
-/// keys the `freeze` example printed into `sNAME.rs`. A new snapshot is listed in `SNAPSHOTS`.
+/// keys the `freeze` example wrote into `sNAME.rs`. A new snapshot is listed in `SNAPSHOTS`.
+#[derive(Debug)]
 pub struct Snapshot {
     pub name: &'static str,
     pub organization: &'static str,
@@ -34,10 +35,10 @@ pub struct Snapshot {
     pub holiday_note: &'static str,
     pub recipes: &'static str,
     pub usage: Usage,
-    pub files: &'static [u8],
 }
 
 /// The storage accounting a snapshot holds, as the server counted it when the snapshot was taken.
+#[derive(Debug)]
 pub struct Usage {
     /// An invite code that made one account, its only one.
     pub used_invite: &'static str,
@@ -55,4 +56,5 @@ pub struct Usage {
     pub team_tree_size: u64,
 }
 
-pub const SNAPSHOTS: &[&Snapshot] = &[];
+/// Each kept snapshot, with its zip.
+pub const SNAPSHOTS: &[(&Snapshot, &[u8])] = &[];

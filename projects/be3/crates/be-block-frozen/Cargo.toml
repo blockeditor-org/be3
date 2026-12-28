@@ -5,8 +5,6 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
-
-[dev-dependencies]
 be-type-bundle = { path = "../be-type-bundle" }
 be-block = { path = "../be-block" }
 be-block-content = { path = "../be-block-content" }
