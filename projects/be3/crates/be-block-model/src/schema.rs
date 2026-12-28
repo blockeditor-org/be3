@@ -145,6 +145,15 @@ pub fn describe<F: Field>(d: &mut Describer) -> be_wasm_schema::Shape {
     F::Stored::describe(d)
 }
 
+/// `T`'s `Default`, encoded, unless it is what a missing `T` decodes as, which `T`'s own descriptor
+/// tells.
+pub(crate) fn untold_default<T: Encode + for<'a> Decode<'a> + Default>() -> Option<Vec<u8>> {
+    let encoded = |value: &T| be_wasm_schema::encode(value).expect("a field's default encodes");
+    let default = encoded(&T::default());
+    let told = T::absent().is_some_and(|absent| encoded(&absent) == default);
+    (!told).then_some(default)
+}
+
 /// An example of field `F` for a frozen record.
 pub fn example<F: Field>(depth: u32) -> F {
     match be_wasm_schema::example::<F::Stored>(depth) {
