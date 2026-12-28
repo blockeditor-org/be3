@@ -82,9 +82,12 @@ fn a_child_change_some_of_which_is_locked_is_refused_whole() {
 
     // An entry it reads whole goes, and one it doesn't goes with the row that is removed.
     assert!(sim.change(0, Change::Replace(twice.encode())));
+    let misread = |sim: &Sim<FolderContent>| sim.devices[0].status.misread;
+    assert_eq!(misread(&sim), Some(be_block_content::Misread::Newer));
     assert_eq!(
         sim.changed(0, Change::Child(ChildChange::Delete(old))),
         Changed::Made
     );
     assert!(sim.content(0).block_refs().is_empty());
+    assert_eq!(misread(&sim), None, "all that is left of it reads");
 }
