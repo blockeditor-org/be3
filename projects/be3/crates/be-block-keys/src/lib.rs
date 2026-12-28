@@ -417,7 +417,7 @@ pub struct SigningPublic(pub [u8; 32]);
 
 /// An account's public keys: the identity key keys are sealed to, and the signing key.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, gains_critical)]
 pub struct PublicIdentity {
     pub public: RecoveryPublic,
     pub signing: SigningPublic,
@@ -791,7 +791,7 @@ impl RecoverySecret {
 
 /// What a contact is told of an account's new keys (`RecoverySecret::seal_key_change`).
 #[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, gains_critical)]
 struct KeyChange {
     account: [u8; 16],
     new: PublicIdentity,

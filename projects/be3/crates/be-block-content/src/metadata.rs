@@ -159,6 +159,8 @@ pub fn decode_value<T: for<'a> Decode<'a>>(value: &[u8]) -> Option<T> {
     be_wasm_schema::decode(value).ok()
 }
 
+/// What a block says of itself, by key (`MetaKey`). New data is a new key, never a field: an older
+/// build keeps each entry whose key it does not know, and would drop a field.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct BlockMetadata {

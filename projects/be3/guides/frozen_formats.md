@@ -39,6 +39,12 @@ only by adding to it:
   document's root freezes all it holds. An enum frozen `#[schema(closed)]` never gains a
   variant; one that may is `#[schema(grows)]`
   (projects/be3/guides/blocks/content_types.md, "The stored form").
+  A struct keeps the fields a newer build gave it (`#[schema(unknown)]`), or says why it need not.
+  One that is signed, sealed or written again by a build that would drop them is
+  `#[schema(gains_critical)]`: such a build then refuses it. One every build has to read, whatever a
+  newer one put in it, is `#[schema(never_critical)]`.
+- **What a new field says is checked as it is read**, never taken as checked when it was accepted:
+  an older build keeps and passes on a field it does not know, and could not check it.
 - **Keys and sealing.** Never change how an existing key is derived, a nonce
   is chosen or bytes are sealed. A new scheme needs a way to tell its data
   from the old, and the old stays readable.
