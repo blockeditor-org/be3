@@ -2714,16 +2714,22 @@ fn DockStack(dock: State) -> NodeId {
         })
     });
     let switching = create_signal(false);
-    // The document a swipe goes to, and the page it started on.
-    let beside = create_signal(None::<TabId>);
-    let swiped_from = StoredCell::new(None);
+    let document_beside = |state: &DockState, (tab, side): (TabId, Beside)| {
+        let documents = state.documents_of(Entry::Tab(tab));
+        state.shown_tab(documents.beside(side == Beside::After)?)
+    };
     let beside_of = move |side: Beside| {
         let tab = stacked.get_untracked()?;
-        state.with_untracked(|state| {
-            let documents = state.documents_of(Entry::Tab(tab));
-            state.shown_tab(documents.beside(side == Beside::After)?)
-        })
+        state.with_untracked(|state| document_beside(state, (tab, side)))
     };
+    // The page a swipe leaves and the side it goes to, whose document may give its tab for the dock
+    // it joins with on the way.
+    let swiping = create_signal(None::<(TabId, Beside)>);
+    let beside = create_memo(move || {
+        let swiping = swiping.get()?;
+        state.with(|state| document_beside(state, swiping))
+    });
+    let swiped_from = StoredCell::new(None);
     create_effect(move || {
         if stacked.get() != swiped_from.get()
             && let Some(slide) = slide_api.try_get()
@@ -2852,33 +2858,19 @@ fn DockStack(dock: State) -> NodeId {
             }}
             has_beside={Func::new(move |side| beside_of(side).is_some())}
             beside={move |side: Beside| {
-                let Some(to) = beside_of(side) else {
-                    return view! {
-                        <Frame />
-                    };
-                };
-                beside.set(Some(to));
+                let swipes = stacked.get_untracked().map(|tab| (tab, side));
+                swiping.set(swipes);
                 // The next swipe's page may be built before this one goes.
                 on_cleanup(move || {
-                    if beside.get_untracked() == Some(to) {
-                        beside.set(None);
+                    if swiping.get_untracked() == swipes {
+                        swiping.set(None);
                     }
                 });
-                let covered = create_memo(move || !dock.whole(to));
-                let page = page_beneath(dock, to, false);
-                let late = create_memo(|| false);
                 view! {
                     <Layers>
-                        <PagePreview dock tab=to />
-                        <Show value={covered}>
-                            <Layers>
-                                {dock
-                                .loading
-                                .map(|loading| {
-                                    loading.call(DockCoverHandle { page: Some(page), late })
-                                })}
-                            </Layers>
-                        </Show>
+                        <Dynamic value={beside} fallback=()>
+                            |to: TabId| <PageBeside dock tab=to />
+                        </Dynamic>
                     </Layers>
                 }
             }}
@@ -2949,6 +2941,24 @@ fn BackPreview(dock: State) -> NodeId {
     };
     view! {
         <PagePreview dock tab={visit.from} />
+    }
+}
+
+/// The page of `tab` as a swipe brings it, named where it is not open yet.
+#[component]
+fn PageBeside(dock: State, tab: TabId) -> NodeId {
+    let covered = create_memo(move || !dock.whole(tab));
+    let page = Some(page_beneath(dock, tab, false));
+    let late = create_memo(|| false);
+    view! {
+        <Layers>
+            <PagePreview dock tab />
+            <Show value={covered}>
+                <Layers>
+                    {dock.loading.map(|loading| loading.call(DockCoverHandle { page, late }))}
+                </Layers>
+            </Show>
+        </Layers>
     }
 }
 
