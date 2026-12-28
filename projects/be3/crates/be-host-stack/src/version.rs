@@ -342,6 +342,7 @@ impl Failure {
         let kind = match &error {
             ClientError::Disconnected(_)
             | ClientError::TimedOut(_)
+            | ClientError::Unanswered
             | ClientError::Contended
             | ClientError::Refused(ErrorCode::Storage | ErrorCode::SlowDown, _) => {
                 FailureKind::Transient

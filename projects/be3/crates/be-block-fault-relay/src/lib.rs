@@ -31,6 +31,7 @@ struct State {
     counters: Mutex<Vec<Counter>>,
     /// Which requests end the connection they come on (`refuse`).
     refusing: Mutex<Option<Refused>>,
+    losing: Mutex<Option<Refused>>,
     holding_at: Mutex<Option<Refused>>,
     /// Which requests the relay answers itself, and with what (`answer`).
     answering: Mutex<Option<(Refused, Vec<u8>)>>,
@@ -110,6 +111,7 @@ impl Relay {
             held: watch::Sender::new(0),
             counters: Mutex::new(Vec::new()),
             refusing: Mutex::new(None),
+            losing: Mutex::new(None),
             holding_at: Mutex::new(None),
             answering: Mutex::new(None),
             answer_delay: Mutex::new(std::time::Duration::ZERO),
@@ -274,6 +276,17 @@ impl Relay {
             .rewriting
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = rewrite;
+    }
+
+    /// Loses each request a client sends that `lost` matches, so the server never answers it, while
+    /// all else goes through. The request must come within one read, with nothing else on its way.
+    /// `None` loses nothing again.
+    pub fn lose(&self, lost: Option<Refused>) {
+        *self
+            .state
+            .losing
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = lost;
     }
 
     /// Ends each connection on which a client sends a request `refused` matches, before it
@@ -487,6 +500,7 @@ async fn pump(
             }
             Ok(read) => read,
         };
+        let mut lost = false;
         if let Some(state) = heard {
             if std::mem::take(
                 &mut *state
@@ -524,6 +538,13 @@ async fn pump(
             let messages: Vec<_> = (starts.into_iter())
                 .map(|(_, method, args)| (method, args))
                 .collect();
+            lost = match (
+                &*state.losing.lock().unwrap_or_else(PoisonError::into_inner),
+                &messages[..],
+            ) {
+                (Some(lost), [(method, args)]) => lost(*method, args),
+                _ => false,
+            };
             let refused = state
                 .refusing
                 .lock()
@@ -563,6 +584,9 @@ async fn pump(
                     }
                 }
             }
+        }
+        if lost {
+            continue;
         }
         if heard.is_none() {
             // What the server answers the same requests may be read before this wakes for them.

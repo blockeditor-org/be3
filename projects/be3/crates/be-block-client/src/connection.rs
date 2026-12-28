@@ -46,6 +46,12 @@ pub use be_block_protocol::{PING_INTERVAL, PONG_WAIT};
 /// is slow but answers is not taken for gone. A message that has no answer (a relay, an
 /// append) on an otherwise quiet link costs one extra ping this long after it.
 pub const ANSWER_WAIT: Duration = Duration::from_secs(5);
+/// How long a read (`server::Server::read`) waits with nothing coming for it or for what was sent
+/// before it. The server is pinged then, and a read still unanswered as the pong comes fails
+/// (`ClientError::Unanswered`), so whoever asked can say so and ask again: an answer on its way,
+/// however slow the line, comes before the pong. What changes something waits as long as the
+/// connection lives: asked twice, it could be done twice.
+pub const READ_WAIT: Duration = Duration::from_secs(30);
 
 pub type Answer<T> = Pin<Box<dyn Future<Output = Result<T, ClientError>> + Send>>;
 
@@ -905,6 +911,54 @@ fn queue(queued: &mut VecDeque<(Out, bool)>, frame: Vec<u8>) {
     }
 }
 
+/// The reads sent and not answered yet, each with when the server last answered it or anything it
+/// was sent before it, or when it was sent.
+#[derive(Default)]
+struct Reads(BTreeMap<OpId, Duration>);
+
+impl Reads {
+    fn sent(&mut self, frame: &[u8], now: Duration) {
+        use be_wasm_ops::FrameHead;
+        match FrameHead::of(frame) {
+            Ok(FrameHead::Start { op, method, .. })
+                if method == be_block_protocol::server::__args::SERVER_READ =>
+            {
+                self.0.insert(op, now);
+            }
+            Ok(FrameHead::Cancel { op }) => {
+                self.0.remove(&op);
+            }
+            _ => {}
+        }
+    }
+
+    /// Hears `frame`, unless it answers `ping`, which the server answers ahead of the rest.
+    fn heard(&mut self, frame: &[u8], ping: Option<OpId>, now: Duration) {
+        if let Ok(be_wasm_ops::FrameHead::Complete { op, .. }) = be_wasm_ops::FrameHead::of(frame)
+            && ping != Some(op)
+        {
+            self.0.remove(&op);
+            for (_, since) in self.0.range_mut(op..) {
+                *since = now;
+            }
+        }
+    }
+
+    /// When the first of them has waited long enough to ping for it.
+    fn due(&self) -> Option<Duration> {
+        self.0.values().min().map(|since| *since + READ_WAIT)
+    }
+
+    /// Takes those that had waited long enough as the ping went at `pinged` that the server now
+    /// answered.
+    fn take_overdue(&mut self, pinged: Duration) -> Vec<OpId> {
+        let overdue = self
+            .0
+            .extract_if(.., |_, since| pinged >= *since + READ_WAIT);
+        overdue.map(|(op, _)| op).collect()
+    }
+}
+
 struct Carried {
     writer: Writer,
     reader: Reader,
@@ -969,6 +1023,8 @@ async fn carry(
 ) {
     let mut running: FuturesUnordered<Pump> = FuturesUnordered::new();
     let mut ping: Option<be_wasm_ops::net::Pending<()>> = None;
+    // When `ping` was written.
+    let mut ping_sent: Option<Duration> = None;
     let mut writer = Some(writer);
     let mut sending: Option<(Sending, Duration)> = None;
     let mut queued: VecDeque<(Out, bool)> = VecDeque::new();
@@ -981,6 +1037,7 @@ async fn carry(
     let mut pinged: Option<Duration> = None;
     // When an op other than a ping was started with nothing heard since.
     let mut asked: Option<Duration> = None;
+    let mut reads = Reads::default();
     let mut sending_message = false;
     let mut reading_first = false;
     let mut shut = Some(shut);
@@ -994,8 +1051,12 @@ async fn carry(
         let now = clock.now();
         let early = asked.is_some_and(|at| now >= at + ANSWER_WAIT);
         let quiet = heard.min(wrote);
+        // Not once the ping that tells of it went.
+        let silent = (reads.due()).filter(|due| ping_sent.is_none_or(|sent| sent < *due));
+        let early = early || silent.is_some_and(|due| now >= due);
         if !owed && pinged.is_none() && (now >= quiet + PING_INTERVAL || early) {
             ping = Some(server::client::ping(&peer));
+            ping_sent = None;
             owed = true;
         }
         while let Ok(frame) = frames.try_recv() {
@@ -1010,6 +1071,11 @@ async fn carry(
             sending_message = !is_ping
                 && matches!(&out, Out::Message(frame)
                     if matches!(be_wasm_ops::FrameHead::of(frame), Ok(be_wasm_ops::FrameHead::Start { .. })));
+            match &out {
+                Out::Message(frame) => reads.sent(frame, now),
+                #[cfg(not(target_arch = "wasm32"))]
+                Out::Pong(_) => {}
+            }
             sending = Some((write(idle, out, is_ping), now));
         }
         let stuck = sending
@@ -1020,10 +1086,11 @@ async fn carry(
                 stuck.map_or(sent + PONG_WAIT, |stuck| stuck.min(sent + PONG_WAIT))
             }
             (None, Some(stuck)) if owed => stuck,
-            (None, _) => match (owed, asked) {
-                (false, Some(at)) => (quiet + PING_INTERVAL).min(at + ANSWER_WAIT),
-                _ => quiet + PING_INTERVAL,
-            },
+            (None, _) if owed => quiet + PING_INTERVAL,
+            (None, _) => [asked.map(|at| at + ANSWER_WAIT), silent]
+                .into_iter()
+                .flatten()
+                .fold(quiet + PING_INTERVAL, Duration::min),
         };
         due.send_if_modified(|due| std::mem::replace(due, next) != next);
         let woke = {
@@ -1069,7 +1136,8 @@ async fn carry(
                 wrote = clock.now();
                 if is_ping {
                     owed = false;
-                    pinged = Some(clock.now());
+                    pinged = Some(wrote);
+                    ping_sent = pinged;
                 } else if sending_message && asked.is_none() {
                     asked = Some(clock.now());
                 }
@@ -1090,11 +1158,31 @@ async fn carry(
                 asked = None;
                 match frame {
                     Some(Frame::Binary(bytes)) => {
+                        reads.heard(&bytes, ping.as_ref().map(|ping| ping.op()), heard);
                         if peer.receive(&bytes).is_err() {
                             return;
                         }
                         if ping.as_mut().is_some_and(answered) {
                             ping = None;
+                            for op in ping_sent
+                                .take()
+                                .map_or(Vec::new(), |sent| reads.take_overdue(sent))
+                            {
+                                use be_wasm_ops::FrameHead;
+                                let frame =
+                                    |head: FrameHead| head.frame(&be_wasm_ops::Carried::default());
+                                queued.push_back((
+                                    Out::Message(frame(FrameHead::Cancel { op })),
+                                    false,
+                                ));
+                                let error = Some(be_wasm_ops::OpError::Unanswered);
+                                if peer
+                                    .receive(&frame(FrameHead::Complete { op, error }))
+                                    .is_err()
+                                {
+                                    return;
+                                }
+                            }
                         }
                     }
                     #[cfg(not(target_arch = "wasm32"))]

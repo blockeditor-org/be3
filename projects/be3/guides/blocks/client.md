@@ -56,11 +56,17 @@ the trees it follows and rejoins its sessions, as after a reconnect.
 **Deciding the server is gone.** A socket can stay open with nothing behind it
 (a laptop that slept, a proxy that stopped forwarding) and the transport never
 says so, so `Connection` decides: see `CONNECT_TIMEOUT`, `PING_INTERVAL` and
-`PONG_WAIT`. `ClientError::is_unreachable` covers a timed-out connect and a
+`PONG_WAIT`. A server that answers pings but not a read is another matter: the
+read fails by itself (`READ_WAIT`, `ClientError::Unanswered`), whoever asked,
+once nothing has come for it or for what was sent before it for that long and a
+ping sent then is answered, so an answer still arriving over a slow line is
+waited for. What changes something never fails so, as asked again it might be
+done twice. `ClientError::is_unreachable` covers a timed-out connect and a
 disconnect; a key lookup that could not reach the server passes that error on
 rather than `Locked`, which means the keys answered and none opens
-(projects/be3/guides/blocks/keys.md). The worker alternates reading frames and writing commands and keeps
-reading while a write is under way, so neither side's flood starves the other.
+(projects/be3/guides/blocks/keys.md). The worker alternates reading frames and
+writing commands and keeps reading while a write is under way, so neither side's
+flood starves the other.
 
 **Requests awaited.** `Connection::awaited_requests` names each request started through it
 (as `Caller`) that has had no answer handed on, until the connection closes, as it does once it

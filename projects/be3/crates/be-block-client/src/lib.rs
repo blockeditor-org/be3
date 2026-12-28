@@ -156,6 +156,9 @@ pub enum ClientError {
     Refused(ErrorCode, String),
     Disconnected(String),
     TimedOut(&'static str),
+    /// The server, though there, did not answer: it dropped what was asked, or let a read wait too
+    /// long (`connection::READ_WAIT`).
+    Unanswered,
     MissingObject(Hash),
     Tampered(Hash),
     Content(ContentError),
@@ -207,6 +210,7 @@ impl fmt::Display for ClientError {
             }
             Self::Disconnected(reason) => write!(formatter, "the connection is gone: {reason}"),
             Self::TimedOut(what) => write!(formatter, "{what} timed out"),
+            Self::Unanswered => formatter.write_str("the server did not answer"),
             Self::MissingObject(hash) => write!(formatter, "object {hash} is nowhere to be found"),
             Self::Tampered(hash) => {
                 write!(
@@ -286,18 +290,19 @@ impl ClientError {
         }
     }
 
-    /// Whether asking the same again later may answer: the server is out of reach, or refused
-    /// for its own state (its store failed, a rate limit) rather than for what was asked, or
+    /// Whether asking the same again later may answer: the server is out of reach, did not answer,
+    /// or refused for its own state (its store failed, a rate limit) rather than for what was asked, or
     /// a log stops at what only a newer build knows, which an update of the app reads. Until
     /// then what hangs on it cannot be judged, so it waits: it is never judged by less.
     pub fn is_for_now(&self) -> bool {
         self.keeps_waiting()
             || matches!(
                 self,
-                Self::Refused(
-                    ErrorCode::Storage | ErrorCode::SlowDown | ErrorCode::OverQuota,
-                    _
-                )
+                Self::Unanswered
+                    | Self::Refused(
+                        ErrorCode::Storage | ErrorCode::SlowDown | ErrorCode::OverQuota,
+                        _
+                    )
             )
     }
 }
@@ -306,9 +311,8 @@ impl From<be_wasm_ops::OpError> for ClientError {
     fn from(error: be_wasm_ops::OpError) -> Self {
         match error {
             be_wasm_ops::OpError::Canceled => Self::Disconnected("the connection closed".into()),
-            be_wasm_ops::OpError::Unsupported | be_wasm_ops::OpError::Unanswered => {
-                Self::Unexpected
-            }
+            be_wasm_ops::OpError::Unanswered => Self::Unanswered,
+            be_wasm_ops::OpError::Unsupported => Self::Unexpected,
             be_wasm_ops::OpError::Denied => {
                 Self::Refused(ErrorCode::PermissionDenied, error.to_string())
             }

@@ -16,11 +16,23 @@ fn a_listing_whose_request_got_no_answer_is_asked_for_again() {
     assert_eq!(graph.failed_listings(), 0);
     assert_eq!(graph.take_wanted().len(), asked.len(), "asked for again");
 
-    // What the server did answer, with an error, is failed until something relists it.
+    // What the server did answer, with an error, is failed until it is asked again.
     for listing in &asked {
         graph.failed(*listing, "no".to_owned());
         graph.unfetch(*listing);
     }
     assert_eq!(graph.failed_listings(), asked.len());
     assert!(graph.take_wanted().is_empty());
+
+    // Asked again by itself it goes on saying so, where a person who asks sees it load.
+    assert!(graph.asks_again());
+    for (afresh, failed) in [(false, true), (true, false)] {
+        graph.ask_again(afresh);
+        assert_eq!(graph.take_wanted().len(), asked.len());
+        assert_eq!(graph.failure(Query::Children(folder)).is_some(), failed);
+        for listing in &asked {
+            graph.failed(*listing, "no".to_owned());
+        }
+        assert!(graph.failure(Query::Children(folder)).is_some());
+    }
 }

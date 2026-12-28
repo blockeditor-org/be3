@@ -1516,6 +1516,7 @@ pub(super) async fn serve<S: Fn() -> Result<Store, String>>(
             tasks,
             drained_at: Duration::ZERO,
             versions_due: None,
+            listings_due: (None, 0),
             unsealed: Vec::new(),
             sealing: Vec::new(),
             version_failures: 0,
@@ -1802,6 +1803,9 @@ struct Session<'a> {
     /// Those opened, or that did not open yet, until they are sealed (`close_sealed`).
     sealing: Vec<Unsealed>,
     version_failures: u32,
+    /// When to ask again for what the server did not list (`Graph::ask_again`), backing off as
+    /// `versions_due` does.
+    listings_due: (Option<Duration>, u32),
     rejoin: bool,
     /// While `arrive` runs, which says the device arrived itself once it has asked for
     /// everything.
@@ -1881,6 +1885,7 @@ impl Session<'_> {
                 self.replicas.loads_at(),
                 self.retry_at(),
                 self.versions_due,
+                self.listings_due.0,
                 // Another block is opened at once, after what there is to do already.
                 (!self.unsealed.is_empty()).then(|| self.config.clock.now()),
                 shared
@@ -1989,6 +1994,11 @@ impl Session<'_> {
                         #[cfg(not(target_arch = "wasm32"))]
                         reconnecting_at(shared, None);
                     }
+                    shared
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .graph
+                        .ask_again(true);
                     false
                 }
                 Woken::Disconnected => {
@@ -2305,6 +2315,7 @@ impl Session<'_> {
             super::names::step(peer, shared, &self.tasks.0, open.keys().copied());
             step(shared, Some("unread counts"));
             moved |= crate::unread::step(peer, shared, self.replicas, &self.tasks.0).await;
+            self.ask_again();
             spawn_listings(peer, shared, &self.tasks.0);
             let replicas = &*self.replicas;
             crate::joining::step(peer, shared, &self.tasks.0, |block| {
@@ -2628,6 +2639,19 @@ impl Session<'_> {
             arrived(shared);
         }
         true
+    }
+
+    /// Asks again for what the server did not list, once its time has come.
+    fn ask_again(&mut self) {
+        let mut held = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
+        let (due, failures) = self.listings_due;
+        // Those asked again count as failing until they are answered, so the wait goes on growing.
+        let awaiting = held.graph.asks_again() || failures > 0 && held.graph.fetching();
+        let now = self.config.clock.now();
+        if due.is_some_and(|at| at <= now) {
+            held.graph.ask_again(false);
+        }
+        self.listings_due = next_retry(awaiting && self.line.is_up(), now, due, failures, jitter());
     }
 
     fn failures(&self) -> u32 {
@@ -6221,10 +6245,11 @@ async fn read_trees(
                     // As a listing's: asked again only when another connection replaced the one it
                     // was asked on; a connection that went is followed again as the next one
                     // relists everything (`Graph::relist_all`).
-                    match (unreachable, error.is_unreachable()) {
-                        (true, _) => held.graph.unfetch_follow(entry),
-                        (false, true) => held.graph.follow_stalled(entry),
-                        (false, false) => held.graph.follow_failed(entry),
+                    match unreachable {
+                        true => held.graph.unfetch_follow(entry),
+                        false if error.is_unreachable() => held.graph.follow_stalled(entry),
+                        false if error.is_for_now() => held.graph.follow_unanswered(entry),
+                        false => held.graph.follow_failed(entry),
                     }
                     drop(held);
                     crate::names::lost(peer, entry, &error).await;

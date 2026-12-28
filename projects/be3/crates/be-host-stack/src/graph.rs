@@ -199,7 +199,7 @@ enum Fetch {
     Wanted,
     Fetching,
     Loaded,
-    Failed(String),
+    Failed,
 }
 
 /// A listing's members as they travel.
@@ -234,6 +234,9 @@ struct Listed {
     /// without a word (noticed only once its connection is declared lost) holds up none of
     /// what this device keeps.
     kept: bool,
+    /// What the person is told of the last fetch that failed, until one is answered, also while it
+    /// is fetched again: what fails for a while would blink otherwise.
+    failure: Option<String>,
 }
 
 /// An entry point the mirror follows because some node it holds lies in its tree
@@ -248,6 +251,9 @@ struct Follow {
     fetch: Fetch,
     /// Advanced while a read was under way: read once more when it lands.
     again: bool,
+    /// The server did not answer the last read, rather than refusing it: read again after a
+    /// while (`Graph::ask_again`).
+    unanswered: bool,
 }
 
 /// What `member` reads of the graph: borrowed field by field, so a listing can be changed while
@@ -620,6 +626,7 @@ impl Graph {
                     again: false,
                     answered: false,
                     kept: false,
+                    failure: None,
                 },
             );
             changed = true;
@@ -770,6 +777,7 @@ impl Graph {
             false => {
                 let stale = std::mem::take(&mut listed.again);
                 listed.answered = true;
+                listed.failure = None;
                 listed.fetch = match stale {
                     true => Fetch::Wanted,
                     false => Fetch::Loaded,
@@ -844,18 +852,58 @@ impl Graph {
         }
     }
 
+    /// The server did not list `listing`, for `error`: it is asked again after a while
+    /// (`Graph::ask_again`), and what this device kept of it answers for it meanwhile.
     pub fn failed(&mut self, listing: Listing, error: String) {
         let Some(listed) = self.listings.get_mut(&listing) else {
             return;
         };
-        // The server's word: what this device kept of it no longer answers for it.
-        listed.kept = false;
         // Asked for again while it was under way: the change that asked may answer it now.
         listed.fetch = match std::mem::take(&mut listed.again) {
             true => Fetch::Wanted,
-            false => Fetch::Failed(error),
+            false => {
+                listed.failure = Some(error);
+                Fetch::Failed
+            }
         };
         self.moved();
+    }
+
+    /// Whether something the server did not answer waits to be asked again.
+    pub fn asks_again(&self) -> bool {
+        let mut listings = self.listings.values();
+        listings.any(|listed| listed.fetch == Fetch::Failed)
+            || self.follows.values().any(|follow| follow.unanswered)
+    }
+
+    /// Asks again for what the server did not answer: `afresh`, as the person asked for it, it is
+    /// shown as loading rather than failed until it is answered.
+    pub fn ask_again(&mut self, afresh: bool) {
+        let failed = self.listings.iter().filter(|(_, listed)| {
+            listed.fetch == Fetch::Failed || (afresh && listed.failure.is_some())
+        });
+        let failed: Vec<Listing> = failed.map(|(listing, _)| *listing).collect();
+        if !failed.is_empty() {
+            self.moved();
+        }
+        for listing in failed {
+            if let Some(listed) = self.listings.get_mut(&listing) {
+                if listed.fetch == Fetch::Failed {
+                    listed.fetch = Fetch::Wanted;
+                }
+                if afresh {
+                    listed.failure = None;
+                }
+            }
+        }
+        let unanswered = self.follows.iter().filter(|(_, follow)| follow.unanswered);
+        let unanswered: Vec<Uuid> = unanswered.map(|(entry, _)| *entry).collect();
+        for entry in unanswered {
+            if let Some(follow) = self.follows.get_mut(&entry) {
+                follow.unanswered = false;
+                follow.fetch = Fetch::Wanted;
+            }
+        }
     }
 
     /// A listing whose request never got an answer is asked for again.
@@ -872,7 +920,7 @@ impl Graph {
             return;
         };
         match listed.fetch {
-            Fetch::Loaded | Fetch::Failed(_) => listed.fetch = Fetch::Wanted,
+            Fetch::Loaded | Fetch::Failed => listed.fetch = Fetch::Wanted,
             Fetch::Fetching => listed.again = true,
             Fetch::Wanted => {}
         }
@@ -958,17 +1006,19 @@ impl Graph {
             if let Some(follow) = self.follows.get_mut(&entry) {
                 follow.fetch = Fetch::Wanted;
                 follow.again = false;
+                follow.unanswered = false;
             }
         }
         let fetched: Vec<Listing> = self
             .listings
             .iter()
-            .filter(|(_, listed)| listed.fetch != Fetch::Wanted)
+            .filter(|(_, listed)| listed.fetch != Fetch::Wanted || listed.failure.is_some())
             .map(|(listing, _)| *listing)
             .collect();
         for listing in fetched {
             if let Some(listed) = self.listings.get_mut(&listing) {
                 listed.fetch = Fetch::Wanted;
+                listed.failure = None;
             }
         }
     }
@@ -1004,19 +1054,17 @@ impl Graph {
             if matches!(listing, Listing::Block(block) if self.nodes.contains_key(block)) {
                 return None;
             }
-            match &self.listings.get(listing)?.fetch {
-                Fetch::Failed(error) => Some(error.clone()),
-                _ => None,
-            }
+            let listed = self.listings.get(listing)?;
+            listed.failure.clone().filter(|_| !listed.kept)
         })
     }
 
-    /// How many listings failed to load and are not asked for again until something relists them.
+    /// How many listings failed to load, asked for again after a while.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn failed_listings(&self) -> usize {
         self.listings
             .values()
-            .filter(|listed| matches!(listed.fetch, Fetch::Failed(_)))
+            .filter(|listed| listed.fetch == Fetch::Failed)
             .count()
     }
 
@@ -1082,7 +1130,7 @@ impl Graph {
         if self
             .listings
             .get(&listing)
-            .is_some_and(|listed| matches!(listed.fetch, Fetch::Failed(_) | Fetch::Fetching))
+            .is_some_and(|listed| matches!(listed.fetch, Fetch::Failed | Fetch::Fetching))
         {
             self.relist(listing);
         }
@@ -1158,7 +1206,7 @@ impl Graph {
                 follow.nodes += 1;
                 // A tree read refused before (a grant given back since, room to follow made)
                 // is tried again for what joins it.
-                if matches!(follow.fetch, Fetch::Failed(_)) {
+                if follow.fetch == Fetch::Failed {
                     follow.fetch = Fetch::Wanted;
                 }
             }
@@ -1292,7 +1340,7 @@ impl Graph {
     /// it anew, and the listings holding what lies in it are read again.
     pub fn follow_failed(&mut self, entry: Uuid) {
         if let Some(follow) = self.follows.get_mut(&entry) {
-            follow.fetch = Fetch::Failed(String::new());
+            follow.fetch = Fetch::Failed;
             follow.again = false;
         }
         let holding: Vec<Listing> = self
@@ -1318,6 +1366,16 @@ impl Graph {
         if let Some(follow) = self.follows.get_mut(&entry) {
             follow.fetch = Fetch::Loaded;
             follow.again = false;
+        }
+    }
+
+    /// The server did not answer a read of the tree of `entry`, which is read again after a while
+    /// (`Graph::ask_again`).
+    pub fn follow_unanswered(&mut self, entry: Uuid) {
+        if let Some(follow) = self.follows.get_mut(&entry) {
+            follow.fetch = Fetch::Loaded;
+            follow.again = false;
+            follow.unanswered = true;
         }
     }
 
@@ -1357,7 +1415,7 @@ impl Graph {
         let failed: Vec<Uuid> = self
             .follows
             .iter()
-            .filter(|(_, follow)| matches!(follow.fetch, Fetch::Failed(_)))
+            .filter(|(_, follow)| follow.fetch == Fetch::Failed)
             .map(|(entry, _)| *entry)
             .collect();
         for entry in failed {
