@@ -33,6 +33,7 @@ struct State {
     refusing: Mutex<Option<Refused>>,
     losing: Mutex<Option<Refused>>,
     holding_at: Mutex<Option<Refused>>,
+    letting_past: Mutex<Option<Refused>>,
     /// Which requests the relay answers itself, and with what (`answer`).
     answering: Mutex<Option<(Refused, Vec<u8>)>>,
     /// How long each read from the server waits before it goes on to the client
@@ -113,6 +114,7 @@ impl Relay {
             refusing: Mutex::new(None),
             losing: Mutex::new(None),
             holding_at: Mutex::new(None),
+            letting_past: Mutex::new(None),
             answering: Mutex::new(None),
             answer_delay: Mutex::new(std::time::Duration::ZERO),
             rewriting: Arc::default(),
@@ -155,6 +157,16 @@ impl Relay {
             .holding_at
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = Some(asked);
+    }
+
+    /// While requests are held back, lets go past those `ahead` matches, as a server long at work
+    /// answers some ahead of the rest.
+    pub fn let_past(&self, ahead: Refused) {
+        *self
+            .state
+            .letting_past
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(ahead);
     }
 
     pub fn jam_at_next_request(&self) {
@@ -501,6 +513,7 @@ async fn pump(
             Ok(read) => read,
         };
         let mut lost = false;
+        let mut ahead = false;
         if let Some(state) = heard {
             if std::mem::take(
                 &mut *state
@@ -538,13 +551,16 @@ async fn pump(
             let messages: Vec<_> = (starts.into_iter())
                 .map(|(_, method, args)| (method, args))
                 .collect();
-            lost = match (
-                &*state.losing.lock().unwrap_or_else(PoisonError::into_inner),
-                &messages[..],
-            ) {
-                (Some(lost), [(method, args)]) => lost(*method, args),
-                _ => false,
+            // The one request read, if `of` matches it.
+            let alone = |of: &Mutex<Option<Refused>>| {
+                let of = of.lock().unwrap_or_else(PoisonError::into_inner);
+                match (&*of, &messages[..]) {
+                    (Some(of), [(method, args)]) => of(*method, args),
+                    _ => false,
+                }
             };
+            lost = alone(&state.losing);
+            ahead = alone(&state.letting_past);
             let refused = state
                 .refusing
                 .lock()
@@ -612,6 +628,12 @@ async fn pump(
             }
         }
         if *link.stalled.borrow() {
+            continue;
+        }
+        if *holding.borrow() && ahead {
+            if !send(&mut to, &mut delayed, delay, buffer[..read].to_vec()).await {
+                return;
+            }
             continue;
         }
         if *holding.borrow() {

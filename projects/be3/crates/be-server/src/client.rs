@@ -986,12 +986,14 @@ impl Client {
             return;
         };
         let call = match call {
-            Call::Ping { reply } => return reply.send(&mut self.peer.lock(), &()),
+            Call::Ping { reply } | Call::CaughtUp { reply } => {
+                return reply.send(&mut self.peer.lock(), &());
+            }
             call => call,
         };
         let prelude = self.prelude().await;
         match call {
-            Call::Ping { .. } => {}
+            Call::Ping { .. } | Call::CaughtUp { .. } => {}
             Call::DeviceLogin { reply, step } => {
                 let answered = match prelude {
                     Ok(()) if self.connection.account.is_some() => Err(one_shot_only()),

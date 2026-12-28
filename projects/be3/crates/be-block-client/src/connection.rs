@@ -47,10 +47,11 @@ pub use be_block_protocol::{PING_INTERVAL, PONG_WAIT};
 /// append) on an otherwise quiet link costs one extra ping this long after it.
 pub const ANSWER_WAIT: Duration = Duration::from_secs(5);
 /// How long a read (`server::Server::read`) waits with nothing coming for it or for what was sent
-/// before it. The server is pinged then, and a read still unanswered as the pong comes fails
-/// (`ClientError::Unanswered`), so whoever asked can say so and ask again: an answer on its way,
-/// however slow the line, comes before the pong. What changes something waits as long as the
-/// connection lives: asked twice, it could be done twice.
+/// before it. The server is asked then whether it has caught up (`server::Server::caught_up`), and
+/// a read still unanswered as it says so fails (`ClientError::Unanswered`), so whoever asked can say
+/// so and ask again. The server answers calls in turn, so one it still works out, or whose answer is
+/// on its way, however slow it or the line, comes first. What changes something waits as long as
+/// the connection lives: asked twice, it could be done twice.
 pub const READ_WAIT: Duration = Duration::from_secs(30);
 
 pub type Answer<T> = Pin<Box<dyn Future<Output = Result<T, ClientError>> + Send>>;
@@ -944,18 +945,15 @@ impl Reads {
         }
     }
 
-    /// When the first of them has waited long enough to ping for it.
+    /// When the first of them has waited long enough to ask whether the server caught up.
     fn due(&self) -> Option<Duration> {
         self.0.values().min().map(|since| *since + READ_WAIT)
     }
 
-    /// Takes those that had waited long enough as the ping went at `pinged` that the server now
-    /// answered.
-    fn take_overdue(&mut self, pinged: Duration) -> Vec<OpId> {
-        let overdue = self
-            .0
-            .extract_if(.., |_, since| pinged >= *since + READ_WAIT);
-        overdue.map(|(op, _)| op).collect()
+    /// Takes those sent before `caught_up`, which the server now answered.
+    fn take_unanswered(&mut self, caught_up: OpId) -> BTreeMap<OpId, Duration> {
+        let later = self.0.split_off(&caught_up);
+        std::mem::replace(&mut self.0, later)
     }
 }
 
@@ -1023,8 +1021,7 @@ async fn carry(
 ) {
     let mut running: FuturesUnordered<Pump> = FuturesUnordered::new();
     let mut ping: Option<be_wasm_ops::net::Pending<()>> = None;
-    // When `ping` was written.
-    let mut ping_sent: Option<Duration> = None;
+    let mut caught_up: Option<be_wasm_ops::net::Pending<()>> = None;
     let mut writer = Some(writer);
     let mut sending: Option<(Sending, Duration)> = None;
     let mut queued: VecDeque<(Out, bool)> = VecDeque::new();
@@ -1051,12 +1048,13 @@ async fn carry(
         let now = clock.now();
         let early = asked.is_some_and(|at| now >= at + ANSWER_WAIT);
         let quiet = heard.min(wrote);
-        // Not once the ping that tells of it went.
-        let silent = (reads.due()).filter(|due| ping_sent.is_none_or(|sent| sent < *due));
-        let early = early || silent.is_some_and(|due| now >= due);
+        let mut silent = reads.due().filter(|_| caught_up.is_none());
+        if silent.is_some_and(|due| now >= due) {
+            caught_up = Some(server::client::caught_up(&peer));
+            silent = None;
+        }
         if !owed && pinged.is_none() && (now >= quiet + PING_INTERVAL || early) {
             ping = Some(server::client::ping(&peer));
-            ping_sent = None;
             owed = true;
         }
         while let Ok(frame) = frames.try_recv() {
@@ -1087,11 +1085,12 @@ async fn carry(
             }
             (None, Some(stuck)) if owed => stuck,
             (None, _) if owed => quiet + PING_INTERVAL,
-            (None, _) => [asked.map(|at| at + ANSWER_WAIT), silent]
+            (None, _) => asked
+                .map(|at| at + ANSWER_WAIT)
                 .into_iter()
-                .flatten()
                 .fold(quiet + PING_INTERVAL, Duration::min),
         };
+        let next = silent.map_or(next, |due| due.min(next));
         due.send_if_modified(|due| std::mem::replace(due, next) != next);
         let woke = {
             let mut frame = std::pin::pin!(reader.next());
@@ -1137,7 +1136,6 @@ async fn carry(
                 if is_ping {
                     owed = false;
                     pinged = Some(wrote);
-                    ping_sent = pinged;
                 } else if sending_message && asked.is_none() {
                     asked = Some(clock.now());
                 }
@@ -1164,10 +1162,9 @@ async fn carry(
                         }
                         if ping.as_mut().is_some_and(answered) {
                             ping = None;
-                            for op in ping_sent
-                                .take()
-                                .map_or(Vec::new(), |sent| reads.take_overdue(sent))
-                            {
+                        }
+                        if let Some(answer) = caught_up.take_if(|asked| answered(asked)) {
+                            for op in reads.take_unanswered(answer.op()).into_keys() {
                                 use be_wasm_ops::FrameHead;
                                 let frame =
                                     |head: FrameHead| head.frame(&be_wasm_ops::Carried::default());
