@@ -68,6 +68,10 @@ pub(super) fn line(bytes: &[u8], state: &mut State, scopes: &mut [Scope]) {
             index = word(bytes, scopes, index, &mut state.declared);
             continue;
         }
+        if byte == b'(' && state.declared == Some(Scope::VariableFunction) {
+            // A function's type, which has no name.
+            state.declared = None;
+        }
         if byte.is_ascii_digit() {
             index = number(bytes, scopes, index);
             continue;
@@ -77,13 +81,13 @@ pub(super) fn line(bytes: &[u8], state: &mut State, scopes: &mut [Scope]) {
     }
 }
 
-fn line_comment(bytes: &[u8], scopes: &mut [Scope], start: usize) -> usize {
+pub(super) fn line_comment(bytes: &[u8], scopes: &mut [Scope], start: usize) -> usize {
     let end = bytes[start..]
         .iter()
         .position(|byte| *byte == b'\n')
         .map_or(bytes.len(), |offset| start + offset);
     let line = &bytes[start..end];
-    let doc = line.starts_with(b"///") || line.starts_with(b"//!");
+    let doc = line.starts_with(b"///") && line.get(3) != Some(&b'/') || line.starts_with(b"//!");
     let marker_len = if doc { 3 } else { 2 };
     let (marker, body) = comment_scopes(doc);
     let split = (start + marker_len).min(end);
@@ -93,8 +97,10 @@ fn line_comment(bytes: &[u8], scopes: &mut [Scope], start: usize) -> usize {
 }
 
 fn block_comment(bytes: &[u8], scopes: &mut [Scope], start: usize, state: &mut State) -> usize {
-    let doc =
-        matches!(bytes.get(start + 2), Some(b'*' | b'!')) && bytes.get(start + 3) != Some(&b'/');
+    let doc = match bytes.get(start + 2) {
+        Some(b'*') => !matches!(bytes.get(start + 3), Some(b'*' | b'/')),
+        marker => marker == Some(&b'!'),
+    };
     let marker_len = if doc { 3 } else { 2 };
     let index = (start + marker_len).min(bytes.len());
     scopes[start..index].fill(comment_scopes(doc).0);
@@ -241,21 +247,21 @@ fn escape(bytes: &[u8], scopes: &mut [Scope], start: usize) -> usize {
         _ => Scope::Invalid,
     };
     index += 1;
+    // Digits alone, as one that is still being typed must not take the quote after it.
+    let mut digits = |index: usize, most: usize| {
+        let digits = bytes[index..].iter().take(most);
+        let digits = digits.take_while(|byte| byte.is_ascii_hexdigit() || **byte == b'_');
+        let end = index + digits.count();
+        scopes[index..end].fill(Scope::Literal);
+        end
+    };
     if escape == b'x' {
-        for _ in 0..2 {
-            if index < bytes.len() {
-                scopes[index] = Scope::Literal;
-                index += 1;
-            }
-        }
+        index = digits(index, 2);
     } else if escape == b'u' && bytes.get(index) == Some(&b'{') {
+        let end = digits(index + 1, usize::MAX);
         scopes[index] = Scope::Punctuation;
-        index += 1;
-        while index < bytes.len() && bytes[index] != b'}' {
-            scopes[index] = Scope::Literal;
-            index += 1;
-        }
-        if index < bytes.len() {
+        index = end;
+        if bytes.get(index) == Some(&b'}') {
             scopes[index] = Scope::Punctuation;
             index += 1;
         }
@@ -279,7 +285,7 @@ fn format_placeholder(bytes: &[u8], scopes: &mut [Scope], start: usize) -> usize
     if doubled { start + 2 } else { start + 1 }
 }
 
-fn quoted(bytes: &[u8], scopes: &mut [Scope], start: usize) -> usize {
+pub(super) fn quoted(bytes: &[u8], scopes: &mut [Scope], start: usize) -> usize {
     if !is_character_literal(bytes, start) {
         let end = identifier_end(bytes, start + 1);
         scopes[start..end].fill(Scope::Keyword);
@@ -328,7 +334,9 @@ fn word(
     }
     if token == "r" && bytes.get(end) == Some(&b'#') {
         end = identifier_end(bytes, end + 1);
-        scopes[start..end].fill(Scope::Variable);
+        let called = bytes.get(end) == Some(&b'(');
+        let otherwise = [Scope::Variable, Scope::VariableFunction][usize::from(called)];
+        scopes[start..end].fill(declaration.take().unwrap_or(otherwise));
         return end;
     }
     let scope = if let Some(declared) = declared_scope(token) {

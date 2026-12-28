@@ -295,7 +295,6 @@ const DARK_SYNTAX: SyntaxColors = SyntaxColors {
     variable_constant: rgb(0x8bd49c),
     variable_function: rgb(0x70e1e8),
     variable_mutable: rgb(0xb7c5d3),
-    variable_parameter: rgb(0xebbf83),
     markdown_plain_text: rgb(0xffffff),
     markdown_symbol: rgb(0x5a6579),
     markdown_link: rgb(0x7aa5ff),
@@ -318,7 +317,6 @@ const LIGHT_SYNTAX: SyntaxColors = SyntaxColors {
     variable_constant: rgb(0x116329),
     variable_function: rgb(0x8250df),
     variable_mutable: rgb(0x24292f),
-    variable_parameter: rgb(0x953800),
     markdown_plain_text: rgb(0x181d26),
     markdown_symbol: rgb(0x9ea8b7),
     markdown_link: rgb(0x1d54d2),
@@ -432,7 +430,7 @@ color_roles! {
     syntax: [
         invalid, keyword, keyword_storage, keyword_primitive_type, literal, literal_string, comment,
         punctuation, punctuation_important, variable, variable_constant, variable_function,
-        variable_mutable, variable_parameter, markdown_plain_text, markdown_symbol, markdown_link,
+        variable_mutable, markdown_plain_text, markdown_symbol, markdown_link,
         markdown_code, unstyled, invisible,
     ],
 }

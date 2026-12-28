@@ -10,6 +10,8 @@ pub(super) struct State {
     pub(super) inside: Inside,
     /// What the next name is, after a word that declares it.
     pub(super) declared: Option<Scope>,
+    /// How many of TOML's arrays are open: a `[` at the start of a line in one is no header.
+    pub(super) arrays: u32,
     /// What a blank at the start of the line looks like: what is before it.
     before: Option<Scope>,
 }

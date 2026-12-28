@@ -20,7 +20,7 @@ pub(super) fn line(bytes: &[u8], state: &mut State, scopes: &mut [Scope]) {
             index = end;
             continue;
         }
-        if byte == b'[' && at_line_start {
+        if byte == b'[' && at_line_start && state.arrays == 0 {
             index = header(bytes, index, scopes, state);
             continue;
         }
@@ -48,6 +48,11 @@ pub(super) fn line(bytes: &[u8], state: &mut State, scopes: &mut [Scope]) {
             scopes[index..end].fill(scope);
             index = end;
             continue;
+        }
+        match byte {
+            b'[' => state.arrays = state.arrays.saturating_add(1),
+            b']' => state.arrays = state.arrays.saturating_sub(1),
+            _ => {}
         }
         scopes[index] = match byte {
             b'=' => Scope::PunctuationImportant,
@@ -138,6 +143,13 @@ fn string_body(
             return index;
         }
         if bytes[index..].starts_with(&[quote; 3][..open]) {
+            // Up to two quotes may stand before the three that end it.
+            if open == 3 {
+                let quotes = bytes[index..].iter().take(5);
+                let within = quotes.take_while(|byte| **byte == quote).count() - open;
+                scopes[index..index + within].fill(Scope::LiteralString);
+                index += within;
+            }
             scopes[index..index + open].fill(Scope::Punctuation);
             state.inside = Inside::Code;
             return index + open;
