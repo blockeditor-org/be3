@@ -322,8 +322,8 @@ kind of device are weak on the others, so companies build the same product sever
 teams choose who gets the worse one. beui should make that choice unnecessary.
 
 It is worth making for its own sake. BE3 could be built on another toolkit. It is beui's first and
-hardest user, not the reason beui exists. Someone who has never heard of BE3 should be able to choose beui for a program that has nothing
-to do with blocks, and be right to.
+hardest user, not the reason beui exists. Someone who has never heard of BE3 should be able to
+choose beui for a program that has nothing to do with blocks, and be right to.
 
 ## 14. Who it is for
 
