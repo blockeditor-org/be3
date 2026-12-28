@@ -33,23 +33,13 @@ fn anchored_views_and_their_children_round_trip() {
             .collect(),
     });
     let sheet_rect = Rect::from_min_size(Pos2::new(0.0, 500.0), Vec2::new(1280.0, 300.0));
-    let mut sheet_report = anchored_report(
+    let sheet_report = anchored_report(
         sheet,
         AnchoredPlacement {
             blocks_owner: true,
             ..anchored(0, ViewAnchor::Edge(ViewEdge::Bottom), sheet_rect)
         },
     );
-    sheet_report.scrims = vec![Scrim {
-        rect: Rect::from_min_size(Pos2::new(0.0, -500.0), Vec2::new(1280.0, 800.0)),
-        color: crate::accessibility::Color {
-            red: 0,
-            green: 0,
-            blue: 0,
-            alpha: 96,
-        },
-        radius: 10.0,
-    }];
     let frame = LayoutCommit {
         reports: vec![
             anchored_report(

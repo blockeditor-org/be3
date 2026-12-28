@@ -98,20 +98,10 @@ impl Desk {
                     .filter(|rect| !report.marks.contains(rect))
                     .map(|rect| rect.translate(at))
                     .collect(),
-                // A host draws scrims itself (be-sdk-beui-platform sets `hosts_scrims`), so
-                // a scrim this test's document painted is not lifted over the windows.
                 paints: report
                     .floating_painted
                     .iter()
                     .filter(|rect| !report.marks_painted.contains(rect))
-                    .flat_map(|rect| {
-                        report.scrims.iter().fold(vec![*rect], |parts, scrim| {
-                            parts
-                                .into_iter()
-                                .flat_map(|part| outside(part, scrim.rect))
-                                .collect()
-                        })
-                    })
                     .map(|rect| rect.translate(at))
                     .collect(),
             };
@@ -389,29 +379,6 @@ impl Host<Hosted> for Desk {
             level: open.level,
         }
     }
-}
-
-/// The parts of `rect` outside `hole`.
-fn outside(rect: Rect, hole: Rect) -> Vec<Rect> {
-    let cut = rect.intersect(hole);
-    if !cut.is_positive() {
-        return vec![rect];
-    }
-    [
-        Rect::from_min_max(rect.min, Pos2::new(rect.max.x, cut.min.y)),
-        Rect::from_min_max(Pos2::new(rect.min.x, cut.max.y), rect.max),
-        Rect::from_min_max(
-            Pos2::new(rect.min.x, cut.min.y),
-            Pos2::new(cut.min.x, cut.max.y),
-        ),
-        Rect::from_min_max(
-            Pos2::new(cut.max.x, cut.min.y),
-            Pos2::new(rect.max.x, cut.max.y),
-        ),
-    ]
-    .into_iter()
-    .filter(Rect::is_positive)
-    .collect()
 }
 
 fn owner(displays: &[Display], rect: Rect) -> Display {
