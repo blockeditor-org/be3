@@ -10,6 +10,18 @@ const NEW: &str = "#desktop.apps.sessions.new";
 const FILES: &str = "SearchInput \"Filter files\"";
 const CANVAS: &str = "#infinite-canvas.canvas";
 const TEXT: &str = "#text.surface";
+const STATUS: &str = "#desktop.status";
+const CLOCK: &str = "#desktop.clock";
+const CALENDAR: &str = "#desktop.calendar";
+const TEXT_TAB: &str = "Tab \"Text\"";
+const CANVAS_TAB: &str = "Tab \"Canvas\"";
+const ESCAPE: &[&str] = &["key", "Escape"];
+/// Each key done twice leaves what it found.
+const KEYS: [(&str, &str); 3] = [
+    ("switch window by keys", "alt+Tab"),
+    ("switch tab by keys", "super+Tab"),
+    ("show the desktop", "super+d"),
+];
 const CLOSED: &[&[&str]] = &[&["key", "Escape"], &["wait", "not", PANEL]];
 
 /// A desktop to measure: its metrics' name, its display, and what it is used with.
@@ -126,10 +138,41 @@ impl<'a> Desktop<'a> {
             .collect())
     }
 
-    /// The panels, two sessions, and the windows and tabs of them.
+    /// The panels, two sessions of apps, their windows and their tabs.
     fn sessions(mut self) -> Result<(), String> {
         let press = self.kind.press;
+        self.host.left_alone(&self.named("empty"))?;
         self.twice("open the apps", &[press, APPS], Some(&[PANEL]), CLOSED)?;
+        self.twice("open the status", &[press, STATUS], None, &[ESCAPE])?;
+        self.twice("open the calendar", &[press, CLOCK], Some(&[CALENDAR]), &[ESCAPE])?;
+
+        self.host.run(&[press, APPS])?;
+        self.presses("open a session, first", NEW, FILES)?;
+        self.host.run(&["hurry", "off"])?;
+        for block in ["Text", "Canvas"] {
+            self.host.adds(block)?;
+        }
+        for time in ["first", "again"] {
+            self.presses(&format!("switch to a text, {time}"), TEXT_TAB, TEXT)?;
+            self.presses(&format!("switch to a canvas, {time}"), CANVAS_TAB, CANVAS)?;
+        }
+        self.host.run(&[press, APPS])?;
+        self.presses("open a session, again", NEW, FILES)?;
+
+        for (name, key) in KEYS {
+            self.twice(name, &["key", key], None, &[])?;
+        }
+        let chips = self.chips()?;
+        let [front, behind] = &chips[..] else {
+            return Err(format!("the bar lists {chips:?}, not two windows"));
+        };
+        for time in ["first", "again"] {
+            for (does, chip) in [("behind", front), ("in front", behind)] {
+                let name = self.named(&format!("switch to the window {does}, {time}"));
+                self.host.gesture(&name, &[press, chip], None)?;
+            }
+        }
+        self.host.left_alone(&self.named("two sessions"))?;
         self.host.close()
     }
 
