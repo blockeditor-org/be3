@@ -368,7 +368,10 @@ impl Root {
             _ => (under_way, failed),
         };
         if silent && stack {
-            self.stand(Reaching::Silent);
+            match be_sdk_root::stack::reach().filter(|_| self.stopping.get()) {
+                Some(stack) => self.replace_stack(&stack),
+                None => self.stand(Reaching::Silent),
+            }
         }
         let notice = match self.arrival.settle(under_way.is_some(), time) {
             true => under_way.map(SessionShown::Loading),

@@ -1164,9 +1164,9 @@ pub mod types {
         /// instance started in its place does.
         TryAgain,
         /// Remove what `opening` says does not read, for an instance started in its place to open
-        /// afresh: its accounts, or what it holds of the organization open. The root asks the
-        /// person to confirm it first.
-        StartOver,
+        /// afresh, as long as `opening` still names this: a passing failure deletes nothing. The
+        /// root asks the person to confirm it first.
+        StartOver(Keeps),
         /// Open the account of this key, in the organization it was in last.
         OpenAccount(String),
         /// Open the account of this key, choosing its organization afresh.

@@ -123,11 +123,19 @@ const SILENT: Duration = Duration::from_secs(10);
 /// a device that slept meanwhile judges nothing by its sleep.
 pub const HEARKENS: Duration = Duration::from_secs(1);
 
+/// Whose answer the session waits for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Awaited {
+    /// The block stack's, by which it is of those the root asked for.
+    Stack(u64),
+    /// The first picture of the app of this instance.
+    App(u64),
+}
+
 /// How long whoever the session waits for has been silent.
 #[derive(Default)]
 pub struct Silence {
-    /// Which answer is waited for.
-    of: Cell<Option<u64>>,
+    of: Cell<Option<Awaited>>,
     waited: Cell<Duration>,
     last: Cell<Duration>,
 }
@@ -135,7 +143,7 @@ pub struct Silence {
 impl Silence {
     /// Notes in the frame for `now` which answer the session waits for, if one of an instance that
     /// loaded, and says whether it did not come for so long that the instance does not respond.
-    pub fn judge(&self, of: Option<u64>, now: Duration) -> bool {
+    pub fn judge(&self, of: Option<Awaited>, now: Duration) -> bool {
         let last = self.last.replace(now);
         if self.of.replace(of) != of {
             self.waited.set(Duration::ZERO);

@@ -30,7 +30,7 @@ use be_wasm_root_api::{
 use be_wasm_stack_api::{
     AccountRow, AgentRow, ContactCard, ContactMismatch, ContactRow, CoreCommand, CoreSecret,
     CoreView, CoreWait, HostTask, HostedBlock, HostingStands, InvitationRow, InvitationState,
-    MemberRole, MemberRow, NewAccount, OpenableBlock, OpenedIn, OrganizationRow,
+    Keeps, MemberRole, MemberRow, NewAccount, OpenableBlock, OpenedIn, OrganizationRow,
     OrganizationsListed, PairingApproval, ProfileRow, Refusal, RoleChange, SavingState,
     SecretCommand, ServerAccount, SetAside, ShareAccess, SharePreview, SyncState, UnsentEdit,
 };
@@ -303,6 +303,8 @@ struct Root {
     hearkens: Rc<Cell<Hearkens>>,
     /// Whether the block stack's instance was let go of for another (`replace_stack`).
     replacing: Rc<Cell<bool>>,
+    /// Whether that instance is asked to stop first (`start_again`).
+    stopping: Rc<Cell<bool>>,
     /// Rung as the person asks for what failed to be tried again (`fail_stack`).
     again: Rc<RefCell<Option<be_wasm_ops::guest::Sender<()>>>>,
     /// Whether the session's notice asked to start its app again, done with the next frame.
@@ -633,6 +635,7 @@ impl Root {
             silence: Rc::default(),
             hearkens: Rc::default(),
             replacing: Rc::default(),
+            stopping: Rc::default(),
             again: Rc::default(),
             session_reload: Rc::default(),
             followed_focus: Rc::default(),
@@ -1035,6 +1038,7 @@ impl Root {
         *self.again.borrow_mut() = Some(again);
         self.stand(Reaching::Failed(said));
         asked.await;
+        self.stand(Reaching::Starting);
     }
 
     /// Notes how it stands to the block stack's instance.
@@ -1058,36 +1062,54 @@ impl Root {
         match (reaching, be_sdk_root::stack::reach()) {
             (Reaching::Failed(_), _) => drop(self.again.take()),
             (Reaching::Silent, Some(stack)) => self.replace_stack(&stack),
-            (_, Some(stack)) if tries.is_none() => {
-                let root = self.clone();
-                be_wasm_ops::guest::spawn(async move {
-                    // One that stopped is started again already.
-                    let _ = stack.stop().await;
-                    root.replace_stack(&stack);
-                });
-            }
+            (_, Some(stack)) if tries.is_none() => self.start_again(stack, None),
             _ => ask_core(CoreCommand::TryAgain),
         }
     }
 
-    /// Removes what this device keeps that does not read (`CoreCommand::StartOver`), and starts the
-    /// block stack's instance again over what is left.
-    fn start_over(&self) {
-        let Some(stack) = be_sdk_root::stack::reach() else {
+    /// Removes what this device `keeps` that does not read (`CoreCommand::StartOver`), and starts
+    /// the block stack's instance again over what is left.
+    fn start_over(&self, keeps: Keeps) {
+        if let Some(stack) = be_sdk_root::stack::reach() {
+            self.start_again(stack, Some(CoreCommand::StartOver(keeps)));
+        }
+    }
+
+    /// Starts the block stack's instance again, once `stack`, the one that runs, did what `first`
+    /// asks and stopped, or answers neither for as long as `settle_silence` waits.
+    fn start_again(&self, stack: be_sdk_root::stack::Stack, first: Option<CoreCommand>) {
+        if self.stopping.replace(true) {
             return;
-        };
+        }
         let root = self.clone();
+        // Not within the press that asks, which the page it changes is taking.
         be_wasm_ops::guest::spawn(async move {
-            // One that stopped is started again already, and says again what does not read.
-            let _ = stack.ask_core(CoreCommand::StartOver).await;
+            root.stand(Reaching::Starting);
+            let asked = root.asks();
+            // One that stopped meanwhile is started again already.
+            if let Some(first) = first {
+                let _ = stack.ask_core(first).await;
+            }
             let _ = stack.stop().await;
+            root.answered(asked);
             root.replace_stack(&stack);
         });
+    }
+
+    /// Counts one more answer waited for of the block stack's instance, and says which it is.
+    fn asks(&self) -> u64 {
+        let heard = self.hearkens.get();
+        self.hearkens.set(Hearkens {
+            asked: heard.asked + 1,
+            ..heard
+        });
+        heard.asked + 1
     }
 
     /// Lets go of the instance `stack`, for `run_stack` to start another in its place at once, as
     /// it does already for one that stopped.
     fn replace_stack(&self, stack: &be_sdk_root::stack::Stack) {
+        self.stopping.set(false);
         if stack.failure().is_none() {
             self.replacing.set(true);
             stack.crash("It was started again.".to_owned());
@@ -1098,27 +1120,24 @@ impl Root {
     /// first picture it waits for, loaded and has not answered for a while, in the frame for `now`.
     fn settle_silence(&self, stack: bool, app: Option<u64>, now: Duration) -> bool {
         let heard = self.hearkens.get();
-        let waits = heard.asked > heard.answered;
         if stack
-            && !waits
+            && heard.asked == heard.answered
             && self.core.borrow().reaching == Reaching::Reached
             && now.saturating_sub(heard.at) >= crate::arrival::HEARKENS
             && let Some(stack) = be_sdk_root::stack::reach()
         {
-            let asked = heard.asked + 1;
-            self.hearkens.set(Hearkens {
-                asked,
-                at: now,
-                ..heard
-            });
+            self.hearkens.set(Hearkens { at: now, ..heard });
+            let asked = self.asks();
             let root = self.clone();
             be_wasm_ops::guest::spawn(async move {
                 stack.taken_in().await;
                 root.answered(asked);
             });
         }
-        let app = app.map(|app| u64::MAX - app);
-        let of = (stack && waits).then_some(heard.asked).or(app);
+        let heard = self.hearkens.get();
+        let of = (stack && heard.asked > heard.answered)
+            .then_some(crate::arrival::Awaited::Stack(heard.asked))
+            .or(app.map(crate::arrival::Awaited::App));
         self.silence.judge(of, now)
     }
 
@@ -1139,16 +1158,9 @@ impl Root {
     /// Waits for the first word of `stack`, once it loaded: however long its module takes to load
     /// and link, that ends in one that started or stopped.
     async fn await_word(self, stack: be_sdk_root::stack::WeakStack) {
-        let heard = self.hearkens.get();
-        self.hearkens.set(Hearkens {
-            answered: heard.asked,
-            ..heard
-        });
+        self.answered(self.hearkens.get().asked);
         if stack.started().await {
-            self.hearkens.set(Hearkens {
-                asked: heard.asked + 1,
-                ..self.hearkens.get()
-            });
+            self.asks();
             self.redraw.ask();
         }
     }
@@ -1539,13 +1551,20 @@ impl Root {
             }
             seen = shown.generation;
             self.say_hosting(&shown);
+            let stopping = self.stopping.get();
             let view = RootView {
                 stack: shown,
-                reaching: Reaching::Reached,
+                reaching: match stopping {
+                    true => Reaching::Starting,
+                    false => Reaching::Reached,
+                },
                 ..self.core.borrow().clone()
             };
             self.show_core(view);
-            self.answered(self.hearkens.get().asked);
+            // It has yet to answer that it stopped.
+            if !stopping {
+                self.answered(self.hearkens.get().asked);
+            }
         }
     }
 
@@ -1665,7 +1684,7 @@ impl Root {
                 let (secret, pending, ask) =
                     secret_asker(&secret_shown, &answered, &asks_wake, &closes);
                 let starts_over = root.clone();
-                let start_over = Callback::new(move |()| starts_over.start_over());
+                let start_over = Callback::new(move |keeps| starts_over.start_over(keeps));
                 let try_again = Callback::new(move |()| root.try_again());
                 view! {
                     <Root>

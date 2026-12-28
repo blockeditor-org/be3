@@ -18,7 +18,7 @@ pub(super) fn Onboarding(
     pending: Signal<bool>,
     ask: Callback<SecretCommand>,
     try_again: Callback<()>,
-    start_over: Callback<()>,
+    start_over: Callback<Keeps>,
 ) -> NodeId {
     let waits = create_memo(move || core.with(waits_for));
     let recovery = create_memo(move || waits.get() == Some(Wait::Recovery));
