@@ -4,13 +4,13 @@ use super::*;
 fn a_watch_is_not_answered_again_what_it_was_answered() {
     let mut store = Recorded::default();
     let block = Uuid::from_u128(3);
-    let subject = Subject::History(block);
+    let subject = BlockSubject::History(block);
     call(
         &mut store,
         INSTANCE,
         Call::BlockWatchNew {
             resource: wire::BlockWatch(5),
-            subject: BlockSubject::History(block),
+            subject,
         },
     );
     assert_eq!(store.heard, ["watching 5"]);

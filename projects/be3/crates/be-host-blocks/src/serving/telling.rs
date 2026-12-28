@@ -2,13 +2,12 @@
 
 use be_host_stack::Device;
 use be_lib_stable_hash::HashMap;
-use be_sdk_api::blocks::ChannelEvent;
+use be_sdk_api::blocks::{BlockSubject, ChannelEvent};
 use be_sdk_api::shell_types::EditorEvent;
 use be_sdk_api::{
     EditorContext, EditorInstanceId, OpenArtifact, OpenBlock, OpenCreation, OpenExport, OpenHost,
     OpenJoin, OpenRename, Opening, OpeningKind,
 };
-use be_sdk_app_host::blocks::Subject;
 use be_sdk_app_host::calls::{EditorCall, Outbound};
 use uuid::Uuid;
 
@@ -236,7 +235,9 @@ impl Serving {
                 },
             );
             for (block, head) in heads {
-                blocks.held.offer(Subject::Head(block), &head_value(head));
+                blocks
+                    .held
+                    .offer(BlockSubject::Head(block), &head_value(head));
             }
         }
         if stale || graph_moved {

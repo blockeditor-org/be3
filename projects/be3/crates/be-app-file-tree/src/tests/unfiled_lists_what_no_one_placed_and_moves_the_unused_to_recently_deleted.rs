@@ -96,7 +96,7 @@ fn unfiled_lists_what_no_one_placed_and_moves_the_unused_to_recently_deleted() {
         .filter_map(|(id, command)| match command {
             BlockCommand::Delete { source, .. } => {
                 assert_eq!(
-                    BlockParent::decode(source),
+                    source,
                     BlockParent::Unfiled,
                     "deleted from Unfiled, so Restore puts it back there"
                 );

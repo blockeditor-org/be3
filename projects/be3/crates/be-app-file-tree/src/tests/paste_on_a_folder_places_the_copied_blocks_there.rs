@@ -22,7 +22,7 @@ fn paste_on_a_folder_places_the_copied_blocks_there() {
             BlockCommand::Place {
                 change: Uuid::nil(),
                 block_type: PLAIN,
-                parent: BlockParent::Block(folder).encode(),
+                parent: BlockParent::Block(folder),
                 linked: true,
             }
         )],
@@ -37,7 +37,7 @@ fn paste_on_a_folder_places_the_copied_blocks_there() {
             BlockCommand::Place {
                 change: Uuid::nil(),
                 block_type: PLAIN,
-                parent: BlockParent::Block(folder).encode(),
+                parent: BlockParent::Block(folder),
                 linked: false,
             }
         )],

@@ -39,7 +39,7 @@ fn several_rows_dropped_into_a_folder_or_moved_to_a_workspace_all_go_there() {
             BlockCommand::Move {
                 change: Uuid::nil(),
                 block_type: PLAIN,
-                source: BlockParent::Block(MY_FILES).encode(),
+                source: BlockParent::Block(MY_FILES),
                 destination,
                 is_reference: false,
             },

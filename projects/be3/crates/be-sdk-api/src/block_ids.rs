@@ -1,5 +1,5 @@
 use crate::{
-    ArtifactState, BlockCommand, BlockInfo, BlockLocation, BlockQuery, BlockSize, ChildContent,
+    ArtifactState, BlockCommand, BlockInfo, BlockParent, BlockQuery, BlockSize, ChildContent,
     ChildPlacements, EditorContext, EditorInstanceId, EditorState, Focus, LayoutCommit, Opening,
     OpeningKind, SearchResults, VersionCommand, blocks::OpenRequest,
 };
@@ -116,8 +116,8 @@ fn focused(focus: &mut Focus, visit: &mut impl FnMut(&mut Uuid)) {
     focus.via.iter_mut().for_each(visit);
 }
 
-fn location(location: &mut BlockLocation, visit: &mut impl FnMut(&mut Uuid)) {
-    if let BlockLocation::Block(block_id) = location {
+fn location(location: &mut BlockParent, visit: &mut impl FnMut(&mut Uuid)) {
+    if let BlockParent::Block(block_id) = location {
         visit(block_id);
     }
 }
@@ -172,7 +172,7 @@ impl crate::host_services::embed::Call {
 
 type Ids<'a> = dyn FnMut(BlockIdRole, &mut Uuid) + 'a;
 
-impl BlockLocation {
+impl BlockParent {
     pub fn visit_block_ids(&mut self, visit: &mut Ids<'_>) {
         if let Self::Block(block_id) = self {
             visit(BlockIdRole::Existing, block_id);
@@ -304,7 +304,7 @@ impl BlockCommand {
     /// (`Call::may_be_made_by_a_host`): never to leave or share it, close an editor, regenerate
     /// artifacts, or reach anything the command finds or places itself.
     fn may_be_made_by_a_host(&self) -> bool {
-        let block = |location: &BlockLocation| matches!(location, BlockLocation::Block(_));
+        let block = |location: &BlockParent| matches!(location, BlockParent::Block(_));
         match self {
             Self::Undo
             | Self::Redo
@@ -413,7 +413,7 @@ impl crate::blocks::embed::Call {
     /// components"); the block ids it names are checked against that reach apart. Every variant
     /// is decided here, with no wildcard, so a new one is refused until someone decides.
     pub fn may_be_made_by_a_host(&self) -> bool {
-        let block = |location: &BlockLocation| matches!(location, BlockLocation::Block(_));
+        let block = |location: &BlockParent| matches!(location, BlockParent::Block(_));
         match self {
             Self::CreateBlock { parent, .. } | Self::CreateBlockOfFile { parent, .. } => {
                 block(parent)

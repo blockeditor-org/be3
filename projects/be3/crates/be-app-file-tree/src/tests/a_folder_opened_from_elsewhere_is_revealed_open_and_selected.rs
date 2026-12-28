@@ -1,4 +1,4 @@
-use be_sdk_beui::FocusedBlock;
+use be_sdk_beui::Focus;
 use be_sdk_beui::be_block_content::BlockContent;
 use be_type_workspace::FolderContent;
 
@@ -19,7 +19,7 @@ fn a_folder_opened_from_elsewhere_is_revealed_open_and_selected() {
     fixture.settle();
     assert!(!fixture.test.shown(&format!("file-tree.{}.row", report.id)));
 
-    fixture.host.report_focus(FocusedBlock {
+    fixture.host.report_focus(Focus {
         block_id: Some(inner_folder),
         block_type: FolderContent::CONTENT_TYPE,
         editor: None,

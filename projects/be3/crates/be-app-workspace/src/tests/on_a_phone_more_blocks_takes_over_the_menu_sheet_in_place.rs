@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use be_sdk_beui::BlockLocation;
+use be_sdk_beui::BlockParent;
 
 use super::*;
 
@@ -8,7 +8,7 @@ use super::*;
 fn on_a_phone_more_blocks_takes_over_the_menu_sheet_in_place() {
     let (mut fixture, _) = editor_sized(Some(Vec2::new(390.0, 844.0)));
     fixture.test.catalog(catalog());
-    let mut fixture = picking_with(&fixture, filter(), BlockLocation::Root, Some(0));
+    let mut fixture = picking_with(&fixture, filter(), BlockParent::Root, Some(0));
     fixture.test.settle();
     let menu = fixture.test.rect_of("sheet.handle");
 

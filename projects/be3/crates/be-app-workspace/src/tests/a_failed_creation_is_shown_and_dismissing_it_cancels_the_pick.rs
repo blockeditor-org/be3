@@ -1,4 +1,4 @@
-use be_sdk_beui::{BlockLocation, CreationProgress};
+use be_sdk_beui::{BlockParent, CreationProgress};
 
 use super::*;
 
@@ -6,7 +6,7 @@ use super::*;
 fn a_failed_creation_is_shown_and_dismissing_it_cancels_the_pick() {
     let (mut fixture, _) = editor();
     fixture.test.catalog(catalog());
-    let mut fixture = picking(&fixture, filter(), BlockLocation::Root);
+    let mut fixture = picking(&fixture, filter(), BlockParent::Root);
     fixture.settle();
     fixture
         .test

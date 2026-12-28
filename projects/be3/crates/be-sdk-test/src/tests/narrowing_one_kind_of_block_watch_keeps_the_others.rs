@@ -1,6 +1,6 @@
 use be_sdk_beui::BlockQuery;
 
-use be_sdk_app_host::blocks::Subject;
+use be_sdk_api::blocks::BlockSubject;
 
 use super::*;
 
@@ -53,17 +53,17 @@ fn narrowing_one_kind_of_block_watch_keeps_the_others() {
     host.watch_artifacts([kept, dropped]);
     test.run();
     let before = test.block_watches();
-    let op_of = |watches: &[(be_sdk_api::ops::OpId, Subject)], subject: Subject| {
+    let op_of = |watches: &[(be_sdk_api::ops::OpId, BlockSubject)], subject: BlockSubject| {
         watches
             .iter()
             .find(|(_, watched)| *watched == subject)
             .map(|(op, _)| *op)
     };
     for subject in [
-        Subject::Blocks(BlockQuery::Children(folder).encode()),
-        Subject::History(history),
-        Subject::Artifact(kept),
-        Subject::Artifact(dropped),
+        BlockSubject::Blocks(BlockQuery::Children(folder)),
+        BlockSubject::History(history),
+        BlockSubject::Artifact(kept),
+        BlockSubject::Artifact(dropped),
     ] {
         let held = before.iter().filter(|(_, watched)| *watched == subject);
         assert_eq!(held.count(), 1, "one watch of {subject:?}: {before:?}");
@@ -88,11 +88,11 @@ fn narrowing_one_kind_of_block_watch_keeps_the_others() {
         before.len() - 1,
         "only the dropped artifact's watch closed: {after:?}"
     );
-    assert_eq!(op_of(&after, Subject::Artifact(dropped)), None);
+    assert_eq!(op_of(&after, BlockSubject::Artifact(dropped)), None);
     for subject in [
-        Subject::Blocks(BlockQuery::Children(folder).encode()),
-        Subject::History(history),
-        Subject::Artifact(kept),
+        BlockSubject::Blocks(BlockQuery::Children(folder)),
+        BlockSubject::History(history),
+        BlockSubject::Artifact(kept),
     ] {
         assert!(
             op_of(&after, subject).is_some(),
@@ -132,7 +132,7 @@ fn narrowing_one_kind_of_block_watch_keeps_the_others() {
 
     let head = host.watch_head(history);
     test.run();
-    assert!(op_of(&test.block_watches(), Subject::Head(history)).is_some());
+    assert!(op_of(&test.block_watches(), BlockSubject::Head(history)).is_some());
     drop(followed);
     let followed = host.watch_history(history);
     test.run();
@@ -142,7 +142,7 @@ fn narrowing_one_kind_of_block_watch_keeps_the_others() {
     );
     drop((followed, head));
     test.run();
-    for subject in [Subject::History(history), Subject::Head(history)] {
+    for subject in [BlockSubject::History(history), BlockSubject::Head(history)] {
         let watches = test.block_watches();
         assert_eq!(op_of(&watches, subject), None, "{subject:?} is let go of");
     }

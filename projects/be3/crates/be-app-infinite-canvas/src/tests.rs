@@ -676,12 +676,11 @@ fn export_dialog(editor: &mut BeuiTest<CanvasRoot>, name: &str) -> BeuiTest<Canv
     host.set_editable(true);
     let mut dialog = BeuiTest::export(
         host,
-        be_sdk_beui::ExportDialogRequest {
-            source: *block,
-            source_type:
+        be_sdk_beui::OpenExport {
+            block_id: *block,
+            block_type:
                 <CanvasContent as be_sdk_beui::be_block_content::BlockContent>::CONTENT_TYPE,
-            exporter: request.exporter.clone(),
-            settings: request.settings.clone(),
+            request: request.clone(),
         },
     )
     .with_size(Vec2::new(520.0, 260.0));

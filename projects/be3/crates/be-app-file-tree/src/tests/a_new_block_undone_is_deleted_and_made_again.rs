@@ -18,7 +18,7 @@ fn a_new_block_undone_is_deleted_and_made_again() {
     let asked = fixture.test.take_block_commands();
     let change = asked.iter().find_map(|(_, command)| match command {
         BlockCommand::Place { change, parent, .. } => {
-            assert_eq!(*parent, BlockParent::Root.encode());
+            assert_eq!(*parent, BlockParent::Root);
             Some(*change)
         }
         _ => None,

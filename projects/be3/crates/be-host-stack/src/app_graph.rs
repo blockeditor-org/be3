@@ -1,7 +1,5 @@
 use be_block_content::Misread;
-use be_sdk_api::{
-    AccessLevel, BlockInfo, BlockLocation, BlockQuery, BlockSize, MetadataEntries, Unreadable,
-};
+use be_sdk_api::{AccessLevel, BlockInfo, BlockParent, BlockQuery, BlockSize, Unreadable};
 use uuid::Uuid;
 
 use be_block_client::Peer;
@@ -29,12 +27,12 @@ pub fn query_of(query: BlockQuery) -> Query {
 /// The parent a location names, `Unfiled` resolved to the signed-in account's own. None for
 /// `Unfiled` until the graph has it, so a call naming it is refused rather than trashing or
 /// losing the block.
-pub fn parent_of(location: BlockLocation) -> Option<be_block_graph::BlockParent> {
+pub fn parent_of(location: BlockParent) -> Option<be_block_graph::BlockParent> {
     Some(match location {
-        BlockLocation::Root => be_block_graph::BlockParent::Root,
-        BlockLocation::Detached => be_block_graph::BlockParent::Detached,
-        BlockLocation::Block(id) => be_block_graph::BlockParent::Block(id),
-        BlockLocation::Unfiled => be_block_graph::BlockParent::Block(
+        BlockParent::Root => be_block_graph::BlockParent::Root,
+        BlockParent::Detached => be_block_graph::BlockParent::Detached,
+        BlockParent::Block(id) => be_block_graph::BlockParent::Block(id),
+        BlockParent::Unfiled => be_block_graph::BlockParent::Block(
             crate::unfiled().filter(|unfiled| crate::node(*unfiled).is_some())?,
         ),
     })
@@ -42,12 +40,12 @@ pub fn parent_of(location: BlockLocation) -> Option<be_block_graph::BlockParent>
 
 /// How an editor reads `parent`: the account's Unfiled (`crate::unfiled()`, passed in so this
 /// can run under the graph's lock) as `Unfiled`, never by its id.
-pub fn location_of(parent: be_block_graph::BlockParent, unfiled: Option<Uuid>) -> BlockLocation {
+pub fn location_of(parent: be_block_graph::BlockParent, unfiled: Option<Uuid>) -> BlockParent {
     match parent {
-        be_block_graph::BlockParent::Root => BlockLocation::Root,
-        be_block_graph::BlockParent::Detached => BlockLocation::Detached,
-        be_block_graph::BlockParent::Block(id) if unfiled == Some(id) => BlockLocation::Unfiled,
-        be_block_graph::BlockParent::Block(id) => BlockLocation::Block(id),
+        be_block_graph::BlockParent::Root => BlockParent::Root,
+        be_block_graph::BlockParent::Detached => BlockParent::Detached,
+        be_block_graph::BlockParent::Block(id) if unfiled == Some(id) => BlockParent::Unfiled,
+        be_block_graph::BlockParent::Block(id) => BlockParent::Block(id),
     }
 }
 
@@ -197,8 +195,8 @@ pub fn info_of(
         references: node.contents(),
         access: level_of(node.access),
         metadata: be_sdk_api::BlockMetadata {
-            defined: wire_entries(&node.metadata.defined),
-            derived: wire_entries(&node.metadata.derived),
+            defined: node.metadata.defined.clone(),
+            derived: node.metadata.derived.clone(),
         },
         locked: node.locked,
         deleted,
@@ -255,17 +253,6 @@ pub fn answer(query: BlockQuery) -> Vec<BlockInfo> {
             .collect()
     })
     .unwrap_or_default()
-}
-
-pub fn wire_entries(entries: &be_block_content::Entries) -> MetadataEntries {
-    entries
-        .iter()
-        .map(|(key, value)| (*key, value.clone()))
-        .collect()
-}
-
-pub fn entries_of(entries: MetadataEntries) -> be_block_content::Entries {
-    entries.into_iter().collect()
 }
 
 /// Offline, whether this device holds none of a block's heads whole (`Peer::held_head`), so it

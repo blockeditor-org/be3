@@ -41,7 +41,7 @@ fn an_editor_with_no_block_of_its_own_picks_into_unfiled() {
     };
     assert_eq!(
         parent,
-        be_sdk_api::BlockLocation::Unfiled,
+        be_sdk_api::BlockParent::Unfiled,
         "with no block of its own to put a new one in, the editor asks for Unfiled"
     );
 }

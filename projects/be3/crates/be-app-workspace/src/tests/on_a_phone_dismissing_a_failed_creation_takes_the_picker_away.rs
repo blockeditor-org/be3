@@ -1,4 +1,4 @@
-use be_sdk_beui::{BlockLocation, ChildStatus, CreationProgress, DialogAnswer};
+use be_sdk_beui::{BlockParent, ChildStatus, CreationProgress, DialogAnswer};
 
 use super::*;
 
@@ -6,7 +6,7 @@ use super::*;
 fn fails_as(fail: impl Fn(&mut ChildStatus)) {
     let (mut fixture, _) = editor_sized(Some(Vec2::new(390.0, 844.0)));
     fixture.test.catalog(catalog());
-    let mut fixture = picking_with(&fixture, filter(), BlockLocation::Root, Some(0));
+    let mut fixture = picking_with(&fixture, filter(), BlockParent::Root, Some(0));
     fixture.test.settle();
     fixture
         .test

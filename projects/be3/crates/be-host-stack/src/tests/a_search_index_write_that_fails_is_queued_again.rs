@@ -49,7 +49,7 @@ fn a_search_index_write_that_fails_is_queued_again() {
     want_searches(Owner::Host, vec![ask.clone()]);
     crate::wait_until("found \"apples\" in the note", |shared| {
         let answer = shared.search.answer(&ask)?;
-        let found: Vec<Uuid> = answer.hits.iter().map(|hit| hit.block).collect();
+        let found: Vec<Uuid> = answer.hits.iter().map(|hit| hit.block_id).collect();
         (answer.complete && found == [note]).then_some(())
     });
     crate::wait_until("wrote the index after the failed writes", |shared| {

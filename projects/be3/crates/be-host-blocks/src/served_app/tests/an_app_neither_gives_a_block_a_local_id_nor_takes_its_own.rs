@@ -14,11 +14,7 @@ fn an_app_neither_gives_a_block_a_local_id_nor_takes_its_own() {
     let mut claimed = be_block_content::BlockMetadata::default();
     claimed.insert(&LOCAL_ID, &Uuid::from_u128(5));
 
-    let asked = editor.create(
-        made,
-        BlockLocation::Root,
-        be_host_stack::app_graph::wire_entries(&claimed.defined),
-    );
+    let asked = editor.create(made, BlockParent::Root, claimed.defined.clone());
     assert_eq!(asked, Some(Ok(())));
     for value in [claimed.defined.get(&LOCAL_ID.id).cloned(), None] {
         assert!(editor.denied(|| blocks::act(

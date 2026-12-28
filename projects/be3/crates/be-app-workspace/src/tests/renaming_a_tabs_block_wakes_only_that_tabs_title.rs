@@ -63,11 +63,14 @@ fn renaming_a_tabs_block_wakes_only_that_tabs_title() {
         let info = file(index, &format!("File {index}"));
         let id = info.id;
         host.set_blocks(BlockQuery::Block(id), vec![info]);
-        host.show_block(be_sdk_beui::ShowRequest {
-            block_id: id,
-            block_type: SHOWN_TYPE,
-            via: None,
-            editor: None,
+        host.show_block(be_sdk_beui::ShowBlock {
+            open: be_sdk_beui::OpenRequest {
+                block_id: id,
+                block_type: SHOWN_TYPE,
+                via: None,
+                editor: None,
+                at: None,
+            },
             from: None,
         });
         test.run();

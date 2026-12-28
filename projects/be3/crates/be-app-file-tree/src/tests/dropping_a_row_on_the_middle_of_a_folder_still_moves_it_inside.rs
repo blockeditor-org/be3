@@ -31,7 +31,7 @@ fn dropping_a_row_on_the_middle_of_a_folder_still_moves_it_inside() {
             BlockCommand::Move {
                 change: Uuid::nil(),
                 block_type: PLAIN,
-                source: BlockParent::Block(MY_FILES).encode(),
+                source: BlockParent::Block(MY_FILES),
                 destination: folder,
                 is_reference: false,
             }

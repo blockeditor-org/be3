@@ -2,7 +2,7 @@
 //! `AppCall` and `Heard`; on an editor's (`EditorWire`), `Outbound` and `EditorHeard`; and
 //! visiting the block ids that cross the protocol (`BlockIds`).
 use be_sdk_api::BlockIdRole;
-use be_sdk_api::BlockLocation;
+use be_sdk_api::BlockParent;
 use be_sdk_api::Catalog;
 use be_sdk_api::ChildStatus;
 use be_sdk_api::EditorContext;
@@ -224,7 +224,7 @@ impl BlockIds for (EditorInstanceId, Vec<ShellMessage>) {
         for message in messages {
             match message {
                 ShellMessage::CommitChild(ChildCreation {
-                    parent: BlockLocation::Block(block_id),
+                    parent: BlockParent::Block(block_id),
                     ..
                 })
                 | ShellMessage::Picked(Ok(Some(PickedBlock { block_id, .. }))) => {
