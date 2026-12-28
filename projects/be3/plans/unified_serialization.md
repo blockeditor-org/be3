@@ -94,8 +94,8 @@ Steps 16 and 17 change bytes, so what an earlier build saved is deleted. They ma
 
     The Linux installer reads `apps.json` and manifests as untyped JSON and takes a failure for no app;
     the root sends the stack a manifest's text; and `app!` embeds the text with `include_str!`: each
-    moves too. So do `be sync`'s index (be-block-sync's index.rs), the login session's `installed.json`
-    and the credentials of an account's agent (be-host-stack's accounts.rs), all JSON by serde.
+    moves too. So do `be sync`'s index (be-block-sync's index.rs) and the login session's
+    `installed.json`, both JSON by serde.
     Never in parallel with projects/be3/plans/a_smaller_app_protocol.md, which rewrites the manifest too.
 17. **Paintings.** beui-paint-format's types become `Schema` types, unfrozen, in place of CBOR, and
     be-lib-cbor goes. Every painting is written again, which `previews` cannot show, as it reads both sides
