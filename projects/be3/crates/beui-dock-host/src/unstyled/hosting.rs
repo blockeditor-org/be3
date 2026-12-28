@@ -367,6 +367,7 @@ impl DockHostLayout {
             | DockRequest::HideBar(bar, _) => Some(*bar),
             DockRequest::Show(_)
             | DockRequest::Open(..)
+            | DockRequest::GiveKeyboard(_)
             | DockRequest::Restore(_)
             | DockRequest::Fullscreen(_)
             | DockRequest::PlaceWindow(..) => None,
@@ -382,9 +383,20 @@ impl DockHostLayout {
                 return;
             }
         }
+        // One that opens slowly takes no keyboard once the person goes on to another.
+        if let DockRequest::Show(tab) | DockRequest::Open(tab, _) = request
+            && let Some(dock) = self.inner().dock.get().and_then(|dock| dock.try_get())
+        {
+            dock.leave_awaited_for(tab);
+        }
         match request {
             DockRequest::Show(tab) => self.show(tab),
             DockRequest::Open(tab, from) => self.open(tab, from),
+            DockRequest::GiveKeyboard(tab) => {
+                if let Some(dock) = self.inner().dock.get().and_then(|dock| dock.try_get()) {
+                    dock.give_keyboard(tab);
+                }
+            }
             DockRequest::Restore(mut state) => {
                 state.mark_restored();
                 self.opening.set(Vec::new());

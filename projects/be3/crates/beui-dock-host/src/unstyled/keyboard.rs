@@ -107,7 +107,7 @@ impl State {
         );
     }
 
-    fn await_again(&self, change: impl FnOnce(Awaiting) -> Option<Awaiting>) {
+    pub(super) fn await_again(&self, change: impl FnOnce(Awaiting) -> Option<Awaiting>) {
         self.awaiting.set(self.awaiting.get().and_then(change));
     }
 

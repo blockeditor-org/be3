@@ -507,7 +507,7 @@ impl Workspace {
                 continue;
             }
             let own = request.from == Some(request.block_id);
-            self.open(
+            let tab = self.open(
                 TabItem::new(request.block_id, request.block_type)
                     .edited_with(request.editor)
                     .page(own && request.editor.is_some())
@@ -518,6 +518,9 @@ impl Workspace {
                     ),
                 request.via,
             );
+            if request.keyboard {
+                self.layout().give_keyboard(&tab);
+            }
         }
     }
 
@@ -1208,7 +1211,7 @@ impl Workspace {
         }
     }
 
-    pub fn open(&self, item: TabItem, via: Option<Uuid>) {
+    pub fn open(&self, item: TabItem, via: Option<Uuid>) -> TabId {
         let inner = self.state.value();
         self.record_via(item.id, via);
         self.record_type(item.id, item.block_type);
@@ -1227,7 +1230,7 @@ impl Workspace {
                 None => inner.layout.open(&tab),
             }
             inner.active.set(Some(item.id));
-            return;
+            return tab;
         }
         let tab = TabId::new(inner.next_tab.get());
         inner.next_tab.set(inner.next_tab.get() + 1);
@@ -1244,6 +1247,7 @@ impl Workspace {
         tabs.insert(tab, item);
         self.tabs.set(tabs);
         inner.active.set(Some(item.id));
+        tab
     }
 
     fn switch_editor(&self, tab: TabId, item: TabItem) {
