@@ -29,6 +29,7 @@ mod trackable;
 mod trigger;
 
 pub use async_memo::{AsyncMemo, LocalFuture, create_async_memo, spawn_with};
+pub use be_lib_ready::{Pending, Ready};
 pub use beui_reactive_macros::Store;
 pub use computation::{
     Effect, create_binding, create_effect, create_effect_on, create_effect_on_change,
@@ -36,7 +37,7 @@ pub use computation::{
 };
 pub use handed_on::{HandedOn, before_handed_on, on_handed_on};
 pub use keyed::{KeyedItems, KeyedStore, Mapping, OwnedKeyedStore, SortedItem, numbered};
-pub use loading::{Boundary, ErrorBoundary, Pending, Ready, hold};
+pub use loading::{Boundary, ErrorBoundary, hold};
 pub use memo::{Compute, Fresh, FromPrevious, Memo, create_memo};
 pub use reader::Reader;
 pub use runtime::{

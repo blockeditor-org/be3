@@ -1,10 +1,10 @@
 use crate::async_memo::AsyncMemo;
-use crate::loading::Ready;
 use crate::memo::{Memo, create_memo};
 use crate::runtime::check_tracked_read;
 use crate::signal::{Get, ReadSignal, Signal};
 use crate::source::Source;
 use crate::stored::{Stored, store};
+use be_lib_ready::Ready;
 
 /// Any read-only reactive value of a `T`: a signal, a memo, or a closure computing one. An
 /// API that only reads takes a `Reader<T>` (or `impl Into<Reader<T>>`), so its caller passes

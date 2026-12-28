@@ -4,12 +4,6 @@ use std::collections::BTreeMap;
 use std::hash::Hash;
 use std::rc::Rc;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Unready {
-    Loading,
-    Failed(String),
-}
-
 #[must_use = "dropping a subscription unsubscribes its callback"]
 pub struct Subscription(Option<Box<dyn FnOnce()>>);
 

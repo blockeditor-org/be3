@@ -10,8 +10,6 @@ use be_sdk::{
 use beui::reactive::*;
 use uuid::Uuid;
 
-use crate::content::ready;
-
 #[derive(Default)]
 struct Known {
     changes: RefCell<HashMap<Uuid, (Subscription, OwnedTrigger)>>,
@@ -107,12 +105,12 @@ impl Blocks {
     pub fn watch(&self, query: BlockQuery) -> BlockList {
         let watch = Rc::new(self.graph.watch(query));
         let changed = OwnedTrigger::new();
-        let answered = OwnedSource::from(ready(watch.read()).map(drop));
+        let answered = OwnedSource::from(watch.read().map(drop));
         let (change, answer) = (changed.handle(), answered.handle());
         let held = Rc::downgrade(&watch);
         let changes = watch.on_change(move || {
             if let Some(watch) = held.upgrade() {
-                answer.set(ready(watch.read()).map(drop));
+                answer.set(watch.read().map(drop));
             }
             change.notify();
         });
@@ -192,7 +190,7 @@ impl BlockList {
     pub fn read(&self) -> Ready<Vec<BlockInfo>> {
         self.changed.track();
         self.answered.get()?;
-        ready(self.watch.read())
+        self.watch.read()
     }
 
     /// The ids of the blocks found, in order, waiting as `read` does: a reader that takes each
@@ -201,7 +199,7 @@ impl BlockList {
     pub fn ids(&self) -> Ready<Vec<Uuid>> {
         self.reordered.track();
         self.answered.get()?;
-        ready(self.watch.ids())
+        self.watch.ids()
     }
 
     pub fn query(&self) -> BlockQuery {
@@ -234,7 +232,7 @@ impl BlockSizes {
             .1
             .handle();
         changed.track();
-        ready(watch.of(id))
+        watch.of(id)
     }
 }
 

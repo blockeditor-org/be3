@@ -6,10 +6,11 @@ use std::{
 
 use be_block_content::be_block_model::{Document, FieldRef, List, Model};
 use be_block_content::{BlockMove, LiveEdit, ObjectId, Root, Touched};
+use be_lib_ready::{Pending, Ready};
 use be_sdk_type_guest::editor::{EditorMirror, FromEditor, Gesture, LackingEdit, ToEditor};
 
 use crate::EditorHost;
-use crate::state::{Callbacks, Subscription, Unready};
+use crate::state::{Callbacks, Subscription};
 
 type Run<C> = dyn Fn(&C, &[Touched]);
 
@@ -181,23 +182,23 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
         live
     }
 
-    pub fn ready(&self) -> Result<(), Unready> {
+    pub fn ready(&self) -> Ready<()> {
         self.adopt_lazily();
         let told = self.0.told.get() || self.0.due.borrow().is_empty();
         if self.loaded() && told {
             return Ok(());
         }
         match self.0.mirror.borrow().failure() {
-            Some(reason) if !self.loaded() => Err(Unready::Failed(reason.to_owned())),
-            _ => Err(Unready::Loading),
+            Some(reason) if !self.loaded() => Err(Pending::Failed(reason.to_owned())),
+            _ => Err(Pending::Loading),
         }
     }
 
-    pub fn revision(&self) -> Result<u64, Unready> {
+    pub fn revision(&self) -> Ready<u64> {
         self.ready().map(|()| self.0.mirror.borrow().revision())
     }
 
-    pub fn read<T>(&self, read: impl FnOnce(&C) -> T) -> Result<T, Unready> {
+    pub fn read<T>(&self, read: impl FnOnce(&C) -> T) -> Ready<T> {
         self.ready()
             .map(|()| read(self.0.mirror.borrow().visible()))
     }

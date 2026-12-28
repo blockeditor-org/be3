@@ -2,9 +2,10 @@ use std::marker::PhantomData;
 use std::rc::Rc;
 
 use crate::arena::{self, Key};
-use crate::loading::{Pending, Ready, note_read};
+use crate::loading::note_read;
 use crate::runtime::check_tracked_read;
 use crate::signal::{Get, Node, Set, Tracked, Value, assert_writable, track};
+use be_lib_ready::{Pending, Ready};
 
 /// Data that arrives later, settled from outside the graph: `Err(Pending::Loading)` until
 /// whoever holds it sets the value (a host callback, an answer to a request). Like an async
