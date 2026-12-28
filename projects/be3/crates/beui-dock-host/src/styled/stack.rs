@@ -17,7 +17,7 @@ use beui_components_styled::empty_state::{EmptyState, LoadingLate};
 use beui_components_styled::pressable::Pressable;
 use beui_components_styled::sheet::ModalSheet;
 use beui_components_styled::text::{Icon, Text, TextColor, TextStyle, provide_on_glass};
-use beui_components_styled::theme::{ThemeKind, use_theme};
+use beui_components_styled::theme::{ThemeKind, use_tap_room, use_theme};
 use beui_components_styled::tokens::{CornerSet, Padding, Size, Space, Stroke};
 use beui_components_styled::{Grid, List};
 use beui_components_unstyled as unstyled;
@@ -47,7 +47,6 @@ const BAR_SPACING: Space = Space::Xs2;
 const TITLE_PADDING: Space = Space::Md;
 const TITLE_SPACING: Space = Space::Md;
 const SHEET_PADDING: Space = Space::Lg;
-const TITLE_TARGET: Size = Size::Xl;
 const TITLE_RADIUS: Radius = Radius::Lg;
 /// How much of the page a move leaves is covered as one title takes the other's place, and how far
 /// each goes with its page meanwhile.
@@ -268,6 +267,8 @@ fn DockTitleButton(
     });
     let noticed = create_memo(move || notice.with(Option::is_some));
     let title = create_memo(move || notice.get().unwrap_or_else(|| title.get()));
+    // As high as any button beside it, so that the bar stays as it is when the page brings them.
+    let target = use_tap_room(Size::Xl);
     view! {
         <unstyled::Button
             @test_id={"dock.switch"}
@@ -287,7 +288,7 @@ fn DockTitleButton(
                     fill={fill}
                     radius=TITLE_RADIUS
                     focus={focused}
-                    height=TITLE_TARGET
+                    height={target}
                     padding={Padding::horizontal(TITLE_PADDING)}
                     align={Align2::new(Align::Stretch, Align::Center)}
                 >
