@@ -115,6 +115,8 @@ pub struct Session {
     /// Whether the program's last frame has something to draw.
     unpresented: bool,
     pacer: Pacer,
+    /// Whether the app was woken since the loop last went round.
+    woken: bool,
     clock: Clock<Monotonic>,
     sampled: Option<Instant>,
     keyboard: Keyboard,
@@ -308,7 +310,10 @@ impl Session {
     ) -> Result<Self, Box<dyn Error>> {
         let handle = event_loop.handle();
         let (ping, pinged) = make_ping()?;
-        handle.insert_source(pinged, |_, _, session| session.pacer.ask())?;
+        handle.insert_source(pinged, |_, _, session| {
+            session.pacer.ask();
+            session.woken = true;
+        })?;
         let waker = Waker::new(move || ping.ping());
         let cursor = SoftwareCursor::default();
         let outputs = Outputs::new(Rc::new(gpu), cursor.clone(), pictures);
@@ -377,6 +382,7 @@ impl Session {
             focused: None,
             unpresented: false,
             pacer: Pacer::default(),
+            woken: false,
             clock: Clock::new(),
             sampled: None,
             repeat: None,
@@ -437,9 +443,12 @@ impl Session {
             self.pacer.ask();
         }
         self.pace_epaper();
+        let woken = std::mem::take(&mut self.woken);
         if self.pacer.wait(self.now(), &self.lanes()) == Wait::Now {
             self.update();
             self.pace_epaper();
+        } else if woken {
+            self.app.woken();
         }
         if let Some(blanked) = self.seat.display.take_blanked() {
             self.set_blanked(blanked);

@@ -119,11 +119,6 @@ struct Shared {
     woken: RefCell<Option<Rc<dyn Fn()>>>,
 }
 
-/// The most of the page's thread a root steps for at once: one step at least, and others while
-/// they fit. A root with more to do resumes after a task's turn, so a root busy for long, or one
-/// stuck waking itself, never holds up the page's input and rendering.
-const SLICE: Duration = Duration::from_millis(4);
-
 thread_local! {
     /// Every root on the page by its number, which its wakes name since they may not hold it:
     /// a wake is `Send`, and the page's values are not.
@@ -819,7 +814,7 @@ impl Root {
                 Ok(()) => {
                     *self.shared.drawn.borrow_mut() = Some(Box::new(drawn));
                     self.shared.stepping.set(true);
-                    let progress = core.advance(Some(SLICE));
+                    let progress = core.advance(Some(crate::SLICE));
                     self.shared.stepping.set(false);
                     progress
                 }
@@ -876,7 +871,7 @@ impl Shared {
                 return;
             }
             self.stepping.set(true);
-            let progress = core.advance(Some(SLICE));
+            let progress = core.advance(Some(crate::SLICE));
             self.stepping.set(false);
             progress
         };

@@ -92,7 +92,14 @@ fn run(dummy: Dummy, mut app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
             false => next,
         };
         if held && let Some(at) = next {
-            std::thread::sleep(at.saturating_duration_since(Instant::now()));
+            let left = || at.saturating_duration_since(Instant::now());
+            while let Ok(()) = receiver.recv_timeout(left()) {
+                while receiver.try_recv().is_ok() {}
+                app.woken();
+                if left().is_zero() {
+                    break;
+                }
+            }
         }
         let woken = match next {
             Some(at) => match receiver.recv_timeout(at.saturating_duration_since(Instant::now())) {

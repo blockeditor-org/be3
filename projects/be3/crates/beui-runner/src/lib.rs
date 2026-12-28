@@ -1128,6 +1128,12 @@ impl App for Runner {
         Runner::present(self)
     }
 
+    fn woken(&mut self) {
+        if !self.exited && self.rendering.is_some() {
+            self.contain(|runner| runner.program.woken());
+        }
+    }
+
     fn lifecycle(&mut self, change: Lifecycle) {
         Runner::lifecycle(self, change);
     }
