@@ -30,16 +30,23 @@ impl<T> Live<T> {
 }
 ```
 
-What has to be fetched is fetched because someone holds its `Live`, and is let go after the last one
-is dropped. There is no `watch_x` to call first. What is still on its way is a
+Taking a `Live` is what has it fetched; there is no `watch_x` to call first. One without a parameter (the role, the
+members, the displays) stays fetched for the editor's life once read, so a view shown again never starts empty; one with
+a parameter (a block, a query, a search) goes with its last holder. Both as today. What is still on its way is a
 `Live<Ready<T>>`, where `Ready<T>` is `Result<T, Pending>`: loading, or failed and why.
 
 **3. What happens is a callback, `on_…`,** which hears each event once, in the order they came. It lasts as
 long as the `Subscription` it returns.
 
-- **Set late, it misses nothing.** An event nobody listens to yet is kept, and the first callback set
+- **Set late, it misses nothing.** An event that comes while no callback is set is kept, and the next one set
   hears everything kept, in order, before the function that sets it returns. Of a reveal only the last is
   kept, as an older one means nothing. So an app sets a callback once it can act on what it hears.
+- **A second one hears only what comes from then on.** What was kept went to the first. After that each event goes to
+  every callback set, in the order they were set. Once the last one goes, events are kept again.
+- **It may do anything to its own subscription.** If it drops it, the call that is running ends as usual and is the last;
+  events of the same turn that it has not heard go to the other callbacks, or are kept if there are none. One it sets
+  for the same event while it runs is a second one: it first hears the next event. A callback of
+  another's that it drops isn't called again, not for this event either.
 - **It is called in the editor's turn:** as the app takes in what came, just before the editor's
   frame, or in place of one for an editor that gets none (a host component). So a callback never
   interrupts other code of the app, and what it changes is in the frame that follows. `on_change`
@@ -263,7 +270,7 @@ let shell = be_sdk::shell::Shell::of(editor);
 | `dialog::Dialog` | `picker`, `renaming`, `answer_pick`, `show_card`, `commit_child`, `close` | the pickers and dialogs of the workspace app |
 | `account::Account` | `storage_usage`, `push_device`, `set_push_device`, `preference_sources` | the settings |
 | `agents::Agents` | `create`, `rotate_token`, `remove`, `terminal_host_binary`, `terminal_host_build` | boat |
-| `desktop::Desktop` | a `Live<Option<T>>` for each of programs, windows, tray, media, power, displays and the rest, none where the host has no such thing; its calls; `on_input_captured` | the desktop, the settings |
+| `desktop::Desktop` | a `Live<Option<T>>` for each of programs, windows, tray, media, power, displays and the rest, none where the host has no such thing; its calls; `on_input_captured` and `on_pickable_windows`, as the host captures and looks for windows only while someone listens | the desktop, the settings |
 | `debug::Debug` | `list_data`, `read_data` | the deterministic game |
 
 ### What a toolkit needs
@@ -472,7 +479,7 @@ Not listed: what keeps its name and its place.
 |---|---|
 | `open_block`, `open_block_with`, `open_block_via`, `open_block_at` | `open(OpenRequest)` |
 | `watched::<W>`, `offers::<W>` | the subject's own method, a `Live<Option<T>>`: `editor.role()`, `Desktop::power()` |
-| `follow_watch::<InputCaptureWatch>` | `Desktop::on_input_captured` |
+| `follow_watch` | `Desktop::on_input_captured`, `Desktop::on_pickable_windows` |
 | `act` | a method of `Desktop` for each call |
 | `watch_history` + `history`, `watch_head` + `head`, `watch_search` + `search`, `watch_version` + `version_status` + `version_known`, `watch_members` + `members`, `block_types` + `block_types_known` | one `Live` each |
 | `artifact`, `focused_block`, `hosting`, `offers_share`, `editable`, `presenting`, `chrome_shown`, `placed_content` | the `Live` of that subject |
@@ -525,13 +532,16 @@ Not listed: what keeps its name and its place.
 | `read_only` | `!editable` |
 | `presence_visible` | `visible` |
 | `focused_block` | `focused` |
-| `watch::<W>`, `offered::<W>`, `watch_while::<W>` | the subject's `Live`, read where it is needed |
+| `watch::<W>`, `offered::<W>` | the subject's `Live` |
+| `watch_while::<W>` | the two callbacks of `Desktop` above, set while they are needed |
 | `pushed(Pushed)` and `Pushed` itself | go: each `Live` tells of its own changes |
 | `take_panel_requests` | `Shell::on_request` |
 | `canvas_rect`, `content_rect`, `frame_anchor` | `Surface`, but for `canvas_rect`, which the map, the PDF and the game read: `canvas().rect` |
 | `revealed`, `resized` | `on_show_peer`, `on_resized` |
 
 ## What to decide
+
+The document says what is recommended; these are the places where it could be otherwise.
 
 1. **`editor.content::<C>(editor.block_id())` for the editor's own content.** It is the call every app makes, and longer than
    today's `block_content`. It is one call where there were three, as agreed. The alternative is to keep a
@@ -541,18 +551,13 @@ Not listed: what keeps its name and its place.
 3. **`Opening` in place of `Instance`** goes beyond the plan's step. Without it the triangle keeps an empty `connect` and an
    `open_view` that sets up a module, which are the parts of it that read worst.
 
-4. **A `Live` let go with its last holder.** Today the subjects read by `watch::<W>`, and members and the version
-   status, stay fetched for the editor's life once read; block lists, histories, heads and searches go with their last holder.
-   One rule means that a view shown again asks again, and shows nothing for a moment. Written here: the one
-   rule, and an app that wants to keep something holds it (`keep`).
-
 ## Building it
 
 Each lands by itself, callers moved, nothing kept beside it:
 
 1. `Pending` and `Ready` in one crate that both be-sdk and beui use, in place of be-sdk's `Unready` and beui-reactive's.
 2. `Live<T>` and its `read` and `signal`, and the reads moved to it; `Pushed` goes.
-3. The callbacks, with the tests of "set late" and of each row above that says **changes**.
+3. The callbacks, with the tests of "set late", of a second one, of one that drops itself, and of each row above that says **changes**.
 4. `Opening`, `App::views`, and `ShownView` with its editor.
 5. The six objects only some apps get, and `Surface`.
 6. `Editor` in be-sdk and be-sdk-beui's as traits on it; `EditorHost`, `EditorCore`, `BlockGraph` and `Blocks` go. The
