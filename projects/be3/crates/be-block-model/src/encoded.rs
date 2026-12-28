@@ -35,12 +35,7 @@ impl Encoded {
         let mut bytes = [0; INLINE];
         bytes[0] = 1 << 4 | wire as u8;
         bytes[1] = contents.len() as u8;
-        // Most are numbers and ids, copied at a length known as this compiles.
-        match contents.len() {
-            4 => bytes[prefix..prefix + 4].copy_from_slice(contents),
-            16 => bytes[prefix..prefix + 16].copy_from_slice(contents),
-            _ => bytes[prefix..length].copy_from_slice(contents),
-        }
+        bytes[prefix..length].copy_from_slice(contents);
         Self(Repr::Inline {
             length: length as u8,
             bytes,

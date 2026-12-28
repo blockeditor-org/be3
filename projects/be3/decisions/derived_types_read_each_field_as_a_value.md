@@ -6,6 +6,10 @@ the wire type it expects straight from the bytes and falls back to the first for
 not adopted. Only the one field a document holds each value as is read so (`be_wasm_schema::decode_held`
 and `decode`), which needs nothing from the types.
 
+That read is copied into every `decode::<T>`. The modules are no larger for it (the canvas's code is
+5 KB smaller of 18 MB, the database's and the shared library's within 1 KB), and without the copy in
+`decode` reading the canvas's 10,000 items takes 4 ms more.
+
 ## Why
 
 Measured in December 2026 on a canvas and a database of 10,000 items each, as wasm in Node 22 (one
