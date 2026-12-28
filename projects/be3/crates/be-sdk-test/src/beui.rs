@@ -25,8 +25,7 @@ use be_sdk_beui::be_block_content::{EditorViewContent, LiveEdit, Merge};
 use be_sdk_beui::headless::{Adopted, HeadlessApp};
 use be_sdk_beui::{
     AppEditor, Artifacts, BeuiRoot, ChildMode, ChildPlacement, ChildStatus, Creation, EditorHost,
-    EditorInstanceId, Occluder, OwnedEditor, PeerPresence, ShownPresence,
-    ViewChange,
+    EditorInstanceId, Occluder, OwnedEditor, PeerPresence, ShownPresence, ViewChange,
 };
 use be_wasm_sandbox_api::held::embed::Call as HeldCall;
 use beui::native::Document;

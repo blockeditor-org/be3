@@ -21,7 +21,7 @@ use be_sdk_type_guest::holds::{Holds, This, Took};
 use be_sdk_type_guest::{Module, Registration};
 use uuid::Uuid;
 
-/// Content written whole of a block, as it is made or, with `replace`, in place of what it held.
+/// Content written whole of a block, as it is made or, where it says so, in place of what it held.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct WrittenBlock {
     pub block: Uuid,
@@ -302,7 +302,7 @@ impl Default for Inner {
             replies: BTreeMap::new(),
             elsewhere: 0,
             reverted: None,
-            seeded: Vec::new(),
+            written: Vec::new(),
             graph: BTreeMap::new(),
             sizes: BTreeMap::new(),
             created: Vec::new(),

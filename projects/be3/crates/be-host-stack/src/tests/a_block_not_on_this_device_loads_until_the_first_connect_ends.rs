@@ -33,7 +33,9 @@ fn a_block_not_on_this_device_loads_until_the_first_connect_ends() {
     // Starts with a connection that is not answered yet, and asks for the counter.
     let starts = || {
         stop();
-        harness.relay().hold_requests_at(std::sync::Arc::new(attaches));
+        harness
+            .relay()
+            .hold_requests_at(std::sync::Arc::new(attaches));
         harness.connect();
         let mut editor = Editor::<CounterContent>::attach(elsewhere);
         open(here, CounterContent::CONTENT_TYPE);

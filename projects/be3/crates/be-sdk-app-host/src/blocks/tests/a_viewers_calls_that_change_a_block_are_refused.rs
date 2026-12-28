@@ -60,7 +60,7 @@ fn a_viewers_calls_that_change_a_block_are_refused() {
         "a block there already"
     );
 
-    let mut writes = |block: Uuid, replace: bool| {
+    let mut writes = |block: Uuid| {
         taken(&|op| Call::WriteContent {
             reply: reply(op),
             block: block.into_bytes(),
@@ -70,12 +70,9 @@ fn a_viewers_calls_that_change_a_block_are_refused() {
                 parts: Vec::new(),
                 secrets: be_sdk_api::HoldsSecrets(false),
             },
-            replace,
         })
     };
-    assert!(!writes(viewed, false));
-    assert!(!writes(viewed, true));
-    assert!(!writes(unlisted, true));
-    assert!(writes(unlisted, false), "a new block's first content");
-    assert!(writes(edited, true));
+    assert!(!writes(viewed));
+    assert!(!writes(unlisted), "a new block's first content is made with it");
+    assert!(writes(edited));
 }

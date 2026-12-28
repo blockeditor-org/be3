@@ -28,10 +28,18 @@ fn a_known_block_the_server_says_is_not_there_is_joined_once() {
             };
             learn_access(&peer, &gone, gone.access).await;
             let opened = replicas
-                .open((&peer, &shared), gone.id, CounterContent::CONTENT_TYPE, true)
+                .open(
+                    (&peer, &shared),
+                    gone.id,
+                    CounterContent::CONTENT_TYPE,
+                    true,
+                )
                 .await;
             assert_eq!(opened, Err(be_block_content::NOWHERE.to_owned()));
-            assert_eq!(replicas.take_openings_due((&peer, &shared)), Vec::<Uuid>::new());
+            assert_eq!(
+                replicas.take_openings_due((&peer, &shared)),
+                Vec::<Uuid>::new()
+            );
             assert_eq!(replicas.opens_at(), None);
 
             learn_access(&peer, &there, there.access).await;
@@ -45,7 +53,10 @@ fn a_known_block_the_server_says_is_not_there_is_joined_once() {
                 .open((&peer, &shared), block, CounterContent::CONTENT_TYPE, true)
                 .await
                 .expect("it has not given up");
-            assert_eq!(replicas.take_openings_due((&peer, &shared)), Vec::<Uuid>::new());
+            assert_eq!(
+                replicas.take_openings_due((&peer, &shared)),
+                Vec::<Uuid>::new()
+            );
             let wait = std::time::Duration::from_secs(5);
             assert_eq!(replicas.opens_at(), Some(clock.now() + wait));
         },

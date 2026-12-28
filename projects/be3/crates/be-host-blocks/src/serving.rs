@@ -681,11 +681,6 @@ impl InstanceBlocks {
         self.watched.get_mut(&block)
     }
 
-    fn holds(&self, block: Uuid) -> bool {
-        (self.content.is_some() && self.role.block().is_some_and(|own| own.id == block))
-            || self.watched.contains_key(&block)
-    }
-
     pub fn shown_on(&self, block: Uuid) -> Vec<Uuid> {
         self.shown
             .iter()

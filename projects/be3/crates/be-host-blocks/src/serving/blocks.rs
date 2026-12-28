@@ -462,11 +462,7 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
         Ok(true)
     }
 
-    fn write_content(
-        &mut self,
-        _: EditorInstanceId,
-        written: Written,
-    ) -> Result<bool, OpError> {
+    fn write_content(&mut self, _: EditorInstanceId, written: Written) -> Result<bool, OpError> {
         let Written {
             block,
             content_type,

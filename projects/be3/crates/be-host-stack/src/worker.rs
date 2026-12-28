@@ -6,7 +6,7 @@ use std::{
 
 use std::sync::Mutex;
 
-use be_block_client::{ClientError, Credentials, Peer, PeerConfig, Write};
+use be_block_client::{ClientError, Credentials, Peer, PeerConfig};
 use be_block_client::{Event, ask};
 use be_block_commit::CommitId;
 use be_block_content::{BlockMetadata, ChildChange, Misread, unopened};
@@ -5552,7 +5552,8 @@ async fn apply(
                 return false;
             }
             if let Some(content) = content
-                && let Err(error) = seed(peer, replicas, shared, block, content_type, content).await
+                && let Err(error) =
+                    publish_written(peer, replicas, shared, block, content_type, content).await
             {
                 record(shared, error);
             }
