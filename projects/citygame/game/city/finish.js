@@ -58,7 +58,7 @@ function homeCurtains(b, f) {
   if (['bay', 'capsule'].includes(b.kit)) return; const D = roomData, U = units(b, f), keep = R; for (const q of PANES.get(b.F) || []) { const y = q[1] - f * FH; if (y < 0 || y > FH || q[3] < .4) continue; const x = q[0] - q[5] * .55, z = q[2] - q[6] * .55;
     let id = 0, bv = 1e9; for (const r of CH.rooms) { const o = r * 12, u = CH.unit?.[r]; if (!(u >= 0) || x < D[o] || x > D[o + 4] || z < D[o + 2] || z > D[o + 6]) continue; const v = (D[o + 4] - D[o]) * (D[o + 6] - D[o + 2]); if (v < bv) { bv = v; id = r; } }
     const u = id && U[CH.unit[id]]; if (!u || u.bare) continue; R = id; const col = CLOTH[hsh(b.id, f, CH.unit[id], 3) * CLOTH.length | 0]; at(q[0], y - q[4], q[2], Math.atan2(q[5], q[6]) / HPI, () => {
-      const lo = Math.max(.06 - y + q[4], -.12), w = q[3], fits = (a, c) => !SP || !tryOn(() => noteBox(a - .06, lo, -.25, c + .06, q[4] * 2 + .055, -.2)).some(k => SP[SP.length - 1].hit(k, .01)); /* a wall may end at the middle of a window, and a cupboard stand before it */
-      for (const [a, c] of [[-w, w], [-w + .25, w], [-w, w - .25], [-w + .3, w - .3], [-w, w * .2], [-w * .2, w], [-w, -.05], [.05, w]]) if (c - a > .6 && fits(a, c)) { curtains(a, c, lo, q[4] * 2, -.15, col); return; } }); } R = keep;
+      const lo = Math.max(.06 - y + q[4], -.12), hi = Math.min(q[4] * 2, 3.38 - y + q[4]) /* some panes go on behind the ceiling */, w = q[3], fits = (a, c) => !SP || !tryOn(() => noteBox(a - .06, lo, -.25, c + .06, hi + .055, -.2)).some(k => SP[SP.length - 1].hit(k, .01)); /* a wall may end at the middle of a window, and a cupboard stand before it */
+      for (const [a, c] of [[-w, w], [-w + .25, w], [-w, w - .25], [-w + .3, w - .3], [-w, w * .2], [-w * .2, w], [-w, -.05], [.05, w]]) if (c - a > .6 && fits(a, c)) { curtains(a, c, lo, hi, -.15, col); return; } }); } R = keep;
 }
 const shade9 = (c, k) => ((c >> 16) * k << 16) | ((c >> 8 & 255) * k << 8) | (c & 255) * k;
