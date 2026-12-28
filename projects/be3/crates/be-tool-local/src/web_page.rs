@@ -91,9 +91,12 @@ body {
     z-index: 3;
     background: inherit;
     display: flex;
+    flex-direction: column;
+    gap: .75rem;
     align-items: center;
     justify-content: center;
     padding: 1rem;
+    text-align: center;
 }
 #status[hidden] {
     display: none;
@@ -173,14 +176,11 @@ pub(crate) fn page(kind: Page, base: Option<String>) -> String {
         };
         let status = if kind != Page::Host {
             view! {
-                <html::Div id="status" style="white-space: pre-wrap">"Loading…"</html::Div>
+                <html::Div id="status">"Loading…"</html::Div>
             }
         } else {
             view! {
-                <html::Div
-                    id="status"
-                    style="flex-direction: column; gap: .75rem; text-align: center"
-                >
+                <html::Div id="status">
                     <html::Div class="bar" role="progressbar">
                         <html::Div />
                     </html::Div>
