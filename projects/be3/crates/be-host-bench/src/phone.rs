@@ -10,6 +10,8 @@ pub const SIZE: &str = "390x844";
 const TYPING: &str = "390x520";
 const COUNT: usize = 50;
 const TEXT: &str = "#text.surface";
+const CANVAS: &str = "Canvas";
+const CANVAS_SURFACE: &str = "#infinite-canvas.canvas";
 const FILTER: &str = "SearchInput \"Filter files\"";
 const LINE: &str = "Call the office about the keys, then buy bread.\n";
 /// How many lines fill the page.
@@ -67,7 +69,16 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
     )?;
     host.run(BACK)?;
     host.wait(&short)?;
-    swipes(&mut host)?;
+    let next = format!("Toolbar \"{} tools\"", note_name(3));
+    swipes(&mut host, "swipe to the next note", 4, note_name(3), &next)?;
+    host.wait(&short)?;
+    host.run(&["tap", "#file-tree.new"])?;
+    host.run(&["tap", &format!("MenuItem \"{CANVAS}\"")])?;
+    host.within(LONG, &["wait", CANVAS_SURFACE])?;
+    host.run(BACK)?;
+    host.wait(&format!("TreeItem \"{CANVAS}\""))?;
+    let name = "swipe to a canvas";
+    swipes(&mut host, name, 5, CANVAS.to_owned(), CANVAS_SURFACE)?;
     host.wait(&short)?;
     host.run(&["tap", FILTER])?;
     host.run(&["resize", TYPING])?;
@@ -125,18 +136,24 @@ impl Host {
     }
 }
 
-/// Follows a link from one note to another, which makes them two documents of one tab, and swipes
-/// between them: first as the app has just started and has not opened the other.
-fn swipes(host: &mut Host) -> Result<(), String> {
-    let tools = |note| format!("Toolbar \"{} tools\"", note_name(note));
-    let (from, to) = (tools(4), tools(3));
+/// Follows a link in the note `from` to `other`, which makes them two documents of one tab, and
+/// swipes between them as the gesture `name`, done once it finds `shows`: first as the app has just
+/// started and has not opened the other, nor started its app if that is another.
+fn swipes(
+    host: &mut Host,
+    name: &str,
+    from: usize,
+    other: String,
+    shows: &str,
+) -> Result<(), String> {
+    let tools = format!("Toolbar \"{} tools\"", note_name(from));
     let tree = host.run(&["tree"])?;
     let more = tree
         .lines()
-        .skip_while(|line| !line.contains(&row(3)))
+        .skip_while(|line| !line.contains(&format!("TreeItem \"{other}\"")))
         .flat_map(str::split_whitespace)
         .find(|word| word.starts_with("#file-tree.") && word.ends_with(".more"))
-        .ok_or("the note's row has no menu")?;
+        .ok_or("the row has no menu")?;
     host.run(&["tap", more])?;
     host.run(&["tap", "MenuItem \"Copy\""])?;
     let copied = host.run(&["clipboard"])?;
@@ -144,25 +161,21 @@ fn swipes(host: &mut Host) -> Result<(), String> {
         .split_whitespace()
         .last()
         .ok_or("no link is copied")?;
-    host.run(&["tap", &row(4)])?;
+    host.run(&["tap", &row(from)])?;
     host.wait(TEXT)?;
     host.run(&["tap", "195,300"])?;
     host.run(&["key", "ctrl+End", "Enter"])?;
     host.run(&["type", link])?;
-    host.run(&["tap", &format!("Label value=\" {} \"", note_name(3))])?;
+    host.run(&["tap", &format!("Label value=\" {other} \"")])?;
     host.run(&["tap", "#text.embed.open"])?;
-    host.wait(&to)?;
+    host.wait(shows)?;
     host.run(BACK)?;
-    host.wait(&from)?;
+    host.wait(&tools)?;
     host.run(&["settle"])?;
     host.driven().shut()?;
     host.driven().start_again()?;
-    host.within(LONG, &["wait", &from])?;
-    host.twice(
-        "swipe to the next note",
-        &NEXT,
-        Some(&[&to]),
-        &[STILL, BEFORE, STILL, &["wait", &from]],
-    )?;
+    host.within(LONG, &["wait", &tools])?;
+    let again: &[&[&str]] = &[STILL, BEFORE, STILL, &["wait", &tools]];
+    host.twice(name, &NEXT, Some(&[shows]), again)?;
     host.run(BACK).map(drop)
 }
