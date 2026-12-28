@@ -353,6 +353,24 @@ impl Pinned {
         }
     }
 
+    /// The pin an account's block holds as `kept`, or an empty one, for another to go over. None
+    /// when this build does not read it, as a newer one made it: it is then left alone.
+    fn held(kept: Option<&[u8]>) -> Option<Self> {
+        kept.map_or_else(|| Some(Self::default()), Self::decode)
+    }
+
+    /// This pin in place of `held`, whose fields only a newer build knows it keeps unless it brings
+    /// its own.
+    fn over(self, held: Self) -> Self {
+        match self.rest.is_empty() {
+            true => Self {
+                rest: held.rest,
+                ..self
+            },
+            false => self,
+        }
+    }
+
     pub fn encode(&self) -> Vec<u8> {
         be_wasm_schema::encode(self).expect("a pin always encodes")
     }
@@ -588,12 +606,10 @@ pub async fn keep_pin(
     };
     block
         .update(move |content| {
-            let held = (content.root().pin(organization)).and_then(Pinned::decode);
-            let held = held.unwrap_or_default();
-            let pinned = Pinned {
-                rest: held.rest,
-                ..pinned.clone().stamped(held.made)
+            let Some(held) = Pinned::held(content.root().pin(organization)) else {
+                return answered(Vec::new());
             };
+            let pinned = pinned.clone().stamped(held.made).over(held);
             answered(vec![be_block::AccountBlock::set_pin(
                 organization,
                 Some(pinned.encode()),
@@ -836,17 +852,6 @@ async fn pass(
     let mailbox = mailbox(connection).await?;
     let mut taken = Vec::new();
     let mut pins: HashMap<Uuid, Pinned> = HashMap::new();
-    let mut newest_pin: HashMap<Uuid, u64> = root
-        .as_ref()
-        .map(|root| {
-            root.pins
-                .iter()
-                .filter_map(|(organization, bytes)| {
-                    Some((*organization, Pinned::decode(bytes)?.made))
-                })
-                .collect()
-        })
-        .unwrap_or_default();
     let mut changes: HashMap<Uuid, Vec<(u64, Vec<u8>)>> = HashMap::new();
     for message in &mailbox {
         let Some(from) = message.from else {
@@ -887,14 +892,20 @@ async fn pass(
                 organization,
                 sealed,
             } => {
+                let kept = root.as_ref().and_then(|root| root.pin(*organization));
+                let held = match pins.get(organization) {
+                    Some(taken) => Some(taken.clone()),
+                    None => Pinned::held(kept),
+                };
+                // Left for a build that reads what is held.
+                let Some(held) = held else {
+                    continue;
+                };
                 // Taken only over an older pin, whatever its place in the mailbox.
                 if let Some(pinned) = open_pin(identity, *organization, sealed)
-                    && newest_pin
-                        .get(organization)
-                        .is_none_or(|made| *made < pinned.made)
+                    && held.made < pinned.made
                 {
-                    newest_pin.insert(*organization, pinned.made);
-                    pins.insert(*organization, pinned);
+                    pins.insert(*organization, pinned.over(held));
                 }
                 taken.push(message.id);
             }
