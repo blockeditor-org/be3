@@ -5,7 +5,14 @@ Set aside by the user until block types are frozen (projects/be3/plans/freezing_
 An update that changes a format a block's journal is written in drops the edits no seal holds yet, on
 the server and on a device that was offline: a seal comes 30 seconds after the last edit
 (`QUIET_INTERVAL`), and at the latest five minutes after the first (`COMMIT_INTERVAL`,
-be-sdk-type-guest's replica.rs). A field added to a frozen type is such a change.
+be-sdk-type-guest's replica.rs). A field added to a frozen type is such a change. Going to the
+background and closing seal first, so what is left to lose is:
+
+- the edits this device made in a session another device holds the lease of, until that one seals;
+- those of a block whose seal fails: its merge does, or the server refuses it;
+- those of a browser tab closed right after them, as it cannot wait, or of a close its server did
+  not answer within a second;
+- those of an app killed or crashed, or a computer that lost its power.
 
 1. **Edits name fields by id**, those of `schema.lock`, in place of their place in the source: in
    `Change`, `Place`, an inserted object's fields, `RemoveIf`'s expected values and the session state.

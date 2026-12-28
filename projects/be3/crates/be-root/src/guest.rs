@@ -1393,7 +1393,9 @@ impl Root {
     /// input (`be_sdk_root::input_taken`), every change is saved to the stack the root reaches
     /// (`saving`) and every editor closed before finished closing
     /// (`be_sdk_root::closes_answered`), else once they discard the rest (`close_discards`), or,
-    /// while the system stops it (`stopping`), once the rest is saved.
+    /// while the system stops it (`stopping`), once the rest is saved. What is saved is then sealed
+    /// first, as only that outlives an update that writes journals another way, but nothing waits
+    /// for it past `CLOSE_WAIT`.
     ///
     /// Asked again while it waits, it goes on waiting. `settle_dialog` takes the answer, says what
     /// it waits for once that takes a while, and offers to close without, unless `stopping`: an edit
@@ -1413,6 +1415,7 @@ impl Root {
             ..CloseWait::default()
         };
         let (stops, unsaved) = (waits.stops.clone(), Rc::clone(&waits.unsaved));
+        let sealing = Rc::clone(&waits.sealing);
         *self.close_waits.borrow_mut() = Some(waits);
         let redraw = self.redraw.clone();
         be_wasm_ops::guest::spawn(async move {
@@ -1436,8 +1439,14 @@ impl Root {
                     unsaved.set((!stopping).then_some(true));
                     redraw.ask();
                 }
-                drop(told);
-                !stopping && !closed
+                let asks = !stopping && !closed;
+                if let (false, Some(sealed)) = (asks, told) {
+                    unsaved.set(None);
+                    sealing.set(true);
+                    redraw.ask();
+                    let _ = sealed.await;
+                }
+                asks
             });
             if let Some(answer) = answer.await {
                 unsaved.set(Some(answer));
@@ -2056,17 +2065,15 @@ impl Root {
             open_host,
             Some(HostAsks::Closing | HostAsks::Discard(DiscardReason::Close))
         );
-        let waited = self
-            .close_waits
-            .borrow()
-            .as_ref()
-            .and_then(|waits| waits.unsaved.get());
+        let (waited, sealing) = (self.close_waits.borrow().as_ref())
+            .map(|waits| (waits.unsaved.get(), waits.sealing.get()))
+            .unwrap_or_default();
         let late = self.late_to_close();
         if asks_close && matches!(closed, Some(Closed::Confirmed)) {
             self.answer_close(HostCommand::Close);
         } else if asks_close && (closed.is_some() || asked == Some(Asked::Close)) {
             self.answer_close(HostCommand::StayOpen);
-        } else if waited == Some(false) {
+        } else if waited == Some(false) || (sealing && late) {
             self.answer_close(HostCommand::Close);
         } else if waited == Some(true) && late {
             if let Some(waits) = self.close_waits.take() {
@@ -2655,11 +2662,13 @@ struct CloseWait {
     since: Cell<Option<Duration>>,
     /// Whether anything is unsaved, once that is known, or an editor did not finish closing.
     unsaved: Rc<Cell<Option<bool>>>,
+    /// Whether all is saved and only its seal is waited for.
+    sealing: Rc<Cell<bool>>,
     /// Rung as the person stops it.
     stops: Closing,
 }
 
-/// How long closing the host waits before the root says what for.
+/// How long closing the host waits before the root says what for, or for the seal alone.
 const CLOSE_WAIT: Duration = Duration::from_secs(1);
 
 /// Rung once, as a dialog closes, waking whatever waits for it.
