@@ -63,4 +63,5 @@ pub(crate) fn applied(base: &SearchIndexContent, origin: u8, puts: Vec<Put>) -> 
 }
 
 mod a_compaction_saves_its_merged_parts_through_a_part_writer;
+mod an_index_of_a_newer_build_is_told_from_damage;
 mod two_search_indexes_merge_by_parts_into_one_finding_both;
