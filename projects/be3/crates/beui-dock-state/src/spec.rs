@@ -9,6 +9,7 @@ use super::{
     Bar, DockBand, DockBarPane, DockBarPlacement, DockCompact, DockLock, DockOutside, DockState,
     Entry, FLOATING_SIZE, Group, GroupId, Leaf, LeafId, MIN_SIDEBAR_WIDTH, Node, Restored,
     SIDE_PANEL_WIDTH, Side, Split, SplitId, SplitSize, Surface, SurfaceId, TabId, Tree,
+    joined_host,
     names::{is_made, made_key},
 };
 
@@ -273,6 +274,8 @@ fn pinned_tabs(node: &DockSpecNode, within: Option<&str>, tabs: &mut BTreeMap<Ta
                         tabs.extend(within.map(|key| (*tab, key.to_owned())));
                     }
                     DockSpecEntry::Group { key, pinned, root } => {
+                        let host = within.zip(joined_host(key));
+                        tabs.extend(host.map(|(key, host)| (host, key.to_owned())));
                         let within = pinned.then_some(key.as_str()).or(within);
                         pinned_tabs(root, within, tabs);
                     }

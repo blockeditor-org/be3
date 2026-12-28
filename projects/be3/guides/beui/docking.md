@@ -459,7 +459,7 @@ the opening. Dropped, the panes go on from where they are drawn, those of a tab 
 then built (`Parting::go_on`).
 A group is a tab holding a dock tree of its own (`Entry::Group`); the tree tidies itself after every
 change (a one-tab group becomes the tab). A pinned group is never tidied away and admits only its
-own tabs.
+own tabs, one that has a dock of its own joined in its place among them.
 
 A `locked` pane makes an area, which a pane split off it is in too. Locks belong to places, not
 tabs: while an area is locked, what lies in it moves and splits freely inside but cannot leave or

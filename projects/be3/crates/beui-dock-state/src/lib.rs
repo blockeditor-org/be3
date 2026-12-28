@@ -536,6 +536,7 @@ pub struct DockState {
     groups: Vec<Group>,
     unlocked: Vec<DockLock>,
     /// The pinned group each tab was last declared in, by its key: the one it may come back into.
+    /// A tab a joined dock took the place of is here too.
     declared_in: BTreeMap<TabId, String>,
     focus: Option<LeafId>,
     recent: Vec<TabId>,
@@ -2088,12 +2089,7 @@ impl DockState {
         else {
             return true;
         };
-        let key = self.group_key(group);
-        !matches!(entry, Entry::Group(moved) if self.is_pinned(moved))
-            && self
-                .entry_tabs(entry)
-                .iter()
-                .all(|tab| self.declared_in.get(tab).map(String::as_str) == key)
+        self.lives_in(entry, group)
     }
 
     /// Whether `target` puts a pane beside an editor's stage, which shows no bar to unlock it by and
@@ -2107,10 +2103,24 @@ impl DockState {
     /// other than their own, which is one document, grouped with as a tab is.
     pub fn joined_by(&self, onto: Entry, entries: &[Entry]) -> Option<GroupId> {
         let group = onto.group()?;
-        let key = self.group_key(group);
-        let own = |tab: &TabId| self.declared_in.get(tab).map(String::as_str) == key;
-        let own = |entry: &Entry| self.entry_tabs(*entry).iter().all(own);
+        let own = |entry: &Entry| self.lives_in(*entry, group);
         (!self.is_pinned(group) || entries.iter().all(own)).then_some(group)
+    }
+
+    /// Whether all of `entry` was declared in the pinned group `pinned`: a tab's own dock, joined in
+    /// its place, where the tab was.
+    fn lives_in(&self, entry: Entry, pinned: GroupId) -> bool {
+        let key = self.group_key(pinned);
+        let declared = |tab: TabId| self.declared_in.get(&tab).map(String::as_str) == key;
+        match entry {
+            Entry::Tab(tab) => declared(tab),
+            Entry::Group(group) if self.is_pinned(group) => {
+                (self.group_key(group).and_then(joined_host)).is_some_and(declared)
+            }
+            Entry::Group(group) => (self.tree_leaves(Tree::Group(group)).into_iter())
+                .flat_map(|leaf| self.entries(leaf))
+                .all(|entry| self.lives_in(entry, pinned)),
+        }
     }
 
     pub fn is_see_through(&self, tab: TabId) -> bool {
