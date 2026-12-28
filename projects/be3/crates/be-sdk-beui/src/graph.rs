@@ -10,7 +10,6 @@ use be_sdk::{
 use beui::reactive::*;
 use uuid::Uuid;
 
-
 #[derive(Default)]
 struct Known {
     changes: RefCell<HashMap<Uuid, (Subscription, OwnedTrigger)>>,
