@@ -3,10 +3,10 @@ use std::{fmt::Display, path::PathBuf};
 
 use be_block_client::{Credentials, Peer, PeerConfig};
 use be_block_content::{BlockContent, BlockMetadata};
-use be_tool_frozen::scene;
 use be_block_graph::BlockParent;
 use be_block_store::MemoryStore;
 use be_tool_cli::{cli, tracker::Tracker};
+use be_tool_frozen::scene;
 use be_type_text::{TextBlock, TextContent};
 use uuid::Uuid;
 
