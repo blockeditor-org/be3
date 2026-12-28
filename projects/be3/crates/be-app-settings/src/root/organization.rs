@@ -3,7 +3,9 @@ use be_sdk_beui::be_block::{
     Settings, SettingsContent, WhoMay,
 };
 use be_sdk_beui::be_block_content::be_block_model::Document;
-use be_sdk_beui::be_block_content::{BlockContent, BlockMetadata, Edit, LiveEdit, Root, Setting};
+use be_sdk_beui::be_block_content::{
+    BlockContent, BlockMetadata, Edit, LiveEdit, Misread, Root, Setting,
+};
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -18,6 +20,21 @@ const ABOUT: &str = "Applies to every member. Only its administrators change it,
 const OFFLINE_ABOUT: &str = "Whether this device keeps a workspace's blocks so they open without a connection. When off, this device forgets them when the app closes, except edits that have not reached the server yet.";
 const FIXED: &str = "Set by your organization";
 
+/// What holds until a policy that may not read does: mostly the strictest there is
+/// (be-block's organization.rs).
+const STRICTEST: &str = "Until then it is as strict as it can be, and nothing is deleted.";
+const NO_LIMIT: &str = "Until then there is no limit.";
+
+/// What is said of a policy that is unset while something beside it does not read, as `misread`
+/// says: it may be the one, so `until` holds.
+fn unread_policy(misread: Misread, until: &str) -> String {
+    let why = match misread {
+        Misread::Newer => "May be set by a newer version. Update this device to see it.",
+        Misread::Damaged => "This may be damaged. Choose it again.",
+    };
+    format!("{why} {until}")
+}
+
 const GIGABYTE: u64 = 1_000_000_000;
 
 /// One row of a policy page: a select over the policy's own values, each named beside its
@@ -26,6 +43,7 @@ struct Policy<R, V: 'static> {
     key: &'static str,
     label: &'static str,
     description: &'static str,
+    until_read: &'static str,
     options: &'static [(V, &'static str)],
     get: fn(&R) -> V,
     set: fn(V) -> Edit,
@@ -40,6 +58,7 @@ const SHARING: Policy<OrganizationPolicies, Allowance> = Policy {
     key: "sharing",
     label: "Sharing outside the organization",
     description: "Blocks are shared only with members. Blocked also refuses links that carry access, since a link reaches whoever holds it.",
+    until_read: STRICTEST,
     options: &[
         (Allowance::Allowed, "Allowed"),
         (Allowance::Blocked, "Blocked"),
@@ -52,6 +71,7 @@ const SHARE_LINKS: Policy<OrganizationPolicies, LinkSharing> = Policy {
     key: "share-links",
     label: "Who share links admit",
     description: "Anyone with a block's link may open it as its maker chose, within this. Anyone with an account joins as a guest, who sees only what links share; it needs sharing outside allowed. Narrowing this leaves grants already made.",
+    until_read: STRICTEST,
     options: &[
         (LinkSharing::Members, "Members"),
         (LinkSharing::Anyone, "Anyone with an account"),
@@ -65,11 +85,12 @@ const WORKSPACES: Policy<OrganizationPolicies, WhoMay> = Policy {
     key: "workspaces",
     label: "Who makes workspaces",
     description: "Each member still makes one workspace of their own: My files, where the app keeps what they make outside any workspace.",
+    until_read: STRICTEST,
     options: &[
         (WhoMay::Everyone, "Every member"),
         (WhoMay::Administrators, "Administrators"),
     ],
-    get: |policies| policies.workspace_creation(),
+    get: |policies| policies.workspace_creation.unwrap_or_default(),
     set: |value| OrganizationPolicies::set_workspace_creation(unless_default(value)),
 };
 
@@ -77,6 +98,7 @@ const HISTORY: Policy<OrganizationPolicies, Option<u32>> = Policy {
     key: "history",
     label: "Keep every version for",
     description: "Nobody's pruning removes a version younger than this.",
+    until_read: STRICTEST,
     options: &[
         (None, "As each block's history thins"),
         (Some(7), "7 days"),
@@ -92,6 +114,7 @@ const QUOTA: Policy<OrganizationPolicies, Option<u64>> = Policy {
     key: "quota",
     label: "Storage quota",
     description: "The bytes of encrypted objects the server keeps for this organization. Uploads past it are refused.",
+    until_read: NO_LIMIT,
     options: &[
         (None, "No limit"),
         (Some(10 * GIGABYTE), "10 GB"),
@@ -106,6 +129,7 @@ const OFFLINE: Policy<OfflineSettings, OfflinePolicy> = Policy {
     key: "offline",
     label: "Keeping workspaces offline",
     description: "Whether members' devices keep workspaces so they open without a connection.",
+    until_read: STRICTEST,
     options: &[
         (OfflinePolicy::Allowed, "Each member chooses"),
         (OfflinePolicy::Required, "Required"),
@@ -119,6 +143,7 @@ const LOST_ACCESS: Policy<OfflineSettings, LostAccess> = Policy {
     key: "lost-access",
     label: "When a member loses access",
     description: "What their devices do with what they kept. Personal accounts never delete anything by themselves.",
+    until_read: STRICTEST,
     options: &[
         (LostAccess::Keep, "Keep it"),
         (LostAccess::Delete, "Delete it"),
@@ -131,6 +156,7 @@ const GRACE: Policy<OfflineSettings, Option<u32>> = Policy {
     key: "grace",
     label: "Unsent edits wait for",
     description: "How long edits that could not reach the server wait before they are deleted.",
+    until_read: STRICTEST,
     options: &[(Some(1), "1 day"), (None, "7 days"), (Some(30), "30 days")],
     get: |offline| offline.grace_days,
     set: OfflineSettings::set_grace_days,
@@ -205,26 +231,29 @@ fn PolicyRow<R, V>(
 where
     R: Root + Default + Clone + 'static,
     Document<R>: BlockContent + LiveEdit<Op = Edit> + Clone + Default,
-    V: Copy + PartialEq + 'static,
+    V: Copy + Default + PartialEq + 'static,
 {
-    let selected = create_memo(move || {
+    let held = create_memo(move || {
         let settings = settings.get()?;
-        let held = policy_block(editor, settings, R::CONTENT_TYPE)
+        let (held, misread) = policy_block(editor, settings, R::CONTENT_TYPE)
             .and_then(|block| {
                 editor
                     .content_of::<Document<R>>(block)
-                    .read(|content| content.root())
+                    .read(|content| (content.root(), content.misread()))
                     .ok()
             })
             .unwrap_or_default();
         let value = (policy.get)(&held);
-        // A value none of the options is shows as no choice.
-        policy
-            .options
-            .iter()
-            .any(|(option, _)| *option == value)
-            .then_some(value)
+        Some((value, misread.filter(|_| value == V::default())))
     });
+    let unread = create_memo(move || held.get().and_then(|(_, unread)| unread));
+    let selected = create_memo(move || {
+        // A value none of the options is shows as no choice, as one that may not read does.
+        let (value, _) = held.get().filter(|(_, unread)| unread.is_none())?;
+        let mut options = policy.options.iter();
+        options.any(|(option, _)| *option == value).then_some(value)
+    });
+    let locked = create_memo(move || locked.get() || unread.get() == Some(Misread::Newer));
     let choose = move |chosen: Option<V>| {
         if let (Some(chosen), Some(settings)) = (chosen, settings.get_untracked()) {
             write_policy::<R>(editor, settings, (policy.set)(chosen));
@@ -235,6 +264,7 @@ where
         <SettingsRow
             label={policy.label.to_owned()}
             description={policy.description.to_owned()}
+            note={move || unread.get().map(|misread| unread_policy(misread, policy.until_read)).unwrap_or_default()}
             locked={locked}
         >||
             <ListItem grow=1.0>
@@ -273,6 +303,7 @@ pub(super) fn OfflinePage(editor: Editor) -> NodeId {
     let workspaces = workspaces(editor);
     let layered = LayeredSettings::<OfflineSettings>::this_device(editor);
     let resolved = editor.resolved_settings::<OfflineSettings>(editor.block_id());
+    let unread = create_memo(move || resolved.with(OfflineSettings::unread_policy));
     view! {
         <Page>
             <Section grouped=true title="Offline" description={OFFLINE_ABOUT}>
@@ -294,9 +325,12 @@ pub(super) fn OfflinePage(editor: Editor) -> NodeId {
                     view! {
                         <SettingsRow
                             label={move || name_of(editor, workspace)}
-                            note={move || match fixed.get() {
-                                true => FIXED.to_owned(),
-                                false => String::new(),
+                            note={move || match (fixed.get(), unread.get()) {
+                                (true, Some(misread)) if !on.get() => {
+                                    unread_policy(misread, STRICTEST)
+                                }
+                                (true, _) => FIXED.to_owned(),
+                                (false, _) => String::new(),
                             }}
                             locked={fixed}
                             compact=true
