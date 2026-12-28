@@ -1215,7 +1215,8 @@ pub(crate) fn changed_area(
     }
     let held = |among: &[(Layer, Shown)], id| among.iter().any(|(layer, _)| layer.id == id);
     let mut damage = beui::native::Region::NOTHING;
-    // Whether a slab under this one came or went, which has each over it lie nearer or further.
+    // Whether a slab under this one came or went, or its layer began or ceased to be one, which has
+    // each over it lie nearer or further.
     let mut relaid = false;
     let mut gone = drawn.iter().peekable();
     let mut leave = |damage: &mut beui::native::Region, relaid: &mut bool| {
@@ -1236,12 +1237,11 @@ pub(crate) fn changed_area(
                 damage = damage.union(around(layer.bounds()));
             }
         }
+        relaid |=
+            was.is_some_and(|(_, showed)| showed.glass().is_some()) != shown.glass().is_some();
         damage = match was {
             Some(was) => changed_layer(damage, was, (layer, shown), pixels_per_point),
-            None => {
-                relaid |= shown.glass().is_some();
-                damage.union(around(layer.bounds()))
-            }
+            None => damage.union(around(layer.bounds())),
         };
     }
     leave(&mut damage, &mut relaid);

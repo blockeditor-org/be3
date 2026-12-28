@@ -362,14 +362,21 @@ pub(super) fn through_glass(damage: Region, layer: &Layer, glass: &Cut, scale: f
 
 /// Where the glass `layer`, which was `was`, looks different, in the window's points: around the
 /// panes only one of them has, and where glass over it sees it in place of what is further away,
-/// which it does within all its panes' bounds. None if all of it may.
+/// which it does within all its panes' bounds. None if all of it may, as when its most frost
+/// changes: that is what all its frost is read at once for.
 pub(super) fn changed_glass(
     (was, old): (&Layer, &Cut),
     (layer, new): (&Layer, &Cut),
     scale: f32,
 ) -> Option<Vec<Rect>> {
     let (old, new) = (&old.of(was, scale).slab, &new.of(layer, scale).slab);
-    if (was.transform, old.opacity) != (layer.transform, new.opacity) {
+    let frost = |slab: &GlassSlab| {
+        slab.panes
+            .iter()
+            .map(|pane| pane.look.frost)
+            .fold(0.0, f32::max)
+    };
+    if (was.transform, old.opacity, frost(old)) != (layer.transform, new.opacity, frost(new)) {
         return None;
     }
     let only = |here: &[GlassPane], there: &[GlassPane], clip: Rect| -> Vec<Rect> {
