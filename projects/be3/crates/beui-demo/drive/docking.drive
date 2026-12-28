@@ -12,7 +12,7 @@ click '#dock.tab.2' right
 click 'MenuItem "Pop out into a window"'
 wait 'Nothing open'
 wait '#dock.dialog.1099511627776'
-drag '#dock.tab.2+150,0' '#dock.tab.2+270,90' 6
+drag '#dock.tab.2+150,15' '#dock.tab.2+270,105' 6
 wait '#dock.tab.2' over 267,211
 wait '#dock.dialog.1099511627776' over 267,322
 drag '#dock.tab.2+-12,15' '#dock.tab.2+48,75' 6
