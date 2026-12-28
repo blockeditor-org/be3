@@ -533,6 +533,7 @@ struct Listed
   3 again
   4 answered
   5 kept
+  6 failure
 
 enum Listing
   1 Children

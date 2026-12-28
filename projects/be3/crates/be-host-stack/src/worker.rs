@@ -3132,7 +3132,7 @@ fn lost_notice(
             // Lost again, or more of it, unless it may be sent now (`UnsentBlock::since`).
             && before.iter().all(|held| {
                 held.block != unsent.block
-                    || held.since != unsent.since && !unsent.access.can_edit()
+                    || held.since != unsent.since && !unsent.may_be_sent()
             })
     })?;
     let named = named_block(peer, lost.block);
@@ -3208,11 +3208,7 @@ pub(super) fn expired_unsent(
     // does: it is never deleted on a timer.
     unsent
         .iter()
-        .filter(|unsent| match unsent.refused {
-            // Access that came back is not lost: it waits to be restored.
-            None => !unsent.access.can_edit(),
-            Some(_) => !unsent.access.can_view(),
-        })
+        .filter(|unsent| unsent.lost())
         .filter(|unsent| {
             let since = newest[&unsent.made_in.unwrap_or(unsent.block)];
             now.saturating_sub(since) >= grace
@@ -5009,7 +5005,7 @@ async fn apply(
                     let lost: Vec<Uuid> = peer
                         .unsent()
                         .iter()
-                        .filter(|unsent| unsent.refused.is_none() || !unsent.access.can_view())
+                        .filter(|unsent| unsent.refused.is_none() || unsent.lost())
                         .map(|unsent| unsent.block)
                         .collect();
                     let moved = peer.moved_from(block).is_some();

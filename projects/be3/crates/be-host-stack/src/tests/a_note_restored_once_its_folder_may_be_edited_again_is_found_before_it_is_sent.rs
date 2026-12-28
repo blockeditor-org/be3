@@ -51,7 +51,7 @@ fn a_note_restored_once_its_folder_may_be_edited_again_is_found_before_it_is_sen
     let offered = |offered: bool| {
         crate::wait_until("said whether the note may be sent again", move |held| {
             let unsent = held.unsent.iter().find(|unsent| unsent.block == note)?;
-            (unsent.access.can_edit() == offered).then_some(())
+            (unsent.may_be_sent() == offered).then_some(())
         });
     };
     offered(false);

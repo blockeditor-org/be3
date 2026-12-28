@@ -696,43 +696,41 @@ impl<S: ObjectStore> Peer<S> {
         }
     }
 
-    /// What this account may do with the block of `summary`: of one set aside before the server
-    /// had it, as this account lost access to where it was made, no summary of the server's tells,
-    /// so it is what making it there again gives.
-    fn access_again(&self, summary: &BlockSummary) -> Access {
+    /// What this account may do with `block`, none where no summary this device keeps says it: of
+    /// one set aside before the server had it, as this account lost access to where it was made, no
+    /// summary of the server's tells, so it is what making it there again gives.
+    fn access_again(&self, block: Uuid) -> Option<Access> {
+        let summary = self.refs.summary(block)?;
         if !self.refs.creation_set_aside(summary.id)
             || self.refs.refused_creation(summary.id).is_some()
         {
-            return summary.access;
+            return Some(summary.access);
         }
         let Some(parent) = summary.parent else {
-            return summary.access;
+            return Some(summary.access);
         };
         let above = match parent {
-            BlockParent::Block(above) => self
-                .refs
-                .summary(above)
-                .map_or(Access::None, |above| self.access_again(&above)),
+            BlockParent::Block(above) => self.access_again(above)?,
             // A guest makes nothing at the top.
             BlockParent::Root | BlockParent::Detached => match self.role() {
                 be_block_protocol::OrganizationRole::Guest => Access::None,
                 _ => Access::Manage,
             },
         };
-        match above.can_edit() {
+        Some(match above.can_edit() {
             true => self.made_access(summary.content_type, parent, above),
             false => Access::None,
-        }
+        })
     }
 
     /// `Refs::restore_unsent`, the block's summary no longer saying that access to it was lost:
     /// read as the server's, it would set the block aside again (`Peer::note`).
     fn restore_set_aside(&self, block: Uuid) -> Result<bool, ClientError> {
-        if let Some(summary) = self.refs.summary(block) {
-            let access = self.access_again(&summary);
-            if access != summary.access {
-                self.refs.note(&[BlockSummary { access, ..summary }])?;
-            }
+        if let Some(summary) = self.refs.summary(block)
+            && let Some(access) = self.access_again(block)
+            && access != summary.access
+        {
+            self.refs.note(&[BlockSummary { access, ..summary }])?;
         }
         Ok(self.refs.restore_unsent(block)?)
     }
@@ -1884,9 +1882,7 @@ impl<S: ObjectStore> Peer<S> {
             head: None,
             commits: Vec::new(),
             since: 0,
-            access: summary
-                .as_ref()
-                .map_or(Access::None, |summary| self.access_again(summary)),
+            access: self.access_again(block),
             refused: None,
             entries: 0,
             kept_edits: self
@@ -1967,12 +1963,13 @@ impl<S: ObjectStore> Peer<S> {
 
     /// Discards what losing access to `block` deletes of what was not sent of it: what was set
     /// aside, and once this account may not read it the entries refused, which a person who may
-    /// read it lets go of themselves (`discard_unsent`).
+    /// read it lets go of themselves (`discard_unsent`). Nothing, while no summary says what this
+    /// account may do with it.
     pub fn expire_unsent(&self, block: Uuid) -> Result<Vec<Uuid>, ClientError> {
-        let summary = self.refs.summary(block);
-        match summary.is_some_and(|summary| summary.access.can_view()) {
-            true => self.discard_set_aside(block),
-            false => self.discard_unsent(block),
+        match self.access_again(block) {
+            None => Ok(Vec::new()),
+            Some(access) if access.can_view() => self.discard_set_aside(block),
+            Some(_) => self.discard_unsent(block),
         }
     }
 

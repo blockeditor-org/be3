@@ -19,7 +19,7 @@ fn an_organizations_unsent_edits_are_discarded_once_the_grace_period_passes() {
         head: None,
         commits: Vec::new(),
         since: wall.now(),
-        access: Access::None,
+        access: Some(Access::None),
         refused: None,
         kept_edits: 0,
         entries: 0,
@@ -29,7 +29,7 @@ fn an_organizations_unsent_edits_are_discarded_once_the_grace_period_passes() {
     };
     let refused = |block, access, why| UnsentBlock {
         block: Uuid::from_u128(block),
-        access,
+        access: Some(access),
         refused: Some(why),
         ..lost.clone()
     };
@@ -41,7 +41,12 @@ fn an_organizations_unsent_edits_are_discarded_once_the_grace_period_passes() {
         refused(4, Access::None, Aside::Entries),
         UnsentBlock {
             block: Uuid::from_u128(5),
-            access: Access::Edit,
+            access: Some(Access::Edit),
+            ..lost.clone()
+        },
+        UnsentBlock {
+            block: Uuid::from_u128(6),
+            access: None,
             ..lost.clone()
         },
     ];
@@ -62,7 +67,7 @@ fn an_organizations_unsent_edits_are_discarded_once_the_grace_period_passes() {
     assert_eq!(
         expired_unsent(&unsent, true, &deleting, wall.now()),
         vec![block, Uuid::from_u128(4)],
-        "and go once it has passed, but not what the server refused of a block still read, nor what may be sent again"
+        "and go once it has passed, but not what the server refused of a block still read, nor what may be sent again, nor where access is not known"
     );
     assert!(
         expired_unsent(&unsent, false, &deleting, wall.now()).is_empty(),

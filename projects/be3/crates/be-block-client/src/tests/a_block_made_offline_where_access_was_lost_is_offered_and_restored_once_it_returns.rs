@@ -27,8 +27,8 @@ async fn a_block_made_offline_where_access_was_lost_is_offered_and_restored_once
         let unsent = device.unsent();
         let of = |block: Uuid| unsent.iter().find(|unsent| unsent.block == block).unwrap();
         assert_eq!((of(folder).made_in, of(note).made_in), (None, Some(folder)));
-        assert_eq!(of(folder).access.can_edit(), of(note).access.can_edit());
-        of(folder).access.can_edit()
+        assert_eq!(of(folder).may_be_sent(), of(note).may_be_sent());
+        of(folder).may_be_sent()
     };
     for restored in [note, folder] {
         device.summary(away.team).await.unwrap();

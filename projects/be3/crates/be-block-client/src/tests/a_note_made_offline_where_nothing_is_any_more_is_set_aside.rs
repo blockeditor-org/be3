@@ -22,7 +22,7 @@ async fn a_note_made_offline_where_nothing_is_any_more_is_set_aside() {
         assert_eq!(drained, [Drained::Unsent { block: note }], "{outdated}");
         let unsent = device.unsent();
         assert_eq!(unsent.len(), 1);
-        assert_eq!(unsent[0].access, Access::None);
+        assert_eq!(unsent[0].access, Some(Access::None));
 
         away.harness.stop().await;
     }
