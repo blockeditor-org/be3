@@ -40,6 +40,7 @@ impl Documents {
             notice: None,
             picture: None,
             may_fullscreen: false,
+            side_pane_of: None,
             may_hide: false,
             view: Default::default(),
         });
