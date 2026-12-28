@@ -357,7 +357,7 @@ impl Core for InstanceCore {
         self.dirty = true;
         match command {
             CoreCommand::HostBlock(task) => self.hosts = Some(task),
-            CoreCommand::TryAgain => be_host_stack::retry_now(),
+            CoreCommand::TryAgain => be_host_stack::try_again(),
             CoreCommand::StartOver(keeps) => {
                 let unreadable = matches!(
                     self.stack.opening(),

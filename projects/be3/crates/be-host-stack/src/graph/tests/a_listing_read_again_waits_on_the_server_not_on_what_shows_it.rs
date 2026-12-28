@@ -54,7 +54,7 @@ fn a_listing_read_again_waits_on_the_server_not_on_what_shows_it() {
 
     // The server answers with an error, and something lists it again.
     assert_eq!(graph.take_wanted(), vec![listing]);
-    graph.failed(listing, "no".to_owned());
+    graph.failed(listing, "no".to_owned(), true);
     assert!(!graph.refreshing(), "failed, nothing is under way");
     graph.relist(listing);
     assert!(!graph.loading());

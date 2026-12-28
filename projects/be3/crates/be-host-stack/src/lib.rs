@@ -1057,8 +1057,15 @@ pub fn abandon() {
     }
 }
 
-/// Cuts the reconnect wait short. The host calls it when its window gains focus; it is the hook
-/// for network-change and foreground events.
+/// The person asks for what failed to be tried again: it shows as loading until it is answered.
+pub fn try_again() {
+    edit(vec![Edit::TryAgain]);
+    retry_now();
+}
+
+/// Cuts the wait short before the server is tried again, or asked again for what it did not answer.
+/// The host calls it when its window gains focus; it is the hook for network-change and
+/// foreground events.
 pub fn retry_now() {
     if let Some(stack) = stack()
         .lock()
@@ -2670,7 +2677,7 @@ pub fn fail_listings(query: Query, error: &str) {
     let query = sourced(query);
     with_shared_mut(|shared| {
         for listing in shared.graph.listings_of(query) {
-            shared.graph.failed(listing, error.to_owned());
+            shared.graph.failed(listing, error.to_owned(), true);
         }
     });
 }

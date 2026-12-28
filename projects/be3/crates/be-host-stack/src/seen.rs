@@ -675,6 +675,8 @@ pub(crate) enum Edit {
         block: Uuid,
         derived: Entries,
     },
+    /// The person asks again for what failed.
+    TryAgain,
     Want {
         owner: Owner,
         queries: Vec<Query>,
@@ -776,6 +778,7 @@ impl Edit {
                 }
             }
             Edit::Derive { block, derived } => seen.graph.derive(*block, derived.clone()),
+            Edit::TryAgain => seen.graph.ask_again(true),
             Edit::Want { owner, queries } => {
                 if seen.graph.wanted(*owner) != queries.as_slice() {
                     seen.graph.want(*owner, queries.clone());

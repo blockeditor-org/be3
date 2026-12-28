@@ -738,9 +738,11 @@ of, which wait until the stack read their listing).
   A refusal is an empty answer only where it says the block the listing is of
   is not there for this account (`not_to_be_read`); a server in trouble fails
   the listing (`be_host_stack::failure`), as what is empty may be made anew.
-  A failed listing is asked again by itself after a growing wait, and at once
-  on Try again or a new connection (`Graph::ask_again`); it goes on saying that
-  it failed until it is answered. What this device kept of it answers meanwhile.
+  A listing that failed for now (`ClientError::is_for_now`) is asked again by
+  itself after a growing wait, and at once as the app comes back or on a new
+  connection (`Graph::ask_again`); it goes on saying that it failed until it is
+  answered. Try again asks for every one that failed, which then show as
+  loading. What this device kept of it answers meanwhile.
 - **Following trees.** Each node names its entry point (`Node::entry`, the
   server's `BlockSummary::entry`), and the graph counts the nodes it holds in
   each (`Follow::nodes`, kept as nodes are inserted and removed, so following
