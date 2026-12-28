@@ -2,7 +2,7 @@ use be_sdk_beui::be_block_content::block_url::block_url;
 use uuid::Uuid;
 
 use be_type_text::TextBlock;
-use beui_text_editor_core::{Document, TextChange};
+use beui_text_editor_core::{Document, TextChanges};
 
 use super::{BlockDocument, History, TextBody, inside_block_url};
 

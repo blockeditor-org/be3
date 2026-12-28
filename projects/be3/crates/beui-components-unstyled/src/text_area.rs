@@ -12,7 +12,6 @@ pub mod state;
 #[cfg(test)]
 mod tests;
 
-use be_lib_stable_hash::HashMap;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::ops::Range;
@@ -22,9 +21,9 @@ use std::time::Duration;
 use accesskit::{Node, Role};
 
 use beui_text_editor_core::{
-    CursorHorizontalPositionMetric, CursorLeftRightStop, DragSelectionMode, EditorCommand,
-    ImeCommand, LRDirection, MoveMode, Position, RowStep, TextLanguage, UDDirection,
-    VerticalMoveMode, VisualRows,
+    CursorHorizontalPositionMetric, CursorLeftRightStop, DragSelectionMode, EditorCommand, Fold,
+    Folding, ImeCommand, LRDirection, Lines, MoveMode, Position, RowStep, TextLanguage,
+    UDDirection, VerticalMoveMode, VisualRows,
 };
 
 use crate::scroll::{Scroll, ScrollHandle, ScrollViewport};
@@ -49,8 +48,8 @@ use beui_view::types::{handle_center, handle_reached, on_handle, toolbar_anchor}
 use beui_text_editor_core::TextFragment;
 use completion::{Completions, Query, query};
 use cursors::{TextCursors, Told};
-use lines::{Lines, RowModel, SingleLine};
-use rows::{BODY_SIZE, Composition, Inline, InlineItem, PlacedRow, line_of};
+use lines::{AllLines, RowModel, SingleLine};
+use rows::{BODY_SIZE, Composition, Inline, InlineItem, PlacedRow};
 use state::{AreaGeometry, Grab};
 
 use beui_view::types::{Extent, InsetSides, Sides};
@@ -90,12 +89,11 @@ const EXCERPT_CHARS: usize = 24;
 
 /// What a screen reader is told of the others editing a text: each one's selection by its
 /// words, cut to an excerpt and counted when long, or the line its caret is on; none while no
-/// one else is in it. `starts` holds where each line starts (empty for a text of one line).
-/// A masked text says only that someone selects or edits it, since its words and lines are
+/// one else is in it. A masked text says only that someone selects or edits it, since its words and lines are
 /// what it hides.
 fn others(
     bytes: &[u8],
-    starts: &[usize],
+    lines: &Lines,
     remote: &[RemoteTextCursor],
     masked: bool,
 ) -> Option<String> {
@@ -123,7 +121,7 @@ fn others(
                 }
                 (true, false) => {
                     let caret = within(cursor.caret);
-                    let line = starts.partition_point(|start| *start <= caret).max(1);
+                    let line = lines.line_of(caret) + 1;
                     format!("another person's caret is on line {line}")
                 }
             }
@@ -179,12 +177,11 @@ struct Surface {
     single_line: bool,
     scroll_past_end: bool,
     held: Stored<Held>,
-    starts: Memo<Rc<Vec<usize>>>,
     visible: Memo<Vec<usize>>,
+    /// How the text's lines fold, and which are folded.
+    folding: Memo<(Folding, Vec<Fold>)>,
     /// Every cursor in the text, of which a line hears of its own.
     cursors: Selector<usize, TextCursors>,
-    /// The lines a section starts on, by whether it is folded.
-    folds: Memo<HashMap<usize, bool>>,
     widgets: Memo<Vec<TextWidget>>,
     geometry: Memo<TextAreaGeometry>,
     document: Memo<DocumentGeometry>,
@@ -353,7 +350,8 @@ impl Surface {
     }
 
     fn line_of(&self, byte: usize) -> usize {
-        line_of(&self.starts.get_untracked(), byte)
+        self.state
+            .with_snapshot(|snapshot| snapshot.lines.line_of(byte))
     }
 
     fn entry(&self, line: usize) -> Option<RowEntry> {
@@ -480,14 +478,9 @@ impl Surface {
 
     fn fold_at(&self, pos: Pos2) -> Option<usize> {
         let entry = self.row_at(pos)?;
-        let start = entry.row().start;
-        let folds = self
-            .state
-            .sections()
-            .iter()
-            .any(|section| section.line_start == start);
+        self.state.fold_of(entry.model.line.get_untracked())?;
         let arrow = self.node_rect(&entry.fold)?;
-        (folds && arrow.contains(pos)).then_some(start)
+        arrow.contains(pos).then(|| entry.row().start)
     }
 
     fn block_at(&self, pos: Pos2) -> Option<usize> {
@@ -587,7 +580,6 @@ impl Surface {
     /// The line at the top of the view, and how far into it the view begins.
     fn top_anchor(&self, offset: f32) -> Option<ScrollAnchor> {
         let visible = self.visible.get_untracked();
-        let starts = self.starts.get_untracked();
         let list = self.list.try_get()?;
         let canvas = self.canvas_rect()?;
         let top = (window_rect(list)?.min.y - canvas.min.y) / self.scale();
@@ -595,7 +587,9 @@ impl Surface {
         let below = visible.partition_point(|line| line_y(line).is_some_and(|y| y <= offset));
         let line = *visible.get(below.saturating_sub(1))?;
         Some(ScrollAnchor {
-            line_start: *starts.get(line)?,
+            line_start: self
+                .state
+                .with_snapshot(|snapshot| snapshot.lines.start(line)),
             within: offset - line_y(&line)?,
         })
     }
@@ -1507,7 +1501,7 @@ pub fn TextArea(
         // Where the others editing it are: what each selects, or where each caret is.
         let masked = masked.get();
         let told = remote_cursors.with(|remote| {
-            state.with_snapshot(|snapshot| others(&bytes, &snapshot.starts, remote, masked))
+            state.with_snapshot(|snapshot| others(&bytes, &snapshot.lines, remote, masked))
         });
         match told {
             Some(others) => node.set_description(others),
@@ -1525,22 +1519,22 @@ pub fn TextArea(
     });
 
     let content = state.content();
-    let starts = create_memo(move || {
+    // How many lines there are, and those of them folded away.
+    let shown = create_memo(move || {
         content.track();
-        state.with_snapshot(|snapshot| match snapshot.starts.is_empty() {
-            true => Rc::new(vec![0]),
-            false => Rc::clone(&snapshot.starts),
+        state.with_snapshot(|snapshot| {
+            let hidden: Vec<Range<usize>> = snapshot.folds.iter().map(Fold::hidden).collect();
+            (snapshot.lines.count(), hidden)
         })
     });
-    let visible = create_memo(move || {
+    let folding = create_memo(move || {
         content.track();
-        let starts = starts.get();
-        state.with_snapshot(|snapshot| {
-            starts
-                .iter()
-                .enumerate()
-                .filter(|(_, start)| !snapshot.hidden.iter().any(|range| range.contains(*start)))
-                .map(|(line, _)| line)
+        state.with_snapshot(|snapshot| (snapshot.lines.folding(), snapshot.folds.clone()))
+    });
+    let visible = create_memo(move || {
+        shown.with(|(count, hidden)| {
+            (0..*count)
+                .filter(|line| !hidden.iter().any(|lines| lines.contains(line)))
                 .collect::<Vec<usize>>()
         })
     });
@@ -1556,20 +1550,8 @@ pub fn TextArea(
             remote: remote_cursors.get(),
             dropped: drop_caret.get(),
         };
-        TextCursors::new(told, &starts.get())
-    });
-    let folds = create_memo(move || {
         content.track();
-        let starts = starts.get();
-        let sections = state.sections().into_iter();
-        // Of several starting on one line, the first is the one its gutter folds.
-        sections
-            .rev()
-            .map(|section| {
-                let folded = section.collapsed || section.revealed;
-                (line_of(&starts, section.line_start), folded)
-            })
-            .collect::<HashMap<usize, bool>>()
+        state.with_snapshot(|snapshot| TextCursors::new(told, &snapshot.lines))
     });
     let line_numbers = create_memo(move || line_numbers.get());
     let gutter = create_memo(move || {
@@ -1653,10 +1635,9 @@ pub fn TextArea(
         single_line,
         scroll_past_end,
         held,
-        starts,
         visible,
+        folding,
         cursors,
-        folds,
         widgets,
         geometry,
         document,
@@ -2028,7 +2009,7 @@ fn Editing(field: Field) -> NodeId {
             {{
                 match single_line {
                     false => view! {
-                        <Lines cx={cx} />
+                        <AllLines cx={cx} />
                     },
                     true => {
                         let field = view! {

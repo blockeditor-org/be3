@@ -8,7 +8,7 @@ fn up_arrow_skips_past_a_collapsed_section() {
 
     tester.set_cursor(tester.pos(0));
     tester.execute(EditorCommand::Collapse);
-    assert!(tester.editor.collapsible_sections()[0].collapsed);
+    assert_eq!(tester.folded(), [0]);
 
     tester.set_cursor(tester.pos(b_start));
     tester.execute(EditorCommand::MoveCursorUpDown {

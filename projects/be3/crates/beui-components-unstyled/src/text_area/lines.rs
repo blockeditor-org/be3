@@ -23,13 +23,13 @@ use super::hooks::{
 };
 use super::rows::{
     Inline, InlineItem, Lettering, PlacedRow, Row, RowInputs, RowKey, RowOptions, SpanKind,
-    TableColumns, TextTone, build_row, line_range, row_key, table_columns,
+    TableColumns, TextTone, build_row, row_key, table_columns,
 };
 use super::{Context, GUTTER_DIGITS, GeometryCell, Held, RowEntry};
 use beui_view::types::{Align2, Extent};
 
 #[component]
-pub(super) fn Lines(cx: Context) -> NodeId {
+pub(super) fn AllLines(cx: Context) -> NodeId {
     let canvas = cx.state.canvas();
     let fill = create_memo(move || Some(cx.view_height.get()));
     let list = cx.list;
@@ -67,7 +67,7 @@ pub(super) fn Lines(cx: Context) -> NodeId {
     let reveals = cx.state.reveals();
     let anchor = create_memo(move || {
         reveals.track();
-        cx.starts.track();
+        cx.state.content().track();
         let anchor = cx.state.scrolled().get();
         untrack(|| {
             let line_start = cx.state.pending_scroll().or(anchor)?.line_start;
@@ -425,21 +425,15 @@ fn bytes_hash(bytes: &[u8]) -> u64 {
 pub(super) struct RowModel {
     pub row: Memo<Rc<Row>>,
     pub line: Memo<usize>,
-    starts: Memo<Rc<Vec<usize>>>,
+    /// Where its line starts in the document, which every edit above it moves.
+    pub start: Memo<usize>,
 }
 
 impl RowModel {
-    /// Where its line starts in the document, which every edit above it moves.
-    pub fn start(&self) -> usize {
-        let line = self.line.get();
-        self.starts
-            .with(|starts| starts.get(line).copied().unwrap_or(0))
-    }
-
     pub fn placed(&self) -> PlacedRow {
         PlacedRow {
             row: self.row.get(),
-            start: self.start(),
+            start: self.start.get(),
         }
     }
 }
@@ -454,7 +448,6 @@ fn row_model(cx: Context, line: Memo<usize>) -> RowModel {
     let row = create_memo(move || {
         content.track();
         let line = line.get();
-        let starts = cx.starts.get();
         let widgets = cx.widgets.get();
         let composition = cx.composition.get();
         let placeholder = cx.placeholder.get();
@@ -472,13 +465,13 @@ fn row_model(cx: Context, line: Memo<usize>) -> RowModel {
             },
         };
         cx.state.with_snapshot(|snapshot| {
-            let (start, end, newline) =
-                line_range(&snapshot.bytes, &starts, line).unwrap_or((0, 0, false));
+            let range = snapshot.lines.range(line);
+            let start = range.start;
             let placeholder = (snapshot.bytes.is_empty() && !placeholder.is_empty() && line == 0)
                 .then_some(placeholder.as_str());
             if !snapshot.loaded || snapshot.highlight.is_none() {
                 return Rc::new(Row {
-                    len: end - start,
+                    len: range.end - start,
                     ..Row::default()
                 });
             }
@@ -500,21 +493,23 @@ fn row_model(cx: Context, line: Memo<usize>) -> RowModel {
                         });
                 inputs.columns = Some(columns);
             }
-            let key = row_key(&inputs, start, end, newline);
+            let key = row_key(&inputs, range);
             if let Some(row) = held.row_cache.borrow_mut().find(&env, &key) {
                 return row;
             }
             cx.state.count_row_built();
-            let row = Rc::new(build_row(&inputs, start, end, newline));
+            let row = Rc::new(build_row(&inputs, range));
             held.row_cache.borrow_mut().remember(key, Rc::clone(&row));
             row
         })
     });
-    RowModel {
-        row,
-        line,
-        starts: cx.starts,
-    }
+    let start = create_memo(move || {
+        content.track();
+        let line = line.get();
+        cx.state
+            .with_snapshot(|snapshot| snapshot.lines.start(line))
+    });
+    RowModel { row, line, start }
 }
 
 #[component]
@@ -838,7 +833,7 @@ fn marker(cx: Context, model: RowModel, item: Memo<Option<InlineItem>>) -> TextM
     let style = style_of(cx, item);
     let shown = create_memo(move || kind.get() == MarkerKind::Check(true));
     let checked = Binding::new(shown, move |_: bool| {
-        let start = untrack(|| model.start());
+        let start = untrack(|| model.start.get());
         cx.state.set_checked(start, !shown.get_untracked());
     });
     TextMarkerHandle {
@@ -916,8 +911,8 @@ fn gutter_handle(cx: Context, model: RowModel, fold: NodeRef) -> TextGutterHandl
         above: create_memo(move || model.row.get().space.0),
         height: create_memo(move || model.row.get().line_height),
         folded: create_memo(move || {
-            let line = model.line.get();
-            cx.folds.with(|folds| folds.get(&line).copied())
+            cx.folding.track();
+            cx.state.fold_of(model.line.get())
         }),
         fold,
     }

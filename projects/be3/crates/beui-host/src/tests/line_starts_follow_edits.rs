@@ -6,7 +6,7 @@ use beui_text_editor_core::{EditorCommand, TextBuffer};
 use std::sync::Arc;
 
 fn indexed(state: &TextAreaState) -> Vec<usize> {
-    state.with_snapshot(|snapshot| snapshot.starts.to_vec())
+    state.with_snapshot(|snapshot| snapshot.lines.ranges().map(|line| line.start).collect())
 }
 
 #[test]

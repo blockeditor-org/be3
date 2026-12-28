@@ -1,8 +1,8 @@
 use std::ops::Range;
 
 use super::{
-    BoundaryMode, CollapsibleSection, CursorLeftRightStop, CursorStops, LRDirection, Position,
-    UDDirection, VerticalMoveMode, to_boundary,
+    BoundaryMode, CursorLeftRightStop, CursorStops, LRDirection, Position, Shown, UDDirection,
+    VerticalMoveMode, to_boundary,
 };
 use crate::document::{DocumentRead, DocumentView};
 
@@ -71,7 +71,7 @@ impl VerticalMoveStart {
 #[allow(clippy::too_many_arguments)]
 pub(super) fn step_row(
     document: &DocumentView<'_>,
-    sections: &[CollapsibleSection],
+    shown: Shown<'_>,
     rows: &dyn VisualRows,
     focus: usize,
     direction: UDDirection,
@@ -118,8 +118,5 @@ pub(super) fn step_row(
         ),
     }
     .max(start);
-    let hidden = sections.iter().any(|section| {
-        section.collapsed && settled > section.line_end && settled <= section.content_end
-    });
-    (!hidden).then_some(settled)
+    shown.hiding(settled).is_none().then_some(settled)
 }
