@@ -16,11 +16,7 @@ fn the_shells_tabs_shown_last_come_first_and_open_from_there() {
         assert!(!fixture.test.shown(&tab(13)), "each tab is one row");
         fixture.test.snapshot(painting);
 
-        let row = fixture.test.rect_of(&tab(12)).center();
-        match phone {
-            true => fixture.test.click(row),
-            false => fixture.test.double_click(row),
-        }
+        fixture.test.click(tab(12));
         fixture.settle();
         let opens = fixture.test.take_opens();
         let opens: Vec<_> = opens.iter().map(|open| (open.block_id, open.via)).collect();
