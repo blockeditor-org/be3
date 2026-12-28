@@ -3,7 +3,7 @@
 
 use be_lib_stable_hash::HashSet;
 use beui_reactive::{OwnedSignal, OwnedTrigger, ReadSignal, Set, Trigger};
-use beui_types::{NodeId, Pos2, Rect, Vec2};
+use beui_types::{NodeId, Pos2, Rect};
 
 use super::Document;
 use crate::base::text::{LaidText, TextNode};
@@ -15,9 +15,6 @@ pub(super) struct Measures {
     texts: NodeMap<OwnedSignal<Option<LaidText>>>,
     /// Woken when a node, or what is inside one, moves in the space it is in.
     follows: NodeMap<OwnedTrigger>,
-    /// The children of the frames that move them, each with its frame and where that holds it before
-    /// moving it.
-    held: NodeMap<(NodeId, Pos2)>,
     /// The nodes above and every one above those: a node placed anew is looked through only
     /// where one of them is.
     asked: HashSet<NodeId>,
@@ -32,7 +29,6 @@ impl Measures {
         self.rects.remove(&id);
         self.texts.remove(&id);
         self.follows.remove(&id);
-        self.held.remove(&id);
         self.asked.remove(&id);
     }
 
@@ -70,13 +66,11 @@ impl Document {
     /// it that moves what it holds.
     pub fn follow(&mut self, id: NodeId) -> Vec<Trigger> {
         let mut hosts = vec![id];
-        let mut child = id;
         let mut space = self.rects.placed(&id).and_then(|placed| placed.space);
         while let Some(within) = space {
-            if within.slot() > 0 || self.held_by(child, within).is_some() {
+            if within.slot() > 0 {
                 hosts.push(within.node());
             }
-            child = within.node();
             space = self.rects.space_above(within);
         }
         hosts
@@ -111,22 +105,6 @@ impl Document {
         }
     }
 
-    /// The frame being laid out, which moves its child `id`, holds it at `at` before that.
-    pub(crate) fn hold_child(&mut self, id: NodeId, at: Pos2) {
-        let Some(frame) = self.layout_parent else {
-            return;
-        };
-        if self.measures.held.insert(id, (frame, at)) != Some((frame, at)) {
-            self.tell_anew(id);
-        }
-    }
-
-    /// Where a frame that moves `id` holds it, `id` being placed in that frame's space `within`.
-    fn held_by(&self, id: NodeId, within: SpaceId) -> Option<Pos2> {
-        let (frame, at) = self.measures.held.get(&id)?;
-        (within == SpaceId::of(*frame)).then_some(*at)
-    }
-
     /// Layout placed `id` at `placed`, where it was at `previous`.
     pub(super) fn tell_placed(&mut self, id: NodeId, previous: Option<Placed>, placed: Placed) {
         if !self.measures.asked.contains(&id) {
@@ -136,17 +114,7 @@ impl Document {
         if let Some(parent) = self.layout_parent.or_else(|| self.arena.parent(id)) {
             self.note_asked(parent);
         }
-        let mut moved = previous != Some(placed);
-        if moved
-            && let Some(frame) = placed.space
-            && self.held_by(id, frame).is_some()
-        {
-            self.tell_carried(frame.node());
-            moved = previous.is_none_or(|previous| {
-                previous.space != placed.space || previous.rect.size() != placed.rect.size()
-            });
-        }
-        if moved || self.measures.texts.contains_key(&id) {
+        if previous != Some(placed) || self.measures.texts.contains_key(&id) {
             self.measures.placed.push(id);
         }
     }
@@ -167,19 +135,12 @@ impl Document {
     fn own_rect(&self, id: NodeId) -> Option<Rect> {
         let mut placed = self.rects.placed(&id)?;
         let size = placed.rect.size();
-        let mut at = Vec2::ZERO;
-        let mut child = id;
-        loop {
-            let within = placed.space.filter(|space| space.slot() == 0);
-            let held = within.and_then(|space| self.held_by(child, space));
-            at += held.unwrap_or(placed.rect.min).to_vec2();
-            let above = within.filter(|_| held.is_none()).map(|space| space.node());
-            let Some((above, at_above)) =
-                above.and_then(|above| Some((above, self.rects.placed(&above)?)))
-            else {
-                break;
-            };
-            (child, placed) = (above, at_above);
+        let mut at = placed.rect.min.to_vec2();
+        while let Some(within) = placed.space.filter(|space| space.slot() == 0)
+            && let Some(above) = self.rects.placed(&within.node())
+        {
+            at += above.rect.min.to_vec2();
+            placed = above;
         }
         Some(Rect::from_min_size(Pos2::ZERO + at, size))
     }
@@ -220,7 +181,6 @@ impl Document {
                 self.rects
                     .placed(child)
                     .is_some_and(|placed| placed.space == Some(within))
-                    && self.held_by(*child, within).is_none()
             };
             moved.extend(self.placements.children(id).iter().copied().filter(inside));
         }

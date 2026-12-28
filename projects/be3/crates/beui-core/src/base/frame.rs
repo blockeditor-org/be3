@@ -45,8 +45,8 @@ pub struct FrameNode {
     pub align: Align2,
     pub style: FrameStyle,
     pub translate: Vec2,
-    /// Whether it was given a translation, so that it moves its child, by none too.
-    moves: bool,
+    /// The space it moves its child in, once it was given a translation, by none too.
+    space: Option<SpaceId>,
     /// The translation its child was last laid out by.
     laid_by: Vec2,
     /// How far in its padding put its child when it was laid out.
@@ -111,7 +111,7 @@ impl FrameNode {
             && self.child.is_none_or(|child| {
                 rects
                     .placed(&child)
-                    .is_none_or(|placed| !placed.rect.intersects(clip))
+                    .is_none_or(|placed| !placed.rect.translate(self.laid_by).intersects(clip))
             })
     }
 
@@ -140,9 +140,7 @@ impl FrameNode {
                 }
                 EffectPart::Gap { .. } => {}
             }
-            if let Some(child) = self.child {
-                crate::paint::paint(doc, painter, rects, child);
-            }
+            self.paint_child(doc, painter, rects);
             self.paint_outline(doc, painter, rect, |outline| outline.over_effect);
             return;
         }
@@ -153,10 +151,18 @@ impl FrameNode {
                 doc.preferences().resolve_color(self.style.fill),
             );
         }
-        if let Some(child) = self.child {
-            crate::paint::paint(doc, painter, rects, child);
-        }
+        self.paint_child(doc, painter, rects);
         self.paint_outline(doc, painter, rect, |_| true);
+    }
+
+    fn paint_child(&self, doc: &Document, painter: &Painter, rects: &Rects) {
+        let Some(child) = self.child else {
+            return;
+        };
+        let entered = self
+            .space
+            .map(|space| painter.shifted(space, self.laid_by, Rect::EVERYTHING));
+        crate::paint::paint(doc, entered.as_ref().unwrap_or(painter), rects, child);
     }
 
     fn paint_outline(
@@ -298,7 +304,7 @@ impl Default for FrameNode {
             align: Align2::STRETCH,
             style: FrameStyle::default(),
             translate: Vec2::ZERO,
-            moves: false,
+            space: None,
             laid_by: Vec2::ZERO,
             laid_inset: Vec2::ZERO,
             rotate: 0.0,
@@ -443,10 +449,12 @@ impl Element for FrameNode {
                 outer.max - vec2(padding.right, padding.bottom),
             );
             let content = self.content_rect(doc, painter, child, inner);
-            if self.moves {
-                doc.hold_child(child, content.min);
-            }
-            crate::layout::layout(doc, painter, child, content.translate(self.laid_by), out);
+            let entered = self.space.map(|space| {
+                let (host, slot) = (space.node(), space.slot());
+                doc.enter_space(host, slot, painter, self.laid_by, Rect::EVERYTHING, out)
+            });
+            let painter = entered.as_ref().unwrap_or(painter);
+            crate::layout::layout(doc, painter, child, content, out);
         }
     }
 
@@ -768,14 +776,14 @@ impl Document {
 
     pub fn set_frame_translate(&mut self, frame: NodeOf<FrameNode>, translate: Vec2) {
         let held = self.arena.get_as::<FrameNode>(frame);
-        if !held.moves || held.translate != translate {
+        if held.space.is_none() || held.translate != translate {
             // A translate moves the frame's child within the frame's own rect, so a frame laid
             // out already lays out again alone; one not yet placed has no rect to do it in.
             let node = match self.arena.unplaced(frame.id()) {
                 true => self.arena.get_mut_as::<FrameNode>(frame),
                 false => self.arena.relayout_alone_mut_as::<FrameNode>(frame),
             };
-            node.moves = true;
+            node.space = Some(SpaceId::inside(frame.id(), 1));
             node.translate = translate;
         }
     }
