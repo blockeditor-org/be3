@@ -146,23 +146,7 @@ fn compile_now(id: ModuleId, bytes: Vec<u8>) -> Result<Module, String> {
     let impure = engine::check_pure(&bytes).err().map(Arc::from);
     let (bytes, _) = be_wasm_dylink::importing_memory(&bytes)?;
     let source = engine::Source::whole(bytes)?;
-    let engine::Isolate {
-        shared: isolate,
-        context,
-        exhausted,
-    } = engine::isolate();
-    let made = {
-        let mut locker = isolate.lock();
-        engine::limit_stack(&locker);
-        v8::scope!(let scope, &mut *locker);
-        let local = v8::Local::new(scope, &context);
-        let scope = &mut v8::ContextScope::new(scope, local);
-        engine::compile_uncached(scope, &source)
-    };
-    drop(context);
-    drop(isolate);
-    drop(exhausted);
-    let compiled = made?;
+    let compiled = engine::apart(|scope| engine::compile_uncached(scope, &source))?;
     let mut held = COMPILED.lock().unwrap_or_else(|held| held.into_inner());
     held.retain(|_, (module, _)| module.strong_count() > 0);
     // Two compiles of the same bytes may have raced: the first one kept is the one shared.

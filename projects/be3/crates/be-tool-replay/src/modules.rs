@@ -1,8 +1,8 @@
 use std::{
-    cell::OnceCell,
     collections::HashMap,
     io::{Cursor, Read as _},
     path::{Path, PathBuf},
+    sync::OnceLock,
 };
 
 use be_tool_build_helper_protocol::{Manifest, PUBLIC, Product, file_url, manifest_url};
@@ -20,8 +20,8 @@ pub struct Modules {
     id: String,
     /// The APKs and folders to look in first.
     given: Vec<PathBuf>,
-    given_holds: OnceCell<HashMap<String, Vec<u8>>>,
-    published: OnceCell<HashMap<String, Vec<u8>>>,
+    given_holds: OnceLock<HashMap<String, Vec<u8>>>,
+    published: OnceLock<HashMap<String, Vec<u8>>>,
 }
 
 impl Modules {
@@ -29,8 +29,8 @@ impl Modules {
         Self {
             id: id.to_owned(),
             given,
-            given_holds: OnceCell::new(),
-            published: OnceCell::new(),
+            given_holds: OnceLock::new(),
+            published: OnceLock::new(),
         }
     }
 

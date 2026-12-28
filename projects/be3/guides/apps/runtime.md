@@ -29,7 +29,8 @@ compiled once per process and shared between isolates as a
 for each other. Libraries are trimmed as they load to the exports
 the staged modules import (`library-imports.txt`) and those the module that links them does, since V8 wraps
 every export of an instance: V8 is handed the library as it was read, with a shorter export section in the
-place of its own (`engine::Source`). What TurboFan optimised is kept in a code cache
+place of its own (`engine::Source`). A module's libraries are read and compiled on threads beside its own
+compile. What TurboFan optimised is kept in a code cache
 (`be-wasm-host/src/cache.rs`) under the data directory's `code-cache/`, where a
 new build of the host takes the unchanged modules' from the last one's and removes
 the rest; tests run on Liftoff alone (`BE3_V8_FLAGS`, below) and read none. Each guest is
