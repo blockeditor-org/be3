@@ -5,6 +5,7 @@ use std::time::Duration;
 
 /// Of the process `process`, since it started.
 pub struct Power {
+    /// But of the threads that draw where there is no GPU to.
     pub cpu: Duration,
     /// How often its threads, by name, went to sleep, so also how often they woke.
     pub sleeps: BTreeMap<String, u64>,
@@ -14,12 +15,18 @@ pub struct Power {
 
 impl Power {
     pub fn of(process: u32) -> Result<Self, String> {
+        let threads = threads(process)
+            .map_err(|error| format!("could not read what its threads spent: {error}"))?;
+        let draws = threads
+            .iter()
+            .filter(|(name, _)| name.starts_with("llvmpipe"));
+        let draws: Duration = draws.map(|(_, spent)| *spent).sum();
+        let cpu = cpu(process).map_err(|error| format!("could not read its CPU time: {error}"))?;
         Ok(Self {
-            cpu: cpu(process).map_err(|error| format!("could not read its CPU time: {error}"))?,
+            cpu: cpu.saturating_sub(draws),
             sleeps: sleeps(process)
                 .map_err(|error| format!("could not read how often it woke: {error}"))?,
-            threads: threads(process)
-                .map_err(|error| format!("could not read what its threads spent: {error}"))?,
+            threads,
         })
     }
 }
