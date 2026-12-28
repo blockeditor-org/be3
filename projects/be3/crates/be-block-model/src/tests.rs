@@ -1,3 +1,4 @@
+use crate::BlockRef;
 use crate::Series;
 use crate::marks::{Expand, Name, Scope, Seed, Value as MarkValue};
 use crate::stored::DEEPEST_OBJECTS;
@@ -5,7 +6,9 @@ use crate::{
     Anchor, Bounds, Change, Count, Document, Edit, Grid, Latest, LatestMap, List, Locked, Map,
     Misread, Model, ObjectId, Paint, RichText, SeqOp, Stamp, Text, Touched,
 };
+use be_wasm_schema::Schema;
 use be_wasm_schema::Wire;
+use uuid::Uuid;
 
 mod a_block_ref_appended_to_a_series_is_found_and_dropped_with_it;
 mod a_burst_of_sets_to_one_field_undoes_as_one_step;
@@ -24,6 +27,8 @@ mod a_change_to_an_object_gone_from_content_loaded_afresh_does_not_carry_over;
 mod a_choice_only_a_newer_build_knows_is_kept_and_told_from_damage;
 mod a_column_removed_on_one_side_stays_removed_when_the_other_edits_a_card_in_it;
 mod a_column_removed_on_one_side_stays_removed_when_the_other_moves_a_card_into_it;
+mod a_damaged_entry_is_written_over_or_removed;
+mod a_document_follows_another_over_an_entry_it_cannot_read;
 mod a_document_reads_back_what_it_was_built_from;
 mod a_document_round_trips_every_kind_of_field_through_bytes;
 mod a_document_split_into_parts_loads_back_whole;
@@ -712,4 +717,52 @@ fn count(node: &Node) -> usize {
 fn loads(document: &Document<Node>) {
     let loaded = Document::<Node>::from_bytes(&document.to_bytes()).expect("it loads");
     assert_eq!(loaded, *document);
+}
+
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
+enum Cell {
+    Number(u32),
+    Word(String),
+}
+#[derive(Clone, Debug, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
+enum NewerCell {
+    Number(u32),
+    /// Not a word, whose bytes are no text.
+    Word(Vec<u8>),
+    Linked(BlockRef),
+}
+#[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
+struct Cells {
+    rows: List<CellRow>,
+}
+#[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
+struct CellRow {
+    cells: Map<u32, Cell>,
+    name: String,
+    #[schema(unknown)]
+    misread: Option<Misread>,
+}
+#[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
+struct NewerCells {
+    rows: List<NewerCellRow>,
+}
+#[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
+struct NewerCellRow {
+    cells: Map<u32, NewerCell>,
+    name: String,
+}
+fn held(cells: impl IntoIterator<Item = (u32, NewerCell)>) -> Document<Cells> {
+    let row = NewerCellRow {
+        cells: cells.into_iter().collect(),
+        name: String::new(),
+    };
+    let rows = List::with_ids([(ObjectId::from_uuid(Uuid::from_u128(1)), row)]);
+    let newer = Document::new(&NewerCells { rows });
+    Document::from_bytes(&newer.to_bytes()).expect("the bytes decode")
 }

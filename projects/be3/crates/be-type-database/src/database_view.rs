@@ -1,4 +1,4 @@
-use be_block_model::{Anchor, BlockRef, Change, Document, Edit, List, Model, ObjectId};
+use be_block_model::{Anchor, BlockRef, Change, Document, Edit, List, Misread, Model, ObjectId};
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 
@@ -97,19 +97,19 @@ fn holds(value: Option<&DatabaseValue>, wanted: &DatabaseValue) -> bool {
 pub struct ViewFilter {
     pub field: Option<Uuid>,
     pub condition: FilterCondition,
-    /// Whether this build does not read all the filter is: it hides nothing.
+    /// Why this build does not read all the filter is, if it does not: it hides nothing then.
     #[schema(unknown)]
-    pub unread: bool,
+    pub misread: Option<Misread>,
 }
 
 impl ViewFilter {
     pub fn matches(&self, row: &DatabaseRow, fields: &[DatabaseField]) -> bool {
-        self.unread
+        self.misread.is_some()
             || self.field.is_none_or(|field| {
                 let schema = fields.iter().find(|known| known.id == field);
-                match row.is_unread(field) {
-                    true => self.condition.matches_unread(),
-                    false => self.condition.matches(row.get(field).as_ref(), schema),
+                match row.misread(field) {
+                    Some(_) => self.condition.matches_unread(),
+                    None => self.condition.matches(row.get(field).as_ref(), schema),
                 }
             })
     }
@@ -191,7 +191,7 @@ impl DatabaseView {
         let filter = ViewFilter {
             field,
             condition,
-            unread: false,
+            misread: None,
         };
         let (id, change) = Self::FILTERS.insert(ObjectId::ROOT, Anchor::End, &filter);
         (id, change.into())

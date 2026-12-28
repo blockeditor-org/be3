@@ -1,4 +1,4 @@
-use be_block_model::{Document, List, Map, Model};
+use be_block_model::{BlockRef, Document, List, Map, Model};
 use be_type_database::database_view::{FilterCondition, ViewFilter};
 use be_wasm_schema::Schema;
 
@@ -7,7 +7,7 @@ use super::*;
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 struct NewerDatabase {
-    schema: Option<Uuid>,
+    schema: Option<BlockRef>,
     prefix: String,
     rows: List<NewerRow>,
 }
@@ -91,7 +91,7 @@ fn a_cell_or_field_of_a_newer_version_says_so_and_takes_no_edit() {
         )
     };
     let database = Document::new(&NewerDatabase {
-        schema: Some(SCHEMA),
+        schema: Some(BlockRef(SCHEMA)),
         prefix: "BE".to_owned(),
         rows: List::with_ids([
             row(
@@ -154,7 +154,7 @@ fn a_cell_or_field_of_a_newer_version_says_so_and_takes_no_edit() {
         let filter = ViewFilter {
             field: Some(spent),
             condition,
-            unread: false,
+            misread: None,
         };
         let schema = fixture
             .harness

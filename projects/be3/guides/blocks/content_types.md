@@ -287,23 +287,27 @@ reads what another wrote:
   an older build never drops what a newer one wrote. An undecodable register
   reads as its default, keeps its bytes until set, and locks its object, the
   same whether a document was loaded with it or an edit set it. A `Map`'s entry
-  is kept so too, for itself: it takes no change, `Map::unread` lists its key, and
+  is kept so too, for itself: `Map::misread` says why it does not read, one a newer
+  version made takes no change, a damaged one is written over or removed, and
   the other entries stay as editable as they were. A `Series`, a `Latest` and a
-  `LatestMap` drop what they cannot read.
+  `LatestMap` drop what they cannot read. A block with a locked object has a bar
+  above it that says so (`Document::misread`); one with but an unread entry has none,
+  as the entry says it where it is shown.
 - **A name for what builds may learn more of**, such as a text's language, is stored as a name
   and not an enum: a build that does not know it takes a plain reading and keeps it. A text's
   (`be_type_text::TextLanguage`) is the extension its file had, so names are never compared to ask
   whether two texts are in one language: whoever reads them maps the aliases (`yml` and `yaml`).
   A peer wrote the bytes, so what a stored value may be holds as it is read too, with the bytes
   left alone: a name out of bounds reads as plain text, a width as the nearest there is.
-- **An enum that may gain variants** is `#[schema(grows)]`, and so is every
+- **An enum that may gain variants** is `#[schema(grows)]`, and so is every frozen
   struct that holds one, so that nothing holds it but what keeps its bytes: a
-  register or a `Map`'s value. The derives refuse it anywhere else. An enum that
+  register or a `Map`'s value. The derives refuse it anywhere else in a frozen type,
+  and in a `Series`, `Latest`, `LatestMap`, map key or `Blob` header of any. An enum that
   no later version can add to (ascending or descending) is `#[schema(closed)]`.
-- **An app shows what it cannot read** as made by a newer version, in the words
-  `be_block_content::NEWER`, and offers no edit of it: a `Model` learns that its
-  object is locked by a `#[schema(unknown)]` field of type `bool`, and
-  `Document::is_unread` tells of one register.
+- **An app shows what it cannot read** in the words of `be_block_content::unread`,
+  and offers no edit of what is locked, nor a copy, which would lack it: a `Model`
+  learns why its object is locked by a `#[schema(unknown)]` field of type
+  `Option<Misread>`.
 - **A grid** takes at most 64 MiB of cells; an edit that makes a larger one is refused.
 - **`#[schema(critical)]`** fields: an older build that does not know a critical
   field set away from its default locks that object (`Document::is_locked`) but

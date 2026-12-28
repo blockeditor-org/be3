@@ -1,4 +1,4 @@
-use be_sdk_beui::be_block_content::{Misread, NEWER, partly_unread};
+use be_sdk_beui::be_block_content::{Misread, partly_unread, unread};
 use be_sdk_beui::beui::icons::ICON_TRIANGLE_ALERT;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -63,7 +63,7 @@ pub(crate) fn UnreadableBar(
                 <NoticeBar
                     @test_id={"workspace.partly-unread"}
                     glyph=ICON_TRIANGLE_ALERT
-                    title={NEWER}
+                    title={unread(Misread::Newer)}
                     caption={partly_unread(Misread::Newer)}
                 />
             </Case>
