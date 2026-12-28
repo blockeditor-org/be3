@@ -48,7 +48,9 @@ fn leaving(dock: State, leaf: LeafId) -> Memo<Option<Entry>> {
             // What is behind one that is see-through is the one that opens.
             let before = before.filter(|before| {
                 let shows = untrack(|| dock.entry_shows(*before));
-                !shows.iter().any(|tab| untrack(|| dock.is_see_through(*tab)))
+                !shows
+                    .iter()
+                    .any(|tab| untrack(|| dock.is_see_through(*tab)))
             });
             if before.is_some() && opens.get_untracked() && stays.get_untracked().is_none() {
                 left.set(before);

@@ -48,9 +48,8 @@ fn a_panes_tool_bars_are_whole_at_its_edge_while_a_tab_is_carried() {
 #[component]
 fn LongBar(id: u64, length: f32) -> NodeId {
     let bar = dock::use_dock_bar();
-    let vertical = create_memo(move || {
-        bar.is_some_and(|bar| bar.direction() == Direction::Vertical)
-    });
+    let vertical =
+        create_memo(move || bar.is_some_and(|bar| bar.direction() == Direction::Vertical));
     let side = move |along: bool| {
         create_memo(move || match vertical.get() == along {
             true => length,
