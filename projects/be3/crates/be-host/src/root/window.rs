@@ -1029,8 +1029,8 @@ impl Composited {
     /// Draws the glass it shows anew.
     fn glaze(&mut self, document: &mut beui::native::Document) {
         let mut damage = beui::native::Region::NOTHING;
-        for (layer, shown) in slabs(&self.drawn.borrow()) {
-            damage = damage.union(around(shown.bounds(layer, self.eye)));
+        for (layer, glass) in glass(&self.drawn.borrow()) {
+            damage = damage.union(around(glass.bounds(layer, self.eye)));
         }
         if let Some(drawing) = self.drawing.as_ref().filter(|_| !damage.is_empty()) {
             self.draw(Some(drawing.redrawn(damage)), document);
@@ -1539,13 +1539,15 @@ pub(super) struct ShownLayers {
 }
 
 /// The layers of glass among `layers`.
+fn glass(layers: &[(Layer, Shown)]) -> impl Iterator<Item = (&Layer, &Cut)> {
+    let layers = layers.iter();
+    layers.filter_map(|(layer, shown)| Some((layer, shown.glass()?)))
+}
+
 fn slabs(
     layers: &[(Layer, Shown)],
 ) -> impl Iterator<Item = (&Layer, &be_lib_ui_types::effect::EffectSlab)> {
-    let glass = layers
-        .iter()
-        .filter(|(_, shown)| matches!(shown, Shown::Glass(_)));
-    glass.filter_map(|(layer, _)| Some((layer, layer.effect.as_ref()?)))
+    glass(layers).filter_map(|(layer, _)| Some((layer, layer.effect.as_ref()?)))
 }
 
 impl ShownLayers {
