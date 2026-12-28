@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn an_empty_text_given_the_keyboard_takes_the_caret() {
+fn a_text_given_the_keyboard_takes_the_caret() {
     let mut empty = editor("");
     empty.type_text("Hi");
     assert_eq!(
@@ -14,7 +14,7 @@ fn an_empty_text_given_the_keyboard_takes_the_caret() {
     kept.type_text("x");
     assert_eq!(
         text(&kept),
-        "Kept",
-        "a text with words in it leaves the caret to the person"
+        "xKept",
+        "and those typed after one with words in it did, at its start as it was never in it"
     );
 }
