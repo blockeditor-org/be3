@@ -8,10 +8,13 @@ use crate::rich::Formats;
 use crate::schema::{LineLook, Plain, Schema};
 use crate::{TextChange, TextChanges};
 
+mod lexed;
 mod markdown;
 mod rust;
 mod toml;
 mod zig;
+
+use lexed::LexedSource;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Language {
@@ -42,6 +45,14 @@ impl Language {
             "toml" => Some(Self::Toml),
             "zig" => Some(Self::Zig),
             _ => None,
+        }
+    }
+
+    fn grammar(self) -> Option<tree_sitter::Language> {
+        match self {
+            Self::Rust => Some(tree_sitter_rust::LANGUAGE.into()),
+            Self::Zig => Some(tree_sitter_zig::LANGUAGE.into()),
+            Self::Markdown | Self::Toml | Self::RichText => None,
         }
     }
 
@@ -150,9 +161,10 @@ pub struct SyntaxHighlight {
     styles: Styles,
 }
 
+#[derive(Clone)]
 enum Styles {
     Uniform { style: SynHlStyle, len: usize },
-    Each(Vec<SynHlStyle>),
+    Lexed(Arc<LexedSource>),
     Rich(Arc<RichSource>),
     Markdown(Arc<MarkdownSource>),
 }
@@ -346,17 +358,6 @@ impl SyntaxHighlight {
         }
     }
 
-    fn from_scopes(mut scopes: Vec<SynHlColorScope>, bytes: &[u8]) -> Self {
-        for index in 1..scopes.len() {
-            if bytes[index].is_ascii_whitespace() {
-                scopes[index] = scopes[index - 1];
-            }
-        }
-        Self {
-            styles: Styles::Each(scopes.into_iter().map(SynHlStyle::plain).collect()),
-        }
-    }
-
     fn rich(formats: Arc<Formats>, bytes: Arc<[u8]>, schema: Arc<dyn Schema>) -> Self {
         Self {
             styles: Styles::Rich(Arc::new(RichSource {
@@ -386,7 +387,12 @@ impl SyntaxHighlight {
                 true => *style,
                 false => invalid,
             },
-            Styles::Each(styles) => styles.get(byte_index).copied().unwrap_or(invalid),
+            Styles::Lexed(source) => {
+                let scopes = source.scopes_in(byte_index..byte_index + 1);
+                scopes
+                    .first()
+                    .map_or(invalid, |scope| SynHlStyle::plain(*scope))
+            }
             Styles::Rich(source) => source.style_at(byte_index).unwrap_or(invalid),
             Styles::Markdown(source) => {
                 if byte_index >= source.bytes.len() {
@@ -403,8 +409,13 @@ impl SyntaxHighlight {
     }
 
     pub fn styles_in(&self, range: Range<usize>) -> Vec<SynHlStyle> {
-        let Styles::Markdown(source) = &self.styles else {
-            return range.map(|index| self.style_at(index)).collect();
+        let source = match &self.styles {
+            Styles::Markdown(source) => source,
+            Styles::Lexed(source) => {
+                let scopes = source.scopes_in(range).into_iter();
+                return scopes.map(SynHlStyle::plain).collect();
+            }
+            _ => return range.map(|index| self.style_at(index)).collect(),
         };
         let end = range.end.min(source.bytes.len());
         let mut styles = Vec::with_capacity(end.saturating_sub(range.start));
@@ -421,6 +432,7 @@ impl SyntaxHighlight {
     pub fn bytes(&self) -> Option<Arc<[u8]>> {
         match &self.styles {
             Styles::Markdown(source) => Some(Arc::clone(&source.bytes)),
+            Styles::Lexed(source) => Some(Arc::clone(&source.bytes)),
             Styles::Rich(source) => Some(Arc::clone(&source.bytes)),
             _ => None,
         }
@@ -444,59 +456,45 @@ impl SyntaxHighlight {
     }
 }
 
-enum ParserBackend {
-    TreeSitter { parser: Parser, tree: Option<Tree> },
-    Markdown,
-    Lexed,
-}
-
-impl ParserBackend {
-    fn tree_sitter(language: &tree_sitter::Language) -> Self {
-        let mut parser = Parser::new();
-        parser
-            .set_language(language)
-            .expect("tree-sitter language is incompatible");
-        Self::TreeSitter { parser, tree: None }
-    }
-}
-
 pub struct Highlighter {
-    markdown: Option<(u64, Arc<MarkdownSource>)>,
+    /// What the revision it is of was coloured with, which the next goes on from.
+    held: Option<(u64, Styles)>,
     document: Arc<dyn Document>,
-    backend: ParserBackend,
-    parsed_revision: Option<u64>,
-    parsed_bytes: Vec<u8>,
+    tree: Option<SyntaxTree>,
     language: Language,
     schema: Arc<dyn Schema>,
 }
 
+/// The syntax tree of a text in a programming language, made once a selection grows by it.
+struct SyntaxTree {
+    parser: Parser,
+    tree: Option<Tree>,
+    revision: u64,
+    bytes: Vec<u8>,
+}
+
 pub(crate) fn decorations(language: Language, bytes: &[u8]) -> Vec<SynHlStyle> {
-    let highlight = match language {
-        Language::Rust => SyntaxHighlight::from_scopes(rust::scopes(bytes), bytes),
-        Language::Zig => SyntaxHighlight::from_scopes(zig::scopes(bytes), bytes),
-        Language::Toml => SyntaxHighlight::from_scopes(toml::scopes(bytes), bytes),
-        Language::Markdown => {
-            SyntaxHighlight::markdown(Arc::new(MarkdownSource::new(bytes.into())))
+    match language {
+        Language::Rust | Language::Zig | Language::Toml => {
+            let scopes = language.scopes(bytes).into_iter();
+            scopes.map(SynHlStyle::plain).collect()
         }
-        Language::RichText => SyntaxHighlight::plaintext(bytes.len()),
-    };
-    highlight.styles_in(0..bytes.len())
+        Language::Markdown => {
+            let source = MarkdownSource::new(bytes.into());
+            SyntaxHighlight::markdown(Arc::new(source)).styles_in(0..bytes.len())
+        }
+        Language::RichText => {
+            vec![SynHlStyle::plain(SynHlColorScope::Unstyled); bytes.len()]
+        }
+    }
 }
 
 impl Highlighter {
     pub fn new(document: Arc<dyn Document>, language: Language) -> Self {
-        let backend = match language {
-            Language::Markdown => ParserBackend::Markdown,
-            Language::Rust => ParserBackend::tree_sitter(&tree_sitter_rust::LANGUAGE.into()),
-            Language::Zig => ParserBackend::tree_sitter(&tree_sitter_zig::LANGUAGE.into()),
-            Language::Toml | Language::RichText => ParserBackend::Lexed,
-        };
         Self {
-            markdown: None,
+            held: None,
             document,
-            backend,
-            parsed_revision: None,
-            parsed_bytes: Vec::new(),
+            tree: None,
             language,
             schema: Arc::new(Plain),
         }
@@ -507,89 +505,83 @@ impl Highlighter {
         self
     }
 
-    fn ensure_parsed(&mut self) -> Option<()> {
+    /// The syntax tree of the text as it is now, and the text, if its language has one.
+    fn parsed(&mut self) -> Option<(&Tree, &[u8])> {
+        let grammar = self.language.grammar()?;
         let revision = self.document.revision();
-        let has_tree = match &self.backend {
-            ParserBackend::TreeSitter { tree, .. } => tree.is_some(),
-            ParserBackend::Markdown | ParserBackend::Lexed => return Some(()),
-        };
-        if self.parsed_revision == Some(revision) && has_tree {
-            return Some(());
-        }
+        let changes = self
+            .tree
+            .as_ref()
+            .and_then(|held| self.document.changes_since(held.revision));
         let read = self.document.read()?;
         let document = DocumentView::new(&*read);
         let bytes = document.bytes();
-        let changes = self.parsed_revision.map(|parsed| {
-            let logged = self.document.changes_since(parsed);
-            logged.unwrap_or_else(|| TextChanges::between(&self.parsed_bytes, bytes))
-        });
-        match &mut self.backend {
-            ParserBackend::TreeSitter { parser, tree } => {
-                if let (Some(tree), Some(changes)) = (tree.as_mut(), &changes) {
-                    // From the last, so each is still where it was.
-                    for change in changes.iter().rev() {
-                        tree.edit(&input_edit(change, &self.parsed_bytes, bytes));
-                    }
-                }
-                *tree = parser.parse(bytes, tree.as_ref());
+        let held = self.tree.get_or_insert_with(|| {
+            let mut parser = Parser::new();
+            parser
+                .set_language(&grammar)
+                .expect("tree-sitter language is incompatible");
+            SyntaxTree {
+                parser,
+                tree: None,
+                revision,
+                bytes: Vec::new(),
             }
-            ParserBackend::Markdown | ParserBackend::Lexed => {}
+        });
+        if let Some(tree) = held.tree.as_mut()
+            && held.revision != revision
+        {
+            let changes = changes.unwrap_or_else(|| TextChanges::between(&held.bytes, bytes));
+            // From the last, so each is still where it was.
+            for change in changes.iter().rev() {
+                tree.edit(&input_edit(change, &held.bytes, bytes));
+            }
         }
-        self.parsed_bytes.clear();
-        self.parsed_bytes.extend_from_slice(bytes);
-        self.parsed_revision = Some(revision);
-        Some(())
+        if held.tree.is_none() || held.revision != revision {
+            held.tree = held.parser.parse(bytes, held.tree.as_ref());
+            held.bytes = bytes.to_vec();
+            held.revision = revision;
+        }
+        Some((held.tree.as_ref()?, &held.bytes))
     }
 
     pub fn highlight(&mut self) -> SyntaxHighlight {
-        if self.language == Language::RichText {
-            let Some(read) = self.document.read() else {
-                return SyntaxHighlight::plaintext(0);
-            };
-            return match read.formats() {
-                Some(formats) => SyntaxHighlight::rich(
-                    formats,
-                    read.slice(0..read.len()).into(),
-                    Arc::clone(&self.schema),
-                ),
-                None => SyntaxHighlight::plaintext(read.len()),
+        let revision = self.document.revision();
+        if let Some((held, styles)) = &self.held
+            && *held == revision
+        {
+            return SyntaxHighlight {
+                styles: styles.clone(),
             };
         }
-        if self.language == Language::Markdown {
-            let revision = self.document.revision();
-            if let Some((held, source)) = &self.markdown
-                && *held == revision
-            {
-                return SyntaxHighlight::markdown(Arc::clone(source));
-            }
-            let Some(read) = self.document.read() else {
-                return SyntaxHighlight::plaintext(0);
-            };
-            let bytes: Arc<[u8]> = read.slice(0..read.len()).into();
-            drop(read);
-            let change = self
-                .markdown
-                .as_ref()
-                .and_then(|(held, _)| self.document.changes_since(*held));
-            let source = Arc::new(match (self.markdown.take(), change) {
-                (Some((_, previous)), Some(change)) => previous.successor(bytes, &change),
-                _ => MarkdownSource::new(bytes),
-            });
-            self.markdown = Some((revision, Arc::clone(&source)));
-            return SyntaxHighlight::markdown(source);
-        }
-        if self.ensure_parsed().is_none() {
+        let changes = self
+            .held
+            .as_ref()
+            .and_then(|(held, _)| self.document.changes_since(*held));
+        let Some(read) = self.document.read() else {
             return SyntaxHighlight::plaintext(0);
+        };
+        let bytes: Arc<[u8]> = read.slice(0..read.len()).into();
+        if self.language == Language::RichText {
+            return match read.formats() {
+                Some(formats) => SyntaxHighlight::rich(formats, bytes, Arc::clone(&self.schema)),
+                None => SyntaxHighlight::plaintext(bytes.len()),
+            };
         }
-        let read = self.document.read().expect("parsed document disappeared");
-        let document = DocumentView::new(&*read);
-        let bytes = document.bytes();
-        match self.language {
-            Language::Rust => SyntaxHighlight::from_scopes(rust::scopes(bytes), bytes),
-            Language::Zig => SyntaxHighlight::from_scopes(zig::scopes(bytes), bytes),
-            Language::Toml => SyntaxHighlight::from_scopes(toml::scopes(bytes), bytes),
-            Language::Markdown | Language::RichText => SyntaxHighlight::plaintext(bytes.len()),
-        }
+        drop(read);
+        let held = self.held.take().map(|(_, styles)| styles);
+        let styles = match (self.language, held, changes) {
+            (Language::Markdown, Some(Styles::Markdown(held)), Some(changes)) => {
+                Styles::Markdown(Arc::new(held.successor(bytes, &changes)))
+            }
+            (Language::Markdown, ..) => Styles::Markdown(Arc::new(MarkdownSource::new(bytes))),
+            (_, Some(Styles::Lexed(held)), Some(changes)) => {
+                Styles::Lexed(Arc::new(held.after(bytes, &changes)))
+            }
+            (language, ..) => Styles::Lexed(Arc::new(LexedSource::new(language, bytes))),
+        };
+        self.held = Some((revision, styles.clone()));
+        SyntaxHighlight { styles }
     }
 
     pub(crate) fn node_chain(&mut self, start: usize, end: usize) -> Vec<(usize, usize)> {
@@ -606,22 +598,12 @@ impl Highlighter {
                 end.min(bytes.len()),
             );
         }
-        if self.ensure_parsed().is_none() {
-            return Vec::new();
-        }
-        let ParserBackend::TreeSitter {
-            tree: Some(tree), ..
-        } = &self.backend
-        else {
+        let language = self.language;
+        let Some((tree, bytes)) = self.parsed() else {
             return Vec::new();
         };
         let root = tree.root_node();
         let document_len = root.end_byte();
-        let bytes = self
-            .document
-            .read()
-            .map(|read| read.slice(0..read.len()).into_owned())
-            .unwrap_or_default();
         let query_end = if start == end {
             start.saturating_add(1).min(document_len)
         } else {
@@ -633,7 +615,7 @@ impl Highlighter {
         while let Some(current) = node {
             let mut range = (current.start_byte(), current.end_byte());
             let source = &bytes[range.0.min(bytes.len())..range.1.min(bytes.len())];
-            range.0 += self.language.chain_start_offset(current.kind(), source);
+            range.0 += language.chain_start_offset(current.kind(), source);
             if result.last().copied() != Some(range) {
                 result.push(range);
             }
