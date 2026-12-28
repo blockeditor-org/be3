@@ -6,7 +6,7 @@ use be_sdk_beui::beui::icons::Glyph;
 use be_type_database::DatabaseSchemaContent;
 use be_type_image::BlobFile as _;
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::presence::{CanvasCaret, CanvasCursor};
@@ -1798,7 +1798,7 @@ impl CanvasState {
             drafting.set(None);
         }
         let empty = self.entities.get_untracked(id).is_some_and(|entity| {
-            entity.shape == CanvasShape::Text && entity.text.is_empty() && !entity.locked
+            entity.shape == CanvasShape::Text && entity.text.is_empty() && !entity.is_locked()
         });
         if empty {
             self.selection.update(|selection| {
@@ -2033,14 +2033,16 @@ impl CanvasState {
     pub(crate) fn selected_unlocked(&self) -> Vec<CanvasEntity> {
         self.selected_entities()
             .iter()
-            .filter(|entity| !entity.locked)
+            .filter(|entity| !entity.is_locked())
             .cloned()
             .collect()
     }
 
     pub(crate) fn selected_path(&self) -> Option<CanvasEntity> {
         match self.selected_entities().as_slice() {
-            [entity] if !entity.locked && entity.shape == CanvasShape::Path => Some(entity.clone()),
+            [entity] if !entity.is_locked() && entity.shape == CanvasShape::Path => {
+                Some(entity.clone())
+            }
             _ => None,
         }
     }
@@ -2086,7 +2088,9 @@ impl CanvasState {
     }
 
     pub(crate) fn selection_has_unlocked(&self) -> bool {
-        self.selected_entities().iter().any(|entity| !entity.locked)
+        self.selected_entities()
+            .iter()
+            .any(|entity| !entity.is_locked())
     }
 
     /// What selecting `id` selects: its whole group, unless that one is entered.
@@ -2269,7 +2273,7 @@ impl CanvasState {
             .collect();
         let swept = WorldRect::from_points(from, to).expanded(radius);
         let erasable =
-            |entity: &CanvasEntity| !entity.hidden && !entity.locked && !entity.is_frame();
+            |entity: &CanvasEntity| !entity.hidden && !entity.is_locked() && !entity.is_frame();
         let hit: Vec<CanvasEntity> = self
             .entities
             .near_untracked(swept)
@@ -2324,8 +2328,8 @@ impl CanvasState {
     /// copy would lack what is not read.
     fn leave_unread(&self) {
         let selected = self.selected_entities();
-        if selected.iter().any(|entity| entity.unread) {
-            let read = selected.iter().filter(|entity| !entity.unread);
+        if selected.iter().any(|entity| entity.misread.is_some()) {
+            let read = selected.iter().filter(|entity| entity.misread.is_none());
             self.selection.set(read.map(|entity| entity.id).collect());
         }
     }
@@ -2454,14 +2458,14 @@ impl CanvasState {
     pub(crate) fn selection_can_unlock(&self) -> bool {
         self.selected_entities()
             .iter()
-            .any(|entity| entity.locked && !entity.unread)
+            .any(|entity| entity.locked && entity.misread.is_none())
     }
 
     pub(crate) fn set_selection_locked(&self, locked: bool) {
         let before = self
             .selected_entities()
             .iter()
-            .filter(|entity| entity.locked != locked && !entity.unread)
+            .filter(|entity| entity.locked != locked && entity.misread.is_none())
             .cloned()
             .collect::<Vec<_>>();
         let after = before
@@ -2554,7 +2558,7 @@ impl CanvasState {
         let selected: HashSet<_> = self
             .selected_entities()
             .iter()
-            .filter(|entity| !entity.locked)
+            .filter(|entity| !entity.is_locked())
             .map(|entity| entity.id)
             .collect();
         let places: Vec<usize> = selected
@@ -3123,10 +3127,10 @@ pub(crate) fn selected_outlines(
         .collect()
 }
 
-/// Whether deleting takes `entity`: one locked by a person does not go, and one locked as this
-/// build does not read it could not be unlocked first.
+/// Whether deleting takes `entity`: one a person locked does not go, and one this build does not
+/// read all of does.
 pub(crate) fn removable(entity: &CanvasEntity) -> bool {
-    !entity.locked || entity.unread
+    !entity.locked
 }
 
 pub(crate) fn attach_component(
@@ -3144,7 +3148,7 @@ pub(crate) fn attach_component(
             entity.components.push(CanvasComponent {
                 schema_id,
                 values: BTreeMap::new(),
-                unread: BTreeSet::new(),
+                unread: BTreeMap::new(),
             });
         }
     }
@@ -3168,6 +3172,7 @@ pub(crate) fn set_component_value(
         else {
             continue;
         };
+        component.unread.remove(&field_id);
         match value.clone() {
             Some(value) => component.values.insert(field_id, value),
             None => component.values.remove(&field_id),
@@ -3374,7 +3379,7 @@ impl CanvasState {
                     self.focus_editor(Some(entity.id));
                 }
             }
-            (shape, _) if !entity.locked && (shape == CanvasShape::Text || labels(shape)) => {
+            (shape, _) if !entity.is_locked() && (shape == CanvasShape::Text || labels(shape)) => {
                 self.edit_text_at(entity.id, TextEntry::All);
             }
             (CanvasShape::Block | CanvasShape::Image, Some(block_id)) => {

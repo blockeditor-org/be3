@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};
 use be_sdk_beui::beui::dock::{DockAlign, DockBarPlacement, DockEdge, DockMode};
 use be_sdk_beui::beui::dock::{
@@ -216,7 +218,7 @@ fn CellEditor(data: Data) -> NodeId {
         let (Line::Row(row), field) = (selection.line, selection.field?) else {
             return None;
         };
-        data.is_unread(row, field).then_some(field)
+        data.misread(row, field).map(|misread| (field, misread))
     });
     let changed = move |change: DatabaseValueChange| {
         if let Some(selection) = data.selected.get_untracked() {
@@ -244,7 +246,7 @@ fn CellEditor(data: Data) -> NodeId {
                         <DatabaseValueEditor
                             fields={move || field.get().into_iter().collect::<Vec<_>>()}
                             values={values}
-                            unread={move || unread.get().into_iter().collect::<Vec<_>>()}
+                            unread={move || unread.get().into_iter().collect::<BTreeMap<_, _>>()}
                             labels={labels}
                             disabled={read_only}
                             prefix="database-view.cell-editor"

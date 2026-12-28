@@ -873,10 +873,10 @@ impl<S: ObjectStore> Tracker<S> {
             .filter(|field| Some(field.id) != title_field)
             .filter_map(|field| {
                 let entry = entry.as_ref()?;
-                if entry.is_unread(field.id) {
+                if let Some(misread) = entry.misread(field.id) {
                     return Some(FieldView {
                         name: field.name.clone(),
-                        text: be_block_content::NEWER.to_owned(),
+                        text: be_block_content::unread(misread).to_owned(),
                         links: Vec::new(),
                     });
                 }
@@ -1430,7 +1430,7 @@ impl<S: ObjectStore> Tracker<S> {
         assignment: &Assignment,
         labels: &Labels,
     ) -> Result<be_block_content::Edit, String> {
-        if field.unread || current.is_unread(field.id) {
+        if field.locks(current) {
             return Err(format!(
                 "{} holds what only a newer version reads",
                 field.name

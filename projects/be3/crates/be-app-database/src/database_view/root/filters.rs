@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use be_sdk_beui::be_block_content::ObjectId;
+use be_sdk_beui::be_block_content::{ObjectId, unread};
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::{ICON_LIST_FILTER, ICON_PLUS, ICON_X};
 use be_sdk_beui::beui::reactive::*;
@@ -147,8 +147,8 @@ pub fn summary(filter: &ViewFilter, fields: &[DatabaseField], labels: &ValueLabe
     else {
         return "Any row".to_owned();
     };
-    if filter.unread {
-        return format!("{} {}", field.name, be_sdk_beui::be_block_content::NEWER);
+    if let Some(misread) = filter.misread {
+        return format!("{}: {}", field.name, unread(misread));
     }
     let kind = Kind::of(&filter.condition);
     let detail = match &filter.condition {
@@ -397,7 +397,8 @@ pub fn FilterEditor(data: Data, id: ObjectId) -> NodeId {
         data.operate_view(DatabaseView::set_filter_condition(id, &next));
     };
     let picked = |_: DatabaseBlockPickRequest| {};
-    let off = create_memo(move || data.read_only.get() || filter.with(|filter| filter.unread));
+    let off =
+        create_memo(move || data.read_only.get() || filter.with(|filter| filter.misread.is_some()));
     let (condition_off, value_off, text_off) = (off, off, off);
     let labels = data.labels;
     view! {

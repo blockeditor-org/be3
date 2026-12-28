@@ -1,10 +1,12 @@
 use std::collections::BTreeMap;
 
-use be_block_model::{Anchor, BlockRef, Change, Document, Edit, List, Map, Model, ObjectId};
+use be_block_model::{
+    Anchor, BlockRef, Change, Document, Edit, List, Map, Misread, Model, ObjectId,
+};
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 
-use be_block_content::{ChildChange, Root};
+use be_block_content::{ChildChange, Root, unread};
 
 const ROWS: Uuid = Uuid::from_u128(0x7a1c_52e0_9b4d_4f36_8d2a_6c1e_0f93_b5d7);
 
@@ -71,10 +73,9 @@ impl DatabaseRow {
         self.values.get(&field)
     }
 
-    /// Whether `field`'s cell holds what this build does not read: a newer one made it, and it
-    /// takes no change here.
-    pub fn is_unread(&self, field: Uuid) -> bool {
-        self.values.is_unread(&field)
+    /// Why this build does not read `field`'s cell, if it does not (`Map::misread`).
+    pub fn misread(&self, field: Uuid) -> Option<Misread> {
+        self.values.misread(&field)
     }
 
     pub fn page(&self) -> Option<Uuid> {
@@ -239,7 +240,7 @@ impl Inverse {
                 inverse: String::new(),
             },
             default_option: None,
-            unread: false,
+            misread: None,
         }
     }
 
@@ -367,10 +368,11 @@ impl Database {
 
     pub fn title(&self, row: ObjectId, title_field: Option<Uuid>) -> String {
         let title = title_field
-            .and_then(|field| self.rows.get(row)?.value(field).cloned())
-            .and_then(|value| match value {
-                DatabaseValue::String(text) if !text.trim().is_empty() => Some(text),
-                _ => None,
+            .zip(self.rows.get(row))
+            .and_then(|(field, row)| match row.value(field) {
+                Some(DatabaseValue::String(text)) if !text.trim().is_empty() => Some(text.clone()),
+                Some(_) => None,
+                None => row.misread(field).map(|misread| unread(misread).to_owned()),
             });
         title.unwrap_or_else(|| self.short_id(row))
     }
@@ -469,7 +471,8 @@ impl Database {
             if value.is_none() {
                 let empty_after = |id: ObjectId| {
                     let values = content.field(id, DatabaseRow::VALUES);
-                    values.keys().all(|key| id == existing && *key == field)
+                    let mut keys = values.keys().chain(values.unread().map(|(key, _)| key));
+                    keys.all(|key| id == existing && *key == field)
                 };
                 let trailing = rows.iter().rev().take_while(|id| empty_after(**id));
                 edit.0

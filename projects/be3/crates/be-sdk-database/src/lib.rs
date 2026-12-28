@@ -2,8 +2,8 @@ use beui::Overflow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use be_sdk_beui::be_block_content;
-use be_sdk_beui::be_block_content::ObjectId;
 use be_sdk_beui::be_block_content::be_block_model::{BlockRef, Touched};
+use be_sdk_beui::be_block_content::{Misread, ObjectId, unread as unread_words};
 pub use be_sdk_ui_database::ValueLabels;
 use be_sdk_ui_database::{
     DatabaseValueChange, block_reference_text, database_value_text, field_type_label,
@@ -48,9 +48,10 @@ pub struct DatabaseBlockPickRequest {
 pub fn DatabaseValueEditor(
     fields: Prop<Vec<DatabaseField>>,
     values: Prop<RowValues>,
-    /// The fields whose value this build does not read: each says so in its place.
-    #[prop(default = Vec::new())]
-    unread: Prop<Vec<Uuid>>,
+    /// The fields whose value this build does not read, and why: each says so in its place, and a
+    /// damaged one can be cleared.
+    #[prop(default = BTreeMap::new())]
+    unread: Prop<BTreeMap<Uuid, Misread>>,
     #[prop(default = Reader::new(ValueLabels::new))] labels: Reader<ValueLabels>,
     #[prop(default = false)] disabled: Prop<bool>,
     #[prop(default = String::new())] prefix: Prop<String>,
@@ -73,7 +74,7 @@ pub fn DatabaseValueEditor(
             <ForEach value={keys}>|id: Uuid| {
                 let field = field_of(fields, id);
                 let value = value_of(values, id);
-                let unread = create_memo(move || unread.with(|unread| unread.contains(&id)));
+                let unread = create_memo(move || unread.with(|unread| unread.get(&id).copied()));
                 let test_id = format!("{}.field.{id}", prefix.get_untracked());
                 view! {
                     <DatabaseValueRow
@@ -98,7 +99,7 @@ pub fn DatabaseValueEditor(
 fn DatabaseValueRow(
     field: Memo<Option<DatabaseField>>,
     value: Memo<Option<DatabaseValue>>,
-    unread: Memo<bool>,
+    unread: Memo<Option<Misread>>,
     labels: Reader<ValueLabels>,
     headings: Memo<bool>,
     disabled: Memo<bool>,
@@ -115,18 +116,10 @@ fn DatabaseValueRow(
         })
     });
     let set = create_memo(move || {
-        headings.get() && value.with(Option::is_some) && !disabled.get() && !unread.get()
+        headings.get() && value.with(Option::is_some) && !disabled.get() && unread.get().is_none()
     });
     let control_id = id.clone();
-    let clear = move || {
-        if let Some(field_id) = field.with_untracked(|field| field.as_ref().map(|field| field.id)) {
-            on_change.call(DatabaseValueChange {
-                field_id,
-                value: None,
-                continuous: false,
-            });
-        }
-    };
+    let clear = clearing(field, on_change);
     view! {
         <List spacing=SPACING>
             <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
@@ -174,7 +167,7 @@ enum Control {
 fn DatabaseValueControl(
     field: Memo<Option<DatabaseField>>,
     value: Memo<Option<DatabaseValue>>,
-    unread: Memo<bool>,
+    unread: Memo<Option<Misread>>,
     labels: Reader<ValueLabels>,
     disabled: Memo<bool>,
     id: String,
@@ -185,7 +178,7 @@ fn DatabaseValueControl(
     view! {
         <Dynamic
             value={move || {
-                let unread = unread.get();
+                let unread = unread.get().is_some();
                 field.with(|field| {
                     field.as_ref().map(|field| match field.field_type {
                         _ if unread => Control::Unread,
@@ -206,7 +199,15 @@ fn DatabaseValueControl(
             let on_submit = forward(on_submit);
             match control {
                 Control::Unread => view! {
-                    <UnreadValue field={field} value={value} labels={labels} id={test_id} />
+                    <UnreadValue
+                        field={field}
+                        value={value}
+                        unread={unread}
+                        labels={labels}
+                        disabled={disabled}
+                        id={test_id}
+                        on_change={on_change}
+                    />
                 },
                 Control::Of(DatabaseFieldType::String) => view! {
                     <StringValue
@@ -298,22 +299,61 @@ fn DatabaseValueControl(
     }
 }
 
-/// A value this build may not change: what it reads of it, or that a newer version made it.
+/// What clears the field's value.
+fn clearing(
+    field: Memo<Option<DatabaseField>>,
+    on_change: Callback<DatabaseValueChange>,
+) -> impl Fn() + Copy + 'static {
+    move || {
+        if let Some(field_id) = field.with_untracked(|field| field.as_ref().map(|field| field.id)) {
+            on_change.call(DatabaseValueChange {
+                field_id,
+                value: None,
+                continuous: false,
+            });
+        }
+    }
+}
+
+/// A value this build does not read, or of a field it does not: what it reads of it, or why it
+/// reads none, with a button that clears it if it is damaged.
 #[component]
 fn UnreadValue(
     field: Memo<Option<DatabaseField>>,
     value: Memo<Option<DatabaseValue>>,
+    unread: Memo<Option<Misread>>,
     labels: Reader<ValueLabels>,
+    disabled: Memo<bool>,
     id: String,
+    on_change: Callback<DatabaseValueChange>,
 ) -> NodeId {
-    let text = create_memo(move || {
-        let (Some(field), Some(value)) = (field.get(), value.get()) else {
-            return be_sdk_beui::be_block_content::NEWER.to_owned();
-        };
-        labels.with(|labels| database_value_text(&value, &field, labels))
+    let text = create_memo(move || match (field.get(), value.get()) {
+        (Some(field), Some(value)) => {
+            labels.with(|labels| database_value_text(&value, &field, labels))
+        }
+        _ => (unread.get()).map_or_else(String::new, |misread| unread_words(misread).to_owned()),
     });
+    let clears = create_memo(move || {
+        unread.get() == Some(Misread::Damaged)
+            && !disabled.get()
+            && field.with(|field| field.as_ref().is_some_and(|field| field.misread.is_none()))
+    });
+    let clear = clearing(field, on_change);
     view! {
-        <Text color=TextColor::Muted @test_id={id}>{text}</Text>
+        <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
+            <Text color=TextColor::Muted @test_id={id.clone()}>{text}</Text>
+            <Show value={clears}>|| {
+                let id = format!("{id}.clear"); view! {
+                    <Button
+                        icon_only=true
+                        glyph=ICON_X
+                        label="Clear"
+                        @test_id={id}
+                        on_click={clear}
+                    />
+                }
+            }</Show>
+        </List>
     }
 }
 

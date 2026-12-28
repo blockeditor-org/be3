@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use be_sdk_beui::be_block_content::{BlockContent, ObjectId};
 use be_sdk_beui::beui::icons::{
     ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, ICON_ELLIPSIS, ICON_EXTERNAL_LINK, ICON_FILE_PLUS_CORNER,
@@ -78,14 +80,14 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
             }
         });
     };
-    let title_unread = create_memo(move || {
-        (data.title_field.get()).is_some_and(|field| data.is_unread(row, field))
+    let title_locked = create_memo(move || {
+        (data.title_field.get()).is_some_and(|field| data.is_locked(row, field))
     });
     let retitled = move |text: String| {
         let Some(field) = data.title_field.get_untracked() else {
             return;
         };
-        if title_unread.get_untracked() {
+        if title_locked.get_untracked() {
             return;
         }
         data.set_value(row, field, Some(DatabaseValue::String(text.clone())));
@@ -105,7 +107,7 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
         page.get()
             .map(|page| ChildTarget::new(page, TextContent::CONTENT_TYPE))
     });
-    let title_off = create_memo(move || data.read_only.get() || title_unread.get());
+    let title_off = create_memo(move || data.read_only.get() || title_locked.get());
     let (page_off, delete_off) = (data.read_only, data.read_only);
     let editor = data.editor();
     let row = view! {
@@ -228,9 +230,9 @@ fn Property(data: Data, row: ObjectId, field: Uuid) -> NodeId {
                 .unwrap_or_default()
         })
     });
-    let unread = create_memo(move || data.is_unread(row, field));
+    let unread = create_memo(move || data.misread(row, field));
     let choice = create_memo(move || {
-        !unread.get()
+        unread.get().is_none()
             && known.with(|known| {
                 known
                     .as_ref()
@@ -269,7 +271,7 @@ fn Property(data: Data, row: ObjectId, field: Uuid) -> NodeId {
                             <DatabaseValueEditor
                                 fields={move || known.get().into_iter().collect::<Vec<_>>()}
                                 values={values}
-                                unread={move || unread.get().then_some(field).into_iter().collect::<Vec<_>>()}
+                                unread={move || unread.get().map(|why| (field, why)).into_iter().collect::<BTreeMap<_, _>>()}
                                 labels={labels}
                                 disabled={value_off}
                                 prefix="database-view.detail"
@@ -344,7 +346,7 @@ fn LinkSection(data: Data, row: ObjectId, field: Uuid) -> NodeId {
         wanted.push(link);
         data.set_value(row, field, Some(DatabaseValue::Links(wanted)));
     };
-    let add_off = create_memo(move || data.read_only.get() || data.is_unread(row, field));
+    let add_off = create_memo(move || data.read_only.get() || data.is_locked(row, field));
     view! {
         <List spacing=Space::Xs>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>

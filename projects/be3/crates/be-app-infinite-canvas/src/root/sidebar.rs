@@ -112,7 +112,7 @@ fn FrameSection(state: CanvasState) -> NodeId {
             .map(|entity| entity.text.to_str_lossy().into_owned())
             .unwrap_or_default()
     });
-    let locked = create_memo(move || frame.get().is_none_or(|entity| entity.locked));
+    let locked = create_memo(move || frame.get().is_none_or(|entity| entity.is_locked()));
     let first = create_memo(move || {
         frame.get().is_some_and(|entity| {
             state
@@ -188,7 +188,7 @@ fn FrameBackground(
         None => CommonValue::None,
     });
     let set = move |fill: Option<CanvasColor>| {
-        let Some(held) = frame.get_untracked().filter(|entity| !entity.locked) else {
+        let Some(held) = frame.get_untracked().filter(|entity| !entity.is_locked()) else {
             return;
         };
         let mut updated = held.clone();
@@ -249,7 +249,7 @@ fn SelectionSummary(state: CanvasState) -> NodeId {
             [entity] => format!(
                 "{} selected{}",
                 entity_kind_label(entity),
-                match entity.locked {
+                match entity.is_locked() {
                     true => " · Locked",
                     false => "",
                 }
@@ -297,7 +297,7 @@ fn TransformSection(state: CanvasState) -> NodeId {
 #[component]
 fn TransformFields(state: CanvasState) -> NodeId {
     let entity = create_memo(move || state.selected_entities().last().cloned());
-    let locked = create_memo(move || entity.get().is_none_or(|entity| entity.locked));
+    let locked = create_memo(move || entity.get().is_none_or(|entity| entity.is_locked()));
     let resize = create_memo(move || match entity.get() {
         Some(entity) => state.resize_mode(&entity),
         None => ResizeMode::None,
@@ -472,7 +472,7 @@ fn EditorScale(state: CanvasState) -> NodeId {
         Some(entity) if entity.shape == CanvasShape::Editor => entity.scale as f64 * 100.0,
         _ => 100.0,
     });
-    let locked = create_memo(move || entity.get().is_none_or(|entity| entity.locked));
+    let locked = create_memo(move || entity.get().is_none_or(|entity| entity.is_locked()));
     let changed = move |value: f64| {
         let Some(held) = entity.get_untracked() else {
             return;
@@ -524,7 +524,7 @@ fn ArrangeSection(state: CanvasState) -> NodeId {
         !state
             .selected_entities()
             .iter()
-            .any(|entity| !entity.locked)
+            .any(|entity| !entity.is_locked())
     });
     let cannot_unlock = create_memo(move || !state.selection_can_unlock());
     let horizontal = move || state.distribute_selection(true);

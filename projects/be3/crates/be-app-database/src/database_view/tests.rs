@@ -33,6 +33,7 @@ mod a_card_carried_into_another_column_lands_where_its_gap_opened;
 mod a_card_carried_over_a_sorted_column_opens_its_gap_where_the_sort_puts_it;
 mod a_card_over_a_sorted_column_lands_where_the_sort_has_it_once_a_card_arrives;
 mod a_cell_or_field_of_a_newer_version_says_so_and_takes_no_edit;
+mod a_damaged_cell_says_so_and_is_cleared_or_written_over;
 mod a_filter_hides_the_rows_it_rejects;
 mod a_list_groups_rows_by_status_and_folds_the_closed_ones;
 mod a_list_shows_each_row_by_its_short_id_and_opens_it_beside_the_list;
@@ -285,7 +286,7 @@ fn field(field_type: DatabaseFieldType) -> DatabaseField {
         block_options: Default::default(),
         relation_options: Default::default(),
         default_option: None,
-        unread: false,
+        misread: None,
     }
 }
 

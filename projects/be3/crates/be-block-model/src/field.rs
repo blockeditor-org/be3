@@ -4,7 +4,8 @@ use be_wasm_schema::{Decode, Encode, Schema};
 
 use crate::stored::{decode, encode};
 use crate::{
-    Anchor, Change, Encoded, Items, Model, Object, ObjectId, Place, Shape, Tree, Value, schema,
+    Anchor, Change, Encoded, Items, Misread, Model, Object, ObjectId, Place, Shape, Tree, Value,
+    schema,
 };
 
 /// A field of a `Model`: a register (any `Schema` type with a default), or a collection that
@@ -344,19 +345,22 @@ impl<M, T: Model> FieldRef<M, List<T>> {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Map<K, V> {
     entries: BTreeMap<K, V>,
-    unread: BTreeMap<K, Encoded>,
+    unread: BTreeMap<K, (Misread, Encoded)>,
 }
 
 impl<K: Ord, V> Map<K, V> {
-    /// Whether the entry of `key` is one this build does not read. It is kept as it is, is none of
-    /// the entries, and takes no change.
-    pub fn is_unread(&self, key: &K) -> bool {
-        self.unread.contains_key(key)
+    /// Why this build does not read the entry of `key`, if it does not. Such a one is kept as it
+    /// is and is none of the entries. One a newer build made takes no change; a damaged one may be
+    /// written over, or removed.
+    pub fn misread(&self, key: &K) -> Option<Misread> {
+        self.unread.get(key).map(|(misread, _)| *misread)
     }
 
-    /// The keys whose entries this build does not read (`is_unread`).
-    pub fn unread(&self) -> impl Iterator<Item = &K> {
-        self.unread.keys()
+    /// The keys whose entries this build does not read, and why (`misread`).
+    pub fn unread(&self) -> impl Iterator<Item = (&K, Misread)> {
+        self.unread
+            .iter()
+            .map(|(key, (misread, _))| (key, *misread))
     }
 }
 
@@ -422,7 +426,10 @@ where
             let Ok(key) = decode(key) else { continue };
             match decode(value) {
                 Ok(value) => read.entries.insert(key, value).map(drop),
-                Err(_) => read.unread.insert(key, value.clone()).map(drop),
+                Err(misread) => {
+                    let kept = (misread, value.clone());
+                    read.unread.insert(key, kept).map(drop)
+                }
             };
         }
         read
@@ -433,7 +440,7 @@ where
             self.entries
                 .iter()
                 .map(|(key, value)| (encode(key), encode(value)))
-                .chain((self.unread.iter()).map(|(key, value)| (encode(key), value.clone())))
+                .chain((self.unread.iter()).map(|(key, (_, value))| (encode(key), value.clone())))
                 .collect(),
         )
     }

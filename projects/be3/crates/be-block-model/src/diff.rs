@@ -4,13 +4,13 @@
 
 use be_lib_diff::{Region, changed_regions, text_regions};
 use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::sync::OnceLock;
 
 use crate::grid::{Cells, Paint};
 use crate::latest::Stamped;
 use crate::marks::{Expand, Marks, Name, Rich, Scope, Value as MarkValue};
 use crate::{
-    Anchor, Change, Document, Edit, Items, Model, Object, ObjectId, Place, Sequence, Value,
-    local_client,
+    Anchor, Change, Document, Items, Model, Object, ObjectId, Place, Sequence, Value, local_client,
 };
 
 /// Who makes what a document follows another with (`Document::follow`): no device, so the
@@ -21,8 +21,10 @@ impl<R: Model> Document<R> {
     /// This document made to show what `new` does by changing it (`changes_to`), so an edit made
     /// on it before still finds what it names.
     pub fn follow(&mut self, new: &Self) {
-        let changes = crate::as_client(FOLLOWER, || self.changes_to(new));
-        self.apply(&Edit(changes));
+        let (mut tree, _) = crate::as_client(FOLLOWER, || self.toward(new, true));
+        tree.keep_as(&new.tree);
+        self.tree = tree;
+        self.references = OnceLock::new();
     }
 
     /// The changes that make this document into `new`: objects matched by id, each object `new`
@@ -36,12 +38,21 @@ impl<R: Model> Document<R> {
     /// items already in `new`'s order where they are and moves only the rest. A rich text's
     /// marks are matched by what they format (their visible range, key and value), once its text
     /// is spliced: only `new`'s positions count, never ids or positions `new` minted itself (a
-    /// document loaded from bytes names its text afresh).
+    /// document loaded from bytes names its text afresh). What is locked here stays as it is.
     pub fn changes_to(&self, new: &Self) -> Vec<Change> {
+        self.toward(new, false).1
+    }
+
+    /// The changes that make this document into `new` (`changes_to`), and what they made of its
+    /// tree: over what is locked too, or not.
+    fn toward(&self, new: &Self, over_locked: bool) -> (crate::Tree, Vec<Change>) {
         let mut work = self.tree.clone();
         let mut changes = Vec::new();
+        let mut held_back = false;
         let mut apply = |work: &mut crate::Tree, change: Change| {
-            if work.apply(R::kind, &change) {
+            if !over_locked && work.locks(R::kind, &change) {
+                held_back = true;
+            } else if work.apply_to_locked(R::kind, &change) {
                 changes.push(change);
             }
         };
@@ -148,10 +159,10 @@ impl<R: Model> Document<R> {
             }
         }
         debug_assert!(
-            reads_alike(&work, &new.tree),
+            held_back || reads_alike(&work, &new.tree),
             "the changes made toward a document read as it"
         );
-        changes
+        (work, changes)
     }
 }
 

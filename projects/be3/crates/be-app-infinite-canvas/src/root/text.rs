@@ -161,7 +161,7 @@ pub(crate) fn EntityText(
                 ),
                 entity.style.opacity,
             ),
-            locked: entity.locked,
+            locked: entity.is_locked(),
             region: text_region(&entity),
             turn: text_turn(&entity),
         })
