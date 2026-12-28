@@ -91,9 +91,8 @@ pub(super) fn DockPage(dock: State, leaf: LeafId) -> NodeId {
         let after = dock.left_after(leaf).map(Page::After);
         // The page carried shows where it would land. Any other stays built under what is shown over it,
         // as the places are among its bars.
-        if dock.carries_page_of(leaf) {
-            let own = || Page::After(state.with(|state| state.active_entry(leaf)));
-            return vec![after.unwrap_or_else(own)];
+        if let Some(after) = after.filter(|_| dock.carries_page_of(leaf)) {
+            return vec![after];
         }
         let shown = match state.with(|state| state.active_entry(leaf).and_then(Entry::group)) {
             Some(group) => Page::Group(group),
@@ -108,10 +107,8 @@ pub(super) fn DockPage(dock: State, leaf: LeafId) -> NodeId {
     });
     let inert = create_memo(move || left.with(Option::is_some));
     let covered = dock.provide_covered(Some(leaf), inert);
-    let node = NodeRef::new();
-    dock.measure_pages(leaf, node);
     let view = view! {
-        <Layers @node_ref=&node>
+        <Layers>
             <ForEach value={pages}>|page: Page| {
                 let stays = create_memo(move || {
                     let after = matches!(page, Page::After(_));
@@ -183,26 +180,6 @@ fn Lingering(dock: State, page: Page) -> NodeId {
 }
 
 impl State {
-    /// Notes how large `node`, the page of `leaf`, is as a carry of the dock's own is lifted, for each
-    /// tab of the pane.
-    fn measure_pages(&self, leaf: LeafId, node: NodeRef) {
-        let dock = *self;
-        let carrying = create_memo(move || dock.carried().is_some());
-        create_effect_on_change(
-            move || carrying.get(),
-            move |&carrying, _| {
-                let size = node.try_get().filter(|_| carrying);
-                let size = size.and_then(|node| measure(node).get_untracked());
-                let Some(size) = size.map(|measured| measured.size()) else {
-                    return;
-                };
-                let entries = dock.state.with_untracked(|state| state.entries(leaf));
-                dock.page_sizes
-                    .update(|sizes| sizes.extend(entries.into_iter().map(|entry| (entry, size))));
-            },
-        );
-    }
-
     /// Whether something `entry` shows is yet to be built or to open.
     fn entry_opens(&self, entry: Entry) -> bool {
         self.entry_shows(entry)

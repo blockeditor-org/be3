@@ -398,8 +398,9 @@ struct State {
     bars: Stored<RefCell<HashMap<LeafId, TabBar>>>,
     /// The panels built now, kept by the dock's `KeepAlive` (`Held::Panel`).
     panels: Signal<HashMap<TabId, NodeId>>,
-    /// How large the page of each tab was as the dock's carry was lifted.
-    page_sizes: Signal<HashMap<Entry, Vec2>>,
+    /// How large each panel was as it was last seen but in a carry of the dock's, which it keeps
+    /// while that lasts.
+    panel_sizes: Signal<HashMap<TabId, Vec2>>,
     /// How many views show each tab's panel now: panes and the fullscreen view, not the back
     /// preview, which only pictures the page a back gesture goes to.
     showing: Stored<RefCell<HashMap<TabId, usize>>>,
@@ -2313,7 +2314,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         fullscreen_layer: NodeRef::new(),
         fullscreen_window: NodeRef::new(),
         panels: create_signal(HashMap::default()),
-        page_sizes: create_signal(HashMap::default()),
+        panel_sizes: create_signal(HashMap::default()),
         showing: store(RefCell::default()),
         hosts,
         shown: kept_shown().unwrap_or_else(|| create_memo(|| true)),
@@ -3932,7 +3933,7 @@ fn DockShownBody(dock: State, shown: Memo<Option<TabId>>) -> NodeId {
             <Show value={occupied}>
                 <ListItem grow=1.0>
                     <DockBarred dock holder={BarHolder::Tab(shown)}>
-                        <fluid::DockHeldSize dock>
+                        <fluid::DockHeldSize dock tab={panel}>
                             <DockPanel dock tab={panel} />
                         </fluid::DockHeldSize>
                     </DockBarred>

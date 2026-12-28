@@ -21,10 +21,16 @@ fn a_tab_dragged_over_the_panes_sends_the_apps_nothing_until_it_is_dropped() {
     host.pause(1000);
 
     host.run(&["frames"]);
-    for at in ["1085,400", "700,700", "275,400", "1085,400"] {
+    // Carried from the lower edge to the left one, the text's bar is out of the window for two frames.
+    for (at, times) in [
+        ("1085,400", 1),
+        ("700,700", 1),
+        ("275,400", 3),
+        ("1085,400", 1),
+    ] {
         host.run(&["move", at]);
         host.pause(1000);
-        bars_laid_out(stepping(&mut host), 1, at);
+        bars_laid_out(stepping(&mut host), times, at);
         host.run(&["frames"]);
     }
 
@@ -114,11 +120,11 @@ fn stepping(host: &mut HostTest) -> Vec<(String, u64)> {
     apps.filter_map(count).collect()
 }
 
-/// The canvas's tool bars are laid out for where its pane comes to rest, which it hears of `times`:
-/// no app draws for anything else, nor as the panes move.
+/// The tool bars of the canvas, and of the text where it would land, are laid out for where their panes
+/// come to rest, which each hears of `times`: no app draws for anything else, nor as the panes move.
 fn bars_laid_out(steps: Vec<(String, u64)>, times: u64, at: &str) {
     for (app, steps) in steps.into_iter().filter(|(app, _)| app != "be3.stack") {
-        let told = ["be3.infinite-canvas", "be3.workspace-ui"].contains(&app.as_str());
+        let told = ["be3.infinite-canvas", "be3.text", "be3.workspace-ui"].contains(&app.as_str());
         assert!(
             told && steps <= times,
             "{app} stepped {steps} times at {at}"

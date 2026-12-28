@@ -1435,24 +1435,39 @@ fn collapsed(rect: Rect, direction: Direction, first: bool) -> Rect {
 /// moves: resizing a panel each frame would lay out and present every app and program in it again
 /// (projects/be3/guides/apps/runtime.md, Settling).
 #[component]
-pub(super) fn DockHeldSize(dock: State, children: Child) -> NodeId {
+pub(super) fn DockHeldSize(
+    dock: State,
+    /// The tab whose panel it is, which holds its size wherever the carry shows it.
+    #[prop(default = None)]
+    tab: Prop<Option<TabId>>,
+    children: Child,
+) -> NodeId {
     let within = use_context::<Springing>();
-    let held = create_signal(None::<Vec2>);
-    let canvas = NodeRef::new();
+    let tab = tab.memo();
+    let sizes = dock.panel_sizes;
     // A carried tool bar only opens and closes bands, so the panels beside them resize then.
     let carrying = create_memo(move || dock.carried().is_some());
-    // A pane that a carry opens had no size as it was lifted.
-    create_effect_on_change(
-        move || carrying.get(),
-        move |&carrying, _| {
-            let size = carrying
-                .then(|| canvas.try_get())
-                .flatten()
-                .and_then(|canvas| measure(canvas).get_untracked())
-                .map(|measured| measured.size());
-            held.set(size);
-        },
-    );
+    let held = create_memo(move || {
+        let tab = tab.get().filter(|_| carrying.get())?;
+        // One hidden before the carry is laid out for the pane that shows it now.
+        let mode = dock.mode.get();
+        if !dock.state.with(|state| state.is_shown(tab, mode)) {
+            return None;
+        }
+        sizes.with(|sizes| sizes.get(&tab).copied())
+    });
+    let canvas = NodeRef::new();
+    create_effect(move || {
+        let Some(tab) = tab.get().filter(|_| !carrying.get()) else {
+            return;
+        };
+        let measured = canvas.try_get().and_then(|canvas| measure(canvas).get());
+        if let Some(size) = measured.map(|measured| measured.size()) {
+            sizes.update(|sizes| {
+                sizes.insert(tab, size);
+            });
+        }
+    });
     let arrangement = create_memo(move || {
         let held = held.get();
         Some(CanvasArrangement::new(move |size| {
@@ -1532,9 +1547,8 @@ pub(super) fn DockJoined(dock: State, leaf: LeafId, whole: bool) -> NodeId {
     }
 }
 
-/// The page of `entry` in the pane `leaf`, where a drop would show it, as large as it was as the
-/// carry was lifted, so that no app is laid out for a place until the drop: the pane shows what it
-/// has room for of it. Nothing of one that was never shown, which only the drop starts.
+/// The page of `entry` in the pane `leaf`, where a drop would show it, its panels as large as they
+/// were (`DockHeldSize`). Nothing of one that was never shown, which only the drop starts.
 #[component]
 pub(super) fn DockPageAfter(dock: State, leaf: LeafId, entry: Option<Entry>) -> NodeId {
     let Some(entry) = entry.filter(|entry| untrack(|| dock.is_built(*entry))) else {
@@ -1542,8 +1556,7 @@ pub(super) fn DockPageAfter(dock: State, leaf: LeafId, entry: Option<Entry>) -> 
             <Frame />
         };
     };
-    provide_context(Springing::never());
-    let body = match entry {
+    match entry {
         Entry::Tab(tab) => {
             let holder = dock.state.with_untracked(|state| state.locate(entry));
             view! {
@@ -1557,19 +1570,6 @@ pub(super) fn DockPageAfter(dock: State, leaf: LeafId, entry: Option<Entry>) -> 
         Entry::Group(group) => view! {
             <DockTreeView dock tree={Tree::Group(group)} />
         },
-    };
-    let sizes = dock.page_sizes;
-    let size = create_memo(move || sizes.with(|sizes| sizes.get(&entry).copied()));
-    let arrangement = create_memo(move || {
-        let held = size.get();
-        Some(CanvasArrangement::new(move |size| {
-            vec![(0, Rect::from_min_size(Pos2::ZERO, held.unwrap_or(size)))]
-        }))
-    });
-    view! {
-        <Canvas arrangement view={Some(CanvasView::new(Pos2::ZERO, 1.0))}>
-            <CanvasItem arranged=0u64>{body}</CanvasItem>
-        </Canvas>
     }
 }
 
@@ -1624,6 +1624,7 @@ pub(super) fn DockWindowAfter(dock: State) -> NodeId {
 /// the page it would show.
 #[component]
 fn DockOpened(dock: State, leaf: LeafId) -> NodeId {
+    provide_context(Springing::never());
     let after = dock.previewed_last();
     let no = create_memo(|| false);
     // Of one carry, whatever makes this pane has its tabs on the same side.
