@@ -106,6 +106,31 @@ impl Entry {
     }
 }
 
+/// A tab as the person knows it (`DockState::documents_of`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct TabDocuments {
+    pub tab: Entry,
+    /// Its documents (`DockState::documents`).
+    pub documents: Vec<Entry>,
+    /// Which of them is meant.
+    pub at: usize,
+}
+
+impl TabDocuments {
+    pub fn shown(&self) -> Entry {
+        self.documents[self.at]
+    }
+
+    /// The document right after that one, or right before it.
+    pub fn beside(&self, after: bool) -> Option<Entry> {
+        let beside = match after {
+            true => self.at + 1,
+            false => self.at.checked_sub(1)?,
+        };
+        self.documents.get(beside).copied()
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Tree {
     Surface(SurfaceId),
@@ -1740,44 +1765,49 @@ impl DockState {
         }
     }
 
-    /// The tab in the top row `tab` is in: itself, or the group the person made that holds it or what
-    /// it stands in for.
-    pub fn top_entry(&self, tab: TabId) -> Option<Entry> {
-        let (leaf, _) = self.locate(Entry::Tab(tab))?;
-        match self.document_group_of(self.standing_leaf(leaf)) {
-            Some(group) => Some(Entry::Group(group)),
-            None => Some(Entry::Tab(self.standing_in(tab))),
-        }
-    }
-
-    /// The tab the person made of documents that `tab` is shown in, if it is, those documents, and
-    /// which of them `tab` is, is part of or is a side pane of.
-    pub fn among_documents(&self, tab: TabId) -> Option<(Entry, Vec<Entry>, usize)> {
-        let mut document = Entry::Tab(tab);
-        loop {
-            let (leaf, _) = self.locate(document)?;
-            let Tree::Group(group) = self.tree_of(leaf)? else {
-                return None;
+    /// The tab the person knows `entry` by, the documents of that tab, and which of them `entry` is,
+    /// is part of (as the stage and the panels of a dock joined in a document's place are) or is a
+    /// side pane of. Of a group the person made, the one it shows.
+    pub fn documents_of(&self, entry: Entry) -> TabDocuments {
+        let mut within = self.shown_in(entry);
+        let mut document = within;
+        let mut whole = true;
+        while let Some((leaf, _)) = self.locate(within) {
+            let Some(Tree::Group(group)) = self.tree_of(leaf) else {
+                break;
             };
-            let within = Entry::Group(group);
+            let held = std::mem::replace(&mut within, Entry::Group(group));
             if !self.is_pinned(group) {
                 let documents = self.documents(within);
                 let place = |of: Entry| documents.iter().position(|held| *held == of);
-                let at = place(document).or_else(|| place(self.side_pane_of(document)?))?;
-                return Some((within, documents, at));
+                let of = || place(self.side_pane_of(held)?);
+                let at = place(held).or_else(of).unwrap_or(0);
+                return TabDocuments {
+                    tab: within,
+                    documents,
+                    at,
+                };
             }
-            document = within;
+            // The tabs of one with no stage are each a document of their own.
+            whole &= self
+                .joined_in_place_of(group)
+                .and(self.bare_stage(group))
+                .is_some();
+            if whole {
+                document = within;
+            }
+        }
+        TabDocuments {
+            tab: document,
+            documents: vec![document],
+            at: 0,
         }
     }
 
-    /// The document right after `tab`'s in its tab, or right before it: what it shows.
-    pub fn document_beside(&self, tab: TabId, after: bool) -> Option<TabId> {
-        let (_, documents, at) = self.among_documents(tab)?;
-        let beside = match after {
-            true => at + 1,
-            false => at.checked_sub(1)?,
-        };
-        self.shown_tab(*documents.get(beside)?)
+    /// Whether `tab` is a side pane of a document it is in one tab with.
+    pub fn is_side_pane(&self, tab: TabId) -> bool {
+        let of = self.side_pane_of(Entry::Tab(tab));
+        of.is_some_and(|of| self.documents_of(Entry::Tab(tab)).shown() == of)
     }
 
     /// The documents a tab holds, in its panes' order: itself, or, for a group the person made, each
@@ -1796,21 +1826,6 @@ impl DockState {
     fn side_pane_of(&self, entry: Entry) -> Option<Entry> {
         let of = *self.side_panes.get(&entry.tab()?)?;
         Some(self.hosted_by(of).map_or(Entry::Tab(of), Entry::Group))
-    }
-
-    /// The tab that shows the document `tab` is a side pane of in its tab (of a joined dock, its
-    /// stage), or else `tab`.
-    pub fn document_of(&self, tab: TabId) -> TabId {
-        let of = self.side_panes.get(&tab);
-        let of = of.filter(|_| {
-            let top = self.top_entry(tab);
-            top.is_some_and(|top| !self.documents(top).contains(&Entry::Tab(tab)))
-        });
-        let shown = |of| match self.hosted_by(of) {
-            Some(group) => self.shown_tab(Entry::Group(group)),
-            None => Some(of),
-        };
-        of.and_then(|of| shown(*of)).unwrap_or(tab)
     }
 
     /// `documents`, and their side panes.
@@ -1842,16 +1857,7 @@ impl DockState {
             .or_else(|| leaves.first().copied())
     }
 
-    /// The document a tab shows, or showed last: of a group the person made, the one its pane shown
-    /// last shows or is a side pane of.
-    pub fn shown_document(&self, entry: Entry) -> Entry {
-        let shown = self.shown_in(entry);
-        let of = self.side_pane_of(shown);
-        of.filter(|of| self.held(entry).contains(of))
-            .unwrap_or(shown)
-    }
-
-    /// `shown_document`, or its side pane where that was shown last.
+    /// What a tab shows, or showed last: of a group the person made, a document or a side pane of one.
     fn shown_in(&self, entry: Entry) -> Entry {
         match entry {
             Entry::Group(group) if !self.is_pinned(group) => self

@@ -83,7 +83,7 @@ impl DockState {
         if self.leads_back(from, page) {
             return;
         }
-        let together = self.top_entry(tab) == self.top_entry(from);
+        let together = self.tab_of(tab) == self.tab_of(from);
         let from = self.page_beside(from, tab);
         // Opened again from beside it in one tab, it is still what was opened there first.
         let first = self.openers.get(&page).filter(|held| held.from == from);
@@ -94,6 +94,10 @@ impl DockState {
         };
         self.openers.insert(page, DockOpener { from, going_back });
         self.opens += 1;
+    }
+
+    pub(super) fn tab_of(&self, tab: TabId) -> Entry {
+        self.documents_of(Entry::Tab(tab)).tab
     }
 
     /// The outermost page that holds `tab` and not `other`.
@@ -213,7 +217,7 @@ impl DockState {
     /// The page `step` went back from stays open: whoever switches to it again was not led there by
     /// what opened it. One left in the tab of the page that opened it still closes with that one.
     pub fn forget_opener(&mut self, step: DockStep) {
-        let together = self.top_entry(step.from) == self.top_entry(step.to);
+        let together = self.tab_of(step.from) == self.tab_of(step.to);
         for page in self.pages_of(step.to) {
             let opener = self.openers.get(&page).copied();
             let Some(opener) = opener.filter(|_| self.opened_by(page, step)) else {
@@ -247,8 +251,7 @@ impl DockState {
         let page = pages.find(|page| self.opened_by(*page, step));
         let opener = page.and_then(|page| self.openers.get(&page));
         opener.is_some_and(|opener| opener.going_back == DockGoingBack::Stays)
-            || (self.top_entry(step.from) == self.top_entry(step.to)
-                && self.document_of(step.to) == step.to)
+            || (self.tab_of(step.from) == self.tab_of(step.to) && !self.is_side_pane(step.to))
     }
 
     /// Has the side panes open now stay open going back from them, as the dock, which showed them
@@ -275,7 +278,7 @@ impl DockState {
     /// those opened from it, and from them, that are still in its tab.
     pub fn left_going_back(&self, visit: DockStep) -> Vec<(TabId, Vec<TabId>)> {
         let page = self.page_beside(visit.to, visit.from);
-        let tab_of = |page| self.top_entry(self.shown_of(page));
+        let tab_of = |page| self.tab_of(self.shown_of(page));
         let tab = tab_of(page);
         let mut pages = vec![page];
         let mut next = 0;

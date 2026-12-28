@@ -10,7 +10,8 @@ use beui::drag;
 use beui::primitives::{self, Backdrop};
 use beui::text::Phrase;
 use beui::text::TextMark;
-use beui::unstyled::LinkHandle;
+use beui::unstyled::gestures::scroll_drag;
+use beui::unstyled::{BackSlideApi, Beside, LinkHandle};
 use beui::unstyled::{
     ButtonHandle, ChoiceKind, ChoiceOptionHandle, DisclosureTriggerHandle, MenuRowHandle, Opens,
     PopupHandle, ScrollHandle, ScrollOverscrollHandle, ScrollbarHandle, SheetWhen, SliderHandle,
@@ -31,7 +32,7 @@ use beui::unstyled::{
     CompositeEntry, CompositeEntryHandle, Navigation, Roving, RovingLayout, RovingOptions,
 };
 use beui::unstyled::{DialogAction, DialogContentHandle, DialogHandle, DialogKind};
-use beui::{FingerClaim, KeyPress, PointerPress, Pos2, Vec2};
+use beui::{DragGesture, FingerClaim, KeyPress, PointerPress, Pos2, Vec2};
 use beui_components_styled::state_shade::StateShade;
 
 const FACE_PADDING_HORIZONTAL: Space = Space::Xl;
@@ -2252,35 +2253,68 @@ fn SheetNote(on_done: Callback<()>) -> NodeId {
 #[sample]
 #[component]
 fn FolderPages() -> NodeId {
-    fn folder_label(depth: u32) -> String {
-        match depth {
-            0 => "The top folder. Open one, then go back.".to_owned(),
+    const FOLDERS: u32 = 3;
+    fn folder_label(depth: u32, place: u32) -> String {
+        let place = place + 1;
+        let how = match depth {
+            0 => "Open one, then go back.".to_owned(),
             depth => format!("{depth} folders down. Swipe back from the edge, or press Back."),
+        };
+        format!("Folder {place} of {FOLDERS}: swipe this line for the one beside it. {how}")
+    }
+    fn beside(place: u32, side: Beside) -> Option<u32> {
+        match side {
+            Beside::Before => place.checked_sub(1),
+            Beside::After => Some(place + 1).filter(|place| *place < FOLDERS),
         }
     }
     // The unstyled layer has no spring of its own.
     unstyled::provide_settle(beui::styled::Movement::Settle.spring());
     let depth = create_signal(0_u32);
+    let place = create_signal(0_u32);
+    let slide = ComponentRef::<BackSlideApi>::new();
     let nested = create_memo(move || depth.get() > 0);
     let ink = TextColor::Default;
-    let above = move |_: ReadSignal<f32>| {
-        let label = folder_label(depth.get_untracked().saturating_sub(1));
+    let page = move |label: String| {
         view! {
             <Frame fill=ColorRole::Background>
                 <Text color={ink}>{label}</Text>
             </Frame>
         }
     };
-    let label = create_memo(move || folder_label(depth.get()));
+    let above = move |_: ReadSignal<f32>| {
+        let depth = depth.get_untracked().saturating_sub(1);
+        page(folder_label(depth, place.get_untracked()))
+    };
+    let next = move |side: Beside| beside(place.get_untracked(), side);
+    let label = create_memo(move || folder_label(depth.get(), place.get()));
     view! {
         <unstyled::BackSlide
             enabled={nested}
+            api=slide
             on_back={move || depth.set(depth.get_untracked().saturating_sub(1))}
             behind={above}
+            has_beside={Func::new(move |side| next(side).is_some())}
+            beside={move |side: Beside| {
+                let place = next(side).unwrap_or_default();
+                page(folder_label(depth.get_untracked(), place))
+            }}
+            on_beside={move |side: Beside| {
+                if let Some(next) = next(side) {
+                    place.set(next);
+                }
+            }}
         >
             <Frame fill=ColorRole::Background>
                 <List spacing=SECTION_SPACING>
-                    <Text color={ink}>{label}</Text>
+                    <Interactive
+                        on_pointer={scroll_drag(
+                            Some(Direction::Horizontal),
+                            move |gesture: DragGesture| slide.get().swipe(gesture),
+                        )}
+                    >
+                        <Text color={ink}>{label}</Text>
+                    </Interactive>
                     <List direction=Direction::Horizontal spacing=Space::None>
                         <unstyled::Button
                             on_click={move || depth.set(depth.get_untracked() + 1)}

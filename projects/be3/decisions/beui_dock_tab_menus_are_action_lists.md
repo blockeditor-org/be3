@@ -2,7 +2,7 @@
 
 A tab contributes to the dock's bars (tiled tab bars, sidebars, windows and the stacked bar) only
 through `dock_menu(items)`, a `Memo<Vec<MenuNode>>`. Its most-used actions are pinned into the bar
-with `.pin(Pin::Icon | Pin::Label | Pin::Title)`; everything else stays behind More. The bar itself
+with `.pin(Pin::Icon | Pin::Label)`; everything else stays behind More. The bar itself
 is the dock's.
 
 ## Why

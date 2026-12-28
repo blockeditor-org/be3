@@ -368,12 +368,15 @@ impl DockState {
         let Some(Tree::Group(group)) = self.tree_of(leaf) else {
             return None;
         };
+        (self.bare_stage(group) == Some(leaf)).then_some(group)
+    }
+
+    pub(super) fn bare_stage(&self, group: GroupId) -> Option<LeafId> {
         let tree = Tree::Group(group);
-        let stage = match self.tree_leaves(tree)[..] {
+        match self.tree_leaves(tree)[..] {
             [only] => self.is_bare(only).then_some(only),
             _ => self.stage_of(tree),
-        };
-        (stage == Some(leaf)).then_some(group)
+        }
     }
 
     /// A group of one bare pane stands for its hosting tab: its tab wears the host's title, icon and

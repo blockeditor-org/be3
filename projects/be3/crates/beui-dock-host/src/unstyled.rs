@@ -285,6 +285,16 @@ pub struct DockStackHandle {
     /// Swipes the page to the document beside it in its tab.
     pub swipe: Callback<DragGesture>,
     pub open_switcher: Callback<()>,
+    /// Whether the switcher is open.
+    pub switching: ReadSignal<bool>,
+}
+
+/// What covers a page of a stacked dock until it is whole.
+pub struct DockCoverHandle {
+    /// The page, where the bar does not name it yet.
+    pub page: Option<DockStackPage>,
+    /// Whether to say that it loads.
+    pub late: Memo<bool>,
 }
 
 /// What a stacked dock's bar holds of one page.
@@ -409,7 +419,7 @@ struct State {
     empty: RenderFn<LeafId, NodeId>,
     fullscreen: RenderFn<NodeId, NodeId>,
     away: RenderFn<DockAwayHandle, NodeId>,
-    loading: Option<RenderFn<Memo<bool>, NodeId>>,
+    loading: Option<RenderFn<DockCoverHandle, NodeId>>,
     chrome: RenderFn<DockChromeHandle, NodeId>,
     plate: RenderFn<DockPlateHandle, NodeId>,
     bar: RenderFn<DockBarHandle, NodeId>,
@@ -863,7 +873,7 @@ impl State {
         }
         let read = |state: &DockState| {
             let mut documents = state.documents(entry);
-            let shown = state.shown_document(entry);
+            let shown = state.documents_of(entry).shown();
             documents.sort_by_key(|document| *document != shown);
             documents
         };
@@ -2126,7 +2136,7 @@ pub(crate) struct DockConfig {
     pub(crate) empty: RenderFn<LeafId, NodeId>,
     pub(crate) fullscreen: Option<RenderFn<NodeId, NodeId>>,
     pub(crate) away: Option<RenderFn<DockAwayHandle, NodeId>>,
-    pub(crate) loading: Option<RenderFn<Memo<bool>, NodeId>>,
+    pub(crate) loading: Option<RenderFn<DockCoverHandle, NodeId>>,
     pub(crate) chrome: Option<RenderFn<DockChromeHandle, NodeId>>,
     pub(crate) plate: Option<RenderFn<DockPlateHandle, NodeId>>,
     pub(crate) bar: Option<RenderFn<DockBarHandle, NodeId>>,
@@ -2654,7 +2664,11 @@ fn DockStack(dock: State) -> NodeId {
     let state = dock.state;
     let stacked = create_memo(move || state.with(DockState::stacked_tab));
     let slide_api = dock.slide;
-    let Arriving { covered, late } = arriving(dock, stacked);
+    let Arriving {
+        covered,
+        late,
+        slid: arrived,
+    } = arriving(dock, stacked);
     let staged = create_memo(move || {
         let tab = stacked.get()?;
         state.with(|state| state.compact_tree_of(tab))
@@ -2705,7 +2719,10 @@ fn DockStack(dock: State) -> NodeId {
     let swiped_from = StoredCell::new(None);
     let beside_of = move |side: Beside| {
         let tab = stacked.get_untracked()?;
-        state.with_untracked(|state| state.document_beside(tab, side == Beside::After))
+        state.with_untracked(|state| {
+            let documents = state.documents_of(Entry::Tab(tab));
+            state.shown_tab(documents.beside(side == Beside::After)?)
+        })
     };
     create_effect(move || {
         if stacked.get() != swiped_from.get()
@@ -2773,6 +2790,7 @@ fn DockStack(dock: State) -> NodeId {
                 slide_api.get().go_back();
             }),
             open_switcher: Callback::new(move |()| switching.set(true)),
+            switching: switching.read_only(),
         })
     });
     let switcher = dock
@@ -2840,20 +2858,33 @@ fn DockStack(dock: State) -> NodeId {
                     };
                 };
                 beside.set(Some(to));
-                on_cleanup(move || beside.set(None));
+                // The next swipe's page may be built before this one goes.
+                on_cleanup(move || {
+                    if beside.get_untracked() == Some(to) {
+                        beside.set(None);
+                    }
+                });
                 let covered = create_memo(move || !dock.whole(to));
-                let still = create_memo(|| false);
+                let page = page_beneath(dock, to, false);
+                let late = create_memo(|| false);
                 view! {
                     <Layers>
                         <PagePreview dock tab=to />
                         <Show value={covered}>
-                            <Layers>{dock.loading.map(|loading| loading.call(still))}</Layers>
+                            <Layers>
+                                {dock
+                                .loading
+                                .map(|loading| {
+                                    loading.call(DockCoverHandle { page: Some(page), late })
+                                })}
+                            </Layers>
                         </Show>
                     </Layers>
                 }
             }}
-            on_beside={move |side: Beside| {
-                if let Some(tab) = beside_of(side) {
+            on_beside={move |_: Beside| {
+                if let Some(tab) = beside.get_untracked() {
+                    arrived.set(Some(state.with_untracked(|state| state.standing_in(tab))));
                     dock.show(tab);
                 }
             }}
@@ -2864,7 +2895,9 @@ fn DockStack(dock: State) -> NodeId {
                 </Frame>
                 <Show value={covered}>
                     <Layers>
-                        {dock.loading.map(|loading| loading.call(late))}
+                        {dock
+                        .loading
+                        .map(|loading| loading.call(DockCoverHandle { page: None, late }))}
                         <Unpressable />
                     </Layers>
                 </Show>
@@ -2932,7 +2965,7 @@ fn PagePreview(dock: State, tab: TabId) -> NodeId {
 }
 
 fn marks_of(state: &DockState, tab: TabId) -> Option<DockMarks> {
-    let (tab, documents, at) = state.among_documents(tab)?;
+    let TabDocuments { tab, documents, at } = state.documents_of(Entry::Tab(tab));
     let count = documents.len();
     (count > 1).then_some(DockMarks { tab, count, at })
 }
@@ -3052,30 +3085,34 @@ fn switcher_handle(
     let state = dock.state;
     let here = create_memo(move || {
         let tab = shown.get()?;
-        state.with(|state| tab_entry(state, tab))
+        Some(state.with(|state| state.documents_of(Entry::Tab(tab))))
     });
+    // What is there always, alone in its tab, is a row, and any other tab a card for each document.
+    let is_row = move |documents: &[Entry]| match documents {
+        [only] => !dock.entry_closable(*only),
+        _ => false,
+    };
     let documents = create_memo(move || {
-        let documents = here
-            .get()
-            .map(|here| state.with(|state| state.documents(here)));
-        let mut documents = documents.unwrap_or_default();
-        documents.retain(|document| dock.entry_closable(*document));
+        let documents = here.get().map(|here| here.documents);
         documents
+            .filter(|documents| !is_row(documents))
+            .unwrap_or_default()
     });
-    // The other tabs, those with a document that closes or those with none.
-    let others = move |closes: bool, tabs: fn(&DockState) -> Vec<TabId>| {
+    let others = move |rows: bool, tabs: fn(&DockState) -> Vec<TabId>| {
         create_memo(move || {
             let mut entries = Vec::new();
             state.with(|state| {
                 for tab in state.switchable(tabs(state)) {
-                    let entry = tab_entry(state, tab).filter(|entry| !entries.contains(entry));
-                    entries.extend(entry);
+                    let entry = state.documents_of(Entry::Tab(tab)).tab;
+                    if !entries.contains(&entry) {
+                        entries.push(entry);
+                    }
                 }
             });
             entries.retain(|entry| {
-                let documents = state.with(|state| state.documents(*entry));
-                let closable = documents.iter().any(|entry| dock.entry_closable(*entry));
-                closable == closes && !(closable && here.get() == Some(*entry))
+                let row = is_row(&state.with(|state| state.documents(*entry)));
+                let shown = here.with(|here| here.as_ref().is_some_and(|here| here.tab == *entry));
+                row == rows && (row || !shown)
             });
             entries
         })
@@ -3084,12 +3121,12 @@ fn switcher_handle(
         open: switching.read_only(),
         close: Callback::new(move |()| switching.set(false)),
         documents,
-        tabs: others(true, DockState::recent_tabs),
-        fixed: others(false, DockState::all_tabs),
+        tabs: others(false, DockState::recent_tabs),
+        fixed: others(true, DockState::all_tabs),
         card: Func::new(move |entry: Entry| {
             // What stands for it is the document it shows; picking it shows that one's own tab.
             let document = create_memo(move || {
-                let shown = state.with(|state| state.shown_document(entry));
+                let shown = state.with(|state| state.documents_of(entry).shown());
                 dock.document_tab(shown)
             });
             let tab = create_memo(move || {
@@ -3106,13 +3143,7 @@ fn switcher_handle(
                 }),
                 icon: create_memo(move || document.get().and_then(|tab| dock.icon(tab))),
                 current: create_memo(move || {
-                    shown.get().is_some_and(|shown| {
-                        let document = state.with(|state| match state.among_documents(shown) {
-                            Some((_, documents, at)) => Some(documents[at]),
-                            None => state.top_entry(shown),
-                        });
-                        document == Some(entry)
-                    })
+                    here.with(|here| here.as_ref().is_some_and(|here| here.shown() == entry))
                 }),
                 closable: untrack(|| dock.entry_closable(entry)),
                 menu: create_memo(move || {
@@ -3130,15 +3161,6 @@ fn switcher_handle(
                 close: Callback::new(move |()| dock.close_entry(entry)),
             }
         }),
-    }
-}
-
-/// What `tab` is listed as among the open tabs: the tab of several documents it is in, or the
-/// document it stands in for.
-fn tab_entry(state: &DockState, tab: TabId) -> Option<Entry> {
-    match state.among_documents(tab) {
-        Some((tab, ..)) => Some(tab),
-        None => state.top_entry(tab),
     }
 }
 

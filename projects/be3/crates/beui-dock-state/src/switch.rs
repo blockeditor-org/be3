@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use super::{DockState, Entry, LeafId, TabId};
 
@@ -122,19 +122,18 @@ impl DockState {
         Some(DockSwitch { tabs, chosen })
     }
 
-    /// `tabs` with one for each document they show, at its first: a side pane is its document's, an
-    /// editor's panels are its stage's, and that is the tab it stands in for (`standing_in`).
+    /// The tabs that show the documents `tabs` are of, each once, at its first.
     fn one_per_document(&self, tabs: Vec<TabId>) -> Vec<TabId> {
-        let mut seen = BTreeSet::new();
-        let tabs = tabs.into_iter().map(|tab| {
-            let tab = self.document_of(tab);
-            let editor = self.compact_tree_of(tab);
-            let editor = editor.filter(|editor| self.gathered_tabs(*editor).contains(&tab));
-            let stage = editor.and_then(|editor| self.stage_tab(editor));
-            stage.unwrap_or(tab)
+        let mut seen = Vec::new();
+        let tabs = tabs.into_iter().filter_map(|tab| {
+            let document = self.documents_of(Entry::Tab(tab)).shown();
+            if seen.contains(&document) {
+                return None;
+            }
+            seen.push(document);
+            self.shown_tab(document)
         });
-        tabs.filter(|tab| seen.insert(self.standing_in(*tab)))
-            .collect()
+        tabs.collect()
     }
 
     /// Goes from the tab shown last to the one before it, each document once. Those of

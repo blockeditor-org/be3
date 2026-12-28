@@ -266,15 +266,18 @@ joined to the dock (`State::linger`), which draw no other bodies. The panel of a
 stacked page switched to without a slide, and a `see_through` tab, behind which the new one would show,
 hold nothing: there the new one shows as far as it is.
 
-A swipe on the stacked bar's title goes to the document beside it in its tab (`DockState::document_beside`,
-the order of its panes, then of their rows), and marks along the bar's bottom say which of them is shown. The
-page beside is built as the swipe starts and moves with the finger; past the first and the last the page gives
+`DockState::documents_of` is what says which tab a tab or document is in, as the person knows it, that tab's
+documents, and which of them it is, for the bar, the switchers and going back alike.
+A swipe on the stacked bar's title goes to the document beside it in its tab (in the order of its panes, then
+of their rows), and marks along the bar's bottom, the title's description too, say which of them is shown. The
+page beside is built as the swipe starts and moves with the finger; until it is whole its cover names it, and
+says that it loads only once it rests, as any page that slides in; past the first and the last the page gives
 a little and comes back. A swipe that starts while the page still leaves ends that move and goes on from the
 next. It closes the on-screen keyboard, and is a switch: the page keeps the back it had.
 
 The stacked bar's switcher (`DockSwitcherHandle`) lists the documents of the tab shown, then the other tabs
-in the order they were shown, each one card however many documents it holds, then what doesn't close (the
-files) as rows. The one held open by keys walks
+in the order they were shown, each one card however many documents it holds, then what doesn't close and is
+alone in its tab (the files) as rows. The one held open by keys walks
 tabs in the order they were shown, across panes and windows, like Alt+Tab;
 `dock.switch.next`/`previous`/`cancel` are actions and the shell picks the keys. Escape always cancels
 a switch, wherever the focus is: the overlay holds no focus, so the dock listens at the window.
