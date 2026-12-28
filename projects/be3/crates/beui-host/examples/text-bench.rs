@@ -407,9 +407,32 @@ fn type_in_long_rust(frames: usize) -> Report {
     type_in_text_area("type-in-long-rust", frames, rust(), TextLanguage::Rust)
 }
 
+fn scroll_a_long_note(frames: usize) -> Report {
+    let text = markdown(30_000);
+    let document = build(move || {
+        let state = TextAreaState::new(Arc::new(TextBuffer::new(text.as_bytes())));
+        view! {
+            <Root>
+                <TextArea state={state} />
+            </Root>
+        }
+    });
+    measure(
+        "scroll-long-note",
+        frames,
+        document,
+        |bench| bench.click(pos2(300.0, 60.0)),
+        |_, _| {
+            let step = Vec2::new(0.0, -40.0);
+            vec![Input::Scroll(beui::ScrollDelta::Pixels(step))]
+        },
+        || {},
+    )
+}
+
 type Scenario = (&'static str, fn(usize) -> Report);
 
-const SCENARIOS: [Scenario; 7] = [
+const SCENARIOS: [Scenario; 8] = [
     ("resize-paragraphs", resize_paragraphs),
     ("resize-labels", resize_labels),
     ("edit-plain-paragraph", edit_plain_paragraph),
@@ -417,6 +440,7 @@ const SCENARIOS: [Scenario; 7] = [
     ("type-in-text-area", type_in_a_note),
     ("type-in-long-note", type_in_a_long_note),
     ("type-in-long-rust", type_in_long_rust),
+    ("scroll-long-note", scroll_a_long_note),
 ];
 
 fn main() {

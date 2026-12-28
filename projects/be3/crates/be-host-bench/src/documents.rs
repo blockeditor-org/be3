@@ -93,12 +93,12 @@ pub fn notes(count: usize) -> Vec<u8> {
     encode(&file.0)
 }
 
-/// A block file of a folder of notes, each of as many paragraphs as is said with its name.
-pub fn notes_of(paragraphs: &[(&str, usize)]) -> Vec<u8> {
+/// A block file of a folder of texts, by their names.
+pub fn texts_of(texts: &[(&str, TextBlock)]) -> Vec<u8> {
     let mut file = File::default();
     let folder = file.add::<FolderContent>(None, NOTES, None);
-    for (name, paragraphs) in paragraphs {
-        file.add_note(folder, name, *paragraphs);
+    for (name, text) in texts {
+        file.add(Some(folder), name, Some(TextContent::new(text)));
     }
     file.fill_folders();
     encode(&file.0)
