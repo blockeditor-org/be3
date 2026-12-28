@@ -88,7 +88,7 @@ fn launch(
         .windows()
         .set_window_hosting(WindowHosting::Placed);
     runner.context().windows().set_shows_main(false);
-    runner.context().windows().set_hosts_scrims(true);
+    runner.context().windows().set_paints_scrims(false);
     let waker = host
         .module()
         .map_or_else(|| host.waker(), |module| module.waker());
@@ -864,17 +864,6 @@ impl ModuleRunner {
             floating_painted: report.floating_painted.into_iter().map(to_region).collect(),
             marks: report.marks.into_iter().map(to_region).collect(),
             marks_painted: report.marks_painted.into_iter().map(to_region).collect(),
-            scrims: report
-                .scrims
-                .into_iter()
-                .map(|shown| {
-                    escaped::scrim(beui_types::layer::Scrim {
-                        rect: to_region(shown.rect),
-                        radius: shown.radius / ratio,
-                        ..shown
-                    })
-                })
-                .collect(),
             drawing: report.drawing.into_iter().map(to_region).collect(),
             claims: report
                 .claims
