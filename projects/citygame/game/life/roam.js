@@ -64,7 +64,7 @@ function penStep(o, cx, cy, cz) {
 }
 // ---------- bees
 function beeStep(o, cx, cy, cz) {
-  const d = Math.hypot(o.x - cx, o.z - cz); if (d > 13 || !dayAt() || rainAt(o.p) > 0 || Math.abs(o.y + 1.5 - cy) > 6) return; const now = game.time, c = Math.cos(o.a), s = Math.sin(o.a); for (let i = 0; i < 26; i++) { const T9 = 5 + i % 7, u = beat(now + i * 1.9, T9), k = Math.floor((now + i * 1.9) / T9), h = (i % 3 - 1) * .72, far = 1.2 + hash1(i * 3 + k) * 4.5, a = (hash1(i * 7 + k) - .5) * 2, e = Math.sin(u * Math.PI), w = now * (2 + i % 4) + i, X = h + Math.sin(a) * far * e + Math.sin(w * 1.7) * .09 * e, Z = .2 + Math.cos(a) * far * e + Math.sin(w * 2.3) * .09 * e, Y = .275 + e * (.5 + hash1(i + k * 5) * 1.6) + Math.sin(w * 3.1) * .05 * e; beastAt(o.x + X * c + Z * s, o.y + Y, o.z - X * s + Z * c, o.a + a + (u > .5 ? Math.PI : 0) + Math.sin(w) * .5, 0, 1.25); drawBee(now + i); }
+  const d = Math.hypot(o.x - cx, o.z - cz); if (d > 13 || !dayAt() || rainAt(o.p) > 0 || Math.abs(o.y + 1.5 - cy) > 6) return; const now = game.time, c = Math.cos(o.a), s = Math.sin(o.a); for (let i = 0; i < 26; i++) { const T9 = 5 + i % 7, u = beat(now + i * 1.9, T9), k = Math.floor((now + i * 1.9) / T9), h = (o.two ? i % 2 - .5 : i % 3 - 1) * .72, far = 1.2 + hash1(i * 3 + k) * 4.5, a = (hash1(i * 7 + k) - .5) * 2, e = Math.sin(u * Math.PI), w = now * (2 + i % 4) + i, X = h + Math.sin(a) * far * e + Math.sin(w * 1.7) * .09 * e, Z = .2 + Math.cos(a) * far * e + Math.sin(w * 2.3) * .09 * e, Y = .275 + e * (.5 + hash1(i + k * 5) * 1.6) + Math.sin(w * 3.1) * .05 * e; beastAt(o.x + X * c + Z * s, o.y + Y, o.z - X * s + Z * c, o.a + a + (u > .5 ? Math.PI : 0) + Math.sin(w) * .5, 0, 1.25); drawBee(now + i); }
 }
 /** Once a picture. */
 function beastsStep(dt) {
