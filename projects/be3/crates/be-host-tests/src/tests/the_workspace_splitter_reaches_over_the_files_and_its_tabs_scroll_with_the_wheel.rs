@@ -34,7 +34,6 @@ fn the_workspace_splitter_reaches_over_the_files_and_its_tabs_scroll_with_the_wh
     host.snapshot("the_workspace_splitter_reaches_over_the_files_hovered");
 
     let tab = host.place(&last);
-    // Its start: its end is under the button that lists all tabs.
     let over_tabs = at(tab.0 + 40.0, tab.1 + tab.3 / 2.0);
     host.run(&["wheel", &over_tabs, "-2"]);
     host.run(&["settle"]);

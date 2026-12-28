@@ -258,6 +258,7 @@ fn DockGathered(dock: State, tree: Tree, vertical: bool, folded: bool) -> NodeId
         last: create_memo(|| false),
         bare: create_memo(move || entries.with(Vec::is_empty)),
         menu,
+        on_scroll: Callback::default(),
         // It gathers the tabs of several panes, so it has no one pane to be named by: it takes
         // its bar's name, so its ids never meet a pane strip's.
         test_prefix: String::from("dock.compact"),

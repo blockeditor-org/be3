@@ -54,6 +54,7 @@ use beui_view::reactive::*;
 use beui_view::types::Color;
 use beui_view::types::Image;
 use beui_view::types::Placement;
+use beui_view::types::ScrollPosition;
 use beui_view::types::window::{
     HostPlacement, WindowEdge, WindowId, WindowPlacement, WindowReport,
 };
@@ -91,6 +92,8 @@ use beui_dock::{
 use beui_dock_state::*;
 
 const EDGE_ZONE: f32 = 0.22;
+/// How far past its strip's edge a tab still counts as in sight, for places that are rounded.
+const SIGHT_SLACK: f32 = 0.5;
 /// A floating window's resize grips lie wholly outside its rect in a ring this wide, so neither the
 /// grips nor the splitters (which take presses only in the gap they draw) reach over content.
 pub const HANDLE_REACH: f32 = 8.0;
@@ -242,6 +245,9 @@ pub struct DockStripHandle {
     /// Every tab of the strip as a row that shows it, the shown one chosen: what a face offers
     /// in a menu while the strip is too short for its tabs (row ids `tab.<tab>`, `group.<index>`).
     pub menu: Memo<Vec<MenuNode>>,
+    /// Told where the scroll the face puts the tabs in is, as it changes: the shown tab is kept in
+    /// sight by it.
+    pub on_scroll: Callback<ScrollPosition>,
     pub test_prefix: String,
 }
 
@@ -2398,10 +2404,13 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         strip: strip.unwrap_or_else(|| {
             RenderFn::new(move |handle: DockStripHandle| {
                 let DockStripHandle {
-                    direction, tabs, ..
+                    direction,
+                    tabs,
+                    on_scroll,
+                    ..
                 } = handle;
                 view! {
-                    <Scroll direction>|_: ScrollHandle|
+                    <Scroll direction on_change={on_scroll}>|_: ScrollHandle|
                         <ScrollViewport>{tabs}</ScrollViewport>
                     </Scroll>
                 }
@@ -3806,14 +3815,19 @@ fn DockTabBar(
             });
             // Scrolls the tab of `entry` into view, if it is out of view; false while it has no node.
             let handles = dock.handles;
-            let reveal = move |entry: Entry| {
+            let node_of = move |entry: Entry| {
                 let tab = state.with_untracked(|state| state.entry_tabs(entry).first().copied());
-                let node = handles.with_untracked(|handles| {
+                handles.with_untracked(|handles| {
                     tab.and_then(|tab| handles.get(&tab))
                         .and_then(|(handle, _)| handle.try_get())
-                });
+                })
+            };
+            let reveal = move |entry: Entry| {
+                let node = node_of(entry);
                 node.inspect(|node| node.reveal()).is_some()
             };
+            // Whether the shown tab is to stay in sight: until a scroll takes it out of it.
+            let kept = StoredCell::new(true);
             // Another tab shown, picked from the strip's menu or by a key, scrolls into view.
             let revealed = StoredCell::new(selected.get_untracked());
             create_effect(move || {
@@ -3824,6 +3838,7 @@ fn DockTabBar(
                 handles.with(|_| ());
                 if revealed.get() != Some(entry) && reveal(entry) {
                     revealed.set(Some(entry));
+                    kept.set(true);
                 }
             });
             let menu = strip_menu(dock, entries, selected, move |entry| pick.call(entry));
@@ -3877,33 +3892,45 @@ fn DockTabBar(
                     </List>
                 </Choice>
             };
+            // Tabs or a strip laid at another length (a tab renamed, the pane narrowed) keep the
+            // shown tab in sight, unless a scroll had left it. One that is in sight is left
+            // alone, so the page a dock sits in does not scroll to it.
+            let was = StoredCell::new(None);
+            let on_scroll = Callback::new(move |position: ScrollPosition| {
+                let place = selected.get_untracked().and_then(|entry| {
+                    let tab = window_rect(node_of(entry)?)?;
+                    Some((entry, tab, window_rect(strip.try_get()?)?))
+                });
+                let Some((entry, tab, strip)) = place else {
+                    return;
+                };
+                let from = direction.main(tab.min - strip.min);
+                let to = direction.main(tab.max - strip.min);
+                let starts = from <= SIGHT_SLACK;
+                let ends = to >= position.viewport - SIGHT_SLACK;
+                // One longer than the strip is in sight as it fills it.
+                let in_sight = (starts && ends)
+                    || (from >= -SIGHT_SLACK && to <= position.viewport + SIGHT_SLACK);
+                let lengths = (position.content, position.viewport);
+                match was.replace(Some(lengths)) {
+                    None => {}
+                    Some(was) if was == lengths => kept.set(in_sight),
+                    Some(_) if kept.get() && !in_sight => {
+                        reveal(entry);
+                    }
+                    Some(_) => {}
+                }
+            });
             let scroll = dock.strip.call(DockStripHandle {
                 direction,
                 tabs,
                 last: ends,
                 bare: create_memo(move || entries.with(Vec::is_empty)),
                 menu,
+                on_scroll,
                 test_prefix: dock.pane_test_id("dock", leaf),
             });
             strip.fill(scroll);
-            let laid = measure(scroll);
-            // A strip laid shorter than before (its pane narrowed) keeps its shown tab in view.
-            // Not when it grows, which hides nothing, so a scroll the person made stays; nor on
-            // its first layout, whose reveal would also scroll a page the dock sits in. A reveal
-            // leaves a tab already in view alone.
-            let length = create_memo(move || {
-                laid.with(|laid| laid.map(|laid| direction.main(laid.size())))
-            });
-            let was = StoredCell::new(None);
-            create_effect(move || {
-                let length = length.get();
-                if let (Some(was), Some(length)) = (was.replace(length), length)
-                    && length < was
-                    && let Some(entry) = selected.get_untracked()
-                {
-                    reveal(entry);
-                }
-            });
             scroll
         }</Reorder>
     }

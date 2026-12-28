@@ -1451,6 +1451,7 @@ pub(super) fn DockRowAfter(
         last: no,
         bare: create_memo(move || entries.with(Vec::is_empty)),
         menu: strip_menu(dock, entries, shown, |_| {}),
+        on_scroll: Callback::default(),
         test_prefix: test_prefix.clone(),
     });
     let bar = dock.bar.call(DockBarHandle {

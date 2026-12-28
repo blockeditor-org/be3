@@ -1040,6 +1040,7 @@ fn DockStrip(handle: DockStripHandle) -> NodeId {
         bare,
         last,
         menu,
+        on_scroll,
         test_prefix,
     } = handle;
     let corners = create_memo(move || match (last.get(), direction) {
@@ -1075,6 +1076,7 @@ fn DockStrip(handle: DockStripHandle) -> NodeId {
                                 if position.get_untracked() != Some(now) {
                                     position.set(Some(now));
                                 }
+                                on_scroll.call(now);
                             }}
                         >
                             <ListItem shrink=1.0>
