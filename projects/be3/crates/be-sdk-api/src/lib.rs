@@ -3689,7 +3689,7 @@ pub mod blocks {
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum BlockValue {
-        /// `blocks` or `sizes` failed, and are asked for again as the person wants it
+        /// `blocks` failed, and are asked for again as the person wants it
         /// (`shell-message.try-again`): they are loading until the next answer.
         Waiting,
         Blocks(Result<Vec<BlockInfo>, Failure>),

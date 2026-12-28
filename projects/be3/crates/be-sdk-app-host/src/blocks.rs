@@ -65,7 +65,7 @@ impl Subject {
         matches!(
             (self, value),
             (Self::Blocks(_), BlockValue::Blocks(_) | BlockValue::Waiting)
-                | (Self::Sizes(_), BlockValue::Sizes(_) | BlockValue::Waiting)
+                | (Self::Sizes(_), BlockValue::Sizes(_))
                 | (Self::History(_), BlockValue::History(_))
                 | (Self::Head(_), BlockValue::Head(_))
                 | (Self::Artifact(_), BlockValue::Artifact(_))
@@ -121,15 +121,14 @@ impl EditorBlocks {
     /// same name. A watch already answered that value is not answered it again.
     pub fn offer(&mut self, subject: Subject, value: &BlockValue) {
         debug_assert!(subject.answered_by(value), "{subject:?} offered {value:?}");
-        let failed = matches!(
-            value,
-            BlockValue::Blocks(Err(_)) | BlockValue::Sizes(Err(_))
-        );
+        let failed = matches!(value, BlockValue::Blocks(Err(_)));
         self.offer_encoded(subject, value, failed);
     }
 
-    /// Tells the watches of `subject` that were offered a failure that it is asked for again.
-    pub fn offer_waiting(&mut self, subject: Subject) {
+    /// Tells the watches of the blocks `query` finds that were offered a failure that they are
+    /// asked for again.
+    pub fn offer_waiting(&mut self, query: BlockQuery) {
+        let subject = Subject::Blocks(query);
         let failed = |watch: &Watch| watch.subject == subject && watch.failed;
         if self.watches.values().any(failed) {
             self.offer(subject, &BlockValue::Waiting);

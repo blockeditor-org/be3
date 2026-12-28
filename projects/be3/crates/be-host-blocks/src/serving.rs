@@ -519,7 +519,9 @@ impl InstanceBlocks {
                 false => match be_host_stack::failure(graph_query) {
                     Some(error) => Err(be_sdk_api::Failure::Failed(error)),
                     None => {
-                        self.held.offer_waiting(subject);
+                        if let Subject::Blocks(query) = subject {
+                            self.held.offer_waiting(query);
+                        }
                         continue;
                     }
                 },
