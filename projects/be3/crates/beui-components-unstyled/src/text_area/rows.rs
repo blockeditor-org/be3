@@ -1,8 +1,8 @@
 use std::ops::Range;
 
 use beui_text_editor_core::{
-    LineLook, ListMarker, MarkSet, SynHlColorScope, SynHlFontFamily, SynHlStyle, SynHlTextSize,
-    TableRow, TextLanguage, VOID,
+    LineLook, LineRange, ListMarker, MarkSet, SynHlColorScope, SynHlFontFamily, SynHlStyle,
+    SynHlTextSize, TableRow, TextLanguage, VOID,
 };
 
 use beui_view::reactive::*;
@@ -429,26 +429,6 @@ fn line_start_of(bytes: &[u8], at: usize) -> usize {
     memchr::memrchr(b'\n', &bytes[..at.min(bytes.len())]).map_or(0, |newline| newline + 1)
 }
 
-pub fn line_starts(bytes: &[u8]) -> Vec<usize> {
-    std::iter::once(0)
-        .chain(memchr::memchr_iter(b'\n', bytes).map(|at| at + 1))
-        .collect()
-}
-
-pub fn line_range(bytes: &[u8], starts: &[usize], line: usize) -> Option<(usize, usize, bool)> {
-    let start = *starts.get(line)?;
-    match starts.get(line + 1) {
-        Some(next) => Some((start, next - 1, true)),
-        None => Some((start, bytes.len(), false)),
-    }
-}
-
-pub fn line_of(starts: &[usize], byte: usize) -> usize {
-    starts
-        .partition_point(|start| *start <= byte)
-        .saturating_sub(1)
-}
-
 fn next_character(bytes: &[u8]) -> Option<(char, usize)> {
     let valid = match std::str::from_utf8(bytes) {
         Ok(valid) => valid,
@@ -701,7 +681,12 @@ impl RowKey {
     }
 }
 
-pub fn row_key(inputs: &RowInputs, start: usize, end: usize, newline: bool) -> RowKey {
+pub fn row_key(inputs: &RowInputs, line: LineRange) -> RowKey {
+    let LineRange {
+        start,
+        end,
+        newline,
+    } = line;
     let snapshot = inputs.snapshot;
     let bytes = &snapshot.bytes;
     let highlight = snapshot.highlight();
@@ -713,10 +698,7 @@ pub fn row_key(inputs: &RowInputs, start: usize, end: usize, newline: bool) -> R
         newline,
         styles: highlight.styles_in(held..(end + 1).min(bytes.len())),
         styled_from_start: held == start,
-        collapsed: snapshot
-            .sections
-            .iter()
-            .any(|section| section.collapsed && section.line_start == start),
+        collapsed: snapshot.collapsed(start),
         widgets: inputs
             .widgets
             .iter()
@@ -759,7 +741,12 @@ pub fn row_key(inputs: &RowInputs, start: usize, end: usize, newline: bool) -> R
     }
 }
 
-pub fn build_row(inputs: &RowInputs, start: usize, end: usize, newline: bool) -> Row {
+pub fn build_row(inputs: &RowInputs, line: LineRange) -> Row {
+    let LineRange {
+        start,
+        end,
+        newline,
+    } = line;
     let snapshot = inputs.snapshot;
     let bytes = &snapshot.bytes;
     let highlight = snapshot.highlight();
@@ -1000,11 +987,7 @@ pub fn build_row(inputs: &RowInputs, start: usize, end: usize, newline: bool) ->
             always: false,
         });
     }
-    if snapshot
-        .sections
-        .iter()
-        .any(|section| section.collapsed && section.line_start == start)
-    {
+    if snapshot.collapsed(start) {
         builder.gap(GapWidth::px(options.geometry.ellipsis_gap), body);
         let style = Lettering::new(FontId::monospace(options.body_size), TextTone::Fold);
         builder.push(ELLIPSIS, end..end, false, style, SpanKind::Text);

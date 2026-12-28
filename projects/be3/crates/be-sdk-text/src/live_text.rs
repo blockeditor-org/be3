@@ -10,7 +10,7 @@ use be_block_content::be_block_model::{
 use be_sdk::{EditorHost, LiveContent, Projected};
 use beui_text_editor_core::{
     ChangeLog, CursorPosition, Document, DocumentEdit, DocumentRead, Formats, Pos, SeqOp,
-    TextChange, TextIndentation, TextLanguage, anchor_in, anchor_index_in, changed,
+    TextChanges, TextIndentation, TextLanguage, anchor_in, anchor_index_in,
     deleted_anchor_index_in, format_change, format_op, formats_in,
 };
 use uuid::Uuid;
@@ -114,7 +114,7 @@ struct State {
     indentation: TextIndentation,
     revision: u64,
     changes: ChangeLog,
-    pending: TextChange,
+    pending: TextChanges,
     outgoing: Vec<Outgoing>,
     /// Whether an edit went out since the last break, so a break with nothing to end is not
     /// sent.
@@ -125,7 +125,7 @@ struct State {
 }
 
 impl State {
-    fn bump(&mut self, change: Option<TextChange>) {
+    fn bump(&mut self, change: Option<TextChanges>) {
         self.revision += 1;
         self.changes.record(self.revision, change);
     }
@@ -152,7 +152,7 @@ impl<F: TextField> LiveText<F> {
                 indentation: TextIndentation::default(),
                 revision: 0,
                 changes: ChangeLog::default(),
-                pending: TextChange::NONE,
+                pending: TextChanges::NONE,
                 outgoing: Vec::new(),
                 unbroken: false,
                 history: None,
@@ -200,7 +200,7 @@ impl<F: TextField> LiveText<F> {
             return;
         }
         rich.text.mirror();
-        let change = TextChange::between(state.bytes(), rich.text.mirrored().unwrap_or_default());
+        let change = TextChanges::between(state.bytes(), rich.text.mirrored().unwrap_or_default());
         state.rich = rich;
         state.formatted = formatted;
         state.language = language;
@@ -234,22 +234,22 @@ impl<F: TextField> LiveText<F> {
             return false;
         }
         let mut state = self.write_state();
-        let mut change = TextChange::NONE;
+        let mut change = TextChanges::NONE;
         for applied in &edit.0 {
             match applied {
                 Change::Text { op, .. } => {
                     if let Some(splices) = state.rich.apply(op) {
-                        change = changed(change, &splices);
+                        change.then(&TextChanges::of(&splices));
                     }
                 }
                 Change::Mark { mark, .. } => {
                     if state.rich.mark(mark.clone()) {
-                        change = change.then(format_change(&state.rich.text, &mark.op));
+                        change.then(&format_change(&state.rich.text, &mark.op));
                     }
                 }
                 Change::Unmark { id, .. } => {
                     if let Some(op) = state.rich.unmark(*id) {
-                        change = change.then(format_change(&state.rich.text, &op));
+                        change.then(&format_change(&state.rich.text, &op));
                     }
                 }
                 _ => {}
@@ -329,7 +329,7 @@ impl<F: TextField> LiveText<F> {
     fn request(&self, history: History) -> Option<Vec<CursorPosition>> {
         let mut state = self.write_state();
         state.history = Some(history);
-        state.bump(Some(TextChange::NONE));
+        state.bump(Some(TextChanges::NONE));
         None
     }
 
@@ -352,7 +352,7 @@ impl<F: TextField> Document for LiveText<F> {
         self.read_state().revision
     }
 
-    fn changes_since(&self, revision: u64) -> Option<TextChange> {
+    fn changes_since(&self, revision: u64) -> Option<TextChanges> {
         let state = self.read_state();
         state.changes.since(revision, state.revision)
     }
@@ -390,7 +390,7 @@ impl<F: TextField> Document for LiveText<F> {
         if changes.is_empty() {
             return;
         }
-        let change = std::mem::replace(&mut state.pending, TextChange::NONE);
+        let change = std::mem::replace(&mut state.pending, TextChanges::NONE);
         state.bump(Some(change));
         self.send(&mut state, Some(Edit(changes)));
     }
@@ -476,7 +476,7 @@ impl Transaction<'_> {
         let Some(splices) = self.state.rich.apply(&op) else {
             return;
         };
-        self.state.pending = changed(self.state.pending, &splices);
+        self.state.pending.then(&TextChanges::of(&splices));
         self.changes.push(Change::Text {
             object: self.object,
             field: self.field,
@@ -527,7 +527,7 @@ impl DocumentEdit for Transaction<'_> {
         let Some(op) = format_op(&state.rich.text, &state.rich.marks, &bytes, range, change) else {
             return;
         };
-        state.pending = state.pending.then(format_change(&state.rich.text, &op));
+        state.pending.then(&format_change(&state.rich.text, &op));
         let mark = state.rich.marks.mint(&state.rich.text, state.client, op);
         self.changes.push(Change::Mark {
             object: self.object,

@@ -9,51 +9,17 @@ fn collapse_and_uncollapse_affect_touched_lines() {
 
     tester.set_cursor(tester.pos(content.find("body a").unwrap()));
     tester.execute(EditorCommand::Collapse);
-    assert!(
-        tester
-            .editor
-            .collapsible_sections()
-            .iter()
-            .all(|section| !section.collapsed)
-    );
+    assert!(tester.folded().is_empty());
 
     tester.execute(EditorCommand::SetSelection {
         anchor: tester.pos(a_start),
         focus: tester.pos(b_start + "# B".len()),
     });
     tester.execute(EditorCommand::Collapse);
-    let sections = tester.editor.collapsible_sections();
-    assert!(
-        sections
-            .iter()
-            .find(|section| section.line_start == a_start)
-            .unwrap()
-            .collapsed
-    );
-    assert!(
-        sections
-            .iter()
-            .find(|section| section.line_start == b_start)
-            .unwrap()
-            .collapsed
-    );
+    assert_eq!(tester.folded(), [0, 3]);
 
     tester.execute(EditorCommand::Collapse);
     tester.set_cursor(tester.pos(a_start));
     tester.execute(EditorCommand::Uncollapse);
-    let sections = tester.editor.collapsible_sections();
-    assert!(
-        !sections
-            .iter()
-            .find(|section| section.line_start == a_start)
-            .unwrap()
-            .collapsed
-    );
-    assert!(
-        sections
-            .iter()
-            .find(|section| section.line_start == b_start)
-            .unwrap()
-            .collapsed
-    );
+    assert_eq!(tester.folded(), [3]);
 }

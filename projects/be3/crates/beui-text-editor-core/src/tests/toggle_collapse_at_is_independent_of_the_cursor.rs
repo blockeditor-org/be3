@@ -8,40 +8,13 @@ fn toggle_collapse_at_is_independent_of_the_cursor() {
 
     tester.set_cursor(tester.pos(0));
     tester.execute(EditorCommand::ToggleCollapseAt(tester.pos(b_start)));
-    let sections = tester.editor.collapsible_sections();
-    assert!(
-        sections
-            .iter()
-            .find(|section| section.line_start == b_start)
-            .unwrap()
-            .collapsed
-    );
-    assert!(
-        !sections
-            .iter()
-            .find(|section| section.line_start == 0)
-            .unwrap()
-            .collapsed
-    );
+    assert_eq!(tester.folded(), [3]);
 
     tester.execute(EditorCommand::ToggleCollapseAt(tester.pos(b_start)));
-    let sections = tester.editor.collapsible_sections();
-    assert!(
-        !sections
-            .iter()
-            .find(|section| section.line_start == b_start)
-            .unwrap()
-            .collapsed
-    );
+    assert!(tester.folded().is_empty());
 
     tester.execute(EditorCommand::ToggleCollapseAt(
         tester.pos(content.find("body a").unwrap()),
     ));
-    assert!(
-        tester
-            .editor
-            .collapsible_sections()
-            .iter()
-            .all(|section| !section.collapsed)
-    );
+    assert!(tester.folded().is_empty());
 }

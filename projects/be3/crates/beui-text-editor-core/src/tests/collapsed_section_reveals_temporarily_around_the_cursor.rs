@@ -7,15 +7,15 @@ fn collapsed_section_reveals_temporarily_around_the_cursor() {
 
     tester.set_cursor(tester.pos(0));
     tester.execute(EditorCommand::Collapse);
-    assert!(tester.editor.collapsible_sections()[0].collapsed);
+    assert_eq!(tester.folded(), [0]);
 
     tester.execute(EditorCommand::Find {
         text: "a2",
         case_sensitive: false,
         direction: FindDirection::Next,
     });
-    assert!(!tester.editor.collapsible_sections()[0].collapsed);
+    assert!(tester.folded().is_empty());
 
     tester.set_cursor(tester.pos(0));
-    assert!(tester.editor.collapsible_sections()[0].collapsed);
+    assert_eq!(tester.folded(), [0]);
 }

@@ -7,11 +7,10 @@ mod a_file_replaced_whole_changes_between_characters;
 mod a_file_replaced_whole_keeps_the_cursor_between_two_changes;
 mod a_long_fenced_block_stays_code_wherever_it_is_read;
 mod atomic_units_are_single_cursor_units;
-mod changes_since_coalesce_the_edits_after_a_revision;
+mod changes_since_a_revision_are_told_apart;
+mod changes_tell_what_random_edits_left_as_it_was;
 mod collapse_and_uncollapse_affect_touched_lines;
 mod collapsed_section_reveals_temporarily_around_the_cursor;
-mod collapsible_sections_detects_indentation_blocks;
-mod collapsible_sections_detects_markdown_headings;
 mod core;
 mod ctrl_d;
 mod document_moves_reach_the_ends_from_a_selection_and_extend_it;
@@ -200,6 +199,18 @@ fn active(tester: &EditorTester, name: &str) -> bool {
     (tool.active)(&tester.editor.selected().unwrap())
 }
 
+pub(crate) struct Random(pub u64);
+
+impl Random {
+    pub fn below(&mut self, bound: usize) -> usize {
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        ((self.0 >> 33) as usize) % bound.max(1)
+    }
+}
+
 struct EditorTester {
     editor: Core,
 }
@@ -222,6 +233,15 @@ impl EditorTester {
         let start = editor.position(0);
         editor.select(Selection::at(start));
         Self { editor }
+    }
+
+    /// The lines whose fold hides what is under them.
+    fn folded(&self) -> Vec<usize> {
+        let folds = self.editor.folds().into_iter();
+        folds
+            .filter(|fold| !fold.revealed)
+            .map(|fold| fold.line)
+            .collect()
     }
 
     fn bytes(&self) -> Vec<u8> {

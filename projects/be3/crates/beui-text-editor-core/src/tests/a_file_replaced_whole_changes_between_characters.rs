@@ -13,10 +13,6 @@ fn a_file_replaced_whole_changes_between_characters() {
     assert_eq!(tester.bytes(), "caf\u{e8} au lait".as_bytes());
     assert_eq!(
         tester.editor.document().changes_since(start),
-        Some(TextChange {
-            start: 3,
-            old_end: 5,
-            new_end: 5,
-        })
+        Some(TextChanges::replace(3, 2, 2))
     );
 }

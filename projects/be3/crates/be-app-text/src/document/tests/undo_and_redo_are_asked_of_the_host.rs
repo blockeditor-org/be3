@@ -12,7 +12,7 @@ fn undo_and_redo_are_asked_of_the_host() {
         document.revision() > revision,
         "the editor syncs, so the request reaches the pump"
     );
-    assert_eq!(document.changes_since(revision), Some(TextChange::NONE));
+    assert_eq!(document.changes_since(revision), Some(TextChanges::NONE));
 
     assert_eq!(document.redo(), None);
     assert_eq!(document.take_history(), Some(History::Redo));

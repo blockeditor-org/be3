@@ -5,10 +5,10 @@ use std::{
 };
 
 pub use be_lib_sequence::marks::{anchor_in, anchor_index_in, place_in};
-use be_lib_sequence::{Pos, SeqOp, Sequence, Splice};
+use be_lib_sequence::{Pos, SeqOp, Sequence};
 
 use crate::rich::{Change, FormatOp, Formats, MarkId, Marks, RichOp, Seed};
-use crate::{ChangeLog, CursorPosition, TextChange};
+use crate::{ChangeLog, CursorPosition, TextChanges};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum TextLanguage {
@@ -140,7 +140,7 @@ pub trait Document {
 
     fn revision(&self) -> u64;
 
-    fn changes_since(&self, revision: u64) -> Option<TextChange>;
+    fn changes_since(&self, revision: u64) -> Option<TextChanges>;
 
     fn set_language(&self, language: TextLanguage);
 
@@ -220,16 +220,6 @@ pub fn deleted_anchor_index_in(sequence: &Sequence<u8>, anchor: Pos) -> Option<u
     }
 }
 
-pub fn changed(change: TextChange, splices: &[Splice]) -> TextChange {
-    splices.iter().fold(change, |change, splice| {
-        change.then(TextChange::replace(
-            splice.at,
-            splice.removed,
-            splice.inserted,
-        ))
-    })
-}
-
 const LOCAL: u64 = 1;
 
 pub struct TextBuffer {
@@ -243,7 +233,7 @@ struct BufferState {
     indentation: TextIndentation,
     revision: u64,
     changes: ChangeLog,
-    pending: TextChange,
+    pending: TextChanges,
     undo: Vec<BufferHistoryEntry>,
     redo: Vec<BufferHistoryEntry>,
     group_open: bool,
@@ -268,7 +258,7 @@ impl TextBuffer {
                 indentation: TextIndentation::default(),
                 revision: 0,
                 changes: ChangeLog::default(),
-                pending: TextChange::NONE,
+                pending: TextChanges::NONE,
                 undo: Vec::new(),
                 redo: Vec::new(),
                 group_open: false,
@@ -300,29 +290,29 @@ impl TextBuffer {
 }
 
 impl BufferState {
-    fn bump(&mut self, change: Option<TextChange>) {
+    fn bump(&mut self, change: Option<TextChanges>) {
         self.revision += 1;
         self.changes.record(self.revision, change);
     }
 
     fn replay(&mut self, operations: &[RichOp]) -> Vec<MarkId> {
-        let mut change = TextChange::NONE;
+        let mut change = TextChanges::NONE;
         let mut minted = Vec::new();
         for operation in operations {
             match operation {
                 RichOp::Text(operation) => {
                     if let Some(splices) = self.text.apply(operation) {
                         self.marks.splice(&self.text, &splices);
-                        change = changed(change, &splices);
+                        change.then(&TextChanges::of(&splices));
                     }
                 }
                 RichOp::Format(operation) => {
                     minted.push(self.marks.mint(&self.text, LOCAL, operation.clone()).id);
-                    change = change.then(format_change(&self.text, operation));
+                    change.then(&format_change(&self.text, operation));
                 }
                 RichOp::Unformat(id) => {
                     if let Some(operation) = self.marks.remove(*id) {
-                        change = change.then(format_change(&self.text, &operation));
+                        change.then(&format_change(&self.text, &operation));
                     }
                 }
             }
@@ -343,7 +333,7 @@ impl Document for TextBuffer {
         self.read_state().revision
     }
 
-    fn changes_since(&self, revision: u64) -> Option<TextChange> {
+    fn changes_since(&self, revision: u64) -> Option<TextChanges> {
         let state = self.read_state();
         state.changes.since(revision, state.revision)
     }
@@ -374,7 +364,7 @@ impl Document for TextBuffer {
         if done.redo.is_empty() {
             return;
         }
-        let change = std::mem::replace(&mut state.pending, TextChange::NONE);
+        let change = std::mem::replace(&mut state.pending, TextChanges::NONE);
         state.bump(Some(change));
         state.redo.clear();
         let grouping = state.group_open;
@@ -471,7 +461,7 @@ impl BufferEdit<'_> {
         };
         let state = &mut *self.state;
         state.marks.splice(&state.text, &splices);
-        self.state.pending = changed(self.state.pending, &splices);
+        self.state.pending.then(&TextChanges::of(&splices));
         self.done.undo.push(RichOp::Text(undo));
         self.done.redo.push(RichOp::Text(redo));
     }
@@ -550,7 +540,7 @@ impl DocumentEdit for BufferEdit<'_> {
         let Some(op) = format_op(&state.text, &state.marks, &bytes, range, change) else {
             return;
         };
-        state.pending = state.pending.then(format_change(&state.text, &op));
+        state.pending.then(&format_change(&state.text, &op));
         let mark = state.marks.mint(&state.text, LOCAL, op.clone());
         self.done.undo.push(RichOp::Unformat(mark.id));
         self.done.redo.push(RichOp::Format(op));
@@ -590,9 +580,9 @@ pub fn format_op(
     Some(op)
 }
 
-pub fn format_change(text: &Sequence<u8>, op: &FormatOp) -> TextChange {
+pub fn format_change(text: &Sequence<u8>, op: &FormatOp) -> TextChanges {
     let bytes = text.items();
-    Marks::covered(text, &bytes, op).map_or(TextChange::NONE, |range| {
-        TextChange::replace(range.start, range.len(), range.len())
+    Marks::covered(text, &bytes, op).map_or(TextChanges::NONE, |range| {
+        TextChanges::replace(range.start, range.len(), range.len())
     })
 }
