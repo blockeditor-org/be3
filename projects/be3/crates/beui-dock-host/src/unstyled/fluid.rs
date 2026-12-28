@@ -329,7 +329,9 @@ impl State {
         let within = layout.leaves.into_iter().flat_map(|(leaf, rect)| {
             let along = lying_along(area, rect);
             let mut pages = self.pages_of(state, leaf, rect, only(taken, along));
-            let splitter = Sides::new(0.0, 0.0, self.thickness, self.thickness);
+            // Short of the row that begins where the splitter ends.
+            let over = self.thickness - 1.0;
+            let splitter = Sides::new(0.0, 0.0, over, over);
             for page in &mut pages {
                 let inner = [0, 1, 2, 3].map(|side| page.along[side] && !along[side]);
                 page.rect = only(splitter, inner).around(page.rect);
