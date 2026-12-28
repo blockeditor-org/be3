@@ -252,7 +252,7 @@ pub struct Seen {
     /// The account hosting each block a Join editor here joins, while its channel is open
     /// (`crate::joining`).
     pub channel_hosts: imbl::OrdMap<Uuid, Uuid>,
-    pub progress: Progress,
+    pub progress: Part<Progress>,
 }
 
 /// How far a newer `Seen` moved from the one before.
@@ -267,37 +267,41 @@ pub(crate) enum Moved {
 }
 
 impl Seen {
-    /// How far `self` moved from `last`, which it differs from.
-    pub(crate) fn moved_from(&self, last: &Self) -> Moved {
-        let mut last = last.clone();
-        if last.progress != self.progress {
-            last.progress = self.progress.clone();
-            if last == *self {
-                return Moved::Progress;
+    /// How far `self` moved from `last`, none if they are the same.
+    pub(crate) fn moved_from(&self, last: &Self) -> Option<Moved> {
+        fn moved<T: Clone + PartialEq>(last: &mut T, now: &T) -> bool {
+            let moved = last != now;
+            if moved {
+                last.clone_from(now);
             }
+            moved
         }
+        let mut last = last.clone();
+        let progress = moved(&mut last.progress, &self.progress);
         // A count missed here only has the page look at more than it needs to.
-        last.done = self.done;
-        last.quiet_done = self.quiet_done;
-        last.edits_applied = self.edits_applied;
-        last.saves = self.saves;
-        last.owing = self.owing;
-        last.unsealed = self.unsealed;
-        last.undurable = self.undurable;
-        last.unwritten = self.unwritten;
-        last.waiting = self.waiting;
-        last.recounting = self.recounting;
-        last.draining = self.draining;
-        last.serving = self.serving;
+        let counts = moved(&mut last.done, &self.done)
+            | moved(&mut last.quiet_done, &self.quiet_done)
+            | moved(&mut last.edits_applied, &self.edits_applied)
+            | moved(&mut last.saves, &self.saves)
+            | moved(&mut last.owing, &self.owing)
+            | moved(&mut last.unsealed, &self.unsealed)
+            | moved(&mut last.undurable, &self.undurable)
+            | moved(&mut last.unwritten, &self.unwritten)
+            | moved(&mut last.waiting, &self.waiting)
+            | moved(&mut last.recounting, &self.recounting)
+            | moved(&mut last.draining, &self.draining)
+            | moved(&mut last.serving, &self.serving);
         match last == *self {
-            true => Moved::Counts,
-            false => Moved::Shown,
+            false => Some(Moved::Shown),
+            true if counts => Some(Moved::Counts),
+            true => progress.then_some(Moved::Progress),
         }
     }
 }
 
 /// What names the work the worker has under way, for `busy` and `unsynced`. It moves several
-/// times a letter typed, so its moving wakes no one who does not wait on it (`publish`).
+/// times a letter typed, so its moving alone has nothing counted but for who waits on it
+/// (`instance::Stack::step`).
 #[derive(Clone, Default, PartialEq)]
 pub struct Progress {
     pub wakes: u64,
@@ -965,11 +969,9 @@ pub(crate) struct Handover {
     /// thread as a manual clock moves on (`PutWaker`).
     #[cfg(not(target_arch = "wasm32"))]
     put: Arc<(Mutex<(u64, bool)>, std::sync::Condvar)>,
-    /// How many times what the page shows was put, and who awaits the next (`shown_past`): a stop.
+    /// How many times something was put, and who awaits the next (`shown_past`): a stop.
     shown: AtomicU64,
     woken: Mutex<Vec<std::task::Waker>>,
-    /// Someone waits on what the worker is doing (`Progress`), so its moving wakes the page too.
-    progress_wanted: AtomicBool,
     /// The stack stopped (`close`).
     closed: AtomicBool,
     /// Frames take the updates (`take_updates_in_frame`), so a test's thread that takes them
@@ -996,19 +998,16 @@ impl std::task::Wake for PutWaker {
 }
 
 impl Handover {
-    /// Puts `seen`, with what the worker tells of it and how far it moved, for the page to take;
-    /// `shows` says whether it wakes those who await what the page shows.
-    pub(crate) fn put(&self, seen: Arc<Seen>, moved: Moved, told: Told, shows: bool) {
+    /// Puts `seen`, with what the worker tells of it and how far it moved, for the page to take.
+    pub(crate) fn put(&self, seen: Arc<Seen>, moved: Moved, told: Told) {
         {
             let mut handed = self.handed.lock().unwrap_or_else(PoisonError::into_inner);
             handed.seen = Some(seen);
             handed.moved = handed.moved.max(moved);
             handed.told.absorb(told);
         }
-        if shows {
-            self.shown.fetch_add(1, Ordering::AcqRel);
-            self.wake_waiting();
-        }
+        self.shown.fetch_add(1, Ordering::AcqRel);
+        self.wake_waiting();
         #[cfg(not(target_arch = "wasm32"))]
         {
             let (count, put) = &*self.put;
@@ -1026,11 +1025,6 @@ impl Handover {
     pub(crate) fn untaken(&self) -> Option<Arc<Seen>> {
         let handed = self.handed.lock().unwrap_or_else(PoisonError::into_inner);
         handed.seen.clone()
-    }
-
-    /// Whether the worker's progress moving wakes the page.
-    pub(crate) fn want_progress(&self, wanted: bool) {
-        self.progress_wanted.store(wanted, Ordering::Release);
     }
 
     /// Wakes the tasks that await the next update (`shown_past`).
@@ -1057,12 +1051,12 @@ impl Handover {
         self.frames_take.load(Ordering::Acquire)
     }
 
-    /// How many times what the page shows was put so far, to await past (`shown_past`).
+    /// How many updates were put so far, to await past (`shown_past`).
     pub(crate) fn shown(&self) -> u64 {
         self.shown.load(Ordering::Acquire)
     }
 
-    /// Ready once what the page shows was put more than `shown` times, or the handover closed.
+    /// Ready once more than `shown` updates were put, or the handover closed.
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     pub(crate) async fn shown_past(&self, shown: u64) {
         let past = || self.shown() > shown || self.closed.load(Ordering::Acquire);
@@ -1194,27 +1188,23 @@ impl Handover {
 }
 
 /// Hands the worker's `Seen` over if it changed since the last one handed over, with what it
-/// tells the page of it, and answers whether the page is to be woken for it: not for progress no
-/// one waits on (`Progress`). Called with the lock on `Shared` held, so what is put lands in the
+/// tells the page of it, and answers whether it did. Called with the lock on `Shared` held, so what is put lands in the
 /// order the state it copies changed.
 pub(crate) fn publish(shared: &mut Shared, handover: &Handover) -> bool {
     shared.refresh_seen();
     // Taken under the lock on `Shared`, as what it tells of was done under it.
     let told = handover.take_told();
-    let last = shared.handed.as_deref();
-    let same = last.is_some_and(|last| *last == shared.seen);
-    if same && told.is_empty() {
-        return false;
-    }
-    let moved = match last {
+    let moved = match shared.handed.as_deref() {
         Some(last) if told.is_empty() => shared.seen.moved_from(last),
-        _ => Moved::Shown,
+        _ => Some(Moved::Shown),
     };
-    let shows = moved > Moved::Progress || handover.progress_wanted.load(Ordering::Acquire);
+    let Some(moved) = moved else {
+        return false;
+    };
     let seen = Arc::new(shared.seen.clone());
     shared.handed = Some(Arc::clone(&seen));
-    handover.put(seen, moved, told, shows);
-    shows
+    handover.put(seen, moved, told);
+    true
 }
 
 /// The worker thread's way to its stack, and whether it holds a wake of the host back until the

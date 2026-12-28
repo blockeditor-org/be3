@@ -20,10 +20,10 @@ fn saved_is_told_once_all_has_stayed_saved_for_a_moment() {
         for (now, after) in [(kept(), 3), (saved(), 5)] {
             let (changed, due) = told(now, time + at(after));
             assert!(!changed, "letter {letter}");
-            assert_eq!(due, Some(time + at(3) + SETTLED));
+            assert_eq!(due, Some(time + at(after) + SETTLED));
         }
     }
-    let settled = at(9_903) + SETTLED;
+    let settled = at(9_905) + SETTLED;
     assert!(!told(saved(), settled - at(1)).0);
     assert_eq!(told(saved(), settled), (true, None));
 

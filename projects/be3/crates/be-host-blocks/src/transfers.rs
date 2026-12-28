@@ -375,6 +375,22 @@ impl Transfers {
         self.step_at(host, be_host_base::host::now());
     }
 
+    /// When the first of what cannot go on now is dropped (`UNLISTED_WAIT`), after `now`, by the
+    /// frame clock.
+    pub fn gives_up_at(&self, now: std::time::Duration) -> Option<std::time::Duration> {
+        let transfers = self.transfers.iter();
+        transfers
+            .flat_map(|transfer| [transfer.unlisted_since, transfer.stalled_since])
+            .chain(self.reorders.iter().map(|reorder| reorder.stalled_since))
+            .chain(self.copies.iter().map(|copy| copy.stalled_since))
+            .chain(self.steps.iter().map(|step| step.stalled_since))
+            .chain(self.groups.iter().map(|group| group.stalled_since))
+            .flatten()
+            .map(|since| since + UNLISTED_WAIT)
+            .filter(|at| *at > now)
+            .min()
+    }
+
     /// Runs what is under way at `now`, by the frame clock, as `step` does.
     pub(crate) fn step_at(&mut self, host: &mut impl TransferHost, now: std::time::Duration) {
         self.process_groups_at(host, now);

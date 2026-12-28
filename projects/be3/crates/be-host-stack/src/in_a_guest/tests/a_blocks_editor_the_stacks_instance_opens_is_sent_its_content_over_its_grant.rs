@@ -94,7 +94,7 @@ fn a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_over_its_grant(
             .iter()
             .any(|message| matches!(message, ToEditor::Snapshot(_)))
     };
-    app.until(snapshot);
+    served.until(&mut app, snapshot);
 
     assert_ne!(served.report("wanted root"), "wanted 0");
     let wanted_by_editor = format!("wanted editor {}", opened.editor);
@@ -111,7 +111,7 @@ fn a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_over_its_grant(
             )
             .detach();
     });
-    app.until(|| true);
+    app.pass();
     served.take_back("editor", &app);
     assert_eq!(served.report(&format!("count {block} 1 6")), "counted 6");
     while served.report("wanted root") != "wanted 0" {}

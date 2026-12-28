@@ -16,6 +16,7 @@ use be_wasm_sandbox_host::{Holds, Host, Modules};
 mod a_block_an_editor_opens_goes_to_the_nearest_editor_that_shows_blocks;
 mod a_block_placed_as_it_is_made_opens_once_the_stack_took_it;
 mod a_blocks_editor_the_stacks_instance_opens_is_sent_its_content_over_its_grant;
+mod a_change_from_elsewhere_reaches_who_waits_on_the_stacks_instance;
 mod a_kind_of_settings_no_block_holds_is_the_defaults;
 mod a_local_accounts_stack_runs_in_a_guest_and_keeps_what_it_made_across_restarts;
 mod a_module_that_is_done_after_all_it_had_to_say_leaves_the_stack_idle;
@@ -58,8 +59,6 @@ const COUNTER_EDITOR: [u8; 16] =
 struct App {
     end: Arc<End>,
     piped: Piped,
-    /// Hears that the stack sent it something.
-    woken: mpsc::Receiver<()>,
     app: be_sdk_api::ops::guest::Executor,
     held: be_wasm_sandbox_api::held::guest::Held,
 }
@@ -72,27 +71,18 @@ impl App {
             .enter(|| be_sdk_api::ops::guest::with_parent(held, run))
     }
 
-    /// Passes what the app asks and what the stack answers until `done`.
-    fn until(&mut self, done: impl Fn() -> bool) {
-        loop {
-            let mut crossing = Crossing::default();
-            let arrived = self.end.take().frames;
-            crossing.took(&self.end);
-            let mut sent = Vec::new();
-            self.app
-                .step(arrived, &mut sent)
-                .expect("the stack's frames decode");
-            if !sent.is_empty() {
-                crossing.sent(&self.end, Passed::Frames(sent));
-                crossing.send();
-            }
-            drop(crossing);
-            if done() {
-                return;
-            }
-            self.woken
-                .recv_timeout(Duration::from_secs(120))
-                .expect("the stack answers in time");
+    /// Passes what the app asks and what the stack answered so far.
+    fn pass(&mut self) {
+        let mut crossing = Crossing::default();
+        let arrived = self.end.take().frames;
+        crossing.took(&self.end);
+        let mut sent = Vec::new();
+        self.app
+            .step(arrived, &mut sent)
+            .expect("the stack's frames decode");
+        if !sent.is_empty() {
+            crossing.sent(&self.end, Passed::Frames(sent));
+            crossing.send();
         }
     }
 
@@ -114,7 +104,16 @@ fn spawn(
     net: Option<be_wasm_sandbox_host::Net>,
 ) -> (Instance, mpsc::Receiver<()>) {
     let (wake, woken) = mpsc::channel();
-    let instance = sandbox::spawn(
+    (spawn_waking(directory, net, wake), woken)
+}
+
+/// `spawn`, `wake` hearing that the guest has something for its spawner.
+fn spawn_waking(
+    directory: PathBuf,
+    net: Option<be_wasm_sandbox_host::Net>,
+    wake: mpsc::Sender<()>,
+) -> Instance {
+    sandbox::spawn(
         Source::Shipped(ENTRY.to_owned()),
         Config {
             name: "host stack guest".to_owned(),
@@ -138,8 +137,7 @@ fn spawn(
             let _ = wake.send(());
         }),
     )
-    .expect("the guest spawns");
-    (instance, woken)
+    .expect("the guest spawns")
 }
 
 /// What its sandbox holds: the counter app's type module.
@@ -183,7 +181,9 @@ fn report(instance: &mut Instance, woken: &mpsc::Receiver<()>, command: &str) ->
 /// instance, beside its commands.
 struct Served {
     instance: Instance,
+    /// Hears that the guest has something for its spawner, or for an app it serves.
     woken: mpsc::Receiver<()>,
+    wake: mpsc::Sender<()>,
     connection: be_wasm_ops::Connection,
     reports: std::collections::VecDeque<String>,
     completed: std::collections::HashMap<be_wasm_ops::OpId, be_wasm_ops::Outcome>,
@@ -196,10 +196,11 @@ impl Served {
 
     /// `new`, granted `net`.
     fn reaching(directory: PathBuf, net: Option<be_wasm_sandbox_host::Net>) -> Self {
-        let (instance, woken) = spawn(directory, net);
+        let (wake, woken) = mpsc::channel();
         Self {
-            instance,
+            instance: spawn_waking(directory, net, wake.clone()),
             woken,
+            wake,
             connection: be_wasm_ops::Connection::new(be_wasm_ops::Side::Host),
             reports: Default::default(),
             completed: Default::default(),
@@ -214,30 +215,51 @@ impl Served {
                 .send(calls)
                 .expect("the guest takes its calls");
         }
+        while !self.take_in() {
+            self.wait();
+        }
+    }
+
+    fn wait(&self) {
+        self.woken
+            .recv_timeout(Duration::from_secs(120))
+            .expect("the guest answers in time");
+    }
+
+    /// Takes in what the guest sent so far: whether it sent anything.
+    fn take_in(&mut self) -> bool {
+        let frames = self.instance.receive().expect("the guest runs");
+        let sent = !frames.is_empty();
+        for frame in frames {
+            match frame.first().is_some_and(u8::is_ascii_lowercase) {
+                true => self
+                    .reports
+                    .push_back(String::from_utf8_lossy(&frame).into_owned()),
+                false => self
+                    .connection
+                    .receive(&frame)
+                    .expect("the guest's frames decode"),
+            }
+        }
+        while let Some(event) = self.connection.next_event() {
+            if let be_wasm_ops::Incoming::Completed { op, outcome } = event {
+                self.completed.insert(op, outcome);
+            }
+        }
+        sent
+    }
+
+    /// Passes what `app` asks and what the stack answers until `done`, taking in what the guest
+    /// sends its spawner meanwhile, as its root does: what comes to it from outside, such as from
+    /// its server, reaches it no other way.
+    fn until(&mut self, app: &mut App, done: impl Fn() -> bool) {
         loop {
-            let frames = self.instance.receive().expect("the guest runs");
-            if !frames.is_empty() {
-                for frame in frames {
-                    match frame.first().is_some_and(u8::is_ascii_lowercase) {
-                        true => self
-                            .reports
-                            .push_back(String::from_utf8_lossy(&frame).into_owned()),
-                        false => self
-                            .connection
-                            .receive(&frame)
-                            .expect("the guest's frames decode"),
-                    }
-                }
-                while let Some(event) = self.connection.next_event() {
-                    if let be_wasm_ops::Incoming::Completed { op, outcome } = event {
-                        self.completed.insert(op, outcome);
-                    }
-                }
+            app.pass();
+            if done() {
                 return;
             }
-            self.woken
-                .recv_timeout(Duration::from_secs(120))
-                .expect("the guest answers in time");
+            while self.take_in() {}
+            self.wait();
         }
     }
 
@@ -259,7 +281,7 @@ impl Served {
     fn grant(&mut self, name: &str) -> App {
         let (holds, serves, piped) =
             pipe(&(Arc::new(|| {}) as be_wasm_guest_host::Wake)).expect("a pipe opens");
-        let (wake, woken) = mpsc::channel();
+        let wake = self.wake.clone();
         holds.waking(Arc::new(move || {
             let _ = wake.send(());
         }));
@@ -275,7 +297,6 @@ impl Served {
         App {
             end: Arc::new(holds),
             piped,
-            woken,
             app,
             held,
         }

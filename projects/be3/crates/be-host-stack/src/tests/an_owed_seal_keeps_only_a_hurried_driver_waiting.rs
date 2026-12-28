@@ -10,7 +10,7 @@ fn an_owed_seal_keeps_only_a_hurried_driver_waiting() {
     let shared = Shared {
         seen: crate::Seen {
             owing: 1,
-            progress: crate::seen::Progress {
+            progress: crate::seen::Part::new(crate::seen::Progress {
                 owing_blocks: vec![be_block_type_host::Owing {
                     block,
                     content_type: Uuid::new_v4(),
@@ -32,7 +32,7 @@ fn an_owed_seal_keeps_only_a_hurried_driver_waiting() {
                     heard: Vec::new(),
                 }],
                 ..Default::default()
-            },
+            }),
             ..crate::Seen::default()
         },
         ..Shared::default()
