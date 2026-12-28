@@ -22,6 +22,7 @@ mod phone;
 mod power;
 mod recorder;
 mod server;
+mod sheets;
 mod starts;
 
 const SIZE: &str = "1100x720";
@@ -73,6 +74,7 @@ fn main() -> ExitCode {
         [fresh] if fresh == "fresh" => run(LATENCY, fresh::measure),
         [letters] if letters == "letters" => run(LATENCY, letters::measure),
         [recorder] if recorder == "recorder" => run(LATENCY, recorder::measure),
+        [sheets] if sheets == "sheets" => run(LATENCY, sheets::measure),
         [phone] if phone == "phone" => run(LATENCY, phone::measure),
         _ => Err(format!("{arguments:?} names nothing to measure")),
     };
