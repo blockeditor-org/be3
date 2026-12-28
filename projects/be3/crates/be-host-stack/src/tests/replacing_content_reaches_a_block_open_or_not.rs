@@ -34,6 +34,7 @@ fn replacing_content_reaches_a_block_open_or_not() {
         holds(shared, open, "second.png")
     });
 
+    make(closed, ImageContent::CONTENT_TYPE);
     replace(closed, ImageContent::CONTENT_TYPE, image("unopened.png"));
     flush_and_send();
     hold(closed, ImageContent::CONTENT_TYPE);

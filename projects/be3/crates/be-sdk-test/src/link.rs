@@ -128,12 +128,8 @@ impl BlockStore for Linked<'_> {
     }
 
     fn write_content(&mut self, _: EditorInstanceId, written: Written) -> Result<bool, OpError> {
-        self.store.seed_content(
-            written.block,
-            written.content_type,
-            written.content,
-            written.replace,
-        );
+        self.store
+            .write(written.block, written.content_type, written.content, true);
         Ok(true)
     }
 

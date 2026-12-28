@@ -374,7 +374,7 @@ struct BlocksWriteContentArgs
   1 block
   2 content_type
   3 retired bytes
-  4 replace
+  4 retired replace
   5 content
 
 struct CapturedChord

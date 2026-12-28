@@ -3,8 +3,8 @@ use be_type_text::{TextBlock, TextContent};
 
 use super::*;
 
-/// A block shared with this account, opened on a device offline that holds no summary of it
-/// (`ensure_type`), is made there and kept in the outbox. Once the device reconnects, the
+/// A block shared with this account, made under its id on a device offline that holds no summary of
+/// it, is kept in the outbox. Once the device reconnects, the
 /// server has the block already, made by someone else: with nothing written in it here, nothing
 /// waits, its root and log are let go, and the block opens at its own root.
 #[tokio::test]
@@ -32,7 +32,13 @@ async fn a_block_opened_offline_that_someone_else_made_keeps_their_root() {
 
     let offline = harness.offline(&guest, &refs, &store);
     offline
-        .ensure_type(block, TextContent::CONTENT_TYPE, BlockParent::Detached)
+        .create_block(
+            block,
+            TextContent::CONTENT_TYPE,
+            BlockParent::Detached,
+            &be_block_content::BlockMetadata::default(),
+            false,
+        )
         .await
         .expect("offline, the block is made here");
     assert!(offline.creating(block), "its creation waits in the outbox");

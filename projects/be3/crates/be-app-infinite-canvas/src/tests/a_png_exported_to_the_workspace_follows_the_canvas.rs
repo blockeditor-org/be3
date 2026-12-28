@@ -107,16 +107,16 @@ fn a_png_exported_to_the_workspace_follows_the_canvas() {
     showing.show_settings();
     assert!(
         showing
-            .seeded()
+            .written()
             .iter()
-            .all(|seeded| seeded.block != image.id)
+            .all(|written| written.block != image.id)
     );
 
     let written: Vec<ImageContent> = keeping
-        .seeded()
+        .written()
         .into_iter()
-        .filter(|seeded| seeded.block == image.id && seeded.replace)
-        .map(|seeded| ImageContent::decode(&seeded.content.bytes).expect("an image's content"))
+        .filter(|written| written.block == image.id && written.replace)
+        .map(|written| ImageContent::decode(&written.content.bytes).expect("an image's content"))
         .collect();
     let [followed] = written.as_slice() else {
         panic!(

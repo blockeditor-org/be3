@@ -343,8 +343,7 @@ payload by range (`Blob::payload_range`, `Peer::read_span`). Whatever is added t
 header: a third field would come after the payload. Its only live edit is
 `BlobOp::SetHeader`, and an offline merge takes whichever side changed. The
 payload never travels as an operation (session frames are at most 8 MB): it
-arrives as a commit, from `write-content` seeding a new block or replacing an
-existing one (projects/be3/guides/blocks/host.md).
+arrives as a commit, as its block is made or replaced (`write-content`) (projects/be3/guides/blocks/host.md).
 The header is a `Schema` type, whose descriptor is the blob's schema.
 
 ## Testing a type

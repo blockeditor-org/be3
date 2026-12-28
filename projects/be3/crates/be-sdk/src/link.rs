@@ -190,12 +190,12 @@ impl Link {
         send_graph(self.instance, host);
         self.watch(host);
         self.send_frames(host);
-        for seeded in host.take_seeded_content() {
-            let (block, content_type) =
-                (seeded.block.into_bytes(), seeded.content_type.into_bytes());
-            self.under(|| {
-                blocks::write_content(block, content_type, seeded.content, seeded.replace).detach()
-            });
+        for replaced in host.take_replaced_content() {
+            let (block, content_type) = (
+                replaced.block.into_bytes(),
+                replaced.content_type.into_bytes(),
+            );
+            self.under(|| blocks::write_content(block, content_type, replaced.content).detach());
         }
         for open in host.take_opens() {
             self.under(|| blocks::open_block(request_of(open)).detach());

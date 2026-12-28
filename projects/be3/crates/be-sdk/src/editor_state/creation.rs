@@ -43,10 +43,6 @@ impl CreationCore {
         self.graph().create(content, BlockParent::Detached)
     }
 
-    pub fn seed_content<C: be_block_content::BlockContent>(&self, block: Uuid, content: &C) {
-        self.0.host.seed_content(block, content);
-    }
-
     pub fn accept(&self) {
         self.0.host.close_dialog(DialogAnswer::Accepted);
     }

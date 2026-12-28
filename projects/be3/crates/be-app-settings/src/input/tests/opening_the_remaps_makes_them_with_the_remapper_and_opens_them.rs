@@ -31,9 +31,9 @@ fn opening_the_remaps_makes_them_with_the_remapper_and_opens_them() {
     assert_eq!(choice.editor, remapper);
     assert!(
         editor
-            .seeded()
+            .written()
             .iter()
-            .any(|seeded| seeded.block == choice.block),
+            .any(|written| written.block == choice.block),
         "a block of its remaps was made"
     );
     let opens = editor.take_opens();
@@ -49,7 +49,7 @@ fn opening_the_remaps_makes_them_with_the_remapper_and_opens_them() {
         opens[0].block_id, choice.block,
         "opening them again opens the same block"
     );
-    assert_eq!(editor.seeded().len(), 1);
+    assert_eq!(editor.written().len(), 1);
 
     reset(&mut editor, "input.remapper");
     assert!(

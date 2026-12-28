@@ -31,6 +31,7 @@ mod a_block_left_unsealed_that_does_not_open_holds_up_no_other_and_is_sealed_at_
 mod a_block_made_while_a_listing_is_answered_stays_listed;
 mod a_block_made_while_the_server_is_silent_shows_and_takes_edits_at_once;
 mod a_block_named_before_it_arrives_is_created_with_that_name;
+mod a_block_not_on_this_device_loads_until_the_first_connect_ends;
 mod a_block_of_a_type_without_a_module_is_found_by_its_name_until_a_full_put;
 mod a_block_of_many_documents_walks_its_history_once_to_be_indexed;
 mod a_block_offered_to_this_account_is_listed_until_the_offer_is_withdrawn_or_accepted;
@@ -114,7 +115,6 @@ mod a_discarded_block_opened_before_a_join_says_it_may_be_edited_is_read_only;
 mod a_duplicated_block_carries_what_its_source_held;
 mod a_failed_drain_drains_again_when_a_lane_command_ends;
 mod a_file_still_duplicates_and_exports_though_it_saves_in_parts;
-mod a_block_not_on_this_device_loads_until_the_first_connect_ends;
 mod a_first_connect_that_fails_is_retried_without_moving_a_manual_clock_by_hand;
 mod a_first_edit_refused_for_a_key_not_yet_sealed_lands_once_it_is;
 mod a_flush_answered_before_the_lease_comes_back_seals_once_it_does;
@@ -1091,7 +1091,13 @@ fn wait_until_kept<S: be_block_store::ObjectStore>(peer: &be_block_client::Peer<
 pub(crate) fn make(block: Uuid, content_type: Uuid) {
     let peer = crate::wait_until("has its peer", |shared| shared.peer.clone());
     runtime()
-        .block_on(peer.ensure_type(block, content_type, be_block_graph::BlockParent::Detached))
+        .block_on(peer.create_block(
+            block,
+            content_type,
+            be_block_graph::BlockParent::Detached,
+            &be_block_content::BlockMetadata::default(),
+            false,
+        ))
         .expect("the block is made");
 }
 
@@ -2549,8 +2555,7 @@ impl HostedPlayer {
             None,
             false,
         );
-        flush();
-        make(block, CounterContent::CONTENT_TYPE);
+        flush_and_send();
         open(block, CounterContent::CONTENT_TYPE);
         set_access(
             block,

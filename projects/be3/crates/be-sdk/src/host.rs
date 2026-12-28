@@ -766,7 +766,7 @@ pub struct EditorHost {
     held_view_state: Rc<RefCell<Option<HeldViewState>>>,
     resend_requests: Rc<RefCell<Vec<Option<Uuid>>>>,
     watched_content: Rc<RefCell<std::collections::BTreeMap<Uuid, Uuid>>>,
-    seeded: Rc<RefCell<Vec<SeededContent>>>,
+    replaced: Rc<RefCell<Vec<ReplacedContent>>>,
     shown: Rc<RefCell<Vec<ShownPresence>>>,
     peers: Rc<RefCell<HashMap<Option<Uuid>, Peers>>>,
     next_peers: Rc<Cell<u64>>,
@@ -785,11 +785,10 @@ pub struct EditorHost {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct SeededContent {
+pub struct ReplacedContent {
     pub block: Uuid,
     pub content_type: Uuid,
     pub content: be_lib_parts::WrittenContent,
-    pub replace: bool,
 }
 
 impl EditorHost {
@@ -2043,12 +2042,8 @@ impl EditorHost {
         }
     }
 
-    pub fn seed_content<C: be_block_content::BlockContent>(&self, block: Uuid, content: &C) {
-        self.write_content(block, content, false);
-    }
-
     pub fn replace_content<C: be_block_content::BlockContent>(&self, block: Uuid, content: &C) {
-        self.write_content(block, content, true);
+        self.replace_written(block, C::CONTENT_TYPE, content.written());
     }
 
     /// Replaces `block`'s content with `content`, written content of `content_type`, as
@@ -2059,30 +2054,10 @@ impl EditorHost {
         content_type: Uuid,
         content: be_lib_parts::WrittenContent,
     ) {
-        self.seed_written(block, content_type, content, true);
-    }
-
-    fn write_content<C: be_block_content::BlockContent>(
-        &self,
-        block: Uuid,
-        content: &C,
-        replace: bool,
-    ) {
-        self.seed_written(block, C::CONTENT_TYPE, content.written(), replace);
-    }
-
-    pub(crate) fn seed_written(
-        &self,
-        block: Uuid,
-        content_type: Uuid,
-        content: be_lib_parts::WrittenContent,
-        replace: bool,
-    ) {
-        self.seeded.borrow_mut().push(SeededContent {
+        self.replaced.borrow_mut().push(ReplacedContent {
             block,
             content_type,
             content,
-            replace,
         });
         self.waker.wake();
     }
@@ -2177,8 +2152,8 @@ impl EditorHost {
             .unwrap_or_default()
     }
 
-    pub fn take_seeded_content(&self) -> Vec<SeededContent> {
-        std::mem::take(&mut self.seeded.borrow_mut())
+    pub fn take_replaced_content(&self) -> Vec<ReplacedContent> {
+        std::mem::take(&mut self.replaced.borrow_mut())
     }
 
     pub fn watched_content(&self) -> Vec<(Uuid, Uuid)> {
