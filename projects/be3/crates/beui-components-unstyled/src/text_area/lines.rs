@@ -16,6 +16,7 @@ use beui_view::primitives::*;
 use beui_view::reactive::*;
 
 use super::cursors::LineCursors;
+use super::cursors::Selected;
 use super::hooks::{
     CaretKind, MarkerKind, RowCaret, TextGutterHandle, TextInlineHandle, TextInvisible,
     TextLeafHandle, TextLineHandle, TextMarkerHandle, TextRowHandle, TextSelection,
@@ -541,9 +542,9 @@ fn RowText(
         hang: create_memo(move || model.row.get().hang),
         selections: create_memo(move || {
             let row = model.row.get();
-            let selected = |(range, of): &(std::ops::Range<usize>, _)| TextSelection {
-                range: row.display_range(range),
-                remote: *of,
+            let selected = |selected: &Selected| TextSelection {
+                range: row.display_range(&selected.range),
+                remote: selected.by.color,
             };
             cursors.with(|cursors| cursors.selections.iter().map(selected).collect::<Vec<_>>())
         }),

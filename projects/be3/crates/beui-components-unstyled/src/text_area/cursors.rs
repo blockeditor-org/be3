@@ -8,12 +8,26 @@ use beui_view::types::{CaretHandle, Color};
 use super::RemoteTextCursor;
 use super::hooks::CaretKind;
 
-/// The cursors as one line shows them, their bytes counted from its start. A selection that goes
-/// on past the line ends at `usize::MAX`.
+/// What someone has selected of a line, its bytes counted from the line's start. What goes on past
+/// the line ends at `usize::MAX`.
+#[derive(Clone, PartialEq)]
+pub(super) struct Selected {
+    pub range: Range<usize>,
+    pub by: By,
+}
+
+/// Whose a selection is, later ones shown over earlier: oneself, then the others in their order.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct By {
+    place: usize,
+    /// None for oneself.
+    pub color: Option<Color>,
+}
+
+/// The cursors as one line shows them, their bytes counted from its start.
 #[derive(Clone, PartialEq, Default)]
 pub(super) struct LineCursors {
-    /// What is selected, by another person in their colour.
-    pub selections: Vec<(Range<usize>, Option<Color>)>,
+    pub selections: Vec<Selected>,
     pub carets: Vec<usize>,
     /// Where the input method's anchor stands: the first caret of all, if it is on the line.
     pub anchor: Option<usize>,
@@ -23,8 +37,9 @@ pub(super) struct LineCursors {
 
 impl LineCursors {
     pub fn selects(&self, byte: usize) -> bool {
-        let mut own = self.selections.iter().filter(|(_, of)| of.is_none());
-        own.any(|(range, _)| range.contains(&byte))
+        let own = self.selections.iter();
+        let mut own = own.filter(|selected| selected.by.color.is_none());
+        own.any(|selected| selected.range.contains(&byte))
     }
 }
 
@@ -35,7 +50,7 @@ pub(super) struct TextCursors {
     /// The lines a caret is on or a selection starts or ends on.
     ends: HashMap<usize, LineCursors>,
     /// The lines selected from end to end, by whom.
-    whole: Vec<(Range<usize>, Option<Color>)>,
+    whole: Vec<(Range<usize>, By)>,
 }
 
 /// What `TextCursors` are made from, in the document's bytes.
@@ -74,10 +89,16 @@ impl TextCursors {
                 .others
                 .push((byte, kind));
         }
-        let own = told.selections.into_iter().map(|range| (range, None));
-        let remote = told.remote.into_iter();
-        let remote = remote.map(|remote| (remote.selection, Some(remote.color)));
-        for (range, of) in own
+        let own = By {
+            place: 0,
+            color: None,
+        };
+        let own = told.selections.into_iter().map(|range| (range, own));
+        let remote = (1..).zip(told.remote).map(|(place, remote)| {
+            let color = Some(remote.color);
+            (remote.selection, By { place, color })
+        });
+        for (range, by) in own
             .chain(remote)
             .filter(|(range, _)| range.start < range.end)
         {
@@ -85,7 +106,7 @@ impl TextCursors {
             let (last, to) = place(range.end);
             let mut select = |line: usize, range: Range<usize>| {
                 let shown = cursors.ends.entry(line).or_default();
-                shown.selections.push((range, of));
+                shown.selections.push(Selected { range, by });
             };
             if first == last {
                 select(first, from..to);
@@ -96,7 +117,7 @@ impl TextCursors {
                 select(last, 0..to);
             }
             if first + 1 < last {
-                cursors.whole.push((first + 1..last, of));
+                cursors.whole.push((first + 1..last, by));
             }
         }
         cursors
@@ -105,18 +126,21 @@ impl TextCursors {
     /// Those `line` shows.
     pub fn on(&self, line: usize) -> LineCursors {
         let mut shown = self.ends.get(&line).cloned().unwrap_or_default();
-        let whole = self.over(line).map(|of| (0..usize::MAX, of));
+        let range = 0..usize::MAX;
+        let whole = self.over(line).map(|by| Selected {
+            range: range.clone(),
+            by,
+        });
         shown.selections.extend(whole);
-        // Others' over one's own.
-        shown.selections.sort_by_key(|(_, of)| of.is_some());
+        shown.selections.sort_by_key(|selected| selected.by.place);
         shown
     }
 
-    fn over(&self, line: usize) -> impl Iterator<Item = Option<Color>> {
+    fn over(&self, line: usize) -> impl Iterator<Item = By> {
         let whole = self.whole.iter();
         whole
             .filter(move |(lines, _)| lines.contains(&line))
-            .map(|(_, of)| *of)
+            .map(|(_, by)| *by)
     }
 }
 
