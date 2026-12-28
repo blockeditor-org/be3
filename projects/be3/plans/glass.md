@@ -137,12 +137,14 @@ buttons and selects lying on a page, toasts.
 - **What it may cost.** A page of 30 cards scrolling redraws all of them each frame. The bound the step must hold: with 30 cards in sight
   at a phone's 390 by 844 at 3 the frame takes at most 1.5 times what it takes with them solid, and a card nothing moved in costs nothing. A card over a plain
   colour can be drawn without a copy or frost: only its rim of bevel and side is traced, and the rest filled.
+- **What lies in it.** Tracks, fields and lines are filled with colours made for a solid card, and some are the very colour of a dark
+  glass one. They need `OnPanel` (What the materials lack).
 - **Only the paint changes.** The same rects and radii with glass off.
 
 ### The edge of a sliding page
 
-A page that slides over another (`BackSlide` and the dock's own slides) stays solid. Its leading edge is a slab's: a little of the lamps' light along it and, once
-it is past the middle of the window, its side in perspective, which grows to 3 points at the far side of a phone. It is nearly what a slide
+A page that slides over another (`BackSlide` and the dock's own slides) stays solid. Its leading edge is a slab's: a little of the lamps' light along it and, while it is
+on the far side of the window's middle, its side in perspective, which is 2 points wide where the page starts. It is nearly what a slide
 looks like today, by the geometry and light of the bars and not a second effect. Only that strip is traced: the page is not sampled and
 nothing is frosted. It is the same in every styled slide, the floating bar stays over it and still, and with glass off and in E-paper a slide looks
 as it does today.
