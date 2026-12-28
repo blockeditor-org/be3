@@ -666,7 +666,8 @@ list (projects/be3/decisions/the_host_draws_the_glass_under_a_view_which_only_sa
 carries the effect's name and each pane's parameters, bytes only the view and the effect's renderer read, and the
 plain colour to show where the effect is not drawn. The host tells its root whether it draws effects, and whether only
 in software (`HostEffects`). Glass (be-lib-glass-look) is the only one yet. While a window has a slab of glass, its
-layers are drawn bottom first into a picture (`Glazed`), be-lib-glass drawing each slab over what is there. Glass reads
+layers are drawn bottom first into a picture (`Glazed`), be-lib-glass drawing each slab over what is there. A slab shows a few points
+past its panes, where the sides that face the middle of the window are seen (`Eye::sees`), so its damage has room for them. Glass reads
 nothing further from a pixel than `be_lib_glass::REACH`, so what changed under a slab redraws the slab within that
 (`through_glass`), but for the insides of plates, and panes that came, went or changed redraw themselves and as
 much around them (`changed_glass`). A slab that comes or goes, or starts or stops being glass, moves those over it nearer or further, which are

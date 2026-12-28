@@ -1,5 +1,5 @@
 use beui_components_styled::Material;
-use beui_components_styled::material::Pane;
+use beui_components_styled::material::{BarCorners, Pane};
 use beui_components_styled::place::{AtPlace, Place};
 use beui_components_unstyled::MenuNode;
 use beui_view::types::AboveEmbeds;
@@ -73,7 +73,12 @@ const PLATE_REACH: f32 = 16.0;
 /// How far a shown tab reaches into its body's plate, to be one with it.
 const TAB_REACH: f32 = 8.0;
 const WINDOW_RADIUS: Radius = Radius::Lg;
+/// The rounding of the line around a floating window, a hairline outside.
+const WINDOW_LINE_RADIUS: Radius = Radius::Custom(WINDOW_RADIUS.px() + Stroke::Hairline.px());
 const SHOWN_TAB_RADIUS: Radius = Radius::Sm;
+/// How far from the sides and the top of its tab the line of the focused pane is.
+const LINE_ENDS: Space = Space::Sm;
+const LINE_INSET: Space = Space::Xs2;
 const ACCENT_LINE: Size = Size::Custom(Stroke::Focus.px());
 const TAB_SPACING: Space = Space::Md;
 const ROOMY_BAR: f32 = 400.0;
@@ -258,7 +263,7 @@ fn DockAwayFace(handle: DockAwayHandle) -> NodeId {
 
 #[component]
 fn DockTabFace(handle: DockTabHandle) -> NodeId {
-    provide_on_glass(true);
+    provide_on_glass(|| true);
     let DockTabHandle {
         entry,
         title,
@@ -377,6 +382,15 @@ fn TabPiece(
         false => (Length::INTRINSIC, Length::Size(ACCENT_LINE)),
         true => (Length::Size(ACCENT_LINE), Length::INTRINSIC),
     };
+    let line_align = match vertical {
+        false => Align2::new(Align::Stretch, Align::Start),
+        true => Align2::new(Align::Start, Align::Stretch),
+    };
+    // Within the light along the tab's edge, and clear of its round corners.
+    let line_padding = match vertical {
+        false => Padding::new(LINE_ENDS, LINE_INSET, LINE_ENDS, Space::None),
+        true => Padding::new(LINE_INSET, LINE_ENDS, Space::None, LINE_ENDS),
+    };
     view! {
         <Pane
             material
@@ -389,11 +403,19 @@ fn TabPiece(
         >
             <Layers>
                 {children}
-                <Frame width=line_width height=line_height fill={line} />
+                <Frame padding=line_padding align=line_align>
+                    <Frame width=line_width height=line_height fill={line} radius=Radius::Full />
+                </Frame>
                 <Frame border={taking(takes)} radius=SHOWN_TAB_RADIUS corners inert=true />
             </Layers>
         </Pane>
     }
+}
+
+/// Says that what a tab holds lies on a plate while it is shown (`TabPiece`), which has the colours
+/// of the page it is of, and else on glass.
+fn provide_shown_on_plate(selected: Memo<bool>, dragged: Memo<bool>, noticed: Memo<bool>) {
+    provide_on_glass(move || !selected.get() || dragged.get() || noticed.get());
 }
 
 /// The border of a tab that what is carried would go into.
@@ -417,9 +439,11 @@ fn DockIconTab(
     waiting: Memo<bool>,
     noticed: Memo<bool>,
 ) -> NodeId {
+    provide_shown_on_plate(selected, dragged, noticed);
     let label = create_memo(
         move || match (waiting.get() || noticed.get(), selected.get()) {
             (true, _) => TextColor::Accent,
+            (false, true) if pane_focused.get() => TextColor::Accent,
             (false, true) => TextColor::Default,
             (false, false) => TextColor::Muted,
         },
@@ -508,6 +532,7 @@ fn DockTabChrome(
     close: Callback<()>,
     close_label: &'static str,
 ) -> NodeId {
+    provide_shown_on_plate(selected, dragged, noticed);
     let label = create_memo(move || match (noticed.get(), selected.get()) {
         (true, _) => TextColor::Accent,
         (false, true) => TextColor::Default,
@@ -577,7 +602,6 @@ fn DockChromeFace(handle: DockChromeHandle) -> NodeId {
     let DockChromeHandle {
         window,
         inside,
-        focused,
         see_through,
         content,
     } = handle;
@@ -586,13 +610,9 @@ fn DockChromeFace(handle: DockChromeHandle) -> NodeId {
         true => Material::None,
         false => Material::Seam,
     });
-    // A node of its own, so that the focus coming or going paints the outline alone.
-    let outline = create_memo(move || {
-        Some(match focused.get() {
-            true => Border::new(ColorRole::Accent).width(WINDOW_OUTLINE),
-            false => Border::new(ColorRole::WindowEdge),
-        })
-    });
+    // Around the window rather than on it, so that the light along its glass shows. Which window has
+    // the keyboard its shown tab says.
+    let outline = Border::new(ColorRole::WindowEdge).offset(Stroke::Hairline);
     let radius = match window {
         true => WINDOW_RADIUS,
         false => Radius::None,
@@ -601,7 +621,7 @@ fn DockChromeFace(handle: DockChromeHandle) -> NodeId {
         <Layers>
             <Pane material radius corners=CornerSet::ALL fill_insets=true>{content}</Pane>
             {window.then(|| view! {
-                <Frame inert=true border={outline} radius />
+                <Frame inert=true border={outline} radius=WINDOW_LINE_RADIUS />
             })}
         </Layers>
     }
@@ -866,7 +886,7 @@ fn DockTitleBar(
     close: Callback<()>,
     test_prefix: String,
 ) -> NodeId {
-    provide_on_glass(true);
+    provide_on_glass(|| true);
     let named = title.clone();
     let corners = match window {
         true => CornerSet::new(false, true, false, false),
@@ -881,7 +901,7 @@ fn DockTitleBar(
     let rest = tabs.unwrap_or_else(|| {
         view! {
             <Pane
-                material=Material::Bar
+                material=Material::Chrome
                 height={piece_height(|| false)}
                 radius=WINDOW_RADIUS
                 corners={rest_corners}
@@ -942,7 +962,7 @@ fn DockSideBar(
     close: Callback<()>,
     test_prefix: String,
 ) -> NodeId {
-    provide_on_glass(true);
+    provide_on_glass(|| true);
     let (named, ends_named) = (title.clone(), title.clone());
     let ends_prefix = test_prefix.clone();
     let height = title_row();
@@ -962,7 +982,7 @@ fn DockSideBar(
         move |column: bool| create_memo(move || icons_only.get() == column && closable.get());
     let rest = tabs.unwrap_or_else(|| {
         view! {
-            <Pane material=Material::Bar padding={Padding::all(BAR_PADDING)}>
+            <Pane material=Material::Chrome padding={Padding::all(BAR_PADDING)}>
                 <Text overflow=Overflow::Ellipsis>{title}</Text>
             </Pane>
         }
@@ -1008,8 +1028,7 @@ fn DockSideBar(
     }
 }
 
-/// The menu of `tab`, at the end of the empty rest of its row: no seam parts them, as a page's own
-/// tools join those its tab came with a frame later.
+/// The menu of `tab`, a piece of its row.
 #[component]
 fn DockTools(
     menu: Memo<Vec<MenuNode>>,
@@ -1025,13 +1044,14 @@ fn DockTools(
     let corners = corners.memo();
     let room = room.memo();
     let height = rest_height(direction);
+    provide_context(BarCorners(WINDOW_RADIUS, corners));
     view! {
         <Show value={move || menu.with(|menu| !menu.is_empty())}>|| {
             let (label, test_prefix) = (label.clone(), test_prefix.clone());
             view! {
-                <ListItem gap=0.0>
+                <ListItem>
                     <Pane
-                        material=Material::Bar
+                        material=Material::Chrome
                         height
                         align=Align2::CENTER
                         radius=WINDOW_RADIUS
@@ -1063,7 +1083,7 @@ fn rest_height(direction: Direction) -> Prop<Length> {
 
 #[component]
 fn DockStrip(handle: DockStripHandle) -> NodeId {
-    provide_on_glass(true);
+    provide_on_glass(|| true);
     let DockStripHandle {
         direction,
         tabs,
@@ -1330,11 +1350,10 @@ fn PieceButton(
 
 #[component]
 fn DockGrip(handle: DockGripHandle) -> NodeId {
-    provide_on_glass(true);
+    provide_on_glass(|| true);
     let DockGripHandle {
         floating,
         vertical,
-        focused,
         locked,
     } = handle;
     let height = match vertical {
@@ -1345,10 +1364,6 @@ fn DockGrip(handle: DockGripHandle) -> NodeId {
         true => CornerSet::new(true, false, false, false),
         false => CornerSet::NONE,
     };
-    let color = create_memo(move || match focused.get() {
-        true => TextColor::Muted,
-        false => TextColor::Faint,
-    });
     let glyph = create_memo(move || match locked.get() {
         true => Some(ICON_LOCK),
         false => Some(ICON_GRIP_VERTICAL),
@@ -1362,7 +1377,7 @@ fn DockGrip(handle: DockGripHandle) -> NodeId {
             radius=WINDOW_RADIUS
             corners
         >
-            <Text size=TextSize::Sm color={color} align=TextAlign::Center>
+            <Text size=TextSize::Sm color=TextColor::Muted align=TextAlign::Center>
                 <Icon glyph />
             </Text>
         </Pane>

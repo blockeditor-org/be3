@@ -1,8 +1,8 @@
 use crate::root::window::{self, Cut, Shown, changed_area};
-use be_lib_glass::{GlassLook, NAME};
+use be_lib_glass::{Eye, GlassLook, NAME};
 use be_lib_layers::{Affine, Layer, LayerId, LayerInput, Surface};
 use be_lib_ui_types::effect::{EffectPane, EffectSlab};
-use beui::{Rect, pos2};
+use beui::{Rect, pos2, vec2};
 use beui_renderer_wgpu::offscreen::OffscreenSurface;
 use beui_renderer_wgpu::present::OpenDevice;
 
@@ -20,6 +20,12 @@ mod keys_go_to_the_hosts_window_once_the_one_last_pressed_in_closed;
 mod the_root_window_redraws_only_the_layers_a_frame_changed;
 mod what_the_core_asks_another_frame_for_gets_one;
 mod what_the_root_window_repaints_is_what_it_shows_drawn_whole;
+
+/// What the layers of these tests, up to a thousand points large, are shown to.
+const EYE: Eye = Eye {
+    size: vec2(1000.0, 1000.0),
+    pixels_per_point: 1.0,
+};
 
 fn layer(id: u64, x: f32, size: f32) -> Layer {
     Layer {

@@ -1,8 +1,8 @@
 use super::*;
 use be_lib_window_system::app::SafeArea;
 
-/// The bar lies over a page of buttons in one document: what is pressed or scrolled on it, between
-/// its own buttons too, is not the page's, and the keyboard comes to it before the page.
+/// The bar lies over a page of buttons in one document: what is pressed or scrolled on it, up to its
+/// ends, is not the page's, and the keyboard comes to it before the page.
 #[test]
 fn a_stacked_docks_bar_keeps_its_presses_and_comes_before_its_page() {
     let _root = crate::reactive::RootScope::new();
@@ -64,6 +64,9 @@ fn a_stacked_docks_bar_keeps_its_presses_and_comes_before_its_page() {
         harness.click(at);
         harness.settle();
         assert_eq!(pressed.get_untracked(), 1, "a press at {at:?} is the bar's");
+        // The title goes to the bar's ends, and opens the switcher.
+        harness.key(Key::Escape, Modifiers::NONE);
+        harness.settle();
     }
     harness.scroll_at(pos2(200.0, 400.0), vec2(0.0, 1000.0), Modifiers::NONE);
     harness.settle();

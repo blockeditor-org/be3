@@ -415,22 +415,22 @@ pub fn Text(
 }
 
 #[derive(Clone, Copy)]
-struct OnGlass(bool);
+struct OnGlass(Memo<bool>);
 
 /// Says whether the text of what the component holds lies on a piece of a window's frame, a bar or
 /// a menu, which may be glass, so that its colours are ones that can be read there (`held`).
-pub fn provide_on_glass(on: bool) {
-    provide_context(OnGlass(on));
+pub fn provide_on_glass(on: impl Fn() -> bool + 'static) {
+    provide_context(OnGlass(create_memo(on)));
 }
 
 /// The colour text of a role is drawn in where it is built.
 fn use_ink() -> impl Fn(TextColor) -> Color + Copy + 'static {
     let theme = use_theme();
-    let on_glass = use_context::<OnGlass>().is_some_and(|OnGlass(on)| on);
+    let on_glass = use_context::<OnGlass>();
     move |role| match role {
         // Faint is for what need not be read.
         TextColor::None | TextColor::Faint => role.resolve(&theme),
-        role if on_glass => {
+        role if on_glass.is_some_and(|OnGlass(on)| on.get()) => {
             Color::literal(held(resolve_color(role.resolve(&theme)), theme.kind.get()))
         }
         role => role.resolve(&theme),

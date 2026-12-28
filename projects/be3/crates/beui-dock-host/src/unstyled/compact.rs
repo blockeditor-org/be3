@@ -271,10 +271,6 @@ fn DockGathered(dock: State, tree: Tree, portrait: bool, folded: bool) -> NodeId
         // its bar's name, so its ids never meet a pane strip's.
         test_prefix: String::from("dock.compact"),
     });
-    let focused = create_memo(move || {
-        let shown = shown.get();
-        shown.is_some() && state.with(|state| state.focused_tab()) == shown
-    });
     let bar = DockBarHandle {
         window: false,
         vertical,
@@ -307,7 +303,6 @@ fn DockGathered(dock: State, tree: Tree, portrait: bool, folded: bool) -> NodeId
     let parts = ChromeParts {
         floating: false,
         window: false,
-        focused,
         vertical,
         sidebar_width: dock.icon_sidebar_width,
         sidebar_splitter: None,
