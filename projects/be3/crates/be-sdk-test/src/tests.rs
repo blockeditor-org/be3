@@ -28,6 +28,7 @@ mod a_canvas_that_moves_after_the_first_frame_has_its_items_right_in_that_frame;
 mod a_child_block_hears_what_its_childs_bar_asked_for;
 mod a_child_block_reports_its_placement_and_follows_its_status;
 mod a_dock_bar_lifted_by_its_grip_draws_above_a_hosted_window;
+mod a_dock_whose_settings_may_open_later_keeps_nothing_until_they_do;
 mod a_dropped_edit_is_made_again_though_the_editor_declares_nothing_new;
 mod a_failed_paste_of_blocks_is_reported;
 mod a_failed_pick_is_reported_and_never_answers_the_editor;
@@ -169,14 +170,21 @@ fn settings_here<A: BeuiRoot + AppEditor>(
     test: &mut BeuiTest<A>,
     display: DisplaySettingsContent,
 ) -> Uuid {
+    let settings = BlockInfo::new(Uuid::new_v4(), Settings::CONTENT_TYPE, BlockParent::Root);
+    settings_named_here(test, settings, display)
+}
+
+/// `settings_here`, in the account's settings block `listed`.
+fn settings_named_here<A: BeuiRoot + AppEditor>(
+    test: &mut BeuiTest<A>,
+    listed: BlockInfo,
+    display: DisplaySettingsContent,
+) -> Uuid {
     let client = test.host().client_id();
-    let (settings, profile, held) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    let (profile, held) = (Uuid::new_v4(), Uuid::new_v4());
+    let settings = listed.id;
     let store = test.store();
-    store.add_block(BlockInfo::new(
-        settings,
-        Settings::CONTENT_TYPE,
-        BlockParent::Root,
-    ));
+    store.add_block(listed);
     store.add_block(BlockInfo::new(
         profile,
         SettingsProfile::CONTENT_TYPE,
