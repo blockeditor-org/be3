@@ -118,6 +118,7 @@ pub struct Renderer {
     /// The queue of `device`.
     queue: Queue,
     /// Pipelines and bind group layouts of the render passes.
+    // beui: shared (`another`).
     programs: Arc<Programs>,
     /// GPU resources for rendering.
     resources: GpuResources,
@@ -336,7 +337,7 @@ impl Renderer {
     pub fn forget_unused(&mut self) {
         self.resources
             .sampled_bind_groups
-            .retain_mut(|(.., used)| core::mem::take(used));
+            .retain(|_, (_, used)| core::mem::take(used));
     }
 
     /// Render a `scene` directly into an atlas layer.

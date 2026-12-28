@@ -223,7 +223,7 @@ impl Display {
         Self {
             document: self.document,
             node: self.node,
-            kept: self.kept.clone(),
+            kept: Kept::default(),
             shapes,
             bounds: bounds_of(&parts),
             count: self.count,
