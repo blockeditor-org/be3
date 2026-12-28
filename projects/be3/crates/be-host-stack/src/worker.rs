@@ -1857,6 +1857,8 @@ impl Session<'_> {
         let mut keyed: HashMap<Uuid, Uuid> = HashMap::new();
         let mut stopping = false;
         let mut alarm = be_block_client::Alarm::new(self.config.clock.clone());
+        // Whether the pass before took something in that part of it went over too early.
+        let mut again = false;
         loop {
             // A crash ends the worker before its next pass, so nothing more is written.
             #[cfg(not(target_arch = "wasm32"))]
@@ -1898,7 +1900,9 @@ impl Session<'_> {
                 held.log_unlisted_held();
             }
             step(shared, None);
-            let woken = {
+            let (woken, unwaited) = if std::mem::take(&mut again) {
+                (Woken::Module, true)
+            } else {
                 let waited = std::pin::pin!(wait(
                     self.commands,
                     &mut self.line,
@@ -1927,7 +1931,6 @@ impl Session<'_> {
                 .await;
                 (woken, polls == 1)
             };
-            let (woken, unwaited) = woken;
             {
                 let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
                 held.unwaited_passes = match unwaited {
@@ -2224,6 +2227,7 @@ impl Session<'_> {
             moved |= pumped;
             step(shared, Some("the open blocks"));
             moved |= self.replicas.pump((peer, shared)).await;
+            let gone_over = self.replicas.handled;
             // The pump wrote what it could of what they were given.
             if !keeps.is_empty() && self.replicas.counts().2.is_empty() && self.write_now() {
                 for done in keeps.drain(..) {
@@ -2383,6 +2387,8 @@ impl Session<'_> {
             // The steps since the pump waited on modules, and what those said meanwhile is
             // only in the replicas' changes.
             moved |= self.replicas.take_changed();
+            // Nor did what goes over the replicas after the pump (the outbox) see that.
+            again = self.replicas.handled != gone_over;
             moved |= report(peer, shared);
             let discarded = std::mem::take(
                 &mut shared
