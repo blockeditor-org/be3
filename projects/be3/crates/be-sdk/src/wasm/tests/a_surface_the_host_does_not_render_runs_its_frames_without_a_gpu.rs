@@ -27,6 +27,10 @@ impl Instance for Unpainted {
 
 struct UnpaintedViews;
 
+thread_local! {
+    static UNRENDERED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl ViewHandler for UnpaintedViews {
     fn input(&mut self, _region: &ShownView, _event: &TimedInput, _over: Option<ViewRef>) {}
 
@@ -47,6 +51,10 @@ impl ViewHandler for UnpaintedViews {
         _target: &crate::PaintTarget<'_>,
     ) -> Option<Vec<be_sdk_api::SurfaceRect>> {
         panic!("a surface the host does not render was painted")
+    }
+
+    fn unrendered(&mut self, _region: ViewRef) {
+        UNRENDERED.set(UNRENDERED.get() + 1);
     }
 }
 
@@ -140,5 +148,10 @@ fn a_surface_the_host_does_not_render_runs_its_frames_without_a_gpu() {
             .collect::<Vec<_>>(),
         [ScreenId(1)],
         "the present names the screen it painted"
+    );
+    assert_eq!(
+        UNRENDERED.get(),
+        1,
+        "the view hears that what it had to paint is done with, and presents it no more"
     );
 }

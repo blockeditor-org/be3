@@ -112,6 +112,11 @@ pub trait ViewHandler: std::any::Any {
     /// painted nothing at all, not what the target lacks either: the view then shows nothing.
     #[cfg(target_arch = "wasm32")]
     fn paint(&mut self, region: ViewRef, target: &PaintTarget<'_>) -> Option<Vec<SurfaceRect>>;
+
+    /// The view was presented to a host that renders nothing (`SurfaceSpec::render` false), in place
+    /// of a `paint`.
+    #[cfg(target_arch = "wasm32")]
+    fn unrendered(&mut self, _region: ViewRef) {}
 }
 
 #[derive(Clone, Debug, PartialEq)]
