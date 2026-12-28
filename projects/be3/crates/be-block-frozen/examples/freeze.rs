@@ -11,13 +11,13 @@ use std::{
 use be_block::{
     Allowance, OrganizationPolicies, OrganizationPoliciesContent, Settings, SettingsContent,
 };
-use be_block_client::{Credentials, Peer, PeerConfig};
-use be_block_content::{BlockContent, BlockMetadata, MY_FILES, Root};
+use be_block_client::{Credentials, Peer, PeerConfig, RefsDb};
+use be_block_content::{Along, BlockContent, BlockMetadata, MY_FILES, NAME, Root};
 use be_block_frozen::scene;
 use be_block_graph::{Access, BlockParent};
 use be_block_keys::{InviteCode, RecoveryPhrase};
 use be_block_protocol::{OrganizationKind, OrganizationRole};
-use be_block_store::MemoryStore;
+use be_block_store::{FileStore, MemoryStore};
 use be_lib_parts::ChunkerConfig;
 use be_server::store::codes::{CodePurpose, CodeRequest};
 use be_server::{
@@ -32,6 +32,7 @@ use uuid::Uuid;
 const CLIENT: u64 = 0x6672_6f7a_656e;
 
 struct Written {
+    device_url: String,
     organization: Uuid,
     personal: Uuid,
     owner_token: String,
@@ -87,9 +88,11 @@ fn main() -> Result<(), String> {
     be_lib_build_id::install("freeze");
     let data = std::env::temp_dir().join(format!("be-freeze-{}", Uuid::new_v4()));
     let target = data.with_extension("backup");
-    let frozen = freeze(&name, &data, &target, &archive_path, &module);
-    let _ = fs::remove_dir_all(&data);
-    let _ = fs::remove_dir_all(&target);
+    let device = data.with_extension("device");
+    let frozen = freeze(&name, &data, &device, &target, &archive_path, &module);
+    for made in [&data, &device, &target] {
+        let _ = fs::remove_dir_all(made);
+    }
     if frozen.is_err() {
         let _ = fs::remove_file(&archive_path);
         let _ = fs::remove_file(&module);
@@ -107,14 +110,16 @@ fn main() -> Result<(), String> {
 fn freeze(
     name: &str,
     data: &Path,
+    device: &Path,
     target: &Path,
     archive_path: &Path,
     module: &Path,
 ) -> Result<(), String> {
     let written = tokio::runtime::Runtime::new()
         .map_err(text)?
-        .block_on(serve_scene(data))?;
+        .block_on(serve_scene(data, device))?;
     settle(&data.join("metadata.sqlite"))?;
+    settle(&device.join(scene::DEVICE_REFS))?;
 
     let backup_key = BackupKey::generate();
     let report = backup::backup(
@@ -134,6 +139,7 @@ fn freeze(
 
     let mut archive = zip::ZipWriter::new(fs::File::create(archive_path).map_err(text)?);
     pack(&mut archive, data, "data")?;
+    pack(&mut archive, device, "device")?;
     let snapshot = format!("backup/databases/{}", report.snapshot);
     add(
         &mut archive,
@@ -144,7 +150,7 @@ fn freeze(
     fs::write(module, source(name, &written, &backup_key)).map_err(text)
 }
 
-async fn serve_scene(data: &Path) -> Result<Written, String> {
+async fn serve_scene(data: &Path, device: &Path) -> Result<Written, String> {
     be_server::ServerStore::open(data).map_err(text)?;
     let listener = TcpListener::bind("127.0.0.1:0").await.map_err(text)?;
     let url = format!("http://{}", listener.local_addr().map_err(text)?);
@@ -155,7 +161,7 @@ async fn serve_scene(data: &Path) -> Result<Written, String> {
         ServerConfig::OPEN,
         stopped,
     ));
-    let written = write_scene(&url, data).await;
+    let written = write_scene(&url, data, device).await;
     let _ = stop.send(());
     let _ = tokio::time::timeout(Duration::from_secs(10), server).await;
     written
@@ -309,11 +315,88 @@ async fn set_policies(owner: &Peer<MemoryStore>) -> Result<(), String> {
     Ok(())
 }
 
+/// Leaves in `device` what a device of `owner`'s keeps that wrote a note in `team` and, once it had no
+/// connection, wrote more in it, named it, moved it into `notes`, said something in its log and made
+/// another note: the two notes.
+async fn write_device(
+    socket: &str,
+    owner: &Peer<MemoryStore>,
+    device: &Path,
+    team: Uuid,
+    notes: Uuid,
+) -> Result<(Uuid, Uuid), String> {
+    let config = || -> Result<PeerConfig, String> {
+        let refs = RefsDb::open(device.join(scene::DEVICE_REFS)).map_err(text)?;
+        Ok(PeerConfig::new(
+            socket,
+            owner.keys().identity().clone(),
+            Credentials::Token(owner.token().to_owned()),
+        )
+        .organization(Some(owner.organization()))
+        .refs(refs))
+    };
+    let store = || FileStore::open(device.join(scene::DEVICE_OBJECTS)).map_err(text);
+    let online = Peer::connect(config()?, store()?).await.map_err(text)?;
+    for block in [team, notes] {
+        online.summary(block).await.map_err(text)?;
+    }
+    let away = online
+        .create::<TextContent>(BlockParent::Block(team))
+        .await
+        .map_err(text)?;
+    let mut content = TextBlock::of(scene::AWAY[0]);
+    let head = online
+        .save(away, &content, None)
+        .await
+        .map_err(text)?
+        .published();
+    online.write_waiting().map_err(text)?;
+    drop(online);
+
+    let offline = Peer::cached(config()?, owner.account(), store()?).map_err(text)?;
+    let added = &scene::AWAY[1][scene::AWAY[0].len()..];
+    let edit = TextBlock::insert(&content, CLIENT, scene::AWAY[0].len(), added.as_bytes())
+        .ok_or("the text took no insert")?;
+    content.apply(&edit);
+    offline.save(away, &content, head).await.map_err(text)?;
+    offline
+        .keep_definition(away, |metadata| {
+            metadata.insert(&NAME, &scene::AWAY_NAME.to_owned());
+        })
+        .await
+        .map_err(text)?;
+    offline
+        .keep_move(away, BlockParent::Block(notes))
+        .map_err(text)?;
+    for said in scene::AWAY_LOG {
+        offline
+            .append(away, scene::DEVICE_APP, said.as_bytes(), Along::default())
+            .await
+            .map_err(text)?;
+    }
+    let new = offline
+        .create::<TextContent>(BlockParent::Block(team))
+        .await
+        .map_err(text)?;
+    offline
+        .keep_definition(new, |metadata| {
+            metadata.insert(&NAME, &scene::AWAY_NEW_NAME.to_owned());
+        })
+        .await
+        .map_err(text)?;
+    offline
+        .save(new, &TextBlock::of(scene::AWAY_NEW), None)
+        .await
+        .map_err(text)?;
+    offline.write_waiting().map_err(text)?;
+    Ok((away, new))
+}
+
 fn card(peer: &Peer<MemoryStore>, name: &str, email: &str) -> be_block_keys::ContactCard {
     be_block_client::contacts::card(peer.account(), peer.keys().identity(), name, email)
 }
 
-async fn write_scene(url: &str, data: &Path) -> Result<Written, String> {
+async fn write_scene(url: &str, data: &Path, device: &Path) -> Result<Written, String> {
     let socket = be_block_client::socket_url(url);
     let owner_phrase = RecoveryPhrase::generate();
     let owner = Peer::connect(
@@ -493,23 +576,24 @@ async fn write_scene(url: &str, data: &Path) -> Result<Written, String> {
         .await
         .map_err(text)?;
     let mut content = TextBlock::of(scene::SHOPPING[0]);
+    // Bookmarked, as the server keeps only some of the others made within a minute.
     let mut head = owner
-        .save(shopping, &content, None)
+        .bookmark(shopping, &content, None, "")
         .await
         .map_err(text)?
         .published();
-    for (index, pair) in scene::SHOPPING.windows(2).enumerate() {
+    for pair in scene::SHOPPING.windows(2) {
         let added = pair[1]
             .strip_prefix(pair[0])
             .ok_or("each list extends the last")?;
         let edit = TextBlock::insert(&content, CLIENT, pair[0].len(), added.as_bytes())
             .ok_or("the text took no insert")?;
         content.apply(&edit);
-        let saved = match index {
-            0 => owner.save(shopping, &content, head).await,
-            _ => owner.bookmark(shopping, &content, head, "").await,
-        };
-        head = saved.map_err(text)?.published();
+        head = owner
+            .bookmark(shopping, &content, head, "")
+            .await
+            .map_err(text)?
+            .published();
     }
     head.ok_or("a save was rejected")?;
 
@@ -672,7 +756,7 @@ async fn write_scene(url: &str, data: &Path) -> Result<Written, String> {
         .await
         .map_err(text)?;
     let before = owner
-        .save(plan, &TextBlock::of(scene::PLAN[0]), None)
+        .bookmark(plan, &TextBlock::of(scene::PLAN[0]), None, "")
         .await
         .map_err(text)?
         .published()
@@ -694,6 +778,7 @@ async fn write_scene(url: &str, data: &Path) -> Result<Written, String> {
         .published()
         .ok_or("a save after the rotation was rejected")?;
     set_policies(&owner).await?;
+    let (away, away_new) = write_device(&socket, &owner, device, team, notes).await?;
 
     let owner_personal = reopen(&socket, &owner, personal, ChunkerConfig::DEFAULT).await?;
     let friend_phrase = RecoveryPhrase::generate();
@@ -757,21 +842,14 @@ async fn write_scene(url: &str, data: &Path) -> Result<Written, String> {
         .await
         .map_err(text)?;
     let friend_editing = reopen(&socket, &friend, personal, ChunkerConfig::DEFAULT).await?;
+    // What it pays for is its account's own block.
+    let before = storage(&friend).await?.held;
     let friend_note = text_block(&friend_editing, holiday, scene::FRIEND_NOTE).await?;
-    let friend_held = ask(be_block_protocol::read::<
-        be_block_protocol::AccountStorage,
-        _,
-    >(
-        &friend_editing.connection(),
-        None,
-        be_block_protocol::Query::Storage,
-    ))
-    .await
-    .map_err(text)?
-    .held;
-    if friend_held != 0 {
+    let after = storage(&friend).await?.held;
+    if after != before {
         return Err(format!(
-            "the friend pays {friend_held} bytes for a note in the owner's folder"
+            "the friend pays {} bytes for a note in the owner's folder",
+            after - before
         ));
     }
     drop(friend_editing);
@@ -839,16 +917,7 @@ async fn write_scene(url: &str, data: &Path) -> Result<Written, String> {
         )
         .await
         .map_err(text)?;
-    let storage = ask(be_block_protocol::read::<
-        be_block_protocol::AccountStorage,
-        _,
-    >(
-        &owner.connection(),
-        None,
-        be_block_protocol::Query::Storage,
-    ))
-    .await
-    .map_err(text)?;
+    let held = storage(&owner).await?;
     let size = |block: Uuid| {
         let owner = &owner;
         async move { owner.summary(block).await.map_err(text) }
@@ -859,15 +928,16 @@ async fn write_scene(url: &str, data: &Path) -> Result<Written, String> {
         unused_invite,
         agent_note,
         friend_note,
-        friend_held,
-        owner_held: storage.held,
-        owner_pending: storage.pending,
+        friend_held: storage(&friend).await?.held,
+        owner_held: held.held,
+        owner_pending: held.pending,
         my_files_tree_size: size(my_files).await?.tree_size,
         team_size: team_summary.size,
         team_tree_size: team_summary.tree_size,
     };
 
     Ok(Written {
+        device_url: socket,
         organization,
         personal,
         owner_token,
@@ -890,6 +960,8 @@ async fn write_scene(url: &str, data: &Path) -> Result<Written, String> {
             ("view", view),
             ("database", database),
             ("plan", plan),
+            ("away", away),
+            ("away_new", away_new),
             ("personal_files", personal_files),
             ("holiday", holiday),
             ("holiday_note", holiday_note),
@@ -897,6 +969,18 @@ async fn write_scene(url: &str, data: &Path) -> Result<Written, String> {
         ],
         usage,
     })
+}
+
+async fn storage(peer: &Peer<MemoryStore>) -> Result<be_block_protocol::AccountStorage, String> {
+    ask(be_block_protocol::read::<
+        be_block_protocol::AccountStorage,
+        _,
+    >(
+        &peer.connection(),
+        None,
+        be_block_protocol::Query::Storage,
+    ))
+    .await
 }
 
 async fn ask<T>(
@@ -969,6 +1053,7 @@ fn source(name: &str, written: &Written, backup_key: &BackupKey) -> String {
     let mut field = |label: &str, value: &dyn Display| {
         let _ = writeln!(out, "    {label}: \"{value}\",");
     };
+    field("device_url", &written.device_url);
     field("organization", &written.organization);
     field("personal", &written.personal);
     field("owner_token", &written.owner_token);
