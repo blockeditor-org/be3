@@ -196,7 +196,8 @@ pictured() {
 }
 
 # How often be-host said that its root shows: once each time it comes to the front, once the root
-# shows more than that it loads (be-host's src/android_activity.rs).
+# shows what it opened: its menu beside the bar that it loads is not that (be-host's
+# src/android_activity.rs).
 shows() { grep -c 'be-host: the root shows' "$OUT_DIR/logcat.txt" || true; }
 
 # Whether the root shows again, having shown $1 times before it was left.

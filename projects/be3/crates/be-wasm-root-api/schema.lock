@@ -586,6 +586,7 @@ enum Shows
   1 Nothing
   2 Loading
   3 Opened
+  4 Stuck
 
 struct StatisticRow
   1 heading

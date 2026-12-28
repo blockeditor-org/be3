@@ -386,7 +386,7 @@ pub struct RootShell {
     /// The switches of the device's notifications the root asked for, once the platform did
     /// them, each with the root it was asked for and its id (`relay_push_device`).
     push_set: Rc<RefCell<Vec<(u64, u64, Result<(), String>)>>>,
-    /// Whether the root showed more than that it loads since the app last came to the front,
+    /// Whether the root showed what it opened since the app last came to the front,
     /// which the log says once (`android_activity::shows`).
     #[cfg(target_os = "android")]
     shows: bool,
@@ -636,7 +636,8 @@ fn readiness(shows: be_wasm_root_api::Shows) -> Readiness {
     match shows {
         be_wasm_root_api::Shows::Nothing => Readiness::Nothing,
         be_wasm_root_api::Shows::Loading => Readiness::Loading,
-        be_wasm_root_api::Shows::Opened => Readiness::Ready,
+        // The menu is there to press.
+        be_wasm_root_api::Shows::Stuck | be_wasm_root_api::Shows::Opened => Readiness::Ready,
     }
 }
 

@@ -2643,15 +2643,18 @@ impl Root {
     }
 
     /// What the frame has to see: whatever the root itself shows, or as much as came of its
-    /// session.
+    /// session, beside which its menu is no more than a way elsewhere.
     fn shows(&self) -> be_wasm_root_api::Shows {
-        let own = self.menu_shown.get()
-            || self.lock.borrow().is_some()
+        use be_wasm_root_api::Shows;
+        let own = self.lock.borrow().is_some()
             || self.dialog.borrow().is_some()
             || self.palette_layer().is_some();
         match own {
-            true => be_wasm_root_api::Shows::Opened,
-            false => self.arrival.shows(),
+            true => Shows::Opened,
+            false => match self.arrival.shows() {
+                Shows::Loading if self.menu_shown.get() => Shows::Stuck,
+                shows => shows,
+            },
         }
     }
 
