@@ -1570,7 +1570,14 @@ pub fn BlockTab(
             opens_in
             on_close={move || workspace.close(tab)}
         >
-            <BlockPanel workspace={workspace} tab bar={move || bar.call(())} preview on_details on_history />
+            <BlockPanel
+                workspace={workspace}
+                tab
+                bar={move || bar.call(())}
+                preview
+                on_details
+                on_history
+            />
         </DockTab>
     }
 }
