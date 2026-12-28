@@ -7,6 +7,7 @@ use crate::base::offset::item_rect;
 use crate::document::{Document, ROWS_READY};
 use crate::node::{Element, FocusChild, NodeOf, Rects};
 use crate::painter::Painter;
+use crate::sight::Sight;
 use ::beui_reactive::{KeyedItems, ScopeContext, numbered, owner_scope};
 use beui_types::Direction;
 use beui_types::NodeId;
@@ -178,6 +179,51 @@ impl<K: Clone + Hash + Eq + 'static> VirtualListNode<K> {
         let first = (from - start).max(0.0);
         let last = (to - start).min(main).max(first);
         (first, last)
+    }
+
+    /// Where what is seen of the list may start and end for a layout to show the rows shown now,
+    /// where they are now, the list starting at `start`: none if it may move them.
+    fn keeps_rows(
+        &self,
+        doc: &Document,
+        painter: &Painter,
+        start: f32,
+        main: Option<f32>,
+    ) -> Option<Sight> {
+        let state = painter.state();
+        let clip = state.clip.intersect(state.space_clip);
+        // The window's edge isn't in the clip, so the clip's place in it is needed.
+        if !state
+            .to_local(doc.with_insets(doc.viewport_rect()))
+            .contains_rect(clip)
+        {
+            return None;
+        }
+        let (head, tail) = (self.placed.first()?, self.placed.last()?);
+        let end = tail.position + tail.length;
+        let bound = main.unwrap_or(self.metrics.total());
+        let (first, last) = (head.index == 0, tail.index + 1 == self.metrics.count());
+        if first && head.position != 0.0 || last && end != bound {
+            return None;
+        }
+        let ahead = self.overscan;
+        Some(Sight::within_rows(
+            self.direction,
+            (
+                match first {
+                    true => f32::NEG_INFINITY,
+                    false => start + head.position + ahead,
+                },
+                start + head.position + head.length + ahead,
+            ),
+            (
+                start + tail.position - ahead,
+                match end >= bound {
+                    true => f32::INFINITY,
+                    false => start + end - ahead,
+                },
+            ),
+        ))
     }
 
     fn build(&self, doc: &mut Document, list: NodeId, key: K) -> NodeId {
@@ -504,7 +550,11 @@ impl<K: Clone + Hash + Eq + 'static> Element for VirtualListNode<K> {
         let window = self.window(doc, painter, start, main.unwrap_or(f32::INFINITY));
         let shift = self.realize(doc, node, painter, window, main, cross);
         if window.0 > 0.0 || window.1 < self.metrics.total() {
-            painter.ctx().note_space_read();
+            match self.keeps_rows(doc, painter, start, main) {
+                _ if shift != 0.0 => painter.ctx().note_space_read(),
+                Some(sight) => doc.limit_sight(node, sight),
+                None => painter.ctx().note_space_read(),
+            }
         }
         let grid = doc.pixel_grid();
         for row in self.shown() {
