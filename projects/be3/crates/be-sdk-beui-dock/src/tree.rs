@@ -874,6 +874,7 @@ fn own_nodes(
         opens,
     };
     let spec = state.spec();
+    name_parts(&spec, &mut owners.given);
     let mut splitting = Splitting {
         owners: &mut owners,
         unlocked: &spec.unlocked,
@@ -896,6 +897,45 @@ fn own_nodes(
         }
     }
     splitting.nodes.into_iter().map(|(_, node)| node).collect()
+}
+
+/// Adds what the parts of `spec` that have a name are in its tree to `named`, among them those that
+/// were given one when it was last kept.
+fn name_parts(spec: &DockSpec, named: &mut HashSet<DockNodeId>) {
+    fn walk(node: &DockSpecNode, name: &mut dyn FnMut(Part, &str)) {
+        match node {
+            DockSpecNode::Split {
+                key, first, second, ..
+            } => {
+                name(Part::Split, key);
+                walk(first, name);
+                walk(second, name);
+            }
+            DockSpecNode::Pane(pane) => {
+                name(Part::Pane, &pane.key);
+                for entry in &pane.entries {
+                    if let DockSpecEntry::Group { key, root, .. } = entry {
+                        name(Part::Group, key);
+                        walk(root, name);
+                    }
+                }
+            }
+        }
+    }
+    let mut name = |part: Part, key: &str| {
+        if !is_made(key) {
+            named.insert(part.id(key));
+        }
+    };
+    if let Some(main) = &spec.main {
+        walk(main, &mut name);
+    }
+    for window in &spec.windows {
+        name(Part::Window, &window.key);
+        if let Some(root) = &window.root {
+            walk(root, &mut name);
+        }
+    }
 }
 
 /// What the parts of the dock a root shows are in the trees of the docks joined in it.
