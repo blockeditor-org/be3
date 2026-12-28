@@ -79,12 +79,12 @@ pub fn TerminalView(
     on_wheel: Callback<TerminalWheel>,
     on_fit: Callback<Fit>,
 ) -> NodeId {
-    let colors = create_memo(move || colors.get());
-    let input = create_memo(move || input.get());
-    let wheel = create_memo(move || wheel.get());
-    let history = create_memo(move || history.get());
-    let rows = create_memo(move || rows.get());
-    let cursor = create_memo(move || cursor.get());
+    let colors = colors.memo();
+    let input = input.memo();
+    let wheel = wheel.memo();
+    let history = history.memo();
+    let rows = rows.memo();
+    let cursor = cursor.memo();
     let laid = create_memo(move || Shared(Rc::new(screen(&rows.get(), cursor.get()))));
     let table = Table {
         history: create_memo(move || {

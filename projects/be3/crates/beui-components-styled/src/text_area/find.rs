@@ -30,7 +30,7 @@ const QUERY_WIDTH: Size = Size::Custom(180.0);
 pub fn FindBar(state: TextAreaState, #[prop(default = false)] read_only: Prop<bool>) -> NodeId {
     Place::Line.provide();
     let open = state.find_open();
-    let read_only = create_memo(move || read_only.get());
+    let read_only = read_only.memo();
     let bar = view! {
         <List spacing=Space::None>
             <Show value={open}>

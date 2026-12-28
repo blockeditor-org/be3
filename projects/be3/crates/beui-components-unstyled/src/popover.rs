@@ -51,7 +51,7 @@ pub fn Popover(
     #[prop(default = false)] open: Binding<bool>,
     #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
-    let disabled = create_memo(move || disabled.get());
+    let disabled = disabled.memo();
     create_effect(move || {
         if disabled.get() {
             untrack(|| open.set(false));
@@ -59,7 +59,7 @@ pub fn Popover(
     });
     let root = PopoverRoot {
         open,
-        label: create_memo(move || label.get()),
+        label: label.memo(),
         trigger: NodeRef::new(),
         triggered: Placed::new(),
     };

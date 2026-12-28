@@ -134,9 +134,9 @@ pub(crate) fn RowFace(
     toggle: Callback<()>,
     children: Option<Child>,
 ) -> NodeId {
-    let size = create_memo(move || size.get());
-    let disabled = create_memo(move || disabled.get());
-    let danger = create_memo(move || danger.get());
+    let size = size.memo();
+    let disabled = disabled.memo();
+    let danger = danger.memo();
     let fill = create_memo(move || {
         if disabled.get() {
             return ColorRole::None;
@@ -149,7 +149,7 @@ pub(crate) fn RowFace(
             (false, false, false) => ColorRole::None,
         }
     });
-    let focused = create_memo(move || focused.get());
+    let focused = focused.memo();
     let text_color = create_memo(move || match (disabled.get(), danger.get()) {
         (true, _) => TextColor::Muted,
         (false, true) => TextColor::Danger,
@@ -160,12 +160,12 @@ pub(crate) fn RowFace(
         (false, true) => TextColor::Danger,
         _ => glyph_color.get().unwrap_or(TextColor::Muted),
     });
-    let glyph = create_memo(move || glyph.get());
-    let image = create_memo(move || image.get());
+    let glyph = glyph.memo();
+    let image = image.memo();
     let pictured = create_memo(move || image.with(Option::is_some));
-    let lead = create_memo(move || lead.get());
-    let shortcut = create_memo(move || shortcut.get());
-    let trailing = create_memo(move || trailing.get());
+    let lead = lead.memo();
+    let shortcut = shortcut.memo();
+    let trailing = trailing.memo();
     let trailing_glyph = create_memo(move || trailing.get().glyph());
     let trailing_color = create_memo(move || trailing.get().color());
     let side = create_memo(move || Length::Size(size.get().leading()));
@@ -232,7 +232,7 @@ pub(crate) fn RowLabel(
     detail: Prop<String>,
     color: Memo<TextColor>,
 ) -> NodeId {
-    let detail = create_memo(move || detail.get());
+    let detail = detail.memo();
     let overflow = create_memo(move || match size.get() {
         RowSize::Palette(_) => Overflow::Ellipsis,
         _ => Overflow::default(),

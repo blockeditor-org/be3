@@ -197,10 +197,10 @@ where
         roving,
         active: create_signal(None),
         quiet: store(RefCell::default()),
-        gridded: create_memo(move || gridded.get()),
+        gridded: gridded.memo(),
         highlight: create_selector(move || highlighted.get()),
         on_select,
-        pending: create_memo(move || pending.get()),
+        pending: pending.memo(),
     };
     api.fill(SearchListApi(state));
     provide_context(state);
@@ -256,7 +256,7 @@ where
     provide_context(SearchListFieldRoot {
         search: state.search,
         query,
-        focused: create_memo(move || focused.get()),
+        focused: focused.memo(),
         accessibility: create_memo(move || {
             let mut node = search_accessibility.get();
             if let Some(row) = active.get() {

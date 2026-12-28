@@ -120,15 +120,15 @@ pub fn Button(
     let glyph = action_glyph(action.as_ref(), glyph);
     let tooltip = action_tooltip(action.as_ref(), label.clone());
     let disabled = action_disabled(action.as_ref(), disabled);
-    let disabled = create_memo(move || disabled.get());
-    let label = create_memo(move || label.get());
-    let glyph = create_memo(move || glyph.get());
-    let icon_only = create_memo(move || icon_only.get());
+    let disabled = disabled.memo();
+    let label = label.memo();
+    let glyph = glyph.memo();
+    let icon_only = icon_only.memo();
     let trigger = opens.map(Opens::trigger);
     let expanded = expanded.or_else(|| trigger.map(|trigger| trigger.open.into_prop()));
-    let expanded = expanded.map(|expanded| create_memo(move || expanded.get()));
-    let toggled = toggled.map(|toggled| create_memo(move || toggled.get()));
-    let description = create_memo(move || description.get());
+    let expanded = expanded.map(Prop::memo);
+    let toggled = toggled.map(Prop::memo);
+    let description = description.memo();
     let tooltip = create_memo(move || {
         let quiet = !icon_only.get() || expanded.is_some_and(|expanded| expanded.get());
         let named = match quiet {
@@ -151,7 +151,7 @@ pub fn Button(
         "a Button is a button, a disclosure triangle, a radio button or a switch; other roles \
          have components of their own (Link, CompositeEntry, ComboBoxTrigger)"
     );
-    let status = create_memo(move || status.get());
+    let status = status.memo();
     component_accessibility(create_memo(move || {
         let mut node = Node::new(role);
         if !label.with(String::is_empty) {

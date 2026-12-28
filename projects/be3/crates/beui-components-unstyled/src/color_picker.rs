@@ -61,7 +61,7 @@ impl<Model: ColorModel> ColorPickerState<Model> {
         Self {
             color,
             value,
-            disabled: create_memo(move || disabled.get()),
+            disabled: disabled.memo(),
             on_drag_change,
         }
     }

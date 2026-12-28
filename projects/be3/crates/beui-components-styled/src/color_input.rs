@@ -28,8 +28,8 @@ pub fn ColorInput(
 ) -> NodeId {
     let shown = create_memo(move || value.get());
     let hex = HexText::new(shown, alpha, Callback::from(value));
-    let label = create_memo(move || label.get());
-    let disabled = create_memo(move || disabled.get());
+    let label = label.memo();
+    let disabled = disabled.memo();
     let picker_label = create_memo(move || match label.get() {
         label if label.is_empty() => "Choose a color".to_owned(),
         label => format!("Choose {label}"),

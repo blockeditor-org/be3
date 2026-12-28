@@ -26,7 +26,7 @@ pub fn count_badge_text(count: u32) -> String {
 /// a small accent pill holding the number. Nothing shows at zero.
 #[component]
 pub fn CountBadge(count: Prop<u32>) -> NodeId {
-    let count = create_memo(move || count.get());
+    let count = count.memo();
     let text = create_memo(move || count_badge_text(count.get()));
     view! {
         <Show

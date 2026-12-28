@@ -48,10 +48,10 @@ pub fn TextInput(
     /// An image pasted into the field, which it takes only when this is given.
     on_image_paste: Callback<beui_view::types::PickedFile>,
 ) -> NodeId {
-    let plain = create_memo(move || plain.get());
-    let glyph = create_memo(move || glyph.get());
-    let clearable = create_memo(move || clearable.get());
-    let copyable = create_memo(move || copyable.get());
+    let plain = plain.memo();
+    let glyph = glyph.memo();
+    let clearable = clearable.memo();
+    let copyable = copyable.memo();
     let named = label.clone();
     let copy_label = create_memo(move || match named.with(String::is_empty) {
         true => "Copy".to_owned(),

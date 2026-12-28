@@ -41,8 +41,8 @@ pub fn Toolbar(
     #[prop(default = ToolbarRoom::Wide)] room: Prop<ToolbarRoom>,
     #[prop(default = String::from("actions"))] test_prefix: String,
 ) -> NodeId {
-    let direction = create_memo(move || direction.get());
-    let room = create_memo(move || room.get());
+    let direction = direction.memo();
+    let room = room.memo();
     // A line of tools in a row is no taller than the row lets its buttons be.
     let around = Placed::here();
     let place = create_memo(move || match (around.get(), room.get()) {

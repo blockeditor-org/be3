@@ -5,8 +5,7 @@ use std::rc::{Rc, Weak};
 use crate::arena::{self, Key};
 use crate::memo::Compute;
 use crate::runtime::{
-    Context, RUNTIME, Read, Reset, current_zone, defer, enqueue, leave_component_body, probe,
-    untrack,
+    Context, RUNTIME, Reset, current_zone, defer, enqueue, leave_component_body, probe, untrack,
 };
 use crate::scope::{Cleanup, Gate, Owner, current_owner};
 use crate::signal::{Get, Set, Signal, Tracked, create_signal, readiness_of};
@@ -59,7 +58,12 @@ pub(crate) struct Computation<F: ?Sized = dyn FnMut() -> bool> {
     callback: RefCell<Slot<F>>,
 }
 
+/// What was read, its version then, and the reader's slot among its subscribers.
 pub(crate) type Dependency = (Rc<dyn Tracked>, u64, usize);
+
+pub(crate) fn only_constants(read: &[Dependency]) -> bool {
+    (read.iter()).all(|(dependency, _, _)| dependency.source().constant.get())
+}
 
 thread_local! {
     static TRACKINGS: Cell<u64> = const { Cell::new(0) };
@@ -137,33 +141,26 @@ impl Computation {
         runs
     }
 
-    pub(crate) fn watch(self: &Rc<Self>, read: Vec<Read>, owner: Option<Rc<Owner>>) {
+    pub(crate) fn watch(self: &Rc<Self>, mut read: Vec<Dependency>, owner: Option<Rc<Owner>>) {
         self.execution_owner.replace(owner);
         let stale = read
             .iter()
-            .any(|(source, version)| source.source().version.get() != *version);
+            .any(|(source, version, _)| source.source().version.get() != *version);
         // A memo invalidated since it was read has the version it had until something reads it
         // again, and told only the readers it had.
-        let unsettled = read.iter().any(|(source, _)| {
+        let unsettled = read.iter().any(|(source, _, _)| {
             let producer = source.source().producer.borrow().upgrade();
             producer
                 .is_some_and(|producer| matches!(producer.state.get(), State::Check | State::Dirty))
         });
         let tracking = next_tracking();
         self.tracking.set(tracking);
-        let dependencies = read
-            .into_iter()
-            .map(|(source, version)| {
-                source.source().tracked_by.set(tracking);
-                let slot = source
-                    .source()
-                    .subscribers
-                    .borrow_mut()
-                    .add(Rc::downgrade(self));
-                (source, version, slot)
-            })
-            .collect();
-        *self.dependencies.borrow_mut() = dependencies;
+        for (source, _, slot) in &mut read {
+            let source = source.source();
+            source.tracked_by.set(tracking);
+            *slot = source.subscribers.borrow_mut().add(Rc::downgrade(self));
+        }
+        *self.dependencies.borrow_mut() = read;
         self.state.set(State::Clean);
         if stale {
             self.invalidate(State::Dirty);
@@ -358,7 +355,7 @@ impl Computation {
     fn is_spent(&self) -> bool {
         self.source.is_none()
             && self.state.get() == State::Clean
-            && self.dependencies.borrow().is_empty()
+            && only_constants(&self.dependencies.borrow())
             && self
                 .execution_owner
                 .borrow()
@@ -454,7 +451,7 @@ impl Effect {
         }
     }
 
-    /// A handle to nothing: a binding that read nothing made no computation.
+    /// A handle to nothing: a binding that read nothing that can change made no computation.
     fn none() -> Self {
         Self { key: None }
     }
@@ -500,7 +497,7 @@ impl Effect {
 /// into one run. It runs only while its zone is entered (see `enter_zone`) and its scope is
 /// not paused. Effects it creates run after it finishes.
 ///
-/// One that finishes its first run having read nothing, opened no scope and registered no
+/// One that finishes a run having read nothing that can change, opened no scope and registered no
 /// cleanup is disposed then and there. More than 10,000 runs in one flush panics and
 /// disposes it, to stop a feedback loop. Use it for work that needs the tree built around
 /// it (moving focus) or that acts outside the graph; bind an existing node's property with
@@ -515,8 +512,8 @@ pub fn create_effect(mut effect: impl FnMut() + 'static) -> Effect {
 }
 
 /// An effect whose first run happens now, as a memo's does, instead of being queued. A
-/// first run that reads nothing costs only the closure: no computation is made, and the
-/// handle it returns is already disposed.
+/// first run that reads nothing that can change costs only the closure: no computation is made,
+/// and the handle it returns is already disposed.
 ///
 /// Each binding still costs a probe, so props applied together share one binding. Unlike
 /// an effect, a binding runs while its scope's effects are paused by
