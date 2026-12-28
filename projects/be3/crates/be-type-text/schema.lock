@@ -14,9 +14,4 @@ enum TextIndentation
 struct TextIndentation#Spaces
   1 width
 
-enum TextLanguage
-  1 Markdown
-  2 PlainText
-  3 Rust
-  4 Zig
-  5 Toml
+newtype TextLanguage

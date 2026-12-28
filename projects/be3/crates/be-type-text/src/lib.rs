@@ -1,8 +1,6 @@
 mod text;
 
-pub use text::{
-    TextBlock, TextContent, TextIndentation, TextLanguage, language_of, text_file_type,
-};
+pub use text::{TextBlock, TextContent, TextIndentation, TextLanguage};
 
 be_sdk_type_guest::be_block_types![TextContent { undo, file }];
 

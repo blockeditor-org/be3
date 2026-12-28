@@ -12,7 +12,7 @@ fn up_and_down_step_through_the_rows_of_wrapped_code() {
     editor.hold(
         None,
         TextBlock::new(format!("{first}{long}}}\n"))
-            .with_language(TextLanguage::Rust)
+            .with_language(TextLanguage::of("rs"))
             .content(),
     );
     editor.run();
