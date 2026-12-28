@@ -283,6 +283,8 @@ pub struct UnsentEdit {
     pub entries: usize,
     /// How many blocks made in it wait with it (`UnsentBlock::made_in`).
     pub made_in: usize,
+    /// Whether the server never had it (`UnsentBlock::unmade`).
+    pub unmade: bool,
 }
 
 /// Why the server refused to make a block, in words for the person; its code goes to the log.
@@ -314,6 +316,9 @@ pub fn aside(why: be_block_client::Aside) -> &'static str {
             "it could not be combined with others' changes without counting some edits twice. Restoring it may not help: if this device still cannot tell which edits those are, it is set aside again"
         }
         be_block_client::Aside::Entries => "what was said in it could not be sent",
+        be_block_client::Aside::Damaged => {
+            "a change to it is damaged on this device, so neither that nor what was changed since can be sent"
+        }
     }
 }
 
@@ -2051,6 +2056,7 @@ pub fn unsent() -> Vec<UnsentEdit> {
                     row.entries += unsent.entries;
                     row.made_in += made_in;
                     if own {
+                        row.unmade = unsent.unmade;
                         row.name = row.name.take().or_else(|| unsent.name.clone());
                         row.aside = unsent.refused.or(row.aside);
                         row.refused = row.aside.map(aside);
@@ -2069,6 +2075,7 @@ pub fn unsent() -> Vec<UnsentEdit> {
                     kept_edits: unsent.kept_edits,
                     entries: unsent.entries,
                     made_in,
+                    unmade: own && unsent.unmade,
                 }),
             }
         }

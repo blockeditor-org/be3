@@ -849,9 +849,14 @@ sends it. `Peer::write` does both.
   taken to be in the server's journal. So is the operation of a lowering whose answer never came
   (`SentLowering`): its signed records say whether it landed. An operation that
   does not read all the same (`Op::Unread`, a newer build's or a damaged one) stays as it is: the
-  drain says `Drained::Failed` of it and holds back what was made of its block since, the block's
-  making and what was made in it if that waits too, and sends the rest. How a form may grow is in
-  kept_ops.rs. `BlockParent`, `Access` and `Unplaced` are be-block-graph's own, used by all that
+  drain says `Drained::Unread` of it and holds back what was made of its block since, the block's
+  making and what was made in it if that waits too, and sends the rest. A newer build's waits for
+  the app's update. A damaged one nothing ever sends: `Peer::unsent` lists its block
+  (`Aside::Damaged`, `Refs::stuck`) though all of it stays in the outbox and shows as it is, and
+  `discard_unsent` lets go of all that waits of the block, its edits no commit holds yet and,
+  where its making waits too, what was made in it. The block is then as the server has it, or gone
+  (`UnsentBlock::unmade`). A local account takes a damaged creation as final, as it does any. How
+  a form may grow is in kept_ops.rs. `BlockParent`, `Access` and `Unplaced` are be-block-graph's own, used by all that
   is saved.
 - **A row that does not read costs no more than what it is of** (`Table::unread`, `State::load`): it
   goes and is had again where something else has what it holds, a server or what it was worked out

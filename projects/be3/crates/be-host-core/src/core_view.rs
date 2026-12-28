@@ -132,6 +132,7 @@ impl StackState {
                     kept_edits: u32::try_from(unsent.kept_edits).unwrap_or(u32::MAX),
                     entries: u32::try_from(unsent.entries).unwrap_or(u32::MAX),
                     made_in: u32::try_from(unsent.made_in).unwrap_or(u32::MAX),
+                    unmade: unsent.unmade,
                 })
                 .collect(),
             waits_for,
@@ -372,5 +373,6 @@ fn set_aside(aside: be_block_client::Aside) -> SetAside {
         be_block_client::Aside::Misplaced => SetAside::Misplaced,
         be_block_client::Aside::Uncombined => SetAside::Uncombined,
         be_block_client::Aside::Entries => SetAside::Entries,
+        be_block_client::Aside::Damaged => SetAside::Damaged,
     }
 }

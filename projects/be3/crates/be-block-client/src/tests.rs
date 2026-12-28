@@ -228,6 +228,7 @@ mod a_listed_block_this_device_may_no_longer_know_of_is_left_out_offline;
 mod a_listing_answered_before_a_creation_sent_meanwhile_keeps_the_block;
 mod a_listing_answered_before_a_refused_move_keeps_the_block_where_it_is;
 mod a_local_account_keeps_what_it_makes_as_final_with_no_server;
+mod a_local_account_says_what_waits_damaged_and_loses_no_block_to_it;
 mod a_local_accounts_key_that_does_not_read_closes_what_it_opens;
 mod a_local_accounts_log_is_numbered_on_the_device;
 mod a_local_move_into_the_blocks_own_descendant_is_refused;
@@ -502,6 +503,7 @@ mod what_is_in_a_folder_moved_offline_is_readable_where_it_is_and_nowhere_else;
 mod what_is_in_force_at_a_block_not_sent_yet_is_answered_from_this_device;
 mod what_is_made_in_a_block_the_server_refused_waits_aside_with_it;
 mod what_is_made_where_this_device_never_listed_leaves_the_listing_unknown;
+mod what_is_damaged_and_waits_is_discarded_with_all_that_waits_behind_it;
 mod what_is_signed_or_named_by_its_hash_hashes_as_it_did_before;
 mod what_the_server_refused_of_a_fast_clock_is_sent_once_the_clock_is_right;
 mod what_this_device_made_keeps_its_summary_as_the_rest_is_listed_again;
@@ -1112,6 +1114,47 @@ impl RefsFile {
 
     fn open(&self) -> refs::RefsDb {
         refs::RefsDb::open(&self.0).unwrap()
+    }
+
+    /// Has `change` made to the operation of `block` that waits `nth`, of those that name it, as
+    /// the file holds it: an enum's one field, the key of its kind first. For a file no device has
+    /// open.
+    fn change_waiting(&self, block: Uuid, nth: u32, change: impl FnOnce(&mut [u8])) {
+        let database = rusqlite::Connection::open(&self.0).unwrap();
+        let outbox = refs::Table::Outbox.code();
+        let (key, mut value): (Vec<u8>, Vec<u8>) = database
+            .query_row(
+                "SELECT key, value FROM refs WHERE kind = ?1 AND instr(value, ?2) > 0
+                 ORDER BY key LIMIT 1 OFFSET ?3",
+                rusqlite::params![outbox, block.as_bytes(), nth],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        // It ends the row, after its length: one byte up to 0xfc, else one that says how many hold
+        // it (`be_wasm_schema`).
+        let of = value.windows(16).position(|at| at == block.as_bytes());
+        let rest = |at: usize| value.len() - at;
+        let starts = |at: &usize| match value[at - 3..*at] {
+            [0xfd, low, high] => usize::from(u16::from_le_bytes([low, high])) == rest(*at),
+            [_, _, length] => length <= 0xfc && usize::from(length) == rest(*at),
+            _ => false,
+        };
+        let operation = (of.unwrap() + 18..value.len())
+            .find(starts)
+            .expect("the operation ends its row");
+        change(&mut value[operation..]);
+        database
+            .execute(
+                "UPDATE refs SET value = ?2 WHERE kind = ?1 AND key = ?3",
+                rusqlite::params![outbox, value, key],
+            )
+            .unwrap();
+    }
+
+    /// Has the operation of `block` that waits `nth` read in no build (`change_waiting`): it ends
+    /// before it says it does.
+    fn damage_waiting(&self, block: Uuid, nth: u32) {
+        self.change_waiting(block, nth, |operation| operation[1..].fill(0xff));
     }
 }
 
