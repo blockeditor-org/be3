@@ -1,4 +1,4 @@
-use be_wasm_schema::Schema;
+use be_wasm_schema::{Schema, Unknown};
 use uuid::Uuid;
 
 use be_block_content::blob::{Blob, BlobKind};
@@ -10,6 +10,8 @@ use be_sdk_type_guest::BlobFile;
 pub struct AudioHeader {
     pub source_name: String,
     pub media_type: String,
+    #[schema(unknown)]
+    pub rest: Unknown,
 }
 
 pub struct AudioFile;
@@ -40,6 +42,7 @@ impl BlobFile for AudioFile {
         AudioHeader {
             source_name: name.to_owned(),
             media_type: media_type.to_owned(),
+            ..AudioHeader::default()
         }
     }
 

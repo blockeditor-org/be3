@@ -19,7 +19,7 @@ async fn a_device_that_read_fewer_key_changes_never_rolls_a_contact_back() {
         .unwrap()
         .into_iter()
         .find(|contact| contact.account == owner.account())
-        .and_then(|contact| contact.record())
+        .and_then(|contact| contact.record)
         .unwrap();
     // Its write is refused on purpose: on a manual clock its backoff waits for no real time.
     harness.on_manual_clock(&slow).await;
@@ -94,7 +94,7 @@ async fn a_device_that_read_fewer_key_changes_never_rolls_a_contact_back() {
         .iter()
         .find(|contact| contact.account == owner.account())
         .unwrap();
-    assert_eq!(held.public, Some(second.public()), "the record rolled back");
+    assert_eq!(held.public(), Some(second.public()), "the record rolled back");
     assert_eq!(
         slow.verified_identity(owner.account()),
         Some(second.identity()),

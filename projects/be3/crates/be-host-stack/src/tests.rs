@@ -2023,7 +2023,7 @@ impl Member {
             shared
                 .contacts
                 .iter()
-                .any(|contact| contact.account == account && contact.public.is_some())
+                .any(|contact| contact.account == account && contact.record.is_some())
         });
         Self {
             someone,

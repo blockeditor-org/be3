@@ -1,3 +1,5 @@
+use be_wasm_schema::{Key, Unknown, Value};
+
 use super::*;
 
 /// A contact connects again by a new link, as one who lost their phrase must, and one device
@@ -18,10 +20,14 @@ async fn a_contact_connected_again_by_a_new_link_outranks_every_devices_pin() {
         .unwrap()
         .into_iter()
         .find(|contact| contact.account == rosa.account())
-        .and_then(|contact| contact.record())
+        .and_then(|contact| contact.record)
         .unwrap();
+    // A newer build wrote it, with a field this one does not know.
+    let mut rest = Unknown::default();
+    rest.keep(Key::new(99), Value::Fixed32(7)).unwrap();
     let dated_ahead = crate::contacts::OwnContact {
         verified: pinned.verified + 10_000_000,
+        rest,
         ..pinned
     };
     crate::AccountRecords::open(
@@ -81,7 +87,9 @@ async fn a_contact_connected_again_by_a_new_link_outranks_every_devices_pin() {
         contact.mismatch, None,
         "the new link's record read as a rollback"
     );
-    assert!(contact.verified > dated_ahead.verified);
+    let record = contact.record.as_ref().unwrap();
+    assert!(record.verified > dated_ahead.verified);
+    assert_eq!(record.rest, dated_ahead.rest);
     assert_eq!(
         contact.display_name, "Rosa",
         "the new link's card is the one kept"

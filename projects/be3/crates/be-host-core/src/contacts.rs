@@ -159,7 +159,7 @@ impl Contacts {
                 account: contact.account.into_bytes(),
                 display_name: contact.display_name,
                 email: contact.email,
-                verified: contact.public.is_some(),
+                verified: contact.record.is_some(),
             })
             .collect();
         be_host_base::watches::publish::<be_sdk_api::ContactsWatch>(&contacts);
@@ -242,7 +242,7 @@ impl Contacts {
                     account: contact.account.into_bytes(),
                     name: named(&contact.display_name, &contact.email),
                     email: contact.email,
-                    verified: contact.public.is_some(),
+                    verified: contact.record.is_some(),
                     mismatch: contact.mismatch.map(|mismatch| match mismatch {
                         be_block_client::contacts::Mismatch::Older => {
                             be_wasm_stack_api::ContactMismatch::Older

@@ -153,8 +153,7 @@ pub fn members_of(named: &[be_block_protocol::AccountName]) -> Vec<be_sdk_api::B
         .map(|named| {
             let card = contacts.iter().find(|contact| {
                 contact.account == named.account
-                    && contact.public.is_some()
-                    && contact.verified != 0
+                    && contact.record.is_some()
                     && contact.mismatch.is_none()
                     && !contact.display_name.is_empty()
             });

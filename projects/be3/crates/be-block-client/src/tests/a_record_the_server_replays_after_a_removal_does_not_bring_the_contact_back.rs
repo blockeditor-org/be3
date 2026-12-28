@@ -16,7 +16,7 @@ async fn a_record_the_server_replays_after_a_removal_does_not_bring_the_contact_
         .unwrap()
         .into_iter()
         .find(|contact| contact.account == rosa.account())
-        .and_then(|contact| contact.record())
+        .and_then(|contact| contact.record)
         .expect("the guest holds a record of Rosa");
     // What the server kept of the letter that brought it.
     let replayed = old.seal(guest.keys().identity());
@@ -53,7 +53,7 @@ async fn a_record_the_server_replays_after_a_removal_does_not_bring_the_contact_
     assert!(
         listed
             .iter()
-            .any(|contact| contact.account == rosa.account() && contact.public.is_some()),
+            .any(|contact| contact.account == rosa.account() && contact.record.is_some()),
         "a new link after the removal was not taken: {listed:?}"
     );
 

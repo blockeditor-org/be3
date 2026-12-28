@@ -22,6 +22,7 @@ fn commits_kept_decoded_hold_no_more_than_they_may() {
                 sealed_through: None,
                 ordered: None,
                 log_through: None,
+                rest: Default::default(),
             };
             store.put(KEY, &commit).expect("the commit is stored")
         })

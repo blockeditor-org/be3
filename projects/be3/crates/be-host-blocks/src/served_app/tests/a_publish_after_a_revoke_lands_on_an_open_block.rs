@@ -39,7 +39,7 @@ fn a_publish_after_a_revoke_lands_on_an_open_block() {
         shared
             .contacts
             .iter()
-            .find(|contact| contact.display_name == "Helper" && contact.public.is_some())
+            .find(|contact| contact.display_name == "Helper" && contact.record.is_some())
             .map(|contact| contact.account)
     });
     let mut editor = Editor::open(block, CounterContent::CONTENT_TYPE);

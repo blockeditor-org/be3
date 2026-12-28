@@ -1582,7 +1582,7 @@ impl<S: ObjectStore> Peer<S> {
 
     pub(crate) fn adopt_contacts(&self, contacts: &[crate::Contact]) {
         for contact in contacts {
-            let _ = match contact.signing {
+            let _ = match contact.signing() {
                 Some(signing) => {
                     self.refs
                         .add_signer(contact.account, signing.0, true, self.server_now())
@@ -1596,19 +1596,19 @@ impl<S: ObjectStore> Peer<S> {
         }
         let verified: Vec<(Uuid, RecoveryPublic)> = contacts
             .iter()
-            .filter_map(|contact| Some((contact.account, contact.public?)))
+            .filter_map(|contact| Some((contact.account, contact.public()?)))
             .collect();
         // Pins only move forward: a contact the server stops listing keeps its pin, so it is
         // not trusted afresh from an older record if it comes back.
         let mut pinned: HashMap<Uuid, crate::contacts::OwnContact> =
             self.refs.contacts().into_iter().collect();
-        for record in contacts.iter().filter_map(crate::Contact::record) {
+        for record in contacts.iter().filter_map(|contact| contact.record.as_ref()) {
             let account = Uuid::from_bytes(record.card.account);
             if pinned
                 .get(&account)
                 .is_none_or(|pin| pin.verified <= record.verified)
             {
-                pinned.insert(account, record);
+                pinned.insert(account, record.clone());
             }
         }
         let _ = self.refs.set_contacts(pinned.into_iter().collect());
