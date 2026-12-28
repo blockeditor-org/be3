@@ -13,6 +13,7 @@ use crate::button::{Button, ButtonFace, ButtonRole};
 use crate::frame::Frame;
 use crate::list::List;
 use crate::place::{Place, Placed, Upright};
+use crate::text::use_text_room;
 use crate::tokens::{Length, Padding, Size, Space};
 use beui_view::types::MainPointer;
 use beui_view::types::{Align, Align2, Direction};
@@ -55,13 +56,14 @@ pub fn Toolbar(
         direction.get() == Direction::Vertical
     })));
     let pointer = use_main_pointer();
+    let control = use_text_room(Size::Control);
+    // As thick upright as lying, so a bar carried from one edge of a page to another fits there.
     let across = move |along: Direction| {
-        create_memo(move || {
-            let touched = place.get() == Place::Bar && pointer.get() == MainPointer::Coarse;
-            match touched && direction.get() != along {
-                true => Length::AtLeast(Size::Touch),
-                false => Length::INTRINSIC,
-            }
+        create_memo(move || match (place.get(), pointer.get()) {
+            _ if direction.get() == along => Length::INTRINSIC,
+            (Place::Bar, MainPointer::Coarse) => Length::AtLeast(Size::Touch),
+            (Place::Bar, MainPointer::Fine) => Length::AtLeast(control.get()),
+            _ => Length::INTRINSIC,
         })
     };
     let (width, height) = (across(Direction::Horizontal), across(Direction::Vertical));
