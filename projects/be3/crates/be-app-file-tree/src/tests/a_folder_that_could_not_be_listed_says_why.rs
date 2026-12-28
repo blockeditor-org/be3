@@ -27,4 +27,11 @@ fn a_folder_that_could_not_be_listed_says_why() {
         !fixture.says("No references"),
         "a failed listing is not an empty folder"
     );
+
+    let again = "file-tree.note.2.try-again";
+    fixture.test.click(again);
+    assert_eq!(fixture.test.take_tries_again(), 1);
+    fixture.host.await_blocks(BlockQuery::References(folder));
+    fixture.settle();
+    assert!(fixture.says("Loading…") && !fixture.test.shown(again));
 }

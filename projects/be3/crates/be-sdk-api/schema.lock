@@ -323,6 +323,7 @@ enum BlockValue
   5 Version
   6 Members
   7 Sizes
+  8 Waiting
 
 struct BlocksActArgs
   1 block
@@ -2330,6 +2331,7 @@ enum ShellMessage
   30 Dropped
   31 ApplySettings
   32 ReopenChild
+  33 TryAgain
 
 struct ShellOpeningArgs
 

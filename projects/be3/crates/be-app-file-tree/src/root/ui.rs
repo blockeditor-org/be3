@@ -10,7 +10,9 @@ use be_sdk_beui::be_block_content::{BlockMetadata, Root};
 use be_sdk_beui::be_sdk_ui::{BlockTypes, bytes_label};
 use be_sdk_beui::beui::clipboard::{Blocks, ClipBlock, ClipFormat as _, formats};
 use be_sdk_beui::beui::drag::Carry;
-use be_sdk_beui::beui::icons::{Glyph, ICON_MOVE, ICON_SETTINGS, ICON_SHARE_2, ICON_SPARKLES};
+use be_sdk_beui::beui::icons::{
+    Glyph, ICON_MOVE, ICON_REFRESH_CW, ICON_SETTINGS, ICON_SHARE_2, ICON_SPARKLES,
+};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{ClipItem, MainPointer, NodeId, Rect};
@@ -664,6 +666,15 @@ fn TreeRow(
                 </Tooltip>
             </Show>
             <SortMark row />
+            <Show value={move || row.with(|row| row.as_ref().is_some_and(|row| row.failed))}>
+                <RowButton
+                    row_focused={row_focused}
+                    glyph=ICON_REFRESH_CW
+                    label="Try again"
+                    named={move || format!("{}.try-again", item.key.with(row_test_id))}
+                    on_click={move || editor.host().try_again()}
+                />
+            </Show>
             <Show value={move || unread.get() > 0}>
                 <Tooltip
                     label={move || format!("{} unread", unread.get())}

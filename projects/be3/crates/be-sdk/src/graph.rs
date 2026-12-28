@@ -349,6 +349,7 @@ pub(crate) struct GraphState {
     sizes: RefCell<HashMap<BlockQuery, HashMap<Uuid, BlockSize>>>,
     changed_sizes: RefCell<BTreeSet<(BlockQuery, Uuid)>>,
     on_size: Callbacks<(BlockQuery, Uuid), dyn Fn()>,
+    on_any: Callbacks<(), dyn Fn()>,
 }
 
 impl GraphState {
@@ -384,6 +385,11 @@ impl GraphState {
             .chain(self.on_size.of(&sizes));
         for run in runs.collect::<Vec<_>>() {
             run();
+        }
+        if !queries.is_empty() {
+            for run in self.on_any.all() {
+                run();
+            }
         }
     }
 
@@ -482,10 +488,16 @@ impl GraphState {
     }
 
     pub(crate) fn set_failure(&self, query: BlockQuery, error: String) {
+        self.set_unready(query, Unready::Failed(error));
+    }
+
+    pub(crate) fn set_waiting(&self, query: BlockQuery) {
+        self.set_unready(query, Unready::Loading);
+    }
+
+    fn set_unready(&self, query: BlockQuery, why: Unready) {
         self.watches.heard(&Subject::Blocks(query));
-        self.results
-            .borrow_mut()
-            .insert(query, Err(Unready::Failed(error)));
+        self.results.borrow_mut().insert(query, Err(why));
         self.changed_queries.borrow_mut().insert(query);
         self.changed_orders.borrow_mut().insert(query);
         self.changed();
@@ -701,6 +713,19 @@ impl BlockGraph {
 
     pub fn on_info(&self, id: Uuid, run: impl Fn() + 'static) -> Subscription {
         self.graph.on_info.add(id, Rc::new(run))
+    }
+
+    /// Whether the host failed to list something the editor watches, which it asks for again as
+    /// `EditorHost::try_again` says so.
+    pub fn failing(&self) -> bool {
+        let results = self.graph.results.borrow();
+        let mut results = results.values();
+        results.any(|result| matches!(result, Err(Unready::Failed(_))))
+    }
+
+    /// Runs `run` when what a query found changed, or failed, whichever it is.
+    pub fn on_any_change(&self, run: impl Fn() + 'static) -> Subscription {
+        self.graph.on_any.add((), Rc::new(run))
     }
 
     /// Follows the sizes of the blocks `query` lists, until dropped.
