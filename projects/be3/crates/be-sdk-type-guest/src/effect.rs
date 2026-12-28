@@ -143,7 +143,7 @@ pub(crate) enum Answer {
     Unknown,
     Changed(bool),
     /// `Changed::Locked`.
-    Locked,
+    Locked(be_block_content::Misread),
     /// `Changed::Moved`.
     Moved(Vec<Vec<u8>>),
     /// An undo or a redo came to a move (`Changed::Moves`).

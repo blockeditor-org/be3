@@ -433,8 +433,8 @@ fn child<C: LiveEdit + Clone + Default>(
     let Some(operations) = content.child_operations(change, client) else {
         return Ok(None);
     };
-    if content.refuses_child(&operations, leaving.as_slice()) {
-        return Err(be_block_content::changed_by_newer("that place"));
+    if let Some(misread) = content.refuses_child(&operations, leaving.as_slice()) {
+        return Err(be_block_content::not_changed("that place", misread));
     }
     for operation in &operations {
         content.apply(operation);
@@ -1109,7 +1109,7 @@ impl Module {
 fn changed(answer: Option<Answer>) -> Changed {
     match answer {
         Some(Answer::Changed(true)) => Changed::Made,
-        Some(Answer::Locked) => Changed::Locked,
+        Some(Answer::Locked(misread)) => Changed::Locked(misread),
         Some(Answer::Moved(operations)) => Changed::Moved(operations),
         Some(Answer::Moves(moved)) => Changed::Moves(moved),
         _ => Changed::Not,

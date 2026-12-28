@@ -190,7 +190,7 @@ impl<R: Kind> HeldSettings<R> {
                     }
                 };
                 self.outboxes[slot(layer)].locked = document.is_locked(ObjectId::ROOT);
-                read.push((layer, block, content.revision, document));
+                read.push((layer, block, content.revision, document.root()));
             }
             for (_, block, revision, _) in &read {
                 self.revisions.insert(*block, *revision);
@@ -233,11 +233,7 @@ impl<R: Kind> HeldSettings<R> {
         for layer in decoded {
             contents.set(
                 layer,
-                self.outboxes[slot(layer)]
-                    .held
-                    .as_ref()
-                    .map(Document::root)
-                    .unwrap_or_default(),
+                self.outboxes[slot(layer)].held.clone().unwrap_or_default(),
             );
         }
         if self.lacks_this_device()
@@ -281,7 +277,7 @@ impl<R: Kind> HeldSettings<R> {
             }
             Some((target, contents)) => {
                 let own = contents.own(target);
-                let write = LayerWrite::editing(&own, edit(&own), asked);
+                let write = LayerWrite::editing(&own, &edit(&own), asked);
                 contents.set(target, write.wanted.clone());
                 self.outboxes[slot(target)].queue(write);
                 target
@@ -293,7 +289,7 @@ impl<R: Kind> HeldSettings<R> {
                     .last()
                     .map(|write| write.wanted.clone())
                     .unwrap_or_default();
-                let write = LayerWrite::editing(&own, edit(&own), asked);
+                let write = LayerWrite::editing(&own, &edit(&own), asked);
                 if let Some(contents) = &mut self.contents {
                     contents.set(layer, write.wanted.clone());
                 }
@@ -347,40 +343,32 @@ fn refuse<R: Layered>() {
 struct LayerWrite<R> {
     base: R,
     wanted: R,
-    /// What makes the one into the other.
-    edit: Edit,
     /// Whether the person asked for it (`HeldSettings::write`).
     asked: bool,
 }
 
 impl<R: Root + Clone> LayerWrite<R> {
     /// The write that makes `base` into `edit` applied to it.
-    fn editing(base: &R, edit: Edit, asked: bool) -> Self {
+    fn editing(base: &R, edit: &Edit, asked: bool) -> Self {
         let mut document = Document::new(base);
-        document.apply(&edit);
+        document.apply(edit);
         Self {
             base: base.clone(),
             wanted: document.root(),
-            edit,
             asked,
         }
     }
 
     /// The edit it makes of `live`, what the layer holds now, or why it cannot: it changes
     /// something `live` no longer holds.
-    fn edit_over(&self, live: &Document<R>) -> Result<Edit, String> {
+    fn edit_over(&self, live: &R) -> Result<Edit, String> {
+        let live = Document::new(live);
         let merged = Document::merged_toward(
             &Document::new(&self.base),
-            live,
+            &live,
             &Document::new(&self.wanted),
         )?;
-        let mut edit = Edit(live.changes_to(&merged));
-        let mut made = live.clone();
-        made.apply(&edit);
-        // A damaged setting reads as its default, so one set to that differs in nothing.
-        let left = self.edit.0.iter().filter(|change| made.writes_over(change));
-        edit.0.extend(left.cloned());
-        Ok(edit)
+        Ok(Edit(live.changes_to(&merged)))
     }
 }
 
@@ -448,13 +436,10 @@ const LAYERS: [SettingsLayer; 2] = [SettingsLayer::EveryDevice, SettingsLayer::T
 /// Applies `writes` in turn over `own`, each over what the ones before it left: the content
 /// they make, and their edits. One refused (it changes something `own` no longer holds) is
 /// reported and left out of `writes`, so it is reported once.
-fn made<R: Root + Clone + Layered>(
-    own: &Document<R>,
-    writes: &mut Vec<LayerWrite<R>>,
-) -> (Document<R>, Vec<Edit>) {
-    let mut document = own.clone();
+fn made<R: Root + Clone + Layered>(own: &R, writes: &mut Vec<LayerWrite<R>>) -> (R, Vec<Edit>) {
+    let mut document = Document::new(own);
     let mut made = Vec::with_capacity(writes.len());
-    writes.retain(|write| match write.edit_over(&document) {
+    writes.retain(|write| match write.edit_over(&document.root()) {
         Ok(edit) => {
             document.apply(&edit);
             made.push(edit);
@@ -468,7 +453,7 @@ fn made<R: Root + Clone + Layered>(
             false
         }
     });
-    (document, made)
+    (document.root(), made)
 }
 
 /// A layer's writes on their way to its block.
@@ -481,7 +466,7 @@ struct Outbox<R> {
     sent_at: Option<u64>,
     /// What the block holds as last read, with what was sent since: what the next writes are
     /// sent over, so each sends what it changes of it. None until the block is read.
-    held: Option<Document<R>>,
+    held: Option<R>,
     /// Whether the block, as last read, holds at its root what only a newer build reads, so that
     /// no write to it is made.
     locked: bool,
@@ -535,7 +520,7 @@ impl<R: Kind> Outbox<R> {
 
     /// Takes in the block's `content` read at `revision`: it with what was sent and is not held
     /// yet, and what is sent again for that, which a new revision that does not hold it needs.
-    fn overlay(&mut self, revision: u64, content: Document<R>) -> (Document<R>, Vec<Edit>) {
+    fn overlay(&mut self, revision: u64, content: R) -> (R, Vec<Edit>) {
         if self.sent.is_empty() {
             self.held = Some(content.clone());
             return (content, Vec::new());

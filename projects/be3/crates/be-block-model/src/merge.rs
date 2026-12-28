@@ -227,8 +227,8 @@ fn merge_fields(
     conflicts: &mut Conflicts,
 ) -> Object {
     let parent = pick(&base.parent, &ours.parent, &theirs.parent, conflicts);
-    let mut kept = [base, ours, theirs].map(|side| side.kept.fields.clone());
-    let settled = settle_unread([base, ours, theirs], &mut kept, kind, conflicts);
+    let (settled, fields) = settle_unread([base, ours, theirs], kind, conflicts);
+    let kept = Kept { fields };
     let fields = ours.fields.mapped(|index, mine| {
         let other = theirs.fields.get(index)?;
         match settled.get(&index) {
@@ -242,10 +242,6 @@ fn merge_fields(
             None => merge_value(base.fields.get(index)?, mine, other, conflicts),
         }
     });
-    let [before, mine, other] = kept;
-    let kept = Kept {
-        fields: merge_entries(&before, &mine, &other, conflicts),
-    };
     Object {
         parent,
         fields,
@@ -259,46 +255,51 @@ enum Side {
     Theirs,
 }
 
-/// Whose each field is, by its place, that `ours` and `theirs` keep differently for not reading
-/// it: its value and what is kept of it are one, taken whole from either side. `kept` is what
-/// each side keeps, and then agrees on those.
+/// What the merge keeps for not reading it, and whose each field is, by its place, that `ours` and
+/// `theirs` keep differently: its value and what is kept of it are one, taken whole from either
+/// side.
 fn settle_unread(
-    sides: [&Object; 3],
-    kept: &mut [BTreeMap<u32, KeptField>; 3],
+    [base, ours, theirs]: [&Object; 3],
     kind: impl Fn() -> Option<Kind>,
     conflicts: &mut Conflicts,
-) -> BTreeMap<usize, Side> {
+) -> (BTreeMap<usize, Side>, BTreeMap<u32, KeptField>) {
     let mut settled = BTreeMap::new();
-    if kept[1] == kept[2] {
-        return settled;
+    let sides = [base, ours, theirs].map(|side| &side.kept.fields);
+    if ours.kept == theirs.kept {
+        return (settled, ours.kept.fields.clone());
     }
-    let Some(kind) = kind() else {
-        return settled;
-    };
-    for (index, property) in kind.properties.iter().enumerate() {
-        let id = property.id;
-        let [before, mine, other] =
-            sides.map(|side| (side.fields.get(index), side.kept.fields.get(&id)));
-        if mine.1 == other.1 {
-            continue;
-        }
-        let side = match pick(&before, &mine, &other, conflicts) == other {
-            true => Side::Theirs,
-            false => Side::Ours,
+    let kind = kind();
+    let ids: BTreeSet<u32> = sides.iter().flat_map(|kept| kept.keys().copied()).collect();
+    let mut kept = BTreeMap::new();
+    for id in ids {
+        let [before, mine, other] = sides.map(|kept| kept.get(&id));
+        let place = kind.as_ref().and_then(|kind| {
+            let mut properties = kind.properties.iter();
+            properties.position(|property| property.id == id)
+        });
+        let taken = match place {
+            Some(_) if mine == other => mine,
+            Some(place) => {
+                let mine = (ours.fields.get(place), mine);
+                let other = (theirs.fields.get(place), other);
+                let before = (base.fields.get(place), before);
+                let side = match pick(&before, &mine, &other, conflicts) == other {
+                    true => Side::Theirs,
+                    false => Side::Ours,
+                };
+                settled.insert(place, side);
+                match side {
+                    Side::Ours => mine.1,
+                    Side::Theirs => other.1,
+                }
+            }
+            None => merge_entry(before, mine, other, conflicts),
         };
-        settled.insert(index, side);
-        let taken = match side {
-            Side::Ours => mine.1,
-            Side::Theirs => other.1,
-        };
-        for kept in kept.iter_mut() {
-            match taken {
-                Some(field) => kept.insert(id, field.clone()),
-                None => kept.remove(&id),
-            };
+        if let Some(field) = taken {
+            kept.insert(id, field.clone());
         }
     }
-    settled
+    (settled, kept)
 }
 
 /// `mine` with what both sides made of `before`, but for a list, which `rebuild_lists` merges.
@@ -873,18 +874,26 @@ fn merge_entries<K: Clone + Ord, V: Clone + PartialEq>(
         .collect();
     keys.into_iter()
         .filter_map(|key| {
-            let (before, mine, other) = (base.get(key), ours.get(key), theirs.get(key));
-            let picked = match (before, mine, other) {
-                (Some(_), None, Some(changed)) | (Some(_), Some(changed), None)
-                    if before != Some(changed) =>
-                {
-                    *conflicts.settle(&None, &other)
-                }
-                _ => pick(&before, &mine, &other, conflicts),
-            };
+            let picked = merge_entry(base.get(key), ours.get(key), theirs.get(key), conflicts);
             picked.map(|value| (key.clone(), value.clone()))
         })
         .collect()
+}
+
+fn merge_entry<'a, V: PartialEq>(
+    before: Option<&'a V>,
+    mine: Option<&'a V>,
+    other: Option<&'a V>,
+    conflicts: &mut Conflicts,
+) -> Option<&'a V> {
+    match (before, mine, other) {
+        (Some(_), None, Some(changed)) | (Some(_), Some(changed), None)
+            if before != Some(changed) =>
+        {
+            *conflicts.settle(&None, &other)
+        }
+        _ => pick(&before, &mine, &other, conflicts),
+    }
 }
 
 fn pick<T: Clone + PartialEq>(base: &T, ours: &T, theirs: &T, conflicts: &mut Conflicts) -> T {

@@ -54,7 +54,10 @@ fn a_child_change_to_a_folder_this_build_cannot_read_is_answered_as_locked() {
         moving(MoveStep::Made, true, child),
         moving(MoveStep::Undone, false, listed),
     ] {
-        assert_eq!(sim.changed(0, change), Changed::Locked);
+        assert_eq!(
+            sim.changed(0, change),
+            Changed::Locked(be_block_content::Misread::Newer)
+        );
     }
     assert_eq!(sim.content(0).encode(), bytes);
 

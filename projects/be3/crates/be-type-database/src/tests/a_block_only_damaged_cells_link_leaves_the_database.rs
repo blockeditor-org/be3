@@ -44,13 +44,19 @@ fn a_block_only_damaged_cells_link_leaves_the_database() {
     let database = DatabaseContent::from_bytes(&ruined.to_bytes()).expect("the database reads");
     assert_eq!(database.block_refs(), [old]);
     assert_eq!(database.misread(), Some(Misread::Damaged));
-    for change in [ChildChange::Delete(old), ChildChange::Replace { old, new }] {
-        let operations = database
+    let changes = |change| {
+        database
             .child_operations(change, 0)
-            .expect("a database takes child changes");
-        assert!(!database.refuses_child(&operations, &[old]));
-        let left = edited(&database, operations);
-        assert!(left.block_refs().is_empty());
-        assert_eq!(left.misread(), None);
-    }
+            .expect("a database takes child changes")
+    };
+    let deleted = changes(ChildChange::Delete(old));
+    assert_eq!(database.refuses_child(&deleted, &[old]), None);
+    let left = edited(&database, deleted);
+    assert!(left.block_refs().is_empty());
+    assert_eq!(left.misread(), None);
+
+    // One that takes its place would be linked nowhere.
+    let replaced = changes(ChildChange::Replace { old, new });
+    let refused = database.refuses_child(&replaced, &[old]);
+    assert_eq!(refused, Some(Misread::Damaged));
 }

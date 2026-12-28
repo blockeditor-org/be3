@@ -270,6 +270,13 @@ pub(crate) fn names(bytes: &[u8], block: Uuid) -> bool {
     found.contains(&block)
 }
 
+/// Whether an encoded value references nothing but `block`.
+pub(crate) fn names_only(bytes: &[u8], block: Uuid) -> bool {
+    let mut found = Vec::new();
+    walk_bytes(bytes, &mut found);
+    found.iter().all(|found| *found == block)
+}
+
 fn walk_bytes(bytes: &[u8], found: &mut Vec<Uuid>) {
     let references = be_wasm_schema::references(bytes).unwrap_or_default();
     found.extend(references.into_iter().map(Uuid::from));

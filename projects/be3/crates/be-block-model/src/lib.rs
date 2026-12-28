@@ -736,26 +736,28 @@ impl<R: Model> Document<R> {
         }
     }
 
-    /// Whether `change` writes in a field that is damaged, and so writes over it.
-    pub fn writes_over(&self, change: &Change) -> bool {
-        let written = change.written();
-        written.is_some_and(|place| self.tree.damaged(R::kind, place).is_some())
-    }
-
     pub fn is_locked(&self, id: ObjectId) -> bool {
         self.tree.is_locked(id)
     }
 
-    /// Whether what only a newer build reads may hold a reference to `block`: an edit that lets go
-    /// of the block does not find it. All a locked object (`is_locked`) holds is such, as it stays
-    /// whatever an edit asks.
-    pub fn locks_naming(&self, block: Uuid) -> bool {
-        let mut holders = self.index().holders(block);
-        holders.any(|holder| self.tree.locks_naming(R::kind, holder, block))
+    /// Whether anything it holds references `block`, read or not.
+    pub fn names(&self, block: Uuid) -> bool {
+        self.index().holders(block).next().is_some()
     }
 
-    /// The edit that drops every damaged field and entry of a map that names `block`: lost
-    /// already, each would hold the block for good, as no other edit finds it there.
+    /// Why this build does not read what holds a reference to `block`, if it holds one there: an
+    /// edit that lets go of the block does not find it. All a locked object (`is_locked`) holds is
+    /// such, as it stays whatever an edit asks.
+    pub fn unread_naming(&self, block: Uuid) -> Option<Misread> {
+        let holders = self.index().holders(block);
+        holders
+            .filter_map(|holder| self.tree.unread_naming(R::kind, holder, block))
+            .max()
+    }
+
+    /// The edit that drops every damaged field and entry of a map that names `block` and no other:
+    /// lost already, each would hold the block for good, as no other edit finds it there. It
+    /// changes nothing of one repaired before it lands.
     pub fn drop_naming(&self, block: Uuid) -> Edit {
         let mut changes = Vec::new();
         for holder in self.index().holders(block) {

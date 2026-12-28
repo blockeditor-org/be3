@@ -234,7 +234,7 @@ impl<C: Undo, T: Moment> History<C, T> {
             (Some(at), None) => step(&self.undo[at].0),
             (None, None) => return None,
         };
-        if content.refuses_child(&operations, leaving) {
+        if content.refuses_child(&operations, leaving).is_some() {
             return Some(operations);
         }
         // An undo or a redo here that came to it put it with the others already.
