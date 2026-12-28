@@ -78,9 +78,26 @@ enum NewerClass
   4 EpaperTablet
   5 Watch
 
+enum NewerOffline
+  1 Required
+  2 Allowed
+  3 Blocked
+  4 OnPremises
+
+struct NewerOfflineSettings
+  1 policy
+
+struct NewerPolicies
+  1 workspace_creation
+
 struct NewerProfile
   1 kinds
   2 class
+
+enum NewerWhoMay
+  1 Everyone
+  2 Administrators
+  3 Owners
 
 struct OfflineChoice
   1 keep

@@ -3,7 +3,9 @@ use be_sdk_beui::be_block::{
     Settings, SettingsContent, WhoMay,
 };
 use be_sdk_beui::be_block_content::be_block_model::Document;
-use be_sdk_beui::be_block_content::{BlockContent, BlockMetadata, Edit, LiveEdit, Root, Setting};
+use be_sdk_beui::be_block_content::{
+    BlockContent, BlockMetadata, Edit, LiveEdit, Misread, Root, Setting,
+};
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -17,6 +19,19 @@ use beui::Extent;
 const ABOUT: &str = "Applies to every member. Only its administrators change it, and the server reads it to enforce sharing, workspaces, history and storage.";
 const OFFLINE_ABOUT: &str = "Whether this device keeps a workspace's blocks so they open without a connection. When off, this device forgets them when the app closes, except edits that have not reached the server yet.";
 const FIXED: &str = "Set by your organization";
+
+/// What is said of a policy that is unset while something beside it does not read, as `misread`
+/// says: it may be the one, so the strictest is in force (be-block's organization.rs).
+fn unread_policy(misread: Misread) -> &'static str {
+    match misread {
+        Misread::Newer => {
+            "May be set by a newer version. Update this device to see it. Until then it is as strict as it can be, and nothing is deleted."
+        }
+        Misread::Damaged => {
+            "This may be damaged. Choose it again. Until then it is as strict as it can be, and nothing is deleted."
+        }
+    }
+}
 
 const GIGABYTE: u64 = 1_000_000_000;
 
@@ -69,7 +84,7 @@ const WORKSPACES: Policy<OrganizationPolicies, WhoMay> = Policy {
         (WhoMay::Everyone, "Every member"),
         (WhoMay::Administrators, "Administrators"),
     ],
-    get: |policies| policies.workspace_creation(),
+    get: |policies| policies.workspace_creation.unwrap_or_default(),
     set: |value| OrganizationPolicies::set_workspace_creation(unless_default(value)),
 };
 
@@ -205,26 +220,29 @@ fn PolicyRow<R, V>(
 where
     R: Root + Default + Clone + 'static,
     Document<R>: BlockContent + LiveEdit<Op = Edit> + Clone + Default,
-    V: Copy + PartialEq + 'static,
+    V: Copy + Default + PartialEq + 'static,
 {
-    let selected = create_memo(move || {
+    let held = create_memo(move || {
         let settings = settings.get()?;
-        let held = policy_block(editor, settings, R::CONTENT_TYPE)
+        let (held, misread) = policy_block(editor, settings, R::CONTENT_TYPE)
             .and_then(|block| {
                 editor
                     .content_of::<Document<R>>(block)
-                    .read(|content| content.root())
+                    .read(|content| (content.root(), content.misread()))
                     .ok()
             })
             .unwrap_or_default();
         let value = (policy.get)(&held);
-        // A value none of the options is shows as no choice.
-        policy
-            .options
-            .iter()
-            .any(|(option, _)| *option == value)
-            .then_some(value)
+        Some((value, misread.filter(|_| value == V::default())))
     });
+    let unread = create_memo(move || held.get().and_then(|(_, unread)| unread));
+    let selected = create_memo(move || {
+        // A value none of the options is shows as no choice, as one that may not read does.
+        let (value, _) = held.get().filter(|(_, unread)| unread.is_none())?;
+        let mut options = policy.options.iter();
+        options.any(|(option, _)| *option == value).then_some(value)
+    });
+    let locked = create_memo(move || locked.get() || unread.get() == Some(Misread::Newer));
     let choose = move |chosen: Option<V>| {
         if let (Some(chosen), Some(settings)) = (chosen, settings.get_untracked()) {
             write_policy::<R>(editor, settings, (policy.set)(chosen));
@@ -235,6 +253,7 @@ where
         <SettingsRow
             label={policy.label.to_owned()}
             description={policy.description.to_owned()}
+            note={move || unread.get().map_or("", unread_policy).to_owned()}
             locked={locked}
         >||
             <ListItem grow=1.0>
@@ -273,6 +292,7 @@ pub(super) fn OfflinePage(editor: Editor) -> NodeId {
     let workspaces = workspaces(editor);
     let layered = LayeredSettings::<OfflineSettings>::this_device(editor);
     let resolved = editor.resolved_settings::<OfflineSettings>(editor.block_id());
+    let unread = create_memo(move || resolved.with(OfflineSettings::unread_policy));
     view! {
         <Page>
             <Section grouped=true title="Offline" description={OFFLINE_ABOUT}>
@@ -294,9 +314,12 @@ pub(super) fn OfflinePage(editor: Editor) -> NodeId {
                     view! {
                         <SettingsRow
                             label={move || name_of(editor, workspace)}
-                            note={move || match fixed.get() {
-                                true => FIXED.to_owned(),
-                                false => String::new(),
+                            note={move || match (fixed.get(), unread.get()) {
+                                (true, Some(misread)) if !on.get() => {
+                                    unread_policy(misread).to_owned()
+                                }
+                                (true, _) => FIXED.to_owned(),
+                                (false, _) => String::new(),
                             }}
                             locked={fixed}
                             compact=true
