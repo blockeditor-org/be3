@@ -74,6 +74,45 @@ use beui_types::{
 /// How far a pane may lie over something placed, in points, before it is over it: places are rounded.
 const OVERLAP: f32 = 0.5;
 
+/// A pane of an effect as `BeuiSurface::slabs` places it.
+struct Piece {
+    own: Rect,
+    /// Its `paint_order`: its layer, then where it is in that.
+    order: Vec<usize>,
+    pane: EffectPane,
+    /// How many of what is placed lie under its slab, its layer, and how many slabs of those lie
+    /// under this one.
+    slab: (usize, usize, usize),
+}
+
+/// Sorts `panes` as they are painted and puts each in the lowest slab that lies over all of
+/// `placed`, by its paint order and place, and of `panes` that it is painted over. One that another
+/// holds is of the same slab.
+fn stack(panes: &mut [Piece], mut placed: Vec<(Vec<usize>, Rect)>) {
+    let layer = |order: &[usize]| order.first().copied().unwrap_or(0);
+    placed.sort_by(|(left, _), (right, _)| left.cmp(right));
+    panes.sort_by(|left, right| left.order.cmp(&right.order));
+    for at in 0..panes.len() {
+        let (before, rest) = panes.split_at_mut(at);
+        let Piece {
+            own, order, slab, ..
+        } = &mut rest[0];
+        let of = layer(order);
+        let under = placed.iter().rposition(|(placed, rect)| {
+            layer(placed) < of || *placed < *order && own.intersect(*rect).is_positive()
+        });
+        let beneath = before
+            .iter()
+            .filter(|piece| layer(&piece.order) == of && own.intersect(piece.own).is_positive());
+        let over = beneath.map(|piece| {
+            let (under, layer, level) = piece.slab;
+            let holds = order.starts_with(&piece.order);
+            (under, layer, level + usize::from(!holds))
+        });
+        *slab = over.fold((under.map_or(0, |last| last + 1), of, 0), Ord::max);
+    }
+}
+
 /// What the surfaces of one root drawn with beui share.
 #[derive(Clone)]
 pub struct BeuiRoot(Rc<Shared>);
@@ -982,34 +1021,27 @@ impl BeuiSurface {
             let place = |node: &NodeId| document.node_rect(*node).unwrap_or(Rect::NOTHING);
             let mut orders = document.paint_orders(&nodes);
             let below = orders.split_off(panes.len()).into_iter();
-            let mut below: Vec<(Vec<usize>, Rect)> =
+            let below: Vec<(Vec<usize>, Rect)> =
                 below.zip(nodes[panes.len()..].iter().map(place)).collect();
-            below.sort_by(|(left, _), (right, _)| left.cmp(right));
-            let layer = |order: &[usize]| order.first().copied().unwrap_or(0);
-            let mut panes: Vec<(usize, Vec<usize>, EffectPane)> = (nodes.iter().zip(orders))
+            let mut panes: Vec<Piece> = (nodes.iter().zip(orders))
                 .zip(panes)
-                .map(|((node, order), pane)| {
+                .map(|((node, order), pane)| Piece {
                     // Without how far it reaches past its edges.
-                    let own = pane.rect.intersect(place(node)).shrink(OVERLAP);
-                    let under = below.iter().rposition(|(placed, rect)| {
-                        layer(placed) < layer(&order)
-                            || *placed < order && own.intersect(*rect).is_positive()
-                    });
-                    (under.map_or(0, |last| last + 1), order, pane.scaled(raster))
+                    own: pane.rect.intersect(place(node)).shrink(OVERLAP),
+                    order,
+                    pane: pane.scaled(raster),
+                    slab: (0, 0, 0),
                 })
                 .collect();
-            panes.sort_by(|(under, order, _), (over, next, _)| {
-                (under, layer(order), order).cmp(&(over, layer(next), next))
-            });
-            let runs = panes.chunk_by(|(under, order, _), (over, next, _)| {
-                (under, layer(order)) == (over, layer(next))
-            });
+            stack(&mut panes, below);
+            panes.sort_by_key(|piece| piece.slab);
+            let runs = panes.chunk_by(|piece, next| piece.slab == next.slab);
             runs.map(|run| {
                 let slab = EffectSlab {
                     effect: effect.to_owned(),
-                    panes: run.iter().map(|(.., pane)| pane.clone()).collect(),
+                    panes: run.iter().map(|piece| piece.pane.clone()).collect(),
                 };
-                (run[0].0, slab)
+                (run[0].slab.0, slab)
             })
             .collect()
         })
