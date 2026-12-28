@@ -20,6 +20,10 @@ pub enum Unopened {
     ForGood,
 }
 
+/// What the person is told as a block their settings name is made anew, what it held being gone
+/// (`SettingsGraph::gone`).
+pub const SETTINGS_LOST: &str = "Some of your earlier settings were lost, so they start over.";
+
 pub trait SettingsGraph {
     /// The blocks at the root with their types and authors, or `None` until the roots have
     /// been listed. The rules read only the `Settings` among them, so a reader may leave the
@@ -29,6 +33,11 @@ pub trait SettingsGraph {
     fn settings(&self, block: Uuid) -> Option<Settings>;
     /// Whether the settings `block` don't open rather than having yet to.
     fn unopened(&self, block: Uuid) -> Option<Unopened>;
+    /// Whether `block`, which the settings name, is known to be nowhere to be found any more, in
+    /// part or whole: it is read as if they named none, and made anew once it is written.
+    fn gone(&self, block: Uuid) -> bool;
+    /// Tells the person that something was lost, as a failure is told.
+    fn report(&self, message: &'static str);
     fn settings_profile(&self, block: Uuid) -> Option<SettingsProfile>;
     /// Makes `block` at `parent`, the root or a block; `owner_only` makes one only this
     /// account reads (`KindVisibility::Owner`).
@@ -167,6 +176,24 @@ pub fn layers(
     kind: Uuid,
     profile: Option<Uuid>,
 ) -> Layers {
+    let Layers {
+        every_device,
+        this_device,
+    } = named(graph, settings, kind, profile);
+    let there = |block: &Uuid| !graph.gone(*block);
+    Layers {
+        every_device: every_device.filter(there),
+        this_device: this_device.filter(there),
+    }
+}
+
+/// `layers` with those that are gone.
+fn named(
+    graph: &dyn SettingsGraph,
+    settings: &Settings,
+    kind: Uuid,
+    profile: Option<Uuid>,
+) -> Layers {
     let profile = profile.and_then(|profile| graph.settings_profile(profile));
     settings.layers(kind, profile.as_ref())
 }
@@ -266,6 +293,17 @@ impl<C: BlockContent + Default> RootSetting<C> {
         }
     }
 
+    /// Whether the block the settings name for `layer` is gone, so what it held is lost.
+    fn lost(&self, graph: &dyn SettingsGraph, client: Uuid, layer: SettingsLayer) -> bool {
+        let Some(HeldSettings { settings, .. }) = self.settings.read(graph) else {
+            return false;
+        };
+        let named = named(graph, &settings, C::CONTENT_TYPE, settings.profile(client));
+        named.block(layer).is_some_and(|block| graph.gone(block))
+    }
+
+    /// Makes the block of `layer`, which the settings name from then on, and tells the person if
+    /// it takes the place of one that is gone (`SETTINGS_LOST`).
     pub fn create_layer(
         &mut self,
         graph: &dyn SettingsGraph,
@@ -276,6 +314,7 @@ impl<C: BlockContent + Default> RootSetting<C> {
         if awaited(graph).is_some() {
             return None;
         }
+        let lost = self.lost(graph, client, layer);
         let block = Uuid::now_v7();
         let set_kind = Settings::set_kind(C::CONTENT_TYPE, block);
         let parent = match layer {
@@ -311,6 +350,9 @@ impl<C: BlockContent + Default> RootSetting<C> {
         match layer {
             SettingsLayer::EveryDevice => self.created = Some(block),
             SettingsLayer::ThisDevice => self.created_here = Some(block),
+        }
+        if lost {
+            graph.report(SETTINGS_LOST);
         }
         Some(block)
     }

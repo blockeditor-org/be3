@@ -1,6 +1,7 @@
 use beui::dock::DockTabControl;
 use beui::styled::MenuNode;
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use be_block_content::presence::{ChannelKind, PresenceKind};
@@ -19,7 +20,7 @@ use beui::{CanvasView, Rect, Vec2};
 use uuid::Uuid;
 
 use crate::{
-    ArtifactsCore, BlockFilter, BlockList, BlockParent, BlockQuery, Blocks, ChildState,
+    ArtifactsCore, BlockFilter, BlockInfo, BlockList, BlockParent, BlockQuery, Blocks, ChildState,
     ContentCache, ContentProjection, CreationCore, EditorCore, EditorHost, OwnedContentProjection,
     PickedBlock, PlacedChild, PointScale, ShownEditor, SubregionContent, Subscription, Task, Waker,
 };
@@ -395,6 +396,7 @@ impl OwnedEditor {
             _showing: [showing, syncing],
             shown,
             roots: RefCell::new(None),
+            named: RefCell::default(),
             settings: RefCell::default(),
             content: RefCell::new(None),
             canvas: RefCell::new(None),
@@ -470,6 +472,8 @@ struct EditorState {
     _showing: [Subscription; 2],
     shown: ShownSignals,
     roots: RefCell<Option<BlockList>>,
+    /// The blocks the account's settings name, as asked for (`SettingsGraph::gone`).
+    named: RefCell<BTreeMap<Uuid, BlockList>>,
     settings: RefCell<settings::SettingsCache>,
     content: RefCell<Option<(NodeRef, u64)>>,
     canvas: RefCell<Option<(NodeRef, u64)>>,
@@ -1777,6 +1781,10 @@ impl std::ops::Deref for Creation {
     }
 }
 
+fn is_gone(info: &BlockInfo) -> bool {
+    info.unreadable == Some(be_sdk::Unreadable::Gone)
+}
+
 impl crate::root_settings::SettingsGraph for Editor {
     fn roots(&self) -> Option<Vec<(Uuid, Uuid, Uuid)>> {
         let state = self.state();
@@ -1802,12 +1810,26 @@ impl crate::root_settings::SettingsGraph for Editor {
     fn unopened(&self, block: Uuid) -> Option<be_block::root_settings::Unopened> {
         use be_block::root_settings::Unopened;
         let info = self.blocks().info(block);
-        if (info.as_ref()).is_some_and(|info| info.unreadable == Some(be_sdk::Unreadable::Gone)) {
+        if info.as_ref().is_some_and(is_gone) {
             return Some(Unopened::ForGood);
         }
         let content = self.content_of::<be_block::SettingsContent>(block);
         let failed = matches!(content.ready(), Err(Pending::Failed(_)));
         (failed || info.is_some_and(|info| info.out_of_reach)).then_some(Unopened::ForNow)
+    }
+
+    fn gone(&self, block: Uuid) -> bool {
+        let state = self.state();
+        let mut named = state.named.borrow_mut();
+        let list = named
+            .entry(block)
+            .or_insert_with(|| self.blocks().watch(BlockQuery::Block(block)));
+        list.read()
+            .is_ok_and(|found| found.first().is_none_or(is_gone))
+    }
+
+    fn report(&self, message: &'static str) {
+        self.host().report_failure(message);
     }
 
     fn create(

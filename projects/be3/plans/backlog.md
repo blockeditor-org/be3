@@ -331,3 +331,11 @@ Done when:
 - someone who hasn't said where they are can't be pressed;
 - a host test has two people in one text and one canvas, one of them out of the other's view, and
   goes to them.
+
+## 96. Two settings blocks of one account
+
+- **A change made while the lower one is unopened is overruled.** Before two devices' first settings
+  blocks are merged, the lower's value wins. While only the higher opens and the lower is
+  `Unopened::ForNow`, a change goes into the higher, and is overruled without a word when the lower
+  opens. Done when: such a change either waits or wins, with a test in
+  projects/be3/crates/be-block/src/root_settings/tests.

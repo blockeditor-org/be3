@@ -50,6 +50,10 @@ when it does not open for damage, with a notice, and never when it opens; one th
 builds share it, and a notice says that this device needs an update. Nor is one reset that is locked,
 or gone for good (below), which for a local account is every block whose head this device lacks.
 
+Opening a block makes none. One that is nowhere, or that this account may not view, is told as gone
+(`be_block_content::NOWHERE`) and opened again once this device lists it
+(`Replicas::take_openings_due`); a block is made by the one creating it (`be_host_stack::create`).
+
 A load that fails otherwise answers `load-error.not-yet`, and the replica, if it had not loaded yet,
 is opened again (`Replicas::not_yet`): once the block's head moves on, the connection comes back or
 the account has the block back, and after a while where the failure passes by itself, as a busy

@@ -24,6 +24,14 @@ impl SettingsGraph for Read {
         None
     }
 
+    fn gone(&self, _: Uuid) -> bool {
+        false
+    }
+
+    fn report(&self, message: &'static str) {
+        panic!("nothing is gone: {message}");
+    }
+
     fn settings_profile(&self, block: Uuid) -> Option<SettingsProfile> {
         let (profile, content) = self.profile.as_ref()?;
         (block == *profile).then(|| content.root().clone())

@@ -30,7 +30,7 @@ fn a_block_known_without_a_head_whose_join_fails_is_not_shown_empty() {
 
             replicas.failing_joins = None;
             clock.advance(wait);
-            assert_eq!(replicas.take_openings_due(), [block]);
+            assert_eq!(replicas.take_openings_due(&peer), [block]);
             replicas
                 .open((&peer, &shared), block, CounterContent::CONTENT_TYPE, true)
                 .await

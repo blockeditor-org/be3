@@ -10,7 +10,6 @@ use std::sync::PoisonError;
 use be_block_client::{Answer, ClientError, Event, Peer, Reconciled, Saved, Sealed, Write};
 use be_block_commit::CommitId;
 use be_block_content::{Misread, Signer};
-use be_block_graph::BlockParent;
 use be_block_protocol::{ClientId, ErrorCode, Participant, SessionState};
 use be_block_session::Membership;
 use be_sdk_type_api::Change;
@@ -2256,7 +2255,7 @@ pub struct Replicas<H: Host> {
     uncreated: HashSet<Uuid>,
     /// Blocks this device holds nothing of to open, whose join failed for now while it was
     /// connected, or which this account may not view: the host opens each again when due
-    /// (`take_openings_due`), after a while or once the account may view it (`created`), until it
+    /// (`take_openings_due`), after a while or once it is there for the account to view, until it
     /// opens, fails for good or closes.
     unopened: HashMap<Uuid, be_sdk_type_guest::Retry>,
     /// Blocks whose replica opens beside the host's commands while its join is out (`open`).
@@ -3008,9 +3007,16 @@ impl<H: Host> Replicas<H> {
         soonest.map(std::time::Duration::from_millis)
     }
 
-    /// The blocks whose join failed for now that are due to be opened again (`open_beside`).
-    pub fn take_openings_due(&mut self) -> Vec<Uuid> {
+    /// The blocks whose join failed for now that are due to be opened again (`open_beside`), and
+    /// those that were nowhere, or that this account might not view, and are there now.
+    pub fn take_openings_due(&mut self, peer: &Peer<H::Store>) -> Vec<Uuid> {
         let now = self.modules.clock().now().as_millis() as u64;
+        for (block, retry) in &mut self.unopened {
+            let waits = retry.at().is_none() && !self.opening.contains_key(block);
+            if waits && peer.known_summary(*block).is_some() && !cannot_join(peer, *block) {
+                retry.hasten(now);
+            }
+        }
         self.unopened
             .iter_mut()
             .filter_map(|(block, retry)| retry.take_due(now).then_some(*block))
@@ -3244,7 +3250,7 @@ impl<H: Host> Replicas<H> {
             // It opens beside the host's commands, which go on meanwhile: on its join, or, once
             // `EARLY_OPEN` passes with the join still out, on what this device holds
             // (`early_opened`).
-            let joining = joining(peer, block, content_type, tag);
+            let joining = joining(peer, block, tag);
             #[cfg(test)]
             let joining: Pending<Joined> = {
                 let mut held = self.joins_held.subscribe();
@@ -3277,13 +3283,7 @@ impl<H: Host> Replicas<H> {
             return Ok(());
         } else {
             async {
-                if peer.known_summary(block).is_none() || peer.is_attached() {
-                    peer.ensure_type(block, content_type, BlockParent::Detached)
-                        .await?;
-                    if peer.is_attached() {
-                        H::created(shared, block, BlockParent::Detached);
-                    }
-                }
+                peer.find(block, content_type).await?;
                 // Until the drain sends its creation the server does not know the block, and
                 // without access to it the server refuses its session: it opens as offline does
                 // and joins once that changes (`created`).
@@ -3532,6 +3532,19 @@ impl<H: Host> Replicas<H> {
                 let why = error.to_string();
                 H::record_sync(shared, error);
                 return self.open_later(peer, block, why);
+            }
+            // Nowhere, or nowhere this account may know of: nothing is made of it, and it opens once
+            // this device learns that it is there (`take_openings_due`).
+            Err(error @ ClientError::Refused(ErrorCode::BlockNotFound, _)) => {
+                self.unopened
+                    .insert(block, be_sdk_type_guest::Retry::default());
+                let status = Status {
+                    unreadable: Some(error.to_string()),
+                    gone: true,
+                    ..Status::default()
+                };
+                H::status(shared, block, &status);
+                return Err(be_block_content::NOWHERE.to_owned());
             }
             Err(error) => {
                 self.unopened.remove(&block);
@@ -7381,11 +7394,6 @@ impl<H: Host> Replicas<H> {
         for block in sent {
             let Some((replica, open)) = self.replica_of(block) else {
                 self.uncreated.remove(&block);
-                // Nothing of it was here to open: the host opens it now.
-                let now = self.modules.clock().now().as_millis() as u64;
-                if let Some(retry) = self.unopened.get_mut(&block) {
-                    retry.hasten(now);
-                }
                 continue;
             };
             if !open.status.clean || !peer.pending_commits(block).is_empty() {
@@ -9540,13 +9548,10 @@ fn server_numbered<S: be_block_store::ObjectStore>(
 fn joining<S: be_block_store::ObjectStore + 'static>(
     peer: &Arc<Peer<S>>,
     block: Uuid,
-    content_type: Uuid,
     tag: Option<be_lib_parts::Hash>,
 ) -> Pending<Joined> {
     let peer = Arc::clone(peer);
     Box::pin(async move {
-        peer.ensure_type(block, content_type, BlockParent::Detached)
-            .await?;
         let tag = tag.ok_or(ClientError::Unexpected)?;
         let (client, session, head, journal) = entered(&peer, block, tag, false).await?;
         Ok((client, session, head, ahead(&peer, block), journal))
