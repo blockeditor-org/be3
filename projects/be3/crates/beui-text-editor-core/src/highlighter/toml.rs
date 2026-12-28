@@ -20,9 +20,13 @@ pub(super) fn line(bytes: &[u8], state: &mut State, scopes: &mut [Scope]) {
             index = end;
             continue;
         }
-        if at_line_start && state.tables == 0 && begins_anew(bytes, index) {
-            // One left open above, as while it is typed, ends here.
-            state.arrays = 0;
+        if at_line_start {
+            // What was left open above, as while it is typed, ends here.
+            match begins(bytes, index) {
+                Some(Begins::Header) => (state.arrays, state.tables) = (0, 0),
+                Some(Begins::Key) if state.tables == 0 => state.arrays = 0,
+                Some(Begins::Key) | None => {}
+            }
         }
         if byte == b'[' && at_line_start && state.arrays == 0 {
             index = header(bytes, index, scopes, state);
@@ -72,15 +76,35 @@ fn is_value(token: &[u8]) -> bool {
         || matches!(token[0], b'+' | b'-')
 }
 
-/// Whether a line that begins like this can't go on with an array: `name =`, or `[name`, as a name
-/// is no value.
-fn begins_anew(bytes: &[u8], start: usize) -> bool {
-    let opens = bytes[start..].iter();
+/// What a line begins that goes on with no array.
+enum Begins {
+    Header,
+    Key,
+}
+
+/// What a line that starts like this begins: `[name` or `name =`, as a name is no value. A quoted
+/// one is, so it is a name only with an `=` or a `.` after it.
+fn begins(bytes: &[u8], line: usize) -> Option<Begins> {
+    let opens = bytes[line..].iter();
     let opens = opens.take_while(|byte| matches!(byte, b'[' | b' ' | b'\t'));
-    let start = start + opens.count();
-    let end = bare_end(bytes, start);
-    let named = end > start && !is_value(&bytes[start..end]);
-    named && (bytes[..start].contains(&b'[') || followed_by_equals(bytes, end))
+    let start = line + opens.count();
+    let headed = bytes[line..start].contains(&b'[');
+    let (end, bare) = match bytes.get(start)? {
+        quote @ (b'"' | b'\'') => {
+            let mut within = bytes[start + 1..line_end(bytes, start)].iter();
+            (start + 2 + within.position(|byte| byte == quote)?, false)
+        }
+        _ => (bare_end(bytes, start), true),
+    };
+    let named = match bare && headed {
+        true => end > start,
+        false => end > start && followed_by_equals(bytes, end),
+    };
+    match named && !(bare && is_value(&bytes[start..end])) {
+        true if headed => Some(Begins::Header),
+        true => Some(Begins::Key),
+        false => None,
+    }
 }
 
 fn is_bare(byte: u8) -> bool {
