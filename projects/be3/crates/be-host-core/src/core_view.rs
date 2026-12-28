@@ -4,13 +4,15 @@
 use be_block::SettingsContent;
 use be_block_content::BlockContent;
 use be_block_protocol::{InvitationState, OrganizationKind};
+use be_host_stack::Status;
 use be_host_stack::accounts::SavedAccount;
 pub use be_wasm_stack_api::CoreWait;
 use be_wasm_stack_api::Invitation;
 use be_wasm_stack_api::{
-    AgentRow, AgentsArea, CoreView, DefaultServer, Leaving, OpenableBlock, OrganizationRow,
-    OrganizationsArea, OrganizationsListed, PairingRequest, ProfileRow, Reauthenticating,
-    RecoveryArea, Refusal, SessionKind, SessionRow, SessionsArea, SetAside, UnlockArea, UnsentEdit,
+    AgentRow, AgentsArea, CoreView, DefaultServer, Keeps, Leaving, NotOpened, OpenableBlock,
+    Opening, OpeningFailure, OpeningWork, OrganizationRow, OrganizationsArea, OrganizationsListed,
+    PairingRequest, ProfileRow, Reauthenticating, RecoveryArea, Refusal, SessionKind, SessionRow,
+    SessionsArea, SetAside, UnlockArea, UnsentEdit,
 };
 use uuid::Uuid;
 
@@ -44,6 +46,47 @@ impl StackState {
 }
 
 impl StackState {
+    /// What the session of the organization open still waits for, or why it does not open: what
+    /// failed to open here or to reach the server, or settings that do not read; else the work the
+    /// stack is at. None while a session shows, or the person is asked for something.
+    pub(crate) fn opening(&self) -> Option<Opening> {
+        if self.showing.is_some() || self.choosing_session || self.waits_for().is_some() {
+            return None;
+        }
+        let status = be_host_stack::status();
+        let settings = self.root_settings.find();
+        let unopened = settings.and_then(be_host_stack::unopened);
+        // Offline, what this device holds opens all the same: it fails only for what it lacks.
+        let lacks = !status.connected
+            && match settings {
+                Some(settings) => be_host_stack::out_of_reach(settings),
+                None => !be_host_stack::ready(be_host_stack::Query::Roots),
+            };
+        let failed = be_host_stack::failed().filter(|failed| failed.tries.is_none() || lacks);
+        if let Some(detail) = unopened {
+            return Some(Opening::Failed(OpeningFailure {
+                why: match status.local {
+                    true => NotOpened::Unreadable(Keeps::Organization),
+                    false => NotOpened::Settings,
+                },
+                detail,
+                tries: None,
+            }));
+        }
+        if let Some(failed) = failed {
+            return Some(Opening::Failed(failed));
+        }
+        Some(Opening::UnderWay(match status {
+            Status { running: false, .. } => OpeningWork::Starting,
+            Status {
+                connecting: true,
+                local: false,
+                ..
+            } => OpeningWork::Connecting,
+            _ => OpeningWork::ReadingSettings,
+        }))
+    }
+
     /// The block stack as a root is shown it (`be3:stack`'s `core-view`).
     pub fn core_view(&self) -> CoreView {
         let waits_for = self.waits_for();
@@ -73,6 +116,7 @@ impl StackState {
                 })
                 .collect(),
             waits_for,
+            opening: self.opening(),
             accounts: self.book.rows(
                 self.signed_in.then_some(&self.account),
                 |account| match listed {

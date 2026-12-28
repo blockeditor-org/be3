@@ -78,6 +78,17 @@ impl WeakStack {
             .filter(|stack| stack.failure().is_none())
     }
 
+    /// Whether it started, once its module is loaded and linked: false for one gone before it did.
+    /// How long that takes is its host's to answer for, not its own.
+    pub async fn started(&self) -> bool {
+        let Some(spoken) = self.0.upgrade() else {
+            return false;
+        };
+        let started = spoken.instance.started();
+        drop(spoken);
+        matches!(self.unless_gone(started).await, Some(Ok(Ok(()))))
+    }
+
     /// Whether nothing holds the instance any more, so it was dropped, which stops it.
     pub fn dropped(&self) -> bool {
         self.0.strong_count() == 0

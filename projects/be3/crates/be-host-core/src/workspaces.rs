@@ -1,5 +1,7 @@
 //! The organizations each saved account last listed (the refs database's cache), which the
 //! block stack's state shows while no stack runs and opens offline, kept in the refs database.
+//! Each server lists its own again, so a list that does not read goes, with a word in the log; the
+//! stack says of the database itself that it does not open.
 
 use std::collections::HashMap;
 
@@ -33,7 +35,10 @@ pub fn read(refs: &be_block_client::RefsDb, accounts: &[SavedAccount]) -> Listed
         .iter()
         .map(|account| {
             let url = account.server.url();
-            let listed = refs.workspaces(&url, account.id).unwrap_or_default();
+            let listed = refs.workspaces(&url, account.id).unwrap_or_else(|error| {
+                eprintln!("{url}'s kept list of organizations does not read: {error}");
+                Vec::new()
+            });
             ((url, account.id), listed)
         })
         .collect()
@@ -42,7 +47,9 @@ pub fn read(refs: &be_block_client::RefsDb, accounts: &[SavedAccount]) -> Listed
 impl WorkspaceCache {
     /// Reads the refs database in `data_dir`.
     pub fn open(data_dir: &std::path::Path, accounts: &[SavedAccount]) -> Self {
-        let refs = be_host_stack::refs_in(data_dir).ok();
+        let refs = be_host_stack::refs_in(data_dir)
+            .inspect_err(|error| eprintln!("no kept list of organizations reads: {error}"))
+            .ok();
         Self {
             listed: refs
                 .as_ref()
@@ -61,7 +68,9 @@ impl WorkspaceCache {
 
     pub fn set(&mut self, url: &str, account: Uuid, organizations: Vec<Organization>) {
         if let Some(refs) = &self.refs {
-            let _ = refs.set_workspaces(url, account, &organizations);
+            if let Err(error) = refs.set_workspaces(url, account, &organizations) {
+                eprintln!("{url}'s list of organizations was not kept: {error}");
+            }
         }
         self.listed.insert((url.to_owned(), account), organizations);
     }

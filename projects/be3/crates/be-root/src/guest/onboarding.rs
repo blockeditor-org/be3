@@ -17,6 +17,8 @@ pub(super) fn Onboarding(
     secret: Signal<Option<Held>>,
     pending: Signal<bool>,
     ask: Callback<SecretCommand>,
+    try_again: Callback<()>,
+    start_over: Callback<()>,
 ) -> NodeId {
     let waits = create_memo(move || core.with(waits_for));
     let recovery = create_memo(move || waits.get() == Some(Wait::Recovery));
@@ -56,7 +58,12 @@ pub(super) fn Onboarding(
                 </Show>
                 <Show value={failure}>
                     <ListItem grow=1.0>
-                        <FailureCard core={core} losing={losing} />
+                        <FailureCard
+                            core={core}
+                            losing={losing}
+                            try_again={try_again}
+                            start_over={start_over}
+                        />
                     </ListItem>
                 </Show>
             </List>
@@ -304,76 +311,6 @@ pub(super) fn UnlockCard(
             <List direction=Direction::Horizontal spacing=Space::Md>
                 <Button label="Switch account" on_click={|| ask_core(CoreCommand::SwitchAccount)} />
             </List>
-        </Page>
-    }
-}
-
-/// What the host's failure leaves the person to do: start it again, quit, or delete everything
-/// kept on this device and quit (asked first, saying what is lost), which a host in a browser
-/// leaves to the browser.
-#[component]
-pub(super) fn FailureCard(core: Signal<RootView>, losing: Signal<u32>) -> NodeId {
-    let failure = create_memo(move || core.with(|view| view.host.failure.clone()));
-    let message = create_memo(move || {
-        failure.with(|it| it.as_ref().map(|it| it.message.clone()).unwrap_or_default())
-    });
-    let deletes = create_memo(move || core.with(|view| !view.host.kept_in_browser));
-    let asking = create_signal(false);
-    let confirmation = create_memo(move || {
-        let accounts = "This removes everything kept on this device: every account and its key, this device's settings and its copies of blocks, and then quits. The blocks of a local account are kept nowhere else and are lost for good. To open any other account again, sign in and unlock it with its recovery phrase or another device.";
-        match losing.get() {
-            0 => accounts.to_owned(),
-            1 => format!(
-                "{accounts} One block has changes that have not reached the server yet, and they will be lost."
-            ),
-            count => format!(
-                "{accounts} {count} blocks have changes that have not reached the server yet, and they will be lost."
-            ),
-        }
-    });
-    let copy = move || {
-        let text = message.get_untracked();
-        be_wasm_ops::guest::spawn(async move {
-            let item = be_lib_ui_types::ClipItem::text(text);
-            // A host that cannot hear it has stopped, which the root hears from its frames.
-            let _ = host::copy(vec![be_wasm_ops::encode(&item)]).await;
-        });
-    };
-    view! {
-        <Page narrow=true title={FAILURE_TITLE}>
-            <List direction=Direction::Horizontal spacing=Space::Md wrap=true>
-                <Button
-                    label="Restart"
-                    role=ButtonRole::Primary
-                    on_click={|| ask_host(HostCommand::Restart)}
-                />
-                <Button label="Copy" on_click={copy} />
-                <Show value={deletes}>
-                    <Button label="Delete device data..." on_click={move || asking.set(true)} />
-                </Show>
-                <Button label="Exit" on_click={|| ask_host(HostCommand::Exit)} />
-            </List>
-            <Show value={create_memo(move || !deletes.get())}>
-                <Text style=TextStyle::CAPTION>
-                    "To delete what be3 keeps on this device, clear this site's data in the browser."
-                </Text>
-            </Show>
-            <Text color=TextColor::Muted>{message}</Text>
-            <Dialog
-                open={asking}
-                kind=DialogKind::Alert
-                title="Delete this device's data?"
-                actions={vec![
-                    DialogAction::destructive("Delete and quit", move || {
-                        asking.set(false);
-                        ask_host(HostCommand::DeleteDeviceData);
-                    }),
-                    DialogAction::cancel("Cancel"),
-                ]}
-                on_dismiss={move || asking.set(false)}
-            >
-                <DialogMessage text={confirmation} />
-            </Dialog>
         </Page>
     }
 }

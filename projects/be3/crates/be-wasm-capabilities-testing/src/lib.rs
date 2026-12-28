@@ -74,7 +74,7 @@ use be_wasm_capabilities_api::{
 };
 use be_wasm_guest_abi::{Flow, Guest, Waker};
 use be_wasm_ops::{
-    Frames, OpError, Outcome,
+    Frames, Outcome,
     guest::{Executor, Serve},
 };
 use be_wasm_sandbox_api::{
@@ -145,7 +145,8 @@ impl Guest for Capable {
                         Outcome::returned(&format!("{:?}", slept.await))
                     }))
                 }
-                _ => Serve::Done(Outcome::Err(OpError::Unsupported)),
+                // For a spawner whose instance runs and never answers it.
+                _ => Serve::Later(Box::pin(std::future::pending())),
             })),
             reports: Reports::default(),
         };

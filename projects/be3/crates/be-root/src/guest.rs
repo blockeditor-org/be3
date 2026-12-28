@@ -74,6 +74,7 @@ mod redraw;
 mod session;
 mod stack_panel;
 mod statistics;
+mod trouble;
 
 use dialogs::*;
 use displays::*;
@@ -90,13 +91,26 @@ use panels::*;
 use redraw::Redraw;
 use session::*;
 use statistics::*;
+use trouble::*;
+
+/// How the root asks whether the block stack's instance answers (`Root::settle_silence`): how many
+/// answers it waited for and how many came, its first word and then its taking in what it was sent,
+/// and the frame clock's time it asked last.
+#[derive(Clone, Copy, Default)]
+struct Hearkens {
+    asked: u64,
+    answered: u64,
+    at: Duration,
+}
 
 /// What the root shows of its host and of the block stack it reaches, each as last heard: the
-/// host's view (`host.core`), and the view of the stack's instance (`be3:stack`'s `core`).
+/// host's view (`host.core`), the view of the stack's instance (`be3:stack`'s `core`), and how it
+/// stands to that instance.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct RootView {
     pub host: HostView,
     pub stack: CoreView,
+    pub(crate) reaching: Reaching,
 }
 
 #[derive(Clone)]
@@ -283,6 +297,14 @@ struct Root {
     session_rounds: Rc<Cell<u64>>,
     /// How the session it shows comes to the window.
     arrival: Rc<crate::arrival::Arrival>,
+    /// Whether what the session waits for answers (`settle_silence`), and what the root waits for
+    /// the block stack's instance to answer.
+    silence: Rc<crate::arrival::Silence>,
+    hearkens: Rc<Cell<Hearkens>>,
+    /// Whether the block stack's instance was let go of for another (`replace_stack`).
+    replacing: Rc<Cell<bool>>,
+    /// Rung as the person asks for what failed to be tried again (`fail_stack`).
+    again: Rc<RefCell<Option<be_wasm_ops::guest::Sender<()>>>>,
     /// Whether the session's notice asked to start its app again, done with the next frame.
     session_reload: Rc<Cell<bool>>,
     /// The layer that had the keyboard when the root last told placers where it went
@@ -608,6 +630,10 @@ impl Root {
             session: Rc::default(),
             session_rounds: Rc::default(),
             arrival: Rc::default(),
+            silence: Rc::default(),
+            hearkens: Rc::default(),
+            replacing: Rc::default(),
+            again: Rc::default(),
             session_reload: Rc::default(),
             followed_focus: Rc::default(),
             focused_children: Rc::default(),
@@ -860,12 +886,10 @@ impl Root {
         }
         // What it spawns from here on it finds among the files shipped with its host.
         while let Err(why) = be_sdk_root::staged::read().await {
+            self.fail_stack("The apps could not be found", &why).await;
             if background {
-                self.fail_stack("The apps could not be found", &why);
                 break;
             }
-            self.retry_failure("The apps could not be found", &why)
-                .await;
         }
         be_wasm_ops::guest::spawn(self.clone().run_stack(device, dev_workspace));
         if background {
@@ -912,8 +936,8 @@ impl Root {
     /// Spawns the block stack's instance, starts it on `device` opening `dev_workspace` and
     /// reaches the stack through it, and spawns another in place of one that stops, saying why
     /// it stopped. One that did not start, or stopped soon
-    /// after it started (`be_sdk_root::stack::respawns`), is not spawned again, as the next
-    /// would most likely stop the same way: the root says so once. A host that ships no app ships
+    /// after it started (`be_sdk_root::stack::respawns`), is spawned again only as the person asks,
+    /// as the next would most likely stop the same way (`fail_stack`). A host that ships no app ships
     /// no stack either.
     async fn run_stack(
         self,
@@ -921,12 +945,15 @@ impl Root {
         dev_workspace: Option<be_wasm_stack_api::DevWorkspace>,
     ) {
         if !be_sdk_root::staged::any() {
+            self.stand(Reaching::None);
             return;
         }
         let background = self.in_background().await;
         let mut hearing_links = false;
         loop {
+            self.stand(Reaching::Starting);
             let stack = be_sdk_root::stack::Stack::spawn_staged();
+            be_wasm_ops::guest::spawn(self.clone().await_word(stack.downgrade()));
             if let Err(why) = stack
                 .start(be_sdk_root::stack::start_config(
                     device.clone(),
@@ -935,8 +962,11 @@ impl Root {
                 ))
                 .await
             {
-                self.fail_stack("The block stack did not start", &why);
-                return;
+                self.fail_stack("The block stack did not start", &why).await;
+                if background {
+                    return;
+                }
+                continue;
             }
             // Before the root hears what it shows, so each view heard says how the task stands.
             if background
@@ -969,15 +999,19 @@ impl Root {
             if self.ending.get() {
                 return;
             }
+            if self.replacing.take() {
+                continue;
+            }
             if background {
                 self.stack_stopped.borrow_mut().get_or_insert(why.clone());
             }
             if !be_sdk_root::stack::respawns(started, be_sdk_root::next_frame().await) {
-                self.fail_stack(
-                    "The block stack stopped as it started",
-                    &format!("{why}\n\nIt is not started again."),
-                );
-                return;
+                self.fail_stack("The block stack stopped as it started", &why)
+                    .await;
+                if background {
+                    return;
+                }
+                continue;
             }
             match background {
                 true => say_task(TaskSaid::Told(format!(
@@ -989,12 +1023,133 @@ impl Root {
         }
     }
 
-    /// Says the block stack runs no more, as `what` failed for `why`: in a toast, or with no UI
-    /// to its host, whose task it does no more.
-    fn fail_stack(&self, what: &str, why: &str) {
-        match self.background.get() {
-            Some(true) => say_task(TaskSaid::Failed(format!("{what}: {why}"))),
-            _ => self.toast_failure(what, why),
+    /// Says the block stack runs no more, as `what` failed for `why`: on the page that says what
+    /// failed, until the person tries again, or with no UI to its host, whose task it does no more.
+    async fn fail_stack(&self, what: &str, why: &str) {
+        let said = format!("{what}: {why}");
+        if self.background.get() == Some(true) {
+            say_task(TaskSaid::Failed(said));
+            return;
+        }
+        let (again, asked) = be_wasm_ops::guest::oneshot();
+        *self.again.borrow_mut() = Some(again);
+        self.stand(Reaching::Failed(said));
+        asked.await;
+    }
+
+    /// Notes how it stands to the block stack's instance.
+    fn stand(&self, reaching: Reaching) {
+        if self.core.borrow().reaching != reaching {
+            let view = RootView {
+                reaching,
+                ..self.core.borrow().clone()
+            };
+            self.show_core(view);
+        }
+    }
+
+    /// Tries again what the page says failed: has the block stack try, if it does by itself too,
+    /// or starts its instance again.
+    fn try_again(&self) {
+        let (reaching, tries) = {
+            let core = self.core.borrow();
+            (core.reaching.clone(), core.tries())
+        };
+        match (reaching, be_sdk_root::stack::reach()) {
+            (Reaching::Failed(_), _) => drop(self.again.take()),
+            (Reaching::Silent, Some(stack)) => self.replace_stack(&stack),
+            (_, Some(stack)) if tries.is_none() => {
+                let root = self.clone();
+                be_wasm_ops::guest::spawn(async move {
+                    // One that stopped is started again already.
+                    let _ = stack.stop().await;
+                    root.replace_stack(&stack);
+                });
+            }
+            _ => ask_core(CoreCommand::TryAgain),
+        }
+    }
+
+    /// Removes what this device keeps that does not read (`CoreCommand::StartOver`), and starts the
+    /// block stack's instance again over what is left.
+    fn start_over(&self) {
+        let Some(stack) = be_sdk_root::stack::reach() else {
+            return;
+        };
+        let root = self.clone();
+        be_wasm_ops::guest::spawn(async move {
+            // One that stopped is started again already, and says again what does not read.
+            let _ = stack.ask_core(CoreCommand::StartOver).await;
+            let _ = stack.stop().await;
+            root.replace_stack(&stack);
+        });
+    }
+
+    /// Lets go of the instance `stack`, for `run_stack` to start another in its place at once, as
+    /// it does already for one that stopped.
+    fn replace_stack(&self, stack: &be_sdk_root::stack::Stack) {
+        if stack.failure().is_none() {
+            self.replacing.set(true);
+            stack.crash("It was started again.".to_owned());
+        }
+    }
+
+    /// Whether the block stack's instance, if the session waits on it (`stack`), or `app`, whose
+    /// first picture it waits for, loaded and has not answered for a while, in the frame for `now`.
+    fn settle_silence(&self, stack: bool, app: Option<u64>, now: Duration) -> bool {
+        let heard = self.hearkens.get();
+        let waits = heard.asked > heard.answered;
+        if stack
+            && !waits
+            && self.core.borrow().reaching == Reaching::Reached
+            && now.saturating_sub(heard.at) >= crate::arrival::HEARKENS
+            && let Some(stack) = be_sdk_root::stack::reach()
+        {
+            let asked = heard.asked + 1;
+            self.hearkens.set(Hearkens {
+                asked,
+                at: now,
+                ..heard
+            });
+            let root = self.clone();
+            be_wasm_ops::guest::spawn(async move {
+                stack.taken_in().await;
+                root.answered(asked);
+            });
+        }
+        let app = app.map(|app| u64::MAX - app);
+        let of = (stack && waits).then_some(heard.asked).or(app);
+        self.silence.judge(of, now)
+    }
+
+    /// Notes that the block stack's instance answered what `asked` counts.
+    fn answered(&self, asked: u64) {
+        let heard = self.hearkens.get();
+        self.hearkens.set(Hearkens {
+            answered: heard.answered.max(asked),
+            ..heard
+        });
+        if self.hearkens.get().answered == heard.asked
+            && self.core.borrow().reaching == Reaching::Silent
+        {
+            self.stand(Reaching::Reached);
+        }
+    }
+
+    /// Waits for the first word of `stack`, once it loaded: however long its module takes to load
+    /// and link, that ends in one that started or stopped.
+    async fn await_word(self, stack: be_sdk_root::stack::WeakStack) {
+        let heard = self.hearkens.get();
+        self.hearkens.set(Hearkens {
+            answered: heard.asked,
+            ..heard
+        });
+        if stack.started().await {
+            self.hearkens.set(Hearkens {
+                asked: heard.asked + 1,
+                ..self.hearkens.get()
+            });
+            self.redraw.ask();
         }
     }
 
@@ -1386,9 +1541,11 @@ impl Root {
             self.say_hosting(&shown);
             let view = RootView {
                 stack: shown,
+                reaching: Reaching::Reached,
                 ..self.core.borrow().clone()
             };
             self.show_core(view);
+            self.answered(self.hearkens.get().asked);
         }
     }
 
@@ -1489,6 +1646,7 @@ impl Root {
         let answered = Rc::clone(&self.onboarding_answer);
         let closing = Closing::default();
         let closes = closing.clone();
+        let root = self.clone();
         let mut surface = BeuiSurface::new(
             &beui,
             ONBOARDING_SURFACE,
@@ -1506,6 +1664,9 @@ impl Root {
                 });
                 let (secret, pending, ask) =
                     secret_asker(&secret_shown, &answered, &asks_wake, &closes);
+                let starts_over = root.clone();
+                let start_over = Callback::new(move |()| starts_over.start_over());
+                let try_again = Callback::new(move |()| root.try_again());
                 view! {
                     <Root>
                         <Onboarding
@@ -1515,6 +1676,8 @@ impl Root {
                             secret={secret}
                             pending={pending}
                             ask={ask}
+                            try_again={try_again}
+                            start_over={start_over}
                         />
                     </Root>
                 }
@@ -2554,7 +2717,7 @@ fn ask_host(command: HostCommand) {
 }
 
 /// What the root waits for the person to do before an organization's blocks show: what the
-/// block stack waits for, with the host's failure ahead of it and choosing a session after it.
+/// block stack waits for, with what failed (`RootView::trouble`) ahead of it and choosing a session after it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Wait {
     Failure,
@@ -2567,7 +2730,7 @@ enum Wait {
 
 /// What `view` waits for the person to do: none once an organization's blocks show.
 fn waits_for(view: &RootView) -> Option<Wait> {
-    if view.host.failure.is_some() {
+    if view.trouble().is_some() {
         return Some(Wait::Failure);
     }
     match view.stack.waits_for {
@@ -3043,6 +3206,7 @@ impl frames::exports::Guest for Root {
                 .chain(root.carried_next(&embedding))
                 .chain(root.close_wait_next())
                 .chain(root.arrival.next())
+                .chain(root.silence.next())
                 .chain(lock)
                 .chain(accounts)
                 .chain(be_sdk_root::headless::next())

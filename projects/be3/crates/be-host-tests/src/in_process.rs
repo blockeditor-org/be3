@@ -407,6 +407,11 @@ impl InProcess {
         self.done(Job::RecordStart(dir, before))
     }
 
+    /// Has it do `before` once it closed, before it starts again.
+    pub(crate) fn before_next_start(&self, before: Before) -> Result<(), String> {
+        self.done(Job::BeforeNextStart(before))
+    }
+
     /// Asks it to close, and fails unless it does.
     pub(crate) fn close(self) -> Result<(), String> {
         self.done(Job::Close(self.frames))
@@ -626,6 +631,8 @@ enum Job {
     BeTouched,
     /// Records its next start into a directory, and does something once the host before it closed.
     RecordStart(PathBuf, Before),
+    /// Does something once it closed, before its next start.
+    BeforeNextStart(Before),
     Close(usize),
     Exits(usize),
 }
@@ -762,6 +769,10 @@ fn run(
             }
             Job::RecordStart(dir, before) => {
                 opening.recorded = Some(dir);
+                opening.before = Some(before);
+                Answer::Done(Ok(()))
+            }
+            Job::BeforeNextStart(before) => {
                 opening.before = Some(before);
                 Answer::Done(Ok(()))
             }

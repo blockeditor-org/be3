@@ -1095,7 +1095,10 @@ impl RootShell {
     /// in use when it last ran (`frame-done.apps-in-use`), which a restored workspace most
     /// likely opens again.
     fn warm_apps(&self) -> Vec<String> {
-        self.core.host_state.warm_apps().unwrap_or_default()
+        self.core.host_state.warm_apps().unwrap_or_else(|error| {
+            eprintln!("the apps to start warm do not read, and are learnt again: {error}");
+            Vec::new()
+        })
     }
 
     /// The time zone's offset from UTC in seconds, which the root is told: the system's, or UTC's
