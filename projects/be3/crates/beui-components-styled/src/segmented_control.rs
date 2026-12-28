@@ -9,7 +9,7 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Direction;
 
-const TRACK_PADDING: Space = Space::Xs2;
+pub(crate) const TRACK_PADDING: Space = Space::Xs2;
 const SEGMENT_SPACING: Space = Space::Xs2;
 
 /// One of a few short options, a value or which of a place's views to show: a radio group drawn as

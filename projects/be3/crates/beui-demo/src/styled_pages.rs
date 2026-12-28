@@ -798,8 +798,11 @@ pub(crate) fn ButtonsPage() -> NodeId {
             <Sample title="Pressable content" code={vec![PressableRow::SOURCE]}>
                 <PressableRow />
             </Sample>
-            <Sample title="Toolbar" code={vec![ZoomControls::SOURCE]}>
-                <ZoomControls />
+            <Sample title="Toolbar" code={vec![ZoomControls::SOURCE, MixedTools::SOURCE]}>
+                <List spacing=Space::Md>
+                    <ZoomControls />
+                    <MixedTools />
+                </List>
             </Sample>
             <Sample title="Tooltips on hover and focus" code={vec![HoverTooltip::SOURCE]}>
                 <HoverTooltip />
@@ -1127,6 +1130,34 @@ fn ZoomControls() -> NodeId {
                 />
             </Toolbar>
         </List>
+    }
+}
+
+/// A field, a select and buttons in one bar, all as high.
+#[sample]
+#[component]
+fn MixedTools() -> NodeId {
+    let name = create_signal(String::new());
+    let shown = create_signal(Some("all"));
+    view! {
+        <Toolbar label="Mixed tools" @test_id="demo.toolbar-mixed" spacing=Space::Sm>||
+            <ListItem grow=1.0>
+                <TextInput value={name} label="Name" placeholder="Name" />
+            </ListItem>
+            <ListItem grow=1.0>
+                <Select
+                    options={view! {
+                        <ChoiceItem value="all" label="All" />
+                        <ChoiceItem value="new" label="New" />
+                    }}
+                    selected={shown}
+                    label="Shown"
+                    width={Length::AtLeast(Size::Xl3)}
+                />
+            </ListItem>
+            <Button label="Sort" />
+            <Button role=ButtonRole::Primary label="Add" />
+        </Toolbar>
     }
 }
 

@@ -1,7 +1,9 @@
 use beui_view::reactive::*;
 use beui_view::types::MainPointer;
 
-use crate::text::provide_on_glass;
+use crate::button::title_row;
+use crate::text::{provide_on_glass, use_text_room};
+use crate::tokens::Size;
 
 /// Where what is being built is, for what looks different there. A button is outlined and full
 /// size on a page of its own, and plain, in the size of what it is among, in a bar, a row or beside
@@ -28,6 +30,11 @@ pub(crate) enum Placed {
     Fixed(Place),
     Changing(Memo<Place>),
 }
+
+/// Whether the tool bar around what is being built stands upright: its tools have none beside them
+/// to be as high as, and higher ones would make it longer.
+#[derive(Clone, Copy)]
+pub(crate) struct Upright(pub(crate) Memo<bool>);
 
 impl Placed {
     pub(crate) fn here() -> Self {
@@ -56,6 +63,18 @@ impl Placed {
             MainPointer::Fine => Place::Row,
             MainPointer::Coarse => Place::Line,
         }))
+    }
+
+    /// How high the controls of the line are here.
+    pub(crate) fn row(self) -> Memo<Size> {
+        let upright = use_context::<Upright>();
+        let title = title_row();
+        let control = use_text_room(Size::Control);
+        create_memo(move || match self.get() {
+            Place::Title => title.get(),
+            Place::Bar if upright.is_some_and(|Upright(upright)| upright.get()) => Size::Toolbar,
+            _ => control.get(),
+        })
     }
 
     /// Says so of what the component holds.

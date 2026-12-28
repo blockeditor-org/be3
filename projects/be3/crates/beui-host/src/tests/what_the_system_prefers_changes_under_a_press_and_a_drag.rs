@@ -35,7 +35,7 @@ fn what_the_system_prefers_changes_under_a_press_and_a_drag() {
         );
         harness.settle();
     };
-    prefers(&mut harness, MainPointer::Coarse, 1.0);
+    prefers(&mut harness, MainPointer::Coarse, 1.5);
     let (button, scroll) = (button.get(), scroll.get());
     let tall = harness.rect(button).height();
     let at = pos2(harness.rect(button).left() + 10.0, 10.0);
@@ -45,7 +45,11 @@ fn what_the_system_prefers_changes_under_a_press_and_a_drag() {
     assert!(harness.rect(button).height() < tall);
     harness.touch(TouchPhase::End, at);
     harness.settle();
-    assert_eq!(presses.get_untracked(), 1, "the main pointer changed");
+    assert_eq!(
+        presses.get_untracked(),
+        1,
+        "the main pointer and the text size changed"
+    );
 
     harness.touch(TouchPhase::Start, at);
     prefers(&mut harness, MainPointer::Coarse, 2.0);
