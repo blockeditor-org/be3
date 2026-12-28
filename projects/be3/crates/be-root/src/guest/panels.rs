@@ -485,7 +485,10 @@ impl Root {
         let shown = Rc::clone(&statistics);
         let apps: Rc<Cell<Option<Signal<AppsListed>>>> = Rc::default();
         let listed = Rc::clone(&apps);
-        let first_apps = apps_listed(&self.embedding.borrow(), docked);
+        let first_apps = match place.panel {
+            HostPanel::Apps => apps_listed(&self.embedding.borrow(), docked),
+            _ => AppsListed::default(),
+        };
         let stack: Rc<Cell<Option<Signal<StackShown>>>> = Rc::default();
         let stack_shown = Rc::clone(&stack);
         let first_stack = StackShown {

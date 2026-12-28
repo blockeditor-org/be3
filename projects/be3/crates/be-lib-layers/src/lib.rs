@@ -274,7 +274,8 @@ pub struct LayerInput {
     pub placer: Option<LayerId>,
     /// Where it takes a press while these modifiers are held, in its pixels, ahead of every
     /// layer it places (the desktop's Super+drag over a window's content): the app's
-    /// `frame-report.claims`.
+    /// `frame-report.claims`. Only presses go by it and by `keeps_focus`, which the root routes: the
+    /// list its host is handed holds neither.
     pub claims: Vec<(Modifiers, Rect)>,
 }
 

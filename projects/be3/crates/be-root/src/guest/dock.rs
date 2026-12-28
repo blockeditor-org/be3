@@ -63,6 +63,8 @@ pub(super) struct RootDock {
     /// The slabs of effects its last frame lies on, in its surface's pixels, each with how many of
     /// its bodies lie under it.
     slabs: Vec<(usize, EffectSlab)>,
+    /// Its layer as of then.
+    shown: Option<Layer>,
 }
 
 #[derive(Default)]
@@ -455,12 +457,16 @@ impl RootDock {
     fn keep_slabs(&mut self) {
         let bodies = self.held.bodies.borrow();
         // Those `bodies` places, which the slabs lie among.
-        self.slabs = self.surface.slabs(|document| {
+        let slabs = self.surface.slabs(|document| {
             let shown = bodies.iter().filter(|body| body.slot.placement().is_some());
             let nodes = shown.filter_map(|body| body.slot.node());
             let placed = nodes.filter(|node| document.node_rect(*node).is_some());
             placed.collect()
         });
+        if self.slabs != slabs {
+            be_sdk_root::changed();
+            self.slabs = slabs;
+        }
     }
 
     /// When it wants its next frame.
@@ -591,6 +597,7 @@ impl Root {
             pieces: Vec::new(),
             asks: None,
             slabs: Vec::new(),
+            shown: None,
         })
     }
 
@@ -633,7 +640,11 @@ impl Root {
         {
             return Rc::clone(asks);
         }
-        be_sdk_root::changed();
+        let layer = dock.layer();
+        if dock.shown.as_ref() != Some(&layer) {
+            be_sdk_root::changed();
+            dock.shown = Some(layer);
+        }
         let (bodies, occluders) = dock.bodies(shown);
         let asks: Rc<[_]> = children.place_docked(hosted, bodies, occluders).into();
         dock.asks = Some((app, editor, Rc::clone(&asks)));
