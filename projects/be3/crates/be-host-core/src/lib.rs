@@ -549,11 +549,10 @@ impl StackState {
             return;
         }
         let last = self
-            .store
-            .last_organization(&self.account)
-            .ok()
-            .flatten()
-            .filter(|organization| Some(organization.id) == self.account.last_organization_id);
+            .workspaces
+            .workspaces(&self.server_url, self.account.id)
+            .into_iter()
+            .find(|organization| Some(organization.id) == self.account.last_organization_id);
         if let Some(organization) = last {
             self.open_organization(organization);
             self.resumed = true;
@@ -578,9 +577,6 @@ impl StackState {
         {
             Some(listed) if listed == open => {}
             Some(listed) => {
-                let _ = self
-                    .store
-                    .set_last_organization_details(&self.account, &listed);
                 self.organization = Some(listed);
                 self.publish_role();
             }
@@ -810,6 +806,8 @@ impl StackState {
             }
             Ok(OrganizationResult::Created(organization)) => {
                 self.organizations.push(organization.clone());
+                let organizations = self.organizations.clone();
+                (self.workspaces).set(&self.server_url, self.account.id, organizations);
                 self.organization_created += 1;
                 self.open_organization(organization);
             }
@@ -1109,10 +1107,6 @@ impl StackState {
         if let Err(error) = self
             .store
             .set_last_organization(&self.account, Some(organization.id))
-            .and_then(|()| {
-                self.store
-                    .set_last_organization_details(&self.account, &organization)
-            })
         {
             self.organization_error = Some(error.to_string());
         }

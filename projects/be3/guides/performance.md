@@ -349,9 +349,9 @@ as `drive frames` counts them (crates/be-host/src/report.rs).
 Reopening the host goes straight to the workspace the last session left, with every step that
 can overlap running at once (projects/be3/decisions/host_startup_overlaps_app_loading.md):
 
-- The last organization is kept with its account in the host's state, so a restart opens it
-  without waiting for the server's organization list (`resume_organization` in
-  projects/be3/crates/be-host/src/main.rs), falling back to the list if it is gone.
+- Which organization an account opened last is kept with it, and the organizations it last listed
+  in the refs database (`WorkspaceCache`), so a restart opens it without waiting for the server's
+  list (`StackState::resume_organization` in be-host-core), or waits for that if it is gone.
 - V8 compiles each module as it
   loads (Liftoff, a function as it is first called, then TurboFan on hot code). What TurboFan made
   is kept on the device (`be_wasm_host::cache_code_in`) and spares the next start its compiles. A
