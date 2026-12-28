@@ -11,7 +11,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use be_sdk_beui::be_block::{HomeContent, SettingsContent, my_files};
-use be_sdk_beui::be_block_content::metadata::ICON_COLOR;
+use be_sdk_beui::be_block_content::metadata::{ICON, ICON_COLOR};
 use be_sdk_beui::be_block_content::{BlockContent, CREATED_BY, SETTINGS, ViewStateKind};
 use be_sdk_beui::be_sdk_ui::{BlockTypes, Reach, bytes_label};
 use be_sdk_beui::beui::Thumbhash;
@@ -1240,7 +1240,7 @@ fn describe(
     let (glyph, icon_color) = if ordinary {
         (
             info.metadata
-                .icon()
+                .get(&ICON)
                 .and_then(|icon| named(&icon))
                 .or(default_glyph),
             info.metadata

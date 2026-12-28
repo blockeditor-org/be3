@@ -1,4 +1,4 @@
-use be_sdk_beui::be_block_content::metadata::{ICON, ICON_COLOR, MATERIAL_ICON};
+use be_sdk_beui::be_block_content::metadata::{ICON, ICON_COLOR};
 use be_sdk_beui::be_sdk_ui::BlockTypes;
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::icons::{ALL, ICON_SEARCH, named};
@@ -146,7 +146,7 @@ pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
         Look {
             icon: info
                 .as_ref()
-                .and_then(|info| info.metadata.icon())
+                .and_then(|info| info.metadata.get(&ICON))
                 .and_then(|icon| ALL.iter().find(|named| named.name == icon))
                 .map(|named| named.name),
             color: info
@@ -204,9 +204,9 @@ fn RenameBody(
     dismiss: Callback<()>,
 ) -> NodeId {
     let set_icon = Callback::new(move |icon: Option<&'static str>| {
-        let blocks = editor.blocks();
-        blocks.define(block, ICON.definition(icon.map(str::to_owned).as_ref()));
-        blocks.define(block, MATERIAL_ICON.definition(None));
+        editor
+            .blocks()
+            .define(block, ICON.definition(icon.map(str::to_owned).as_ref()));
     });
     let set_color = Callback::new(move |color: Option<[u8; 3]>| {
         editor
