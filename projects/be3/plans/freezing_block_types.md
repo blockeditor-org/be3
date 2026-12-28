@@ -32,6 +32,8 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
 
 - terminals, and every other block type, PDF, audio and video among them: a frozen canvas or text
   keeps its reference to one, whose content may not survive an update;
+- what a device or a person has set up: settings, profiles and their display and input settings, an
+  organization's policies, sessions and tabs;
 - journals: the edits no seal holds yet are lost by an update that changes a format they are written in
   (projects/be3/decisions/a_journal_is_tagged_by_its_formats.md;
   projects/be3/plans/deferred/unsealed_edits_survive_an_update.md);
@@ -56,17 +58,23 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
    (`kind.frozen`).
 5. **Freeze storage, text, `Folder`, `Workspace`, images and files together**, with a whole-server
    snapshot and a `.block` fixture in be-tool-frozen. A text's language is blank for Markdown, which
-   it means for good. A struct a build writes back keeps the fields it does not know
-   (`#[schema(unknown)]`), as the headers, contacts, pins and commits do: one frozen here that gained
-   none is made again whole by what writes it. Update projects/be3/guides/frozen_formats.md and the design principle in AGENTS.md that says no format is frozen (the user approves that edit).
+   it means for good. A struct keeps the fields it does not know (`#[schema(unknown)]`),
+   as the headers, contacts, pins, artifacts and commits do, or says why it need not. Update
+   projects/be3/guides/frozen_formats.md, and AGENTS.md: a plain list, written by hand, of what is
+   frozen, in place of "no format is frozen yet" (the user approves that edit).
+   Two places take a value of any type, so nothing says when an unfrozen one is kept there:
+   `MetaKey::new`, where `const { assert!(T::FROZEN) }` then refuses one as it compiles (it takes
+   freezing `Thumbhash`, `Artifact`, `DeletedFrom`, `BlockRef` and `TagColor`), and `refs::row`,
+   whose tables mostly hold what is made again: only the outbox's write asserts it (`Waits`).
+   `KeyKind` is frozen closed: a key of a kind a build does not know has no label it could be
+   opened by, and wherever one kind is told from the rest an unknown one would pass for the rest.
    How a saved part is named never gains a kind
    (projects/be3/decisions/the_kinds_of_a_saved_part_are_closed.md).
    Depends on: step 4.
 6. **The database types, tidied and frozen**, with a new snapshot. A relation has three stored forms
    (`DatabaseValue::Relation`, `DatabaseValue::Links` and the `links` map); keep one that a canvas's
-   components, which hold values and no such map, can hold too. That form names its database, as
-   the relation field's own `database` does, by a plain UUID until then: decide there whether each
-   is a `BlockRef`, which makes it a reference of the block. The other blocks a stored type names
+   components, which hold values and no such map, can hold too. A `RowRef` and a relation
+   field name their database by a `BlockRef`, so it is a reference of the block. The other blocks a stored type names
    by a plain UUID stay so, as they are no references: a setting about a block
    (`PrefixRegistry.databases`, `OfflineSettings.workspaces`), what was opened (`RecentBlock`), the
    picture a thumbnail is of, and a checkout's own bookkeeping (`clean`, a conflict's `block`, an
