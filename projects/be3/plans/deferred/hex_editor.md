@@ -18,8 +18,8 @@ Not implemented yet. The clipboard parts exist: the hex view copies a text fragm
   (`hex_pending_nibble`), selection anchor and insert/overwrite switch
   (`hex_insert_mode`, faked as a one-byte selection). The only test is
   `switching_to_hex_view_shows_the_bytes`.
-- **Rows.** The text area builds a row per source line (`line_starts`, which
-  splits at `\n`, in `text_area/rows.rs`) in a `VirtualList`, caches built
+- **Rows.** The text area builds a row per source line (`Lines`, which
+  splits at `\n`, in `beui-text-editor-core/src/lines.rs`) in a `VirtualList`, caches built
   rows, and maps source to display ranges per row with `Segment`. Masking
   (`options.mask`) is the precedent for showing something other than the
   source: it pushes `•` with the source range of each character. The gutter

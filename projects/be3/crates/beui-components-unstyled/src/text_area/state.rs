@@ -65,10 +65,10 @@ impl Snapshot {
             .expect("a snapshot is only read once it has been filled in")
     }
 
-    /// Whether lines are hidden under the one that starts at `start`.
-    pub fn collapsed(&self, start: usize) -> bool {
-        let mut folds = self.folds.iter().filter(|fold| !fold.revealed);
-        folds.any(|fold| self.lines.start(fold.line) == start)
+    /// Whether lines are hidden under `line`.
+    pub fn collapsed(&self, line: usize) -> bool {
+        let mut folds = self.folds.iter();
+        folds.any(|fold| fold.line == line && !fold.revealed)
     }
 }
 
@@ -467,8 +467,7 @@ impl TextAreaState {
         };
         let snapshot = inner.snapshot.borrow();
         let line = snapshot.lines.line_of(focus);
-        let mut folds = snapshot.folds.iter();
-        folds.any(|fold| fold.line == line && !fold.revealed)
+        snapshot.collapsed(line)
     }
 
     pub fn reveal_cursor(&self) {
@@ -693,6 +692,7 @@ impl TextAreaState {
                 options,
                 placeholder: shown,
                 columns: None,
+                collapsed: snapshot.collapsed(line),
             };
             let row = build_row(&inputs, range);
             let quote = row.look.quote;

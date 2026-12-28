@@ -12,7 +12,7 @@ pub struct TextChange {
 
 /// How many stretches are kept apart. Past it the two closest are told as one, with what lies
 /// between them.
-const APART: usize = 32;
+pub(crate) const APART: usize = 32;
 
 /// What differs between two states of a text, however many edits lie between them: stretches
 /// apart from each other, in the order of the text.
@@ -53,10 +53,6 @@ impl TextChanges {
             old.len() - suffix - prefix,
             new.len() - suffix - prefix,
         )
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
     }
 
     pub fn iter(&self) -> std::slice::Iter<'_, TextChange> {

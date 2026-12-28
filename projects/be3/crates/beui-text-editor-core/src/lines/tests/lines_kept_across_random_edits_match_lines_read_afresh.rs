@@ -21,9 +21,11 @@ fn lines_kept_across_random_edits_match_lines_read_afresh() {
         let mut lines = Lines::new(&text, language);
         for _ in 0..40 {
             let mut changes = TextChanges::NONE;
-            for _ in 0..=random.below(4) {
+            // Now and then more than are told apart.
+            let edits = [random.below(4) + 1, 60][usize::from(random.below(8) == 0)];
+            for _ in 0..edits {
                 let at = random.below(text.len() + 1);
-                let most = [4, 40, 1200][random.below(3)];
+                let most = [4, 40, 1200][if edits > 4 { 0 } else { random.below(3) }];
                 let delete = random.below(most).min(text.len() - at);
                 let insert = some(&mut random, most);
                 changes.then(&TextChanges::replace(at, delete, insert.len()));
