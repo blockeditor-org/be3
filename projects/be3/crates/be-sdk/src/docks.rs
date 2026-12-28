@@ -19,6 +19,9 @@ pub(crate) struct Docks {
     requests: Vec<DockRequest>,
     hosted: Option<DockHosted>,
     closed: Vec<DockTabPath>,
+    /// Something of it, or of its children's, is yet to be sent. The commit of the frame that
+    /// changed it carries it.
+    owed: bool,
 }
 
 impl EditorHost {
@@ -139,6 +142,7 @@ impl EditorHost {
     pub(crate) fn take_dock_messages(&self, instance: EditorInstanceId) -> Vec<DockMessage> {
         let mut docks = self.docks.borrow_mut();
         let docks = &mut *docks;
+        docks.owed = false;
         let mut messages = Vec::new();
         if docks.sent != docks.declared {
             let before = std::mem::replace(&mut docks.sent, docks.declared.clone());
@@ -159,6 +163,10 @@ impl EditorHost {
     }
 
     fn changed_docks(&self) {
-        self.request_frame_in(std::time::Duration::ZERO);
+        self.docks.borrow_mut().owed = true;
+    }
+
+    pub(crate) fn owes_docks(&self) -> bool {
+        self.docks.borrow().owed
     }
 }
