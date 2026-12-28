@@ -554,8 +554,8 @@ struct Checks {
     /// Whether the type is `#[schema(frozen)]`, and `#[schema(grows)]`.
     frozen: bool,
     grows: bool,
-    /// Asserting each type a frozen type holds is frozen, and none grows that a type holds which
-    /// is not marked so, nor generic over one that is.
+    /// Asserting each type a frozen type holds is frozen, and that none it holds grows unless it
+    /// is marked so, or is generic over one that is.
     holds: Vec<TokenStream>,
     /// Each field added to a frozen type after freezing, with no default of its own, and the
     /// message if it does not decode when missing.
@@ -566,16 +566,17 @@ impl Checks {
     /// What `of`, a member of the type or the type itself, may hold: `ty`, as it is written.
     fn holds(&mut self, ty: &syn::Type, of: &str) {
         let shown = be_wasm_schema_lock::shape_of(ty);
-        if self.frozen {
-            let message = format!(
-                "{of} is frozen, so everything it holds is too, and {shown} is not: mark it #[schema(frozen)]"
-            );
-            self.holds
-                .push(quote!(assert!(<#ty as ::be_wasm_schema::Encode>::FROZEN, #message);));
+        if !self.frozen {
+            return;
         }
+        let message = format!(
+            "{of} is frozen, so everything it holds is too, and {shown} is not: mark it #[schema(frozen)]"
+        );
+        self.holds
+            .push(quote!(assert!(<#ty as ::be_wasm_schema::Encode>::FROZEN, #message);));
         if !self.grows {
             let message = format!(
-                "{of} holds {shown}, which may gain variants this build refuses, and is refused with it: mark its type #[schema(grows)] too, if whatever holds that keeps a value it cannot read (a model's register or map entry, signed bytes), makes it again or is of the same build"
+                "{of} holds {shown}, which may gain variants this build refuses, and is refused with it: mark its type #[schema(grows)] too, if whatever holds that keeps a value it cannot read (a model's register or map entry, signed bytes) or makes it again"
             );
             self.holds.push(quote! {
                 assert!(

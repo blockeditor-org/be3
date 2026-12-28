@@ -24,7 +24,7 @@
 //! `#[schema(unknown)] Other(UnknownVariant)` case, unless `#[schema(closed)]` marks it one that
 //! must never grow, or `#[schema(grows)]` one that may, and is refused with a variant this build
 //! does not know. Whatever holds a type that grows is refused with it, up to something that keeps
-//! what it cannot read, so a type holding one is marked `#[schema(grows)]` too. A field of a type the format does not know is written as another that it
+//! what it cannot read, so a frozen type holding one is marked `#[schema(grows)]` too. A field of a type the format does not know is written as another that it
 //! does, `#[schema(with = Via)]` (`Via`).
 //!
 //! A newtype says how secret each of its values is, `#[schema(secrecy = ...)]` with a
@@ -372,7 +372,8 @@ pub trait Encode {
     /// Whether a later build may write a value of it that this one refuses, as it holds an enum
     /// that is `#[schema(grows)]`. So only what keeps a value it cannot read holds it (a model's
     /// register or map entry, signed bytes), or what makes it again (a cache), or another type
-    /// marked so, which the derive checks at compile time.
+    /// marked so. The derive checks it of a frozen type at compile time, and what drops a value it
+    /// cannot read (`Field::DROPS` of be-block-model, a `Blob`'s header) of any.
     const GROWS: bool = false;
 
     /// How its values sit in a list.
@@ -383,7 +384,7 @@ pub trait Encode {
     const INTEGER: Option<Integer> = None;
 
     /// What the derive checks at compile time, forced by `encode`: that a frozen type holds only
-    /// frozen types, and that only one marked `#[schema(grows)]` holds a type that is.
+    /// frozen types, and one that grows only if it is marked `#[schema(grows)]` too.
     #[doc(hidden)]
     const SCHEMA_CHECKS: () = ();
 
