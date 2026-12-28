@@ -96,7 +96,8 @@ impl Request<'_> {
 
 /// How much a cache of layouts holds of what was asked for lately, and as much of what was before
 /// that, in glyphs (`weight`) rather than in layouts: a line typed on is laid out anew for each
-/// letter, and thousands of copies of a long one would be held by their number.
+/// letter, and thousands of copies of a long one would be held by their number. `Fonts` has two
+/// such caches, of whole lines and of wrapped texts, so it holds up to four times as much.
 pub const GALLEY_CACHE_GLYPHS: usize = 1 << 16;
 const GALLEY_WIDTHS_PER_TEXT: usize = 4;
 
@@ -129,9 +130,11 @@ struct GalleyCache {
     held: usize,
 }
 
-/// What holding `galley` counts for: its glyphs, and a few for what any takes.
+/// What holding `galley` counts for: its glyphs, or the places of its carets where those are more,
+/// as blanks have no glyph, and a few for what any takes.
 fn weight(galley: &Galley) -> usize {
-    galley.glyphs().len() + 8
+    let carets = galley.lines().iter().map(|line| line.cursors.len()).sum();
+    galley.glyphs().len().max(carets) + 8
 }
 
 impl GalleyCache {
