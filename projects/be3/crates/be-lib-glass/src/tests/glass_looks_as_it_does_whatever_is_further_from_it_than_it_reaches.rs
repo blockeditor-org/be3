@@ -9,7 +9,7 @@ fn glass_looks_as_it_does_whatever_is_further_from_it_than_it_reaches() {
         true => [255 * ((x + y) % 2) as u8, 255, 255, 255],
         false => near(x, y),
     };
-    for look in [GlassLook::CLEAR, frosted(), plate()] {
+    for look in [GlassLook::CLEAR, frosted(), hoary(), plate()] {
         let beside = pane(4.0, 40.0, 50.0, 100.0, plate());
         let glass = pane(60.0, 40.0, 190.0, 100.0, look);
         let one = bench.drawn(near, &[slab(vec![glass.clone()])]);
