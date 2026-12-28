@@ -86,11 +86,13 @@ impl RootView {
         if self.stack.clock_ahead.is_some() {
             return None;
         }
-        // Once a format is frozen, a newer build's data parts from damaged data here: it is kept,
-        // for an update of the app to read (projects/be3/guides/frozen_formats.md).
         let sentence = match why {
             NotOpened::Unreadable(_) => {
-                "The data on this device was made by another version of the app and can't be opened."
+                "The data on this device was made by another version of the app or is \
+                 damaged. Update the app, or start over."
+            }
+            NotOpened::Newer(_) => {
+                "A newer version of the app made the data on this device. Update the app to open it."
             }
             NotOpened::Settings => "This account's settings can't be opened.",
             NotOpened::Unreached => {
@@ -104,9 +106,13 @@ impl RootView {
             detail,
             remedy: match why {
                 NotOpened::Unreadable(keeps) => Remedy::StartOver(keeps),
+                NotOpened::Newer(_) => Remedy::Update,
                 _ => Remedy::TryAgain,
             },
-            switches: why != NotOpened::Unreadable(Keeps::Accounts),
+            switches: !matches!(
+                why,
+                NotOpened::Unreadable(Keeps::Accounts) | NotOpened::Newer(Keeps::Accounts)
+            ),
         })
     }
 
@@ -136,6 +142,8 @@ enum Remedy {
     /// quit, which a host in a browser leaves to the browser.
     Restart,
     TryAgain,
+    /// Nothing here, before the app is updated.
+    Update,
     /// Remove what does not read, asked first.
     StartOver(Keeps),
 }
@@ -284,7 +292,11 @@ pub(super) fn FailureCard(
                         on_click={|| ask_host(HostCommand::Restart)}
                     />
                 </Show>
-                <Show value={create_memo(move || !restarts.get())}>
+                <Show
+                    value={create_memo(move || {
+                        !matches!(remedy.get(), Some(Remedy::Restart | Remedy::Update))
+                    })}
+                >
                     <Button
                         label="Try again"
                         role=ButtonRole::Primary

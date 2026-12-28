@@ -77,8 +77,12 @@ pub mod types {
     #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum NotOpened {
-        /// What this device keeps does not read, which `core-command.start-over` removes.
+        /// What this device keeps does not read: damaged, or another build's. An update may read
+        /// it, and `core-command.start-over` removes it.
         Unreadable(Keeps),
+        /// A newer build made the file this device keeps it in: it stays, for an update of the app
+        /// to read.
+        Newer(Keeps),
         /// Its server is not reached, and this device holds no copy to open meanwhile.
         Unreached,
         /// Its server is another build's.

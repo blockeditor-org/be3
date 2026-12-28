@@ -4,6 +4,7 @@ mod a_change_names_what_it_keeps;
 mod a_debug_print_shows_no_token_or_identity_secret;
 mod active_account_round_trips;
 mod client_id_persists_across_reopen;
+mod every_older_database_is_brought_to_the_schema;
 mod fresh_store_has_no_accounts;
 mod identity_secrets_belong_to_their_account_and_leave_with_it;
 mod push_keys_are_made_once_and_a_push_is_shown_once;

@@ -8,6 +8,7 @@
 use std::{cell::RefCell, collections::BTreeMap, path::Path};
 
 use be_block_protocol::Organization;
+use be_lib_sqlite_schema::Database;
 use be_wasm_schema::{Decode, Encode};
 use rusqlite::{Connection, OptionalExtension, params};
 use uuid::Uuid;
@@ -68,6 +69,11 @@ impl std::fmt::Debug for SavedAccount {
 
 /// The file the accounts are kept in, in the device's data directory.
 pub const ACCOUNTS_FILE: &str = "accounts.sqlite3";
+
+const DATABASE: Database = Database {
+    schema: SCHEMA,
+    steps: &[],
+};
 
 const SCHEMA: &str = "
     CREATE TABLE saved_accounts (
@@ -465,14 +471,13 @@ pub struct AccountKeeper {
 
 impl AccountKeeper {
     pub fn open(path: impl AsRef<Path>) -> Result<Self, HostStateError> {
-        let connection = be_host_base::host_state::open(path.as_ref(), SCHEMA)?;
+        let connection = be_host_base::host_state::open(path.as_ref(), &DATABASE)?;
         Ok(Self { connection })
     }
 
     fn in_memory() -> Self {
         let connection = Connection::open_in_memory().expect("in-memory sqlite always opens");
-        be_lib_sqlite_schema::ensure(&connection, SCHEMA)
-            .unwrap_or_else(|_| panic!("in-memory sqlite always initializes"));
+        (DATABASE.prepare(&connection)).expect("in-memory sqlite always initializes");
         Self { connection }
     }
 

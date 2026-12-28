@@ -1344,9 +1344,10 @@ only while `RootView::under_way` names the work, and else one page that says wha
 - The stack's `core-view.opening` is the work under way (starting, connecting, reading the settings)
   or why nothing opens: data that does not read, which the person may start over from, asked first
   (`core-command.start-over`, which names what was agreed to and removes it only while it still does
-  not read), a server out of reach or of another build, settings that do not read, or a listing or a
-  session a connected server refused. What is tried again by itself says when (`tries`). Offline, it fails only for what the device
-  lacks.
+  not read), a file a newer build made, which only an update of the app reads, so nothing else is
+  offered (`NotOpened::Newer`), a server out of reach or of another build, settings that do not
+  read, or a listing or a session a connected server refused. What is tried again by itself says
+  when (`tries`). Offline, it fails only for what the device lacks.
 - How the root stands to the stack's instance is `Reaching`: one that does not start, or stops as it
   starts, is started again only as the person asks (`fail_stack`).
 - Silence is nobody's to say, so the root judges it (`arrival::Silence`): an instance that loaded and
@@ -1357,7 +1358,8 @@ What a device keeps is never left out without a word: a value that does not read
 by itself goes, with a line in the log (`Table::found_again`; for an account with a server also what
 that lists of its blocks, all of it together, `Table::listed_again`), and any other fails the opening of its
 store (`State::load`, `HostStateError::is_unreadable`). Only `host.sqlite3`, the device's
-preferences, is cleared with a notice.
+preferences, is cleared with a notice, and a newer build's is left as it is: the host then runs
+without keeping any, and its notice asks for an update.
 
 `be_wasm_panic::contain` is what catches the host's panics, and the one way any thread
 catches one: every guest thread
