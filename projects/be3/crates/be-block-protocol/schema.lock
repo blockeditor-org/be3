@@ -897,6 +897,8 @@ struct ServerAccount
   1 account
   2 public
 
+struct ServerCaughtUpArgs
+
 struct ServerDeviceLoginArgs
   1 step
 
@@ -1069,3 +1071,4 @@ interface server
   5 write
   6 send
   7 events
+  8 caught_up

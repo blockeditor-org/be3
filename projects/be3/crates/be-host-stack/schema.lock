@@ -424,6 +424,7 @@ enum Edit
   19 TookFrames
   20 TookMemberNews
   21 TookChannelNews
+  22 TryAgain
 
 struct Edit#Alias
   1 root
@@ -534,6 +535,7 @@ struct Listed
   4 answered
   5 kept
   6 failure
+  7 unanswered
 
 enum Listing
   1 Children
