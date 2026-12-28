@@ -157,7 +157,6 @@ fn PickerPopover(editor: Editor, picking: Picking) -> NodeId {
         false => Face::Bare,
     });
     let shown = create_memo(move || size.get());
-    let answered = create_signal(false);
     let picked = picking.clone();
     let on_state = Callback::new(move |state: ChildState| {
         let wanted = state
@@ -182,20 +181,9 @@ fn PickerPopover(editor: Editor, picking: Picking) -> NodeId {
         if let Some(answer) = state.picked {
             // What was picked is there at once; its sheet stays until it has slid out.
             match sheet && state.answer.is_none() {
-                true => {
-                    picked.answer(&editor, answer);
-                    answered.set(true);
-                }
+                true => picked.answer(&editor, answer),
                 false => editor.finish_pick(serial, answer),
             }
-        }
-    });
-    // The sheet of an app nobody sees any more (what was picked opened in its place) does not
-    // slide.
-    let paused = paused();
-    create_effect(move || {
-        if answered.get() && paused.is_some_and(|paused| paused.get()) {
-            editor.finish_pick(serial, Ok(None));
         }
     });
     view! {

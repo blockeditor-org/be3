@@ -31,5 +31,7 @@ fn settings_open_from_the_profile_menu_and_a_phone_goes_back() {
     host.pause(600);
     host.gone("#settings.display");
     host.wait("#file-tree.host-menu");
+    // The menu the settings were opened from is gone, though the files were covered as it went.
+    host.gone("#host.menu.settings");
     host.close();
 }

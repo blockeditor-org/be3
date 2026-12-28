@@ -35,6 +35,15 @@ pub(crate) fn ChildPopover(
     on_state: Callback<ChildState>,
     on_dismiss: Callback<()>,
 ) -> NodeId {
+    // Nobody sees it once its page is out of sight, as when what was picked in it opens over
+    // that on a phone. The page hears nothing of its children then, not that this one is done, and
+    // would show it open again as it comes back.
+    let paused = paused();
+    create_effect(move || {
+        if paused.is_some_and(|paused| paused.get()) {
+            on_dismiss.call(());
+        }
+    });
     // The sheet it was asked in stands until its own shows in that one's place.
     let standing = StoredCell::new(match shown {
         Shown::Sheet => stand_sheet(),
