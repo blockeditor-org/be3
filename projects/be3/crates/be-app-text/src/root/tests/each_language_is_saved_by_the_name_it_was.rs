@@ -1,4 +1,3 @@
-use super::*;
 use crate::document::{block_language, editor_language};
 use beui_text_editor_core::TextLanguage;
 

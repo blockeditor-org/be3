@@ -51,12 +51,12 @@ fn a_policy_only_a_newer_build_knows_is_the_strictest_there_is() {
     assert!(!policies.shares_outside());
     assert_eq!(policies.link_sharing(), LinkSharing::Off);
 
+    // Nor does this build write over what a newer one chose.
     content.apply(&OrganizationPolicies::set_workspace_creation(Some(
         WhoMay::Everyone,
     )));
     let policies = content.root();
-    assert_eq!(policies.workspace_creation(), WhoMay::Everyone);
-    assert!(policies.shares_outside());
+    assert_eq!(policies.workspace_creation(), WhoMay::Administrators);
 
     let newer = Document::new(&NewerOfflineSettings {
         policy: Some(NewerOffline::OnPremises),
