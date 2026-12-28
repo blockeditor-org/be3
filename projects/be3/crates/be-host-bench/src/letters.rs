@@ -57,6 +57,8 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
         host.costs(&name, typed.len(), |host| host.letters(&typed))?;
         host.draws_in(&format!("{name}-drawn-in"))?;
     }
+    // The splitter has the keyboard.
+    host.run(&["click", TEXT])?;
     host.reads_it_all()?;
     host.close()
 }
