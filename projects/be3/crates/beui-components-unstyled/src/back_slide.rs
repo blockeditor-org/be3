@@ -6,7 +6,7 @@ use std::time::Duration;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::{AboveEmbeds, BackEdge, BackGesture, DragGesture};
+use beui_view::types::{AboveEmbeds, BackEdge, BackGesture, Direction, DragGesture};
 use beui_view::types::{
     PointerId, PointerInput, PointerStage, TOUCH_DRAG_THRESHOLD, Vec2, pos2, vec2,
 };
@@ -554,6 +554,8 @@ pub fn BackSlide(
     #[prop(default = Func::new(|_: Beside| false))] has_beside: Func<Beside, bool>,
     beside: Option<RenderFn<Beside, NodeId>>,
     #[prop(default = Callback::default())] on_beside: Callback<Beside>,
+    /// What lies along the side of the moving page that another shows beside, over that page's edge.
+    edge: Option<BuildFn<NodeId>>,
     children: Child,
 ) -> NodeId {
     let shift = create_signal(Vec2::ZERO);
@@ -631,7 +633,14 @@ pub fn BackSlide(
         }
     });
     let page = view! {
-        <Frame translate={shift}>{children}</Frame>
+        <Frame translate={shift}>
+            <Layers>
+                {children}
+                {edge.map(|edge| view! {
+                    <PageEdge edge shift={shift.read_only()} />
+                })}
+            </Layers>
+        </Frame>
     };
     crate::layer_stack::goes_back(enabled.into_prop_value(), move |gesture| {
         slide.value().gesture(gesture)
@@ -673,6 +682,19 @@ pub fn BackSlide(
             </Dynamic>
             {page}
         </Layers>
+    }
+}
+
+#[component]
+fn PageEdge(edge: BuildFn<NodeId>, shift: ReadSignal<Vec2>) -> NodeId {
+    let starts = create_memo(move || shift.get().x > 0.0);
+    let ends = create_memo(move || shift.get().x < 0.0);
+    view! {
+        <List direction=Direction::Horizontal spacing=0.0>
+            <Show value={starts}>{edge.call()}</Show>
+            <Spacer />
+            <Show value={ends}>{edge.call()}</Show>
+        </List>
     }
 }
 

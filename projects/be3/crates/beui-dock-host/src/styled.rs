@@ -21,6 +21,7 @@ use crate::unstyled::{
     DockPlateShape, DockPreviewHandle, DockSplitterHandle, DockStackHandle, DockStripHandle,
     DockSwitchHandle, DockSwitcherHandle, DockTabHandle,
 };
+use beui_components_styled::PageEdge;
 use beui_components_styled::Picture;
 use beui_components_styled::backdrop::Backdrop;
 use beui_components_styled::button::{Button, title_row};
@@ -155,6 +156,9 @@ pub fn DockHost(
             tab_spacing={GAP.px()}
             window_border={WINDOW_OUTLINE.px()}
             back_shade={back_shade}
+            page_edge={|| view! {
+                <PageEdge />
+            }}
             menu={|popup: PopupHandle| view! {
                 <MenuFace popup />
             }}

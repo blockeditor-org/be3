@@ -378,6 +378,7 @@ struct State {
     reach: f32,
     tab_spacing: f32,
     back_shade: Memo<Color>,
+    page_edge: BuildFn<NodeId>,
     icon_sidebar_width: Memo<f32>,
     rect: ReadSignal<Rect>,
     outer: ReadSignal<Vec2>,
@@ -2138,6 +2139,7 @@ pub(crate) struct DockConfig {
     pub(crate) splitter_reach: f32,
     pub(crate) tab_spacing: f32,
     pub(crate) back_shade: Memo<Color>,
+    pub(crate) page_edge: BuildFn<NodeId>,
     pub(crate) icon_sidebar_width: Memo<f32>,
     pub(crate) inset: Prop<f32>,
     pub(crate) tab: RenderFn<DockTabHandle, NodeId>,
@@ -2211,6 +2213,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         splitter_reach,
         tab_spacing,
         back_shade,
+        page_edge,
         icon_sidebar_width,
         inset,
         tab,
@@ -2387,6 +2390,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         reach: splitter_reach,
         tab_spacing,
         back_shade,
+        page_edge,
         icon_sidebar_width,
         rect: dock_rect,
         outer: outer.read_only(),
@@ -2858,6 +2862,7 @@ fn DockStack(dock: State) -> NodeId {
                     </Layers>
                 }
             }}
+            edge={move || dock.page_edge.call()}
             on_back={move || match leaving.get_untracked().filter(|_| !sliding.get_untracked()) {
                 Some(visit) => dock.go_back_from(visit),
                 None => dock.go_back(),
