@@ -923,8 +923,18 @@ impl<S: ObjectStore> Peer<S> {
                 _ => self.refs.unread(block),
             };
             if let Some(why) = unread {
-                stopped.insert(block);
-                outcomes.push(Drained::Unread { block, why });
+                let outcome = match self.drain_unread(sequence, &op, why).await {
+                    Ok(outcome) => outcome,
+                    Err(error) if self.out_of_reach(&error) && outcomes.is_empty() => {
+                        return Err(error);
+                    }
+                    Err(error) if self.out_of_reach(&error) => break,
+                    Err(_) => Drained::Unread { block, why },
+                };
+                if !matches!(outcome, Drained::Created { .. }) {
+                    stopped.insert(block);
+                }
+                outcomes.push(outcome);
                 continue;
             }
             // Made in or moved to a block whose creation did not go yet: it waits for that.
@@ -1027,6 +1037,7 @@ impl<S: ObjectStore> Peer<S> {
                 | Drained::SetAside { .. }
                 | Drained::Resealed { .. }
                 | Drained::TakenBack { .. }
+                | Drained::Unread { .. }
                 | Drained::Failed { .. } => {}
             }
             outcomes.push(outcome);
@@ -1296,6 +1307,40 @@ impl<S: ObjectStore> Peer<S> {
         Ok(self.refs.unmade_keys(block, &unmade)?)
     }
 
+    /// What becomes of `op`, which waits with something of its block that does not read, as `why`
+    /// says: it stays. But the server may have taken a creation and its answer been lost, so it is
+    /// asked for the block once before what was made of that may be discarded (`Refs::absent`).
+    async fn drain_unread(
+        &self,
+        sequence: u64,
+        op: &Op,
+        why: Misread,
+    ) -> Result<Drained, ClientError> {
+        let block = op.block();
+        if op.creates() && why == Misread::Damaged && !self.refs.absent(block) {
+            if let Some(root) = self.keys.root(block)
+                && self.served_from(block, root).await?
+            {
+                return self.created_unheard(sequence, block).await;
+            }
+            self.refs.found_absent(block);
+        }
+        Ok(Drained::Unread { block, why })
+    }
+
+    /// The server took the creation of `block` that waits at `sequence`, its answer lost.
+    async fn created_unheard(&self, sequence: u64, block: Uuid) -> Result<Drained, ClientError> {
+        // As it went the first time, or as rotated since.
+        let served = self.read_keys(Some(vec![block])).await?.served;
+        self.made_as(block, &served)?;
+        let summary = self.asked_summary(block).await?;
+        self.note(std::slice::from_ref(&summary));
+        self.taken(block, summary.parent);
+        self.refs.remove(&[sequence])?;
+        self.keys.made_taken(block);
+        Ok(Drained::Created { block })
+    }
+
     async fn send_creation(
         &self,
         sequence: u64,
@@ -1364,15 +1409,7 @@ impl<S: ObjectStore> Peer<S> {
             // it is not the block, and is set aside but for its creation, its root and log let go.
             Err(ClientError::Refused(ErrorCode::BlockAlreadyExists, _)) => {
                 if self.made_here(&creation).await? {
-                    // As it went the first time, or as rotated since.
-                    let served = self.read_keys(Some(vec![block])).await?.served;
-                    self.made_as(block, &served)?;
-                    let summary = self.asked_summary(block).await?;
-                    self.note(std::slice::from_ref(&summary));
-                    self.taken(block, summary.parent);
-                    self.refs.remove(&[sequence])?;
-                    self.keys.made_taken(block);
-                    return Ok(Drained::Created { block });
+                    return self.created_unheard(sequence, block).await;
                 }
                 let why = crate::refs::Aside::Refused(ErrorCode::BlockAlreadyExists);
                 self.forget_made(&creation)?;
@@ -1419,7 +1456,16 @@ impl<S: ObjectStore> Peer<S> {
         let Some(root) = crate::peer::made_root(creation) else {
             return Ok(false);
         };
-        match self.served_log(creation.block).await {
+        self.served_from(creation.block, root).await
+    }
+
+    /// Whether the server has `block` with a log that starts at `root` (`made_here`).
+    async fn served_from(
+        &self,
+        block: Uuid,
+        root: be_block_keys::EntryHash,
+    ) -> Result<bool, ClientError> {
+        match self.served_log(block).await {
             Ok(steps) => Ok(steps.first().is_some_and(|first| first.hash() == root)),
             // Deliberately someone else's: this account may read the log of any block it made,
             // so one it may not read is not one it made.
@@ -2000,7 +2046,8 @@ impl<S: ObjectStore> Peer<S> {
     /// Discards all that was not sent of `block`, as the person says: what was set aside of it, or
     /// waits behind something damaged, with what was made in it (`discard_set_aside`), and the
     /// entries of its log that were refused (`refused_entries`). The blocks anything was discarded
-    /// of.
+    /// of. What was damaged is still in the blocks' open replicas, so nothing of them is kept until
+    /// the host says that those are gone (`may_edit_again`).
     pub fn discard_unsent(&self, block: Uuid) -> Result<Vec<Uuid>, ClientError> {
         let entries = self.refs.let_all_refused_go(block)?;
         let mut discarded = self.discard_set_aside(block)?;

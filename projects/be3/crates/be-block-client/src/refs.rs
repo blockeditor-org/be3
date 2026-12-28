@@ -1292,6 +1292,12 @@ struct State {
     /// (`may_edit_again`). Forgetting a block keeps its mark: its replica may still be open,
     /// and a block forgotten comes back marked.
     dropped: HashSet<Uuid>,
+    /// How often what waited of a block was discarded since this device started, so that what was
+    /// begun before the last is dropped with it (`Peer::seal`).
+    discards: HashMap<Uuid, u64>,
+    /// The blocks this device made that wait with something damaged, and that the server was
+    /// asked for since this device started and does not have (`Peer::drain_unread`).
+    absent: HashSet<Uuid>,
     /// The seals taken out of the outbox as the server refused them for good
     /// (`withdraw_numbered`), and why: what goes on one is refused too.
     withdrawn: HashMap<CommitId, Aside>,
@@ -3610,9 +3616,10 @@ impl Refs {
         self.state.lock().unwrap().dropped.iter().copied().collect()
     }
 
-    /// The server answered that this account may edit `block` (a join's `may-edit`): its edits
-    /// are kept again where they were discarded (`discard_unsent`). A listing that says so is
-    /// not enough, as it may be older than the access that lost it.
+    /// The server answered that this account may edit `block` (a join's `may-edit`), or no replica
+    /// holds what was discarded of it as damaged any more: its edits are kept again where they
+    /// were discarded (`discard_unsent`). A listing that says so is not enough, as it may be older
+    /// than the access that lost it.
     pub fn may_edit_again(&self, block: Uuid) -> Result<(), StoreError> {
         if !self.state.lock().unwrap().dropped.remove(&block) {
             return Ok(());
@@ -4928,12 +4935,35 @@ impl Refs {
 
     /// Whether an operation of `block` waits that is damaged, so that neither it nor what was made
     /// since is ever sent. Not while a newer build's waits too, which that build sends, nor where
-    /// something else kept of the block does not read, so that it does not open either.
+    /// something else kept of the block does not read, so that it does not open either, nor before
+    /// the server said that it does not have a block whose creation waits (`absent`).
     fn is_stuck(&self, state: &State, block: Uuid) -> bool {
-        let mut waiting = state.outbox.of(block);
         state.outbox.damaged.contains_key(&block)
             && self.unread(block).is_none()
-            && !waiting.any(|(_, op)| op.misread() == Some(Misread::Newer))
+            && !state.outbox.of(block).any(|(_, op)| {
+                op.misread() == Some(Misread::Newer)
+                    || op.creates() && !state.absent.contains(&block)
+            })
+    }
+
+    /// Whether the server said that it does not have `block`, whose creation waits.
+    pub fn absent(&self, block: Uuid) -> bool {
+        self.state.lock().unwrap().absent.contains(&block)
+    }
+
+    /// The server does not have `block`, whose creation waits with something damaged: what waits
+    /// of it may be discarded (`is_stuck`).
+    pub fn found_absent(&self, block: Uuid) {
+        let mut state = self.state.lock().unwrap();
+        if state.absent.insert(block) {
+            state.unsent_revision += 1;
+        }
+    }
+
+    /// How often what waited of `block` was discarded since this device started.
+    pub fn discards(&self, block: Uuid) -> u64 {
+        let state = self.state.lock().unwrap();
+        state.discards.get(&block).copied().unwrap_or_default()
     }
 
     /// `block`, if it is stuck (`is_stuck`), and where its creation waits too what was made in it,
@@ -5215,8 +5245,9 @@ impl Refs {
     /// Takes `block`'s unsent edits away, discarding them. Set aside as this account lost access
     /// to it, its local edits go with them (`discard_unsent`), in the same step: a commit the
     /// server refuses meanwhile is not set aside again. Set aside as damaged, they go too, as they
-    /// go on what is lost, but the block may be edited on. The operations discarded, none when
-    /// nothing was unsent.
+    /// go on what is lost, but the block may be edited on: its edits are refused only until its
+    /// open replica is gone (`may_edit_again`), so in this run alone. The operations discarded,
+    /// none when nothing was unsent.
     pub fn discard_unsent(&self, block: Uuid) -> Result<Option<Vec<Op>>, StoreError> {
         let mut rows = Vec::new();
         let unsent = {
@@ -5225,10 +5256,15 @@ impl Refs {
                 return Ok(None);
             };
             state.unsent_revision += 1;
+            *state.discards.entry(block).or_default() += 1;
+            state.absent.remove(&block);
             rows.push(gone_row(Table::Unsent, &block));
             match unsent.refused {
                 None => Self::dropping_local_edits(&mut state, block, &mut rows),
-                Some(Aside::Damaged) => Self::local_edits_go(&mut state, block, &mut rows),
+                Some(Aside::Damaged) => {
+                    state.dropped.insert(block);
+                    Self::local_edits_go(&mut state, block, &mut rows);
+                }
                 Some(_) => {}
             }
             Self::forget_replaced(&mut state, block, &mut rows);

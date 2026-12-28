@@ -76,6 +76,7 @@ async fn a_local_account_says_what_waits_damaged_and_loses_no_block_to_it() {
     assert!(!listed[0].unmade);
 
     assert_eq!(peer.discard_unsent(changed).unwrap(), [changed]);
+    peer.may_edit_again(changed).unwrap();
     assert_eq!(peer.pending().operations, 0);
     let head = peer.local_head(changed);
     let saved = peer.save(changed, &TextBlock::of("on"), head).await;
