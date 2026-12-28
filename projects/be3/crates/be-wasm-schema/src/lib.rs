@@ -642,10 +642,18 @@ pub fn decode_raw<'de, T: Decode<'de>>(wire: Wire, bytes: &'de [u8]) -> Result<T
     T::decode(Value::of_raw(wire, bytes)?)
 }
 
+/// A `T` from the bytes of the one field it was written as (`Encode::encode_field` with id 1),
+/// which are none where it is what a missing field reads as.
+pub fn decode_held<'de, T: Decode<'de>>(bytes: &'de [u8]) -> Result<T, Error> {
+    let _budget = Budget::start(budget_for(bytes));
+    T::decode_field(Value::held(bytes, T::WIRE)?)
+}
+
 /// As `decode`, allocating at most `budget` bytes.
 pub fn decode_with_budget<'de, T: Decode<'de>>(bytes: &'de [u8], budget: u64) -> Result<T, Error> {
     let _budget = Budget::start(budget);
-    T::decode(Value::outermost(bytes)?)
+    let value = Value::held(bytes, T::WIRE)?.ok_or(Error::new(ErrorKind::Missing))?;
+    T::decode(value)
 }
 
 /// As `decode`, refusing any bytes but the ones encoding the value gives: for bytes that are
