@@ -5,7 +5,7 @@ use be_block_content::block_url::block_url;
 use be_type_text::{TextBlock, TextContent};
 
 #[test]
-fn a_block_that_left_a_tree_is_looked_for_again_when_the_first_read_of_where_it_went_fails() {
+fn what_a_block_that_left_a_tree_became_is_read_again_when_a_read_of_it_fails() {
     let harness = Harness::relayed();
     let sharer = Someone::register(
         harness.server.directory(),
@@ -49,9 +49,10 @@ fn a_block_that_left_a_tree_is_looked_for_again_when_the_first_read_of_where_it_
             .id
         }
     };
-    let (space, hidden, linking, linked) = runtime.block_on(async {
+    let (space, hidden, deeper, linking, linked) = runtime.block_on(async {
         let space = workspace("Shared").await;
         let hidden = workspace("Hidden").await;
+        let deeper = workspace("Deeper").await;
         let inside = be_block_graph::BlockParent::Block(space);
         let linked = peer.create::<TextContent>(inside).await.unwrap();
         peer.save(linked, &TextBlock::of("Plan"), None)
@@ -70,7 +71,7 @@ fn a_block_that_left_a_tree_is_looked_for_again_when_the_first_read_of_where_it_
         )
         .await
         .unwrap();
-        (space, hidden, linking, linked)
+        (space, hidden, deeper, linking, linked)
     });
 
     ask_for(vec![Query::Children(space), Query::References(linking)]);
@@ -83,18 +84,33 @@ fn a_block_that_left_a_tree_is_looked_for_again_when_the_first_read_of_where_it_
             .is_some_and(|node| node.refers_to(linked) == Some(true))
     });
 
-    // Only the first read after the move, of where the block went, fails.
-    let first = std::sync::atomic::AtomicBool::new(true);
+    // Of the reads of the block after the move, the first (where it went) and the third (the one
+    // that follows it as one this account may only know exists) fail.
+    let reads = std::sync::atomic::AtomicUsize::new(0);
     harness.server.fail_reads(Some(Arc::new(move |query| {
         matches!(query, be_block_protocol::Query::Blocks { blocks, .. } if blocks.contains(&linked))
-            && first.swap(false, std::sync::atomic::Ordering::SeqCst)
+            && matches!(
+                reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst),
+                0 | 2
+            )
     })));
-    runtime
-        .block_on(peer.set_parent(linked, be_block_graph::BlockParent::Block(hidden)))
-        .expect("the sharer moves the linked block somewhere hidden");
+    let moved = |to| {
+        let to = be_block_graph::BlockParent::Block(to);
+        runtime.block_on(peer.set_parent(linked, to)).unwrap();
+    };
+    moved(hidden);
     wait_until("knew the linked block only exists, still linked", |held| {
         held.graph
             .get(linked)
             .is_some_and(|node| node.access == be_block_graph::Access::KnowExists)
+    });
+    wait_until("read and followed it in the end", |held| {
+        !held.graph.asking() && !held.graph.asks_again()
+    });
+    let changed = || with_shared(|held| held.graph.get(linked).map(|node| node.changed)).flatten();
+    let before = changed();
+    moved(deeper);
+    wait_until("heard of its next change", |held| {
+        held.graph.get(linked).map(|node| node.changed) > before
     });
 }
