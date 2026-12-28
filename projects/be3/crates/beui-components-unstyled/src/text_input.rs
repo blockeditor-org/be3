@@ -119,7 +119,7 @@ pub fn TextInput(
     accessibility: Option<Prop<Node>>,
     #[prop(children)] face: Render<TextInputHandle, NodeId>,
 ) -> NodeId {
-    let geometry = create_memo(move || geometry.get());
+    let geometry = geometry.memo();
     let initial = value.get_untracked();
     let state = plain_text(&initial);
     on_handed_on(move || {
@@ -129,7 +129,7 @@ pub fn TextInput(
     });
     let hovered = create_signal(false);
     let is_focused = create_signal(false);
-    let disabled = create_memo(move || disabled.get());
+    let disabled = disabled.memo();
     let masked = create_memo(move || kind.get().masked());
     let (area, menu_node) = (NodeRef::new(), NodeRef::new());
     let browser = CORE == Core::Html && !select_on_focus.get_untracked();

@@ -190,18 +190,18 @@ pub fn MenuItem(
     };
     MenuItem {
         kind: Kind::Row,
-        label: create_memo(move || label.get()),
-        lead: create_memo(move || lead.get()),
-        glyph: create_memo(move || glyph.get()),
-        glyph_color: create_memo(move || glyph_color.get()),
-        detail: create_memo(move || detail.get()),
-        checked: create_memo(move || checked.get()),
+        label: label.memo(),
+        lead: lead.memo(),
+        glyph: glyph.memo(),
+        glyph_color: glyph_color.memo(),
+        detail: detail.memo(),
+        checked: checked.memo(),
         radio,
-        shortcut: create_memo(move || shortcut.get()),
-        disabled: create_memo(move || disabled.get()),
-        danger: create_memo(move || danger.get()),
-        separated: create_memo(move || separated.get()),
-        depth: create_memo(move || depth.get()),
+        shortcut: shortcut.memo(),
+        disabled: disabled.memo(),
+        danger: danger.memo(),
+        separated: separated.memo(),
+        depth: depth.memo(),
         expanded,
         page,
         then,
@@ -231,7 +231,7 @@ pub fn MenuGrid(children: Children<MenuItem>) -> MenuItem {
 fn plain(label: Prop<String>, children: Run<MenuItem>) -> MenuItem {
     MenuItem {
         kind: Kind::Row,
-        label: create_memo(move || label.get()),
+        label: label.memo(),
         lead: create_memo(String::new),
         glyph: create_memo(|| None),
         glyph_color: create_memo(|| None),
@@ -1237,7 +1237,7 @@ pub fn MenuEntry<K>(
 where
     K: Clone + Eq + std::hash::Hash + 'static,
 {
-    let checked = create_memo(move || checked.get());
+    let checked = checked.memo();
     let role = match (untrack(|| checked.get()).is_some(), radio) {
         (false, _) => Role::MenuItem,
         (true, true) => Role::MenuItemRadio,
@@ -1551,7 +1551,7 @@ pub fn MenuNodes(
     nodes: Prop<Vec<MenuNode>>,
     #[prop(default = String::new())] test_prefix: String,
 ) -> DynamicSegment<MenuItem> {
-    let nodes = create_memo(move || nodes.get());
+    let nodes = nodes.memo();
     let keys = create_memo(move || {
         nodes.with(|nodes| nodes.iter().filter_map(MenuNode::key).collect::<Vec<u64>>())
     });

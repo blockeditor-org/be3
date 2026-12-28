@@ -134,7 +134,7 @@ pub fn CommandPaletteList(
     on_select: Callback<String>,
     #[prop(children)] face: Render<Memo<Vec<CommandPaletteEntry>>, NodeId>,
 ) -> NodeId {
-    let items = create_memo(move || items.get());
+    let items = items.memo();
     let by_key = create_memo(move || {
         items.with(|items| {
             Rc::new(

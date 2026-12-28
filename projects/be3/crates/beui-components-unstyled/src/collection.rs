@@ -621,7 +621,7 @@ pub fn Collection<K>(
 where
     K: Clone + Eq + Hash + 'static,
 {
-    let current = create_memo(move || current.get());
+    let current = current.memo();
     let selected = create_signal(HashSet::from_iter(current.get_untracked()));
     let (range, selecting) = (create_signal(None), create_signal(false));
     let arranged = create_signal(None::<Arrangement<K>>);
@@ -643,7 +643,7 @@ where
         create_effect(move || on_select.call(picked.get()));
     }
     let root = CollectionRoot {
-        label: create_memo(move || label.get()),
+        label: label.memo(),
         item,
         current,
         selected,

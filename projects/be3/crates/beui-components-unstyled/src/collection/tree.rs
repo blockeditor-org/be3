@@ -35,7 +35,7 @@ where
 {
     let root = CollectionRoot::<K>::of("CollectionTree");
     let CollectionRoot { item, current, .. } = root;
-    let keys = create_memo(move || keys.get());
+    let keys = keys.memo();
     let shown = create_memo(move || {
         let current = current.get()?;
         let above = ancestors.map_or_else(Vec::new, |ancestors| ancestors.call(current.clone()));

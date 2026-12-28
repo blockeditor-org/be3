@@ -36,6 +36,19 @@ impl<T: 'static> Prop<T> {
         }
     }
 
+    /// A memo of it, for a component that reads it more than once or hands it to a closure: the
+    /// memo it was passed is that already, and a value is a constant, so neither makes one that
+    /// runs, as `create_memo(move || prop.get())` does.
+    pub fn memo(self) -> Memo<T>
+    where
+        T: Clone + PartialEq,
+    {
+        match self {
+            Prop::Static(value) => Memo::constant(value),
+            Prop::Dynamic(read) => read.memo(),
+        }
+    }
+
     pub fn is_alive(&self) -> bool {
         match self {
             Prop::Static(_) => true,

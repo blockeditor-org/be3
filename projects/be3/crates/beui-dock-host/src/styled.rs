@@ -1017,8 +1017,8 @@ fn DockTools(
     test_prefix: String,
 ) -> DynamicSegment<ListItem> {
     let label = tools_label(tab);
-    let corners = create_memo(move || corners.get());
-    let room = create_memo(move || room.get());
+    let corners = corners.memo();
+    let room = room.memo();
     let height = rest_height(direction);
     view! {
         <Show value={move || menu.with(|menu| !menu.is_empty())}>|| {
@@ -1285,8 +1285,8 @@ fn PieceButton(
     on_click: Callback<()>,
 ) -> NodeId {
     let row = title_row();
-    let corners = create_memo(move || corners.get());
-    let height = create_memo(move || height.get());
+    let corners = corners.memo();
+    let height = height.memo();
     view! {
         <Interactive capture_presses=true>
             <unstyled::Button

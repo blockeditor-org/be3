@@ -45,7 +45,7 @@ pub fn ColorArea(
     let color = value;
     let hovered = create_signal(false);
     let has_focus = create_signal(false);
-    let disabled = create_memo(move || disabled.get());
+    let disabled = disabled.memo();
     let x = create_memo(move || color.get().saturation);
     let y = create_memo(move || 1.0 - color.get().value);
     api.fill(ColorAreaApi(color));

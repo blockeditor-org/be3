@@ -3029,7 +3029,7 @@ fn DockStackBody(
     let state = dock.state;
     let vacant = create_memo(move || shown.with(Option::is_none));
     let occupied = create_memo(move || shown.with(Option::is_some));
-    let panel = create_memo(move || panel.get());
+    let panel = panel.memo();
     let gone = dock.away_from(shown);
     let left = create_memo(move || gone.with(Option::is_some) && staged.with(Option::is_none));
     let here = create_memo(move || {
@@ -3932,7 +3932,7 @@ fn DockTabBar(
     vertical: bool,
     #[prop(default = false)] last: Prop<bool>,
 ) -> NodeId {
-    let ends = create_memo(move || last.get());
+    let ends = last.memo();
     let strip = NodeRef::new();
     let tab_list = NodeRef::new();
     on_cleanup(move || {

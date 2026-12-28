@@ -57,7 +57,7 @@ pub fn TagDot(color: Prop<TagColor>, #[prop(default = TextSize::Sm)] size: TextS
 
 #[component]
 pub fn TagChip(tag: Prop<ShownTag>, #[prop(default = TextSize::Sm)] size: TextSize) -> NodeId {
-    let tag = create_memo(move || tag.get());
+    let tag = tag.memo();
     let color = create_memo(move || tag.with(|tag| tag.color));
     let name = create_memo(move || tag.with(|tag| tag.name.clone()));
     view! {

@@ -29,7 +29,7 @@ pub(crate) fn ClockButton(
     clock: ReadSignal<String>,
     #[prop(default = Direction::Horizontal)] direction: Prop<Direction>,
 ) -> NodeId {
-    let direction = create_memo(move || direction.get());
+    let direction = direction.memo();
     let hours = create_memo(move || clock.with(|shown| hour_and_minute(shown).0.to_owned()));
     let minutes = create_memo(move || clock.with(|shown| hour_and_minute(shown).1.to_owned()));
     let unread = notifications.unread();
