@@ -48,9 +48,6 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
     }
     bind_prop(frame, rotate, Document::set_frame_rotate);
     bind_prop(frame, opacity, Document::set_frame_opacity);
-    if !matches!(palette, Prop::Static(None)) {
-        bind_prop(frame, palette, Document::set_frame_palette);
-    }
     bind_prop(frame, fade_edges, Document::set_frame_fade_edges);
     bind_prop(frame, collapsed, Document::set_frame_collapsed);
     bind_prop(frame, inert, Document::set_frame_inert);
@@ -73,7 +70,11 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
             radius: radius.get(),
             outline: outline.get(),
         };
-        with_document(|document| document.set_frame_style(frame, style));
+        let palette = palette.get();
+        with_document(|document| {
+            document.set_frame_style(frame, style);
+            document.set_frame_palette(frame, palette);
+        });
     });
     frame.id()
 }
