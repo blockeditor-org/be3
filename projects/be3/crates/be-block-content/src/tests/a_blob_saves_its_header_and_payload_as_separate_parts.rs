@@ -51,6 +51,21 @@ fn a_blob_saves_its_header_and_payload_as_separate_parts() {
             ],
         }),
     };
+    // Loaded without its payload, one whose payload is no part of it would be saved again empty.
+    let mut merged = Stored {
+        bytes: encoded[..start].to_vec(),
+        ..stored.clone()
+    };
+    assert_eq!(
+        BytesContent::from_stored(&merged).unwrap().header(),
+        content.header()
+    );
+    merged.root.as_mut().unwrap().children.pop();
+    assert_eq!(
+        BytesContent::from_stored(&merged),
+        Err(ContentError::Malformed("payload length"))
+    );
+
     let mut loaded = BytesContent::from_stored(&stored).unwrap();
     assert_eq!(loaded, content);
     loaded.apply(&BlobOp::SetHeader(header("renamed.png")));
