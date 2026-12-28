@@ -207,11 +207,11 @@ pub fn MarkerColumn(marker: TextMarkerHandle, content: NodeId) -> NodeId {
 }
 
 #[derive(Clone, Copy, PartialEq, Default, Debug)]
-pub struct Margin {
-    pub left: f32,
-    pub column: f32,
-    pub right: f32,
-    pub hangs: bool,
+pub(super) struct Margin {
+    left: f32,
+    column: f32,
+    right: f32,
+    hangs: bool,
 }
 
 impl Margin {
@@ -234,31 +234,51 @@ impl Margin {
             hangs,
         }
     }
+}
 
-    /// The room a code block leaves inside its background on each side, around its text: some
-    /// where markers hang into the margin, none where its background stands just outside it.
-    pub fn code_padding(&self, size: f32, document: &DocumentGeometry) -> f32 {
-        match self.hangs {
-            true => size * document.code_padding_em,
-            false => 0.0,
+/// The parts of the `Margin`, each a signal of its own as every row reads some, and a view that
+/// changes its width changes few: beside a narrow text only `column` does.
+#[derive(Clone, Copy)]
+pub(super) struct Margins {
+    pub left: ReadSignal<f32>,
+    pub column: ReadSignal<f32>,
+    pub right: ReadSignal<f32>,
+    pub hangs: ReadSignal<bool>,
+}
+
+impl Margins {
+    pub fn of(margin: Memo<Margin>) -> Self {
+        Self {
+            left: create_linked_signal(move || margin.get().left).read_only(),
+            column: create_linked_signal(move || margin.get().column).read_only(),
+            right: create_linked_signal(move || margin.get().right).read_only(),
+            hangs: create_linked_signal(move || margin.get().hangs).read_only(),
         }
     }
 }
 
-/// What a line hook lays out around a row's text. A hook starts the text at `left()` plus
-/// `code_lead()` from the area's left: the area measures its content width from that
+/// What a line hook lays out around a row's text. A hook starts the text at `left` plus
+/// `code_lead` from the area's left: the area measures its content width from that
 /// (`on_content_size`), not from where the text lands on screen.
 #[derive(Clone, Copy)]
 pub struct TextLineHandle {
     pub state: TextAreaState,
-    pub(super) model: RowModel,
+    model: RowModel,
     pub line: Memo<usize>,
     pub look: Memo<LineLook>,
-    pub padding: Memo<Sides>,
     pub size: Memo<f32>,
-    pub(super) document: Memo<DocumentGeometry>,
-    pub margin: Memo<Margin>,
-    pub outdent: Memo<f32>,
+    document: Memo<DocumentGeometry>,
+    /// Where the document's own column starts, whatever the line is.
+    pub column: Memo<f32>,
+    pub left: Memo<f32>,
+    pub right: Memo<f32>,
+    pub code_padding: Memo<f32>,
+    /// How far past `left` a code line's background starts: past its quote's gutter and any
+    /// list nesting after it, which its row lays out before the text (`quote_in_text`).
+    pub code_start: Memo<f32>,
+    /// The code padding a line puts before its text: none where its row lays it out after the
+    /// quote's gutter.
+    pub code_lead: Memo<f32>,
     pub space: Memo<(f32, f32)>,
     pub table: Memo<Option<RowTable>>,
     /// How far short of the text's right edge a rule on this line ends, so a line hook draws
@@ -277,6 +297,63 @@ pub struct QuoteBar {
 }
 
 impl TextLineHandle {
+    pub(super) fn new(cx: Context, model: RowModel, text: NodeId) -> Self {
+        let (size, document, padding, margin) = (cx.font_size, cx.document, cx.padding, cx.margin);
+        let look = create_memo(move || model.row.get().look.clone());
+        let table = create_memo(move || model.row.get().table.clone());
+        let outdent = create_memo(move || model.row.get().outdent);
+        let left = create_memo(move || {
+            // Marks with no margin to hang into, or longer than it, start at the text's edge.
+            let indent = margin.left.get() + indent(&look.get(), margin, size, document);
+            padding.get().left + (indent - outdent.get()).max(0.0)
+        });
+        let code_padding = create_memo(move || match look.get().code_block {
+            true => cx.code_padding.get(),
+            false => 0.0,
+        });
+        Self {
+            state: cx.state,
+            model,
+            line: model.line,
+            look,
+            size,
+            document,
+            column: create_memo(move || padding.get().left + margin.left.get()),
+            left,
+            right: create_memo(move || {
+                let past = table
+                    .get()
+                    .and_then(|table| table.edges.last().map(|edge| edge.0))
+                    .map_or(0.0, |last| {
+                        let end = padding.get().left + margin.left.get() + margin.column.get();
+                        (left.get() + last + size.get() - end).max(0.0)
+                    });
+                padding.get().right + (margin.right.get() - past).max(0.0)
+            }),
+            code_padding,
+            code_start: create_memo(move || {
+                let (look, document) = (look.get(), document.get());
+                match look.code_block && quote_in_text(&look) {
+                    true => {
+                        (look.quote as f32 * document.quote_indent_em
+                            + quoted_nesting_em(&look, &document))
+                            * size.get()
+                    }
+                    false => 0.0,
+                }
+            }),
+            code_lead: create_memo(move || match quote_in_text(&look.get()) {
+                true => 0.0,
+                false => code_padding.get(),
+            }),
+            space: create_memo(move || model.row.get().space),
+            table,
+            rule_short: create_memo(move || model.row.get().rule_short),
+            rule_start: create_memo(move || model.row.get().rule_start),
+            text,
+        }
+    }
+
     pub fn quotes(&self) -> Memo<Vec<QuoteBar>> {
         let look = self.look;
         create_memo(move || {
@@ -294,92 +371,6 @@ impl TextLineHandle {
     pub fn quote_indent(&self) -> Memo<f32> {
         let (size, document) = (self.size, self.document);
         create_memo(move || size.get() * document.get().quote_indent_em)
-    }
-
-    pub fn column(&self) -> Memo<f32> {
-        let (padding, margin) = (self.padding, self.margin);
-        create_memo(move || padding.get().left + margin.get().left)
-    }
-
-    pub fn right(&self) -> Memo<f32> {
-        let (padding, margin, table, size) = (self.padding, self.margin, self.table, self.size);
-        let left = self.left();
-        create_memo(move || {
-            let margin = margin.get();
-            let padding = padding.get();
-            let end = padding.left + margin.left + margin.column;
-            let wanted = table
-                .get()
-                .and_then(|table| table.edges.last().map(|edge| edge.0))
-                .map_or(0.0, |last| left.get() + last + size.get() - end);
-            padding.right + (margin.right - wanted.max(0.0)).max(0.0)
-        })
-    }
-
-    pub fn indent(&self) -> Memo<f32> {
-        let (look, size, margin, outdent) = (self.look, self.size, self.margin, self.outdent);
-        let document = self.document;
-        create_memo(move || {
-            let look = look.get();
-            // A list's code line is nested as its continuation lines are (`quoted_nesting_em`).
-            let listed = look.list.is_some() || look.continues || look.code_block && look.depth > 0;
-            let levels = match listed {
-                true => look.depth as f32 + f32::from(u8::from(look.continues)),
-                false => 0.0,
-            };
-            let margin = margin.get();
-            // A row that lays its quote's gutter out itself lays the nesting after it too.
-            if quote_in_text(&look) {
-                return margin.left - outdent.get();
-            }
-            let document = document.get();
-            let hung = listed && look.quote == 0 && margin.hangs;
-            let nested = (levels - f32::from(u8::from(hung))) * document.list_indent_em();
-            let indent = (look.quote as f32 * document.quote_indent_em + nested) * size.get();
-            margin.left + indent - outdent.get()
-        })
-    }
-
-    pub fn left(&self) -> Memo<f32> {
-        let (padding, indent) = (self.padding, self.indent());
-        // Marks with no margin to hang into, or longer than it, start at the text's edge.
-        create_memo(move || padding.get().left + indent.get().max(0.0))
-    }
-
-    pub fn code_padding(&self) -> Memo<f32> {
-        let (look, size, margin) = (self.look, self.size, self.margin);
-        let document = self.document;
-        create_memo(move || match look.get().code_block {
-            true => margin.get().code_padding(size.get(), &document.get()),
-            false => 0.0,
-        })
-    }
-
-    /// How far past `left` a code line's background starts: past its quote's gutter and any
-    /// list nesting after it, which its row lays out before the text (`quote_in_text`).
-    pub fn code_start(&self) -> Memo<f32> {
-        let (look, size, document) = (self.look, self.size, self.document);
-        create_memo(move || {
-            let (look, document) = (look.get(), document.get());
-            match look.code_block && quote_in_text(&look) {
-                true => {
-                    (look.quote as f32 * document.quote_indent_em
-                        + quoted_nesting_em(&look, &document))
-                        * size.get()
-                }
-                false => 0.0,
-            }
-        })
-    }
-
-    /// The code padding a line puts before its text: none where its row lays it out after the
-    /// quote's gutter.
-    pub fn code_lead(&self) -> Memo<f32> {
-        let (look, padding) = (self.look, self.code_padding());
-        create_memo(move || match quote_in_text(&look.get()) {
-            true => 0.0,
-            false => padding.get(),
-        })
     }
 
     pub fn opens_code(&self) -> Memo<bool> {
@@ -462,10 +453,33 @@ fn code_block_text(bytes: &[u8], highlight: &SyntaxHighlight, start: usize) -> S
     lines.join("\n")
 }
 
+/// How far past the margin a line's list and quote take its text.
+fn indent(
+    look: &LineLook,
+    margin: Margins,
+    size: Memo<f32>,
+    document: Memo<DocumentGeometry>,
+) -> f32 {
+    // A list's code line is nested as its continuation lines are (`quoted_nesting_em`).
+    let listed = look.list.is_some() || look.continues || look.code_block && look.depth > 0;
+    // A row that lays its quote's gutter out itself lays the nesting after it too.
+    if quote_in_text(look) || !listed && look.quote == 0 {
+        return 0.0;
+    }
+    let levels = match listed {
+        true => look.depth as f32 + f32::from(u8::from(look.continues)),
+        false => 0.0,
+    };
+    let document = document.get();
+    let hung = listed && look.quote == 0 && margin.hangs.get();
+    let nested = (levels - f32::from(u8::from(hung))) * document.list_indent_em();
+    (look.quote as f32 * document.quote_indent_em + nested) * size.get()
+}
+
 #[component]
 pub fn PlainLine(line: TextLineHandle) -> NodeId {
-    let (left, right, code) = (line.left(), line.right(), line.code_padding());
-    let lead = line.code_lead();
+    let (left, right, code) = (line.left, line.right, line.code_padding);
+    let lead = line.code_lead;
     let padding = create_memo(move || {
         let (above, below) = line.space.get();
         Sides::new(
