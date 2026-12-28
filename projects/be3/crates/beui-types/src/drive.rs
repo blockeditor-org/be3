@@ -135,13 +135,43 @@ pub fn ids<L: TreeLine>(lines: &[L]) -> String {
 }
 
 pub fn waited<'a, L: TreeLine>(lines: &'a [L], text: &str, over: Option<Pos2>) -> Option<&'a L> {
-    lines.iter().find(|line| {
-        let matches = match text.strip_prefix('#') {
+    holding(lines, text)
+        .find(|line| over.is_none_or(|over| line.bounds().is_some_and(|at| at.contains(over))))
+}
+
+fn holding<'a, L: TreeLine>(lines: &'a [L], text: &str) -> impl Iterator<Item = &'a L> {
+    lines
+        .iter()
+        .filter(move |line| match text.strip_prefix('#') {
             Some(id) => line.test_ids().iter().any(|named| named == id),
             None => crate::target::line_holds(line.text(), text),
-        };
-        matches && over.is_none_or(|over| line.bounds().is_some_and(|bounds| bounds.contains(over)))
-    })
+        })
+}
+
+/// Why a wait for `text`, `over` a point if it named one, is not over with `lines` on screen:
+/// what `waited` finds in them, or does not, is not what the wait was for (`present`).
+pub fn still_waiting<L: TreeLine>(
+    lines: &[L],
+    text: &str,
+    over: Option<Pos2>,
+    present: bool,
+) -> String {
+    let point = over.map(|over| format!("{},{}", over.x, over.y));
+    let places = holding(lines, text)
+        .map(|line| {
+            let at = line.bounds().map(place);
+            at.unwrap_or_else(|| "without a place on screen".to_owned())
+        })
+        .collect::<Vec<_>>();
+    match (present, point) {
+        (true, Some(point)) if !places.is_empty() => format!(
+            "the tree contains {text:?}, but not over {point}: it is {}",
+            places.join(" and ")
+        ),
+        (true, _) => format!("no line of the tree contains {text:?}"),
+        (false, Some(point)) => format!("a line of the tree still contains {text:?} over {point}"),
+        (false, None) => format!("a line of the tree still contains {text:?}"),
+    }
 }
 
 #[derive(Debug, PartialEq)]
