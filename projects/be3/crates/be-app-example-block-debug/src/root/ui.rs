@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{BlockQuery, ChildBlock, ChildLayer, ChildMode, ChildTarget, Editor};
+use be_sdk_beui::{BlockQuery, ChildBlock, ChildLayer, ChildMode, ChildTarget, Editor, LiveExt};
 
 use super::entries::{self, Row};
 
@@ -12,12 +12,13 @@ const ROW_SPACING: Space = Space::Xs2;
 
 #[component]
 pub fn BlockDebug(editor: Editor) -> NodeId {
-    let head = editor.stored_head(editor.block_id());
-    let listed = editor.watch_blocks(BlockQuery::Block(editor.block_id()));
-    let known = editor.block_types_known();
+    let head = editor.stored_head(editor.block_id()).signal();
+    let listed = editor
+        .blocks()
+        .blocks(BlockQuery::Block(editor.block_id()))
+        .signal();
     let roots = create_memo(move || {
-        known.track();
-        let types = editor.block_types();
+        let types = editor.block_types().read();
         let info =
             listed.with(|listed| listed.as_ref().ok().and_then(|list| list.first().cloned()));
         vec![
@@ -47,7 +48,10 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
         })
     });
     // The block's first child, in an editor of its own: a block is never placed inside itself.
-    let children = editor.watch_blocks(BlockQuery::Children(editor.block_id()));
+    let children = editor
+        .blocks()
+        .blocks(BlockQuery::Children(editor.block_id()))
+        .signal();
     let target = create_memo(move || {
         children.with(|listed| {
             listed
@@ -56,7 +60,7 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
                 .and_then(|list| list.first())
                 .map(|info| {
                     // Never this editor: a child placed with the editor holding it shares its view.
-                    let types = editor.block_types();
+                    let types = editor.block_types().read();
                     ChildTarget {
                         editor: types
                             .editors_for(info.block_type, None)

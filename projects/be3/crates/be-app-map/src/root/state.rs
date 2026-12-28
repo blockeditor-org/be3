@@ -9,7 +9,7 @@ use be_sdk_beui::be_sdk_ui::BlockLabel;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::ValueDrag;
 use be_sdk_beui::beui::{Image, Pos2, Rect, Vec2};
-use be_sdk_beui::{Arrival, BlockFilter, DragHold, Editor, Waker};
+use be_sdk_beui::{Arrival, BlockFilter, DragHold, Editor, LiveExt, Waker};
 use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery};
 use be_type_map::{Map, MapColor, MapContent, MapCoordinate, MapPoint, MapRegion};
 use uuid::Uuid;
@@ -85,9 +85,12 @@ impl MapState {
         let selected = create_signal(None);
         let visible_region = create_signal(MapRegion::WORLD);
         let last_error = create_signal(None);
-        let references = editor.watch_blocks(BlockQuery::References(editor.block_id()));
+        let references = editor
+            .blocks()
+            .blocks(BlockQuery::References(editor.block_id()))
+            .signal();
         let labels = create_memo(move || {
-            let types = editor.block_types();
+            let types = editor.block_types().read();
             Ok(references
                 .get()?
                 .into_iter()

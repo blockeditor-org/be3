@@ -1,10 +1,10 @@
 use super::*;
-use be_sdk_beui::{AccessLevel, BlockQuery, Blocks};
+use be_sdk_beui::{AccessLevel, BlockGraph, BlockQuery, LiveExt};
 
 const SHOWN: Uuid = Uuid::from_u128(0x0b45);
 
 thread_local! {
-    static BLOCKS: RefCell<Option<Blocks>> = const { RefCell::new(None) };
+    static BLOCKS: RefCell<Option<BlockGraph>> = const { RefCell::new(None) };
 }
 
 /// Shows the name of a block it lists.
@@ -16,11 +16,12 @@ impl BeuiRoot for Naming {
     fn View(editor: Editor) -> Root {
         let blocks = editor.blocks();
         BLOCKS.replace(Some(blocks.clone()));
-        let listed = blocks.watch(BlockQuery::Block(SHOWN));
+        let listed = blocks.blocks(BlockQuery::Block(SHOWN));
         let name = create_memo(move || {
             let _ = listed.read();
             blocks
                 .info(SHOWN)
+                .read()
                 .and_then(|block| block.name())
                 .unwrap_or_default()
         });

@@ -3,7 +3,7 @@ use be_sdk_beui::be_sdk_ui::BlockTypes;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{ChangesToast, Editor, LayeredSettings, LayeredSettingsRow};
+use be_sdk_beui::{ChangesToast, Editor, LayeredSettings, LayeredSettingsRow, LiveExt};
 use be_type_settings::EditorSettings;
 use beui::Extent;
 use uuid::Uuid;
@@ -16,10 +16,8 @@ struct Choices {
 
 #[component]
 pub fn DefaultEditorsView(editor: Editor, settings: LayeredSettings<EditorSettings>) -> NodeId {
-    let known = editor.block_types_known();
     let types = create_memo(move || {
-        known.track();
-        let catalog = editor.block_types();
+        let catalog = editor.block_types().read();
         let mut types: Vec<(String, Uuid)> = catalog
             .iter()
             .filter(|(block_type, _)| catalog.editors_for(**block_type, None).len() > 1)
@@ -65,7 +63,7 @@ fn DefaultEditor(
     block_type: Uuid,
 ) -> NodeId {
     let choices = create_memo(move || {
-        let catalog = editor.block_types();
+        let catalog = editor.block_types().read();
         Choices {
             name: catalog
                 .display_name(block_type)

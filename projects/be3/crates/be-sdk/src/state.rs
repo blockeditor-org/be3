@@ -59,6 +59,14 @@ impl<K: Clone + Ord + 'static> Counted<K> {
         })
     }
 
+    /// Holds `key` for good.
+    pub(crate) fn keep(&self, key: K) {
+        self.held.borrow_mut().entry(key).or_insert_with(|| {
+            self.changed.set(true);
+            1
+        });
+    }
+
     /// An answer about `key` came and is kept, in case `key` is held again before `take_changed`
     /// is acted on: one nothing holds has that done, which forgets it if nothing does by then.
     pub(crate) fn heard(&self, key: &K) {
@@ -133,11 +141,8 @@ impl<K: Clone + Eq + Hash + 'static, F: ?Sized + 'static> Callbacks<K, F> {
     }
 
     pub(crate) fn all(&self) -> Vec<Rc<F>> {
-        self.of(&self.keys())
-    }
-
-    pub(crate) fn keys(&self) -> Vec<K> {
-        self.held.borrow().1.keys().cloned().collect()
+        let keys: Vec<K> = self.held.borrow().1.keys().cloned().collect();
+        self.of(&keys)
     }
 }
 

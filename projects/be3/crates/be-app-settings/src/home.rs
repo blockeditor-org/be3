@@ -3,7 +3,7 @@ use be_sdk_beui::beui::icons::ICON_X;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Vec2};
-use be_sdk_beui::{BlockQuery, Editor, Loaded};
+use be_sdk_beui::{BlockQuery, Editor, LiveExt, Loaded};
 use uuid::Uuid;
 
 const INTRINSIC_WIDTH: f32 = 360.0;
@@ -93,9 +93,9 @@ fn HomeView(editor: Editor) -> NodeId {
 
 #[component]
 fn Placed(editor: Editor, block: Uuid, place: Place) -> NodeId {
-    let found = editor.watch_blocks(BlockQuery::Block(block));
+    let found = editor.blocks().blocks(BlockQuery::Block(block)).signal();
     let name = move || {
-        let types = editor.block_types();
+        let types = editor.block_types().read();
         found
             .get()
             .ok()

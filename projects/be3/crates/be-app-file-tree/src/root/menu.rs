@@ -10,7 +10,7 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::block_menu::{DeleteBlocks, ExportAs, Exporter, MenuBlock, MoveTo};
-use be_sdk_beui::{BlockParent, Editor};
+use be_sdk_beui::{BlockParent, Editor, LiveExt};
 use uuid::Uuid;
 
 use super::arrange::{ArrangeItems, Arrangements, Display};
@@ -542,6 +542,7 @@ fn BlockItems(tools: RowTools, row: Memo<Option<Row>>) -> Children<MenuItem> {
                 row.can_edit
                     && editor
                         .block_types()
+                        .read()
                         .editors_for(row.block_type, row.file_name.as_deref())
                         .len()
                         > 1
@@ -554,7 +555,7 @@ fn BlockItems(tools: RowTools, row: Memo<Option<Row>>) -> Children<MenuItem> {
                 !row.deleted
                     && row.id.is_some_and(|id| {
                         editor.workspace_of(id).is_some_and(|workspace| {
-                            workspace != id && editor.blocks().access(workspace).can_manage()
+                            workspace != id && editor.blocks().access(workspace).read().can_manage()
                         })
                     })
             })
@@ -661,7 +662,11 @@ pub(crate) fn paste_into(tools: RowTools, row: Option<Row>, pasted: ClipItem) {
             if source == into {
                 return None;
             }
-            let parent = editor.blocks().info(block).and_then(|info| info.parent);
+            let parent = editor
+                .blocks()
+                .info(block)
+                .read()
+                .and_then(|info| info.parent);
             Some(match parent == Some(source) {
                 // Out of there, whether or not that lists it still: a canvas lets go of what
                 // is cut from it at once.

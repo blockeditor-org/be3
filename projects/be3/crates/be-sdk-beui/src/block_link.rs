@@ -6,7 +6,7 @@ use beui::reactive::*;
 use beui::styled::*;
 use beui::{Color32, NodeId, ThemeKind};
 
-use crate::{BlockList, BlockQuery, ChildTarget, Editor};
+use crate::{BlockList, BlockQuery, ChildTarget, Editor, LiveExt};
 
 #[derive(Clone, Default, PartialEq)]
 pub struct BlockDisplay {
@@ -53,13 +53,13 @@ pub fn watch_block_label(
         };
         let mut list = opened.borrow_mut();
         if list.as_ref().is_none_or(|(current, _)| *current != next) {
-            *list = Some((next, blocks.watch(BlockQuery::Block(next.id))));
+            *list = Some((next, blocks.blocks(BlockQuery::Block(next.id))));
         }
         let info = list
             .as_ref()
             .and_then(|(_, list)| list.read().ok()?.into_iter().next());
         drop(list);
-        let types = catalog.block_types();
+        let types = catalog.block_types().get();
         let resolved = info.is_some();
         let label = match &info {
             Some(info) => info.label(types.as_ref()),

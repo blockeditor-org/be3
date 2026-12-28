@@ -20,6 +20,7 @@ pub mod headless;
 mod host;
 mod layered_settings;
 mod link;
+mod live;
 mod module;
 pub mod network;
 #[cfg(target_arch = "wasm32")]
@@ -103,7 +104,7 @@ pub use editor_state::{
     ArtifactsCore, ChildState, ChildTarget, ContentCache, CreationCore, EditorCore, Fit,
     PlacedChild, PointScale, ShownEditor, SubregionContent, fit_content, short_id,
 };
-pub use graph::{BlockGraph, BlockInfo, BlockWatch, GraphCommand, Search, SizesWatch};
+pub use graph::{BlockGraph, BlockInfo, BlockList, GraphCommand, Search};
 pub use host::{
     DragHeard, EditorHost, FileFilter, HeadRead, HostContent, Pasted, PerformanceMeasurementGuard,
     PerformanceReporter, Pushed, ReplacedContent, RevisionPreview, SavedFile, SentToPeers,
@@ -112,6 +113,7 @@ pub use host::{
 pub use layered_settings::{
     KeptEdit, SettingsAnswer, SettingsChangeLog, SettingsLayers, SettingsTarget, Unwritten,
 };
+pub use live::Live;
 pub use module::Module;
 pub use preferences::host_preferences;
 #[cfg(target_arch = "wasm32")]

@@ -18,7 +18,9 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::{NodeId, Vec2};
-use be_sdk_beui::{BlockFilter, ChildTarget, ContentProjection, Editor, watch_block_label};
+use be_sdk_beui::{
+    BlockFilter, ChildTarget, ContentProjection, Editor, LiveExt, watch_block_label,
+};
 use uuid::Uuid;
 
 use super::field_line_count;
@@ -728,6 +730,7 @@ fn BlockOptions(
     let known = create_memo(move || {
         let mut known: Vec<(Uuid, String)> = editor
             .block_types()
+            .read()
             .iter()
             .map(|(id, entry)| (*id, entry.display_name.clone()))
             .collect();

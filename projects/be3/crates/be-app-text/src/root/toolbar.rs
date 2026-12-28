@@ -1,7 +1,7 @@
 use be_sdk_beui::BlockParent;
 use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};
 use be_sdk_beui::beui::icons::Glyph;
-use be_sdk_beui::{BlockFilter, be_sdk_ui::BlockLabel};
+use be_sdk_beui::{BlockFilter, LiveExt, be_sdk_ui::BlockLabel};
 use beui::Key;
 use beui::NodeId;
 use beui::icons::{
@@ -382,10 +382,10 @@ fn pick_block(state: State) {
                 .inner()
                 .client
                 .set_parent(block.block_id, BlockParent::Block(state.block_id));
-            let types = state.host().block_types();
+            let types = state.host().block_types().get();
             let name = match (
                 block.name.clone(),
-                state.inner().client.info(block.block_id),
+                state.inner().client.info(block.block_id).read(),
             ) {
                 (Some(name), _) => name,
                 (None, Some(info)) => info.label(types.as_ref()).name,

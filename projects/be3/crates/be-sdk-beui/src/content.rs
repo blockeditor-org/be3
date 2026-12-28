@@ -3,7 +3,7 @@ use std::rc::Rc;
 use be_block_content::be_block_model::{Document, FieldRef, List, Model, ReadWhole};
 use be_block_content::{LiveEdit, ObjectId, Root, Touched};
 use be_sdk::LackingEdit;
-use be_sdk::{BlockWatch, ContentGesture, LiveContent, Objects, Projected, Subscription};
+use be_sdk::{BlockList, ContentGesture, Live, LiveContent, Objects, Projected, Subscription};
 use beui::reactive::*;
 
 pub(crate) fn keep(subscription: Subscription) {
@@ -18,7 +18,7 @@ struct Projection<C: LiveEdit> {
     arrived: OwnedSource<()>,
     /// The graph's watch of the block, for a projection of a block that may be one this
     /// viewer cannot view (`unless_unviewable`).
-    found: Option<BlockWatch>,
+    found: Option<BlockList>,
     live: LiveContent<C>,
     /// Where what the projection builds once for every view that reads it (its `payload`)
     /// lives, so it never waits on the view that asked first.
@@ -84,11 +84,11 @@ impl<C: LiveEdit + Clone + Default + 'static> OwnedContentProjection<C> {
     /// graph's watch of it) tells: deleted elsewhere, or no longer shared, its content never
     /// arrives, so the projection settles with the empty content rather than hold a `Loading`
     /// for ever.
-    pub(crate) fn unless_unviewable(live: LiveContent<C>, found: BlockWatch) -> Self {
+    pub(crate) fn unless_unviewable(live: LiveContent<C>, found: BlockList) -> Self {
         Self::following(live, Some(found))
     }
 
-    fn following(live: LiveContent<C>, found: Option<BlockWatch>) -> Self {
+    fn following(live: LiveContent<C>, found: Option<BlockList>) -> Self {
         let state = OwnedStored::new(Projection {
             announcing: std::cell::RefCell::new(Vec::new()),
             announced: OwnedTrigger::new(),
@@ -128,9 +128,9 @@ impl<C: LiveEdit + Clone + Default + 'static> OwnedContentProjection<C> {
 /// not one this viewer can view.
 fn arrival<C: LiveEdit + Clone + Default + 'static>(
     live: &LiveContent<C>,
-    found: Option<&BlockWatch>,
+    found: Option<&BlockList>,
 ) -> Ready<()> {
-    let viewable = || match found.map(BlockWatch::read) {
+    let viewable = || match found.map(Live::get) {
         Some(Ok(list)) => list.first().is_some_and(|info| info.access.can_view()),
         _ => true,
     };

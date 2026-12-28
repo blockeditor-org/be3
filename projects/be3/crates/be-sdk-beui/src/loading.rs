@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use be_sdk_api::ChildId;
 
-use crate::{ChildState, Editor};
+use crate::{ChildState, Editor, LiveExt};
 
 /// What a view still waits for (`presented-frame.loading`): each `LoadingPane` it shows, and in a
 /// preview, whose picture must show its content, each child preview whose picture has not come. An
@@ -93,7 +93,7 @@ pub(crate) struct Failing(pub(crate) Editor);
 pub fn FailedPane(error: String) -> NodeId {
     hold_picture_while(|| true);
     let editor = use_context::<Failing>().map(|Failing(editor)| editor);
-    let failing = editor.map(|editor| editor.blocks().failing());
+    let failing = editor.map(|editor| editor.blocks().failing().signal());
     let again = move || {
         if let Some(editor) = editor {
             editor.host().try_again();

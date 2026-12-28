@@ -100,7 +100,7 @@ are no event but something it reads when it is ready (see below).
 ```rust
 fn blocks(&self, query: BlockQuery) -> Live<Ready<Vec<BlockInfo>>>;  // children, references, roots, ...
 fn block_ids(&self, query: BlockQuery) -> Live<Ready<Vec<Uuid>>>;    // changes only as the list itself does
-fn block_sizes(&self, query: BlockQuery) -> Live<Ready<HashMap<Uuid, BlockSize>>>;
+fn block_sizes(&self, query: BlockQuery) -> Live<Option<HashMap<Uuid, BlockSize>>>;  // None until said
 fn info(&self, block: Uuid) -> Live<Option<BlockInfo>>;
 fn access(&self, block: Uuid) -> Live<AccessLevel>;
 fn members(&self) -> Live<Ready<Vec<BlockMember>>>;
@@ -468,9 +468,9 @@ Not listed: what keeps its name and its place.
 `set_capabilities`, `show_block`, `show_dialog`, `show_panel`, `history_requested`, `receive_from_replica`,
 `report_resize`, `report_presence_visible`, `report_reveal`); every queue that be-sdk sends out (`take_told`, `take_opens`,
 `take_graph_commands`, `take_shown_presence`, `take_seeded_content`, `take_sent_to_peers`, `take_content_operations`,
-`take_content_operations_of`, `take_content_updates`, `take_frame_request`, `flush_graph`, `operate_content`,
+`take_content_operations_of`, `take_content_updates`, `take_frame_request`, `flush_changes`, `operate_content`,
 `updated_content`, `watched_content`, `watched_blocks`, `watched_sizes`); `join_module`, `module`, `instance`, `hear_of`,
-`change_flag`, `revision`, `on_pushed`, `on_watched_of`, `watch_revision_of`, `defer_graph_changes_unless`,
+`change_flag`, `revision`, `on_pushed`, `on_watched_of`, `watch_revision_of`, `defer_changes_unless`,
 `begin_frame`, `end_frame`, `on_pumped`, `on_shown`, `pump`, `exporters`.
 
 **Of `EditorHost`:**
@@ -543,8 +543,9 @@ Not listed: what keeps its name and its place.
 
 Each lands by itself, callers moved, nothing kept beside it:
 
-1. `Live<T>` and its `read` and `signal`, and the reads moved to it; `Pushed` goes.
-2. The callbacks, with the tests of "set late", of a second one, of one that drops itself, and of each row above that says **changes**.
+1. What an editor is told of how it is shown (`editable`, `visible`, `presenting`, `chrome_shown`, `placed`,
+   `placed_content`, `pixels_per_point`, `canvas`, `world`, `scale`) as a `Live<T>` each, as what it is told of blocks and people is.
+2. The callbacks, with which `Pushed`, whose six are the events left, goes, with the tests of "set late", of a second one, of one that drops itself, and of each row above that says **changes**.
 3. `Opening`, `App::views`, and `ShownView` with its editor.
 4. The six objects only some apps get, and `Surface`.
 5. `Editor` in be-sdk and be-sdk-beui's as traits on it; `EditorHost`, `EditorCore`, `BlockGraph` and `Blocks` go. The

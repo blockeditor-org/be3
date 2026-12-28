@@ -11,7 +11,7 @@ fn what_a_viewer_asks_of_a_block_is_refused() {
     let host = test.host().clone();
     let mut ask = |editable: bool| {
         host.set_editable(editable);
-        host.graph().set_name(block, Some("renamed".to_owned()));
+        let _change = host.graph().set_name(block, Some("renamed".to_owned()));
         host.graph().set_parent(block, BlockParent::Unfiled);
         host.undo(block);
         test.run();

@@ -2,7 +2,7 @@ use be_sdk_beui::be_sdk_ui::bytes_label;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{AccountStorage, BlockQuery, Editor, StorageUsageWatch};
+use be_sdk_beui::{AccountStorage, BlockQuery, Editor, LiveExt, StorageUsageWatch};
 
 use uuid::Uuid;
 
@@ -102,21 +102,21 @@ fn BlocksBySize(editor: Editor) -> NodeId {
         None => BlockQuery::Roots,
         Some(block) => BlockQuery::Children(block),
     });
-    let blocks = create_memo(move || editor.watch_blocks(query.get()));
-    let sizes = create_memo(move || editor.blocks().watch_sizes(query.get()));
+    let blocks = create_memo(move || editor.blocks().blocks(query.get()).read());
+    let sizes = create_memo(move || editor.blocks().block_sizes(query.get()).read());
     let own = create_memo(move || {
         let block = level.get()?;
-        let sizes = editor.blocks().watch_sizes(BlockQuery::Block(block));
-        Some((block, sizes))
+        let sizes = editor.blocks().block_sizes(BlockQuery::Block(block));
+        Some((block, sizes.read()?.get(&block)?.own))
     });
     let items = create_memo(move || {
-        let (listed, sizes) = (blocks.get().get().unwrap_or_default(), sizes.get());
+        let (listed, sizes) = (blocks.get().unwrap_or_default(), sizes.get());
         let seen = listed
             .iter()
             .filter(|info| info.access.can_view() && !info.deleted);
         let mut items: Vec<TreemapItem<Uuid>> = seen
             .filter_map(|info| {
-                let size = sizes.of(info.id).ok()??;
+                let size = sizes.as_ref()?.get(&info.id)?;
                 Some(TreemapItem {
                     key: info.id,
                     label: info.file_name().unwrap_or_else(|| "Untitled".to_owned()),
@@ -125,13 +125,13 @@ fn BlocksBySize(editor: Editor) -> NodeId {
                 })
             })
             .collect();
-        items.extend(own.get().and_then(|(block, sizes)| {
-            let name = editor.blocks().info(block)?.file_name();
+        items.extend(own.get().and_then(|(block, size)| {
+            let name = editor.blocks().info(block).read()?.file_name();
             let name = name.unwrap_or_else(|| "This block".to_owned());
             Some(TreemapItem {
                 key: block,
                 label: format!("{name} itself"),
-                size: sizes.of(block).ok()??.own,
+                size,
                 opens: false,
             })
         }));
