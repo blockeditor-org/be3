@@ -7,7 +7,6 @@
 
 use std::{cell::RefCell, collections::BTreeMap, path::Path};
 
-use be_block_protocol::Organization;
 use be_lib_sqlite_schema::Database;
 use be_wasm_schema::{Decode, Encode};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -115,21 +114,20 @@ const ACTIVE: &str = "active_account";
 /// settled between them. Found at start, so many ended mid-work (a panic, a kill, power lost).
 const UNCLEAN: &str = "active_unclean_runs";
 
-fn organization_key(saved: &SavedAccount) -> String {
-    format!("organization {} {}", saved.server.key(), saved.id)
-}
-
 /// What `ACTIVE` holds while `saved` is the active account.
 fn active(saved: &SavedAccount) -> Result<Vec<u8>, HostStateError> {
-    Ok(be_wasm_schema::encode(&(
-        saved.server.key().to_owned(),
-        saved.id,
-    ))?)
+    encoded(&(saved.server.key().to_owned(), saved.id))
+}
+
+/// A setting's `value` as it is kept, whose type every later build reads.
+fn encoded<T: Encode>(value: &T) -> Result<Vec<u8>, HostStateError> {
+    const { assert!(T::FROZEN, "a setting of the accounts is of a frozen type") };
+    Ok(be_wasm_schema::encode(value)?)
 }
 
 /// What `accounts.sqlite3` holds that the stack reads: its saved accounts (in the order they
-/// are listed: by name, ignoring ASCII case, then id), its settings (the open account, each
-/// account's last organization and this device's id) and the identity secrets.
+/// are listed: by name, ignoring ASCII case, then id), its settings (the open account, how
+/// often in a row its run ended mid-work, and this device's id) and the identity secrets.
 #[derive(Clone, Debug, Default)]
 pub struct AccountsHeld {
     accounts: Vec<SavedAccount>,
@@ -157,7 +155,6 @@ impl AccountsHeld {
                 self.accounts.retain(|held| !same(held, saved));
                 self.identities
                     .remove(&(saved.server.key().to_owned(), saved.id));
-                self.settings.remove(&organization_key(saved));
                 if self.settings.get(ACTIVE) == active(saved).ok().as_ref() {
                     self.settings.remove(ACTIVE);
                 }
@@ -191,7 +188,7 @@ fn same(held: &SavedAccount, saved: &SavedAccount) -> bool {
 #[derive(Clone)]
 pub enum AccountWrite {
     SaveAccount(SavedAccount),
-    /// Also forgets its identity and last organization, and stops it being the active one.
+    /// Also forgets its identity, and stops it being the active one.
     RemoveAccount(SavedAccount),
     SetSetting(String, Vec<u8>),
     RemoveSettings(Vec<String>),
@@ -242,9 +239,6 @@ impl AccountWrite {
             Self::SetSetting(key, _) if key == ACTIVE => "switching accounts".to_owned(),
             Self::RemoveSettings(keys) if keys.iter().any(|key| key == ACTIVE) => {
                 "switching accounts".to_owned()
-            }
-            Self::SetSetting(key, _) if key.starts_with("organization ") => {
-                "the organization you last opened".to_owned()
             }
             Self::SetLastOrganization(..) => "the organization you last opened".to_owned(),
             Self::SetIdentity(..) => "your unlocked keys".to_owned(),
@@ -315,8 +309,7 @@ impl AccountStore {
     }
 
     fn set_setting<T: Encode>(&self, key: &str, value: &T) -> Result<(), HostStateError> {
-        let value = be_wasm_schema::encode(value)?;
-        self.write(AccountWrite::SetSetting(key.to_owned(), value))
+        self.write(AccountWrite::SetSetting(key.to_owned(), encoded(value)?))
     }
 
     pub fn accounts(&self) -> Result<Vec<SavedAccount>, HostStateError> {
@@ -372,23 +365,6 @@ impl AccountStore {
             saved.clone(),
             organization_id,
         ))
-    }
-
-    pub fn last_organization(
-        &self,
-        saved: &SavedAccount,
-    ) -> Result<Option<Organization>, HostStateError> {
-        self.setting(&organization_key(saved)).map_err(|error| {
-            HostStateError::unreadable(format!("The saved organization does not read: {error}"))
-        })
-    }
-
-    pub fn set_last_organization_details(
-        &self,
-        saved: &SavedAccount,
-        organization: &Organization,
-    ) -> Result<(), HostStateError> {
-        self.set_setting(&organization_key(saved), organization)
     }
 
     pub fn identity(&self, saved: &SavedAccount) -> Result<Option<[u8; 32]>, HostStateError> {
@@ -612,7 +588,6 @@ impl AccountKeeper {
                     "DELETE FROM identity_secrets WHERE server_key = ?1 AND account_id = ?2",
                     params![saved.server.key(), saved.id.to_string()],
                 )?;
-                self.remove_setting(&organization_key(saved))?;
                 if self.setting(ACTIVE)? == Some(active(saved)?) {
                     self.remove_setting(ACTIVE)?;
                 }
