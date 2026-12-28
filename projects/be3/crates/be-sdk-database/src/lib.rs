@@ -116,31 +116,35 @@ fn DatabaseValueRow(
         })
     });
     let set = create_memo(move || {
-        headings.get() && value.with(Option::is_some) && !disabled.get() && unread.get().is_none()
+        value.with(Option::is_some) && !disabled.get() && unread.get().is_none()
     });
     let control_id = id.clone();
     let clear = clearing(field, on_change);
     view! {
         <List spacing=SPACING>
-            <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                <Show value={headings}>
-                    <Text style=TextStyle::CAPTION>{heading}</Text>
-                </Show>
-                <Spacer />
-                <Show value={set}>|| {
-                    let id = id.clone(); view! {
-                        <Toolbar>||
-                            <Button
-                                icon_only=true
-                                glyph=ICON_X
-                                label="Clear"
-                                @test_id={format!("{id}.clear")}
-                                on_click={clear}
-                            />
-                        </Toolbar>
-                    }
-                }</Show>
-            </List>
+            <Show value={headings}>|| {
+                let id = id.clone();
+                view! {
+                    <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
+                        <Text style=TextStyle::CAPTION>{heading}</Text>
+                        <Spacer />
+                        <Show value={set}>|| {
+                            let id = id.clone();
+                            view! {
+                                <Toolbar>||
+                                    <Button
+                                        icon_only=true
+                                        glyph=ICON_X
+                                        label="Clear"
+                                        @test_id={format!("{id}.clear")}
+                                        on_click={clear}
+                                    />
+                                </Toolbar>
+                            }
+                        }</Show>
+                    </List>
+                }
+            }</Show>
             <DatabaseValueControl
                 field={field}
                 value={value}

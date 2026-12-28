@@ -115,11 +115,7 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
             <List spacing=Space::None>
                 <ListItem grow=1.0>
                     <Page>
-                        <List
-                            direction=Direction::Horizontal
-                            align=Align::Center
-                            spacing=Space::Xs2
-                        >
+                        <Toolbar label="Row">||
                             <ListItem grow=1.0 shrink=1.0>
                                 <TextInput
                                     value={Binding::new(title, retitled)}
@@ -129,7 +125,6 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
                                     @test_id={"database-view.detail.title"}
                                 />
                             </ListItem>
-                            <Toolbar label="Row">||
                                 <Button
                                     icon_only=true
                                     glyph=ICON_CHEVRON_UP
@@ -167,8 +162,7 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
                                         />
                                     }}
                                 />
-                            </Toolbar>
-                        </List>
+                        </Toolbar>
                         <List spacing=Space::Xs2>
                             <ForEach value={properties}>|field: Uuid|
                                 <Property data={data} row={row} field={field} />

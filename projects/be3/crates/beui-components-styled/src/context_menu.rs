@@ -1,5 +1,5 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
-use crate::place::{AtPlace, Place};
+use crate::place::{AtPlace, Place, Placed};
 use crate::state_shade::StateShade;
 use beui_view::types::Overflow;
 use beui_view::types::Placement;
@@ -28,7 +28,7 @@ use beui_view::types::Track;
 use beui_view::types::icons::{
     ICON_CHECK, ICON_CHEVRON_DOWN, ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT, ICON_DOT,
 };
-use beui_view::types::{Align, Align2, Direction};
+use beui_view::types::{Align, Align2, Direction, Justify};
 use beui_view::types::{Pos2, Vec2};
 
 const PADDING_HORIZONTAL: Space = Space::Lg;
@@ -67,11 +67,16 @@ pub fn ContextMenu(
 }
 
 /// A text with a selection, growing by `grow`, with the popup and toolbar of the menu it
-/// is placed in: the menu never opens as a sheet, which would cover the text.
+/// is placed in: the menu never opens as a sheet, which would cover the text. A
+/// field in a bar higher than it is in the bar's middle.
 #[component]
 pub(crate) fn TextMenuParts(grow: Prop<f32>, children: Child) -> NodeId {
+    let justify = Placed::here().look(|place| match place {
+        Place::Bar => Justify::Center,
+        _ => Justify::Start,
+    });
     view! {
-        <List spacing=Space::None>
+        <List spacing=Space::None justify>
             <ListItem grow>{children}</ListItem>
             <unstyled::MenuPopup sheet=SheetWhen::Never>|popup: PopupHandle|
                 <MenuFace popup />

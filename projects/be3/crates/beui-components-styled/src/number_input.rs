@@ -5,9 +5,8 @@ use beui_view::types::Overflow;
 use crate::button::ButtonRole;
 use crate::focus_ring::FocusRing;
 use crate::list::List;
-use crate::text::Text;
+use crate::text::{Text, use_text_room};
 use crate::text_input::TextInput;
-use crate::theme::use_tap_room;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::ValueDrag;
 use beui_components_unstyled::{NumberDrag, NumberInputFieldHandle, NumberInputScrubberHandle};
@@ -81,7 +80,7 @@ fn NumberFace(handle: NumberInputScrubberHandle) -> NodeId {
     view! {
         <FocusRing focused offset=Stroke::Focus>
             <Frame
-                height={use_tap_room(Size::Field)}
+                height={use_text_room(Size::Control)}
                 fill={fill}
                 border={Border::DEFAULT}
                 radius=Radius::Md

@@ -4,9 +4,8 @@ use crate::reactive::*;
 use crate::styled::List;
 use crate::styled::*;
 
-/// The controls and rows of an app, by what the device's main pointer is.
 #[test]
-fn a_finger_has_48_points_to_tap_and_a_mouse_less() {
+fn a_pages_controls_are_40_points_high_whatever_points_at_them() {
     let _root = crate::reactive::RootScope::new();
     let shown: [NodeRef; 6] = std::array::from_fn(|_| NodeRef::new());
     let [button, icon, menu, field, number, choice] = shown.clone();
@@ -45,8 +44,7 @@ fn a_finger_has_48_points_to_tap_and_a_mouse_less() {
             .each_ref()
             .map(|node| harness.rect(node.get()).height())
     };
-    let finger = heights(MainPointer::Coarse);
-    assert!(finger.iter().all(|height| *height >= 48.0), "{finger:?}");
-    let mouse = heights(MainPointer::Fine);
-    assert!(mouse.iter().all(|height| *height <= 40.0), "{mouse:?}");
+    for pointer in [MainPointer::Fine, MainPointer::Coarse] {
+        assert_eq!(heights(pointer), [40.0; 6], "{pointer:?}");
+    }
 }
