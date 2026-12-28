@@ -49,6 +49,10 @@ Each fails a whole `./scripts/verify` when it flakes.
   search, for "plan", answered nothing for 60 s though the stack was connected and idle. Alone it
   passes in a second. It installs types for the process (`be_host_staged::install_for_testing`), so
   another test's are the first suspects. Done when: the crate passes in one process.
+- **`every_session_and_profile_the_settings_name_is_there_to_choose`** (be-host-core) failed once in
+  December 2026 after 80 s with "it never got there: None", while the crate's suite and others ran
+  beside it. It passed 6 of 6 alone and 5 of 5 with its suite. Seen, not explained. Done when: why
+  the view never came is found.
 
 ## 61. The search index's commits
 
