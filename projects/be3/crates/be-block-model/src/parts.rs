@@ -28,7 +28,7 @@ use std::{
 };
 
 use be_lib_parts::{ChunkerConfig, Hash, LoadedPart, PartRef, first_chunk};
-use be_wasm_schema::{Error, Items, Key, MAX_DEPTH, Reader, Wire, Writer};
+use be_wasm_schema::{Error, Items, Key, MAX_DEPTH, Number, Reader, Wire, Writer};
 use uuid::Uuid;
 
 use crate::Misread;
@@ -545,7 +545,22 @@ pub(crate) fn most_repeated(stored: usize) -> usize {
 /// are refused, as are values nested past `MAX_DEPTH` and lists that do not hold what they
 /// claim.
 pub fn read(bytes: &[u8]) -> Result<Vec<u8>, Misread> {
+    read_whole(bytes).map(|whole| whole.bytes)
+}
+
+pub(crate) fn read_whole(bytes: &[u8]) -> Result<Whole, Misread> {
     read_within(bytes, most_repeated(bytes.len()))
+}
+
+/// A document put back together from its parts (`read`).
+pub(crate) struct Whole {
+    pub(crate) bytes: Vec<u8>,
+    /// How many levels of messages and lists nest in it, or `u32::MAX` where one of its values is
+    /// of no form this build knows: so no value in it need be walked again for its own
+    /// (`be_wasm_schema::levels`).
+    pub(crate) levels: u32,
+    /// Where each part is in the stored bytes, in order, and its hash.
+    pub(crate) hashes: Vec<(Range<usize>, Hash)>,
 }
 
 /// A document's stored bytes with `rewrite` made of the document as one value, which must leave its
@@ -562,9 +577,12 @@ pub fn rewrite_stored(
 }
 
 /// `read`, letting repeated parts add at most `most_repeated` bytes.
-pub(crate) fn read_within(bytes: &[u8], most_repeated: usize) -> Result<Vec<u8>, Misread> {
+pub(crate) fn read_within(bytes: &[u8], most_repeated: usize) -> Result<Whole, Misread> {
     let mut joining = Joining {
-        rest: bytes,
+        stored: bytes,
+        read: 0,
+        hashes: Vec::new(),
+        levels: 0,
         repeated: 0,
         most_repeated,
         parts: 0,
@@ -574,36 +592,61 @@ pub(crate) fn read_within(bytes: &[u8], most_repeated: usize) -> Result<Vec<u8>,
         return Err(Misread::Damaged);
     }
     let whole = joining.join(wire, contents, 0, &mut HashMap::new())?;
-    match joining.rest.is_empty() {
-        true => Ok(part_bytes(wire, &whole)),
+    match joining.read == bytes.len() {
+        true => Ok(Whole {
+            bytes: part_bytes(wire, &whole),
+            levels: joining.levels,
+            hashes: joining.hashes,
+        }),
         false => Err(Misread::Damaged),
     }
 }
 
 /// Puts a document's parts back together.
 struct Joining<'a> {
-    rest: &'a [u8],
+    stored: &'a [u8],
+    /// How much of `stored` is read.
+    read: usize,
+    /// As in `Whole`, of what is read.
+    hashes: Vec<(Range<usize>, Hash)>,
+    levels: u32,
     repeated: usize,
     most_repeated: usize,
     /// How many parts the one being read is inside.
     parts: usize,
 }
 
-/// The contents of the parts one part names, by hash, once read: borrowed from the stored
-/// bytes where nothing in them moved.
-type Named<'a> = HashMap<Hash, Rc<Cow<'a, [u8]>>>;
+/// The contents of the parts one part names, by hash, once read, and the levels in them (`Whole`):
+/// borrowed from the stored bytes where nothing in them moved.
+type Named<'a> = HashMap<Hash, (Rc<Cow<'a, [u8]>>, u32)>;
 
 impl<'a> Joining<'a> {
     /// The next part's wire type, contents and hash.
     fn next_part(&mut self) -> Result<(Wire, &'a [u8], Hash), Misread> {
-        let mut reader = Reader::new(self.rest);
+        let rest = &self.stored[self.read..];
+        let mut reader = Reader::new(rest);
         let (key, wire, contents) = reader.raw_field()?;
         if key != Key::new(1) {
             return Err(Misread::Damaged);
         }
-        let (part, rest) = self.rest.split_at(self.rest.len() - reader.remaining());
-        self.rest = rest;
-        Ok((wire, contents, Hash::of(part)))
+        let length = rest.len() - reader.remaining();
+        let hash = Hash::of(&rest[..length]);
+        self.hashes.push((self.read..self.read + length, hash));
+        self.read += length;
+        Ok((wire, contents, hash))
+    }
+
+    /// Notes a value that nests no other, of `wire` and `contents`.
+    fn met(&mut self, wire: Wire, contents: &[u8]) {
+        if wire != Wire::Packed {
+            return;
+        }
+        let known = contents.split_first().is_some_and(|(number, bytes)| {
+            Number::of(*number).is_some_and(|number| bytes.len().is_multiple_of(number.size()))
+        });
+        if !known {
+            self.levels = u32::MAX;
+        }
     }
 
     /// A value's contents with every part they name put back, `depth` levels down. Walks all of
@@ -621,6 +664,7 @@ impl<'a> Joining<'a> {
         if depth >= MAX_DEPTH as usize {
             return Err(Misread::Damaged);
         }
+        self.levels = self.levels.max(depth as u32 + 1);
         // None while all read so far is as it was, as it is wherever nothing moved.
         let mut out: Option<Writer> = None;
         let copied = |read: usize| {
@@ -637,6 +681,7 @@ impl<'a> Joining<'a> {
                     Wire::Parts => self.named(held, depth + 1, named)?,
                     _ => (wire, self.join(wire, held, depth + 1, named)?),
                 };
+                self.met(found, &whole);
                 // A message of no fields is written as nothing (`Writer::raw_field`).
                 let nothing = found == Wire::Message && whole.is_empty();
                 if wire == Wire::Parts || nothing || matches!(whole, Cow::Owned(_)) {
@@ -671,7 +716,7 @@ impl<'a> Joining<'a> {
                             out.raw_value(wire, &item);
                         }
                     }
-                    _ => {}
+                    _ => self.met(wire, item),
                 }
             }
             if !items.is_empty() {
@@ -728,7 +773,8 @@ impl<'a> Joining<'a> {
         depth: usize,
         named: &mut Named<'a>,
     ) -> Result<Rc<Cow<'a, [u8]>>, Misread> {
-        if let Some(held) = named.get(&hash) {
+        if let Some((held, levels)) = named.get(&hash) {
+            self.levels = self.levels.max(levels.saturating_add(depth as u32));
             self.repeated = self.repeated.saturating_add(held.len());
             if self.repeated > self.most_repeated {
                 return Err(Misread::Damaged);
@@ -740,6 +786,7 @@ impl<'a> Joining<'a> {
             return Err(Misread::Damaged);
         }
         self.parts += 1;
+        let before = std::mem::take(&mut self.levels);
         let mut inside = HashMap::new();
         let (found, contents) = match found {
             Wire::Parts => self.named(contents, depth, &mut inside)?,
@@ -750,7 +797,12 @@ impl<'a> Joining<'a> {
             return Err(Misread::Damaged);
         }
         let contents = Rc::new(contents);
-        named.insert(hash, Rc::clone(&contents));
+        let levels = match self.levels {
+            u32::MAX => u32::MAX,
+            levels => levels.saturating_sub(depth as u32),
+        };
+        self.levels = self.levels.max(before);
+        named.insert(hash, (Rc::clone(&contents), levels));
         Ok(contents)
     }
 }
@@ -777,11 +829,22 @@ fn joined_list(parts: &[Rc<Cow<'_, [u8]>>]) -> Result<Vec<u8>, Misread> {
 }
 
 /// What a saved document's parts were saved as, by the hash of their bytes, so
-/// a save can hand back those that didn't change.
-pub(crate) fn saved(stored: &be_lib_parts::Stored) -> HashMap<Hash, PartRef> {
+/// a save can hand back those that didn't change. `hashes` are those reading it found (`Whole`).
+pub(crate) fn saved(
+    stored: &be_lib_parts::Stored,
+    hashes: &[(Range<usize>, Hash)],
+) -> HashMap<Hash, PartRef> {
     let mut saved = HashMap::new();
+    let hash = |part: &LoadedPart| {
+        let (range, start) = (part.range(), |at: &(Range<usize>, Hash)| at.0.start as u64);
+        let found = hashes.binary_search_by_key(&range.start, start).ok();
+        found
+            .map(|at| &hashes[at])
+            .filter(|(read, _)| read.end as u64 == range.end)
+            .map_or_else(|| Hash::of(stored.bytes_of(part)), |(_, hash)| *hash)
+    };
     if let Some(root) = &stored.root {
-        learn(stored, root, &mut saved);
+        learn(&hash, root, &mut saved);
     }
     saved
 }
@@ -856,7 +919,11 @@ pub(crate) fn saved_as(
 
 /// A part with children or references was saved as a node of its own bytes
 /// then each child; one without, as its bytes.
-fn learn(stored: &be_lib_parts::Stored, loaded: &LoadedPart, saved: &mut HashMap<Hash, PartRef>) {
+fn learn(
+    hash: &impl Fn(&LoadedPart) -> Hash,
+    loaded: &LoadedPart,
+    saved: &mut HashMap<Hash, PartRef>,
+) {
     match loaded.reference {
         PartRef::Node(_) => {
             let Some((own, children)) = loaded.children.split_first() else {
@@ -865,13 +932,13 @@ fn learn(stored: &be_lib_parts::Stored, loaded: &LoadedPart, saved: &mut HashMap
             if !own.children.is_empty() {
                 return;
             }
-            saved.insert(Hash::of(stored.bytes_of(own)), loaded.reference);
+            saved.insert(hash(own), loaded.reference);
             for child in children {
-                learn(stored, child, saved);
+                learn(hash, child, saved);
             }
         }
         PartRef::Chunk(_) | PartRef::Chunks(_) => {
-            saved.insert(Hash::of(stored.bytes_of(loaded)), loaded.reference);
+            saved.insert(hash(loaded), loaded.reference);
         }
     }
 }
