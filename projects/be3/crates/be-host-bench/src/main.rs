@@ -12,6 +12,7 @@ use beui_paint_snapshot::Snapshot;
 
 mod board;
 mod cores;
+mod desktop;
 mod documents;
 mod drags;
 mod fresh;
@@ -73,6 +74,7 @@ fn main() -> ExitCode {
         [fresh] if fresh == "fresh" => run(LATENCY, fresh::measure),
         [letters] if letters == "letters" => run(LATENCY, letters::measure),
         [recorder] if recorder == "recorder" => run(LATENCY, recorder::measure),
+        [desktop] if desktop == "desktop" => run(LATENCY, desktop::measure),
         [phone] if phone == "phone" => run(LATENCY, phone::measure),
         _ => Err(format!("{arguments:?} names nothing to measure")),
     };
@@ -393,22 +395,34 @@ struct Host {
 
 impl Host {
     fn start(settings: &Settings, size: &str) -> Result<Self, String> {
-        Self::start_on(settings, size, &[], Vec::new())
+        Self::start_with(
+            settings,
+            be_tool_drive::Start {
+                size: size.to_owned(),
+                ..be_tool_drive::Start::default()
+            },
+        )
     }
 
-    fn start_on(
-        settings: &Settings,
-        size: &str,
-        arguments: &[&str],
-        environment: Vec<(String, String)>,
-    ) -> Result<Self, String> {
+    /// Starts it as the desktop (`--desktop`) with the dev workspace open.
+    fn start_desktop(settings: &Settings, start: be_tool_drive::Start) -> Result<Self, String> {
+        let arguments = ["--dev-workspace", "--desktop"];
+        let mut host = Self::start_with(
+            settings,
+            be_tool_drive::Start {
+                arguments: arguments.map(str::to_owned).to_vec(),
+                ..start
+            },
+        )?;
+        host.within(LONG, &["wait", "#desktop.apps"])?;
+        Ok(host)
+    }
+
+    fn start_with(settings: &Settings, start: be_tool_drive::Start) -> Result<Self, String> {
         let driven = Driven::start(be_tool_drive::Start {
             program: settings.program.clone(),
-            arguments: arguments.iter().map(|&words| words.to_owned()).collect(),
-            size: size.to_owned(),
             libraries: settings.libraries.clone(),
-            environment,
-            ..be_tool_drive::Start::default()
+            ..start
         })?;
         Ok(Self {
             driven: Some(driven),
@@ -428,6 +442,19 @@ impl Host {
         self.click("Button \"Dismiss\"")?;
         self.run(&["wait", "not", "Button \"Dismiss\""])?;
         Ok(phrase)
+    }
+
+    /// Adds a block of the type `label` to My files, open in a tab.
+    fn adds(&mut self, label: &str) -> Result<(), String> {
+        self.click("#file-tree.new")?;
+        self.click("MenuItem \"New in My files…\"")?;
+        self.click("#picker.more")?;
+        self.run(&["type", label])?;
+        self.click(&format!("ListBoxOption \"{label}\""))?;
+        self.wait(&format!("TextInput \"Name\" value=\"{label}\" focused"))?;
+        self.run(&["key", "Enter"])?;
+        self.within(LONG, &["wait", &format!("Tab \"{label}\"")])
+            .map(drop)
     }
 
     /// Imports the block file `file` as the gesture `name`, then waits until its folder `folder`
