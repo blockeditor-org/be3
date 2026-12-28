@@ -6,7 +6,7 @@
 //! type refuses it, and the person told why. What the host that runs them reaches of its blocks is
 //! a `TransferHost`'s.
 
-use be_block_content::{BlockMove, ChildChange, DeletedFrom, MoveStep, MovedBlock};
+use be_block_content::{BlockMove, ChildChange, DeletedFrom, Misread, MoveStep, MovedBlock};
 use be_block_graph::BlockParent;
 use be_host_stack::{ChildAnswer, ChildChanged, Refusal};
 use be_sdk_api::Stepped;
@@ -1070,7 +1070,7 @@ impl Transfers {
                 Some(ChildAnswer::Refused(why)) => {
                     match why {
                         Refusal::Type => refuse_forgotten(into, &name),
-                        Refusal::Newer => refuse_newer(into, &name, "moved"),
+                        Refusal::Unread(why) => refuse_unread(into, &name, "moved", why),
                     }
                     return;
                 }
@@ -1202,8 +1202,8 @@ impl Transfers {
                 match answer.answer() {
                     None => self.reorders.push(reorder),
                     Some(ChildAnswer::Refused(Refusal::Type)) => refuse_reorder(parent, child),
-                    Some(ChildAnswer::Refused(Refusal::Newer)) => {
-                        refuse_newer(parent, &name_of(child, "that block"), "moved");
+                    Some(ChildAnswer::Refused(Refusal::Unread(why))) => {
+                        refuse_unread(parent, &name_of(child, "that block"), "moved", why);
                     }
                     Some(ChildAnswer::Made) => self.arrivals.extend(reorder.group),
                     Some(ChildAnswer::Lost) => {}
@@ -1643,7 +1643,9 @@ impl Transfers {
                 Some(ChildAnswer::Refused(why)) => {
                     match why {
                         Refusal::Type => refuse_copy(copy.container),
-                        Refusal::Newer => refuse_newer(copy.container, "that block", "copied"),
+                        Refusal::Unread(why) => {
+                            refuse_unread(copy.container, "that block", "copied", why);
+                        }
                     }
                     continue;
                 }
@@ -2354,8 +2356,8 @@ pub fn name_of(block: Uuid, otherwise: &str) -> String {
 /// A container's type refused to let the block called `child` out (`into` false) or to take it
 /// in.
 fn refuse_transfer(container: Uuid, child: &str, into: bool, why: Refusal) {
-    if why == Refusal::Newer {
-        return refuse_newer(container, child, "moved");
+    if let Refusal::Unread(why) = why {
+        return refuse_unread(container, child, "moved", why);
     }
     let container = name_of(container, "That block");
     be_host_base::notices::refuse(match into {
@@ -2364,15 +2366,20 @@ fn refuse_transfer(container: Uuid, child: &str, into: bool, why: Refusal) {
     });
 }
 
-/// The block called `child` was not `done` (moved or copied), as a newer build changed what
-/// `container` would change: nothing of it waits.
-fn refuse_newer(container: Uuid, child: &str, done: &str) {
+/// The block called `child` was not `done` (moved or copied), as this build does not read what
+/// of `container` would change: nothing of it waits.
+fn refuse_unread(container: Uuid, child: &str, done: &str, why: Misread) {
     let container = name_of(container, "that block");
     let child = capitalized(child);
-    be_host_base::notices::refuse(format!(
-        "{child} wasn't {done}: a newer version of be-host changed {container}. Update this \
-         device, then try again."
-    ));
+    be_host_base::notices::refuse(match why {
+        Misread::Newer => format!(
+            "{child} wasn't {done}: a newer version of be-host changed {container}. Update this \
+             device, then try again."
+        ),
+        Misread::Damaged => {
+            format!("{child} wasn't {done}: some of {container} is damaged.")
+        }
+    });
 }
 
 /// A container cannot put the block called `child` back as it was: it no longer has the step

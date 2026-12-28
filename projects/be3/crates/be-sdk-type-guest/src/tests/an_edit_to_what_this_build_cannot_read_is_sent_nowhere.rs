@@ -7,19 +7,9 @@ use super::*;
 fn an_edit_to_what_this_build_cannot_read_is_sent_nowhere() {
     let mut sim = Sim::<ChecklistContent>::new(1, checklist_module);
     sim.open(0);
+    let (item, newer) = a_pinned_checklist();
+    assert!(sim.change(0, Change::Replace(newer.to_bytes())));
     sim.attach(0, 1, true);
-    let (item, added) = Checklist::add("kept");
-    sim.operate(0, 1, added);
-    sim.operate(
-        0,
-        1,
-        ModelChange::Set {
-            object: item,
-            field: 1,
-            value: be_wasm_schema::encode(&"half".to_owned()).unwrap().into(),
-        }
-        .into(),
-    );
     sim.settle();
     let submitted =
         |sim: &Sim<ChecklistContent>| sim.journal.as_ref().expect("a journal").entries.len();

@@ -92,6 +92,15 @@ pub fn unread(misread: Misread) -> &'static str {
     }
 }
 
+/// What the person is told when a change to `what` is not made because this build does not read it
+/// (`LiveEdit::refuses_child`), as `misread` says.
+pub fn not_changed(what: &str, misread: Misread) -> String {
+    match misread {
+        Misread::Newer => changed_by_newer(what),
+        Misread::Damaged => format!("Some of {what} is damaged, so it can't be changed."),
+    }
+}
+
 /// What the person is told when a change to `what` is not made because a newer build changed it
 /// into what this one does not read (`LiveEdit::refuses`).
 pub fn changed_by_newer(what: &str) -> String {
@@ -440,29 +449,34 @@ pub trait LiveEdit: BlockContent {
         self.locked(operation) == Locked::All
     }
 
-    /// Whether what this build does not read names `block`, and goes on naming it whatever an
-    /// operation asks. No default, as `locked` has none.
-    fn locks_in(&self, block: Uuid) -> bool;
+    /// Why this build does not read what names `block`, if such does: an operation that lets go of
+    /// the block does not find it there. No default, as `locked` has none.
+    fn unread_naming(&self, block: Uuid) -> Option<Misread>;
 
-    /// Whether `operations`, which take blocks in or let those of `leaving` go, cannot be made
-    /// whole: some of what they change is `locked`, or a block that leaves would still be listed
-    /// by what is (`locks_in`). They are then not made at all, as the host goes on by the answer.
-    fn refuses_child(&self, operations: &[Self::Op], leaving: &[Uuid]) -> bool
+    /// Why `operations`, which take blocks in or let those of `leaving` go, cannot be made whole, if
+    /// they cannot: some of what they change is `locked`, or a block that leaves would still be
+    /// listed by what this build does not read (`unread_naming`). They are then not made at all, as
+    /// the host goes on by the answer.
+    fn refuses_child(&self, operations: &[Self::Op], leaving: &[Uuid]) -> Option<Misread>
     where
         Self: Clone,
     {
         let locked = |operation| self.locked(operation) != Locked::Nothing;
         if operations.iter().any(locked) {
-            return true;
+            return Some(Misread::Newer);
         }
-        let mut held = leaving.iter().filter(|block| self.locks_in(**block));
-        held.next().is_some() && {
-            let mut after = self.clone();
-            for operation in operations {
-                after.apply(operation);
-            }
-            leaving.iter().any(|block| after.locks_in(*block))
+        let named = |content: &Self| {
+            let blocks = leaving.iter();
+            blocks
+                .filter_map(|block| content.unread_naming(*block))
+                .max()
+        };
+        named(self)?;
+        let mut after = self.clone();
+        for operation in operations {
+            after.apply(operation);
         }
+        named(&after)
     }
 
     fn apply_touching(&mut self, operation: &Self::Op, touched: &mut Vec<Touched>) {
@@ -560,8 +574,8 @@ macro_rules! locks_nothing {
             $crate::Locked::Nothing
         }
 
-        fn locks_in(&self, _: ::uuid::Uuid) -> bool {
-            false
+        fn unread_naming(&self, _: ::uuid::Uuid) -> Option<$crate::Misread> {
+            None
         }
     };
 }
