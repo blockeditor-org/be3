@@ -162,8 +162,8 @@ Done when each dialog and each way of closing has exactly one form in the protoc
   screens: the surface each screen is drawn into becomes part of the layout commit.
 - `ScreenRequest` carries flags that restate `ViewPlacement` (`docked`, `windows`,
   `host_place`, `anchor_space`, `origin`): each placement variant carries its own data.
-- `FrameReport` has eight lists of rectangles (`painted`, `floating`, `floating_painted`,
-  `marks`, `marks_painted`, `scrims`, `drawing`, `claims`): they become one list of typed
+- `FrameReport` has seven lists of rectangles (`painted`, `floating`, `floating_painted`,
+  `marks`, `marks_painted`, `drawing`, `claims`): they become one list of typed
   regions, each a rectangle and what it is. Overlays drawn inside a view stay in it, since an
   anchored view for each would cost a surface.
 

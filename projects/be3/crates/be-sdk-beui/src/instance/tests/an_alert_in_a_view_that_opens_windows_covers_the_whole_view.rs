@@ -23,7 +23,7 @@ impl crate::BeuiRoot for AlertRoot {
 }
 
 #[test]
-fn an_alert_in_a_view_that_opens_windows_dims_the_whole_view() {
+fn an_alert_in_a_view_that_opens_windows_covers_the_whole_view() {
     let mut session = session::<AlertRoot>(Uuid::new_v4());
     let (placement, mut request) = dock_screen(View::MAIN, 0, false);
     request.windows = true;
@@ -56,16 +56,17 @@ fn an_alert_in_a_view_that_opens_windows_dims_the_whole_view() {
         levels,
         [be_sdk_api::WindowLevel::Normal],
         "the alert opens as a window of its own, at the normal level: an app's dialog never \
-         floats over other programs while its cover dims only the app's view: {opened:?}"
+         floats over other programs while its cover blocks only the app's view: {opened:?}"
     );
     let report = session.report(View::MAIN.id).expect("the frame reports");
-    let scrims: Vec<_> = report.scrims.iter().map(|scrim| scrim.rect).collect();
-    assert_eq!(
-        scrims,
-        [be_sdk_api::Rect {
-            min: be_sdk_api::Pos2::ZERO,
-            max: be_sdk_api::Pos2 { x: 400.0, y: 600.0 },
-        }],
-        "its cover dims the whole view it is opened over, not a corner the size of its window"
-    );
+    // But for where the alert's own window is, which takes its presses itself.
+    for corner in [(1.0, 1.0), (399.0, 1.0), (1.0, 599.0), (399.0, 599.0)] {
+        let at = be_sdk_api::Pos2::new(corner.0, corner.1);
+        assert!(
+            report.floating.iter().any(|rect| rect.contains(at)),
+            "its cover blocks the whole view it is opened over, not a corner the size of its \
+             window: {:?}",
+            report.floating
+        );
+    }
 }

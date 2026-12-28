@@ -1,6 +1,5 @@
 use be_sdk::{Anchored, Frame};
-use be_sdk_api::accessibility::Color;
-use be_sdk_api::{AnchoredPlacement, Scrim, ViewAnchor, ViewEdge, ViewId};
+use be_sdk_api::{AnchoredPlacement, ViewAnchor, ViewEdge, ViewId};
 use be_sdk_beui_platform_api::anchored_view;
 use beui_core::context::Context;
 use beui_core::frame_output::EscapedOutput;
@@ -105,32 +104,8 @@ pub(crate) fn framed(shown: &mut Shown, description: Option<be_sdk::Description>
         changed: std::mem::take(&mut shown.changed),
         painted: own(&layer.painted),
         floating: own(&layer.floating),
-        scrims: layer
-            .scrims
-            .iter()
-            .map(|shown| {
-                scrim(beui_types::layer::Scrim {
-                    rect: shown.rect.translate(-from),
-                    ..*shown
-                })
-            })
-            .collect(),
         description,
         ..Frame::default()
-    }
-}
-
-pub(crate) fn scrim(shown: beui_types::layer::Scrim) -> Scrim {
-    let [red, green, blue, alpha] = shown.color.to_array();
-    Scrim {
-        rect: shown.rect,
-        color: Color {
-            red,
-            green,
-            blue,
-            alpha,
-        },
-        radius: shown.radius,
     }
 }
 

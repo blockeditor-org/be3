@@ -56,7 +56,7 @@ pub(crate) struct WindowsState {
     pub(crate) finger_kept: RefCell<Vec<WindowId>>,
     pub(crate) window_hosting: Cell<WindowHosting>,
     pub(crate) shows_main: Cell<bool>,
-    pub(crate) hosts_scrims: Cell<bool>,
+    pub(crate) paints_scrims: Cell<bool>,
     pub(crate) hosted_effect: Cell<Option<&'static str>>,
     pub(crate) layer_spaces: RefCell<be_lib_stable_hash::HashMap<WindowId, LayerSpace>>,
     pub(crate) layer_dismissals: RefCell<Vec<u64>>,
@@ -98,12 +98,12 @@ impl WindowsState {
         self.keyboard_in_a_window.set(own);
     }
 
-    pub(crate) fn hosts_scrims(&self) -> bool {
-        self.hosts_scrims.get()
+    pub(crate) fn paints_scrims(&self) -> bool {
+        self.paints_scrims.get()
     }
 
-    pub(crate) fn set_hosts_scrims(&self, hosts: bool) {
-        self.hosts_scrims.set(hosts);
+    pub(crate) fn set_paints_scrims(&self, paints: bool) {
+        self.paints_scrims.set(paints);
     }
 
     pub(crate) fn layer_space(&self, window: WindowId) -> Option<LayerSpace> {
@@ -129,7 +129,7 @@ impl WindowsState {
             finger_kept: RefCell::new(Vec::new()),
             window_hosting: Cell::new(WindowHosting::None),
             shows_main: Cell::new(true),
-            hosts_scrims: Cell::new(false),
+            paints_scrims: Cell::new(true),
             hosted_effect: Cell::new(None),
             layer_spaces: RefCell::new(be_lib_stable_hash::HashMap::default()),
             layer_dismissals: RefCell::new(Vec::new()),
