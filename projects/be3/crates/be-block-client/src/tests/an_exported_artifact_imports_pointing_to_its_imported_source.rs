@@ -34,7 +34,7 @@ async fn an_exported_artifact_imports_pointing_to_its_imported_source() {
         saved(source, Some(0), BlockMetadata::named("Source")),
         saved(artifact, Some(0), metadata),
     ];
-    let blocks = transfer::decode(&transfer::encode(&blocks)).unwrap();
+    let blocks = transfer::decode(&transfer::encode(blocks)).unwrap();
 
     let blocks = renumber(blocks);
     let (new_source, new_artifact) = (blocks[1].id, blocks[2].id);

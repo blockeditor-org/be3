@@ -1180,7 +1180,8 @@ instance runs each exporter as a headless editor its root opens
 
 ## Exporting and importing
 
-A block file (`be_block_client::transfer`) holds a tree. host-services'
+A block file (`be_block_client::transfer`) holds a tree: a magic, then one
+`Schema` message of its blocks, each after its parent. host-services'
 `export-block` and `be download` both collect it with
 `be_block_type_host::transfer::collect`: it refuses a block only its owner can
 read, or one inside such a block (a block file opens for anyone; the server
