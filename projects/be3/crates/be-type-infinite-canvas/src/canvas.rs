@@ -525,6 +525,13 @@ impl CanvasEntity {
     pub fn is_locked(&self) -> bool {
         self.locked || self.misread.is_some()
     }
+
+    /// Whether it holds what this build does not read, itself or in a component's value, which a
+    /// copy of it made here would lack.
+    pub fn copies_short(&self) -> bool {
+        let short = |component: &CanvasComponent| !component.unread.is_empty();
+        self.misread.is_some() || self.components.iter().any(short)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
