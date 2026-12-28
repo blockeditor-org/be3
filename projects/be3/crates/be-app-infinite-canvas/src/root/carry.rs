@@ -14,7 +14,7 @@ use be_sdk_beui::beui::drag::{self, Carry, EdgeScroller};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{PointerId, PointerPress, Pos2, Rect, Vec2};
-use be_type_infinite_canvas::CanvasPoint;
+use be_type_infinite_canvas::{CanvasEntity, CanvasPoint};
 use uuid::Uuid;
 
 use crate::geometry::{WorldRect, entity_bounds};
@@ -68,7 +68,12 @@ impl CanvasState {
                     .iter()
                     .map(entity_bounds)
                     .reduce(WorldRect::union)?,
-                self.clip_items(originals).map(|items| {
+                // Out of the canvas they go as a copy, which may lack some of them.
+                match originals.iter().any(CanvasEntity::copies_short) {
+                    true => None,
+                    false => self.clip_items(originals),
+                }
+                .map(|items| {
                     let label = match &originals[..] {
                         [entity] => layer_label(self, entity),
                         several => format!("{} objects", several.len()),
