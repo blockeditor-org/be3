@@ -1,7 +1,7 @@
 # What is in be3
 
 The product, the tooling around it, and the games that build on it. projects/be3/VISION.md says
-why each part exists. projects/monorepo/guides/projects.md says what else the repository holds.
+what it is all meant to become. projects/monorepo/guides/projects.md says what else the repository holds.
 
 ## Crates
 

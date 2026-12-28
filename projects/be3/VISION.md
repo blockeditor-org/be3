@@ -1,396 +1,295 @@
 # Vision
 
-What BE3 is for, and why it has the parts it has. Where a direction is still
-open, it says so. What each part of the repository is lives in
-`projects/be3/guides/repository.md`.
-
-## The problem and the bet
-
-Every application writes files to a file system, and then reinvents, or goes
-without, live collaboration, sharing, permissions, accounts, undo, history and
-teams. BE3 is a bet on a new base for computers: every document is a block, and
-every block gets those from the platform instead of from its application.
-
-It is for the people who use Google Docs, Notion or Obsidian today. A person or
-their company would pay for storage. If outside developers come, an extension
-store could earn something, and if the desktop side gets good enough, hardware
-could. None of that is decided.
-
-## What it has to be
-
-Two things, and neither is enough alone.
-
-- **A strong core for extension.** What a block gets for free has to be good
-  enough that building on BE3 beats building a standalone program, and the app
-  API has to be safe and stable enough for strangers to build on.
-- **Apps that win on their own.** A few apps have to be solid, or new, enough
-  to attract people who don't care about the vision. An app is worth building
-  first when it is clearly better than what people use today, or does something
-  they can't do elsewhere, and shows off the core while doing it. The apps
-  people need from day one (notes, sharing, a calendar) still have to be good.
-
-## The core: layers a block can use
-
-The platform offers layers, and each block uses as many as it needs. What goes
-through a layer gets that layer's guarantees, and nothing else does.
-
-1. **Identity, organization and sharing.** Accounts, workspaces, folders,
-   names, members and permissions. Every block gets these, even one that is
-   only a link.
-2. **Connection setup.** Finding the other people in a block and introducing
-   their clients to each other. A shared game world can stop here: BE3 sets up
-   the join, and the game talks over a channel of its own.
-3. **Storage and history.** Encrypted, content-addressed bytes, commits, and
-   three-way merge of offline edits. The server stores objects it can't read.
-4. **Live sync.** Today every block goes through a live session whose server
-   numbers each sealed operation into one order, so nothing has to be a CRDT. Once apps can
-   provide block types, an app should be able to bring its own instead: a
-   CRDT that needs no true order, OT, or a game's own netcode that has no
-   operations at all, while still using the layers below.
-5. **The built-in model.** `be_block_model` documents get merging, undo and
-   addressing of their parts without writing them. Most first-party editors use
-   it.
-
-Some blocks stop early:
-
-- **A document kept by another service** is a link. The service keeps its own
-  data, and BE3 gives the link a name, a place in a folder, and sharing (layer
-  1).
-- **A shared game world** uses layers 1 and 2.
-- **A foreign file**, a format with no editor of its own, uses layer 3 as a
-  blob. A blob can't be edited live, so it is locked instead, like cloud saves
-  in games but a little better:
-  - "Alex is editing this file. Edit anyway?"
-  - "You are offline. Edit anyway?"
-  - "This file was edited offline. Keep your version or theirs?", with a preview
-    of both, so the choice isn't blind. Both versions stay in history, so a
-    wrong choice can be undone. The stack already keeps the losing side of a
-    conflicted merge as a commit (a replica's `Command::Stash`).
-
-The guarantees follow the layers. "The server can't read it" and "every later
-version can open it" hold only for what is stored in layer 3. A link or a game's
-own channel keeps neither, and the host should be honest about that.
-
-## Extension
-
-Every editor belongs to an app, so that eventually anyone can write one.
-
-**Kinds.** Apps are wasm only today. Native apps existed once and were
-dropped to save maintenance effort for now; they will come back. Web apps
-will be a third kind, supported on every platform: webtech is possibly the most
-popular way to build a GUI there is. The protocol stays the same for all three,
-and free of any one GUI framework. What differs is how messages travel and how
-images are passed: wasm and native apps hand over GPU textures, and a web
-app passes none, the host just deals with it.
-
-**Trust.** Apps aren't properly sandboxed yet. The baseline to reach is that
-the host can safely and automatically preview what an app draws, on your own
-machine, even when a malicious person sent you the app. That is the least an
-app can be trusted with. Installing one, so that it shows up in the add-block
-menu and elsewhere, is a higher level of trust. Until the baseline holds, the
-first release has to be more careful, and should not run an app without the
-user confirming it.
-
-**Licenses.** A core app may be GPL or AGPL, since an app is a separate
-program, but the host must still build without it.
-
-**Entry points.** The file tree is the only way into a block today. An editor
-may want an entry point of its own, the way the Google Sheets app on Android
-opens to your sheets and a button to make one. Not designed yet.
-
-**Connected apps.** A third party's own product, with its own website and
-login, should be able to connect to a person's account and edit blocks of its
-types wherever they are, without our involvement and on any server.
-`projects/be3/plans/deferred/connected_apps.md` has the design, which waits for the server protocol
-to be frozen.
-
-## Where it runs
-
-- **Linux, Windows, macOS, the web and Android** run today.
-- **iOS** is required before a release. It is deferred because it is hard to
-  build for and there is no iPhone to test on. The host feels more like Android
-  than iOS today, so after the basic port its behaviour needs close attention:
-  back navigation, sheets, long press, text selection and scrolling.
-- **The desktop.** If BE3 is the base of a computer, it has to be able to be the
-  computer. As a login session (`BEUI_PLATFORM=drm be-host --desktop`), be-host is a Wayland compositor whose shell is
-  an app (`projects/be3/guides/desktop.md`, `projects/be3/guides/desktop/linux.md`). On Linux, a foreign file's own program
-  can then open inside a tab; elsewhere it opens in a separate app, and web and
-  Android can't open it at all.
-- **The PineNote** (`projects/be3/guides/pinenote.md`) is supported because it is a device we
-  own. It shows the host owning a tablet's whole UI, at the cost of some e-paper
-  specific work.
-- **Embedded Linux**, maybe. A GUI framework with a DRM backend could compete
-  with Slint, Qt Quick, LVGL and flutter-pi there, if its footprint and
-  performance are good enough.
-
-## Stances
-
-- **No reach to strangers.** Every sharing or messaging relationship starts with
-  a contact link given outside the host. That rules out spam, discovery and
-  moderation problems, and is a stance on privacy and social features.
-- **Being able to leave.** Export to plain files is part of trusting the host with
-  your notes, and doubles as a second backup.
-- **Frozen formats, later.** Nobody trusts an app with their notes if an update
-  can break them. While no real data is stored, formats change freely; once
-  people rely on be3, its formats freeze (`projects/be3/guides/frozen_formats.md`).
-
-## Decisions
-
-**Why beui.** The host needs a GUI framework that works without compromises on
-desktop, mobile and web, and isn't webtech. No big option does that:
-
-- Flutter is the closest. It draws its own pixels everywhere, but on the web it
-  has a large download, text input and selection that never feel native, and
-  accessibility through a shadow DOM. It is also Dart.
-- Compose Multiplatform, Qt, Avalonia and Uno are each strong somewhere and
-  weak on the web or on mobile.
-- The Rust options (Slint, Makepad, iced, egui, Dioxus, GPUI, Xilem) are small,
-  so choosing one means owning it anyway and working around what's broken. If
-  we have to own a framework to make it good, it may as well be ours.
-
-The project's own needs point the same way: apps are sandboxed guests that
-render offscreen and hand over GPU textures, and the same UI is also a desktop
-shell. Owning the framework means owning text shaping, IME, accessibility
-(through AccessKit) and every platform's quirks. Drawn on the web, beui has Flutter's
-problems, and Rust's wasm binaries stay large, though it already feels better
-there than Flutter. The HTML core, below, is how it leaves them.
-
-A compositor isn't usually written with a GUI framework: most composite client
-buffers with simple GPU operations. GNOME Shell, KWin and COSMIC (smithay with
-iced) do put one in the shell. What matters is that client windows stay
-textures passed straight through, so the framework costs only what the shell
-itself draws.
-
-**beui on the web is the DOM.** Swapping leaf elements of a drawn page for real
-DOM ones, as Flutter's platform views do, costs the same everywhere: a DOM
-element can't sit between two layers beui draws, it must follow beui's clips
-and scrolling without lagging a frame, and input and focus move between the
-two. So beui has two cores under the same components (`projects/be3/guides/beui.md`,
-Cores): the native one draws everything itself, and on the web the HTML one
-makes each primitive a DOM element, so the browser lays out, focuses and
-selects, pages render on the server and hydrate, and find in page and screen
-readers see real content. beui keeps text editing its own in the first
-version, the same code on both cores (the browser's EditContext and password
-inputs may follow), and owns drawing, the escape hatch (`Drawing`) on both.
-Apps stay on canvas on the web for now, and later become iframes that could
-run the HTML core themselves. be-root, the host's UI, is drawn on the web too
-(`projects/be3/plans/host_as_platform_adapter.md`); moving it to the HTML core is left to a
-later plan.
-
-**beui's layers.** beui is used only inside BE3 today, so its layers can be made clean and
-simple whatever that costs in application code. Each layer has a picture of what it is for:
-
-- **The tree** (beui-tree) gives `view!`, components, `Show`, `ForEach`, `Keyed`, `KeepAlive`
-  and the rest for free over any tree, and makes a new tree easy to write: the HTML core's DOM,
-  rendered on a server or live in a page; beui's retained nodes; and anything else worth
-  writing as tags, such as rich text spans, a chat message's action rows, a 3D scene or a game's
-  own GUI (`projects/be3/guides/beui/core.md`).
-- **The cores** are mechanism and little else: layout, paint, hit testing, raw input, who owns a
-  finger, focus, stacking and accessibility. The DOM core and the drawn core are both small;
-  everything interesting is in unstyled. The drawn core's retained tree is built for beui's
-  reactive layer and is not a product of its own
-  (`projects/be3/decisions/beui_behaviour_lives_in_unstyled_components.md`,
-  `projects/be3/decisions/beui_touch_claims_are_core_arbitration.md`, `projects/be3/guides/beui/core.md`,
-  `projects/be3/decisions/beui_drags_are_recognised_in_unstyled.md`).
-- **Unstyled** has all the fiddly behaviour and no look at all. Its components are parts a caller
-  places and styles by composing, as with headless libraries on the web, so an app that wants
-  its own brand composes its own styled layer and inherits behaviour without inheriting style.
-  Where a browser element serves better, unstyled is where it picks one
-  (`projects/be3/decisions/beui_unstyled_is_styled_by_composing_parts.md`, `projects/be3/plans/beui_unstyled_parts.md`).
-- **Styled** says what, not how it looks. The bar: the same styled API could be reimplemented
-  with terminal widgets, or with Cocoa and Android views, and apps would not change. We don't
-  plan to; it is the measure of the API. Custom-drawn content is the one explicit exception
-  (`projects/be3/decisions/beui_styled_api_is_semantic.md`).
-- **Collections** are one model shown in interchangeable arrangements: a folder as a tree or as
-  icons keeps its selection, a rename in progress and a drag when the view changes, and a column
-  view or a treemap is another arrangement, not another component (`projects/be3/plans/deferred/beui_collections.md`).
-- **The platforms** are a window library, like SDL or GLFW, that knows nothing of beui: windows,
-  every event, pacing, the clipboard, files, the input method and accessibility, on every
-  platform beui runs on. beui's runner is one program on them, and be-host's native shell
-  another. Space and headsets provide the same window interface on top of them
-  (`projects/be3/plans/beui_platforms_stand_alone.md`, `projects/be3/plans/space_in_a_guest.md`).
-
-**Why one server order instead of a CRDT.** A single order makes merging, undo
-and the wire protocol simple, and lets an editor use plain data. Offline edits
-merge three ways over the stored bytes, so a wholesale rewrite conflicts
-visibly instead of interleaving. A block that is better as a CRDT can still be
-one (layer 4).
-
-## Editors
-
-Each editor's own direction. Most are early, and existing ones aren't
-necessarily the ones that should exist.
-
-### Text
-
-A core app for the first release, and the base of note keeping
-(`projects/be3/plans/deferred/daily_driver.md`). It has to be fast on large files and feel native,
-including text input on the web.
-
-### Infinite canvas
-
-A core app for the first release. Slides are canvases, so it is also the base
-of presentations. It is headed to be a general 2D vector and raster image
-editor with profiles for different tasks, like Affinity's: prototyping (like
-Excalidraw, and first), vector, raster and interactivity. A profile is how you
-view a canvas, not part of it. `projects/be3/plans/deferred/canvas.md` has the plan.
-
-### Files, folders and the workspace
-
-Where you find and organize everything. The file tree is today's only entry
-point (see Extension). A folder shows as a tree or as icons of either size, one collection
-in different arrangements, with columns to come (`projects/be3/plans/deferred/beui_collections.md`). Search, history, trash and export (`projects/be3/plans/deferred/daily_driver.md`, phase 7) come next.
-`be sync` keeps a folder and a directory on disk in step both ways
-(`projects/be3/guides/sync.md`), so that be-host can one day hold its own source code while
-buck2, editors, CI and agents still read real files.
-
-### Version control
-
-Version control is a powerful tool that only programmers get. The aim is to
-make it good and easy enough for anyone, and good enough that this repository
-could keep its source in be-host instead of git. Because collaboration is
-already offline merges plus live edits, a third-party editor shouldn't need
-special support to get it.
-
-The model follows jj (Jujutsu) because its ideas are also the friendly ones.
-There is nothing to stage and nothing "uncommitted": your edits are the current
-change, kept as you make them, and saving it is giving it a description, after
-which a new change starts on top. A change keeps its identity when it is
-rewritten. A clash between two sets of edits is recorded in the change rather
-than blocking you: you can keep working, save, and sort it out later. Every
-step is in a log, and any of them can be undone, so nothing a person does in
-it is a trap.
-
-Revision history and version control are one concept, seen at two sizes. A
-block's revision history is its line of changes: each autosave is a revision,
-and naming one (a bookmark) marks a point worth keeping. A saved change is the
-same thing across many blocks: a named snapshot of every block in a versioned
-tree, made of the revisions those blocks went through since the last one. The
-current change is simply the newest, unnamed end of that line. Still to do:
-autosaves of a block inside a checkout should carry the current change's id
-(commits already have the field), so a block's History panel can group its
-revisions by the change they belong to and show its description, and a block
-outside any repository keeps the plain line it has now.
-
-### Database
-
-Holds structured data, including the project's own tracker
-(`projects/be3/guides/tracker.md`). **Open:** views should probably work like Notion's: rows
-have properties, and a view filters and lays out the same rows as a table, a
-board or a calendar. If any block could carry properties, the calendar would be
-a view over blocks with a date and the map one over blocks with a place.
-
-### Calendar
-
-If BE3 is your computer, it needs a calendar. It is a database view that lays
-out rows by a date field, by month, week or day; the desktop's clock opens one.
-Later, a view over dated blocks, as above.
-
-### Map
-
-For notes tied to places. The current editor isn't that experience yet. It
-might become a view over location metadata, as above.
-
-### Chat
-
-A group chat is a block (projects/be3/guides/chat.md): it gets members, permissions and
-history from the core, and links to the documents it talks about. Its
-messages, edits, reactions and deletions are entries of its signed log, each
-its author's, ordered and stamped by the server, so a long chat reads only the
-pages on screen and nobody but a message's author changes it; its content
-keeps drafts and the blocks messages carry. The editor sends, replies, edits,
-reacts and deletes, shows sending state and unread counts; sending notifies
-members who are away.
-
-### Presentation
-
-A deck of slides, each one a canvas, with speaker notes for each slide (a
-text block, made on first use). `projects/be3/plans/deferred/presentation.md` lists later
-ideas, such as a presenter view and following the presenter live.
-
-### Pixel art and video
-
-Candidates for apps done well. Pixel art merges into the canvas's raster
-profile, which might grow to be nearly as good as Aseprite. Light video editing
-might be done well, or be dropped in favour of storing other tools' files as
-foreign files.
-
-### Image, audio and PDF
-
-Viewers for the files people keep. They show that the stack streams large files
-instead of loading them whole.
-
-### E-book reader
-
-Today, on the Linux desktop sessions (the PineNote first), a book opens in
-KOReader, a Wayland program in a tab, which resumes where you left off with no
-setup. It is the PineNote's default reader, and its typesetting (crengine) is
-what people choose it for.
-
-Later, a reader of our own on beui, for every platform. What it should do
-better than KOReader is lay out only three pages, the previous, the current and
-the next, never a whole chapter or book as crengine and MuPDF do. Pages are
-anchored on the current page's top-left word: that word stays the top-left word
-through a change of font, size or rotation, and it is what is stored as the
-reading position (an EPUB CFI to the word, with a short quote and a fraction of
-the book as fallbacks for a changed edition), so every device opens at the same
-word. The next page is laid out forward from the first line that did not fit,
-the previous one backward from the anchor, which can leave it short, as
-Kindle's reader does. Without a whole-book layout there are no page numbers:
-locations come from character counts, which also give the time left in a
-chapter.
-
-The book's XHTML and CSS are lowered into blocks of styled spans, close to what
-a text block holds, so importing a book as text blocks is a cheap extra, and
-the same paginated view could read any long text block. Fixed-layout EPUBs need
-a browser engine and are left out. The PDF editor and this reader could share a
-reader shell (page turns, positions, highlights, contents, search), not an
-engine.
-
-### Browser tab
-
-Paused. A system web view never worked well. A real browser means embedding
-Chromium, and would make sense once be-host can be your whole desktop. Sharing a tab, so someone
-else sees your browser live, is one possible direction.
-
-### Games
-
-A game is an application, so if the platform is good it has to run games. The
-tabletop games (chess, checkers and others, as deterministic wasm modules) and
-the logic game (a video game concept with some time put into it) are separate
-projects that show what the app API can build once it is safe for third
-parties and frozen. A shared game world that only uses BE3 to join (layers 1
-and 2) is another shape a game can take.
-
-### 3D scene
-
-An experiment that might grow into a persistent VR world.
-
-### Settings and the desktop shell
-
-Settings are blocks too, so they sync and can be shared like any other. The
-desktop shell is the editor that makes be-host a desktop.
-
-### Terminal
-
-A terminal block runs its shell on a machine its owner chose, reached through
-the server, so any client can use a real terminal on a real machine, the web
-and Android included (`projects/be3/guides/terminal.md`). The traffic is sealed like every
-other session message. Sharing one hands out a shell as the host's user, so
-sharing it needs warnings and a read-only default before a public release.
-A terminal in the desktop session, running on the machine itself, is still
-planned.
-
-### Debug and example editors
-
-The counter, triangle, pan-and-zoom, beui gallery, block-debug and checklist
-editors are examples, tests and experiments, not apps.
-
-## Open questions
-
-- How far the version control UI can go for someone who has never used git:
-  whether branches need a plainer name, and how the change graph is drawn.
-- Property-based views, as described under Database.
-- How an app provides its own live sync, and what the host tells people about
-  the guarantees such a block keeps.
-- Entry points other than the file tree.
+What BE3 is meant to become. This document covers the destination only: it does not say what is
+built, how it is built, or in what order. "Must" marks what BE3 fails without. "Should" marks what
+it aims for and may give up for a good reason.
+
+## 1. Purpose
+
+Every application saves its own files, then builds its own collaboration, sharing, permissions,
+accounts, undo, history and search, or goes without them. People pay for that twice: their work is
+split across services that don't work together, and most software never gets these things at all.
+
+BE3 is a new base for personal computing. Everything a person makes is a **block**, and every block
+gets those features from the platform instead of from its application. Work belongs to the people who
+made it, stays private to those they choose, and opens in any application that understands it.
+
+If BE3 succeeds, a small app written by one person over a weekend has collaboration, offline use,
+sharing and history as good as the best products of large companies.
+
+## 2. Who it is for
+
+- **People who keep and share documents.** Those who use Google Docs, Notion or Obsidian today, for
+  themselves, their family or their team. They come for the apps and never need to know what a
+  block is.
+- **Teams and organizations** that want shared work without handing its contents to a vendor.
+- **Developers** who want to write an app and not the infrastructure under it.
+- **People who want a computer of their own**, on which all of this is the desktop itself.
+
+When their needs conflict, the first group wins. A platform nobody uses for its apps attracts no
+developers.
+
+## 3. Principles
+
+In order. When two conflict, the earlier one wins.
+
+1. **Never lose work.** A power cut may cost the last moments of typing. It must never cost hours of
+   work, or a file someone has had for years, and neither may a conflict, a lost connection, an
+   update or a mistake. What was done can be undone. What was deleted waits in the trash long
+   enough to notice a mistake, and is then removed for good without anyone having to empty it.
+   History thins out as it ages, dropping the many small steps in between and then old versions.
+   What a person has not deleted stays, in its current version and in any version they chose to
+   keep.
+2. **Private by construction.** Whoever runs the server can't read what is stored on it. Where a
+   feature can't keep that promise, the product says so where the person decides to use it.
+3. **The person is in control.** We must not be able to push anyone out. Someone who dislikes a
+   change can go back to the version before it and keep working, because old versions keep running.
+   They can write and run apps of their own with no restrictions, run their own server, and replace
+   any part of the system down to the bootloader, wherever the device allows it.
+4. **Works offline.** The network makes BE3 better but is not needed to work. Being offline is a
+   normal state, not an error.
+5. **Fast.** Opening, typing, scrolling and drawing feel immediate, on a modest phone and in a very
+   large document.
+6. **The same everywhere.** A person's work opens, and can be edited, on every device they own, as
+   far as the device's maker allows.
+7. **Approachable and deep.** A newcomer can start without setup or a manual, and it is hard for them
+   to end up in a confusing or broken state. The power user's features are all there too, found as
+   they are needed. There is no "advanced mode" switch between the two.
+
+## 4. Blocks
+
+A block is one thing a person made or keeps: a note, a drawing, a table, a conversation, a folder, a
+photo, a game world, a link to something elsewhere.
+
+Every block must:
+
+- have a name, a place, an owner and a list of who may do what with it;
+- be linkable from any other block, with links that survive renames and moves;
+- be findable by its name;
+- have a history that can be browsed, compared and restored, in full detail for recent changes and
+  more coarsely further back;
+- take part in version control: two versions that grew apart from a common one can be compared and
+  merged, even if for some kinds of block merging only means choosing a side.
+
+Other abilities are for each app to offer or not. Being shown live and editable inside another block
+is one, so that a drawing in a note is the drawing and not a picture of it. Having its contents
+searched is another, which a password manager would rightly refuse. BE3's own apps should offer
+nearly all of them wherever they make sense.
+
+### 4.1 What the platform provides
+
+The platform offers its services as layers. A block uses as many as suit it, and gets the guarantees
+of those it uses.
+
+1. **Identity, organization and sharing**: who people are, where the block lives and who may reach
+   it. Every block has these, even one that is only a link to another service.
+2. **Connection**: bringing the people in a block together, so that their devices can talk directly.
+3. **Storage and history**: private, durable, versioned contents of any size, with changes made
+   offline merged later. What a block only links to has whatever history its own service keeps.
+4. **Live collaboration**: everyone sees each other's edits and presence as they happen. An app may
+   bring its own way of doing this and keep the layers above.
+5. **A ready-made document model**: collaboration, merging and undo without the app's author having
+   to think about any of them.
+
+### 4.2 Files from elsewhere
+
+BE3 must accept any file, including kinds it doesn't understand. Those are stored, shared, versioned
+and searched by name like anything else, and open in the program that does understand them where
+there is one. Where two people's changes can't be merged, BE3 warns before they collide, shows both
+versions when they do, and keeps the one not chosen.
+
+Export to other formats is a feature to weigh for each kind of block, worth building where a good
+format exists. Plain documents must have it.
+
+## 5. Working together
+
+- **Sharing is one idea.** The same few levels of access work for every block, whether shared with
+  one person, a team or anyone holding a link. Sharing a folder shares what is in it.
+- **A link is enough.** Someone sent a link should be looking at the block within seconds, in a
+  browser, with nothing installed. If its owner allows it, they need no account either.
+- **No reach to strangers.** Every relationship starts outside BE3, with a link one person gives
+  another. There is no directory of people, no public feed and no way to message someone who
+  didn't invite it. The app store (section 6) is the one place where strangers' work is on show,
+  and people go to it; it doesn't come to them.
+- **Authorship can be trusted.** Who wrote something can be checked, not merely claimed. Neither the
+  server nor another member can put words in someone's mouth.
+- **Shared doesn't have to mean fully visible.** A block can be run by one member for others who see
+  only their part of it: a game with hidden cards, an exam, a private poll.
+- **Notifications serve the person.** They come only from what a person chose to be part of, are
+  easy to silence, and reveal nothing to the services that carry them.
+
+### 5.1 History and versions
+
+Version control is one of the best tools programmers have, and almost nobody else gets it. BE3 must
+bring it to everyone. Trying an idea on a separate copy, seeing what changed and bringing it back
+should be as ordinary as making a folder, for a novel or a floor plan as much as for code.
+
+It has no traps: nothing is ever "uncommitted", conflicts wait until someone is ready to resolve
+them, and every step can be undone. The history of one document and the versions of a whole project
+are the same idea at two sizes. It must also be good enough for programmers to prefer it, including
+for BE3's own source.
+
+### 5.2 Organizations
+
+An organization can set policies, manage members and recover its work when someone leaves. What is
+kept inside an organization is the organization's, and its administrators' powers over it are
+visible to its members.
+
+A person's own work belongs outside it, in a separate organization of their own, which no other can
+read, restrict or delete. Where an employer manages the device itself, that separation isn't enough:
+personal work then belongs on another account and another device, and BE3 should say so.
+
+### 5.3 Delegated access
+
+A person can give a program access to a chosen part of their account: a script that runs every night,
+a machine that serves a terminal, an AI agent working on a project. The program has an identity of
+its own, reaches only what it was given, works on the same blocks as everyone else, and leaves a
+history showing what it did. The person who made it can see its access, undo its work or end it at
+any moment.
+
+AI agents are one use of this and get no special standing. BE3 favours no AI provider, works
+completely with none, and sends nothing to one unless the person asked for it.
+
+## 6. Apps
+
+Everything a person edits or views is handled by an app, including what ships with BE3. First-party
+apps use the same means as anyone else's. If one needs something others can't have, the platform is
+missing something.
+
+- **Anyone can publish an app**, without our permission or involvement. We run a store, where people
+  can find good apps, but it is never the only way to get one.
+- **Opening is safe.** Seeing a block sent by a stranger, in an app written by a stranger, must not
+  put a person's device or other work at risk. Installing an app is a separate, deliberate step that
+  gives it more trust.
+- **Apps get only what they are given.** An app reaches the blocks and services a person allowed and
+  nothing else. Anything that lets data leave the device is asked for in plain language.
+- **Apps can't disappear.** Installing an app puts it in the person's workspace, as a block like any
+  other. It and its earlier releases stay, whatever becomes of its publisher or the store, so what
+  was made with it can always be opened. BE3 can't promise this for an app that is only a link to a
+  web service, or that ships only for particular machines, and says so before it is installed. An old
+  app may lose dangerous abilities, such as reaching the network, but it keeps running.
+- **People choose their apps.** Several apps may edit the same kind of block.
+- **Any technology.** Apps may be written in any language and with any interface toolkit, including
+  web technology. BE3 offers a toolkit of its own that makes a good app the easy result, and never
+  requires it.
+- **Outside products can connect.** A product with its own site and login can work with a person's
+  blocks where they already are, on whichever server, limited to what that person agreed to.
+- **A stable platform.** Once apps from others are welcome, an update to BE3 does not break them.
+
+## 7. First-party apps
+
+BE3 puts forward only apps that are really good. One we maintain that isn't there yet is distributed
+separately or kept out of the way, never offered beside the good ones.
+
+### 7.1 Core
+
+These decide whether anyone uses BE3.
+
+- **Files.** Where everything is found and organized: folders, search, recent work, shared work and
+  trash. As familiar as a file manager, and as quick as typing a name. People who live in one app
+  should also be able to start there instead.
+- **Text.** Notes and long documents, from a shopping list to a book, and code. Quick to open,
+  pleasant to write in, and as good for links between notes as the best note-keeping apps.
+- **Canvas.** An endless surface for sketching, diagrams and thinking together, as quick to reach for
+  as a sheet of paper. It shows only the tools the task needs, so deeper kinds of 2D work can be
+  modes of it (section 7.3).
+- **Database.** Structured information that a person can shape without being a programmer, seen as a
+  table, a board, a calendar or a map. Good enough to run a project on.
+- **Chat.** Conversations beside the work they are about, private to their members.
+
+### 7.2 The desktop environment
+
+What a complete and useful computer is expected to have, on a phone, a folding phone, a tablet, a
+laptop, a desktop or a headset, each fitted to that device. These include settings, a calculator, a
+clock, a calendar, a camera, maps, a web browser, a terminal, a book reader, and viewers for photos,
+music, video and PDF.
+
+### 7.3 The productivity suite
+
+Full tools for particular kinds of work, for those who need them:
+
+- **Presentations**, from making the slides to showing them to a room or to people far away.
+- **Video editing**, fully featured.
+- **Vector graphics**, fully featured, probably as a mode of the canvas.
+- **Pixel art**, fully featured, probably as a mode of the canvas.
+
+### 7.4 Games and experiments
+
+Games, 3D worlds and other experiments show what the platform can carry beyond documents. They
+should push the platform forward, and must never slow the core apps down.
+
+## 8. Where it runs
+
+- **Linux, Windows, macOS, Android and the web** are all first-class. None is a cut-down companion to
+  another. The interface follows the habits of the device it is on: touch, pen, mouse and keyboard
+  are each a complete way to use it.
+- **iOS is a companion.** BE3's own apps should be as good there as anywhere, but Apple's rules rule
+  out part of the vision: people can't go back to older apps or run their own, only some apps from
+  others can run, and those that do run slower. For a good experience on iOS, the maker of an app
+  will need to ship it in Apple's store as an app of its own, connected to the person's blocks.
+- **The web needs no apology.** In a browser, BE3 behaves as a good web page does: it loads quickly,
+  its text can be selected and found, and browser and accessibility tools work with it.
+- **BE3 as the computer.** On hardware a person chooses, BE3 is the whole desktop: it starts with
+  the machine, manages its windows, displays and settings, and runs ordinary programs beside
+  blocks. A person's desktop is then available wherever they sign in.
+- **Unusual devices.** E-paper tablets and headsets are worth supporting where BE3 can be better
+  than what they ship with. In a headset, the same work is laid out in space. It is not a separate
+  product.
+
+### 8.1 For everyone
+
+BE3 must be fully usable with a screen reader, by keyboard alone, and at any text size. It must work
+in any language and writing direction. These hold for apps by default, so an author has to go out of
+their way to break them.
+
+## 9. Servers and trust
+
+- **Anyone can run a server**, with every feature and without contacting us. One person with a small
+  machine should be able to keep one running.
+- **No server is needed** for someone who keeps their work on one device. They can add one later
+  without starting over.
+- **One client, many servers.** A person can use accounts on several servers side by side.
+- **The server is not trusted** with the contents of blocks, or to say who someone is. It should
+  learn as little as it can about the rest, and what it does learn is documented plainly.
+- **Keys must not be a burden.** Adding a device or recovering an account must be something an
+  ordinary person can do without help. They are told clearly, in advance, what can't be recovered.
+- **What is saved stays readable.** From the first public release, every later version opens
+  everything an earlier one saved.
+
+### 9.1 Abuse
+
+Private storage and public links can be misused, and whoever runs a server can't look inside to
+check. The answer starts where things become public: anyone who can open a block can report it, along
+with what is needed to see it, and links posted openly on the internet can be looked for and
+followed. What people keep to themselves or share privately stays unseen.
+
+## 10. What it will not be
+
+- **A social network.** No public profiles, followers, feeds or discovery of people.
+- **An importer of every service.** It can link to work kept elsewhere, but does not try to mirror
+  other products.
+- **A platform only for programmers.** Anything that can be done only by writing code or running a
+  command is unfinished for everyone else.
+
+## 11. How we will know
+
+Each of these is a level of trust that people give BE3, and each rests on the one before.
+
+1. **Someone keeps their own notes in it**, and would not go back.
+2. **They share it with people who don't care how it works**, and those people stay.
+3. **A team runs its work on it**, as this project does.
+4. **A stranger publishes an app** that people use, and never needed our help.
+5. **Someone's computer runs it**, and they don't miss what they had before.
+
+## 12. Open questions
+
+- How much version control can someone who has never heard of it use, and in what words?
+- How does a person tell at a glance which guarantees a block keeps, when an app brings its own
+  collaboration or the block lives in another service?
+- How does an older version of an app, which a person chose to keep, work on a block that a newer
+  version has since changed?
+- What does an app have to be to appear in the store, who decides, and how much may its publisher and
+  its users say to each other there without it becoming a way to reach strangers?
+- Should a person's own device check what is behind a public link, and report it automatically? It
+  would catch more abuse. It would also have software reporting on the person it works for, which
+  sits badly with the second and third principles.
