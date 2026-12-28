@@ -25,8 +25,6 @@ pub(crate) use announcements::{Announcing, Made};
 
 type Backend = sqlite::SqliteRefs;
 
-const VERSION: u8 = 1;
-
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct Scope {
     pub server: String,
@@ -5003,18 +5001,13 @@ fn listing_entry_row(listing: &Listing, block: Uuid) -> Row {
 }
 
 fn encode<T: Encode>(value: &T) -> Vec<u8> {
-    let mut w = Writer::new();
-    w.bytes(&[VERSION]);
-    w.field(be_wasm_schema::Key::new(1), value)
-        .expect("a refs record always encodes");
-    w.into_bytes()
+    be_wasm_schema::encode(value).expect("a refs record always encodes")
 }
 
 fn decode<T: for<'any> Decode<'any>>(bytes: &[u8]) -> Result<T, StoreError> {
-    match bytes.split_first() {
-        Some((&VERSION, rest)) => Ok(be_wasm_schema::decode(rest)?),
-        Some(_) => Err(StoreError::Newer),
-        None => Err(StoreError::Corrupt),
+    match bytes.is_empty() {
+        true => Err(StoreError::Corrupt),
+        false => Ok(be_wasm_schema::decode(bytes)?),
     }
 }
 
