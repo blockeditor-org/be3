@@ -26,7 +26,7 @@ fn an_import_a_stop_comes_in_the_middle_of_offline_is_kept_whole() {
         let text = TextBlock::of(&format!("note {n}")).encode();
         saved(Some(0), TextContent::CONTENT_TYPE, Some(text), "Note")
     }));
-    let file = be_block_client::transfer::encode(&blocks);
+    let file = be_block_client::transfer::encode(blocks);
     let (folder, _) = import(&file, BlockParent::Root, None).expect("the file imports");
     // At once: a flush first could be answered after the import.
     stop_now();

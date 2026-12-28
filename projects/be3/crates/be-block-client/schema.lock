@@ -27,6 +27,9 @@ struct Authored#Said
   2 salt
   3 bytes
 
+struct BlockFile
+  1 blocks
+
 struct Contact
   1 account
   2 email
@@ -206,6 +209,10 @@ struct KnownSigner
   2 verified
   3 replaced
   4 superseded
+
+struct LaterFile
+  1 blocks
+  2 made
 
 struct ListedBlock
   1 root

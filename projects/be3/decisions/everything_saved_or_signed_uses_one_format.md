@@ -23,8 +23,9 @@ What is encoded otherwise, and why:
 
 ## Why
 
-- A format defined by hand or by position cannot grow. An access log entry (postcard) cannot gain a
-  field, and a `.block` file of any other version is refused, so freezing either would freeze it as it is.
+- A format defined by hand or by position cannot grow. An access log entry in
+  postcard could not gain a field, and a `.block` file written by hand was refused in any other version, so
+  freezing either would have frozen it as it was.
 - One set of rules says what may change in a frozen type, and one test checks it.
 - After a freeze, moving a signed format would make every saved signature worthless.
 

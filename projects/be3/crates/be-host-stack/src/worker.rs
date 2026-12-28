@@ -5968,7 +5968,7 @@ async fn export(
     let name = blocks[0].metadata.name().unwrap_or_default();
     Ok((
         be_block_client::transfer::file_name(&name),
-        be_block_client::transfer::encode(&blocks),
+        be_block_client::transfer::encode(blocks),
     ))
 }
 
