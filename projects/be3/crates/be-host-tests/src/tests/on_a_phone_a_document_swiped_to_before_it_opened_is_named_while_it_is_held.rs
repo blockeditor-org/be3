@@ -12,6 +12,7 @@ fn on_a_phone_a_document_swiped_to_before_it_opened_is_named_while_it_is_held() 
     host.restart_on_a_phone("Toolbar \"Notes tools\"");
     host.run(&["hold", "be3.infinite-canvas"]);
 
+    let bar = host.place("#dock.stack");
     let (left, top, width, height) = host.place("#dock.switch");
     let (from, y) = (left + width - 8.0, top + height / 2.0);
     host.run(&["touch", "down", &format!("0={from},{y}")]);
@@ -33,10 +34,14 @@ fn on_a_phone_a_document_swiped_to_before_it_opened_is_named_while_it_is_held() 
         host.tree().contains("ProgressIndicator \"Opening\"")
     });
     assert!(says_it_loads, "once it rests");
+    assert_eq!(host.place("#dock.stack"), bar, "with no menu yet");
+    assert_eq!(host.place("#dock.switch").1, top);
     host.record_frame();
     host.run(&["hold", "off"]);
     host.gone("ProgressIndicator \"Opening\"");
     host.wait("Button \"First\"");
+    assert_eq!(host.place("#dock.stack"), bar);
+    assert_eq!(host.place("#dock.switch").1, top);
     host.snapshot("on_a_phone_a_document_swiped_to_before_it_opened_is_named_while_it_is_held");
     host.close();
 }

@@ -27,6 +27,7 @@ use beui_view::primitives::{self, Interactive, Layers};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Align2;
+use beui_view::types::MainPointer;
 use beui_view::types::Track;
 use beui_view::types::icons::{Glyph, ICON_ARROW_LEFT, ICON_ELLIPSIS_VERTICAL, ICON_X};
 use beui_view::types::{Align, Direction, TextAlign};
@@ -47,7 +48,6 @@ const BAR_SPACING: Space = Space::Xs2;
 const TITLE_PADDING: Space = Space::Md;
 const TITLE_SPACING: Space = Space::Md;
 const SHEET_PADDING: Space = Space::Lg;
-const TITLE_TARGET: Size = Size::Xl;
 const TITLE_RADIUS: Radius = Radius::Lg;
 /// How much of the page a move leaves is covered as one title takes the other's place, and how far
 /// each goes with its page meanwhile.
@@ -268,6 +268,12 @@ fn DockTitleButton(
     });
     let noticed = create_memo(move || notice.with(Option::is_some));
     let title = create_memo(move || notice.get().unwrap_or_else(|| title.get()));
+    let pointer = use_main_pointer();
+    // As high as any button beside it, so that the bar stays as it is when the page brings them.
+    let target = create_memo(move || match pointer.get() {
+        MainPointer::Coarse => Size::Touch,
+        MainPointer::Fine => Size::Xl,
+    });
     view! {
         <unstyled::Button
             @test_id={"dock.switch"}
@@ -287,7 +293,7 @@ fn DockTitleButton(
                     fill={fill}
                     radius=TITLE_RADIUS
                     focus={focused}
-                    height=TITLE_TARGET
+                    height={target}
                     padding={Padding::horizontal(TITLE_PADDING)}
                     align={Align2::new(Align::Stretch, Align::Center)}
                 >
