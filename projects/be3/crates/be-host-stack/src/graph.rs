@@ -246,7 +246,8 @@ struct Listed {
 /// advanced (`Graph::advanced`).
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Follow {
-    /// The nodes held whose entry it is; at none, it is unfollowed.
+    /// The nodes held whose entry it is; at none, it is unfollowed, once no read of it is under
+    /// way (`Graph::follow_read`).
     nodes: u32,
     /// The sequence its tree was read to.
     cursor: u64,
@@ -1022,6 +1023,7 @@ impl Graph {
                 follow.again = false;
                 follow.unanswered = false;
             }
+            self.follow_read(entry);
         }
         let fetched: Vec<Listing> = self
             .listings
@@ -1207,6 +1209,19 @@ impl Graph {
             })
     }
 
+    /// Lets go of the tree of `entry` if nothing held lies in it any more: not while a read of it
+    /// is under way, whose next page would follow it again.
+    fn follow_read(&mut self, entry: Uuid) {
+        if self
+            .follows
+            .get(&entry)
+            .is_some_and(|follow| follow.nodes == 0)
+        {
+            self.follows.remove(&entry);
+            self.unfollowed.push(entry);
+        }
+    }
+
     /// Counts a node in or out of its entry point's tree (`Follow::nodes`): the first in follows
     /// it from `at`, the last out unfollows it.
     fn count_entry(&mut self, entry: Option<Uuid>, at: u64, held: bool) {
@@ -1231,11 +1246,8 @@ impl Graph {
                     return;
                 };
                 follow.nodes = follow.nodes.saturating_sub(1);
-                if follow.nodes == 0
-                    && let Some(follow) = self.follows.remove(&entry)
-                    && follow.fetch != Fetch::Wanted
-                {
-                    self.unfollowed.push(entry);
+                if follow.fetch != Fetch::Fetching {
+                    self.follow_read(entry);
                 }
             }
         }
@@ -1368,7 +1380,13 @@ impl Graph {
         self.prune();
         self.moved();
         self.refresh_listings();
-        removed
+        self.follow_read(entry);
+        self.held(removed)
+    }
+
+    /// Those of `blocks` the mirror holds.
+    pub fn held(&self, blocks: &[Uuid]) -> Vec<Uuid> {
+        blocks
             .iter()
             .copied()
             .filter(|block| self.nodes.contains_key(block))
@@ -1398,6 +1416,7 @@ impl Graph {
         for listing in holding {
             self.relist(listing);
         }
+        self.follow_read(entry);
     }
 
     /// A read of the tree of `entry` failed with the connection it was asked on: it waits for
@@ -1407,6 +1426,7 @@ impl Graph {
             follow.fetch = Fetch::Loaded;
             follow.again = false;
         }
+        self.follow_read(entry);
     }
 
     /// The server did not answer a read of the tree of `entry`, which is read again after a while
@@ -1417,6 +1437,7 @@ impl Graph {
             follow.again = false;
             follow.unanswered = true;
         }
+        self.follow_read(entry);
     }
 
     /// A read of the tree of `entry` never got an answer: it is read again.
@@ -1426,6 +1447,7 @@ impl Graph {
         {
             follow.fetch = Fetch::Wanted;
         }
+        self.follow_read(entry);
     }
 
     /// What lies at the top, in the trash or is shared with this account may have changed, by a
