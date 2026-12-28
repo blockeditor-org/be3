@@ -902,9 +902,10 @@ impl Graph {
                 }
             }
         }
-        let unanswered = self.follows.iter().filter(|(_, follow)| follow.unanswered);
-        let unanswered: Vec<Uuid> = unanswered.map(|(entry, _)| *entry).collect();
-        for entry in unanswered {
+        let failed = (self.follows.iter())
+            .filter(|(_, follow)| follow.unanswered || (afresh && follow.fetch == Fetch::Failed));
+        let failed: Vec<Uuid> = failed.map(|(entry, _)| *entry).collect();
+        for entry in failed {
             if let Some(follow) = self.follows.get_mut(&entry) {
                 follow.unanswered = false;
                 follow.fetch = Fetch::Wanted;
@@ -1345,7 +1346,8 @@ impl Graph {
     }
 
     /// A read of the tree of `entry` was refused: it is not read again until something follows
-    /// it anew, and the listings holding what lies in it are read again.
+    /// it anew or the person tries again (`ask_again`), and the listings holding what lies in it
+    /// are read again.
     pub fn follow_failed(&mut self, entry: Uuid) {
         if let Some(follow) = self.follows.get_mut(&entry) {
             follow.fetch = Fetch::Failed;

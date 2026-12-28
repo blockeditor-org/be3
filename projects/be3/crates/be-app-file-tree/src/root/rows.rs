@@ -102,6 +102,8 @@ pub(crate) struct Row {
     pub(crate) unread: u32,
     /// The order the block's children are sorted in, when it is not the block's own.
     pub(crate) sorted: Option<Sort>,
+    /// It says why something could not be listed, with a button to try again.
+    pub(crate) failed: bool,
 }
 
 /// What the Inspect dialog says of a block, as it was when it was asked.
@@ -135,6 +137,8 @@ pub(crate) struct Outlined {
     open: bool,
     /// What a row that shows no block says.
     note: String,
+    /// The note says why something could not be listed, which the person may try again.
+    failed: bool,
 }
 
 impl Outlined {
@@ -148,6 +152,7 @@ impl Outlined {
             trashed: false,
             open: false,
             note: String::new(),
+            failed: false,
         }
     }
 
@@ -161,6 +166,17 @@ impl Outlined {
             trashed: false,
             open: false,
             note: note.to_owned(),
+            failed: false,
+        }
+    }
+
+    fn unlisted(key: RowKey, depth: usize, why: Unlisted) -> Self {
+        match why {
+            Unlisted::Loading => Self::note(key, depth, "Loading…"),
+            Unlisted::Failed(why) => Self {
+                failed: true,
+                ..Self::note(key, depth, &why)
+            },
         }
     }
 
@@ -185,7 +201,10 @@ impl Outlined {
             | RowKey::OrphansNote
             | RowKey::SystemNote
             | RowKey::UnfiledNote => {
-                return Row::note(self.key.clone(), self.depth, &self.note);
+                return Row {
+                    failed: self.failed,
+                    ..Row::note(self.key.clone(), self.depth, &self.note)
+                };
             }
         };
         Row {
@@ -238,6 +257,7 @@ impl Row {
             unused: false,
             unread: 0,
             sorted: None,
+            failed: false,
         }
     }
 
@@ -304,8 +324,15 @@ impl<T: Clone + PartialEq + 'static> Listing<T> {
 }
 
 /// What a listing found, or what to say in its place: nothing until it has loaded for a while
-/// (`GRACE`), so a quick answer never flashes a loading row.
-type Found<T> = Result<T, Option<String>>;
+/// (`GRACE`), so a quick answer never flashes a loading row, but once it failed, whose row says at
+/// once that it is asked for again.
+type Found<T> = Result<T, Option<Unlisted>>;
+
+#[derive(Clone, PartialEq)]
+enum Unlisted {
+    Loading,
+    Failed(String),
+}
 
 struct Patient<T: 'static> {
     found: Memo<Found<T>>,
@@ -324,10 +351,11 @@ impl<T: Clone + PartialEq + 'static> Patient<T> {
     fn new(read: impl Fn() -> Ready<T> + 'static) -> Self {
         let late = create_signal(false);
         Self {
-            found: create_memo(move || {
+            found: create_memo(move |before: Option<&Found<T>>| {
+                let said = matches!(before, Some(Err(Some(_))));
                 read().map_err(|pending| match pending {
-                    Pending::Failed(error) => Some(error),
-                    Pending::Loading => late.get().then(|| "Loading…".to_owned()),
+                    Pending::Failed(error) => Some(Unlisted::Failed(error)),
+                    Pending::Loading => (said || late.get()).then_some(Unlisted::Loading),
                 })
             }),
             grace: create_timer(move || {
@@ -735,7 +763,9 @@ impl Tree {
             };
             if !guest {
                 match failed {
-                    Some(why) => outline.push(Outlined::note(RowKey::Note(Vec::new()), 0, &why)),
+                    Some(why) => {
+                        outline.push(Outlined::unlisted(RowKey::Note(Vec::new()), 0, why));
+                    }
                     None if listed && workspaces.is_empty() => outline.push(Outlined::note(
                         RowKey::Note(Vec::new()),
                         0,
@@ -970,7 +1000,7 @@ impl Outline<'_> {
                 let trashed = heading == RowKey::Orphans;
                 self.walk(Listed::Blocks(blocks), &[], 1, trashed, Some(heading));
             }
-            Err(Some(why)) => self.push(Outlined::note(note, 1, &why)),
+            Err(Some(why)) => self.push(Outlined::unlisted(note, 1, why)),
             Err(None) => {}
         }
     }
@@ -1059,14 +1089,14 @@ impl Outline<'_> {
                 ..Outlined::block(RowKey::Block(row.path), row.depth, row.block.id)
             },
             TreeEntry::Note { path, depth, note } => {
-                let note = match note {
-                    TreeNote::Failed(why) => why,
-                    TreeNote::Empty if path == under || is_entered(&path) => {
-                        "Nothing here yet".to_owned()
-                    }
-                    TreeNote::Empty => "No references".to_owned(),
-                };
-                Outlined::note(RowKey::Note(path), depth, &note)
+                let inside = path == under || is_entered(&path);
+                let key = RowKey::Note(path);
+                match note {
+                    TreeNote::Failed(why) => Outlined::unlisted(key, depth, Unlisted::Failed(why)),
+                    TreeNote::Loading => Outlined::unlisted(key, depth, Unlisted::Loading),
+                    TreeNote::Empty if inside => Outlined::note(key, depth, "Nothing here yet"),
+                    TreeNote::Empty => Outlined::note(key, depth, "No references"),
+                }
             }
         });
         self.rows.extend(rows);
@@ -1078,7 +1108,8 @@ impl Outline<'_> {
 fn listed(found: Found<Vec<Child>>) -> Listed<Child> {
     match found {
         Ok(blocks) => Listed::Blocks(blocks),
-        Err(Some(why)) => Listed::Failed(why),
+        Err(Some(Unlisted::Failed(why))) => Listed::Failed(why),
+        Err(Some(Unlisted::Loading)) => Listed::Loading,
         Err(None) => Listed::Waiting,
     }
 }
@@ -1270,6 +1301,7 @@ fn describe(
             false => 0,
         },
         sorted: None,
+        failed: false,
         label: label.name,
     }
 }

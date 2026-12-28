@@ -11,6 +11,8 @@ fn settings_whose_owner_cannot_be_read_say_why() {
         .host()
         .fail_blocks(BlockQuery::Roots, "Offline".to_owned());
     editor.settle();
-    assert_eq!(editor.label("editor.failed"), "Offline");
+    assert_eq!(editor.label("editor.failed"), "Offline Try again");
+    editor.click("editor.try-again");
+    assert_eq!(editor.take_tries_again(), 1);
     assert!(!editor.shown("editor.loading"));
 }

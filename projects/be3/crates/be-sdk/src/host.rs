@@ -2696,6 +2696,13 @@ impl EditorHost {
         self.changed();
     }
 
+    /// Has the host ask again for what it could not list (`BlockGraph::failing`), as the person
+    /// wants it.
+    pub fn try_again(&self) {
+        self.tell(ShellMessage::TryAgain);
+        self.changed();
+    }
+
     /// Asks the host to show the details of what the editor shows.
     pub fn show_details(&self) {
         self.tell(ShellMessage::Details);
@@ -3008,6 +3015,12 @@ impl EditorHost {
 
     pub fn fail_blocks(&self, query: crate::BlockQuery, error: String) {
         self.graph.set_failure(query, error);
+        self.waker.wake();
+    }
+
+    /// What `query` finds, which failed, is asked for again: it is loading until it is answered.
+    pub fn await_blocks(&self, query: crate::BlockQuery) {
+        self.graph.set_waiting(query);
         self.waker.wake();
     }
 

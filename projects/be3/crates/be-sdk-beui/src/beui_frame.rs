@@ -99,6 +99,7 @@ pub(crate) fn FrameChrome(
     let content_slot_writer = chrome.content.clone();
     let phone = create_memo(move || bar.get().on_phone);
     provide_context(PhoneLayout(phone));
+    provide_context(crate::loading::Failing(editor));
     // The editor's own commands: only what its view adds, not another editor's in the same
     // document.
     let items = menu_scope();

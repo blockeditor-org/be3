@@ -1922,6 +1922,13 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         })
     }
 
+    /// How often the editor had the host try again what it could not list
+    /// (`EditorHost::try_again`).
+    pub fn take_tries_again(&mut self) -> usize {
+        self.take_shell_messages(|call| matches!(call, ShellMessage::TryAgain).then_some(()))
+            .len()
+    }
+
     /// The plain text of each copy that offered it.
     pub fn take_copied_text(&mut self) -> Vec<String> {
         self.take_copied(be_sdk_api::clipboard::formats::TEXT)

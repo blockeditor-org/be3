@@ -79,6 +79,7 @@ impl Subject {
             (Self::Blocks(query), BlockValue::Blocks(Err(error))) => {
                 host.fail_blocks(query, error.to_string());
             }
+            (Self::Blocks(query), BlockValue::Waiting) => host.await_blocks(query),
             (Self::Sizes(query), BlockValue::Sizes(sizes)) => host.set_sizes(
                 query,
                 sizes
