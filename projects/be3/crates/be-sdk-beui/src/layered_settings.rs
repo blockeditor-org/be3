@@ -384,7 +384,9 @@ where
     /// Whether what the person asked for was written, telling them why a layer refused it. A
     /// LayeredSettings waits for its blocks before anything it backs is shown (`ready`), so one
     /// not loaded (a block made on another device) is rare: the person sees the setting not
-    /// taking, and it is tried again on the next change.
+    /// taking, and it is tried again on the next change. Settings that do not open are not waited
+    /// for, so what is shown then may be the defaults, and a write that would hide them is refused
+    /// (`Unwritten::Unopened`).
     fn told(&self, written: Result<(), Unwritten>) -> bool {
         match written {
             Ok(()) => true,
