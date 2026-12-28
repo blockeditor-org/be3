@@ -23,7 +23,10 @@ async fn a_summary_that_does_not_read_is_listed_again_from_the_server() {
             .unwrap()
             .execute(
                 "UPDATE refs SET value = X'ff' WHERE kind = ?1 AND key = ?2",
-                rusqlite::params![refs::Table::Summary.code(), block.as_bytes().as_slice()],
+                rusqlite::params![
+                    refs::Table::Summary.code(),
+                    be_wasm_schema::encode(&block).unwrap()
+                ],
             )
             .unwrap();
         assert_eq!(damaged, 1);

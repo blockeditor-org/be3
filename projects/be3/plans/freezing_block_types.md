@@ -1,6 +1,6 @@
 # Freezing the first block types
 
-Depends on: projects/be3/plans/unified_serialization.md, steps 13 and 14.
+Depends on: projects/be3/plans/unified_serialization.md, step 13.
 
 Text, folders, canvases, databases, images and files become formats every later build reads, so an
 update never costs anyone a block of these types. A block of any other type says clearly that it may
