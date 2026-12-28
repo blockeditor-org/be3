@@ -373,8 +373,7 @@ pub struct RootShell {
     /// granted instance's sleep counts as work once it is due by it.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     clock_held: Option<Instant>,
-    /// What the root may still be stepped for before the next frame (`woken`); none where none is
-    /// asked for by the display's next refresh.
+    /// What the root may still be stepped for before the next frame (`woken`).
     #[cfg(not(target_arch = "wasm32"))]
     between: Option<between::Between>,
     /// How long the root usually steps in a frame, without its waits on its apps.
@@ -1668,6 +1667,8 @@ impl RootShell {
             held: context.drive().held(),
             presents_late: context.drive().presents_late(),
             clock_stopped: context.clock().stopped(),
+            // As `woken` steps it; the page goes on with it at any time.
+            stepped_while_recent: cfg!(not(target_arch = "wasm32")),
             // Program windows and displays are only natively.
             host_popups: Vec::new(),
             displays: Vec::new(),
@@ -2654,9 +2655,9 @@ impl beui::native::Program for RootShell {
     }
 
     /// The root goes on with what its apps told it, so what they are to draw for the next frame is
-    /// asked of them meanwhile: only where that frame is asked for and near, whatever platform says
-    /// it was woken, as what it asks of an app is drawn for the time of the last. While the clock is
-    /// stopped, a frame takes in all that came before it.
+    /// asked of them meanwhile: only within a refresh of the last frame, whatever platform says it was
+    /// woken, as what it asks of an app is drawn for the time of that. While the clock is stopped, a
+    /// frame takes in all that came before it.
     #[cfg(not(target_arch = "wasm32"))]
     fn woken(&mut self) {
         let now = Instant::now();
@@ -2797,7 +2798,6 @@ impl beui::native::Program for RootShell {
         self.threads.framed(frame, self.report.refresh());
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(refresh) = self.report.refresh()
-            && frame.moves
             && self.clock_held.is_none()
         {
             self.between = Some(between::Between::after(

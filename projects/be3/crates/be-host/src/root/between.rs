@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 /// waits for the next frame.
 const BUDGET: Duration = Duration::from_millis(4);
 
-/// What is left of the time between a frame and the one asked for that follows it as the display
-/// refreshes.
+/// What is left of the time between a frame and the refresh of the display after it, when the next may
+/// come.
 #[derive(Debug, PartialEq)]
 pub(super) struct Between {
     /// When the next frame is due, less what the root's frame usually takes.

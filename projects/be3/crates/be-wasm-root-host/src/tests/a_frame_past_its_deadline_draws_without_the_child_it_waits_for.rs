@@ -17,6 +17,7 @@ pub(super) fn late(root: &mut Root, time: u64, started: Instant) -> FrameDone {
             held: None,
             presents_late: false,
             clock_stopped: false,
+            stepped_while_recent: true,
             host_popups: Vec::new(),
             displays: Vec::new(),
         },

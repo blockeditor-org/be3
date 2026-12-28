@@ -349,6 +349,7 @@ impl SimHost {
                 held: None,
                 presents_late: false,
                 clock_stopped: true,
+                stepped_while_recent: false,
                 host_popups: Vec::new(),
                 displays: Vec::new(),
             },

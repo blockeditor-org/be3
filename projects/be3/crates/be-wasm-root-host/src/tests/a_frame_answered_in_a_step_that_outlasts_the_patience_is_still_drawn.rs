@@ -19,6 +19,7 @@ fn a_frame_answered_in_a_step_that_outlasts_the_patience_is_still_drawn() {
         held: None,
         presents_late: false,
         clock_stopped: false,
+        stepped_while_recent: true,
         host_popups: Vec::new(),
         displays: Vec::new(),
     };

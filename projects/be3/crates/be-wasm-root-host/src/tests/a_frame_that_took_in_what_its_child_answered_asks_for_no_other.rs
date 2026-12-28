@@ -28,6 +28,7 @@ fn a_frame_that_took_in_what_its_child_answered_asks_for_no_other() {
                     held: None,
                     presents_late: false,
                     clock_stopped: false,
+                    stepped_while_recent: true,
                     host_popups: Vec::new(),
                     displays: Vec::new(),
                 },

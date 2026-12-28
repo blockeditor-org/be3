@@ -132,7 +132,7 @@ impl Root {
     /// The root's frame is over, and its next comes as the display refreshes, or it rests.
     fn ends(&self, wants_next: bool) {
         self.executor
-            .enter(|| awaits_frame(wants_next.then_some(Duration::ZERO)));
+            .enter(|| awaits_frame(wants_next.then_some(Duration::ZERO), false));
     }
 
     /// `app` says it needs a frame, which the root hears in a step of its own.

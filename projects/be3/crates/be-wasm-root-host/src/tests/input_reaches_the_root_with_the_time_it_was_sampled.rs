@@ -39,6 +39,7 @@ fn input_reaches_the_root_with_the_time_it_was_sampled() {
                 held: None,
                 presents_late: false,
                 clock_stopped: false,
+                stepped_while_recent: true,
                 host_popups: Vec::new(),
                 displays: Vec::new(),
             },

@@ -1083,6 +1083,10 @@ pub mod frames {
         /// soon the app's thread sent it. Everything is held, an answer to
         /// the root's own asking (an app's paintings) too.
         pub clock_stopped: bool,
+        /// Whether the root is stepped between two frames only within a
+        /// refresh of the display of the first: what it asks of an app then
+        /// is drawn for that frame's time, which at rest is long past.
+        pub stepped_while_recent: bool,
         /// The popups of the program windows the root placed, which the root
         /// shows over every window.
         pub host_popups: Vec<HostPopup>,

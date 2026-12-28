@@ -23,6 +23,7 @@ fn a_root_that_never_ends_a_step_is_interrupted() {
         held: None,
         presents_late: false,
         clock_stopped: false,
+        stepped_while_recent: true,
         host_popups: Vec::new(),
         displays: Vec::new(),
     };

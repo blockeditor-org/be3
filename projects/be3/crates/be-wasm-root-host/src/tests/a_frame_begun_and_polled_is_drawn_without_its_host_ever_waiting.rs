@@ -15,6 +15,7 @@ pub(super) fn request(time: u64) -> FrameRequest {
         held: None,
         presents_late: false,
         clock_stopped: false,
+        stepped_while_recent: true,
         host_popups: Vec::new(),
         displays: Vec::new(),
     }

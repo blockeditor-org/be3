@@ -4319,13 +4319,13 @@ thread_local! {
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// The root's frame is over, and it wants its `next` this long after. If that comes as the display
-/// next refreshes, what an app says it needs a frame for from here on, or said once it was asked for
-/// this one, is asked of it at once and shown in the next (`State::ask_ahead`). A root at rest, or
-/// waiting on a timer, asks nothing until its next frame: the clock last told is that of a frame
-/// long past, which an animation would begin at.
-pub fn awaits_frame(next: Option<Duration>) {
-    if next.is_some_and(|next| next <= REFRESH) {
+/// The root's frame is over, and it wants its `next` this long after. What an app says it needs a
+/// frame for from here on, or said once it was asked for this one, is asked of it at once and shown
+/// in the next (`State::ask_ahead`), if the root is stepped before that only while this one is
+/// recent (`FrameRequest::stepped_while_recent`), or the next comes as the display next refreshes.
+/// Else the clock last told may be that of a frame long past, which an animation would begin at.
+pub fn awaits_frame(next: Option<Duration>, stepped_while_recent: bool) {
+    if stepped_while_recent || next.is_some_and(|next| next <= REFRESH) {
         AWAITS_FRAME.set(true);
         ask_ahead();
     }

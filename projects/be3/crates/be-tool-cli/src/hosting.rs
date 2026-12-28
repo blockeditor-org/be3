@@ -186,6 +186,7 @@ impl Hosting {
                 held: None,
                 presents_late: false,
                 clock_stopped: false,
+                stepped_while_recent: false,
                 host_popups: Vec::new(),
                 displays: Vec::new(),
             },

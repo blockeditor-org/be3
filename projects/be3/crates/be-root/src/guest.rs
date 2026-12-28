@@ -3233,7 +3233,7 @@ impl frames::exports::Guest for Root {
                 .chain((menu || again).then_some(Duration::ZERO))
                 .min();
             // It says above that it wants the frame they draw for.
-            be_sdk_root::awaits_frame(next);
+            be_sdk_root::awaits_frame(next, request.stepped_while_recent);
             // The input method is where the focused surface edits: an app's screen, or the
             // field of its dialog.
             let ime = embedding.ime(None).or_else(|| {

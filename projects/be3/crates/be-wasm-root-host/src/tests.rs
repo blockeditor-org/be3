@@ -166,6 +166,7 @@ fn step(root: &mut Root, time: u64) -> FrameDone {
             held: None,
             presents_late: false,
             clock_stopped: false,
+            stepped_while_recent: true,
             host_popups: Vec::new(),
             displays: Vec::new(),
         },

@@ -36,6 +36,7 @@ fn input_reaches_the_child_under_it_by_the_layers_drawn_last() {
                 held: None,
                 presents_late: false,
                 clock_stopped: false,
+                stepped_while_recent: true,
                 host_popups: Vec::new(),
                 displays: Vec::new(),
             },
