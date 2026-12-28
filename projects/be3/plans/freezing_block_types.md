@@ -50,9 +50,6 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
 
 ## Steps
 
-3. **A field's blank is recorded.** A field equal to its blank is not saved, so changing the blank
-   changes every old document that never set it, and nothing would notice (`TextIndentation`'s two
-   spaces are in a hand-written `Default`). Record each `Model` field's blank in `schema.frozen`.
 4. **The warning.** A block of an unfrozen type shows a standing badge that it may not survive an
    update, and so does its entry in the add menu; the host knows which types are frozen
    (`kind.frozen`).
@@ -61,14 +58,9 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
    it means for good. Every frozen struct a build writes back keeps the
    fields it does not know (`#[schema(unknown)]`), so an older one drops nothing. Update projects/be3/guides/frozen_formats.md and
    the design principle in AGENTS.md that says no format is frozen (the user approves that edit).
-   Decide first how a saved part (`PartRef`: `Chunk`, `Chunks`, `Node`) may gain a kind, as frozen
-   `#[schema(closed)]` it never can, and `#[schema(grows)]` is refused where it is held, a `Manifest`
-   and the nodes beneath it. How a chunk's bytes are packed or sealed needs none, as each sealed
-   object's header says it and an unknown one is `StoreError::Newer`. So either it is closed for good,
-   and another way to lay parts out is a new manifest; or it gets an `Other(UnknownVariant)`, and
-   whatever walks a tree (reading, resealing, listing a commit's objects) must refuse a block that
-   holds one as a newer build's, and never take its objects for unused.
-   Depends on: steps 3 and 4.
+   How a saved part is named never gains a kind
+   (projects/be3/decisions/the_kinds_of_a_saved_part_are_closed.md).
+   Depends on: step 4.
 6. **The database types, tidied and frozen**, with a new snapshot. A relation has three stored forms
    (`DatabaseValue::Relation`, `DatabaseValue::Links` and the `links` map); keep one that a canvas's
    components, which hold values and no such map, can hold too. That form names its database, as

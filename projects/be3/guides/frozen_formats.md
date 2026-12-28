@@ -50,7 +50,9 @@ another branch may be misread later; it is thrown away, never kept.
 ## The tests
 
 - **A `Schema` type.** `#[schema(frozen)]` adds the test itself: it checks the type against
-  its descriptor and golden bytes recorded in the crate's `schema.frozen`.
+  its descriptor and golden bytes recorded in the crate's `schema.frozen`. A document's record
+  holds what each field reads as until it is set, as a field equal to that is not saved: changing it
+  would change every old document that never set it.
 
 The rest exist with zero instances:
 
