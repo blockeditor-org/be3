@@ -146,7 +146,7 @@ pub fn DialogBody(
     on_dismiss: Callback<()>,
     #[prop(children)] content: Build<Children<ListItem>>,
 ) -> NodeId {
-    let id = create_memo(move || id.get());
+    let id = id.memo();
     let layout = use_context::<DialogLayout>();
     let narrow = create_memo(move || layout.is_some_and(|layout| layout.narrow.get()));
     let inset = create_memo(move || layout.map_or(0.0, |layout| layout.bottom_inset.get()));
@@ -178,7 +178,7 @@ fn DialogBodyFace(
     inset: Memo<f32>,
     children: Children<ListItem>,
 ) -> NodeId {
-    let title = create_memo(move || title.get());
+    let title = title.memo();
     let closable = handle.kind == DialogKind::Dialog;
     let titled = create_memo(move || !title.with(Phrase::is_empty));
     let footer = handle.footer;

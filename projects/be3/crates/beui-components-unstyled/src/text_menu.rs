@@ -65,7 +65,7 @@ pub fn TextContextMenu(
         .filter_map(|(action, shown)| shown.then_some(action))
         .collect::<Vec<_>>()
     });
-    let off = create_memo(move || disabled.get());
+    let off = disabled.memo();
     let open = Callback::new(move |at: Option<Rect>| {
         let at = at.filter(|_| !off.get_untracked());
         requested.set(at.map(|rect| (rect, cursors.get_untracked())));

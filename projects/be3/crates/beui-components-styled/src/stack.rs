@@ -8,7 +8,7 @@ use crate::tokens::Space;
 /// A row of its children, or a column of them while `narrow`.
 #[component]
 pub fn Stack(spacing: Prop<Space>, narrow: Prop<bool>, children: Children<ListItem>) -> NodeId {
-    let narrow = create_memo(move || narrow.get());
+    let narrow = narrow.memo();
     let direction = create_memo(move || {
         if narrow.get() {
             Direction::Vertical

@@ -88,7 +88,7 @@ pub fn BlockLink(
     #[prop(default = String::from("Loading…"))] fallback: Prop<String>,
     #[prop(default = TextSize::Base)] size: Prop<TextSize>,
 ) -> NodeId {
-    let target = create_memo(move || block.get());
+    let target = block.memo();
     let shown = watch_block_label(editor, target);
     let host = editor.host();
     let label = move || {

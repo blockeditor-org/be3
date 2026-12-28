@@ -545,7 +545,7 @@ pub fn BackSlide(
     let revealing = create_signal(None::<(MovesTo, usize)>);
     let undecided = create_signal(true);
     let pressing = create_signal(Vec::new());
-    let enabled = create_memo(move || enabled.get());
+    let enabled = enabled.memo();
     let slide = store(Slide {
         settle: use_settle(),
         state: RefCell::new(State {

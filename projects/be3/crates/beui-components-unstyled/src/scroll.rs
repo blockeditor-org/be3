@@ -1541,7 +1541,7 @@ fn BrowserScroll(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> Node
         bar,
         ..
     } = root;
-    let insets = create_memo(move || insets.get());
+    let insets = insets.memo();
     let content = children;
     let scroller = store(RefCell::new(None::<HtmlNode>));
     let pinned = StoredCell::new(true);

@@ -206,7 +206,7 @@ fn SubregionView(
         content,
     } = placing;
     let slot = EmbedSlot::new();
-    let placed = create_memo(move || placed.get());
+    let placed = placed.memo();
     let layer = create_memo(move || layer.get());
     let below = create_memo(move || matches!(layer.get(), ChildLayer::Below));
     let mode = create_memo(move || mode.get());

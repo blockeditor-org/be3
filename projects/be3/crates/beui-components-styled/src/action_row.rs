@@ -41,7 +41,7 @@ pub fn ActionRow(
                 && matches!(trailing, Prop::Static(RowTrailing::None)),
         "an `ActionRow` that draws its `children` shows no `detail`, `glyph` or `trailing`"
     );
-    let detail = create_memo(move || detail.get());
+    let detail = detail.memo();
     let children = children.map(Build::call);
     view! {
         <unstyled::Button

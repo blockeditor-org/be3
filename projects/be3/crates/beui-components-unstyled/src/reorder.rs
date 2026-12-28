@@ -512,7 +512,7 @@ where
     K: Clone + Eq + Hash + 'static,
     P: Clone + PartialEq + 'static,
 {
-    let keys = create_memo(move || value.get());
+    let keys = value.memo();
     let carried = create_signal(None::<K>);
     let own = create_signal(None::<P>);
     // The payload of the carry this list's site gives places to (its own row's, or one from
@@ -725,7 +725,7 @@ where
 {
     let state = reorder.state;
     let direction = reorder.direction;
-    let key = create_memo(move || item.get());
+    let key = item.memo();
     let (parting, carried, place, raised_key) =
         state.with(|state| (state.parting, state.carried, state.place, state.raised));
     let own = state.with(|state| state.own);

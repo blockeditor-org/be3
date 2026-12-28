@@ -272,8 +272,8 @@ fn QuickTile(
     #[prop(default = false)] toggle: bool,
     on_click: Callback<()>,
 ) -> NodeId {
-    let label = create_memo(move || label.get());
-    let glyph = create_memo(move || glyph.get());
+    let label = label.memo();
+    let glyph = glyph.memo();
     view! {
         <Frame width=TILE_WIDTH>
             <List spacing=CAPTION_SPACING align=Align::Center>

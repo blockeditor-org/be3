@@ -140,7 +140,7 @@ pub fn Toasts(
     on_activate: Callback<u64>,
     #[prop(children)] face: RenderFn<ToastsHandle, NodeId>,
 ) -> NodeId {
-    let all = create_memo(move || toasts.get());
+    let all = toasts.memo();
     let hidden = create_memo(move || all.with(|toasts| toasts.len().saturating_sub(limit.get())));
     let toasts = create_memo(move || all.with(|toasts| toasts[hidden.get()..].to_vec()));
     let shown = create_signal(Vec::<Toast>::new());
@@ -172,7 +172,7 @@ pub fn Toasts(
         Edge::BottomStart => Placement::InsideBottomStart,
         Edge::BottomEnd => Placement::InsideBottomEnd,
     });
-    let label = create_memo(move || label.get());
+    let label = label.memo();
     let side = create_memo(move || match edge.get() {
         Edge::TopStart | Edge::BottomStart => -1.0,
         Edge::Top | Edge::TopEnd | Edge::Bottom | Edge::BottomEnd => 1.0,

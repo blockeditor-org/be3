@@ -25,7 +25,7 @@ pub fn TileButton(
     on_click: Callback<()>,
     children: Child,
 ) -> NodeId {
-    let selected = create_memo(move || selected.get());
+    let selected = selected.memo();
     let role = match radio {
         true => Role::RadioButton,
         false => Role::Button,
