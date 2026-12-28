@@ -7,7 +7,7 @@ use super::*;
 #[schema(unfrozen)]
 struct NewerText {
     language: be_type_text::TextLanguage,
-    indentation: NewerIndentation,
+    indentation: Option<NewerIndentation>,
     body: Text,
 }
 
@@ -33,7 +33,7 @@ impl Default for NewerIndentation {
 #[test]
 fn a_text_of_an_indentation_only_a_newer_version_knows_is_read_only() {
     let newer = Document::new(&NewerText {
-        indentation: NewerIndentation::Elastic,
+        indentation: Some(NewerIndentation::Elastic),
         body: Text::from("**let** one = 1"),
         ..NewerText::default()
     });
