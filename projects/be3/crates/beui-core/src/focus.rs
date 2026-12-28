@@ -562,7 +562,7 @@ impl Document {
         out
     }
 
-    fn collect_focusables(&self, id: NodeId, out: &mut Vec<NodeId>, blocked: &[NodeId]) {
+    pub(crate) fn collect_focusables(&self, id: NodeId, out: &mut Vec<NodeId>, blocked: &[NodeId]) {
         let mut stops = Vec::new();
         self.collect_tab_stops(id, &mut stops, blocked);
         out.extend(stops.into_iter().filter_map(|stop| match stop {

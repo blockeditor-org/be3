@@ -23,6 +23,7 @@ mod only_a_session_editor_is_granted_the_shell;
 mod the_roots_tree_grafts_each_surface_where_its_layer_shows_it;
 mod the_roots_tree_leaves_out_what_a_layer_that_captures_presses_covers;
 mod the_systems_back_goes_to_the_roots_dock_while_it_goes_back;
+mod the_systems_back_passes_over_a_layer_only_to_be_looked_at;
 mod the_systems_back_reaches_nothing_beneath_the_lock_screen;
 
 /// A screen painted at `raster` pixels per point, shown a point to a point with its top left at

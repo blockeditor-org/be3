@@ -806,9 +806,10 @@ impl Document {
     /// window with nothing kept does.
     fn keep_focus(&mut self, window: WindowId, node: NodeId) {
         let at = self.window_node(window).and_then(|root| {
-            self.focusables_within(root.id())
-                .iter()
-                .position(|held| *held == node)
+            let mut focusables = Vec::new();
+            let blocked = self.blocked_roots(&self.layers());
+            self.collect_focusables(root.id(), &mut focusables, &blocked);
+            focusables.iter().position(|held| *held == node)
         });
         self.windows.kept_focus.insert(window, (node, at));
     }
