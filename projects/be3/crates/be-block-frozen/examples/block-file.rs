@@ -149,7 +149,7 @@ async fn write() -> Result<Vec<u8>, String> {
     tracker.invalidate().await;
     let entry = tracker.entry(notes).await?;
     let (_, blocks) = tracker.download(&entry).await?;
-    Ok(be_block_client::transfer::encode(&blocks))
+    Ok(be_block_client::transfer::encode(blocks))
 }
 
 async fn run(tracker: &Tracker<MemoryStore>, arguments: &[&str]) -> Result<String, String> {

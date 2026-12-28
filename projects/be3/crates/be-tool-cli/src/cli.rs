@@ -498,10 +498,11 @@ async fn block_verb<S: ObjectStore>(
                 .first()
                 .cloned()
                 .unwrap_or_else(|| be_block_client::transfer::file_name(&top.label()));
-            let bytes = be_block_client::transfer::encode(&blocks);
+            let count = blocks.len();
+            let bytes = be_block_client::transfer::encode(blocks);
             write_private(&file, &bytes)
                 .map_err(|error| format!("could not write {file}: {error}"))?;
-            let inside = match blocks.len() {
+            let inside = match count {
                 1 => String::new(),
                 count => format!(" and {} blocks inside it", count - 1),
             };

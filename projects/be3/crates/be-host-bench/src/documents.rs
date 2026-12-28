@@ -71,7 +71,7 @@ pub fn large_and_small(items: usize, author: &Author) -> Vec<u8> {
         }
     }
     file.fill_folders();
-    encode(&file.0)
+    encode(file.0)
 }
 
 /// The folder `notes` puts them in.
@@ -90,7 +90,7 @@ pub fn notes(count: usize) -> Vec<u8> {
         file.add_note(folder, &note_name(note), paragraphs);
     }
     file.fill_folders();
-    encode(&file.0)
+    encode(file.0)
 }
 
 /// A block file of a folder of texts, by their names.
@@ -101,7 +101,7 @@ pub fn texts_of(texts: &[(&str, TextBlock)]) -> Vec<u8> {
         file.add(Some(folder), name, Some(TextContent::new(text)));
     }
     file.fill_folders();
-    encode(&file.0)
+    encode(file.0)
 }
 
 pub fn note_name(note: usize) -> String {
@@ -216,7 +216,7 @@ pub fn board(count: usize, rules: &[u8]) -> Result<Vec<u8>, String> {
     }
     file.fill(board, &CanvasContent::new(&Canvas::with_entities(entities)));
     file.fill_folders();
-    Ok(encode(&file.0))
+    Ok(encode(file.0))
 }
 
 /// Which of every thousand things of a board is a game.
