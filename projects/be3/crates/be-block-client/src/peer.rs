@@ -4099,26 +4099,31 @@ impl<S: ObjectStore> Peer<S> {
         }
     }
 
+    /// Whether `block` is there to open: this device knows it as of `content_type`, or the server
+    /// has it, as it may one this device holds no summary of (shared with this account, or its
+    /// summary forgotten). Refused as `BlockNotFound` if it is nowhere.
+    pub async fn find(&self, block: Uuid, content_type: Uuid) -> Result<(), ClientError> {
+        let known = self.refs.summary(block);
+        if known.is_some_and(|summary| summary.content_type == content_type || !self.is_attached())
+        {
+            return Ok(());
+        }
+        self.summary(block).await.map(|_| ())
+    }
+
+    /// Makes `block` unless it is there (`find`), or, with the server out of reach, unless this
+    /// device knows it.
     pub async fn ensure_type(
         &self,
         block: Uuid,
         content_type: Uuid,
         parent: BlockParent,
     ) -> Result<(), ClientError> {
-        let known = self.refs.summary(block);
-        if known.is_some_and(|summary| summary.content_type == content_type || !self.is_attached())
-        {
-            return Ok(());
-        }
-        // A block this device holds no summary of may still be there (shared with this account,
-        // or its summary forgotten): the server says so before anything is made for it.
-        if self.is_attached() && !self.local && !self.uncreated(block) {
-            match self.server_summary(block).await {
-                Ok(_) => return Ok(()),
-                Err(ClientError::Refused(ErrorCode::BlockNotFound, _)) => {}
-                Err(error) if error.is_unreachable() => {}
-                Err(error) => return Err(error),
-            }
+        match self.find(block, content_type).await {
+            Ok(()) => return Ok(()),
+            Err(ClientError::Refused(ErrorCode::BlockNotFound, _)) => {}
+            Err(error) if error.is_unreachable() => {}
+            Err(error) => return Err(error),
         }
         match self
             .create_block(

@@ -153,18 +153,22 @@ impl SettingsGraph for Stack<'_> {
     fn unopened(&self, block: Uuid) -> Option<Unopened> {
         be_host_stack::hold(block, Settings::CONTENT_TYPE);
         match be_host_stack::unopened(block) {
-            Some(unopened) if unopened.gone => Some(Unopened::ForGood),
+            Some(_) if self.gone(block) => Some(Unopened::ForGood),
             Some(_) => Some(Unopened::ForNow),
             None => be_host_stack::out_of_reach(block).then_some(Unopened::ForNow),
         }
     }
 
+    fn gone(&self, block: Uuid) -> bool {
+        be_host_stack::unopened(block).is_some_and(|unopened| unopened.gone)
+    }
+
+    fn report(&self, message: &'static str) {
+        be_host_base::notices::report(message.to_owned());
+    }
+
     fn settings_profile(&self, block: Uuid) -> Option<SettingsProfile> {
         let mut cache = self.0.borrow_mut();
-        // One that is nowhere would be made as it is held.
-        if !cache.profile_present(block) {
-            return None;
-        }
         Cache::read(
             &mut cache.profiles,
             block,
@@ -365,7 +369,6 @@ impl RootSettings {
 
     pub fn session_editor(&self, session: Uuid) -> Option<Uuid> {
         let editor = be_host_stack::node(session)?.metadata.get(&VIEW_EDITOR);
-        // Once it is known to be there: opening a block that is nowhere makes it.
         be_host_stack::hold(session, VIEW_TYPE);
         let named = editor.filter(|editor| !editor.is_nil());
         Some(named.unwrap_or(self.shell))

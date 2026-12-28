@@ -37,6 +37,14 @@ impl SettingsGraph for Listing {
         None
     }
 
+    fn gone(&self, _: Uuid) -> bool {
+        false
+    }
+
+    fn report(&self, message: &'static str) {
+        panic!("nothing is gone: {message}");
+    }
+
     fn settings_profile(&self, _: Uuid) -> Option<SettingsProfile> {
         None
     }

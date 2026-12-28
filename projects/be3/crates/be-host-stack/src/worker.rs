@@ -2217,7 +2217,7 @@ impl Session<'_> {
             }
             self.replicas.follow_due((peer, shared));
             self.replicas.load_due();
-            for block in self.replicas.take_openings_due() {
+            for block in self.replicas.take_openings_due(peer) {
                 if let Some(content_type) = self.opens_as(block) {
                     open_wanted(
                         peer,
@@ -4678,7 +4678,10 @@ pub(super) fn set_unreadable(shared: &Arc<Mutex<Shared>>, block: Uuid, status: O
     let changed = match unread {
         Some((status, why)) => {
             let now = Unopened {
-                told: unopened(status.misread, status.gone).to_owned(),
+                told: match status.gone && status.head.is_none() {
+                    true => be_block_content::NOWHERE.to_owned(),
+                    false => unopened(status.misread, status.gone).to_owned(),
+                },
                 damaged: status.misread == Some(Misread::Damaged),
                 gone: status.gone,
             };
@@ -5730,8 +5733,7 @@ async fn stored(peer: &Peer<Store>, block: Uuid) -> Result<Option<Vec<u8>>, Clie
 }
 
 /// Makes `block` on the server unless it is there (`Peer::ensure_type`), and has the graph read
-/// its place again as a replica's own creation does (`Host::created`): the one route every
-/// creation made online, not through the outbox, takes.
+/// its place again, as after a drain sends a creation.
 async fn ensure_type(
     peer: &Arc<Peer<Store>>,
     shared: &Arc<Mutex<Shared>>,
@@ -5741,7 +5743,9 @@ async fn ensure_type(
     peer.ensure_type(block, content_type, BlockParent::Detached)
         .await?;
     if peer.is_attached() {
-        <Shared as be_block_type_host::Host>::created(shared, block, BlockParent::Detached);
+        (shared.lock().unwrap_or_else(PoisonError::into_inner))
+            .graph
+            .relist_around(block, Some(BlockParent::Detached));
     }
     Ok(())
 }

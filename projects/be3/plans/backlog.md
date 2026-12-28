@@ -314,3 +314,11 @@ Read in the code, not seen.
 What a stop of the server leaves half done when it comes while a company's timer deletes is tested in
 halves, not end to end. Done when: a test stops the server inside such a deletion, starts it again
 and finds the deletion finished once.
+
+## 95. Two settings blocks of one account
+
+- **A change made while the lower one is unopened is overruled.** Before two devices' first settings
+  blocks are merged, the lower's value wins. While only the higher opens and the lower is
+  `Unopened::ForNow`, a change goes into the higher, and is overruled without a word when the lower
+  opens. Done when: such a change either waits or wins, with a test in
+  projects/be3/crates/be-block/src/root_settings/tests.
