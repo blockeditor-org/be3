@@ -656,9 +656,10 @@ for an app's screens, `Windows` per window) and hands it to its host.
 Natively be-host draws the list in its window as one drawing (`Surfaces` in
 `src/root/window.rs`): each texture the root resolves (`Root::surface`, `Root::own_surface`)
 placed as `beui::native::compose::quad` places it, and under `--desktop` each program window the
-root placed. When a frame lists the same layers in the same order, it redraws only where a
-layer's place or texture changed, or where a present said its surface changed
-(`changed_area`), so an app's frame recomposites its own layer and not the whole window.
+root placed. While the layers a frame lists are in the order they were in, it redraws only where
+one came, went, moved or has another texture, or where a present said its surface changed
+(`changed_area`), so an app's frame or a menu that opens recomposites its own layer and not the
+whole window.
 
 A layer with an `effect` is a slab of it cut into the panes it lists, drawn over whatever lies under it in the
 list (projects/be3/decisions/the_host_draws_the_glass_under_a_view_which_only_says_where_it_is.md). The list
@@ -668,7 +669,8 @@ in software (`HostEffects`). Glass (be-lib-glass-look) is the only one yet. Whil
 layers are drawn bottom first into a picture (`Glazed`), be-lib-glass drawing each slab over what is there. Glass reads
 nothing further from a pixel than `be_lib_glass::REACH`, so what changed under a slab redraws the slab within that
 (`through_glass`), but for the insides of plates, and panes that came, went or changed redraw themselves and as
-much around them (`changed_glass`). `Glazier` makes the pipelines on a thread of their own when the first slab is seen,
+much around them (`changed_glass`). A slab that comes or goes moves those over it nearer or further, which are
+redrawn whole. `Glazier` makes the pipelines on a thread of their own when the first slab is seen,
 plain colours showing until they are ready, and lends all windows one picture and its copy, some 9 bytes a pixel, let
 go of once no window that is shown lists a slab.
 

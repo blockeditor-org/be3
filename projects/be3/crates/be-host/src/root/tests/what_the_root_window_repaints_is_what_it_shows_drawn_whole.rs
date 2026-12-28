@@ -13,6 +13,9 @@ use crate::root::window::{Shown, Surfaces};
 
 const BACKGROUND: Color32 = Color32::from_rgb(12, 14, 20);
 
+/// The theme's own (beui-components-styled, material.rs).
+const THEMES_FROST: f32 = 0.16;
+
 /// Numbers that look random, the same on each run.
 struct Random(u64);
 
@@ -174,7 +177,7 @@ fn pane(random: &mut Random, (width, height): (u32, u32)) -> EffectPane {
     );
     let look = GlassLook {
         plate: (random.below(2) == 0).then_some([200, 90, 30]),
-        frost: [0.0, 0.085][random.below(2) as usize],
+        frost: [0.0, 0.085, THEMES_FROST][random.below(3) as usize],
         ..GlassLook::CLEAR
     };
     EffectPane {
@@ -183,6 +186,21 @@ fn pane(random: &mut Random, (width, height): (u32, u32)) -> EffectPane {
         fill: [200, 90, 30, 255],
         params: look.params(),
     }
+}
+
+/// `layer` turned by a few degrees around where it is.
+fn turn(layer: &mut Layer) {
+    let (sin, cos) = 0.05_f32.sin_cos();
+    let scale = layer.transform.across().length();
+    let place = (layer.transform.x, layer.transform.y);
+    layer.transform = Affine {
+        xx: cos * scale,
+        xy: -sin * scale,
+        yx: sin * scale,
+        yy: cos * scale,
+        x: place.0,
+        y: place.1,
+    };
 }
 
 fn no_slab() -> EffectSlab {
@@ -239,7 +257,9 @@ fn repaints(pixels: (u32, u32), scale: f32, glass: bool) {
     let mut panes: Vec<EffectPane> = (0..6).map(|_| pane(&mut random, pixels)).collect();
     // Which of the first three surfaces, and which slabs, are there.
     let (mut open, mut laid) = ([true; 3], [true; 2]);
-    let steps = if glass { 100 } else { 150 };
+    // The first three surfaces from the bottom up, and which slabs are turned, so not glass.
+    let (mut order, mut turned) = ([0, 1, 2], [false; 2]);
+    let steps = 150;
     let mut wrong = Vec::new();
     let mut partly = 0;
     for step in 0..steps {
@@ -247,7 +267,7 @@ fn repaints(pixels: (u32, u32), scale: f32, glass: bool) {
         for _ in 0..1 + random.below(3) {
             let index = random.below(4);
             let at = index as usize;
-            match random.below(if glass { 13 } else { 9 }) {
+            match random.below(if glass { 17 } else { 12 }) {
                 0..=3 => {
                     presented[at].present_part(&gpu, &mut random);
                     done.push(format!("{index} presented {:?}", presented[at].changed));
@@ -271,12 +291,33 @@ fn repaints(pixels: (u32, u32), scale: f32, glass: bool) {
                     open[at] = !open[at];
                     done.push(format!("{at} is there: {}", open[at]));
                 }
-                12 => {
+                9 => {
+                    let (one, other) = (random.below(3) as usize, random.below(3) as usize);
+                    order.swap(one, other);
+                    done.push(format!("from the bottom {order:?}"));
+                }
+                10 => {
+                    turn(&mut layers[at]);
+                    done.push(format!("{index} turned"));
+                }
+                11 => {
+                    layers[at].fill = Some([90, 40, 120, 160]);
+                    if at < 3 {
+                        layers[at].surface = Surface::Fill;
+                    }
+                    done.push(format!("{index} filled"));
+                }
+                16 => {
+                    let slab = random.below(2) as usize;
+                    turned[slab] = !turned[slab];
+                    done.push(format!("slab {slab} is turned: {}", turned[slab]));
+                }
+                14 => {
                     let slab = random.below(2) as usize;
                     laid[slab] = !laid[slab];
                     done.push(format!("slab {slab} is there: {}", laid[slab]));
                 }
-                9 | 11 => {
+                12 | 13 => {
                     // The root paints anew where a pane of its changes.
                     let held = &mut panes[random.below(6) as usize];
                     let was = std::mem::replace(held, pane(&mut random, pixels)).rect;
@@ -288,7 +329,7 @@ fn repaints(pixels: (u32, u32), scale: f32, glass: bool) {
                     presented[3].present(&gpu, place.map(|side| side as u32), [0; 4]);
                     done.push(format!("a pane changed in {place:?}"));
                 }
-                10 => {
+                15 => {
                     surfaces.hide();
                     done.push("the window hidden".to_owned());
                 }
@@ -299,7 +340,8 @@ fn repaints(pixels: (u32, u32), scale: f32, glass: bool) {
                 }
             }
         }
-        let mut stack = layers.clone();
+        let mut stack: Vec<Layer> = order.iter().map(|at| layers[*at].clone()).collect();
+        stack.push(layers[3].clone());
         if glass {
             for (slab, (panes, at)) in panes.chunks(3).zip([1, 3]).enumerate() {
                 let effect = EffectSlab {
@@ -308,6 +350,9 @@ fn repaints(pixels: (u32, u32), scale: f32, glass: bool) {
                 };
                 let mut effect = Layer::effect(&layers[3], slab, effect);
                 effect.opacity = [1.0, 0.7][slab];
+                if turned[slab] {
+                    turn(&mut effect);
+                }
                 stack.insert(at, effect);
             }
         }

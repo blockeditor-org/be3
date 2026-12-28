@@ -34,9 +34,10 @@ const FLOOR: f32 = 6.15;
 pub const REACH: f32 = 80.0;
 /// How far around a pixel the light its edges mirror is from, in points.
 const AROUND: f32 = 24.0;
-/// The furthest frost scatters light at the slab's face, in points, however high the picture is:
-/// as far as the samples of one pixel stay well within `REACH`.
-const SCATTER: f32 = 36.0;
+/// The furthest frost scatters light at the slab's face, in points, however high the picture is.
+/// The furthest sample of a pixel is then some 31 on the floor, and a pixel reads its blurriest copy
+/// at least 40 away, of which light may go `ASIDE` before it scatters: none is held back.
+const SCATTER: f32 = 26.0;
 /// How many halvings of the picture frost may read, at most, and what a picture's sides are
 /// multiples of, so that each of them is exact.
 const LEVELS: u32 = 7;
