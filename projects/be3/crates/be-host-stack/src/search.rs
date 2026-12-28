@@ -1530,8 +1530,12 @@ async fn index(
         let roots = unindexed_roots(&mut held);
         let state = &mut *held;
         let (graph, named) = (&state.seen.graph, &state.search.named);
-        let roots_naming: HashSet<Uuid> = graph
-            .below(BlockParent::Root)
+        // Asked only of what waits for an index: nothing does on most passes.
+        let waits = !(state.search.parked.is_empty() && state.search.moving.is_empty());
+        let roots_naming: HashSet<Uuid> = waits
+            .then(|| graph.below(BlockParent::Root))
+            .into_iter()
+            .flatten()
             .filter_map(|node| index_of(graph, named, node.id))
             .collect();
         state.search.release_parked(

@@ -2136,15 +2136,16 @@ async fn joined_after_a_drain(
 ) {
     let joined = tokio::time::timeout(std::time::Duration::from_secs(30), async {
         loop {
-            drain_all(peer, shared, replicas, block).await;
-            replicas.created((peer, shared));
             hear(peer, shared, replicas);
             replicas.pump((peer, shared)).await;
             if replicas.joined_blocks().contains(&block) {
                 return;
             }
-            // What the pump published is to be sent first.
-            if peer.pending_commits(block).is_empty() {
+            let gone_over = replicas.handled;
+            drain_all(peer, shared, replicas, block).await;
+            replicas.created((peer, shared));
+            // Draining waits on the modules too: what they said is gone over first.
+            if replicas.handled == gone_over {
                 step(peer, shared, replicas).await;
             }
         }
