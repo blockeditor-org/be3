@@ -672,9 +672,8 @@ impl Rects {
 
     /// Whether `space` sits in `around`, or in one that does.
     pub(crate) fn is_within(&self, space: SpaceId, around: Option<SpaceId>) -> bool {
-        let above = std::iter::successors(Some(Some(space)), |held| {
-            Some(self.space_above((*held)?))
-        });
+        let above =
+            std::iter::successors(Some(Some(space)), |held| Some(self.space_above((*held)?)));
         above.take(ANCESTOR_LIMIT).any(|held| held == around)
     }
 
