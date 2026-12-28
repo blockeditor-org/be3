@@ -147,7 +147,8 @@ fn swipes(host: &mut Host) -> Result<(), String> {
     host.run(&["tap", &row(4)])?;
     host.wait(TEXT)?;
     host.run(&["tap", "195,300"])?;
-    host.run(&["type", &format!(" {link}")])?;
+    host.run(&["key", "ctrl+End", "Enter"])?;
+    host.run(&["type", link])?;
     host.run(&["tap", &format!("Label value=\" {} \"", note_name(3))])?;
     host.run(&["tap", "#text.embed.open"])?;
     host.wait(&to)?;
