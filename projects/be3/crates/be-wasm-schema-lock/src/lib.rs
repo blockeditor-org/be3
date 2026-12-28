@@ -750,7 +750,7 @@ pub fn describe(input: &syn::DeriveInput) -> Result<Vec<Described>, String> {
             }
             if !closed && !grows && unknown == 0 {
                 return Err(format!(
-                    "{name}: an enum says whether a later build may add variants, since hosts, apps and servers ship separately: give it a #[schema(unknown)] Other(UnknownVariant) case, which keeps those an older build does not know, or mark it #[schema(grows)] if whatever holds it keeps a value it cannot read (a model's register or map entry, signed bytes), makes it again or is of the same build, or #[schema(closed)] if it must never grow"
+                    "{name}: an enum says whether a later build may add variants, since hosts, apps and servers ship separately: give it a #[schema(unknown)] Other(UnknownVariant) case, which keeps those an older build does not know, or mark it #[schema(grows)] if whatever holds it keeps a value it cannot read (a model's register or map entry, signed bytes) or makes it again, or #[schema(closed)] if it must never grow"
                 ));
             }
             let mut all = vec![plain(name, Kind::Enum, members)];

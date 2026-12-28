@@ -142,7 +142,7 @@ impl be_wasm_schema::Via<Instant> for Ahead {
 }
 
 #[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen, grows)]
+#[schema(unfrozen, closed)]
 pub(super) enum Command {
     Unsent {
         block: Uuid,
@@ -861,7 +861,7 @@ type MembersReply = Reply<Result<crate::MemberList, String>>;
 pub type ShareLinks = Vec<(be_block_protocol::ShareLinkRow, String)>;
 
 #[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen, grows)]
+#[schema(unfrozen, closed)]
 pub(super) enum ShareLinkCommand {
     List(Reply<Result<ShareLinks, String>>),
     Make {

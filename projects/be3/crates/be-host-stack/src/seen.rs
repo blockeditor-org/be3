@@ -422,7 +422,7 @@ impl<T: Clone> NewsQueue<T> {
 
 /// What a host component hears of a member of its block's host channel (`member-event`).
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, grows)]
+#[schema(unfrozen, closed)]
 pub enum MemberNews {
     Joined {
         member: u64,
