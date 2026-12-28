@@ -1,8 +1,38 @@
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
+
 use be_block_store::{ChunkerConfig, ContentKey, Keyring, MemoryStore, Vault};
 use uuid::Uuid;
 
 use super::*;
 use crate::{commit::Commit, merge::merge_lines, retention::*};
+
+thread_local! {
+    static HELD: Cell<isize> = const { Cell::new(0) };
+}
+
+/// Counts the bytes each thread holds, so a test can bound what a cache keeps.
+struct Counting;
+
+// unsafe(memory)
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        let _ = HELD.try_with(|held| held.set(held.get() + layout.size() as isize));
+        unsafe { System.alloc(layout) }
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        let _ = HELD.try_with(|held| held.set(held.get() - layout.size() as isize));
+        unsafe { System.dealloc(ptr, layout) }
+    }
+}
+
+#[global_allocator]
+static COUNTING: Counting = Counting;
+
+fn held_bytes() -> isize {
+    HELD.get()
+}
 
 mod a_change_keeps_its_id_across_rewrites_and_an_older_commit_is_its_own_change;
 mod a_commit_chain_walks_to_its_root;
@@ -19,6 +49,7 @@ mod a_seal_of_an_order_started_over_holds_none_of_the_one_before;
 mod a_seal_that_keeps_a_stash_is_held_only_as_far_as_its_order_is;
 mod a_slow_clock_believes_what_others_stamped_honestly;
 mod a_snapshot_that_resolved_a_merge_is_held_by_no_other_merge_of_the_same;
+mod commits_kept_decoded_hold_no_more_than_they_may;
 mod commits_stamped_in_the_same_millisecond_keep_the_one_that_arrived_last;
 mod identical_edits_on_both_sides_merge_cleanly;
 mod no_commit_need_hold_all_that_two_sides_of_a_merge_do;
