@@ -1,3 +1,4 @@
+use be_sdk_beui::beui::{Key, KeyChord, Modifiers};
 use be_sdk_beui::{ActionOf, InteractionMode, MenuAction, MenuEntry, TopBar, ViewState};
 
 use super::*;
@@ -164,7 +165,13 @@ fn a_phone_shows_one_file_at_a_time_and_the_dock_bar_goes_back_or_switches() {
         "the dock bar's menu is the block's own, and picking from it reaches the block"
     );
 
+    let quick_open = KeyChord::new(Key::K, Modifiers::CTRL);
+    assert!(fixture.test.intercepted_keys().contains(&quick_open));
     details(&mut fixture, second);
+    assert!(
+        !fixture.test.intercepted_keys().contains(&quick_open),
+        "quick open stays shut under a sheet"
+    );
     assert!(fixture.test.shown("workspace.details.rename"));
     fixture.test.settle();
     fixture
