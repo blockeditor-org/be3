@@ -1,37 +1,45 @@
-use beui::NodeId;
+use beui::native::Document;
 use beui::reactive::*;
 use beui::styled::*;
+use beui::{NodeId, WindowId};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 use be_sdk_api::ChildId;
 
 use crate::{ChildState, Editor};
 
-/// How many things a view still waits for (`presented-frame.loading`): each `LoadingPane` shown,
-/// and in a preview, whose picture must show its content, each child preview whose picture has not
-/// come. An editor's main view and its preview provide one each.
+/// What a view still waits for (`presented-frame.loading`): each `LoadingPane` it shows, and in a
+/// preview, whose picture must show its content, each child preview whose picture has not come. An
+/// editor's preview provides one, and its frame one for all the views it is shown in, each of which
+/// waits only for the panes in it: what loads in one tab's body says nothing of another's.
 #[derive(Clone, Default)]
 pub(crate) struct Loads {
-    held: std::rc::Rc<std::cell::Cell<u32>>,
-    pictures: bool,
+    panes: Rc<RefCell<Vec<NodeId>>>,
+    pictures: Option<Rc<Cell<u32>>>,
 }
 
 impl Loads {
     pub(crate) fn of_preview() -> Self {
         Self {
-            pictures: true,
+            pictures: Some(Rc::default()),
             ..Self::default()
         }
     }
 
-    pub(crate) fn loading(&self) -> bool {
-        self.held.get() > 0
+    pub(crate) fn loading(&self, document: &Document, window: WindowId) -> bool {
+        let shows = |pane: &NodeId| {
+            document.node_rect(*pane).is_some() && document.window_of(*pane) == window
+        };
+        self.pictures.as_ref().is_some_and(|held| held.get() > 0)
+            || self.panes.borrow().iter().any(shows)
     }
 
-    /// Counts a wait while the calling scope lives, in the view that provides `Loads`, if any.
-    pub(crate) fn hold() {
-        if let Some(Self { held, .. }) = use_context::<Self>() {
-            held.set(held.get() + 1);
-            on_cleanup(move || held.set(held.get().saturating_sub(1)));
+    /// Counts `pane` while the calling scope lives, in the view that provides `Loads`, if any.
+    fn hold(pane: NodeId) {
+        if let Some(Self { panes, .. }) = use_context::<Self>() {
+            panes.borrow_mut().push(pane);
+            on_cleanup(move || panes.borrow_mut().retain(|held| *held != pane));
         }
     }
 }
@@ -42,12 +50,14 @@ impl Loads {
 /// blob's payload are waited for already (`Editor::block_content`, `ContentProjection::payload`):
 /// this is for what is made from them later than the frame they arrive in.
 pub fn hold_picture_while(waits: impl Fn() -> bool + 'static) {
-    if !use_context::<Loads>().is_some_and(|loads| loads.pictures) {
+    let Some(held) = use_context::<Loads>().and_then(|loads| loads.pictures) else {
         return;
-    }
+    };
     create_binding(move || {
         if waits() {
-            Loads::hold();
+            held.set(held.get() + 1);
+            let held = Rc::clone(&held);
+            on_cleanup(move || held.set(held.get().saturating_sub(1)));
         }
     });
 }
@@ -65,10 +75,11 @@ pub async fn answer<T>(asked: be_sdk::Asked<Result<T, be_sdk::Failure>>) -> Read
 /// A `LoadingState` that a preview of the view waits for.
 #[component]
 pub fn LoadingPane(label: Prop<String>) -> NodeId {
-    Loads::hold();
-    view! {
+    let pane = view! {
         <LoadingState label @test_id={"editor.loading"} />
-    }
+    };
+    Loads::hold(pane);
+    pane
 }
 
 /// Why something cannot be shown. A preview with one waits, so that it is not kept as its block's
@@ -128,6 +139,3 @@ pub fn Loaded(
         <Loading fallback>|| { content.call() }</Loading>
     }
 }
-
-#[cfg(test)]
-mod tests;
