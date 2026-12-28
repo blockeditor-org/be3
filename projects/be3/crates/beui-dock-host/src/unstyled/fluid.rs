@@ -25,8 +25,8 @@ use beui_dock_state::*;
 use super::{
     DockBarHandle, DockChromeHandle, DockDragged, DockGripHandle, DockPlateShape,
     DockPreviewHandle, DockStripHandle, DockTabHandle, EDGE_ZONE, GRAB_OFFSET, OUTER_EDGE,
-    OUTER_EDGE_HELD, Splitters, State, arranged, in_window, leaf_key, lines_focus, middle_target, pane_edges,
-    split_key, snapped, strip_menu,
+    OUTER_EDGE_HELD, Splitters, State, arranged, in_window, leaf_key, lines_focus, middle_target,
+    pane_edges, snapped, split_key, strip_menu,
 };
 
 /// A place a carried tab or pane can land in the dock: the drop, the state it leaves, the pane that
@@ -991,7 +991,10 @@ impl Parting {
             .into_iter()
             .map(|(key, rect)| match moving.get(&key) {
                 // Past its place a spring still stays in the dock.
-                Some(moved) => (key, snapped(moved.apply(rect).intersect(area), self.splitters().grid)),
+                Some(moved) => (
+                    key,
+                    snapped(moved.apply(rect).intersect(area), self.splitters().grid),
+                ),
                 None => (key, rect),
             })
             .collect();

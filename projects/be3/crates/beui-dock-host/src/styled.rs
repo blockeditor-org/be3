@@ -21,7 +21,6 @@ use crate::unstyled::{
     DockSwitcherHandle, DockTabHandle,
 };
 use beui_components_styled::Picture;
-use beui_view::types::pixel_grid::PixelGrid;
 use beui_components_styled::backdrop::Backdrop;
 use beui_components_styled::button::{Button, title_row};
 use beui_components_styled::card::BEAK;
@@ -46,6 +45,7 @@ use beui_view::types::Align2;
 use beui_view::types::PointerPress;
 use beui_view::types::ScrollPosition;
 use beui_view::types::Vec2;
+use beui_view::types::pixel_grid::PixelGrid;
 use beui_view::types::{Align, Direction};
 use std::rc::Rc;
 
