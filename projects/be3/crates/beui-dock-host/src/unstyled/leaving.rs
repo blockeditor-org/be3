@@ -2,7 +2,6 @@
 //! there, so what was shown stays over the new one while that opens, but no longer than a moment, from
 //! which on its app says itself what it waits for.
 
-use super::keyboard::provide_covered;
 use super::patience::waited;
 use super::*;
 
@@ -98,7 +97,7 @@ pub(super) fn DockPage(dock: State, leaf: LeafId) -> NodeId {
         std::iter::once(shown).chain(left).collect::<Vec<_>>()
     });
     let inert = create_memo(move || left.with(Option::is_some));
-    let covered = provide_covered(inert);
+    let covered = dock.provide_covered(Some(leaf), inert);
     let view = view! {
         <Layers>
             <ForEach value={pages}>|page: Page| {

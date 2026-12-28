@@ -166,14 +166,15 @@ method area, fullscreen).
 
 Each layer declares its hit area, its gesture area (where its placer's camera takes wheel, pinch
 and pan-drag first), the presses it claims while modifiers are held (its app's
-`frame-report.claims`), whether it captures presses (a scrim, a popup), whether it is only to be
-looked at (`inert`: it takes no press and no keyboard, and is not read), whether a press focuses it, and its placer. The router's rules are be-lib-input-router's (its crate docs): one hit test
-against the last committed list, gesture claims and press claims outermost first
-(projects/be3/guides/pan_and_zoom.md, Gestures), each surface told the modifiers held before a press or a
-wheel reaches it, a press holding the pointer until every button lifts, keys to the focus but the chords
-the root intercepts (be-host keeps no list of them), a key's release where its press went, the
-pointer lock only for the focused surface, a press handed to its placer (`pan_drag()`), and drag
-and drop between surfaces as a session the router owns.
+`frame-report.claims`), whether it captures presses (a scrim, a popup), whether it is only to be looked
+at (`inert`: it takes no press and no keyboard, and is not read), whether a press focuses it, and its
+placer. The router's rules are be-lib-input-router's (its crate docs): one hit test against the last
+committed list, gesture claims and press claims outermost first (projects/be3/guides/pan_and_zoom.md,
+Gestures), each surface told the modifiers held before a press or a wheel reaches it, a press holding
+the pointer until every button lifts, keys to the focus but the chords the root intercepts (be-host
+keeps no list of them), a key's release where its press went, the pointer lock only for the focused
+surface, a press handed to its placer (`pan_drag()`), and drag and drop between surfaces as a session
+the router owns.
 
 After a resize, input is routed against the list drawn at the old size until the next frame
 draws, though a press already held still reaches its holder.

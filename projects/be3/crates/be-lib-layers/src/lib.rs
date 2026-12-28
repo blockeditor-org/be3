@@ -396,8 +396,8 @@ pub struct WindowLayers {
 
 impl WindowLayers {
     /// The layer a pointer at `at`, in the window's points, lands on: the topmost layer shown for more
-    /// than its looks (`LayerInput::inert`) that takes `at`, or the placer of a layer over it that captures presses
-    /// (`HitTest::hit`).
+    /// than its looks (`LayerInput::inert`) that takes `at`, or the placer of a layer over it that
+    /// captures presses (`HitTest::hit`).
     pub fn topmost(&self, at: Pos2) -> Option<LayerId> {
         let taking = |layer: &&Layer| layer.shown && !layer.input.inert;
         for layer in self.layers.iter().rev().filter(taking) {

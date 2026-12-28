@@ -185,6 +185,7 @@ mod a_dock_tab_made_fullscreen_from_inside_covers_only_its_display;
 mod a_dock_tab_moved_into_a_window_reads_the_scale_of_its_windows_display;
 mod a_dock_tab_over_a_locked_area_is_offered_no_place_there_and_goes_home;
 mod a_dock_tab_that_offers_fullscreen_enters_and_leaves_it_from_its_menu_and_pane;
+mod a_dock_that_joins_a_tab_takes_the_keyboard_it_was_given_and_leaves_it_as_it_goes;
 mod a_dock_window_lays_its_tab_out_at_the_windows_size_from_the_first_layout;
 mod a_dock_windows_close_button_fills_the_corner_of_its_bar;
 mod a_dock_with_no_tabs_shows_the_view_it_was_given_for_nothing_open;
@@ -656,6 +657,7 @@ mod a_second_finger_cancels_the_press_the_first_began;
 mod a_second_finger_does_nothing_beside_a_drag_that_keeps_its_own;
 mod a_second_finger_dragged_beside_a_held_one_is_a_secondary_drag_not_a_pinch;
 mod a_second_swipe_during_a_fling_keeps_scrolling;
+mod a_second_tab_pressed_while_a_pane_shows_what_it_left_has_the_keyboard_once_seen;
 mod a_second_tap_on_a_sheets_button_reaches_nothing_beneath_the_leaving_sheet;
 mod a_second_tap_that_slips_selects_a_word_and_shows_its_toolbar;
 mod a_secondary_drag_called_off_or_whose_pane_goes_leaves_the_split_as_it_was;
@@ -755,6 +757,7 @@ mod a_swipe_with_motion_reduced_is_there_as_it_is_let_go;
 mod a_switcher_card_offers_its_tabs_menu_and_closes_when_an_item_runs;
 mod a_tab_asked_for_as_its_dock_is_restored_is_shown_at_once;
 mod a_tab_carried_along_its_bar_stays_in_it_past_the_end_of_the_one_beside_it;
+mod a_tab_carried_away_while_a_pane_shows_what_it_left_leaves_the_keyboard_to_that;
 mod a_tab_carried_by_the_keyboard_steps_into_a_panes_edge_keeping_its_focus;
 mod a_tab_carried_fast_across_the_edges_opens_its_pane_from_the_last;
 mod a_tab_carried_over_a_page_lands_beside_all_tabs_or_inside_its_tab;
@@ -765,6 +768,7 @@ mod a_tab_carried_to_a_panes_edge_parts_the_dock_when_measurement_comes_late;
 mod a_tab_carried_up_through_a_panes_edge_joins_the_bar_it_is_over;
 mod a_tab_clicked_within_one_frame_does_not_start_a_drag;
 mod a_tab_closed_or_moved_away_is_no_longer_shown_by_the_pane_it_left;
+mod a_tab_closed_while_a_pane_shows_what_it_left_gives_the_keyboard_back;
 mod a_tab_dragged_from_one_hosted_dock_window_onto_anothers_bar_joins_it;
 mod a_tab_dragged_from_one_window_onto_another_windows_bar_joins_it;
 mod a_tab_dragged_into_another_pane_hears_its_content_take_the_keyboard;
@@ -1494,6 +1498,7 @@ mod what_a_pane_still_shows_follows_its_size;
 mod what_an_invisible_frame_holds_is_no_overflow;
 mod what_grows_in_a_canvas_seen_small_is_painted_to_its_edge;
 mod what_is_paused_asks_for_no_frames_and_goes_on_after;
+mod what_is_typed_on_a_phone_before_a_page_is_seen_reaches_neither_it_nor_the_one_it_covers;
 mod what_is_typed_while_a_pane_shows_what_it_left_reaches_neither_page;
 mod what_moves_between_two_surfaces_is_always_told_as_if_told_whole;
 mod what_moves_what_it_holds_tells_only_who_follows_it;
@@ -4935,3 +4940,41 @@ fn leave_focus(tree: &mut LongTree) {
 
 const LEFT: Vec2 = vec2(-120.0, 0.0);
 const RIGHT: Vec2 = vec2(120.0, 0.0);
+
+/// Types into the files, presses the tab after them, whose page `slow` is slow to open, and types
+/// until and once it is whole: what each page then holds.
+fn typed_across(mut pages: Stack, slow: u64) -> [String; 3] {
+    let typed = |pages: &Stack| {
+        let typed = pages.typed.get_untracked();
+        [1, 2, 3].map(|id| typed.get(&id).cloned().unwrap_or_default())
+    };
+    pages.change(|pages| pages.layout.show(&FILES));
+    let field = pages.harness.center(pages.harness.find("field.1"));
+    pages.harness.click(field);
+    pages.harness.type_text("a");
+    let files = pages.harness.rect(pages.harness.find("dock.tab.1"));
+    let next = pos2(files.right() + 30.0, files.center().y);
+    pages.harness.click(next);
+    assert_eq!(pages.shown().last(), Some(&1), "the files over the page");
+    pages.harness.type_text("b");
+    pages.harness.frame(Vec::new());
+    pages.harness.type_text("c");
+    assert_eq!(typed(&pages), ["a", "", ""]);
+    pages.change(|pages| pages.whole.update(|whole| whole.push(slow)));
+    assert!(!pages.shown().contains(&1));
+    pages.harness.type_text("d");
+    typed(&pages)
+}
+/// Presses the tab `id`, of those that have an id.
+fn press_tab(pages: &mut Stack, id: u64) {
+    let tab = pages.harness.find(&format!("dock.tab.{id}"));
+    let tab = pages.harness.center(tab);
+    pages.harness.click(tab);
+}
+/// What the page `id` holds.
+fn holds(pages: &Stack, id: u64) -> String {
+    pages
+        .typed
+        .with_untracked(|typed| typed.get(&id).cloned())
+        .unwrap_or_default()
+}

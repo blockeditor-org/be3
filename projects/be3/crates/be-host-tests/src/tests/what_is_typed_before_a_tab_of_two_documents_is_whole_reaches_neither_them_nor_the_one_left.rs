@@ -43,16 +43,39 @@ fn what_is_typed_before_a_tab_of_two_documents_is_whole_reaches_neither_them_nor
         host.run(&["--no-settle", "pause", "50"]);
         host.run(&["--no-settle", "type", letter]);
     }
+    host.run(&["--no-settle", "key", "ctrl+f"]);
     host.gone("#text.surface");
     host.run(&["hold", "off"]);
     host.run(&["step", "off"]);
     host.wait("#infinite-canvas.canvas");
     host.run(&["settle"]);
-    host.click("#text.surface");
-    host.key("ctrl+End");
-    host.type_text(" And on.");
-    host.wait("MultilineTextInput value=\"Beside. And on.\"");
+    host.wait("MultilineTextInput value=\"Beside.\"");
+    // A text never typed in since the start has its window's keys, and no caret.
+    host.gone("#text.find.query");
+    host.key("ctrl+f");
+    host.wait("#text.find.query");
+    host.key("Escape");
+    host.gone("#text.find.query");
     host.click("Tab \"Notes\"");
     host.wait("MultilineTextInput value=\"Left.\"");
+
+    // A person who goes to the files meanwhile and types there is left to it.
+    host.run(&["settle"]);
+    host.restart();
+    host.wait("Tab \"Notes\" selected");
+    host.run(&["settle"]);
+    host.run(&["step", "on"]);
+    host.run(&["hold", "be3.infinite-canvas"]);
+    host.run(&["--no-settle", "click", "Tab \"Beside. +1\""]);
+    host.run(&["--no-settle", "pause", "50"]);
+    host.run(&["--no-settle", "click", "SearchInput \"Filter files\""]);
+    host.run(&["--no-settle", "type", "Can"]);
+    host.run(&["hold", "off"]);
+    host.run(&["step", "off"]);
+    host.wait("#infinite-canvas.canvas");
+    host.run(&["settle"]);
+    host.type_text("vas");
+    host.wait("SearchInput \"Filter files\" value=\"Canvas\" focused");
+    host.wait("MultilineTextInput value=\"Beside.\"");
     host.close();
 }

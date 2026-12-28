@@ -943,7 +943,7 @@ impl Root {
         let into = self
             .with_children(|children| children.focused_into(focused))
             .unwrap_or_default();
-        let docked = self.with_children(|children| children.docked_into(focused));
+        let docked = self.with_children(|children| children.went_into(focused));
         if let Some((dock, body)) = self.dock.borrow_mut().as_mut().zip(docked.flatten()) {
             dock.focused_into(body);
         }
