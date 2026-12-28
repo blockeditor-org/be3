@@ -108,8 +108,8 @@ pub struct ToastHandle {
     pub act: Callback<String>,
 }
 
-/// The toast stack: a `Pass` overlay at `LayerLevel::Top`, so toasts stay
-/// pressable over a dialog, with a live region (an error is an assertive
+/// The toast stack: a `Pass` overlay at `LayerLevel::Latest`, so a toast comes over
+/// a dialog that is open and a dialog opened later covers it, with a live region (an error is an assertive
 /// alert). One whose owner changes it under the same `id` changes in place, its
 /// time beginning again.
 ///
@@ -145,8 +145,17 @@ pub fn Toasts(
     let toasts = create_memo(move || all.with(|toasts| toasts[hidden.get()..].to_vec()));
     let shown = create_signal(Vec::<Toast>::new());
     let off = store(RefCell::new(Vec::<u64>::new()));
+    let layer = NodeRef::new();
     create_effect(move || {
         let wanted = toasts.get();
+        let comes = shown.with_untracked(|shown| {
+            let held = |toast: &Toast| shown.iter().any(|held| held.id == toast.id);
+            !shown.is_empty() && !wanted.iter().all(held)
+        });
+        // The first opens the layer, which raises it; one that joins it comes over the rest too.
+        if comes && let Some(layer) = layer.try_get() {
+            layer.raise_overlay();
+        }
         let next =
             off.with(|off| keep_leaving(&shown.get_untracked(), wanted, &mut off.borrow_mut()));
         shown.set(next);
@@ -195,11 +204,12 @@ pub fn Toasts(
         <Overlay
             anchor
             placement={placement}
+            @node_ref=&layer
             policy={move || match stays.get() {
                 true => LayerPolicy::Pass,
                 false => LayerPolicy::Inert,
             }}
-            level=LayerLevel::Top
+            level=LayerLevel::Latest
             contains_focus=false
             open={open}
         >|| {
