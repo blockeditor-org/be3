@@ -695,7 +695,11 @@ impl<R: Model> Document<R> {
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, Misread> {
-        stored::load(&parts::read(bytes)?, R::kind()).map(Self::from_tree)
+        Self::from_whole(&parts::read_whole(bytes)?)
+    }
+
+    fn from_whole(whole: &parts::Whole) -> Result<Self, Misread> {
+        stored::load(whole, R::kind()).map(Self::from_tree)
     }
 
     /// The stored form split into parts: the root part, naming the parts below
@@ -722,8 +726,9 @@ impl<R: Model> Document<R> {
     /// Loads a saved document, keeping what its parts were saved as for
     /// `vault_parts`.
     pub fn from_stored(stored: &be_lib_parts::Stored) -> Result<Self, Misread> {
-        let mut document = Self::from_bytes(&stored.bytes)?;
-        document.saved = std::sync::Arc::new(parts::saved(stored));
+        let whole = parts::read_whole(&stored.bytes)?;
+        let mut document = Self::from_whole(&whole)?;
+        document.saved = std::sync::Arc::new(parts::saved(stored, &whole.hashes));
         Ok(document)
     }
 

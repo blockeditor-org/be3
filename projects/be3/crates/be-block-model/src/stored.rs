@@ -17,6 +17,7 @@ use crate::{
     Sequence, Shape, Tree, Value,
     latest::{Stamp, Stamped},
     marks,
+    parts::Whole,
 };
 
 /// The deepest objects nest below the root, and the deepest a value one of their fields holds
@@ -511,17 +512,22 @@ fn series(items: &Sequence<Encoded>, shape: &Shape, key: Key, w: &mut Writer) ->
 }
 
 /// A document from its stored whole (`document`).
-pub(crate) fn load(bytes: &[u8], kind: Kind) -> Result<Tree, Misread> {
-    match be_wasm_schema::Value::outermost(bytes)? {
-        be_wasm_schema::Value::Message(fields) => load_root(fields.bytes, kind),
-        be_wasm_schema::Value::Empty => load_root(&[], kind),
+pub(crate) fn load(whole: &Whole, kind: Kind) -> Result<Tree, Misread> {
+    let levels = Some(whole.levels);
+    match be_wasm_schema::Value::outermost(&whole.bytes)? {
+        be_wasm_schema::Value::Message(fields) => load_root(fields.bytes, levels, kind),
+        be_wasm_schema::Value::Empty => load_root(&[], levels, kind),
         _ => Err(Misread::Damaged),
     }
 }
 
-/// A document from the fields of its root.
-pub(crate) fn load_root(fields: &[u8], kind: Kind) -> Result<Tree, Misread> {
-    let mut loading = Loading::default();
+/// A document from the fields of its root, and the most `levels` of its values (`Whole`) where it
+/// was walked.
+pub(crate) fn load_root(fields: &[u8], levels: Option<u32>, kind: Kind) -> Result<Tree, Misread> {
+    let mut loading = Loading {
+        shallow: levels.is_some_and(|levels| levels <= DEEPEST_VALUE),
+        ..Loading::default()
+    };
     loading.object(fields, &Layout::of(kind), ObjectId::ROOT, None, 0)?;
     Ok(Tree::from_objects(loading.objects))
 }
@@ -531,17 +537,22 @@ struct Loading {
     /// In the order the bytes hold them.
     objects: Vec<(ObjectId, Object)>,
     taken: HashSet<ObjectId>,
+    /// Which fields of the objects being read were given.
+    seen: Vec<bool>,
+    /// Whether every value in the bytes was walked and nests no deeper than `DEEPEST_VALUE`, so
+    /// none is walked again on its own.
+    shallow: bool,
 }
 
 /// The items of a list of messages, each its fields' bytes.
 fn messages(wire: Wire, contents: &[u8]) -> Result<Vec<&[u8]>, Misread> {
-    let mut items = listing(wire, contents, Wire::Message)?;
-    let mut out = Vec::new();
-    while let Some(item) = items.next()? {
-        out.push(item);
-    }
-    Ok(out)
+    listing(wire, contents, Wire::Message)?.collect()
 }
+
+/// Up to how many entries a map is built by putting one after another in it, which allocates only
+/// the one node they fit: a document may hold many small maps. More are collected, which sorts
+/// them first and fills each node.
+const FEW: usize = 11;
 
 /// The entries of a map, each as `read` gives it. Refused when one is unreadable, or a key is
 /// given twice.
@@ -550,9 +561,20 @@ fn entries<T>(
     contents: &[u8],
     read: impl Fn(&[u8]) -> Result<(Encoded, T), Misread>,
 ) -> Result<BTreeMap<Encoded, T>, Misread> {
-    let items = messages(wire, contents)?;
-    let count = items.len();
-    let entries: BTreeMap<_, _> = items.into_iter().map(read).collect::<Result<_, _>>()?;
+    let items = listing(wire, contents, Wire::Message)?;
+    let count = items.left;
+    let read = items.map(|item| read(item?));
+    let entries: BTreeMap<_, _> = match count <= FEW {
+        true => {
+            let mut entries = BTreeMap::new();
+            for entry in read {
+                let (key, value) = entry?;
+                entries.insert(key, value);
+            }
+            entries
+        }
+        false => read.collect::<Result<_, Misread>>()?,
+    };
     (entries.len() == count)
         .then_some(entries)
         .ok_or(Misread::Damaged)
@@ -581,18 +603,17 @@ fn listing(wire: Wire, contents: &[u8], item: Wire) -> Result<Listing<'_>, Misre
     })
 }
 
-impl<'a> Listing<'a> {
+impl<'a> Iterator for Listing<'a> {
+    type Item = Result<&'a [u8], Misread>;
+
     /// The next item, `None` after the last, refused when what is left is no list.
-    fn next(&mut self) -> Result<Option<&'a [u8]>, Misread> {
+    fn next(&mut self) -> Option<Self::Item> {
         // Also refuses items that take no bytes, of which a few bytes could claim billions.
         if (self.left == 0) != self.reader.is_empty() {
-            return Err(Misread::Damaged);
+            return Some(Err(Misread::Damaged));
         }
-        if self.left == 0 {
-            return Ok(None);
-        }
-        self.left -= 1;
-        Ok(Some(self.reader.raw_value(self.wire)?))
+        self.left = self.left.checked_sub(1)?;
+        Some(self.reader.raw_value(self.wire).map_err(Misread::from))
     }
 }
 
@@ -664,7 +685,9 @@ impl Loading {
         }
         let mut fields = layout.blank.clone();
         let mut kept = Kept::default();
-        let mut seen = vec![false; fields.len()];
+        // This object's stretch of `seen`, gone again once its fields are read.
+        let seen = self.seen.len();
+        self.seen.resize(seen + fields.len(), false);
         let mut reader = Reader::new(message);
         while !reader.is_empty() {
             let (key, wire, contents) = reader.raw_field()?;
@@ -673,7 +696,7 @@ impl Loading {
             }
             let index = layout.index(key.id);
             if let Some(index) = index
-                && std::mem::replace(&mut seen[index], true)
+                && std::mem::replace(&mut self.seen[seen + index], true)
             {
                 return Err(Misread::Damaged);
             }
@@ -700,7 +723,10 @@ impl Loading {
                 return Err(Misread::Damaged);
             }
         }
-        fits(&kept, depth)?;
+        self.seen.truncate(seen);
+        if !self.shallow {
+            fits(&kept, depth)?;
+        }
         let object = Object {
             parent,
             fields,
@@ -722,7 +748,10 @@ impl Loading {
     ) -> Result<Result<Value, Misread>, Misread> {
         let Shape::List(child) = shape else {
             let value = plain(wire, contents, shape);
-            return match value.as_ref().map_or(true, |value| sound(value, shape)) {
+            return match value
+                .as_ref()
+                .map_or(true, |value| self.sound(value, shape))
+            {
                 true => Ok(value),
                 false => Err(Misread::Damaged),
             };
@@ -767,7 +796,15 @@ impl Loading {
             )?;
             ids.push(id);
         }
-        Ok(Ok(Value::List(Box::new(Items::from_ids(ids)))))
+        Ok(Ok(Value::List(Box::new(Items::from_distinct(ids)))))
+    }
+
+    /// `sound` of a value just loaded, which is one of its shape: what is left to tell is that what
+    /// it holds as bytes walks, and what no walk tells.
+    fn sound(&self, value: &Value, shape: &Shape) -> bool {
+        let told = self.shallow && !matches!(value, Value::Rich(_) | Value::Grid(_));
+        debug_assert!(!told || sound(value, shape));
+        told || sound(value, shape)
     }
 
     /// The id for an item stored without one, or with one already taken: derived from where the
@@ -804,10 +841,11 @@ fn load_series(
     let held = |contents: &[u8]| hold(Key::new(1), item, contents);
     match form {
         ListForm::Items => {
-            let mut items = listing(wire, contents, item)?;
-            let mut out = Vec::new();
-            while let Some(contents) = items.next()? {
-                out.push(held(contents));
+            let items = listing(wire, contents, item)?;
+            // Each takes a byte at least, or the list is refused, whatever it claims to hold.
+            let mut out = Vec::with_capacity(items.left.min(contents.len()));
+            for contents in items {
+                out.push(held(contents?));
             }
             Ok(out)
         }
