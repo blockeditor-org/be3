@@ -1,14 +1,14 @@
 # A smaller app protocol
 
-Depends on: none.
+Depends on: none at the plan level; see each step.
 
-The protocol wasm apps speak (`projects/be3/crates/be-sdk-api`, the `be3:app`, `be3:desktop` and `be3:debug`
-interfaces; not be-sdk or beui above it) has grown to 21 interfaces, 44 resources (37 of them a
-`…Watch`), 113 async methods and about 317 types. Most of that is a few ideas each expressed
-several ways, not features apps need. Nothing is frozen (projects/be3/guides/frozen_formats.md), so this plan
-changes the protocol however it needs to, with no compatibility kept, to make it as small and as
-plain as it can be before it is frozen. projects/be3/decisions/server_protocol_is_five_calls.md did the same
-for the server protocol.
+The protocol wasm apps speak (`projects/be3/crates/be-sdk-api`, the `be3:app`, `be3:desktop` and
+`be3:debug` interfaces; not be-sdk or beui above it) has grown to 59 traits (36 of them a `…Watch`
+resource), 104 async functions and about 320 types. Most of that is a few ideas each expressed
+several ways, not features apps need. Nothing is frozen (projects/be3/guides/frozen_formats.md), so
+this plan changes the protocol however it needs to, with no compatibility kept, to make it as small
+and as plain as it can be before it is frozen.
+projects/be3/decisions/server_protocol_is_five_calls.md did the same for the server protocol.
 
 The protocol stays framework-independent: everything below must be implementable by an app that
 is not beui (egui, or a hand-written one), and nothing in it names a beui idea.
@@ -28,9 +28,14 @@ change that replaces a decision there.
 
 ## Steps
 
-In the order 1, 3, 7, 9, 6, 5, as one piece of work on one branch: 5 sorts what the others leave.
+In the order 1, 3, 5, 7, 6, 9. Steps 6 and 9 wait for the tabs, so 5 does not wait for them:
+what they remove later leaves the grants as 5 sorted them. Before the first of them,
+projects/be3/plans/simpler_code.md steps 1 and 2 leave each type of the protocol without a twin in be-sdk, so
+a step here has one type to change.
 
 ### 1. One handle per editor
+
+Depends on: projects/be3/plans/simpler_code.md steps 1 and 2.
 
 The handle is the editor's grant, which the app holds
 (projects/be3/crates/be-sdk-api/PROTOCOL.md, An editor's content).
@@ -55,7 +60,7 @@ Done when no method or per-editor resource of the protocol takes an `EditorInsta
 
 ### 3. Two flow shapes
 
-All 37 watches have the shape `new()` + `next()`, but `next()` means three things: the latest
+All 36 watches have the shape `new()` + `next()`, but `next()` means three things: the latest
 value (preferences, the UTC offset, the account's role), changes merged since the last answer
 (fonts, child statuses), or queued events (`Input`,
 `ShowRequests`). And what the host pushes arrives two ways: some as app exports (`screens`,
@@ -84,6 +89,8 @@ Change:
 Done when the protocol defines no `…Watch` resource and no export that answers nothing.
 
 ### 5. A core every app gets, and grants for the rest
+
+It removes few lines; what it is for is that an ordinary app sees about half of the protocol.
 
 `editor_app::Call` dispatches every interface to every app except `be3:desktop`, which is
 already a grant an app's manifest names (be-sdk-manifest's `extensions`). `be3:debug` and parts
@@ -132,6 +139,8 @@ Done when an app that names no grant can reach only the core, and each grant is 
 
 ### 6. One form for each dialog and each close
 
+Depends on: projects/be3/plans/nested_tabs.md, which changes where a tab closes and which picker opens.
+
 The root already places the host's dialogs as children (be-sdk-root's `children.rs`:
 `ChildContent::Picker`, `Rename`, `Export`, `Creation`, `ArtifactSettings`). What is left are the
 duplicates around them:
@@ -171,6 +180,8 @@ Done when a frame is one call from the host, a layout commit and a present commi
 about a screen is said once.
 
 ### 9. Layouts sent by what changed
+
+Depends on: projects/be3/plans/nested_tabs.md, which changes the dock.
 
 Three things that cross the protocol go whole when any part of them changes, and be-sdk finds
 that they did by comparing them with the last (be-sdk's `docks.rs`, `sent`; be-sdk-root's
