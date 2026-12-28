@@ -59,6 +59,12 @@ pub const BENCHMARKS: &[Benchmark] = &[
         about: "be-host at a phone's size, by touch, a server 30 ms away: starting, opening, typing, scrolling and finding notes, put away and brought back, offline and on, and what each costs in CPU and frames",
     },
     Benchmark {
+        name: "app-desktop",
+        program: "host-bench",
+        arguments: &["desktop"],
+        about: "be-host as the desktop, on an ordinary display and at the PineNote's size and e-paper: the Apps panel, sessions and programs' windows opened, switched, hidden, snapped, dragged and resized, a tab carried, and left alone",
+    },
+    Benchmark {
         name: "app-recorder",
         program: "host-bench",
         arguments: &["recorder"],
@@ -150,14 +156,16 @@ impl Suite {
         log: &Path,
         verbose: bool,
     ) -> Result<Vec<Metric>, String> {
+        let programs = self.dir.join("programs");
         let metrics = log.with_extension("metrics");
         let _ = std::fs::remove_file(&metrics);
-        let mut command = Command::new(self.dir.join("programs").join(benchmark.program));
+        let mut command = Command::new(programs.join(benchmark.program));
         command
             .args(benchmark.arguments)
             .env(METRICS, &metrics)
             .env("BE_HOST", self.dir.join("be-host").join("be-host"))
             .env("HOST_LIBRARIES", self.dir.join("lib"))
+            .env("WAYLAND_TEST_WINDOW", programs.join("wayland-window"))
             .stdin(Stdio::null());
         if !verbose {
             let file = std::fs::File::create(log)
