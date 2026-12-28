@@ -19,17 +19,20 @@ fn left(state: &SavingState) -> u8 {
     }
 }
 
-/// What `saving` tells of how saving goes: that more is left to do at once, and that less is once
-/// it has been for a moment (`SETTLED`), or at once to a host that is closing.
+/// What `saving` tells of how saving goes: that more is left to do (`left`) at once, and that less
+/// is, or another number of changes, once it has been for a moment (`SETTLED`), or at once to a
+/// host that is closing.
 #[derive(Default)]
 pub(super) struct Telling {
-    /// Since when less is left than was last told, on the stack's clock.
+    /// Since when it is otherwise than was last told, on the stack's clock.
     settled: Cell<Option<Duration>>,
     /// Since when changes are unsaved with no save finished, and how many had by then.
     unsaved: Cell<Option<(Duration, u64)>>,
     slow: Cell<bool>,
     /// When a step is asked for to look again (`Self::wait`).
     waits: Rc<Cell<Option<Duration>>>,
+    /// Whether that time came and nothing looked since (`Self::take_due`).
+    due: Rc<Cell<bool>>,
 }
 
 impl Telling {
@@ -53,8 +56,12 @@ impl Telling {
             matches!(sync, SyncState::Saved | SyncState::Syncing)
         };
         let Some(last) = last.filter(|last| {
-            let less = left(&now) < left(last) && syncs(&now) && syncs(last);
-            less && !last.slow && !at_once
+            let same = SavingState {
+                generation: last.generation,
+                ..now.clone()
+            } == **last;
+            let more = left(&now) > left(last) || now.slow;
+            !same && !more && syncs(&now) && syncs(last) && !last.slow && !at_once
         }) else {
             self.settled.set(None);
             return (now, slow_at);
@@ -89,20 +96,27 @@ impl Telling {
         (!self.slow.get()).then_some(since + SLOW)
     }
 
-    /// Has the instance step at `due` on `clock`, unless it is to step before, which then looks
-    /// again.
+    /// Has the instance step and look (`take_due`) at `due` on `clock`, unless it is to before,
+    /// which then looks again.
     pub(super) fn wait(&self, clock: &be_block_client::Clock, due: Duration) {
         if self.waits.get().is_some_and(|waits| waits <= due) {
             return;
         }
         self.waits.set(Some(due));
-        let (waits, slept) = (Rc::clone(&self.waits), clock.sleep_until(due));
-        be_wasm_ops::guest::spawn(async move {
+        let (waits, came) = (Rc::clone(&self.waits), Rc::clone(&self.due));
+        let slept = clock.sleep_until(due);
+        be_wasm_ops::guest::spawn(be_wasm_ops::guest::waiting(async move {
             slept.await;
             if waits.get() == Some(due) {
                 waits.set(None);
+                came.set(true);
             }
-        });
+        }));
+    }
+
+    /// Whether the time to look again came since this was last asked.
+    pub(super) fn take_due(&self) -> bool {
+        self.due.take()
     }
 }
 

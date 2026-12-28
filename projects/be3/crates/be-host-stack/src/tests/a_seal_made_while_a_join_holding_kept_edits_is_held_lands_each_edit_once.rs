@@ -70,7 +70,11 @@ fn a_seal_made_while_a_join_holding_kept_edits_is_held_lands_each_edit_once() {
     let (seal, sealed) = crate::wait_until("sealed what the made-up session held", |shared| {
         let peer = shared.peer.as_ref()?;
         let head = peer.local_head(block)?;
-        let owed = shared.owing_blocks.iter().any(|owing| owing.block == block);
+        let owed = shared
+            .progress
+            .owing_blocks
+            .iter()
+            .any(|owing| owing.block == block);
         (Some(head) != before && !owed).then(|| (head, peer.pending_commits(block)))
     });
     add(block, 8);

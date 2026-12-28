@@ -10,7 +10,7 @@ fn an_idle_peer_never_wakes_its_worker() {
     wait_for_count(block, 0);
     flush();
     let (settled, armed) = crate::wait_until("parked the worker", |shared| {
-        shared.parked.map(|armed| (shared.wakes, armed))
+        shared.parked.map(|armed| (shared.progress.wakes, armed))
     });
     assert_eq!(armed, None, "the idle worker set a timer to wake itself");
 
@@ -34,7 +34,7 @@ fn an_idle_peer_never_wakes_its_worker() {
     }
 
     let woke = crate::wait_until("parked the worker again", |shared| {
-        shared.parked.map(|_| shared.wakes)
+        shared.parked.map(|_| shared.progress.wakes)
     });
     assert_eq!(
         woke, settled,

@@ -42,6 +42,7 @@ fn note(workspace: Uuid, text: &str) -> Uuid {
             .is_some_and(|head| head != made);
         let unsealed = shared
             .seen
+            .progress
             .unsealed_blocks
             .iter()
             .any(|owing| owing.block == block);

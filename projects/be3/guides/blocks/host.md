@@ -103,26 +103,24 @@ The worker's state is `Shared` (`worker.rs`); the part of it the host's synchron
 `lib.rs` read (the graph mirror, open blocks' content, histories and descriptions, version
 statuses, status counts, contacts, pairing, conflicts, search answers, editors' frames) is its
 `seen: Seen` (`seen.rs`), and `Shared` derefs to it. The host never locks `Shared`: the
-worker hands `Seen` over in bytes (be-wasm-schema's), the whole of it first (as what changed from an
-empty one) and then each time what changed since the last (`seen::Update`, `diff.rs`), onto a lock-free stack (`Handover`) the
-host takes every update from at once (`take_updates`), and applies in order to its copy.
-Past 64 updates or 4 MiB the host has not taken (a hidden tab runs no frames), the worker
-swaps its whole `Seen` in for them (`Handover::replace`). Neither side waits on the other, as the web's page must not (projects/be3/decisions/the_web_page_never_waits.md). The large
-parts are `Part`s, an `Arc` the worker's last handed-over copy (`Shared::handed`) shares until
-the worker writes it. The maps in them are persistent and ordered (`imbl::OrdMap`), and the
-graph's nodes are `Arc<Node>`, so that write copies the path to what it changes, not the
-part, and what changed is found by walking the two versions' trees, skipping every subtree
-they still share: a head a replica reports, or one another device published, copies and
-hands over one node of the graph however large it is (the graph's
-`a_head_change_copies_one_node_not_the_graph_a_seen_shares` and
-`a_head_change_hands_over_one_node_not_the_graph`, and the stack's
-`a_keystroke_copies_no_more_of_a_large_graph_than_of_a_small_one`). Anything else goes whole
-when it is not equal to what was handed over; what only the worker reads (the graph's moved
-nodes and logs) stays behind. A debug build's update carries the whole `Seen` now and then
-(each time in be-host-stack's tests), which the host asserts its copy equals, so a field the
-diff misses cannot drift apart unnoticed. A write that would change nothing must not be made:
+worker hands over a copy of `Seen` (`Handover`), which takes the place of one the host has not
+taken yet, and the host reads the newest (`take_updates`). Neither side waits on the other
+(projects/be3/decisions/the_web_page_never_waits.md). The large parts are `Part`s, an `Arc` the
+copies share until the worker writes it. The maps in them are persistent and ordered
+(`imbl::OrdMap`), and the graph's nodes are `Arc<Node>`, so that write copies the path to what
+it changes, not the part, and telling whether two copies are equal skips every subtree they
+still share, however large the graph is (the graph's
+`a_head_change_copies_one_node_not_the_graph_a_seen_shares` and the stack's
+`a_keystroke_copies_no_more_of_a_large_graph_than_of_a_small_one`). A write that would change nothing must not be made:
 reaching a `Part` mutably copies it, so hot paths ask first (`Graph::reports`, `refers`,
 `derives`, `wanted`) and write only on a change.
+
+What the worker is doing (`Seen::progress`) and how much is left to save move several times a
+letter typed, and what else the host shows once, so each copy says how far it moved from the
+last (`seen::Moved`): progress wakes the host only while drive waits on it or the stack is
+hurried, and the stack's instance counts all it is watched for (`instance::Stack::step`) only
+when something it shows moved, it was called, or something woke it. A new field that says how
+much is left to do belongs in `Seen::moved_from`'s counts.
 
 The worker publishes at the end of each pass and before the host hears anything from it:
 change notices (`changes::post`), the answers to the host's replies (`seen::hold_answer`,

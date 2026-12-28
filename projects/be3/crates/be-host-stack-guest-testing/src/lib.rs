@@ -20,7 +20,9 @@
 //!   about, and starts the stack again before it is done, reporting `restarted`;
 //! - `count BLOCK BY TO`: opens the counter block BLOCK, adds BY to it, and reports `counted TO`
 //!   once the stack's copy counts TO and nothing waits to be saved; with BY 0 it only reads the
-//!   block, reporting `counted N` for whatever it counts once loaded.
+//!   block, reporting `counted N` for whatever it counts once loaded;
+//! - `stepped`: reports `stepped N`, how often its instance of the stack counted all it is watched
+//!   for.
 
 /// The id its manifest gives it.
 pub const APP_ID: &str = "be3.host-stack-guest-testing";

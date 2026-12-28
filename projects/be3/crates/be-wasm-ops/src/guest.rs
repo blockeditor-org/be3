@@ -143,6 +143,15 @@ struct Inner {
     wake: RefCell<Option<Box<dyn Fn()>>>,
     /// The tasks waiting for the next step (`next_step`), woken as it begins.
     later: RefCell<Vec<Waker>>,
+    /// The tasks running beside what it serves (`spawn_beside`).
+    beside: RefCell<BTreeSet<u64>>,
+    /// Whether the task polled now is one of them.
+    polls_beside: Cell<bool>,
+    /// Whether the call taken in or the task polled now only waits and answers (`waiting`).
+    waits: Cell<bool>,
+    /// Whether it was called or polled a task not beside since `take_called`, but one that only
+    /// waits.
+    called: Cell<bool>,
     /// How many steps it began, by which `next_step` knows one began since it waited.
     steps: Cell<u64>,
     /// Which executor this is, unique in the process (`executor`).
@@ -205,6 +214,10 @@ impl Executor {
                 dispatch: RefCell::new(Some(dispatch)),
                 wake: RefCell::new(None),
                 later: RefCell::new(Vec::new()),
+                beside: RefCell::new(BTreeSet::new()),
+                polls_beside: Cell::new(false),
+                waits: Cell::new(false),
+                called: Cell::new(false),
                 steps: Cell::new(0),
                 id: {
                     static NEXT: std::sync::atomic::AtomicU64 =
@@ -265,15 +278,22 @@ impl Executor {
         *self.inner.wake.borrow_mut() = Some(Box::new(wake));
     }
 
-    /// Asks the guest's host for a step (`set_waker`) when a task was woken since the last
-    /// `step` or `enter` settled: woken by work done outside both (a channel sent on between
-    /// steps), it would otherwise wait for whatever next asks for a step.
-    pub fn ask_for_woken(&self) {
-        if !self.inner.ready.is_empty()
-            && let Some(wake) = &*self.inner.wake.borrow()
-        {
+    /// Asks the guest's host for a step (`set_waker`) if one has anything to do: a task was woken
+    /// since the last `step` or `enter` settled, by work done outside both (a channel sent on
+    /// between steps), one waits for the next (`next_step`), or frames wait to be sent.
+    pub fn ask_if_owed(&self) {
+        let owed = !self.inner.ready.is_empty()
+            || !self.inner.later.borrow().is_empty()
+            || self.inner.connection.borrow().has_outbound();
+        if owed && let Some(wake) = &*self.inner.wake.borrow() {
             wake();
         }
+    }
+
+    /// Whether anything but what runs beside it (`spawn_beside`) or only waits (`waiting`) ran
+    /// since this was last asked: a call made to it, or a task of its own.
+    pub fn take_called(&self) -> bool {
+        self.inner.called.replace(false)
     }
 
     /// Runs `run` with this executor current and settles what it started. Frames the work sent
@@ -320,6 +340,7 @@ impl Inner {
     fn handle(self: &Rc<Self>, event: Incoming) {
         match event {
             Incoming::Started(started) => {
+                self.waits.set(false);
                 let op = started.op;
                 let before = self.request.replace(Some(op));
                 let served = match self.dispatch.borrow().as_ref() {
@@ -327,6 +348,7 @@ impl Inner {
                     None => Serve::Done(Outcome::Err(OpError::Canceled)),
                 };
                 self.request.set(before);
+                self.called.set(self.called.get() || !self.waits.get());
                 match served {
                     Serve::Done(outcome) => self.connection.borrow_mut().complete(op, outcome),
                     Serve::Later(future) => {
@@ -390,11 +412,13 @@ impl Inner {
             }
             Incoming::Credited { .. } => {}
             Incoming::Canceled { op } => {
+                self.called.set(true);
                 let serving = self.serving.borrow_mut().remove(&op);
                 match serving {
                     Some(Serving::Task(task)) => {
                         let future = self.tasks.borrow_mut().remove(&task);
                         self.wakers.borrow_mut().remove(&task);
+                        self.beside.borrow_mut().remove(&task);
                         drop(future);
                         self.connection
                             .borrow_mut()
@@ -444,6 +468,9 @@ impl Inner {
 
     /// Runs `future` as the task `task` (from `next_task`), polled first in this settle.
     fn spawn_as(&self, task: u64, future: LocalFuture<()>) {
+        if self.polls_beside.get() {
+            self.beside.borrow_mut().insert(task);
+        }
         self.tasks.borrow_mut().insert(task, Some(future));
         self.ready.push(task);
     }
@@ -487,10 +514,17 @@ impl Inner {
         let waker = self.waker(task);
         let mut context = Context::from_waker(&waker);
         let parent = self.parent.replace(None);
+        let beside = self.beside.borrow().contains(&task);
+        self.polls_beside.set(beside);
+        self.waits.set(false);
         let polled = future.as_mut().poll(&mut context);
+        self.called
+            .set(self.called.get() || !(beside || self.waits.get()));
+        self.polls_beside.set(false);
         self.parent.set(parent);
         match polled {
             Poll::Ready(()) => {
+                self.beside.borrow_mut().remove(&task);
                 self.tasks.borrow_mut().remove(&task);
                 self.wakers.borrow_mut().remove(&task);
             }
@@ -580,6 +614,27 @@ pub async fn next_step() {
 
 pub fn spawn(future: impl Future<Output = ()> + 'static) {
     current().spawn(Box::pin(future));
+}
+
+/// `spawn`, for a task that goes on beside what this guest serves (the block stack's worker), with
+/// every task it spawns: what they did, they tell the rest of the guest themselves, so it has
+/// nothing to look at after a step only they ran in (`Executor::take_called`).
+pub fn spawn_beside(future: impl Future<Output = ()> + 'static) {
+    let inner = current();
+    let task = inner.spawn(Box::pin(future));
+    inner.beside.borrow_mut().insert(task);
+}
+
+/// The answer to a call that waits for what the guest is to say next and answers it, changing
+/// nothing the guest looks at after a step (`Executor::take_called`).
+pub fn waiting<T: 'static>(answer: impl Future<Output = T> + 'static) -> LocalFuture<T> {
+    current().waits.set(true);
+    let mut answer = Box::pin(answer);
+    Box::pin(std::future::poll_fn(move |context| {
+        let polled = answer.as_mut().poll(context);
+        current().waits.set(true);
+        polled
+    }))
 }
 
 pub fn with_parent<R>(parent: OpId, run: impl FnOnce() -> R) -> R {

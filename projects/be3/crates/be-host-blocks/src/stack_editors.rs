@@ -1087,12 +1087,8 @@ impl be_host_stack::instance::Editors for StackEditors {
         Some(found)
     }
 
-    fn step(
-        &mut self,
-        showing: Option<Uuid>,
-        shell: Option<be_host_stack::instance::Shell>,
-    ) -> bool {
-        let took = self.take_arrived();
+    fn step(&mut self, showing: Option<Uuid>, shell: Option<be_host_stack::instance::Shell>) {
+        self.take_arrived();
         self.act_on_raised(showing);
         self.step_creations();
         // What a dialog told its placer since, which every view's statuses say.
@@ -1134,8 +1130,7 @@ impl be_host_stack::instance::Editors for StackEditors {
                 .map(be_host_stack::Query::Block)
                 .collect(),
         );
-        let sent = self.send();
-        took || sent
+        self.send();
     }
 }
 
@@ -1165,10 +1160,9 @@ impl StackEditors {
         }
     }
 
-    /// Takes what came over the grants since. Whether anything did.
-    fn take_arrived(&mut self) -> bool {
+    /// Takes what came over the grants since.
+    fn take_arrived(&mut self) {
         let arrived = std::mem::take(&mut *self.arrived.borrow_mut());
-        let took = !arrived.is_empty();
         for (key, frames) in arrived {
             let Some(frames) = frames else {
                 self.links.remove(&key);
@@ -1188,18 +1182,15 @@ impl StackEditors {
                 self.broken.insert(key.0, why);
             }
         }
-        took
     }
 
     /// Sends each editor what its app is to hear, and lets go of the grants of those served no
-    /// more. Whether it sent anything.
-    fn send(&mut self) -> bool {
-        let mut sent = false;
+    /// more.
+    fn send(&mut self) {
         for (instance, app) in &mut self.served {
             for (editor, frames) in app.step() {
                 if let Some(link) = self.links.get(&(*instance, editor.0)) {
                     link.send(be_wasm_ops::Frames(frames));
-                    sent = true;
                 }
             }
         }
@@ -1214,7 +1205,6 @@ impl StackEditors {
         let links = &self.links;
         self.broken
             .retain(|instance, _| links.keys().any(|(of, _)| of == instance));
-        sent
     }
 
     /// Lets go of the editor `key`, which the root closed or whose app is gone.

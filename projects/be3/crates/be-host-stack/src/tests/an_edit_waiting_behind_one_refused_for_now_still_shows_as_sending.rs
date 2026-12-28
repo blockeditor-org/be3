@@ -42,7 +42,7 @@ fn an_edit_waiting_behind_one_refused_for_now_still_shows_as_sending() {
     retry_now();
     wait_until("refused the row for the quota", |shared| {
         let refused = |outcome: &String| outcome.contains("OverQuota");
-        shared.waiting == 1 && !shared.draining && shared.last_drain.iter().any(refused)
+        shared.waiting == 1 && !shared.draining && shared.progress.last_drain.iter().any(refused)
     });
     editor.operate(row("two"));
     flush();

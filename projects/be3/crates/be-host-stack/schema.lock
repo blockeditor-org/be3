@@ -488,32 +488,6 @@ struct Frame
   2 block
   3 bytes
 
-struct GraphDelta
-  1 revision
-  2 nodes
-  3 wants
-  4 listings
-  5 heard
-  6 pending
-  7 unpublished
-  8 derived
-  9 referenced
-  10 read
-  11 unreadable
-  12 reported
-  13 placing
-  14 organization_settings
-  15 owner_offers
-  16 retired unsealed
-  17 let_go
-
-struct Handed
-  1 update
-  2 changes
-  3 answers
-  4 notices
-  5 check
-
 struct History
   1 can_undo
   2 can_redo
@@ -569,10 +543,6 @@ enum Listing
   6 References
   7 OpenSettings
 
-struct MapDelta
-  1 put
-  2 removed
-
 struct MemberList
   1 members
   2 unsigned
@@ -620,11 +590,6 @@ struct Newer
 struct NewerFolder
   1 entries
   2 pinned
-
-struct NewsDelta
-  1 news
-  2 held
-  3 queued
 
 struct Node
   1 id
@@ -725,10 +690,6 @@ struct Searched
   1 hits
   2 complete
 
-struct SetDelta
-  1 added
-  2 removed
-
 enum ShareLinkCommand
   1 List
   2 Make
@@ -775,14 +736,6 @@ struct UnlistedHeld
   2 blocks
   3 sequence
   4 stale
-
-struct Unopened
-  1 told
-  2 damaged
-
-enum Update
-  1 Whole
-  2 Changed
 
 struct VersionState
   1 revision

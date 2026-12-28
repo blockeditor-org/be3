@@ -34,7 +34,7 @@ fn a_flush_answered_before_the_lease_comes_back_seals_once_it_does() {
             .graph
             .get(block)
             .is_some_and(|node| node.head.is_some() && node.head != head)
-            && shared.unsealed() == 0
+            && shared.unsealed == 0
             && shared.owing == 0
     });
     let saved = runtime().block_on(async {
