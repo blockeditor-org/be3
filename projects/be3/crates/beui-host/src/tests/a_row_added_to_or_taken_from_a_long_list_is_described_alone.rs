@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use accesskit::{Affine, Node, NodeId as AccessNodeId, TreeUpdate};
 
@@ -10,7 +10,7 @@ const TALL: Vec2 = Vec2::new(400.0, 40_000.0);
 
 /// Keeps what a frame sends in `held`, and answers which of its nodes were new, with how many it
 /// described and looked at. Whatever else is sent may only be elsewhere or hold others than before.
-fn frame(harness: &mut Harness, held: &mut HashMap<AccessNodeId, Node>) -> [usize; 3] {
+fn frame(harness: &mut Harness, held: &mut BTreeMap<AccessNodeId, Node>) -> [usize; 3] {
     let update: TreeUpdate = harness.frame(Vec::new()).accessibility_tree("Test", TALL);
     let mut new = 0;
     for (id, node) in update.nodes {
@@ -48,7 +48,7 @@ fn changed_among(rows: usize) -> [[usize; 3]; 4] {
         }
     });
     let mut harness = Harness::sized(document, TALL);
-    let mut held = HashMap::new();
+    let mut held = BTreeMap::new();
     let first = frame(&mut harness, &mut held);
     assert!(first[0] > 2 * rows, "each row and its text are nodes");
     frame(&mut harness, &mut held);
