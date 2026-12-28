@@ -1191,8 +1191,8 @@ impl Handover {
 }
 
 /// Hands the worker's `Seen` over if it changed since the last one handed over, with what it
-/// tells the page of it, and answers whether it did. Called with the lock on `Shared` held, so what is put lands in the
-/// order the state it copies changed.
+/// tells the page of it, and answers whether it did. Called with the lock on `Shared` held, so
+/// what is put lands in the order the state it copies changed.
 pub(crate) fn publish(shared: &mut Shared, handover: &Handover) -> bool {
     shared.refresh_seen();
     // Taken under the lock on `Shared`, as what it tells of was done under it.
