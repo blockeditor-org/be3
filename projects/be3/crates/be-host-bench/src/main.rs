@@ -759,7 +759,7 @@ fn longest(frames: &str, name: &str) -> Result<Duration, String> {
         .find_map(|line| {
             let rest = line.strip_prefix(name)?.strip_prefix(": ")?;
             let (_, longest) = rest.split_once(", the longest ")?;
-            longest.strip_suffix(" ms")?.parse::<f64>().ok()
+            longest.split_once(" ms")?.0.parse::<f64>().ok()
         })
         .map(|milliseconds| Duration::from_secs_f64(milliseconds / 1000.0))
         .ok_or_else(|| format!("frames names no frames of {name}:\n{frames}"))
