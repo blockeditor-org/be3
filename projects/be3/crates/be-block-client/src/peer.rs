@@ -2797,6 +2797,12 @@ impl<S: ObjectStore> Peer<S> {
         }
     }
 
+    /// No replica holds what was discarded of `block` as damaged any more (`discard_unsent`), so it
+    /// may be edited on.
+    pub fn may_edit_again(&self, block: Uuid) -> Result<(), ClientError> {
+        Ok(self.refs.may_edit_again(block)?)
+    }
+
     /// Every block `discarded` answers for, as the refs database keeps them across restarts.
     pub fn all_discarded(&self) -> Vec<Uuid> {
         self.refs.all_discarded()
@@ -4988,6 +4994,7 @@ impl<S: ObjectStore> Peer<S> {
                 None => Err(ClientError::Discarded(block)),
             };
         }
+        let discards = self.refs.discards(block);
         // A write on a commit sealed again since (`reseal`) goes on the one in its place.
         write.expected = write.expected.map(|expected| self.refs.replaced(expected));
         if let Some((_, ours)) = &mut write.merging {
@@ -5113,7 +5120,10 @@ impl<S: ObjectStore> Peer<S> {
             if tries == 0 {
                 self.paused_before_queue().await;
             }
-            let pushed = self.refs.push_publish(pending)?;
+            let pushed = match self.refs.discards(block) == discards {
+                true => self.refs.push_publish(pending)?,
+                false => crate::refs::Pushed::Dropped,
+            };
             match pushed {
                 crate::refs::Pushed::Queued(_) => break id,
                 // Discarded while it was sealed: as if the discard had come first.

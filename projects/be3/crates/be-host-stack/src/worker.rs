@@ -5039,14 +5039,14 @@ async fn apply(
                         });
                         match damaged.map(|unsent| unsent.unmade) {
                             Some(true) => {
-                                replicas.stop_keeping(*block);
+                                replicas.let_go_of_damaged((peer, shared), *block, false);
                                 let _ = peer.forget_cached(*block);
                                 (shared.lock().unwrap_or_else(PoisonError::into_inner))
                                     .graph
                                     .forget(*block);
                             }
                             Some(false) => {
-                                replicas.reopen(*block);
+                                replicas.let_go_of_damaged((peer, shared), *block, true);
                                 shown_as_refused(peer, shared, *block);
                             }
                             None => {}

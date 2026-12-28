@@ -75,7 +75,11 @@ async fn what_is_damaged_and_waits_is_discarded_with_all_that_waits_behind_it() 
         assert!(laptop.unsent().is_empty());
         assert_eq!(laptop.pending().operations, 0);
         assert_eq!(text(&laptop, note).await, "before");
-        assert!(!laptop.discarded(note), "it may be edited on");
+        assert!(
+            laptop.discarded(note),
+            "nothing of it is kept while a replica may hold what is gone"
+        );
+        laptop.may_edit_again(note).unwrap();
         laptop.write_waiting().unwrap();
     }
 

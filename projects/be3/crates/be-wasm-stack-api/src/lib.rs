@@ -325,6 +325,9 @@ pub mod types {
         /// How many blocks made in it were not sent either, which go with it when it is
         /// restored or discarded; a host with more says as many as fit.
         pub made_in: u32,
+        /// The names of the first two of those, where they have one: the person is told which go
+        /// where they are few.
+        pub made_in_names: Vec<Option<String>>,
         /// Whether the server never had the block, so discarding them deletes it.
         pub unmade: bool,
     }

@@ -64,8 +64,7 @@ pub(super) fn UnsentDialog(core: Signal<RootView>, done: Callback<Closed>) -> No
     });
     let asks = create_memo(move || asked.with(Option::is_some));
     let question = create_memo(move || {
-        let unsent = asked.with(|edit| edit.as_ref().map(discarded).unwrap_or_default());
-        format!("Discard {unsent}? This is kept only on this device, and cannot be brought back.")
+        asked.with(|edit| edit.as_ref().map(discard_question).unwrap_or_default())
     });
     let discard = move || {
         if let Some(edit) = asked.get() {
@@ -1369,7 +1368,11 @@ pub(super) fn date(milliseconds: i64) -> String {
 
 /// An unsent block's name, or what the root calls one with none.
 pub(super) fn edit_name(edit: &UnsentEdit) -> String {
-    edit.name.clone().unwrap_or_else(|| "Untitled".to_owned())
+    named(edit.name.as_ref())
+}
+
+fn named(name: Option<&String>) -> String {
+    name.cloned().unwrap_or_else(|| "Untitled".to_owned())
 }
 
 /// Why a block's edits went unsent, and how many never became a commit, in words.
@@ -1430,15 +1433,37 @@ fn restorable(edit: &UnsentEdit) -> bool {
     edit.offerable && sends
 }
 
-/// What discarding `edit` lets go of, in words.
-fn discarded(edit: &UnsentEdit) -> String {
+/// What the person is asked before `edit` is discarded: a file the server never had goes with those
+/// made in it, which says how many go, and which where they are up to three.
+fn discard_question(edit: &UnsentEdit) -> String {
     let name = edit_name(edit);
-    match edit.made_in {
-        0 if edit.unmade => return name,
-        0 => {}
-        1 => return format!("{name} and the file made in it"),
-        files => return format!("{name} and the {files} files made in it"),
-    }
+    let made: Vec<String> = (edit.made_in_names.iter())
+        .map(|name| named(name.as_ref()))
+        .collect();
+    let files = match (edit.made_in, made.as_slice()) {
+        (0, _) if edit.unmade => {
+            return format!(
+                "Discard {name}? This file was never sent, so it is deleted, and cannot be brought back."
+            );
+        }
+        (0, _) => {
+            let unsent = discarded(edit, &name);
+            return format!(
+                "Discard {unsent}? This is kept only on this device, and cannot be brought back."
+            );
+        }
+        (1, [one]) => format!("{name} and {one}"),
+        (2, [one, other]) => format!("{name}, {one} and {other}"),
+        (more, _) => format!("{name} and the {more} files made in it"),
+    };
+    let count = edit.made_in.saturating_add(1);
+    format!(
+        "Discard {files}? These {count} files were never sent, so they are deleted, and cannot be brought back."
+    )
+}
+
+/// What discarding `edit`, of a block the server has, lets go of, in words.
+fn discarded(edit: &UnsentEdit, name: &str) -> String {
     match (&edit.aside, edit.entries) {
         (Some(SetAside::Entries), _) => format!("what was written in {name} but not sent"),
         (Some(SetAside::Damaged), _) => format!("everything changed in {name} that was not sent"),
