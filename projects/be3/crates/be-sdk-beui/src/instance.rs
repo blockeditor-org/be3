@@ -274,7 +274,6 @@ impl<A: BeuiRoot> Parts<A> {
             floating_painted: document.overlay_painted_rects(window),
             marks: document.mark_rects(window),
             marks_painted: document.mark_painted_rects(window),
-            scrims: document.overlay_scrims(window),
             drawing: document.drawing_rects(window),
             claims: document
                 .press_claims(window)
@@ -359,7 +358,6 @@ impl<A: BeuiRoot> Parts<A> {
             floating_painted: document.overlay_painted_rects(window),
             marks: document.mark_rects(window),
             marks_painted: document.mark_painted_rects(window),
-            scrims: document.overlay_scrims(window),
             drawing: document.drawing_rects(window),
             claims: document
                 .press_claims(window)

@@ -50,7 +50,6 @@ pub struct Report {
     pub floating_painted: Vec<Rect>,
     pub marks: Vec<Rect>,
     pub marks_painted: Vec<Rect>,
-    pub scrims: Vec<beui::layer::Scrim>,
     pub drawing: Vec<Rect>,
     pub claims: Vec<Claim>,
     /// Where a press leaves the keyboard with the app's view that has it.

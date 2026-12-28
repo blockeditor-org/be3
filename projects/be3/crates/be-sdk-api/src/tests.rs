@@ -55,7 +55,6 @@ fn anchored_report(screen: ScreenId, placement: AnchoredPlacement) -> FrameRepor
         floating_painted: Vec::new(),
         marks: Vec::new(),
         marks_painted: Vec::new(),
-        scrims: Vec::new(),
         drawing: Vec::new(),
         claims: Vec::new(),
         keeps_focus: Vec::new(),

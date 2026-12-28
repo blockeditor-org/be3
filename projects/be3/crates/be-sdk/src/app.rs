@@ -181,7 +181,6 @@ pub struct Frame {
     /// overlays, and of `floating_painted`, `marks_painted` (`frame-report.marks`).
     pub marks: Vec<Rect>,
     pub marks_painted: Vec<Rect>,
-    pub scrims: Vec<be_sdk_api::Scrim>,
     pub drawing: Vec<Rect>,
     pub claims: Vec<Claim>,
     pub keeps_focus: Vec<Rect>,
