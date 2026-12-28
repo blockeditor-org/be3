@@ -855,7 +855,12 @@ sends it. `Peer::write` does both.
   (`Aside::Damaged`, `Refs::stuck`) though all of it stays in the outbox and shows as it is, and
   `discard_unsent` lets go of all that waits of the block, its edits no commit holds yet and,
   where its making waits too, what was made in it. The block is then as the server has it, or gone
-  (`UnsentBlock::unmade`). A local account takes a damaged creation as final, as it does any. How
+  (`UnsentBlock::unmade`). What a replica still holds of that must not come back: nothing of the
+  block is kept or sealed until the host says that it is gone (`Peer::may_edit_again`,
+  `Replicas::let_go_of_damaged`), and a seal begun before the discard is dropped as it ends
+  (`Refs::discards`). A block whose making waits is listed only once the drain asked the server for
+  it (`Peer::drain_unread`): the server may have taken it, its answer lost, and then the making is
+  settled and nothing of the block is let go of. A local account takes a damaged creation as final, as it does any. How
   a form may grow is in kept_ops.rs. `BlockParent`, `Access` and `Unplaced` are be-block-graph's own, used by all that
   is saved.
 - **A row that does not read costs no more than what it is of** (`Table::unread`, `State::load`): it

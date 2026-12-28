@@ -1460,6 +1460,8 @@ struct Open {
     /// Its local edits were discarded and no join has said since that this account may edit
     /// it (`Peer::discarded`): its editors attach read-only, as nothing they made would be kept.
     marked: bool,
+    /// What it holds was discarded as damaged (`Replicas::let_go_of_damaged`).
+    discarded: bool,
     made_up: bool,
     /// The last opening of the replica in a session the host made up, once a join opened it
     /// again: what that one numbered is no number of the server's order.
@@ -3952,6 +3954,7 @@ impl<H: Host> Replicas<H> {
                 join_locked: false,
                 joined_settled: false,
                 marked: peer.discarded(block),
+                discarded: false,
                 sealed_joining: false,
                 sealed_before_joining: false,
                 made_up,
@@ -4866,6 +4869,34 @@ impl<H: Host> Replicas<H> {
     /// its open replica closes, and one opened next starts afresh under a new origin.
     pub fn stop_keeping(&mut self, block: Uuid) {
         self.close(block);
+    }
+
+    /// What waited of the block was discarded as damaged (`Peer::discard_unsent`): its open replica
+    /// closes, and opens again if the block `goes_on`. What it still saves meanwhile is dropped as
+    /// what it holds is, and only once it is gone is the block edited again
+    /// (`Peer::may_edit_again`).
+    pub fn let_go_of_damaged(
+        &mut self,
+        (peer, shared): Ctx<'_, H>,
+        block: Uuid,
+        goes_on: bool,
+    ) {
+        match self.replica_of(block) {
+            // Closed by its last editor a moment before, it opens for none.
+            Some((_, open)) if open.closing => {}
+            Some(_) if goes_on => self.reopen(block),
+            _ if goes_on => {}
+            _ => self.close(block),
+        }
+        let replica = self.blocks.get(&block);
+        match replica.and_then(|replica| self.open.get_mut(replica)) {
+            Some(open) => open.discarded = true,
+            None => {
+                if let Err(error) = peer.may_edit_again(block) {
+                    H::record(shared, error);
+                }
+            }
+        }
     }
 
     /// Keys this account may open arrived (`Event::KeysChanged`, after `Peer::keys_changed`):
@@ -8277,8 +8308,15 @@ impl<H: Host> Replicas<H> {
         let sent = open.sent;
         // Kept on the device only as far as nothing holds them: none, once it ended clean.
         open.reported_clean(held);
-        // What is kept, whatever opens after it is given again, so it stays counted.
-        if open.keep(peer).await.is_err() {
+        if open.discarded {
+            // Its editors do not send again what was discarded, and the last of what it saved was
+            // dropped: what opens after it is edited on.
+            if let Err(error) = peer.may_edit_again(open.block) {
+                H::record(shared, error);
+            }
+            H::set_marked(shared, open.block, false);
+        } else if open.keep(peer).await.is_err() {
+            // What is kept, whatever opens after it is given again, so it stays counted.
             untaken(&mut self.forwarded, open.block, (sent, held), &open.replay);
         }
         self.asked.retain(|_, (to, _)| *to != replica);
