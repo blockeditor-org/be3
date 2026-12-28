@@ -127,7 +127,6 @@ pub struct Document {
     test_ids: crate::test_ids::NodeTestIds,
     layout_revision: u64,
     paint_revision: u64,
-    painted_scrims: Option<bool>,
     /// The effect its window's host draws, as it last painted for.
     pub(crate) painted_effect: Option<&'static str>,
     reports: Vec<Box<dyn FnOnce()>>,
@@ -333,7 +332,6 @@ impl Document {
             test_ids: crate::test_ids::NodeTestIds::default(),
             layout_revision: 0,
             paint_revision: 0,
-            painted_scrims: None,
             painted_effect: None,
             reports: Vec::new(),
             invalidated: Vec::new(),

@@ -8,7 +8,7 @@
 use std::{cell::Cell, pin::Pin, rc::Rc, time::Duration};
 
 use be_lib_geometry::pos2;
-use be_lib_layers::{Affine, Area, Layer, LayerId, LayerInput, Surface};
+use be_lib_layers::{Area, Layer, LayerId, LayerInput, Surface};
 use be_sdk_api::{
     AnchorSpace, EditorInstanceId, HostTransform, HostView, ParentView, Pos2 as ViewPos2, ScreenId,
     ScreenRequest, SurfaceFormat, SurfaceSpec, Vec2 as ViewVec2, ViewId, ViewPlacement,
@@ -571,29 +571,12 @@ impl Root {
         let further = shown.iter().filter(|shown| shown.window.is_some());
         further
             .map(|shown| {
-                let size = shown.size.rect();
-                Layer {
-                    id: LayerId::fill_of(lock_layer(shown.window)),
-                    surface: Surface::Fill,
-                    size: (size.width().ceil() as u32, size.height().ceil() as u32),
-                    transform: Affine {
-                        x: shown.at.x,
-                        y: shown.at.y,
-                        ..Affine::IDENTITY
-                    },
-                    clip: size,
-                    corner_radius: 0.0,
-                    opacity: 1.0,
-                    fill: Some(self.backdrop_of(shown.display)),
-                    effect: None,
-                    shown: true,
-                    keeps_finger: false,
-                    input: LayerInput {
-                        hit: Area::Nowhere,
-                        focuses: false,
-                        ..LayerInput::default()
-                    },
-                }
+                Layer::filled(
+                    LayerId::fill_of(lock_layer(shown.window)),
+                    shown.size.rect().translate(shown.at.to_vec2()),
+                    0.0,
+                    self.backdrop_of(shown.display),
+                )
             })
             .collect()
     }

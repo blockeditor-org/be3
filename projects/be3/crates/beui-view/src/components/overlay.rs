@@ -275,8 +275,8 @@ pub fn use_overlay_scrim() -> OverlayScrim {
 /// node it hangs from, rounded by `radius`. It is a marker, not a subtree of its own: the core
 /// keeps the scrim's node, so it covers exactly the blocked region, counts in what the layer
 /// covers for presses and embeds, and makes a layer that blocks everything modal to assistive
-/// technology while it dims. It is painted unless the program paints none
-/// (`Context::windows().set_paints_scrims`). One per overlay, directly around its panel: a second
+/// technology while it dims. The scrim of a layer that escapes its window is its host's to fill
+/// (`EscapedLayer::scrim`). One per overlay, directly around its panel: a second
 /// in the same overlay panics. It returns its children.
 #[component]
 pub fn Backdrop(

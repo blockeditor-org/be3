@@ -1106,6 +1106,7 @@ struct FrameReport
   15 backdrop
   16 laid_view
   17 keeps_focus
+  18 scrim
 
 struct FrameSpec
   1 chrome
@@ -2217,6 +2218,11 @@ struct ScreenRequest
 struct ScreenWindow
   1 screen
   2 window
+
+struct Scrim
+  1 rect
+  2 radius
+  3 color
 
 enum ScrollHint
   1 TopLeft
