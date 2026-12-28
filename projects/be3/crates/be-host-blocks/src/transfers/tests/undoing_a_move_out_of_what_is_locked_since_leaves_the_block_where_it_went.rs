@@ -1,8 +1,24 @@
 use super::*;
 use be_block_content::{BlockContent, LiveEdit};
-use be_block_model::{Anchor, BlockRef, ObjectId};
+use be_block_model::{Anchor, BlockRef, Change, Document, Edit, List, Model, ObjectId};
 use be_type_database::database::DatabaseRow;
 use be_type_database::{Database, DatabaseContent};
+
+/// `Database` as a newer build writes it, a row of which holds something more that must be
+/// understood.
+#[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
+struct PinnedRows {
+    rows: List<PinnedRow>,
+}
+
+#[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
+struct PinnedRow {
+    page: Option<BlockRef>,
+    #[schema(critical)]
+    pinned: bool,
+}
 
 /// A database row changed since into what this build does not read takes no block back: the block
 /// stays in the folder it went to, though the database has the step that says which row it was.
@@ -30,20 +46,30 @@ fn undoing_a_move_out_of_what_is_locked_since_leaves_the_block_where_it_went() {
     be_host_stack::set_parent(note, BlockParent::Block(from));
     wait_lists(from, &[note]);
     let source = SidebarDragSource::Block(from);
-    transfers.queue_move(&mut host, Change::own(), note, NOTE, source, to, false);
+    transfers.queue_move(
+        &mut host,
+        crate::transfers::Change::own(),
+        note,
+        NOTE,
+        source,
+        to,
+        false,
+    );
     step_until(&mut transfers, &mut host, "moved it", str::is_empty);
     wait_lists(from, &[]);
 
-    // The row's page, set to what is no block.
-    let locking = be_block_model::Change::Set {
-        object: row_id,
-        field: 2,
-        value: be_wasm_schema::encode(&7_u64)
-            .expect("a number encodes")
-            .into(),
+    let row = PinnedRow {
+        page: None,
+        pinned: true,
     };
-    let locking = DatabaseContent::encode_operation(&locking.into());
-    be_host_stack::operate(from, locking);
+    let pinned = Document::new(&PinnedRows {
+        rows: List::with_ids([(row_id, row)]),
+    });
+    let pinned = DatabaseContent::from_bytes(&pinned.to_bytes()).expect("the rows decode");
+    let removal = Edit::from(Change::remove(row_id));
+    let back = pinned.step(&removal).expect("the row is there").undo();
+    let pinned = Edit(removal.0.into_iter().chain(back.0).collect());
+    be_host_stack::operate(from, DatabaseContent::encode_operation(&pinned));
     step_back(from, false, &mut transfers, &mut host);
     assert!(refused(
         "Note wasn't moved: a newer version of be-host changed Rows. Update this device, then try again."

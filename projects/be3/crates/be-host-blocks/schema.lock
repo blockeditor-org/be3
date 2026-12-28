@@ -5,3 +5,10 @@
 struct NewerFolder
   1 entries
   2 sorted
+
+struct PinnedRow
+  3 page
+  30 pinned
+
+struct PinnedRows
+  3 rows

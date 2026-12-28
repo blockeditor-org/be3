@@ -144,8 +144,8 @@ impl<R: Root> LiveEdit for Document<R> {
         Document::locked(self, operation)
     }
 
-    fn locks_in(&self, block: Uuid) -> bool {
-        Document::locks_in(self, block)
+    fn unread_naming(&self, block: Uuid) -> Option<crate::Misread> {
+        Document::unread_naming(self, block)
     }
 
     fn apply_touching(&mut self, operation: &Self::Op, touched: &mut Vec<Touched>) {

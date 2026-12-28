@@ -181,6 +181,7 @@ mod a_small_edit_after_a_large_one_lands_in_order_when_the_holder_reads_late;
 mod a_snapshot_counts_an_editors_refused_operation;
 mod a_start_over_the_server_never_took_is_sent_again_with_nothing_else_moving;
 mod a_status_counts_the_local_edits_its_replica_took_since_it_opened;
+mod a_status_says_some_is_unread_as_edits_take_it_and_bring_it_back;
 mod a_submission_stuck_unnumbered_says_what_its_replica_heard;
 mod a_typed_edit_during_a_held_drag_reaches_peers_at_once;
 mod an_append_under_a_replica_opened_after_a_release_is_answered_once_and_the_released_ones_to_no_one;
@@ -287,6 +288,31 @@ struct Checklist {
 struct ChecklistItem {
     text: String,
     done: bool,
+}
+
+/// `ChecklistItem` as a newer build writes it: with something more that must be understood.
+#[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
+struct PinnedItem {
+    text: String,
+    #[schema(critical)]
+    pinned: bool,
+}
+
+#[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
+struct PinnedChecklist {
+    items: List<PinnedItem>,
+}
+
+fn a_pinned_checklist() -> (ObjectId, Document<PinnedChecklist>) {
+    let item = ObjectId::new();
+    let kept = PinnedItem {
+        text: "kept".to_owned(),
+        pinned: true,
+    };
+    let items = List::with_ids([(item, kept)]);
+    (item, Document::new(&PinnedChecklist { items }))
 }
 
 impl Checklist {
@@ -498,8 +524,8 @@ impl LiveEdit for Logbook {
         LiveEdit::locked(&self.counter, operation)
     }
 
-    fn locks_in(&self, block: Uuid) -> bool {
-        LiveEdit::locks_in(&self.counter, block)
+    fn unread_naming(&self, block: Uuid) -> Option<be_block_content::Misread> {
+        LiveEdit::unread_naming(&self.counter, block)
     }
 
     fn apply(&mut self, operation: &Edit) {
