@@ -2,7 +2,11 @@
 // every shape the gpu's WIT uses, and sends "done" once all of it answered as it should. What it
 // waits on settles between its steps, so it is stepped until it has.
 
+import { fetchModule } from "./bundle/fetch_module.js";
 import { runtime } from "./bundle/guest.js";
+
+// Which the worker has in its own source (be-wasm-guest-host's src/web.rs).
+globalThis.fetchModule = fetchModule;
 
 const STEPS = 2000;
 

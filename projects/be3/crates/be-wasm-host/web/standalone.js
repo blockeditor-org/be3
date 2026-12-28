@@ -4,7 +4,11 @@
 // be-wasm-gpu-shim in this worker, as an app's worker runs one. It paints its surface orange, which the shim
 // exports as a bitmap that is read back here.
 
+import { fetchModule } from "./bundle/fetch_module.js";
 import { runtime } from "./bundle/guest.js";
+
+// Which the worker has in its own source (be-wasm-guest-host's src/web.rs).
+globalThis.fetchModule = fetchModule;
 
 const SURFACE = 7;
 

@@ -9,6 +9,24 @@ cargo_library(**WIT)
 
 cargo_test(**WIT)
 
+# How a module is fetched in a browser, which the crate embeds before guest.js and every page
+# imports.
+export_file(
+    name = "fetch_module.js",
+    src = "src/fetch_module.js",
+    visibility = [
+        "//projects/be3/crates/be-host:",
+        "//projects/be3/crates/be-server-portal-ui:",
+        "//projects/be3/crates/be-tool-paint-review-web:",
+        "//projects/be3/crates/be-wasm-host:",
+        "//projects/be3/crates/be-wasm-release-testing:",
+        "//projects/be3/crates/be-wasm-root-web-testing:",
+        "//projects/be3/crates/beui-demo:",
+        "//projects/be3/crates/beui-platform-web-conformance:",
+        "//projects/be3/crates/beui-tests:",
+    ],
+)
+
 # The worker runtime every guest runs in in a browser (src/guest.js), which the
 # crate embeds; the app web tests run it with be-host's app.js.
 export_file(

@@ -14,7 +14,11 @@ pub use audio::Sound;
 
 use crate::{Channel, Event, Presented, Produced, Received, StepTime, Wake};
 
-const WORKER_SOURCE: &str = concat!(include_str!("guest.js"), "\nserve();\n");
+const WORKER_SOURCE: &str = concat!(
+    include_str!("fetch_module.js"),
+    include_str!("guest.js"),
+    "\nserve();\n"
+);
 
 /// What a worker answers at its instance's end beside its frames (`be3:capabilities`), with
 /// the capabilities shim that `guest.js` loads for it.

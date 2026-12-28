@@ -320,6 +320,7 @@ WEB_SHIMS = [
     "//projects/be3/crates/be-host:thread.js",
     "//projects/be3/crates/be-host:dylink.js",
     "//projects/be3/crates/be-host:env.js",
+    "//projects/be3/crates/be-wasm-guest-host:fetch_module.js",
 ]
 
 # The fonts beui's HTML core loads from beside the page.

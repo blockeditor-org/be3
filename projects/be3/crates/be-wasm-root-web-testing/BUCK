@@ -44,6 +44,7 @@ program(
         "//projects/be3/crates/be-host:threads.js",
         "//projects/be3/crates/be-host:wasi.js",
         "//projects/be3/crates/be-host:worker.js",
+        "//projects/be3/crates/be-wasm-guest-host:fetch_module.js",
         ":echo-pure.wasm",
         "//projects/be3/crates/be-wasm-root-testing:gpuless-module",
     ],

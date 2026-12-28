@@ -168,7 +168,9 @@ the page or worker that spawned it, which starts every later guest with the
 libraries it holds (`be3Libraries` in be-host's `web/dylink.js` and
 be-wasm-guest-host's `web.rs`). Each compile is a
 `WebAssembly.compileStreaming`, which lets the browser cache it; the server
-must serve `.wasm` as `application/wasm` for that.
+must serve `.wasm` as `application/wasm` for that. Every module, the pages'
+own too, is fetched by be-wasm-guest-host's `fetch_module.js`, which fails one
+that nothing more comes of for a while, so what waits for it can say so.
 
 ## The raw app interface
 

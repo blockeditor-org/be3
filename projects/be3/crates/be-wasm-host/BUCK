@@ -53,6 +53,7 @@ program(
     bindgen = ["//projects/be3/crates/be-wasm-gpu-shim:module"],
     files = [
         "//projects/be3/crates/be-host:dylink.js",
+        "//projects/be3/crates/be-wasm-guest-host:fetch_module.js",
         "//projects/be3/crates/be-wasm-guest-host:guest.js",
         "//projects/be3/crates/be-host:env.js",
         "//projects/be3/crates/be-host:app.js",

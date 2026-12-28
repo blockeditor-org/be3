@@ -1,4 +1,5 @@
-import { bindMemory } from "./wasi.js";
+import { fetchModule, release } from "./fetch_module.js";
+            import { bindMemory } from "./wasi.js";
             import { bindThreads } from "./threads.js";
             import init, * as program from "./__MODULE__.js";
 
@@ -58,7 +59,8 @@ import { bindMemory } from "./wasi.js";
                             "and Cross-Origin-Embedder-Policy: require-corp",
                     );
                 }
-                const module = await WebAssembly.compileStreaming(fetch("./__MODULE___bg.wasm"));
+                const { module, bytes } = await fetchModule("./__MODULE___bg.wasm");
+                release(bytes);
                 const wasm = await init({ module_or_path: module });
                 bindMemory(wasm.memory);
                 bindThreads(module, wasm.memory);

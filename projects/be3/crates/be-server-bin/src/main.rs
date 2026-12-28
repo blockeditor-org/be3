@@ -108,6 +108,7 @@ const PORTAL: be_server_portal::Portal = be_server_portal::Portal {
         "thread.js": "text/javascript",
         "dylink.js": "text/javascript",
         "env.js": "text/javascript",
+        "fetch_module.js": "text/javascript",
         "Inter-Regular.ttf": "font/ttf",
         "Hack-Regular.ttf": "font/ttf",
         "NotoEmoji-Regular.ttf": "font/ttf",

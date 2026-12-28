@@ -12,6 +12,8 @@
 // single-threaded (projects/be3/decisions/guests_are_single_threaded.md), so it is linked
 // once, on its one thread.
 
+import { fetchModule, release } from "./fetch_module.js";
+
 const TABLE = "__indirect_function_table";
 const STACK_POINTER = "__stack_pointer";
 const PAGE_SIZE = 65536;
@@ -53,23 +55,6 @@ export async function library(shim, identity, near) {
 const fetching = new Map();
 
 /**
- * The module at url, compiled, and its bytes. The compile streams, which lets the browser keep
- * the compiled code for the next page that fetches the same module; where it cannot (a server
- * that says another type), the bytes compile without.
- */
-export async function fetchModule(url) {
-    const response = await fetch(url);
-    if (!response.ok) {
-        throw new Error(`${url} could not be fetched: ${response.status}`);
-    }
-    const [bytes, compiled] = await Promise.all([
-        response.clone().arrayBuffer(),
-        WebAssembly.compileStreaming(response).catch(() => null),
-    ]);
-    return { module: compiled ?? (await WebAssembly.compile(bytes)), bytes };
-}
-
-/**
  * Fetches and compiles the library named identity from beside near, refusing
  * one whose bytes do not hash to its name.
  */
@@ -79,17 +64,6 @@ async function fetchLibrary(shim, identity, near) {
     const memory = importedMemory(bytes);
     release(bytes);
     return { module, memory };
-}
-
-/**
- * Frees `bytes` now rather than at the next garbage collection. A worker that
- * has linked its app idles until it is asked for something, and V8 collects
- * only as a worker allocates, so the bytes of the modules it fetched (some
- * 100 MB for an app's libraries) would stay in memory for its life. Detaching
- * the buffer frees them at once; the compiled modules keep copies of their own.
- */
-export function release(bytes) {
-    bytes.transfer(0);
 }
 
 // WebAssembly.Module.imports does not report a memory's limits, and a memory

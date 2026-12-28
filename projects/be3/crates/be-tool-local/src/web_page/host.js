@@ -1,4 +1,5 @@
-import { prepare } from "./app.js";
+import { fetchModule, release } from "./fetch_module.js";
+            import { prepare } from "./app.js";
             import { bindMemory, refuseFiles, CONTROL } from "./wasi.js";
             import { bindMemory as bindEnvironmentMemory } from "./env.js";
             import { bindHostFiles, bindThreads, receiveLetters, refuseThreads } from "./threads.js";
@@ -184,7 +185,8 @@ import { prepare } from "./app.js";
                 // block stack's instance.
                 prepare(["be_root.wasm", "stack.wasm"]);
                 const files = await startFiles();
-                const module = await WebAssembly.compileStreaming(fetch("./be_host_bg.wasm"));
+                const { module, bytes } = await fetchModule("./be_host_bg.wasm");
+                release(bytes);
                 const wasm = await init({ module_or_path: module });
                 // The glue runs the module's start function before returning,
                 // so this is the earliest the shims can be given memory.

@@ -398,16 +398,8 @@ export function runtime(post) {
             if (ahead.error) throw new Error(ahead.error);
             ({ module, bytes: fetched } = ahead);
         } else if (!module) {
-            const response = await fetch(data.url);
-            if (!response.ok) throw new Error(`${data.url} could not be fetched: ${response.status}`);
-            // The compile streams, for which the browser keeps the compiled code; where it cannot
-            // (a server that says another type), the bytes compile without.
-            const [bytes, compiled] = await Promise.all([
-                response.clone().arrayBuffer(),
-                WebAssembly.compileStreaming(response).catch(() => null),
-            ]);
-            fetched = bytes;
-            module = compiled ?? (await WebAssembly.compile(bytes));
+            // fetch_module.js, which be-wasm-guest-host puts before this file.
+            ({ module, bytes: fetched } = await fetchModule(data.url));
         }
         const wake = () => post({ kind: "wake" });
         if (loading) {

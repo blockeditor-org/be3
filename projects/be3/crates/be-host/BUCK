@@ -95,7 +95,11 @@ wasi_program_module(
     module = "be_host",
 )
 
-web_files = glob(["web/*.js"]) + ["//projects/be3/crates/be-tool-local:host-index"] + ["//projects/be3/buck/program:build-info.json"]
+web_files = glob(["web/*.js"]) + [
+    "//projects/be3/buck/program:build-info.json",
+    "//projects/be3/crates/be-tool-local:host-index",
+    "//projects/be3/crates/be-wasm-guest-host:fetch_module.js",
+]
 
 # The WASI and be-wasm-threads shims, which every program in the browser
 # (web_program in projects/be3/buck/wasm/defs.bzl) needs too, with what thread.js imports, app.js, which boots an app
@@ -341,7 +345,17 @@ page_test(
     name = "unplanned-web-test",
     files = {
         "dylink.js": "web/dylink.js",
+        "fetch_module.js": "//projects/be3/crates/be-wasm-guest-host:fetch_module.js",
         "index.html": "web-test/unplanned.html",
+    },
+)
+
+# How long a module's download may go without a byte (fetch_module.js), on a clock of the page's.
+page_test(
+    name = "stalled-web-test",
+    files = {
+        "fetch_module.js": "//projects/be3/crates/be-wasm-guest-host:fetch_module.js",
+        "index.html": "web-test/stalled.html",
     },
 )
 

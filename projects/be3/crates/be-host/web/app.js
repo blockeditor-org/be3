@@ -35,6 +35,7 @@
 // beside the module.
 
 import * as dylink from "./dylink.js";
+import { fetchModule } from "./fetch_module.js";
 import * as wasi from "./wasi.js";
 
 function stub(module, name) {
@@ -70,7 +71,7 @@ export function prepare(names) {
     globalThis.be3Ahead ??= new Map();
     for (const name of names) {
         const url = new URL(name, import.meta.url).href;
-        const fetched = dylink.fetchModule(url);
+        const fetched = fetchModule(url);
         globalThis.be3Ahead.set(url, fetched);
         // Whatever runs it, or links to them, hears what failed.
         Promise.all([fetched, loadShim()])
