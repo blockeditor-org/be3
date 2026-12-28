@@ -277,9 +277,9 @@ A swipe on the stacked bar's title goes to the document beside it in its tab (in
 of their rows), and marks along the bar's bottom, the title's description too, say which of them is shown. The
 page beside is built as the swipe starts, no sooner, and moves with the finger: also the first after a start, to a
 document whose app has yet to start, has it whole within the slide (`app-notes-on-a-phone` measures it). Until
-it is whole its cover names it, and says that it loads only once it rests, as any page that slides in; past the first and the last the page gives
-a little and comes back. A swipe that starts while the page still leaves ends that move and goes on from the
-next. It closes the on-screen keyboard, and is a switch: the page keeps the back it had.
+it is whole its cover names it, and says that it loads only once it rests, as any page that slides in; past the
+first and the last the page gives a little and comes back. A swipe that starts while the page still leaves ends
+that move and goes on from the next. It closes the on-screen keyboard, and is a switch: the page keeps the back it had.
 
 The stacked bar's switcher (`DockSwitcherHandle`) lists the documents of the tab shown, then the other tabs
 in the order they were shown, each one card however many documents it holds, then what doesn't close and is

@@ -3006,7 +3006,9 @@ fn marks_of(state: &DockState, tab: TabId) -> Option<DockMarks> {
 fn page_switched_to(dock: State, tab: TabId) -> DockStackPage {
     let mut after = dock.state.get_untracked();
     after.show(tab);
-    page_once(dock, &after, tab)
+    let state = dock.state;
+    let marks = create_memo(move || state.with(|state| marks_of(state, tab)));
+    page_once(dock, tab, after.back().is_some(), marks)
 }
 
 /// What the bar holds of the page of `tab` once back went there.
@@ -3019,19 +3021,23 @@ fn page_back_at(dock: State, tab: TabId) -> DockStackPage {
             after.close(tab);
         }
     }
-    page_once(dock, &after, tab)
+    let marks = marks_of(&after, tab);
+    let marks = create_memo(move || marks);
+    page_once(dock, tab, after.back().is_some(), marks)
 }
 
-/// What the bar holds of the page of `tab` once the dock is as `after`.
-fn page_once(dock: State, after: &DockState, tab: TabId) -> DockStackPage {
-    let backward = after.back().is_some();
-    let marks = marks_of(after, tab);
+fn page_once(
+    dock: State,
+    tab: TabId,
+    backward: bool,
+    marks: Memo<Option<DockMarks>>,
+) -> DockStackPage {
     stack_page(
         dock,
         create_memo(move || Some(tab)),
         create_memo(|| false),
         create_memo(move || backward),
-        create_memo(move || marks),
+        marks,
     )
 }
 
