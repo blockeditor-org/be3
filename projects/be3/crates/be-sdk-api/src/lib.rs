@@ -1540,6 +1540,18 @@ pub mod types {
         pub groups: Vec<DockGroupTitle>,
         pub dialogs: Vec<DockDialog>,
         pub bars: Vec<DockBar>,
+        pub closed: Vec<DockClosedTab>,
+    }
+
+    /// A tab its owner closed and can open again, which the switcher of a
+    /// stacked dock lists after the open ones: `tab` is that of nothing else
+    /// declared, and closing it (`dock-child-close`) asks its owner to open it.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockClosedTab {
+        pub tab: DockTabPath,
+        pub title: String,
+        pub glyph: String,
     }
 
     /// What a tab that holds more tabs, and is none of `tabs`, is called in

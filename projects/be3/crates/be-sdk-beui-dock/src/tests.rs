@@ -51,6 +51,7 @@ fn declared(tab: u64, title: &str) -> DockDeclaredTab {
 
 fn declaration(main: DockSpecNode, tabs: Vec<DockDeclaredTab>) -> DockDeclaration {
     DockDeclaration {
+        closed: Vec::new(),
         spec: DockSpec {
             main: Some(main),
             ..DockSpec::default()
@@ -70,6 +71,7 @@ fn keys(declaration: &DockDeclaration) -> TabKeys {
 }
 
 fn looks(declaration: &DockDeclaration) -> api::DockDeclaration {
+    closed: Vec::new(),
     let body = |_| BarBody::default();
     declaration_to_api(declaration, &keys(declaration), &body, &str::to_owned)
 }

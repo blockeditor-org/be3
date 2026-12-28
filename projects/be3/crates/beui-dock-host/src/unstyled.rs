@@ -91,7 +91,7 @@ use switch::DockSwitchView;
 use tab_menu::{AskedTabMenu, TabItems};
 
 use beui_dock::{
-    DockMenus, DockOpenings, DockPaneControl, DockRequest, DockTabControl, DockTabDriver,
+    DockDeclaredClosed, DockMenus, DockOpenings, DockPaneControl, DockRequest, DockTabControl, DockTabDriver,
     DockTabMenu, DockTabOpening, dock_menu_items,
 };
 use beui_dock_state::*;
@@ -321,9 +321,12 @@ pub struct DockSwitcherHandle {
     pub documents: Memo<Vec<Entry>>,
     /// The other tabs, the one shown last first.
     pub tabs: Memo<Vec<Entry>>,
+    /// The tabs closed before that can be opened again.
+    pub closed: Memo<Vec<TabId>>,
     /// The tabs that are always there.
     pub fixed: Memo<Vec<Entry>>,
     pub card: Func<Entry, DockSwitcherCardHandle>,
+    pub closed_card: Func<TabId, DockSwitcherCardHandle>,
 }
 
 pub struct DockSwitcherCardHandle {
@@ -367,6 +370,7 @@ struct State {
     unread: Func<TabId, u32>,
     closable: Func<TabId, bool>,
     back_closes: Func<TabId, bool>,
+    closed: Memo<Vec<DockDeclaredClosed>>,
     menu: RenderFn<PopupHandle, NodeId>,
     drag_modifier: Memo<Option<Modifiers>>,
     menus: Signal<DockMenus>,
@@ -2127,6 +2131,7 @@ pub(crate) struct DockConfig {
     pub(crate) may_hide: Func<TabId, bool>,
     pub(crate) closable: Func<TabId, bool>,
     pub(crate) back_closes: Func<TabId, bool>,
+    pub(crate) closed: Memo<Vec<DockDeclaredClosed>>,
     pub(crate) menu: RenderFn<PopupHandle, NodeId>,
     pub(crate) stack_below: f32,
     pub(crate) short_below: f32,
@@ -2200,6 +2205,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         unread,
         closable,
         back_closes,
+        closed,
         menu,
         stack_below,
         short_below,
@@ -2323,6 +2329,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         unread,
         closable,
         back_closes,
+        closed,
         menu,
         drag_modifier: create_memo(move || drag_modifier.get()),
         menus,
@@ -3156,7 +3163,30 @@ fn switcher_handle(
         close: Callback::new(move |()| switching.set(false)),
         documents,
         tabs: others(false, DockState::recent_tabs),
+        closed: create_memo(move || {
+            let closed = dock.closed;
+            closed.with(|closed| closed.iter().map(|closed| closed.tab).collect())
+        }),
         fixed: others(true, DockState::all_tabs),
+        closed_card: Func::new(move |tab: TabId| {
+            let held = create_memo(move || {
+                let closed = dock.closed;
+                closed.with(|closed| closed.iter().find(|closed| closed.tab == tab).cloned())
+            });
+            DockSwitcherCardHandle {
+                test_key: format!("closed.{}", tab.value()),
+                title: create_memo(move || held.get().map(|held| held.title).unwrap_or_default()),
+                icon: create_memo(move || held.get()?.icon),
+                current: create_memo(|| false),
+                closable: false,
+                menu: create_memo(Vec::new),
+                pick: Callback::new(move |()| {
+                    switching.set(false);
+                    dock.on_close.call(tab);
+                }),
+                close: Callback::new(|()| {}),
+            }
+        }),
         card: Func::new(move |entry: Entry| {
             // What stands for it is the document it shows; picking it shows that one's own tab.
             let document = create_memo(move || {

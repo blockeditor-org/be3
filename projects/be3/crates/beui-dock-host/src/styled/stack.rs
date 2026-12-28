@@ -466,10 +466,14 @@ pub(crate) fn DockSwitcher(handle: DockSwitcherHandle) -> NodeId {
         close,
         documents,
         tabs,
+        closed,
         fixed,
         card,
+        closed_card,
     } = handle;
-    let none = create_memo(move || documents.with(Vec::is_empty) && tabs.with(Vec::is_empty));
+    let none = create_memo(move || {
+        documents.with(Vec::is_empty) && tabs.with(Vec::is_empty) && closed.with(Vec::is_empty)
+    });
     let rowed = create_memo(move || fixed.with(|fixed| !fixed.is_empty()));
     view! {
         <ModalSheet open on_close={close}>
@@ -481,6 +485,7 @@ pub(crate) fn DockSwitcher(handle: DockSwitcherHandle) -> NodeId {
                 </Show>
                 <DockSwitcherCards title="This tab" entries={documents} card />
                 <DockSwitcherCards title="Other tabs" entries={tabs} card />
+                <DockSwitcherCards title="Closed" entries={closed} card={closed_card} />
                 <Show value={rowed}>
                     <Frame padding=SHEET_PADDING>
                         <List spacing=Space::None>
@@ -496,11 +501,14 @@ pub(crate) fn DockSwitcher(handle: DockSwitcherHandle) -> NodeId {
 }
 
 #[component]
-fn DockSwitcherCards(
+fn DockSwitcherCards<K>(
     title: &'static str,
-    entries: Memo<Vec<Entry>>,
-    card: Func<Entry, DockSwitcherCardHandle>,
-) -> NodeId {
+    entries: Memo<Vec<K>>,
+    card: Func<K, DockSwitcherCardHandle>,
+) -> NodeId
+where
+    K: Copy + Eq + std::hash::Hash + 'static,
+{
     let any = create_memo(move || entries.with(|entries| !entries.is_empty()));
     view! {
         <List spacing=Space::None>
@@ -514,7 +522,7 @@ fn DockSwitcherCards(
                         column_spacing=CARD_SPACING
                         row_spacing=CARD_SPACING
                     >
-                        <ForEach value={entries}>|entry: Entry|
+                        <ForEach value={entries}>|entry: K|
                             <DockSwitcherCard handle={card.call(entry)} />
                         </ForEach>
                     </Grid>

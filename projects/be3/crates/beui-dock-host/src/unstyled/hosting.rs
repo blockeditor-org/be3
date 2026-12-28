@@ -73,7 +73,8 @@ impl Declared {
     }
 
     fn knows(&self, tab: TabId) -> bool {
-        self.tabs.contains(&tab) || self.dialogs.contains_key(&tab) || self.bars.contains_key(&tab)
+        self.tabs.contains(&tab)
+            || self.dialogs.contains_key(&tab) || self.bars.contains_key(&tab)
     }
 
     fn frames(&self, tab: TabId) -> bool {
@@ -858,9 +859,16 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
             })
         })
     });
+    let closed = create_memo(move || {
+        declared.with(|declared| {
+            let declared = declared.as_ref();
+            declared.map_or_else(Vec::new, |declared| declared.declaration.closed.clone())
+        })
+    });
     view! {
         <Dock
             config={DockConfig {
+                closed,
                 api,
                 state: Binding::from(layout.state),
                 on_close: Callback::new(move |tab: TabId| layout.close(tab)),

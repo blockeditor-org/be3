@@ -16,9 +16,9 @@ use beui_view::reactive::*;
 use beui_view::types::Rect;
 
 use crate::controls::{DockBarControl, DockTabControl, DockTabMenu};
-use crate::declare::{DialogParts, DockEntry, DockId, DockKey, DockNode, EntryKind, NodeKind};
+use crate::declare::{ClosedParts, DialogParts, DockEntry, DockId, DockKey, DockNode, EntryKind, NodeKind};
 use crate::link::{
-    DockBodies, DockDeclaration, DockDeclaredBar, DockDeclaredDialog, DockDeclaredGroup,
+    DockBodies, DockDeclaration, DockDeclaredBar, DockDeclaredClosed, DockDeclaredDialog, DockDeclaredGroup,
     DockDeclaredHost, DockDeclaredTab, DockHostEvent, DockHostLink, DockHostSlot, DockHosted,
     DockJoin, DockKeeper, DockKept, DockRequest, DockWindowPlace, Joined, Registry, use_dock_join,
 };
@@ -713,6 +713,16 @@ impl AnyDockingLayout {
         groups.extend(foreign_groups);
         groups.sort_by(|left, right| left.key.cmp(&right.key));
         let bars = found.with_untracked(|found| self.declared_bars(&spec, found));
+        let closed = found.with(|found| {
+            let closed = found.closed.iter();
+            closed
+                .map(|(tab, parts)| DockDeclaredClosed {
+                    tab: *tab,
+                    title: parts.title.get(),
+                    icon: parts.icon.get(),
+                })
+                .collect()
+        });
         DockDeclaration {
             spec,
             tabs,
@@ -720,6 +730,7 @@ impl AnyDockingLayout {
             bars,
             groups,
             hosts,
+            closed,
             arranged: untrack(|| self.arranged()),
         }
     }
@@ -1007,6 +1018,9 @@ impl AnyDockingLayout {
                 found.dialogs.push((dialog, parent));
                 found.parts.insert(dialog, *parts);
             }
+            if let NodeKind::Closed { id, closed } = &node.kind {
+                found.closed.push((self.mint(id), *closed));
+            }
             if let NodeKind::Bar {
                 id,
                 parent,
@@ -1052,7 +1066,7 @@ impl AnyDockingLayout {
                     hidden: *hidden,
                     root: self.root(children, key, found),
                 }),
-                NodeKind::Dialog { .. } | NodeKind::Bar { .. } => {}
+                NodeKind::Dialog { .. } | NodeKind::Bar { .. } | NodeKind::Closed { .. } => {}
                 _ if spec.main.is_none() => spec.main = self.node(node, &place.to_string(), found),
                 _ => {}
             }
@@ -1448,6 +1462,7 @@ struct Found {
     /// Each bar's key, its kind (`DockDeclaredBar::kind`) and its content.
     bars: HashMap<TabId, (String, String, BuildFn<NodeId>)>,
     spec_bars: Vec<DockSpecBar>,
+    closed: Vec<(TabId, ClosedParts)>,
     see_through: Vec<TabId>,
     side_panes: BTreeMap<TabId, TabId>,
     /// Whether the dock has a stage, which locks every pane and makes its tabs panels.
@@ -1468,6 +1483,7 @@ impl Default for Found {
         Self {
             bars: HashMap::default(),
             spec_bars: Vec::new(),
+            closed: Vec::new(),
             foreign: HashMap::default(),
             hosts: Vec::new(),
             windows: Vec::new(),
@@ -1503,7 +1519,8 @@ fn staged(node: &DockNode) -> bool {
         NodeKind::Pane { .. }
         | NodeKind::Window { .. }
         | NodeKind::Dialog { .. }
-        | NodeKind::Bar { .. } => false,
+        | NodeKind::Bar { .. }
+        | NodeKind::Closed { .. } => false,
     }
 }
 
@@ -1729,7 +1746,12 @@ pub fn Docking(
             Some((joined, inner)) => Err((Rc::clone(joined), *inner)),
             None => Ok(found
                 .on_close(tab)
-                .or_else(|| found.live_parts(tab).and_then(|parts| parts.on_close))),
+                .or_else(|| found.live_parts(tab).and_then(|parts| parts.on_close))
+                .or_else(|| {
+                    let mut closed = found.closed.iter();
+                    let closed = closed.find(|(held, _)| *held == tab)?;
+                    Some(closed.1.on_open)
+                })),
         });
         match close {
             Ok(Some(close)) => close.call(()),

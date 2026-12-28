@@ -237,6 +237,17 @@ pub(crate) enum NodeKind {
         like: Option<DockId>,
         content: BuildFn<NodeId>,
     },
+    Closed {
+        id: DockId,
+        closed: ClosedParts,
+    },
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct ClosedParts {
+    pub(crate) title: Memo<String>,
+    pub(crate) icon: Memo<Option<Glyph>>,
+    pub(crate) on_open: Callback<()>,
 }
 
 pub struct DockEntry {
@@ -425,6 +436,31 @@ where
             display,
             like: like.as_ref().map(DockId::of),
             content,
+        },
+    }
+}
+
+/// A tab closed before, which the switcher of a stacked dock lists after the open ones, in the order
+/// these are declared; a wide dock shows none of them. `id` is that of no open tab, and `on_open`
+/// asks the caller to declare its documents again (`DockingLayout::put_back` lays them as they were).
+#[component]
+pub fn DockClosedTab<K>(
+    id: K,
+    title: Prop<String>,
+    #[prop(default = None)] icon: Prop<Option<Glyph>>,
+    on_open: Callback<()>,
+) -> DockNode
+where
+    K: DockKey,
+{
+    DockNode {
+        kind: NodeKind::Closed {
+            id: DockId::of(&id),
+            closed: ClosedParts {
+                title: title.memo(),
+                icon: icon.memo(),
+                on_open,
+            },
         },
     }
 }

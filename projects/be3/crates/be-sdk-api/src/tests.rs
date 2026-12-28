@@ -212,6 +212,7 @@ fn declared(path: DockTabPath, key: &str) -> DockTab {
 
 fn declaration() -> DockDeclaration {
     DockDeclaration {
+        closed: Vec::new(),
         focus: Some(DockTabPath::own(2)),
         groups: Vec::new(),
         tabs: vec![
@@ -226,6 +227,7 @@ fn declaration() -> DockDeclaration {
 
 fn child_declaration() -> DockDeclaration {
     DockDeclaration {
+        closed: Vec::new(),
         focus: None,
         groups: Vec::new(),
         tabs: vec![declared(DockTabPath::own(4), "side-tab")],

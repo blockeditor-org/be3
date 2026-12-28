@@ -45,6 +45,7 @@ impl Documents {
             view: Default::default(),
         });
         self.host.declare_dock(Some(DockDeclaration {
+            closed: Vec::new(),
             tabs: tabs.collect(),
             focus: None,
             groups: Vec::new(),
