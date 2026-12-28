@@ -790,7 +790,7 @@ impl Document {
         };
         let scrim = layer
             .overlay
-            .filter(|_| self.paints_scrims())
+            .filter(|_| !layer.escapes)
             .filter(|overlay| self.arena.get_as::<OverlayNode>(*overlay).dims())
             .and_then(|overlay| self.node_rect(self.overlay_scrim(overlay)));
         scrim
@@ -798,11 +798,6 @@ impl Document {
             .chain([content])
             .filter(Rect::is_positive)
             .collect()
-    }
-
-    fn paints_scrims(&self) -> bool {
-        self.context()
-            .is_none_or(|ctx| ctx.windows().paints_scrims())
     }
 
     fn window_overlays(&self, window: WindowId) -> Vec<(usize, Layer)> {

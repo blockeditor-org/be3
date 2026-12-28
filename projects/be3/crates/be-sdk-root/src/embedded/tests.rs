@@ -20,6 +20,7 @@ mod an_editor_opened_anew_is_relayed_though_it_says_the_same;
 mod one_frame_at_most_waits_in_vain_for_an_apps_first_picture;
 mod presenting_ends_when_its_editor_closes_or_its_app_stops;
 mod two_editors_asking_in_turn_are_shown_their_screens_once;
+mod what_a_sheet_dims_lies_right_under_it_and_darkens_without_a_layer_changing;
 mod what_an_app_sends_after_its_frame_was_answered_lands_in_the_next_frame;
 mod what_pans_under_a_resting_mouse_has_no_frame_drawn_again;
 
@@ -182,6 +183,7 @@ fn report(screen: ScreenId) -> be_sdk_api::FrameReport {
         }),
         anchored: None,
         backdrop: None,
+        scrim: None,
         laid_view: None,
     }
 }
