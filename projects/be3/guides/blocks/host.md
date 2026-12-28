@@ -766,20 +766,22 @@ of, which wait until the stack read their listing).
   shows cost nothing more; a block a page changes has its `Backrefs` listing
   read again (the server touches the blocks a change starts or stops
   referencing); a held block that left the tree is read again wherever it went
-  (a `blocks` query) or forgotten, before the tree counts as read. A read refused (the tree is no longer the
-  account's) reads again the listings holding what lies in it
-  (`follow_failed`), so what was shown of it goes. Every head this device
-  learns moved on from one it knew, by any read, reaches the open block's
-  replica with the next pass of the loop (`Peer::take_moved_heads`,
-  `Replicas::heard_head`). `Event::Roots` lists again the top, the trash,
-  Shared with me and the open settings, tries again every tree whose read was
-  refused, and reads again the blocks the account may only know exist, which
-  name no entry and so are in no tree it follows (`Graph::roots`). Each such
+  (a `blocks` query) or forgotten, before the tree counts as read. A read
+  refused (the tree is no longer the account's) reads again the listings
+  holding what lies in it (`follow_unread`), so what was shown of it goes.
+  Every head this device learns moved on from one it knew, by any read,
+  reaches the open block's replica with the next pass of the loop
+  (`Peer::take_moved_heads`, `Replicas::heard_head`). `Event::Roots` lists
+  again the top, the trash, Shared with me and the open settings, tries again
+  every tree whose read was refused, and reads again the blocks the account may
+  only know exist, which name no entry and so are in no tree it follows
+  (`Graph::roots`). Each such
   block the mirror holds is followed by itself (`Graph::known`,
   `Peer::follow_known`, `Topic::Known`), and read again, by the same following
-  read, as the server tells it changed (`Event::KnownChanged`); one it may view
-  now, or that is gone, is let go. Reconnecting or falling behind re-lists everything and
-  reads every followed tree again from its cursor. The mirror keeps the newest
+  read, as the server tells it changed (`Event::KnownChanged`), up to the most
+  the server follows for a connection; one it may view now, or that is gone, is
+  let go. Reconnecting or falling behind re-lists everything and reads every
+  followed tree again from its cursor. The mirror keeps the newest
   `changed` per block (`heard`) and drops anything older, so a late answer
   never undoes a newer one.
 - **Local changes** (`create`, `set_parent`, `define`) apply to the mirror at

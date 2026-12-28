@@ -263,6 +263,12 @@ Read in the code, not seen.
   held until its block closed (`Wanted::after_closing`, projects/be3/crates/be-host-stack/src/worker.rs),
   so it reads the source without it. Done when: it goes behind such a change.
 
+- **A change is told to nobody when the server's database fails as it is told.** `advance` and
+  `tell_known` (projects/be3/crates/be-server/src/client.rs) return without a word when `advanced`,
+  `viewing` or `known_states` fails, after the change is stored: whoever follows the tree or the
+  block hears of it only with the next change or connection. Done when: such a change is told once
+  the database answers again, with a test that fails the read.
+
 ## 90. Stored bytes that are not as they should be
 
 Read in the code, not seen.
