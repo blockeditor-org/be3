@@ -8,17 +8,17 @@ use super::notice::NoticeBar;
 use super::panel::TabInfo;
 use super::workspace::Workspace;
 
-/// Says a block cannot be read here (`BlockInfo::unreadable`), over the nothing its editor
-/// shows, and offers to delete it, which can be undone.
+/// Says a block is damaged (`BlockInfo::damaged`), above its editor, which can't read it, and
+/// offers to delete it, which can be undone.
 #[component]
-pub(crate) fn UnreadableBar(
+pub(crate) fn DamagedBar(
     workspace: Workspace,
     info: ReadSignal<Option<TabInfo>>,
 ) -> DynamicSegment<ListItem> {
     let shown = create_memo(move || {
         info.with(|info| {
             info.as_ref().is_some_and(|info| {
-                info.unreadable && info.access.can_view() && info.deleted.is_none()
+                info.damaged && info.access.can_view() && info.deleted.is_none()
             })
         })
     });
@@ -34,13 +34,13 @@ pub(crate) fn UnreadableBar(
     view! {
         <Show value={shown}>
             <NoticeBar
-                @test_id={"workspace.unreadable"}
+                @test_id={"workspace.damaged"}
                 glyph=ICON_TRIANGLE_ALERT
-                title="Unreadable block"
-                caption="Damaged, or another version's."
+                title="Damaged block"
+                caption="It can't be read."
             >
                 <Button
-                    @test_id={"workspace.unreadable.delete"}
+                    @test_id={"workspace.damaged.delete"}
                     label="Delete"
                     disabled={stays}
                     on_click={move || {

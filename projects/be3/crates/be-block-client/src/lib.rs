@@ -227,7 +227,7 @@ impl fmt::Display for ClientError {
                 formatter.write_str("the server served access records its members did not sign")
             }
             Self::Newer(_) => formatter.write_str(
-                "this needs an update of the app: a newer version changed who may use it",
+                "A newer version of be-host changed who may use this. Update this device to open it.",
             ),
             Self::Outdated(_) => formatter.write_str(
                 "this edit was locked offline with a key someone who lost access may hold, so it was not sent",

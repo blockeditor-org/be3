@@ -149,6 +149,15 @@ impl be_wasm_schema::Via<Instant> for Ahead {
     }
 }
 
+/// Why a block's content does not open here: what the person is told, and whether it is damaged
+/// rather than a newer build's or not all had.
+#[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+pub struct Unopened {
+    pub told: String,
+    pub damaged: bool,
+}
+
 /// What an import staged for a block, shown until its replica has it (`Edit::ShowStaged`).
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
@@ -319,7 +328,7 @@ pub struct Seen, delta SeenDelta {
     pub step: Option<String>,
     pub previewed: Part<HashSet<Uuid>>,
     pub staged: Part<imbl::OrdMap<Uuid, Staged>>,
-    pub unreadable: Part<imbl::OrdMap<Uuid, String>>,
+    pub unreadable: Part<imbl::OrdMap<Uuid, Unopened>>,
     pub waiting: usize,
     /// The first `WAITING_NAMED` of what the outbox held when `waiting` was counted, for
     /// `unsynced` to name.
