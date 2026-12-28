@@ -5116,7 +5116,8 @@ impl DockApi {
     }
 
     pub(crate) fn give_keyboard(&self, tab: TabId) {
-        self.0.give_keyboard(tab);
+        let shown = self.0.state.with_untracked(|state| state.shown_of(tab));
+        self.0.give_keyboard(shown);
     }
 
     pub(crate) fn focused_dialog(&self) -> Option<TabId> {

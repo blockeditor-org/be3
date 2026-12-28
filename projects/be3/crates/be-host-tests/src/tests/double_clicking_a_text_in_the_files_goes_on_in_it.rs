@@ -27,7 +27,8 @@ fn double_clicking_a_text_in_the_files_goes_on_in_it() {
 
     host.click("TreeItem \"One\"");
     host.key("Enter");
-    host.wait("MultilineTextInput value=\"\" focused");
+    host.wait("Tab \"One\" selected");
+    host.wait("MultilineTextInput focused");
     host.type_text("one");
     host.wait("MultilineTextInput value=\"one\" focused");
 
