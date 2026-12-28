@@ -100,10 +100,6 @@ children (`BlockQuery`), as the files do.
   pinned ones.
 - **Focus.** A tab goes back to the pane, and the document in it, that had the focus last.
 - **Saved layouts.** What is new is whether a tab's panes show together (step 8).
-- **A neighbour that is not open yet.** It opens as the swipe begins. On `app-notes-on-a-phone` the next note is shown
-  254 ms after the finger's first move in the first swipe after a restart, and 228 ms in the next, most of it the slide.
-  Opening the neighbours of a tab at rest would save those 26 ms at most, so nothing does. Both notes are the text
-  app's: a neighbour whose app has yet to start is not measured.
 
 ## Steps
 
