@@ -235,7 +235,7 @@ need; wasm runs roughly 30% slower, which native guests could later win back.
 - **Memory:** the root decides which idle apps to stop; the host enforces hard limits
   (`APP_MEMORY` per instance) and reports memory pressure (`host.memory-pressure`).
 - **The HTML core:** on the web the root and shell still draw to canvases. Moving them onto
-  beui's HTML core (projects/be3/VISION.md) is left to a later plan.
+  beui's HTML core (projects/be3/guides/beui.md) is left to a later plan.
 
 ## Steps
 
