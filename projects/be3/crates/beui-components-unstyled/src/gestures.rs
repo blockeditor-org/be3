@@ -104,8 +104,6 @@ fn along(axis: Direction, movement: Vec2) -> Vec2 {
     }
 }
 
-/// Drags along `axis` with one finger at a time: one that starts while another drags moves nothing, and
-/// is kept from what lies around.
 pub fn scroll_drag<M1, M2>(
     axis: impl IntoPropValue<Prop<Option<Direction>>, M1>,
     on_drag: impl IntoPropValue<Callback<DragGesture>, M2>,
@@ -133,7 +131,6 @@ pub fn chaining_scroll_drag<M1, M2>(
         else {
             return false;
         };
-        let dragged = tracks.iter().any(|track| track.axis.is_some());
         let track = &mut tracks[index];
         let mut drags = Vec::new();
         let mut claimed = false;
@@ -153,9 +150,6 @@ pub fn chaining_scroll_drag<M1, M2>(
                     && track.axis.is_none()
                     && axis.get_untracked().is_none_or(|axis| axis == settled)
                 {
-                    if dragged {
-                        return true;
-                    }
                     let movement = input.pos - track.origin;
                     if !input.unclaimed && chains(along(settled, movement)) {
                         return false;

@@ -1420,6 +1420,7 @@ mod the_inspector_shows_the_accesskit_tree;
 mod the_inspector_shows_the_base_nodes_of_a_styled_component;
 mod the_inspector_shows_the_renderer_the_host_reports;
 mod the_inspector_swipes_back_as_far_as_its_slider_is_dragged;
+mod the_marks_of_more_than_nine_documents_move_along_as_one_is_swiped_to;
 mod the_inspectors_dock_bar_holds_a_pick_toggle_on_its_tree_tools;
 mod the_inspectors_drag_tool_lists_a_carrys_places_and_the_chosen_one;
 mod the_inspectors_theme_overrides_the_programs_until_it_is_cleared;
@@ -4605,17 +4606,22 @@ impl Stack {
 
     /// Opens the pages 10, 11 and 12, documents of one tab, and shows 11.
     fn documents(&mut self) {
-        self.whole.update(|whole| whole.extend([10, 11, 12]));
-        for page in [10, 11, 12] {
+        self.opens_beside(10..13);
+        self.change(|stack| stack.layout.show(&11));
+        self.harness.settle();
+        assert_eq!(self.left(11), Some(0.0));
+    }
+
+    /// Opens `pages`, 10 the first of them, as documents of one tab, and shows the last.
+    fn opens_beside(&mut self, pages: std::ops::Range<u64>) {
+        self.whole.update(|whole| whole.extend(pages.clone()));
+        for page in pages {
             let opener = (page > 10).then(|| dock::DockOpensIn::After(page - 1));
             self.opens_in.set(opener);
             self.change(|stack| stack.open.update(|open| open.push(page)));
             self.harness.settle();
         }
         self.opens_in.set(None);
-        self.change(|stack| stack.layout.show(&11));
-        self.harness.settle();
-        assert_eq!(self.left(11), Some(0.0));
     }
 
     /// Moves a finger that lies on `from` by `steps`, each over a frame.

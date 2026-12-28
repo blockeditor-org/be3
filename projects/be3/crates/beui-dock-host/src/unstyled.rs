@@ -283,13 +283,16 @@ pub struct DockStackHandle {
 }
 
 /// What covers a page of a stacked dock until it is whole.
-pub struct DockCoverHandle {
-    /// The page, where the bar does not name it yet.
-    pub page: Option<DockStackPage>,
-    /// Whether to say that it loads.
-    pub late: Memo<bool>,
-    /// Whether the page moves aside, with another beside it.
-    pub moving: Memo<bool>,
+pub enum DockCoverHandle {
+    /// The page a swipe brings, which the bar does not name yet.
+    Beside(DockStackPage),
+    /// The page gone to.
+    Shown {
+        /// Whether to say that it loads.
+        late: Memo<bool>,
+        /// Whether it moves aside, with another beside it.
+        moving: Memo<bool>,
+    },
 }
 
 /// What a stacked dock's bar holds of one page.
@@ -2794,7 +2797,10 @@ fn DockStack(dock: State) -> NodeId {
                 back.or(beside.get())
             }),
             beneath_page: Func::new(move |tab| {
-                page_beneath(dock, tab, beside.get_untracked().is_none())
+                match beside.with_untracked(Option::is_some) {
+                    true => page_switched_to(dock, tab),
+                    false => page_back_at(dock, tab),
+                }
             }),
             moving,
             offered,
@@ -2896,8 +2902,7 @@ fn DockStack(dock: State) -> NodeId {
                     <Layers>
                         {dock
                         .loading
-                        .map(|loading| loading.call(DockCoverHandle {
-                            page: None,
+                        .map(|loading| loading.call(DockCoverHandle::Shown {
                             late,
                             moving: create_memo(move || slid.with(Option::is_some)),
                         }))}
@@ -2959,9 +2964,7 @@ fn BackPreview(dock: State) -> NodeId {
 #[component]
 fn PageBeside(dock: State, tab: TabId) -> NodeId {
     let covered = create_memo(move || !dock.whole(tab));
-    let page = Some(page_beneath(dock, tab, false));
-    let late = create_memo(|| false);
-    let moving = create_memo(|| true);
+    let page = page_switched_to(dock, tab);
     view! {
         <Layers>
             <PagePreview dock tab />
@@ -2969,7 +2972,7 @@ fn PageBeside(dock: State, tab: TabId) -> NodeId {
                 <Layers>
                     {dock
                     .loading
-                    .map(|loading| loading.call(DockCoverHandle { page, late, moving }))}
+                    .map(|loading| loading.call(DockCoverHandle::Beside(page)))}
                 </Layers>
             </Show>
         </Layers>
@@ -2994,24 +2997,33 @@ fn marks_of(state: &DockState, tab: TabId) -> Option<DockMarks> {
     (count > 1).then_some(DockMarks { tab, count, at })
 }
 
-/// What the bar holds of the page a move goes to, `behind`, as it will be there: once back was, or
-/// once it was switched to.
-fn page_beneath(dock: State, behind: TabId, back: bool) -> DockStackPage {
+/// What the bar holds of the page of `tab` once it was switched to.
+fn page_switched_to(dock: State, tab: TabId) -> DockStackPage {
     let mut after = dock.state.get_untracked();
-    if !back {
-        after.show(behind);
-    } else if let Some(visit) = after.back() {
+    after.show(tab);
+    page_once(dock, &after, tab)
+}
+
+/// What the bar holds of the page of `tab` once back went there.
+fn page_back_at(dock: State, tab: TabId) -> DockStackPage {
+    let mut after = dock.state.get_untracked();
+    if let Some(visit) = after.back() {
         let closed = untrack(|| dock.closed_going_back(visit));
         after.go_back(!closed.is_empty());
         for tab in closed.into_iter().flat_map(|(_, tabs)| tabs) {
             after.close(tab);
         }
     }
+    page_once(dock, &after, tab)
+}
+
+/// What the bar holds of the page of `tab` once the dock is as `after`.
+fn page_once(dock: State, after: &DockState, tab: TabId) -> DockStackPage {
     let backward = after.back().is_some();
-    let marks = marks_of(&after, behind);
+    let marks = marks_of(after, tab);
     stack_page(
         dock,
-        create_memo(move || Some(behind)),
+        create_memo(move || Some(tab)),
         create_memo(|| false),
         create_memo(move || backward),
         create_memo(move || marks),
