@@ -11,6 +11,7 @@ pub(crate) fn offset(props: OffsetProps) -> NodeId {
         fit,
         follow_end,
         insets,
+        from,
         on_change,
         children,
     } = props;
@@ -31,6 +32,10 @@ pub(crate) fn offset(props: OffsetProps) -> NodeId {
     create_effect(move || {
         let insets = insets.get();
         with_document(|document| document.set_offset_insets(node, insets))
+    });
+    create_effect(move || {
+        let from = from.get();
+        with_document(|document| document.set_offset_from(node, from))
     });
     create_effect(move || {
         let offset = offset.get();

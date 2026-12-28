@@ -14,7 +14,7 @@ fn a_scrolls_bar_shows_only_the_offsets_past_where_it_starts() {
         view! {
             <List spacing=0.0>
                 <ListItem length=200.0>
-                    <Scroll @node_ref=&scroll bar_from=300.0>|_: ScrollHandle|
+                    <Scroll @node_ref=&scroll from=300.0>|_: ScrollHandle|
                         <Layers>
                             <ScrollViewport>
                                 <Frame height=1000.0 />

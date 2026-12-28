@@ -1988,20 +1988,25 @@ impl Embedded {
                     .iter()
                     .map(|rect| rect.translate(placement.rect.min.to_vec2()))
                     .collect();
+                let pixels = |rect: Rect| {
+                    Rect::from_min_max(
+                        pos2(rect.min.x * raster, rect.min.y * raster),
+                        pos2(rect.max.x * raster, rect.max.y * raster),
+                    )
+                };
+                // A sheet takes presses on all that it dims.
+                let dims = state.scrims.get(screen);
+                let dims =
+                    dims.filter(|_| matches!(placement.anchor, be_sdk_api::ViewAnchor::Edge(_)));
+                let beyond = dims.map_or(Area::Nowhere, |dims| {
+                    let rect = dims.rect.translate(shift - placement.rect.min.to_vec2());
+                    Area::Region(vec![pixels(rect)])
+                });
                 let hit = match hanging.floating.is_empty() {
                     true => Area::Whole,
-                    false => Area::Region(
-                        hanging
-                            .floating
-                            .iter()
-                            .map(|rect| {
-                                Rect::from_min_max(
-                                    pos2(rect.min.x * raster, rect.min.y * raster),
-                                    pos2(rect.max.x * raster, rect.max.y * raster),
-                                )
-                            })
-                            .collect(),
-                    ),
+                    false => {
+                        Area::Region(hanging.floating.iter().map(|rect| pixels(*rect)).collect())
+                    }
                 };
                 let layer = Layer {
                     id: screen_layer(self.instance, *screen),
@@ -2027,6 +2032,7 @@ impl Embedded {
                     keeps_finger: state.keeps_finger(*screen),
                     input: LayerInput {
                         hit,
+                        beyond,
                         focuses: false,
                         ..LayerInput::default()
                     },

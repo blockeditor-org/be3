@@ -382,11 +382,7 @@ impl Document {
         self.ask_to_ready_rows(ctx);
         ctx.show_painting(&self.painting, rect);
         self.show_windows(ctx, window_damage, window_moves);
-        self.publish_escapes(ctx, &|paint| {
-            window_damage.is_some_and(|taken| {
-                taken.is_everything() || !taken.of(paint, Rect::EVERYTHING).is_empty()
-            })
-        });
+        self.publish_escapes(ctx, window_damage);
         if !ctx.drive().overflows_wanted() {
             self.out_of_bounds = None;
         } else {

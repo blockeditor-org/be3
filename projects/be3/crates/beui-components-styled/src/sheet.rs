@@ -15,7 +15,7 @@ use beui_components_unstyled::{
 use beui_view::primitives::{self, Layers};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::{Align, vec2};
+use beui_view::types::{Align, ScrollPosition, vec2};
 
 /// Where a sheet rests as it opens, and whether a person can move it to others.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -117,18 +117,18 @@ fn SheetFace(scroll: ScrollHandle, children: Child) -> NodeId {
         ..
     } = scroll;
     // The grip sticks at the top, so only the bottom fades.
-    let faded = fade_edges(direction, position);
-    let edges = create_memo(move || faded.get().top(0.0));
-    // As far down as the sheet is short of its viewport's top, so on its foot still once it is up.
-    let below = create_memo(move || {
+    let risen = create_memo(move || {
         let position = position.get();
-        vec2(0.0, (position.viewport - position.offset).max(0.0))
+        ScrollPosition {
+            offset: position.offset.max(position.viewport),
+            ..position
+        }
     });
+    let faded = fade_edges(direction, risen);
+    let edges = create_memo(move || faded.get().top(0.0));
     view! {
         <Layers>
-            <primitives::Frame translate={below}>
-                <Frame fill=ColorRole::Surface />
-            </primitives::Frame>
+            <Frame fill=ColorRole::Surface />
             <Frame fade_edges={edges}>
                 <Layers>
                     <unstyled::ScrollOverscroll>|overscroll: ScrollOverscrollHandle| {

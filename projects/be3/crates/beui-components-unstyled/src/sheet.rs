@@ -63,7 +63,6 @@ struct SheetRoot {
     grip_taken: Callback<bool>,
     grip: Signal<f32>,
     panel: NodeRef,
-    close: Callback<()>,
 }
 
 impl SheetRoot {
@@ -616,27 +615,41 @@ pub fn Sheet(
         grip_taken,
         grip,
         panel,
-        close,
     });
+    // Short of its top, all of it stands as much lower.
+    let below = create_memo(move || vec2(0.0, (top.get() - raised.get()).max(0.0)));
+    let press = crate::Press::new()
+        .on_click(move || close.call(()))
+        .listening(gestures::scroll_drag(
+            Some(Direction::Vertical),
+            move |gesture: DragGesture| drag.call(gesture),
+        ));
     view! {
         <Frame height={move || Extent::px(length.get())}>
+          <Layers>
+            <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
+                <Frame />
+            </Interactive>
+            <Frame translate={below}>
             <Scroll
                 api=scroll
                 offset={start}
                 snaps={snaps}
                 keep_past_last_stop=true
                 on_snap={snapped}
-                bar_from={top}
+                from={top}
                 on_change={move |at: ScrollPosition| position.set(Some(at))}
             >|scroll: ScrollHandle| {
                 face.call(scroll)
             }</Scroll>
+            </Frame>
+          </Layers>
         </Frame>
     }
 }
 
-/// The sheet itself, around its surface: what the sheet's scroll raises, below the space above
-/// it, where a tap asks it to close. The sheet is as tall as its child.
+/// The sheet itself, around its surface: what the sheet's scroll holds, past as much space as it
+/// rises. The sheet is as tall as its child.
 #[component]
 pub fn SheetPanel(children: Child) -> NodeId {
     let SheetRoot {
@@ -644,7 +657,6 @@ pub fn SheetPanel(children: Child) -> NodeId {
         leaving,
         top,
         panel,
-        close,
         ..
     } = SheetRoot::of("SheetPanel");
     panel.fill(children);
@@ -661,14 +673,11 @@ pub fn SheetPanel(children: Child) -> NodeId {
         true => height.get_untracked(),
         false => 0.0,
     };
-    let press = crate::Press::new().on_click(move || close.call(()));
     view! {
         <ScrollViewport>
             <List spacing=0.0>
                 <ListItem length={move || Some(top.get())}>
-                    <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
-                        <Frame />
-                    </Interactive>
+                    <Frame />
                 </ListItem>
                 <ListItem min={least}>{children}</ListItem>
             </List>

@@ -69,7 +69,7 @@ pub(crate) struct ScrollRoot {
     offset: Prop<f32>,
     fit: bool,
     follow_end: Prop<bool>,
-    pub(crate) bar_from: Prop<f32>,
+    pub(crate) from: Prop<f32>,
     on_change: Callback<ScrollPosition>,
     /// Whether it is the browser's own scroll (the HTML core's, without stops).
     pub(crate) browser: bool,
@@ -112,7 +112,7 @@ impl ScrollRoot {
         let across = self.direction.get_untracked().across();
         let bar = untrack(|| self.bar.last()).and_then(|bar| bar.try_get());
         !press.touch
-            && self.position.get_untracked().max_offset() > self.bar_from.get_untracked().max(0.0)
+            && self.position.get_untracked().max_offset() > self.from.get_untracked().max(0.0)
             && bar
                 .and_then(|bar| measure(bar).get_untracked())
                 .is_some_and(|bar| {
@@ -1173,12 +1173,11 @@ pub fn Scroll(
     /// Told the stop a release, a fling or a wheel's step chose, as it starts settling there, as
     /// `provide_settle` says but never past it.
     on_snap: Callback<f32>,
-    /// The offset its bar starts at: the bar shows only the offsets past it, as the scroll of
-    /// what lies past it, and nothing while the scroll is short of it (a sheet's bar, past its
-    /// highest stop). Not for the browser's own scroll (the HTML core's, without stops), which
-    /// draws its own bar.
+    /// The offset from which on what it holds scrolls: short of it that shows as it does there and
+    /// there is no bar, and whatever places the scroll moves it by as much (a sheet, up to its
+    /// highest stop). Not for the browser's own scroll (the HTML core's, without stops).
     #[prop(default = 0.0)]
-    bar_from: Prop<f32>,
+    from: Prop<f32>,
     #[prop(default = false)] fit: bool,
     #[prop(default = false)] follow_end: Prop<bool>,
     on_change: Callback<ScrollPosition>,
@@ -1227,7 +1226,7 @@ pub fn Scroll(
         offset,
         fit,
         follow_end,
-        bar_from,
+        from,
         on_change,
         browser,
         focused,
@@ -1354,6 +1353,7 @@ fn Scrolling(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> NodeId {
         offset,
         fit,
         follow_end,
+        from,
         on_change,
         focused,
         origin,
@@ -1370,6 +1370,7 @@ fn Scrolling(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> NodeId {
             fit
             follow_end
             insets
+            from
             on_change={move |position: ScrollPosition| {
                 if motion.value().settle(position) {
                     return;

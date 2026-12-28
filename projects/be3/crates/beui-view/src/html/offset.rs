@@ -13,6 +13,7 @@ pub(crate) fn offset(props: OffsetProps) -> NodeId {
         fit,
         follow_end,
         insets,
+        from,
         on_change,
         children,
     } = props;
@@ -45,6 +46,8 @@ pub(crate) fn offset(props: OffsetProps) -> NodeId {
     });
     let held = scroller.clone();
     bind(insets, move |insets| held.set_insets(insets));
+    let held = scroller.clone();
+    bind(from, move |from| held.set_from(from));
     let held = scroller.clone();
     bind(follow_end, move |follows| held.set_follows_end(follows));
     bind(offset, move |offset| scroller.set_offset(offset));

@@ -11,7 +11,7 @@ use be_lib_stable_hash::HashMap;
 
 use crate::base::overlay::OverlayNode;
 use crate::context::Context;
-use crate::display::{Display, Group, Layer as Shown};
+use crate::display::{Display, Group, Layer as Shown, Part, bounds_of};
 use crate::document::Document;
 use crate::frame_output::{EscapedOutput, WindowOutput};
 use crate::layer::{Layer, LayerKind};
@@ -34,7 +34,89 @@ struct Escape {
     overlay: NodeOf<OverlayNode>,
     id: u64,
     paint: WindowId,
-    shown: Option<EscapedLayer>,
+    /// What it showed last, and its size: no picture where several things drew it.
+    shown: Option<(Option<Picture>, Vec2)>,
+}
+
+/// All an escaped layer shows, as the one display that draws it: the innermost, so what only moves
+/// it leaves it the same one.
+#[derive(Clone)]
+struct Picture {
+    display: Rc<Display>,
+    /// Where the display's own points are in the layer's space.
+    at: HostTransform,
+}
+
+impl Picture {
+    fn of(painting: &Painting) -> Option<Self> {
+        let mut drawn = painting.iter().filter(|(display, _)| draws(display.bounds));
+        let (Some((display, at)), None) = (drawn.next(), drawn.next()) else {
+            return None;
+        };
+        let mut picture = Self {
+            display: Rc::clone(display),
+            at: HostTransform {
+                origin: Pos2::ZERO + *at,
+                scale: Vec2::splat(1.0),
+            },
+        };
+        while let Some((display, at)) = only(&picture.display.parts, picture.at) {
+            picture = Self { display, at };
+        }
+        Some(picture)
+    }
+
+    fn bounds(&self) -> Rect {
+        self.at.rect(self.display.bounds)
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.display, &other.display) && self.at.scale == other.at.scale
+    }
+}
+
+/// The one child that draws anything in `parts`, which are at `at`, and where it is, if nothing
+/// but its place comes between.
+fn only(parts: &[Part], at: HostTransform) -> Option<(Rc<Display>, HostTransform)> {
+    let within = |offset: Vec2, scale: f32| HostTransform {
+        origin: at.point(Pos2::ZERO + offset),
+        scale: at.scale * scale,
+    };
+    let mut drawn = parts.iter().filter(|part| draws(part.bounds()));
+    let (Some(part), None) = (drawn.next(), drawn.next()) else {
+        return None;
+    };
+    match part {
+        Part::Shapes { .. } => None,
+        Part::Child(_, offset, child) => Some((Rc::clone(child), within(*offset, 1.0))),
+        Part::Group(Group::Transform { offset, scale }, parts) => {
+            only(parts, within(*offset, *scale))
+        }
+        Part::Group(
+            Group::Scroll {
+                viewport,
+                offset,
+                scale,
+                ..
+            },
+            parts,
+        ) => {
+            let whole = HostTransform {
+                origin: Pos2::ZERO + *offset,
+                scale: Vec2::splat(*scale),
+            };
+            let whole = whole.rect(bounds_of(parts));
+            match viewport.contains_rect(whole) {
+                true => only(parts, within(*offset, *scale)),
+                false => None,
+            }
+        }
+        Part::Group(..) => None,
+    }
+}
+
+fn draws(bounds: Rect) -> bool {
+    bounds.is_positive()
 }
 
 #[derive(Default)]
@@ -225,6 +307,15 @@ impl Document {
             })
     }
 
+    /// All that `paint` shows, wherever it stands: of one larger than `space`, what shows there.
+    fn picture_rect(&self, paint: WindowId, space: Rect) -> Option<Rect> {
+        let mut paintings = self.escapes.paintings.iter();
+        let (_, painting) = paintings.find(|(window, _)| *window == paint)?;
+        let rect = Picture::of(painting)?.bounds();
+        let fits = rect.width() <= space.width() + 0.5 && rect.height() <= space.height() + 0.5;
+        fits.then_some(rect)
+    }
+
     /// What the host of the escaped `layer` fills beneath it, where `to_host` takes it.
     fn escaped_scrim(&self, layer: &Layer, to_host: HostTransform) -> Option<Scrim> {
         layer.content?;
@@ -291,12 +382,13 @@ impl Document {
                 .fold(self.painting_bounds(paint), |bounds, rect| {
                     bounds.union(*rect)
                 });
-            let drawn = drawn.intersect(space.bounds);
+            let drawn = match node.placement() {
+                Placement::Edge(_) => self.picture_rect(paint, space.bounds),
+                _ => None,
+            }
+            .unwrap_or_else(|| drawn.intersect(space.bounds));
             let painted: Vec<Rect> = drawn.is_positive().then_some(drawn).into_iter().collect();
-            let rect = match node.placement() {
-                Placement::Edge(_) => space.bounds,
-                _ => drawn,
-            };
+            let rect = drawn;
             escaped.push(EscapedLayer {
                 id,
                 parent,
@@ -378,7 +470,7 @@ impl Document {
         None
     }
 
-    pub(crate) fn publish_escapes(&mut self, ctx: &Context, damaged: &dyn Fn(WindowId) -> bool) {
+    pub(crate) fn publish_escapes(&mut self, ctx: &Context, damage: Option<&crate::damage::Taken>) {
         let layers = self.escaped_layers();
         let mut outputs = Vec::with_capacity(layers.len());
         let mut targets = Vec::with_capacity(layers.len());
@@ -395,12 +487,6 @@ impl Document {
                 continue;
             };
             let paint = escape.paint;
-            // Its scrim is none of what it shows.
-            let placed = EscapedLayer {
-                scrim: None,
-                ..layer.clone()
-            };
-            let changed = damaged(paint) || escape.shown.as_ref() != Some(&placed);
             let painting = self
                 .escapes
                 .paintings
@@ -408,6 +494,20 @@ impl Document {
                 .find(|(window, _)| *window == paint)
                 .map(|(_, painting)| painting.clone())
                 .unwrap_or_default();
+            // Drawn once and only moved since, it is as it was.
+            let now = (Picture::of(&painting), layer.rect.size());
+            let kept = |(was, size): &(Option<Picture>, Vec2)| {
+                *size == now.1
+                    && match (was, &now.0) {
+                        (Some(was), Some(is)) => was.same(is),
+                        (None, None) => {
+                            damage.is_none_or(|taken| taken.of(paint, Rect::EVERYTHING).is_empty())
+                        }
+                        _ => false,
+                    }
+            };
+            let everything = damage.is_some_and(crate::damage::Taken::is_everything);
+            let changed = everything || !escape.shown.as_ref().is_some_and(kept);
             let to_host = space.to_host;
             let size = layer.rect.size();
             let scale = to_host.scale.x;
@@ -447,7 +547,7 @@ impl Document {
                 .iter_mut()
                 .find(|escape| escape.id == layer.id)
             {
-                escape.shown = Some(placed);
+                escape.shown = Some(now);
             }
             outputs.push(EscapedOutput { layer, output });
         }

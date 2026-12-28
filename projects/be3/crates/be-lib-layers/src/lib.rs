@@ -262,6 +262,8 @@ impl Hole {
 pub struct LayerInput {
     /// Where a pointer lands on it.
     pub hit: Area,
+    /// Where it takes presses past all that it shows, besides: what a sheet dims.
+    pub beyond: Area,
     /// Where it is not hit though `hit` says so.
     pub holes: Vec<Hole>,
     /// Where its placer's camera takes wheel, pinch and pan-drag first.
@@ -283,6 +285,7 @@ impl Default for LayerInput {
     fn default() -> Self {
         Self {
             hit: Area::Whole,
+            beyond: Area::Nowhere,
             holes: Vec::new(),
             gestures: Area::Nowhere,
             captures: false,
@@ -432,8 +435,8 @@ impl Layer {
     pub fn takes(&self, at: Pos2) -> bool {
         self.shown
             && self.local(at).is_some_and(|local| {
-                self.clip.contains(local)
-                    && self.input.hit.contains(local)
+                let shown = self.clip.contains(local) && self.input.hit.contains(local);
+                (shown || self.input.beyond.contains(local))
                     && !self.input.holes.iter().any(|hole| hole.contains(local))
             })
     }

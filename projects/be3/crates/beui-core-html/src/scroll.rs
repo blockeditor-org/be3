@@ -23,6 +23,8 @@ pub struct Scroller {
     child: NodeId,
     direction: Cell<Direction>,
     offset: Cell<f32>,
+    /// The offset it shows while its own is short of it.
+    from: Cell<f32>,
     follows: Cell<bool>,
     /// How far in from its edges it is clear: where a reveal and a sticky child stop.
     insets: Cell<Sides>,
@@ -45,6 +47,7 @@ pub fn scroller(node: NodeId, child: NodeId, on_change: Callback<ScrollPosition>
         child,
         direction: Cell::new(Direction::Vertical),
         offset: Cell::new(0.0),
+        from: Cell::new(0.0),
         follows: Cell::new(false),
         insets: Cell::default(),
         pinned: Cell::new(true),
@@ -258,6 +261,12 @@ impl Scroller {
     pub fn set_follows_end(&self, follows: bool) {
         self.follows.set(follows);
         crate::frame::request_frame();
+    }
+
+    pub fn set_from(&self, from: f32) {
+        if self.from.replace(from) != from {
+            crate::frame::request_frame();
+        }
     }
 
     pub fn set_insets(&self, insets: Sides) {
@@ -603,7 +612,7 @@ mod web {
                 steered = true;
             }
         }
-        let wanted = scroller.offset.get().clamp(0.0, max);
+        let wanted = (scroller.offset.get().max(scroller.from.get())).clamp(0.0, max);
         let moved = (axis.scroll - wanted).abs() >= 0.5;
         let shown = match moved {
             true => write_scroll(&element, horizontal, wanted),

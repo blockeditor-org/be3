@@ -43,6 +43,8 @@ pub struct OffsetNode {
     /// snapping to the end), for the next layout to apply. It is not where the content was
     /// placed, so code outside the Offset does not read it for that.
     pub offset: f32,
+    /// The offset its content is placed by while its own is short of it.
+    from: f32,
     pub fits: bool,
     pub position: Option<ScrollPosition>,
     anchored: bool,
@@ -58,8 +60,8 @@ pub struct OffsetNode {
     pinned: bool,
     to_end: bool,
     reached_end: Option<u64>,
-    /// The shift the last layout applied to the content (minus `offset`, snapped to the pixel
-    /// grid, in the Offset's own space).
+    /// The shift the last layout applied to the content (minus `offset`, or `from`, snapped to the
+    /// pixel grid, in the Offset's own space).
     translation: Vec2,
     host: Option<NodeId>,
 }
@@ -70,6 +72,7 @@ impl OffsetNode {
             direction: Direction::Vertical,
             child: Some(child),
             offset: 0.0,
+            from: 0.0,
             fits: false,
             position: None,
             anchored: false,
@@ -147,7 +150,7 @@ impl OffsetNode {
         position: ScrollPosition,
         host: NodeId,
     ) {
-        let offset = doc.pixel_grid().snap(position.offset);
+        let offset = doc.pixel_grid().snap(position.offset.max(self.from));
         self.translation = self.direction.axes(-offset, 0.0);
         self.host = Some(host);
         let entered = doc.enter_space(host, 1, painter, self.translation, rect, out);
@@ -594,6 +597,12 @@ impl Document {
     pub fn set_offset_fits(&mut self, offset: NodeOf<OffsetNode>, fits: bool) {
         if self.arena.get_as::<OffsetNode>(offset).fits != fits {
             self.arena.get_mut_as::<OffsetNode>(offset).fits = fits;
+        }
+    }
+
+    pub fn set_offset_from(&mut self, offset: NodeOf<OffsetNode>, from: f32) {
+        if self.arena.get_as::<OffsetNode>(offset).from != from {
+            self.arena.relayout_alone_mut_as::<OffsetNode>(offset).from = from;
         }
     }
 

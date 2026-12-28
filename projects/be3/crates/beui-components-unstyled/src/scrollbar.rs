@@ -27,7 +27,7 @@ const START_SLACK: f32 = 0.5;
 /// What a [`Scrollbar`] tells its face.
 #[derive(Clone, Copy)]
 pub struct ScrollbarHandle {
-    /// The offsets past where the bar starts (`Scroll`'s `bar_from`), as the scroll of what
+    /// The offsets past where the bar starts (`Scroll`'s `from`), as the scroll of what
     /// lies past it.
     pub position: Memo<ScrollPosition>,
     pub direction: Prop<Direction>,
@@ -215,7 +215,7 @@ pub fn Scrollbar(#[prop(children)] face: Render<ScrollbarHandle, NodeId>) -> Nod
         };
     }
     let direction = root.direction;
-    let from = create_memo(move || root.bar_from.get().max(0.0));
+    let from = create_memo(move || root.from.get().max(0.0));
     let position = create_memo(move || {
         let from = from.get();
         let position = root.position.get();
@@ -396,7 +396,7 @@ fn reveal(
             return;
         }
         let at = position.get().offset + root.pull.get();
-        // At or short of `bar_from` there is no bar: what lies past it is not being scrolled
+        // At or short of `from` there is no bar: what lies past it is not being scrolled
         // (a sheet's grip lowering it).
         let short = root.position.get().offset < from.get() + START_SLACK;
         if short && from.get() > 0.0 {

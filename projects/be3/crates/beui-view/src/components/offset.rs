@@ -33,6 +33,10 @@ pub fn Offset(
     #[prop(default = false)] fit: bool,
     #[prop(default = false)] follow_end: Prop<bool>,
     #[prop(default = Sides::ZERO)] insets: Prop<Sides>,
+    /// The offset from which on what it holds scrolls: short of it that shows as it does there,
+    /// and whatever places the scroll moves it, bar and all, by as much (a sheet rising).
+    #[prop(default = 0.0)]
+    from: Prop<f32>,
     on_change: Callback<ScrollPosition>,
     children: Child,
 ) -> NodeId {
@@ -42,6 +46,7 @@ pub fn Offset(
         fit,
         follow_end,
         insets,
+        from,
         on_change,
         children,
     })
@@ -54,6 +59,7 @@ pub(crate) struct OffsetProps {
     pub(crate) fit: bool,
     pub(crate) follow_end: Prop<bool>,
     pub(crate) insets: Prop<Sides>,
+    pub(crate) from: Prop<f32>,
     pub(crate) on_change: Callback<ScrollPosition>,
     pub(crate) children: Child,
 }
