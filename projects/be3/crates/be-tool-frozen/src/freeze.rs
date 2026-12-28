@@ -106,7 +106,10 @@ async fn serve_scene(data: &Path, device: &Path) -> Result<Snapshot, String> {
     ));
     let written = write_scene(&url, data, device).await;
     let _ = stop.send(());
-    let _ = tokio::time::timeout(Duration::from_secs(10), server).await;
+    match tokio::time::timeout(Duration::from_secs(10), server).await {
+        Ok(ended) => ended.map_err(text)?.map_err(text)?,
+        Err(_) => return Err("the server did not stop in 10 s".to_owned()),
+    }
     written
 }
 
