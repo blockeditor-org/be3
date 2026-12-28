@@ -606,6 +606,32 @@ pub fn shape_of(ty: &syn::Type) -> String {
     tokens_text(ty.to_token_stream())
 }
 
+/// Refuses a frozen struct derived `Schema` that a build which writes it back would rob of the
+/// fields a newer one gave it, unless it says why none does (a `Model` keeps them on its object).
+pub fn keeps_what_it_gains(input: &syn::DeriveInput) -> Result<(), String> {
+    let syn::Data::Struct(syn::DataStruct {
+        fields: syn::Fields::Named(fields),
+        ..
+    }) = &input.data
+    else {
+        return Ok(());
+    };
+    let keeps = fields
+        .named
+        .iter()
+        .any(|field| has_schema_word(&field.attrs, "unknown"));
+    match has_schema_word(&input.attrs, "frozen")
+        && !keeps
+        && schema_value(&input.attrs, "drops_unknown").is_none()
+    {
+        false => Ok(()),
+        true => Err(format!(
+            "{}: a frozen struct an older build writes back loses the fields it has gained by then: give it a #[schema(unknown)] rest: Unknown field, or say why no build writes back what another wrote, #[schema(drops_unknown = \"it is made once\")]",
+            input.ident
+        )),
+    }
+}
+
 /// What `input` is, refused where the format cannot carry it: a type marked neither frozen nor
 /// unfrozen (or both), with const generics or more than one lifetime, a tuple struct or variant
 /// of more than one field, more than one unknown case or field, a default case that carries
