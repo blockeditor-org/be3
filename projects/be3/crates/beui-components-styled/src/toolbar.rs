@@ -12,7 +12,7 @@ use crate::border::Separator;
 use crate::button::{Button, ButtonFace, ButtonRole};
 use crate::frame::Frame;
 use crate::list::List;
-use crate::place::{Place, Placed};
+use crate::place::{Place, Placed, Upright};
 use crate::tokens::{Length, Padding, Size, Space};
 use beui_view::types::MainPointer;
 use beui_view::types::{Align, Align2, Direction};
@@ -25,8 +25,8 @@ const LABEL_MARGIN: Space = Space::Xs2;
 /// A line of tools: its `children`, then the `actions` pinned to it that it has `room` for and
 /// the rest under More. A press on it leaves the focus where it was (a text field in it takes
 /// it), so its tools act on what is being edited; arrow keys move the focus along it. What it
-/// lies on is its place's to draw. By touch it is as wide as a finger needs while its tools are
-/// drawn no larger, as a finger beside one presses it.
+/// lies on is its place's to draw. Under a finger all in one that lies along an edge, fields too, is drawn as high as one
+/// another (`Placed::row`) and it is as wide as a finger needs, which beside a tool presses it.
 #[component]
 pub fn Toolbar(
     /// What its tools are for, which every one that is a set of tools says; as on
@@ -51,6 +51,9 @@ pub fn Toolbar(
         (_, ToolbarRoom::Wide | ToolbarRoom::Narrow) => Place::Bar,
     });
     Placed::Changing(place).provide();
+    provide_context(Upright(create_memo(move || {
+        direction.get() == Direction::Vertical
+    })));
     let pointer = use_main_pointer();
     let across = move |along: Direction| {
         create_memo(move || {

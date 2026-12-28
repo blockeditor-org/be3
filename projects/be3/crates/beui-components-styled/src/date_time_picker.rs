@@ -6,6 +6,7 @@ use crate::button::Button;
 use crate::calendar::{Calendar, use_calendar_width};
 use crate::focus_ring::FocusRing;
 use crate::list::List;
+use crate::place::use_field_height;
 use crate::popover::{PANEL_PADDING, PopupFace};
 use crate::scroll::Scroll;
 use crate::segmented_control::SegmentedControl;
@@ -110,7 +111,7 @@ fn FieldBox(handle: DateTimePickerFieldHandle, trigger: Option<NodeId>) -> NodeI
     view! {
         <FocusRing focused={move || outer && focused.get()} offset=Stroke::Focus>
             <Frame
-                height={use_tap_room(Size::Field)}
+                height={use_field_height()}
                 fill={fill}
                 border={border}
                 radius=Radius::Md
@@ -119,7 +120,7 @@ fn FieldBox(handle: DateTimePickerFieldHandle, trigger: Option<NodeId>) -> NodeI
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
                     <ListItem grow=1.0>
                         <Frame
-                            height={use_tap_room(Size::Field)}
+                            height={use_field_height()}
                             padding={Padding::horizontal(PADDING_HORIZONTAL)}
                         >
                             <unstyled::DateTimePickerSegments>|handle: DateTimePickerSegmentHandle|

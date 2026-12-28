@@ -1,7 +1,13 @@
 use beui_view::reactive::*;
 use beui_view::types::MainPointer;
 
-use crate::text::provide_on_glass;
+use crate::text::{provide_on_glass, use_text_room};
+use crate::theme::use_tap_room;
+use crate::tokens::Size;
+
+/// How high everything in a tool bar is drawn under a finger, of the `Size::Touch` it has to press:
+/// smaller than the bar, so its tools stand apart from its edges.
+const TOUCH_TOOL: Size = Size::Xl;
 
 /// Where what is being built is, for what looks different there. A button is outlined and full
 /// size on a page of its own, and plain, in the size of what it is among, in a bar, a row or beside
@@ -29,6 +35,11 @@ pub(crate) enum Placed {
     Changing(Memo<Place>),
 }
 
+/// Whether the tool bar around what is being built stands upright: its tools have none beside them
+/// to be as high as, and higher ones would make it longer.
+#[derive(Clone, Copy)]
+pub(crate) struct Upright(pub(crate) Memo<bool>);
+
 impl Placed {
     pub(crate) fn here() -> Self {
         use_context().unwrap_or(Placed::Fixed(Place::default()))
@@ -49,13 +60,32 @@ impl Placed {
         }
     }
 
-    /// Of the buttons in a row or a field: a finger presses them as large as on a page.
+    /// Of the buttons in a row or a field: a finger presses them as large as on a page, or, in a
+    /// tool bar, as large as its tools.
     pub(crate) fn in_row() -> Self {
+        let around = Placed::here();
         let pointer = use_main_pointer();
-        Placed::Changing(create_memo(move || match pointer.get() {
-            MainPointer::Fine => Place::Row,
-            MainPointer::Coarse => Place::Line,
+        Placed::Changing(create_memo(move || match (pointer.get(), around.get()) {
+            (MainPointer::Fine, _) => Place::Row,
+            (MainPointer::Coarse, Place::Bar) => Place::Bar,
+            (MainPointer::Coarse, _) => Place::Line,
         }))
+    }
+
+    /// How high every control of the bar is here: a tool bar's, or else a title bar's row.
+    pub(crate) fn row(self) -> Memo<Size> {
+        let upright = use_context::<Upright>();
+        let title = use_tap_room(Size::Row);
+        let tool = use_text_room(TOUCH_TOOL);
+        let pointer = use_main_pointer();
+        create_memo(move || match (self.get(), pointer.get()) {
+            (Place::Bar, _) if upright.is_some_and(|Upright(upright)| upright.get()) => {
+                Size::Toolbar
+            }
+            (Place::Bar, MainPointer::Fine) => Size::Toolbar,
+            (Place::Bar, MainPointer::Coarse) => tool.get(),
+            _ => title.get(),
+        })
     }
 
     /// Says so of what the component holds.
@@ -66,6 +96,19 @@ impl Placed {
             provide_on_glass(false);
         }
     }
+}
+
+/// How high a field of one line is where it is built: in a tool bar under a finger as high as the
+/// tools beside it.
+pub(crate) fn use_field_height() -> Memo<Size> {
+    let place = Placed::here();
+    let field = use_tap_room(Size::Field);
+    let row = place.row();
+    let pointer = use_main_pointer();
+    create_memo(move || match (place.get(), pointer.get()) {
+        (Place::Bar, MainPointer::Coarse) => row.get(),
+        _ => field.get(),
+    })
 }
 
 impl Place {

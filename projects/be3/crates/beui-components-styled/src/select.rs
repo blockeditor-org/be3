@@ -3,11 +3,12 @@ use beui_view::types::Overflow;
 
 use crate::form::in_form;
 use crate::list::List;
+use crate::place::use_field_height;
 use crate::scroll::Scroll;
 use crate::search_list::SearchField;
 use crate::sheet::AnchoredSheet;
 use crate::text::{Icon, Text, TextColor};
-use crate::theme::{field_border, use_tap_height, use_tap_room};
+use crate::theme::{field_border, use_tap_height};
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{ChoiceItem, PopupHandle, SelectOptionHandle, SelectTriggerHandle};
@@ -104,7 +105,7 @@ fn TriggerFace(
     view! {
         <Frame width={width} focus={focused} focus_offset=Stroke::Focus radius=Radius::Md>
             <Frame
-                height={use_tap_room(Size::Field)}
+                height={use_field_height()}
                 fill={fill}
                 border={border}
                 radius=Radius::Md

@@ -13,9 +13,12 @@ use beui_components_unstyled::{
 };
 use beui_view::reactive::*;
 
+use crate::place::{Place, Placed};
+use crate::segmented_control::TRACK_PADDING;
 use crate::text::{Text, TextColor};
 use crate::theme::use_tap_height;
-use beui_view::types::{Align, Align2, Direction};
+use crate::tokens::Length;
+use beui_view::types::{Align, Align2, Direction, MainPointer};
 
 pub(crate) const OPTION_SPACING: Space = Space::Sm;
 const MARK_SPACING: Space = Space::Md;
@@ -154,6 +157,20 @@ fn background(active: bool, hovered: bool) -> ColorRole {
     }
 }
 
+/// In a tool bar under a finger, what its track leaves of the height of the tools beside it.
+fn use_segment_height() -> Memo<Length> {
+    let place = Placed::here();
+    let row = place.row();
+    let tap = use_tap_height();
+    let pointer = use_main_pointer();
+    create_memo(move || match (place.get(), pointer.get()) {
+        (Place::Bar, MainPointer::Coarse) => {
+            Length::AtLeast(Size::Custom(row.get().px() - 2.0 * TRACK_PADDING.px()))
+        }
+        _ => tap.get(),
+    })
+}
+
 #[component]
 pub(super) fn SegmentFace(handle: ChoiceOptionHandle) -> NodeId {
     let ChoiceOptionHandle {
@@ -174,7 +191,7 @@ pub(super) fn SegmentFace(handle: ChoiceOptionHandle) -> NodeId {
             focus={focused}
             focus_offset=Stroke::Hairline
             radius=Radius::Sm
-            height={use_tap_height()}
+            height={use_segment_height()}
             align={Align2::new(Align::Stretch, Align::Center)}
             padding=SEGMENT_PADDING
         >

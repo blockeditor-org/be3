@@ -4,7 +4,6 @@ use crate::state_shade::StateShade;
 use accesskit::{Node, Role};
 use beui_view::types::icons::Glyph;
 
-use crate::button::title_row;
 use crate::focus_ring::FocusRing;
 use crate::text::{Icon, Text, TextColor};
 use crate::tooltip::Tooltip;
@@ -69,7 +68,7 @@ fn ToggleButtonFace(handle: ToggleHandle) -> NodeId {
         (place, icon_only) => place.padding(icon_only),
     });
     let pointer = use_main_pointer();
-    let row = title_row();
+    let row = place.row();
     let width = create_memo(move || place.get().width(icon_only.get(), pointer.get(), row.get()));
     let text = create_memo(move || place.get().text(icon_only.get()));
     let height = create_memo(move || {

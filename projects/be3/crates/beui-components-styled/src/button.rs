@@ -51,13 +51,14 @@ impl Place {
         Padding::symmetric(horizontal, vertical)
     }
 
-    /// `row` is how high a row of a title bar is (`title_row`).
+    /// `row` is how high the bar's controls are there (`Placed::row`).
     pub(crate) fn width(self, icon_only: bool, pointer: MainPointer, row: Size) -> Length {
         match (self, icon_only) {
             (Place::Title, true) => Length::AtLeast(row),
             (Place::Page | Place::Line, true) if pointer == MainPointer::Coarse => {
                 Length::AtLeast(Size::Touch)
             }
+            // No wider under a finger, so a phone's bars show as many.
             (Place::Bar, true) => Length::AtLeast(Size::Toolbar),
             (Place::Row, true) => Length::AtLeast(MIN_HIT),
             (Place::Page | Place::Line, true) => Length::AtLeast(Size::Lg),
@@ -67,11 +68,10 @@ impl Place {
 
     pub(crate) fn height(self, icon_only: bool, pointer: MainPointer, row: Size) -> Length {
         match (self, icon_only) {
-            (Place::Title, _) => Length::AtLeast(row),
+            (Place::Title | Place::Bar, _) => Length::AtLeast(row),
             (Place::Page | Place::Line, _) if pointer == MainPointer::Coarse => {
                 Length::AtLeast(Size::Touch)
             }
-            (Place::Bar, _) => Length::AtLeast(Size::Toolbar),
             (Place::Row, _) => Length::AtLeast(MIN_HIT),
             (Place::Page | Place::Line, true) => Length::AtLeast(Size::Lg),
             (Place::Page | Place::Line, false) => Length::INTRINSIC,
@@ -426,7 +426,7 @@ pub fn ButtonFace(
         (place, icon_only) => place.padding(icon_only),
     });
     let pointer = use_main_pointer();
-    let row = title_row();
+    let row = place.row();
     let width = create_memo(move || place.get().width(icon_only.get(), pointer.get(), row.get()));
     let height = create_memo(move || {
         place
