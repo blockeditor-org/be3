@@ -1,7 +1,7 @@
 use std::ops::Range;
 
 use beui_components_styled::frame::{Border, ColorRole, Frame, Radius};
-use beui_components_styled::material::{Material, Pane};
+use beui_components_styled::material::{Material, Pane, provide_over_page};
 use beui_components_styled::place::{AtPlace, Place};
 use beui_components_styled::state_shade::StateShade;
 use beui_view::types::{AboveEmbeds, DragGesture, InsetSides, Overflow, Sides, Vec2, vec2};
@@ -69,6 +69,7 @@ const CARD_LINES: Space = Space::Sm;
 #[component]
 pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
     provide_on_glass(true);
+    provide_over_page();
     let DockStackHandle {
         page,
         beneath,

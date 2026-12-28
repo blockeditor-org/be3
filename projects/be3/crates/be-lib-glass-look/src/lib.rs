@@ -18,6 +18,18 @@ pub enum GlassStain {
     AtLeast(f32),
 }
 
+/// What glass hangs over. On other glass it lies right on that, or further up.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
+pub enum GlassHang {
+    /// What windows lie over, clear of it.
+    #[default]
+    Behind,
+    /// The page of its own window, its back this many thicknesses over it. Its frost scatters more
+    /// for that, or the page's words would show through.
+    Page(f32),
+}
+
 /// What tells one pane from another. All else (how thick glass is, how it bends light, how its
 /// edges shine) is the same for all glass, and be-lib-glass's.
 #[derive(Clone, Copy, Debug, PartialEq, Schema)]
@@ -31,10 +43,17 @@ pub struct GlassLook {
     pub glow: [f32; 3],
     /// How far it scatters what is behind it: none for clear glass.
     pub frost: f32,
-    /// The colour of what its edges reflect.
+    /// The colour of what its edges reflect, and how much of it they have.
     pub edge: [f32; 3],
+    pub edge_strength: f32,
     /// How much of each colour it takes from light on its way through.
     pub absorption: [f32; 3],
+    /// How much of each colour it lets through however thick it is: all of it, unless it is stained
+    /// glass.
+    pub passes: [f32; 3],
+    /// The light round about, as linear red, green and blue, which its edges mirror.
+    pub around: [f32; 3],
+    pub hang: GlassHang,
     /// Whether its flat face reflects, and has the cool cast of glass. Without, black behind it
     /// stays black.
     pub reflects: bool,
@@ -47,7 +66,11 @@ impl GlassLook {
         glow: [0.0; 3],
         frost: 0.0,
         edge: [0.15, 0.57, 1.0],
+        edge_strength: 0.87,
         absorption: [0.94, 0.255, 0.047],
+        passes: [1.0; 3],
+        around: [0.0; 3],
+        hang: GlassHang::Behind,
         reflects: true,
     };
 
