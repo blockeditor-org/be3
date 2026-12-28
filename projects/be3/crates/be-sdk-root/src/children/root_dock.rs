@@ -129,6 +129,12 @@ impl Children {
         };
         let root = &mut self.root_dock;
         root.session = Some((app.clone(), editor));
+        // A body gone from the dock keeps no ask for when it is back.
+        let gone = |asked: &mut ChildId| {
+            root.bodies.iter().any(|held| held.body == *asked)
+                && !bodies.iter().any(|body| body.placement.child == *asked)
+        };
+        root.ask.take_if(gone);
         root.bodies.clear();
         root.opening.clear();
         root.stacking.clear();
