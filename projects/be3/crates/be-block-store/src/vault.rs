@@ -768,7 +768,7 @@ impl<S: ObjectStore> Vault<S> {
     }
 
     fn node(&self, node: NodeRef) -> Result<Node, StoreError> {
-        let (node_value, _): (Node, _) = self.get_value(node.hash)?;
+        let node_value: Node = self.get_value(node.hash)?;
         if node_value
             .parts
             .iter()
@@ -1080,15 +1080,14 @@ impl<S: ObjectStore> Vault<S> {
         )
     }
 
-    /// The value `put_value` stored as `hash`, and how many bytes it took encoded: about what
-    /// it takes in memory decoded, whatever fields it has.
-    pub fn get_value<T: for<'a> Decode<'a>>(&self, hash: Hash) -> Result<(T, usize), StoreError> {
+    /// The value `put_value` stored as `hash`.
+    pub fn get_value<T: for<'a> Decode<'a>>(&self, hash: Hash) -> Result<T, StoreError> {
         let sealed = self
             .store
             .get(hash)?
             .ok_or(StoreError::MissingObject(hash))?;
         let plain = self.open(&sealed)?;
-        Ok((be_wasm_schema::decode(&plain)?, plain.len()))
+        Ok(be_wasm_schema::decode(&plain)?)
     }
 
     pub fn has_value(&self, hash: Hash) -> Result<bool, StoreError> {
