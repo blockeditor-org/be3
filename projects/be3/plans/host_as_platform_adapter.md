@@ -166,8 +166,8 @@ method area, fullscreen).
 
 Each layer declares its hit area, its gesture area (where its placer's camera takes wheel, pinch
 and pan-drag first), the presses it claims while modifiers are held (its app's
-`frame-report.claims`), whether it captures presses (a scrim, a popup), whether a press focuses
-it, and its placer. The router's rules are be-lib-input-router's (its crate docs): one hit test
+`frame-report.claims`), whether it captures presses (a scrim, a popup), whether it is only to be
+looked at (`inert`: it takes no press and no keyboard, and is not read), whether a press focuses it, and its placer. The router's rules are be-lib-input-router's (its crate docs): one hit test
 against the last committed list, gesture claims and press claims outermost first
 (projects/be3/guides/pan_and_zoom.md, Gestures), each surface told the modifiers held before a press or a
 wheel reaches it, a press holding the pointer until every button lifts, keys to the focus but the chords

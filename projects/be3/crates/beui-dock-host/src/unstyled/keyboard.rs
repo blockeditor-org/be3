@@ -12,6 +12,20 @@ use beui_view::types::Pos2;
 
 use super::{DockState, Entry, LeafId, State, TabId};
 
+/// Whether the page this is in, or one around that, is yet to be seen.
+#[derive(Clone, Copy)]
+struct Covered(Memo<bool>);
+
+/// Tells what is built from here on that its page is `covered`, and answers whether it is, or one
+/// around it.
+pub(super) fn provide_covered(covered: Memo<bool>) -> Memo<bool> {
+    let around = use_context::<Covered>();
+    let covered =
+        create_memo(move || covered.get() || around.is_some_and(|Covered(around)| around.get()));
+    provide_context(Covered(covered));
+    covered
+}
+
 impl State {
     pub(super) fn chrome_pressed(&self, leaf: LeafId, pos: Option<Pos2>) {
         let shown = |state: &DockState, entry: Entry| state.shown_tab(entry);
@@ -193,6 +207,43 @@ impl State {
     fn panel_node(&self, tab: TabId) -> Option<NodeId> {
         self.panels
             .with_untracked(|panels| panels.get(&tab).copied())
+    }
+
+    /// Keeps the keyboard from the panels of the tabs `shown` of a page while that is `covered`
+    /// (`provide_covered`), and of those `over` it: one of `shown` given it takes it once the page is
+    /// seen, unless something else has by then.
+    pub(super) fn keep_keyboard_from(
+        &self,
+        covered: Memo<bool>,
+        shown: impl Fn() -> Vec<TabId> + 'static,
+        over: impl Fn() -> Vec<TabId> + 'static,
+    ) {
+        let dock = *self;
+        create_effect(move || {
+            let covered = covered.get();
+            untrack(|| {
+                let shown = shown();
+                if !covered {
+                    let given = dock.awaiting.get().filter(|tab| shown.contains(tab));
+                    if let Some(tab) = given.filter(|_| focused_node().is_none()) {
+                        dock.focus_panel(tab);
+                    }
+                    return;
+                }
+                let focused = |tab: &&TabId| {
+                    let panel = dock.panel_node(**tab);
+                    panel.is_some_and(|panel| panel.focus_is_within())
+                };
+                let given = shown.iter().find(focused);
+                if given.or(over().iter().find(focused)).is_none() {
+                    return;
+                }
+                set_focus(None);
+                if let Some(given) = given {
+                    dock.awaiting.set(Some(*given));
+                }
+            });
+        });
     }
 
     fn focus_panel(&self, tab: TabId) {

@@ -45,6 +45,7 @@ fn hung(editor: u64, view: u64, parent: u64) -> AnchoredView {
             shown: be_sdk_api::EditorShown::default(),
             insets: Default::default(),
         },
+        hangs_from: None,
         opened: view,
         floating: vec![rect],
     }

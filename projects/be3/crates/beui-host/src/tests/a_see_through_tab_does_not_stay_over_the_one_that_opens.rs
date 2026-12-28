@@ -9,6 +9,7 @@ fn a_see_through_tab_does_not_stay_over_the_one_that_opens() {
         let handle = Rc::clone(&built);
         let whole = create_signal(Vec::new());
         let pressed = create_signal(0);
+        let typed = create_signal(HashMap::<u64, String>::default());
         let document = build_node(move || {
             let layout = DockingLayout::<u64>::new();
             handle.set(Some(layout));
@@ -20,7 +21,7 @@ fn a_see_through_tab_does_not_stay_over_the_one_that_opens() {
                                 <Frame @test_id="content.1" />
                             </DockTab>
                             <DockTab id=2u64 title="Tab 2">
-                                <OpeningPage id=2 whole pressed />
+                                <OpeningPage id=2 whole pressed typed />
                             </DockTab>
                         </DockPane>
                     </dock::Docking>

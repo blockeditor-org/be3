@@ -3690,7 +3690,14 @@ impl Children {
         for view in parent.anchored() {
             if only.is_none_or(|only| only == view.editor) {
                 let mut layers = Vec::new();
+                let inert = view
+                    .hangs_from
+                    .is_some_and(|from| escaping.inert.contains(&from));
                 self.layers(&view.request, view.layer, &mut layers, escaping);
+                for layer in layers.iter_mut().filter(|_| inert) {
+                    layer.input.inert = true;
+                    escaping.inert.insert(layer.id);
+                }
                 hung.push((view.opened, layers));
             }
         }
@@ -4163,11 +4170,15 @@ impl Stack {
         body.input.placer = Some(self.layer.id);
         let request = tab_screen(screen, editor, ask, false);
         let mut shown = Vec::new();
+        let (popups, presented) = (escaping.popups.len(), escaping.presented.len());
         nested.layers(&request, body, &mut shown, escaping);
         self.cover(&mut shown, stacked);
         if stacked.inert {
-            for layer in &mut shown {
+            let escaped = escaping.popups[popups..].iter_mut();
+            let escaped = escaped.chain(&mut escaping.presented[presented..]);
+            for layer in shown.iter_mut().chain(escaped) {
                 layer.input.inert = true;
+                escaping.inert.insert(layer.id);
             }
         }
         match placement.layer {
@@ -4721,6 +4732,8 @@ pub struct Escaping {
     /// The editors that present (`editor-state.presents`), with the children each places: over
     /// everything of the session's, filling the window, taking every press.
     pub presented: Vec<Layer>,
+    /// The layers placed only to be looked at (`LayerInput::inert`), as is each view anchored to one.
+    inert: HashSet<LayerId>,
 }
 
 /// The screen an editor `editor` that presents is asked for: its main view over the whole window

@@ -373,6 +373,7 @@ APPS = {
     "what_an_app_stops_on_as_it_opens_is_opened_no_more_after_three_times": ["example-counter"],
     "what_arrives_together_reaches_an_app_together": ["text"],
     "what_is_done_in_the_files_is_undone_there": ["text"],
+    "what_is_typed_before_a_tab_of_two_documents_is_whole_reaches_neither_them_nor_the_one_left": ["infinite-canvas", "text"],
 }
 
 # The host tests that stay costly however they are written, which run under

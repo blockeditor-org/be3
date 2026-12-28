@@ -2755,6 +2755,7 @@ fn DockStack(dock: State) -> NodeId {
             holding.set(false);
         }
     });
+    let page_covered = keyboard::provide_covered(covered);
     let slide = view! {
         <BackSlide
             enabled={sliding}
@@ -2796,6 +2797,14 @@ fn DockStack(dock: State) -> NodeId {
             </Layers>
         </BackSlide>
     };
+    dock.keep_keyboard_from(
+        page_covered,
+        move || {
+            let page = shown.get();
+            page.map_or_else(Vec::new, |tab| dock.page_tabs(tab))
+        },
+        Vec::new,
+    );
     view! {
         <Layers>
             <Frame raised=true>

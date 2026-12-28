@@ -258,7 +258,9 @@ Where nothing slides, a pane goes on showing what it did, over the tab that take
 one is whole, or for `LOADING_GRACE` at most however many tabs go by (`leaving.rs`; `waited` is the wait of
 both). So does a document whose first link puts it in a group with what it opened: it stays over the
 group, strip and all. What stays is `inert`: it takes no press, has no keyboard and is not read, its
-editor's layers too (`LayerInput::inert`), and what is typed meanwhile reaches nothing. What is seen though
+editor's layers too (`LayerInput::inert`), and so is what lies beneath, which may be drawn long before all
+of it is whole: what is typed meanwhile reaches neither, and a tab given the keyboard takes it as its page
+is seen (`State::keep_keyboard_from`). What is seen though
 the state shows another, there or beneath a page that slides, still counts as visible to the editors
 joined to the dock (`State::linger`), which draw no other bodies. The panel of a gathered dock, a
 stacked page switched to without a slide, and a `see_through` tab, behind which the new one would show,

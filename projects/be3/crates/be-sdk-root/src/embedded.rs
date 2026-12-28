@@ -2005,6 +2005,7 @@ impl Embedded {
                     editor: painted.instance,
                     view: painted.view,
                     request,
+                    hangs_from: asked.map(|request| screen_layer(self.instance, request.screen)),
                     opened: hanging.opened,
                     floating,
                 })
@@ -2567,6 +2568,8 @@ pub struct AnchoredView {
     /// pixels it is painted at, anchoring views of its own where it hangs, within the bounds of
     /// the view of its editor's it hangs from, as be-host's anchored views do.
     pub request: ScreenRequest,
+    /// The layer of that view.
+    pub hangs_from: Option<LayerId>,
     /// When it opened, among every view any app the root runs anchored: those opened later are
     /// drawn over it.
     pub opened: u64,

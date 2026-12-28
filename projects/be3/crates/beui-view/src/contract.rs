@@ -91,6 +91,7 @@ pub(crate) trait Backend: ActionsHost {
     fn node_keep_row(node: NodeId, kept: bool);
     fn node_focus_is_within(node: NodeId) -> bool;
     fn node_focus_pending_within(node: NodeId) -> bool;
+    fn node_is_in_inert(node: NodeId) -> bool;
     fn node_focusables_within(node: NodeId) -> Vec<NodeId>;
     fn node_tab_stops_within(node: NodeId) -> Vec<NodeId>;
     fn node_raise_overlay(node: NodeId);
