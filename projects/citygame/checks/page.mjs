@@ -30,7 +30,7 @@ const ok = (what, passed, seen) => {
 const temporary = mkdtempSync("/tmp/city-");
 const browser = await chromium.launch({
     ...(process.env.BE3_CHROME ? { executablePath: process.env.BE3_CHROME } : {}),
-    args: ["--no-sandbox", "--disable-dev-shm-usage", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--js-flags=--expose-gc"],
+    args: ["--no-sandbox", "--disable-dev-shm-usage", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--js-flags=--expose-gc", "--enable-precise-memory-info"],
     env: { ...process.env, TMPDIR: temporary },
 });
 const page = await browser.newPage({ viewport: { width: 960, height: 540 } });

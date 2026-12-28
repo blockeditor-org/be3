@@ -76,7 +76,7 @@ const ENDS9 = {
   pool: [['Changing room', (q, dr) => ENDS9.gym[0][1](q, dr)], ['Sauna', (q, dr) => { for (const l of [3, 2.4, 1.8]) if (q.put(l + .04, 1.2, .8, (x, z, r) => at(x, 0, z, r, () => { box(-l / 2, 0, .02, l / 2, .85, .6, 0xc79a68, 3, 1); box(-l / 2, 0, .6, l / 2, .42, 1.18, 0xb5854f, 3, 1); for (const a of [-.6, 0, .6]) seat(a, .85, .35, 0, 'bench'); }), { far: dr })) break; q.corner(.7, (x, z) => { bx(x, 0, z, .5, .7, .5, 0x3a4048, 11, 1); for (let i = 0; i < 5; i++) blob(x + (i % 3 - 1) * .14, .74, z + (i % 2) * .16 - .08, .09, 0x6d7478, 13); }, { near: dr }); benchesIn(q, 2, {}); }]],
 };
 /** What stands beside the doors of these rooms. */
-const SIGNS9 = [['Toilet', { bg: '#0d5456' }], ...['Staff', 'Kitchen store', ...Object.values(ENDS9).flatMap(L => L.map(q => q[0]))].map(k => [k, { bg: '#3a4a52' }])];
+const SIGNS9 = [['Toilet', { bg: '#0d5456' }], ['Picture house', { bg: '#5a2430' }], ...['Staff', 'Kitchen store', ...Object.values(ENDS9).flatMap(L => L.map(q => q[0]))].map(k => [k, { bg: '#3a4a52' }])];
 /** Wall off the ends of a long hall, where no door leads out: a hall is no larger than what is in it. */
 function endRooms(u, o, t, q, od, s) {
   const W = u.x1 - u.x0, L = ENDS9[t]; if (!L || u.z1 - u.z0 < 3) return; let n = W > 21 ? 2 : W > 13 ? 1 : 0; const first = u.k < .5 ? -1 : 1;
