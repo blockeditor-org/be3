@@ -15,7 +15,7 @@ use crate::tokens::{CornerSet, Length, Padding, Stroke};
 /// glass, and else a plain fill. The layout is the same either way.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Material {
-    /// Nothing: what is behind it shows, and no glass is there.
+    /// Nothing: what is behind it shows, and a border drawn on it gives way to the glass's own edge.
     None,
     /// What content lies on, in the content's own background. Only its edges are glass.
     Plate,
@@ -105,7 +105,7 @@ impl Material {
     ) -> Option<EffectPart> {
         match self {
             _ if !has_glass(kind) => None,
-            Material::None => None,
+            Material::None => Some(EffectPart::Gap { shade: 0.0 }),
             Material::Seam => Some(EffectPart::Gap { shade: SEAM_SHADE }),
             _ => Some(EffectPart::Pane {
                 params: self.look(kind, hovered, background).params().into(),

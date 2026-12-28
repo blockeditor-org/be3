@@ -582,13 +582,13 @@ fn DockChromeFace(handle: DockChromeHandle) -> NodeId {
         true => Material::None,
         false => Material::Seam,
     });
-    // A node of its own, so that the focus coming or going paints the outline alone.
-    let outline = create_memo(move || {
-        Some(match focused.get() {
-            true => Border::new(ColorRole::Accent).width(WINDOW_OUTLINE),
-            false => Border::new(ColorRole::WindowEdge),
-        })
+    // Nodes of their own, so that the focus coming or going paints the outline alone. A plain line
+    // would hide the light along the edge of glass, so the one without focus gives way to it.
+    let ring = create_memo(move || {
+        let ring = Border::new(ColorRole::Accent).width(WINDOW_OUTLINE);
+        focused.get().then_some(ring)
     });
+    let edge = create_memo(move || (!focused.get()).then_some(Border::new(ColorRole::WindowEdge)));
     let radius = match window {
         true => WINDOW_RADIUS,
         false => Radius::None,
@@ -597,7 +597,9 @@ fn DockChromeFace(handle: DockChromeHandle) -> NodeId {
         <Layers>
             <Pane material radius corners=CornerSet::ALL fill_insets=true>{content}</Pane>
             {window.then(|| view! {
-                <Frame inert=true border={outline} radius />
+                <Frame inert=true border={ring} radius>
+                    <Pane material=Material::None border={edge} radius corners=CornerSet::ALL />
+                </Frame>
             })}
         </Layers>
     }
