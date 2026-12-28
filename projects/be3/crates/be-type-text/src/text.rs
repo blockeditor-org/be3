@@ -61,7 +61,8 @@ impl TextIndentation {
 #[schema(unfrozen)]
 pub struct TextBlock {
     pub language: TextLanguage,
-    pub indentation: TextIndentation,
+    /// How the person had it indented, and none while no one chose: as the app does then.
+    pub indentation: Option<TextIndentation>,
     pub body: Text,
 }
 
@@ -185,12 +186,13 @@ impl TextBlock {
 
     /// How the text is indented, which another device may have written out of bounds.
     pub fn indentation(content: &TextContent) -> TextIndentation {
-        content.field(ObjectId::ROOT, Self::INDENTATION).within()
+        let chosen = content.field(ObjectId::ROOT, Self::INDENTATION);
+        chosen.unwrap_or_default().within()
     }
 
     pub fn set_indentation(indentation: TextIndentation) -> Edit {
         Self::INDENTATION
-            .set(ObjectId::ROOT, &indentation.within())
+            .set(ObjectId::ROOT, &Some(indentation.within()))
             .into()
     }
 
