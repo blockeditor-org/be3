@@ -81,7 +81,7 @@ impl Replay {
     pub fn load(
         recording: Vec<u8>,
         module: &[u8],
-        library: impl Fn(&str) -> Result<Vec<u8>, String>,
+        library: impl Fn(&str) -> Result<Vec<u8>, String> + Sync,
     ) -> Result<Self, String> {
         Self::played(recording, module, library, None)
     }
@@ -91,7 +91,7 @@ impl Replay {
     pub fn drawn(
         recording: Vec<u8>,
         module: &[u8],
-        library: impl Fn(&str) -> Result<Vec<u8>, String>,
+        library: impl Fn(&str) -> Result<Vec<u8>, String> + Sync,
         drawn: Drawn,
     ) -> Result<Self, String> {
         Self::played(recording, module, library, Some(drawn))
@@ -100,7 +100,7 @@ impl Replay {
     fn played(
         recording: Vec<u8>,
         module: &[u8],
-        library: impl Fn(&str) -> Result<Vec<u8>, String>,
+        library: impl Fn(&str) -> Result<Vec<u8>, String> + Sync,
         drawn: Option<Drawn>,
     ) -> Result<Self, String> {
         let (mut reader, header) = Reader::new(recording)?;

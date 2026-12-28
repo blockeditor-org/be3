@@ -426,7 +426,7 @@ fn encoded(section: &impl wasm_encoder::Section) -> Vec<u8> {
 pub(crate) struct Source<'a> {
     bytes: Cow<'a, [u8]>,
     replaced: Option<(Range<usize>, Vec<u8>)>,
-    shape: Arc<Shape>,
+    pub(crate) shape: Arc<Shape>,
     /// What says which library it is, and what its exports were made for (`cache::entry`).
     library: String,
 }
@@ -566,6 +566,49 @@ impl Shape {
             .iter()
             .find(|import| matches!(import.kind, Kind::Memory(_)))
     }
+}
+
+/// The module a guest starts with, compiled already or yet to be.
+pub(crate) enum Loading<'a> {
+    Read(Source<'a>),
+    Compiled(Module),
+}
+
+impl Loading<'_> {
+    pub(crate) fn shape(&self) -> &Arc<Shape> {
+        match self {
+            Self::Read(source) => &source.shape,
+            Self::Compiled(module) => &module.shape,
+        }
+    }
+
+    pub(crate) fn compiled(self, scope: &mut v8::PinScope<'_, '_>) -> Result<Module, String> {
+        match self {
+            Self::Read(source) => compile(scope, &source),
+            Self::Compiled(module) => Ok(module),
+        }
+    }
+}
+
+/// Runs `compile` on an isolate of its own, for what no guest's thread compiles.
+pub(crate) fn apart<T>(compile: impl FnOnce(&mut v8::PinScope<'_, '_>) -> T) -> T {
+    let Isolate {
+        shared: isolate,
+        context,
+        exhausted,
+    } = isolate();
+    let made = {
+        let mut locker = isolate.lock();
+        limit_stack(&locker);
+        v8::scope!(let scope, &mut *locker);
+        let local = v8::Local::new(scope, &context);
+        let scope = &mut v8::ContextScope::new(scope, local);
+        compile(scope)
+    };
+    drop(context);
+    drop(isolate);
+    drop(exhausted);
+    made
 }
 
 /// A module compiled once, which any isolate instantiates without compiling it again.

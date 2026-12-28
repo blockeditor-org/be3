@@ -28,7 +28,7 @@ mod wasi;
 mod tests;
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashSet},
     convert::Infallible,
     mem::ManuallyDrop,
     path::{Path, PathBuf},
@@ -80,7 +80,7 @@ const MEMORY: &str = "memory";
 
 pub const MEMORY_LIMIT: usize = 1 << 30;
 
-type Libraries = Arc<Mutex<HashMap<String, Module>>>;
+type Libraries = Arc<Once<Module>>;
 
 #[derive(Clone)]
 pub struct Host {
@@ -274,7 +274,7 @@ impl Host {
     pub fn load_from(
         &self,
         entry: &str,
-        read: impl Fn(&str) -> Result<Stored, String>,
+        read: impl Fn(&str) -> Result<Stored, String> + Sync,
     ) -> Result<App, String> {
         self.load_beside(Code::Bytes(read(entry)?.into_bytes()?), &read)
     }
@@ -285,7 +285,7 @@ impl Host {
         &self,
         id: sandbox::ModuleId,
         module: Module,
-        read: impl Fn(&str) -> Result<Stored, String>,
+        read: impl Fn(&str) -> Result<Stored, String> + Sync,
     ) -> Result<App, String> {
         self.load_beside(Code::Compiled(id, module), &read)
     }
@@ -293,7 +293,7 @@ impl Host {
     fn load_beside(
         &self,
         code: Code,
-        read: &dyn Fn(&str) -> Result<Stored, String>,
+        read: &(dyn Fn(&str) -> Result<Stored, String> + Sync),
     ) -> Result<App, String> {
         App::new(
             self,
@@ -329,7 +329,7 @@ impl Host {
     pub fn load_bytes_with_libraries(
         &self,
         bytes: &[u8],
-        library: impl Fn(&str) -> Result<Vec<u8>, String>,
+        library: impl Fn(&str) -> Result<Vec<u8>, String> + Sync,
     ) -> Result<App, String> {
         App::new(
             self,
@@ -342,139 +342,159 @@ impl Host {
     }
 
     /// The program `app` is, with each library it is linked against compiled once for every
-    /// isolate of the host's flavor.
+    /// isolate of the host's flavor. The root waits for its program with nothing else running, so
+    /// the libraries are read, and compiled, beside each other and beside the app.
     fn program(
         &self,
         scope: &mut v8::PinScope<'_, '_>,
-        app: Module,
+        app: engine::Loading<'_>,
         beside: &Beside<'_>,
     ) -> Result<Program, String> {
-        let Some(plan) = dylink::planned(&app.shape) else {
+        let shape = Arc::clone(app.shape());
+        let Some(plan) = dylink::planned(&shape) else {
             // A standalone app has its own table.
-            if app
-                .shape
-                .imports
-                .iter()
-                .any(|import| import.kind == engine::Kind::Table)
-            {
+            if (shape.imports.iter()).any(|import| import.kind == engine::Kind::Table) {
                 return Err(
                     "the app is linked to libraries but has no link plan, which its build adds \
                      (be-tool-package's `plan`)"
                         .to_owned(),
                 );
             }
-            return Ok(Program::Whole(app));
+            return Ok(Program::Whole(app.compiled(scope)?));
         };
-        let identities = plan.libraries.clone();
-        // Each library's shape, and its bytes when this load read them: a library is kept by its
-        // shape alone, and read again only to be trimmed for a set of exports no load needed yet.
-        let mut sources = Vec::with_capacity(identities.len());
-        for identity in &identities {
-            sources.push(self.source(identity, beside.library)?);
-        }
-        // Each library keeps the exports a module above it imports (engine::trimmed): every module
-        // shipped beside it (LIBRARY_IMPORTS), so that they share one compile of it, and this one.
-        let imported = (beside.imported)();
-        let mut kept: HashSet<String> = String::from_utf8_lossy(&imported)
-            .lines()
-            .map(str::to_owned)
-            .collect();
-        kept.extend(app.shape.imports.iter().map(|import| import.name.clone()));
-        let poisoned = || "the library cache was poisoned".to_owned();
-        let failed =
-            |identity, error| format!("the library {identity} could not be loaded: {error}");
-        // Each library, compiled for an earlier load or to compile now.
-        let mut found = Vec::with_capacity(identities.len());
-        for (identity, (shape, read)) in identities.iter().zip(sources).rev() {
-            // A library's own imports too: dylink resolves its GOT.func and GOT.mem entries
-            // against its own exports first.
+        let identities = &plan.libraries;
+        let library = beside.library;
+        std::thread::scope(|threads| {
+            let mut sources = Vec::with_capacity(identities.len());
+            for identity in identities {
+                sources.push(spawned(threads, || source_of(identity, library))?);
+            }
+            let app = app.compiled(scope);
+            // Each library keeps the exports a module above it imports (engine::trimmed): every
+            // module shipped beside it (LIBRARY_IMPORTS), so that they share one compile of it, and
+            // this one.
+            let imported = (beside.imported)();
+            let mut kept: HashSet<String> = String::from_utf8_lossy(&imported)
+                .lines()
+                .map(str::to_owned)
+                .collect();
             kept.extend(shape.imports.iter().map(|import| import.name.clone()));
-            let mut names: Vec<&str> = kept.iter().map(String::as_str).collect();
-            names.sort_unstable();
-            let names = be_wasm_dylink::identity(names.join("\n").as_bytes());
-            let key = format!("{identity}:{names}");
-            let known = (self.libraries.lock().map_err(|_| poisoned())?)
-                .get(&key)
-                .map(Arc::clone);
-            let library = match known {
-                Some(module) => Ok(module),
-                None => {
-                    let bytes = match read {
-                        Some(bytes) => bytes,
-                        None => read_library(identity, beside.library)?,
-                    };
-                    let kept = |name: &str| kept.contains(name);
-                    let source = engine::Source::library(bytes, shape, key.clone(), kept);
-                    Err(source.map_err(|error| failed(identity, error))?)
-                }
-            };
-            found.push((identity, key, library));
-        }
-        let mut modules = Vec::with_capacity(identities.len() + 1);
-        for (identity, key, library) in found.into_iter().rev() {
-            let source = match library {
-                Ok(module) => {
-                    modules.push(module);
-                    continue;
-                }
-                Err(source) => source,
-            };
-            let mut libraries = self.libraries.lock().map_err(|_| poisoned())?;
-            let module = match libraries.get(&key) {
-                Some(module) => Arc::clone(module),
-                None => {
-                    let module = engine::compile(scope, &source)
-                        .map_err(|error| failed(identity, error))?;
-                    libraries.insert(key, Arc::clone(&module));
-                    module
-                }
-            };
-            modules.push(module);
-        }
-        modules.push(app);
-        Ok(Program::Linked(modules.into()))
+            let mut libraries = Vec::with_capacity(identities.len());
+            for (identity, source) in identities.iter().zip(sources).rev() {
+                let (shape, read) = joined(source)?;
+                // A library's own imports too: dylink resolves its GOT.func and GOT.mem entries
+                // against its own exports first.
+                kept.extend(shape.imports.iter().map(|import| import.name.clone()));
+                let mut names: Vec<&str> = kept.iter().map(String::as_str).collect();
+                names.sort_unstable();
+                let names = be_wasm_dylink::identity(names.join("\n").as_bytes());
+                let kept = kept.clone();
+                libraries.push(spawned(threads, move || {
+                    let key = format!("{identity}:{names}");
+                    self.libraries.get(&key, || {
+                        let bytes = match read {
+                            Some(bytes) => bytes,
+                            None => read_library(identity, library)?,
+                        };
+                        engine::Source::library(bytes, shape, key.clone(), |name| {
+                            kept.contains(name)
+                        })
+                        .and_then(|source| engine::apart(|scope| engine::compile(scope, &source)))
+                        .map_err(|error| {
+                            format!("the library {identity} could not be loaded: {error}")
+                        })
+                    })
+                })?);
+            }
+            let mut modules = Vec::with_capacity(identities.len() + 1);
+            for library in libraries.into_iter().rev() {
+                modules.push(joined(library)?);
+            }
+            modules.push(app?);
+            Ok(Program::Linked(modules.into()))
+        })
     }
 }
 
-impl Host {
-    /// The library `identity`'s shape, with its bytes when this call read them: the shapes are
-    /// kept for the life of the process, as every load of an app linking the library reads
-    /// its imports, but not its bytes, which only a library trimmed afresh needs
-    /// (`read_library`).
-    fn source(
+/// Runs `work` on a thread of `threads` under this one's name.
+fn spawned<'scope, 'env, T: Send + 'scope>(
+    threads: &'scope std::thread::Scope<'scope, 'env>,
+    work: impl FnOnce() -> T + Send + 'scope,
+) -> Result<std::thread::ScopedJoinHandle<'scope, T>, String> {
+    let mut thread = std::thread::Builder::new();
+    if let Some(name) = std::thread::current().name() {
+        thread = thread.name(name.to_owned());
+    }
+    (thread.spawn_scoped(threads, work))
+        .map_err(|error| format!("a library's thread could not start: {error}"))
+}
+
+/// What a thread came to; its panic goes on in this one.
+fn joined<T>(thread: std::thread::ScopedJoinHandle<'_, T>) -> T {
+    thread
+        .join()
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+}
+
+/// What is made once for each key and kept: whoever asks as it is made waits for it.
+pub(crate) struct Once<T>(Mutex<BTreeMap<String, Arc<Mutex<Option<T>>>>>);
+
+impl<T: Clone> Once<T> {
+    pub(crate) const fn new() -> Self {
+        Self(Mutex::new(BTreeMap::new()))
+    }
+
+    /// What is kept for `key`, else what `make` makes of it, which is kept unless it failed.
+    pub(crate) fn get(
         &self,
-        identity: &str,
-        library: &dyn Fn(&str) -> Result<Vec<u8>, String>,
-    ) -> Result<(Arc<engine::Shape>, Option<Vec<u8>>), String> {
-        // A cache local to `source`: each library's identity with its shape.
-        static SHAPES: Mutex<Vec<(String, Arc<engine::Shape>)>> = Mutex::new(Vec::new());
-        let mut shapes = SHAPES.lock().unwrap_or_else(|held| held.into_inner());
-        if let Some((_, found)) = shapes.iter().find(|(known, _)| known == identity) {
-            return Ok((Arc::clone(found), None));
+        key: &str,
+        make: impl FnOnce() -> Result<T, String>,
+    ) -> Result<T, String> {
+        let slot = {
+            let mut slots = self.0.lock().unwrap_or_else(|held| held.into_inner());
+            Arc::clone(slots.entry(key.to_owned()).or_default())
+        };
+        let mut held = slot.lock().unwrap_or_else(|held| held.into_inner());
+        if let Some(made) = &*held {
+            return Ok(made.clone());
         }
-        let bytes = read_library(identity, library)?;
-        let shape = Arc::new(
-            engine::Shape::read(&bytes)
-                .map_err(|error| format!("the library {identity} could not be loaded: {error}"))?,
-        );
-        shapes.push((identity.to_owned(), Arc::clone(&shape)));
-        Ok((shape, Some(bytes)))
+        let made = make()?;
+        *held = Some(made.clone());
+        Ok(made)
     }
 }
+
+/// The library `identity`'s shape, with its bytes when this call read them: the shapes are
+/// kept for the life of the process, as every load of an app linking the library reads
+/// its imports, but not its bytes, which only a library trimmed afresh needs
+/// (`read_library`).
+fn source_of(
+    identity: &str,
+    library: &Library<'_>,
+) -> Result<(Arc<engine::Shape>, Option<Vec<u8>>), String> {
+    static SHAPES: Once<Arc<engine::Shape>> = Once::new();
+    let mut read = None;
+    let shape = SHAPES.get(identity, || {
+        let bytes = read.insert(read_library(identity, library)?);
+        engine::Shape::read(bytes)
+            .map(Arc::new)
+            .map_err(|error| format!("the library {identity} could not be loaded: {error}"))
+    })?;
+    Ok((shape, read))
+}
+
+type Library<'a> = dyn Fn(&str) -> Result<Vec<u8>, String> + Sync + 'a;
 
 /// What a module links that is not in it.
 pub(crate) struct Beside<'a> {
     /// Reads a library by its identity.
-    pub(crate) library: &'a dyn Fn(&str) -> Result<Vec<u8>, String>,
+    pub(crate) library: &'a Library<'a>,
     /// Reads `LIBRARY_IMPORTS`, for a module that links any: empty where there is none.
     pub(crate) imported: &'a dyn Fn() -> Vec<u8>,
 }
 
 /// The library `identity`'s bytes, read with `library` and checked.
-fn read_library(
-    identity: &str,
-    library: &dyn Fn(&str) -> Result<Vec<u8>, String>,
-) -> Result<Vec<u8>, String> {
+fn read_library(identity: &str, library: &Library<'_>) -> Result<Vec<u8>, String> {
     library(identity)
         .and_then(|bytes| {
             cache::check_library(&bytes, identity)?;
@@ -634,9 +654,9 @@ impl Running {
                     (_, Some(limit)) => engine::limited(bytes, limit)?,
                     (_, None) => bytes,
                 };
-                engine::compile(scope, &engine::Source::whole(bytes)?)?
+                engine::Loading::Read(engine::Source::whole(bytes)?)
             }
-            Code::Compiled(_, module) => module,
+            Code::Compiled(_, module) => engine::Loading::Compiled(module),
         };
         let program = host.program(scope, app, beside)?;
         modules.extend(program.modules().iter().map(Arc::clone));
@@ -1403,7 +1423,7 @@ fn libraries(flavor: Flavor) -> Libraries {
     if let Some((_, found)) = libraries.iter().find(|(kind, _)| *kind == flavor) {
         return Arc::clone(found);
     }
-    let made = Libraries::default();
+    let made = Libraries::new(Once::new());
     libraries.push((flavor, Arc::clone(&made)));
     made
 }
