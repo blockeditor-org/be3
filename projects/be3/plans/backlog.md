@@ -49,9 +49,24 @@ Each fails a whole `./scripts/verify` when it flakes.
   search, for "plan", answered nothing for 60 s though the stack was connected and idle. Alone it
   passes in a second. It installs types for the process (`be_host_staged::install_for_testing`), so
   another test's are the first suspects. Done when: the crate passes in one process.
+- **`a_linked_block_moved_out_of_view_shows_as_no_access_not_where_it_was`** (be-host-stack) fails
+  about 1 run in 25, ten at a time on four cores (20 of 480, December 2026): this device never hears
+  that the linked block moved somewhere hidden, and stands connected and idle for 60 s with the
+  block still shown where it was, no block open and nothing in the outbox. Not looked into: whether
+  the server does not tell, or the device passes it over. Done when: the cause is found and the test
+  passes 200 such runs.
 
 ## 61. The search index's commits
 
+- **Each version of a long text has all of it indexed again.** While someone types, each version
+  saved has the stack read the block's whole text (up to `MAX_TEXT`), split and fold every word, and
+  write and seal a segment holding all its terms, so one letter in 1 MB of Rust costs about 16 to
+  20 ms, in steps of about 4 ms. An index by changed pieces needs the text's documents to be
+  pieces that stay where they are as the text around them changes (as the text's stored parts do),
+  each keyed by its content, positions counted within a piece, and a search for words side by side
+  that looks across the edge of two. It needs `search-text` to answer which pieces changed since the
+  head the index holds, and the entry below, or every piece's entry is written again. Done when: a
+  letter in 1 MB of text indexes a number of bytes that does not grow with the text, held by a test.
 - **Each commit lists every object of the index again.** A publish writes a `commit_objects` row
   for every object of its commit and deletes those of the commit it replaces in its retention slot
   (`thin_history`), whatever it changed. For an index of 457 objects in an organization of 2,000
