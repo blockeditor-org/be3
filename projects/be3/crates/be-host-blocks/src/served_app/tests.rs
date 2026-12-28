@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use be_block_content::BlockContent as _;
-use be_sdk_api::BlockLocation;
+use be_sdk_api::BlockParent;
 use be_sdk_api::blocks::guest::{self as blocks, BlockWatch, Replica};
 use be_sdk_api::blocks::{BlockSubject, BlockValue};
 use be_sdk_api::host_services::guest as services;
@@ -397,7 +397,7 @@ impl Editor {
     fn create(
         &mut self,
         block: Uuid,
-        parent: BlockLocation,
+        parent: BlockParent,
         defined: be_sdk_api::MetadataEntries,
     ) -> Option<Result<(), OpError>> {
         let made = self.ask(|| {

@@ -34,7 +34,7 @@ fn a_dialog_in_a_view_anchored_to_an_edge_opens_as_a_sheet() {
         let mut placement = placed(rect((0.0, 0.0), (200.0, 120.0)), ChildMode::Live);
         placement.content = ChildContent::Picker {
             filter: be_sdk_api::BlockFilter::default(),
-            parent: be_sdk_api::BlockLocation::Root,
+            parent: be_sdk_api::BlockParent::Root,
         };
         Child::placed(
             EditorInstanceId(1),

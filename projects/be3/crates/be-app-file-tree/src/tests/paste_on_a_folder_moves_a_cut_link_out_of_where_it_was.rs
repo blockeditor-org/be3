@@ -24,7 +24,7 @@ fn paste_on_a_folder_moves_a_cut_link_out_of_where_it_was() {
             BlockCommand::Move {
                 change: Uuid::nil(),
                 block_type: PLAIN,
-                source: BlockParent::Block(MY_FILES).encode(),
+                source: BlockParent::Block(MY_FILES),
                 destination: folder,
                 is_reference: true,
             }
@@ -50,7 +50,7 @@ fn paste_on_a_folder_moves_a_cut_link_out_of_where_it_was() {
             BlockCommand::Place {
                 change: Uuid::nil(),
                 block_type: PLAIN,
-                parent: BlockParent::Block(folder).encode(),
+                parent: BlockParent::Block(folder),
                 linked: true,
             }
         )],

@@ -22,7 +22,7 @@ impl be_sdk_beui::BeuiRoot for RenameRoot {
         };
         let shown = match renaming {
             Some(rename) => view! {
-                <RenameView editor block={rename.block} sheet={sheet.is_some()} />
+                <RenameView editor block={rename.block_id} sheet={sheet.is_some()} />
             },
             None => view! {
                 <Frame />

@@ -293,7 +293,7 @@ impl ServingHost for InstanceHost {
             Some(crate::dialogs::Dialog::Picker(picker)) => picker.clone(),
             _ => be_sdk_api::OpenPicker {
                 filter: Default::default(),
-                parent: be_sdk_api::BlockLocation::Root,
+                parent: be_sdk_api::BlockParent::Root,
                 sheet: None,
             },
         }

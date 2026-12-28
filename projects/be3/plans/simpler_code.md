@@ -14,27 +14,21 @@ The line counts are estimates made by reading.
 
 ### 1. One id type, one type for each thing
 
-At the end an app sees one type for a block, a query, a history, a search result, and every id is
-`uuid::Uuid`:
+Written, not yet compiled: every id is `uuid::Uuid`, and be-sdk's and be-host-stack's copies of
+be-sdk-api's types are gone but for one, `BlockInfo`:
 
 ```rust
-let block: BlockInfo = graph.info(id)?;   // the type the protocol carries
+let block: BlockInfo = graph.info(id)?;
 if block.parent == Some(BlockParent::Block(folder)) { host.open_block(block.id, block.block_type); }
 ```
 
-What goes:
+be-sdk's `BlockInfo` stays, made from the protocol's at one place (`BlockInfo::decode`). It knows
+what a block's metadata means (its name, its label, what it is an artifact of), and the protocol's
+does not, as the host knows nothing of blocks: a crate that the host links and that names the
+metadata's keys would bend that rule to save one conversion.
 
-- be-wasm-ops' `ids::Uuid` (`[u8; 16]`). The aliases (`BlockId`, `AccountId`, ...) name
-  `uuid::Uuid`, which be-wasm-schema already encodes in the same 16 bytes, and the conversions at
-  each side of the protocol go. be-block-keys signs and hashes bytes and keeps its arrays.
-- be-sdk's twins of be-sdk-api's types, with their `encode`, `decode` and `From`: `BlockInfo`,
-  `BlockQuery`, `BlockSize`, `BlockHistory`, `BlockMember`, `ArtifactState`, `StoredHead`,
-  `SearchHit`, `SearchResults`, `OpenRequest`, `ShowRequest`, `HistoryRequest`, `FocusedBlock`.
-  `BlockLocation` and `BlockParent` become one too.
-  What be-sdk's have that the protocol's lack (names, labels, reach) moves with the type or
-  onto what it is about.
-
-About 1,000 lines. Depends on: none. Never in parallel with a step that rewrites be-sdk-api.
+Left: compile it, and run what it touches. Depends on: none. Never in parallel with a step that
+rewrites be-sdk-api.
 
 ### 2. One object an app talks to
 

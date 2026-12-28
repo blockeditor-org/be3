@@ -52,7 +52,7 @@ fn tiles_in_large_icons_take_drops_as_rows_do() {
             BlockCommand::Move {
                 change: Uuid::nil(),
                 block_type: PLAIN,
-                source: BlockParent::Block(outer).encode(),
+                source: BlockParent::Block(outer),
                 destination: inbox.id,
                 is_reference: false,
             }
@@ -134,7 +134,7 @@ fn tiles_in_large_icons_take_drops_as_rows_do() {
             BlockCommand::Place {
                 change: Uuid::nil(),
                 block_type: PLAIN,
-                parent: BlockParent::Block(inbox.id).encode(),
+                parent: BlockParent::Block(inbox.id),
                 linked: false,
             }
         )],

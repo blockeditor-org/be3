@@ -61,7 +61,7 @@ pub use be_block_protocol::AccountName;
 pub use changes::{ChangeWatch, Changes};
 pub use graph::{Graph, Node, Owner, Query, Scope};
 pub use names::NamedBlock;
-pub use search::{SearchAsk, SearchHit, Searched};
+pub use search::SearchAsk;
 pub use seen::{EVENTS_KEPT, Frame, Part, Seen};
 pub use worker::{
     History, OFFLINE_LEAVING, OFFLINE_PAIRING, OFFLINE_SHARING, PairingRequest, SharePreview,
@@ -2839,7 +2839,7 @@ pub fn find_names(text: String, reply: impl FnOnce(Vec<NamedBlock>) + Send + 'st
     });
 }
 
-pub fn searched(search: &SearchAsk) -> Option<Searched> {
+pub fn searched(search: &SearchAsk) -> Option<be_sdk_api::SearchResults> {
     with_seen(|seen| {
         let mut shown = seen.searched.get(search)?.clone();
         shown.complete &= seen.search_indexed;

@@ -529,7 +529,7 @@ pub(crate) fn new_workspace(editor: Editor, renaming: Renaming, history: History
     renaming.rename_when_shown(id, None);
 }
 
-fn focused_key(focused: &be_sdk_beui::FocusedBlock) -> Option<RowKey> {
+fn focused_key(focused: &be_sdk_beui::Focus) -> Option<RowKey> {
     let id = focused.block_id?;
     let mut path: Vec<Uuid> = focused.via.iter().rev().copied().collect();
     path.push(id);
@@ -1310,7 +1310,7 @@ impl Picker {
                 block_types: Vec::new(),
                 excluded: excluded.into_iter().collect(),
                 templates: false,
-                place: Some(place.encode()),
+                place: Some(place),
             },
             anchor,
             move |block| picked(block, parent),

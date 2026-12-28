@@ -19,7 +19,7 @@ fn an_app_opening_a_block_whose_create_the_server_refused_is_denied() {
     );
     let mut editor = Editor::open(Uuid::new_v4(), CounterContent::CONTENT_TYPE);
     assert_eq!(
-        editor.create(taken, BlockLocation::Root, Vec::new()),
+        editor.create(taken, BlockParent::Root, Vec::new()),
         Some(Ok(()))
     );
     let opened = editor

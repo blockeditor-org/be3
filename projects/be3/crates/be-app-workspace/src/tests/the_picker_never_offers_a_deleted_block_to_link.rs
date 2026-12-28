@@ -1,5 +1,5 @@
 use be_sdk_beui::be_block_content::BlockContent;
-use be_sdk_beui::{BlockInfo, BlockLocation};
+use be_sdk_beui::{BlockInfo, BlockParent};
 use be_type_workspace::FolderContent;
 
 use super::*;
@@ -19,7 +19,7 @@ fn the_picker_never_offers_a_deleted_block_to_link() {
     draft.set_name("Draft");
     store.add_block(draft);
 
-    let mut fixture = picking(&fixture, filter(), BlockLocation::Root);
+    let mut fixture = picking(&fixture, filter(), BlockParent::Root);
     fixture.settle();
     fixture.test.click("picker.link-existing");
     fixture.settle();

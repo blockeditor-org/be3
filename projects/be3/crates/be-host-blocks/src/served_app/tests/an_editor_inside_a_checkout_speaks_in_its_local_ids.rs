@@ -6,7 +6,7 @@ use be_sdk_api::{BlockCommand, BlockQuery, PickedBlock};
 use be_type_text::TextContent;
 
 /// The block, by the id the editor hears, and its parent, that `editor` is told of `asked`.
-fn told(editor: &mut Editor, asked: Uuid) -> (Uuid, Option<BlockLocation>) {
+fn told(editor: &mut Editor, asked: Uuid) -> (Uuid, Option<be_sdk_api::BlockParent>) {
     let told = editor.watch(BlockSubject::Blocks(BlockQuery::Block(asked)));
     let listed = || match told.borrow().last() {
         Some(BlockValue::Blocks(Ok(listed))) => listed.first().cloned(),
@@ -26,13 +26,13 @@ fn an_editor_inside_a_checkout_speaks_in_its_local_ids() {
     harness.connect();
     let local = Uuid::new_v4();
     let (checkout, copy, elsewhere) = checked_out(local);
-    let in_checkout = Some(BlockLocation::Block(checkout));
+    let in_checkout = Some(be_sdk_api::BlockParent::Block(checkout));
     let mut editor = Editor::open(copy, TextContent::CONTENT_TYPE);
     assert_eq!(told(&mut editor, local), (local, in_checkout.clone()));
     assert_eq!(told(&mut editor, elsewhere).0, elsewhere);
 
     let made = Uuid::new_v4();
-    let within = BlockLocation::Block(local);
+    let within = be_sdk_api::BlockParent::Block(local);
     assert_eq!(editor.create(made, within, Vec::new()), Some(Ok(())));
     assert_eq!(
         be_host_stack::node(made).and_then(|node| node.parent),
@@ -94,7 +94,7 @@ fn an_editor_inside_a_checkout_speaks_in_its_local_ids() {
     let moved = outside.ask(|| {
         blocks::act(
             copy,
-            BlockCommand::SetParent(BlockLocation::Block(checkout)),
+            BlockCommand::SetParent(be_sdk_api::BlockParent::Block(checkout)),
         )
     });
     assert_eq!(moved.take(), Some(Ok(())), "it names the real block");

@@ -42,6 +42,7 @@ use be_block_search_index::{AsyncRead, MERGE_BYTES, SavedParts, SearchIndexConte
 use be_block_store::{ObjectStore, PartWriter, Vault, Written};
 use be_lib_parts::PartRef;
 use be_lib_search::{Batch, DocId, Put, Query, Text};
+use be_sdk_api::{SearchHit, SearchResults};
 use std::sync::Mutex;
 use uuid::Uuid;
 
@@ -96,32 +97,6 @@ pub struct SearchAsk {
     pub within: Option<Uuid>,
 }
 
-/// A document a search found: its block, the document's key within it (empty for a block that
-/// is one document), and where it matched.
-#[derive(Clone, Debug, Default, PartialEq, Eq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
-pub struct SearchHit {
-    pub block: Uuid,
-    pub key: String,
-    /// The stretch of the text around the first match, or its start when only the name
-    /// matched.
-    pub snippet: String,
-    /// The matched words, as byte ranges of `snippet` (`Query::matches`: a phrase in a row is
-    /// one range).
-    #[schema(with = Vec<(u64, u64)>)]
-    pub matches: Vec<Range<usize>>,
-}
-
-/// A search's answer, the best hit first.
-#[derive(Clone, Debug, Default, PartialEq, Eq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
-pub struct Searched {
-    pub hits: Vec<SearchHit>,
-    /// Every queued edit this device made is indexed, and the hits answer what the indexes hold
-    /// now: an answer running again shows the one before it meanwhile, not complete.
-    pub complete: bool,
-}
-
 #[derive(Clone, Debug)]
 struct Found {
     block: Uuid,
@@ -135,7 +110,7 @@ struct Answer {
     found: Vec<Found>,
     /// What readers see: the snippets cut for `found`, or, until they are (`cut`), for the
     /// answer before it, so a search running again never shows no hits meanwhile.
-    shown: Option<Searched>,
+    shown: Option<SearchResults>,
     /// Whether `shown` is cut from `found`.
     cut: bool,
     /// A hit it found is one the mirror has not listed yet, so `shown` leaves it out until it
@@ -631,7 +606,7 @@ impl Searching {
 
     /// Each search's answer as shown so far, `complete` while it is the answer for what the
     /// indexes hold now, left for the reader to clear unless `indexed` (`Seen::searched`).
-    pub(crate) fn shown(&self) -> HashMap<SearchAsk, Searched> {
+    pub(crate) fn shown(&self) -> HashMap<SearchAsk, SearchResults> {
         self.answers
             .iter()
             .filter_map(|(asked, answer)| {
@@ -650,7 +625,7 @@ impl Searching {
 
     /// A search's answer as the page reads it (`crate::searched`).
     #[cfg(test)]
-    pub(crate) fn answer(&self, asked: &SearchAsk) -> Option<Searched> {
+    pub(crate) fn answer(&self, asked: &SearchAsk) -> Option<SearchResults> {
         let answer = self.answers.get(asked)?;
         let mut shown = answer.shown.clone()?;
         shown.complete = answer.current() && self.indexed();
@@ -3785,10 +3760,12 @@ async fn show(
             .await;
             let snippet = query.snippet(text.as_deref().unwrap_or_default());
             hits.push(SearchHit {
-                block: found.block,
+                block_id: found.block,
                 key: found.key,
                 snippet: snippet.text,
-                matches: snippet.matches,
+                matches: (snippet.matches.into_iter())
+                    .map(|range| (range.start as u32, range.end as u32))
+                    .collect(),
             });
         }
         let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
@@ -3801,7 +3778,7 @@ async fn show(
             .get_mut(&asked)
             .filter(|answer| !answer.cut && answer.run == run)
         {
-            answer.shown = Some(Searched {
+            answer.shown = Some(SearchResults {
                 hits,
                 complete: false,
             });

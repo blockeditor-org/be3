@@ -1,7 +1,7 @@
 use be_sdk_beui::be_block::{Home, HomeContent, Settings, SettingsContent, WORKSPACE_TYPE};
 use be_sdk_beui::be_block_content::be_block_model::BlockRef;
 use be_sdk_beui::be_block_content::{BlockContent, SETTINGS};
-use be_sdk_beui::{BlockInfo, BlockLocation};
+use be_sdk_beui::{BlockInfo, BlockParent};
 use be_sdk_test::HostCall;
 
 use super::*;
@@ -39,7 +39,7 @@ fn a_template_copied_with_no_place_is_made_in_unfiled() {
     fixture.test.hold(Some(home), kept);
     fixture.settle();
 
-    let mut fixture = picking(&fixture, filter(), BlockLocation::Unfiled);
+    let mut fixture = picking(&fixture, filter(), BlockParent::Unfiled);
     fixture.settle();
     fixture.test.take_requests();
     fixture.test.click("picker.templates");
@@ -57,7 +57,7 @@ fn a_template_copied_with_no_place_is_made_in_unfiled() {
         .expect("choosing a template asks the host to copy it");
     assert_eq!(
         copied,
-        BlockLocation::Unfiled,
+        BlockParent::Unfiled,
         "a template copied with no place chosen goes to Unfiled"
     );
 }

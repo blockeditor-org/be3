@@ -12,7 +12,7 @@ fn the_store_refuses_a_call_before_it_is_dispatched() {
         Call::Act {
             reply: reply(4),
             block: Uuid::from_u128(1),
-            command: BlockCommand::SetParent(BlockLocation::Root),
+            command: BlockCommand::SetParent(BlockParent::Root),
         },
     );
     assert_eq!(

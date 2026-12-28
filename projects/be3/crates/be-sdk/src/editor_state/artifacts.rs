@@ -4,7 +4,7 @@ use std::rc::Rc;
 use uuid::Uuid;
 
 use crate::state::{Callbacks, Subscription};
-use crate::{Artifact, BlockGraph, EditorHost};
+use crate::{BlockGraph, EditorHost, OpenArtifact};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Changed {
@@ -17,7 +17,7 @@ pub struct ArtifactsCore(Rc<Inner>);
 
 struct Inner {
     host: EditorHost,
-    artifact: Artifact,
+    artifact: OpenArtifact,
     settings: RefCell<Vec<u8>>,
     saved: RefCell<Vec<u8>>,
     // Callbacks keyed by `Changed`, each handed the artifact's new bytes.
@@ -26,7 +26,7 @@ struct Inner {
 }
 
 impl ArtifactsCore {
-    pub fn new(host: EditorHost, artifact: Artifact) -> Self {
+    pub fn new(host: EditorHost, artifact: OpenArtifact) -> Self {
         Self(Rc::new(Inner {
             host,
             artifact,
@@ -104,7 +104,7 @@ impl ArtifactsCore {
         self.0.artifact.source
     }
 
-    pub fn artifact(&self) -> &Artifact {
+    pub fn artifact(&self) -> &OpenArtifact {
         &self.0.artifact
     }
 

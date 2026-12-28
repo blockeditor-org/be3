@@ -1,4 +1,4 @@
-use be_sdk_beui::BlockLocation;
+use be_sdk_beui::BlockParent;
 use be_sdk_beui::beui::Modifiers;
 
 use super::*;
@@ -7,7 +7,7 @@ use super::*;
 fn searching_the_link_tree_keeps_matches_and_the_folders_above_them() {
     let (mut fixture, _) = editor();
     let places = places(&mut fixture);
-    let mut fixture = picking(&fixture, filter(), BlockLocation::Root);
+    let mut fixture = picking(&fixture, filter(), BlockParent::Root);
     fixture.settle();
     fixture.test.click("picker.link-existing");
     fixture.settle();
