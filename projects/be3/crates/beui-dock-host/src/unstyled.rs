@@ -1335,6 +1335,10 @@ impl State {
         })
     }
 
+    fn is_see_through(&self, tab: TabId) -> bool {
+        self.state.with(|state| state.is_see_through(tab))
+    }
+
     fn plate_shape(&self, pane: LeafId) -> Memo<DockPlateShape> {
         let dock = *self;
         create_memo(move || {
@@ -3549,7 +3553,11 @@ fn DockPanelBody(dock: State, leaf: LeafId) -> NodeId {
 /// What the pane `leaf` shows of `shown`, a tab of it.
 #[component]
 fn DockTabBody(dock: State, leaf: LeafId, shown: Memo<Option<TabId>>) -> NodeId {
-    let see_through = dock.see_through(Some(leaf), dock.floats(leaf));
+    // Of the tab shown here, as a page that stays while the next one opens is no longer the pane's.
+    let bare = dock.see_through(None, dock.floats(leaf));
+    let see_through = create_memo(move || {
+        bare.get() || shown.get().is_some_and(|tab| dock.is_see_through(tab))
+    });
     let shape = dock.plate_shape(leaf);
     let occupied = create_memo(move || shown.with(Option::is_some));
     view! {
