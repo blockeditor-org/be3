@@ -93,7 +93,7 @@ impl<K: BlobKind> Blob<K> {
         let start = self
             .stored_start
             .unwrap_or_else(|| self.head().len() as u64);
-        start..start + self.length
+        start..start.saturating_add(self.length)
     }
 
     /// The stored form up to the payload.
@@ -200,16 +200,16 @@ impl<K: BlobKind> BlockContent for Blob<K> {
     fn from_stored(stored: &Stored) -> Result<Self, ContentError> {
         let mut blob = Self::decode(&stored.bytes)?;
         let range = blob.payload_range();
-        let Some(payload) = stored
-            .root
+        let payload = (stored.root)
             .as_ref()
             .filter(|root| root.children.len() == 2)
             .map(|root| &root.children[1])
-            .filter(|payload| payload.range() == range)
-        else {
-            return Ok(blob);
-        };
-        blob.saved = Some(payload.reference);
+            .filter(|payload| payload.range() == range);
+        blob.saved = payload.map(|payload| payload.reference);
+        // Saved again it would hold nothing where its payload was.
+        if blob.saved.is_none() && !blob.is_loaded() {
+            return Err(ContentError::Malformed("payload length"));
+        }
         Ok(blob)
     }
 
