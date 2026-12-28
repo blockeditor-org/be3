@@ -4,16 +4,12 @@ edition.workspace = true
 version.workspace = true
 license.workspace = true
 
-[features]
-default = ["vault"]
-# Sealing and opening content, which a pure guest does without.
-vault = ["dep:be-block-keys", "dep:zstd"]
-
 [dependencies]
+be-block-commit = { path = "../be-block-commit" }
 be-lib-parts = { path = "../be-lib-parts" }
 be-wasm-schema = { path = "../be-wasm-schema" }
-be-block-keys = { path = "../be-block-keys", optional = true }
-zstd = { workspace = true, optional = true }
+be-block-keys = { path = "../be-block-keys" }
+zstd.workspace = true
 uuid = { workspace = true, features = ["default", "v4"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]

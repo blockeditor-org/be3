@@ -6,12 +6,14 @@ the server are in projects/be3/guides/blocks/keys.md.
 ## Storage crates
 
 - **be-lib-parts**: what names stored content wherever it goes, protocols included: `Hash`,
-  `PartRef`, the `Part`s content hands to be saved and the written form they cross in.
-- **be-block-store**: content-addressed, encrypted objects. An object's `Hash` is the
+  `PartRef`, the `Part`s content hands to be saved and the written form they cross in, and how
+  they are cut and named: the `Manifest` and `Node` a commit names them by, and the chunker.
+  `split` is content-defined, so an edit in the middle of a large file re-uploads one chunk, and
+  `Splitter` cuts the same chunks from bytes handed over in pieces.
+- **be-block-store**: content-addressed, encrypted objects, for hosts and the server: apps and
+  type modules do without it, as only their host seals and stores. An object's `Hash` is the
   SHA-256 of the *ciphertext*, so the server verifies what it holds without
-  reading it. `chunker::split` is content-defined, so an edit in the middle of a
-  large file re-uploads one chunk; `chunker::Splitter` cuts the same chunks from
-  bytes handed over in pieces, so `Vault::part_writer` seals a part a chunk at a
+  reading it. `Vault::part_writer` seals a part a chunk at a
   time as it is written, holding at most one chunk, and answers the `PartRef` a
   whole write of the same bytes would (`write` seals every `Part::Bytes` through
   it). A chunk is packed with zstd as it is sealed, where that makes it smaller
@@ -33,16 +35,8 @@ the server are in projects/be3/guides/blocks/keys.md.
   `Peer::fetch_range` fetches until none is left. `Vault::read_range` is how a
   large block streams. `ObjectStore`
   is synchronous; fetching over the network is explicit (`Peer::fetch`).
-  Durability rules are on `ObjectStore::sync`.
-- **be-block-commit**: a `Commit` (`{parents, manifest, author, time, kind,
-  references, metadata}`) is an encrypted object; `Publish` also sends its
-  parents in plaintext, so the server knows every block's history graph.
-  `references` are derived from the *sealed* state, so the reference graph
-  always describes content that was stored. A commit's `references` are the
-  content's own and its metadata's; the parts of its manifest tree hold the
-  rest in their nodes (`Node::references`), so an unchanged part shares them
-  between commits. `Peer::references_of` lists them all. `merge` is diff3
-  (`merge_slices`, with `merge_lines` and `render_conflicts` on top).
+  Durability rules are on `ObjectStore::sync`. `CommitStore` reads and writes commits through
+  a vault and walks their history.
   Retention (`retention::plan`, `RetentionPolicy::default()`: one state per
   minute for the last hour, per 10 minutes for a day, per hour for a week, per
   day for 30 days, per week after) runs on the server as each publish arrives,
@@ -69,14 +63,23 @@ the server are in projects/be3/guides/blocks/keys.md.
   indexer gives a batch back after a few such heads in a row and holds it until
   the index's head moves on, which the mirror lists the index for, or until a delay
   that doubles with each batch given back runs out (`Searching::moving`).
+- **be-block-commit**: a `Commit` (`{parents, manifest, author, time, kind,
+  references, metadata}`) is an encrypted object; `Publish` also sends its
+  parents in plaintext, so the server knows every block's history graph.
+  `references` are derived from the *sealed* state, so the reference graph
+  always describes content that was stored. A commit's `references` are the
+  content's own and its metadata's; the parts of its manifest tree hold the
+  rest in their nodes (`Node::references`), so an unchanged part shares them
+  between commits. `Peer::references_of` lists them all. `merge` is diff3
+  (`merge_slices`, with `merge_lines` and `render_conflicts` on top).
 - **be-block-session**: `Sequencer` (the order's rules: each submission takes
   the next number and the floor, the last barrier, which a barrier moves to
   itself), `Membership` (who is in a session, over the `SessionState` the
   server and every replica hold: `write` and `apply` its entries, `holder`,
   and the build the session speaks, its first participant's, `speaks`),
-  `resume` (whether a returning peer
-  fast-forwards, publishes or merges, decided from history rather than from
-  having been away) and the `SessionMessage`s replicas relay. A submission's
+  `Resume` (whether a returning peer
+  fast-forwards, publishes or merges, which its host decides from history rather than from
+  having been away: be-block-type-host's `resume`) and the `SessionMessage`s replicas relay. A submission's
   `OpId` is its replica's `origin`, random and kept across its reopenings, and a
   counter it never repeats, so the server answers an id its journal holds
   without numbering it again.

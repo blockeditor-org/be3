@@ -1,7 +1,5 @@
 use super::*;
 
-use be_block_store::ObjectStore;
-
 /// Two devices seal the server's order at different numbers, each on its own commits: what the
 /// side holding less sealed is what both hold, wherever the seals stand, whatever else they keep,
 /// and though the server thinned the histories.

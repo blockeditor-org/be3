@@ -20,7 +20,6 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-content:be-block-content",
                 "//projects/be3/crates/be-block-graph:be-block-graph",
-                "//projects/be3/crates/be-block-store:be-block-store",
                 "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-lib-search:be-lib-search",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
@@ -28,7 +27,9 @@ write_package_value("rust.crate", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//projects/be3/crates/be-block-store:be-block-store",
+            ],
             "test_features": [],
         },
         "linux-arm64": {
@@ -37,7 +38,6 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-content:be-block-content",
                 "//projects/be3/crates/be-block-graph:be-block-graph",
-                "//projects/be3/crates/be-block-store:be-block-store",
                 "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-lib-search:be-lib-search",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
@@ -45,7 +45,9 @@ write_package_value("rust.crate", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//projects/be3/crates/be-block-store:be-block-store",
+            ],
             "test_features": [],
         },
         "linux-x86_64": {
@@ -54,7 +56,6 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-content:be-block-content",
                 "//projects/be3/crates/be-block-graph:be-block-graph",
-                "//projects/be3/crates/be-block-store:be-block-store",
                 "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-lib-search:be-lib-search",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
@@ -62,7 +63,9 @@ write_package_value("rust.crate", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//projects/be3/crates/be-block-store:be-block-store",
+            ],
             "test_features": [],
         },
         "linux-x86_64-html": {
@@ -71,7 +74,6 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-content:be-block-content",
                 "//projects/be3/crates/be-block-graph:be-block-graph",
-                "//projects/be3/crates/be-block-store:be-block-store",
                 "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-lib-search:be-lib-search",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
@@ -88,7 +90,6 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-content:be-block-content",
                 "//projects/be3/crates/be-block-graph:be-block-graph",
-                "//projects/be3/crates/be-block-store:be-block-store",
                 "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-lib-search:be-lib-search",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
@@ -96,7 +97,9 @@ write_package_value("rust.crate", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//projects/be3/crates/be-block-store:be-block-store",
+            ],
             "test_features": [],
         },
         "macos-x86_64": {
@@ -105,7 +108,6 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-content:be-block-content",
                 "//projects/be3/crates/be-block-graph:be-block-graph",
-                "//projects/be3/crates/be-block-store:be-block-store",
                 "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-lib-search:be-lib-search",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
@@ -113,7 +115,9 @@ write_package_value("rust.crate", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//projects/be3/crates/be-block-store:be-block-store",
+            ],
             "test_features": [],
         },
         "wasi-guest": {
@@ -122,7 +126,6 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-content:be-block-content",
                 "//projects/be3/crates/be-block-graph:be-block-graph",
-                "//projects/be3/crates/be-block-store:be-block-store",
                 "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-lib-search:be-lib-search",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
@@ -139,7 +142,6 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-content:be-block-content",
                 "//projects/be3/crates/be-block-graph:be-block-graph",
-                "//projects/be3/crates/be-block-store:be-block-store",
                 "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-lib-search:be-lib-search",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
@@ -147,7 +149,9 @@ write_package_value("rust.crate", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//projects/be3/crates/be-block-store:be-block-store",
+            ],
             "test_features": [],
         },
         "windows-x86_64": {
@@ -156,7 +160,6 @@ write_package_value("rust.crate", {
                 "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-content:be-block-content",
                 "//projects/be3/crates/be-block-graph:be-block-graph",
-                "//projects/be3/crates/be-block-store:be-block-store",
                 "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-lib-search:be-lib-search",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
@@ -164,7 +167,9 @@ write_package_value("rust.crate", {
             ],
             "examples": {},
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//projects/be3/crates/be-block-store:be-block-store",
+            ],
             "test_features": [],
         },
     },

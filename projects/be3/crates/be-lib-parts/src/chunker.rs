@@ -1,5 +1,8 @@
 use std::ops::Range;
 
+#[cfg(test)]
+mod tests;
+
 const GEAR: [u64; 256] = {
     let mut table = [0u64; 256];
     let mut state = 0x243f_6a88_85a3_08d3u64;

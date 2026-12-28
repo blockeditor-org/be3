@@ -1,5 +1,6 @@
-use be_lib_parts::PartRef;
 use uuid::Uuid;
+
+use crate::PartRef;
 
 /// One object of a manifest tree: the parts under it in order, whose bytes concatenated are
 /// its bytes, and the blocks the content said this part references (`Part::Node`), which a

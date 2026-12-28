@@ -1,7 +1,5 @@
 use super::*;
 
-use be_block_store::ObjectStore;
-
 /// A device seals the order through 2 from an older commit than the head another device goes on,
 /// makes an edit of its own on that and merges the head. The head lacks the two entries, and the
 /// seal the head: what both sides hold is the head with the entries replayed on it.

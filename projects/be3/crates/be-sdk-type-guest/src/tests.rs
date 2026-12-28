@@ -598,7 +598,7 @@ fn reaches_seal(base_sequence: u64, entries: impl IntoIterator<Item = u64>, thro
 struct Stored {
     parents: Vec<CommitId>,
     bytes: Vec<u8>,
-    manifest: be_block_store::Manifest,
+    manifest: be_lib_parts::Manifest,
     /// How far the order reaches, and its run, where a replica sealed it.
     sealed_through: Option<(u64, Run)>,
     /// Whether the order it was sealed through was numbered on its device alone.
@@ -615,7 +615,7 @@ fn vault() -> be_block_store::Vault<be_block_store::MemoryStore> {
         uuid::Uuid::nil(),
     );
     be_block_store::Vault::new(be_block_store::MemoryStore::new(), keys)
-        .with_chunker(be_block_store::ChunkerConfig::SMALL)
+        .with_chunker(be_lib_parts::ChunkerConfig::SMALL)
 }
 
 struct Lone {
@@ -1528,7 +1528,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         self.commit(manifest, parents)
     }
 
-    fn commit(&mut self, manifest: be_block_store::Manifest, parents: Vec<CommitId>) -> CommitId {
+    fn commit(&mut self, manifest: be_lib_parts::Manifest, parents: Vec<CommitId>) -> CommitId {
         self.written += 1;
         let bytes = self.vault.read(&manifest).unwrap();
         let id = CommitId::from_hash(Hash::of_parts(&[&bytes, &self.written.to_be_bytes()]));
@@ -1790,7 +1790,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         })
     }
 
-    /// As the host answers it (`be_block_session::resume`, then its `sealed_here`): the replica
+    /// As the host answers it (`be_block_type_host::resume`, then its `sealed_here`): the replica
     /// on `on` asks of `local`, that commit or a stash on it, which holds its order through
     /// `sealed` in its run. A replica that names the head it asks of (`counted` is none) is
     /// never answered with a seal.

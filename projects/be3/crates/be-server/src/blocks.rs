@@ -1484,7 +1484,7 @@ impl ServerStore {
     }
 
     /// Applies retention as a commit arrives, in the publish's transaction: the plan
-    /// (`be_block_commit::retention`) drops the commit the new one replaces in its slot and
+    /// (`be_block_store::retention`) drops the commit the new one replaces in its slot and
     /// whatever has aged into a wider one. The head, bookmarks, merges' parents, the journal's
     /// base while the journal names it (and the merge holding a merged seal), and everything
     /// inside the organization's `history_kept_for` stay. Returns the objects no commit holds any
@@ -1496,7 +1496,7 @@ impl ServerStore {
         organization: Uuid,
         block: Uuid,
         head: CommitId,
-        policy: &be_block_commit::RetentionPolicy,
+        policy: &be_block_store::RetentionPolicy,
     ) -> Result<Vec<Hash>, ServerError> {
         let history = read_history(transaction, organization, block)?;
         let merged: BTreeSet<CommitId> = history
@@ -1542,7 +1542,7 @@ impl ServerStore {
         };
         let summaries: Vec<_> = history
             .iter()
-            .map(|entry| be_block_commit::CommitSummary {
+            .map(|entry| be_block_store::CommitSummary {
                 id: entry.commit,
                 time: entry.time,
                 pinned: entry.pinned
@@ -1553,7 +1553,7 @@ impl ServerStore {
             .collect();
         // The head is the newest commit, which wins its slot, unless its author's clock is
         // behind: it stays either way.
-        let mut plan = be_block_commit::plan_retention(&summaries, now, policy);
+        let mut plan = be_block_store::plan_retention(&summaries, now, policy);
         plan.drop.retain(|commit| *commit != head);
         if plan.drop.is_empty() {
             return Ok(Vec::new());

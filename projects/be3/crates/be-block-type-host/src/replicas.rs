@@ -5384,7 +5384,7 @@ impl<H: Host> Replicas<H> {
         &mut self,
         ctx: Ctx<'_, H>,
         content_type: Uuid,
-        sides: [Option<&be_block_store::Manifest>; 3],
+        sides: [Option<&be_lib_parts::Manifest>; 3],
     ) -> Result<Option<Merged>, ClientError> {
         let peer = ctx.0;
         let Some(kind) = self.modules.kind(content_type).await else {
@@ -5470,7 +5470,7 @@ impl<H: Host> Replicas<H> {
         &mut self,
         ctx: Ctx<'_, H>,
         content_type: Uuid,
-        manifest: &be_block_store::Manifest,
+        manifest: &be_lib_parts::Manifest,
         keys: Option<Vec<String>>,
         indexed: &[[u8; 32]],
     ) -> Result<Searched, NotSearched> {
@@ -5975,7 +5975,7 @@ impl<H: Host> Replicas<H> {
         (kind, module, tag): (types::Kind, usize, be_lib_parts::Hash),
         base: Base,
         ours: CommitId,
-        shared: &be_block_commit::SharedEntries,
+        shared: &be_block_store::SharedEntries,
     ) -> Result<Option<CommitId>, ClientError> {
         let peer = ctx.0;
         let Some((replay, scope)) = base.replay(peer, &kind, tag, ours, shared).await? else {
@@ -9902,13 +9902,13 @@ pub(crate) async fn relates<S: be_block_store::ObjectStore>(
     (local, on): (Option<CommitId>, Option<CommitId>),
     remote: Option<CommitId>,
     named: bool,
-) -> Result<(Resume, Option<be_block_commit::SharedEntries>), ClientError> {
+) -> Result<(Resume, Option<be_block_store::SharedEntries>), ClientError> {
     for head in [remote, local].into_iter().flatten() {
         peer.fetch_history(head).await?;
     }
     // Of a stash the server took no more than of what it was made on.
     let left = on.and_then(|on| peer.left_head(block, on));
-    let (resume, shared) = be_block_session::resume(peer.commits(), local, remote, left)?;
+    let (resume, shared) = crate::resume::resume(peer.commits(), local, remote, left)?;
     Ok((resume, shared.filter(|_| !named)))
 }
 

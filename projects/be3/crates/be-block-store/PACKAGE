@@ -17,6 +17,7 @@ write_package_value("rust.crate", {
         "android-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-keys:be-block-keys",
                 "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
@@ -25,19 +26,14 @@ write_package_value("rust.crate", {
                 "//third-party/rust:zstd-0.13.3",
             ],
             "examples": {},
-            "features": [
-                "default",
-                "vault",
-            ],
+            "features": [],
             "test_deps": [],
-            "test_features": [
-                "default",
-                "vault",
-            ],
+            "test_features": [],
         },
         "linux-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-keys:be-block-keys",
                 "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
@@ -46,19 +42,14 @@ write_package_value("rust.crate", {
                 "//third-party/rust:zstd-0.13.3",
             ],
             "examples": {},
-            "features": [
-                "default",
-                "vault",
-            ],
+            "features": [],
             "test_deps": [],
-            "test_features": [
-                "default",
-                "vault",
-            ],
+            "test_features": [],
         },
         "linux-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-keys:be-block-keys",
                 "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
@@ -67,19 +58,14 @@ write_package_value("rust.crate", {
                 "//third-party/rust:zstd-0.13.3",
             ],
             "examples": {},
-            "features": [
-                "default",
-                "vault",
-            ],
+            "features": [],
             "test_deps": [],
-            "test_features": [
-                "default",
-                "vault",
-            ],
+            "test_features": [],
         },
         "linux-x86_64-html": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-keys:be-block-keys",
                 "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
@@ -88,16 +74,14 @@ write_package_value("rust.crate", {
                 "//third-party/rust:zstd-0.13.3",
             ],
             "examples": {},
-            "features": [
-                "default",
-                "vault",
-            ],
+            "features": [],
             "test_deps": [],
             "test_features": [],
         },
         "macos-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-keys:be-block-keys",
                 "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
@@ -105,19 +89,14 @@ write_package_value("rust.crate", {
                 "//third-party/rust:zstd-0.13.3",
             ],
             "examples": {},
-            "features": [
-                "default",
-                "vault",
-            ],
+            "features": [],
             "test_deps": [],
-            "test_features": [
-                "default",
-                "vault",
-            ],
+            "test_features": [],
         },
         "macos-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-keys:be-block-keys",
                 "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
@@ -125,19 +104,14 @@ write_package_value("rust.crate", {
                 "//third-party/rust:zstd-0.13.3",
             ],
             "examples": {},
-            "features": [
-                "default",
-                "vault",
-            ],
+            "features": [],
             "test_deps": [],
-            "test_features": [
-                "default",
-                "vault",
-            ],
+            "test_features": [],
         },
         "wasi-guest": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-keys:be-block-keys",
                 "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
@@ -145,16 +119,14 @@ write_package_value("rust.crate", {
                 "//third-party/rust:zstd-0.13.3",
             ],
             "examples": {},
-            "features": [
-                "default",
-                "vault",
-            ],
+            "features": [],
             "test_deps": [],
             "test_features": [],
         },
         "windows-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-keys:be-block-keys",
                 "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
@@ -162,19 +134,14 @@ write_package_value("rust.crate", {
                 "//third-party/rust:zstd-0.13.3",
             ],
             "examples": {},
-            "features": [
-                "default",
-                "vault",
-            ],
+            "features": [],
             "test_deps": [],
-            "test_features": [
-                "default",
-                "vault",
-            ],
+            "test_features": [],
         },
         "windows-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-block-commit:be-block-commit",
                 "//projects/be3/crates/be-block-keys:be-block-keys",
                 "//projects/be3/crates/be-lib-parts:be-lib-parts",
                 "//projects/be3/crates/be-wasm-schema:be-wasm-schema",
@@ -182,15 +149,9 @@ write_package_value("rust.crate", {
                 "//third-party/rust:zstd-0.13.3",
             ],
             "examples": {},
-            "features": [
-                "default",
-                "vault",
-            ],
+            "features": [],
             "test_deps": [],
-            "test_features": [
-                "default",
-                "vault",
-            ],
+            "test_features": [],
         },
     },
     "profile_flags": [],

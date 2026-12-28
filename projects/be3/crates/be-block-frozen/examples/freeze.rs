@@ -17,7 +17,8 @@ use be_block_frozen::scene;
 use be_block_graph::{Access, BlockParent};
 use be_block_keys::{InviteCode, RecoveryPhrase};
 use be_block_protocol::{OrganizationKind, OrganizationRole};
-use be_block_store::{ChunkerConfig, MemoryStore};
+use be_block_store::MemoryStore;
+use be_lib_parts::ChunkerConfig;
 use be_server::store::codes::{CodePurpose, CodeRequest};
 use be_server::{
     ServerConfig,

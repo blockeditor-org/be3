@@ -10,7 +10,9 @@ use std::borrow::Cow;
 
 use zstd::{bulk, zstd_safe};
 
-use crate::{StoreError, chunker::ChunkerConfig};
+use be_lib_parts::ChunkerConfig;
+
+use crate::StoreError;
 
 /// The bytes are as they were.
 pub(crate) const PLAIN: u8 = 0;

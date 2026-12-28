@@ -48,9 +48,10 @@ async fn a_session_hands_the_lease_over_without_a_merge() {
 
     let mut returned = harness.second_connection(&token, organization).await;
     let remote = returned.read_block(block).await.head;
+    assert_eq!(remote, Some(second.0));
     assert_eq!(
-        resume(&author.commits, Some(first.0), remote, Some(first.0)).unwrap(),
-        (Resume::FastForward { to: second.0 }, None),
+        author.commits.is_ancestor(first.0, second.0).unwrap(),
+        be_block_store::Descent::Yes,
         "the phone should catch up rather than merge"
     );
 

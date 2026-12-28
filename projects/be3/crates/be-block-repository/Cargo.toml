@@ -6,7 +6,7 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
-be-block-commit = { path = "../be-block-commit", default-features = false }
+be-block-commit = { path = "../be-block-commit" }
 be-block-content = { path = "../be-block-content" }
 be-block-model = { path = "../be-block-model" }
 be-wasm-schema = { path = "../be-wasm-schema" }

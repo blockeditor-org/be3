@@ -6,12 +6,12 @@ license.workspace = true
 
 [dependencies]
 be-block-content = { path = "../be-block-content" }
-be-block-commit = { path = "../be-block-commit", default-features = false }
+be-block-commit = { path = "../be-block-commit" }
 be-wasm-ops = { path = "../be-wasm-ops" }
 be-wasm-schema = { path = "../be-wasm-schema" }
 be-block-protocol = { path = "../be-block-protocol" }
 be-lib-parts = { path = "../be-lib-parts" }
-be-block-session = { path = "../be-block-session", default-features = false }
+be-block-session = { path = "../be-block-session" }
 uuid = { workspace = true, features = ["default", "v4"] }
 
 [lints]
