@@ -8741,7 +8741,7 @@ impl<H: Host> Replicas<H> {
                         let failed = match error {
                             ClientError::MissingObject(_) if retried => {
                                 let _ = io.send(Io::Gone { replica, commit });
-                                return LoadError::Unhad(why);
+                                return LoadError::Gone(why);
                             }
                             ClientError::MissingObject(_) => None,
                             ClientError::Locked(_) => return LoadError::Unhad(why),

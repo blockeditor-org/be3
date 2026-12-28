@@ -35,7 +35,7 @@ offering Delete. One a newer build saved, or not all of which was had, has its e
 The replica is opened again once the server tells another head (`Replicas::read_newer`), as another
 version may save one that reads. One saved with another schema that still reads, as before a field
 was added, opens as any other. Only content that was had and does not read
-(`ClientError::misread`, `load-error.unreadable`), is locked, or is gone for good (`load-error.unhad`)
+(`ClientError::misread`, `load-error.unreadable`), is locked, or is gone for good (`load-error.gone`)
 is unreadable. Its editors show one sentence for it, the same in every app
 (`be_block_content::unopened`), and the reason in full goes to the log.
 

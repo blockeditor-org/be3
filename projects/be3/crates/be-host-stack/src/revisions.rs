@@ -100,7 +100,7 @@ pub(super) async fn load_child(
             .map_err(|error| match error.misread() {
                 Some(misread) => {
                     eprintln!("be-host: a past version of block {source} does not read: {error}");
-                    unopened(Some(misread)).to_owned()
+                    unopened(Some(misread), false).to_owned()
                 }
                 None => error.to_string(),
             })?;
