@@ -41,12 +41,12 @@ fn a_kept_log_a_place_of_which_does_not_read_is_had_again() {
             Row {
                 table: Table::LogPlace,
                 key: row_key(&place_key(placed, 0)),
-                value: Some(vec![VERSION, 0xff]),
+                value: Some(vec![0xff]),
             },
             Row {
                 table: Table::Logs,
                 key: row_key(&headed),
-                value: Some(vec![VERSION, 0xff]),
+                value: Some(vec![0xff]),
             },
         ])
         .unwrap();
