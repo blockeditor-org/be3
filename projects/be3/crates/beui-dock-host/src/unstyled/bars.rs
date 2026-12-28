@@ -1252,23 +1252,20 @@ pub(super) fn DockBarRun(
 fn rest_growth(area: ReadSignal<Option<Rect>>, direction: Direction) -> Memo<f32> {
     let within = use_context::<Springing>();
     let scale = pixels_per_point();
-    let length = StoredCell::new(0.0_f32);
-    create_memo(move || {
-        let Some(area) = area.get() else {
-            return 0.0;
-        };
-        let now = direction.main(area.size());
+    let laid = create_memo(move |last: Option<&(f32, f32)>| {
+        let now = area.get().map_or(0.0, |area| direction.main(area.size()));
         let Some(within) = within.filter(Springing::moves) else {
-            length.set(now);
-            return 0.0;
+            return (now, now);
         };
         let scale = scale.get();
         let rests = now + direction.main(within.grows());
-        if rests > 0.5 {
-            length.set((rests * scale).round() / scale);
-        }
-        length.get() - now
-    })
+        let length = match rests > 0.5 {
+            true => (rests * scale).round() / scale,
+            false => last.map_or(now, |(length, _)| *length),
+        };
+        (length, now)
+    });
+    create_memo(move || laid.with(|(length, now)| length - now))
 }
 
 #[component]
