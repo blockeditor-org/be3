@@ -34,7 +34,9 @@ use std::{
 
 use be_block_client::{ListedBlock, Peer, Write};
 use be_block_commit::CommitId;
-use be_block_content::{BlockContent, BlockMetadata, SEARCH_INDEX, be_block_model::BlockRef};
+use be_block_content::{
+    BlockContent, BlockMetadata, Misread, SEARCH_INDEX, be_block_model::BlockRef,
+};
 use be_block_graph::{Access, BlockParent, SEARCH_INDEX_TYPE};
 use be_block_search_index::{AsyncRead, MERGE_BYTES, SavedParts, SearchIndexContent};
 use be_block_store::{ObjectStore, PartWriter, Vault, Written};
@@ -255,6 +257,9 @@ pub struct Searching {
     /// Roots whose catch-up runs, and those that ran since this device last connected.
     catching: HashSet<Uuid>,
     pub(crate) caught_up: HashSet<Uuid>,
+    /// Those of `catching` whose index was let go of or emptied since they began
+    /// (`catch_up_again`): they run once more.
+    catch_again: HashSet<Uuid>,
     /// Roots caught up again since the device connected, as the server refused what was written
     /// to their index (`write_refused`).
     refused: HashSet<Uuid>,
@@ -424,9 +429,25 @@ impl Searching {
     pub(crate) fn write_refused(&mut self, root: Uuid, may_edit: bool) -> bool {
         let again = !may_edit || self.refused.insert(root);
         if again {
-            self.caught_up.remove(&root);
+            self.catch_up_again(root);
         }
         again
+    }
+
+    /// `root` is caught up again, after the catch-up of it that runs, which may have read its
+    /// index before it changed.
+    fn catch_up_again(&mut self, root: Uuid) {
+        self.caught_up.remove(&root);
+        if self.catching.contains(&root) {
+            self.catch_again.insert(root);
+        }
+    }
+
+    /// The catch-up of `root` ended, having listed all there was, or failed for good.
+    fn was_caught_up(&mut self, root: Uuid) {
+        if !self.catch_again.contains(&root) {
+            self.caught_up.insert(root);
+        }
     }
 
     /// Records that a block was read for a batch: its failures start again from none.
@@ -498,6 +519,15 @@ impl Searching {
     pub(crate) fn redacted(&mut self, block: Uuid, seq: u64) {
         self.redacted.entry(block).or_default().insert(seq);
         self.dirty.insert(block);
+    }
+
+    /// `index` was found damaged and emptied (`remake`): every root is caught up again, those whose
+    /// index holds everything up to its watermark finding nothing to do, and what waited to settle
+    /// the damaged one, whose watermark the empty one has not reached, is let go.
+    fn remade(&mut self, index: Uuid) {
+        self.settle.remove(&index);
+        self.caught_up.clear();
+        self.catch_again.extend(&self.catching);
     }
 
     /// Queues `blocks` to be read whole, every part of them, since the index lacks text it was
@@ -681,7 +711,7 @@ impl Searching {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn state(&self) -> String {
         format!(
-            "indexed: {}, queued: {:?}, writing: {:?}, waiting for an index: {:?}, parked: {:?}, set aside: {:?}, not placed: {:?}, making: {:?}",
+            "indexed: {}, queued: {:?}, writing: {:?}, waiting for an index: {:?}, parked: {:?}, set aside: {:?}, not placed: {:?}, making: {:?}, catching up: {:?}, caught up: {:?}, not caught up until the graph moves past: {:?}",
             self.indexed(),
             self.dirty,
             self.writing,
@@ -690,6 +720,9 @@ impl Searching {
             self.failing.keys(),
             self.unplaced,
             self.creating,
+            self.catching,
+            self.caught_up,
+            self.failed,
         )
     }
 
@@ -1847,6 +1880,12 @@ async fn index(
                     Err(Unwritten::Unreachable(_)) => {
                         held.search.write_unreachable(index, blocks, whole);
                     }
+                    // Written into the empty index, with every other block once the root is
+                    // caught up again.
+                    Err(Unwritten::Damaged(_)) => {
+                        held.search.remade(index);
+                        held.search.reread(blocks);
+                    }
                     // Queued again: what failed may not fail twice. An index that fails every
                     // write waits, and says why. Only the blocks read are: one whose commit
                     // could not be read was left out above, and its read failures count apart.
@@ -2625,9 +2664,7 @@ fn start_catch_ups(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, tasks: 
                 let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
                 held.search.catching.remove(&root);
                 match caught {
-                    Ok(true) => {
-                        held.search.caught_up.insert(root);
-                    }
+                    Ok(true) => held.search.was_caught_up(root),
                     // No head yet: tried again when the graph next moves.
                     Ok(false) => {
                         let revision = held.graph.revision;
@@ -2635,10 +2672,11 @@ fn start_catch_ups(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, tasks: 
                     }
                     Err(error) if error.is_unreachable() => {}
                     Err(error) => {
-                        held.search.caught_up.insert(root);
+                        held.search.was_caught_up(root);
                         held.error = Some(format!("Catching up a search index failed: {error}"));
                     }
                 }
+                held.search.catch_again.remove(&root);
             }
             tasks_held.sync(&peer, &shared);
             crate::changes::wake();
@@ -2685,13 +2723,29 @@ async fn catch_up(
     index: Uuid,
 ) -> Result<bool, be_block_client::ClientError> {
     const PAGE: u32 = 200;
-    let Some(head) = head_of(peer, index).await else {
+    // The server's, not the one last heard of: what others wrote while this device was away says
+    // how far they came, and may be damaged.
+    let head = match server_head(peer, index).await {
+        Some(head) => Some(head),
+        None => head_of(peer, index).await,
+    };
+    let Some(head) = head else {
         return Ok(false);
     };
-    let Ok(content) = load(peer, index, head).await else {
-        return Ok(false);
+    let since = match load(peer, index, head).await {
+        Ok(content) => content.index().watermark(),
+        Err(Unwritten::Damaged(_)) => {
+            if let Err(error) = remake(peer, index, head).await {
+                eprintln!("be-host: the damaged search index {index} was not written over: {error}");
+                return Ok(false);
+            }
+            // What an earlier catch-up listed goes by the watermark that is gone.
+            let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+            held.search.settle.remove(&index);
+            0
+        }
+        Err(_) => return Ok(false),
     };
-    let since = content.index().watermark();
     let mut after = be_block_protocol::ChangeCursor {
         changed: since,
         block: Uuid::max(),
@@ -2826,6 +2880,8 @@ fn settle_indexes(
                 Err(Unwritten::Unreachable(_)) => {
                     held.search.settle_unreachable(index, settle);
                 }
+                // The catch-up of the empty index settles it.
+                Err(Unwritten::Damaged(_)) => held.search.remade(index),
                 // Settled again, first, as a batch is written again.
                 Err(Unwritten::Failed(error)) => {
                     if held.search.settle_failed(index, settle, clock.now()) {
@@ -2903,6 +2959,15 @@ impl<'a, S: ObjectStore> PeerParts<'a, S> {
             pace: Pace::new(),
         }
     }
+
+    /// Why a batch or compaction reading these was not written.
+    fn unwritten(&self, error: be_lib_search::Error) -> Unwritten {
+        match error {
+            _ if self.gone.get() => Unwritten::Moved(error.to_string()),
+            be_lib_search::Error::Corrupt(_) => Unwritten::Damaged(error.to_string()),
+            _ => Unwritten::Failed(error.to_string()),
+        }
+    }
 }
 
 impl<S: ObjectStore> AsyncRead for PeerParts<'_, S> {
@@ -2970,16 +3035,13 @@ async fn load<S: ObjectStore>(
     peer: &Peer<S>,
     index: Uuid,
     head: CommitId,
-) -> Result<SearchIndexContent, String> {
-    let commit = peer
-        .load_head(index, head)
-        .await
-        .map_err(|error| error.to_string())?;
-    let stored = peer
-        .load_first_part(&commit.manifest)
-        .await
-        .map_err(|error| error.to_string())?;
-    SearchIndexContent::from_stored(&stored).map_err(|error| error.to_string())
+) -> Result<SearchIndexContent, Unwritten> {
+    let commit = peer.load_head(index, head).await?;
+    let stored = peer.load_first_part(&commit.manifest).await?;
+    SearchIndexContent::from_stored(&stored).map_err(|error| match error.misread() {
+        Misread::Damaged => Unwritten::Damaged(error.to_string()),
+        Misread::Newer => Unwritten::Failed(error.to_string()),
+    })
 }
 
 /// Blocks a test makes every read of fail, as a commit that cannot be fetched does, with the
@@ -3115,15 +3177,19 @@ pub enum Unwritten {
     /// The server could not be reached (`ClientError::is_unreachable`): written again on the
     /// next connection.
     Unreachable(String),
+    /// What the head holds is not what an index is, nor what a newer build saved: an empty index is
+    /// written over it (`remake`), and every block is indexed into it anew.
+    Damaged(String),
     Failed(String),
 }
 
 impl std::fmt::Display for Unwritten {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Moved(error) | Self::Unreachable(error) | Self::Failed(error) => {
-                formatter.write_str(error)
-            }
+            Self::Moved(error)
+            | Self::Unreachable(error)
+            | Self::Damaged(error)
+            | Self::Failed(error) => formatter.write_str(error),
         }
     }
 }
@@ -3138,6 +3204,38 @@ impl From<be_block_client::ClientError> for Unwritten {
     }
 }
 
+/// Sets aside what waits of each index whose head on the server is damaged, which no merge reads,
+/// so it is let go and the root caught up again (`Searching::write_refused`). What waits on one a
+/// newer build saved, or that could not be read for now, goes on waiting.
+pub(crate) async fn let_go_over_damaged(peer: &Peer<Store>, shared: &Mutex<Shared>) {
+    let indexes: Vec<Uuid> = {
+        let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        held.graph
+            .below(BlockParent::Root)
+            .filter_map(|node| index_of(&held.graph, &held.search.named, node.id))
+            .filter(|index| !peer.pending_commits(*index).is_empty())
+            .collect()
+    };
+    for index in indexes {
+        if let Some(head) = peer.known_remote_head(index)
+            && let Err(Unwritten::Damaged(_)) = load(peer, index, head).await
+            && let Err(error) = peer.set_uncombined_aside(index).await
+        {
+            eprintln!("be-host: could not let go of what a search index was not merged with: {error}");
+        }
+    }
+}
+
+/// Writes an empty index over the damaged one at `head`: it is only worked out from the blocks, and
+/// its watermark is where the next catch-up starts (`Searching::remade`).
+async fn remake<S: ObjectStore>(
+    peer: &Peer<S>,
+    index: Uuid,
+    head: CommitId,
+) -> Result<(), Unwritten> {
+    seal_index(peer, index, head, &SearchIndexContent::default()).await
+}
+
 /// Applies a batch to the index's newest head and seals the commit into the outbox, answering
 /// the documents the index lacks text for (a put without text whose entry is gone or holds
 /// another part's: `held` was read from an older head), for the indexer to read whole again.
@@ -3146,7 +3244,7 @@ impl From<be_block_client::ClientError> for Unwritten {
 /// A head the server named can be gone by the time its objects are read (`Unwritten::Moved`):
 /// unless this device built on it, the batch is applied again to the server's head, a few
 /// times while that keeps moving. The compaction that goes with it makes no merge reading more
-/// than `bytes` (`MERGE_BYTES`).
+/// than `bytes` (`MERGE_BYTES`). A damaged index is emptied, and the batch given back.
 pub async fn write<S: ObjectStore>(
     peer: &Peer<S>,
     index: Uuid,
@@ -3162,13 +3260,15 @@ pub async fn write<S: ObjectStore>(
     // of, writes just the batch.
     let first = std::cell::Cell::new(true);
     let write = |head| {
-        write_at(
-            peer,
-            index,
-            head,
-            batch.clone(),
-            first.replace(false).then_some((now, bytes)),
-        )
+        let compact_at = first.replace(false).then_some((now, bytes));
+        let written = write_at(peer, index, head, batch.clone(), compact_at);
+        async move {
+            let written = written.await;
+            if let Err(Unwritten::Damaged(_)) = written {
+                remake(peer, index, head).await?;
+            }
+            written
+        }
     };
     let written = on_newer_heads(head, write, || server_head(peer, index)).await;
     if let Err(Unwritten::Unreachable(_)) = written
@@ -3191,10 +3291,7 @@ pub async fn compact_past<S: ObjectStore>(
     head: CommitId,
     cap: u64,
 ) -> Result<bool, Unwritten> {
-    let commit = peer.load_head(index, head).await?;
-    let stored = peer.load_first_part(&commit.manifest).await?;
-    let mut content = SearchIndexContent::from_stored(&stored)
-        .map_err(|error| Unwritten::Failed(error.to_string()))?;
+    let mut content = load(peer, index, head).await?;
     if !content.merges_over(cap) {
         return Ok(false);
     }
@@ -3211,10 +3308,7 @@ pub async fn compact_past<S: ObjectStore>(
             u64::MAX,
         )
         .await
-        .map_err(|error| match parts.gone.get() {
-            true => Unwritten::Moved(error.to_string()),
-            false => Unwritten::Failed(error.to_string()),
-        })?;
+        .map_err(|error| parts.unwritten(error))?;
     if content.index().parts() == before {
         return Ok(false);
     }
@@ -3274,18 +3368,10 @@ async fn write_at<S: ObjectStore>(
     mut batch: Batch,
     compact_at: Option<(i64, u64)>,
 ) -> Result<Vec<DocId>, Unwritten> {
-    let commit = peer.load_head(index, head).await?;
-    let stored = peer.load_first_part(&commit.manifest).await?;
-    let mut content = SearchIndexContent::from_stored(&stored)
-        .map_err(|error| Unwritten::Failed(error.to_string()))?;
+    let mut content = load(peer, index, head).await?;
     let parts = PeerParts::new(peer);
-    let unwritten = |error: String| match parts.gone.get() {
-        true => Unwritten::Moved(error),
-        false => Unwritten::Failed(error),
-    };
-    outdate_ancestors(&parts, &content, &mut batch)
-        .await
-        .map_err(unwritten)?;
+    let unwritten = |error| parts.unwritten(error);
+    outdate_ancestors(&parts, &content, &mut batch).await?;
     let needs_text = content
         .apply(
             &parts,
@@ -3294,7 +3380,7 @@ async fn write_at<S: ObjectStore>(
             parts.peer.latest_believed(),
         )
         .await
-        .map_err(|error| unwritten(error.to_string()))?;
+        .map_err(unwritten)?;
     // The device that writes a batch compacts a few segments with it, so queries read few.
     // What it saved stays pinned (`out`) until the seal names it.
     let mut out = None;
@@ -3304,7 +3390,7 @@ async fn write_at<S: ObjectStore>(
         content
             .compact(&parts, &*saving, Uuid::new_v4().into_bytes(), now, bytes)
             .await
-            .map_err(|error| unwritten(error.to_string()))?;
+            .map_err(unwritten)?;
     }
     seal_index(peer, index, head, &content).await?;
     drop(out);
@@ -3390,7 +3476,7 @@ async fn outdate_ancestors<S: ObjectStore>(
     parts: &PeerParts<'_, S>,
     content: &SearchIndexContent,
     batch: &mut Batch,
-) -> Result<(), String> {
+) -> Result<(), Unwritten> {
     // Each block's entries by key, read once however many of its documents the batch changes.
     let mut entries: HashMap<Vec<u8>, HashMap<String, be_lib_search::Entry>> = HashMap::new();
     let changes = batch
@@ -3412,7 +3498,7 @@ async fn outdate_ancestors<S: ObjectStore>(
             let read = content
                 .entries_of(&mut table, parts, &doc.block)
                 .await
-                .map_err(|error| error.to_string())?;
+                .map_err(|error| parts.unwritten(error))?;
             entries.insert(
                 doc.block.clone(),
                 read.into_iter()
@@ -3440,8 +3526,7 @@ async fn outdate_ancestors<S: ObjectStore>(
         let newer = match descends.entry((new_id, old_id)) {
             std::collections::hash_map::Entry::Occupied(told) => *told.get(),
             std::collections::hash_map::Entry::Vacant(untold) => {
-                let told = parts.peer.descends(new_id, old_id).await;
-                *untold.insert(told.map_err(|error| error.to_string())?)
+                *untold.insert(parts.peer.descends(new_id, old_id).await?)
             }
         };
         if newer {
@@ -3492,7 +3577,8 @@ pub async fn search_index<S: ObjectStore>(
         return Ok(Vec::new());
     };
     load(peer, index, head)
-        .await?
+        .await
+        .map_err(|error| error.to_string())?
         .search(&PeerParts::new(peer), query, limit, peer.latest_believed())
         .await
         .map_err(|error| error.to_string())
@@ -3665,7 +3751,7 @@ async fn run(
                 .search(&PeerParts::new(peer), &query, HITS, peer.latest_believed())
                 .await
                 .map_err(|error| error.to_string()),
-            Err(error) => Err(error),
+            Err(error) => Err(error.to_string()),
         };
         let Ok(hits) = hits else {
             exact = false;

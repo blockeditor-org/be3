@@ -2617,6 +2617,9 @@ impl Session<'_> {
             .replicas
             .settle_outbox((peer, shared), draining, sent)
             .await;
+        if merged {
+            super::search::let_go_over_damaged(peer, shared).await;
+        }
         // What was kept since the last drain, a merge waiting behind what goes first among it.
         if self.replicas.take_kept() {
             self.tasks.0.sync(peer, shared);
