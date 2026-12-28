@@ -17,8 +17,8 @@ The look was settled with the user in a mockup, private to them: https://claude.
   projects/be3/guides/beui/docking.md, Tabs that hold documents, describes it. A document a link opens goes in the tab of the one it was in.
   So does a document's history, beside it, and the page a row of the settings opens. A document in a window of the desktop's own
   (be-app-desktop) has no History yet: `RevisionHistory` and the bar over a previewed revision are be-app-workspace's.
-- A phone's bar belongs to the page and slides with it. The title is Rename (`Pin::Title`), and a count opens the
-  open tabs. Back closes what it leaves.
+- A phone's bar stays still over the pages. A swipe on its title goes through the tab's documents, and a tap lists them
+  and the other open tabs. docking.md, Back and the switcher, describes it.
 - Quick open (Ctrl+P, be-root) finds names in the table of names. New and the editors' `pick_block` have a picker of their own (be-app-workspace).
 
 ## Rules
@@ -61,14 +61,9 @@ were when the dock is wide again. Splitting on a phone always splits inside the 
 ### The phone
 
 - **The order of a tab's documents** is its panes' order, then each row's. It is read from the tree, not kept.
-- **The bar** is drawn once by the stacked dock, over the pages. A move is one value: the page left, the page
-  gone to, which kind (opened, back, beside) and how far, 0 to 1. The pages and the bar both read it, so letting go
-  midway takes both back. In the bar only what differs changes, in place: title, icon, the marks, back, the document's own buttons.
-  The title crosses over in a short stretch about halfway, nudged 24 points the way the page goes.
-- **A swipe on the bar's middle** goes to the next document. After the last comes Add, the picker. A vertical drag, or one on
-  a button, is not a swipe. A second swipe during a move ends the first at once and starts from there.
-- **The switcher** opens from the title: this tab's documents as cards with Add, then the other tabs, open ones and then
-  closed ones, newest first. It replaces the count. Rename goes first in More.
+- **A swipe past the last document** comes to Add, the picker (step 10), which the switcher has beside this tab's
+  documents too. Until then the page resists there.
+- **The switcher** lists closed tabs after the open ones, newest first (step 7).
 - **Two at once.** Dropping a card on a half, or Put beside in More, splits the tab and shows its panes together: the
   two shown last, one above the other, or side by side when the window is wider than high. Each has its bar. Pulling
   the divider to an end shows one alone and leaves the split in the layout. Going to a tab from the files or the
@@ -85,7 +80,7 @@ from branch b/back-opens, and the page's slide from b/page-opens; this plan adds
 
 - Back to the files closes the document it leaves with those that links brought into its tab from it, and step 7
   puts the whole tab in Recent.
-- A document reached by a swipe or the switcher keeps the back it had. One open already that a link goes to has the
+- One open already that a link goes to has the
   link's document as its way back instead, and none once back went there.
 
 ### Recent
@@ -111,46 +106,28 @@ children (`BlockQuery`), as the files do.
 ## What makes it hard
 
 - **Joined chrome.** The workspace's dock is itself joined into the root's, so groups made by the person lie between two
-  pinned ones. The stacked bar, the marks and the switcher ask for the tab at the top row and for the document, not only for `standing_in`.
-- **Focus.** A tab goes back to the pane, and the document in it, that had the focus last. A move by swipe gives the keyboard to
-  the page only once it rests, and closes the on-screen keyboard as the swipe starts. Turning back changes no focus.
+  pinned ones.
+- **Focus.** A tab goes back to the pane, and the document in it, that had the focus last.
 - **Saved layouts.** What is new is whether a tab's panes show together (step 8) and Recent (step 7).
-- **A neighbour that is not open yet.** A swipe shows a page whose app may not have started. b/page-opens says how such a
-  page looks as it slides in. *Trial, in step 5:* time from the finger's first move to the neighbour's first whole
-  picture, on the phone scenario. If it is over 250 ms cold, open the neighbours once the tab has been at rest for a second.
+- **A neighbour that is not open yet.** It opens as the swipe begins. On `app-notes-on-a-phone` the next note is shown
+  254 ms after the finger's first move in the first swipe after a restart, and 228 ms in the next, most of it the slide.
+  Opening the neighbours of a tab at rest would save those 26 ms at most, so nothing does. Both notes are the text
+  app's: a neighbour whose app has yet to start is not measured.
 
 ## Steps
 
-Steps 4, 5 and 8 change the dock crates, as projects/be3/plans/a_shared_layout_tree.md step 2 does: run each in turn with that plan's, never in parallel.
+Step 8 changes the dock crates, as projects/be3/plans/a_shared_layout_tree.md step 2 does: run it in turn with that plan's, never in parallel.
 
-4. **The bar that stays.** Being built apart from this plan: b/page-opens slides the page under a still bar, for
-   opening and back, b/back-opens says who opened a page, and b/bars-float lays the bar over the page with insets
-   (glass.md's step 4). What is left here is what those did not make of "The phone" above: one value for a move that
-   a swipe can drive too. A side pane of a document (its history) is no page a swipe comes to: a swipe while it shows
-   goes from its document to that one's neighbours. Done when: a test steps a back gesture to a third, two thirds and back to none, and finds
-   the bar's rectangle the same in every frame and its title and buttons as they were; paintings at 0, 0.4, 0.6 and 1
-   of an opening and a back; reduced motion changes page and bar at once; `app-gestures` on a phone is no slower than
-   before.
-   Depends on: b/page-opens, b/back-opens and b/bars-float landed.
-   Crates: beui-dock-host, beui-components-unstyled, beui-components-styled.
-5. **Swiping and the switcher.** The swipe, the marks, the switcher from the title, and Rename in More. glass.md's bar
-   loses its count. Done when: touch tests go through three documents with three swipes 30 ms apart, turn one back,
-   and scroll a page and press each button without a swipe; the switcher's test finds this tab's documents, then the
-   other open tabs newest first (closed ones come with step 7); the trial's times are written here.
-   Depends on: step 4.
-   Crates: beui-dock-state, beui-dock-host, be-sdk-shell, be-app-workspace.
 7. **Recent holds tabs.** Done when: a tab with a split closed and opened from Recent has the same documents, split,
    and scroll positions, also after a restart; back to the files on a phone puts it there; the files show Recent at
    the top at both sizes, and the switcher lists closed tabs after the open ones.
    projects/be3/guides/blocks/workspaces.md describes it.
-   Depends on: step 5.
    Crates: be-block, be-sdk-shell, be-app-workspace, be-app-file-tree.
 8. **Two at once on a phone.** Done when: touch tests drop a card on each half, upright and on its side, move the
    divider, and pull it to each end; opened wide, the layout has the same split; the on-screen keyboard leaves the
    half being typed in visible.
-   Depends on: step 5.
    Crates: beui-dock-state, beui-dock-host, be-sdk-beui.
-10. **The one picker.** Done when: Ctrl+P, Add, New and every `pick_block` show it; host tests at both sizes find one
+10. **The one picker.** Done when: Ctrl+P, Add, New and every `pick_block` show it, Add from the switcher and by a swipe past the last document; host tests at both sizes find one
     of a hundred blocks named Budget by its folder, browse to a folder, and make a document there;
     `PaletteMode::Blocks` and the pages it replaces are gone; `app-gestures` times it against the palette it replaces.
     Depends on: step 7.

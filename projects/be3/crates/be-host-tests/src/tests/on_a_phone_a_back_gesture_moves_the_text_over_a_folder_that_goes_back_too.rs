@@ -8,7 +8,7 @@ fn across(host: &mut HostTest) -> f32 {
 /// The files, opened to a folder, go back too, to the files above. A text swiped back shows them
 /// beneath it, and still has the gesture to its end: it follows the finger, comes back once the
 /// gesture is cancelled, or the app left in the middle of it, is caught by another begun on its way,
-/// and goes at the next, its tab with it.
+/// and goes at the next, its tab with it. What is open over the files closes on back before them.
 #[test]
 fn on_a_phone_a_back_gesture_moves_the_text_over_a_folder_that_goes_back_too() {
     let mut host = HostTest::start(Options::default());
@@ -71,7 +71,9 @@ fn on_a_phone_a_back_gesture_moves_the_text_over_a_folder_that_goes_back_too() {
     host.gone("Pane \"Text\"");
     assert_eq!(host.place("Pane \"Files\"").0, 0.0, "the files are whole");
     host.wait("#file-tree.back");
-    host.wait("Button \"No open tabs\"");
+    nothing_open(&mut host);
+    // The list over the files had that back, not the folder beneath it.
+    host.wait("#file-tree.back");
 
     host.run(&["back"]);
     host.pause(1000);

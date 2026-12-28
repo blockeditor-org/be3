@@ -77,6 +77,8 @@ struct Inner {
     again: Cell<Option<Timer>>,
     /// Whether whether back is taken is to be worked out again after the next input pass.
     refreshing: Cell<bool>,
+    /// Whether an open layer shuts out everything beneath it.
+    blocks: Cell<Option<Signal<bool>>>,
 }
 
 #[derive(Clone)]
@@ -85,6 +87,7 @@ struct LayerStack(Rc<Inner>);
 fn stack() -> LayerStack {
     tree_local(|| {
         let stack = LayerStack(Rc::default());
+        stack.0.blocks.set(Some(create_signal(false)));
         let heard = stack.clone();
         layers::set_layer_listener(Callback::new(move |report| heard.heard(report)));
         // Whether back is taken follows the layers: one opening or closing changes which
@@ -388,6 +391,10 @@ impl LayerStack {
     fn refresh(&self) {
         let (facts, _) = self.facts();
         layers::set_wants_back(!targets(&LayerEvent::Back, &facts).is_empty());
+        if let Some(blocks) = self.0.blocks.get() {
+            let mut open = facts.iter().skip(1);
+            blocks.set(open.any(|layer| layer.policy == LayerPolicy::BlocksAll));
+        }
     }
 }
 
@@ -538,6 +545,13 @@ fn listen(enabled: Prop<bool>, step: bool, handler: impl Fn(BackGesture) -> bool
 /// its back handler hears it first, and a layer that may not close stays.
 pub fn dismiss_layer(overlay: NodeId, reason: Dismiss) {
     stack().asked(overlay, reason);
+}
+
+/// Whether a layer open in this document (a menu, a dialog, a sheet), not on its way out, shuts out
+/// everything beneath it: back is its own to hear, whatever is embedded beneath goes back too.
+pub fn layer_blocks() -> ReadSignal<bool> {
+    let blocks = stack().0.blocks.get();
+    blocks.expect("the stack was made with it").read_only()
 }
 
 /// What an overlay's beak points from, for the face that draws it to say.
