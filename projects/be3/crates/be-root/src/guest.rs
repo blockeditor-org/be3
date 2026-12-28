@@ -1401,6 +1401,8 @@ impl Root {
     fn ask_close(&self, stopping: bool) {
         if let Some(waits) = &*self.close_waits.borrow() {
             if waits.stopping || !stopping {
+                waits.raised.set(false);
+                self.redraw.ask();
                 return;
             }
             waits.stops.close();
@@ -2068,11 +2070,19 @@ impl Root {
             self.answer_close(HostCommand::StayOpen);
         } else if waited == Some(false) {
             self.answer_close(HostCommand::Close);
-        } else if waited == Some(true) && late {
-            if let Some(waits) = self.close_waits.take() {
-                waits.stops.close();
+        } else if late {
+            // The window may be minimised, or behind others, whatever dialog it shows.
+            if let Some(waits) = &*self.close_waits.borrow()
+                && !waits.raised.replace(true)
+            {
+                ask_host(HostCommand::Raise);
             }
-            self.close_discards.set(true);
+            if waited == Some(true) {
+                if let Some(waits) = self.close_waits.take() {
+                    waits.stops.close();
+                }
+                self.close_discards.set(true);
+            }
         }
         let (reauthenticating, signing_in, discarding, leaving, pairing) = {
             let core = self.core.borrow();
@@ -2653,6 +2663,8 @@ struct CloseWait {
     stopping: bool,
     /// The frame clock's time of the first frame since.
     since: Cell<Option<Duration>>,
+    /// Whether the host raised its window for it since it was last asked to close.
+    raised: Cell<bool>,
     /// Whether anything is unsaved, once that is known, or an editor did not finish closing.
     unsaved: Rc<Cell<Option<bool>>>,
     /// Rung as the person stops it.

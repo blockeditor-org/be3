@@ -369,7 +369,8 @@ redraw presents; until that redraw, further input and due updates wait for it, w
 a frame for them first (`presents.rs`), rather than each running a whole frame nobody sees:
 on Windows a redraw (`WM_PAINT`) comes only once the message queue is empty, and a
 1000 Hz mouse kept it waiting behind a frame per move. A redraw that never comes (a
-minimised window) holds input back at most `REDRAW_WAIT`. On Windows the event loop
+minimised window) holds input back at most `REDRAW_WAIT`, and a wake or a close has its frame
+without it after as long. On Windows the event loop
 holds the timer resolution at 1 ms (`timer_resolution.rs`), since timed waits otherwise
 end on the 15.6 ms tick, past the deadline a frame waits for its apps until. Raw device events
 (`device_event`) are listened to only while the pointer is locked, their one use: on Windows
