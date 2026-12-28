@@ -1,5 +1,5 @@
 //! The core's half of checking paint (`crate::paint_tools`): painting a window again from
-//! scratch and naming the nodes where it differs.
+//! scratch and naming the nodes where it differs, and the same of its accessibility tree.
 
 use super::*;
 
@@ -117,6 +117,17 @@ impl Document {
                     },
                 ),
             }
+        }
+    }
+
+    /// Panics where `kept`, the accessibility tree as marks alone keep it, is not what `fresh`, made
+    /// from nothing, is.
+    pub(crate) fn verify_accessibility(&self, kept: &AccessibilityTree, fresh: &AccessibilityTree) {
+        if let Some((node, why)) = kept.differs_from(fresh) {
+            let chain = node.map_or_else(String::new, |node| self.node_chain(node));
+            panic!(
+                "the kept accessibility tree differs from one made from scratch: {chain}: {why}"
+            );
         }
     }
 

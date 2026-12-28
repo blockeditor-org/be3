@@ -490,6 +490,9 @@ impl Element for CanvasNode {
                 self.laid.push((*item, slot));
             }
         }
+        if was_laid != self.laid {
+            doc.arena.shows_others(host);
+        }
         if was_laid != self.laid || painted != (self.host, self.shift, self.zoom) {
             doc.arena.note_relaid(host);
         }
@@ -680,7 +683,7 @@ impl Document {
     }
 
     pub fn set_canvas_on_reveal(&mut self, canvas: NodeOf<CanvasNode>, on_reveal: Callback<Vec2>) {
-        self.arena.touch_mut_as::<CanvasNode>(canvas).on_reveal = on_reveal;
+        self.arena.state_mut_as::<CanvasNode>(canvas).on_reveal = on_reveal;
     }
 
     pub fn set_canvas_scrolls_across(&mut self, canvas: NodeOf<CanvasNode>, scrolls: bool) {
@@ -759,7 +762,7 @@ impl Document {
 
     pub fn set_canvas_item_pointer(&mut self, item: NodeOf<CanvasItemNode>, pointer: bool) {
         if self.arena.get_as::<CanvasItemNode>(item).pointer != pointer {
-            self.arena.touch_mut_as::<CanvasItemNode>(item).pointer = pointer;
+            self.arena.state_mut_as::<CanvasItemNode>(item).pointer = pointer;
         }
     }
 

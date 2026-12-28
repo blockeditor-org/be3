@@ -1100,7 +1100,7 @@ impl Document {
     }
 
     pub fn set_text_on_truncated(&mut self, text: NodeOf<TextNode>, on_truncated: Callback<bool>) {
-        let node = self.arena.touch_mut_as::<TextNode>(text);
+        let node = self.arena.state_mut_as::<TextNode>(text);
         node.on_truncated = on_truncated;
         node.truncated.set(false);
     }
@@ -1250,7 +1250,7 @@ impl Document {
         let node = self.arena.get_as::<TextNode>(text);
         if node.handles != handles {
             let node = match node.hung {
-                true => self.arena.touch_mut_as::<TextNode>(text),
+                true => self.arena.state_mut_as::<TextNode>(text),
                 false => self.arena.paint_mut_as::<TextNode>(text),
             };
             node.handles = handles;
