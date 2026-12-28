@@ -86,8 +86,8 @@ fn root_element(build: impl FnOnce() -> NodeId) -> Node {
     if let Some(colors) = element(colors) {
         beui_tree::reactive::IntoSlotHost::<Node>::into_slot_host(&colors).append(css.clone());
     }
-    let definitions = crate::colors::definitions();
-    create_binding(move || css.set_text(definitions.with(crate::colors::stylesheet)));
+    let colors = crate::colors::sheet();
+    create_binding(move || css.set_text(colors.with(crate::colors::stylesheet)));
     let chosen = crate::page::chosen_theme();
     create_binding(move || {
         let scheme = chosen.get().map(|theme| match ColorScheme::from(theme) {

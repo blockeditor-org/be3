@@ -140,17 +140,13 @@ impl Element for BeakNode {
         let turned = painter
             .with_clip_rect(clip)
             .rotated(centre, std::f32::consts::FRAC_PI_4);
-        turned.rect_filled(
-            square,
-            tip,
-            doc.preferences().resolve_color(self.style.fill),
-        );
+        turned.rect_filled(square, tip, painter.color(doc, self.style.fill));
         if let Some(outline) = self.style.outline {
             turned.rect_stroke(
                 square,
                 tip,
                 outline.width,
-                doc.preferences().resolve_color(outline.color),
+                painter.color(doc, outline.color),
             );
         }
     }
