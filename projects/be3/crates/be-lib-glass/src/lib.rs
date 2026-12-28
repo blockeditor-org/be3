@@ -28,6 +28,8 @@ pub const SPILL: f32 = THICKNESS * 2.0;
 /// the face of the lowest slab is.
 const FOCAL: f32 = 1.2;
 const LOWEST: f32 = 5.5;
+/// How far the floor is under all the slabs (`FLOOR` in `glass.wgsl`).
+const FLOOR: f32 = 6.15;
 /// How far from itself a pixel of glass shows what is behind it, in points.
 pub const REACH: f32 = 80.0;
 /// How far around a pixel the light its edges mirror is from, in points.
@@ -39,6 +41,12 @@ const SCATTER: f32 = 36.0;
 /// multiples of, so that each of them is exact.
 const LEVELS: u32 = 7;
 const STEP: u32 = 256;
+/// How many pixels of the picture, across and down, one of `Picture::soft` stands for (`SOFT` in
+/// `glass.wgsl`), and how far a pixel scatters light, in pixels, for that to be fine enough.
+const SOFT: u32 = 4;
+const SOFTENED: f32 = 2.0 * SOFT as f32;
+/// How far from itself a pixel of glass may read that, in points: light goes aside in the glass.
+const ASIDE: f32 = 8.0;
 /// The format of a picture, which holds sRGB-encoded values.
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
@@ -183,6 +191,7 @@ struct Globals {
 struct Slab {
     rect: [f32; 4],
     depth: [f32; 4],
+    soft: [f32; 4],
 }
 
 #[repr(C)]
@@ -206,6 +215,7 @@ pub struct Glass {
     plate: wgpu::RenderPipeline,
     glass: wgpu::RenderPipeline,
     shrink: wgpu::RenderPipeline,
+    soften: wgpu::RenderPipeline,
     clear: wgpu::RenderPipeline,
 }
 
@@ -220,6 +230,8 @@ pub struct Picture {
     /// All of the copy, and each of its levels to draw into and to read.
     reads: wgpu::BindGroup,
     levels: Vec<(wgpu::TextureView, wgpu::BindGroup)>,
+    /// That as the frost of the slab being drawn shows it, to draw into and to read.
+    soft: (wgpu::TextureView, wgpu::BindGroup),
 }
 
 /// The slabs of one frame, where they are in a picture.
@@ -236,6 +248,8 @@ pub struct Laid {
 /// How a slab is drawn, in the picture's pixels.
 struct Parts {
     opacity: f64,
+    /// How far around a pixel its frost reads `Picture::soft`, if it does.
+    softened: Option<f32>,
     sees: Vec<Rect>,
     /// The insides of plates, which are but filled, each with its piece.
     insides: Vec<(u32, Rect)>,
@@ -280,11 +294,12 @@ impl Picture {
         self.size
     }
 
-    /// How many bytes its textures take: itself, its copy and the halvings of that.
+    /// How many bytes its textures take: itself, its copy and the halvings of that, and what
+    /// frost shows of it.
     pub fn bytes(&self) -> u64 {
         let pixels = u64::from(self.size.0) * u64::from(self.size.1);
         let halved: u64 = (0..LEVELS).map(|level| pixels >> (2 * level)).sum();
-        4 * (pixels + halved)
+        4 * (pixels + halved + pixels / u64::from(SOFT * SOFT))
     }
 
     /// Whether a frame of `size` pixels fits in it.
@@ -363,6 +378,7 @@ impl Glass {
             })
         };
         let bound = layout(&[Some(&scene), Some(&behind)]);
+        let glass = layout(&[Some(&scene), Some(&behind), Some(&behind)]);
         // What is laid at an opacity keeps the rest of what it is laid on.
         let laid = wgpu::BlendComponent {
             src_factor: wgpu::BlendFactor::Constant,
@@ -402,8 +418,9 @@ impl Glass {
         };
         Self {
             plate: pipeline(&bound, "plateFragment", Some(over)),
-            glass: pipeline(&bound, "glassFragment", Some(over)),
+            glass: pipeline(&glass, "glassFragment", Some(over)),
             shrink: pipeline(&bound, "shrinkFragment", None),
+            soften: pipeline(&bound, "softFragment", None),
             clear: pipeline(&layout(&[]), "clearFragment", None),
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("behind glass"),
@@ -440,7 +457,7 @@ impl Glass {
     pub fn picture(&self, size: (u32, u32)) -> Picture {
         let size = self.rounded(size);
         let levels = LEVELS;
-        let texture = |label, format, mip_level_count, usage| {
+        let texture = |label, size: (u32, u32), mip_level_count, usage| {
             self.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some(label),
                 size: wgpu::Extent3d {
@@ -451,7 +468,7 @@ impl Glass {
                 mip_level_count,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
-                format,
+                format: FORMAT,
                 usage,
                 view_formats: &[],
             })
@@ -459,16 +476,19 @@ impl Glass {
         let drawn = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
         let picture = texture(
             "a picture with glass",
-            FORMAT,
+            size,
             1,
             drawn | wgpu::TextureUsages::COPY_SRC,
         );
         let behind = texture(
             "behind glass",
-            FORMAT,
+            size,
             levels,
             drawn | wgpu::TextureUsages::COPY_DST,
         );
+        let part = |side: u32| side.div_ceil(SOFT);
+        let soft = texture("behind frost", (part(size.0), part(size.1)), 1, drawn);
+        let soft = soft.create_view(&wgpu::TextureViewDescriptor::default());
         let reads = |view: &wgpu::TextureView| {
             self.device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("behind glass"),
@@ -480,6 +500,7 @@ impl Glass {
             })
         };
         Picture {
+            soft: (soft.clone(), reads(&soft)),
             device: self.device.clone(),
             size,
             view: picture.create_view(&wgpu::TextureViewDescriptor::default()),
@@ -522,6 +543,7 @@ impl Glass {
                 ]
             };
             let first = pieces.len();
+            let mut frost = 0.0_f32;
             let panes = || slab.panes.iter();
             for pane in panes() {
                 let look = &pane.look;
@@ -530,6 +552,8 @@ impl Glass {
                 let [top_left, top_right, bottom_right, bottom_left] = pane
                     .radii
                     .map(|radius| radius.max(PIECE_RADIUS).min(least) * unit);
+                let frosted = look.frost.min(SCATTER * unit);
+                frost = frost.max(frosted);
                 let [red, green, blue] = look.glow;
                 let linear = |channel: u8| (f32::from(channel) / 255.0).powf(2.2);
                 let plate = look.plate.unwrap_or_default().map(linear);
@@ -542,7 +566,7 @@ impl Glass {
                         f32::from(u8::from(look.plate.is_some())),
                         f32::from(u8::from(look.reflects)),
                     ],
-                    glow: [red, green, blue, look.frost.min(SCATTER * unit)],
+                    glow: [red, green, blue, frosted],
                     edge: [
                         look.edge[0],
                         look.edge[1],
@@ -563,14 +587,25 @@ impl Glass {
                 });
             }
             let count = pieces.len() - first;
+            // As `beyondFrost` has it on the floor, straight under the eye. On a slab closer by it is
+            // less by a tenth, which no one sees.
+            let floor = frost * (1.0 + 0.35 * (FLOOR - face - 2.0 * half));
+            let scattered = floor / FLOOR * FOCAL * size.1 as f32;
+            let aside = ASIDE * pixels_per_point;
+            let softened = (scattered >= SOFTENED).then_some(aside);
             placed.push(Slab {
                 rect: rect(slab.bounds()),
                 depth: [face + half, half, first as f32, count as f32],
+                soft: match softened {
+                    Some(aside) => [frost, scattered, aside, 0.0],
+                    None => [0.0; 4],
+                },
             });
             let insides = slab.insides(pixels_per_point);
             let held = insides.iter().map(|(_, inside)| *inside).collect();
             parts.push(Parts {
                 opacity: f64::from(slab.opacity),
+                softened,
                 sees: slab.around(held, pixels_per_point),
                 insides: insides
                     .into_iter()
@@ -664,6 +699,9 @@ impl Glass {
     ) {
         self.copy_behind(encoder, picture, laid, seen);
         let parts = &laid.slabs[slab];
+        if let Some(aside) = parts.softened {
+            self.soften(encoder, picture, laid, slab, damage, aside);
+        }
         let mut pass = picture.pass(encoder);
         let opacity = parts.opacity;
         pass.set_blend_constant(wgpu::Color {
@@ -674,6 +712,7 @@ impl Glass {
         });
         pass.set_bind_group(0, &laid.scene, &[]);
         pass.set_bind_group(1, &picture.reads, &[]);
+        pass.set_bind_group(2, &picture.soft.1, &[]);
         let slab = slab as u32;
         let mut fill = |pipeline, rect: &Rect, which: u32| {
             for area in damage {
@@ -692,6 +731,44 @@ impl Glass {
         }
         for part in &parts.sees {
             fill(&self.glass, part, slab);
+        }
+    }
+
+    /// Draws what the frost of slab `slab` shows of what is behind it, `aside` around where that is
+    /// within `damage`.
+    fn soften(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        picture: &Picture,
+        laid: &Laid,
+        slab: usize,
+        damage: &[Rect],
+        aside: f32,
+    ) {
+        let sees = laid.slabs[slab].sees.iter();
+        let drawn = sees.flat_map(|part| damage.iter().map(|area| part.intersect(*area)));
+        let areas = drawn.filter(Rect::is_positive).map(|area| {
+            let area = area.expand(aside).scaled(1.0 / SOFT as f32);
+            pixels(area, 1.0)
+        });
+        let areas: Vec<Rect> = areas.collect();
+        let part = |side: u32| side.div_ceil(SOFT);
+        let size = (part(laid.size.0), part(laid.size.1));
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("behind frost"),
+            color_attachments: &[Some(onto(&picture.soft.0))],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_pipeline(&self.soften);
+        pass.set_bind_group(0, &laid.scene, &[]);
+        pass.set_bind_group(1, &picture.reads, &[]);
+        for area in disjoint(&areas) {
+            if within(&mut pass, area, size) {
+                pass.draw(0..3, slab as u32..slab as u32 + 1);
+            }
         }
     }
 
