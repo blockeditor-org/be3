@@ -29,3 +29,6 @@ the derive as it is.
 
 - The derive's second path, unless a new measurement shows reading derived messages to be what a
   person waits for.
+- Loading a document without hashing its parts where its own type module just wrote them. SHA-256 is
+  about 4 ms of each such load (14 % of the canvas's, 21 % of the database's), which is worth one way
+  in for all bytes: nobody has to remember which were trusted.
