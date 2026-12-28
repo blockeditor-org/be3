@@ -3044,6 +3044,24 @@ async fn drain_outbox(
                             ),
                         )
                     }
+                    be_block_client::Drained::Unread { block, why } => {
+                        let named = named_block(peer, block);
+                        let told = match why {
+                            Misread::Newer => format!(
+                                "A newer version of be-host changed {named} on this device. Update it to send what was changed."
+                            ),
+                            Misread::Damaged if peer.unread(block).is_some() => format!(
+                                "What this device keeps of {named} is damaged, so what was changed in it is not sent."
+                            ),
+                            Misread::Damaged => format!(
+                                "A change to {named} is damaged on this device, so neither that nor what was changed since can be sent. Discard it among the unsent edits to go on."
+                            ),
+                        };
+                        shared
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .sync_error = Some(told);
+                    }
                     be_block_client::Drained::Failed { block, why } => {
                         let named = named_block(peer, block);
                         shared
@@ -4987,8 +5005,8 @@ async fn apply(
                     Err(error) => (Err(error), Vec::new()),
                 },
                 false => {
-                    let lost: Vec<Uuid> = peer
-                        .unsent()
+                    let listed = peer.unsent();
+                    let lost: Vec<Uuid> = listed
                         .iter()
                         .filter(|unsent| unsent.refused.is_none() || unsent.lost())
                         .map(|unsent| unsent.block)
@@ -5002,6 +5020,25 @@ async fn apply(
                         if lost.contains(block) {
                             replicas.stop_keeping(*block);
                             let _ = peer.forget_cached(*block);
+                        }
+                        // It was shown until now with what is let go of (`Aside::Damaged`).
+                        let damaged = listed.iter().find(|unsent| {
+                            unsent.block == *block
+                                && unsent.refused == Some(be_block_client::Aside::Damaged)
+                        });
+                        match damaged.map(|unsent| unsent.unmade) {
+                            Some(true) => {
+                                replicas.stop_keeping(*block);
+                                let _ = peer.forget_cached(*block);
+                                (shared.lock().unwrap_or_else(PoisonError::into_inner))
+                                    .graph
+                                    .forget(*block);
+                            }
+                            Some(false) => {
+                                replicas.reopen(*block);
+                                shown_as_refused(peer, shared, *block);
+                            }
+                            None => {}
                         }
                     }
                     for block in

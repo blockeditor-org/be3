@@ -403,6 +403,12 @@ pub enum Drained {
         /// Why, for the person: what the read or write that failed answered.
         why: String,
     },
+    /// Something kept of the block does not read, so nothing of it is sent by this build. What
+    /// waits of it that is damaged is let go of as the person says (`Aside::Damaged`).
+    Unread {
+        block: Uuid,
+        why: Misread,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

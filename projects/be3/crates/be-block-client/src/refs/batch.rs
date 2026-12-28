@@ -68,6 +68,10 @@ impl Batch<'_> {
         ops.into_iter()
             .map(|op| {
                 let sequence = state.take();
+                // It may be made in one of them (`Refs::stuck`).
+                if op.creates() && !state.outbox.damaged.is_empty() {
+                    state.unsent_revision += 1;
+                }
                 self.rows.push(outbox_row(sequence, &op));
                 state.outbox.insert(sequence, op);
                 self.before.push(Box::new(move |state| {

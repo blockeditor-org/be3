@@ -297,6 +297,10 @@ pub mod types {
         /// Only things said in it (a chat's messages) could not be sent: its
         /// editor sends them again, restoring does not.
         Entries,
+        /// Some of them are damaged on this device, so neither those nor what was changed since
+        /// can be sent: the block is as this device changed it until the person discards them,
+        /// all together.
+        Damaged,
     }
 
     /// A block whose changes made on this device could not be sent, which
@@ -321,6 +325,8 @@ pub mod types {
         /// How many blocks made in it were not sent either, which go with it when it is
         /// restored or discarded; a host with more says as many as fit.
         pub made_in: u32,
+        /// Whether the server never had the block, so discarding them deletes it.
+        pub unmade: bool,
     }
 
     /// What the block stack waits for the person to do before it opens an

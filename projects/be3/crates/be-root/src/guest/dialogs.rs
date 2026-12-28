@@ -102,7 +102,7 @@ pub(super) fn UnsentDialog(core: Signal<RootView>, done: Callback<Closed>) -> No
                     >
                         <List spacing=Space::Md>
                             <Text style=TextStyle::CAPTION>
-                                "These edits were made on this device but could not be sent: you can no longer edit these blocks, the server refused them, or it did not show who may see them now. They stay here until you restore or discard them. Restore sends them again: an edit waiting on the server sends once the server shows who may see its block."
+                                "These edits were made on this device but could not be sent: you can no longer edit these blocks, the server refused them, it did not show who may see them now, or a change is damaged. They stay here until you restore or discard them. Restore sends them again: an edit waiting on the server sends once the server shows who may see its block."
                             </Text>
                             <ForEach
                                 value={edits}
@@ -1402,6 +1402,9 @@ pub(super) fn edit_detail(edit: &UnsentEdit) -> String {
         (Some(SetAside::Entries), false) => {
             "Something written in it could not be sent, and you cannot write in it now".to_owned()
         }
+        (Some(SetAside::Damaged), _) => {
+            "A change to it is damaged on this device, so neither that nor what was changed since can be sent: discard it to go on".to_owned()
+        }
         (None, true) => "You can edit it again".to_owned(),
         (None, false) => "You cannot edit it now".to_owned(),
     };
@@ -1419,21 +1422,25 @@ pub(super) fn edit_detail(edit: &UnsentEdit) -> String {
     counted.into_iter().flatten().collect::<Vec<_>>().join(". ")
 }
 
-/// Whether restoring sends `edit` again: what was written in it only its app sends again.
+/// Whether restoring sends `edit` again: what was written in it only its app sends again, and what
+/// is damaged nothing does.
 fn restorable(edit: &UnsentEdit) -> bool {
-    edit.offerable && edit.aside != Some(SetAside::Entries)
+    let sends = !matches!(edit.aside, Some(SetAside::Entries | SetAside::Damaged));
+    edit.offerable && sends
 }
 
 /// What discarding `edit` lets go of, in words.
 fn discarded(edit: &UnsentEdit) -> String {
     let name = edit_name(edit);
     match edit.made_in {
+        0 if edit.unmade => return name,
         0 => {}
         1 => return format!("{name} and the file made in it"),
         files => return format!("{name} and the {files} files made in it"),
     }
     match (&edit.aside, edit.entries) {
         (Some(SetAside::Entries), _) => format!("what was written in {name} but not sent"),
+        (Some(SetAside::Damaged), _) => format!("everything changed in {name} that was not sent"),
         (_, 0) => format!("the edits to {name}"),
         _ => format!("the edits to {name}, and what was written in it but not sent"),
     }
