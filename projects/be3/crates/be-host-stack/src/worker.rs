@@ -6225,7 +6225,27 @@ async fn read_trees(
         );
         let (_, answers) = futures_util::future::join(unfollows, reads).await;
         for ((entry, _), answer) in trees.into_iter().zip(answers) {
-            let (summaries, removed, sequence) = match answer {
+            // Where what left it went, or that it is gone for this account: what the mirror holds,
+            // and any this device knew of. Read before the graph takes the tree as read to
+            // `sequence`: one of which this could not be read would show where it was until it
+            // changed again.
+            let read = async {
+                let (summaries, removed, sequence) = answer?;
+                let mut left: HashSet<Uuid> = peer.viewed(&removed).into_iter().collect();
+                left.extend(
+                    shared
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .graph
+                        .held(&removed),
+                );
+                let found = match left.is_empty() {
+                    true => Vec::new(),
+                    false => peer.follow_out(&Vec::from_iter(left.iter().copied())).await?,
+                };
+                Ok((summaries, removed, sequence, left, found))
+            };
+            let (summaries, removed, sequence, left, found) = match read.await {
                 Ok(read) => read,
                 Err(error) => {
                     let unreachable = asked_again(
@@ -6268,21 +6288,10 @@ async fn read_trees(
                 }
                 held.graph.followed(entry, nodes, &removed, sequence)
             };
-            // Where they went, or that they are gone for this account: those the mirror held,
-            // and any this device knew of.
-            let mut left: HashSet<Uuid> = peer.viewed(&removed).into_iter().collect();
-            left.extend(&departed);
-            let found = match left.is_empty() {
-                true => Vec::new(),
-                // Unread, it is asked for again from where the tree was last known whole.
-                false => match peer.follow_out(&Vec::from_iter(left)).await {
-                    Ok(found) => found,
-                    Err(_) => continue,
-                },
-            };
             crate::names::followed(peer, shared, entry, sequence);
             let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-            for block in departed {
+            // One the mirror took since is as new as the read that brought it.
+            for block in departed.into_iter().filter(|block| left.contains(block)) {
                 match found.iter().find(|summary| summary.id == block) {
                     Some(summary) => held.graph.put(answered(peer, summary, since), sequence),
                     None => held.graph.remove(block, sequence),
