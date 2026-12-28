@@ -3,7 +3,8 @@
 //!
 //! V8 serializes only optimised (TurboFan) code, and takes back only what was serialized under
 //! the same V8 and the same flags, so an entry is what a session tiered up, written as it runs
-//! (every `PERSIST_EVERY` but while the host rests, and on `persist`), and found under the V8
+//! (every `PERSIST_EVERY`, less often while a write finds nothing new, but while the host rests, and
+//! on `persist`), and found under the V8
 //! version, a hash of the process's flags, the host's build and a checksum of the module. A
 //! missing, stale or corrupt entry costs nothing but the compile it would have saved: `read`
 //! refuses one that is not whole or not the module's (V8 trusts what it is handed past its
@@ -35,7 +36,11 @@ use std::{
 use crate::engine::{Compiled, Module};
 use crate::kept_pipelines::{KeptPipelines, Pipelines};
 
+/// How long after one write the next comes, doubled up to `PERSIST_AT_MOST` by each it brings that
+/// finds V8 optimised nothing since: only serializing every module tells. A module compiled starts it
+/// over.
 const PERSIST_EVERY: Duration = Duration::from_secs(20);
+const PERSIST_AT_MOST: Duration = Duration::from_secs(5 * 60);
 
 /// The longest an exiting host waits for the cache's thread to write.
 const PERSIST_AT_EXIT: Duration = Duration::from_secs(5);
@@ -117,6 +122,8 @@ struct Asked {
     done: u64,
     /// Whether it writes only when asked (`rest_cache`).
     resting: bool,
+    /// Whether a module was compiled since the thread last looked (`remember`).
+    compiled: bool,
 }
 
 static CACHE: OnceLock<Cache> = OnceLock::new();
@@ -138,7 +145,7 @@ pub fn cache_code_in(directory: PathBuf, build: &str) {
     });
 }
 
-/// Starts the cache's thread, which writes every `PERSIST_EVERY` and when `persist` asks, from a
+/// Starts the cache's thread, which writes as `PERSIST_EVERY` says and when `persist` asks, from a
 /// thread that has compiled: on a CPU with memory protection keys V8 guards its code with a key it
 /// allocates as it starts, and a thread only has the rights of the thread that made it, so one
 /// made before V8 started (perhaps the one exiting) faults on the first read of its code.
@@ -151,25 +158,35 @@ fn start_writing(cache: &'static Cache) {
                 let mut done = 0;
                 let mut pruned = false;
                 let mut ran = false;
+                let mut every = PERSIST_EVERY;
                 loop {
+                    let mut timed = false;
                     let mut asked = lock(&cache.asked);
                     while asked.writes == done {
+                        if std::mem::take(&mut asked.compiled) {
+                            every = PERSIST_EVERY;
+                        }
                         if asked.resting {
                             asked = (cache.changed.wait(asked))
                                 .unwrap_or_else(|held| held.into_inner());
                             continue;
                         }
-                        let (held, waited) = (cache.changed.wait_timeout(asked, PERSIST_EVERY))
+                        let (held, waited) = (cache.changed.wait_timeout(asked, every))
                             .unwrap_or_else(|held| held.into_inner());
                         asked = held;
                         if waited.timed_out() {
+                            timed = true;
                             ran = true;
                             break;
                         }
                     }
                     let writes = asked.writes;
                     drop(asked);
-                    write_all(cache);
+                    every = match write_all(cache) {
+                        true => PERSIST_EVERY,
+                        false if timed => (every * 2).min(PERSIST_AT_MOST),
+                        false => every,
+                    };
                     // Not before it ran for a while, by when what was open at the start is again.
                     if ran && !std::mem::replace(&mut pruned, true) {
                         prune(&cache.directory, &cache.entries());
@@ -218,7 +235,9 @@ pub fn rest_cache(resting: bool) {
     }
 }
 
-fn write_all(cache: &Cache) {
+/// Whether V8 had optimised more of a module than was written.
+fn write_all(cache: &Cache) -> bool {
+    let mut wrote = false;
     // Serialized apart from the lock, which every compile through the cache takes.
     let modules = lock(&cache.modules).clone();
     for kept in modules {
@@ -244,6 +263,7 @@ fn write_all(cache: &Cache) {
         {
             entry.written = bytes.len();
         }
+        wrote = true;
     }
     if let Some(pipelines) = lock(&cache.pipelines).as_mut() {
         pipelines.write();
@@ -254,6 +274,7 @@ fn write_all(cache: &Cache) {
         kept.module.take_if(|module| Arc::strong_count(module) == 1);
     }
     give_back_freed_memory();
+    wrote
 }
 
 /// Hands the system what malloc holds of freed memory. Compiling and serializing free buffers of
@@ -471,6 +492,9 @@ pub(crate) fn remember(module: &Arc<Compiled>, path: PathBuf, found: usize) {
             loaded: found > 0,
             guest: std::thread::current().name().unwrap_or("main").to_owned(),
         });
+        drop(modules);
+        lock(&cache.asked).compiled = true;
+        cache.changed.notify_all();
     }
 }
 
