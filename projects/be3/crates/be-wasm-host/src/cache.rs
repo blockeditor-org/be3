@@ -27,6 +27,7 @@
 
 use std::{
     cell::RefCell,
+    collections::BTreeSet,
     path::{Path, PathBuf},
     sync::{Arc, Condvar, Mutex, OnceLock},
     time::Duration,
@@ -88,9 +89,10 @@ struct Cache {
     build: String,
     /// Each module compiled since the process started, once by its entry's path.
     modules: Mutex<Vec<Kept>>,
-    /// Held across a compile through the cache, so two threads compiling the same bytes share one
-    /// module rather than each deserializing its own.
-    compiling: Mutex<()>,
+    /// The entries whose modules are being compiled, so two threads compiling the same bytes share
+    /// one module rather than each deserializing its own.
+    compiling: Mutex<BTreeSet<PathBuf>>,
+    compiled: Condvar,
     /// The pipelines the driver compiled, on a system whose drivers keep none.
     pipelines: Mutex<Option<KeptPipelines>>,
     asked: Mutex<Asked>,
@@ -131,7 +133,8 @@ pub fn cache_code_in(directory: PathBuf, build: &str) {
         directory,
         build: build.to_owned(),
         modules: Mutex::new(Vec::new()),
-        compiling: Mutex::new(()),
+        compiling: Mutex::default(),
+        compiled: Condvar::new(),
         pipelines: Mutex::default(),
         asked: Mutex::default(),
         changed: Condvar::new(),
@@ -420,9 +423,9 @@ pub(crate) fn prune(directory: &Path, current: &Path) {
     }
 }
 
-/// Where the entry for a module with these bytes lives, when there is a cache. `made_of` is what a
-/// guest had a say in of how they were made, whose choice could else be made to have another
-/// module's checksum.
+/// Where the entry for a module with these bytes lives, when there is a cache. `made_of` is what
+/// they were made of besides: a checked library, by its identity, `bytes` being what is new in it,
+/// and what a guest had a say in, whose choice could else be made to have another module's checksum.
 pub(crate) fn entry(bytes: &[u8], made_of: &str) -> Option<PathBuf> {
     let cache = CACHE.get()?;
     let module = be_wasm_dylink::identity(format!("{made_of} {}", checksum(bytes)).as_bytes());
@@ -441,9 +444,24 @@ pub(crate) fn keep_pipelines(
     Some(pipelines)
 }
 
-/// Holds every other compile through the cache off until the returned guard drops.
-pub(crate) fn compiling() -> Option<std::sync::MutexGuard<'static, ()>> {
-    Some(lock(&CACHE.get()?.compiling))
+/// Holds every other compile of the entry `path` off until what it returns drops.
+pub(crate) fn compiling(path: &Path) -> Option<Compiling> {
+    let cache = CACHE.get()?;
+    let held = |compiling: &mut BTreeSet<PathBuf>| compiling.contains(path);
+    let mut compiling = (cache.compiled)
+        .wait_while(lock(&cache.compiling), held)
+        .unwrap_or_else(|held| held.into_inner());
+    compiling.insert(path.to_owned());
+    Some(Compiling(cache, path.to_owned()))
+}
+
+pub(crate) struct Compiling(&'static Cache, PathBuf);
+
+impl Drop for Compiling {
+    fn drop(&mut self) {
+        lock(&self.0.compiling).remove(&self.1);
+        self.0.compiled.notify_all();
+    }
 }
 
 /// The module already compiled from bytes whose entry is `path`, if any. Each compile of the same
@@ -489,18 +507,20 @@ unsafe extern "C" fn hand_cached(interface: *mut v8::ModuleCachingInterface) {
     });
 }
 
-/// Compiles `bytes` with `cached`, a serialized entry V8 takes in place of compiling where it
-/// matches and compiles the bytes where it does not, waiting for V8 to finish.
+/// Compiles the module `parts` make with `cached`, a serialized entry V8 takes in place of
+/// compiling where it matches and compiles the bytes where it does not, waiting for V8 to finish.
 pub(crate) fn compile_with<'s>(
     scope: &mut v8::PinScope<'s, '_>,
-    bytes: &[u8],
+    parts: &[&[u8]],
     cached: Vec<u8>,
 ) -> Result<v8::Local<'s, v8::WasmModuleObject>, String> {
     type Answer = Result<v8::Global<v8::WasmModuleObject>, v8::Global<v8::Value>>;
     CACHED.with(|slot| *slot.borrow_mut() = cached);
     let mut compilation = v8::WasmModuleCompilation::new();
     compilation.set_has_compiled_module_bytes();
-    compilation.on_bytes_received(bytes);
+    for part in parts {
+        compilation.on_bytes_received(part);
+    }
     let done: std::rc::Rc<RefCell<Option<Answer>>> = std::rc::Rc::default();
     let answer = std::rc::Rc::clone(&done);
     compilation.finish(scope, Some(hand_cached), move |isolate, result| {

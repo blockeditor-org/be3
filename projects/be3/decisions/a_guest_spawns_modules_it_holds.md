@@ -33,8 +33,9 @@ module's, and a module from bytes may be granted what any other is.
   which the build's stage writes from the modules it staged: V8 makes an object for every export of
   every instance, and the base library exports tens of thousands. A shipped module's imports are
   all in the list, so all share one compile of a library. One from bytes that needs a name outside
-  it links too, against a compile of its own with that name kept. The web, which never trimmed,
-  still does not.
+  it links too, against a compile of its own with that name kept. Nothing trimmed is kept on the
+  device: V8 takes the library in parts, a short export section between the bytes as they were read, so
+  trimming copies nothing and can't go stale. The web, which never trimmed, still does not.
 - **An instance's memory limit is the engine's to hold**, natively and on the web: the host makes
   the memory a module imports, whose maximum is the limit, so growing past it fails in the guest.
   One gap: on the web a shipped pure guest (a type module) defines its memory, so its worker checks
