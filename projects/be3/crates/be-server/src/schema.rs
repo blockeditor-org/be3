@@ -20,7 +20,7 @@ pub fn prepare(connection: &Connection) -> Result<(), SchemaError> {
     DATABASE.prepare(connection)
 }
 
-const DATABASE: Database = Database {
+pub(crate) const DATABASE: Database = Database {
     schema: SCHEMA,
     steps: &[],
 };

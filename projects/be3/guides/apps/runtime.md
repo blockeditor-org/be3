@@ -1344,10 +1344,10 @@ only while `RootView::under_way` names the work, and else one page that says wha
 - The stack's `core-view.opening` is the work under way (starting, connecting, reading the settings)
   or why nothing opens: data that does not read, which the person may start over from, asked first
   (`core-command.start-over`, which names what was agreed to and removes it only while it still does
-  not read), data a newer build made, which only an update of the app reads, so nothing else is
-  offered (`NotOpened::Newer`), a server out of reach or of another build, settings that do not read, or a listing or a
-  session a connected server refused. What is tried again by itself says when (`tries`). Offline, it fails only for what the device
-  lacks.
+  not read), a file a newer build made, which only an update of the app reads, so nothing else is
+  offered (`NotOpened::Newer`), a server out of reach or of another build, settings that do not
+  read, or a listing or a session a connected server refused. What is tried again by itself says
+  when (`tries`). Offline, it fails only for what the device lacks.
 - How the root stands to the stack's instance is `Reaching`: one that does not start, or stops as it
   starts, is started again only as the person asks (`fail_stack`).
 - Silence is nobody's to say, so the root judges it (`arrival::Silence`): an instance that loaded and

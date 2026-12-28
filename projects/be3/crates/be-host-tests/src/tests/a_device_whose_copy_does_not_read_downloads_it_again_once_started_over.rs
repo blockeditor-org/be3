@@ -1,7 +1,7 @@
 use super::*;
 
 const SENTENCE: &str =
-    "The data on this device was made by another version of the app and can't be opened.";
+    "The data on this device was made by another version of the app or is damaged. Update the app, or start over.";
 
 /// A device of a server's account whose copy this build does not read says so, and once the person
 /// starts over has all of it from the server again, still signed in.

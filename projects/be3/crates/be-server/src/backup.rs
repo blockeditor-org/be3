@@ -310,8 +310,9 @@ pub fn backup(
     let _ = fs::remove_file(&staging);
     Connection::open(data_dir.join("metadata.sqlite"))?
         .execute("VACUUM INTO ?1", [staging.to_string_lossy()])?;
-    let referenced = opened(&staging).and_then(|copy| referenced_objects(&copy));
+    // Kept as its server had it: steps change only the copy its objects are listed from.
     let snapshot = fs::read(&staging);
+    let referenced = opened(&staging).and_then(|copy| referenced_objects(&copy));
     fs::remove_file(&staging)?;
     let (snapshot, referenced) = (snapshot?, referenced?);
 

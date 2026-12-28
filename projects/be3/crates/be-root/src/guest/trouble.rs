@@ -88,7 +88,8 @@ impl RootView {
         }
         let sentence = match why {
             NotOpened::Unreadable(_) => {
-                "The data on this device was made by another version of the app and can't be opened."
+                "The data on this device was made by another version of the app or is \
+                 damaged. Update the app, or start over."
             }
             NotOpened::Newer(_) => {
                 "A newer version of the app made the data on this device. Update the app to open it."

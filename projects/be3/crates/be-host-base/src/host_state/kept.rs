@@ -10,7 +10,7 @@ use rusqlite::{Connection, params};
 
 use super::{HostStateError, store::Held};
 
-const DATABASE: Database = Database {
+pub(super) const DATABASE: Database = Database {
     schema: SCHEMA,
     steps: &[],
 };

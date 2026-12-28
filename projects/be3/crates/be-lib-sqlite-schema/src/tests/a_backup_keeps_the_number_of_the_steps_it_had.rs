@@ -6,19 +6,8 @@ use super::*;
 fn a_backup_keeps_the_number_of_the_steps_it_had() {
     let path = std::env::temp_dir().join(format!("be-sqlite-backup-{}", std::process::id()));
     let _ = std::fs::remove_file(&path);
-    let halfway = Database {
-        schema: "
-            CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
-            CREATE TABLE notes (
-                id INTEGER PRIMARY KEY,
-                author INTEGER NOT NULL REFERENCES people (id) ON DELETE CASCADE,
-                body TEXT NOT NULL
-            );
-        ",
-        steps: &PAGES.steps[..1],
-    };
     let connection = noted();
-    halfway.prepare(&connection).unwrap();
+    PEOPLE.prepare(&connection).unwrap();
     connection
         .execute("VACUUM INTO ?1", [path.to_string_lossy()])
         .unwrap();

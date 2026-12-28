@@ -1,4 +1,8 @@
-use std::{collections::BTreeMap, error::Error, fmt};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    error::Error,
+    fmt,
+};
 
 use rusqlite::Connection;
 
@@ -59,7 +63,14 @@ pub struct Database {
     pub steps: &'static [Step],
 }
 
-pub enum Step {
+pub struct Step {
+    /// The schema of the build just before it. A database is brought to it first, as one that
+    /// lacks what was added in place since the step before may be of any build in between.
+    pub before: &'static str,
+    pub run: Run,
+}
+
+pub enum Run {
     Sql(&'static str),
     /// Reads what is there with types of its own, never this build's, which change after it. It
     /// neither begins nor ends a transaction, and foreign keys are not enforced while it runs.
@@ -70,17 +81,30 @@ pub type StepError = Box<dyn Error + Send + Sync>;
 
 impl Step {
     fn run(&self, connection: &Connection) -> Result<(), StepError> {
-        match self {
-            Self::Sql(sql) => Ok(connection.execute_batch(sql)?),
-            Self::Rust(run) => run(connection),
+        match self.run {
+            Run::Sql(sql) => Ok(connection.execute_batch(sql)?),
+            Run::Rust(run) => run(connection),
         }
     }
 }
 
+/// Why step `number` failed: a file that is no sound database is no fault of the step.
+fn step_failed(number: usize, why: StepError) -> SchemaError {
+    use rusqlite::ErrorCode::{DatabaseCorrupt, NotADatabase};
+    match why.downcast::<rusqlite::Error>() {
+        Ok(error) => match error.sqlite_error_code() {
+            Some(DatabaseCorrupt | NotADatabase) => SchemaError::Database(*error),
+            _ => SchemaError::Step { number, why: error },
+        },
+        Err(why) => SchemaError::Step { number, why },
+    }
+}
+
 impl Database {
-    /// Brings the open database to `schema`: runs the steps it has not had, in order, then adds
-    /// what may be added in place (`grow`), all in one transaction, so one cut short anywhere
-    /// opens as before the next time. One with nothing in it is made whole, without the steps.
+    /// Brings the open database to `schema`: runs the steps it has not had, in order, each on the
+    /// schema it starts from, then adds what may be added in place (`grow`), all in one
+    /// transaction, so one cut short anywhere opens as before the next time. One with nothing in
+    /// it is made whole, without the steps.
     pub fn prepare(&self, connection: &Connection) -> Result<(), SchemaError> {
         // Enforced, dropping a table for a step to make it anew would delete what points to it.
         // The switch does nothing within a transaction.
@@ -104,30 +128,21 @@ impl Database {
                 "it had {kept} steps, of which this build knows {known}"
             )]));
         };
-        let older = !missing.is_empty() && !objects(&transaction)?.is_empty();
-        if older {
+        let mut last = None;
+        if !missing.is_empty() && !objects(&transaction)?.is_empty() {
             for (number, step) in (had + 1..).zip(missing) {
-                let ran = step.run(&transaction);
-                ran.map_err(|why| SchemaError::Step { number, why })?;
+                arrive(&transaction, step.before, last)?;
+                step.run(&transaction)
+                    .map_err(|why| step_failed(number, why))?;
+                last = Some(number);
             }
             let dangling = dangling(&transaction)?;
             if !dangling.is_empty() {
-                return Err(SchemaError::Step {
-                    number: self.steps.len(),
-                    why: format!("rows are left that name none: {}", dangling.join("; ")).into(),
-                });
+                let why = format!("rows are left that name none: {}", dangling.join("; "));
+                return Err(step_failed(self.steps.len(), why.into()));
             }
         }
-        grow(&transaction, self.schema).map_err(|error| match error {
-            // The steps end elsewhere than at the schema: no damage to clear the database for.
-            SchemaError::Newer(problems) | SchemaError::Mismatch(problems) if older => {
-                SchemaError::Step {
-                    number: self.steps.len(),
-                    why: problems.join("; ").into(),
-                }
-            }
-            error => error,
-        })?;
+        arrive(&transaction, self.schema, last)?;
         if !missing.is_empty() {
             let had = i64::try_from(self.steps.len()).expect("steps are counted by hand");
             transaction.pragma_update(None, "user_version", had)?;
@@ -135,6 +150,44 @@ impl Database {
         transaction.commit()?;
         Ok(())
     }
+
+    /// Whether the steps lead to `schema` from wherever one starts: an empty database of the build
+    /// before each is prepared, and has what a new one has and no more. Each crate with a database
+    /// has a test of this.
+    pub fn check(&self) -> Result<(), SchemaError> {
+        let new = Connection::open_in_memory()?;
+        self.prepare(&new)?;
+        self.prepare(&new)?;
+        let wanted = objects(&new)?;
+        for (had, step) in self.steps.iter().enumerate() {
+            let older = Connection::open_in_memory()?;
+            older.execute_batch(step.before)?;
+            older.pragma_update(None, "user_version", i64::try_from(had).unwrap_or(i64::MAX))?;
+            self.prepare(&older)?;
+            let mut left = objects(&older)?;
+            left.retain(|name, _| !wanted.contains_key(name));
+            if let Some(name) = left.into_keys().next() {
+                let why = format!("{name} is left, which the schema does not declare");
+                return Err(step_failed(self.steps.len(), why.into()));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Brings the database to `declared` in place (`grow`). After the step `last`, one that does not
+/// fit is the step's doing, and no damage to clear the database for.
+fn arrive(
+    connection: &Connection,
+    declared: &str,
+    last: Option<usize>,
+) -> Result<(), SchemaError> {
+    grow(connection, declared).map_err(|error| match (error, last) {
+        (SchemaError::Newer(problems) | SchemaError::Mismatch(problems), Some(number)) => {
+            step_failed(number, problems.join("; ").into())
+        }
+        (error, _) => error,
+    })
 }
 
 /// The tables with rows whose foreign keys name no row.
@@ -283,16 +336,21 @@ impl Drop for WriteTransaction<'_> {
 }
 
 /// Adds a missing table, index, or a missing column that has a default, within the caller's
-/// transaction, and refuses anything else (a column gone, retyped or unknown). Keep `CHECK` off
-/// values that may grow (roles, access levels): SQLite rebuilds a table to change one. A column
-/// this build does not know is a newer build's, added in place without a step.
+/// transaction, and refuses anything else (a column retyped, a constraint changed). Keep `CHECK`
+/// off values that may grow (roles, access levels): SQLite rebuilds a table to change one. A table
+/// or column this build does not know is a newer build's, added in place without a step.
 fn grow(connection: &Connection, declared: &str) -> Result<(), SchemaError> {
     let wanted = Connection::open_in_memory()?;
     wanted.execute_batch(declared)?;
     let existing = objects(connection)?;
     let mut problems = Vec::new();
-    let mut unknown = Vec::new();
-    for (name, object) in objects(&wanted)? {
+    let wanted_objects = objects(&wanted)?;
+    let mut unknown: Vec<String> = existing
+        .iter()
+        .filter(|(name, object)| object.kind == "table" && !wanted_objects.contains_key(*name))
+        .map(|(name, _)| format!("{name} is not a table this build knows"))
+        .collect();
+    for (name, object) in wanted_objects {
         let Some(found) = existing.get(&name) else {
             connection.execute_batch(&object.sql)?;
             continue;
@@ -303,6 +361,10 @@ fn grow(connection: &Connection, declared: &str) -> Result<(), SchemaError> {
             connection.execute_batch(&format!("DROP INDEX \"{name}\"; {}", object.sql))?;
         } else if object.kind == "table" {
             add_columns(connection, &wanted, &name, &mut problems, &mut unknown)?;
+            // A column added has none of the constraints it is declared with.
+            if constraints(connection, &name)? != constraints(&wanted, &name)? {
+                problems.push(format!("{name} has other constraints"));
+            }
         }
     }
     if !unknown.is_empty() {
@@ -352,6 +414,87 @@ fn columns(
             ))
         })?
         .collect()
+}
+
+/// What the table's foreign keys, `UNIQUE`s and `CHECK`s say, in no order.
+fn constraints(connection: &Connection, table: &str) -> rusqlite::Result<BTreeSet<String>> {
+    let mut statement = connection.prepare(
+        "SELECT 'references ' || \"table\" || group_concat(
+                    ' ' || \"from\" || ' ' || coalesce(\"to\", ''), ',' ORDER BY seq
+                ) || ' ' || on_update || ' ' || on_delete
+             FROM pragma_foreign_key_list(?1) GROUP BY id
+         UNION ALL
+         SELECT 'unique ' || (
+                    SELECT group_concat(name, ',' ORDER BY seqno) FROM pragma_index_info(list.name)
+                )
+             FROM pragma_index_list(?1) AS list WHERE origin = 'u'",
+    )?;
+    let mut all: BTreeSet<String> = statement
+        .query_map([table], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let sql: String = connection.query_row(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?1",
+        [table],
+        |row| row.get(0),
+    )?;
+    all.extend(checks(&sql));
+    Ok(all)
+}
+
+/// The `CHECK`s of a `CREATE TABLE`, which SQLite tells only as it was written.
+fn checks(sql: &str) -> Vec<String> {
+    let tokens = tokens(sql);
+    let mut checks = Vec::new();
+    let mut at = 0;
+    while at < tokens.len() {
+        at += 1;
+        if !tokens[at - 1].eq_ignore_ascii_case("CHECK") {
+            continue;
+        }
+        let start = at;
+        let mut depth = 0_usize;
+        while let Some(token) = tokens.get(at) {
+            at += 1;
+            match *token {
+                "(" => depth += 1,
+                ")" => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            if depth == 0 {
+                break;
+            }
+        }
+        checks.push(format!("check {}", tokens[start..at].join(" ")));
+    }
+    checks
+}
+
+/// The words, quoted names, strings and signs of `sql`, without its spaces and comments.
+fn tokens(sql: &str) -> Vec<&str> {
+    let mut tokens = Vec::new();
+    let mut rest = sql.trim_start();
+    while let Some(first) = rest.chars().next() {
+        let within = |end: &str, from: usize| {
+            (rest[from..].find(end)).map_or(rest.len(), |at| from + at + end.len())
+        };
+        let word = |letter: char| letter.is_alphanumeric() || letter == '_';
+        let (end, said) = match first {
+            '-' if rest.starts_with("--") => (within("\n", 2), false),
+            '/' if rest.starts_with("/*") => (within("*/", 2), false),
+            // A quote doubled within makes two tokens, always the same two.
+            '\'' => (within("'", 1), true),
+            '"' => (within("\"", 1), true),
+            '`' => (within("`", 1), true),
+            '[' => (within("]", 1), true),
+            _ if word(first) => (rest.find(|letter| !word(letter)).unwrap_or(rest.len()), true),
+            _ => (first.len_utf8(), true),
+        };
+        if said {
+            tokens.push(&rest[..end]);
+        }
+        rest = rest[end..].trim_start();
+    }
+    tokens
 }
 
 fn add_columns(

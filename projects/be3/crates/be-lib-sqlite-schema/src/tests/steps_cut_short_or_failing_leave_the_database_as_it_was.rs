@@ -15,9 +15,16 @@ fn steps_cut_short_or_failing_leave_the_database_as_it_was() {
         schema: PAGES.schema,
         steps,
     };
+    const RENAMED: Step = Step {
+        before: NOTES.schema,
+        run: Run::Sql("ALTER TABLE authors RENAME TO people"),
+    };
     let cut = steps(&[
-        Step::Sql("ALTER TABLE authors RENAME TO people"),
-        Step::Rust(panics),
+        RENAMED,
+        Step {
+            before: PEOPLE.schema,
+            run: Run::Rust(panics),
+        },
     ]);
     let prepare = std::panic::AssertUnwindSafe(|| cut.prepare(&connection));
     std::panic::catch_unwind(prepare).unwrap_err();
@@ -26,16 +33,24 @@ fn steps_cut_short_or_failing_leave_the_database_as_it_was() {
     for (steps, number) in [
         (
             steps(&[
-                Step::Sql("ALTER TABLE authors RENAME TO people"),
-                Step::Sql("INSERT INTO nowhere VALUES (1)"),
+                RENAMED,
+                Step {
+                    before: PEOPLE.schema,
+                    run: Run::Sql("INSERT INTO nowhere VALUES (1)"),
+                },
             ]),
             2,
         ),
-        (steps(&[Step::Sql("DELETE FROM authors")]), 1),
         (
-            steps(&[Step::Sql("ALTER TABLE authors RENAME TO people")]),
+            steps(&[Step {
+                before: NOTES.schema,
+                run: Run::Sql("DELETE FROM authors"),
+            }]),
             1,
         ),
+        // It does not arrive at the schema, or at where the next one starts.
+        (steps(&[RENAMED]), 1),
+        (steps(&[RENAMED, RENAMED]), 1),
     ] {
         let error = steps.prepare(&connection).unwrap_err();
         let SchemaError::Step { number: failed, .. } = &error else {

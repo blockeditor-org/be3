@@ -20,9 +20,10 @@ pub struct HostStateError {
 enum Stands {
     /// It may read another time: the disk was full, or another process held it.
     Passing,
-    /// It was read and is not what this build stores: another build's, or damaged.
+    /// It was read and is not what this build stores: another build's, or damaged. A value that
+    /// does not read is this even where it looks like a newer build's, as damage can look so too.
     Unreadable,
-    /// A newer build stored it, which an update of the app reads.
+    /// A newer build stored it, as its database says, which an update of the app reads.
     Newer,
 }
 
@@ -34,21 +35,14 @@ impl HostStateError {
         }
     }
 
-    /// Whether what is stored is damaged or another build's, no newer one's (`is_newer`).
+    /// Whether what is stored is damaged or another build's, and not surely a newer one's
+    /// (`is_newer`).
     pub fn is_unreadable(&self) -> bool {
         self.stands == Stands::Unreadable
     }
 
     pub fn is_newer(&self) -> bool {
         self.stands == Stands::Newer
-    }
-
-    /// The same error, saying `what` it happened to.
-    pub fn of(self, what: &str) -> Self {
-        Self {
-            message: format!("{what}: {}", self.message),
-            ..self
-        }
     }
 }
 
@@ -71,13 +65,7 @@ impl From<String> for HostStateError {
 
 impl From<be_wasm_schema::Error> for HostStateError {
     fn from(error: be_wasm_schema::Error) -> Self {
-        Self {
-            message: error.to_string(),
-            stands: match error.is_newer() {
-                true => Stands::Newer,
-                false => Stands::Unreadable,
-            },
-        }
+        Self::unreadable(error.to_string())
     }
 }
 

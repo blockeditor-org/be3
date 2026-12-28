@@ -7213,18 +7213,17 @@ fn fail(
     use be_wasm_stack_api::{Keeps, KeptOrganization, NotOpened, OpeningFailure, Tries};
     // What is tried again came from the server: starting over here mends none of it.
     let misread = error.misread().filter(|_| after.is_none());
-    let keeps = || match super::refs(config).is_ok() {
-        true => Keeps::Organization(KeptOrganization {
-            account: config.account.into_bytes(),
-            organization: config.organization.into_bytes(),
-        }),
-        // Not even the file it is in, which every organization shares.
-        false => Keeps::Organizations,
-    };
+    let organization = Keeps::Organization(KeptOrganization {
+        account: config.account.into_bytes(),
+        organization: config.organization.into_bytes(),
+    });
     let failure = OpeningFailure {
         why: match (misread, error) {
-            (Some(Misread::Damaged), _) => NotOpened::Unreadable(keeps()),
-            (Some(Misread::Newer), _) => NotOpened::Newer(keeps()),
+            // A row that looks like a newer build's in a file that is not may be damaged.
+            (Some(_), _) if super::refs(config).is_ok() => NotOpened::Unreadable(organization),
+            // Not even the file it is in, which every organization shares.
+            (Some(Misread::Damaged), _) => NotOpened::Unreadable(Keeps::Organizations),
+            (Some(Misread::Newer), _) => NotOpened::Newer(Keeps::Organizations),
             (None, ClientError::Incompatible { .. }) => NotOpened::OtherBuild,
             (None, _) if error.is_unreachable() => NotOpened::Unreached,
             (None, _) => NotOpened::Other,

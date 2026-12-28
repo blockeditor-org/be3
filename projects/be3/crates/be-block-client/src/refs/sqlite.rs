@@ -13,7 +13,7 @@ use rusqlite::{Connection, OptionalExtension as _, params};
 
 use super::{Row, Scope, Table};
 
-const DATABASE: Database = Database {
+pub(super) const DATABASE: Database = Database {
     schema: SCHEMA,
     steps: &[],
 };

@@ -3,10 +3,14 @@ use super::*;
 mod a_backup_keeps_the_number_of_the_steps_it_had;
 mod a_changed_index_is_rebuilt_as_declared;
 mod a_column_that_changed_or_cannot_be_added_is_a_mismatch;
+mod a_constraint_that_changed_is_a_mismatch;
+mod a_corrupt_file_is_no_steps_fault;
 mod a_guests_database_killed_in_a_commit_opens_as_the_one_before_left_it;
 mod a_new_table_index_and_defaulted_column_are_added_in_place;
 mod a_newer_builds_database_is_left_as_it_is;
+mod a_step_finds_what_was_added_in_place_before_it;
 mod steps_bring_an_older_builds_rows_along;
+mod steps_checked_lead_to_what_a_new_database_has;
 mod steps_cut_short_or_failing_leave_the_database_as_it_was;
 mod wal_refuses_rather_than_spins_while_a_reader_holds_the_old_journal;
 mod wal_waits_out_another_connection_writing_the_new_database;
@@ -42,9 +46,31 @@ const PAGES: Database = Database {
         );
     ",
     steps: &[
-        Step::Sql("ALTER TABLE authors RENAME TO people"),
-        Step::Rust(split_notes),
+        Step {
+            before: NOTES.schema,
+            run: Run::Sql("ALTER TABLE authors RENAME TO people"),
+        },
+        Step {
+            before: PEOPLE.schema,
+            run: Run::Rust(split_notes),
+        },
     ],
+};
+
+/// The one between them, which had only the first of those steps.
+const PEOPLE: Database = Database {
+    schema: "
+        CREATE TABLE people (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+        CREATE TABLE notes (
+            id INTEGER PRIMARY KEY,
+            author INTEGER NOT NULL REFERENCES people (id) ON DELETE CASCADE,
+            body TEXT NOT NULL
+        );
+    ",
+    steps: &[Step {
+        before: NOTES.schema,
+        run: Run::Sql("ALTER TABLE authors RENAME TO people"),
+    }],
 };
 
 fn split_notes(connection: &Connection) -> Result<(), StepError> {

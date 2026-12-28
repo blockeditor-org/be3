@@ -1,7 +1,7 @@
 use super::*;
 
 const SENTENCE: &str =
-    "The data on this device was made by another version of the app and can't be opened.";
+    "The data on this device was made by another version of the app or is damaged. Update the app, or start over.";
 
 /// A local account whose blocks' rows this build does not read says so, and does not open as if it
 /// had none: they are kept until the person starts over, which leaves the account.
