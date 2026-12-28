@@ -229,10 +229,6 @@ impl crate::contract::Backend for Html {
         nodes::focus_pending_within(node)
     }
 
-    fn node_is_in_inert(node: NodeId) -> bool {
-        nodes::is_in_inert(node)
-    }
-
     fn node_focusables_within(node: NodeId) -> Vec<NodeId> {
         nodes::focusables_within(node)
     }

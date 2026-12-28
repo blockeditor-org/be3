@@ -71,10 +71,6 @@ pub(crate) fn focus_pending_within(node: NodeId) -> bool {
     with_document(|document| document.focus_pending_within(node))
 }
 
-pub(crate) fn is_in_inert(node: NodeId) -> bool {
-    with_document(|document| document.is_in_inert(node))
-}
-
 pub(crate) fn focusables_within(node: NodeId) -> Vec<NodeId> {
     with_document(|document| document.focusables_within(node))
 }
