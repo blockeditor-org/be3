@@ -284,12 +284,10 @@ impl OffsetNode {
                 None => return 0.0,
             }
         }
-        let Some((node, start, rect)) = shown
-            .and_then(|node| {
-                let start = self.content_start(out, host, node)? - self.drawn_off(doc, host, node);
-                Some((node, start, out.get(&node)?))
-            })
-        else {
+        let Some((node, start, rect)) = shown.and_then(|node| {
+            let start = self.content_start(out, host, node)? - self.drawn_off(doc, host, node);
+            Some((node, start, out.get(&node)?))
+        }) else {
             return 0.0;
         };
         let extent = doc.outlined_extent(out, node).unwrap_or(rect);
