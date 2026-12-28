@@ -13,9 +13,9 @@ use be_sdk_beui::{BlockGraph, BlockList, LiveExt};
 use be_sdk_beui::{ChildState, ContentProjection, Editor, EditorHost, LinkBaseWatch};
 use be_sdk_text::SharedCaret;
 use be_sdk_text::live_text::Synced;
+use beui::Vec2;
 use beui::reactive::*;
 use beui::styled::TextAreaState;
-use beui::{Rect, Vec2};
 use beui_text_editor_core::{EditorCommand, TextLanguage};
 use uuid::Uuid;
 
@@ -310,18 +310,5 @@ impl State {
             inner.published_cursor.set(Some(published));
             self.editor.show(Some(&published));
         }
-    }
-
-    pub fn presence_cursor_rect(&self, client_id: u64) -> Option<Rect> {
-        let cursor = self.remote_cursors.with_untracked(|remote| {
-            remote
-                .iter()
-                .find(|(id, _)| *id == client_id)
-                .map(|(_, cursor)| *cursor)
-        })?;
-        let focus = self
-            .text
-            .with_core(|core| core.position_index(cursor.caret.focus))?;
-        self.text.layout().get_untracked().caret_rect(focus)
     }
 }

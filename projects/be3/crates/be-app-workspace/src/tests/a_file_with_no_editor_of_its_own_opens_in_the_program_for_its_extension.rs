@@ -18,16 +18,18 @@ fn shown(fixture: &Fixture, id: Uuid) -> Vec<Option<Uuid>> {
 }
 
 fn open(fixture: &mut Fixture, id: Uuid) {
-    fixture.host.show_block(be_sdk_beui::ShowBlock {
-        open: be_sdk_beui::OpenRequest {
-            block_id: id,
-            block_type: BOOK_TYPE,
-            via: None,
-            editor: None,
-            at: None,
-        },
-        from: None,
-    });
+    fixture.host.request(be_sdk_beui::ShellRequest::Show(
+        be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
+            open: be_sdk_beui::OpenRequest {
+                block_id: id,
+                block_type: BOOK_TYPE,
+                via: None,
+                editor: None,
+                at: None,
+            },
+            from: None,
+        }),
+    ));
     fixture.settle();
 }
 

@@ -1,5 +1,5 @@
 use be_sdk_beui::be_block_content::BlockContent;
-use be_sdk_beui::{Arrival, LiveExt, Pushed, SearchLocation, be_sdk_ui::BlockLabel};
+use be_sdk_beui::{Arrival, LiveExt, be_sdk_ui::BlockLabel};
 use be_type_image::BlobFile as _;
 use be_type_image::ImageContent;
 use beui::NodeId;
@@ -71,18 +71,6 @@ pub(crate) fn TextSurface(state: State) -> NodeId {
         },
         move |&visible, _| state.publish_cursor(visible),
     );
-    let revealed = state.editor.revealed();
-    create_effect(move || {
-        let Some(client_id) = revealed.get() else {
-            return;
-        };
-        untrack(|| {
-            if let Some(rect) = state.presence_cursor_rect(client_id) {
-                state.text.reveal(rect);
-            }
-        });
-    });
-
     select_where_opened(state);
     caret_when_given_the_keyboard(state);
     view! {
@@ -222,32 +210,19 @@ fn paste_image(state: State, file: PickedFile) {
 /// matched words occur and brings it into view, once the content has loaded and the position it
 /// was left at is back, so the place it was opened at wins over it.
 fn select_where_opened(state: State) {
-    let revealed = state.editor.pushed(Pushed::Reveal);
-    let wanted = create_signal(None::<SearchLocation>);
-    create_effect(move || {
-        revealed.track();
-        if let Some(at) = untrack(|| state.editor.host().take_reveal()) {
-            wanted.set(Some(at));
-        }
-    });
-    let loaded = state.loaded;
-    let restored = state.position_restored;
+    let (loaded, restored) = (state.loaded, state.position_restored);
     let content = state.text.content();
-    create_effect(move || {
+    // The text must be read and in the editor (its snapshot loaded), and its saved position back.
+    let ready = create_memo(move || {
         content.track();
-        let Some(at) = wanted.get() else {
-            return;
-        };
-        // The text must be read and in the editor (its snapshot loaded), and its saved position
-        // back; then the place is taken once, found or not, so a later edit never selects it.
-        if !loaded.get() || !restored.get() {
+        loaded.get() && restored.get() && state.text.loaded()
+    });
+    create_effect(move || {
+        if !ready.get() {
             return;
         }
-        untrack(|| {
-            if !state.text.loaded() {
-                return;
-            }
-            wanted.set(None);
+        // The place is heard once, its words found or not, so a later edit never selects them.
+        state.editor.on_reveal(move |at| {
             // A text block is one document: a hit in any other is not this editor's to show.
             if !at.key.is_empty() {
                 return;

@@ -1,0 +1,127 @@
+use std::cell::RefCell;
+use std::collections::VecDeque;
+use std::rc::Rc;
+
+use be_lib_geometry::Vec2;
+use be_sdk_api::blocks::{ChannelEvent, MemberEvent, ShowRequest};
+use be_sdk_api::{SearchLocation, ShellDialog};
+use uuid::Uuid;
+
+use crate::state::Subscription;
+
+/// What another app asked the shell.
+#[derive(Clone)]
+pub enum ShellRequest {
+    /// To show a block, a panel of the host's, or a block's version history.
+    Show(ShowRequest),
+    /// To open a dialog about a block.
+    Dialog(Uuid, ShellDialog),
+}
+
+/// What happened to an editor that a callback hears.
+#[derive(Default)]
+pub(crate) struct Happened {
+    pub(crate) reveals: Events<SearchLocation>,
+    pub(crate) resizes: Events<Vec2>,
+    pub(crate) members: Events<MemberEvent>,
+    pub(crate) channel: Events<ChannelEvent>,
+    pub(crate) requests: Events<ShellRequest>,
+}
+
+impl Happened {
+    /// Tells the callbacks what came: in the editor's turn.
+    pub(crate) fn tell(&self) {
+        self.reveals.tell();
+        self.resizes.tell();
+        self.members.tell();
+        self.channel.tell();
+        self.requests.tell();
+    }
+}
+
+/// Events of one kind, in the order they came, each of which every callback set hears once. They
+/// are kept while none is set, for the first one set.
+pub(crate) struct Events<T>(Rc<RefCell<Queue<T>>>);
+
+struct Queue<T> {
+    waiting: VecDeque<T>,
+    heard: Vec<(u64, Rc<dyn Fn(T)>)>,
+    next: u64,
+}
+
+impl<T> Default for Events<T> {
+    fn default() -> Self {
+        Self(Rc::new(RefCell::new(Queue {
+            waiting: VecDeque::new(),
+            heard: Vec::new(),
+            next: 0,
+        })))
+    }
+}
+
+impl<T: Clone + 'static> Events<T> {
+    /// `event` came, which the next `tell` tells.
+    pub(crate) fn came(&self, event: T) {
+        self.0.borrow_mut().waiting.push_back(event);
+    }
+
+    /// `event` came, which means that those before it no longer matter.
+    pub(crate) fn came_last(&self, event: T) {
+        let mut queue = self.0.borrow_mut();
+        queue.waiting.clear();
+        queue.waiting.push_back(event);
+    }
+
+    /// Runs `run` with each event from now on, until the subscription is dropped. The first one
+    /// set hears those kept before this returns.
+    pub(crate) fn on(&self, run: impl Fn(T) + 'static) -> Subscription {
+        let mut queue = self.0.borrow_mut();
+        let (id, first) = (queue.next, queue.heard.is_empty());
+        queue.next += 1;
+        queue.heard.push((id, Rc::new(run)));
+        drop(queue);
+        if first {
+            self.tell();
+        }
+        let held = Rc::downgrade(&self.0);
+        Subscription::new(move || {
+            let Some(queue) = held.upgrade() else {
+                return;
+            };
+            let mut queue = queue.borrow_mut();
+            let gone = queue.heard.iter().position(|(heard, _)| *heard == id);
+            let gone = gone.map(|at| queue.heard.remove(at));
+            // What it held may hold a callback of this queue's.
+            drop(queue);
+            drop(gone);
+        })
+    }
+
+    pub(crate) fn tell(&self) {
+        while let Some((event, ids)) = self.next() {
+            for id in ids {
+                // One another dropped meanwhile hears it no more.
+                let queue = self.0.borrow();
+                let run = queue.heard.iter().find(|(heard, _)| *heard == id);
+                let run = run.map(|(_, run)| Rc::clone(run));
+                drop(queue);
+                if let Some(run) = run {
+                    run(event.clone());
+                }
+            }
+        }
+    }
+
+    /// The oldest event and who hears it, while anyone does.
+    fn next(&self) -> Option<(T, Vec<u64>)> {
+        let mut queue = self.0.borrow_mut();
+        let ids: Vec<u64> = queue.heard.iter().map(|(id, _)| *id).collect();
+        match ids.is_empty() {
+            true => None,
+            false => Some((queue.waiting.pop_front()?, ids)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

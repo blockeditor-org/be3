@@ -3745,21 +3745,8 @@ impl CanvasState {
             move |_, _| state.read_presence(),
         );
         let state = self;
-        let resized = self.editor.resized();
-        create_effect(move || {
-            let Some(size) = resized.get() else {
-                return;
-            };
-            untrack(|| state.resize_first_frame(size));
-        });
-        let state = self;
-        let revealed = self.editor.revealed();
-        create_effect(move || {
-            let Some(client_id) = revealed.get() else {
-                return;
-            };
-            untrack(|| state.reveal_peer(client_id));
-        });
+        self.editor
+            .on_resized(move |size| state.resize_first_frame(size));
     }
 
     fn take_image_pick(&self, pick: Result<Option<StoredFile>, String>) {
@@ -3960,30 +3947,6 @@ impl CanvasState {
         let mut resized = frame.clone();
         resized.transform.size = wanted;
         self.record_update(vec![frame], vec![resized]);
-    }
-
-    fn reveal_peer(&self, client_id: u64) {
-        let Some((_, cursor)) = self
-            .peers
-            .get_untracked()
-            .into_iter()
-            .find(|(id, _)| *id == client_id)
-        else {
-            return;
-        };
-        let target = cursor.pointer.or_else(|| {
-            cursor
-                .selection
-                .iter()
-                .filter_map(|id| self.entities.get_untracked(*id))
-                .map(|entity| entity_bounds(&entity))
-                .reduce(WorldRect::union)
-                .map(|bounds| bounds.center())
-        });
-        if let Some(target) = target {
-            self.editor
-                .reveal(Rect::from_min_max(point(target), point(target)));
-        }
     }
 
     fn fit_into_view(&self, bounds: WorldRect) {

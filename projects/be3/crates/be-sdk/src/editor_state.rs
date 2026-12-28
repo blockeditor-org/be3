@@ -177,9 +177,7 @@ pub struct ShownEditor {
     pub world: Option<Vec2>,
     pub scale: f32,
     pub pixels_per_point: f32,
-    pub resized: Option<Vec2>,
     pub presence_visible: bool,
-    pub revealed: Option<u64>,
 }
 
 impl ShownEditor {
@@ -196,9 +194,7 @@ impl ShownEditor {
             world: None,
             scale: 1.0,
             pixels_per_point: 1.0,
-            resized: None,
             presence_visible: false,
-            revealed: None,
         }
     }
 }
@@ -227,9 +223,7 @@ struct Inner {
     content_rect: Cell<Rect>,
     canvas_rect: Cell<Option<Rect>>,
     intrinsic: Cell<Option<Vec2>>,
-    pending_resize: Cell<Option<Vec2>>,
     pending_presence: Cell<Option<bool>>,
-    pending_reveal: Cell<Option<u64>>,
     pushed: Rc<Cell<bool>>,
     seen_ratio: Cell<Option<f32>>,
     shown: RefCell<ShownEditor>,
@@ -260,9 +254,7 @@ impl EditorCore {
             content_rect: Cell::new(Rect::ZERO),
             canvas_rect: Cell::new(None),
             intrinsic: Cell::new(None),
-            pending_resize: Cell::new(None),
             pending_presence: Cell::new(None),
-            pending_reveal: Cell::new(None),
             pushed,
             seen_ratio: Cell::new(None),
             on_shown: Callbacks::default(),
@@ -452,21 +444,6 @@ impl EditorCore {
         (self.0.host.waker().noting(woken), unsubscribe)
     }
 
-    pub fn new_peer_messages<M: ChannelKind>(&self, seen: &Cell<u64>) -> Vec<(u64, M)> {
-        let received = self.0.host.peer_messages_since(None, seen.get());
-        let Some((last, _)) = received.last() else {
-            return Vec::new();
-        };
-        seen.set(*last);
-        received
-            .into_iter()
-            .filter(|(_, message)| message.channel == M::ID)
-            .filter_map(|(_, message)| {
-                M::decoded(&message.payload).map(|decoded| (message.from, decoded))
-            })
-            .collect()
-    }
-
     pub fn show<P: PresenceKind>(&self, value: Option<&P>) {
         let value = value.map(P::encoded);
         self.0.host.show_presence(None, P::ID, value);
@@ -487,15 +464,11 @@ impl EditorCore {
     }
 
     pub fn report_resize(&self, size: Vec2) {
-        self.0.pending_resize.set(Some(size));
+        self.0.host.resized(size);
     }
 
     pub fn report_presence_visible(&self, visible: bool) {
         self.0.pending_presence.set(Some(visible));
-    }
-
-    pub fn report_reveal(&self, client_id: u64) {
-        self.0.pending_reveal.set(Some(client_id));
     }
 
     pub fn content_rect(&self) -> Rect {
@@ -663,11 +636,9 @@ impl EditorCore {
             shown.scale = scale;
         }
         shown.pixels_per_point = inner.scale.get().pixels_per_point;
-        shown.resized = inner.pending_resize.take();
         if let Some(visible) = inner.pending_presence.take() {
             shown.presence_visible = visible;
         }
-        shown.revealed = inner.pending_reveal.take();
         if *inner.shown.borrow() != shown {
             *inner.shown.borrow_mut() = shown.clone();
             for run in inner.on_shown.all() {
@@ -676,6 +647,9 @@ impl EditorCore {
         }
         if pushed || inner.children.take_moved() {
             inner.children.follow(host);
+        }
+        if pushed {
+            host.tell_happened();
         }
     }
 

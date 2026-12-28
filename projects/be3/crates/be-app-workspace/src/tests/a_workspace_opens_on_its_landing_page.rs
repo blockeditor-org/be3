@@ -38,16 +38,18 @@ fn a_workspace_opens_on_its_landing_page() {
     fixture.test.hold(Some(home), kept);
     fixture.settle();
 
-    fixture.host.show_block(be_sdk_beui::ShowBlock {
-        open: be_sdk_beui::OpenRequest {
-            block_id: workspace,
-            block_type: WORKSPACE_TYPE,
-            via: None,
-            editor: None,
-            at: None,
-        },
-        from: None,
-    });
+    fixture.host.request(be_sdk_beui::ShellRequest::Show(
+        be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
+            open: be_sdk_beui::OpenRequest {
+                block_id: workspace,
+                block_type: WORKSPACE_TYPE,
+                via: None,
+                editor: None,
+                at: None,
+            },
+            from: None,
+        }),
+    ));
     fixture.settle();
     let shown: Vec<Uuid> = fixture
         .test

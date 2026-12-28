@@ -374,6 +374,13 @@ impl<A: BeuiRoot> Parts<A> {
 }
 
 /// An editor that took its placer's frame shows the placer's world around its content.
+/// Has `editor` take in what came, inside the document, as its callbacks change what it shows.
+fn take_turn(editor: Option<&crate::Editor>, document: &mut Document) {
+    if let Some(editor) = editor {
+        beui::native::with_reactive_scope(document, || editor.begin_frame());
+    }
+}
+
 fn shows_through(editor: Option<&crate::Editor>) -> bool {
     editor.is_some_and(|editor| editor.placed_content().get_untracked().is_some())
 }
@@ -507,14 +514,10 @@ impl<A: BeuiRoot> Shown for Parts<A> {
                         }
                     });
                 }
-                if let Some(editor) = views.editor.as_deref() {
-                    editor.begin_frame();
-                }
+                take_turn(views.editor.as_deref(), document);
             }
             ViewPlacement::Parent(ParentView::Preview) => {
-                if let Some(editor) = views.preview.as_deref() {
-                    editor.begin_frame();
-                }
+                take_turn(views.preview.as_deref(), document);
             }
             ViewPlacement::Dock => {
                 // A joined editor may show no main view: the dock tab view holding its content,
@@ -525,9 +528,7 @@ impl<A: BeuiRoot> Shown for Parts<A> {
                 {
                     views.chrome.bar().update(|bar| bar.on_phone = phone);
                 }
-                if let Some(editor) = views.editor.as_deref() {
-                    editor.begin_frame();
-                }
+                take_turn(views.editor.as_deref(), document);
             }
             ViewPlacement::Host(_) | ViewPlacement::Anchored => {}
             ViewPlacement::Parent(ParentView::ArtifactSettings) => {

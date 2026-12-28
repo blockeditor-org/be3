@@ -1042,8 +1042,8 @@ index and search it locally.
   be-host keeps it (`reveals::Reveals`) until the editor showing that block
   is open, a few seconds at most, then sends it `editor-event.reveal`; a later
   open of the block, or its editor closing, lets go of it. be-sdk hands it on
-  as `Pushed::Reveal` and `EditorHost::take_reveal`. The text app, once its
-  content has loaded and its saved position is back, selects the first place
+  as `Editor::on_reveal`, whose callback the text app sets once its
+  content has loaded and its saved position is back. It selects the first place
   the words occur as whole words, compared as the index folds them
   (`be_lib_search::fold`); an editor that supports no location ignores it.
 - **Apps** watch a search with `search-watch` (`Editor::search` in

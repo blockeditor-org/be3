@@ -6,7 +6,9 @@ use super::*;
 fn a_host_panel_the_host_asks_for_is_placed_in_its_own_window() {
     let (mut fixture, _) = editor();
 
-    fixture.host.show_panel(HostPanel::Performance);
+    fixture.host.request(be_sdk_beui::ShellRequest::Show(
+        be_sdk_beui::ShowRequest::Panel(HostPanel::Performance),
+    ));
     fixture.settle();
 
     assert!(

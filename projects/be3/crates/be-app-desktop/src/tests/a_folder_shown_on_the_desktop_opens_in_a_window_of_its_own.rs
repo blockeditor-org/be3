@@ -24,16 +24,18 @@ fn a_folder_shown_on_the_desktop_opens_in_a_window_of_its_own() {
     fixture.settle();
     let folder = Uuid::new_v4();
 
-    fixture.host.show_block(be_sdk_beui::ShowBlock {
-        open: be_sdk_beui::OpenRequest {
-            block_id: folder,
-            block_type: SHOWN_TYPE,
-            via: None,
-            editor: None,
-            at: None,
-        },
-        from: None,
-    });
+    fixture.host.request(be_sdk_beui::ShellRequest::Show(
+        be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
+            open: be_sdk_beui::OpenRequest {
+                block_id: folder,
+                block_type: SHOWN_TYPE,
+                via: None,
+                editor: None,
+                at: None,
+            },
+            from: None,
+        }),
+    ));
     fixture.settle();
 
     assert!(

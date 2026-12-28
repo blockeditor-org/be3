@@ -18,31 +18,16 @@ fn two_replicas_append_to_one_log_and_fold_it_in_one_order() {
         sim.open(device);
         sim.attach(device, 1, true);
     }
-    let mut appended = Vec::new();
     for (device, text) in [(0, "one"), (1, "two"), (0, "three"), (1, "four")] {
         let mirror = sim.editors.get_mut(&(device, 1)).unwrap();
-        let (token, message) =
+        let (_, message) =
             mirror.append(text.as_bytes().to_vec(), be_block_content::Along::default());
         sim.send_from_editor(device, 1, message);
-        appended.push((device, token));
     }
     sim.settle();
-    let mut answers: BTreeMap<usize, Vec<(u64, Result<be_block_content::LogAppended, String>)>> =
-        BTreeMap::new();
     for device in 0..2 {
-        answers.insert(
-            device,
-            sim.editors.get_mut(&(device, 1)).unwrap().take_appended(),
-        );
-    }
-    for (device, token) in appended {
-        assert!(
-            answers[&device]
-                .iter()
-                .any(|(answered, result)| *answered == token
-                    && matches!(result, Ok(appended) if appended.place.is_some())),
-            "device {device}'s append was not answered with its place: {answers:?}"
-        );
+        let mirror = &sim.editors[&(device, 1)];
+        assert_eq!((mirror.kept().count(), mirror.refused().count()), (0, 0));
     }
     let order: Vec<String> = sim
         .log

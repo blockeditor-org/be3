@@ -108,10 +108,9 @@ holds what a host-made snapshot already carried.
 A type with a signed log (projects/be3/guides/type_modules.md, "Signed logs") is appended
 to and read through the same projection: `ContentProjection::append(bytes,
 along)`, which the host signs as the app's (only the type's own app may
-append; another app's append is answered with an error), with what goes along
+append; another app's append is refused), with what goes along
 with it (`be_block_content::Along`: the push it announces, the entry it takes
-back), `take_appended` for where each went (its entry's id, and its place once
-the server took it), `read_log(from, limit)`, `log_size`, `log_gaps`, `log_unread`,
+back), `read_log(from, limit)`, `log_size`, `log_gaps`, `log_unread`,
 `log_page_unread(places)`, and `with_log`, which
 reads the latest entries heard or read (up to `editor::LOG_HELD`, and all from
 where it paged back to) in the log's
@@ -349,8 +348,8 @@ device showed (`opening.shown`, which the host keeps from its editors' `ShowPres
 which `Replicas::show_on_opening` sets for a block not open yet), so its first `Shown`, and
 each one a reopened replica sends, already holds it. Editors get
 `ToEditor::Presence { peers, heard }`, `heard` listing the peers whose `Shown` arrived
-(`EditorMirror::heard`), and send `FromEditor::ShowPresence`; `editor.peers` and
-`editor.on_peer_message` join the replica as showing something does (`EditorHost::hear_of`),
+(`EditorMirror::heard`), and send `FromEditor::ShowPresence`; `editor.peers`
+joins the replica as showing something does (`EditorHost::hear_of`),
 so an editor that never reads its content still hears its peers. On the app side: `editor.show(Some(&value))` and
 `editor.peers::<P>()` over a `PresenceKind` (`be_block_content::presence`). The
 framework shows a `UserActive` value with a colour from `pick_free_color`
@@ -361,9 +360,9 @@ whenever the block is visible.
 `SessionMessage::Channel { channel, payload }` goes to one participant or all,
 sealed with the block's key. A participant hears each sender's messages in
 order and never its own; nothing is kept, so one not in the session never
-hears it. Apps use `editor.send_to_peers(to, &message)` and
-`editor.on_peer_message(|from, message| ..)` over a `ChannelKind`;
-`to` is a client id from presence. The terminal is built on it
+hears it. Apps send with `editor.send_to_peers(to, &message)` over a `ChannelKind`;
+`to` is a client id from presence. No app hears them: what does is a replica outside the apps,
+such as a terminal's host. The terminal is built on it
 (projects/be3/guides/terminal.md).
 
 ## Editors with their own model

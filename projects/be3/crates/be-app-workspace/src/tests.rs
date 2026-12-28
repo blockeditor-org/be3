@@ -491,16 +491,18 @@ fn profile(fixture: &mut Fixture) -> EditorView {
 }
 
 fn show(fixture: &mut Fixture, id: Uuid, via: Option<Uuid>) {
-    fixture.host.show_block(be_sdk_beui::ShowBlock {
-        open: be_sdk_beui::OpenRequest {
-            block_id: id,
-            block_type: SHOWN_TYPE,
-            via,
-            editor: None,
-            at: None,
-        },
-        from: None,
-    });
+    fixture.host.request(be_sdk_beui::ShellRequest::Show(
+        be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
+            open: be_sdk_beui::OpenRequest {
+                block_id: id,
+                block_type: SHOWN_TYPE,
+                via,
+                editor: None,
+                at: None,
+            },
+            from: None,
+        }),
+    ));
     fixture.settle();
 }
 
