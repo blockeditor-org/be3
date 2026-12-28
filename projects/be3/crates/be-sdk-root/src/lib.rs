@@ -1577,7 +1577,7 @@ impl Embedding {
     ) -> Option<(Embedded, EditorInstanceId, be_sdk_api::ScreenId)> {
         let focused = match self.focused(window) {
             Some(focused) => self.acting_for(window, focused.id),
-            None => self.interceptor(window)?.0,
+            None => self.session_screen(window)?.0,
         };
         self.apps.iter().find_map(|app| {
             let (editor, screen) = app.screen_at(focused)?;
@@ -2157,7 +2157,7 @@ impl Embedding {
         }
         told.extend(self.windows.rest(&shut));
         self.carry();
-        self.follow_interceptor();
+        self.follow_interceptors();
         let apps = &self.apps;
         let taken_back = self.intercepting.taken_back.map(|(_, layer)| layer);
         self.windows.lock(|layer| {

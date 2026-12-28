@@ -3,7 +3,7 @@
 //! (`shell-message.open-palette`), lists the live actions of the editor whose view has the
 //! keyboard and of each editor placing it, outward, each under its app's name, innermost first;
 //! choosing one gives that view the keyboard back and runs it (`app.run-action`). An editor
-//! asking for quick open (`PaletteMode::Blocks`, the workspace's Ctrl+P) gets it as a palette of
+//! asking for quick open (`PaletteMode::Blocks`, the workspace's Ctrl+K) gets it as a palette of
 //! blocks, which the stack's instance finds for what is typed (`stack.find-blocks`) and opens the one chosen
 //! as that editor asked to (`stack.open-block`).
 

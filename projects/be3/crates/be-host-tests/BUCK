@@ -306,6 +306,7 @@ APPS = {
     "presenting_a_deck_fills_the_screen_until_escape": ["infinite-canvas", "presentation", "text"],
     "pressing_the_files_after_a_text_block_moves_the_focus_to_them": ["text"],
     "puts_a_contact_offer_aside_and_removes_a_contact": [],
+    "quick_open_opens_from_wherever_the_focus_is_on_the_desktop": ["desktop", "infinite-canvas", "text"],
     "quick_opens_a_file_from_the_workspace": ["text"],
     "quick_opens_a_text_by_a_word_inside_it": ["text"],
     "quitting_right_after_closing_a_tab_waits_for_its_last_edits": ["text"],

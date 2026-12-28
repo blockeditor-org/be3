@@ -26,7 +26,7 @@ fn quick_opens_a_text_by_a_word_inside_it() {
     assert_eq!(host.count("Tab \"Orchard notes\""), 0, "the text is closed");
 
     // Nothing is open any more, and the keyboard is where the person can go on.
-    host.key("ctrl+p");
+    host.key("ctrl+k");
     host.wait("#root.palette.search");
     host.type_text("quinc");
     host.run(&["settle"]);

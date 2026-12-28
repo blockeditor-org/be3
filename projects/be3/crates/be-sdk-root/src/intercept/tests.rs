@@ -2,7 +2,9 @@ use be_lib_layers::{LayerId, Surface};
 use be_lib_ui_types::KeyChord;
 use be_lib_ui_types::input::{Input, Key, Keystroke, Modifiers};
 
-use super::{Handed, HandsTo, Hearer, Intercepting, Interceptor};
+use be_sdk_api::EditorInstanceId;
+
+use super::{Handed, HandsTo, Hearer, Intercepting, Interceptor, Taking};
 use crate::Delivery;
 
 const ROOT: LayerId = LayerId(0);
@@ -48,19 +50,30 @@ fn to(target: LayerId, surface: Surface, input: Input, modifiers: Modifiers) -> 
 /// The session's editor intercepts Ctrl+Tab and Ctrl+Shift+Tab, as the workspace does.
 /// Where the session's chords go: to `screen`.
 fn session(screen: Option<Handed>) -> HandsTo {
-    HandsTo { screen, by: None }
+    HandsTo {
+        editors: vec![screen],
+        by: None,
+    }
+}
+
+/// An editor that takes `chords`.
+fn taking(chords: &[(Key, Modifiers)]) -> Taking {
+    let chords = chords.iter().map(|(key, held)| KeyChord::new(*key, *held));
+    Taking {
+        editor: (3, EditorInstanceId(1)),
+        chords: chords.collect(),
+        taps: Vec::new(),
+    }
 }
 
 fn intercepting() -> Intercepting {
     Intercepting {
-        chords: vec![
-            KeyChord::new(Key::Tab, CTRL),
-            KeyChord::new(Key::Tab, CTRL_SHIFT),
-        ],
+        editors: vec![taking(&[(Key::Tab, CTRL), (Key::Tab, CTRL_SHIFT)])],
         ..Intercepting::default()
     }
 }
 
+mod a_chord_goes_to_the_innermost_editor_around_the_focus_that_takes_it;
 mod a_chord_handed_to_the_focus_keeps_its_place_among_what_follows;
 mod a_chord_the_roots_dock_takes_goes_to_it_before_the_session;
 mod a_modifier_pressed_and_let_go_alone_is_a_tap;

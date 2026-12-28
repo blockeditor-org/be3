@@ -350,8 +350,8 @@ struct State {
     /// Each screen's accessibility tree, as its reports described it, grafted into the root's
     /// in a document of its own.
     described: HashMap<ScreenId, Graft>,
-    /// The editors the person picked from a frame menu of, or pressed a chord for on the root's
-    /// dock, each with how many of its layout commits that still lets it open the palette
+    /// The editors the person picked from a frame menu of, or pressed a chord for that the focus
+    /// did not get, each with how many of its layout commits that still lets it open the palette
     /// (`ACTED_ON_COMMITS`).
     acted_on: HashMap<EditorInstanceId, u32>,
     /// What its editors began to drag out of themselves, or took back (none), until its root
@@ -2359,6 +2359,18 @@ impl Embedded {
         self.state.borrow().window_changes
     }
 
+    /// The chords its editor `editor` takes ahead of the focus: each of its views says the same.
+    pub(crate) fn intercepted_keys(&self, editor: EditorInstanceId) -> Vec<KeyChord> {
+        let state = self.state.borrow();
+        let mut views = state.painted.values();
+        let asked = views.find_map(|view| {
+            (view.instance == editor)
+                .then(|| state.windows.get(&view.screen))
+                .flatten()
+        });
+        asked.map_or_else(Vec::new, |asked| asked.intercepted_keys.clone())
+    }
+
     /// What the screen `screen` asks of its window, as its last layout applied said, and the
     /// surface it is painted on, once it is.
     pub(crate) fn screen_window(&self, screen: ScreenId) -> Option<(u32, WindowRequests)> {
@@ -2470,6 +2482,11 @@ impl Embedded {
         let at = state.pointer;
         if let Some(pressed) = &mut state.pressed {
             pressed.release(&input, at);
+        }
+        if let Input::InterceptedKey { pressed: true, .. } = input
+            && let Some(editor) = (state.painted.get(&screen)).map(|placement| placement.instance)
+        {
+            state.acted_on.insert(editor, ACTED_ON_COMMITS);
         }
         // Which of its screens has the keyboard, which lets its editor open the palette.
         state.retold |= retells(&mut state.under_mouse, screen, &input) && running;
@@ -3578,9 +3595,9 @@ impl State {
 
     /// Whether the editor `instance` may open the root's palette (`shell-message.open-palette`),
     /// as be-host's `may_open_palette` says: it shows a view, and either one of its screens has
-    /// the keyboard or the person picked from its frame menu, or pressed a chord on the root's
-    /// dock that went to it (`press_chord`), within its last `ACTED_ON_COMMITS` layout commits (a
-    /// menu or a dock the root draws has the keyboard then), so an editor in the background
+    /// the keyboard or the person picked from its frame menu, or pressed a chord that went to it
+    /// ahead of the focus or from the root's dock (`press_chord`), within its last
+    /// `ACTED_ON_COMMITS` layout commits, so an editor in the background
     /// cannot. The root opens no revision previews, which be-host also refuses: the block stack's
     /// history is the host's.
     fn may_open_palette(&mut self, instance: EditorInstanceId) -> bool {

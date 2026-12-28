@@ -2662,15 +2662,8 @@ impl Children {
         outermost_block: Option<[u8; 16]>,
     ) -> Vec<Around> {
         let mut around = vec![(instance, editor, None)];
-        while let Some((placer_app, placer, view)) = around
-            .last()
-            .and_then(|(_, editor, _)| self.opener_of(*editor))
-        {
-            if around.iter().any(|(_, held, _)| *held == placer) {
-                break;
-            }
-            around.push((placer_app, placer, Some(view)));
-        }
+        let placers = self.placers_of(editor).into_iter();
+        around.extend(placers.map(|(app, placer, view)| (app, placer, Some(view))));
         let last = around.len() - 1;
         around
             .into_iter()
@@ -2689,6 +2682,45 @@ impl Children {
                 placing,
             })
             .collect()
+    }
+
+    /// The editors that take their chords ahead of the focus (`Embedding::intercept_for`), the
+    /// session `hosted` last: those placing `focused`, the editor that has the keyboard; or, while
+    /// the root's dock or nothing has it, the editor whose view the dock's tab `front` is and those
+    /// placing it.
+    pub fn interceptors(
+        &self,
+        hosted: &Hosted,
+        focused: Option<EditorInstanceId>,
+        front: Option<be_sdk_api::DockTabPath>,
+    ) -> Vec<(u64, EditorInstanceId)> {
+        let mut editors = Vec::new();
+        let from = focused.or_else(|| {
+            let (app, view) = self.docks.outermost_view(front?)?;
+            editors.push((app.parse().ok()?, view.instance));
+            Some(view.instance)
+        });
+        let placers = from.map(|from| self.placers_of(from)).unwrap_or_default();
+        editors.extend(placers.into_iter().map(|(app, placer, _)| (app, placer)));
+        let session = (hosted.app.instance(), hosted.editor);
+        editors.retain(|editor| *editor != session);
+        editors.push(session);
+        editors
+    }
+
+    /// The editors placing `editor`, outward, each with the handle of its app and the view of it
+    /// the one before is placed in.
+    fn placers_of(&self, editor: EditorInstanceId) -> Vec<(u64, EditorInstanceId, ViewId)> {
+        let mut placers: Vec<(u64, EditorInstanceId, ViewId)> = Vec::new();
+        let mut from = editor;
+        while let Some(placer) = self.opener_of(from) {
+            if placer.1 == editor || placers.iter().any(|(_, held, _)| *held == placer.1) {
+                break;
+            }
+            from = placer.1;
+            placers.push(placer);
+        }
+        placers
     }
 
     /// The editor that placed the child showing `editor`, any number of levels deep, with the

@@ -3089,18 +3089,6 @@ impl frames::exports::Guest for Root {
                     .map(|layer| layer.id)
                     .collect();
                 // The list is taken as drawn first, so an ask can focus a layer it holds.
-                // The session's editor takes the chords it intercepts over its children's views.
-                let interceptor = match &*root.session.borrow() {
-                    Some(Session {
-                        state: Showing::Running(hosted),
-                        ..
-                    }) => Some((
-                        hosted.app.instance(),
-                        session::session_screen(hosted.editor),
-                    )),
-                    _ => None,
-                };
-                root.embedding.borrow_mut().intercept_for(interceptor);
                 let dock = root
                     .dock
                     .borrow_mut()
@@ -3135,6 +3123,7 @@ impl frames::exports::Guest for Root {
                 let presented = root.settle_presenting();
                 root.heard(&presented);
                 root.follow_focus();
+                root.intercept_around();
                 if answers != Answers::InTime || rounds == 0 || !root.session_told() {
                     break root.session_ended();
                 }
@@ -3336,6 +3325,7 @@ impl frames::exports::Guest for Root {
 
 impl input::exports::Guest for Root {
     fn deliver(&self, window: Option<u64>, scale: f32, events: Vec<u8>) -> LocalFuture<()> {
+        let before = self.embedding.borrow().focused(None).map(|layer| layer.id);
         let routed = self
             .embedding
             .borrow_mut()
@@ -3355,6 +3345,9 @@ impl input::exports::Guest for Root {
             self.follow_person();
         } else {
             self.follow_focus();
+        }
+        if focused != before {
+            self.intercept_around();
         }
         // What it asked of the dialog is done with the next frame, which this asks for, as what is
         // carried moves with it.

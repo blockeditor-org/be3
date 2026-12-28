@@ -13,13 +13,13 @@ The look was settled with the user in a mockup, private to them: https://claude.
 ## Today
 
 - A tab holds one document or several, with a row and splits of its own (`Entry::Group`), at two levels and no more, also
-  alone in its pane, named and drawn as below, and saved. Ctrl+Tab and Ctrl+PageDown go between tabs and documents.
+  alone in its pane, named and drawn as below, and saved. Ctrl+Tab and Ctrl+KageDown go between tabs and documents.
   projects/be3/guides/beui/docking.md, Tabs that hold documents, describes it. A document a link opens goes in the tab of the one it was in.
   So does a document's history, beside it, and the page a row of the settings opens. A document in a window of the desktop's own
   (be-app-desktop) has no History yet: `RevisionHistory` and the bar over a previewed revision are be-app-workspace's.
 - A phone's bar stays still over the pages. A swipe on its title goes through the tab's documents, and a tap lists them
   and the other open tabs. docking.md, Back and the switcher, describes it.
-- Quick open (Ctrl+P, be-root) finds names in the table of names. New and the editors' `pick_block` have a picker of their own (be-app-workspace).
+- Quick open (Ctrl+K, be-root) finds names in the table of names. New and the editors' `pick_block` have a picker of their own (be-app-workspace).
 
 ## Rules
 
@@ -93,7 +93,7 @@ A document taken out of a closed tab leaves it.
 
 One component shows before anything is typed: Recent, the folder the document shown is in, all folders to browse, and New in
 that folder. Typing searches names and folders together, with "In content" hits below, and each row says its path.
-It is the workspace's picker view, which be-root places for Ctrl+P and editors place for `pick_block`, with the filter
+It is the workspace's picker view, which be-root places for Ctrl+K and editors place for `pick_block`, with the filter
 they give. It replaces `PaletteMode::Blocks` and the picker's menu, More and Link pages. The files' search field shows the
 same results in the files. The command palette stays, for commands.
 
@@ -123,7 +123,7 @@ Step 8 changes the dock crates, as projects/be3/plans/a_shared_layout_tree.md st
    divider, and pull it to each end; opened wide, the layout has the same split; the on-screen keyboard leaves the
    half being typed in visible.
    Crates: beui-dock-state, beui-dock-host, be-sdk-beui.
-10. **The one picker.** Done when: Ctrl+P, Add, New and every `pick_block` show it, Add from the switcher and by a
+10. **The one picker.** Done when: Ctrl+K, Add, New and every `pick_block` show it, Add from the switcher and by a
     swipe past the last document; host tests at both sizes find one of a hundred blocks named Budget by its folder,
     browse to a folder, and make a document there; `PaletteMode::Blocks` and the pages it replaces are gone;
     `app-gestures` times it against the palette it replaces.

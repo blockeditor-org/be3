@@ -18,7 +18,7 @@ use be_sdk_shell::{
     BlockTab, PanelStatus, PanelWindow, ProgramTab, ProgramWindow, UnshownWindows, WindowDialog,
     Workspace, WorkspaceDialogs,
 };
-use beui::Key;
+use beui::{Key, KeyAt};
 use uuid::Uuid;
 
 use crate::phone::{DetailsSheet, PhoneSheet};
@@ -212,14 +212,16 @@ fn WorkspaceBody(shell: Shell) -> NodeId {
 }
 
 /// What the workspace offers the host's palette and its keys. Quick open asks the host for its
-/// palette of blocks; the tab keys are the dock's.
+/// palette of blocks, from its documents too; the tab keys are the dock's.
 fn workspace_actions(workspace: Workspace) {
     let host = workspace.host();
     Action::new("workspace.quick-open", "Go to a file", move || {
         host.open_palette(be_sdk_beui::PaletteMode::Blocks)
     })
     .glyph(ICON_SEARCH)
-    .shortcut(Chord::ctrl(Key::P))
+    .shortcut(Chord::ctrl(Key::K))
+    .at(KeyAt::Window)
+    .capture()
     .register();
     Action::new("workspace.files", "Show files", move || {
         workspace.show(FILES)

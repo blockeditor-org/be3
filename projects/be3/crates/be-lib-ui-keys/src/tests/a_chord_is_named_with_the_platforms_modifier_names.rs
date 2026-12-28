@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn a_chord_is_named_with_the_platforms_modifier_names() {
-    let quick_open = KeyChord::new(Key::P, Modifiers::CTRL);
+    let quick_open = KeyChord::new(Key::K, Modifiers::CTRL);
     let palette = KeyChord::new(
         Key::P,
         Modifiers {
@@ -18,14 +18,14 @@ fn a_chord_is_named_with_the_platforms_modifier_names() {
         },
     );
 
-    assert_eq!(quick_open.label_as(false), "Ctrl+P");
+    assert_eq!(quick_open.label_as(false), "Ctrl+K");
     assert_eq!(palette.label_as(false), "Ctrl+Shift+P");
     assert_eq!(global.label_as(false), "Super+Alt+L");
     assert_eq!(KeyChord::tap(Key::Alt).label_as(false), "Alt");
 
     assert_eq!(
         quick_open.label_as(true),
-        "Cmd+P",
+        "Cmd+K",
         "Cmd is held as ctrl on Apple's systems, so ctrl is named Cmd there"
     );
     assert_eq!(palette.label_as(true), "Cmd+Shift+P");

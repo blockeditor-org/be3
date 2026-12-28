@@ -368,11 +368,14 @@ pub mod types {
         /// the same, from the frame the field appears in.
         pub masked: be_wasm_password::Masked,
         pub wants_keyboard: bool,
-        /// The chords the program takes before its focus hears them, whichever of its views has
-        /// the keyboard: each view says the same.
+        /// The chords the program takes before what it places hears them, whichever of its views
+        /// has the keyboard: each view says the same.
         pub intercepted_keys: Vec<KeyChord>,
         /// The formats the focus takes from the clipboard, preferred first.
         pub pastes: Vec<String>,
+        /// Whether what has the keyboard takes the clipboard's keys itself, as a terminal does.
+        /// It then keeps the other chords with Ctrl and Alt too from the editors around it
+        /// (`intercepted_keys`).
         pub clipboard_keys: bool,
         pub keyboard_toggles: u32,
         /// Whether the window hears every pointer sample the device reports.

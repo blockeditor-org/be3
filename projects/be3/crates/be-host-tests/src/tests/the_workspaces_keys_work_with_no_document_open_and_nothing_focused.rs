@@ -1,6 +1,6 @@
 use super::*;
 
-/// Ctrl+P is the workspace's, and Tab goes into it: as it starts, once its only document is
+/// Ctrl+K is the workspace's, and Tab goes into it: as it starts, once its only document is
 /// closed, after Escape and after a press on the ground where documents open. On a phone nothing
 /// of that brings its keyboard up.
 #[test]
@@ -33,7 +33,7 @@ fn the_workspaces_keys_work_with_no_document_open_and_nothing_focused() {
 
 fn quick_open_and_close(host: &mut HostTest) {
     host.run(&["settle"]);
-    host.key("ctrl+p");
+    host.key("ctrl+k");
     host.wait("#root.palette.search");
     host.key("Escape");
     host.gone("#root.palette.search");
