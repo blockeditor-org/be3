@@ -93,21 +93,12 @@ whole window, and the stacked bar floats over it at the top. Still to come:
   tree declares them as a `DockBar` in a `Docking` of its own, marked `in_title`: the stacked bar shows such a bar in place
   of the icon, name and actions, and a tiled pane shows it as a band along its top, as the `Toolbar` is
   now. Its second row (Up and the path, `Location`) becomes the first row of the page and scrolls with it.
-- While the dock is stacked, a tab's `Beside` bars are drawn over the page at the same edge, and their saved placement
-  stays as it is. One along the bottom (the text editor's format bar, the canvas's tools, and a chat's message
-  box, which becomes a `DockBar`) is the same slab 8 from the window's bottom, above the gesture bar and the
-  keyboard. One along the top (the database's, the map's, the PDF's, the canvas's zoom) is 40 high, 8 below the
-  stacked bar, at its alignment. Their buttons scroll sideways when they do not fit.
+- A chat's message box becomes a `DockBar` along the bottom, which floats as a tab's other bars do.
 - A sheet is a `Panel` of radius 22, 8 from the window's sides and bottom, with the stops sheets have
   today, and a scrim under it, so its glass shows the dimmed page. A menu that is not a sheet is a `Panel` of radius 18.
 - An editor's gathered side panels stay one foldable panel below its stage: a plate with its row of tabs, parted
   from the stage by a seam, as a tiled panel is.
 - The compact dock and the tiled dock on a wide phone or tablet are laid out as a tiled window.
-
-A page needs the room its bars cover: the dock places the tab's child over the whole body and tells it that room, as it does
-for the stacked bar. Insets are for bars that take a whole edge, the
-stacked bar and any bar drawn over the page in place of a band. A small bar floated over a part of an edge is
-still told as `covers`, which `keep_clear` keeps a canvas's fitted content out of.
 
 ### Which frames of an app's view are glass
 
@@ -241,15 +232,12 @@ Its pictures take 31 MB on the phone and 85 MB at 4K, and nothing where glass is
    paintings of the desktop with a wallpaper, on one display and on two of different shapes, and with the
    setting naming a block that is gone. projects/be3/guides/apps/children.md describes `Behind`. Depends on: none; it looks right
    without glass too. Crates: be-sdk-api, be-sdk-beui, be-sdk-root, be-app-desktop, be-block, be-app-settings.
-4. **What a phone's bars leave open.** Still solid, over the bars that float over the page: `in_title` bars and the files' controls as one,
-   and every `Beside` bar drawn over the page while the dock is stacked, as laid out above.
-   Done when: paintings in every theme of the files, of a canvas, of a sheet, and of the format bar over the keyboard; a test finds one
-   that focusing a field or finding text under a bar scrolls it clear. projects/be3/guides/apps/editor.md
+4. **The files' controls in a phone's bar.** `in_title` bars, still solid, and the files' controls as one, as laid out above.
+   Done when: paintings of the files in every theme. projects/be3/guides/apps/editor.md
    (Phones) and projects/be3/guides/beui/docking.md (Modes) describe it. Depends on: none.
-   Crates: be-sdk-root, beui-dock-host, beui-dock, beui-components-styled, be-app-workspace, beui-dock-state, be-app-file-tree,
-   be-app-text, be-app-infinite-canvas.
+   Crates: be-sdk-api, be-sdk-beui-dock, beui-dock-host, beui-dock, be-app-workspace, beui-dock-state, be-app-file-tree.
 5. **The chat's message box.** The chat's message box as a `DockBar`. Done when: paintings of a chat at a phone's size and of a
-   sheet over it. Depends on: step 4. Crates: be-sdk-root, be-app-chat.
+   sheet over it. Depends on: none. Crates: be-sdk-root, be-app-chat.
 6. **Glass on the rest of a phone.** The stacked bar is glass; the other bars over the page and the sheets, which apps' views draw, are
    to be. The root offers glass to a phone's shell, bars and sheets. Done when: a host test at a
    phone's size finds the format bar's panes over the page and a sheet's over both; scrolling

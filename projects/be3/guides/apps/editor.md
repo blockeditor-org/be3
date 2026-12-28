@@ -121,9 +121,11 @@ writes nothing for phones. `DockingLayout::show` brings a folded pane
 forward, as the canvas's selection bar does with the Inspector.
 
 Prefer one layout for both. The canvas keeps tools and zoom in `DockBar`s the
-user can move to any edge or window, and the text editor its format bar, in a
-band beside its bottom edge (`DockBarPlacement::Beside`), so on a phone it sits
-above the on-screen keyboard and never covers the text. A `Toolbar`
+user can move to any edge or window, and the text editor its format bar beside
+its bottom edge (`DockBarPlacement::Beside`): in a band of its own on a desktop,
+and on a phone floating over the text above the on-screen keyboard, told to the
+app as insets as the stacked bar is, so the text runs on beneath it and rests
+clear of it. A `Toolbar`
 outside a dock lies on what the app draws under it (the file tree's band). `narrow_chrome()` tests the frame's width, which a desktop pane can be
 too; `phone_layout()` says the shell lays out as on a phone (its frame's
 `FrameSpec::phone`, which the host sets on every frame from what the shell
