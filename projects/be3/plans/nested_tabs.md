@@ -117,7 +117,6 @@ Step 8 changes the dock crates, as projects/be3/plans/a_shared_layout_tree.md st
     swipe past the last document; host tests at both sizes find one of a hundred blocks named Budget by its folder,
     browse to a folder, and make a document there; `PaletteMode::Blocks` and the pages it replaces are gone;
     `app-gestures` times it against the palette it replaces.
-    Depends on: step 7.
     Crates: be-app-workspace, be-app-file-tree, be-root, be-sdk-root, be-sdk-api, be-sdk-beui, be-sdk-shell.
 
 Later, not part of this plan: opening a page or a folder with what is in it as one tab.
