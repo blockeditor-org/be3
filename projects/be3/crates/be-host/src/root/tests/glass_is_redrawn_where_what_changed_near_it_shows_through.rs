@@ -31,7 +31,7 @@ fn glass_is_redrawn_where_what_changed_near_it_shows_through() {
             (glass, Shown::Glass(Cut::default())),
         ];
         changed_area(&drawn, &shown, 1.0)
-            .expect("the same layers")
+            .expect("the same order")
             .bounds()
     };
     let near = changed(glass(pane(300.0, 600.0, false)), 280.0);
