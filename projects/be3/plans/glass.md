@@ -55,6 +55,8 @@ tilt, which leans the eye with the device, is not part of this plan.
   picture made for one viewpoint and put on a panel.
 - **What is written on glass can be read over any page:** at least 4.5 : 1. A material's stain bounds how light or dark the
   glass gets, and its text is drawn in a colour that holds against that (`held`), the same with glass on or off.
+- **Frosted glass is frosted on every face.** What is behind shows as softly through its edges and sides as through its face, in every
+  theme. Only the light along its edge is sharp.
 - **Content is never on curved glass.** It is clipped where the flat face ends and the bevel
   begins, which gives a small inset by itself. There is no fixed inset, and content shows its exact
   colours, with no reflection over them (OLED black stays black).
@@ -89,9 +91,8 @@ In points, in every theme and with glass on or off:
 The stacked dock (`DockMode::Stacked`), in points, in every theme and with glass on or off. The page has the
 whole window, and the stacked bar floats over it at the top. Still to come:
 
-- The stacked bar is one slab of `Chrome` cut 0.5 apart into Back (50 wide), the icon and name (what is left), and the
-  tab's pinned actions with More (44 each, one piece). A button whose menu or
-  sheet is open, and a chosen tool, is `Active` and a piece of its own.
+- Every bar an app floats over its page is cut into pieces as the stacked bar is: 0.5 apart at its seams, and a button whose
+  menu or sheet is open, or a chosen tool, `Active` and a piece of its own.
 - On the files, the bar's middle holds the files' own controls in place of a name: the filter, then Add and the
   account. So there is one bar, not the stacked bar with the files' tool bar under it. The file
   tree declares them as a `DockBar` in a `Docking` of its own, marked `in_title`: the stacked bar shows such a bar in place
@@ -99,7 +100,7 @@ whole window, and the stacked bar floats over it at the top. Still to come:
   now. Its second row (Up and the path, `Location`) becomes the first row of the page and scrolls with it.
 - A chat's message box becomes a `DockBar` along the bottom, which floats as a tab's other bars do.
 - A sheet is a `Panel` of radius 22, 8 from the window's sides and bottom, with the stops sheets have
-  today, and a scrim under it, so its glass shows the dimmed page. A menu that is not a sheet is a `Panel` of radius 18.
+  today, and a scrim under it, so its glass shows the dimmed page.
 - An editor's gathered side panels stay one foldable panel below its stage: a plate with its row of tabs, parted
   from the stage by a seam, as a tiled panel is.
 - The compact dock and the tiled dock on a wide phone or tablet are laid out as a tiled window.

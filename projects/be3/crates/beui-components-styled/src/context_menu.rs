@@ -211,7 +211,7 @@ pub fn MenuFace(popup: PopupHandle) -> NodeId {
 /// One level of a menu in its panel, whose submenus open beside their rows.
 #[component]
 fn MenuDropdown(on_scroll: Callback<ScrollPosition>) -> NodeId {
-    provide_on_glass(true);
+    provide_on_glass(|| true);
     view! {
         <MenuCard on_scroll>
             <unstyled::MenuContent>||

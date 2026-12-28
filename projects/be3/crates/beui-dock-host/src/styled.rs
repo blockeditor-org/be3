@@ -73,15 +73,18 @@ const PLATE_REACH: f32 = 16.0;
 /// How far a shown tab reaches into its body's plate, to be one with it.
 const TAB_REACH: f32 = 8.0;
 const WINDOW_RADIUS: Radius = Radius::Lg;
+/// The rounding of the line around a floating window, a hairline outside.
+const WINDOW_LINE_RADIUS: Radius = Radius::Custom(WINDOW_RADIUS.px() + Stroke::Hairline.px());
 const SHOWN_TAB_RADIUS: Radius = Radius::Sm;
+/// How far from the sides and the top of its tab the line of the focused pane is.
+const LINE_ENDS: Space = Space::Sm;
+const LINE_INSET: Space = Space::Xs2;
 const ACCENT_LINE: Size = Size::Custom(Stroke::Focus.px());
 const TAB_SPACING: Space = Space::Md;
 const ROOMY_BAR: f32 = 400.0;
 const BAR_PADDING: Space = Space::Xs;
 const BAR_MARGIN: Space = Space::Md;
 const GRIP_WIDTH: Size = Size::Md;
-/// The rounding of the line around it, a hairline outside.
-const WINDOW_LINE_RADIUS: Radius = Radius::Custom(WINDOW_RADIUS.px() + Stroke::Hairline.px());
 const WINDOW_OUTLINE: Stroke = Stroke::Focus;
 /// The seam between two panes, where what is behind the window shows.
 const SPLITTER_LINE: f32 = 3.0;
@@ -260,7 +263,7 @@ fn DockAwayFace(handle: DockAwayHandle) -> NodeId {
 
 #[component]
 fn DockTabFace(handle: DockTabHandle) -> NodeId {
-    provide_on_glass(true);
+    provide_on_glass(|| true);
     let DockTabHandle {
         entry,
         title,
@@ -379,6 +382,15 @@ fn TabPiece(
         false => (Length::INTRINSIC, Length::Size(ACCENT_LINE)),
         true => (Length::Size(ACCENT_LINE), Length::INTRINSIC),
     };
+    let line_align = match vertical {
+        false => Align2::new(Align::Stretch, Align::Start),
+        true => Align2::new(Align::Start, Align::Stretch),
+    };
+    // Within the light along the tab's edge, and clear of its round corners.
+    let line_padding = match vertical {
+        false => Padding::new(LINE_ENDS, LINE_INSET, LINE_ENDS, Space::None),
+        true => Padding::new(LINE_INSET, LINE_ENDS, Space::None, LINE_ENDS),
+    };
     view! {
         <Pane
             material
@@ -391,11 +403,19 @@ fn TabPiece(
         >
             <Layers>
                 {children}
-                <Frame width=line_width height=line_height fill={line} />
+                <Frame padding=line_padding align=line_align>
+                    <Frame width=line_width height=line_height fill={line} radius=Radius::Full />
+                </Frame>
                 <Frame border={taking(takes)} radius=SHOWN_TAB_RADIUS corners inert=true />
             </Layers>
         </Pane>
     }
+}
+
+/// Says that what a tab holds lies on a plate while it is shown (`TabPiece`), which has the colours
+/// of the page it is of, and else on glass.
+fn provide_shown_on_plate(selected: Memo<bool>, dragged: Memo<bool>, noticed: Memo<bool>) {
+    provide_on_glass(move || !selected.get() || dragged.get() || noticed.get());
 }
 
 /// The border of a tab that what is carried would go into.
@@ -419,9 +439,11 @@ fn DockIconTab(
     waiting: Memo<bool>,
     noticed: Memo<bool>,
 ) -> NodeId {
+    provide_shown_on_plate(selected, dragged, noticed);
     let label = create_memo(
         move || match (waiting.get() || noticed.get(), selected.get()) {
             (true, _) => TextColor::Accent,
+            (false, true) if pane_focused.get() => TextColor::Accent,
             (false, true) => TextColor::Default,
             (false, false) => TextColor::Muted,
         },
@@ -510,6 +532,7 @@ fn DockTabChrome(
     close: Callback<()>,
     close_label: &'static str,
 ) -> NodeId {
+    provide_shown_on_plate(selected, dragged, noticed);
     let label = create_memo(move || match (noticed.get(), selected.get()) {
         (true, _) => TextColor::Accent,
         (false, true) => TextColor::Default,
@@ -863,7 +886,7 @@ fn DockTitleBar(
     close: Callback<()>,
     test_prefix: String,
 ) -> NodeId {
-    provide_on_glass(true);
+    provide_on_glass(|| true);
     let named = title.clone();
     let corners = match window {
         true => CornerSet::new(false, true, false, false),
@@ -939,7 +962,7 @@ fn DockSideBar(
     close: Callback<()>,
     test_prefix: String,
 ) -> NodeId {
-    provide_on_glass(true);
+    provide_on_glass(|| true);
     let (named, ends_named) = (title.clone(), title.clone());
     let ends_prefix = test_prefix.clone();
     let height = title_row();
@@ -1060,7 +1083,7 @@ fn rest_height(direction: Direction) -> Prop<Length> {
 
 #[component]
 fn DockStrip(handle: DockStripHandle) -> NodeId {
-    provide_on_glass(true);
+    provide_on_glass(|| true);
     let DockStripHandle {
         direction,
         tabs,
@@ -1327,7 +1350,7 @@ fn PieceButton(
 
 #[component]
 fn DockGrip(handle: DockGripHandle) -> NodeId {
-    provide_on_glass(true);
+    provide_on_glass(|| true);
     let DockGripHandle {
         floating,
         vertical,

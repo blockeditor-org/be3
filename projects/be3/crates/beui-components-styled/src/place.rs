@@ -86,7 +86,7 @@ impl Placed {
         provide_context(self);
         // What opens from a bar is a page again, on nothing that may be glass.
         if matches!(self, Placed::Fixed(Place::Page)) {
-            provide_on_glass(false);
+            provide_on_glass(|| false);
         }
     }
 }

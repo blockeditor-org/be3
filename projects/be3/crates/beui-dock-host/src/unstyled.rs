@@ -102,6 +102,8 @@ const SIGHT_SLACK: f32 = 0.5;
 /// A floating window's resize grips lie wholly outside its rect in a ring this wide, so neither the
 /// grips nor the splitters (which take presses only in the gap they draw) reach over content.
 pub const HANDLE_REACH: f32 = 8.0;
+/// How far past its edges what a floating window is drawn with may go: a line around it.
+const LINE_REACH: f32 = 1.0;
 /// How far each corner's grip runs along both edges.
 const GRIP_CORNER: f32 = 24.0;
 const SPLIT_STEP: f32 = 0.02;
@@ -4686,6 +4688,8 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
     let at = create_memo(move || origin.get() - outset);
     let width = create_memo(move || placed.get().width());
     let height = create_memo(move || placed.get().height());
+    let lined_width = create_memo(move || width.get() + LINE_REACH * 2.0);
+    let lined_height = create_memo(move || height.get() + LINE_REACH * 2.0);
     let size = create_memo(move || placed.get().size() + outset * 2.0);
     let outer_width = create_memo(move || size.get().x);
     let outer_height = create_memo(move || size.get().y);
@@ -4894,10 +4898,10 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                 <Root clear_color=Color::TRANSPARENT>
                     <Frame width=outer_width height=outer_height>
                         <Canvas>
-                            <CanvasItem x=HANDLE_REACH y=HANDLE_REACH width={width} height={height}>
-                                <Frame @node_ref=&frame width=width height=height>
-                                    <Canvas>
-                                        <CanvasItem x=0.0 y=0.0 width={width} height={height}>
+                            <CanvasItem x={HANDLE_REACH - LINE_REACH} y={HANDLE_REACH - LINE_REACH} width={lined_width} height={lined_height}>
+                                <Canvas>
+                                    <CanvasItem x=LINE_REACH y=LINE_REACH width={width} height={height}>
+                                        <Frame @node_ref=&frame width=width height=height>
                                             <Interactive
                                                 presses={gesture.presses()}
                                                 on_pointer={gesture.on_pointer()}
@@ -5009,9 +5013,9 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                     }</Dynamic>
                                                 </List>
                                             </Interactive>
-                                        </CanvasItem>
-                                    </Canvas>
-                                </Frame>
+                                        </Frame>
+                                    </CanvasItem>
+                                </Canvas>
                             </CanvasItem>
                             <ForEach value={GRIPS.to_vec()}>|(grip, upright): (Grip, bool)| {
                                 let dock = dock;
