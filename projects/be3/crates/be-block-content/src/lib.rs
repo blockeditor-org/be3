@@ -36,9 +36,9 @@ pub use log::{
 };
 pub use metadata::{
     ARTIFACT, ARTIFACT_MADE, Artifact, BlockMetadata, CREATED_BY, DELETED_FROM, Definition,
-    DeletedFrom, EXECUTABLE, Entries, ICON, ICON_COLOR, INTRINSIC_NAME, LOCAL_ID, MATERIAL_ICON,
-    MY_FILES, MetaKey, NAME, Origin, ROW_PREFIX, SEARCH_INDEX, SETTINGS, THUMBHASH, THUMBNAIL,
-    Thumbhash, VIEW_EDITOR,
+    DeletedFrom, EXECUTABLE, Entries, ICON, ICON_COLOR, INTRINSIC_NAME, LOCAL_ID, MY_FILES,
+    MetaKey, NAME, Origin, ROW_PREFIX, SEARCH_INDEX, SETTINGS, THUMBHASH, THUMBNAIL, Thumbhash,
+    VIEW_EDITOR,
 };
 pub use model::Root;
 pub use setting::{Layers, Setting, SettingsLayer};
