@@ -29,6 +29,10 @@ pub(super) async fn stopped() {
 }
 
 impl Running {
+    pub(super) fn ended(&self) -> bool {
+        self.0.as_ref().is_none_or(JoinHandle::is_finished)
+    }
+
     pub(super) fn stop(&mut self) {
         if let Some(worker) = self.0.take() {
             stopping().push(worker);

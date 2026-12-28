@@ -22,9 +22,9 @@ use be_wasm_ops::guest::{Executor, LocalFuture};
 use be_wasm_ops::ids::BlockId;
 use be_wasm_stack_api::{
     BlockCatalog, CoreChanges, CoreCommand, CoreSecret, CoreView, DeviceSettings, EditorApp,
-    EditorAsks, HeadlessEditor, HeadlessEditors, HostedBlock, OpenableBlock, OpenedEditor, Opening,
-    OpeningFailure, PlacedAfter, PreviewedHead, PreviewedHeads, SavingState, SecretCommand, Shown,
-    ShownChild, StackStateShown, StartConfig, StoredThumbnail, ThumbnailRead,
+    EditorAsks, HeadlessEditor, HeadlessEditors, HostedBlock, Keeps, NotOpened, OpenableBlock,
+    OpenedEditor, Opening, OpeningFailure, PlacedAfter, PreviewedHead, PreviewedHeads, SavingState,
+    SecretCommand, Shown, ShownChild, StackStateShown, StartConfig, StoredThumbnail, ThumbnailRead,
     stack::exports as stack,
 };
 use tokio::sync::oneshot;
@@ -940,6 +940,23 @@ impl Stack {
     }
 }
 
+/// Removes all that `directory` holds, as long as what kept it from opening, `unread`, and what
+/// `again` finds opening it once more are both that what it `keeps` does not read.
+fn clear_unreadable(
+    directory: &std::path::Path,
+    keeps: Keeps,
+    unread: Option<OpeningFailure>,
+    again: impl FnOnce() -> Option<OpeningFailure>,
+) -> std::io::Result<()> {
+    let unreadable = |failure: Option<OpeningFailure>| {
+        failure.is_some_and(|failure| failure.why == NotOpened::Unreadable(keeps))
+    };
+    match unreadable(unread) && unreadable(again()) {
+        true => clear_directory(directory),
+        false => Ok(()),
+    }
+}
+
 /// Removes all that `directory` holds.
 fn clear_directory(directory: &std::path::Path) -> std::io::Result<()> {
     for entry in std::fs::read_dir(directory)? {
@@ -1022,19 +1039,21 @@ impl stack::Guest for Stack {
                     .borrow_mut()
                     .host(Uuid::from_bytes(block), Uuid::from_bytes(block_type));
             }
-            command => {
-                let starts_over = matches!(command, CoreCommand::StartOver);
-                let asked = self.with_core(|core| core.ask(command));
-                // The accounts did not open, and nothing of theirs without them: all this device
-                // keeps goes.
-                if asked.is_none()
-                    && starts_over
-                    && let Err(error) = clear_directory(std::path::Path::new(DATA))
-                {
+            // Nothing of the accounts opens without them: all the stack keeps goes, as long as
+            // they do not read when they are opened once more.
+            CoreCommand::StartOver(keeps @ Keeps::Accounts) => {
+                let unread = self.0.unread.borrow().clone();
+                let cleared = clear_unreadable(std::path::Path::new(DATA), keeps, unread, || {
+                    (self.0.open_core)(DATA, true).err()
+                });
+                if let Err(error) = cleared {
                     be_host_base::notices::report(format!(
                         "What this device keeps could not be removed: {error}"
                     ));
                 }
+            }
+            command => {
+                self.with_core(|core| core.ask(command));
             }
         }
         Box::pin(async {})
@@ -1617,3 +1636,6 @@ pub fn saving_now(transfers: usize) -> SavingState {
         sync: status.sync_state(),
     }
 }
+
+#[cfg(test)]
+mod tests;

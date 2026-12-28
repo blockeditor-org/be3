@@ -7096,7 +7096,8 @@ fn fail(
     use be_wasm_stack_api::{Keeps, NotOpened, OpeningFailure, Tries};
     let failure = OpeningFailure {
         why: match error {
-            _ if error.misread().is_some() => {
+            // What is tried again came from the server: starting over here mends none of it.
+            _ if after.is_none() && error.misread().is_some() => {
                 NotOpened::Unreadable(match super::refs(config).is_ok() {
                     true => Keeps::Organization,
                     // Not even the file it is in, which every organization shares.
@@ -7107,7 +7108,7 @@ fn fail(
             _ if error.is_unreachable() => NotOpened::Unreached,
             _ => NotOpened::Other,
         },
-        detail: match error.misread() {
+        detail: match error.misread().filter(|_| after.is_none()) {
             Some(_) => format!("This device's copy of the blocks does not read: {error}"),
             None => error.to_string(),
         },
@@ -7128,6 +7129,8 @@ fn tries_now(shared: &Arc<Mutex<Shared>>) {
     let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(failed) = &mut held.failed {
         failed.tries = Some(be_wasm_stack_api::Tries::Now);
+        drop(held);
+        crate::changes::wake();
     }
 }
 

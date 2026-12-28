@@ -260,6 +260,16 @@ impl Table {
         )
     }
 
+    /// Whether it holds only what a server says of its blocks, which it says again to a device that
+    /// keeps none of it: one row that does not read takes them all along (`State::load`), as each
+    /// is told only what changed since the others.
+    fn listed_again(self) -> bool {
+        matches!(
+            self,
+            Self::Summary | Self::Listing | Self::ListingEntry | Self::ListedThrough
+        )
+    }
+
     pub fn from_code(code: u8) -> Option<Self> {
         Self::ALL.into_iter().find(|table| table.code() == code)
     }
@@ -270,6 +280,17 @@ pub(crate) struct Row {
     pub table: Table,
     pub key: Vec<u8>,
     pub value: Option<Vec<u8>>,
+}
+
+impl Row {
+    /// That it is there no more.
+    fn goes(&self) -> Self {
+        Self {
+            table: self.table,
+            key: self.key.clone(),
+            value: None,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -420,16 +441,22 @@ impl RefsDb {
             account,
             organization,
         };
-        Ok(self
-            .backend
-            .load(&scope)?
-            .iter()
-            .any(|row| row.table == Table::Session))
+        let served = !scope.server.is_empty();
+        let rows = self.backend.load(&scope)?;
+        let known = rows.iter().any(|row| row.table == Table::Session);
+        if !known {
+            // What it keeps of one is read as it connects, which would fail each time.
+            State::load(rows, served)?;
+        }
+        Ok(known)
     }
 
     pub(crate) fn scope(&self, scope: Scope) -> Result<Refs, StoreError> {
         let rows = self.backend.load(&scope)?;
-        let state = State::load(rows)?;
+        let (state, gone) = State::load(rows, !scope.server.is_empty())?;
+        if !gone.is_empty() {
+            self.backend.write(&scope, gone)?;
+        }
         Ok(Refs {
             backend: Arc::clone(&self.backend),
             scope,
@@ -453,17 +480,31 @@ impl DeviceLedger {
 }
 
 impl be_block_store::Ledger for DeviceLedger {
+    /// A row that does not read goes, with a line in the log: the object it notes is then never
+    /// collected, which costs its room alone, where failing would keep every scope from opening.
     fn noted(&self) -> Result<Vec<(Hash, be_block_store::Noted)>, StoreError> {
-        self.backend
-            .load(&RefsDb::DEVICE)?
-            .into_iter()
-            .filter(|row| row.table == Table::Unnamed && row.key.get(32..) == Some(&self.store))
-            .map(|row| {
-                let object: [u8; 32] = row.key[..32].try_into().map_err(|_| StoreError::Corrupt)?;
-                let noted = decode(row.value.as_deref().unwrap_or_default())?;
-                Ok((Hash::from_bytes(object), noted))
-            })
-            .collect()
+        let mut found = Vec::new();
+        let mut gone = Vec::new();
+        for row in self.backend.load(&RefsDb::DEVICE)? {
+            if row.table != Table::Unnamed || row.key.get(32..) != Some(&self.store) {
+                continue;
+            }
+            let object: [u8; 32] = row.key[..32].try_into().map_err(|_| StoreError::Corrupt)?;
+            let object = Hash::from_bytes(object);
+            match decode(row.value.as_deref().unwrap_or_default()) {
+                Ok(noted) => found.push((object, noted)),
+                Err(error) => {
+                    eprintln!(
+                        "be-block-client: a kept Unnamed row does not read, and goes: {error}"
+                    );
+                    gone.push(object);
+                }
+            }
+        }
+        if !gone.is_empty() {
+            self.forget(&gone)?;
+        }
+        Ok(found)
     }
 
     fn note(
@@ -1419,26 +1460,47 @@ impl State {
         be_block_commit::Run::first(database.unwrap_or_default())
     }
 
-    /// What `rows` hold, or why one of them does not read (`Table::found_again`).
-    fn load(rows: Vec<Row>) -> Result<Self, StoreError> {
+    /// What `rows` hold and which of them are to go, or why one of them does not read
+    /// (`Table::found_again`, and of a scope with a server, `served`, `Table::listed_again`).
+    fn load(rows: Vec<Row>, served: bool) -> Result<(Self, Vec<Row>), StoreError> {
         let mut state = Self::default();
-        for row in rows {
+        let mut gone = Vec::new();
+        // The listed rows that do not read, and why.
+        let mut unlisted = Vec::new();
+        for row in &rows {
             let Some(value) = &row.value else { continue };
-            if let Err(error) = state.add(&row, value) {
-                let found_again = row.table.found_again();
+            if let Err(error) = state.add(row, value) {
+                let listed_again = served && row.table.listed_again();
+                let kept = !listed_again && !row.table.found_again();
                 eprintln!(
                     "be-block-client: a kept {:?} row does not read{}: {error}",
                     row.table,
-                    if found_again {
-                        ", and is found again"
-                    } else {
-                        ""
-                    }
+                    if kept { "" } else { ", and is found again" }
                 );
-                if !found_again {
-                    return Err(error);
+                match (kept, listed_again) {
+                    (true, _) => return Err(error),
+                    (_, true) => unlisted.push((row, error)),
+                    _ => gone.push(row.goes()),
                 }
             }
+        }
+        if !unlisted.is_empty() {
+            let waits = |key: &[u8]| uuid_key(key).is_ok_and(|block| state.waits(block));
+            // What this device made or moved and has yet to send is said nowhere else.
+            let lost = |row: &Row| row.table == Table::Summary && waits(&row.key);
+            if let Some((_, error)) = unlisted.into_iter().find(|(row, _)| lost(row)) {
+                return Err(error);
+            }
+            let listed = rows.iter().filter(|row| {
+                row.table.listed_again() && !(row.table == Table::Summary && waits(&row.key))
+            });
+            gone.extend(listed.map(Row::goes));
+            let mut summaries = std::mem::take(&mut state.summaries);
+            summaries.retain(|block, _| state.waits(*block));
+            state.summaries = summaries;
+            state.listings.clear();
+            state.listed_at.clear();
+            state.listed_through.clear();
         }
         let mut places = std::mem::take(&mut state.log_places);
         // A log whose places do not all read back is dropped, as never kept: its next read
@@ -1452,7 +1514,12 @@ impl State {
             }
         }
         state.touched = state.summaries.keys().copied().collect();
-        Ok(state)
+        Ok((state, gone))
+    }
+
+    /// Whether anything this device made of `block` waits to be sent.
+    fn waits(&self, block: Uuid) -> bool {
+        self.unsent.contains_key(&block) || self.outbox.values().any(|op| op.block() == block)
     }
 
     /// Bumps `unsent_revision` when `block` is set aside or has refused entries: what

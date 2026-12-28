@@ -76,6 +76,13 @@ impl StackState {
         if let Some(failed) = failed {
             return Some(Opening::Failed(failed));
         }
+        if let Some(detail) = self.never_comes(settings).filter(|_| status.connected) {
+            return Some(Opening::Failed(OpeningFailure {
+                why: NotOpened::Other,
+                detail,
+                tries: None,
+            }));
+        }
         Some(Opening::UnderWay(match status {
             Status { running: false, .. } => OpeningWork::Starting,
             Status {
@@ -85,6 +92,15 @@ impl StackState {
             } => OpeningWork::Connecting,
             _ => OpeningWork::ReadingSettings,
         }))
+    }
+
+    /// Why the session waits for what a connected server does not give: the blocks at the root it
+    /// refused to list, or the `settings` or the session this device made that it refused to take.
+    fn never_comes(&self, settings: Option<Uuid>) -> Option<String> {
+        let made = settings.into_iter().chain(self.awaited);
+        be_host_stack::failure(be_host_stack::Query::Roots)
+            .filter(|_| settings.is_none())
+            .or_else(|| made.into_iter().find_map(be_host_stack::refused_to_make))
     }
 
     /// The block stack as a root is shown it (`be3:stack`'s `core-view`).

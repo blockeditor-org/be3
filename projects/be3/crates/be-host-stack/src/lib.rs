@@ -100,21 +100,27 @@ pub fn refs_in(root: &std::path::Path) -> Result<be_block_client::RefsDb, StoreE
     Ok(refs)
 }
 
-/// Removes what this device keeps of `config`'s organization, whose stack does not run, for the
-/// next to start over: what a server has comes from it again, and the rest is lost.
-pub fn start_over(config: &Config) -> Result<(), StoreError> {
+/// Removes what this device `keeps` of `config`'s organization, or of every one, whose stack does
+/// not run, for the next to start over: what a server has comes from it again, and the rest is
+/// lost. The file of every organization goes only as long as it does not read, and one's part of
+/// it only out of a file that does.
+pub fn start_over(config: &Config, keeps: be_wasm_stack_api::Keeps) -> Result<(), StoreError> {
+    use be_wasm_stack_api::Keeps;
     // A local account's rows name no server (`Peer::local`).
     let server = match config.is_local() {
         true => String::new(),
         false => config.socket_url(),
     };
-    match refs(config) {
-        Ok(refs) => refs.forget(&server, config.account, config.organization),
-        // The database itself is not this build's, for any organization.
-        Err(StoreError::Io(error)) => Err(StoreError::Io(error)),
-        Err(_) => Ok(be_lib_sqlite_schema::delete(
+    match (refs(config), keeps) {
+        (Ok(refs), Keeps::Organization) => {
+            refs.forget(&server, config.account, config.organization)
+        }
+        (Err(StoreError::Io(error)), _) => Err(StoreError::Io(error)),
+        (Err(_), Keeps::Organizations) => Ok(be_lib_sqlite_schema::delete(
             &config.data_dir.join(REFS_FILE),
         )?),
+        // Not what the person was asked about.
+        _ => Ok(()),
     }
 }
 
@@ -1035,6 +1041,8 @@ pub async fn stop_and_tell() -> be_wasm_stack_api::StackStopped {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
+        // One that ended by itself, as what it keeps did not open, holds nothing and hears no flush.
+        .filter(|stack| !stack.running.ended())
         .map(|stack| {
             (
                 stack.clock.clone(),
@@ -1043,6 +1051,7 @@ pub async fn stop_and_tell() -> be_wasm_stack_api::StackStopped {
             )
         });
     let Some((clock, handover, shared)) = running else {
+        stop_now();
         platform::stopped().await;
         return be_wasm_stack_api::StackStopped::default();
     };
@@ -2001,6 +2010,18 @@ pub fn failed() -> Option<be_wasm_stack_api::OpeningFailure> {
 /// Why `block` does not open here, in words for the person, while it does not.
 pub fn unopened(block: Uuid) -> Option<String> {
     with_seen(|shared| Some(shared.unreadable.get(&block)?.told.clone())).flatten()
+}
+
+/// Why the server did not take `block`, which this device made, in words for the person, while it
+/// waits among the unsent edits for that.
+pub fn refused_to_make(block: Uuid) -> Option<String> {
+    with_seen(|shared| {
+        let unsent = shared.unsent.iter().find(|unsent| unsent.block == block)?;
+        let why = aside(unsent.refused?);
+        let made = shared.graph.get(block).is_some();
+        (!made).then(|| format!("The server refused to make a block of your settings: {why}."))
+    })
+    .flatten()
 }
 
 /// How far, in milliseconds, this device's clock reads past its server's, while too far for

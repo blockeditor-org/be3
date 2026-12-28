@@ -38,6 +38,12 @@ pub(super) async fn stopped() {
 }
 
 impl Running {
+    pub(super) fn ended(&self) -> bool {
+        use futures_util::FutureExt;
+        let ended = |ended: &Ended| ended.clone().now_or_never().is_some();
+        self.0.as_ref().is_none_or(ended)
+    }
+
     pub(super) fn stop(&mut self) {
         if let Some(ended) = self.0.take() {
             STOPPING.with_borrow_mut(|stopping| stopping.push(ended));
