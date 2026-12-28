@@ -14,6 +14,7 @@ fn painting(size: [u32; 2], root: impl FnOnce() -> crate::primitives::Root) -> B
 mod a_disabled_link_has_no_href_on_the_html_core;
 mod a_form_posts_the_fields_beui_draws_itself;
 mod a_long_modal_sheet_on_the_html_core;
+mod a_page_slid_over_another_hides_it_on_the_html_core;
 mod a_sign_in_form_on_the_html_core;
 mod a_styled_dialog_on_the_html_core;
 mod a_styled_scroll_shows_the_theme_s_scrollbar_colours;

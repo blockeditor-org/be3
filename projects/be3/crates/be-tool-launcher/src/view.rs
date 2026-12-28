@@ -46,8 +46,6 @@ pub(crate) fn Launcher(model: Model) -> NodeId {
                 .collect::<Vec<u64>>()
         })
     });
-    let theme = use_theme();
-    let page = theme.background;
     view! {
         <List spacing=Space::None>
             <KeepAlive>
@@ -66,38 +64,36 @@ pub(crate) fn Launcher(model: Model) -> NodeId {
                                         <KeptSidebar model />
                                     }}
                                 >
-                                    <Frame fill={ColorRole::custom(page)}>
-                                        <List spacing=Space::None>
-                                            <Frame
-                                                padding={Padding::symmetric(Space::Md, Space::Xs)}
-                                            >
-                                                <Button
-                                                    icon_only=true
-                                                    glyph=ICON_ARROW_LEFT
-                                                    label="Back to the pull requests"
-                                                    on_click={move || {
-                                                        slide.get().go_back();
-                                                    }}
-                                                />
-                                            </Frame>
-                                            <ForEach value={opened}>|number: u64| {
-                                                let pull_request = create_memo(move || {
-                                                    model.opened.with(|opened| {
-                                                        opened
-                                                            .iter()
-                                                            .find(|pull_request| pull_request.number == number)
-                                                            .cloned()
-                                                            .unwrap_or_else(|| placeholder(number))
-                                                    })
-                                                });
-                                                view! {
-                                                    <ListItem grow=1.0>
-                                                        <Detail model={model} pull_request />
-                                                    </ListItem>
-                                                }
-                                            }</ForEach>
-                                        </List>
-                                    </Frame>
+                                    <List spacing=Space::None>
+                                        <Frame
+                                            padding={Padding::symmetric(Space::Md, Space::Xs)}
+                                        >
+                                            <Button
+                                                icon_only=true
+                                                glyph=ICON_ARROW_LEFT
+                                                label="Back to the pull requests"
+                                                on_click={move || {
+                                                    slide.get().go_back();
+                                                }}
+                                            />
+                                        </Frame>
+                                        <ForEach value={opened}>|number: u64| {
+                                            let pull_request = create_memo(move || {
+                                                model.opened.with(|opened| {
+                                                    opened
+                                                        .iter()
+                                                        .find(|pull_request| pull_request.number == number)
+                                                        .cloned()
+                                                        .unwrap_or_else(|| placeholder(number))
+                                                })
+                                            });
+                                            view! {
+                                                <ListItem grow=1.0>
+                                                    <Detail model={model} pull_request />
+                                                </ListItem>
+                                            }
+                                        }</ForEach>
+                                    </List>
                                 </BackSlide>
                             </ListItem>
                         }
