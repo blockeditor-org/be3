@@ -1,6 +1,7 @@
 use be_block_content::Part;
 use be_block_graph::Access;
-use be_block_store::{Manifest, Node, ObjectStore};
+use be_block_store::ObjectStore;
+use be_lib_parts::{Manifest, Node};
 use be_type_text::TextContent;
 
 use super::*;

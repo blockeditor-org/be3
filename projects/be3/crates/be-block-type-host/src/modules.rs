@@ -62,7 +62,7 @@ impl Kind {
     pub async fn load<S: ObjectStore>(
         &self,
         peer: &Peer<S>,
-        manifest: &be_block_store::Manifest,
+        manifest: &be_lib_parts::Manifest,
     ) -> Result<Loaded, ClientError> {
         Ok(Loaded::of(match self.first_part {
             true => peer.load_first_part(manifest).await?,

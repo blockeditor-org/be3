@@ -1,7 +1,5 @@
 use super::*;
 
-use be_block_store::ObjectStore;
-
 /// One device starts the order from a head written beside the session, another from the commit
 /// under it: their seals through one number hold the same entries on different content. A history
 /// known to hold the entries alone does not hold that head.

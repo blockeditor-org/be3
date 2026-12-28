@@ -1,7 +1,5 @@
 use super::*;
 
-use be_block_store::ObjectStore;
-
 #[test]
 fn pruned_history_leaves_the_remaining_chain_walkable() {
     let store = store();

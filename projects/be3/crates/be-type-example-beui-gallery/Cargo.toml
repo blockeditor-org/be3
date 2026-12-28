@@ -9,7 +9,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 be-block-content = { path = "../be-block-content" }
-be-block-commit = { path = "../be-block-commit", default-features = false }
+be-block-commit = { path = "../be-block-commit" }
 be-block-model = { path = "../be-block-model" }
 be-sdk-type-guest = { path = "../be-sdk-type-guest" }
 uuid = { workspace = true, features = ["default"] }

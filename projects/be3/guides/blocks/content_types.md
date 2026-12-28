@@ -42,7 +42,7 @@ rewrite.
 ### Parts
 
 `BlockContent::parts` returns the stored form as a tree of `Part`s
-(`be_block_store::manifest`): new bytes, a `Reused` part the content was loaded
+(be-lib-parts): new bytes, a `Reused` part the content was loaded
 from or last saved as, or a `Node` of child parts. The leaves in order are
 `encode()` exactly, so everything that reads bytes (`decode`, merge, type
 modules, export) is unaffected; parts only decide what a save seals and

@@ -2,9 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub use be_block_repository::ConflictKind;
 
-use be_block_commit::{ChangeId, Commit, CommitId, CommitKind, CommitStore};
+use be_block_commit::{ChangeId, Commit, CommitId, CommitKind};
 use be_block_content::{BlockMetadata, NAME};
-use be_block_store::{Manifest, ObjectStore, StoreError, Vault};
+use be_block_store::{CommitStore, ObjectStore, StoreError, Vault};
+use be_lib_parts::Manifest;
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 

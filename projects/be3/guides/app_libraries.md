@@ -231,12 +231,15 @@ guest, which links base and beui to draw with beui
 
 #### What a type module builds
 
-A type module (`:module`) builds only what its replica runs, with the type crates. It is built
-in the guests' plan, so a crate it shares with the apps is compiled once for both, with the
-apps' features: be-block-store with `vault`, be-block-commit and be-block-session with `store`.
-Outside a release build the type crate itself is one of them: `:module` links the library the
-apps use (projects/be3/guides/type_modules.md, The library). The linker drops what the replica never calls, so those cost no size and import nothing more:
-moving every pure guest from `wasm32-unknown-unknown` into the plan took the dev type modules
+A type module (`:module`) builds only what its replica runs, with the type crates. It is built in
+the guests' plan, so a crate it shares with the apps is compiled once for both, with the apps'
+features. Outside a release build the type crate itself is one of them: `:module` links the
+library the apps use (projects/be3/guides/type_modules.md, The library). Code only hosts run
+(be-block-store) goes in a crate no app or type names rather than behind a feature: one guest
+that turns the feature on, as the block stack would, turns it on for all, and the base library
+exports whatever it links. From a type module the linker drops what the replica never calls, so
+what it shares costs no size and imports nothing more: moving every pure guest from
+`wasm32-unknown-unknown` into the plan took the dev type modules
 about 1% smaller (November 2026: chat 4,283,048 to 4,220,554 bytes, checklist 3,802,354 to
 3,756,188, text 3,912,275 to 3,868,138), and the smallest guests grew by what wasip1's std
 formats and reads (the echo guest 36,186 to 88,468). A pure guest may not link wgpu: its `web`
@@ -250,7 +253,7 @@ So the ABI's wgpu conversions are `projects/be3/crates/be-wasm-gpu-convert`, apa
 | be-block-model, be-lib-sequence | `Document<R>`, text and lists |
 | be-block-commit | `MergeResult`, `merge_lines` |
 | be-lib-diff, `similar` | where two lists or texts differ, for be-block-model's merges and edits as data; `similar` finds it (projects/be3/decisions/type_modules_keep_similar.md) |
-| be-lib-parts, be-block-store, sha2 | `Part`/`PartRef`/`Hash`, `Manifest` |
+| be-lib-parts, sha2 | `Part`/`PartRef`/`Hash`, `Manifest` |
 | be-wasm-schema | the encoding of documents, operations and what crosses the wasm boundary |
 | be-block-session | the order (`Sequencer`) and `SessionMessage` the replica runs |
 | be-block-protocol, be-block-graph | `SessionState`, `ClientId`, `RelayKind`; graph only for `Access`/`BlockParent` in the protocol, and `WORKSPACE_TYPE` |

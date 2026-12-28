@@ -15,7 +15,7 @@ talks to its host only through typed operations. be-host's peer, `be` and
   stack already has, it takes that type, which derives `Schema` where it is defined, so
   host and module hand the stack's values across unconverted: be-block-content's log
   types (`LogItem`, `LogPage`, `Signer`, …), `Announcement`, `Along`, `ChildChange` and
-  `SearchDocument`, be-block-store's `PartRef`, be-block-protocol's journal,
+  `SearchDocument`, be-lib-parts' `PartRef`, be-block-protocol's journal,
   `Participant` and `SessionState`, and
   be-block-session's `Resume`. Since be-sdk-type-api depends on be-block-content,
   be-block-content stays free of any GUI framework, like the protocol itself.

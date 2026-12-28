@@ -3,6 +3,7 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
+use be_lib_parts::{ChunkerConfig, Manifest, Splitter, split};
 use uuid::Uuid;
 
 use super::*;
@@ -28,7 +29,6 @@ mod a_seal_opens_only_with_its_header_and_its_keys_block;
 mod a_truncated_object_reads_as_missing_and_a_put_repairs_it;
 mod a_vault_over_a_store_with_no_identity_never_collects;
 mod a_writer_that_finds_another_owners_note_in_the_ledger_leaves_it_to_that_owner;
-mod chunking_is_content_defined;
 mod identical_content_deduplicates_across_writes;
 mod one_content_packed_two_ways_never_shares_a_nonce;
 mod packing_and_sealing_give_the_bytes_recorded;

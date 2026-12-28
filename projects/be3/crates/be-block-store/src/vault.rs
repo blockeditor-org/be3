@@ -12,15 +12,12 @@ mod unnamed;
 use unnamed::Claim;
 pub use unnamed::{Ledger, Noted, Pins, Unnamed, VaultStore, WeakUnnamed, Written};
 
-use be_lib_parts::{ChunkRef, Hash, LoadedPart, NodeRef, Part, PartRef, Stored};
-
-use crate::{
-    StoreError,
-    chunker::{ChunkerConfig, Splitter},
-    manifest::{Manifest, Node},
-    packing,
-    store::ObjectStore,
+use be_lib_parts::{
+    ChunkRef, ChunkerConfig, Hash, LoadedPart, Manifest, Node, NodeRef, Part, PartRef, Splitter,
+    Stored,
 };
+
+use crate::{StoreError, packing, store::ObjectStore};
 
 pub const TAG: &[u8; 4] = b"be3K";
 /// The tag, the key's id and how what is sealed is packed (`packing`).

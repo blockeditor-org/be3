@@ -1,11 +1,14 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Mutex, PoisonError};
 
-use be_block_store::{ObjectStore, StoreError, Vault};
+use be_block_commit::{Commit, CommitId, CommitKind, Ordered, Run, SealedThrough};
 use be_lib_parts::Part;
 use uuid::Uuid;
 
-use crate::{Commit, CommitId, CommitKind, Ordered, Run, SealedThrough};
+use crate::{ObjectStore, StoreError, Vault};
+
+#[cfg(test)]
+mod tests;
 
 /// Walks the commit DAG tolerating pruned history: a missing commit truncates a chain instead
 /// of breaking it, so `first_parent_chain`, `ancestry` and `common_ancestor` keep working after

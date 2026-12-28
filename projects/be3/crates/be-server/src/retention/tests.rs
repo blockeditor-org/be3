@@ -1,5 +1,5 @@
-use be_block_commit::DAY;
-use be_block_commit::{CommitId, CommitSummary, plan_retention};
+use be_block_commit::{CommitId, DAY};
+use be_block_store::{CommitSummary, plan_retention};
 
 use super::*;
 

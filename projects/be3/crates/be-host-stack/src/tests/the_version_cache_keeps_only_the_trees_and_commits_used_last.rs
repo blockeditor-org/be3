@@ -1,9 +1,8 @@
 use crate::version::{COMMITS_KEPT, Objects, TREES_KEPT};
 
 use be_block_commit::{Commit, CommitId};
-use be_block_store::Manifest;
 use be_block_vcs::Tree;
-use be_lib_parts::Hash;
+use be_lib_parts::{Hash, Manifest};
 use uuid::Uuid;
 
 fn id(n: usize) -> CommitId {

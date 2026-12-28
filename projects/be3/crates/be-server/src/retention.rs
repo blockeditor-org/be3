@@ -4,10 +4,9 @@
 //! knows (`be_block_graph`), and no call or setting fills it.
 
 use be_block::OrganizationPolicies;
-use be_block_commit::RetentionPolicy;
-use be_block_commit::retention::Bucket;
 use be_block_commit::{DAY, HOUR, MINUTE};
 use be_block_graph::{SEARCH_INDEX_TYPE, THUMBNAIL_TYPE};
+use be_block_store::{RetentionPolicy, retention::Bucket};
 use uuid::Uuid;
 
 /// A type's own policy, where it has one.

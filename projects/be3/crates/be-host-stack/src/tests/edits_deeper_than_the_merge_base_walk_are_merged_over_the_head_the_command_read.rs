@@ -128,7 +128,7 @@ fn edits_deeper_than_the_merge_base_walk_are_merged_over_the_head_the_command_re
     assert!(
         matches!(
             walked[..],
-            [(be_block_commit::MergeBase::Unreached, reached)]
+            [(be_block_store::MergeBase::Unreached, reached)]
                 if reached > depth && reached <= 2 * (depth + 1)
         ),
         "the walk stopped at its depth: {walked:?}"

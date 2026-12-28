@@ -1,18 +1,15 @@
 use be_lib_parts::Hash;
 use std::{error::Error, fmt, io};
 
-pub mod chunker;
-pub mod manifest;
-#[cfg(feature = "vault")]
+mod commits;
 mod packing;
+pub mod retention;
 pub mod store;
-#[cfg(feature = "vault")]
 pub mod vault;
 
-pub use chunker::{ChunkerConfig, Splitter, first_chunk, split};
-pub use manifest::{Manifest, Node};
+pub use commits::{CommitStore, Descent, DescentWalk, MergeBase, MergeBaseWalk, SharedEntries};
+pub use retention::{CommitSummary, RetentionPlan, RetentionPolicy, plan as plan_retention};
 pub use store::{FileStore, MemoryStore, ObjectStore};
-#[cfg(feature = "vault")]
 pub use vault::{
     ContentKey, Keyring, Ledger, Noted, PartWriter, Pins, Unnamed, Vault, VaultStore, WeakUnnamed,
     Written, sealed_key,
