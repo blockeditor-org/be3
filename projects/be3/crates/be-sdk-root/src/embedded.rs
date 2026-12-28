@@ -280,6 +280,8 @@ struct State {
     now: Duration,
     /// The root's frames so far, the pass the app's pacing counts.
     pass: u64,
+    /// Whether it was asked for a frame since the root's last (`ask_ahead`).
+    ahead: bool,
     /// What each screen showed when the app last painted it.
     painted: HashMap<ScreenId, ScreenPlacement>,
     /// Whether a frame went out without the first whole picture the app has yet to present
@@ -594,6 +596,7 @@ impl Embedded {
             let_go: false,
             now,
             pass: 0,
+            ahead: false,
             painted: HashMap::default(),
             missed: false,
             pen_down: false,
@@ -1571,6 +1574,7 @@ impl Embedded {
             state.now = now;
             state.pass += 1;
             state.retold = false;
+            state.ahead = false;
             // The frame asked for now shows the cursor as it is.
             state.restyled = false;
             // What came after its last frame was answered while the clock is stopped is taken in
@@ -3037,6 +3041,31 @@ impl State {
         ask
     }
 
+    /// Asks the app, between the root's frames, for the frame it needs: once, so what it hears of
+    /// meanwhile is drawn in one step with it, or in the next frame. Not one that animates, which
+    /// draws for the time the next frame shows, nor one whose frames wait for all it does, as with
+    /// the clock stopped.
+    fn ask_ahead(&mut self) {
+        let paced = clock_stopped() || presents_late() || self.held();
+        let pacing = &self.run.pacing;
+        if self.ahead
+            || self.idle
+            || paced
+            || self.failure.is_some()
+            || !self.run.session.running()
+            || !pacing.needs()
+            || pacing.in_flight()
+            || pacing.animating()
+            || pacing.behind()
+            || self.wire.holds_input()
+        {
+            return;
+        }
+        self.ahead = true;
+        self.pass += 1;
+        self.ask();
+    }
+
     /// Takes the frames the app sent, answers what it asked, and sends what that readied.
     fn receive(&mut self, frames: Vec<Vec<u8>>) {
         // The frame asked of it answered while the clock is stopped, what follows waits for the
@@ -3493,6 +3522,7 @@ impl State {
             }
             Heard::FrameNeeded { for_another_app } => {
                 self.run.pacing.app_needs();
+                needed_between_frames();
                 self.retold |= for_another_app && self.run.pacing.needs();
             }
             Heard::MissingCharacters(characters) => self.ask_fallbacks(characters),
@@ -4264,6 +4294,7 @@ thread_local! {
 /// reaches only apps that start after).
 pub fn set_clock(now: Duration, wall: Duration, utc_offset: i32) {
     CLOCK.set((now, wall, utc_offset));
+    BETWEEN_FRAMES.set(false);
     FRAMES.set(FRAMES.get() + 1);
     for waker in FRAME_WAITERS.take() {
         waker.wake();
@@ -4271,11 +4302,46 @@ pub fn set_clock(now: Duration, wall: Duration, utc_offset: i32) {
 }
 
 thread_local! {
+    /// Whether the root draws no frame now (`frame_over`).
+    static BETWEEN_FRAMES: Cell<bool> = const { Cell::new(false) };
+    /// Whether a task asks the apps ahead (`ask_ahead`) in the root's next step.
+    static ASKS_AHEAD: Cell<bool> = const { Cell::new(false) };
     /// How many frames the root was handed (`set_clock`).
     static FRAMES: Cell<u64> = const { Cell::new(0) };
     /// The tasks waiting for the next frame (`next_frame`).
     static FRAME_WAITERS: std::cell::RefCell<Vec<std::task::Waker>> =
         const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The root's frame is over: what an app says it needs a frame for from here on, or said once it was
+/// asked for this one, is asked of it at once and shown in the next (`State::ask_ahead`), as that
+/// waits for the display.
+pub fn frame_over() {
+    BETWEEN_FRAMES.set(true);
+    ask_ahead();
+}
+
+fn ask_ahead() {
+    let apps: Vec<Rc<Marked<State>>> =
+        APPS.with_borrow(|apps| apps.iter().filter_map(Weak::upgrade).collect());
+    for state in apps {
+        state.quietly().ask_ahead();
+    }
+}
+
+/// An app said between the root's frames that it needs one. It is asked in the root's next step, by
+/// when a frame that came along with what it said has begun, which asks it itself.
+fn needed_between_frames() {
+    if !BETWEEN_FRAMES.get() || ASKS_AHEAD.replace(true) {
+        return;
+    }
+    be_wasm_ops::guest::spawn(async {
+        be_wasm_ops::guest::next_step().await;
+        ASKS_AHEAD.set(false);
+        if BETWEEN_FRAMES.get() {
+            ask_ahead();
+        }
+    });
 }
 
 /// The frame clock's time, as the root's frame last said (`set_clock`): however long ago that
