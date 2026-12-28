@@ -185,7 +185,7 @@ pub fn info_of(
     deleted: bool,
     unfiled: Option<Uuid>,
     out_of_reach: bool,
-    unreadable: bool,
+    damaged: bool,
 ) -> BlockInfo {
     BlockInfo {
         block_id: node.id.into_bytes(),
@@ -202,7 +202,7 @@ pub fn info_of(
         deleted,
         sets_access: node.sets_access,
         out_of_reach,
-        unreadable,
+        damaged,
         unread: node.unread,
     }
 }
@@ -240,8 +240,9 @@ pub fn answer(query: BlockQuery) -> Vec<BlockInfo> {
                     .get(&node.id)
                     .map_or(node.id, |preview| preview.source);
                 let out_of_reach = seen.out_of_reach.contains(&source);
-                let unreadable = seen.unreadable.contains_key(&node.id);
-                info_of(node, deleted, unfiled, out_of_reach, unreadable)
+                let unopened = seen.unreadable.get(&node.id);
+                let damaged = unopened.is_some_and(|unopened| unopened.damaged);
+                info_of(node, deleted, unfiled, out_of_reach, damaged)
             })
             .collect()
     })

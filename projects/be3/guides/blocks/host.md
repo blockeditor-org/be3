@@ -29,8 +29,9 @@ whose type no module has has no content in the host (`be_host_stack::provided`).
 
 ## Blocks saved by another build
 
-A block its replica could not read (`Status::unreadable`) is told to apps as `BlockInfo::unreadable`
-while the replica is open, and be-sdk-shell shows a bar above it (`UnreadableBar`) offering Delete.
+A block its replica could not read (`Status::unreadable`) is told to apps as `BlockInfo::damaged`
+while the replica is open, if it is that, and be-sdk-shell shows a bar above it (`DamagedBar`)
+offering Delete. One a newer build saved, or not all of which was had, has its editor's words alone.
 The replica is opened again once the server tells another head (`Replicas::read_newer`), as another
 version may save one that reads. One saved with another schema that still reads, as before a field
 was added, opens as any other. Only content that was had and does not read
