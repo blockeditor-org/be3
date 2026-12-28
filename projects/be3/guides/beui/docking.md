@@ -102,6 +102,10 @@ across apps with the title (`dock-tab`). Two traps follow:
 - Restore a layout before the effects of the write that declares its tabs run (writes made together
   with no `flush()` between qualify); a tab not declared when the dock reconciles is closed.
 
+`DockingSnapshot::parts` takes a layout apart into its tabs, each with its documents, panes and way back;
+`DockingLayout::put_back`, called as `restore`, has those of one's documents that are declared next lie as they
+did, in a tab just opened, where the first of them is declared (`DockSpec::putting_back`).
+
 Every container's id is saved with the layout, so a saved layout finds its panes after the code
 changes.
 
@@ -290,7 +294,9 @@ the on-screen keyboard, and is a switch: the page keeps the back it had.
 
 The stacked bar's switcher (`DockSwitcherHandle`) lists the documents of the tab shown, then the other tabs
 in the order they were shown, each one card however many documents it holds, then what doesn't close and is
-alone in its tab (the files) as rows. The one held open by keys walks
+alone in its tab (the files) as rows. Before those rows come the tabs closed before that the code can open again,
+each declared by a `DockClosedTab`; picking one asks its `on_open`, over the way a close goes
+(`DockHostEvent::Close`). The one held open by keys walks
 tabs in the order they were shown, across panes and windows, like Alt+Tab;
 `dock.switch.next`/`previous`/`cancel` are actions and the shell picks the keys. Escape always cancels
 a switch, wherever the focus is: the overlay holds no focus, so the dock listens at the window.

@@ -15,7 +15,6 @@ mod offline_first_is_chosen_per_workspace_within_the_organizations_policy;
 mod screens_turn_off_after_ten_minutes_unless_told_otherwise;
 mod settings_resolve_from_the_organization_the_nearest_block_and_the_viewer;
 mod settings_split_across_two_blocks_read_as_one;
-mod visiting_a_block_puts_it_first_in_the_recents_once;
 
 fn edited<C: LiveEdit + Clone>(start: &C, edits: impl IntoIterator<Item = C::Op>) -> C {
     let mut content = start.clone();

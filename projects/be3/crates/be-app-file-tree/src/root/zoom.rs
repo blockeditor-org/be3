@@ -10,6 +10,9 @@ use uuid::Uuid;
 
 use super::rows::{Row, RowKey, Tree as FileTree};
 
+/// How many of the tabs shown last the files list, which list them all zoomed into.
+const RECENT_SHOWN: usize = 5;
+
 /// The folder zoomed into, kept in the view so the tree reopens zoomed.
 #[derive(PartialEq, Schema)]
 #[schema(unfrozen)]
@@ -141,15 +144,21 @@ impl Zoom {
         create_memo(move || {
             let focus = placed.get();
             outline.with(|rows| {
-                let shown = match &focus {
-                    None => &rows[..],
+                let (shown, room) = match &focus {
+                    None => (&rows[..], RECENT_SHOWN),
                     &Some((at, depth)) => {
                         let below = &rows[at + 1..];
                         let inside = below.iter().take_while(|row| row.depth > depth).count();
-                        &below[..inside]
+                        (&below[..inside], usize::MAX)
                     }
                 };
-                shown.iter().map(|row| row.key.clone()).collect()
+                let mut recent = 0;
+                let shown = shown.iter().filter(|row| {
+                    let tab = matches!(row.key, RowKey::RecentTab(_));
+                    recent += usize::from(tab);
+                    !tab || recent <= room
+                });
+                shown.map(|row| row.key.clone()).collect()
             })
         })
     }

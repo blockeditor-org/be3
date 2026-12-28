@@ -13,8 +13,8 @@ pub use controls::{
     use_dock_pane, use_dock_tab,
 };
 pub use declare::{
-    DockBar, DockDialog, DockEntry, DockGroup, DockId, DockKey, DockNode, DockPane, DockSplit,
-    DockTab, DockWindow,
+    DockBar, DockClosedTab, DockDialog, DockEntry, DockGroup, DockId, DockKey, DockNode, DockPane,
+    DockSplit, DockTab, DockWindow,
 };
 pub use docking::{
     AnyDockingLayout, Docking, DockingLayout, DockingSnapshot, OwnedDockingLayout,
@@ -24,8 +24,8 @@ pub use documents::{
     DockDocument, DockDocumentBody, DockDocumentTabs, DockDocuments, DockOpened, DockSlot,
 };
 pub use link::{
-    DockBarMove, DockBodies, DockDeclaration, DockDeclaredBar, DockDeclaredDialog,
-    DockDeclaredGroup, DockDeclaredHost, DockDeclaredTab, DockDragStage, DockHostEvent,
-    DockHostLink, DockHostSlot, DockHosted, DockHostedArea, DockJoin, DockKeeper, DockKept,
-    DockRequest, DockSnap, DockWindowPlace, use_dock_join,
+    DockBarMove, DockBodies, DockDeclaration, DockDeclaredBar, DockDeclaredClosed,
+    DockDeclaredDialog, DockDeclaredGroup, DockDeclaredHost, DockDeclaredTab, DockDragStage,
+    DockHostEvent, DockHostLink, DockHostSlot, DockHosted, DockHostedArea, DockJoin, DockKeeper,
+    DockKept, DockRequest, DockSnap, DockWindowPlace, use_dock_join,
 };
