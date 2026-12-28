@@ -1,10 +1,11 @@
 use super::*;
-use be_sdk_beui::be_sdk_ui::Press;
-use be_sdk_beui::{ChildTarget, watch_block_label};
+use be_sdk_beui::{BlockTypeDescriptor, Press, watch_block_label};
 
 const SHOWN: ChildTarget = ChildTarget {
     id: Uuid::from_u128(0x0b46),
     block_type: Uuid::from_u128(0x5e7c),
+    view_block: None,
+    editor: None,
 };
 
 struct Labelled;
