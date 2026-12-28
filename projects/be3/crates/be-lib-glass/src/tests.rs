@@ -172,6 +172,7 @@ const EVERYWHERE: Rect = Rect {
 
 mod a_faded_slab_lets_what_it_lies_on_through;
 mod a_part_drawn_alone_is_as_it_is_in_the_whole;
+mod a_piece_far_from_another_looks_as_it_does_without_it;
 mod a_plate_shows_its_own_colour_and_leaves_what_is_outside_it_alone;
 mod a_slab_ends_at_its_rounded_outline_wherever_the_eye_sees_it_from;
 mod a_slab_with_no_panes_draws_nothing;
