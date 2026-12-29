@@ -253,9 +253,6 @@ impl DockBar {
         if let Some(owner) = &self.owner {
             owner.validate()?;
         }
-        if let Some(pane) = &self.pane {
-            pane.validate()?;
-        }
         if let Some(like) = &self.like {
             like.validate()?;
         }
@@ -269,9 +266,6 @@ impl DockPlacedBar {
         self.bar.validate()?;
         if let Some(owner) = &self.owner {
             owner.validate()?;
-        }
-        if let Some(pane) = &self.pane {
-            pane.validate()?;
         }
         named(&self.home)?;
         named(&self.display)?;

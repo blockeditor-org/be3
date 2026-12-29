@@ -7,8 +7,6 @@ fn bar(bar: u64, home: Option<&str>) -> DockSpecBar {
         owner: None,
         placement: DockBarPlacement::Beside(DockEdge::Bottom, DockAlign::Start),
         hidden: false,
-        pane: None,
-        slot: None,
         home: home.map(str::to_owned),
         display: None,
     }

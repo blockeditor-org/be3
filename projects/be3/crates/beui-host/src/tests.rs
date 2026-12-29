@@ -378,7 +378,7 @@ mod a_hosted_window_asks_to_open_where_it_is_placed_and_paints_on_its_own;
 mod a_hosts_report_of_a_windows_size_and_place_reaches_the_program;
 mod a_hovered_catcher_hears_where_the_pointer_is_while_another_holds_it;
 mod a_hovered_tooltip_leaves_escape_to_the_focused_control_that_takes_it;
-mod a_joined_docks_bar_drops_on_any_edge_of_any_of_its_panes;
+mod a_joined_docks_bar_drops_on_any_edge_of_the_whole_dock;
 mod a_joined_docks_own_tab_carried_over_its_locked_pane_is_shown_nowhere;
 mod a_joined_stages_tab_commands_act_on_the_document_it_stands_for;
 mod a_justified_row_places_its_leftover_space;
@@ -1048,7 +1048,7 @@ mod back_and_a_press_outside_close_the_emoji_menu_and_back_the_find_bar;
 mod back_as_a_page_slides_in_takes_it_away_from_where_it_is;
 mod backspace_deletes_the_character_before_the_caret;
 mod bars_docked_along_one_edge_share_its_band_side_by_side;
-mod bars_on_a_deeper_layers_pane_come_back_there_in_the_order_dropped;
+mod bars_of_docks_joined_in_one_another_come_back_each_around_its_own;
 mod beuis_keyboard_is_used_only_where_the_platform_has_none_of_its_own;
 mod breaking_anywhere_wraps_monospace_text_every_column;
 mod changing_a_filter_damages_only_the_region_it_covers;
@@ -4310,15 +4310,14 @@ pub(crate) struct LayeredDock {
     pub(crate) inner: dock::DockingLayout<u64>,
 }
 
-/// Each layer's snapshot, outermost first, as their owners would save them apart.
-pub(crate) type LayeredSnapshots = [dock::DockingSnapshot<u64>; 3];
-
 /// Three layers: the outer dock's tab 2 hosts the middle dock (panes 10 and 11), whose tab 11
 /// hosts the inner dock (panes 20 over 21). The middle dock's own bar ("middle", lent to tab 2)
-/// starts floating over its first pane; the inner dock's own bar ("inner", lent to tab 11) docks
-/// in the top band of its first pane. With `saved`, each layer restores its snapshot as it is
+/// starts floating over it; the inner dock's own bar ("inner", lent to tab 11) docks in the band
+/// at its top. With `saved`, each layer restores its snapshot as it is
 /// built, as an editor reopened would.
-pub(crate) fn layered_dock(saved: Option<LayeredSnapshots>) -> (Document, LayeredDock) {
+pub(crate) fn layered_dock(
+    saved: Option<[dock::DockingSnapshot<u64>; 3]>,
+) -> (Document, LayeredDock) {
     use dock::{
         DockAlign, DockBar, DockBarPlacement, DockEdge, DockPane, DockSplit, DockTab,
         DockingLayout, SplitSize,
@@ -4407,18 +4406,31 @@ pub(crate) fn grip_of(harness: &Harness, name: &str) -> Pos2 {
     harness.center(harness.document().children(list)[0])
 }
 
-/// The middle layer's bar as the outer dock holds it (the one bar that may show on three
-/// panes): the tab naming the pane it shows on, and its placement.
-pub(crate) fn middle_bar(
-    outer: &dock::DockingLayout<u64>,
-) -> (Option<dock::TabId>, Option<dock::DockBarPlacement>) {
-    let state = outer.state().get_untracked();
-    let bar = state
-        .bars()
-        .into_iter()
-        .find(|bar| state.bar_panes(*bar).len() == 3)
-        .expect("the middle dock's own bar is lent to the tab hosting it");
-    (state.bar_tab(bar), state.bar_placement(bar))
+/// Where the middle layer's bar is, which the outer dock holds for its tab 2.
+pub(crate) fn middle_bar(outer: &dock::DockingLayout<u64>) -> Option<dock::DockBarPlacement> {
+    let host = outer.tab_of(&2)?;
+    outer
+        .state()
+        .with_untracked(|state| state.bar_placement(*state.bars_of(Some(host)).first()?))
+}
+
+/// The pages of `tabs` together.
+pub(crate) fn layer_panes(harness: &Harness, tabs: &[u64]) -> Rect {
+    let pages = tabs
+        .iter()
+        .map(|tab| harness.rect(harness.find(&format!("content.{tab}"))));
+    pages.reduce(Rect::union).expect("a dock has a page")
+}
+
+/// Whether `bar` is past `edge` of `body`, no farther than a row of tabs would put it.
+pub(crate) fn outside(edge: dock::DockEdge, bar: Rect, body: Rect) -> bool {
+    let past = match edge {
+        dock::DockEdge::Top => body.top() - bar.bottom(),
+        dock::DockEdge::Bottom => bar.top() - body.bottom(),
+        dock::DockEdge::Left => body.left() - bar.right(),
+        dock::DockEdge::Right => bar.left() - body.right(),
+    };
+    (-1.0..60.0).contains(&past)
 }
 
 pub(crate) fn inside(edge: dock::DockEdge, body: Rect) -> Pos2 {
@@ -4437,12 +4449,6 @@ pub(crate) fn along(edge: dock::DockEdge, bar: Rect, body: Rect) -> bool {
         dock::DockEdge::Left => (bar.right() - body.left()).abs() < 2.0,
         dock::DockEdge::Right => (bar.left() - body.right()).abs() < 2.0,
     }
-}
-
-pub(crate) fn side_by_side(harness: &Harness, first: &str, second: &str) -> bool {
-    let first = harness.rect(harness.find(first));
-    let second = harness.rect(harness.find(second));
-    (first.center().y - second.center().y).abs() < 2.0 && first.right() <= second.left() + 1.0
 }
 
 /// A scroll of tall content which, `with` a face, hands what it is told to `shown` and leaves the

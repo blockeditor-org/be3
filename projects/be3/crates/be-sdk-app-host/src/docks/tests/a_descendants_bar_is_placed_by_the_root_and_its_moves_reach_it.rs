@@ -18,7 +18,6 @@ fn a_descendants_bar_is_placed_by_the_root_and_its_moves_reach_it() {
         }),
         size: Vec2 { x: 160.0, y: 32.0 },
         open: false,
-        pane: None,
         display: None,
         like: None,
     });

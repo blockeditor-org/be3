@@ -475,7 +475,7 @@ struct State {
     /// Its `KeepAlive`, which a bar's panel lent to a host is shown from (`lent_bar`).
     keeping: Stored<RefCell<Option<KeepAliveHandle>>>,
     /// The panes that show bars, each with the tab it shows, its body and all of it.
-    bar_bodies: Signal<Vec<(Memo<Option<TabId>>, NodeRef, NodeRef)>>,
+    bar_bodies: Signal<Vec<(Memo<Vec<TabId>>, NodeRef, NodeRef)>>,
     bar_windows: Stored<RefCell<HashMap<TabId, WindowHandle>>>,
     bar_placements: Signal<HashMap<TabId, WindowPlacement>>,
     /// Whether a bar was declared beside its tab, wherever it was moved since.
@@ -3032,6 +3032,17 @@ fn DockStackBody(
     let here = create_memo(move || {
         occupied.get() && gone.with(Option::is_none) && staged.with(Option::is_none)
     });
+    // The page is all that shows of the docks around it, whose bars are around it too.
+    let owners = create_memo(move || {
+        let staged = staged.get();
+        state.with(|state| {
+            let shown = shown.get().filter(|_| staged.is_none());
+            let leaf = shown.and_then(|tab| Some(state.find(tab)?.leaf));
+            let tree = staged.or_else(|| state.tree_of(leaf?));
+            let hosts = tree.map(|tree| state.hosts_of(tree)).unwrap_or_default();
+            hosts.into_iter().chain(shown).collect()
+        })
+    });
     view! {
         <List spacing=0.0>
             <Show value={vacant}>
@@ -3041,7 +3052,7 @@ fn DockStackBody(
             </Show>
             <Show value={here}>
                 <ListItem grow=1.0>
-                    <DockBarred dock holder={BarHolder::Tab(shown)}>
+                    <DockBarred dock holder={BarHolder::Tabs(owners)}>
                         <DockPanel dock tab={panel} />
                     </DockBarred>
                 </ListItem>
@@ -3055,7 +3066,9 @@ fn DockStackBody(
                 let dock = dock;
                 view! {
                     <ListItem grow=1.0>
-                        <DockCompactView dock tree />
+                        <DockBarred dock holder={BarHolder::Tabs(owners)}>
+                            <DockCompactView dock tree />
+                        </DockBarred>
                     </ListItem>
                 }
             }</Dynamic>
@@ -3380,6 +3393,26 @@ fn DockChrome(dock: State, parts: ChromeParts) -> NodeId {
         see_through,
         content,
     })
+}
+
+/// What `group` holds, with the bars of the tab it is joined in the place of around it.
+#[component]
+fn DockGroupView(dock: State, group: GroupId) -> NodeId {
+    let host = dock
+        .state
+        .with_untracked(|state| state.group_key(group).and_then(joined_host));
+    let tree = Tree::Group(group);
+    let Some(host) = host else {
+        return view! {
+            <DockTreeView dock tree />
+        };
+    };
+    let owner = create_memo(move || vec![host]);
+    view! {
+        <DockBarred dock holder={BarHolder::Tabs(owner)}>
+            <DockTreeView dock tree />
+        </DockBarred>
+    }
 }
 
 #[component]
@@ -3886,12 +3919,13 @@ fn DockShownBody(dock: State, shown: Memo<Option<TabId>>) -> NodeId {
     );
     let gone = dock.away_from(shown);
     let left = create_memo(move || gone.with(Option::is_some));
+    let owner = create_memo(move || shown.get().into_iter().collect());
     let occupied = create_memo(move || shown.with(Option::is_some) && gone.with(Option::is_none));
     let view = view! {
         <List spacing=0.0>
             <Show value={occupied}>
                 <ListItem grow=1.0>
-                    <DockBarred dock holder={BarHolder::Tab(shown)}>
+                    <DockBarred dock holder={BarHolder::Tabs(owner)}>
                         <fluid::DockHeldSize dock tab={panel}>
                             <DockPanel dock tab={panel} />
                         </fluid::DockHeldSize>

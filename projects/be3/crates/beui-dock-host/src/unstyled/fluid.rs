@@ -1662,7 +1662,7 @@ pub(super) fn DockPageAfter(dock: State, leaf: LeafId, entry: Option<Entry>) -> 
             }
         }
         Entry::Group(group) => view! {
-            <DockTreeView dock tree={Tree::Group(group)} />
+            <DockGroupView dock group />
         },
     }
 }

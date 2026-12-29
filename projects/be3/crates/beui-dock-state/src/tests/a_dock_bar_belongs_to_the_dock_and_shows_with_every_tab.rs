@@ -9,8 +9,6 @@ fn bar(bar: u64, owner: Option<u64>) -> DockSpecBar {
         owner: owner.map(TabId::new),
         placement: BOTTOM,
         hidden: false,
-        pane: None,
-        slot: None,
         home: None,
         display: None,
     }
@@ -38,11 +36,10 @@ fn a_dock_bar_belongs_to_the_dock_and_shows_with_every_tab() {
     assert!(state.is_dock_bar(TabId::new(20)));
     assert!(!state.is_dock_bar(TabId::new(21)));
     assert_eq!(state.bar_owner(TabId::new(20)), None);
-    assert_eq!(state.bar_tab(TabId::new(20)), None);
     assert_eq!(
-        state.pane_bars(TabId::new(1)),
+        state.bars_of(Some(TabId::new(1))),
         vec![TabId::new(21)],
-        "a pane holds only its tabs' bars"
+        "a tab has only the bars declared for it"
     );
     for tab in [1, 2, 3] {
         state.show(TabId::new(tab));
@@ -99,7 +96,6 @@ fn a_dock_bar_belongs_to_the_dock_and_shows_with_every_tab() {
         tab: &|tab| (tab.value() >= 10).then(|| TabId::new(tab.value() - 10)),
         key: &|key| key.strip_prefix("joined:2/").map(str::to_owned),
         group: &|_| None,
-        pane: None,
     };
     let mut joined = root.subtree(group, &out);
     joined.set_bar_placement(
@@ -116,7 +112,6 @@ fn a_dock_bar_belongs_to_the_dock_and_shows_with_every_tab() {
         tab: &|tab| Some(TabId::new(tab.value() + 10)),
         key: &|key| Some(format!("joined:2/{key}")),
         group: &|_| None,
-        pane: None,
     };
     root.graft(group, &joined, &back);
     assert_eq!(

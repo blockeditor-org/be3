@@ -29,7 +29,6 @@ fn a_tab_opened_beside_a_joined_dock_just_restored_is_shown() {
         tab: &|tab| Some(tab),
         key: &|key| Some(key.to_owned()),
         group: &|_| None,
-        pane: None,
     };
     let mut kept = state.subtree(group, &mapping);
     kept.show(TabId::new(11));

@@ -37,7 +37,6 @@ fn a_part_the_user_made_keeps_its_key_in_a_joined_dock_and_across_runs() {
             tab: &Some,
             key: &|key| Some(format!("joined:9/{key}")),
             group: &|_| None,
-            pane: None,
         },
     );
     assert_eq!(key_of(&outer, 2), format!("joined:9/{made}"));
