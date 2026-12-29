@@ -20,7 +20,7 @@ fn closing_an_editor_ends_its_watches() {
     holding.exchange();
     let watch = match holding.heard.as_slice() {
         [EditorHeard::Blocks(blocks::Call::BlockWatchNew { resource, subject })] => {
-            assert!(matches!(subject, BlockSubject::History([7, ..])));
+            assert_eq!(*subject, BlockSubject::History(Uuid::from_bytes([7; 16])));
             resource.op()
         }
         _ => panic!("the host never heard the watch open"),

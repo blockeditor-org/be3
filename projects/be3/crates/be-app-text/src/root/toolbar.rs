@@ -381,15 +381,15 @@ fn pick_block(state: State) {
             state
                 .inner()
                 .client
-                .set_parent(block.id(), BlockParent::Block(state.block_id));
+                .set_parent(block.block_id, BlockParent::Block(state.block_id));
             let types = state.host().block_types();
-            let name = match (block.name.clone(), state.inner().client.info(block.id())) {
+            let name = match (block.name.clone(), state.inner().client.info(block.block_id)) {
                 (Some(name), _) => name,
                 (None, Some(info)) => info.label(types.as_ref()).name,
                 (None, None) => BlockLabel::new(types.as_ref(), block.block_type, None, false).name,
             };
             let block_type = block.block_type;
-            state.embed(block.id(), block_type, &name);
+            state.embed(block.block_id, block_type, &name);
             state.text.type_on();
         },
     );

@@ -1,3 +1,4 @@
+use uuid::Uuid;
 use crate::{AccessLevel, BlockIdRole, BlockInfo, BlockParent, VersionCommand};
 
 #[test]
@@ -5,7 +6,7 @@ fn every_block_id_a_message_carries_is_visited() {
     let mut info = BlockInfo {
         block_id: Uuid::from_bytes([1; 16]),
         block_type: Uuid::from_bytes([9; 16]),
-        author: Some([9; 16]),
+        author: Some(Uuid::from_bytes([9; 16])),
         parent: Some(BlockParent::Block(Uuid::from_bytes([1; 16]))),
         references: vec![Uuid::from_bytes([1; 16])],
         access: AccessLevel::Edit,

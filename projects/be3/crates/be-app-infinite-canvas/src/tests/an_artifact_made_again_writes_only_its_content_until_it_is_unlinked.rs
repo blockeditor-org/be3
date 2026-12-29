@@ -1,7 +1,7 @@
 use super::*;
 use crate::root::export::ImageExport;
 use be_sdk_beui::be_block_content::{ARTIFACT, ARTIFACT_MADE, BlockContent};
-use be_sdk_beui::{Artifact, Artifacts};
+use be_sdk_beui::{OpenArtifact, Artifacts};
 use be_type_image::ImageContent;
 
 /// How many times the artifact instance `keeping` replaced the content of `image`.
@@ -34,7 +34,7 @@ fn an_artifact_made_again_writes_only_its_content_until_it_is_unlinked() {
     let mut keeping = BeuiTest::<CanvasRoot>::keeping(
         Artifacts::new(
             EditorHost::default(),
-            Artifact {
+            OpenArtifact {
                 block_id: image.id,
                 block_type: ImageContent::CONTENT_TYPE,
                 source: canvas,

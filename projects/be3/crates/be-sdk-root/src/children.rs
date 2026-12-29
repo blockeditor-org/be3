@@ -5103,10 +5103,10 @@ fn closed_by(
 fn thing(shown: &Shown) -> stops::Thing {
     match shown {
         Shown::Block(shown) => {
-            let mut key = shown.block.to_vec();
-            key.extend(shown.editor.iter().flatten());
+            let mut key = shown.block.as_bytes().to_vec();
+            key.extend(shown.editor.iter().flat_map(Uuid::as_bytes));
             key.push(0);
-            key.extend(shown.view_block.iter().flatten());
+            key.extend(shown.view_block.iter().flat_map(Uuid::as_bytes));
             key
         }
         // Whether it is a sheet is the host's to open it as (a rename form's role says it), so

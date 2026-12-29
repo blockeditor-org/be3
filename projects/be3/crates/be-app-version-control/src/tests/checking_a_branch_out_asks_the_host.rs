@@ -8,7 +8,7 @@ fn checking_a_branch_out_asks_the_host() {
         operations: vec![VersionOperation {
             id: Uuid::from_bytes([1; 16]),
             time: 1_000,
-            author: [1; 16],
+            author: Uuid::from_bytes([1; 16]),
             description: "Started keeping versions".into(),
             undone: false,
         }],

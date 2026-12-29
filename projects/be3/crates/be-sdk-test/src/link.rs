@@ -116,7 +116,7 @@ impl BlockStore for Linked<'_> {
             be_sdk_beui::be_block_content::BlockMetadata::named(&created.name)
                 .defined
                 .iter()
-                .map(|(key, value)| (key, value.clone()))
+                .map(|(key, value)| (*key, value.clone()))
                 .collect(),
             None,
             false,

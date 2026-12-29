@@ -721,20 +721,20 @@ impl EditorHost {
     }
 
     pub fn open_block(&self, block_id: Uuid, block_type: Uuid) {
-        self.push_open(OpenRequest::new(block_id, block_type));
+        self.push_open(OpenRequest::of(block_id, block_type));
     }
 
     pub fn open_block_with(&self, block_id: Uuid, block_type: Uuid, editor: Uuid) {
         self.push_open(OpenRequest {
             editor: Some(editor),
-            ..OpenRequest::new(block_id, block_type)
+            ..OpenRequest::of(block_id, block_type)
         });
     }
 
     pub fn open_block_via(&self, block_id: Uuid, block_type: Uuid, container: Uuid) {
         self.push_open(OpenRequest {
             via: Some(container),
-            ..OpenRequest::new(block_id, block_type)
+            ..OpenRequest::of(block_id, block_type)
         });
     }
 
@@ -744,7 +744,7 @@ impl EditorHost {
         self.push_open(OpenRequest {
             via,
             keyboard: true,
-            ..OpenRequest::new(block_id, block_type)
+            ..OpenRequest::of(block_id, block_type)
         });
     }
 
@@ -754,7 +754,7 @@ impl EditorHost {
         self.push_open(OpenRequest {
             at: Some(at),
             keyboard: true,
-            ..OpenRequest::new(block_id, block_type)
+            ..OpenRequest::of(block_id, block_type)
         });
     }
 
@@ -1304,7 +1304,7 @@ impl EditorHost {
             BlockCommand::Delete {
                 change,
                 block_type,
-                source: source.encode(),
+                source,
             },
         );
         change
@@ -1325,7 +1325,7 @@ impl EditorHost {
             BlockCommand::Move {
                 change,
                 block_type,
-                source: source.encode(),
+                source,
                 destination,
                 is_reference,
             },

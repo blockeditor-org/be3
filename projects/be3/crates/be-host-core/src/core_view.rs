@@ -267,7 +267,7 @@ impl StackState {
                 session_kinds: crate::root_settings::SESSION_TYPES
                     .iter()
                     .map(|(id, name)| SessionKind {
-                        id,
+                        id: *id,
                         name: (*name).to_owned(),
                     })
                     .collect(),

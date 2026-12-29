@@ -10,14 +10,14 @@ fn a_step_is_undone_from_what_was_done() {
             VersionOperation {
                 id: Uuid::from_bytes([2; 16]),
                 time: 2_000,
-                author: [1; 16],
+                author: Uuid::from_bytes([1; 16]),
                 description: "Saved the change \u{201c}Say more\u{201d}".into(),
                 undone: false,
             },
             VersionOperation {
                 id: Uuid::from_bytes([1; 16]),
                 time: 1_000,
-                author: [1; 16],
+                author: Uuid::from_bytes([1; 16]),
                 description: "Started keeping versions".into(),
                 undone: false,
             },

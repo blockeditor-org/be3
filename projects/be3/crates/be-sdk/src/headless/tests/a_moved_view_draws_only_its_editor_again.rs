@@ -69,7 +69,7 @@ fn opening(instance: EditorInstanceId) -> Opening {
             ..Default::default()
         },
         kind: OpeningKind::Block(OpenBlock {
-            block_id: [instance.0 as u8; 16],
+            block_id: Uuid::from_bytes([instance.0 as u8; 16]),
             block_type: Uuid::from_bytes([2; 16]),
             view_block: None,
             page_origin: String::new(),

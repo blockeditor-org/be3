@@ -51,7 +51,7 @@ fn an_editor_at_view_changes_no_block() {
     assert!(own.denied(|| blocks::act(mine, adopt)), "adopted it");
 
     assert_eq!(
-        editor.create(Uuid::now_v7(), inside(), Vec::new()),
+        editor.create(Uuid::now_v7(), inside(), Default::default()),
         Some(Err(OpError::Denied)),
         "made a block in it"
     );

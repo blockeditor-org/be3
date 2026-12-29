@@ -61,7 +61,7 @@ pub fn unjoined(shared: &Shared, block: Uuid) -> bool {
 /// The channel event the app hears for `news`.
 pub fn event_of(news: &ChannelNews) -> ChannelEvent {
     match news {
-        ChannelNews::Open(account) => ChannelEvent::Open(account),
+        ChannelNews::Open(account) => ChannelEvent::Open(*account),
         ChannelNews::Closed => ChannelEvent::Closed,
         ChannelNews::Said(payload) => ChannelEvent::Said(payload.clone()),
     }

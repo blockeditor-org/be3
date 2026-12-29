@@ -1,6 +1,6 @@
 use be_sdk_app_host::calls::EditorAnswer;
 use be_sdk_beui::be_block_content::BlockContent as _;
-use be_sdk_beui::{Artifact, Artifacts, Exporter, ExporterOf, Made};
+use be_sdk_beui::{OpenArtifact, Artifacts, Exporter, ExporterOf, Made};
 use be_type_text::TextContent;
 
 use super::*;
@@ -33,7 +33,7 @@ impl BeuiRoot for SlowRoot {
 /// made with those, and answers for those alone.
 #[test]
 fn an_artifact_waiting_on_its_source_is_made_with_newer_settings() {
-    let artifact = Artifact {
+    let artifact = OpenArtifact {
         block_id: Uuid::from_u128(1),
         block_type: TextContent::CONTENT_TYPE,
         source: Uuid::from_u128(2),

@@ -100,7 +100,7 @@ fn child_tree(tree: u64, owner: &[ChildId], tab: u64, declaration: &DockDeclarat
             tree,
             owner: owner.to_vec(),
             tab,
-            block: [tree as u8; 16],
+            block: uuid::Uuid::from_bytes([tree as u8; 16]),
         },
         tree: held,
     }

@@ -452,7 +452,7 @@ async fn write_scene(url: &str, data: &Path, device: &Path) -> Result<Snapshot, 
     ));
     let agent_public = agent_phrase.secret().public();
     let agent_card = be_block_keys::ContactCard {
-        account: agent_account,
+        account: agent_account.into_bytes(),
         public: agent_public,
         signing: agent_phrase.secret().signing(),
         display_name: scene::AGENT_NAME.into(),

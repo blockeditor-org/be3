@@ -25,9 +25,9 @@ fn open(fixture: &mut Fixture, id: Uuid) {
             via: None,
             editor: None,
             at: None,
+            keyboard: false,
         },
         from: None,
-        keyboard: false,
     });
     fixture.settle();
 }

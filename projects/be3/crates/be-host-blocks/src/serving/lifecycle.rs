@@ -5,7 +5,6 @@
 use be_lib_stable_hash::HashMap;
 use be_sdk_api::{DialogAnswer, EditorInstanceId, EditorState, shell_types::ShellMessage};
 use be_sdk_app_host::calls::BlockIds;
-use uuid::Uuid;
 
 use super::{InstanceBlocks, InstanceRole, Serving, ServingHost, roles_changed};
 

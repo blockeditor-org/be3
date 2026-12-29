@@ -1,5 +1,3 @@
-use super::*;
-
 #[tokio::test]
 async fn a_manifest_says_which_of_its_types_count_what_is_unread() {
     let _modules =

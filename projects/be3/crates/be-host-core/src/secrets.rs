@@ -5,7 +5,6 @@
 
 use be_wasm_password::Password;
 use be_wasm_stack_api::{AgentCredentials, CoreSecret, SecretCommand};
-use uuid::Uuid;
 
 use crate::StackState;
 

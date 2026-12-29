@@ -238,6 +238,17 @@ impl crate::AccessListing {
 }
 
 impl OpenRequest {
+    pub fn of(block_id: Uuid, block_type: Uuid) -> Self {
+        Self {
+            block_id,
+            block_type,
+            via: None,
+            editor: None,
+            at: None,
+            keyboard: false,
+        }
+    }
+
     pub fn visit_block_ids(&mut self, visit: &mut Ids<'_>) {
         visit(BlockIdRole::Existing, &mut self.block_id);
         if let Some(via) = &mut self.via {

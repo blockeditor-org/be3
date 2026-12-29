@@ -4408,7 +4408,7 @@ async fn create_agent(
     };
     let member = peer.agent_record(account, secret.identity()).await?;
     let card = be_block_keys::ContactCard {
-        account,
+        account: account.into_bytes(),
         public,
         signing: secret.signing(),
         display_name: name.trim().to_owned(),

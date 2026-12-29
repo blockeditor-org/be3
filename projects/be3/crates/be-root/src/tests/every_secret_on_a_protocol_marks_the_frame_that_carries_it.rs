@@ -1,3 +1,4 @@
+use uuid::Uuid;
 use be_lib_parts::WrittenContent;
 use be_sdk_api::{
     BlockAgent, HoldsSecrets, LinkAdmits, ReplicaFrame, SecretText, ShareLink, WifiRequest,

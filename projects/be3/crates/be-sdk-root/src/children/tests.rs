@@ -145,7 +145,7 @@ fn up(id: u64, mode: ChildMode) -> Child {
     let mut placement = placed(rect((0.0, 0.0), (100.0, 100.0)), mode);
     placement.child = ChildId(id);
     if let ChildContent::Block { block_id, .. } = &mut placement.content {
-        *block_id = [id as u8; 16];
+        *block_id = Uuid::from_bytes([id as u8; 16]);
     }
     let mut child = wanted(placement);
     child.layer = Some(LayerId(200 + id));
@@ -263,7 +263,7 @@ fn looked_at(count: u64, place: Place) -> Visits {
                 child.own_frame = true;
                 child.docks = docked.then_some(3);
                 if let ChildContent::Block { block_id, .. } = &mut child.content {
-                    *block_id = [at as u8 + 1; 16];
+                    *block_id = Uuid::from_bytes([at as u8 + 1; 16]);
                 }
                 child
             });
@@ -412,7 +412,7 @@ fn queued(id: u64) -> Child {
     let mut placement = placed(rect((0.0, 0.0), (100.0, 100.0)), ChildMode::Preview);
     placement.child = ChildId(id);
     if let ChildContent::Block { block_id, .. } = &mut placement.content {
-        *block_id = [id as u8; 16];
+        *block_id = Uuid::from_bytes([id as u8; 16]);
     }
     let child = wanted(placement);
     let app = be_wasm_stack_api::EditorApp {

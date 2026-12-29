@@ -1,3 +1,4 @@
+use uuid::Uuid;
 use super::*;
 use be_sdk_api::dock_prefix;
 use beui::dock::DockMode;

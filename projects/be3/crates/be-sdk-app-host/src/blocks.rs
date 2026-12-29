@@ -106,7 +106,18 @@ impl EditorBlocks {
     /// same name. A watch already answered that value is not answered it again.
     pub fn offer(&mut self, subject: BlockSubject, value: &BlockValue) {
         debug_assert!(answers_to(subject, value), "{subject:?} offered {value:?}");
-        self.offer_encoded(Subject::Block(subject), value);
+        let failed = matches!(value, BlockValue::Blocks(Err(_)));
+        self.offer_encoded(Subject::Block(subject), value, failed);
+    }
+
+    /// Tells the watches of the blocks `query` finds that were offered a failure that they are
+    /// asked for again.
+    pub fn offer_waiting(&mut self, query: BlockQuery) {
+        let subject = BlockSubject::Blocks(query);
+        let failed = |watch: &Watch| watch.subject == Subject::Block(subject) && watch.failed;
+        if self.watches.values().any(failed) {
+            self.offer(subject, &BlockValue::Waiting);
+        }
     }
 
     /// Offers the search watch `op` its latest results.

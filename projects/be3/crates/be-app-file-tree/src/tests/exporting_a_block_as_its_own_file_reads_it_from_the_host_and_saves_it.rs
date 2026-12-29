@@ -11,7 +11,7 @@ fn exporting_a_block_as_its_own_file_reads_it_from_the_host_and_saves_it() {
     let text = Uuid::from_u128(0x7465_7874);
     fixture.test.catalog(Catalog {
         types: vec![BlockTypeDescriptor {
-            block_type: text.into_bytes(),
+            block_type: text,
             display_name: "Text".to_owned(),
             color: None,
             icon_codepoint: String::new(),

@@ -420,7 +420,7 @@ impl Headless {
                 role: match &headless.kind {
                     Kind::Host { host, block } => be_wasm_stack_api::HeadlessRole::Host {
                         block: block.id,
-                        host,
+                        host: *host,
                     },
                     Kind::Exporter(exporter) => be_wasm_stack_api::HeadlessRole::Exporter {
                         block: exporter.block.id,

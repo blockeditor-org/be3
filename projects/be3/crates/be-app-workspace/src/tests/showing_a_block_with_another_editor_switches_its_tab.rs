@@ -23,9 +23,9 @@ fn with_editor(fixture: &mut Fixture, id: Uuid, editor: Uuid) {
             via: None,
             editor: Some(editor),
             at: None,
+            keyboard: false,
         },
         from: None,
-        keyboard: false,
     });
     fixture.settle();
 }

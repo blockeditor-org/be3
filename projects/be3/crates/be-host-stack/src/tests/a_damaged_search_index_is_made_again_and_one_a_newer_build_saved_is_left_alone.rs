@@ -75,7 +75,7 @@ fn damaged_then_newer(writes_offline: bool) {
     let finds = |notes: &std::collections::BTreeSet<Uuid>| {
         crate::wait_until("found the note in a whole index", |shared| {
             let answer = shared.search.answer(&ask)?;
-            let found = answer.hits.iter().map(|hit| hit.block).collect();
+            let found = answer.hits.iter().map(|hit| hit.block_id).collect();
             (answer.complete && *notes == found).then_some(())
         })
     };

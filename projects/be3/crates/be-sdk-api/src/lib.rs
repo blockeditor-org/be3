@@ -1,6 +1,8 @@
 pub use accesskit;
 use std::fmt;
 
+use uuid::Uuid;
+
 /// What the host and an app share.
 pub mod types {
     pub use super::accessibility::Color;

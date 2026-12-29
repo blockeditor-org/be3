@@ -38,9 +38,9 @@ fn the_windows_bar_shows_a_chip_per_window_and_shows_hides_or_closes_it() {
             via: None,
             editor: None,
             at: None,
+            keyboard: false,
         },
         from: None,
-        keyboard: false,
     });
     fixture.settle();
     let opened = (fixture.test.every_child().iter())

@@ -45,9 +45,9 @@ fn a_workspace_opens_on_its_landing_page() {
             via: None,
             editor: None,
             at: None,
+            keyboard: false,
         },
         from: None,
-        keyboard: false,
     });
     fixture.settle();
     let shown: Vec<Uuid> = fixture

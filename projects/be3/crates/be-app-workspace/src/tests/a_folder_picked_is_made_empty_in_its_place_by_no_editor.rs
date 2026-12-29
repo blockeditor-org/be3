@@ -42,7 +42,7 @@ fn a_folder_picked_is_made_empty_in_its_place_by_no_editor() {
     assert_eq!(
         fixture.test.take_picked(),
         vec![Ok(Some(PickedBlock {
-            block_id: made,
+            block_id: *made,
             block_type: FolderContent::CONTENT_TYPE,
             linked: false,
             name: None,

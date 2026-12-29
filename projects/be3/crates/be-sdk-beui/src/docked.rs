@@ -24,7 +24,6 @@ use beui::dock::{
 use beui::reactive::*;
 use beui::styled::OverlaysWithin;
 use beui::styled::WindowHandle;
-use uuid::Uuid;
 
 use crate::child::{ChildDockTab, run_actions};
 use crate::{Editor, Subregion};

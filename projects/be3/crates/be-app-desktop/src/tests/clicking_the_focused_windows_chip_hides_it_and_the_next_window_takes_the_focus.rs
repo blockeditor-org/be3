@@ -40,9 +40,9 @@ fn clicking_the_focused_windows_chip_hides_it_and_the_next_window_takes_the_focu
             via: None,
             editor: None,
             at: None,
+            keyboard: false,
         },
         from: None,
-        keyboard: false,
     });
     fixture.settle();
     let chip = fixture.block_chip();

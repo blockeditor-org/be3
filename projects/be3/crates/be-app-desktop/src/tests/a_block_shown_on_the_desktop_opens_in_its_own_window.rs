@@ -13,9 +13,9 @@ fn a_block_shown_on_the_desktop_opens_in_its_own_window() {
             via: None,
             editor: None,
             at: None,
+            keyboard: false,
         },
         from: None,
-        keyboard: false,
     });
     fixture.settle();
     fixture.host.show_block(be_sdk_beui::ShowBlock {
@@ -25,9 +25,9 @@ fn a_block_shown_on_the_desktop_opens_in_its_own_window() {
             via: None,
             editor: None,
             at: None,
+            keyboard: false,
         },
         from: None,
-        keyboard: false,
     });
     fixture.settle();
 

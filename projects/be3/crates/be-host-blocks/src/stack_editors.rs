@@ -344,7 +344,7 @@ impl StackEditors {
                     child,
                     crate::child_status::ChildFacts {
                         shown,
-                        will_show: will_show.as_ref().and_then(|(app, id, _)| app.editor(id)),
+                        will_show: will_show.as_ref().and_then(|(app, id, _)| app.editor(*id)),
                         creation,
                         by_shell,
                         desktop,

@@ -53,7 +53,7 @@ fn an_owner_only_block_is_made_only_in_the_accounts_own_settings() {
                     Uuid::now_v7(),
                     CounterContent::CONTENT_TYPE,
                     parent,
-                    Vec::new(),
+                    Default::default(),
                     None,
                     true,
                 )

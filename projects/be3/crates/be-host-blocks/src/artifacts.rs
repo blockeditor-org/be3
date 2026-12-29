@@ -323,7 +323,7 @@ pub fn state_of(
     let mut state = be_sdk_api::ArtifactState {
         block_id: id,
         source_type: descriptor.source_type,
-        source: descriptor.source,
+        source: *descriptor.source,
         summary: None,
         error,
         regenerating,
