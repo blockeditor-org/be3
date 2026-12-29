@@ -50,10 +50,10 @@ mod a_block_shared_with_a_new_agent_at_once_is_sealed_to_it;
 mod a_block_that_is_nowhere_is_not_made_by_opening_it_and_opens_once_it_is_there;
 mod a_block_the_server_refuses_to_make_leaves_the_files_for_the_unsent_edits;
 mod a_block_waiting_to_be_placed_leaves_a_search_complete_offline;
-mod a_block_whose_damaged_move_is_discarded_is_listed_where_it_was;
 mod a_block_whose_first_join_is_refused_for_now_opens_once_it_succeeds;
 mod a_block_whose_kept_head_does_not_read_is_told_damaged_alone;
 mod a_block_whose_module_does_not_start_is_found_by_its_name_then_its_text;
+mod a_block_whose_move_is_set_aside_and_discarded_is_listed_where_it_was;
 mod a_block_whose_move_the_server_refuses_is_listed_where_it_was;
 mod a_block_whose_reads_fail_is_let_go_and_read_again_after_a_restart;
 mod a_block_whose_replica_waits_for_its_heads_objects_does_not_export;
@@ -1029,13 +1029,16 @@ fn damage_waiting(directory: &std::path::Path, block: Uuid, creates: bool) {
         )
         .expect("something of it waits in the outbox");
     // After the block it is of, and whether it makes that where it does, come its field's key, its
-    // length (`0xfd` and two bytes) and the operation, whose own length is what is damaged.
+    // length (a byte, or `0xfd` and two) and the operation, whose own length is what is damaged.
     let named = value.windows(16).position(|at| at == block.as_bytes());
     let length = named.expect("it names its block") + 17 + if creates { 2 } else { 0 };
-    let rest = u16::try_from(value.len() - length - 3).expect("the operation is short");
-    assert_eq!(value[length], 0xfd);
-    assert_eq!(value[length + 1..length + 3], rest.to_le_bytes());
-    value[length + 4..].fill(0xff);
+    let of = if value[length] == 0xfd { 3 } else { 1 };
+    let rest = u16::try_from(value.len() - length - of).expect("the operation is short");
+    match of {
+        1 => assert_eq!(u16::from(value[length]), rest),
+        _ => assert_eq!(value[length + 1..length + 3], rest.to_le_bytes()),
+    }
+    value[length + of + 1..].fill(0xff);
     database
         .execute(
             "UPDATE refs SET value = ?1 WHERE kind = 8 AND key = ?2",

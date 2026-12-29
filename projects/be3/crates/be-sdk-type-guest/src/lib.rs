@@ -63,10 +63,10 @@ use replica::{AnyReplica, Input, Opened, Replica};
 type FromFileFn = fn(Option<&[u8]>, &str, Vec<u8>, u64) -> Option<Vec<u8>>;
 type OfStoredFn = fn(&str, PartRef) -> Option<be_lib_parts::WrittenContent>;
 
-type MergeFn = fn(Option<&[u8]>, Option<&[u8]>, Option<&[u8]>) -> Result<(Vec<u8>, usize), String>;
+type MergeFn = fn(Option<&[u8]>, Option<&[u8]>, Option<&[u8]>) -> Result<(Vec<u8>, usize), Failure>;
 
 /// A merge by parts under way: what it writes, and how many conflicts it left.
-type MergingParts = std::pin::Pin<Box<dyn Future<Output = Result<(Written, usize), String>>>>;
+type MergingParts = std::pin::Pin<Box<dyn Future<Output = Result<(Written, usize), Failure>>>>;
 
 type MergePartsFn = fn([Option<Loaded>; 3], Uuid, PartReader) -> MergingParts;
 
@@ -87,7 +87,7 @@ type ReplayFn = fn(
     Option<Loaded>,
     replica::Replay,
     PartReader,
-) -> std::pin::Pin<Box<dyn Future<Output = Result<Written, String>>>>;
+) -> std::pin::Pin<Box<dyn Future<Output = Result<Written, Failure>>>>;
 
 /// A type's `Unread`: `places` of the account's layers of its reads kind, lowest first, each
 /// block's place encoded; and `count_unread` of content as a host loads it (`Loaded`)
@@ -276,9 +276,9 @@ fn merge<C: Merge + Default>(
     base: Option<&[u8]>,
     ours: Option<&[u8]>,
     theirs: Option<&[u8]>,
-) -> Result<(Vec<u8>, usize), String> {
+) -> Result<(Vec<u8>, usize), Failure> {
     let decode = |bytes: Option<&[u8]>| match bytes {
-        Some(bytes) => C::decode(bytes).map_err(|error| error.to_string()),
+        Some(bytes) => C::decode(bytes).map_err(unread),
         None => Ok(C::default()),
     };
     Ok(
@@ -289,17 +289,24 @@ fn merge<C: Merge + Default>(
     )
 }
 
+fn unread(error: be_block_content::ContentError) -> Failure {
+    Failure::Unread {
+        why: error.to_string(),
+        misread: error.misread(),
+    }
+}
+
 /// Content as a host loaded it, the type's default for none.
 pub(crate) fn loaded_or_blank<C: BlockContent + Default>(
     loaded: Option<Loaded>,
-) -> Result<C, String> {
+) -> Result<C, Failure> {
     let Some(loaded) = loaded else {
         return Ok(C::default());
     };
     let stored = loaded
         .into_stored()
-        .ok_or_else(|| "the host loaded parts that form no tree".to_owned())?;
-    C::from_stored(&stored).map_err(|error| error.to_string())
+        .ok_or_else(|| Failure::Malformed("the host loaded parts that form no tree".to_owned()))?;
+    C::from_stored(&stored).map_err(unread)
 }
 
 fn merge_parts<C: MergeParts + Default>(
@@ -309,7 +316,10 @@ fn merge_parts<C: MergeParts + Default>(
 ) -> MergingParts {
     Box::pin(async move {
         let [base, ours, theirs] = sides.map(loaded_or_blank::<C>);
-        let (value, conflicts) = match C::merge_parts(base?, ours?, theirs?, parts).await? {
+        let (value, conflicts) = match C::merge_parts(base?, ours?, theirs?, parts)
+            .await
+            .map_err(Failure::Malformed)?
+        {
             MergeResult::Clean(value) => (value, 0),
             MergeResult::Conflicted { value, conflicts } => (value, conflicts.max(1)),
         };
@@ -1158,7 +1168,6 @@ impl replicas::Guest for Module {
                         bytes,
                         conflicts: conflicts.try_into().unwrap_or(u32::MAX),
                     })
-                    .map_err(Failure::Malformed)
             }),
         ))
     }
@@ -1177,8 +1186,7 @@ impl replicas::Guest for Module {
                 Failure::Malformed("this type merges whole values, with merge3".to_owned())
             })?;
             let (content, conflicts) = merge([base, ours, theirs], organization, request_parts())
-                .await
-                .map_err(Failure::Malformed)?;
+                .await?;
             Ok(MergedParts {
                 content,
                 conflicts: conflicts.try_into().unwrap_or(u32::MAX),
@@ -1206,7 +1214,6 @@ impl replicas::Guest for Module {
             };
             replay(content, journal, request_parts())
                 .await
-                .map_err(Failure::Malformed)
         })
     }
 

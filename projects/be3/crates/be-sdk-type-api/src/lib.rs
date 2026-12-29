@@ -295,6 +295,8 @@ pub mod types {
     pub enum Failure {
         UnknownType,
         Malformed(String),
+        /// Content it was handed to merge does not read.
+        Unread { why: String, misread: Misread },
     }
 
     /// What keeps a replica's edits out of the journal (`status.unjournaled`),
@@ -1070,3 +1072,9 @@ pub struct SessionTag(pub [u8; 32]);
 
 #[cfg(test)]
 mod tests;
+
+impl<T: Into<String>> From<T> for types::Failure {
+    fn from(why: T) -> Self {
+        Self::Malformed(why.into())
+    }
+}

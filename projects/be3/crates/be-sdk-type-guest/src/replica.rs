@@ -7508,7 +7508,7 @@ pub(crate) fn replay<C: LiveEdit + Clone + Default>(
     content: Option<be_sdk_type_api::Loaded>,
     replay: Replay,
     parts: be_block_content::PartReader,
-) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Written, String>>>> {
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Written, crate::Failure>>>> {
     Box::pin(async move {
         let Replay {
             journal,
@@ -7525,7 +7525,7 @@ pub(crate) fn replay<C: LiveEdit + Clone + Default>(
                     crate::loaded_or_blank::<C>(Some(commit.content))?,
                 ))
             })
-            .collect::<Result<HashMap<CommitId, C>, String>>()?;
+            .collect::<Result<HashMap<CommitId, C>, crate::Failure>>()?;
         let base = &journal.base;
         let mut replaying = Replaying {
             origin: (base.commit, base.sequence),

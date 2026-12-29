@@ -2854,8 +2854,12 @@ async fn merge_content(
             merge.content_type,
             [&merge.base, &merge.ours, &merge.theirs].map(Option::as_ref),
         )
-        .await
-        .map_err(failed)?;
+        .await;
+    let merged = match merged {
+        // Ours stays, as where the type cannot merge them.
+        Err(ClientError::Content(_)) => None,
+        merged => merged.map_err(failed)?,
+    };
     let Some(merged) = merged else {
         return Ok((merge.ours.clone(), Vec::new(), None, true));
     };

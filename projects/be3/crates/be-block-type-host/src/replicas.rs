@@ -2297,6 +2297,11 @@ pub(crate) enum HeldCall {
 
 pub type Ctx<'a, H> = (&'a Arc<Peer<<H as Host>::Store>>, &'a Arc<Mutex<H>>);
 
+/// That a side of a merge does not read, as its type said.
+fn unread(misread: Misread) -> ClientError {
+    be_block_content::ContentError::of("content to merge", misread).into()
+}
+
 impl<H: Host> Replicas<H> {
     pub fn new(modules: Modules) -> Self {
         let (io, answers) = unbounded_channel();
@@ -5521,7 +5526,8 @@ impl<H: Host> Replicas<H> {
 
     /// Merges three stored forms of a block (none is the type's default) as its type does:
     /// by parts, loading only each side's first part, for a type that merges by parts, and
-    /// otherwise over whole bytes. None when the type has no module or the merge failed.
+    /// otherwise over whole bytes. None when the type has no module or the merge failed; a side
+    /// that does not read is an error (`ClientError::misread`).
     pub async fn merge(
         &mut self,
         ctx: Ctx<'_, H>,
@@ -5567,6 +5573,9 @@ impl<H: Host> Replicas<H> {
                     conflicts: merged.conflicts as usize,
                     read: scope.read().to_vec(),
                 }),
+                Ok(Err(be_sdk_type_api::Failure::Unread { misread, .. })) => {
+                    return Err(unread(misread));
+                }
                 _ => None,
             });
         }
@@ -5585,6 +5594,7 @@ impl<H: Host> Replicas<H> {
             .await
         {
             Ok(Ok(merged)) => merged,
+            Ok(Err(be_sdk_type_api::Failure::Unread { misread, .. })) => return Err(unread(misread)),
             _ => return Ok(None),
         };
         let Some(description) = self.describe(ctx, content_type, &merged.bytes).await else {
@@ -5640,7 +5650,10 @@ impl<H: Host> Replicas<H> {
         }
         let documents = match answer {
             Ok(Ok(documents)) => documents,
-            Ok(Err(be_sdk_type_api::Failure::Malformed(error))) => {
+            Ok(Err(
+                be_sdk_type_api::Failure::Malformed(error)
+                | be_sdk_type_api::Failure::Unread { why: error, .. },
+            )) => {
                 return Err(NotSearched::Type(error));
             }
             Ok(Err(be_sdk_type_api::Failure::UnknownType)) => return Err(no_module()),
@@ -5708,7 +5721,10 @@ impl<H: Host> Replicas<H> {
             .await
         {
             Ok(Ok(places)) => Ok(places),
-            Ok(Err(be_sdk_type_api::Failure::Malformed(error))) => Err(NotSearched::Type(error)),
+            Ok(Err(
+                be_sdk_type_api::Failure::Malformed(error)
+                | be_sdk_type_api::Failure::Unread { why: error, .. },
+            )) => Err(NotSearched::Type(error)),
             Ok(Err(be_sdk_type_api::Failure::UnknownType)) => Err(no_module()),
             Err(error) => Err(NotSearched::Type(format!(
                 "the type module answered: {error}"
@@ -5762,7 +5778,10 @@ impl<H: Host> Replicas<H> {
         }
         match answer {
             Ok(Ok(count)) => Ok(count),
-            Ok(Err(be_sdk_type_api::Failure::Malformed(error))) => Err(NotSearched::Type(error)),
+            Ok(Err(
+                be_sdk_type_api::Failure::Malformed(error)
+                | be_sdk_type_api::Failure::Unread { why: error, .. },
+            )) => Err(NotSearched::Type(error)),
             Ok(Err(be_sdk_type_api::Failure::UnknownType)) => Err(no_module()),
             Err(error) => Err(NotSearched::Type(format!(
                 "the type module answered: {error}"
@@ -5959,7 +5978,10 @@ impl<H: Host> Replicas<H> {
             .await;
         match answer {
             Ok(Ok(searched)) => Ok(searched),
-            Ok(Err(be_sdk_type_api::Failure::Malformed(error))) => Err(NotSearched::Type(error)),
+            Ok(Err(
+                be_sdk_type_api::Failure::Malformed(error)
+                | be_sdk_type_api::Failure::Unread { why: error, .. },
+            )) => Err(NotSearched::Type(error)),
             Ok(Err(be_sdk_type_api::Failure::UnknownType)) => Err(NotSearched::Type(format!(
                 "no type module has the block type {content_type}"
             ))),
@@ -6176,7 +6198,10 @@ impl<H: Host> Replicas<H> {
             .await
         {
             Ok(Ok(file)) => Ok(file),
-            Ok(Err(be_sdk_type_api::Failure::Malformed(error))) => Err(error),
+            Ok(Err(
+                be_sdk_type_api::Failure::Malformed(error)
+                | be_sdk_type_api::Failure::Unread { why: error, .. },
+            )) => Err(error),
             Ok(Err(be_sdk_type_api::Failure::UnknownType)) => {
                 Err(format!("no type module has the block type {content_type}"))
             }
@@ -6221,7 +6246,10 @@ impl<H: Host> Replicas<H> {
             .await
         {
             Ok(Ok(stored)) => stored,
-            Ok(Err(be_sdk_type_api::Failure::Malformed(error))) => return Err(error),
+            Ok(Err(
+                be_sdk_type_api::Failure::Malformed(error)
+                | be_sdk_type_api::Failure::Unread { why: error, .. },
+            )) => return Err(error),
             Ok(Err(be_sdk_type_api::Failure::UnknownType)) => {
                 return Err(format!("no type module has the block type {content_type}"));
             }
@@ -6260,7 +6288,10 @@ impl<H: Host> Replicas<H> {
             .await
         {
             Ok(Ok(bytes)) => Ok(bytes),
-            Ok(Err(be_sdk_type_api::Failure::Malformed(error))) => Err(error),
+            Ok(Err(
+                be_sdk_type_api::Failure::Malformed(error)
+                | be_sdk_type_api::Failure::Unread { why: error, .. },
+            )) => Err(error),
             Ok(Err(be_sdk_type_api::Failure::UnknownType)) => {
                 Err(format!("no type module has the block type {content_type}"))
             }
