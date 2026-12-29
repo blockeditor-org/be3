@@ -245,12 +245,12 @@ impl<A: BeuiRoot> Parts<A> {
     }
 
     fn export_dialog(&self, request: &ExportRequest) -> RenderFn<WindowHandle, NodeId> {
-        let (host, source, request) = (self.host.clone(), self.editor, request.clone());
+        let (source, request) = (self.editor, request.clone());
         let exporter = named(&A::exporters(), &request.exporter);
         self.dialog(move || {
-            let (host, request, exporter) = (host.clone(), request.clone(), exporter.clone());
+            let (request, exporter) = (request.clone(), exporter.clone());
             beui::reactive::view! {
-                <ExportDialog host source exporter request />
+                <ExportDialog source exporter request />
             }
         })
     }

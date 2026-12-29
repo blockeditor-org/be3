@@ -64,8 +64,20 @@ pub use rotation::RotationPicker;
 pub use version_control::{VersionHistory, VersionSteps};
 pub use zoom::{ZoomActions, ZoomBar};
 
+/// What an app shows where it was opened as something its root is not.
 #[beui::reactive::component]
-pub trait BeuiRoot: Sized + 'static {
+fn Unoffered(line: &'static str) -> beui::styled::Root {
+    beui::reactive::view! {
+        <beui::styled::Root>
+            <beui::styled::Page>
+                <beui::styled::Text>{line}</beui::styled::Text>
+            </beui::styled::Page>
+        </beui::styled::Root>
+    }
+}
+
+#[beui::reactive::component]
+pub trait BeuiRoot: 'static {
     /// The editor's view. A host component's root (`host`) is never shown, so it keeps this
     /// empty one.
     #[beui::reactive::component]
@@ -87,19 +99,26 @@ pub trait BeuiRoot: Sized + 'static {
     /// What a Join member of the block sees (`be_sdk::Opening::Join`), who has none of its content.
     #[beui::reactive::component]
     fn Join(editor: Editor) -> beui::styled::Root {
-        Self::View().editor(editor).build()
+        let _ = editor;
+        beui::reactive::view! {
+            <Unoffered line="This app has nothing to show someone who joins." />
+        }
     }
     /// The picker of blocks `open` asks for.
     #[beui::reactive::component]
     fn Picker(editor: Editor, open: OpenPicker) -> beui::styled::Root {
-        let _ = open;
-        Self::View().editor(editor).build()
+        let _ = (editor, open);
+        beui::reactive::view! {
+            <Unoffered line="This app has no picker of blocks." />
+        }
     }
     /// The dialog that renames the block `open` names.
     #[beui::reactive::component]
     fn Rename(editor: Editor, open: OpenRename) -> beui::styled::Root {
-        let _ = open;
-        Self::View().editor(editor).build()
+        let _ = (editor, open);
+        beui::reactive::view! {
+            <Unoffered line="This app has no dialog to rename a block in." />
+        }
     }
     #[beui::reactive::component]
     fn Creation(creation: Creation) -> beui::NodeId {

@@ -5,6 +5,7 @@ use be_sdk_beui::{Creation, Editor};
 use be_type_example_counter::CounterContent;
 use uuid::Uuid;
 
+mod joined;
 mod ui;
 
 use ui::Counter;
@@ -24,14 +25,24 @@ impl be_sdk_beui::BeuiRoot for CounterRoot {
         }
     }
 
+    /// Counts with whoever hosts the counter.
+    #[component]
+    fn Join(editor: Editor) -> Root {
+        view! {
+            <Root>
+                <joined::Joined editor={editor} />
+            </Root>
+        }
+    }
+
     fn create_block(creation: &Creation) -> Result<Uuid, String> {
         Ok(creation.create(&CounterContent::default()))
     }
 }
 
 /// The counter's host component (projects/be3/guides/apps/host_services.md, "Host components"): once its
-/// block's content arrives it adds one, which is all a headless host of it does
-/// (projects/be3/guides/apps/runtime.md, "Headless").
+/// block's content arrives it adds one (projects/be3/guides/apps/runtime.md, "Headless"), and then it
+/// counts for those who joined (`joined::host`).
 pub struct CounterHost;
 
 #[component]
@@ -44,5 +55,6 @@ impl be_sdk_beui::BeuiRoot for CounterHost {
                 counter.operate(be_type_example_counter::Counter::add(1));
             }
         });
+        joined::host(editor);
     }
 }

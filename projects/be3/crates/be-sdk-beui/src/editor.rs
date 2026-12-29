@@ -201,7 +201,6 @@ impl std::ops::Deref for OwnedEditor {
     }
 }
 
-/// What fits an editor whose content wants `size`.
 /// What `Editor::show_on_displays` was given, equal to itself.
 #[derive(Clone)]
 pub(crate) struct OnDisplays(Rc<RenderFn<u32, NodeId>>);
