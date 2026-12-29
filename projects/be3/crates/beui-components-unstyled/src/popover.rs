@@ -15,8 +15,8 @@ use beui_view::types::Placement;
 #[derive(Clone, Copy)]
 pub(crate) struct PopoverRoot {
     open: Binding<bool>,
-    /// Whether it is open beside what opened it, rather than as a sheet.
-    dropped: Signal<bool>,
+    /// Whether it is open as a sheet, rather than beside what opened it.
+    raised: Signal<bool>,
     label: Memo<String>,
     trigger: NodeRef,
     /// Whether a `Button` that opens it is placed.
@@ -29,11 +29,11 @@ impl PopoverRoot {
     }
 
     pub(crate) fn trigger(&self) -> Trigger {
-        let dropped = self.dropped;
+        let (open, raised) = (self.open, self.raised);
         self.triggered.add();
         Trigger {
-            open: self.open,
-            dropped: create_memo(move || dropped.get()),
+            open,
+            dropped: create_memo(move || open.get() && !raised.get()),
             node: self.trigger,
         }
     }
@@ -63,7 +63,7 @@ pub fn Popover(
     });
     let root = PopoverRoot {
         open,
-        dropped: create_signal(false),
+        raised: create_signal(false),
         label: label.memo(),
         trigger: NodeRef::new(),
         triggered: Placed::new(),
@@ -92,7 +92,7 @@ pub fn PopoverPopup(
 ) -> DynamicSegment<ListItem> {
     let PopoverRoot {
         open,
-        dropped,
+        raised,
         trigger,
         triggered,
         ..
@@ -121,7 +121,7 @@ pub fn PopoverPopup(
             policy=LayerPolicy::Pass
             trigger={pressed}
             open
-            dropped
+            raised
             face
         />
     }
