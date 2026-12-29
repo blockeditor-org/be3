@@ -238,6 +238,8 @@ impl ListNode {
             let collapsed = doc.arena.get(item.child).collapsed();
             let basis = match item.size.size {
                 ItemSize::Fixed(fixed) => grid.snap(fixed.max(0.0)),
+                // With a least length it needs no more than that, and grows from there.
+                ItemSize::Grow(_) if item.size.min > 0.0 && available_main.is_finite() => 0.0,
                 ItemSize::Intrinsic | ItemSize::Grow(_) => {
                     let unbounded = Vec2::splat(f32::INFINITY);
                     let size = crate::layout::measure(doc, painter, item.child, unbounded);

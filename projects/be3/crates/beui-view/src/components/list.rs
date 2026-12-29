@@ -50,7 +50,9 @@ pub(crate) struct ListProps {
 /// before it. A `whole` child grows or shrinks to no less than what it holds needs. A `sticky` child stays at the start edge of what is visible of its list (the
 /// nearest scroll around it) once scrolled to it, and goes with the list once the list's end
 /// reaches it, as CSS `position: sticky` does; it is drawn, and takes presses, above the
-/// rest of the list. A wrapping list sticks nothing. Natively a list that holds a sticky child
+/// rest of the list. A wrapping list sticks nothing, and breaks a line before a growing child
+/// only once less than its `min` is left there, so text beside buttons wraps before they do.
+/// Natively a list that holds a sticky child
 /// is laid out again each frame its scroll moves: its direct children are offered their place
 /// again and unchanged ones are reused, so put long content in one child (a list of its own)
 /// rather than beside the sticky one. `rows_missing` marks a child that stands where rows are
