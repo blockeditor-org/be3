@@ -35,6 +35,21 @@ fn on_e_paper_what_is_chosen_is_black_and_what_is_pointed_at_is_outlined() {
     }
 
     let mut test = demo_in(WIDE, beui::ThemeKind::EPaper);
+    open(&mut test, Page::Pickers);
+    // The calendar's button in the first field.
+    test.click(pos2(1060.0, 175.0));
+    test.settle();
+    test.snapshot("a_calendar_on_e_paper_has_the_day_chosen_black");
+
+    let mut test = demo_in(WIDE, beui::ThemeKind::EPaper);
+    open(&mut test, Page::Editor);
+    reveal(&mut test, "demo.markdown-editor");
+    test.click("demo.markdown-editor");
+    test.frame(vec![Input::Text(" :sm".to_owned())]);
+    test.settle();
+    test.snapshot("the_emoji_menu_on_e_paper_has_its_first_row_black");
+
+    let mut test = demo_in(WIDE, beui::ThemeKind::EPaper);
     open(&mut test, Page::Rows);
     reveal(&mut test, "rows.server");
     let log = test.rect_of("rows.server");
