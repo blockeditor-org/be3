@@ -116,6 +116,7 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
     let embedded = format!("Pane \"{CANVAS}\"");
     host.within(LONG, &["wait", &embedded])?;
     host.run(BACK)?;
+    host.wait(&long)?;
     host.run(&["tap", &long])?;
     host.within(LONG, &["wait", &embedded])?;
     host.run(STILL)?;
