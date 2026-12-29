@@ -462,6 +462,7 @@ struct Piece {
     edge: [f32; 4],
     absorption: [f32; 4],
     passes: [f32; 4],
+    outline: [f32; 4],
     around: [f32; 4],
     plate: [f32; 4],
 }
@@ -852,6 +853,7 @@ impl Glass {
                         look.edge_strength,
                     ],
                     passes: [look.passes[0], look.passes[1], look.passes[2], 0.0],
+                    outline: [look.outline[0], look.outline[1], look.outline[2], 0.0],
                     around: [look.around[0], look.around[1], look.around[2], 0.0],
                     plate: [plate[0], plate[1], plate[2], face],
                 });
