@@ -302,12 +302,12 @@ impl Guest for Exports {
             }
             SurfaceEvent::Drag(drag) => {
                 wire.call(instance, move |session| {
-                    session.drag_heard(crate::DragHeard::Over(drag));
+                    session.drag_heard(crate::surface::DragHeard::Over(drag));
                 });
             }
             SurfaceEvent::DragEnded { taken } => {
                 wire.call(instance, move |session| {
-                    session.drag_heard(crate::DragHeard::Ended { taken });
+                    session.drag_heard(crate::surface::DragHeard::Ended { taken });
                 });
             }
         }

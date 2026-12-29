@@ -14,6 +14,8 @@ use beui::reactive::*;
 use beui::styled::*;
 use beui::{Key, KeyAt, KeyPhase, Pos2, Rect, Vec2, pos2};
 
+use crate::keep;
+use be_sdk::surface::Surface;
 use crate::chrome::ChromeRoot;
 use crate::docked::DockedTabs;
 use crate::picking::Pickers;
@@ -75,10 +77,6 @@ impl BeuiFrame {
         self.exit.clone()
     }
 
-    pub fn menu(&self) -> Rc<RefCell<Vec<MenuNode>>> {
-        Rc::clone(&self.menu)
-    }
-
     pub(crate) fn listed(&self) -> ReadSignal<Vec<MenuNode>> {
         self.listed.read_only()
     }
@@ -108,7 +106,7 @@ pub(crate) fn FrameChrome(
     beui::dock::provide_dock_shows_through(create_memo(move || placed.get().is_some()));
     let palette = create_signal(false);
     let host = editor.host();
-    let host_palette = host.host_palette();
+    let host_palette = Surface::of(host.clone()).host_palette();
     let asking = host.clone();
     let opener = Action::new(
         "editor.palette",
@@ -205,7 +203,7 @@ pub(crate) fn FrameChrome(
         .holding(frame)
 }
 
-pub(crate) fn run_menu_pick(menu: &RefCell<Vec<MenuNode>>, id: &str) {
+fn run_menu_pick(menu: &RefCell<Vec<MenuNode>>, id: &str) {
     let picked = menu_action(&menu.borrow(), id);
     if let Some(action) = picked {
         untrack(|| action.run());
@@ -538,7 +536,7 @@ fn frame_actions(
     FrameActions {
         content,
         details: Action::new("editor.details", "File details", move || {
-            editor.host().show_details()
+            Surface::of(editor.host()).show_details()
         })
         .glyph(ICON_INFO)
         .register(),
@@ -652,14 +650,20 @@ pub(crate) fn FrameMenu(
         }
         tidy_menu(listed)
     });
-    let host = editor.host();
+    let surface = Surface::of(editor.host());
+    let (picked, picks) = (Rc::clone(&published), surface.clone());
     create_effect(move || {
         let menu = menu.get();
         let said = published_menu(&menu);
         *published.borrow_mut() = menu.clone();
         untrack(|| listed.set(menu));
-        host.set_menu(be_sdk::ViewId::MAIN, said);
+        surface.set_menu(be_sdk::ViewId::MAIN, said);
     });
+    keep(picks.on_menu_pick(move |(view, id)| {
+        if view.is_main() {
+            run_menu_pick(&picked, &id);
+        }
+    }));
     view! {
         <List spacing=Space::None />
     }

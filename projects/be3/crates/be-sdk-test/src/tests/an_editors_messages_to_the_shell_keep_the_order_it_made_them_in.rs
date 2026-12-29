@@ -1,4 +1,5 @@
 use be_sdk_beui::dialog::Dialog;
+use be_sdk_beui::surface::Surface;
 use be_sdk_api::shell_types::ShellMessage;
 use be_sdk_api::{DialogAnswer, ViewChange};
 use beui::Vec2;
@@ -20,7 +21,7 @@ impl BeuiRoot for OrderRoot {
         host.fit_view();
         dialog.close(DialogAnswer::Dismissed);
         host.request_paste();
-        host.leave_frame();
+        Surface::of(host.clone()).leave_frame();
         host.request_paste();
         view! {
             <Root>

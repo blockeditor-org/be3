@@ -1,3 +1,4 @@
+use be_sdk::surface::Surface;
 use be_lib_stable_hash::HashMap;
 use std::any::{Any, TypeId};
 use std::collections::BTreeMap;
@@ -246,14 +247,14 @@ impl Editor {
     }
 
     /// Reads every block the account's settings of the kind `R` come from on this device from now
-    /// on, as the editor opened knowing them (`EditorHost::settings_blocks`), so they all arrive
+    /// on, as the editor opened knowing them (`Surface::settings_blocks`), so they all arrive
     /// together: following them, each names the next only once it was read.
     pub(crate) fn hold_settings<R>(&self)
     where
         R: Layered + PartialEq + 'static,
         Document<R>: LiveEdit + Clone + Default,
     {
-        for (block, block_type) in self.host().settings_blocks().iter() {
+        for (block, block_type) in Surface::of(self.host()).settings_blocks().iter() {
             if *block_type == Settings::CONTENT_TYPE {
                 self.content_of::<SettingsContent>(*block);
             } else if *block_type == SettingsProfile::CONTENT_TYPE {
