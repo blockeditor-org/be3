@@ -72,7 +72,7 @@ use be_wasm_root_api::host::guest as host;
 use be_wasm_stack_api::{OpenedEditor, Shown, ShownBlock};
 
 use crate::floating::{self, Floating};
-use crate::held::Places;
+use crate::held::{Places, SIZE_SLACK};
 use be_wasm_sandbox_api::sandbox::{
     Config, ExtensionGrant, Grant, GrantName, Module, SandboxGrant, SiblingGrant, guest::Instance,
 };
@@ -2100,6 +2100,22 @@ impl Embedded {
                 })
             })
             .collect()
+    }
+
+    /// How large, in points, what it last painted of `screen` is, once that is as large as it was
+    /// last asked for.
+    pub(crate) fn drawn_as_asked(&self, screen: ScreenId) -> Option<Vec2> {
+        let state = self.state.borrow();
+        let asked = state
+            .run
+            .screens
+            .iter()
+            .find(|asked| asked.screen == screen)?;
+        let (metrics, painted) = (&asked.metrics, state.painted.get(&screen)?);
+        let off = |asked: u32, painted: u32| asked.abs_diff(painted) as f32 <= SIZE_SLACK;
+        let drawn =
+            off(metrics.pixel_width, painted.width) && off(metrics.pixel_height, painted.height);
+        drawn.then_some(metrics.logical)
     }
 
     /// Whether the view it opened `screen` for is anchored and open, as its last layout said.

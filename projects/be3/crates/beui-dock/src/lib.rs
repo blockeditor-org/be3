@@ -7,7 +7,7 @@ pub mod styled;
 
 pub use beui_dock_state::*;
 pub use controls::{
-    BarAutoHide, DockBarControl, DockBarDriver, DockMenus, DockOpenings, DockPageTops,
+    BarAutoHide, BarDrawn, DockBarControl, DockBarDriver, DockMenus, DockOpenings, DockPageTops,
     DockPaneControl, DockTabControl, DockTabDriver, DockTabMenu, DockTabOpening, DockTabPageTop,
     bar_menu, dock_menu, dock_menu_items, dock_opening, dock_page_top, dock_shows_through,
     provide_dock_shows_through, use_dock_bar, use_dock_pane, use_dock_tab,

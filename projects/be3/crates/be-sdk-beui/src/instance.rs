@@ -554,9 +554,13 @@ impl<A: BeuiRoot> Shown for Parts<A> {
                 take_turn(self.editor, document);
             }
             ViewPlacement::Parent(ParentView::Preview) => take_turn(**preview, document),
-            ViewPlacement::Dock => take_turn(self.editor, document),
-            _ => {}
+            ViewPlacement::Dock => {
+                self.docked.shows(view.id.view.0, view.size);
+                take_turn(self.editor, document);
+            }
+            _ => return,
         }
+        self.docked.turn_bars(document);
     }
 
     fn after(
