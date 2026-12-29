@@ -203,14 +203,17 @@ impl Wire {
                     self.connection
                         .complete(op, Outcome::Err(OpError::Canceled));
                 }
-                Incoming::Credited { .. } => {
+                Incoming::Credited { op } => {
                     let connection = &mut self.connection;
                     self.block_types.tell(connection);
                     self.debug_templates.tell(connection);
                     self.preferences.tell(connection);
                     self.utc_offset.tell(connection);
                     self.fonts.tell(connection);
-                    self.input.tell(connection);
+                    // Input waits for what is sent of it together (`call`), whatever else has room.
+                    if self.input.is(op) {
+                        self.input.tell(connection);
+                    }
                 }
                 Incoming::Yielded { .. } => {}
             }
