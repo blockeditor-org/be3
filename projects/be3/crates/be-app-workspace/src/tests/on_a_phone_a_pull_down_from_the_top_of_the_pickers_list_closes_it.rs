@@ -6,7 +6,7 @@ use be_sdk_beui::beui::{TouchPhase, pos2};
 use super::*;
 
 #[test]
-fn on_a_phone_a_pull_down_from_the_top_of_the_more_list_closes_its_sheet() {
+fn on_a_phone_a_pull_down_from_the_top_of_the_pickers_list_closes_it() {
     let size = Vec2::new(390.0, 560.0);
     let (mut fixture, _) = editor_sized(Some(size));
     let mut types = catalog();
@@ -21,7 +21,7 @@ fn on_a_phone_a_pull_down_from_the_top_of_the_more_list_closes_its_sheet() {
         }));
     fixture.test.catalog(types);
     let mut fixture = picking_with(&fixture, filter(), BlockParent::Root, Some(0));
-    fixture.test.click("picker.more");
+    fixture.test.click("picker.new.every");
     fixture.test.settle();
     let list = pos2(200.0, 300.0);
     let swipe = |fixture: &mut Fixture<PickerRoot>, by: f32| {

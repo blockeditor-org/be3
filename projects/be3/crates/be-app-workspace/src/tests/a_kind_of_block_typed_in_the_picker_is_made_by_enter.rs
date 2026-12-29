@@ -1,10 +1,10 @@
 use be_sdk_beui::beui::{Key, Modifiers};
-use be_sdk_beui::{BlockParent, ChildContent};
+use be_sdk_beui::{BlockParent, ChildContent, Search, SearchResults};
 
 use super::*;
 
 #[test]
-fn arrows_from_the_type_search_choose_a_block_type() {
+fn a_kind_of_block_typed_in_the_picker_is_made_by_enter() {
     let (mut fixture, _) = editor();
     let mut types = catalog();
     let note = types.templates[0].clone();
@@ -18,19 +18,21 @@ fn arrows_from_the_type_search_choose_a_block_type() {
     );
     fixture.test.catalog(types);
     let mut fixture = picking(&fixture, filter(), BlockParent::Root);
-    fixture.test.click("picker.more");
     fixture.settle();
-    assert!(fixture.says("All blocks"));
-
+    fixture.host.set_search(
+        Search {
+            text: "s".to_owned(),
+            within: None,
+            types: Vec::new(),
+        },
+        SearchResults {
+            searched: true,
+            ..SearchResults::default()
+        },
+    );
     fixture.test.type_text("s");
     fixture.settle();
-    assert!(
-        !fixture.says("All blocks"),
-        "what is typed orders the types by how well they answer it, under no headings"
-    );
     fixture.test.key(Key::ArrowDown, Modifiers::NONE);
-    fixture.settle();
-    fixture.test.type_text("k");
     fixture.settle();
     fixture.test.key(Key::Enter, Modifiers::NONE);
     fixture.settle();
@@ -44,6 +46,6 @@ fn arrows_from_the_type_search_choose_a_block_type() {
                     template: "sketch".to_owned(),
                 }
         }),
-        "the arrows leave the keyboard in the field, and Enter makes the highlighted type"
+        "the arrows leave the keyboard in the field, and Enter makes the highlighted kind"
     );
 }

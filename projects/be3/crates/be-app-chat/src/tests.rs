@@ -255,6 +255,7 @@ fn attach(chat: &mut Harness, block: Uuid, linked: bool) {
         linked,
         name: Some("Notes".to_owned()),
         placed: false,
+        at: None,
     })));
     chat.run();
 }

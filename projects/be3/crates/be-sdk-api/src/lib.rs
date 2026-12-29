@@ -506,7 +506,8 @@ pub mod types {
 
     /// Which blocks a pick offers: of these types (any when empty), never the
     /// excluded ones, with templates to make new ones from or not, and placed
-    /// in `place` once chosen.
+    /// in `place` once chosen. One with `recent` is to go to the block chosen,
+    /// any the person may see, and offers these first.
     #[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct BlockFilter {
@@ -515,10 +516,27 @@ pub mod types {
         pub excluded: Vec<BlockId>,
         pub templates: bool,
         pub place: Option<BlockParent>,
+        pub recent: Option<Vec<BlockId>>,
+    }
+
+    /// Where in a block a search found something (`search-hit`): the document
+    /// within it, empty for a block that is one document, and the words of its
+    /// first match (a phrase's words in a row), which is where the document's text
+    /// first matches the query. The editor that shows the block selects the
+    /// first place they occur, where it supports a location (`editor-event.reveal`).
+    /// The words alone are enough: the first match is the first place in the
+    /// text the query matches, so no earlier place holds the same words in text
+    /// the editor shows as the index read it.
+    #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen)]
+    pub struct SearchLocation {
+        pub key: String,
+        pub text: String,
     }
 
     /// A block chosen in a pick, and whether it was linked or placed. `name` is
-    /// the one it has already (linked, or imported from a file).
+    /// the one it has already (linked, imported from a file, or typed for a new one); `at` is
+    /// where the words it was found by are in it.
     #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct PickedBlock {
@@ -527,6 +545,7 @@ pub mod types {
         pub linked: bool,
         pub name: Option<String>,
         pub placed: bool,
+        pub at: Option<SearchLocation>,
     }
 
     /// What a pick answers: the block chosen, or none when the user cancelled.
@@ -2634,7 +2653,7 @@ pub mod accessibility {
 pub mod shell_types {
     pub use super::blocks::ChannelEvent;
     pub use super::blocks::MemberEvent;
-    pub use super::blocks::SearchLocation;
+    pub use super::types::SearchLocation;
     pub use super::types::BlockParent;
     pub use super::types::BlockPick;
     pub use super::types::EditorId;
@@ -3190,6 +3209,7 @@ pub mod blocks {
     pub use super::types::ExportRequest;
     pub use super::types::Failure;
     pub use super::types::HostPanel;
+    pub use super::types::SearchLocation;
     pub use be_wasm_ops::access::AccessLevel;
     pub use be_wasm_ops::ids::AccountId;
     pub use be_wasm_ops::ids::BlockId;
@@ -3588,21 +3608,6 @@ pub mod blocks {
         /// Edits in other formats of the block's type were lost when
         /// it opened, since this build cannot replay them.
         pub lost_edits: bool,
-    }
-
-    /// Where in a block a search found something (`search-hit`): the document
-    /// within it, empty for a block that is one document, and the words of its
-    /// first match (a phrase's words in a row), which is where the document's text
-    /// first matches the query. The editor that shows the block selects the
-    /// first place they occur, where it supports a location (`editor-event.reveal`).
-    /// The words alone are enough: the first match is the first place in the
-    /// text the query matches, so no earlier place holds the same words in text
-    /// the editor shows as the index read it.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct SearchLocation {
-        pub key: String,
-        pub text: String,
     }
 
     /// A block to open or show, through which block and with which editor

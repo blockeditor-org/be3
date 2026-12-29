@@ -3,6 +3,7 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 mod model;
 mod picking;
+mod rows;
 mod view;
 
 use picking::Picker;

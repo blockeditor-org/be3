@@ -46,6 +46,7 @@ fn child_statuses_round_trip() {
                 linked: true,
                 name: Some("Notes".to_owned()),
                 placed: false,
+                at: None,
             }))),
             title: None,
             icon: None,

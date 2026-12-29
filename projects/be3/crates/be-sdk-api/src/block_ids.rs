@@ -54,6 +54,7 @@ impl ChildPlacements {
                     let instance = self.instance;
                     let mut existing = |id: &mut Uuid| visit(instance, BlockIdRole::Existing, id);
                     filter.excluded.iter_mut().for_each(&mut existing);
+                    filter.recent.iter_mut().flatten().for_each(&mut existing);
                     if let Some(place) = &mut filter.place {
                         location(place, &mut existing);
                     }
@@ -81,6 +82,7 @@ impl Opening {
             }
             OpeningKind::Picker(open) => {
                 open.filter.excluded.iter_mut().for_each(&mut existing);
+                open.filter.recent.iter_mut().flatten().for_each(&mut existing);
                 if let Some(place) = &mut open.filter.place {
                     location(place, &mut existing);
                 }
