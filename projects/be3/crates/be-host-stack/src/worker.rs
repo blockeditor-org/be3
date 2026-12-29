@@ -1670,8 +1670,8 @@ enum Line {
         gone: tokio::sync::watch::Receiver<bool>,
         _open: Opened,
     },
-    /// A local account's, which has no server to reach.
-    Local,
+    /// With no server to reach: a local account's, or one whose stack stops.
+    None,
     Down {
         failures: u32,
         /// When it tries again, on the config's clock.
@@ -1704,7 +1704,7 @@ impl Line {
         delay: Duration,
     ) -> Self {
         if config.is_local() {
-            return Self::Local;
+            return Self::None;
         }
         let clock = config.clock.clone();
         let url = config.server_url.clone();
@@ -1737,7 +1737,7 @@ impl Line {
     fn quiet(&self) -> bool {
         match self {
             Self::Up { events, .. } => events.is_empty(),
-            Self::Down { .. } | Self::Local => true,
+            Self::Down { .. } | Self::None => true,
         }
     }
 
@@ -1755,7 +1755,7 @@ impl Line {
                 }
             }
             Self::Down { reaching, .. } => Woken::Reached(reaching.as_mut().await),
-            Self::Local => std::future::pending().await,
+            Self::None => std::future::pending().await,
         }
     }
 }
@@ -1854,7 +1854,7 @@ impl Session<'_> {
             {
                 return;
             }
-            if stopping && self.uploads.done(self.line.is_up()) {
+            if stopping && after_order.is_empty() && !self.waits() {
                 self.replicas.keep_all((peer, shared)).await;
                 forget_what_is_not_kept(peer);
                 self.write_now();
@@ -1969,7 +1969,8 @@ impl Session<'_> {
             let mut moved = match woken {
                 Woken::Stopped => {
                     stopping = true;
-                    false
+                    self.leave_the_server();
+                    true
                 }
                 Woken::Nudged => {
                     if let Line::Down { failures, .. } = self.line {
@@ -2571,6 +2572,37 @@ impl Session<'_> {
         wrote
     }
 
+    /// Has what still waits its turn as the stack stops carried out as with no connection, in the
+    /// order sent, so this device keeps it: behind the lane, whose command under way is left as if
+    /// its answer were lost, for the device to attach, or for the server to order an edit.
+    fn leave_the_server(&mut self) {
+        if !self.config.is_local() {
+            let connection = self
+                .shared
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .connection
+                .take();
+            if let Some(connection) = connection {
+                connection.close();
+            }
+            self.depart(0);
+            self.line = Line::None;
+            self.peer.detach();
+        }
+        self.served.leave();
+        self.uploads.leave();
+    }
+
+    /// Whether anything sent before the stack stopped is still to be carried out, or an import to
+    /// be kept.
+    fn waits(&self) -> bool {
+        !self.uploads.is_empty()
+            || !self.served.is_empty()
+            || !self.wanted.after_closing.is_empty()
+            || self.replicas.ordering()
+    }
+
     fn retry_at(&self) -> Option<Duration> {
         // A drain also measures the server's clock again while this device's is too far ahead.
         let waits =
@@ -2641,7 +2673,7 @@ impl Session<'_> {
     fn failures(&self) -> u32 {
         match self.line {
             Line::Down { failures, .. } => failures,
-            Line::Up { .. } | Line::Local => 0,
+            Line::Up { .. } | Line::None => 0,
         }
     }
 
@@ -3741,7 +3773,11 @@ async fn wait(
             true => std::future::pending().await,
             false => match nudged.changed().await {
                 Ok(()) => Woken::Nudged,
-                Err(_) => Woken::Stopped,
+                // Once every command sent before was taken in, which are looked at first.
+                Err(_) => {
+                    saves_released().await;
+                    Woken::Stopped
+                }
             },
         }
     });

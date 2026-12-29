@@ -20,6 +20,8 @@ struct Queue {
     above: HashMap<Uuid, Vec<Uuid>>,
     below: HashMap<Uuid, usize>,
     unkept: HashSet<Uuid>,
+    /// Whether a block counts as uploaded once this device keeps it (`Uploads::leave`).
+    left: bool,
     peer: Option<Arc<Peer<Store>>>,
     shared: Arc<Mutex<Shared>>,
     finished: UnboundedSender<()>,
@@ -39,6 +41,7 @@ impl Uploads {
                 above: HashMap::new(),
                 below: HashMap::new(),
                 unkept: HashSet::new(),
+                left: false,
                 peer: None,
                 shared: Arc::clone(shared),
                 finished,
@@ -113,6 +116,20 @@ impl Uploads {
         });
     }
 
+    /// Nothing waits for the server any more, as the stack stops: a block counts as uploaded once
+    /// this device keeps it, which sends it later.
+    pub(super) fn leave(&mut self) {
+        let mut queue = self.queue.borrow_mut();
+        queue.left = true;
+        let Queue { above, below, unkept, .. } = &mut *queue;
+        above.retain(|block, _| unkept.contains(block));
+        below.clear();
+        for held in above.values().flatten() {
+            *below.entry(*held).or_default() += 1;
+        }
+        let _ = queue.finished.send(());
+    }
+
     /// Whether nothing is left that a stop would lose or cut short: with the line down (`up`),
     /// what is kept on this device waits there to be sent.
     pub(super) fn done(&self, up: bool) -> bool {
@@ -180,6 +197,9 @@ impl Queue {
     fn kept(&mut self, blocks: &[(SavedBlock, BlockParent)]) {
         for (block, _) in blocks {
             self.unkept.remove(&block.id);
+            if self.left {
+                self.finish(block.id);
+            }
         }
         self.report();
         let _ = self.finished.send(());
