@@ -106,8 +106,8 @@ In place of "Ignore backward compatibility for data":
 >   - **Never changes:** how a value is encoded; how a key is derived from a recovery phrase or a
 >     link's code, and how bytes are sealed, signed and hashed; the shape of what is signed as a whole
 >     or names a row (`SignedBytes`, `Reduced`, the keys of the device's rows); the ids of fields,
->     variants, metadata keys and block types; and the enums marked closed, such as the kinds of key
->     and the levels of access. Another way of doing one of these is a new thing beside the old,
+>     variants, metadata keys and block types; and the enums marked closed, such as the kinds of
+>     key. Another way of doing one of these is a new thing beside the old,
 >     which stays readable.
 >   - **Only gains fields and cases:** the documents of texts, folders and workspaces, the headers of
 >     images and files, commits, manifests, block metadata, access logs and signed logs, contacts and

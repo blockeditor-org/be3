@@ -81,7 +81,7 @@ pub(super) struct KeptEntry {
 /// the block. A build that finds a field missing has it asked for again. One that a local account
 /// could not do without is critical.
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(frozen, drops_unknown = "what a server says of the block next replaces it whole", mirrors = BlockSummary)]
+#[schema(frozen, drops_unknown = "what a server says of the block next replaces it whole", grows, mirrors = BlockSummary)]
 pub(super) struct KeptSummary {
     id: Uuid,
     content_type: Uuid,
