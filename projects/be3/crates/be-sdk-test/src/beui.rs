@@ -2784,6 +2784,7 @@ fn available_status(
         answer: None,
         available: true,
         active: false,
+        taken_back: 0,
         interaction: be_sdk_beui::InteractionMode::Preview,
         capabilities: be_sdk_beui::EditorCapabilities::default(),
         resize: be_sdk_beui::ResizeMode::None,

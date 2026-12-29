@@ -16,7 +16,7 @@ fn escape(layer: LayerId) -> Pressed {
 
 #[test]
 fn a_press_outside_an_active_child_takes_it_back_and_escape_does_not() {
-    let mut children = placing(vec![up(1, ChildMode::Active), up(2, ChildMode::Live)]);
+    let mut children = placing(vec![up(1, ChildMode::Active(1)), up(2, ChildMode::Live)]);
     let active = |children: &Children| {
         children
             .shown
@@ -37,7 +37,7 @@ fn a_press_outside_an_active_child_takes_it_back_and_escape_does_not() {
     // Placed other than active, it is forgotten, and placed active again it takes input.
     children.shown[0].placement.mode = ChildMode::Passive;
     children.forget_revoked();
-    children.shown[0].placement.mode = ChildMode::Active;
+    children.shown[0].placement.mode = ChildMode::Active(1);
     assert_eq!(active(&children), [true, true]);
 
     // A press outside its placer's view, on the root's own surface, takes it back too.

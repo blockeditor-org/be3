@@ -5,7 +5,7 @@ use super::*;
 /// rect's scale over the size its content wants, or 1 while it has said none.
 #[test]
 fn a_placed_childs_view_is_its_place_at_its_scale_over_its_content() {
-    let placement = placed(rect((100.0, 50.0), (300.0, 150.0)), ChildMode::Active);
+    let placement = placed(rect((100.0, 50.0), (300.0, 150.0)), ChildMode::Active(1));
     let wants = Some(be_lib_geometry::vec2(400.0, 100.0));
 
     let framing = placed_view(&placement, true, wants);

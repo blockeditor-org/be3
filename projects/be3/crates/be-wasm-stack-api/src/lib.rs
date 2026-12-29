@@ -1516,6 +1516,9 @@ pub mod types {
         /// Whether it takes input where it is placed rather than leaving it
         /// to its placer: a child placed active, live or in place.
         pub active: bool,
+        /// The serial it is placed active with, once the root took that back
+        /// (`child-status.taken-back`): 0 for none.
+        pub taken_back: u64,
         /// Why the root shows nothing of it, said for the person to read:
         /// its app could not start or stopped, or the root shows no such
         /// child yet.
