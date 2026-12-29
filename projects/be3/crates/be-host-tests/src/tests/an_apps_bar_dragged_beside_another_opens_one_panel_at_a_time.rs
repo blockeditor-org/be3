@@ -1,22 +1,22 @@
 use super::*;
 
-/// The Apps panels open, by where they are.
-fn panels(host: &mut HostTest) -> Vec<String> {
+/// What the second display shows of `target`, by where it is there.
+fn second_shows(host: &mut HostTest, target: &str) -> Vec<[f32; 4]> {
     let tree = host.tree();
-    let shown = tree
-        .lines()
-        .filter(|line| line.contains("#desktop.apps.panel"));
-    shown
-        .filter_map(|line| Some(line.split_once(" at ")?.1.to_owned()))
-        .collect()
+    let (_, second) = tree
+        .split_once("Pane \"Desktop\" at 0,0 size 800x600")
+        .unwrap_or_else(|| panic!("the second display is described after the first: {tree}"));
+    let shown = second.lines().filter(|line| line.contains(target));
+    shown.filter_map(place_in).collect()
 }
 
-fn top(panels: &[String]) -> f32 {
-    let [panel] = panels else {
+/// The one Apps panel open, by where it is: from its top to its foot.
+fn panel(host: &mut HostTest) -> (f32, f32) {
+    let panels = second_shows(host, "#desktop.apps.panel ");
+    let [[_, top, _, height]] = panels[..] else {
         panic!("one panel is open: {panels:?}");
     };
-    let at = panel.split(' ').next().and_then(|at| at.split_once(','));
-    at.and_then(|(_, y)| y.parse().ok()).expect("a place")
+    (top, top + height)
 }
 
 /// With the first display's Apps bar along the top of the second, which has its own at the foot,
@@ -37,37 +37,44 @@ fn an_apps_bar_dragged_beside_another_opens_one_panel_at_a_time() {
         .and_then(|window| window.split(' ').nth(1))
         .unwrap_or_else(|| panic!("a window on the second display: {windows}"))
         .to_owned();
-    host.run(&["down", "19,701"]);
-    host.run(&["move", "19,400"]);
+    let (x, y) = middle(desktop_bar_grip(&mut host, "apps"));
+    host.run(&["down", &format!("{x},{y}")]);
+    host.run(&["move", &format!("{x},400")]);
     host.run(&["move", "700,300", "in", &second]);
     host.run(&["move", "400,4", "in", &second]);
     host.run(&["up", "in", &second]);
     host.run(&["move", "700,300", "in", &second]);
     host.run(&["settle"]);
+    let mut bars = second_shows(&mut host, "#desktop.bar.apps ");
+    bars.sort_by(|one, other| one[1].total_cmp(&other[1]));
+    let [[_, top, _, height], [_, foot, ..]] = bars[..] else {
+        panic!("the second display has both Apps bars: {bars:?}");
+    };
+    let under_top = top + height;
 
     host.key("Super");
     host.wait("#desktop.apps.panel");
     host.run(&["settle"]);
-    let own = panels(&mut host);
-    assert!(top(&own) > 60.0, "at the foot's bar: {own:?}");
+    let own = panel(&mut host);
+    assert!(
+        (foot - 20.0..=foot).contains(&own.1),
+        "over the bar at the foot: {own:?} {bars:?}"
+    );
     host.key("Super");
     host.gone("#desktop.apps.panel");
 
-    // The dragged one's button, past its grip.
-    let tree = host.tree();
-    let along_top = tree
-        .lines()
-        .filter(|line| line.contains("Button \"Apps\""))
-        .filter_map(|line| line.split_once(" at ")?.1.split(' ').next())
-        .find(|at| at.ends_with(",4"))
-        .unwrap_or_else(|| panic!("an Apps button along the top: {tree}"));
-    let x: f32 = along_top.trim_end_matches(",4").parse().expect("a place");
-    let button = format!("{},19", x + 15.0);
+    let buttons = second_shows(&mut host, "Button \"Apps\"");
+    let along_top = buttons.iter().find(|[_, y, ..]| *y < under_top);
+    let (x, y) = middle(*along_top.expect("the dragged bar has its button"));
+    let button = format!("{x},{y}");
     host.run(&["click", &button, "in", &second]);
     host.wait("#desktop.apps.panel");
     host.run(&["settle"]);
-    let moved = panels(&mut host);
-    assert!(top(&moved) < 60.0, "under the bar along the top: {moved:?}");
+    let moved = panel(&mut host);
+    assert!(
+        (under_top..=under_top + 20.0).contains(&moved.0),
+        "under the bar along the top: {moved:?} {bars:?}"
+    );
     host.key("Super");
     host.gone("#desktop.apps.panel");
     host.close();

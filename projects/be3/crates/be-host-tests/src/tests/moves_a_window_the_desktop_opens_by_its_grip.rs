@@ -29,20 +29,21 @@ fn new_session(host: &mut HostTest) -> String {
     }
 }
 
-/// Drags the window by `grip` by (-60, -40) points, up and to the left, staying on the screen: its grip moves by as much.
+/// Drags the window by `grip` by (-60, 40) points, down and to the left, where its grip stays on the screen: it moves by
+/// as much.
 fn drag(host: &mut HostTest, grip: &str) {
     let from = host.place(grip);
     let (x, y) = (from.0 + from.2 / 2.0, from.1 + from.3 / 2.0);
     host.run(&["down", grip]);
     for step in 1..=4 {
         let step = step as f32 / 4.0;
-        host.run(&["move", &format!("{},{}", x - 60.0 * step, y - 40.0 * step)]);
+        host.run(&["move", &format!("{},{}", x - 60.0 * step, y + 40.0 * step)]);
     }
     host.run(&["up"]);
     host.run(&["settle"]);
     let to = host.place(grip);
     assert!(
-        (to.0 - from.0 + 60.0).abs() < 2.0 && (to.1 - from.1 + 40.0).abs() < 2.0,
+        (to.0 - from.0 + 60.0).abs() < 2.0 && (to.1 - from.1 - 40.0).abs() < 2.0,
         "the window follows the pointer by as much as it moved: its grip from {from:?} to {to:?}"
     );
 }
@@ -70,7 +71,7 @@ fn type_into(host: &mut HostTest, grip: &str) {
     host.wait("zebra");
 }
 
-/// Drags the window by `grip` with a finger by (40, 30) points: its grip moves by as much, and
+/// Drags the window by `grip` with a finger by (40, -30) points: its grip moves by as much, and
 /// once the finger lifts the window stays put as the mouse moves, a move begun by a touch ending
 /// with it.
 fn touch_drag(host: &mut HostTest, grip: &str) {
@@ -82,14 +83,14 @@ fn touch_drag(host: &mut HostTest, grip: &str) {
         host.run(&[
             "touch",
             "move",
-            &format!("0={},{}", x + 40.0 * step, y + 30.0 * step),
+            &format!("0={},{}", x + 40.0 * step, y - 30.0 * step),
         ]);
     }
     host.run(&["touch", "up"]);
     host.run(&["settle"]);
     let to = host.place(grip);
     assert!(
-        (to.0 - from.0 - 40.0).abs() < 2.0 && (to.1 - from.1 - 30.0).abs() < 2.0,
+        (to.0 - from.0 - 40.0).abs() < 2.0 && (to.1 - from.1 + 30.0).abs() < 2.0,
         "the window follows the finger: its grip from {from:?} to {to:?}"
     );
     host.run(&["move", &format!("{},{}", x + 200.0, y + 150.0)]);

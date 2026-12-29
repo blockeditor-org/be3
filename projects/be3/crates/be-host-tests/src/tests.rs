@@ -644,6 +644,16 @@ fn place_in(line: &str) -> Option<[f32; 4]> {
     Some([x, y, width, height].map(|number| number.parse().unwrap_or(f32::NAN)))
 }
 
+/// The grip of the first display's own `bar` of the desktop.
+fn desktop_bar_grip(host: &mut HostTest, bar: &str) -> [f32; 4] {
+    let bar = format!("#desktop.bar.{bar} ");
+    let tree = host.tree();
+    let mut held = tree.lines().skip_while(|line| !line.contains(&bar));
+    held.find(|line| line.contains("#dock.bar.") && line.contains(".grip "))
+        .and_then(place_in)
+        .unwrap_or_else(|| panic!("{bar} has a grip:\n{tree}"))
+}
+
 /// The middle of `place`.
 fn middle([x, y, width, height]: [f32; 4]) -> (f32, f32) {
     (x + width / 2.0, y + height / 2.0)

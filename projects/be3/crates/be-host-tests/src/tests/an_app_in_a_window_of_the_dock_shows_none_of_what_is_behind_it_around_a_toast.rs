@@ -37,6 +37,9 @@ fn an_app_in_a_window_of_the_dock_shows_none_of_what_is_behind_it_around_a_toast
             .flat_map(|row| row[(x + 4) * 4..(x + across - 4) * 4].to_vec())
             .collect::<Vec<u8>>()
     };
+    // With the next setting there, whose look stays as Motion is changed.
+    host.run(&["find", "#display.glass", "reveal"]);
+    host.run(&["settle"]);
     let background = strip(&mut host);
     host.click("#display.motion");
     host.click("ListBoxOption \"Reduced\"");

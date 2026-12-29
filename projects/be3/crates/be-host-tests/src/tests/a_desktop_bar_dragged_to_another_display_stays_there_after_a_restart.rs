@@ -47,16 +47,20 @@ fn a_desktop_bar_dragged_to_another_display_stays_there_after_a_restart() {
     host.wait("#desktop.apps.panel");
     host.run(&["settle"]);
     let (_, y, _, height) = host.place("#desktop.apps.panel");
+    let [_, second_bars] = bars(&mut host);
+    let place = format!(" at {}", second_bars[0].1);
+    let [_, foot, ..] = place_in(&place).expect("a bar has a place");
     assert!(
-        (540.0..562.0).contains(&(y + height)),
-        "Apps opens over the second display's own bars: {y} {height}"
+        (foot - 20.0..=foot).contains(&(y + height)),
+        "Apps opens over the second display's own bars: {y} {height} {second_bars:?}"
     );
     host.key("Super");
     host.gone("#desktop.apps.panel");
 
     // The first display's Status bar, by its grip, to the top of the second.
-    host.run(&["down", "1000,701"]);
-    host.run(&["move", "1000,400"]);
+    let (x, y) = middle(desktop_bar_grip(&mut host, "status"));
+    host.run(&["down", &format!("{x},{y}")]);
+    host.run(&["move", &format!("{x},400")]);
     host.run(&["move", "400,300", "in", &second]);
     host.run(&["move", "400,4", "in", &second]);
     host.run(&["up", "in", &second]);
