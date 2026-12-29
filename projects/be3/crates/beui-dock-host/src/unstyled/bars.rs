@@ -2049,10 +2049,25 @@ fn DockBarSlot(dock: State, bar: TabId) -> NodeId {
         let drawn = lifting.drawn.get()?;
         (drawn.0 == bar).then_some(drawn.1)
     });
+    let panel = view! {
+        <DockBarPanel dock bar={Some(bar)} />
+    };
+    // Carried on to another line, it glides there from here.
+    let carried = StoredCell::new(None::<Pos2>);
+    create_effect(move || {
+        let lifted = lifting
+            .lifted
+            .with(|lift| lift.is_some_and(|lift| lift.bar == bar));
+        let rect = lifted.then(|| follow_window_rect(panel)).flatten();
+        carried.set(rect.map(|rect| rect.min));
+    });
+    on_cleanup(move || {
+        if let Some(at) = carried.get().filter(|_| lifting.drawn.is_alive()) {
+            lifting.drawn.set(Some((bar, at)));
+        }
+    });
     let glided = view! {
-        <Glide on={lifting.preview} from={from}>
-            <DockBarPanel dock bar={Some(bar)} />
-        </Glide>
+        <Glide on={lifting.preview} from={from}>{panel}</Glide>
     };
     // The glide has taken where to start from; a slot built later starts where it is laid out.
     create_effect(move || {
