@@ -242,12 +242,11 @@ Read in the code, not seen.
 
 Read in the code, not seen.
 
-- **A small manifest can make a device reserve any amount of memory.** `Vault::read_range`
-  (projects/be3/crates/be-block-store/src/vault.rs) reserves up to 4 MiB for each chunk its nodes
-  name, and nodes may name one well packed chunk thousands of times, so a few objects read as
-  gigabytes. It takes a member who holds the block's key, and a reservation that fails is an error,
-  but one that succeeds is filled. Done when: reading a block whole is held to a limit, or read a
-  piece at a time, and such a manifest is refused by a test.
+- **A small manifest can fill any amount of memory.** `Vault::read_range`
+  (projects/be3/crates/be-block-store/src/vault.rs) grows as chunks open, but nodes may name one
+  well packed chunk thousands of times, so a few objects read as gigabytes. It takes a member who
+  holds the block's key. Done when: reading a block whole is held to a limit, or read a piece at a
+  time, and such a manifest is refused by a test.
 - **A block whose head's commit object does not open is not reset.** The reset (`Peer::reset`,
   projects/be3/crates/be-block-client/src/peer/update.rs) seals its blank with the name and the
   rest of the metadata the head defines, which it reads from that commit (`prepare_write`), so it
@@ -255,7 +254,9 @@ Read in the code, not seen.
   server's copy of the metadata where that opens.
 - **A past version some of which does not read says nothing of it.** `BlockInfo::unreadable` tells
   of what an open replica said (`Status::misread`), and a preview of a past version has none
-  (projects/be3/crates/be-host-stack/src/revisions.rs). Done when: the bar shows above one too.
+  (projects/be3/crates/be-host-stack/src/revisions.rs). The type has to say it of content it is
+  handed, as it describes it (`Description`), which changes the interface between the host and the
+  type modules: after the first freeze. Done when: the bar shows above one too.
 - **A blank refused after a restart stays in the outbox.** A reset cut off as it publishes waits
   there (`Pending::whole`). When another device saved over the damaged head meanwhile, the drain
   answers `Drained::Diverged`, and the merge needs the damaged commit as its base, so it fails and
@@ -264,7 +265,12 @@ Read in the code, not seen.
 
 - **What is damaged in a database can't always be found.** A cell of a column removed since, and a
   row's `links`, are shown damaged nowhere, so a move or removal refused for one names no row to
-  repair. Done when: the refusal, or the table, says which row it is.
+  repair: `refuse_unread` (be-host-blocks' `transfers.rs`) hears only why, not where. The table can
+  find them itself, as a map lists its entries that do not read (`unread`, be-block-model): it
+  marks such a row, with one action that removes them, and neither the interface nor what is saved
+  changes. Not checked: whether removing a `links` entry that does not read can be written as an
+  edit. To be built once databases have the shape they are frozen in. Done when: the table says
+  which row it is and repairs it, tested for a removed column and for `links`, with a painting.
 
 ## 92. Layers drawn again though they look the same
 
