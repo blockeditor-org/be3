@@ -1347,13 +1347,21 @@ impl DockState {
 
     pub fn close(&mut self, tab: TabId) -> bool {
         let shown = self.stacked_tab() == Some(tab);
+        // The rest of its pane, or of the tab it was a document of.
+        let beside: Vec<TabId> = self.find(tab).map_or_else(Vec::new, |position| {
+            let entries = self.entries(self.standing_leaf(position.leaf));
+            let tabs = entries.iter().flat_map(|entry| self.entry_tabs(*entry));
+            tabs.collect()
+        });
         if !self.remove(tab) {
             return false;
         }
         if !shown {
             return true;
         }
-        if let Some(next) = self.recent_tabs().first().copied() {
+        let recent = self.recent_tabs();
+        let next = recent.iter().find(|recent| beside.contains(recent));
+        if let Some(next) = next.or(recent.first()).copied() {
             self.show(next);
         }
         true
