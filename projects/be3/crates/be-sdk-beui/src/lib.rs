@@ -14,7 +14,7 @@ pub mod block_tree;
 mod child;
 mod chrome;
 mod content;
-mod dialogs;
+mod dialog;
 mod docked;
 mod drags;
 mod editor;

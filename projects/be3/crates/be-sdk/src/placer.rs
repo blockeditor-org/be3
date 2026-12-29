@@ -3,11 +3,11 @@ use be_sdk_api::{BlockPick, BlockParent, ChildId, DialogAnswer};
 
 use crate::EditorHost;
 
-/// What a dialog tells what placed it.
+/// What placed the editor as a dialog, as the dialog tells it.
 #[derive(Clone)]
-pub struct Dialog(EditorHost);
+pub struct Placer(EditorHost);
 
-impl Dialog {
+impl Placer {
     pub fn of(host: EditorHost) -> Self {
         Self(host)
     }

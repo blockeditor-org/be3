@@ -14,7 +14,7 @@ mod content;
 mod cooldown;
 pub mod debug;
 pub mod desktop;
-pub mod dialog;
+pub mod placer;
 mod docks;
 pub mod driver;
 pub mod editor_session;
@@ -65,39 +65,34 @@ pub use be_sdk_api::{
     ArtifactState, AudioOutput, BlockAgent, BlockCommand, BlockFilter, BlockMember, BlockMute,
     BlockParent, BlockPick, BlockQuery, BlockSize, BlockTypeDescriptor, CapturedChord,
     CapturedTrigger, Catalog, ChildContent, ChildId, ChildLayer, ChildMode, ChildOperations,
-    ChildPlacement, ChildPreview, ChildStatus, ConflictSide, ContactsWatch, CreationProgress,
-    CursorIcon, Description, DesktopBarWatch, DialogAnswer, DialogFrame, DisplayMode,
-    DisplaysWatch, DropAction, EditorCapabilities, EditorDescriptor, EditorInstanceId, EditorState,
-    Edits, EndingAnswer, EpaperWatch, ExportRequest, ExporterDescriptor, Failure, FileSave, Focus,
+    ChildPlacement, ChildPreview, ChildStatus, ConflictSide, CreationProgress,
+    CursorIcon, Description, DialogAnswer, DialogFrame, DisplayMode,
+    DropAction, EditorCapabilities, EditorDescriptor, EditorInstanceId, EditorState,
+    Edits, EndingAnswer, ExportRequest, ExporterDescriptor, Failure, FileSave, Focus,
     FrameChrome, FrameSpec, HostContact, HostDisplay, HostImage, HostNotificationAction, HostPanel,
     HostProgram, HostTrayItem, HostWindow, HostWindowId, ImeArea, ImportedBlock,
-    IncomingNotification, Input, InputCapture, InputCaptureWatch, InputDevicesWatch, InputReach,
-    InputReachWatch, InteractionMode, Key, KeyChord, KeyboardLayout, KeyboardLayouts,
-    KeyboardLayoutsWatch, LinkAdmits, LinkBaseWatch, MediaLevel, MediaLevels, MediaRequest,
-    MediaWatch, MenuAction, MenuEntry, MenuPin, MenuSubmenu, Modifiers, MutesWatch,
-    NotificationCloseReason, NotificationInbox, NotificationReport, NotificationRequest,
-    NotificationSignal, NotificationUrgency, NotificationsWatch, NotifyMode, Occluder,
-    OfferedLevel, OpenArtifact, OpenExport, OpenPicker, OpenProgram, OpenProgramsWatch, OpenRename,
-    PastedBlock, PenPhase, PickableWindow, PickableWindowsWatch, PickedBlock, PicksWindowsWatch,
-    Picture, PlayerCommand, PointerButton, PointerDevice, Pointing, PowerAction, PowerAvailability,
-    PowerWatch, Press, PreviewImage, ProgramAction, ProgramCatalog, ProgramsWatch, PushDevice,
-    PushDeviceWatch, RemapState, RemapsWatch, ResizeMode, Revision, RevisionsPage, RoleWatch,
-    Rotation, ScreenLockedWatch, ScreenPlacement, ScrollDelta, SecretText, SessionEnd, ShareLink,
-    ShellDialog, Stepped, Stopped, StorageUsageWatch, StoredHead, SurfaceRect, TemplateCategory,
+    IncomingNotification, Input, InputCapture, InputReach,
+    InteractionMode, Key, KeyChord, KeyboardLayout, KeyboardLayouts,
+    LinkAdmits, MediaLevel, MediaLevels, MediaRequest,
+    MenuAction, MenuEntry, MenuPin, MenuSubmenu, Modifiers,     NotificationCloseReason, NotificationInbox, NotificationReport, NotificationRequest,
+    NotificationSignal, NotificationUrgency, NotifyMode, Occluder,
+    OfferedLevel, OpenArtifact, OpenExport, OpenPicker, OpenProgram, OpenRename,
+    PastedBlock, PenPhase, PickableWindow, PickedBlock,     Picture, PlayerCommand, PointerButton, PointerDevice, Pointing, PowerAction, PowerAvailability,
+    Press, PreviewImage, ProgramAction, ProgramCatalog, PushDevice,
+    RemapState, ResizeMode, Revision, RevisionsPage,     Rotation, ScreenPlacement, ScrollDelta, SecretText, SessionEnd, ShareLink,
+    ShellDialog, Stepped, Stopped, StoredHead, SurfaceRect, TemplateCategory,
     TemplateDescriptor, TerminalHostBe, TerminalHostDownload, TerminalHostFile, TerminalHostSource,
     TimedInput, TopBar, TouchPhase, TrayClick, TrayMenuEntry, TrayMenuItem, TrayRequest,
-    TrayStatus, TrayToggle, TrayWatch, Unreadable, VersionBranch, VersionChange, VersionChangeKind,
+    TrayStatus, TrayToggle, Unreadable, VersionBranch, VersionChange, VersionChangeKind,
     VersionCommand, VersionCommit, VersionOperation, VersionStatus, ViewChange, ViewState, Watched,
-    WheelTurn, WifiLink, WifiNetwork, WifiRequest, WifiSecurity, WifiStatus, WifiWatch, WindowKind,
-    WindowOrigin, WindowRequests, WindowsWatch,
-};
+    WheelTurn, WifiLink, WifiNetwork, WifiRequest, WifiSecurity, WifiStatus, WindowKind,
+    WindowOrigin, WindowRequests, };
 pub use be_sdk_api::{
     AnchorSpace, AnchoredPlacement, HostTransform, HostView, PaletteMode, ParentView, View,
     ViewAnchor, ViewEdge, ViewId, ViewPlacement, ViewRef,
 };
 pub use be_sdk_api::{
-    HostEffects, HostPreferenceSources, Motion, PreferenceLayer, PreferenceSourcesWatch,
-    Preferences, ThemeKind,
+    HostEffects, HostPreferenceSources, Motion, PreferenceLayer,     Preferences, ThemeKind,
 };
 pub use be_sdk_api::{SearchHit, SearchLocation, SearchResults};
 pub use be_sdk_type_guest::editor::{

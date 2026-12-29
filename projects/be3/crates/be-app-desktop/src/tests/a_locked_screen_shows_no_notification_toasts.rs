@@ -1,5 +1,3 @@
-use be_sdk_beui::ScreenLockedWatch;
-
 use super::*;
 
 #[test]

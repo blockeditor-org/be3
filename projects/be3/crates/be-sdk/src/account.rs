@@ -1,10 +1,8 @@
+use be_sdk_api::{PreferenceSourcesWatch, PushDeviceWatch, StorageUsageWatch};
 use be_sdk_api::{AccountStorage, Failure, PushDevice};
 use be_sdk_api::host_services::guest as host_services;
 
-use crate::{
-    Asked, EditorHost, HostPreferenceSources, Live, PreferenceSourcesWatch, PushDeviceWatch,
-    StorageUsageWatch,
-};
+use crate::{Asked, EditorHost, HostPreferenceSources, Live};
 
 /// What the settings show of the signed-in account and this device.
 #[derive(Clone)]

@@ -64,6 +64,10 @@ let info = editor.info(block).current();        // the value, which nothing foll
 keep(editor.on_channel(move |event| ...));      // until this scope goes
 ```
 
+`keep` is the only way to keep a callback. Today be-sdk-beui's own `on_reveal`, `on_resized`, `on_member` and `on_channel`
+keep themselves; they go with step 1, and `keep` is what remains. What `heard` does for them, running the callback untracked,
+be-sdk-beui then does for every callback, so none names `untrack`.
+
 `Editor` is `Copy`: a name for the editor, which be-sdk keeps until the host closes it. Its callbacks and the
 answers it waits for end with it, so nothing of the app runs for a closed editor.
 
@@ -241,7 +245,7 @@ projects/be3/plans/a_smaller_app_protocol.md makes a grant.
 let shell = be_sdk::shell::Shell::of(editor);
 ```
 
-The six are be-sdk's `shell::Shell`, `dialog::Dialog`, `account::Account`, `agents::Agents`, `desktop::Desktop` and
+The six are be-sdk's `shell::Shell`, `placer::Placer`, `account::Account`, `agents::Agents`, `desktop::Desktop` and
 `debug::Debug`. They are made of an `EditorHost` until `Editor` takes its place.
 
 ### What a toolkit needs

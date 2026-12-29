@@ -1,3 +1,4 @@
+use be_sdk_api::{ContactsWatch, MutesWatch};
 use be_sdk_api::blocks::{ArtifactAction, BlockCommand};
 use be_sdk_api::{AccessLevel, BlockMute, Failure, ChildId, Focus, HostContact, LinkAdmits, NotifyMode, SecretText, ShareLink};
 use be_sdk_api::host_services::guest as host_services;
@@ -5,7 +6,7 @@ use be_sdk_api::shell_types::ShellMessage;
 use be_sdk_api::debug::debug::guest as debug;
 use uuid::Uuid;
 
-use crate::{Asked, ContactsWatch, EditorHost, Live, MutesWatch, ShellRequest, Subscription};
+use crate::{Asked, EditorHost, Live, ShellRequest, Subscription};
 
 /// What the shell alone does and hears: the editor that shows the others in its tabs.
 #[derive(Clone)]
