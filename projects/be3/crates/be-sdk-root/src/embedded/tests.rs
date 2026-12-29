@@ -21,6 +21,7 @@ mod an_editor_opened_anew_is_relayed_though_it_says_the_same;
 mod one_frame_at_most_waits_in_vain_for_an_apps_first_picture;
 mod presenting_ends_when_its_editor_closes_or_its_app_stops;
 mod two_editors_asking_in_turn_are_shown_their_screens_once;
+mod what_a_picture_lies_on_is_kept_replaced_and_gone_with_it;
 mod what_a_sheet_dims_lies_right_under_it_and_darkens_without_a_layer_changing;
 mod what_an_app_sends_after_its_frame_was_answered_lands_in_the_next_frame;
 mod what_pans_under_a_resting_mouse_has_no_frame_drawn_again;
@@ -95,6 +96,41 @@ pub(crate) fn draws(app: &Embedded, children: Vec<ChildPlacements>) {
     state.take_in(sent, false);
 }
 
+/// `draws` with nothing placed, on surfaces from the `first`, its screens lying on `slabs`.
+pub(crate) fn draws_lying(app: &Embedded, first: u32, slabs: &[(ScreenId, EffectSlab)]) {
+    let mut state = app.state.quietly();
+    let mut sent = drawing(&state, Vec::new(), 1.0);
+    let onto = |screens: &mut Vec<ScreenPlacement>| {
+        for (placement, surface) in screens.iter_mut().zip(first..) {
+            placement.surface = surface;
+        }
+    };
+    for heard in &mut sent {
+        match heard {
+            Heard::Layout(layout) => onto(&mut layout.screens),
+            Heard::Presented(commit) => {
+                onto(&mut commit.presented.as_mut().expect("it presents").painted)
+            }
+            _ => {}
+        }
+    }
+    lie(&mut sent, slabs);
+    state.take_in(sent, false);
+}
+
+/// Glass as wide as `width`.
+pub(crate) fn glass(width: f32) -> EffectSlab {
+    EffectSlab {
+        effect: "glass".to_owned(),
+        panes: vec![be_lib_ui_types::effect::EffectPane {
+            rect: Rect::from_min_max(pos2(0.0, 0.0), pos2(width, 20.0)),
+            radii: [9.0; 4],
+            fill: [0; 4],
+            params: Vec::new(),
+        }],
+    }
+}
+
 /// `app` was told something it draws a frame for.
 pub(crate) fn needs_frame(app: &Embedded) {
     app.state.borrow_mut().run.pacing.need();
@@ -149,6 +185,7 @@ fn drawing(state: &State, children: Vec<ChildPlacements>, raster: f32) -> Vec<He
             sequence,
             painted: screens,
             loading: Vec::new(),
+            effects: Vec::new(),
         }),
         input_waiting: false,
     }));
@@ -194,7 +231,33 @@ fn report(screen: ScreenId) -> be_sdk_api::FrameReport {
 pub(crate) fn draws_dimming(app: &Embedded, anchor: be_sdk_api::ViewAnchor, dims: Rect, alpha: u8) {
     let mut state = app.state.quietly();
     let mut sent = drawing(&state, Vec::new(), 1.0);
-    for heard in &mut sent {
+    let color = Color {
+        red: 0,
+        green: 0,
+        blue: 0,
+        alpha,
+    };
+    hang(&mut sent, anchor, dims, Some(Scrim { rect: dims, color }));
+    state.take_in(sent, false);
+}
+
+/// `app` draws a frame in which the view on its second screen hangs from the one on its first at
+/// `at`, its screens lying on `slabs`.
+pub(crate) fn draws_hung(app: &Embedded, at: Rect, slabs: &[(ScreenId, EffectSlab)]) {
+    let mut state = app.state.quietly();
+    let mut sent = drawing(&state, Vec::new(), 1.0);
+    hang(&mut sent, be_sdk_api::ViewAnchor::Rect(at), at, None);
+    lie(&mut sent, slabs);
+    state.take_in(sent, false);
+}
+
+fn hang(
+    sent: &mut [Heard],
+    anchor: be_sdk_api::ViewAnchor,
+    rect: Rect,
+    scrim: Option<Scrim>,
+) {
+    for heard in sent {
         let Heard::LaidOut(commit) = heard else {
             continue;
         };
@@ -203,24 +266,30 @@ pub(crate) fn draws_dimming(app: &Embedded, anchor: be_sdk_api::ViewAnchor, dims
             report.anchored = Some(AnchoredPlacement {
                 parent: be_sdk_api::ViewId(1),
                 anchor,
-                rect: dims,
+                rect,
                 dismiss_on_outside_press: false,
                 trigger: None,
                 keyboard: true,
                 blocks_owner: true,
             });
-            report.scrim = Some(Scrim {
-                rect: dims,
-                color: Color {
-                    red: 0,
-                    green: 0,
-                    blue: 0,
-                    alpha,
-                },
-            });
+            report.scrim = scrim.clone();
         }
     }
-    state.take_in(sent, false);
+}
+
+fn lie(sent: &mut [Heard], slabs: &[(ScreenId, EffectSlab)]) {
+    for heard in sent {
+        let Heard::Presented(commit) = heard else {
+            continue;
+        };
+        let frame = commit.presented.as_mut().expect("it presents");
+        frame.effects = (slabs.iter())
+            .map(|(screen, slab)| be_sdk_api::ScreenEffects {
+                screen: *screen,
+                slabs: vec![slab.clone()],
+            })
+            .collect();
+    }
 }
 
 /// An app showing its editor on screen 1, in view 1, and on screen 2, in view 2.

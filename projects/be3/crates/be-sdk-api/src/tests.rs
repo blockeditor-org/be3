@@ -128,6 +128,7 @@ fn view_screen(
         fit: false,
         shown: crate::EditorShown::default(),
         insets: Default::default(),
+        effects: Default::default(),
     }
 }
 

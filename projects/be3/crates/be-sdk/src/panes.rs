@@ -1,5 +1,5 @@
 use be_lib_stable_hash::HashSet;
-use be_sdk_api::{EditorInstanceId, ScreenId, ScreenLayout, ScreenPlacement, ViewId};
+use be_sdk_api::{EditorInstanceId, ScreenEffects, ScreenId, ScreenLayout, ScreenPlacement, ViewId};
 use std::time::Duration;
 
 use crate::cooldown::Cooldown;
@@ -26,6 +26,8 @@ pub(crate) struct Ran {
     pub(crate) painting: Vec<ScreenPlacement>,
     /// The screens of `painting` painted while what they show still waited for something.
     pub(crate) loading: Vec<ScreenId>,
+    /// What those of `painting` that lie on effects lie on.
+    pub(crate) effects: Vec<ScreenEffects>,
 }
 
 /// The most frames `Panes::take_in` runs, so an app that always has input waiting is put away all
@@ -80,6 +82,7 @@ impl Panes {
             .collect();
         let mut painting = Vec::new();
         let mut loading = Vec::new();
+        let mut effects = Vec::new();
         let now = crate::clock::frame_now();
         let settling = std::mem::take(&mut self.settling);
         self.previews.keep(|surface| {
@@ -107,6 +110,7 @@ impl Panes {
                 input_waiting,
                 painting,
                 loading,
+                effects,
             };
         }
         let frames = screens.frame(&layout.screens);
@@ -151,6 +155,13 @@ impl Panes {
                 } else {
                     self.loading.remove(&placement.screen);
                 }
+                if !frame.effects.is_empty() {
+                    let slabs = frame.effects.iter().cloned();
+                    effects.push(ScreenEffects {
+                        screen: placement.screen,
+                        slabs: slabs.map(|slab| slab.scaled(placement.raster)).collect(),
+                    });
+                }
                 painting.push(*placement);
             }
         }
@@ -160,6 +171,7 @@ impl Panes {
             input_waiting,
             painting,
             loading,
+            effects,
         }
     }
 

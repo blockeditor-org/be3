@@ -27,6 +27,7 @@ fn request(screen: u64, view_frame: Option<ViewFrame>) -> ScreenRequest {
         fit: false,
         shown: at_view(view_frame),
         insets: Default::default(),
+        effects: Default::default(),
     }
 }
 

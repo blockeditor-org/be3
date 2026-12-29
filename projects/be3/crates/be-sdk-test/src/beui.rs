@@ -624,6 +624,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 fit: self.fit,
                 shown: self.shown,
                 insets: self.insets,
+                effects: Default::default(),
             }]
         })
     }

@@ -40,7 +40,7 @@ fn a_childs_layer_keeps_its_own_hit_while_it_places_children_of_its_own() {
             },
         };
         let mut layers = Vec::new();
-        children.layers(&screen(), placer, &mut layers, &mut Escaping::default());
+        children.layers(&screen(), (placer, Vec::new()), &mut layers, &mut Escaping::default());
         let placer = layers
             .iter()
             .find(|layer| layer.id == PLACER)
