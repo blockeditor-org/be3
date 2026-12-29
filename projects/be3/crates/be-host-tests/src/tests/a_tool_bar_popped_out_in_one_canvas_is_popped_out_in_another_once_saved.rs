@@ -3,8 +3,10 @@ use super::*;
 const CANVAS_BAR: &str = "GenericContainer #infinite-canvas.dock at";
 const PEN_CHOSEN: &str = "Button \"Pen\" toggled=True";
 
+/// The two share no window: the second pops its own bar out once it hears the layout the first
+/// saved for its kind of block.
 #[test]
-fn two_canvas_tabs_share_one_popped_out_tool_bar_that_follows_the_tab_shown() {
+fn a_tool_bar_popped_out_in_one_canvas_is_popped_out_in_another_once_saved() {
     let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Canvas");
     host.wait("#infinite-canvas.dock");
@@ -15,50 +17,38 @@ fn two_canvas_tabs_share_one_popped_out_tool_bar_that_follows_the_tab_shown() {
     host.wait("Tab \"Sketch\" selected");
     host.run(&["settle"]);
     let docked = host.place(CANVAS_BAR);
+    let bar_at = |(x, y, width, height)| format!("{CANVAS_BAR} {x},{y} size {width}x{height}");
 
     host.click("#infinite-canvas.dock.grip");
     host.click("#grip.dock.bar.window");
     host.run(&["settle"]);
-    let sketch = host.place(CANVAS_BAR);
-    assert_ne!(sketch, docked, "the bar pops out into a window");
+    let popped = host.place(CANVAS_BAR);
+    assert_ne!(popped, docked, "the bar pops out into a window");
     host.click("#infinite-canvas.dock.tool.Pen");
     host.wait(PEN_CHOSEN);
 
+    // The other canvas's page is as large, so the same place in it is the same on the screen.
     host.click("Tab \"Canvas\"");
     host.wait("Tab \"Canvas\" selected");
+    host.wait(&bar_at(popped));
     host.run(&["settle"]);
     assert_eq!(
         host.count("#infinite-canvas.dock "),
         1,
-        "the two canvases share one window"
-    );
-    assert_eq!(
-        host.place(CANVAS_BAR),
-        sketch,
-        "the other canvas's bar popped out with it, into the same place"
+        "the first canvas's window hides with its tab"
     );
     assert!(
         !host.shown(PEN_CHOSEN),
-        "the window shows the bar of the canvas shown now, with its own tool"
+        "the window is the shown canvas's, with its own tool"
     );
-    host.snapshot("two_canvas_tabs_share_one_popped_out_tool_bar_that_follows_the_tab_shown");
-
-    host.click("Tab \"Sketch\"");
-    host.wait("Tab \"Sketch\" selected");
-    host.wait(PEN_CHOSEN);
-    assert_eq!(host.place(CANVAS_BAR), sketch);
+    host.snapshot("a_tool_bar_popped_out_in_one_canvas_is_popped_out_in_another_once_saved");
 
     host.click("#infinite-canvas.dock.grip");
     host.click("#grip.dock.bar.over.bottom");
-    host.run(&["settle"]);
-    assert_eq!(host.place(CANVAS_BAR), docked, "docking it back docks it");
-    host.click("Tab \"Canvas\"");
-    host.wait("Tab \"Canvas\" selected");
-    host.run(&["settle"]);
-    assert_eq!(
-        host.place(CANVAS_BAR),
-        docked,
-        "and the other canvas's bar with it"
-    );
+    host.wait(&bar_at(docked));
+    host.click("Tab \"Sketch\"");
+    host.wait("Tab \"Sketch\" selected");
+    host.wait(PEN_CHOSEN);
+    host.wait(&bar_at(docked));
     host.close();
 }

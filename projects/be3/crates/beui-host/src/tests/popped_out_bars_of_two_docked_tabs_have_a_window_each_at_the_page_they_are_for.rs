@@ -150,6 +150,23 @@ fn popped_out_bars_of_two_docked_tabs_have_a_window_each_at_the_page_they_are_fo
     harness.frame(Vec::new());
     assert_eq!(from_page(&harness, 1), at);
 
+    let window = |harness: &Harness| harness.document().window_of(harness.find("bar.1"));
+    let before = window(&harness);
+    assert_ne!(before, crate::WindowId::MAIN);
+    let root = harness.document().root().expect("the document has a root");
+    let tab = harness.center(dock_tab(harness.document(), root, "Canvas 1"));
+    let beside = harness.center(dock_tab(harness.document(), root, "Canvas 2"));
+    harness.drag(tab, beside);
+    harness.frames_to_settle();
+    let pane = |key: &u64| {
+        let tab = outer.tab_of(key).expect("the tab is open");
+        let place = outer.state().with_untracked(|state| state.find(tab));
+        place.expect("the tab has a place").leaf
+    };
+    assert_eq!(pane(&1), pane(&2), "its tab moved to the other pane");
+    assert_eq!(from_page(&harness, 1), at, "its bar went with the page");
+    assert_eq!(window(&harness), before, "in the window it was in");
+
     pick(&mut harness, "grip.1", "Float over the bottom");
     assert_eq!(placement(one), there);
     assert!(placement(two).is_window());

@@ -251,12 +251,8 @@ impl State {
         let Some(owner) = self.state.with(|state| state.bar_owner(bar)) else {
             return Some(Vec2::ZERO);
         };
-        let pane = self.bar_bodies.with(|bodies| {
-            let mut bodies = bodies.iter();
-            let (.., pane) =
-                bodies.find(|(owners, ..)| owners.with(|owners| owners.contains(&owner)))?;
-            pane.try_get()
-        })?;
+        let (_, pane) = self.page_of(owner)?;
+        let pane = pane.try_get()?;
         let corner = follow_window_rect(pane)?.min;
         let corner = window_point(corner, window_of(pane), self.home()).unwrap_or(corner);
         Some(corner - self.rect.get().min)
@@ -496,6 +492,16 @@ impl State {
             .then_some((BarOn::Display(at), body, pane))
     }
 
+    /// The body and the pane of the page that the bars of `tab` are around.
+    fn page_of(&self, tab: TabId) -> Option<(NodeRef, NodeRef)> {
+        self.bar_bodies.with(|bodies| {
+            let mut bodies = bodies.iter();
+            let (_, body, pane) =
+                bodies.find(|(owners, ..)| owners.with(|owners| owners.contains(&tab)))?;
+            Some((*body, *pane))
+        })
+    }
+
     /// What `tab` shows, with its body and pane rects.
     fn tab_areas(&self, tab: TabId) -> Option<(BarOn, Rect, Rect)> {
         let mode = self.mode.get_untracked();
@@ -505,12 +511,7 @@ impl State {
         {
             return None;
         }
-        let (_, body, pane) = self.bar_bodies.with_untracked(|bodies| {
-            let mut bodies = bodies.iter();
-            let found =
-                bodies.find(|(owners, ..)| owners.with_untracked(|owners| owners.contains(&tab)));
-            found.copied()
-        })?;
+        let (body, pane) = untrack(|| self.page_of(tab))?;
         let body = body.try_get().and_then(window_rect)?;
         let pane = pane.try_get().and_then(window_rect).unwrap_or(body);
         Some((BarOn::Tab(tab), body, pane))
@@ -518,7 +519,7 @@ impl State {
 
     /// Where a carried `bar` may land, each with its body and pane rects: any display for the
     /// dock's own bars, else what its tab shows.
-    fn bar_panes(&self, bar: TabId) -> Vec<(BarOn, Rect, Rect)> {
+    fn landings(&self, bar: TabId) -> Vec<(BarOn, Rect, Rect)> {
         let owner = self.state.with_untracked(|state| state.bar_owner(bar));
         if let Some(owner) = owner {
             return self.tab_areas(owner).into_iter().collect();
@@ -531,7 +532,7 @@ impl State {
 
     /// Of the panes a carried `bar` may land on, the first holding `pos`.
     fn pane_at(&self, bar: TabId, pos: Pos2) -> Option<(BarOn, Rect, Rect)> {
-        self.bar_panes(bar)
+        self.landings(bar)
             .into_iter()
             .find(|(_, _, pane)| pane.contains(pos))
     }
@@ -589,7 +590,7 @@ impl State {
         let own = self.bar_pane(bar).map(|(on, ..)| on);
         let thickness = lift.size.x.min(lift.size.y);
         let mut bands = Vec::new();
-        for (on, body, pane) in self.bar_panes(bar) {
+        for (on, body, pane) in self.landings(bar) {
             for edge in DockEdge::ALL {
                 let slots = self.band_slots(bar, on, edge, (body, pane), lift.size);
                 let slots: Vec<Candidate<BarPlace>> = slots
@@ -1779,7 +1780,7 @@ pub(super) fn DockBarWindows(dock: State) -> NodeId {
             .is_some_and(DockBarPlacement::is_window)
             .then_some(bar)
     });
-    let bars = create_memo(move || {
+    let bars = create_memo(move |before: Option<&Vec<TabId>>| {
         if away.get() {
             return Vec::new();
         }
@@ -1788,7 +1789,9 @@ pub(super) fn DockBarWindows(dock: State) -> NodeId {
             bars.retain(|bar| dock.has_window(state, *bar));
             bars
         });
-        bars.retain(|bar| dock.window_corner(*bar).is_some());
+        // One that shows stays while its page is laid out anew, as its tab moves to another pane.
+        let shows = |bar: &TabId| before.is_some_and(|before| before.contains(bar));
+        bars.retain(|bar| shows(bar) || dock.window_corner(*bar).is_some());
         if let Some(bar) = lifted_from.get()
             && !bars.contains(&bar)
         {
@@ -1874,9 +1877,19 @@ fn DockBarWindow(dock: State, bar: TabId) -> NodeId {
                     <Canvas>
                         <CanvasItem x=0.0 y=0.0 width=WINDOW_ROOM height=WINDOW_ROOM clip=false>
                             <Frame align=Align2::START>
-                                <Show value={here}>
-                                    <WindowedBar dock bar size />
-                                </Show>
+                                <Show value={here}>|| {
+                                    let held = dock.kept(Held::Bar(bar), None);
+                                    let measured = measure(held);
+                                    create_effect(move || {
+                                        let measured = measured.get().map(|rect| rect.size());
+                                        let measured = measured
+                                            .filter(|size| size.x > 0.0 && size.y > 0.0);
+                                        if let Some(measured) = measured {
+                                            size.set(measured);
+                                        }
+                                    });
+                                    held
+                                }</Show>
                             </Frame>
                         </CanvasItem>
                     </Canvas>
@@ -1887,20 +1900,6 @@ fn DockBarWindow(dock: State, bar: TabId) -> NodeId {
     };
     create_effect(move || untrack(|| dock.raise_window(overlay)));
     view
-}
-
-/// `bar` in its window, which is as large as it.
-#[component]
-fn WindowedBar(dock: State, bar: TabId, size: Signal<Vec2>) -> NodeId {
-    let held = dock.kept(Held::Bar(bar), None);
-    let measured = measure(held);
-    create_effect(move || {
-        let measured = measured.get().map(|rect| rect.size());
-        if let Some(measured) = measured.filter(|size| size.x > 0.0 && size.y > 0.0) {
-            size.set(measured);
-        }
-    });
-    held
 }
 
 /// One bar in a run or floating line, gliding from where it was drawn to where its line puts

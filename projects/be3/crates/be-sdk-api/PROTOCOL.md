@@ -639,7 +639,7 @@ then `drop` or `cancel`; while the pointer is over another view of the owner,
 the owner maps the position it hears there back into the bar's view through
 the views' anchor spaces), which the root carries as a drag of its own, showing
 where the bar would land. Each bar popped out has a window of its own, placed from the corner of the pane
-that shows its tab. What a layout tree does not say, `dock-arranged` does:
+that shows its tab, and a dock's own from the corner of that dock. What a layout tree does not say, `dock-arranged` does:
 the bars' places, how a compact dock is arranged and which bands hide. Each instance hears its own
 (`dock-hosted.arranged`) and asks for one it saved with `arrange`. An
 instance asks for the floating window of one of its tabs to be hidden, snapped

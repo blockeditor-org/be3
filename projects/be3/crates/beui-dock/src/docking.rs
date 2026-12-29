@@ -1479,7 +1479,7 @@ struct Found {
     groups: HashMap<String, Rc<DockEntry>>,
     dialogs: Vec<(TabId, TabId)>,
     parts: HashMap<TabId, DialogParts>,
-    /// Each bar's key, its kind (`DockDeclaredBar::kind`) and its content.
+    /// Each bar's key, the one it starts out as (`DockDeclaredBar::like`) and its content.
     bars: HashMap<TabId, (String, Option<TabId>, BuildFn<NodeId>)>,
     spec_bars: Vec<DockSpecBar>,
     closed: Vec<(TabId, ClosedParts)>,

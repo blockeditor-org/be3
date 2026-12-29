@@ -2687,6 +2687,7 @@ fn DockStack(dock: State) -> NodeId {
         Some(tree) => state.with(|state| state.stage_tab(tree)).or(stacked.get()),
         None => stacked.get(),
     });
+    let owners = create_memo(move || state.with(page_owners));
     let away = create_memo(move || state.with(DockState::fullscreen));
     let panel = create_signal(None);
     let given = StoredCell::new(None);
@@ -2892,7 +2893,7 @@ fn DockStack(dock: State) -> NodeId {
         >
             <Layers>
                 <Frame inert={covered}>
-                    <DockStackBody dock shown staged panel={panel.read_only()} />
+                    <DockStackBody dock shown staged owners panel={panel.read_only()} />
                 </Frame>
                 <Show value={covered}>
                     <Layers>
@@ -2982,8 +2983,17 @@ fn PagePreview(dock: State, tab: TabId) -> NodeId {
     untrack(|| dock.linger(dock.page_tabs(tab)));
     let staged = create_memo(move || state.with(|state| state.compact_tree_of(tab)));
     let shown = create_memo(move || Some(tab));
+    // A bar around both pages stays with the one shown.
+    let owners = create_memo(move || {
+        state.with(|state| {
+            let shown = page_owners(state);
+            let mut owners = state.page_owners(tab);
+            owners.retain(|owner| !shown.contains(owner));
+            owners
+        })
+    });
     view! {
-        <DockStackBody dock shown staged panel=shown />
+        <DockStackBody dock shown staged owners panel=shown />
     }
 }
 
@@ -3032,12 +3042,19 @@ fn page_once(
     )
 }
 
+/// The tabs whose bars are around the page shown.
+fn page_owners(state: &DockState) -> Vec<TabId> {
+    let shown = state.stacked_tab();
+    shown.map_or_else(Vec::new, |tab| state.page_owners(tab))
+}
+
 /// What a page of the stack shows under its bar, `panel` where it is one tab alone.
 #[component]
 fn DockStackBody(
     dock: State,
     shown: Memo<Option<TabId>>,
     staged: Memo<Option<Tree>>,
+    owners: Memo<Vec<TabId>>,
     panel: Prop<Option<TabId>>,
 ) -> NodeId {
     let state = dock.state;
@@ -3048,17 +3065,6 @@ fn DockStackBody(
     let left = create_memo(move || gone.with(Option::is_some) && staged.with(Option::is_none));
     let here = create_memo(move || {
         occupied.get() && gone.with(Option::is_none) && staged.with(Option::is_none)
-    });
-    // The page is all that shows of the docks around it, whose bars are around it too.
-    let owners = create_memo(move || {
-        let staged = staged.get();
-        state.with(|state| {
-            let shown = shown.get().filter(|_| staged.is_none());
-            let leaf = shown.and_then(|tab| Some(state.find(tab)?.leaf));
-            let tree = staged.or_else(|| state.tree_of(leaf?));
-            let hosts = tree.map(|tree| state.hosts_of(tree)).unwrap_or_default();
-            hosts.into_iter().chain(shown).collect()
-        })
     });
     view! {
         <List spacing=0.0>

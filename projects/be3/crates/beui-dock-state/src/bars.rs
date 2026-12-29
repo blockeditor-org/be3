@@ -258,7 +258,7 @@ impl DockState {
     }
 
     /// The tabs in whose places the docks holding `tree` are joined, outermost first.
-    pub fn hosts_of(&self, tree: Tree) -> Vec<TabId> {
+    fn hosts_of(&self, tree: Tree) -> Vec<TabId> {
         let mut hosts = Vec::new();
         let mut at = Some(tree);
         while let Some(Tree::Group(group)) = at {
@@ -268,6 +268,16 @@ impl DockState {
         }
         hosts.reverse();
         hosts
+    }
+
+    /// The tabs whose bars are around the page of `tab` in a dock that shows one tab at a time. The
+    /// page is all that shows of the docks around it, so theirs are around it too.
+    pub fn page_owners(&self, tab: TabId) -> Vec<TabId> {
+        let staged = self.compact_tree_of(tab);
+        let tree = staged.or_else(|| self.tree_of(self.find(tab)?.leaf));
+        let mut owners = tree.map_or_else(Vec::new, |tree| self.hosts_of(tree));
+        owners.extend(staged.is_none().then_some(tab));
+        owners
     }
 
     /// Whether `band` hides until the dock's owner reveals it.
