@@ -75,6 +75,7 @@ fn a_catch_up_writes_no_block_its_index_holds_already() {
     let asked = SearchAsk {
         text: "ladders".to_owned(),
         within: None,
+        types: Vec::new(),
     };
     want_searches(Owner::Host, vec![asked.clone()]);
     let (written, settled) = crate::wait_until("indexed them", |shared| {

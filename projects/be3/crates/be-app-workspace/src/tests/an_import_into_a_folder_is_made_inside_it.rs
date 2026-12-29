@@ -18,7 +18,7 @@ fn an_import_into_a_folder_is_made_inside_it() {
     fixture.settle();
     fixture.test.take_requests();
 
-    fixture.test.click("picker.import");
+    fixture.test.click("picker.new.import");
     fixture.settle();
     let place = fixture
         .test

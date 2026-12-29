@@ -1,7 +1,6 @@
-//! Ranking what a person typed against names, as a palette or a quick open lists what matches:
+//! Ranking what a person typed against names, as a palette or a select lists what matches:
 //! a fuzzy score that weighs a match in the title over one in the search
-//! terms, and those over one in the detail. Pure, so a host's own quick open (be-host-blocks)
-//! and beui's palettes rank the same way.
+//! terms, and those over one in the detail.
 
 const EXACT: u32 = 100;
 const PREFIX: u32 = 90;

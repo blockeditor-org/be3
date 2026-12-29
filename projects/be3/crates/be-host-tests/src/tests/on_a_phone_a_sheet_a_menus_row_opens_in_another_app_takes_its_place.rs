@@ -15,7 +15,7 @@ fn on_a_phone_a_sheet_a_menus_row_opens_in_another_app_takes_its_place() {
     host.wait_still("#sheet.handle");
     host.run(&["step", "on"]);
     host.run(&["--no-settle", "tap", NEW_IN_MY_FILES]);
-    shows_in_its_place(&mut host, "#picker.more");
+    shows_in_its_place(&mut host, "#picker.search");
     host.record();
     host.key("Escape");
     host.pause(600);

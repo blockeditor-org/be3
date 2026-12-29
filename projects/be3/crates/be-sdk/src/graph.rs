@@ -414,11 +414,13 @@ pub type BlockList = Live<Ready<Vec<BlockInfo>>>;
 
 /// A full-text search over names and content (projects/be3/guides/blocks/host.md, "Search"): words, `"quoted
 /// phrases"`, the last word a prefix, over everything the account views or within a block's tree.
-/// `Editor::search` answers it again whenever an index it read changes.
+/// `Editor::search` answers it again whenever a name or an index it read changes.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct Search {
     pub text: String,
     pub within: Option<Uuid>,
+    /// The types whose blocks are found by name; of any, for none.
+    pub types: Vec<Uuid>,
 }
 
 #[cfg(test)]

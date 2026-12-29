@@ -3005,9 +3005,7 @@ impl CanvasState {
             BlockFilter {
                 name: "Component".to_owned(),
                 block_types: vec![DatabaseSchemaContent::CONTENT_TYPE],
-                excluded: Vec::new(),
-                templates: false,
-                place: None,
+                ..BlockFilter::default()
             },
             anchor,
             move |picked| {
@@ -3032,9 +3030,7 @@ impl CanvasState {
             Some(block_type) => BlockFilter {
                 name: "Value".to_owned(),
                 block_types: vec![block_type],
-                excluded: Vec::new(),
-                templates: false,
-                place: None,
+                ..BlockFilter::default()
             },
             None => BlockFilter::default(),
         };

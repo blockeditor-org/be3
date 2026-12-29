@@ -1,6 +1,6 @@
 # Layout as one shared tree
 
-Depends on: projects/be3/plans/nested_tabs.md, which changes the same dock.
+Depends on: none.
 
 Every app gets the system's tabs, tool bars, panels, windows and popups, through one API that
 serves every way they are used: a desktop whose windows are tabs (several windows in one

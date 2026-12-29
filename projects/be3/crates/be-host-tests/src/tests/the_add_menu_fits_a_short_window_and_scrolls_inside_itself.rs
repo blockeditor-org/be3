@@ -5,18 +5,18 @@ fn the_add_menu_fits_a_short_window_and_scrolls_inside_itself() {
     let mut host = HostTest::start(Options::default());
     host.run(&["resize", "1100x220"]);
     open_add_to_my_files(&mut host);
-    host.wait("#picker.more");
-    let (_, y, _, height) = host.place("#picker.location");
+    host.wait("#picker.search");
+    let (_, y, _, height) = host.place("#picker.new");
     assert!(
         y >= 0.0 && y + height <= 220.0,
         "the menu starts inside the window"
     );
     assert!(
-        host.shown("#picker.import")
+        host.shown("#picker.folders")
             && host
                 .tree()
                 .lines()
-                .any(|line| line.contains("#picker.import") && line.contains("offscreen")),
+                .any(|line| line.contains("#picker.folders") && line.contains("offscreen")),
         "the rows that do not fit wait below, inside the menu's own scroll"
     );
     host.snapshot("the_add_menu_fits_a_short_window_and_scrolls_inside_itself");
@@ -26,10 +26,10 @@ fn the_add_menu_fits_a_short_window_and_scrolls_inside_itself() {
     assert!(
         host.tree()
             .lines()
-            .any(|line| line.contains("#picker.import") && !line.contains("offscreen")),
+            .any(|line| line.contains("#picker.folders") && !line.contains("offscreen")),
         "scrolling the menu brings them up"
     );
     host.key("Escape");
-    host.gone("#picker.more");
+    host.gone("#picker.search");
     host.close();
 }

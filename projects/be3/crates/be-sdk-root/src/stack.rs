@@ -802,19 +802,9 @@ impl Stack {
         self.ask(|connection| stack::block_types(connection, seen))
     }
 
-    /// The blocks quick open offers for `text`, once the stack's search index answered it.
-    pub fn find_blocks(&self, text: String) -> Answer<Vec<be_wasm_stack_api::OpenableBlock>> {
-        self.ask(|connection| stack::find_blocks(connection, text))
-    }
-
-    /// Opens `block` as the editor `opener` names asked to, or as the session's editor would for
-    /// none.
-    pub fn open_block(
-        &self,
-        opener: Option<be_wasm_stack_api::OpenedIn>,
-        block: be_wasm_stack_api::OpenableBlock,
-    ) -> Answer<()> {
-        self.ask(|connection| stack::open_block(connection, opener, block))
+    /// Opens `block` as the session's editor would.
+    pub fn open_block(&self, block: be_wasm_stack_api::OpenableBlock) -> Answer<()> {
+        self.ask(|connection| stack::open_block(connection, block))
     }
 
     /// Writes the next chunk of a file dropped on an editor of `block` into a part of the block

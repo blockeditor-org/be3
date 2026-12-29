@@ -1,4 +1,3 @@
-use be_sdk_api::PaletteMode;
 use be_sdk_beui::testing::Host;
 use be_sdk_beui::testing::open;
 use beui::Vec2;
@@ -32,7 +31,7 @@ fn with_a_host_palette_the_menu_asks_the_host_for_it() {
         .on_phone();
 
     test.pick_menu("editor.palette");
-    assert_eq!(test.take_palette_opens(), vec![PaletteMode::Actions]);
+    assert_eq!(test.take_palette_opens(), 1);
     assert!(
         !test.shown("command-palette.search"),
         "the frame draws no palette of its own"
@@ -46,7 +45,7 @@ fn with_a_host_palette_the_menu_asks_the_host_for_it() {
         },
     );
     assert!(
-        !test.shown("command-palette.search") && test.take_palette_opens().is_empty(),
+        !test.shown("command-palette.search") && test.take_palette_opens() == 0,
         "nor takes Ctrl+Shift+P, which the host hears first"
     );
     assert!(

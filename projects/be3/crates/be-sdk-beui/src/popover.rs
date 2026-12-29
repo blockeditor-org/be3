@@ -60,11 +60,18 @@ pub(crate) fn ChildPopover(
         .get()
         .map_or(0, |standing| standing.height.round() as u32);
     let ready = create_memo(move || shown == Shown::Sheet || sized.get());
-    let window = match anchor {
+    let asked_in = match anchor {
         PickAnchor::Node(node) => node.try_get().map(window_of),
         PickAnchor::Centre | PickAnchor::Rect(_) | PickAnchor::Point(_) => None,
-    }
-    .or_else(|| state(editor).content_window());
+    };
+    // An editor whose dock is joined in another is in sight only in its tabs, and what it opens
+    // itself is centred over them all.
+    let tab = match asked_in {
+        Some(_) => None,
+        None => use_context::<PopoverWindow>().and_then(|tab| tab.0.get_untracked()),
+    };
+    let over_all = tab.is_some();
+    let window = asked_in.or(tab).or_else(|| state(editor).content_window());
     let room = create_signal(None::<Vec2>);
     let child = view! {
         <Subregion
@@ -93,7 +100,17 @@ pub(crate) fn ChildPopover(
     };
     let inner = match shown {
         Shown::Anchored => view! {
-            <AnchoredPopover window anchor face child size ready room_out={room} on_dismiss />
+            <AnchoredPopover
+                window
+                over_all
+                anchor
+                face
+                child
+                size
+                ready
+                room_out={room}
+                on_dismiss
+            />
         },
         Shown::Sheet => view! {
             <beui::unstyled::Overlay
@@ -130,6 +147,8 @@ pub(crate) fn ChildPopover(
 #[component]
 fn AnchoredPopover(
     window: Option<beui::WindowId>,
+    /// Whether its centre is that of all it may reach, not of its window alone.
+    over_all: bool,
     anchor: PickAnchor,
     face: Memo<Face>,
     child: NodeId,
@@ -148,6 +167,15 @@ fn AnchoredPopover(
             Rect::from_min_size(Pos2::ZERO, rect.size())
         })
     });
+    let area = create_memo(move || {
+        beui::native::try_with_document(|document| {
+            document
+                .layer_space(window.unwrap_or(beui::WindowId::MAIN))
+                .map(|space| space.area())
+        })
+        .flatten()
+        .unwrap_or_else(|| viewport.get())
+    });
     let carded = create_memo(move || face.get() == Face::Card);
     let drawn = create_memo(move || carded.get() && ready.get());
     let placed = create_memo(move || {
@@ -162,20 +190,17 @@ fn AnchoredPopover(
                 (OverlayAnchor::Point(point.get()), placement, carded.get())
             }
             PickAnchor::Centre => (
-                OverlayAnchor::Rect(viewport.get()),
+                OverlayAnchor::Rect(match over_all {
+                    true => area.get(),
+                    false => viewport.get(),
+                }),
                 Placement::CenterOn,
                 false,
             ),
         }
     });
     let room = create_memo(move || {
-        let area = beui::native::try_with_document(|document| {
-            document
-                .layer_space(window.unwrap_or(beui::WindowId::MAIN))
-                .map(|space| space.area())
-        })
-        .flatten()
-        .unwrap_or_else(|| viewport.get());
+        let area = area.get();
         let anchored = match anchor {
             PickAnchor::Node(node) => crate::editor::node_anchor(&node),
             PickAnchor::Rect(rect) => Some(rect),

@@ -42,6 +42,7 @@ fn a_search_shows_its_answer_while_it_runs_again() {
     let ask = SearchAsk {
         text: "ripen".to_owned(),
         within: None,
+        types: Vec::new(),
     };
     want_searches(Owner::Host, vec![ask.clone()]);
     // From the first complete answer on, every answer read holds the hit.
