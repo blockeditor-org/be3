@@ -50,10 +50,10 @@ pub fn Toolbar(
     // A line of tools in a row is no taller than the row lets its buttons be.
     let around = Placed::here();
     let place = create_memo(move || match around.get() {
-        around @ (Place::Row | Place::Title | Place::Slab) => around,
+        around @ (Place::Row | Place::Title | Place::Slab(_)) => around,
         _ => Place::Bar(direction.get()),
     });
-    Placed::Changing(place).provide();
+    Placed::Changing(place, !around.never_pieces()).provide();
     let pointer = use_main_pointer();
     let control = use_text_room(Size::Control);
     // As thick upright as lying, so a bar carried from one edge of a page to another fits there.
@@ -72,11 +72,17 @@ pub fn Toolbar(
         Direction::Horizontal => Align2::new(Align::Stretch, Align::Center),
         Direction::Vertical => Align2::new(Align::Center, Align::Stretch),
     });
+    // Every tool of an upright bar in pieces goes from one side of it to the other, as wide as the
+    // widest of them is.
+    let fill = create_memo(move || match place.get() {
+        Place::Slab(Some(Direction::Vertical)) => Align::Stretch,
+        _ => Align::Center,
+    });
     view! {
         <Interactive press_focus=false>
             <unstyled::Toolbar label direction={direction}>
                 <Frame width height align>
-                    <List direction={direction} align=Align::Center spacing={spacing} wrap>
+                    <List direction={direction} align={fill} spacing={spacing} wrap>
                         {children.map_or_else(Children::default, Build::call)}
                         {actions.map(|actions| view! {
                             <unstyled::ToolbarActions
