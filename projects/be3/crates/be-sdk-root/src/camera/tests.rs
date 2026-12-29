@@ -36,6 +36,7 @@ const CHILD: LayerId = LayerId(11);
 const CHILD_VIEW: ViewFrame = ViewFrame {
     view: Rect::from_min_max(pos2(0.0, 0.0), pos2(200.0, 100.0)),
     scale: 0.5,
+    placed: true,
 };
 
 fn layer(id: LayerId, origin: Pos2) -> Layer {

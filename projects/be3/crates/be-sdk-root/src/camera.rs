@@ -466,7 +466,11 @@ impl Camera {
         Some((
             self.spec.instance,
             self.spec.editor,
-            ViewFrame { view, scale },
+            ViewFrame {
+                view,
+                scale,
+                placed: false,
+            },
         ))
     }
 
