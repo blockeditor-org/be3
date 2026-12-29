@@ -3183,8 +3183,9 @@ impl<H: Host> Replicas<H> {
                 return Ok(());
             };
             // One told to close goes, and the block opens again once it went (`completed`). One
-            // that joins has yet to be told (`close_if_asked`), and stays.
-            if open.closing && !open.joining {
+            // that joins has yet to be told (`close_if_asked`), and stays, unless what it holds was
+            // discarded.
+            if open.closing && (!open.joining || open.discarded) {
                 open.reopen = true;
                 open.reader |= reader;
                 return Ok(());
@@ -4856,7 +4857,7 @@ impl<H: Host> Replicas<H> {
         self.close(block);
     }
 
-    /// What waited of the block was discarded as damaged, or all of it (`Peer::discard_unsent`): its open replica
+    /// What waited of the block was discarded, or all of it (`Peer::discard_unsent`): its open replica
     /// closes, and opens again if the block `goes_on`. What it still saves meanwhile is dropped as
     /// what it holds is, and only once it is gone is the block edited again (`Peer::replica_gone`).
     pub fn let_go_of_discarded(&mut self, peer: &Peer<H::Store>, block: Uuid, goes_on: bool) {

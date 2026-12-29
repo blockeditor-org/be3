@@ -1397,7 +1397,7 @@ struct State {
     /// (`may_edit_again`). Forgetting a block keeps its mark: its replica may still be open,
     /// and a block forgotten comes back marked.
     dropped: HashSet<Uuid>,
-    /// Blocks whose open replica may still hold what was discarded of them as damaged: none of
+    /// Blocks whose open replica may still hold what was discarded of them: none of
     /// their edits are kept or sealed until it is gone (`replica_gone`).
     letting_go: HashSet<Uuid>,
     /// How often what waited of a block was discarded since this device started, so that what was
@@ -3867,8 +3867,6 @@ impl Refs {
         self.state.lock().unwrap().open_edits.contains_key(&block)
     }
 
-    /// Keeps `edits` as `block`'s: kept with none too, for its origin and count, which every
-    /// later replica of the block on this device goes on with.
     /// Whether `block`'s local edits were discarded, and the server has not said since that this
     /// account may edit it, or a replica may still hold them: none are kept for it
     /// (`keep_open_edits`).
@@ -3876,8 +3874,8 @@ impl Refs {
         self.state.lock().unwrap().discarded(block)
     }
 
-    /// Every block whose local edits were discarded and the server has not said since that this
-    /// account may edit it (`discarded`).
+    /// Every block whose local edits were discarded as access to it was lost, and that the server has
+    /// not said since that this account may edit (`may_edit_again`).
     pub fn all_discarded(&self) -> Vec<Uuid> {
         self.state.lock().unwrap().dropped.iter().copied().collect()
     }
@@ -3892,7 +3890,7 @@ impl Refs {
         self.write(vec![gone_row(Table::Dropped, &block)])
     }
 
-    /// No replica holds what was discarded of `block` as damaged any more (`discard`).
+    /// No replica holds what was discarded of `block` any more (`discard`).
     pub fn replica_gone(&self, block: Uuid) {
         self.state.lock().unwrap().letting_go.remove(&block);
     }
@@ -5259,13 +5257,15 @@ impl Refs {
 
     /// What goes as the person discards `block`, listed as not sent for `shown`
     /// (`UnsentBlock::refused`), each after the block it was made in: nothing where it is no longer
-    /// unsent for that. Of a block the server never had, all of it, and what was made in it.
+    /// unsent for that. Of a block whose creation was set aside, all of it, and what was made in it.
     ///
     /// For something damaged, that goes with what was changed since, as that goes on it, and every
     /// edit no commit holds: all but the entries of a log, which go on nothing. What waited before is
-    /// still sent, and what was set aside stays. What waits does not go while a newer build's change
-    /// waits too, which that build sends, nor, where the creation waits, before the server said that
-    /// it does not have the block (`absent`). Nothing goes of a block that does not open for something
+    /// still sent, and what was set aside stays: a block whose creation waits before it is made with
+    /// that, where the person first made it if the damaged one is a move. Damage to the creation
+    /// itself takes the whole block, but not before the server said that it does not have it
+    /// (`absent`). What waits does not go while a newer build's change waits too, which that build
+    /// sends. Nothing goes of a block that does not open for something
     /// else (`held_as_is`).
     pub fn goes(&self, block: Uuid, shown: Option<Unsendable>) -> Vec<Goes> {
         self.goes_with(&self.state.lock().unwrap(), block, shown)
@@ -5319,7 +5319,8 @@ impl Refs {
         let edits = self.unread.lock().unwrap().edits.contains_key(&block);
         let first = (state.outbox.damaged.get(&block)).and_then(|damaged| damaged.first());
         let whole = self.whole_goes(state, block);
-        let making = state.outbox.of(block).any(|(_, op)| op.creates());
+        let mut waiting = state.outbox.of(block);
+        let making = waiting.any(|(at, op)| op.creates() && first.is_some_and(|first| at >= first));
         let first = first.filter(|_| whole.is_some() && (!making || state.absent.contains(&block)));
         if making && first.is_some() {
             return whole;
