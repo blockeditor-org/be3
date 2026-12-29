@@ -3,6 +3,7 @@ use beui::styled::Root;
 
 use super::*;
 use be_sdk_beui::ActionOf;
+use be_sdk_beui::surface::Surface;
 
 struct PickRoot;
 
@@ -35,7 +36,7 @@ fn a_pick_from_a_childs_menu_points_at_the_child_in_the_host() {
         .anchor
         .expect("a child placed in a frame has an anchor");
 
-    test.host()
+    Surface::of(test.host().clone())
         .run_action_of(ActionOf::Child(placement.child), "rename".to_owned());
     test.run();
 

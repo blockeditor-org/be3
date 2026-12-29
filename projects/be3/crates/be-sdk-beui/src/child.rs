@@ -496,8 +496,8 @@ fn PreviewLabel(editor: Editor, target: Memo<Option<ChildTarget>>) -> NodeId {
 
 /// Runs an action of what `editor` placed, for a menu mirrored of it.
 pub(crate) fn run_actions(editor: Editor) -> RunAction {
-    let host = editor.host();
-    Rc::new(move |of, id| host.run_action_of(of, id))
+    let surface = editor.surface();
+    Rc::new(move |of, id| surface.run_action_of(of, id))
 }
 
 fn framing_key() -> u64 {

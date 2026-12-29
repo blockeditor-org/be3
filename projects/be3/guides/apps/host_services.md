@@ -89,7 +89,7 @@ Notes on particular calls:
   that takes the pointer (a main view or a dock view given the frame, never a
   bar) hears `surface-event.drag` with the point, the clip as it comes in, and the
   `DropAction`. Back over the source's own views it hears so too
-  (`drag-over.own`) and draws the item again itself. `EditorHost::accept_drag`
+  (`drag-over.own`) and draws the item again itself. `Surface::accept_drag`
   says whether it goes there, for the cursor, and `shell-message.dropped`
   answers each drop with where it was put, where the label glides, or none,
   when it glides home. be-sdk answers none for a drop its editor did not take in
