@@ -19,9 +19,10 @@ use uuid::Uuid;
 
 use crate::content::keep;
 use crate::{
-    ArtifactsCore, BlockFilter, BlockGraph, BlockInfo, BlockList, BlockParent, BlockQuery, ChildState,
-    ContentCache, ContentProjection, CreationCore, EditorCore, EditorHost, OwnedContentProjection,
-    PickedBlock, PlacedChild, PointScale, SubregionContent, Subscription, Task, Waker,
+    ArtifactsCore, BlockFilter, BlockGraph, BlockInfo, BlockList, BlockParent, BlockQuery,
+    ChildState, ContentCache, ContentProjection, CreationCore, EditorCore, EditorHost,
+    OwnedContentProjection, PickedBlock, PlacedChild, PointScale, SubregionContent, Subscription,
+    Task, Waker,
 };
 use crate::{BlockHistory, Focus, Live, LiveExt};
 use be_sdk_api::FitArea;
@@ -1516,7 +1517,8 @@ impl crate::root_settings::SettingsGraph for Editor {
         let list = named
             .entry(block)
             .or_insert_with(|| self.blocks().blocks(BlockQuery::Block(block)));
-        list.get().is_ok_and(|found| found.first().is_none_or(is_gone))
+        list.get()
+            .is_ok_and(|found| found.first().is_none_or(is_gone))
     }
 
     fn report(&self, message: &'static str) {

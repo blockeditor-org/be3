@@ -24,8 +24,8 @@ use be_sdk_beui::beui::styled::carrying;
 use be_sdk_beui::block_tree::{BlockTree, Listed, TreeBlock, TreeEntry, TreeNode, TreeNote};
 use be_sdk_beui::sections::{is_system, own_system, workspaces};
 use be_sdk_beui::{
-    AccessLevel, AccountRole, Arrival, BlockGraph, BlockInfo, BlockParent, BlockQuery,
-    BlockSize, ChildOperations, Editor, LiveExt, Press, RoleWatch, label_glyph,
+    AccessLevel, AccountRole, Arrival, BlockGraph, BlockInfo, BlockParent, BlockQuery, BlockSize,
+    ChildOperations, Editor, LiveExt, Press, RoleWatch, label_glyph,
 };
 use be_sdk_database::tags::{ShownTag, tags_of};
 use uuid::Uuid;

@@ -200,7 +200,11 @@ fn Stage(editor: Editor, selected: Signal<Option<usize>>) -> NodeId {
     view! {
         <Frame>
             <Bleed>
-                <Canvas @node_ref=&canvas view={editor.canvas().signal()} @test_id={"pan_zoom.stage"}>
+                <Canvas
+                    @node_ref=&canvas
+                    view={editor.canvas().signal()}
+                    @test_id={"pan_zoom.stage"}
+                >
                     <ForEach value={card_indices()}>|index: usize|
                         <CardView index scale={scale} selected={selected} />
                     </ForEach>
