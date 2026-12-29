@@ -1295,8 +1295,9 @@ fn root_under(graph: &Graph, parent: Option<BlockParent>) -> Option<Uuid> {
 
 /// Queues `block`, which this device moved, and what the mirror holds below it, once the move
 /// is taken: their index is that of the root they are under now, so nothing is queued while that
-/// is the same. What waited for `block` to be placed is queued too, as the mirror lets go of a
-/// detached tree.
+/// is the same. The rest below it, which this device may never have listed, is the server's to name:
+/// both roots are caught up again, which takes all of it out of the index it left. What waited for
+/// `block` to be placed is queued too, as the mirror lets go of a detached tree.
 pub(crate) fn block_moved(
     held: &mut Shared,
     block: Uuid,
@@ -1307,9 +1308,15 @@ pub(crate) fn block_moved(
     if let Some(waited) = search.held_back.remove(&block) {
         search.dirty.extend(waited);
     }
-    let root = root_under(graph, to);
-    if root.is_some() && root == root_under(graph, from) {
+    let (root, left) = (root_under(graph, to), root_under(graph, from));
+    if root.is_some() && root == left {
         return;
+    }
+    if let Some(root) = root {
+        search.catch_up_again(root);
+        if let Some(left) = left {
+            search.catch_up_again(left);
+        }
     }
     let mut seen = HashSet::from([block]);
     let mut pending = vec![block];

@@ -137,12 +137,12 @@ Each fails a whole `./scripts/verify` when it flakes.
 - **It keeps the size it filled.** A snapped or maximized window dragged by its bar moves as large
   as it was. Done when: it goes back to the size it had before, under the pointer.
 
-## 79. A folder moved to another workspace is searched only as it was listed
+## 79. A folder moved to another workspace of a local account
 
-- **What this device never listed of it is not indexed where it went** until the next start's
-  catch-up, and the index it left keeps finding it. `search::block_moved` (be-host-stack) queues the
-  block and what the mirror holds below it. Done when: everything below is found where it is now, and
-  by nothing where it was.
+- **What this device never listed of it since its start is not indexed where it went**, and may
+  still be found by the index it left. With a server both roots are caught up again
+  (`search::block_moved`, be-host-stack), but a local account has no catch-up. Read, not seen. Done
+  when: everything below is found where it is now, and by nothing where it was.
 
 ## 80. Writing offline in a workspace whose index was never read here
 
