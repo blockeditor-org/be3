@@ -353,6 +353,11 @@ Done when:
 - **A bar over all of a stacked dock doesn't tell a joined dock's pages what it covers**, as it tells the page of
   its own tab, so a page there has no room kept clear of the bar. Done when: they are told, with a test.
 
+- **A menu's button in a bar in pieces lights up and goes dark at once under its own sheet**, while the scrim over
+  it fades. Found by reading: `Button` (beui-components-styled) is held while what it opens is open, and only the popup
+  (`AnchoredLayer`) knows whether that is a sheet, which covers the button. Done when: a button is not held under a sheet
+  it or a select opened, for every button and with no option, with a test over the frames of opening and closing.
+
 ## 102. A link copied before the workspace's address is known
 
 - **The first copy of an editor may put links on the clipboard that have only the part after the `#`.** Found by reading:
