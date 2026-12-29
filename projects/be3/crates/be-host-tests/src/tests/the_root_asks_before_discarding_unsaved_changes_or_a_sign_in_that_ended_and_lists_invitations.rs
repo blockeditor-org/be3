@@ -5,8 +5,8 @@ const INVITATIONS: &str = "Dialog \"Invitations\"";
 const EXPIRED: &str = "AlertDialog \"Session expired\"";
 
 /// The root asks before what would lose changes the device has not saved yet, its storage held
-/// as a slow disk would (drive's `store hold`): switching organizations asks, and Escape keeps
-/// them; closing asks, and Discard and close closes. An administrator's invitations list what is
+/// as a slow disk would (drive's `store hold`): closing asks, and Discard and close closes.
+/// Switching organizations keeps them, and asks nothing. An administrator's invitations list what is
 /// pending, and a new link shows once, to copy, and is listed revoked once revoked; Share hands it to the platform's share sheet where there is
 /// one. An account whose sign-in
 /// the server ended asks to sign in again, and Not now leaves for the accounts.
@@ -20,21 +20,14 @@ fn the_root_asks_before_discarding_unsaved_changes_or_a_sign_in_that_ended_and_l
     host.type_text("Notes");
     host.run(&["settle"]);
 
-    // Switching organizations while a change is unsaved asks first; Escape keeps it.
+    // Switching organizations while a change is unsaved asks nothing, and keeps it.
     host.run(&["store", "hold"]);
     host.run(&["--no-settle", "type", "!"]);
     host.run(&["--no-settle", "click", "#file-tree.host-menu"]);
-    host.run(&["--no-settle", "pause", "500"]);
+    host.run(&["--no-settle", "wait", "#host.menu.switch-organization"]);
     host.run(&["--no-settle", "click", "#host.menu.switch-organization"]);
-    host.run(&["--no-settle", "pause", "500"]);
-    host.run(&["--no-settle", "wait", DISCARD]);
-    host.run(&["--no-settle", "pause", "500"]);
-    host.crop(DISCARD);
-    host.snapshot_unsettled("the_root_asks_before_discarding_unsaved_changes");
-    host.run(&["--no-settle", "key", "Escape"]);
-    host.run(&["--no-settle", "pause", "500"]);
     host.run(&["store", "now"]);
-    host.gone(DISCARD);
+    host.click("Button \"Personal\"");
     host.wait("Label value=\"Notes!\"");
 
     // An administrator's invitations: none, then a new link, shown once, which the list holds
@@ -104,6 +97,8 @@ fn the_root_asks_before_discarding_unsaved_changes_or_a_sign_in_that_ended_and_l
     host.run(&["--no-settle", "click", "#host.menu.close"]);
     host.run(&["--no-settle", "pause", "1100"]);
     host.run(&["--no-settle", "wait", DISCARD]);
+    host.crop(DISCARD);
+    host.snapshot_unsettled("the_root_asks_before_discarding_unsaved_changes");
     host.run(&["--no-settle", "click", "Button \"Discard and close\""]);
     // The disk catches up meanwhile, and the host, closing, stops once it saved.
     host.stops_after(&["store", "now"]);
