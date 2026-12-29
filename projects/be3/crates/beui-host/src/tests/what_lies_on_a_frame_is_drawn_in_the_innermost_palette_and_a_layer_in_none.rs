@@ -43,9 +43,12 @@ fn what_lies_on_a_frame_is_drawn_in_the_innermost_palette_and_a_layer_in_none() 
                             {piece(13.0, GROUND)}
                         </primitives::List>
                     </primitives::Frame>
-                    <primitives::Overlay anchor={OverlayAnchor::Point(pos2(50.0, 50.0))} open=true>||
-                        {piece(14.0, INK)}
-                    </primitives::Overlay>
+                    <primitives::Overlay
+                        anchor={OverlayAnchor::Point(pos2(50.0, 50.0))}
+                        open=true
+                    >|| {
+                        piece(14.0, INK)
+                    }</primitives::Overlay>
                 </primitives::List>
             </primitives::Frame>
         }]
