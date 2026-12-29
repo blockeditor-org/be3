@@ -34,7 +34,7 @@ fn a_name_the_server_refuses_is_taken_back_in_the_files() {
     );
     assert_eq!(
         noticed("“Plan”"),
-        "The server refused an edit to “Plan”: it could not take it as it is. It waits among the unsent edits.",
+        "The server refused an edit to “Plan”: the server does not take it as it is. It waits among the unsent edits.",
     );
 
     refetch(Query::Roots);

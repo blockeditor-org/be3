@@ -588,7 +588,7 @@ What the person is told of what fails (worker.rs) goes one of three ways, in wor
   the block stack panel shows.
 
 A move changes what both containers list before the server is asked for the block's new place, so a
-refused one has the worker list the block where it was again (`shown_as_refused`,
+refused one has the worker list the block where it was again (`moved_back`,
 `Outbox::put_back`).
 
 `be_host_stack::status()` reports `connected`, `syncing`, `waiting` (outbox

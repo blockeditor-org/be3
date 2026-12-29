@@ -6,8 +6,8 @@ use std::time::Instant;
 
 use be_block_client::Event;
 use be_block_client::{ClientError, Peer};
-use be_block_content::LiveEdit;
-use be_block_protocol::ClientId;
+use be_block_content::{LiveEdit, Misread};
+use be_block_protocol::{ClientId, ErrorCode};
 use be_block_store::ObjectStore;
 use be_block_type_host::{Replicas, Source};
 use be_sdk_type_api::{EditorId, Status};
@@ -69,7 +69,18 @@ impl<S: ObjectStore + 'static> be_block_type_host::Host for Held<S> {
         Self::record(shared, error);
     }
 
-    fn report(shared: &Arc<Mutex<Self>>, _: Option<Uuid>, message: String) {
+    fn not_taken(_: &Peer<S>, shared: &Arc<Mutex<Self>>, _: Uuid, code: ErrorCode) {
+        Self::report(
+            shared,
+            format!("the server does not take the block as it is: {code}"),
+        );
+    }
+
+    fn uncombined(_: &Peer<S>, shared: &Arc<Mutex<Self>>, _: Uuid, misread: Misread) {
+        Self::report(shared, be_block_content::uncombined("the block", misread));
+    }
+
+    fn report(shared: &Arc<Mutex<Self>>, message: String) {
         held(shared).errors.push(message);
     }
 

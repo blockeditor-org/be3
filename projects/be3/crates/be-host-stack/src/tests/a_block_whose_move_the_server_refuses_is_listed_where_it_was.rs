@@ -24,7 +24,11 @@ fn a_block_whose_move_the_server_refuses_is_listed_where_it_was() {
     let orchard = within(attic, "Orchard");
     wait_until("knew folders", |_| is_known(folder));
     assert!(made(change_child(attic, folder, ChildChange::Add(orchard))));
-    ask_for(vec![Query::Block(attic), Query::Block(cellar), Query::Block(orchard)]);
+    ask_for(vec![
+        Query::Block(attic),
+        Query::Block(cellar),
+        Query::Block(orchard),
+    ]);
     flush_and_send();
 
     // Refused, as another device put the one under the other meanwhile.
@@ -36,9 +40,17 @@ fn a_block_whose_move_the_server_refuses_is_listed_where_it_was() {
         .runtime
         .block_on(peer.set_parent(cellar, BlockParent::Block(orchard)))
         .expect("the other device moves it");
-    assert!(made(change_child(cellar, folder, ChildChange::Add(orchard))));
+    assert!(made(change_child(
+        cellar,
+        folder,
+        ChildChange::Add(orchard)
+    )));
     set_parent(orchard, BlockParent::Block(cellar));
-    assert!(made(change_child(attic, folder, ChildChange::Delete(orchard))));
+    assert!(made(change_child(
+        attic,
+        folder,
+        ChildChange::Delete(orchard)
+    )));
     let listed = |shared: &Shared, folder| shared.graph.get(folder)?.refers_to(orchard);
     wait_until("moved it here", |shared| {
         listed(shared, attic) == Some(false) && listed(shared, cellar) == Some(true)

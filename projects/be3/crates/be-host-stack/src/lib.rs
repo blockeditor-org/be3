@@ -291,12 +291,12 @@ pub fn refusal(code: be_block_protocol::ErrorCode) -> &'static str {
     use be_block_protocol::ErrorCode;
     match code {
         ErrorCode::OverQuota => "it would go over a limit",
-        ErrorCode::InvalidRequest => "it could not take it as it is",
+        ErrorCode::InvalidRequest => "the server does not take it as it is",
         ErrorCode::ObjectTooLarge => "it is too large",
         ErrorCode::ParentCycle => "it would lie in itself",
         ErrorCode::PolicyRefused => "your organization does not allow it",
         ErrorCode::PermissionDenied | ErrorCode::BlockNotFound => "you may not do that",
-        _ => "it would not say why",
+        _ => "the server would not say why",
     }
 }
 
@@ -305,7 +305,7 @@ pub fn refusal(code: be_block_protocol::ErrorCode) -> &'static str {
 pub(crate) fn why(error: &be_block_client::ClientError) -> String {
     use be_block_client::ClientError;
     match error {
-        ClientError::Refused(code, _) => format!("the server refused ({})", refusal(*code)),
+        ClientError::Refused(code, _) => refusal(*code).to_owned(),
         ClientError::MissingObject(_) | ClientError::Tampered(_) => {
             "the server lacks some of it".to_owned()
         }
@@ -355,7 +355,7 @@ pub use types::provided;
 /// from a stack's start, or restart, until the worker's first update lands, and what refuses
 /// an unknown type (an app's new block, say) refuses it in that window too.
 pub fn is_known(content_type: Uuid) -> bool {
-    with_stack(|stack| stack.view.kinds.contains_key(&content_type)).unwrap_or(false)
+    with_seen(|seen| seen.kinds.contains_key(&content_type)).unwrap_or(false)
 }
 
 /// What the page reads of `content_type` once a module of the running stack described it.

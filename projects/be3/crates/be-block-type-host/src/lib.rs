@@ -55,12 +55,7 @@ pub trait Host: Sized + 'static {
 
     /// The server never takes `block`'s content as it is, for `code`: its replica keeps the edits,
     /// and seals again once another edit may make it pass. Told again for each seal refused.
-    fn not_taken(
-        peer: &Peer<Self::Store>,
-        shared: &Arc<Mutex<Self>>,
-        block: Uuid,
-        code: ErrorCode,
-    );
+    fn not_taken(peer: &Peer<Self::Store>, shared: &Arc<Mutex<Self>>, block: Uuid, code: ErrorCode);
 
     /// What waits of `block` does not combine with what the server has of it, as one of the two
     /// does not read: it goes on waiting. Told again at each try.

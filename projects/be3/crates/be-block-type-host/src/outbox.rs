@@ -43,7 +43,9 @@ impl Sent {
             .iter()
             .filter_map(|outcome| match outcome {
                 // No commit: a move or a definition.
-                Drained::Refused { restored: true, .. } => None,
+                Drained::Refused {
+                    restored: Some(_), ..
+                } => None,
                 Drained::SetAside { block, .. }
                 | Drained::TakenBack { block, .. }
                 | Drained::Unsent { block } => {

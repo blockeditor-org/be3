@@ -4839,12 +4839,10 @@ impl<H: Host> Replicas<H> {
     /// Keys arrived: kept edits set aside that read now are told so, and that they were not
     /// sent (`Peer::read_set_aside`). They never are: what they were made on may be gone.
     pub fn read_set_aside(&self, peer: &Peer<H::Store>, shared: &Arc<Mutex<H>>) {
-        for (block, count) in peer.read_set_aside() {
+        for (_, count) in peer.read_set_aside() {
             H::report(
                 shared,
-                format!(
-                    "{count} set-aside edits of this block can now be read; they were not sent"
-                ),
+                format!("{count} set-aside edits of a block can now be read; they were not sent"),
             );
         }
     }
