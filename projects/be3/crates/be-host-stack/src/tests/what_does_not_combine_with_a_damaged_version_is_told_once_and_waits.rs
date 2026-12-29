@@ -37,7 +37,11 @@ fn what_does_not_combine_with_a_damaged_version_is_told_once_and_waits() {
         shared.waiting > 0 && shared.sync_error.as_ref() == Some(&told)
     });
 
-    other.overwrite(block, CounterContent::CONTENT_TYPE, CounterContent::default().encode());
+    other.overwrite(
+        block,
+        CounterContent::CONTENT_TYPE,
+        CounterContent::default().encode(),
+    );
     wait_until("says no more of it once nothing waits", |shared| {
         shared.waiting == 0 && shared.sync_error.is_none()
     });

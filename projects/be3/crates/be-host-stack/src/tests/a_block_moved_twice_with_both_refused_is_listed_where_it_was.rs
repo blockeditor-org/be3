@@ -34,5 +34,9 @@ fn a_block_moved_twice_with_both_refused_is_listed_where_it_was() {
             && shared.graph.get(orchard).and_then(|node| node.parent)
                 == Some(BlockParent::Block(attic))
     });
-    assert_eq!(notices_about("“Orchard”").len(), 1, "one refusal, said twice");
+    assert_eq!(
+        notices_about("“Orchard”").len(),
+        1,
+        "one refusal, said twice"
+    );
 }

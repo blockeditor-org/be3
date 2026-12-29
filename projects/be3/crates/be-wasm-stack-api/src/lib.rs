@@ -2022,7 +2022,9 @@ impl SetAside {
                 "it would go over a limit: restore it once there is room"
             }
             Self::Refused(refusal) => refusal.why(),
-            Self::KeyOutdated => "it was locked offline with a key someone who lost access may hold",
+            Self::KeyOutdated => {
+                "it was locked offline with a key someone who lost access may hold"
+            }
             Self::Withheld => {
                 "the server did not show who may see it now, so it could not be locked again: restore it later to send it"
             }
