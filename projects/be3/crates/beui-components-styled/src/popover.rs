@@ -1,16 +1,17 @@
-use crate::card::Card;
 use crate::frame::Frame;
 use crate::list::List;
+use crate::material::PanelFace;
 use crate::place::Place;
 use crate::scroll::Scroll;
 use crate::sheet::AnchoredSheet;
+use crate::text::provide_on_glass;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{Anchored, LayerPolicy, PopupHandle};
 use beui_view::reactive::*;
 use beui_view::reactive::{NodeId, OverlayAnchor};
 
-use crate::tokens::{Size, Space};
-use beui_view::types::Placement;
+use crate::tokens::{Length, Size, Space};
+use beui_view::types::{Extent, Placement};
 
 pub const PANEL_PADDING: Space = Space::Lg;
 pub const PANEL_MAX_WIDTH: Size = Size::Popover;
@@ -44,7 +45,7 @@ pub fn PopoverPopup(
     }
 }
 
-/// The face of a popup holding a panel of anything: a card, or a sheet, which
+/// The face of a popup holding a panel of anything: a panel, or a sheet, which
 /// scrolls where there is no room for all of it.
 #[component]
 pub(crate) fn PopupFace(
@@ -53,16 +54,22 @@ pub(crate) fn PopupFace(
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
     Place::Page.provide();
+    provide_on_glass(|| true);
     match popup.sheet {
         true => view! {
             <AnchoredSheet popup padding=PANEL_PADDING content />
         },
         false => view! {
-            <Card padding=Space::None pointer={popup.pointer} max_width>
+            <PanelFace
+                pointer={popup.pointer}
+                width={max_width.map(|max| max.map_or(Length::INTRINSIC, |max| {
+                    Length::Extent(Extent::at_most(max.px()))
+                }))}
+            >
                 <Scroll fit=true>
                     <Frame padding=PANEL_PADDING>{content.call()}</Frame>
                 </Scroll>
-            </Card>
+            </PanelFace>
         },
     }
 }

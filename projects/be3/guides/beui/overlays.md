@@ -348,7 +348,8 @@ A dialog is a `Window` (projects/be3/guides/beui/docking.md, Windows and window 
 points at its anchor or is centred on its frame and blocks it (a window of its
 own where a host opens windows, with no beak), or a
 `ModalSheet` on a phone, an overlay on the bottom edge whose scrim fades as it
-rises. `unstyled::Modal` is only what is not a window and must never move or be
+rises. Each is one `Material::Panel`, so its text is held to be read on glass, and a card
+in it is a plain `Frame`; where the panel is glass a dialog has no beak, which a pane can't have. `unstyled::Modal` is only what is not a window and must never move or be
 covered: an overlay over its whole window, on the scrim its content places, which
 `Fullscreen` uses. be-host's other host-level
 dialogs (reauthentication, onboarding, adding a device) are centred `Dialog`s,
