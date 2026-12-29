@@ -210,7 +210,8 @@ it is on a phone; thresholds are the styled `Docking`'s `NARROW_WIDTH`, `SHORT_H
   and let go on a half, for which the page parts as panes do for a tab, or Put beside in its More. Of the cards of a
   half's switcher, the tab's own documents show in that half (`put_in_half`), out of a third pane too, which it leaves
   for that half's; one the other half shows is gone to there, as only carrying it swaps the two; and any other tab, open
-  or closed, is gone to. The test ids of a half's bar start with `dock.halves.first` or `dock.halves.second`.
+  or closed, is gone to. The test ids of a half's bar start
+  with `dock.halves.first` or `dock.halves.second`, those of the bar of what is carried over one with `dock.drop`.
   A page's own bars are in its half, and those of the docks around both around the two (`owners_of_both`). The page that stays goes on from where it was drawn as one becomes
   two and back (`Parting::goes_on_as`). The share of
   the first is kept by the tab's group (`DockSpec::together`, `DockTabHold::Together`), apart from the split's own size, and pulling

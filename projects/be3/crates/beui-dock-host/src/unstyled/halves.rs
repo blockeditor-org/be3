@@ -439,12 +439,7 @@ fn DockPageOpened(dock: State, leaf: LeafId, entry: Option<Entry>) -> NodeId {
             .is_some();
         let page = page_once(dock, tab, backward, marks);
         stack.call(DockStackHandle {
-            test_prefix: create_memo(move || {
-                after.with(|after| {
-                    let prefix = |after: &Rc<DockState>| test_prefix(after, leaf);
-                    after.as_ref().map(prefix).unwrap_or_default()
-                })
-            }),
+            test_prefix: create_memo(|| "dock.drop".to_owned()),
             page,
             beneath: create_memo(|| None),
             beneath_page: Func::new(move |_| page),
