@@ -1,8 +1,11 @@
-use beui_components_styled::button::Button;
+use beui_components_styled::button::{Button, slab_row};
 use beui_components_styled::frame::{Border, ColorRole, Frame as PanelFrame, Radius};
 use beui_components_styled::list::List as PanelList;
+use beui_components_styled::material::{Material, Pane, provide_over_page};
+use beui_components_styled::place::{AtPlace, Place};
 use beui_components_styled::scroll::Scroll;
-use beui_components_styled::tokens::{Padding, Space};
+use beui_components_styled::text::provide_on_glass;
+use beui_components_styled::tokens::{CornerSet, Padding, Space};
 use beui_components_styled::toolbar::Toolbar;
 use beui_components_unstyled::menu::MenuNodes;
 use beui_view::primitives::*;
@@ -28,9 +31,16 @@ pub(crate) fn DockPanel(content: BuildFn<NodeId>) -> NodeId {
 pub const BAND_FILL: ColorRole = ColorRole::Surface;
 /// How far inside its pane's edges a tab's content lies, but along the dock's own.
 pub const PLATE_EDGE: Space = Space::Xs2;
+/// How far from a bar's rounded ends what is no piece of it stands, clear of the curve.
+const BAR_END: Space = Space::Md;
+/// How far from the round end of a bar in pieces a field stands, whose corners would meet the curve
+/// where a tool's icon is well clear of it.
+const FIELD_END: Space = Space::Lg;
 
 /// The surface of a dock's bar, around a [`Toolbar`] of its `children`: raised and rounded where
-/// it floats over its page, flat in a band beside it. Offered less than it needs, it lets `.shrink(..)`
+/// it floats over its page, flat in a band beside it. Over the page of a dock that shows one tab at
+/// a time it is made as that dock's own bar is: of pieces, one for each of its buttons, that it cuts to its round ends. What is no button and
+/// stands at its end is in a [`DockBarEnd`]. Offered less than it needs, it lets `.shrink(..)`
 /// children narrow (through `least_length`) before it scrolls.
 #[component]
 pub fn DockBarSurface(
@@ -39,47 +49,89 @@ pub fn DockBarSurface(
     #[prop(default = Space::Xs2)] spacing: Prop<Space>,
     #[prop(children)] children: Build<Children<ListItem>>,
 ) -> NodeId {
+    let slab = slab_row();
     let bar = use_dock_bar();
     let surface = bar.map_or_else(NodeRef::new, |bar| bar.surface());
     let direction = create_memo(move || bar.map_or(Direction::Horizontal, |bar| bar.direction()));
     let band = create_memo(move || bar.is_some_and(|bar| !bar.floats()));
+    let pieces = create_memo(move || bar.is_some_and(|bar| bar.over_stacked()));
+    let material = create_memo(move || match pieces.get() {
+        true => Material::Chrome,
+        false => Material::None,
+    });
+    provide_on_glass(move || pieces.get());
+    provide_over_page(move || pieces.get());
+    let place = create_memo(move || match pieces.get() {
+        true => Place::Slab(Some(direction.get())),
+        false => Place::Page,
+    });
     let fill = create_memo(move || match band.get() {
         true => BAND_FILL,
         false => ColorRole::Control,
     });
     let border = create_memo(move || (!band.get()).then_some(Border::DEFAULT));
-    let radius = create_memo(move || match band.get() {
-        true => Radius::None,
-        false => Radius::Full,
+    // Its ends keep the curve of a bar as wide as one tool where it holds something wider.
+    let radius = create_memo(move || match (band.get(), pieces.get()) {
+        (true, _) => Radius::None,
+        (false, true) => Radius::Custom(slab.get().px() / 2.0),
+        (false, false) => Radius::Full,
     });
     // The first and last tools stand further in than the rest of the bar's edge, clear of the
-    // curve its ends are cut to.
+    // curve its ends are cut to. Pieces fill it.
     let padding = create_memo(move || match (band.get(), direction.get()) {
+        _ if pieces.get() => Padding::ZERO,
         (true, _) => Padding::all(Space::Xs),
-        (false, Direction::Horizontal) => Padding::symmetric(Space::Md, Space::Xs),
-        (false, Direction::Vertical) => Padding::symmetric(Space::Xs, Space::Md),
+        (false, Direction::Horizontal) => Padding::symmetric(BAR_END, Space::Xs),
+        (false, Direction::Vertical) => Padding::symmetric(Space::Xs, BAR_END),
+    });
+    let spacing = create_memo(move || match pieces.get() {
+        true => Space::None,
+        false => spacing.get(),
     });
     view! {
         <Interactive @node_ref=&surface press_focus=false>
-            <PanelFrame fill={fill} border={border} radius={radius}>
+            <Pane material fill border radius corners=CornerSet::ALL clip={pieces}>
                 <PanelList direction={direction} spacing=Space::None>
                     <ListItem shrink=1.0>
                         <Scroll direction={direction} fit=true>
                             <ListItem shrink=1.0>
                                 <PanelFrame padding={padding}>
-                                    <Toolbar
-                                        label
-                                        direction={direction}
-                                        spacing={spacing}
-                                        children
-                                    />
+                                    <AtPlace place pieces=true>||
+                                        <Toolbar label direction={direction} spacing children />
+                                    </AtPlace>
                                 </PanelFrame>
                             </ListItem>
                         </Scroll>
                     </ListItem>
                 </PanelList>
-            </PanelFrame>
+            </Pane>
         </Interactive>
+    }
+}
+
+/// What stands last in a [`DockBarSurface`] and is no button, such as a text or a field: clear of the
+/// curve that bar is cut to where it is in pieces, and of an upright one's sides.
+#[component]
+pub fn DockBarEnd(
+    /// Whether it is the last now.
+    #[prop(default = true)]
+    last: Prop<bool>,
+    children: Child,
+) -> NodeId {
+    let last = last.memo();
+    let bar = use_dock_bar();
+    let padding = create_memo(move || {
+        let Some(bar) = bar.filter(|bar| bar.over_stacked()) else {
+            return Padding::ZERO;
+        };
+        let end = if last.get() { FIELD_END } else { Space::None };
+        match bar.direction() {
+            Direction::Horizontal => Padding::ZERO.right(end),
+            Direction::Vertical => Padding::symmetric(BAR_END, Space::None).bottom(end),
+        }
+    });
+    view! {
+        <PanelFrame padding>{children}</PanelFrame>
     }
 }
 

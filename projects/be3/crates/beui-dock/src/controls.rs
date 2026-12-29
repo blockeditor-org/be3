@@ -351,7 +351,7 @@ pub fn dock_opening(opens: Memo<bool>) {
 
 pub trait DockBarDriver {
     fn placement(&self, bar: TabId) -> Option<DockBarPlacement>;
-    /// Whether the page `bar` belongs to runs on beneath a bar beside it (`DockBarControl::floats`).
+    /// Whether the page `bar` belongs to runs on beneath a bar beside it (`DockBarControl::over_stacked`).
     fn runs_beneath(&self, bar: TabId) -> bool;
     /// The display one of the dock's own bars is on.
     fn display(&self, bar: TabId) -> Option<u32>;
@@ -538,9 +538,12 @@ impl DockBarControl {
     /// Whether it floats over its page, as one beside its tab does too where the dock shows one tab
     /// at a time.
     pub fn floats(&self) -> bool {
-        if !self.placement().is_beside() {
-            return true;
-        }
+        !self.placement().is_beside() || self.over_stacked()
+    }
+
+    /// Whether it is a tab's of a dock that shows one tab at a time, as on a phone, and so floats
+    /// over that tab's page wherever it is.
+    pub fn over_stacked(&self) -> bool {
         let bar = self.bar;
         match self.backing() {
             Backed::Local(_) => self.driver().is_some_and(|driver| driver.runs_beneath(bar)),
