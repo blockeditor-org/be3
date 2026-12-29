@@ -4,12 +4,12 @@ const DISCARD: &str = "AlertDialog \"Discard unsaved changes?\"";
 const INVITATIONS: &str = "Dialog \"Invitations\"";
 const EXPIRED: &str = "AlertDialog \"Session expired\"";
 
-/// The root asks before what would lose changes the device has not saved yet, its storage held
-/// as a slow disk would (drive's `store hold`): closing asks, and Discard and close closes.
-/// Switching organizations keeps them, and asks nothing. An administrator's invitations list what is
-/// pending, and a new link shows once, to copy, and is listed revoked once revoked; Share hands it to the platform's share sheet where there is
-/// one. An account whose sign-in
-/// the server ended asks to sign in again, and Not now leaves for the accounts.
+/// The root asks before what would lose changes the device has not saved yet, its storage held as
+/// a slow disk would (drive's `store hold`): closing asks, and Discard and close closes. Switching
+/// organizations keeps them, and asks nothing. An administrator's invitations list what is
+/// pending, and a new link shows once, to copy, and is listed revoked once revoked; Share hands it
+/// to the platform's share sheet where there is one. An account whose sign-in the server ended
+/// asks to sign in again, and Not now leaves for the accounts.
 #[test]
 fn the_root_asks_before_discarding_unsaved_changes_or_a_sign_in_that_ended_and_lists_invitations() {
     let server = server();

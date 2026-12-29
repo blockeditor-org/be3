@@ -19,7 +19,7 @@ fn a_change_from_elsewhere_reaches_who_waits_on_the_stacks_instance() {
     crate::tests::make(block, CounterContent::CONTENT_TYPE);
     crate::open(block, CounterContent::CONTENT_TYPE);
     crate::tests::add(block, 1);
-    assert_eq!(crate::flush(), 0);
+    crate::flush();
 
     let directory = std::env::temp_dir().join(format!(
         "be-host-stack-instance-elsewhere-{}",

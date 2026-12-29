@@ -181,8 +181,7 @@ that is not there. A
 `Seen` crosses as bytes too. What only the worker's `Peer`
 can say is worked out into `Seen` too: offline, which blocks are out of reach
 (`Seen::out_of_reach`, worked out again only for the nodes that moved and the blocks the worker let go of, `Shared::refresh_reach`), so the host holds neither
-the `Peer` nor the connection; stopping drops a oneshot (`Inbox::stopped`) on which the
-worker closes its connection. The modules' held clock and the offline choices
+the `Peer` nor the connection; stopping closes the worker's (`worker::cut_off`). The modules' held clock and the offline choices
 (`offline_choice`) are handed to a stack as it starts (`worker::Start`), then as
 `Command::HoldClock` and `Command::OfflineChoices`. The page reads which block types the
 worker's modules know from `Seen::kinds` (`be_host_stack::is_known`, `kind_of`), never from
@@ -563,14 +562,15 @@ the connection a stopping stack closed.
   rather than deleted, here and on other devices (projects/be3/guides/blocks/server.md, "Liveness
   and reclamation"). One that does not open keeps its edits and is tried again
   as its key arrives, as the connection comes back and at the next start.
-- **Stopping**: `be_host_stack::stop`, `stop_and_wait`. The worker takes in every command sent before,
-  then goes offline for good (`Session::leave_the_server`) and carries out what still waits its turn
-  (`Session::waits`), in order, before it keeps the open blocks: so nothing a person did is lost, nor
-  waits for the server. The command the lane runs is left as if its answer were lost; one that only the
-  server can do is refused as it is offline. Tests stop as a crash
-  would with `crash`: the worker ends without keeping the open blocks. The refs database stays
-  open in the process, so what waited to be written survives there; a test that must
-  lose it opens the file again (be-block-type-host's `fleet`).
+- **Stopping**: `be_host_stack::stop`, `stop_and_wait`. The connection closes at once
+  (`worker::cut_off`), so what the server was asked fails. The worker takes in every command sent
+  before, goes offline for good (`Session::leave_the_server`) and carries out what still waits its
+  turn (`Session::waits`), in order, before it keeps the open blocks: nothing a person did is lost,
+  nor waits for the server. A command under way in the lane fails or finishes. What only the server
+  can do is refused, and a notice says so (`not_done`), as nobody hears the reply. Tests stop as a
+  crash would with `crash`: the worker ends without keeping the open blocks. The refs database
+  stays open in the process, so what waited to be written survives there; a test that must lose it
+  opens the file again (be-block-type-host's `fleet`).
 
 `be_host_stack::status()` reports `connected`, `syncing`, `waiting` (outbox
 operations), `unsent`, `conflicts`/`conflicted`, `kept`, `connecting` and
@@ -582,13 +582,11 @@ that may change what the person made, not a held clock, a flush or a seal
 server does not hold yet, or no commit, is not counted, and nothing settled
 waits on a server that does not answer). The "Saving changes" toast follows `unsaved`.
 
-`be_host_stack::flush()` returns the worker's count as it answers the flush: open
-blocks whose edits the journal does not hold, blocks still opening that were
-sent edits, commands sent before the flush
-that still wait in `Uploads` or `Served`, and unfinished imports. Commands sent
-after the flush do not count, so a window that keeps sending as it is asked to
-close still closes. On a timeout, and on the web, which cannot wait, it returns
-`unsaved` as read before the flush.
+A flush (`send_flush`) is answered with the worker's count of what ending the process then would
+lose: open blocks whose edits the journal does not hold, blocks still opening that were sent edits,
+commands sent before the flush that still wait in `Uploads` or `Served`, and unfinished imports.
+Commands sent after the flush do not count. `stop_and_tell` reads it: with nothing left, once the
+outbox has drained, the server has it all. `flush()` only waits for the answer.
 
 Not built yet: a closing web tab cannot wait for `flush()`, so it asks first
 (`beforeunload`) while anything is unsaved.

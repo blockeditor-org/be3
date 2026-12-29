@@ -356,7 +356,8 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   opening, forgetting and adding accounts; listing, opening, creating and
   joining organizations; the invitations, members and agents; contacts, share
   links and leaving a block; switching account and organization, which ask
-  nothing: the stack that stops keeps all that was done (projects/be3/guides/blocks/host.md, "Stopping");
+  nothing: the stack that stops keeps all that was done
+  (projects/be3/guides/blocks/host.md, "Stopping");
   recovery, unlocking and pairing; sessions and profiles), and
   `host.ask-host(host-command)` takes the host's own (the theme, restarting,
   closing, the inspector; `Root::take_host_commands`). Closing goes through the root: the host asked to close

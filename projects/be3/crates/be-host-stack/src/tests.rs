@@ -222,6 +222,7 @@ mod a_second_host_hears_the_players_it_inherits_join_once;
 mod a_server_gone_silent_while_contacts_sync_holds_up_no_open_or_edit;
 mod a_server_of_another_build_is_said_to_be_one;
 mod a_server_that_says_the_account_has_no_key_never_has_a_device_replace_its_own;
+mod a_share_left_unanswered_as_the_stack_stops_is_told;
 mod a_share_made_offline_is_refused_to_the_caller_not_kept_as_an_error;
 mod a_shared_block_listed_before_its_key_is_sealed_unlocks_once_it_is;
 mod a_simulated_access_caps_a_blocks_access_and_tells_the_graphs_watchers;
@@ -245,7 +246,9 @@ mod a_thumbnail_naming_too_many_nested_blocks_is_stale_unread;
 mod a_thumbnail_reference_to_any_other_block_names_no_thumbnail;
 mod a_transient_version_failure_is_retried_on_the_backoff_and_on_reconnecting;
 mod a_type_module_that_stops_is_started_again_with_the_edits_it_had_not_sealed;
+mod a_version_command_under_way_as_a_local_accounts_stack_stops_is_finished;
 mod a_version_command_waiting_on_a_silent_server_holds_up_no_edit;
+mod a_version_waiting_for_the_servers_order_as_the_stack_stops_is_kept;
 mod a_version_holds_the_change_of_a_closing_block_asked_before_it;
 mod a_version_status_that_failed_waits_for_its_inputs_or_its_kind_of_news;
 mod a_viewer_finds_blocks_by_name_until_their_access_ends;
@@ -364,6 +367,7 @@ mod what_is_typed_while_a_seal_waits_on_a_silent_server_survives_a_crash_and_is_
 mod what_is_written_offline_is_found_by_search;
 mod what_only_moves_how_much_is_left_to_save_is_told_from_what_the_page_shows;
 mod what_waits_behind_a_silent_server_as_the_stack_stops_is_kept_in_order;
+mod what_waits_behind_an_import_as_the_stack_stops_is_kept;
 mod what_waits_is_written_as_the_app_goes_away_whatever_the_worker_waits_for;
 mod what_waits_to_be_restored_in_a_workspace_not_kept_outlives_a_stop;
 mod what_was_made_offline_stays_shown_when_the_connection_goes_again_mid_merge;
@@ -1081,8 +1085,18 @@ fn background() -> impl Fn() -> bool {
 
 /// A flush made while the server is silent (`wait_out`).
 #[track_caller]
-fn flush_while_silent() -> usize {
+fn flush_while_silent() {
     wait_out(flush)
+}
+
+/// What ending the process now would lose, as the worker counts it for a flush (`send_flush`).
+#[track_caller]
+fn lost_now() -> u64 {
+    let (done, answered) = std::sync::mpsc::channel();
+    send_flush(move |unsaved| {
+        let _ = done.send(unsaved);
+    });
+    crate::wait_for_answer(&answered, FLUSH_TIMEOUT).expect("the worker answers the flush")
 }
 
 #[track_caller]
