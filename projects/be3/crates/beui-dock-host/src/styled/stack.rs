@@ -90,6 +90,8 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
     let offered = create_memo(move || stepped(offered.get()));
     let uncovered = create_memo(move || 1.0 - cover.get());
     let below = create_signal(None::<DockStackPage>);
+    // While both pages are there, what the bar has is what it has of the one shown.
+    let prefix_below = create_memo(move || named_in(test_prefix, "below")());
     // What the bar holds of the two pages goes with them all the way: it is cut where the pieces
     // beside the title end, which grow and shrink from those of one to those of the other.
     let [lefts, rights] = std::array::from_fn(|_| BarEnds {
@@ -198,7 +200,7 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
                                         view! {
                                             <Frame inert=true>
                                                 <DockStackFace
-                                                    test_prefix
+                                                    test_prefix={prefix_below}
                                                     page
                                                     back
                                                     swipe
@@ -367,10 +369,8 @@ fn DockStackEnd(
     } = end;
     let line = view! {
         <Show value={holds}>
-            <Frame width={Size::Custom(Stroke::Hairline.px())}>
-                <Show value={cuts}>
-                    <Separator direction=Direction::Vertical />
-                </Show>
+            <Frame opacity={move || if cuts.get() { 1.0 } else { 0.0 }}>
+                <Separator direction=Direction::Vertical />
             </Frame>
         </Show>
     };

@@ -4746,13 +4746,10 @@ impl Stack {
         })
     }
 
-    /// Where the title is, which a swipe starts on. While the page moves, the other page's title
-    /// lies below it in the same place.
+    /// Where the title is, which a swipe starts on.
     fn title(&self) -> Pos2 {
         ::beui_reactive::flush();
-        let titles = self.harness.document().find_test_ids("dock.switch");
-        self.harness
-            .center(*titles.last().expect("the bar has a title"))
+        self.harness.center(self.harness.find("dock.switch"))
     }
 
     /// Swipes the title by `by` over a few frames and lets go while the finger moves.
