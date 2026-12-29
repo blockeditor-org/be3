@@ -55,6 +55,9 @@ Each fails a whole `./scripts/verify` when it flakes.
   what Chromium wrote (projects/be3/buck/program/web-host-test.mjs): start from those the next
   time it fails. Done when: why the browser's page crashes is found (memory under two pages,
   or the page itself), and the test passes 20 fresh runs.
+- **`an_offline_edit_on_a_head_it_never_held_merges_with_no_base_once_the_server_pruned_it`**
+  (be-block-client) fails about 1 of 1000 runs. Suspected, not confirmed: the server drops the
+  replaced version just after it answers the save, not before.
 - **`names_that_left_a_tree_while_this_device_was_away_for_months_are_not_found`** (be-host-stack)
   fails no verify, as each test runs in a process of its own there. With the whole crate run in one
   process (the test program started by hand, four threads) it failed each of three times: its first
