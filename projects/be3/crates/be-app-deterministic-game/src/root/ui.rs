@@ -485,46 +485,33 @@ fn ControlButton(game: Stored<Rc<dyn GameModel>>, action: Action, editable: Memo
     let index = action.index;
     let label = action.label.clone();
     let question = format!("{label}?");
-    let confirm = format!("Confirm: {label}");
-    let effect = action.effect;
+    let choose = move || {
+        confirming.set(false);
+        game.value().choose(action.effect.clone());
+    };
     view! {
         <List spacing=Space::None>
-            <Show
-                value={confirming}
-                fallback={move || view! {
-                    <Button
-                        icon_only=true
-                        glyph={glyph}
-                        label={label.clone()}
-                        disabled={disabled}
-                        @test_id={format!("game.control.{index}")}
-                        on_click={move || confirming.set(true)}
-                    />
-                }}
-            >|| {
-                let confirm = confirm.clone(); let effect = effect.clone(); let question = question.clone(); view! {
-                    <DockBarTools>||
-                        <DockBarInset>
-                            <Text style=TextStyle::CAPTION>{question}</Text>
-                        </DockBarInset>
-                        <Button
-                            icon_only=true
-                            glyph=ICON_CHECK
-                            label={confirm}
-                            disabled={disabled}
-                            @test_id={format!("game.control.{index}.confirm")}
-                            on_click={move || game.value().choose(effect.clone())}
-                        />
-                        <Button
-                            icon_only=true
-                            glyph=ICON_X
-                            label="Cancel"
-                            @test_id={format!("game.control.{index}.cancel")}
-                            on_click={move || confirming.set(false)}
-                        />
-                    </DockBarTools>
-                }
-            }</Show>
+            <Button
+                icon_only=true
+                glyph
+                label={label.clone()}
+                disabled={disabled}
+                @test_id={format!("game.control.{index}")}
+                on_click={move || confirming.set(true)}
+            />
+            <Dialog
+                open={confirming}
+                kind=DialogKind::Alert
+                title={question}
+                id={format!("game.control.{index}")}
+                actions={vec![
+                    DialogAction::destructive(label, choose).disabled(disabled),
+                    DialogAction::cancel("Cancel"),
+                ]}
+                on_dismiss={move || confirming.set(false)}
+            >
+                <DialogMessage text="You give up this game, which can't be taken back." />
+            </Dialog>
         </List>
     }
 }
