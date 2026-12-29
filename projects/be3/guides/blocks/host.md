@@ -934,7 +934,8 @@ index and search it locally.
 - **Indexing.** A head this device's session moves (`Host::status` with
   `owner`) queues the block (`Searching::sealed`), as does a block made here
   (`Command::Create`), one imported, and one moved under another root with what the
-  mirror holds below it, once the move is taken (`search::block_moved`); one under a
+  mirror holds below it, once the move is taken (`search::block_moved`), which has both
+  roots caught up again for what it does not hold; one under a
   detached block, or under one whose move to another root the server has not taken, waits
   until that is placed (`Searching::held_back`), so no text reaches an index the block
   may never belong to, and one whose workspace has no index yet waits for it
