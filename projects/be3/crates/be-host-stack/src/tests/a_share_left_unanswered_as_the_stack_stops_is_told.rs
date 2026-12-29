@@ -27,7 +27,7 @@ fn a_share_left_unanswered_as_the_stack_stops_is_told() {
     platform::wait_for_stopped();
     assert_eq!(
         told(),
-        ["Sharing may not have been changed: the server had not answered when you switched."]
+        ["Sharing may not have been changed: the server did not answer in time."]
     );
     be_host_base::notices::clear();
 
@@ -39,7 +39,7 @@ fn a_share_left_unanswered_as_the_stack_stops_is_told() {
     platform::wait_for_stopped();
     assert_eq!(
         told(),
-        ["Sharing was not changed: the server had not answered when you switched."]
+        ["Sharing was not changed: the server did not answer in time."]
     );
     be_host_base::notices::clear();
 }
