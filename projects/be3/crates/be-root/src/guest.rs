@@ -2047,10 +2047,7 @@ impl Root {
             .and_then(|dialog| dialog.host_asks);
         // What the person answers about closing the host goes before what it waited for, whichever
         // of the two came first since the last frame.
-        let asks_close = matches!(
-            open_host,
-            Some(HostAsks::Closing | HostAsks::Discard)
-        );
+        let asks_close = matches!(open_host, Some(HostAsks::Closing | HostAsks::Discard));
         let waited = self
             .close_waits
             .borrow()
