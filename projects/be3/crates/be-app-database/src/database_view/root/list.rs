@@ -26,7 +26,6 @@ use beui::{Align, Direction};
 const LINE_HEIGHT: f32 = 38.0;
 const CODE_WIDTH: f32 = 88.0;
 const MARK: TextSize = TextSize::Sm;
-const MARK_SIZE: f32 = MARK.icon_px();
 const SPACING: Space = Space::Md;
 const PAGE_PART: Uuid = Uuid::nil();
 const UNREAD_PART: Uuid = Uuid::max();
@@ -479,8 +478,9 @@ fn Marks(data: Data, entry: Memo<Option<Rc<DatabaseRow>>>, marks: Memo<Vec<Uuid>
                     })
                 });
                 let set = create_memo(move || option.with(Option::is_some));
+                let side = use_icon_size(MARK);
                 view! {
-                    <Frame width={Size::Custom(MARK_SIZE)} height={Size::Custom(MARK_SIZE)}>
+                    <Frame width=side height=side>
                         <Show
                             value={set}
                             fallback={|| view! {

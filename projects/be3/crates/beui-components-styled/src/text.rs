@@ -43,15 +43,15 @@ impl TextSize {
 
     pub const fn px(self) -> f32 {
         match self {
-            TextSize::Xs => 12.0,
-            TextSize::Sm => 14.0,
-            TextSize::Base => 16.0,
-            TextSize::Lg => 18.0,
-            TextSize::Xl => 23.0,
-            TextSize::Xl2 => 27.0,
-            TextSize::Xl3 => 34.0,
-            TextSize::Xl4 => 41.0,
-            TextSize::Xl5 => 55.0,
+            TextSize::Xs => 10.0,
+            TextSize::Sm => 12.0,
+            TextSize::Base => TextScale::BODY,
+            TextSize::Lg => 16.0,
+            TextSize::Xl => 20.0,
+            TextSize::Xl2 => 24.0,
+            TextSize::Xl3 => 30.0,
+            TextSize::Xl4 => 36.0,
+            TextSize::Xl5 => 48.0,
             TextSize::Custom(px) => px,
         }
     }
@@ -60,16 +60,17 @@ impl TextSize {
         self.px() * ICON_SCALE
     }
 
-    /// What it is drawn at where the person has text shown `scale` times as large
-    /// (`use_text_scale`). A `Custom` size says itself what it is drawn at, as text in a zoomed
-    /// world does. What is large already grows no more than text of the usual size does, as on
-    /// Android: a heading twice as large would leave no room for what it heads.
+    /// What it is drawn at where text is shown `scale` times as large (`use_text_scale`), in whole
+    /// points, which are drawn sharpest and keep every size apart from the next. A `Custom` size
+    /// says itself what it is drawn at, as text in a zoomed world does. What is large already grows
+    /// no more than text of the usual size does, as on Android: a heading twice as large would leave
+    /// no room for what it heads.
     pub fn at(self, scale: TextScale) -> f32 {
         match self {
             TextSize::Custom(px) => px,
             named => {
                 let px = named.px();
-                px + px.min(TextSize::Base.px()) * (scale.get() - 1.0)
+                (px + px.min(TextSize::Base.px()) * (scale.get() - 1.0)).round()
             }
         }
     }
@@ -98,7 +99,7 @@ impl std::hash::Hash for TextSize {
     }
 }
 
-pub const ICON_SCALE: f32 = 18.0 / 16.0;
+pub const ICON_SCALE: f32 = 16.0 / 14.0;
 pub const ICON_SPACING_EM: f32 = 2.0 / 9.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -293,18 +294,28 @@ impl TextStyle {
     }
 }
 
-/// `size`, a height or a width that holds text, with the room the person's larger text needs
+/// The largest body text that everything of a fixed size has room for as it is: a phone's.
+const ROOM_FOR: f32 = 16.0;
+
+/// `size`, a height or a width that holds text, with the room that text larger than `ROOM_FOR` needs
 /// (`use_text_scale`).
 pub fn use_text_room(size: impl IntoProp<Size>) -> Memo<Size> {
     let size = size.into_prop();
     let scale = use_text_scale();
     create_memo(move || {
-        let scale = scale.get();
-        match scale > TextScale::default() {
-            true => Size::Custom(size.get().px() * scale.get()),
+        let body = TextSize::Base.at(scale.get());
+        match body > ROOM_FOR {
+            true => Size::Custom(size.get().px() * body / ROOM_FOR),
             false => size.get(),
         }
     })
+}
+
+/// How large an icon beside text of `size` is shown, for what holds it.
+pub fn use_icon_size(size: impl IntoProp<TextSize>) -> Memo<Size> {
+    let size = size.into_prop();
+    let scale = use_text_scale();
+    create_memo(move || Size::Custom(size.get().at(scale.get()) * ICON_SCALE))
 }
 
 #[derive(Clone, Copy)]

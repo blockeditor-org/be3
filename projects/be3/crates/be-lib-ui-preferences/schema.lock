@@ -47,6 +47,7 @@ struct PreferenceLayer
   3 canvas_touch
   4 text_scale
   5 pointer
+  6 text_size
 
 struct Preferences
   1 theme

@@ -10,7 +10,7 @@ use crate::list::List;
 use crate::material::{Material, Pane, unavailable};
 use crate::place::{FIELD_INSET, Place, Placed, TOOL_GAP, WINDOW_RADIUS};
 use crate::progress::{INLINE_PROGRESS_WIDTH, Progress};
-use crate::text::{ICON_SCALE, Icon, Text, TextColor, TextSize, use_text_room};
+use crate::text::{Icon, Text, TextColor, TextSize, use_icon_size, use_text_room};
 use crate::theme::use_tap_room;
 use crate::tokens::{CornerSet, Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
@@ -601,8 +601,7 @@ fn ButtonContent(
     let has_leading = leading.is_some();
     let widest = widest.map(|widest| create_memo(move || widest.get()));
     let text = text.memo();
-    let scale = use_text_scale();
-    let picture = create_memo(move || Size::Custom(text.get().at(scale.get()) * ICON_SCALE));
+    let picture = use_icon_size(text);
     let content = view! {
         <List direction=Direction::Horizontal align=Align::Center justify spacing=GLYPH_SPACING>
             <Show value={busy}>

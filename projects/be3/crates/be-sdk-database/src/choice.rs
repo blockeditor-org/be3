@@ -148,8 +148,8 @@ pub fn ChoiceMark(
             None => Some(ICON_CIRCLE),
         })
     });
-    let mark = Size::Custom(size.icon_px());
-    let dot = Size::Custom(size.icon_px() * 0.5);
+    let mark = use_icon_size(size);
+    let dot = create_memo(move || Size::Custom(mark.get().px() * 0.5));
     view! {
         <Frame width=mark height=mark>
             <Show

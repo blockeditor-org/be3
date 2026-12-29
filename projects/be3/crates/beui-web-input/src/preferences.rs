@@ -16,9 +16,9 @@ pub fn preferences(window: &web_sys::Window) -> PreferenceLayer {
             (false, false) => None,
         },
         motion: matches(REDUCED_MOTION).then_some(Motion::Instant),
-        canvas_touch: None,
         text_scale: root_text_size(window).map(|size| TextScale::new(size / USUAL_TEXT)),
         pointer: matches(COARSE).then_some(MainPointer::Coarse),
+        ..PreferenceLayer::EMPTY
     }
 }
 

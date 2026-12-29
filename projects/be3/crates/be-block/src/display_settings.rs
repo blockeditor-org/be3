@@ -11,7 +11,7 @@ pub use be_lib_ui_preferences::{
     CanvasTouch, DisplayMode, DisplayUse, GlassUse, Motion, PreferenceLayer, Rotation, ThemeKind,
 };
 use be_lib_ui_preferences::{
-    DEFAULT_IDLE_MINUTES, DEFAULT_KEYBOARD_PERCENT, DEFAULT_SCALE_PERCENT,
+    DEFAULT_IDLE_MINUTES, DEFAULT_KEYBOARD_PERCENT, DEFAULT_SCALE_PERCENT, TextScale,
 };
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, Schema)]
@@ -108,11 +108,15 @@ pub struct DisplaySettings {
     pub docks: Map<String, Vec<u8>>,
     pub keyboard_in_bar: Option<bool>,
     pub arrangement: Option<Arrangement>,
+    /// How large body text is, and all other text beside it, in points. None goes by the system and
+    /// the main pointer.
+    pub text_points: Option<u32>,
 }
 
 impl DisplaySettings {
     pub const SCALES: [u32; 9] = [75, 90, 100, 110, 125, 150, 175, 200, 250];
     pub const DEFAULT_SCALE: u32 = DEFAULT_SCALE_PERCENT;
+    pub const TEXT_SIZES: [u32; 8] = [12, 13, 14, 15, 16, 18, 20, 24];
     pub const SCREEN_SCALES: [u32; 9] = [100, 125, 150, 175, 200, 225, 250, 275, 300];
     pub const KEYBOARD_HEIGHTS: [u32; 7] = [20, 25, 30, 35, 40, 45, 50];
     pub const DEFAULT_KEYBOARD_HEIGHT: u32 = DEFAULT_KEYBOARD_PERCENT;
@@ -126,8 +130,8 @@ impl DisplaySettings {
             theme: self.theme,
             motion: self.motion,
             canvas_touch: self.canvas_touch,
-            text_scale: None,
-            pointer: None,
+            text_size: self.text_size(),
+            ..PreferenceLayer::EMPTY
         }
     }
 
@@ -143,6 +147,11 @@ impl DisplaySettings {
 
     pub fn set_scale_percent(percent: Option<u32>) -> Edit {
         Self::SCALE_PERCENT.set(ObjectId::ROOT, &percent).into()
+    }
+
+    fn text_size(&self) -> Option<TextScale> {
+        let points = self.text_points.filter(|points| *points > 0)?;
+        Some(TextScale::of_body(points as f32))
     }
 
     pub fn keyboard_percent(&self) -> u32 {
@@ -325,6 +334,15 @@ impl DisplaySettings {
         .with_default(Some(Self::DEFAULT_SCALE))
     }
 
+    pub fn text_size_setting() -> Setting<Self, u32> {
+        Setting::field(
+            "text-size",
+            "Text size",
+            Self::TEXT_SIZES,
+            |settings| settings.text_points,
+        )
+    }
+
     pub fn keyboard_setting() -> Setting<Self, u32> {
         Setting::field(
             "keyboard-height",
@@ -448,6 +466,7 @@ impl Layered for DisplaySettings {
             docks: union(&self.docks, &lower.docks),
             keyboard_in_bar: self.keyboard_in_bar.or(lower.keyboard_in_bar),
             arrangement: self.arrangement.clone().or(lower.arrangement.clone()),
+            text_points: self.text_points.or(lower.text_points),
         }
     }
 }

@@ -7,7 +7,8 @@ use be_type_map::{MapColor, MapPoint};
 use beui::Align;
 use uuid::Uuid;
 
-const MARKER_SIZE: TextSize = TextSize::Xl;
+/// Its own, as a map shows everyone the same.
+const MARKER_SIZE: TextSize = TextSize::Custom(20.0);
 const RING_SIZE: f32 = MARKER_SIZE.icon_px() + 6.0;
 const LABEL_HEIGHT: f32 = 18.0;
 const LABEL_WIDTH: f32 = 168.0;

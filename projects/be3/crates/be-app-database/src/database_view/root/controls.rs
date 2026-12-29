@@ -6,7 +6,6 @@ use be_type_database::database_schema::DatabaseField;
 use uuid::Uuid;
 
 pub const MARK: TextSize = TextSize::Sm;
-pub const MARK_SIZE: f32 = MARK.icon_px();
 
 #[component]
 pub fn ChoicePicker(

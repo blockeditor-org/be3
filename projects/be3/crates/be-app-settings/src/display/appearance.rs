@@ -57,6 +57,19 @@ pub(super) fn AppearanceSection(
     });
     let scale_row = settings.row(&scale);
     let set_scale = settings.setter(&scale);
+    let text_size = DisplaySettings::text_size_setting();
+    let chosen_text = settings.value(&text_size);
+    let below_text = settings.fallback(&text_size);
+    let inherited_text_label = move || match below_text.get() {
+        Some(points) => format!("Default ({points} pt)"),
+        None => format!("Automatic ({} pt)", system.get().text_scale.body()),
+    };
+    let selected_text = create_memo(move || Some(chosen_text.get()));
+    let custom_text = unlisted(chosen_text, |points| {
+        DisplaySettings::TEXT_SIZES.contains(points)
+    });
+    let text_row = settings.row(&text_size);
+    let set_text = settings.setter(&text_size);
     let keyboard = DisplaySettings::keyboard_setting();
     let chosen_keyboard = settings.value(&keyboard);
     let below_keyboard = settings.fallback(&keyboard);
@@ -161,6 +174,39 @@ pub(super) fn AppearanceSection(
                         label="Scale"
                         disabled={read_only}
                         @test_id={"display.scale"}
+                    />
+                </ListItem>
+            </LayeredSettingsRow>
+            <LayeredSettingsRow
+                setting={text_row}
+                label="Text size"
+                description="How large text is, everything else staying as it is. Automatic goes by the system's own text size, and is larger where you touch the screen."
+                locked={read_only}
+                id={"display.text-size".to_owned()}
+            >||
+                <ListItem grow=1.0>
+                    <Select
+                        width={Extent::fraction(1.0)}
+                        options={view! {
+                            <ChoiceItem value=None label={inherited_text_label} />
+                            <ForEach value={DisplaySettings::TEXT_SIZES.to_vec()}>|points: u32|
+                                <ChoiceItem value={Some(points)} label={format!("{points} pt")} />
+                            </ForEach>
+                            <ForEach value={custom_text}>|points: u32|
+                                <ChoiceItem
+                                    value={Some(points)}
+                                    label={format!("Custom ({points} pt)")}
+                                />
+                            </ForEach>
+                        }}
+                        selected={Binding::new(selected_text, move |chosen: Option<Option<u32>>| {
+                            if let Some(points) = chosen {
+                                set_text.call(points);
+                            }
+                        })}
+                        label="Text size"
+                        disabled={read_only}
+                        @test_id={"display.text-size"}
                     />
                 </ListItem>
             </LayeredSettingsRow>
