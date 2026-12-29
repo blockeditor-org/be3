@@ -1656,7 +1656,7 @@ impl Server {
                     Err(failure) => served.instance = Err(failure),
                 }
             }
-            // What it presents may come with no frame, or after the frames that say so.
+            // A step that presents may send no frame: nothing is waited for then.
             served.hand_on();
             if served.started.is_some()
                 && let Some(started) = served.started()
