@@ -24,7 +24,7 @@ pub(crate) enum Sent {
 }
 
 /// The editor's block calls, answered from the test's `ContentStore` by the library's dispatcher
-/// (`be_sdk_app_host::blocks`) through the editor's wire, which holds its watches' `next`s, its
+/// (`be_sdk_app_host::blocks`) through the editor's wire, which holds its watches' and its
 /// replicas' streams and its sends (`EditorWire`).
 pub(crate) struct Link {
     instance: EditorInstanceId,

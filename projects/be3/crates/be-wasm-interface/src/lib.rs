@@ -24,12 +24,13 @@
 //!
 //! A method marked `#[standing]` starts ops that never hold up settle
 //! (`be_wasm_ops::OpKind::Standing`): a call answered once something changes, a socket's next
-//! message. Every other method's are awaited, but for a resource's constructor, whose op is open
-//! for as long as the resource lives, and a `Watch`, which hold it up by what they are no more than
-//! those. For a watch of no arguments, `guest` has a type that names it (`be_wasm_ops::Watched`),
-//! `PreferencesWatch` for `preferences`. An op's `Start` frame carries its kind, which a host relaying frames reads
-//! (`be_wasm_ops::open`). Arguments and answers travel in
+//! message. Neither does a resource's constructor, whose op is open for as long as the resource
+//! lives, nor a `Watch`; every other method's ops are awaited. An op's `Start` frame carries its
+//! kind, which a host relaying frames reads (`be_wasm_ops::open`). Arguments and answers travel in
 //! be-wasm-schema's format.
+//!
+//! For a watch of no arguments, `guest` has a type that names it (`be_wasm_ops::Watched`):
+//! `PreferencesWatch` for `preferences`.
 //!
 //! `#[interface(package = "...", export)]` marks one a guest exports, as a world exports it:
 //! in place of `guest` and `embed::Call` it adds `exports` (the `Guest` trait the guest
