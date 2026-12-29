@@ -21,7 +21,7 @@ pub(crate) mod moves;
 mod play;
 mod skin;
 
-use beui::{Align, Align2, Direction};
+use beui::{Align, Direction};
 use board::Stage;
 use layout::Layout;
 use moves::MoveTable;
