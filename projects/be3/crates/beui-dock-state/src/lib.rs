@@ -2198,6 +2198,12 @@ impl DockState {
     }
 
     pub fn split_size(&self, split: SplitId) -> SplitSize {
+        if split == SplitId::HALVES {
+            let halves = self.halves();
+            return halves.map_or_else(SplitSize::default, |halves| {
+                SplitSize::Fraction(halves.share)
+            });
+        }
         self.roots()
             .find_map(|root| root.split(split))
             .map_or_else(SplitSize::default, |split| split.size)
@@ -2205,6 +2211,12 @@ impl DockState {
 
     pub fn set_split_size(&mut self, split: SplitId, size: SplitSize) {
         let size = size.clamped();
+        if split == SplitId::HALVES {
+            if let (SplitSize::Fraction(share), Some(_)) = (size, self.halves()) {
+                self.share_halves(Some(share));
+            }
+            return;
+        }
         for root in self
             .surfaces
             .iter_mut()
