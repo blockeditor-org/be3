@@ -849,7 +849,11 @@ pub(crate) fn PopupsPage() -> NodeId {
 fn PopupBody(popup: PopupHandle, #[prop(children)] content: BuildFn<NodeId>) -> NodeId {
     match popup.sheet {
         true => view! {
-            <beui::styled::ModalSheet open={popup.open} detent=Detent::Fit on_dismiss={popup.close}>||
+            <beui::styled::ModalSheet
+                open={popup.open}
+                detent=Detent::Fit
+                on_dismiss={popup.close}
+            >||
                 <Frame padding=Space::Lg>{content.call()}</Frame>
             </beui::styled::ModalSheet>
         },
