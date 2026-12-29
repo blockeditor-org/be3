@@ -65,16 +65,27 @@ impl State {
         };
         let mut shape = after.stack_shape(self.stacks_along());
         // The page shown alone stands for the pane that would hold it.
-        if let DockShape::Split { first, second, .. } = &mut shape
-            && self.state.with(|state| state.halves().is_none())
+        if self.state.with(|state| state.halves().is_none())
+            && let Some(stays) = after.halves().and_then(|halves| halves.beside(landed))
         {
-            let stays = match **first == DockShape::Leaf(landed) {
-                true => second,
-                false => first,
-            };
-            **stays = DockShape::Leaf(LeafId::STACK);
+            put_for(&mut shape, stays, LeafId::STACK);
         }
         Some(shape)
+    }
+
+    /// The pane of the page that stays as the stack goes from `was` to `now`, one page shown alone
+    /// and two together: as it was laid out, and as it is.
+    pub(super) fn stays_through(&self, was: &DockShape, now: &DockShape) -> Option<(LeafId, LeafId)> {
+        self.state.with_untracked(|state| {
+            let alone = DockShape::Leaf(LeafId::STACK);
+            if *was == alone {
+                let halves = state.halves()?;
+                return Some((LeafId::STACK, halves.beside(state.stacked_leaf())?));
+            }
+            let shown = state.documents_of(Entry::Tab(state.stacked_tab()?)).shown();
+            let (leaf, _) = state.locate(shown)?;
+            (*now == alone && was.leaves().contains(&leaf)).then_some((leaf, LeafId::STACK))
+        })
     }
 
     /// The halves of the page that a document carried goes to.
@@ -102,18 +113,42 @@ impl State {
         }))
     }
 
+    /// The side of the half that comes first, or of the other; tracked.
+    fn side_of(&self, first: bool) -> Side {
+        match (self.stacks_along(), first) {
+            (Direction::Horizontal, true) => Side::Left,
+            (Direction::Horizontal, false) => Side::Right,
+            (Direction::Vertical, true) => Side::Above,
+            (Direction::Vertical, false) => Side::Below,
+        }
+    }
+
+    /// Shows `entry` in the half with the focus, where two pages show and it can be put there. One
+    /// that the other half shows changes places with it.
+    pub(super) fn put_in_half(&self, entry: Entry) -> bool {
+        let state = self.state.get_untracked();
+        let Some(halves) = state.halves() else {
+            return false;
+        };
+        let leaf = state.stacked_leaf();
+        if state.active_entry(leaf) == Some(entry) {
+            return true;
+        }
+        let side = untrack(|| self.side_of(halves.first == leaf));
+        let drop = DockDrop::Half { side };
+        let admits = state.admits(entry, drop);
+        if admits {
+            self.drop_carried(DockDragged::Entry(entry), drop);
+        }
+        admits
+    }
+
     /// Puts `entry` beside what is shown, on the half the focus is not in, where it can be put.
     pub(super) fn put_beside(&self, entry: Entry) -> Option<Action> {
-        let along = self.stacks_along();
         let side = self.state.with(|state| {
             let halves = state.halves();
-            let leads = halves.is_some_and(|halves| halves.second == state.stacked_leaf());
-            let side = match (along, leads) {
-                (Direction::Horizontal, true) => Side::Left,
-                (Direction::Horizontal, false) => Side::Right,
-                (Direction::Vertical, true) => Side::Above,
-                (Direction::Vertical, false) => Side::Below,
-            };
+            let first = halves.is_some_and(|halves| halves.second == state.stacked_leaf());
+            let side = self.side_of(first);
             (state.admits(entry, DockDrop::Half { side })).then_some(side)
         })?;
         let dock = *self;
@@ -148,6 +183,18 @@ impl State {
                 }
             },
         );
+    }
+}
+
+/// Has `now` be laid out where `shape` has `was`.
+pub(super) fn put_for(shape: &mut DockShape, was: LeafId, now: LeafId) {
+    match shape {
+        DockShape::Leaf(leaf) if *leaf == was => *leaf = now,
+        DockShape::Leaf(_) => {}
+        DockShape::Split { first, second, .. } => {
+            put_for(first, was, now);
+            put_for(second, was, now);
+        }
     }
 }
 
