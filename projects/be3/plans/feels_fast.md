@@ -152,6 +152,10 @@ socket 0.11, disk 0.09, graph 0.08, sealing 0.08, metadata 0.05, search 0.01. It
 no part worth a step of its own; projects/be3/decisions/the_stack_steps_and_passes_as_its_type_modules_do.md
 has two tries at fewer steps that saved nothing.
 
+Parked: branch b/one-mover-4 (reviewed, not landed), where one space moves whatever moves and a scroll step showing the
+same rows lays no list out. Enter in 1 MB of Rust went from 9.3–9.9 ms to 4.7–5.3; letters (median 2.7–3.5) and scroll steps (0.8–1.4)
+stayed as they were. It lacks a pixel test in be-renderer-wgpu, the whole host suite and figures since its last fix.
+
 ## Steps
 
 In the order a person notices them. Each lands with a test that holds it by a count (rows built, nodes
