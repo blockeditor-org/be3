@@ -12,6 +12,7 @@ mod a_relation_field_names_the_database_it_links_to;
 mod adding_a_field_appends_a_string_field;
 mod an_option_of_a_newer_version_says_so_and_takes_no_edit;
 mod configured_fields_paint_on_separate_lines;
+mod in_a_narrow_pane_a_fields_line_wraps;
 mod renaming_a_field_writes_the_new_name_to_the_block;
 
 fn editor() -> BeuiTest<DatabaseSchemaRoot> {
