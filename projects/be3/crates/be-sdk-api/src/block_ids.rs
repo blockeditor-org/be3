@@ -214,6 +214,9 @@ impl BlockSize {
 
 impl SearchResults {
     pub fn visit_block_ids(&mut self, visit: &mut Ids<'_>) {
+        for named in &mut self.names {
+            visit(BlockIdRole::Existing, &mut named.block_id);
+        }
         for hit in &mut self.hits {
             visit(BlockIdRole::Existing, &mut hit.block_id);
         }

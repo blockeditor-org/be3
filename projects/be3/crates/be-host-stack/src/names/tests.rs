@@ -42,7 +42,7 @@ fn put(names: &mut Names, id: u128, parent: Option<u128>, name: &str) {
 /// What a find for `text` answers, each as its path.
 fn found(names: &Names, text: &str) -> Vec<String> {
     names
-        .find(text, |_| None)
+        .find(text, &[], |_| None)
         .into_iter()
         .map(|block| [block.folders, vec![block.name]].concat().join("/"))
         .collect()
@@ -51,12 +51,13 @@ fn found(names: &Names, text: &str) -> Vec<String> {
 /// How many rows and words a find for `text` looks at.
 fn looked(names: &Names, text: &str) -> usize {
     names.looked.set(0);
-    names.find(text, |_| None);
+    names.find(text, &[], |_| None);
     names.looked.get()
 }
 
 mod a_find_looks_at_what_matches_and_not_the_table;
 mod a_folder_renamed_or_moved_changes_the_path_of_what_is_in_it;
+mod a_search_of_some_types_finds_their_blocks_alone;
 mod blocks_no_app_shows_take_no_place_of_those_one_does;
 mod the_best_matches_come_first;
 mod words_match_a_blocks_name_or_a_folder_above_it;
