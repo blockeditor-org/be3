@@ -67,16 +67,20 @@ fn plain(canvas: &mut impl Canvas, transform: Affine, paint: [u8; 4]) {
     canvas.set_fill_rule(Fill::NonZero);
 }
 
-/// The rounded rect `bounds` with each corner's radius (top left, top right, bottom right,
-/// bottom left) no larger than half its shorter side.
-pub fn rounded(bounds: Rect, radii: [f32; 4]) -> RoundedRect {
-    let limit = bounds.width().min(bounds.height()).max(0.0) / 2.0;
-    let [top_left, top_right, bottom_right, bottom_left] =
-        radii.map(|radius| f64::from(radius).clamp(0.0, limit));
-    RoundedRect::from_rect(
-        bounds,
-        RoundedRectRadii::new(top_left, top_right, bottom_right, bottom_left),
-    )
+/// Each corner's radius (top left, top right, bottom right, bottom left) as `bounds` has it: all
+/// smaller by as much as the two along any side need to fit on it, as in CSS. So a corner beside a
+/// square one may be as large as the side.
+fn fitted(bounds: Rect, radii: [f32; 4]) -> [f64; 4] {
+    let radii = radii.map(|radius| f64::from(radius).max(0.0));
+    let (width, height) = (bounds.width().max(0.0), bounds.height().max(0.0));
+    let least = [width, height, width, height]
+        .into_iter()
+        .enumerate()
+        .map(|(side, length)| (length, radii[side] + radii[(side + 1) % 4]))
+        .filter(|(length, both)| both > length)
+        .map(|(length, both)| length / both)
+        .fold(1.0, f64::min);
+    radii.map(|radius| radius * least)
 }
 
 /// The largest radius kurbo draws a quarter arc as one cubic at `TOLERANCE`
@@ -84,27 +88,22 @@ pub fn rounded(bounds: Rect, radii: [f32; 4]) -> RoundedRect {
 /// less a hair, so a radius that rounds either way at the edge is left to kurbo.
 const ONE_CUBIC_RADIUS: f64 = 4096.0 * TOLERANCE / 1.1163 - 1e-6;
 
-/// `rounded(bounds, radii)` as a path flattened at `TOLERANCE`: the path kurbo makes of it, each
-/// corner one cubic whose arms are 4/3·tan(π/8) of its radius, built without kurbo's arc
-/// sampling, whose sines and cosines for every corner of every rounded rect (a canvas's grid of
-/// dots, every button) were a fifth of an app's frame while it drew. A corner kurbo would split
-/// into more cubics is left to kurbo.
+/// `bounds` with its corners rounded (`fitted`) as a path flattened at `TOLERANCE`: the path kurbo
+/// makes of it, each corner one cubic whose arms are 4/3·tan(π/8) of its radius, built without
+/// kurbo's arc sampling, whose sines and cosines for every corner of every rounded rect (a canvas's
+/// grid of dots, every button) were a fifth of an app's frame while it drew. A corner kurbo would
+/// split into more cubics is left to kurbo.
 pub fn rounded_path(bounds: Rect, radii: [f32; 4]) -> BezPath {
-    let shape = rounded(bounds, radii);
-    let RoundedRectRadii {
-        top_left,
-        top_right,
-        bottom_right,
-        bottom_left,
-    } = shape.radii();
+    let [top_left, top_right, bottom_right, bottom_left] = fitted(bounds, radii);
     if [top_left, top_right, bottom_right, bottom_left]
         .iter()
         .any(|radius| *radius >= ONE_CUBIC_RADIUS)
     {
-        return shape.to_path(TOLERANCE);
+        let radii = RoundedRectRadii::new(top_left, top_right, bottom_right, bottom_left);
+        return RoundedRect::from_rect(bounds, radii).to_path(TOLERANCE);
     }
     let arm = (4.0 / 3.0) * (0.25 * std::f64::consts::FRAC_PI_2).tan();
-    let Rect { x0, y0, x1, y1 } = shape.rect();
+    let Rect { x0, y0, x1, y1 } = bounds.abs();
     let mut path = BezPath::with_capacity(10);
     let (r, k) = (top_left, top_left * arm);
     path.move_to((x0, y0 + r));
