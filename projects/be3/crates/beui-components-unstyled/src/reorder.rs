@@ -23,7 +23,7 @@ use beui_view::primitives::*;
 use beui_view::reactive::*;
 use beui_view::reactive::{NodeId, OverlayAnchor};
 use beui_view::types::{
-    CursorIcon, Direction, FingerClaim, LayerLevel, Placement, PointerPress, Pos2, Rect,
+    CursorIcon, Direction, FingerClaim, LayerLevel, Placement, PointerPress, Pos2, Rect, Vec2,
     input::PointerId,
 };
 
@@ -45,7 +45,7 @@ const BESIDE: f32 = 0.25;
 
 /// Where a carried row would go: after another (`None`, first), or into one.
 #[derive(Clone, Debug, PartialEq)]
-pub enum ReorderPlace<K> {
+enum ReorderPlace<K> {
     After(Option<K>),
     Into(K),
 }
@@ -54,7 +54,7 @@ pub enum ReorderPlace<K> {
 /// and last of them without end. The middle half of a row that takes the carried one (`into`) is into
 /// it; the rest is beside the nearer row. Read from where the rows rest, so a row stays the pointer's
 /// target while the others part.
-pub fn row_places<K: Clone + PartialEq>(
+fn row_places<K: Clone + PartialEq>(
     rows: &[(K, (f32, f32))],
     carried: Option<&K>,
     into: impl Fn(&K) -> bool,
@@ -102,6 +102,7 @@ struct State<K: 'static, P: 'static> {
     lifts_on_long_press: bool,
     text: Callback<K, String>,
     into: Option<Func<(P, K), bool>>,
+    ground: Option<Func<(), Option<(NodeRef, Rect)>>>,
     on_move: Callback<ReorderMove<K, P>>,
     on_outside: Callback<(P, DragPoint)>,
     /// The row of this list that is carried.
@@ -262,20 +263,17 @@ where
         // A row of this list that no other site takes stays on this list's places however
         // far it is carried, as it has nowhere else to go; anything else floats when far.
         let stays = own.is_some() && drag_board().takers(&payload) <= 1;
-        let (near, reach) = match state.into {
+        let near = match state.into {
             Some(into) => {
                 let into = |key: &K| into.call((payload.clone(), key.clone()));
-                (
-                    among(state, slots, own.as_ref(), stays, into),
-                    f32::INFINITY,
-                )
+                among(state, slots, own.as_ref(), stays, into)
             }
             // Sticky by the spacing between rows: a row trades places with its neighbour once its
             // leading edge passes the neighbour's middle, having covered half of it, whatever their
             // lengths.
             None => {
                 let slots = slots.into_iter().map(slotted);
-                (closest(slots).with_distance(state.parting.spacing()), REACH)
+                closest(slots).with_distance(state.parting.spacing())
             }
         };
         let near = near.following(direction);
@@ -283,9 +281,13 @@ where
         if stays {
             return near;
         }
+        // Its places say themselves where they end, also while another list is shown there.
+        if state.into.is_some() {
+            return near.when_far(floating()).with_distance(f32::INFINITY);
+        }
         let (area, board) = (state.area, Rc::downgrade(&drag_board()));
         near.when_far(floating())
-            .with_distance(reach)
+            .with_distance(REACH)
             .open_where(move |point| {
                 let board = board.upgrade();
                 board.is_none_or(|board| !board.over_another_list(area, point))
@@ -299,6 +301,8 @@ fn slotted<K: Clone + 'static>(slot: Candidate<After<K>>) -> DragSpec<ReorderPla
 
 /// The places of a list whose rows take others: its `slots` and its rows' middles, each on its
 /// stretch of the list (`row_places`), and none where the pointer is off it, unless the row `stays`.
+/// They lie on the `ground`, where the list was at the lift: what the carry shows moves the list, and
+/// places that moved with it would leave a pointer held still, and end what moved them.
 fn among<K, P>(
     state: &State<K, P>,
     slots: Vec<Candidate<After<K>>>,
@@ -311,12 +315,21 @@ where
 {
     let direction = state.direction.get_untracked();
     let (list, rows) = rows_in(state.area, state.parting.rows);
+    let space = beui_view::drag::space();
+    let placed = |node: NodeRef| node.try_get().and_then(|node| space.placed(node));
+    let ground = state.ground.and_then(|ground| ground.call(()));
+    let still = ground.and_then(|(ground, list)| {
+        let ((at, scale), (from, _)) = (placed(state.area)?, placed(ground)?);
+        Some((ground, list, (at.min - from.min) / scale))
+    });
+    let (ground, list, moved) = still.unwrap_or((state.area, list, Vec2::ZERO));
     let list = match stays {
         true => list.expand(ANYWHERE),
         false => list,
     };
     let spans: Vec<_> = (rows.iter())
         .map(|(key, rect)| {
+            let rect = rect.translate(moved);
             let span = (along(direction, rect.min), along(direction, rect.max));
             (key.clone(), span)
         })
@@ -343,11 +356,17 @@ where
                         Some(after) => format!("after {}", named(after)),
                         None => "first".to_owned(),
                     };
-                    slotted(slots.next()?.zoned(zone).labelled(label))
+                    let slot = slots.next()?;
+                    let slot = Candidate {
+                        rest: slot.rest.translate(moved),
+                        node: ground,
+                        ..slot
+                    };
+                    slotted(slot.zoned(zone).labelled(label))
                 }
                 ReorderPlace::Into(key) => {
                     let stop = Stop::into(zone, format!("with {}", named(&key)));
-                    custom(state.area, move |local, _| {
+                    custom(ground, move |local, _| {
                         zone.contains(local)
                             .then(|| ReorderPlace::Into(key.clone()))
                     })
@@ -501,6 +520,9 @@ pub fn Reorder<K, P>(
     text: Callback<K, String>,
     /// Whether what a carry holds can go into a row, let go on its middle (`on_into`).
     into: Option<Func<(P, K), bool>>,
+    /// What stays still where a carry shown in the list moves the list itself, and the stretch of it
+    /// the list takes: with `into`, its places lie there, where they were at the lift.
+    ground: Option<Func<(), Option<(NodeRef, Rect)>>>,
     on_move: Callback<ReorderMove<K, P>>,
     on_into: Callback<(P, K)>,
     /// Heard when a carried row is let go outside every window (a dock floats a tab there).
@@ -575,6 +597,7 @@ where
         lifts_on_long_press,
         text,
         into,
+        ground,
         on_move,
         on_outside,
         carried,

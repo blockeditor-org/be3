@@ -4029,6 +4029,7 @@ fn DockTabBar(
             into={Func::new(move |(carry, onto): (DockCarry, Entry)| {
                 dock.bar_takes_into(leaf, carry.dragged, onto)
             })}
+            ground={Func::new(move |()| dock.ground_of_row(leaf))}
             on_move={move |moved: ReorderMove<Entry, DockCarry>| dock.move_into_bar(leaf, moved)}
             on_into={move |(carry, onto): (DockCarry, Entry)| {
                 if let Some(place) = dock.place_into(leaf, carry.dragged, onto) {
