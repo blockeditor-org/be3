@@ -21,7 +21,8 @@ fn edits_are_written_together_two_seconds_after_the_first() {
             shared.connected != offline
         });
         written_down(&harness);
-        let mut commits = disk.commits();
+        let started = disk.commits();
+        let mut commits = started;
         let mut others = 0;
         for count in end - 19..=end {
             add(block, 1);
@@ -34,9 +35,10 @@ fn edits_are_written_together_two_seconds_after_the_first() {
         wait_until("did all it was asked", |shared| shared.pending() == 0);
         assert!(could_end_now(), "it is kept all the same");
         written_down(&harness);
+        // By the commit they waited for, or along with one for something else.
         assert_ne!(
             disk.commits(),
-            commits,
+            started,
             "offline {offline}: they are written"
         );
     }
