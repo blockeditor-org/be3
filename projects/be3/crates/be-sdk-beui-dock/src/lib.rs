@@ -246,12 +246,15 @@ impl Hosting {
         self.told = Some(state.clone());
         let held = docks.trees(child);
         let mut trees = Trees::new(&held, &looks, paths, &mut self.names);
-        let split = trees.split(&state.spec());
+        let mut split = trees.split(&state.spec());
         for (tree, put, gone) in trees.changes(&self.split, &split) {
-            if let Err(why) = docks.change(tree, put, gone)
-                && !std::mem::replace(&mut self.refused, true)
-            {
-                eprintln!("a dock is not laid out as its root has it: {why:?}");
+            if let Err(why) = docks.change(tree, put, gone) {
+                // The whole of it is told again once more is heard.
+                split.remove(&tree);
+                self.told = None;
+                if !std::mem::replace(&mut self.refused, true) {
+                    eprintln!("a dock is not laid out as its root has it: {why:?}");
+                }
             }
         }
         self.split = split;
