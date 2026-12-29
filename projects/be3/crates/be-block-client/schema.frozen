@@ -1,0 +1,1337 @@
+# What each frozen Schema type of this crate was (be-wasm-schema's frozen.rs): its golden bytes,
+# which every later build must still decode, and its descriptor, which every later build's is
+# checked against. Written only by hand, from what a frozen type's test prints.
+
+frozen be_block_client::contacts::KeptKind
+  golden 180110
+  golden 18162814150102030405060708090a0b0c0d0e0f102701a5
+enum be_block_client::contacts::KeptKind
+  open
+  1 Contact: ()
+  2 Invitation: be_block_client::contacts::KeptKind#Invitation
+struct be_block_client::contacts::KeptKind#Invitation
+  1 organization: uuid
+  2 escrow: [u8]
+
+frozen be_block_client::contacts::KeptLink
+  golden 18311701a528011034ffffffffffffffff4720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+enum be_block_client::contacts::KeptKind
+  open
+  1 Contact: ()
+  2 Invitation: be_block_client::contacts::KeptKind#Invitation
+struct be_block_client::contacts::KeptKind#Invitation
+  1 organization: uuid
+  2 escrow: [u8]
+struct be_block_client::contacts::KeptLink
+  1 code: [u8]
+  2 kind: be_block_client::contacts::KeptKind
+  3 made: u64
+  4 public: be_block_keys::RecoveryPublic
+newtype be_block_keys::RecoveryPublic: [u8; 32]
+
+frozen be_block_client::contacts::OwnContact
+  golden 189818621710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a53720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a547047465787457047465787424ffffffffffffffff34ffffffffffffffff4720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+struct be_block_client::contacts::OwnContact
+  keeps unknown
+  1 card: be_block_keys::ContactCard
+  2 verified: u64
+  3 through: u64
+  4 holds: option<be_block_keys::RecoveryPublic>
+struct be_block_keys::ContactCard
+  keeps unknown
+  1 account: [u8; 16]
+  2 public: be_block_keys::RecoveryPublic
+  3 signing: be_block_keys::SigningPublic
+  4 display_name: text
+  5 email: text
+newtype be_block_keys::RecoveryPublic: [u8; 32]
+newtype be_block_keys::SigningPublic: [u8; 32]
+
+frozen be_block_client::contacts::Pinned
+  golden 189f1720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52872150102030405060708090a0b0c0d0e0f1024ffffffffffffffff3720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a54720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5550102030405060708090a0b0c0d0e0f106701a534ffffffffffffffff
+struct be_block_client::contacts::Pinned
+  keeps unknown
+  1 root: option<[u8; 32]>
+  2 escrow: option<be_block_protocol::EscrowKey>
+  3 made: u64
+struct be_block_protocol::EscrowKey
+  1 id: uuid
+  2 epoch: u64
+  3 public: [u8; 32]
+  4 head: [u8; 32]
+  5 maker: uuid
+  6 signature: [u8]
+
+frozen be_block_client::peer::forks::SharedHead
+  golden 183714ffffffffffffffff2720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a53701a5440000000000000080
+struct be_block_client::peer::forks::SharedHead
+  1 size: u64
+  2 root: [u8; 32]
+  3 signature: [u8]
+  4 updated: i64
+
+frozen be_block_client::peer::log::Authored
+  golden 182d182b1704746578742720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a53701a5
+  golden 18032701a5
+enum be_block_client::peer::log::Authored
+  closed
+  1 Said: be_block_client::peer::log::Authored#Said
+  2 Imported: [u8]
+struct be_block_client::peer::log::Authored#Said
+  1 app: text
+  2 salt: [u8; 32]
+  3 bytes: [u8]
+
+frozen be_block_client::peer::log::ExportedEntry
+  golden 1880150102030405060708090a0b0c0d0e0f1024ffffffffffffffff350102030405060708090a0b0c0d0e0f10450102030405060708090a0b0c0d0e0f1054000000000000008068251720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52701a57701a5850102030405060708090a0b0c0d0e0f10
+struct be_block_client::peer::log::ExportedEntry
+  keeps unknown
+  1 block: uuid
+  2 seq: u64
+  3 id: uuid
+  4 author: uuid
+  5 arrival: i64
+  6 said: option<be_block_client::peer::log::Said>
+  7 signature: [u8]
+  8 organization: uuid
+struct be_block_client::peer::log::Said
+  1 salt: [u8; 32]
+  2 bytes: [u8]
+
+frozen be_block_client::peer::log::ImportedEntry
+  golden 189414ffffffffffffffff24ffffffffffffffff3880150102030405060708090a0b0c0d0e0f1024ffffffffffffffff350102030405060708090a0b0c0d0e0f10450102030405060708090a0b0c0d0e0f1054000000000000008068251720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52701a57701a5850102030405060708090a0b0c0d0e0f10
+struct be_block_client::peer::log::ExportedEntry
+  keeps unknown
+  1 block: uuid
+  2 seq: u64
+  3 id: uuid
+  4 author: uuid
+  5 arrival: i64
+  6 said: option<be_block_client::peer::log::Said>
+  7 signature: [u8]
+  8 organization: uuid
+struct be_block_client::peer::log::ImportedEntry
+  1 place: u64
+  2 count: u64
+  3 original: be_block_client::peer::log::ExportedEntry
+struct be_block_client::peer::log::Said
+  1 salt: [u8; 32]
+  2 bytes: [u8]
+
+frozen be_block_client::peer::log::Payload
+  golden 182718251720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52701a5
+  golden 1896289414ffffffffffffffff24ffffffffffffffff3880150102030405060708090a0b0c0d0e0f1024ffffffffffffffff350102030405060708090a0b0c0d0e0f10450102030405060708090a0b0c0d0e0f1054000000000000008068251720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52701a57701a5850102030405060708090a0b0c0d0e0f10
+struct be_block_client::peer::log::ExportedEntry
+  keeps unknown
+  1 block: uuid
+  2 seq: u64
+  3 id: uuid
+  4 author: uuid
+  5 arrival: i64
+  6 said: option<be_block_client::peer::log::Said>
+  7 signature: [u8]
+  8 organization: uuid
+struct be_block_client::peer::log::ImportedEntry
+  1 place: u64
+  2 count: u64
+  3 original: be_block_client::peer::log::ExportedEntry
+enum be_block_client::peer::log::Payload
+  closed
+  1 Said: be_block_client::peer::log::Said
+  2 Imported: be_block_client::peer::log::ImportedEntry
+struct be_block_client::peer::log::Said
+  1 salt: [u8; 32]
+  2 bytes: [u8]
+
+frozen be_block_client::peer::log::Said
+  golden 18251720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52701a5
+struct be_block_client::peer::log::Said
+  1 salt: [u8; 32]
+  2 bytes: [u8]
+
+frozen be_block_client::refs::Appending
+  golden 1856150102030405060708090a0b0c0d0e0f10250102030405060708090a0b0c0d0e0f103701a54701a558231704746578742701a5370474657874491205010102030405060708090a0b0c0d0e0f1064ffffffffffffffff
+struct be_block_client::refs::Appending
+  1 block: uuid
+  2 id: uuid
+  3 payload: [u8]
+  4 signature: [u8]
+  5 announces: option<be_block_client::refs::announcements::Made>
+  6 redacts: option<u64>
+struct be_block_client::refs::announcements::Made
+  1 key: text
+  2 sealed: [u8]
+  3 several: text
+  4 mentions: [uuid]
+
+frozen be_block_client::refs::Aside
+  golden 1803180110
+  golden 180120
+  golden 180130
+  golden 180140
+  golden 180150
+enum be_block_client::refs::Aside
+  grows
+  1 Refused: be_block_client::refs::kept_ops::KeptCode
+  2 KeyOutdated: ()
+  3 Withheld: ()
+  4 Misplaced: ()
+  5 Uncombined: ()
+enum be_block_client::refs::kept_ops::KeptCode
+  open
+  1 Unsaid: ()
+  2 AlreadyExists: ()
+  3 OverQuota: ()
+  4 Invalid: ()
+  5 TooLarge: ()
+  6 Policy: ()
+  7 Denied: ()
+  8 NotFound: ()
+
+frozen be_block_client::refs::Creation
+  golden 18fd0d01150102030405060708090a0b0c0d0e0f10250102030405060708090a0b0c0d0e0f103801104701a5591205010102030405060708090a0b0c0d0e0f10650102030405060708090a0b0c0d0e0f1078b4193108012e150102030405060708090a0b0c0d0e0f10250102030405060708090a0b0c0d0e0f1038011044ffffffffffffffff297f08017c150102030405060708090a0b0c0d0e0f102811150102030405060708090a0b0c0d0e0f103720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a54720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5550102030405060708090a0b0c0d0e0f106701a581019701a5a701a5b101
+struct be_block_client::refs::Creation
+  1 block: uuid
+  2 content_type: uuid
+  3 parent: be_block_graph::BlockParent
+  4 metadata: [u8]
+  5 references: [uuid]
+  6 key: uuid
+  7 keys: be_block_client::refs::kept_ops::KeptKeys
+  8 owner_only: bool
+  9 root: [u8]
+  10 placement: [u8]
+  11 unchecked: bool
+struct be_block_client::refs::kept_ops::KeptKey
+  1 id: uuid
+  2 block: uuid
+  3 kind: be_block_protocol::types::KeyKind
+  4 epoch: u64
+struct be_block_client::refs::kept_ops::KeptKeys
+  1 keys: [be_block_client::refs::kept_ops::KeptKey]
+  2 wrapped: [be_block_client::refs::kept_ops::KeptWrap]
+enum be_block_client::refs::kept_ops::KeptUnder
+  grows
+  1 Key: uuid
+  2 Account: uuid
+struct be_block_client::refs::kept_ops::KeptWrap
+  1 key: uuid
+  2 wrapped_by: be_block_client::refs::kept_ops::KeptUnder
+  3 sealed_by: option<[u8; 32]>
+  4 sealed_to: option<[u8; 32]>
+  5 sender: uuid
+  6 sealed: [u8]
+enum be_block_graph::BlockParent
+  grows
+  1 Detached: ()
+  2 Root: ()
+  3 Block: uuid
+enum be_block_protocol::types::KeyKind
+  closed
+  1 Data: ()
+  2 Scope: ()
+  3 Escrow: ()
+
+frozen be_block_client::refs::Defining
+  golden 1828150102030405060708090a0b0c0d0e0f102701a5391205010102030405060708090a0b0c0d0e0f10
+struct be_block_client::refs::Defining
+  1 block: uuid
+  2 metadata: [u8]
+  3 references: [uuid]
+
+frozen be_block_client::refs::ForkKind
+  golden 180110
+  golden 180120
+enum be_block_client::refs::ForkKind
+  open
+  1 Forked: ()
+  2 Misbehaved: ()
+
+frozen be_block_client::refs::HeadFrom
+  golden 18161814150102030405060708090a0b0c0d0e0f102701a5
+  golden 18162814150102030405060708090a0b0c0d0e0f102701a5
+  golden 180538031701a5
+  golden 180140
+enum be_block_client::refs::HeadFrom
+  open
+  1 Session: be_block_client::refs::HeadFrom#Session
+  2 Commit: be_block_client::refs::HeadFrom#Commit
+  3 Account: be_block_client::refs::HeadFrom#Account
+  4 Server: ()
+struct be_block_client::refs::HeadFrom#Account
+  1 signature: [u8]
+struct be_block_client::refs::HeadFrom#Commit
+  1 author: uuid
+  2 signature: [u8]
+struct be_block_client::refs::HeadFrom#Session
+  1 account: uuid
+  2 signature: [u8]
+
+frozen be_block_client::refs::Holding
+  golden 1838150102030405060708090a0b0c0d0e0f102923070120a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a53101
+struct be_block_client::refs::Holding
+  1 block: uuid
+  2 objects: [be_lib_parts::hash::Hash]
+  3 lasting: bool
+newtype be_lib_parts::hash::Hash: [u8; 32]
+
+frozen be_block_client::refs::KeptLogHead
+  golden 185b14ffffffffffffffff2720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5382e14ffffffffffffffff2923070120a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+struct be_block_client::refs::KeptLogHead
+  1 size: u64
+  2 root: [u8; 32]
+  3 frontier: option<be_block_keys::merkle::Frontier>
+struct be_block_keys::merkle::Frontier
+  1 size: u64
+  2 nodes: [[u8; 32]]
+
+frozen be_block_client::refs::KnownSigner
+  golden 182f1720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a521013400000000000000804101
+struct be_block_client::refs::KnownSigner
+  1 key: [u8; 32]
+  2 verified: bool
+  3 replaced: option<i64>
+  4 superseded: bool
+
+frozen be_block_client::refs::ListedBlock
+  golden 1844150102030405060708090a0b0c0d0e0f10250102030405060708090a0b0c0d0e0f103720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+struct be_block_client::refs::ListedBlock
+  1 root: uuid
+  2 content_type: uuid
+  3 head: option<be_block_commit::commit::CommitId>
+newtype be_block_commit::commit::CommitId: be_lib_parts::hash::Hash
+newtype be_lib_parts::hash::Hash: [u8; 32]
+
+frozen be_block_client::refs::LogFork
+  golden 18fd3801150102030405060708090a0b0c0d0e0f10285b14ffffffffffffffff2720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5382e14ffffffffffffffff2923070120a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5385b14ffffffffffffffff2720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5382e14ffffffffffffffff2923070120a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a54720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a55923070120a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a568161814150102030405060708090a0b0c0d0e0f102701a57801108400000000000000809101
+enum be_block_client::refs::ForkKind
+  open
+  1 Forked: ()
+  2 Misbehaved: ()
+enum be_block_client::refs::HeadFrom
+  open
+  1 Session: be_block_client::refs::HeadFrom#Session
+  2 Commit: be_block_client::refs::HeadFrom#Commit
+  3 Account: be_block_client::refs::HeadFrom#Account
+  4 Server: ()
+struct be_block_client::refs::HeadFrom#Account
+  1 signature: [u8]
+struct be_block_client::refs::HeadFrom#Commit
+  1 author: uuid
+  2 signature: [u8]
+struct be_block_client::refs::HeadFrom#Session
+  1 account: uuid
+  2 signature: [u8]
+struct be_block_client::refs::KeptLogHead
+  1 size: u64
+  2 root: [u8; 32]
+  3 frontier: option<be_block_keys::merkle::Frontier>
+struct be_block_client::refs::LogFork
+  1 block: uuid
+  2 ours: be_block_client::refs::KeptLogHead
+  3 theirs: be_block_client::refs::KeptLogHead
+  4 prefix: option<[u8; 32]>
+  5 proof: [[u8; 32]]
+  6 from: be_block_client::refs::HeadFrom
+  7 kind: be_block_client::refs::ForkKind
+  8 found: option<i64>
+  9 holds: bool
+struct be_block_keys::merkle::Frontier
+  1 size: u64
+  2 nodes: [[u8; 32]]
+
+frozen be_block_client::refs::Moving
+  golden 183b150102030405060708090a0b0c0d0e0f1028011038011048221720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+struct be_block_client::refs::Moving
+  1 block: uuid
+  2 parent: be_block_graph::BlockParent
+  3 from: option<be_block_graph::BlockParent>
+  4 unplaced: option<be_block_graph::Unplaced>
+newtype be_block_commit::commit::CommitId: be_lib_parts::hash::Hash
+enum be_block_graph::BlockParent
+  grows
+  1 Detached: ()
+  2 Root: ()
+  3 Block: uuid
+struct be_block_graph::Unplaced
+  1 over: option<be_block_commit::commit::CommitId>
+newtype be_lib_parts::hash::Hash: [u8; 32]
+
+frozen be_block_client::refs::ObjectKey
+  golden 1833150102030405060708090a0b0c0d0e0f102720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+struct be_block_client::refs::ObjectKey
+  1 block: uuid
+  2 object: be_lib_parts::hash::Hash
+newtype be_lib_parts::hash::Hash: [u8; 32]
+
+frozen be_block_client::refs::Pending
+  golden 18ec150102030405060708090a0b0c0d0e0f102720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a53720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a54923070120a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a55923070120a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a56400000000000000807101891205010102030405060708090a0b0c0d0e0f109701a5d101e82718251720f565c487ebf44fcb9d97468fbe704414f9155a1a33c38168c0140ca9228c067f270110
+struct be_block_client::refs::Pending
+  1 block: uuid
+  2 commit: be_block_commit::commit::CommitId
+  3 expected: option<be_block_commit::commit::CommitId>
+  4 parents: [be_block_commit::commit::CommitId]
+  5 chunks: [be_lib_parts::hash::Hash]
+  6 time: i64
+  7 pinned: bool
+  8 references: [uuid]
+  9 metadata: [u8]
+  10 retired journal: ?
+  11 retired journaled: ?
+  12 retired numbered: ?
+  13 whole: bool
+  14 journals: be_block_client::refs::kept_ops::OfBuild
+struct be_block_client::refs::kept_ops::Built
+  1 of: be_lib_parts::hash::Hash
+  2 value: [u8]
+struct be_block_client::refs::kept_ops::OfBuild
+  1 kept: option<be_block_client::refs::kept_ops::Built>
+newtype be_block_commit::commit::CommitId: be_lib_parts::hash::Hash
+newtype be_lib_parts::hash::Hash: [u8; 32]
+
+frozen be_block_client::refs::PlaceKey
+  golden 181a150102030405060708090a0b0c0d0e0f1024ffffffffffffffff
+struct be_block_client::refs::PlaceKey
+  1 block: uuid
+  2 place: u64
+
+frozen be_block_client::refs::RefusedEntry
+  golden 1823150102030405060708090a0b0c0d0e0f102701a5370474657874440000000000000080
+struct be_block_client::refs::RefusedEntry
+  1 id: uuid
+  2 payload: [u8]
+  3 why: text
+  4 since: i64
+
+frozen be_block_client::refs::ReplacedKey
+  golden 1833150102030405060708090a0b0c0d0e0f102720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+struct be_block_client::refs::ReplacedKey
+  1 block: uuid
+  2 before: be_block_commit::commit::CommitId
+newtype be_block_commit::commit::CommitId: be_lib_parts::hash::Hash
+newtype be_lib_parts::hash::Hash: [u8; 32]
+
+frozen be_block_client::refs::SentLowering
+  golden 18071904070101a520
+struct be_block_client::refs::SentLowering
+  1 records: [[u8]]
+  2 op: be_block_client::refs::kept_ops::OfBuild
+struct be_block_client::refs::kept_ops::Built
+  1 of: be_lib_parts::hash::Hash
+  2 value: [u8]
+struct be_block_client::refs::kept_ops::OfBuild
+  1 kept: option<be_block_client::refs::kept_ops::Built>
+newtype be_lib_parts::hash::Hash: [u8; 32]
+
+frozen be_block_client::refs::Session
+  golden 18fd6d011801102801103975080172150102030405060708090a0b0c0d0e0f1024ffffffffffffffff3720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a54720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5550102030405060708090a0b0c0d0e0f106701a5489f1720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52872150102030405060708090a0b0c0d0e0f1024ffffffffffffffff3720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a54720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5550102030405060708090a0b0c0d0e0f106701a534ffffffffffffffff5833150102030405060708090a0b0c0d0e0f102720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5640000000000000080750102030405060708090a0b0c0d0e0f10
+struct be_block_client::contacts::Pinned
+  keeps unknown
+  1 root: option<[u8; 32]>
+  2 escrow: option<be_block_protocol::EscrowKey>
+  3 made: u64
+struct be_block_client::refs::Session
+  keeps unknown
+  1 role: be_block_client::refs::kept_rows::KeptRole
+  2 kind: be_block_client::refs::kept_rows::KeptOrganizationKind
+  3 escrows: [be_block_protocol::EscrowKey]
+  4 pinned: be_block_client::contacts::Pinned
+  5 server: option<be_block_client::refs::kept_rows::KeptServer>
+  6 server_offset: option<i64>
+  7 database: option<uuid>
+enum be_block_client::refs::kept_rows::KeptOrganizationKind
+  grows
+  1 Company: ()
+  2 Personal: ()
+enum be_block_client::refs::kept_rows::KeptRole
+  grows
+  1 Administrator: ()
+  2 Editor: ()
+  3 Guest: ()
+struct be_block_client::refs::kept_rows::KeptServer
+  1 account: uuid
+  2 public: [u8; 32]
+struct be_block_protocol::EscrowKey
+  1 id: uuid
+  2 epoch: u64
+  3 public: [u8; 32]
+  4 head: [u8; 32]
+  5 maker: uuid
+  6 signature: [u8]
+
+frozen be_block_client::refs::UnnamedKey
+  golden 18251720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52701a5
+struct be_block_client::refs::UnnamedKey
+  1 object: be_lib_parts::hash::Hash
+  2 store: [u8]
+newtype be_lib_parts::hash::Hash: [u8; 32]
+
+frozen be_block_client::refs::Unsealed
+  golden 187d150102030405060708090a0b0c0d0e0f10250102030405060708090a0b0c0d0e0f105701a56826170474657874270474657874370474657874491205010102030405060708090a0b0c0d0e0f1074ffffffffffffffff88251720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52701a5
+struct be_block_client::peer::log::Said
+  1 salt: [u8; 32]
+  2 bytes: [u8]
+struct be_block_client::refs::Unsealed
+  1 block: uuid
+  2 id: uuid
+  3 retired salt: ?
+  4 retired bytes: ?
+  5 signature: [u8]
+  6 announcement: option<be_block_client::refs::kept_ops::KeptAnnouncement>
+  7 redacts: option<u64>
+  8 said: be_block_client::peer::log::Said
+struct be_block_client::refs::kept_ops::KeptAnnouncement
+  1 key: text
+  2 text: text
+  3 several: text
+  4 mentions: [uuid]
+
+frozen be_block_client::refs::Unsent
+  golden 18fd12011720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a524000000000000008039e00801dd150102030405060708090a0b0c0d0e0f10210138c818c6150102030405060708090a0b0c0d0e0f10250102030405060708090a0b0c0d0e0f103801104701a5591205010102030405060708090a0b0c0d0e0f10650102030405060708090a0b0c0d0e0f10786d193108012e150102030405060708090a0b0c0d0e0f10250102030405060708090a0b0c0d0e0f1038011044ffffffffffffffff2938080135150102030405060708090a0b0c0d0e0f102811150102030405060708090a0b0c0d0e0f10550102030405060708090a0b0c0d0e0f1081019701a5a701a5b1014803180110
+struct be_block_client::peer::log::Said
+  1 salt: [u8; 32]
+  2 bytes: [u8]
+struct be_block_client::refs::Appending
+  1 block: uuid
+  2 id: uuid
+  3 payload: [u8]
+  4 signature: [u8]
+  5 announces: option<be_block_client::refs::announcements::Made>
+  6 redacts: option<u64>
+enum be_block_client::refs::Aside
+  grows
+  1 Refused: be_block_client::refs::kept_ops::KeptCode
+  2 KeyOutdated: ()
+  3 Withheld: ()
+  4 Misplaced: ()
+  5 Uncombined: ()
+struct be_block_client::refs::Creation
+  1 block: uuid
+  2 content_type: uuid
+  3 parent: be_block_graph::BlockParent
+  4 metadata: [u8]
+  5 references: [uuid]
+  6 key: uuid
+  7 keys: be_block_client::refs::kept_ops::KeptKeys
+  8 owner_only: bool
+  9 root: [u8]
+  10 placement: [u8]
+  11 unchecked: bool
+struct be_block_client::refs::Defining
+  1 block: uuid
+  2 metadata: [u8]
+  3 references: [uuid]
+struct be_block_client::refs::Holding
+  1 block: uuid
+  2 objects: [be_lib_parts::hash::Hash]
+  3 lasting: bool
+struct be_block_client::refs::Moving
+  1 block: uuid
+  2 parent: be_block_graph::BlockParent
+  3 from: option<be_block_graph::BlockParent>
+  4 unplaced: option<be_block_graph::Unplaced>
+struct be_block_client::refs::Pending
+  1 block: uuid
+  2 commit: be_block_commit::commit::CommitId
+  3 expected: option<be_block_commit::commit::CommitId>
+  4 parents: [be_block_commit::commit::CommitId]
+  5 chunks: [be_lib_parts::hash::Hash]
+  6 time: i64
+  7 pinned: bool
+  8 references: [uuid]
+  9 metadata: [u8]
+  10 retired journal: ?
+  11 retired journaled: ?
+  12 retired numbered: ?
+  13 whole: bool
+  14 journals: be_block_client::refs::kept_ops::OfBuild
+struct be_block_client::refs::Unsealed
+  1 block: uuid
+  2 id: uuid
+  3 retired salt: ?
+  4 retired bytes: ?
+  5 signature: [u8]
+  6 announcement: option<be_block_client::refs::kept_ops::KeptAnnouncement>
+  7 redacts: option<u64>
+  8 said: be_block_client::peer::log::Said
+struct be_block_client::refs::Unsent
+  1 head: option<be_block_commit::commit::CommitId>
+  2 since: i64
+  3 ops: [be_block_client::refs::kept_ops::Waits]
+  4 refused: option<be_block_client::refs::kept_ops::KeptAside>
+struct be_block_client::refs::announcements::Made
+  1 key: text
+  2 sealed: [u8]
+  3 several: text
+  4 mentions: [uuid]
+struct be_block_client::refs::kept_ops::Built
+  1 of: be_lib_parts::hash::Hash
+  2 value: [u8]
+struct be_block_client::refs::kept_ops::KeptAnnouncement
+  1 key: text
+  2 text: text
+  3 several: text
+  4 mentions: [uuid]
+newtype be_block_client::refs::kept_ops::KeptAside: be_block_client::refs::Aside
+enum be_block_client::refs::kept_ops::KeptCode
+  open
+  1 Unsaid: ()
+  2 AlreadyExists: ()
+  3 OverQuota: ()
+  4 Invalid: ()
+  5 TooLarge: ()
+  6 Policy: ()
+  7 Denied: ()
+  8 NotFound: ()
+struct be_block_client::refs::kept_ops::KeptKey
+  1 id: uuid
+  2 block: uuid
+  3 kind: be_block_protocol::types::KeyKind
+  4 epoch: u64
+struct be_block_client::refs::kept_ops::KeptKeys
+  1 keys: [be_block_client::refs::kept_ops::KeptKey]
+  2 wrapped: [be_block_client::refs::kept_ops::KeptWrap]
+enum be_block_client::refs::kept_ops::KeptOp
+  grows
+  1 Create: be_block_client::refs::Creation
+  2 Publish: be_block_client::refs::Pending
+  3 Move: be_block_client::refs::Moving
+  4 Define: be_block_client::refs::Defining
+  5 Hold: be_block_client::refs::Holding
+  6 Append: be_block_client::refs::Appending
+  7 Unsealed: be_block_client::refs::Unsealed
+enum be_block_client::refs::kept_ops::KeptUnder
+  grows
+  1 Key: uuid
+  2 Account: uuid
+struct be_block_client::refs::kept_ops::KeptWrap
+  1 key: uuid
+  2 wrapped_by: be_block_client::refs::kept_ops::KeptUnder
+  3 sealed_by: option<[u8; 32]>
+  4 sealed_to: option<[u8; 32]>
+  5 sender: uuid
+  6 sealed: [u8]
+struct be_block_client::refs::kept_ops::OfBuild
+  1 kept: option<be_block_client::refs::kept_ops::Built>
+struct be_block_client::refs::kept_ops::Waits
+  keeps unknown
+  1 block: uuid
+  2 creates: bool
+  3 op: be_block_client::refs::kept_ops::KeptOp
+newtype be_block_commit::commit::CommitId: be_lib_parts::hash::Hash
+enum be_block_graph::BlockParent
+  grows
+  1 Detached: ()
+  2 Root: ()
+  3 Block: uuid
+struct be_block_graph::Unplaced
+  1 over: option<be_block_commit::commit::CommitId>
+enum be_block_protocol::types::KeyKind
+  closed
+  1 Data: ()
+  2 Scope: ()
+  3 Escrow: ()
+newtype be_lib_parts::hash::Hash: [u8; 32]
+
+frozen be_block_client::refs::WrapKey
+  golden 1824150102030405060708090a0b0c0d0e0f102811150102030405060708090a0b0c0d0e0f10
+struct be_block_client::refs::WrapKey
+  1 key: uuid
+  2 wrapped_by: be_block_client::refs::kept_ops::KeptUnder
+enum be_block_client::refs::kept_ops::KeptUnder
+  grows
+  1 Key: uuid
+  2 Account: uuid
+
+frozen be_block_client::refs::announcements::Made
+  golden 18231704746578742701a5370474657874491205010102030405060708090a0b0c0d0e0f10
+struct be_block_client::refs::announcements::Made
+  1 key: text
+  2 sealed: [u8]
+  3 several: text
+  4 mentions: [uuid]
+
+frozen be_block_client::refs::kept_ops::Built
+  golden 18251720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52701a5
+struct be_block_client::refs::kept_ops::Built
+  1 of: be_lib_parts::hash::Hash
+  2 value: [u8]
+newtype be_lib_parts::hash::Hash: [u8; 32]
+
+frozen be_block_client::refs::kept_ops::KeptAnnouncement
+  golden 1826170474657874270474657874370474657874491205010102030405060708090a0b0c0d0e0f10
+struct be_block_client::refs::kept_ops::KeptAnnouncement
+  1 key: text
+  2 text: text
+  3 several: text
+  4 mentions: [uuid]
+
+frozen be_block_client::refs::kept_ops::KeptAside
+  golden 1803180110
+  golden 180120
+  golden 180130
+  golden 180140
+  golden 180150
+enum be_block_client::refs::Aside
+  grows
+  1 Refused: be_block_client::refs::kept_ops::KeptCode
+  2 KeyOutdated: ()
+  3 Withheld: ()
+  4 Misplaced: ()
+  5 Uncombined: ()
+newtype be_block_client::refs::kept_ops::KeptAside: be_block_client::refs::Aside
+enum be_block_client::refs::kept_ops::KeptCode
+  open
+  1 Unsaid: ()
+  2 AlreadyExists: ()
+  3 OverQuota: ()
+  4 Invalid: ()
+  5 TooLarge: ()
+  6 Policy: ()
+  7 Denied: ()
+  8 NotFound: ()
+
+frozen be_block_client::refs::kept_ops::KeptCode
+  golden 180110
+  golden 180120
+  golden 180130
+  golden 180140
+  golden 180150
+  golden 180160
+  golden 180170
+  golden 180180
+enum be_block_client::refs::kept_ops::KeptCode
+  open
+  1 Unsaid: ()
+  2 AlreadyExists: ()
+  3 OverQuota: ()
+  4 Invalid: ()
+  5 TooLarge: ()
+  6 Policy: ()
+  7 Denied: ()
+  8 NotFound: ()
+
+frozen be_block_client::refs::kept_ops::KeptKey
+  golden 182e150102030405060708090a0b0c0d0e0f10250102030405060708090a0b0c0d0e0f1038011044ffffffffffffffff
+struct be_block_client::refs::kept_ops::KeptKey
+  1 id: uuid
+  2 block: uuid
+  3 kind: be_block_protocol::types::KeyKind
+  4 epoch: u64
+enum be_block_protocol::types::KeyKind
+  closed
+  1 Data: ()
+  2 Scope: ()
+  3 Escrow: ()
+
+frozen be_block_client::refs::kept_ops::KeptKeys
+  golden 18b4193108012e150102030405060708090a0b0c0d0e0f10250102030405060708090a0b0c0d0e0f1038011044ffffffffffffffff297f08017c150102030405060708090a0b0c0d0e0f102811150102030405060708090a0b0c0d0e0f103720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a54720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5550102030405060708090a0b0c0d0e0f106701a5
+struct be_block_client::refs::kept_ops::KeptKey
+  1 id: uuid
+  2 block: uuid
+  3 kind: be_block_protocol::types::KeyKind
+  4 epoch: u64
+struct be_block_client::refs::kept_ops::KeptKeys
+  1 keys: [be_block_client::refs::kept_ops::KeptKey]
+  2 wrapped: [be_block_client::refs::kept_ops::KeptWrap]
+enum be_block_client::refs::kept_ops::KeptUnder
+  grows
+  1 Key: uuid
+  2 Account: uuid
+struct be_block_client::refs::kept_ops::KeptWrap
+  1 key: uuid
+  2 wrapped_by: be_block_client::refs::kept_ops::KeptUnder
+  3 sealed_by: option<[u8; 32]>
+  4 sealed_to: option<[u8; 32]>
+  5 sender: uuid
+  6 sealed: [u8]
+enum be_block_protocol::types::KeyKind
+  closed
+  1 Data: ()
+  2 Scope: ()
+  3 Escrow: ()
+
+frozen be_block_client::refs::kept_ops::KeptOp
+  golden 18fd110118fd0d01150102030405060708090a0b0c0d0e0f10250102030405060708090a0b0c0d0e0f103801104701a5591205010102030405060708090a0b0c0d0e0f10650102030405060708090a0b0c0d0e0f1078b4193108012e150102030405060708090a0b0c0d0e0f10250102030405060708090a0b0c0d0e0f1038011044ffffffffffffffff297f08017c150102030405060708090a0b0c0d0e0f102811150102030405060708090a0b0c0d0e0f103720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a54720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5550102030405060708090a0b0c0d0e0f106701a581019701a5a701a5b101
+  golden 18ee28ec150102030405060708090a0b0c0d0e0f102720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a53720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a54923070120a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a55923070120a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a56400000000000000807101891205010102030405060708090a0b0c0d0e0f109701a5d101e82718251720f565c487ebf44fcb9d97468fbe704414f9155a1a33c38168c0140ca9228c067f270110
+  golden 183d383b150102030405060708090a0b0c0d0e0f1028011038011048221720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+  golden 182a4828150102030405060708090a0b0c0d0e0f102701a5391205010102030405060708090a0b0c0d0e0f10
+  golden 183a5838150102030405060708090a0b0c0d0e0f102923070120a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a53101
+  golden 18586856150102030405060708090a0b0c0d0e0f10250102030405060708090a0b0c0d0e0f103701a54701a558231704746578742701a5370474657874491205010102030405060708090a0b0c0d0e0f1064ffffffffffffffff
+  golden 187f787d150102030405060708090a0b0c0d0e0f10250102030405060708090a0b0c0d0e0f105701a56826170474657874270474657874370474657874491205010102030405060708090a0b0c0d0e0f1074ffffffffffffffff88251720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52701a5
+struct be_block_client::peer::log::Said
+  1 salt: [u8; 32]
+  2 bytes: [u8]
+struct be_block_client::refs::Appending
+  1 block: uuid
+  2 id: uuid
+  3 payload: [u8]
+  4 signature: [u8]
+  5 announces: option<be_block_client::refs::announcements::Made>
+  6 redacts: option<u64>
+struct be_block_client::refs::Creation
+  1 block: uuid
+  2 content_type: uuid
+  3 parent: be_block_graph::BlockParent
+  4 metadata: [u8]
+  5 references: [uuid]
+  6 key: uuid
+  7 keys: be_block_client::refs::kept_ops::KeptKeys
+  8 owner_only: bool
+  9 root: [u8]
+  10 placement: [u8]
+  11 unchecked: bool
+struct be_block_client::refs::Defining
+  1 block: uuid
+  2 metadata: [u8]
+  3 references: [uuid]
+struct be_block_client::refs::Holding
+  1 block: uuid
+  2 objects: [be_lib_parts::hash::Hash]
+  3 lasting: bool
+struct be_block_client::refs::Moving
+  1 block: uuid
+  2 parent: be_block_graph::BlockParent
+  3 from: option<be_block_graph::BlockParent>
+  4 unplaced: option<be_block_graph::Unplaced>
+struct be_block_client::refs::Pending
+  1 block: uuid
+  2 commit: be_block_commit::commit::CommitId
+  3 expected: option<be_block_commit::commit::CommitId>
+  4 parents: [be_block_commit::commit::CommitId]
+  5 chunks: [be_lib_parts::hash::Hash]
+  6 time: i64
+  7 pinned: bool
+  8 references: [uuid]
+  9 metadata: [u8]
+  10 retired journal: ?
+  11 retired journaled: ?
+  12 retired numbered: ?
+  13 whole: bool
+  14 journals: be_block_client::refs::kept_ops::OfBuild
+struct be_block_client::refs::Unsealed
+  1 block: uuid
+  2 id: uuid
+  3 retired salt: ?
+  4 retired bytes: ?
+  5 signature: [u8]
+  6 announcement: option<be_block_client::refs::kept_ops::KeptAnnouncement>
+  7 redacts: option<u64>
+  8 said: be_block_client::peer::log::Said
+struct be_block_client::refs::announcements::Made
+  1 key: text
+  2 sealed: [u8]
+  3 several: text
+  4 mentions: [uuid]
+struct be_block_client::refs::kept_ops::Built
+  1 of: be_lib_parts::hash::Hash
+  2 value: [u8]
+struct be_block_client::refs::kept_ops::KeptAnnouncement
+  1 key: text
+  2 text: text
+  3 several: text
+  4 mentions: [uuid]
+struct be_block_client::refs::kept_ops::KeptKey
+  1 id: uuid
+  2 block: uuid
+  3 kind: be_block_protocol::types::KeyKind
+  4 epoch: u64
+struct be_block_client::refs::kept_ops::KeptKeys
+  1 keys: [be_block_client::refs::kept_ops::KeptKey]
+  2 wrapped: [be_block_client::refs::kept_ops::KeptWrap]
+enum be_block_client::refs::kept_ops::KeptOp
+  grows
+  1 Create: be_block_client::refs::Creation
+  2 Publish: be_block_client::refs::Pending
+  3 Move: be_block_client::refs::Moving
+  4 Define: be_block_client::refs::Defining
+  5 Hold: be_block_client::refs::Holding
+  6 Append: be_block_client::refs::Appending
+  7 Unsealed: be_block_client::refs::Unsealed
+enum be_block_client::refs::kept_ops::KeptUnder
+  grows
+  1 Key: uuid
+  2 Account: uuid
+struct be_block_client::refs::kept_ops::KeptWrap
+  1 key: uuid
+  2 wrapped_by: be_block_client::refs::kept_ops::KeptUnder
+  3 sealed_by: option<[u8; 32]>
+  4 sealed_to: option<[u8; 32]>
+  5 sender: uuid
+  6 sealed: [u8]
+struct be_block_client::refs::kept_ops::OfBuild
+  1 kept: option<be_block_client::refs::kept_ops::Built>
+newtype be_block_commit::commit::CommitId: be_lib_parts::hash::Hash
+enum be_block_graph::BlockParent
+  grows
+  1 Detached: ()
+  2 Root: ()
+  3 Block: uuid
+struct be_block_graph::Unplaced
+  1 over: option<be_block_commit::commit::CommitId>
+enum be_block_protocol::types::KeyKind
+  closed
+  1 Data: ()
+  2 Scope: ()
+  3 Escrow: ()
+newtype be_lib_parts::hash::Hash: [u8; 32]
+
+frozen be_block_client::refs::kept_ops::KeptUnder
+  golden 1811150102030405060708090a0b0c0d0e0f10
+  golden 1811250102030405060708090a0b0c0d0e0f10
+enum be_block_client::refs::kept_ops::KeptUnder
+  grows
+  1 Key: uuid
+  2 Account: uuid
+
+frozen be_block_client::refs::kept_ops::KeptWrap
+  golden 187c150102030405060708090a0b0c0d0e0f102811150102030405060708090a0b0c0d0e0f103720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a54720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5550102030405060708090a0b0c0d0e0f106701a5
+enum be_block_client::refs::kept_ops::KeptUnder
+  grows
+  1 Key: uuid
+  2 Account: uuid
+struct be_block_client::refs::kept_ops::KeptWrap
+  1 key: uuid
+  2 wrapped_by: be_block_client::refs::kept_ops::KeptUnder
+  3 sealed_by: option<[u8; 32]>
+  4 sealed_to: option<[u8; 32]>
+  5 sender: uuid
+  6 sealed: [u8]
+
+frozen be_block_client::refs::kept_ops::OfBuild
+  golden 182718251720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52701a5
+struct be_block_client::refs::kept_ops::Built
+  1 of: be_lib_parts::hash::Hash
+  2 value: [u8]
+struct be_block_client::refs::kept_ops::OfBuild
+  1 kept: option<be_block_client::refs::kept_ops::Built>
+newtype be_lib_parts::hash::Hash: [u8; 32]
+
+frozen be_block_client::refs::kept_ops::Waits
+  golden 18fd2801150102030405060708090a0b0c0d0e0f10210138fd110118fd0d01150102030405060708090a0b0c0d0e0f10250102030405060708090a0b0c0d0e0f103801104701a5591205010102030405060708090a0b0c0d0e0f10650102030405060708090a0b0c0d0e0f1078b4193108012e150102030405060708090a0b0c0d0e0f10250102030405060708090a0b0c0d0e0f1038011044ffffffffffffffff297f08017c150102030405060708090a0b0c0d0e0f102811150102030405060708090a0b0c0d0e0f103720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a54720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5550102030405060708090a0b0c0d0e0f106701a581019701a5a701a5b101
+struct be_block_client::peer::log::Said
+  1 salt: [u8; 32]
+  2 bytes: [u8]
+struct be_block_client::refs::Appending
+  1 block: uuid
+  2 id: uuid
+  3 payload: [u8]
+  4 signature: [u8]
+  5 announces: option<be_block_client::refs::announcements::Made>
+  6 redacts: option<u64>
+struct be_block_client::refs::Creation
+  1 block: uuid
+  2 content_type: uuid
+  3 parent: be_block_graph::BlockParent
+  4 metadata: [u8]
+  5 references: [uuid]
+  6 key: uuid
+  7 keys: be_block_client::refs::kept_ops::KeptKeys
+  8 owner_only: bool
+  9 root: [u8]
+  10 placement: [u8]
+  11 unchecked: bool
+struct be_block_client::refs::Defining
+  1 block: uuid
+  2 metadata: [u8]
+  3 references: [uuid]
+struct be_block_client::refs::Holding
+  1 block: uuid
+  2 objects: [be_lib_parts::hash::Hash]
+  3 lasting: bool
+struct be_block_client::refs::Moving
+  1 block: uuid
+  2 parent: be_block_graph::BlockParent
+  3 from: option<be_block_graph::BlockParent>
+  4 unplaced: option<be_block_graph::Unplaced>
+struct be_block_client::refs::Pending
+  1 block: uuid
+  2 commit: be_block_commit::commit::CommitId
+  3 expected: option<be_block_commit::commit::CommitId>
+  4 parents: [be_block_commit::commit::CommitId]
+  5 chunks: [be_lib_parts::hash::Hash]
+  6 time: i64
+  7 pinned: bool
+  8 references: [uuid]
+  9 metadata: [u8]
+  10 retired journal: ?
+  11 retired journaled: ?
+  12 retired numbered: ?
+  13 whole: bool
+  14 journals: be_block_client::refs::kept_ops::OfBuild
+struct be_block_client::refs::Unsealed
+  1 block: uuid
+  2 id: uuid
+  3 retired salt: ?
+  4 retired bytes: ?
+  5 signature: [u8]
+  6 announcement: option<be_block_client::refs::kept_ops::KeptAnnouncement>
+  7 redacts: option<u64>
+  8 said: be_block_client::peer::log::Said
+struct be_block_client::refs::announcements::Made
+  1 key: text
+  2 sealed: [u8]
+  3 several: text
+  4 mentions: [uuid]
+struct be_block_client::refs::kept_ops::Built
+  1 of: be_lib_parts::hash::Hash
+  2 value: [u8]
+struct be_block_client::refs::kept_ops::KeptAnnouncement
+  1 key: text
+  2 text: text
+  3 several: text
+  4 mentions: [uuid]
+struct be_block_client::refs::kept_ops::KeptKey
+  1 id: uuid
+  2 block: uuid
+  3 kind: be_block_protocol::types::KeyKind
+  4 epoch: u64
+struct be_block_client::refs::kept_ops::KeptKeys
+  1 keys: [be_block_client::refs::kept_ops::KeptKey]
+  2 wrapped: [be_block_client::refs::kept_ops::KeptWrap]
+enum be_block_client::refs::kept_ops::KeptOp
+  grows
+  1 Create: be_block_client::refs::Creation
+  2 Publish: be_block_client::refs::Pending
+  3 Move: be_block_client::refs::Moving
+  4 Define: be_block_client::refs::Defining
+  5 Hold: be_block_client::refs::Holding
+  6 Append: be_block_client::refs::Appending
+  7 Unsealed: be_block_client::refs::Unsealed
+enum be_block_client::refs::kept_ops::KeptUnder
+  grows
+  1 Key: uuid
+  2 Account: uuid
+struct be_block_client::refs::kept_ops::KeptWrap
+  1 key: uuid
+  2 wrapped_by: be_block_client::refs::kept_ops::KeptUnder
+  3 sealed_by: option<[u8; 32]>
+  4 sealed_to: option<[u8; 32]>
+  5 sender: uuid
+  6 sealed: [u8]
+struct be_block_client::refs::kept_ops::OfBuild
+  1 kept: option<be_block_client::refs::kept_ops::Built>
+struct be_block_client::refs::kept_ops::Waits
+  keeps unknown
+  1 block: uuid
+  2 creates: bool
+  3 op: be_block_client::refs::kept_ops::KeptOp
+newtype be_block_commit::commit::CommitId: be_lib_parts::hash::Hash
+enum be_block_graph::BlockParent
+  grows
+  1 Detached: ()
+  2 Root: ()
+  3 Block: uuid
+struct be_block_graph::Unplaced
+  1 over: option<be_block_commit::commit::CommitId>
+enum be_block_protocol::types::KeyKind
+  closed
+  1 Data: ()
+  2 Scope: ()
+  3 Escrow: ()
+newtype be_lib_parts::hash::Hash: [u8; 32]
+
+frozen be_block_client::refs::kept_rows::KeptAwaited
+  golden 18251923070120a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+struct be_block_client::refs::kept_rows::KeptAwaited
+  1 entries: set<[u8; 32]>
+
+frozen be_block_client::refs::kept_rows::KeptContacts
+  golden 18b019ae0801ab150102030405060708090a0b0c0d0e0f10289818621710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a53720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a547047465787457047465787424ffffffffffffffff34ffffffffffffffff4720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+struct be_block_client::contacts::OwnContact
+  keeps unknown
+  1 card: be_block_keys::ContactCard
+  2 verified: u64
+  3 through: u64
+  4 holds: option<be_block_keys::RecoveryPublic>
+struct be_block_client::refs::kept_rows::KeptContacts
+  keeps unknown
+  1 contacts: [(uuid, be_block_client::contacts::OwnContact)]
+struct be_block_keys::ContactCard
+  keeps unknown
+  1 account: [u8; 16]
+  2 public: be_block_keys::RecoveryPublic
+  3 signing: be_block_keys::SigningPublic
+  4 display_name: text
+  5 email: text
+newtype be_block_keys::RecoveryPublic: [u8; 32]
+newtype be_block_keys::SigningPublic: [u8; 32]
+
+frozen be_block_client::refs::kept_rows::KeptEntry
+  golden 185c14ffffffffffffffff250102030405060708090a0b0c0d0e0f10350102030405060708090a0b0c0d0e0f104400000000000000805720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a56701a57701a5
+struct be_block_client::refs::kept_rows::KeptEntry
+  1 seq: u64
+  2 id: uuid
+  3 author: uuid
+  4 arrival: i64
+  5 payload_hash: be_lib_parts::hash::Hash
+  6 signature: [u8]
+  7 payload: option<[u8]>
+newtype be_lib_parts::hash::Hash: [u8; 32]
+
+frozen be_block_client::refs::kept_rows::KeptLetGo
+  golden 18461844150102030405060708090a0b0c0d0e0f10250102030405060708090a0b0c0d0e0f103720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+struct be_block_client::refs::ListedBlock
+  1 root: uuid
+  2 content_type: uuid
+  3 head: option<be_block_commit::commit::CommitId>
+struct be_block_client::refs::kept_rows::KeptLetGo
+  1 listed: option<be_block_client::refs::ListedBlock>
+newtype be_block_commit::commit::CommitId: be_lib_parts::hash::Hash
+newtype be_lib_parts::hash::Hash: [u8; 32]
+
+frozen be_block_client::refs::kept_rows::KeptOrganization
+  golden 1894150102030405060708090a0b0c0d0e0f102704746578743801104801105975080172150102030405060708090a0b0c0d0e0f1024ffffffffffffffff3720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a54720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5550102030405060708090a0b0c0d0e0f106701a5
+struct be_block_client::refs::kept_rows::KeptOrganization
+  1 id: uuid
+  2 name: text
+  3 kind: be_block_client::refs::kept_rows::KeptOrganizationKind
+  4 role: be_block_client::refs::kept_rows::KeptRole
+  5 escrows: [be_block_protocol::EscrowKey]
+enum be_block_client::refs::kept_rows::KeptOrganizationKind
+  grows
+  1 Company: ()
+  2 Personal: ()
+enum be_block_client::refs::kept_rows::KeptRole
+  grows
+  1 Administrator: ()
+  2 Editor: ()
+  3 Guest: ()
+struct be_block_protocol::EscrowKey
+  1 id: uuid
+  2 epoch: u64
+  3 public: [u8; 32]
+  4 head: [u8; 32]
+  5 maker: uuid
+  6 signature: [u8]
+
+frozen be_block_client::refs::kept_rows::KeptOrganizationKind
+  golden 180110
+  golden 180120
+enum be_block_client::refs::kept_rows::KeptOrganizationKind
+  grows
+  1 Company: ()
+  2 Personal: ()
+
+frozen be_block_client::refs::kept_rows::KeptRedactions
+  golden 180914ffffffffffffffff
+struct be_block_client::refs::kept_rows::KeptRedactions
+  1 seen: u64
+
+frozen be_block_client::refs::kept_rows::KeptReplacement
+  golden 18221720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+struct be_block_client::refs::kept_rows::KeptReplacement
+  1 by: be_block_commit::commit::CommitId
+newtype be_block_commit::commit::CommitId: be_lib_parts::hash::Hash
+newtype be_lib_parts::hash::Hash: [u8; 32]
+
+frozen be_block_client::refs::kept_rows::KeptRole
+  golden 180110
+  golden 180120
+  golden 180130
+enum be_block_client::refs::kept_rows::KeptRole
+  grows
+  1 Administrator: ()
+  2 Editor: ()
+  3 Guest: ()
+
+frozen be_block_client::refs::kept_rows::KeptServer
+  golden 1833150102030405060708090a0b0c0d0e0f102720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+struct be_block_client::refs::kept_rows::KeptServer
+  1 account: uuid
+  2 public: [u8; 32]
+
+frozen be_block_client::refs::kept_rows::KeptSigners
+  golden 1834193208012f1720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a521013400000000000000804101
+struct be_block_client::refs::KnownSigner
+  1 key: [u8; 32]
+  2 verified: bool
+  3 replaced: option<i64>
+  4 superseded: bool
+struct be_block_client::refs::kept_rows::KeptSigners
+  1 known: [be_block_client::refs::KnownSigner]
+
+frozen be_block_client::refs::kept_rows::KeptSummary
+  golden 18e5150102030405060708090a0b0c0d0e0f10250102030405060708090a0b0c0d0e0f10380110450102030405060708090a0b0c0d0e0f105801106720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a57701a584ffffffffffffffff950102030405060708090a0b0c0d0e0f10a50102030405060708090a0b0c0d0e0f10b4ffffffffffffffffc50102030405060708090a0b0c0d0e0f10d101e8221720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5f1010140010444ffffffffffffffff0448ffffffffffffffff014c01
+struct be_block_client::refs::kept_rows::KeptSummary
+  1 id: uuid
+  2 content_type: uuid
+  3 access: be_block_graph::access::Access
+  4 author: option<uuid>
+  5 parent: option<be_block_graph::BlockParent>
+  6 head: option<be_block_commit::commit::CommitId>
+  7 metadata: [u8]
+  8 version: option<u64>
+  9 key: option<uuid>
+  10 scope: option<uuid>
+  11 changed: u64
+  12 entry: option<uuid>
+  13 held: bool
+  14 unplaced: option<be_block_graph::Unplaced>
+  15 opens_inside: bool
+  16 sets_access: bool
+  17 size: u64
+  18 tree_size: u64
+  19 owner_only: bool
+newtype be_block_commit::commit::CommitId: be_lib_parts::hash::Hash
+enum be_block_graph::BlockParent
+  grows
+  1 Detached: ()
+  2 Root: ()
+  3 Block: uuid
+struct be_block_graph::Unplaced
+  1 over: option<be_block_commit::commit::CommitId>
+enum be_block_graph::access::Access
+  grows
+  1 None: ()
+  2 KnowExists: ()
+  3 Join: ()
+  4 View: ()
+  5 Edit: ()
+  6 Manage: ()
+newtype be_lib_parts::hash::Hash: [u8; 32]
+
+frozen be_block_client::refs::kept_rows::KeptUnmade
+  golden 1814191205010102030405060708090a0b0c0d0e0f10
+struct be_block_client::refs::kept_rows::KeptUnmade
+  1 keys: [uuid]
+
+frozen be_block_client::refs::kept_rows::KeptUnsure
+  golden 180b1909080106190307010020
+struct be_block_client::refs::SentLowering
+  1 records: [[u8]]
+  2 op: be_block_client::refs::kept_ops::OfBuild
+struct be_block_client::refs::kept_ops::Built
+  1 of: be_lib_parts::hash::Hash
+  2 value: [u8]
+struct be_block_client::refs::kept_ops::OfBuild
+  1 kept: option<be_block_client::refs::kept_ops::Built>
+struct be_block_client::refs::kept_rows::KeptUnsure
+  1 sent: [be_block_client::refs::SentLowering]
+newtype be_lib_parts::hash::Hash: [u8; 32]
+
+frozen be_block_client::refs::kept_rows::KeptWorkspaces
+  golden 18961994080191150102030405060708090a0b0c0d0e0f10270474657874380110480110597208016f150102030405060708090a0b0c0d0e0f1024ffffffffffffffff3720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a54720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5550102030405060708090a0b0c0d0e0f10
+struct be_block_client::refs::kept_rows::KeptOrganization
+  1 id: uuid
+  2 name: text
+  3 kind: be_block_client::refs::kept_rows::KeptOrganizationKind
+  4 role: be_block_client::refs::kept_rows::KeptRole
+  5 escrows: [be_block_protocol::EscrowKey]
+enum be_block_client::refs::kept_rows::KeptOrganizationKind
+  grows
+  1 Company: ()
+  2 Personal: ()
+enum be_block_client::refs::kept_rows::KeptRole
+  grows
+  1 Administrator: ()
+  2 Editor: ()
+  3 Guest: ()
+struct be_block_client::refs::kept_rows::KeptWorkspaces
+  1 organizations: [be_block_client::refs::kept_rows::KeptOrganization]
+struct be_block_protocol::EscrowKey
+  1 id: uuid
+  2 epoch: u64
+  3 public: [u8; 32]
+  4 head: [u8; 32]
+  5 maker: uuid
+  6 signature: [u8]
+
+frozen be_block_client::refs::kept_rows::KeptWrapped
+  golden 188714ffffffffffffffff287c150102030405060708090a0b0c0d0e0f102811150102030405060708090a0b0c0d0e0f103720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a54720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5550102030405060708090a0b0c0d0e0f106701a5
+enum be_block_client::refs::kept_ops::KeptUnder
+  grows
+  1 Key: uuid
+  2 Account: uuid
+struct be_block_client::refs::kept_ops::KeptWrap
+  1 key: uuid
+  2 wrapped_by: be_block_client::refs::kept_ops::KeptUnder
+  3 sealed_by: option<[u8; 32]>
+  4 sealed_to: option<[u8; 32]>
+  5 sender: uuid
+  6 sealed: [u8]
+struct be_block_client::refs::kept_rows::KeptWrapped
+  1 sequence: u64
+  2 wrap: be_block_client::refs::kept_ops::KeptWrap
+
+frozen be_block_client::share_links::Handed
+  golden 18601814150102030405060708090a0b0c0d0e0f102701a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a53720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5470474657874
+struct be_block_client::share_links::Handed
+  1 scope: option<be_block_client::share_links::HandedKey>
+  2 block_root: [u8; 32]
+  3 organization_root: option<[u8; 32]>
+  4 name: text
+struct be_block_client::share_links::HandedKey
+  1 key: uuid
+  2 carried: [u8]
+
+frozen be_block_client::share_links::HandedKey
+  golden 1814150102030405060708090a0b0c0d0e0f102701a5
+struct be_block_client::share_links::HandedKey
+  1 key: uuid
+  2 carried: [u8]
+
+frozen be_block_client::share_links::KeptShare
+  golden 18491701a5250102030405060708090a0b0c0d0e0f10350102030405060708090a0b0c0d0e0f104720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a55101
+struct be_block_client::share_links::KeptShare
+  1 code: [u8]
+  2 organization: uuid
+  3 block: uuid
+  4 root: [u8; 32]
+  5 made: bool
+
+frozen be_block_client::transfer::BlockFile
+  golden 18cf19cd0801ca150102030405060708090a0b0c0d0e0f10250102030405060708090a0b0c0d0e0f1034ffffffffffffffff482c1914080111150102030405060708090a0b0c0d0e0f102914080111150102030405060708090a0b0c0d0e0f10591205010102030405060708090a0b0c0d0e0f1067007959080156150102030405060708090a0b0c0d0e0f1024ffffffffffffffff350102030405060708090a0b0c0d0e0f10450102030405060708090a0b0c0d0e0f10540000000000000080850102030405060708090a0b0c0d0e0f10
+struct be_block_client::peer::log::ExportedEntry
+  keeps unknown
+  1 block: uuid
+  2 seq: u64
+  3 id: uuid
+  4 author: uuid
+  5 arrival: i64
+  6 said: option<be_block_client::peer::log::Said>
+  7 signature: [u8]
+  8 organization: uuid
+struct be_block_client::peer::log::Said
+  1 salt: [u8; 32]
+  2 bytes: [u8]
+struct be_block_client::transfer::BlockFile
+  1 blocks: [be_block_client::transfer::SavedBlock]
+struct be_block_client::transfer::SavedBlock
+  1 id: uuid
+  2 block_type: uuid
+  3 parent: option<u64>
+  4 metadata: be_block_content::metadata::BlockMetadata
+  5 references: [uuid]
+  6 content: option<[u8]>
+  7 log: [be_block_client::peer::log::ExportedEntry]
+struct be_block_content::metadata::BlockMetadata
+  1 defined: map<uuid, [u8]>
+  2 derived: map<uuid, [u8]>
+
+frozen be_block_client::transfer::SavedBlock
+  golden 18f8150102030405060708090a0b0c0d0e0f10250102030405060708090a0b0c0d0e0f1034ffffffffffffffff48321917080114150102030405060708090a0b0c0d0e0f102701a52917080114150102030405060708090a0b0c0d0e0f102701a5591205010102030405060708090a0b0c0d0e0f106701a5798008017d150102030405060708090a0b0c0d0e0f1024ffffffffffffffff350102030405060708090a0b0c0d0e0f10450102030405060708090a0b0c0d0e0f1054000000000000008068221720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a57701a5850102030405060708090a0b0c0d0e0f10
+struct be_block_client::peer::log::ExportedEntry
+  keeps unknown
+  1 block: uuid
+  2 seq: u64
+  3 id: uuid
+  4 author: uuid
+  5 arrival: i64
+  6 said: option<be_block_client::peer::log::Said>
+  7 signature: [u8]
+  8 organization: uuid
+struct be_block_client::peer::log::Said
+  1 salt: [u8; 32]
+  2 bytes: [u8]
+struct be_block_client::transfer::SavedBlock
+  1 id: uuid
+  2 block_type: uuid
+  3 parent: option<u64>
+  4 metadata: be_block_content::metadata::BlockMetadata
+  5 references: [uuid]
+  6 content: option<[u8]>
+  7 log: [be_block_client::peer::log::ExportedEntry]
+struct be_block_content::metadata::BlockMetadata
+  1 defined: map<uuid, [u8]>
+  2 derived: map<uuid, [u8]>

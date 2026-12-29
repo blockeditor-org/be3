@@ -1,0 +1,33 @@
+# What each frozen Schema type of this crate was (be-wasm-schema's frozen.rs): its golden bytes,
+# which every later build must still decode, and its descriptor, which every later build's is
+# checked against. Written only by hand, from what a frozen type's test prints.
+
+frozen be_block_content::metadata::Artifact
+  golden 182b16f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff250102030405060708090a0b0c0d0e0f103704746578744701a5
+struct be_block_content::metadata::Artifact
+  keeps unknown
+  1 source: reference
+  2 source_type: uuid
+  3 exporter: text
+  4 settings: [u8]
+
+frozen be_block_content::metadata::BlockMetadata
+  golden 18321917080114150102030405060708090a0b0c0d0e0f102701a52917080114150102030405060708090a0b0c0d0e0f102701a5
+struct be_block_content::metadata::BlockMetadata
+  1 defined: map<uuid, [u8]>
+  2 derived: map<uuid, [u8]>
+
+frozen be_block_content::metadata::DeletedFrom
+  golden 180110
+  golden 1811250102030405060708090a0b0c0d0e0f10
+enum be_block_content::metadata::DeletedFrom
+  closed
+  1 Root: ()
+  2 Block: uuid
+
+frozen be_block_content::metadata::Thumbhash
+  golden 180d1701a523ffffffff33ffffffff
+struct be_block_content::metadata::Thumbhash
+  1 hash: [u8]
+  2 width: u32
+  3 height: u32

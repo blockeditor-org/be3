@@ -1,0 +1,36 @@
+# What each frozen Schema type of this crate was (be-wasm-schema's frozen.rs): its golden bytes,
+# which every later build must still decode, and its descriptor, which every later build's is
+# checked against. Written only by hand, from what a frozen type's test prints.
+
+frozen be_block::account_block::AccountBlock
+  golden 18a91917080114150102030405060708090a0b0c0d0e0f102701a52917080114150102030405060708090a0b0c0d0e0f102701a53917080114150102030405060708090a0b0c0d0e0f102701a54917080114150102030405060708090a0b0c0d0e0f102701a55917080114150102030405060708090a0b0c0d0e0f102701a5692a0801271822150102030405060708090a0b0c0d0e0f10250102030405060708090a0b0c0d0e0f102701a5
+struct be_block::account_block::AccountBlock
+  keeps unknown
+  1 contacts: map<uuid, [u8]>
+  2 links: map<uuid, [u8]>
+  3 pins: map<uuid, [u8]>
+  4 shares: map<uuid, [u8]>
+  5 retired: map<uuid, [u8]>
+  6 log_heads: map<(uuid, uuid), [u8]>
+
+frozen be_block::workspace_settings::TagColor
+  golden 180110
+  golden 180120
+  golden 180130
+  golden 180140
+  golden 180150
+  golden 180160
+  golden 180170
+  golden 180180
+  golden 180190
+enum be_block::workspace_settings::TagColor
+  grows
+  1 Gray: () [default]
+  2 Blue: ()
+  3 Teal: ()
+  4 Green: ()
+  5 Yellow: ()
+  6 Orange: ()
+  7 Red: ()
+  8 Pink: ()
+  9 Purple: ()
