@@ -778,21 +778,13 @@ pub mod types {
         pub name: String,
     }
 
-    /// A block quick open offers, as a host's quick open offers it.
+    /// A block to open.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct OpenableBlock {
         pub block: BlockId,
         pub block_type: BlockTypeId,
         pub name: String,
-        /// What its row says under the name: where the block is (the names
-        /// of the blocks it lies in, the outermost first), or a search
-        /// hit's text.
-        pub detail: String,
-        /// Where in the block a search hit is (be-sdk-api's
-        /// `SearchLocation`, in be-wasm-ops' encoding), which opening it
-        /// shows; empty for none.
-        pub at: Vec<u8>,
     }
 
     /// A block's kept thumbnail as the stack keeps it (projects/be3/guides/blocks/host.md,
@@ -1769,11 +1761,6 @@ pub mod stack {
         /// `seen`: at once for any other generation, such as 0.
         #[standing]
         async fn block_types(seen: u64) -> BlockCatalog;
-        /// The blocks quick open offers for `text`: of all this account may view, those whose
-        /// names, or the names of the blocks they lie in, hold a word starting with each word
-        /// of it, then the search index's hits in content, once the index answered. For no
-        /// text, every block the graph holds, by name, those open in an editor first.
-        async fn find_blocks(text: String) -> Vec<OpenableBlock>;
         /// The kept thumbnail of `block`, placed as a preview, if it has one
         /// (projects/be3/guides/blocks/host.md, "Thumbnails"), or why it could not be read, such
         /// as its content not being on this device while it is offline.
@@ -1807,10 +1794,8 @@ pub mod stack {
             chunk: Vec<u8>,
             last: bool,
         ) -> Result<Option<Vec<u8>>, String>;
-        /// Opens `block` as the editor `opener` names asked to (its `open-block` action), or as
-        /// the session's editor would for none: the nearest editor placing it that shows blocks
-        /// shows it, as the stack routes an editor's own.
-        async fn open_block(opener: Option<OpenedIn>, block: OpenableBlock);
+        /// Opens `block` as the session's editor would.
+        async fn open_block(block: OpenableBlock);
         /// Opens `block` of `organization` as a pressed notification asks (the session's editor
         /// shows it): the organization opened first if another is, and the block once the stack
         /// lists it. Answered once it opened, or why not: no such organization of the account's,

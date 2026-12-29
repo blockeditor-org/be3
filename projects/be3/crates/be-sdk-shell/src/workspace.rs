@@ -515,24 +515,29 @@ impl Workspace {
         }
         let landing = open.block_type == WORKSPACE_TYPE && open.editor.is_none();
         self.landing_for.set(landing.then_some(open.block_id));
-        // Only a shell with files to show it in reveals a container there (the desktop has
-        // none, so it opens one in a window as it opens any block).
-        let files = self.state.value().files_tab.get().is_some();
-        if files && open.editor.is_none() && self.types().press(open.block_type) == Press::Zoom {
-            self.reveal(open.block_id, open.block_type, open.via);
-            return;
-        }
         let own = from == Some(open.block_id);
-        let tab = self.open(
+        let tab = self.show_item(
             TabItem::new(open.block_id, open.block_type)
                 .edited_with(open.editor)
                 .page(own && open.editor.is_some())
                 .after(from.and_then(|from| untrack(|| self.tab_meant(from)))),
             open.via,
         );
-        if open.keyboard {
+        if let Some(tab) = tab.filter(|_| open.keyboard) {
             self.layout().give_keyboard(&tab);
         }
+    }
+
+    /// Shows `item` in its tab, or a container in the files, which are none's tab.
+    fn show_item(&self, item: TabItem, via: Option<Uuid>) -> Option<TabId> {
+        // Only a shell with files to show it in reveals a container there (the desktop has
+        // none, so it opens one in a window as it opens any block).
+        let files = self.state.value().files_tab.get().is_some();
+        if files && item.editor.is_none() && self.types().press(item.block_type) == Press::Zoom {
+            self.reveal(item.id, item.block_type, via);
+            return None;
+        }
+        Some(self.open(item, via))
     }
 
     /// Names the tab the files are in, which `reveal` brings forward.
@@ -1561,6 +1566,49 @@ impl Workspace {
     }
 
     /// Starts a new file where a file made without a chosen place goes.
+    /// Asks where to go with the picker: what was shown lately, the folder of the document shown,
+    /// any other by its name or what it says, or one made there. It opens in a tab of its own, or
+    /// `beside` the document of a tab.
+    pub fn go_to(&self, beside: Option<TabId>) {
+        let shown = untrack(|| self.current_tab().and_then(|tab| self.tab(tab)));
+        let shown = shown.map(|item| item.id);
+        let recent = self.recent();
+        let documents = recent.tabs().flat_map(|tab| &tab.documents);
+        let mut listed = HashSet::from_iter(shown);
+        let recent = documents
+            .map(|held| held.block)
+            .filter(|block| listed.insert(*block))
+            .collect();
+        let place = shown.or_else(|| untrack(|| self.my_files()));
+        let workspace = *self;
+        self.editor.pick_block(
+            BlockFilter {
+                name: "Block".to_owned(),
+                place: Some(place.map_or(BlockParent::Unfiled, BlockParent::Block)),
+                recent: Some(recent),
+                ..BlockFilter::default()
+            },
+            PickAnchor::Centre,
+            move |picked: PickedBlock| {
+                if !workspace.state.is_alive() {
+                    return;
+                }
+                let name = picked.wants_a_name();
+                let item = TabItem::new(picked.block_id, picked.block_type).after(beside);
+                if let Some(tab) = workspace.show_item(item, None) {
+                    workspace.layout().give_keyboard(&tab);
+                }
+                if let Some(at) = picked.at {
+                    let host = workspace.host();
+                    host.go_to_block_at(picked.block_id, picked.block_type, at);
+                }
+                if name {
+                    workspace.open_rename(picked.block_id, PickAnchor::Centre);
+                }
+            },
+        );
+    }
+
     pub fn new_file(&self) {
         self.create_in(BlockParent::Root);
     }
@@ -1616,7 +1664,9 @@ impl Workspace {
                         picked.linked,
                     );
                 }
-                workspace.open(TabItem::new(picked.block_id, block_type), container);
+                // One made lies where the picker put it, which may be a folder gone into.
+                let via = container.filter(|_| !picked.placed);
+                workspace.show_item(TabItem::new(picked.block_id, block_type), via);
                 if picked.wants_a_name() {
                     workspace.open_rename(picked.block_id, PickAnchor::Centre);
                 }

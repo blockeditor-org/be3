@@ -1597,10 +1597,10 @@ impl Embedding {
     /// with the app running it, once.
     pub fn take_palette_ask(
         &self,
-    ) -> Option<(Embedded, EditorInstanceId, be_sdk_api::PaletteMode)> {
+    ) -> Option<(Embedded, EditorInstanceId)> {
         self.apps.iter().find_map(|app| {
-            let (editor, mode) = app.take_palette_ask()?;
-            Some((app.clone(), editor, mode))
+            let editor = app.take_palette_ask()?;
+            Some((app.clone(), editor))
         })
     }
 

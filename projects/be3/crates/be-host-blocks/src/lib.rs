@@ -21,7 +21,6 @@ pub mod instance_host;
 pub mod instance_services;
 pub mod members;
 pub mod placing;
-pub mod quick_open;
 pub mod read_from;
 pub mod reveals;
 pub mod served_app;
