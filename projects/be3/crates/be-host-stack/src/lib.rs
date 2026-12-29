@@ -281,6 +281,10 @@ pub struct UnsentEdit {
     pub entries: usize,
     /// How many blocks made in it wait with it (`UnsentBlock::made_in`).
     pub made_in: usize,
+    /// The names of the first two of those, for a row of up to three blocks to be told by name.
+    pub made_in_names: Vec<Option<String>>,
+    /// Whether the server never had it (`UnsentBlock::unmade`).
+    pub unmade: bool,
 }
 
 /// Why the server refused to make a block, in words for the person; its code goes to the log.
@@ -301,7 +305,7 @@ pub fn aside(why: be_block_client::Unsendable) -> &'static str {
         be_block_client::Unsendable::SetAside(aside) => aside,
         be_block_client::Unsendable::Entries => return "what was said in it could not be sent",
         be_block_client::Unsendable::Damaged => {
-            return "some of what was changed in it is damaged on this device, so not all of that can be sent";
+            return "a change to it is damaged on this device, so neither that nor what was changed since can be sent";
         }
     };
     match aside {
@@ -2044,36 +2048,43 @@ fn unsent_row(unsent: &be_block_client::UnsentBlock) -> Uuid {
 pub fn unsent() -> Vec<UnsentEdit> {
     with_seen(|shared| {
         let mut rows: Vec<UnsentEdit> = Vec::new();
+        let named = |block: Uuid| shared.graph.get(block)?.metadata.name();
         for unsent in shared.unsent.iter() {
             let block = unsent_row(unsent);
             let own = unsent.block == block;
-            let made_in = usize::from(unsent.made_in.is_some() && unsent.belongs_to.is_none());
-            match rows.iter_mut().find(|row| row.block == block) {
-                Some(row) => {
+            let row = match rows.iter().position(|row| row.block == block) {
+                Some(at) => {
+                    let row = &mut rows[at];
                     row.offerable &= unsent.may_be_sent();
                     row.kept_edits += unsent.kept_edits;
                     row.entries += unsent.entries;
-                    row.made_in += made_in;
                     if own {
+                        row.unmade = unsent.unmade;
                         row.name = row.name.take().or_else(|| unsent.name.clone());
                         row.aside = unsent.refused.or(row.aside);
                         row.refused = row.aside.map(aside);
                     }
+                    row
                 }
-                None => rows.push(UnsentEdit {
+                None => rows.push_mut(UnsentEdit {
                     block,
-                    name: shared
-                        .graph
-                        .get(block)
-                        .and_then(|node| node.metadata.name())
-                        .or_else(|| own.then(|| unsent.name.clone()).flatten()),
+                    name: named(block).or_else(|| own.then(|| unsent.name.clone()).flatten()),
                     offerable: unsent.may_be_sent(),
                     refused: unsent.refused.map(aside),
                     aside: unsent.refused,
                     kept_edits: unsent.kept_edits,
                     entries: unsent.entries,
-                    made_in,
+                    made_in: 0,
+                    made_in_names: Vec::new(),
+                    unmade: own && unsent.unmade,
                 }),
+            };
+            if unsent.made_in.is_some() && unsent.belongs_to.is_none() {
+                row.made_in += 1;
+                if row.made_in <= 2 {
+                    let name = named(unsent.block).or_else(|| unsent.name.clone());
+                    row.made_in_names.push(name);
+                }
             }
         }
         rows

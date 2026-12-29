@@ -100,12 +100,14 @@ impl<T: std::fmt::Debug> std::fmt::Debug for Part<T> {
 }
 
 /// Why a block's content does not open here: what the person is told, and whether it is damaged,
-/// or part of it nowhere to be found any more, rather than a newer build's or not all had.
+/// or part of it nowhere to be found any more, rather than a newer build's or not all had. `unsent`
+/// where only edits not sent yet are damaged, which the person may discard for it to open.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Unopened {
     pub told: String,
     pub damaged: bool,
     pub gone: bool,
+    pub unsent: bool,
 }
 
 /// What an import staged for a block, shown until its replica has it (`Edit::ShowStaged`).

@@ -960,6 +960,14 @@ impl Op {
             _ => false,
         }
     }
+
+    /// Why this build can not read it, where it can not.
+    pub fn misread(&self) -> Option<Misread> {
+        match self {
+            Self::Unread(waits) => waits.misread(),
+            _ => None,
+        }
+    }
 }
 
 /// Why what this device made of a block was set aside among the unsent, short of this account
@@ -999,9 +1007,10 @@ pub enum Unsendable {
     /// Only entries of its log were not sent (`Peer::refused_entries`), which its app shows and
     /// sends again.
     Entries,
-    /// Some of what this device keeps of it to be sent is damaged, so the block does not open until
-    /// the person lets go of that and of what stands on it (`Refs::edits_damaged`). What else is
-    /// unsent of it is listed once that is gone.
+    /// Some of it is damaged on this device, so neither that nor what was made of the block since can
+    /// be sent, until the person discards it. The block is shown as it is here until then
+    /// (`Refs::stuck`), or does not open where edits no commit holds yet are damaged
+    /// (`Refs::edits_damaged`). What else is unsent of it, set aside before, is listed after.
     Damaged,
 }
 
@@ -1095,6 +1104,9 @@ pub struct UnsentBlock {
     /// The topmost block it was made in that was set aside before the server had it: the server
     /// takes neither without the other, so both are restored or discarded together.
     pub made_in: Option<Uuid>,
+    /// Whether the server never had the block (`Peer::uncreated`), so that discarding this lets go
+    /// of all of it.
+    pub unmade: bool,
     /// The block it belongs to, when it is one its parent holds by its metadata (its settings,
     /// search index, thumbnail or an edit kind: `be_block_graph::held_by_metadata`), which a
     /// person knows only as that block.
@@ -1114,6 +1126,7 @@ impl UnsentBlock {
     pub fn lost(&self) -> bool {
         self.access.is_some_and(|access| match self.refused {
             None => !access.can_edit(),
+            // Set aside as lost with the rest of the block once the drain hears of it.
             Some(Unsendable::Damaged) => false,
             Some(_) => !access.can_view(),
         })
@@ -1171,6 +1184,8 @@ struct Outbox {
     by_block: HashMap<Uuid, BTreeSet<u64>>,
     /// Those of a block that publish a merge (`Pending::brings_in`).
     merges: HashMap<Uuid, BTreeSet<u64>>,
+    /// Those of a block that are damaged, so that no build reads them (`Op::Unread`).
+    damaged: HashMap<Uuid, BTreeSet<u64>>,
     /// The operations read so far, for tests that bound the work a read costs: those read by
     /// block (`of`) and every one a whole-outbox read (`values`, `iter`) passes.
     #[cfg(test)]
@@ -1181,12 +1196,16 @@ impl Outbox {
     fn insert(&mut self, sequence: u64, op: Op) {
         let block = op.block();
         let merges = matches!(&op, Op::Publish(pending) if pending.brings_in().next().is_some());
+        let damaged = op.misread() == Some(Misread::Damaged);
         if let Some(old) = self.ops.insert(sequence, op) {
             self.unindex(sequence, old.block());
         }
         self.by_block.entry(block).or_default().insert(sequence);
         if merges {
             self.merges.entry(block).or_default().insert(sequence);
+        }
+        if damaged {
+            self.damaged.entry(block).or_default().insert(sequence);
         }
     }
 
@@ -1197,7 +1216,7 @@ impl Outbox {
     }
 
     fn unindex(&mut self, sequence: u64, block: Uuid) {
-        for index in [&mut self.by_block, &mut self.merges] {
+        for index in [&mut self.by_block, &mut self.merges, &mut self.damaged] {
             if let Some(held) = index.get_mut(&block) {
                 held.remove(&sequence);
                 if held.is_empty() {
@@ -1322,6 +1341,15 @@ struct State {
     /// (`may_edit_again`). Forgetting a block keeps its mark: its replica may still be open,
     /// and a block forgotten comes back marked.
     dropped: HashSet<Uuid>,
+    /// Those of them whose open replica still holds what was discarded as damaged: a join, which
+    /// may be that replica's, lifts no mark of one (`joined_to_edit`).
+    letting_go: HashSet<Uuid>,
+    /// How often what waited of a block was discarded since this device started, so that what was
+    /// begun before the last is dropped with it (`Peer::seal`).
+    discards: HashMap<Uuid, u64>,
+    /// The blocks this device made that wait with something damaged, and that the server was
+    /// asked for since this device started and does not have (`Peer::drain_unread`).
+    absent: HashSet<Uuid>,
     /// The seals taken out of the outbox as the server refused them for good
     /// (`withdraw_numbered`), and why: what goes on one is refused too.
     withdrawn: HashMap<CommitId, Aside>,
@@ -3763,12 +3791,27 @@ impl Refs {
         self.state.lock().unwrap().dropped.iter().copied().collect()
     }
 
-    /// The server answered that this account may edit `block` (a join's `may-edit`): its edits
-    /// are kept again where they were discarded (`discard_unsent`). A listing that says so is
-    /// not enough, as it may be older than the access that lost it.
+    /// The server answered that this account may edit `block` (a join's `may-edit`): as
+    /// `may_edit_again`, unless a replica still holds what was discarded of it as damaged.
+    pub fn joined_to_edit(&self, block: Uuid) -> Result<(), StoreError> {
+        let letting_go = self.state.lock().unwrap().letting_go.contains(&block);
+        match letting_go {
+            true => Ok(()),
+            false => self.may_edit_again(block),
+        }
+    }
+
+    /// This account may edit `block` (`joined_to_edit`), and no replica holds what was discarded of
+    /// it as damaged any more: its edits are kept again where they were discarded
+    /// (`discard_unsent`, `discard_stuck`). A listing that says so is not enough, as it may be older
+    /// than the access that lost it.
     pub fn may_edit_again(&self, block: Uuid) -> Result<(), StoreError> {
-        if !self.state.lock().unwrap().dropped.remove(&block) {
-            return Ok(());
+        {
+            let mut state = self.state.lock().unwrap();
+            state.letting_go.remove(&block);
+            if !state.dropped.remove(&block) {
+                return Ok(());
+            }
         }
         self.write(vec![gone_row(Table::Dropped, &block)])
     }
@@ -5021,7 +5064,10 @@ impl Refs {
                     .unsent
                     .get(&block)
                     .is_some_and(|unsent| unsent.holds_creation_of(block));
-            let falls_back = !uncreated && head.is_some_and(|head| commits.contains(&head));
+            // A commit that does not read may be the head: it is not told which it was.
+            let unread = ops.iter().any(|op| matches!(op, Op::Unread(_)));
+            let falls_back =
+                !uncreated && (unread || head.is_some_and(|head| commits.contains(&head)));
             if edit.is_some() && !falls_back {
                 head = ops.iter().rev().find_map(|op| match op {
                     Op::Publish(pending) => Some(pending.commit),
@@ -5091,15 +5137,101 @@ impl Refs {
         }
     }
 
-    /// Whether an operation of `block` waits that this build can not read (`Op::Unread`), or
-    /// something else kept of it does not read (`unread`).
-    pub fn holds_unread(&self, block: Uuid) -> bool {
-        if self.unread(block).is_some() {
-            return true;
-        }
+    /// Why an operation of `block` that waits (`Op::Unread`), or something else kept of it
+    /// (`unread`), does not read, if one does not.
+    pub fn holds_unread(&self, block: Uuid) -> Option<Misread> {
         let state = self.state.lock().unwrap();
-        let mut waiting = state.outbox.of(block);
-        waiting.any(|(_, op)| matches!(op, Op::Unread(_)))
+        let waiting = state.outbox.of(block).filter_map(|(_, op)| op.misread());
+        waiting.chain(self.unread(block)).max()
+    }
+
+    /// Whether an operation of `block` waits that is damaged, so that neither it nor what was made
+    /// since is ever sent. Not while a newer build's waits too, which that build sends, nor where
+    /// something else kept of the block does not read but its edits that no commit holds yet
+    /// (`held_as_is`), nor before the server said that it does not have a block whose creation waits
+    /// (`absent`).
+    fn is_stuck(&self, state: &State, block: Uuid) -> bool {
+        state.outbox.damaged.contains_key(&block)
+            && !self.held_as_is(block)
+            && !state.outbox.of(block).any(|(_, op)| {
+                op.misread() == Some(Misread::Newer)
+                    || op.creates() && !state.absent.contains(&block)
+            })
+    }
+
+    /// Whether the server said that it does not have `block`, whose creation waits.
+    pub fn absent(&self, block: Uuid) -> bool {
+        self.state.lock().unwrap().absent.contains(&block)
+    }
+
+    /// The server does not have `block`, whose creation waits with something damaged: what waits
+    /// of it may be discarded (`is_stuck`).
+    pub fn found_absent(&self, block: Uuid) {
+        let mut state = self.state.lock().unwrap();
+        if state.absent.insert(block) {
+            state.unsent_revision += 1;
+        }
+    }
+
+    /// How often what waited of `block` was discarded since this device started.
+    pub fn discards(&self, block: Uuid) -> u64 {
+        let state = self.state.lock().unwrap();
+        state.discards.get(&block).copied().unwrap_or_default()
+    }
+
+    /// The blocks something damaged waits of.
+    pub fn damaged(&self) -> Vec<Uuid> {
+        let state = self.state.lock().unwrap();
+        state.outbox.damaged.keys().copied().collect()
+    }
+
+    /// `block`, if it is stuck (`is_stuck`), and where its creation waits too what was made in it,
+    /// each after the one it was made in.
+    fn stuck_in(&self, state: &State, block: Uuid) -> Vec<Uuid> {
+        if !self.is_stuck(state, block) {
+            return Vec::new();
+        }
+        let creating = |block: Uuid| state.outbox.of(block).any(|(_, op)| op.creates());
+        let mut blocks = vec![block];
+        let mut next = 0;
+        while let Some(above) = blocks.get(next).copied() {
+            next += 1;
+            if !creating(above) {
+                continue;
+            }
+            let made = state.placed.get(&BlockParent::Block(above));
+            let made = made.into_iter().flatten().copied();
+            blocks.extend(made.filter(|made| creating(*made)));
+        }
+        blocks
+    }
+
+    /// What discarding `block` lets go of as it is stuck (`stuck`), none when it is not.
+    pub fn stuck_with(&self, block: Uuid) -> Vec<Uuid> {
+        self.stuck_in(&self.state.lock().unwrap(), block)
+    }
+
+    /// The blocks that can never be sent as what waits of them is damaged, or of one they were
+    /// made in whose creation waits too: each with the topmost such block it was made in, or
+    /// itself.
+    pub fn stuck(&self) -> BTreeMap<Uuid, Uuid> {
+        let state = self.state.lock().unwrap();
+        let mut stuck = BTreeMap::new();
+        for top in state.outbox.damaged.keys() {
+            for block in self.stuck_in(&state, *top) {
+                let above = stuck.entry(block).or_insert(*top);
+                if block != *top {
+                    *above = *top;
+                }
+            }
+        }
+        let above = stuck.clone();
+        for top in stuck.values_mut() {
+            while above[&*top] != *top {
+                *top = above[&*top];
+            }
+        }
+        stuck
     }
 
     /// Whether `commit` waits in `block`'s outbox and the server's journal holds every edit in it
@@ -5475,6 +5607,58 @@ impl Refs {
         };
         self.write(rows)?;
         Ok(Some(unsent.ops))
+    }
+
+    /// Discards what waits of `block` and is damaged with all that waits since, and its edits that no
+    /// commit holds yet, the damaged ones too, as they go on what is lost. What waited before that
+    /// stays, to be sent, and so does what was set aside. A block that goes for what it was made in
+    /// (`stuck_with`), or whose own making goes, goes whole.
+    ///
+    /// It may be edited on: its edits are refused only until its open replica is gone
+    /// (`may_edit_again`), so in this run alone. The operations discarded, none of a block that is
+    /// left as it is (`held_as_is`).
+    pub fn discard_stuck(&self, block: Uuid) -> Result<Option<Vec<Op>>, StoreError> {
+        if self.held_as_is(block) {
+            return Ok(None);
+        }
+        let mut rows = Vec::new();
+        let mut ops = Vec::new();
+        {
+            let mut state = self.state.lock().unwrap();
+            let damaged = state.outbox.damaged.get(&block);
+            let first = damaged.and_then(|at| at.first().copied());
+            let first = first.filter(|_| !state.outbox.of(block).any(|(_, op)| op.creates()));
+            let waiting = state.outbox.of(block).map(|(at, _)| *at);
+            let goes: Vec<u64> = waiting.filter(|at| Some(*at) >= first).collect();
+            for sequence in goes {
+                ops.extend(state.outbox.remove(&sequence));
+                rows.push(gone_row(Table::Outbox, &sequence));
+            }
+            if first.is_none()
+                && let Some(unsent) = state.unsent.remove(&block)
+            {
+                rows.push(gone_row(Table::Unsent, &block));
+                ops.extend(unsent.ops);
+            }
+            state.unsent_revision += 1;
+            *state.discards.entry(block).or_default() += 1;
+            state.absent.remove(&block);
+            state.dropped.insert(block);
+            state.letting_go.insert(block);
+            Self::head_falls_back(&mut state, block, &mut rows);
+            rows.extend(state.unsealed_gone(block, true));
+            state.unsealed_go(block, true);
+            Self::forget_replaced(&mut state, block, &mut rows);
+            let mut unread = self.unread.lock().unwrap();
+            for damaged in unread.edits.remove(&block).unwrap_or_default() {
+                if let Some(kept) = unread.rows.get_mut(&damaged.table) {
+                    kept.remove(&damaged.key);
+                }
+                rows.push(damaged);
+            }
+        }
+        self.write(rows)?;
+        Ok(Some(ops))
     }
 }
 

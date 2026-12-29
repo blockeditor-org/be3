@@ -1,8 +1,9 @@
+use be_block_content::Misread;
 use be_type_text::TextBlock;
 
 use super::*;
 
-/// An operation a newer build wrote, or a damaged one, does not keep the account from opening: all
+/// An operation a newer build wrote does not keep the account from opening: all
 /// that was made offline of other blocks goes up, and what was made of its own waits, with what was
 /// made in a block it makes, until a build reads it. A block is not made while what waits of it does
 /// not read: that may move it from where others would see it.
@@ -40,29 +41,9 @@ async fn what_waits_and_does_not_read_holds_back_its_block_alone() {
     // Turns the first operation of each of `first` and `made`, and the second of `later`, into one
     // of another kind, or back.
     let turn = || {
-        let database = rusqlite::Connection::open(&file.0).unwrap();
         for (block, nth) in [(first, 0), (made, 0), (later, 1)] {
-            let (key, mut value): (Vec<u8>, Vec<u8>) = database
-                .query_row(
-                    "SELECT key, value FROM refs WHERE kind = ?1 AND instr(value, ?2) > 0
-                     ORDER BY key LIMIT 1 OFFSET ?3",
-                    rusqlite::params![refs::Table::Outbox.code(), block.as_bytes(), nth],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
-                )
-                .unwrap();
-            // Its block, whether it makes that (told only if so), then the operation: a field
-            // and its length, and the kind of operation, which becomes one no build has.
-            let kind = match block == made {
-                true => 28,
-                false => 26,
-            };
-            value[kind] ^= 0x80;
-            database
-                .execute(
-                    "UPDATE refs SET value = ?2 WHERE kind = ?1 AND key = ?3",
-                    rusqlite::params![refs::Table::Outbox.code(), value, key],
-                )
-                .unwrap();
+            // Its kind's number is four bits of the first byte.
+            file.change_waiting(block, nth, |operation| operation[0] ^= 0x80);
         }
     };
     turn();
@@ -71,19 +52,24 @@ async fn what_waits_and_does_not_read_holds_back_its_block_alone() {
         let laptop = harness.device(&owner, &file.open(), &store).await;
         write(&laptop, first, "away, and since").await;
         let outcomes = laptop.drain(|_| false).await.unwrap();
-        let failed: Vec<Uuid> = (outcomes.iter())
+        let unread: Vec<Uuid> = (outcomes.iter())
             .filter_map(|outcome| match outcome {
-                Drained::Failed { block, .. } => Some(*block),
+                Drained::Unread {
+                    block,
+                    why: Misread::Newer,
+                } => Some(*block),
                 _ => None,
             })
             .collect();
-        assert_eq!(failed, [first, made, later], "{outcomes:?}");
+        assert_eq!(unread, [first, made, later], "{outcomes:?}");
         assert_eq!(text(&owner, second).await, "away");
         assert_eq!(text(&owner, first).await, "before");
         assert!(owner.summary(made).await.is_err());
         assert!(owner.summary(later).await.is_err());
         assert!(laptop.uncreated(made) && laptop.uncreated(inside));
         assert_eq!(text(&laptop, first).await, "away, and since");
+        assert!(laptop.unsent().is_empty(), "an update sends it");
+        assert!(laptop.discard_unsent(first).unwrap().is_empty());
         laptop.write_waiting().unwrap();
     }
     turn();

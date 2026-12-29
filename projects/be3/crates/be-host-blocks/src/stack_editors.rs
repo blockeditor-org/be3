@@ -1342,6 +1342,10 @@ impl RaisedTargets for Acting<'_> {
         self.editors.leaving.push(block);
     }
 
+    fn discard_unsent(&mut self, block: Uuid) {
+        be_host_stack::discard_unsent(block);
+    }
+
     fn keep_hosting(&mut self, block: Uuid, keep: bool) {
         self.editors.hosts.keep(block, keep);
     }
