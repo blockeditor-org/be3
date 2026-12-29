@@ -1,4 +1,5 @@
 use super::*;
 
 mod a_command_given_up_says_how_many_frames_the_program_drew_meanwhile;
+mod a_press_on_a_disabled_control_is_refused_by_name_and_not_by_place;
 mod a_recording_takes_only_the_pictures_of_frames_drawn_anew_after_its_first;
