@@ -8,7 +8,7 @@ use beui_view::types::{FontFamily, FontId, Overflow, TextAlign};
 use beui_view::types::{TextCaret, TextMark, TextScale};
 
 use crate::frame::ColorRole;
-use crate::material::held;
+use crate::material::{READABLE, SEEN, held};
 use crate::theme::{ThemeStore, use_theme};
 use crate::tokens::{Size, Space};
 use beui_view::types::SpanBackground;
@@ -382,7 +382,7 @@ pub fn Text(
     on_truncated: Callback<bool>,
     children: Children<TextChild>,
 ) -> NodeId {
-    let ink = use_ink();
+    let ink = use_ink(READABLE);
     let style = resolved(style, size, weight, family, italic, color);
     if style.get_untracked().heading.is_some() {
         component_accessibility(create_memo(move || match style.get().heading {
@@ -423,15 +423,17 @@ pub fn provide_on_glass(on: bool) {
     provide_context(OnGlass(on));
 }
 
-/// The colour text of a role is drawn in where it is built.
-fn use_ink() -> impl Fn(TextColor) -> Color + Copy + 'static {
+/// The colour what is written in a role is drawn in where it is built, with `least` contrast where
+/// that is on glass.
+fn use_ink(least: f32) -> impl Fn(TextColor) -> Color + Copy + 'static {
     let theme = use_theme();
     let on_glass = use_context::<OnGlass>().is_some_and(|OnGlass(on)| on);
     move |role| match role {
         // Faint is for what need not be read.
         TextColor::None | TextColor::Faint => role.resolve(&theme),
         role if on_glass => {
-            Color::literal(held(resolve_color(role.resolve(&theme)), theme.kind.get()))
+            let color = resolve_color(role.resolve(&theme));
+            Color::literal(held(color, theme.kind.get(), least))
         }
         role => role.resolve(&theme),
     }
@@ -450,8 +452,8 @@ fn scaled_part(
     }
 }
 
-fn color_part(color: Option<Prop<TextColor>>) -> Prop<Option<Color>> {
-    let ink = use_ink();
+fn color_part(color: Option<Prop<TextColor>>, least: f32) -> Prop<Option<Color>> {
+    let ink = use_ink(least);
     match color {
         None => Prop::Static(None),
         Some(color) => Prop::dynamic(move || Some(ink(color.get()))),
@@ -500,7 +502,7 @@ pub fn Span(
     let bold = part(weight, |weight| weight == Weight::Bold);
     let family = part(family, Family::font);
     let italic = part(italic, |italic| italic);
-    let color = color_part(color);
+    let color = color_part(color, READABLE);
     let background = match background {
         None => Prop::Static(None),
         Some(fill) => Prop::dynamic(move || {
@@ -529,6 +531,8 @@ pub fn Span(
     }
 }
 
+/// An icon in a line of text. A `color` of its own needs less contrast than the text's to be seen, so
+/// on glass it keeps more of its hue than the same colour given to the [`Text`] around it.
 #[component]
 pub fn Icon(
     glyph: Prop<Option<beui_view::types::icons::Glyph>>,
@@ -536,7 +540,7 @@ pub fn Icon(
     color: Option<Prop<TextColor>>,
 ) -> primitives::Span {
     let size = scaled_part(size, |size, scale| size.at(scale) * ICON_SCALE);
-    let color = color_part(color);
+    let color = color_part(color, SEEN);
     view! {
         <primitives::Icon glyph size color scale=ICON_SCALE spacing_em=ICON_SPACING_EM />
     }
