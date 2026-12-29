@@ -314,6 +314,8 @@ fn DockStackFace(
         menu,
         ..
     } = page;
+    // How far the piece after the title reaches over where that ends, which is cut off there.
+    let over = create_memo(move || (nudge.get().x - end.moved.get().x).max(0.0));
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
             <DockStackEnd end={start} side=Align::Start holds={backward}>
@@ -337,7 +339,19 @@ fn DockStackFace(
                         translate={nudge}
                         @test_id={named_in(test_prefix, "stack.title")}
                     >
-                        <DockTitleButton test_prefix page switching on_click={open_switcher} />
+                        <Frame
+                            clip={move || over.get() > 0.0}
+                            translate={move || vec2(-over.get(), 0.0)}
+                        >
+                            <Frame translate={move || vec2(over.get(), 0.0)}>
+                                <DockTitleButton
+                                    test_prefix
+                                    page
+                                    switching
+                                    on_click={open_switcher}
+                                />
+                            </Frame>
+                        </Frame>
                     </Frame>
                 </Interactive>
             </ListItem>
