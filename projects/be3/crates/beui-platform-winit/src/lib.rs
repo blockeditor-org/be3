@@ -774,7 +774,7 @@ impl ApplicationHandler for Runner {
             .scaled(window.scale_factor() as f32);
         report_refresh(&self.app.windows()[0].reports, &*window);
         self.preferences.window_theme(window.theme());
-        self.preferences.read_text_scale();
+        self.preferences.read_system();
         let proxy = self.proxy.clone();
         self.preferences.watch_desktop(move || proxy.wake_up());
         self.app.windows()[0]
@@ -886,7 +886,7 @@ impl ApplicationHandler for Runner {
                     self.push(Input::PointersCancelled);
                 }
                 if focused {
-                    self.preferences.read_text_scale();
+                    self.preferences.read_system();
                     self.app.windows()[0]
                         .reports
                         .system_preferences(self.preferences.layer());
