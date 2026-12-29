@@ -566,13 +566,7 @@ impl EditorState {
             .borrow()
             .as_ref()
             .and_then(|(node, _)| node.try_get());
-        try_with_document(|document| node.map(|node| document.window_of(node)))
-            .flatten()
-            .or_else(|| {
-                use_context::<crate::popover::PopoverWindow>()?
-                    .0
-                    .get_untracked()
-            })
+        try_with_document(|document| node.map(|node| document.window_of(node))).flatten()
     }
 
     pub(crate) fn finish_pick(&self, serial: u64, answer: BlockPick) {

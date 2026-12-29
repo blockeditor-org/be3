@@ -244,6 +244,7 @@ struct BlockFilter
   3 excluded
   4 templates
   5 place
+  6 recent
 
 struct BlockHistory
   1 head
@@ -364,6 +365,7 @@ struct BlocksReplicaSendArgs
 struct BlocksSearchWatchNewArgs
   1 text
   2 within
+  3 types
 
 struct BlocksSearchWatchNextArgs
 
@@ -934,10 +936,12 @@ struct DockTab
   15 node
   16 within
   17 side_pane_of
+  18 adds
 
 enum DockTabEvent
   1 Close
   2 Reopen
+  3 Add
 
 enum DockTabHold
   1 Loose
@@ -1563,6 +1567,12 @@ struct MenuSubmenu
   3 glyph
   4 entries
 
+struct NamedBlock
+  1 block_id
+  2 block_type
+  3 name
+  4 folders
+
 struct NetworkFetchBodyArgs
 
 struct NetworkFetchNewArgs
@@ -1856,10 +1866,6 @@ enum Orientation
 
 struct PaintingsPaintingsArgs
 
-enum PaletteMode
-  1 Actions
-  2 Blocks
-
 struct PastedBlock
   1 block_id
   2 block_type
@@ -1891,6 +1897,7 @@ struct PickedBlock
   4 retired named
   5 placed
   6 name
+  7 at
 
 struct Picture
   1 width
@@ -2274,6 +2281,9 @@ struct SearchLocation
 struct SearchResults
   1 hits
   2 complete
+  3 names
+  4 listing
+  5 searched
 
 enum SessionEnd
   1 Close

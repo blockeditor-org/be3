@@ -9,6 +9,7 @@ fn asked(text: &str) -> SearchAsk {
     SearchAsk {
         text: text.to_owned(),
         within: None,
+        types: Vec::new(),
     }
 }
 

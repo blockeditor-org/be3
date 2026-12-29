@@ -12,7 +12,7 @@ fn back_asks_a_creation_dialog_to_dismiss_itself_first() {
     fixture.settle();
     fixture
         .test
-        .click(format!("picker.menu.{TEMPLATE_EDITOR}/main"));
+        .click(format!("picker.new.{TEMPLATE_EDITOR}/main"));
     fixture.settle();
     fixture.settle();
     report_creation_answer(&mut fixture, CreationProgress::Options, None);
@@ -32,10 +32,12 @@ fn back_asks_a_creation_dialog_to_dismiss_itself_first() {
         CreationProgress::Options,
         Some(DialogAnswer::Dismissed),
     );
-    assert_eq!(
-        fixture.test.take_picked(),
-        vec![Ok(None)],
-        "the dialog dismissing itself cancels the pick"
-    );
     assert!(!fixture.test.shown("picker.creation"));
+    assert!(
+        fixture.test.shown("picker.new") && fixture.test.take_picked().is_empty(),
+        "the list it was asked from is there again"
+    );
+    fixture.test.back();
+    fixture.test.settle();
+    assert_eq!(fixture.test.take_picked(), vec![Ok(None)]);
 }

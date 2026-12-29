@@ -368,3 +368,12 @@ Done when:
 - **Whether they show the whole of what they told the size of, and stay in place while worked in, is not
   checked.** A canvas did neither until it went by `Editor::in_place` (projects/be3/guides/pan_and_zoom.md). Not seen in
   these. Done when: a test of each places it with `BeuiTest::place_in`, at rest and taking the frame.
+
+## 104. Tabs of several documents
+
+- **A page or a folder opens as a document of its own only.** Done when: it can be opened with what is in it as one tab.
+- **While two documents show on a phone and the on-screen keyboard is open, both keep their tool bars.** The dock is told
+  what covers the window's edges, not that it is a keyboard, so the window has to say that first. Done when: only the
+  one typed in shows its tool bar, with a test.
+- **A document in a window of the desktop's own (be-app-desktop) has no History**: `RevisionHistory` and the bar over a
+  previewed revision are be-app-workspace's. Done when: its menu has it and it opens beside the document.

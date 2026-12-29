@@ -6,7 +6,9 @@ use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::ICON_FILE_TEXT;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{BlockInfo, BlockQuery, Editor, LiveExt, OpenRequest, Search, SearchHit};
+use be_sdk_beui::{
+    BlockInfo, BlockQuery, Editor, LiveExt, OpenRequest, Search, SearchHit, SearchResults,
+};
 use beui::{Align, Direction, Overflow};
 use uuid::Uuid;
 
@@ -21,7 +23,11 @@ pub(crate) fn content_hits(
 ) -> (Memo<Vec<SearchHit>>, Memo<bool>) {
     let search = create_memo(move || {
         let text = filter.get();
-        (!text.is_empty()).then_some(Search { text, within: None })
+        (!text.is_empty()).then_some(Search {
+            text,
+            within: None,
+            types: Vec::new(),
+        })
     });
     let results = create_memo(move || editor.search(search.get()?).get());
     // Those of the letters before stay until the new ones come: nothing goes from under a person
@@ -30,8 +36,10 @@ pub(crate) fn content_hits(
         Some(results) => results.hits,
         None => (before.filter(|_| search.with(Option::is_some)).cloned()).unwrap_or_default(),
     });
-    let pending =
-        create_memo(move || search.with(Option::is_some) && results.with(Option::is_none));
+    let pending = create_memo(move || {
+        let searched = |found: &Option<SearchResults>| found.as_ref().is_some_and(|it| it.searched);
+        search.with(Option::is_some) && !results.with(searched)
+    });
     (hits, pending)
 }
 

@@ -3,7 +3,7 @@ use be_sdk_beui::{BlockTypeDescriptor, Catalog, ChildOperations, Press};
 use super::*;
 
 /// The workspace shell reveals a folder in its files; the desktop has no files tab, so a folder
-/// shown there (quick open, a card, a link) still opens, in a window of its own.
+/// shown there (Ctrl+K, a card, a link) still opens, in a window of its own.
 #[test]
 fn a_folder_shown_on_the_desktop_opens_in_a_window_of_its_own() {
     let mut fixture = Fixture::new();

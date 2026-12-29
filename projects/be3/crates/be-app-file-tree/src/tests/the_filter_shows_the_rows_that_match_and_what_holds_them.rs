@@ -61,10 +61,13 @@ fn the_filter_shows_the_rows_that_match_and_what_holds_them() {
         Search {
             text: "planzzz".to_owned(),
             within: None,
+            types: Vec::new(),
         },
         SearchResults {
+            searched: true,
             hits: Vec::new(),
             complete: true,
+            ..SearchResults::default()
         },
     );
     fixture.settle();

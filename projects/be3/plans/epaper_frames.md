@@ -68,8 +68,8 @@ bringing a window to the front, which no test judges.
      that merged pictures only for a chat (3.2 to 3.5). If the slow display needs a wait, it belongs
      where a frame goes to that display. Done when: opening an existing text in a session, live,
      changes the picture twice at most, the tab and then the editor whole.
-   - **A view open already that takes another size is drawn at the old one first**: More blocks'
-     card shows for a frame before its placer hears its size.
+   - **A view open already that takes another size is drawn at the old one first**: the block picker
+     shows More kinds for a frame before its placer hears its size.
    - **What is chosen in a menu shows a frame after the menu closed**, under `--desktop`: New in My
      files… closes its sheet, draws a frame without it, and only then opens the block picker's, and
      a type chosen there draws one before its editor.

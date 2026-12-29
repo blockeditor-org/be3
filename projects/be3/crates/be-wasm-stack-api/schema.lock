@@ -306,8 +306,8 @@ struct OpenableBlock
   1 block
   2 block_type
   3 name
-  4 detail
-  5 at
+  4 retired detail
+  5 retired at
 
 struct OpenedEditor
   1 editor
@@ -591,9 +591,6 @@ struct StackEditorOfArgs
   1 shown
   2 after
 
-struct StackFindBlocksArgs
-  1 text
-
 struct StackHeadlessArgs
   1 seen
 
@@ -627,7 +624,7 @@ struct StackNoticesArgs
   1 seen
 
 struct StackOpenBlockArgs
-  1 opener
+  1 retired opener
   2 block
 
 struct StackOpenEditorArgs
@@ -818,7 +815,7 @@ interface stack
   28 retired write_settings
   29 block_names
   30 block_types
-  31 find_blocks
+  31 retired find_blocks
   32 open_block
   33 thumbnail
   34 keep_thumbnail

@@ -33,7 +33,8 @@ fn enter_right_after_choosing_a_new_block_confirms_its_name() {
         block_type: Uuid::from_u128(7),
         linked: false,
         name: None,
-        placed: false,
+        placed: None,
+        at: None,
     })));
     fixture.settle();
     fixture.test.key(Key::Enter, Modifiers::NONE);
