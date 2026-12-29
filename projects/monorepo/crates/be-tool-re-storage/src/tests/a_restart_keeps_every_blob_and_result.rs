@@ -49,5 +49,5 @@ async fn a_restart_keeps_every_blob_and_result() {
     let result = store.get_result(&action).await.expect("the result is held");
     assert_eq!(result.output_files[0].digest, Some(output.digest()));
     assert_eq!(store.state().results, 2);
-    assert_eq!(store.state().bytes[Tier::Stable as usize], 9);
+    assert_eq!(store.state().bytes[Tier::Stable as usize], BLOCK);
 }
