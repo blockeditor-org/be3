@@ -21,8 +21,11 @@ pub enum Place {
     Row,
     /// A title bar, whose pieces its buttons fill.
     Title,
-    /// A phone's bar going this way: in pieces as a title bar is, each as large across it as on a
-    /// page and as long along it as a tool in any other bar.
+    /// The bar of a phone's page, with its title: in pieces as a title bar is, each as large as a
+    /// control on a page, since they are what is pressed most.
+    PageTitle,
+    /// A bar of tools over a phone's page, going this way: as `PageTitle`, but each piece is only as
+    /// long along it as a tool in any other bar.
     Slab(Direction),
     /// Beside fields, or in a setting: as tall as on a page.
     Line,
@@ -75,7 +78,7 @@ impl Placed {
         let control = use_text_room(Size::Control);
         create_memo(move || match self.get() {
             Place::Title => title.get(),
-            Place::Slab(_) => slab.get(),
+            Place::PageTitle | Place::Slab(_) => slab.get(),
             Place::Field => Size::Custom(control.get().px() - 2.0 * FIELD_INSET.px()),
             _ => control.get(),
         })
@@ -112,7 +115,7 @@ impl Place {
 
     /// Whether its buttons are pieces of the bar they are in, from one side of it to the other.
     pub fn in_pieces(self) -> bool {
-        matches!(self, Place::Title | Place::Slab(_))
+        matches!(self, Place::Title | Place::PageTitle | Place::Slab(_))
     }
 
     /// Whether it is a bar of tools that stands upright, no wider than one of them.

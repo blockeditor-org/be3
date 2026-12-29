@@ -42,7 +42,7 @@ const BAR_CLEAR: Space = Space::Xs;
 const FADE_BEHIND: Space = Space::Md;
 /// How much of it is hidden there, but on e-paper, where nothing is half hidden.
 const VEIL: f32 = 0.7;
-const BAR: Place = Place::Slab(Direction::Horizontal);
+const BAR: Place = Place::PageTitle;
 const TITLE_PADDING: Space = Space::Md;
 /// The same where the title is at one of the bar's round ends.
 const TITLE_AT_END: Space = Space::Xl;
