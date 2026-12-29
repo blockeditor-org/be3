@@ -8814,11 +8814,12 @@ impl<H: Host> Replicas<H> {
             }
             Call::RebaseJournal { epoch, journal, .. } => {
                 // Asked by an earlier opening, whose numbers may be of another order than this
-                // one's: this one asks again if it still has to.
+                // one's: this one asks again if it still has to. Or of a block that was discarded,
+                // whose journal went with it.
                 if self
                     .open
                     .get(&replica)
-                    .is_some_and(|open| open.epoch != epoch)
+                    .is_some_and(|open| open.epoch != epoch || open.discarded)
                 {
                     return false;
                 }
