@@ -7,8 +7,12 @@ use std::{
     time::{Duration, Instant},
 };
 
+use be_sdk_api::{
+    Input, InputBatch, ScreenId,
+    host::__args::{HOST_INPUT_NEXT, HOST_LAYOUT, HostLayoutArgs},
+};
 use be_wasm_host::tape::{self, Answer, Call, Called, Loading, Memory, Tape};
-use be_wasm_ops::{Carried, FrameHead, MethodId, OpId, OpKind, Secrecy, method_id, secrecy};
+use be_wasm_ops::{Carried, FrameHead, MethodId, OpId, OpKind, Secrecy, secrecy};
 
 use crate::{
     hash::Hash,
@@ -77,7 +81,9 @@ pub(crate) trait Writes: Send + Sync {
 
 /// The guests recorded in this run, those that ended among them.
 pub(crate) struct Guests {
+    /// When the run began, in milliseconds since the epoch.
     pub(crate) run: u64,
+    began: Instant,
     all: Mutex<Vec<Arc<Guest>>>,
     /// Whether it records: once it does not, no guest joins them.
     on: AtomicBool,
@@ -108,7 +114,8 @@ pub(crate) struct Guest {
     log: Mutex<Log>,
 }
 
-/// When a guest's memory is copied, for its recording to go on from there without what came before.
+/// When a guest's memory is copied, for its recording to go on from there without what came before,
+/// and which copy a report's begins with.
 #[derive(Clone, Copy)]
 pub struct Limits {
     /// How many bytes the disk holds of it since the last copy before the next is due,
@@ -119,6 +126,9 @@ pub struct Limits {
     pub must: u64,
     /// Past how many the guest is recorded no more.
     pub long: u64,
+    /// A report begins with the last copy that was made this long before its mark, or the one before:
+    /// the last may be of when the person reached for the strip, after what went wrong.
+    pub before: Duration,
 }
 
 /// Where a recording can begin: with the guest, or with a copy of its memory.
@@ -153,8 +163,8 @@ struct Log {
     steps: u64,
     /// When its last step began, by its wall clock.
     stepped: Duration,
-    /// And when it was last handed input.
-    input: Option<Duration>,
+    /// And when it was last in front (`Recorded::front`).
+    front: Option<Duration>,
     /// The first span the files hold, and the one being written.
     first: Span,
     last: Span,
@@ -191,9 +201,9 @@ pub struct Recorded {
     pub files: Vec<String>,
     /// When it last began a step, as `began`.
     pub last: u64,
-    /// When it last had the pointer or the keyboard, which only an app has: what is in front of the
-    /// person did just now.
-    pub input: Option<u64>,
+    /// When the person last pointed or typed in it, or it was given another screen to show, as only
+    /// an app is: the one in front of them was just now.
+    pub front: Option<u64>,
     /// How many steps those hold; none where only its files tell.
     pub steps: Option<u64>,
     /// Why it is recorded no further, if it is not.
@@ -349,11 +359,6 @@ impl Guest {
         }
     }
 
-    /// When what is kept of it begins, since the epoch.
-    fn since(&self, log: &Log) -> Duration {
-        self.header.at + log.first.at
-    }
-
     /// Whether it still runs, and the first of its files it needs, if anything is kept of it.
     pub(crate) fn needs(&self) -> Option<(bool, usize)> {
         let log = lock(&self.log);
@@ -395,6 +400,7 @@ impl Guests {
     pub(crate) fn new(run: u64, on: bool) -> Self {
         Self {
             run,
+            began: Instant::now(),
             all: Mutex::default(),
             on: AtomicBool::new(on),
             larges: Larges::default(),
@@ -537,8 +543,9 @@ impl Guests {
         })
     }
 
-    /// Ends each guest's file here, and says what is of each up to now.
-    pub(crate) fn mark(&self) -> Vec<Recorded> {
+    /// Ends each guest's file here, and says what is of each up to now, from the last copy of its
+    /// memory made `before` now (`Limits`).
+    pub(crate) fn mark(&self, before: Duration) -> Vec<Recorded> {
         let all = self.all();
         let marked = all.iter().map(|guest| {
             let mut log = lock(&guest.log);
@@ -551,21 +558,23 @@ impl Guests {
             }
             self.settle(&mut log);
             let mut files = Vec::new();
+            let late = guest.began.elapsed().saturating_sub(log.last.at) < before;
+            let from = if late { &log.first } else { &log.last };
             if !log.gone {
-                let larges = log.larges();
+                let larges = log.larges().filter(|key| late || from.larges.contains(key));
                 files.extend(larges.map(|key| large::file(self.run, key)));
-                let parts = log.first.part..log.part;
+                let parts = from.part..log.part;
                 files.extend(parts.map(|part| logs::file(&guest.id, part)));
             }
             Recorded {
                 guest: guest.name.clone(),
                 path: guest.header.path.clone(),
                 module: guest.module.clone(),
-                began: nanos(guest.since(&log)),
+                began: nanos(guest.header.at + from.at),
                 files,
                 last: nanos(log.stepped),
-                input: log.input.map(nanos),
-                steps: Some(log.steps - log.first.steps),
+                front: log.front.map(nanos),
+                steps: Some(log.steps - from.steps),
                 left_out: log.left_out.map(|why| why.why().to_owned()),
             }
         });
@@ -699,6 +708,7 @@ impl tape::Recorder for Recorder {
             hash: Hash::default(),
             calling: None,
             input: None,
+            screens: BTreeSet::new(),
             opened: Vec::new(),
             closed: Vec::new(),
         }))
@@ -720,13 +730,12 @@ struct Recording {
     calling: Option<MethodId>,
     /// The call in which it waits for input.
     input: Option<OpId>,
+    /// The screens it laid out last.
+    screens: BTreeSet<ScreenId>,
     /// The standing calls it opened in its step, and those over since its last ended (`Log::open`).
     opened: Vec<(OpId, Vec<u8>)>,
     closed: Vec<OpId>,
 }
-
-/// What an app calls for the input of its screens.
-const INPUT: MethodId = method_id("be3:app/host#input.next");
 
 impl Recording {
     fn write(&self, entry: &Entry<'_>) {
@@ -747,6 +756,12 @@ impl Recording {
         }
         log.pass();
         log.write(entry);
+    }
+
+    /// It is in front now, by the one clock of all guests of the run.
+    fn in_front(&self) {
+        let at = Duration::from_millis(self.guests.run) + self.guests.began.elapsed();
+        lock(&self.guest.log).front = Some(at);
     }
 
     /// Has all that is recorded of it so far written in time.
@@ -811,14 +826,20 @@ impl Tape for Recording {
         if frames.iter().any(|frame| secrecy(frame) != Secrecy::Open) {
             return self.hide();
         }
-        if let Some(input) = self.input
-            && frames.iter().any(|frame| {
-                let head = FrameHead::of(frame);
-                matches!(head, Ok(FrameHead::Complete { op, error: None }) if op == input)
-            })
-        {
-            self.input = None;
-            lock(&self.guest.log).input = Some(self.guest.header.at + self.guest.began.elapsed());
+        if let Some(input) = self.input {
+            let answer = frames
+                .iter()
+                .find_map(|frame| match FrameHead::split(frame) {
+                    Ok((FrameHead::Complete { op, error: None }, answer)) if op == input => {
+                        Some(answer)
+                    }
+                    _ => None,
+                });
+            let batches = answer.and_then(be_wasm_ops::decode::<Vec<InputBatch>>);
+            let mut events = batches.iter().flatten().flat_map(|batch| &batch.events);
+            if events.any(|event| is_of_the_person(&event.input)) {
+                self.in_front();
+            }
         }
         self.closed
             .extend(frames.iter().filter_map(|frame| over(frame)));
@@ -868,10 +889,20 @@ impl Tape for Recording {
             return;
         }
         self.sent = true;
-        if let Ok(FrameHead::Start { op, method, .. }) = FrameHead::of(frame)
-            && method == INPUT
-        {
-            self.input = Some(op);
+        match FrameHead::split(frame) {
+            Ok((FrameHead::Start { op, method, .. }, _)) if method == HOST_INPUT_NEXT => {
+                self.input = Some(op);
+            }
+            Ok((FrameHead::Start { method, .. }, args)) if method == HOST_LAYOUT => {
+                if let Some(HostLayoutArgs { layout }) = be_wasm_ops::decode(args) {
+                    let screens = layout.screens.iter().map(|placed| placed.screen).collect();
+                    let before = std::mem::replace(&mut self.screens, screens);
+                    if !self.screens.is_subset(&before) {
+                        self.in_front();
+                    }
+                }
+            }
+            _ => {}
         }
         match secrecy(frame) {
             Secrecy::Open => {
@@ -961,6 +992,20 @@ impl Drop for Recording {
             self.writes.left_out();
         }
     }
+}
+
+/// Whether the person did `input` to the app that hears it, rather than to another, which is why
+/// this one hears of it.
+fn is_of_the_person(input: &Input) -> bool {
+    !matches!(
+        input,
+        Input::Focus(_)
+            | Input::FocusVisible(_)
+            | Input::Modifiers(_)
+            | Input::PointerLeft
+            | Input::PointerRested(_)
+            | Input::PointersCancelled
+    )
 }
 
 /// The op that `frame` ends, if it ends one.

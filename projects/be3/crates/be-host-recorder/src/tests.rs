@@ -33,17 +33,18 @@ mod a_module_built_again_replays_while_it_calls_its_host_alike;
 mod a_module_marks_its_faults_once_a_run;
 mod a_panic_replays_as_it_was_recorded;
 mod a_recording_read_within_a_step_replays_up_to_there;
+mod a_report_begins_with_the_last_copy_made_long_enough_before_its_mark;
 mod a_report_deleted_goes_once_it_is_forgotten_or_at_the_next_start;
 mod a_run_its_system_closes_ended_by_no_fault;
 mod a_run_that_ended_is_replayed_from_past_what_went;
 mod a_secret_sent_once_recording_is_off_takes_what_reports_hold_of_its_guest;
-mod a_zip_too_large_leaves_the_oldest_recordings_out;
+mod a_zip_leaves_out_only_the_recordings_that_do_not_fit;
 mod an_entry_reads_back_as_it_was_written;
 mod an_interrupted_step_replays_into_its_hang;
 mod guests_that_run_hold_no_more_than_all_may;
 mod past_what_all_may_hold_the_recordings_that_ended_first_go;
 mod reports_are_read_back_as_they_were_kept;
-mod the_newest_report_has_the_guest_in_front_whatever_its_size;
+mod the_app_in_front_at_each_mark_is_kept_before_the_rest_of_any_report;
 mod turned_off_it_keeps_what_reports_name_and_records_no_more;
 mod what_a_guest_given_a_secret_said_as_it_stopped_is_left_out;
 mod what_a_run_left_waits_for_its_report;
@@ -89,6 +90,7 @@ impl Run {
                 rests: Duration::ZERO,
                 must: u64::MAX,
                 long: 32 << 20,
+                before: Duration::ZERO,
             },
         )
     }

@@ -1,5 +1,6 @@
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    cmp::Reverse,
+    collections::BTreeMap,
     io::{Cursor, ErrorKind, Read as _, Write as _},
     path::{Path, PathBuf},
 };
@@ -38,8 +39,9 @@ const PACKED: &str = "recordings.zst";
 /// pictures.
 const WITHOUT: &str = "without-recordings.txt";
 const SMALL_ONES: &str = "small-pictures.txt";
-/// The most bytes one holds as it is written, which a chat still takes.
-const FULL: u64 = 25 * 1000 * 1000;
+/// The most bytes one holds as it is written: a phone's host hands it on whole, more than once in
+/// memory and once in Java's, which often has room for 256 MB in all.
+pub(crate) const FULL: u64 = 100 * 1000 * 1000;
 
 impl Archive {
     pub fn open(zip: Vec<u8>) -> Result<Self, String> {
@@ -122,28 +124,36 @@ impl Archive {
     }
 }
 
-/// The guests of a report, the one to have first: the root, through which the person did all they
-/// did, then those that had the pointer or the keyboard last, the one in front before any, then
-/// those that stepped last.
-fn by_use(recorded: &[Recorded]) -> Vec<&Recorded> {
-    let mut guests: Vec<_> = recorded.iter().collect();
-    guests.sort_by_key(|of| (of.guest != ROOT, std::cmp::Reverse((of.input, of.last))));
+/// The recordings that `reports`, the newest first, name (`named`), each with its report, those to
+/// have first before the others: the roots', through which the person did all they did, then the app
+/// in front at each mark, then the rest of the newest report before those of any other, and in each
+/// the app that was in front last, then the one that stepped last.
+pub(crate) fn by_use<'a>(
+    reports: &[u64],
+    named: &'a BTreeMap<u64, Vec<Recorded>>,
+) -> Vec<(u64, &'a Recorded)> {
+    let mut guests = Vec::new();
+    for report in reports {
+        let mut of: Vec<_> = named.get(report).into_iter().flatten().collect();
+        of.sort_by_key(|of| (of.guest != ROOT, Reverse((of.front, of.last))));
+        guests.extend(of.into_iter().enumerate().map(|(at, of)| (at, *report, of)));
+    }
+    guests.sort_by_key(|(at, ..)| (*at).min(2));
     guests
+        .into_iter()
+        .map(|(_, report, of)| (report, of))
+        .collect()
 }
 
-/// How many guests of the newest report are in a file however large that makes it: the root and the
-/// one in front.
-const ALWAYS: usize = 2;
-
 /// One file with every file of `reports`, of those in `directory`, and the recordings they name
-/// (`named`). One that would be larger than a chat takes (`FULL`) goes without some of those, though
-/// never the `ALWAYS` first of the newest, which may make it larger still: a report's before any of
-/// a newer one, and in each those of the guests of the least use (`by_use`). If it would be too
-/// large without any of them, the pictures of the oldest are those of the list.
+/// (`named`). One that would be larger than `full` goes without those that do not fit, the
+/// ones of the most use tried first (`by_use`). If it would be too large without any of them, the
+/// pictures of the oldest are those of the list.
 pub(crate) fn write(
     directory: &Path,
     reports: &[u64],
     named: &BTreeMap<u64, Vec<Recorded>>,
+    full: u64,
 ) -> Result<Zip, String> {
     let of = |report: u64| directory.join(report.to_string());
     let told = |why: zip::result::ZipError| why.to_string();
@@ -155,7 +165,7 @@ pub(crate) fn write(
     });
     let (mut bytes, mut small) = (files.sum::<u64>(), Vec::new());
     for report in newest.iter().rev() {
-        if bytes <= FULL {
+        if bytes <= full {
             break;
         }
         let [whole, reduced] = [PICTURE, SMALL].map(|name| size(of(*report).join(name)));
@@ -164,23 +174,13 @@ pub(crate) fn write(
             small.push(*report);
         }
     }
-    if bytes > FULL {
+    if bytes > full {
         return Err("they are too many for one file, so save fewer at once".to_owned());
     }
-    let mut always = ALWAYS;
-    let mut guests = Vec::new();
-    for (at, report) in newest.iter().enumerate() {
-        let of = named.get(report).map_or(Vec::new(), |of| by_use(of));
-        if at == 0 {
-            always = always.min(of.len());
-        }
-        guests.extend(of.into_iter().map(|of| (*report, of)));
-    }
-    let files: Vec<&[String]> = guests.iter().map(|(_, of)| of.files.as_slice()).collect();
-    let recordings = logs::pack(&directory.join(LOGS), &files, always, FULL - bytes);
-    let (recordings, fitted) = recordings.map_err(|why| why.to_string())?;
-    let held: BTreeSet<&String> = files[..fitted].iter().copied().flatten().collect();
-    let mut without = guests.split_off(fitted);
+    let mut without = by_use(&newest, named);
+    let files: Vec<&[String]> = without.iter().map(|(_, of)| of.files.as_slice()).collect();
+    let recordings = logs::pack(&directory.join(LOGS), &files, full - bytes);
+    let (recordings, held) = recordings.map_err(|why| why.to_string())?;
     without.retain(|(_, of)| of.files.iter().any(|file| !held.contains(file)));
 
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -225,6 +225,7 @@ pub(crate) fn write(
     }
     let bytes = zip.finish().map(Cursor::into_inner).map_err(told)?;
     let mut without: Vec<u64> = without.into_iter().map(|(report, _)| report).collect();
+    without.sort_unstable_by(|one, other| other.cmp(one));
     without.dedup();
     Ok(Zip {
         bytes,

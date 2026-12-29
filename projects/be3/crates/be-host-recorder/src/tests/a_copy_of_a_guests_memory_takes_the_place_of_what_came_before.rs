@@ -16,6 +16,7 @@ fn a_copy_of_a_guests_memory_takes_the_place_of_what_came_before() {
         rests: Duration::ZERO,
         must: u64::MAX,
         long: u64::MAX,
+        before: Duration::ZERO,
     };
     let never = Limits {
         rests: Duration::from_secs(3600),

@@ -52,6 +52,7 @@ const LIMITS: Limits = Limits {
     rests: Duration::from_secs(2),
     must: 16 << 20,
     long: 32 << 20,
+    before: Duration::from_secs(60),
 };
 /// How many reports that a fault marked are kept while nobody wrote in them.
 const FAULTS: usize = 10;
@@ -400,7 +401,7 @@ impl Keeper for Reports {
         let marked = nanos(moment.at);
         let guest = moment.fault.as_ref().map(|fault| fault.guest.clone());
         let fault = moment.fault.map(|fault| stopped(&fault.guest, &fault.why));
-        let recordings = self.shared.guests.mark();
+        let recordings = self.shared.guests.mark(self.shared.limits.before);
         let (id, dropped) = self.shared.change(|state| {
             let mut id = marked / 1_000_000;
             while state.reports.iter().any(|report| report.id == id) {
@@ -544,7 +545,12 @@ impl Keeper for Reports {
             shared.write_out(true);
             shared.drop_zip();
             let named = lock(&shared.state).recordings.clone();
-            answer(archive::write(&shared.directory, &reports, &named));
+            answer(archive::write(
+                &shared.directory,
+                &reports,
+                &named,
+                archive::FULL,
+            ));
         });
     }
 

@@ -924,8 +924,7 @@ pub mod reports {
     pub struct SavedReports {
         /// Where the host keeps it, if it could not have the person choose.
         pub kept: Option<KeptReports>,
-        /// The reports whose recordings it would have been too large with, so it has not all of
-        /// them.
+        /// The reports some of whose recordings did not fit in it, the newest first.
         pub without: Vec<u64>,
         /// Those whose pictures it would have been too large with, so it has small ones.
         pub small: Vec<u64>,
