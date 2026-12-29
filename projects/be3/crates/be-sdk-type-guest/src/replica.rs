@@ -681,9 +681,6 @@ struct Boundary<C> {
     content: C,
 }
 
-/// Told of edits that `Resume::Uncombined` leaves unsaved.
-const UNCOMBINED: &str = "others changed this block too, and what was edited here cannot be combined with that without counting some edits twice, so it is not saved. It is tried again with the next edit";
-
 /// What a holder kept of the server's order past its last seal before a merge (`stash_ordered`):
 /// the stash, which stands for that order as a seal does, and the number it holds through.
 #[derive(Clone, Copy)]
@@ -1107,9 +1104,8 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     seal_refused_at: Option<u64>,
     /// The head the merge refused there went into: nor is it made into that one again.
     merge_refused_onto: Option<CommitId>,
-    /// Whether it said that its edits cannot be combined (`UNCOMBINED`), since a seal was last
-    /// taken.
-    told_uncombined: bool,
+    /// `Status::uncombined`, until a seal is taken.
+    uncombined: bool,
     /// The bytes of the order since the last seal.
     ordered_bytes: usize,
     restarted_at: Option<CommitId>,
@@ -1697,7 +1693,7 @@ where
             start_over_retry: Retry::default(),
             seal_refused_at: None,
             merge_refused_onto: None,
-            told_uncombined: false,
+            uncombined: false,
             ordered_bytes: 0,
             restarted_at: None,
             lost_edits: opened.lost_edits,
@@ -3930,9 +3926,7 @@ where
             Resume::Empty | Resume::UpToDate | Resume::Publish { .. } => {}
             Resume::Uncombined { theirs } => {
                 self.merge_refused(self.applied, theirs);
-                if !std::mem::replace(&mut self.told_uncombined, true) {
-                    self.error(UNCOMBINED);
-                }
+                self.uncombined = true;
             }
             // Asked for again as the head was heard of: refused for good, it would be the same.
             Resume::FastForward { to: onto } | Resume::Merge { theirs: onto, .. }
@@ -4105,7 +4099,7 @@ where
                 self.sealing = rest.is_some();
                 self.seal_retry.settled();
                 self.seal_refused_at = None;
-                self.told_uncombined = false;
+                self.uncombined = false;
                 if let Some(kept) = kept {
                     self.keep.retain(|commit| *commit != kept);
                 }
@@ -4137,7 +4131,7 @@ where
             AfterPublish::Merged { value, through, .. } => {
                 self.merge_retry.settled();
                 self.seal_refused_at = None;
-                self.told_uncombined = false;
+                self.uncombined = false;
                 let state = value.session_state();
                 self.run.number += 1;
                 self.merge_kept = (!held).then_some(head);
@@ -6752,6 +6746,7 @@ where
             unreadable: self.unreadable.clone(),
             misread: self.misread,
             gone: self.gone,
+            uncombined: self.uncombined,
             undo,
         };
         // Since when there is work to seal, whether or not a seal now would settle it: a seal

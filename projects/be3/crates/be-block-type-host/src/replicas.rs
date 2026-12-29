@@ -3254,14 +3254,11 @@ impl<H: Host> Replicas<H> {
                 H::record(shared, error);
                 return Err(reason);
             }
-            H::report(
-                shared,
-                format!(
-                    "{} edits this device kept of this block could not be read and were not \
-                     sent ({error})",
-                    kept.edits.len()
-                ),
-            );
+            eprintln!("the edits kept of block {block} do not read: {error}");
+            H::tell(peer, shared, block, |named| match kept.edits.len() {
+                1 => format!("A change to {named} kept on this device can't be read, so it was not sent."),
+                count => format!("{count} changes to {named} kept on this device can't be read, so they were not sent."),
+            });
         }
         // That the account may not view it is the server's to say, not what was kept of it.
         let hidden = cannot_join(peer, block) && !peer.uncreated(block);
@@ -4839,11 +4836,11 @@ impl<H: Host> Replicas<H> {
     /// Keys arrived: kept edits set aside that read now are told so, and that they were not
     /// sent (`Peer::read_set_aside`). They never are: what they were made on may be gone.
     pub fn read_set_aside(&self, peer: &Peer<H::Store>, shared: &Arc<Mutex<H>>) {
-        for (_, count) in peer.read_set_aside() {
-            H::report(
-                shared,
-                format!("{count} set-aside edits of a block can now be read; they were not sent"),
-            );
+        for (block, count) in peer.read_set_aside() {
+            H::tell(peer, shared, block, |named| match count {
+                1 => format!("A change to {named} that this device could not read before reads now, but was not sent."),
+                count => format!("{count} changes to {named} that this device could not read before read now, but were not sent."),
+            });
         }
     }
 

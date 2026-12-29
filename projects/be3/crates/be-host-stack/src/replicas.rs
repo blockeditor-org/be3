@@ -1,4 +1,3 @@
-use std::collections::btree_map::Entry;
 use std::sync::{Arc, PoisonError};
 
 use std::sync::Mutex;
@@ -14,7 +13,7 @@ use uuid::Uuid;
 
 use super::{
     Content,
-    worker::{Shared, Store},
+    worker::{Kept, Shared, Store},
 };
 
 pub use be_block_type_host::HOST_EDITOR;
@@ -48,6 +47,15 @@ impl be_block_type_host::Host for Shared {
 
     fn uncombined(peer: &Peer<Store>, shared: &Arc<Mutex<Self>>, block: Uuid, misread: Misread) {
         super::worker::uncombined(peer, shared, block, misread);
+    }
+
+    fn tell(
+        peer: &Peer<Store>,
+        shared: &Arc<Mutex<Self>>,
+        block: Uuid,
+        say: impl FnOnce(&str) -> String,
+    ) {
+        super::worker::tell(peer, shared, block, say);
     }
 
     fn report(shared: &Arc<Mutex<Self>>, message: String) {
@@ -162,13 +170,12 @@ impl be_block_type_host::Host for Shared {
             // whose edits are in its head after all, undone, saves nothing either, but nothing
             // of them is refused any more.
             let undone = status.clean && said.is_some_and(|(_, clean)| !clean);
-            if (undone || before != status.head && status.head.is_some())
-                && let Entry::Occupied(kept) = held.kept_back.entry(block)
-                && kept.get().saved_by_replica()
-            {
-                let told = kept.remove().told;
-                if held.sync_error.as_ref() == Some(&told) {
-                    held.sync_error = None;
+            if undone || before != status.head && status.head.is_some() {
+                for kept in [Kept::NotTaken, Kept::Twice] {
+                    let kept = held.kept_back.remove(&(block, kept));
+                    if kept.is_some_and(|kept| held.sync_error.as_ref() == Some(&kept.told)) {
+                        held.sync_error = None;
+                    }
                 }
             }
             // Read first: a write through `Part` copies what a `Seen` handed over shares, and
@@ -190,6 +197,9 @@ impl be_block_type_host::Host for Shared {
             }
             held.locked.contains(&block)
         };
+        if status.uncombined {
+            super::worker::counted_twice(shared, block);
+        }
         // One without its key does not open for that, whatever else it said of itself. One still
         // opening says nothing yet: what was said before it opened again stands until it has.
         let opening = status.undo.is_none() && status.unreadable.is_none();

@@ -1017,6 +1017,13 @@ impl Handover {
     pub(crate) fn put(&self, seen: Arc<Seen>, moved: Moved, told: Told) {
         {
             let mut handed = self.handed.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut told = told;
+            // The page takes nothing more: what is told of a refusal is shown past it.
+            if self.closed.load(Ordering::Acquire) {
+                std::mem::take(&mut told.notices)
+                    .into_iter()
+                    .for_each(Notice::show);
+            }
             handed.seen = Some(seen);
             handed.moved = handed.moved.max(moved);
             handed.told.absorb(told);
@@ -1152,7 +1159,14 @@ impl Handover {
 
     /// Ends every wait on the handover: the stack stopped.
     pub(crate) fn close(&self) {
-        self.closed.store(true, Ordering::Release);
+        {
+            // Under the lock `put` looks at `closed` under, so no notice is put after this take.
+            let mut handed = self.handed.lock().unwrap_or_else(PoisonError::into_inner);
+            self.closed.store(true, Ordering::Release);
+            std::mem::take(&mut handed.told.notices)
+                .into_iter()
+                .for_each(Notice::show);
+        }
         self.wake_waiting();
         #[cfg(not(target_arch = "wasm32"))]
         {

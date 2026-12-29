@@ -11,8 +11,8 @@ use be_wasm_stack_api::Invitation;
 use be_wasm_stack_api::{
     AgentRow, AgentsArea, CoreView, DefaultServer, Leaving, NotOpened, OpenableBlock, Opening,
     OpeningFailure, OpeningWork, OrganizationRow, OrganizationsArea, OrganizationsListed,
-    PairingRequest, ProfileRow, Reauthenticating, RecoveryArea, Refusal, SessionKind, SessionRow,
-    SessionsArea, SetAside, UnlockArea, UnsentEdit,
+    PairingRequest, ProfileRow, Reauthenticating, RecoveryArea, SessionKind, SessionRow,
+    SessionsArea, UnlockArea, UnsentEdit,
 };
 use uuid::Uuid;
 
@@ -131,7 +131,7 @@ impl StackState {
                     block: unsent.block,
                     name: unsent.name,
                     offerable: unsent.offerable,
-                    aside: unsent.aside.map(set_aside),
+                    aside: unsent.aside.map(be_host_stack::set_aside),
                     kept_edits: u32::try_from(unsent.kept_edits).unwrap_or(u32::MAX),
                     entries: u32::try_from(unsent.entries).unwrap_or(u32::MAX),
                     made_in: u32::try_from(unsent.made_in).unwrap_or(u32::MAX),
@@ -356,27 +356,4 @@ fn sentence(text: &str) -> String {
         sentence.push('.');
     }
     sentence
-}
-
-/// Why a block's changes were set aside, as the root words it.
-pub(crate) fn set_aside(why: be_block_client::Unsendable) -> SetAside {
-    use be_block_protocol::ErrorCode;
-    let aside = match why {
-        be_block_client::Unsendable::SetAside(aside) => aside,
-        be_block_client::Unsendable::Entries => return SetAside::Entries,
-        be_block_client::Unsendable::Damaged => return SetAside::Damaged,
-    };
-    match aside {
-        be_block_client::Aside::Refused(code) => SetAside::Refused(match code {
-            ErrorCode::OverQuota => Refusal::OverQuota,
-            ErrorCode::InvalidRequest => Refusal::Invalid,
-            ErrorCode::PolicyRefused => Refusal::Policy,
-            ErrorCode::PermissionDenied | ErrorCode::BlockNotFound => Refusal::NotPermitted,
-            _ => Refusal::Unexplained,
-        }),
-        be_block_client::Aside::KeyOutdated => SetAside::KeyOutdated,
-        be_block_client::Aside::Withheld => SetAside::Withheld,
-        be_block_client::Aside::Misplaced => SetAside::Misplaced,
-        be_block_client::Aside::Uncombined => SetAside::Uncombined,
-    }
 }

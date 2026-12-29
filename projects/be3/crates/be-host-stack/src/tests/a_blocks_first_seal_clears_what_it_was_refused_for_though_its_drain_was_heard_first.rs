@@ -48,14 +48,16 @@ fn a_blocks_first_seal_clears_what_it_was_refused_for_though_its_drain_was_heard
         );
     };
     reports(None);
-    super::super::worker::keep_back(
-        &shared,
-        block,
-        super::super::worker::Until::Moves(None),
-        "refused".to_owned(),
-    );
     {
         let mut held = shared.lock().unwrap();
+        held.sync_error = Some("refused".to_owned());
+        held.kept_back.insert(
+            (block, crate::worker::Kept::NotTaken),
+            crate::worker::KeptBack {
+                head: None,
+                told: "refused".to_owned(),
+            },
+        );
         held.graph.drained_head(block, head);
         assert_eq!(held.graph.get(block).and_then(|node| node.head), Some(head));
     }

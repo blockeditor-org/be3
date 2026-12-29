@@ -31,7 +31,7 @@ use be_wasm_stack_api::{
     AccountRow, AgentRow, ContactCard, ContactMismatch, ContactRow, CoreCommand, CoreSecret,
     CoreView, CoreWait, HostTask, HostedBlock, HostingStands, InvitationRow, InvitationState,
     Keeps, MemberRole, MemberRow, NewAccount, OpenableBlock, OpenedIn, OrganizationRow,
-    OrganizationsListed, PairingApproval, ProfileRow, Refusal, RoleChange, SavingState,
+    OrganizationsListed, PairingApproval, ProfileRow, RoleChange, SavingState,
     SecretCommand, ServerAccount, SetAside, ShareAccess, SharePreview, SyncState, UnsentEdit,
 };
 use beui::icons::{

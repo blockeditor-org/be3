@@ -105,7 +105,7 @@ fn damaged_then_newer(writes_offline: bool) {
     }
     let mut cut = SearchIndexContent::default().encode();
     cut.pop();
-    other.overwrite_index(index, cut);
+    other.overwrite(index, be_block_graph::SEARCH_INDEX_TYPE, cut);
     let damaged = head();
     harness.relay().offline(false);
     retry_now();
@@ -120,7 +120,7 @@ fn damaged_then_newer(writes_offline: bool) {
         ..LaterIndex::default()
     };
     let later = be_wasm_schema::encode_head(&LaterHeader { index: later }, 0).unwrap();
-    other.overwrite_index(index, later);
+    other.overwrite(index, be_block_graph::SEARCH_INDEX_TYPE, later);
     let newer = head();
     let peer = std::sync::Arc::clone(&other.peer.borrow());
     let written = other.runtime.block_on(crate::search::write(

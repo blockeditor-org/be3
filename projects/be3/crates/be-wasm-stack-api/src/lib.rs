@@ -258,7 +258,7 @@ pub mod types {
         Server(ServerAccount),
     }
 
-    /// Why the server refused a change, which the root words for the person.
+    /// Why the server refused a change, worded by `why`.
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum Refusal {
@@ -268,8 +268,11 @@ pub mod types {
         Invalid,
         /// The person's organization does not allow it.
         Policy,
-        /// The person may not make it there.
+        /// The person may not do that.
         NotPermitted,
+        TooLarge,
+        /// A block would lie in itself.
+        InItself,
         /// The server would not say why.
         Unexplained,
     }
@@ -1994,3 +1997,45 @@ pub use types::{
     ShownChild, ShownDialog, ShownPreview, ShownWindow, SigningIn, StackStateShown, StackStopped,
     StoredThumbnail, SyncState, ThumbnailRead, Tries, UnlockArea, UnsentEdit,
 };
+
+impl Refusal {
+    /// In words for the person, to go on a sentence.
+    pub fn why(self) -> &'static str {
+        match self {
+            Self::OverQuota => "it would go over a limit",
+            Self::Invalid => "the server does not take it as it is",
+            Self::Policy => "your organization does not allow it",
+            Self::NotPermitted => "you may not do that",
+            Self::TooLarge => "it is too large",
+            Self::InItself => "it would lie in itself",
+            Self::Unexplained => "the server would not say why",
+        }
+    }
+}
+
+impl SetAside {
+    /// In words for the person, to go on a sentence.
+    pub fn why(self) -> &'static str {
+        match self {
+            // Nothing sends it again by itself.
+            Self::Refused(Refusal::OverQuota) => {
+                "it would go over a limit: restore it once there is room"
+            }
+            Self::Refused(refusal) => refusal.why(),
+            Self::KeyOutdated => "it was locked offline with a key someone who lost access may hold",
+            Self::Withheld => {
+                "the server did not show who may see it now, so it could not be locked again: restore it later to send it"
+            }
+            Self::Misplaced => {
+                "it was locked offline under a folder it is not really in: discard it to go on editing"
+            }
+            Self::Uncombined => {
+                "it could not be combined with others' changes without counting some edits twice. Restoring it may not help: if this device still cannot tell which edits those are, it is set aside again"
+            }
+            Self::Entries => "something written in it could not be sent",
+            Self::Damaged => {
+                "a change to it is damaged on this device, so neither that nor what was changed since can be sent"
+            }
+        }
+    }
+}

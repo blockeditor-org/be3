@@ -329,7 +329,7 @@ impl<'a> Write<'a> {
     }
 }
 
-/// What the server refused of a block, which is as the server has it again.
+/// What the server refused of a block and is let go of: the block is as the server has it again.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Restored {
     /// Its place, the one asked for being `refused`.
@@ -337,11 +337,39 @@ pub enum Restored {
         refused: BlockParent,
     },
     Definition,
+    /// What goes beside its content (objects held for it, an entry of its log).
+    Dropped,
 }
 
+/// What kept something from being sent, which two are the same of only as one.
+#[derive(Clone, Debug)]
+pub struct Failure(std::sync::Arc<ClientError>);
+
+impl From<ClientError> for Failure {
+    fn from(error: ClientError) -> Self {
+        Self(std::sync::Arc::new(error))
+    }
+}
+
+impl std::ops::Deref for Failure {
+    type Target = ClientError;
+
+    fn deref(&self) -> &ClientError {
+        &self.0
+    }
+}
+
+impl PartialEq for Failure {
+    fn eq(&self, other: &Self) -> bool {
+        std::sync::Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for Failure {}
+
 /// `Diverged` stays in the outbox for the replica host to merge. `Refused` drops a move or
-/// define, and keeps a create or publish with the rest of that block waiting for the next
-/// drain; `Failed` is kept likewise.
+/// define or what goes beside content (`Restored`), and keeps a create or publish with the rest of
+/// that block waiting for the next drain; `Failed` is kept likewise.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Drained {
     Created {
@@ -386,8 +414,8 @@ pub enum Drained {
         id: Uuid,
         code: ErrorCode,
     },
-    /// The server refused a change: a move or a definition, of which the block's summary is the
-    /// server's again (`unchanged`), or, with none `restored`, a publish.
+    /// The server refused a change: one let go of (`restored`), or, with none, one that waits for
+    /// the next drain.
     Refused {
         block: Uuid,
         code: ErrorCode,
@@ -416,8 +444,7 @@ pub enum Drained {
     },
     Failed {
         block: Uuid,
-        /// Why, for the person: what the read or write that failed answered.
-        why: String,
+        why: Failure,
     },
     /// Something kept of the block does not read, so nothing of it is sent by this build. What
     /// waits of it that is damaged is let go of as the person says (`Unsendable::Damaged`).

@@ -249,6 +249,15 @@ impl Host for Quiet {
         Self::report(shared, be_block_content::uncombined("a block", misread));
     }
 
+    fn tell(
+        _: &Peer<Self::Store>,
+        shared: &Arc<Mutex<Self>>,
+        _: Uuid,
+        say: impl FnOnce(&str) -> String,
+    ) {
+        Self::report(shared, say("a block"));
+    }
+
     fn report(shared: &Arc<Mutex<Self>>, message: String) {
         eprintln!("{message}");
         shared.lock().unwrap().reported.push(message);
