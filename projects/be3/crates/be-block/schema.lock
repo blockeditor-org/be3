@@ -126,12 +126,6 @@ struct OrganizationPolicies
 struct PrefixRegistry
   1 databases
 
-struct RecentBlock
-  1 block
-  2 block_type
-
-newtype Recents
-
 enum ScreenOff
   1 After
   2 Never

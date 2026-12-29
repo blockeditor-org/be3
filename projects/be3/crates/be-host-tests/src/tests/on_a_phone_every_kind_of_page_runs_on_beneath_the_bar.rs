@@ -21,7 +21,8 @@ fn on_a_phone_every_kind_of_page_runs_on_beneath_the_bar() {
     for (kind, name) in KINDS {
         host.click("#dock.back");
         host.pause(600);
-        host.click(&format!("TreeItem \"{kind}\""));
+        let row = file_row(&mut host, kind);
+        host.click(&row);
         host.wait(&format!("Pane \"{kind}\""));
         host.pause(900);
         host.run(&["settle"]);

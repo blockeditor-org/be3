@@ -28,7 +28,8 @@ fn history_opens_beside_its_document_and_a_restart_does_not_show_it() {
 
     host.become_a_phone("390x844");
     host.pause(600);
-    host.click("TreeItem \"Recipes\"");
+    let row = file_row(&mut host, "Recipes");
+    host.click(&row);
     host.wait("#text.surface");
     host.pause(600);
     host.click("#dock.menu");

@@ -1,4 +1,4 @@
-use be_sdk_beui::be_block::{Home, PREFERRED_EDITOR, Recents, WORKSPACE_TYPE};
+use be_sdk_beui::be_block::{Home, PREFERRED_EDITOR, WORKSPACE_TYPE};
 use be_sdk_beui::be_block_content::{BlockContent, BlockMetadata, VIEW_EDITOR};
 use be_sdk_beui::be_block_content::{EditorView, EditorViewContent, ViewRef};
 use be_type_settings::EditorSettings;
@@ -9,8 +9,8 @@ use std::rc::Rc;
 use be_sdk_beui::be_sdk_ui::{BlockCatalog, BlockLabel, BlockTypes};
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::dock::{
-    DockEntry, DockId, DockNode, DockPane, DockTab, DockWindow, DockWindowOpening, DockWindowPlace,
-    DockingLayout, TabId,
+    DockClosedTab, DockEntry, DockId, DockNode, DockPane, DockTab, DockWindow, DockWindowOpening,
+    DockWindowPlace, DockingLayout, DockingSnapshot, TabId,
 };
 use be_sdk_beui::beui::icons::{Glyph, ICON_APP_WINDOW, ICON_MONITOR};
 use be_sdk_beui::beui::reactive::*;
@@ -19,7 +19,8 @@ use be_sdk_beui::{
     AccessLevel, AccessListing, BlockFilter, ChildState, ContactsWatch, Editor, EditorHost,
     FailedChild, Failure, FocusedBlock, HostPanel, HostProgram, HostWindow, HostWindowId,
     LoadingPane, MutesWatch, NotifyMode, PickAnchor, PickedBlock, Press, ProgramsWatch, Pushed,
-    SecretText, ShareLink, ShellDialog, WindowsWatch,
+    Recent, RecentTab, SavedDockLayout, SavedDocument, SecretText, ShareLink, ShellDialog,
+    WindowsWatch,
 };
 use be_sdk_beui::{BlockInfo, BlockList, BlockParent, BlockQuery, Blocks, ChildTarget};
 use uuid::Uuid;
@@ -28,7 +29,7 @@ use super::dialogs::OpenDialog;
 use super::host_panel::{HostPanelView, panel_icon, panel_size, panel_tab, tab_panel};
 use super::panel::BlockPanel;
 use super::program::{Heard, Program, Programs, listed_windows};
-use super::saved::{self, ClosedView, ClosedViews, MAX_CLOSED_VIEWS, SavedLayout, SavedTitles};
+use super::saved::{self, SavedLayout, SavedTitles};
 use super::share::{Share, ShareAction};
 use super::tab::TabItem;
 
@@ -494,6 +495,14 @@ impl Workspace {
             self.history_request.set(Some(request));
         }
         for request in self.host().take_show_requests() {
+            // One of the tabs shown last, which the session holds the views of.
+            if request.via.is_some() && request.via == self.editor.view_block() {
+                let shown = self.show_recent(request.block_id);
+                if let Some(tab) = shown.filter(|_| request.keyboard) {
+                    self.layout().give_keyboard(&tab);
+                }
+                continue;
+            }
             let landing = request.block_type == WORKSPACE_TYPE && request.editor.is_none();
             self.landing_for.set(landing.then_some(request.block_id));
             // Only a shell with files to show it in reveals a container there (the desktop has
@@ -838,66 +847,141 @@ impl Workspace {
         ))
     }
 
-    /// Keeps a closed tab's `view` among the session's closed views, so opening `block` again in
-    /// the editor the view names (`VIEW_EDITOR`) finds it; the oldest past `MAX_CLOSED_VIEWS` is
-    /// detached.
-    fn keep_closed_view(&self, block: Uuid, view: Uuid) {
-        let editor = self
-            .info(view)
-            .and_then(|info| info.metadata.get(&VIEW_EDITOR))
-            .unwrap_or_default();
-        let mut closed = self.closed_views();
-        let mut dropped = Vec::new();
-        closed.retain(|held| {
-            let same = held.block == block && held.editor == editor;
-            let held_view = held.view.block();
-            if same && held_view != Some(view) {
-                dropped.extend(held_view);
-            }
-            !same && held_view != Some(view)
+    /// The tabs shown last, open and closed: none while they are not read yet, or cannot be.
+    fn recent(&self) -> Recent {
+        let kept = self.editor.view_state::<Recent>().get_untracked();
+        kept.ok().flatten().unwrap_or_default()
+    }
+
+    /// Keeps the open tabs, laid out as `layout`, at the front of those shown last, where one
+    /// stays as it was once it is closed. The views of those there is no room for are detached.
+    fn keep_recent(&self, layout: &DockingSnapshot<TabId>, open: &[SavedDocument]) {
+        let tabs = layout.parts().into_iter().filter_map(|part| {
+            let documents = part.keys().filter_map(|(tab, _)| {
+                let mut open = open.iter();
+                open.find(|held| held.tab == tab.value()).copied()
+            });
+            let documents: Vec<SavedDocument> = documents.collect();
+            let layout = SavedDockLayout::of(&part);
+            (!documents.is_empty()).then_some(RecentTab { documents, layout })
         });
-        closed.insert(
-            0,
-            ClosedView {
-                block,
-                editor,
-                view: ViewRef::new(view),
-            },
-        );
-        while closed.len() > MAX_CLOSED_VIEWS {
-            if let Some(oldest) = closed.pop() {
-                dropped.extend(oldest.view.block());
+        let views = open.iter().filter_map(|held| held.view.block()).collect();
+        let (recent, past) = self.recent().with_open(tabs.collect(), &views);
+        self.editor.view_state().set(Some(recent));
+        for held in past.iter().flat_map(|tab| &tab.documents) {
+            if let Some(view) = held.view.block().filter(|view| *view != held.block) {
+                self.blocks().set_parent(view, BlockParent::Detached);
             }
         }
-        self.editor.view_state().set(Some(ClosedViews(closed)));
-        for view in dropped {
-            self.blocks().set_parent(view, BlockParent::Detached);
+    }
+
+    /// The documents of the open tabs, each with its view.
+    fn open_documents(&self) -> Vec<SavedDocument> {
+        let views = self.views.get();
+        let recent = self.recent();
+        let kept = |view| {
+            let mut documents = recent.tabs().flat_map(|tab| &tab.documents);
+            let held = documents.find(|held| held.view.block() == Some(view))?;
+            Some(held.drawn_by)
+        };
+        let documents = self.tabs.with(|tabs| {
+            let tabs = tabs.iter().filter_map(|(tab, item)| {
+                let view = *views.get(tab)?;
+                let named = self.blocks().info(view);
+                let named = named.and_then(|info| info.metadata.get(&VIEW_EDITOR));
+                Some(SavedDocument {
+                    tab: tab.value(),
+                    view: ViewRef::new(view),
+                    block: item.id,
+                    block_type: item.block_type,
+                    editor: item.editor,
+                    drawn_by: named.or_else(|| kept(view)).unwrap_or_default(),
+                    page: item.page,
+                })
+            });
+            tabs.collect()
+        });
+        documents
+    }
+
+    /// The view `item` had in a tab closed since, in `editor`.
+    fn closed_view(&self, item: &TabItem, editor: Uuid) -> Option<Uuid> {
+        let recent = self.recent();
+        let mut documents = recent.tabs().flat_map(|tab| &tab.documents);
+        let same = |held: &&SavedDocument| {
+            (held.block, held.drawn_by, held.page) == (item.id, editor, item.page)
+        };
+        documents.find(same)?.view.block()
+    }
+
+    /// The tabs closed since they were shown last, each by the view of the document it showed,
+    /// while a phone's switcher lists them (`ClosedTab`).
+    pub fn closed_tabs(&self) -> Memo<Vec<Uuid>> {
+        let workspace = *self;
+        create_memo(move || {
+            if !workspace.phone.get() {
+                return Vec::new();
+            }
+            let closed = workspace.closed().into_iter();
+            closed
+                .filter_map(|documents| documents.first()?.view.block())
+                .collect()
+        })
+    }
+
+    fn closed(&self) -> Vec<Vec<SavedDocument>> {
+        let recent = self.editor.view_state::<Recent>().get();
+        recent.ok().flatten().unwrap_or_default().listed_closed()
+    }
+
+    /// Shows the document of a tab shown last whose view is `view`. One that is closed is opened
+    /// as it was, with those of its documents that are not open elsewhere since.
+    fn show_recent(&self, view: Uuid) -> Option<TabId> {
+        let inner = self.state.value();
+        let open = self.views.with_untracked(|views| {
+            let mut views = views.iter();
+            views.find(|(_, held)| **held == view).map(|(tab, _)| *tab)
+        });
+        if let Some(tab) = open {
+            inner.layout.open(&tab);
+            return Some(tab);
         }
-    }
-
-    /// The closed views whose view blocks are still there.
-    fn closed_views(&self) -> Vec<ClosedView> {
-        let kept = self.editor.view_state::<ClosedViews>().get_untracked();
-        let mut closed = kept.ok().flatten().unwrap_or_default().0;
-        closed.retain(|held| held.view.block().is_some());
-        closed
-    }
-
-    /// The view `block` had when last closed in `editor`, taken back out of the closed views.
-    fn reopen_view(&self, block: Uuid, editor: Uuid) -> Option<Uuid> {
-        let mut closed = self.closed_views();
-        let at = closed
-            .iter()
-            .position(|held| held.block == block && held.editor == editor)?;
-        let view = closed.remove(at).view.block();
-        self.editor.view_state().set(Some(ClosedViews(closed)));
-        view
+        let is = |held: &SavedDocument| held.view.block() == Some(view);
+        let recent = self.recent();
+        let closed = recent.tabs().find(|tab| tab.documents.iter().any(is))?;
+        let number = closed.documents.iter().find(|held| is(held))?.tab;
+        let mut tabs = self.tabs.get_untracked();
+        let mut views = self.views.get_untracked();
+        let mut opened = HashMap::new();
+        for held in &closed.documents {
+            let item = saved::item(held);
+            let mut open = tabs.values();
+            let elsewhere = open.any(|open| (open.id, open.page) == (item.id, item.page));
+            let Some(view) = held.view.block().filter(|_| !elsewhere) else {
+                continue;
+            };
+            let tab = TabId::new(inner.next_tab.get());
+            inner.next_tab.set(tab.value() + 1);
+            self.record_type(item.id, item.block_type);
+            tabs.insert(tab, item);
+            views.insert(tab, view);
+            opened.insert(TabId::new(held.tab), tab);
+        }
+        let part = closed.layout.snapshot();
+        let keys = part
+            .keys()
+            .filter_map(|(was, id)| Some((*opened.get(was)?, id)));
+        let part = DockingSnapshot::new(part.state().clone(), keys.collect::<Vec<_>>());
+        inner.layout.put_back(part);
+        self.views.set(views);
+        self.tabs.set(tabs);
+        opened.get(&TabId::new(number)).copied()
     }
 
     /// A view for `item`: the one it was last closed with, else a new one.
     fn view_for(&self, item: &TabItem) -> Option<Uuid> {
         let editor = self.editor_of(item).unwrap_or_default();
-        self.reopen_view(item.id, editor)
+        self.closed_view(item, editor)
             .or_else(|| self.create_view(editor, Some(item.id)))
     }
 
@@ -912,7 +996,11 @@ impl Workspace {
         }
         let layout = self.editor.view_state::<SavedLayout>().get();
         let titles = self.editor.view_state::<SavedTitles>().get();
-        if matches!(layout, Err(Pending::Loading)) || matches!(titles, Err(Pending::Loading)) {
+        let recent = self.editor.view_state::<Recent>().get();
+        if matches!(layout, Err(Pending::Loading))
+            || matches!(titles, Err(Pending::Loading))
+            || matches!(recent, Err(Pending::Loading))
+        {
             return;
         }
         inner.restored.set(true);
@@ -1024,8 +1112,7 @@ impl Workspace {
     fn save(&self) {
         let inner = self.state.value();
         let layout = inner.layout.snapshot();
-        let tabs = self.tabs.get();
-        let views = self.views.get();
+        let open = self.open_documents();
         let programs: Vec<(TabId, super::program::ProgramRecord)> =
             self.programs.with(|programs| {
                 programs
@@ -1036,7 +1123,8 @@ impl Workspace {
         if !self.saves() {
             return;
         }
-        let layout = saved::save(&layout, inner.next_tab.get(), &tabs, &views, programs);
+        untrack(|| self.keep_recent(&layout, &open));
+        let layout = saved::save(&layout, inner.next_tab.get(), open, programs);
         untrack(|| self.editor.view_state().set(Some(layout)));
     }
 
@@ -1103,28 +1191,12 @@ impl Workspace {
             let block_type = inner.block_types.borrow().get(&id).copied()?;
             Some((id, block_type))
         });
-        if let Some((id, block_type)) = focused {
-            untrack(|| self.remember(id, block_type));
-        }
         self.host().report_focus(FocusedBlock {
             block_id: focused.map(|(id, _)| id),
             block_type: focused.map_or_else(Uuid::nil, |(_, block_type)| block_type),
             editor: active.and_then(editor),
             via: focused.map_or_else(Vec::new, |(id, _)| self.via_chain(id)),
         });
-    }
-
-    fn remember(&self, id: Uuid, block_type: Uuid) {
-        let kept = self.editor.view_state::<Recents>();
-        // Not over recents not read yet; recents that cannot be read start afresh.
-        let recents = match kept.get_untracked() {
-            Err(Pending::Loading) => return,
-            Ok(recents) => recents.unwrap_or_default(),
-            Err(Pending::Failed(_)) => Recents::default(),
-        };
-        if let Some(visited) = recents.visit(id, block_type) {
-            kept.set(Some(visited));
-        }
     }
 
     fn watch_artifacts(&self, artifacts: &KeyedItems<Uuid, Memo<bool>>) {
@@ -1261,11 +1333,7 @@ impl Workspace {
         held.editor = item.editor;
         if item.block_type != EditorViewContent::CONTENT_TYPE {
             let mut views = self.views.get_untracked();
-            if let Some(view) = views.remove(&tab)
-                && view != item.id
-            {
-                self.keep_closed_view(item.id, view);
-            }
+            views.remove(&tab);
             if let Some(view) = self.view_for(&item) {
                 views.insert(tab, view);
             }
@@ -1328,11 +1396,8 @@ impl Workspace {
         };
         let still_open = tabs.values().any(|item| item.id == closed.id);
         let mut views = self.views.get_untracked();
-        if let Some(view) = views.remove(&tab) {
+        if views.remove(&tab).is_some() {
             self.views.set(views);
-            if view != closed.id {
-                self.keep_closed_view(closed.id, view);
-            }
         }
         self.tabs.set(tabs);
         if !still_open {
@@ -1588,6 +1653,45 @@ pub fn BlockTab(
                 on_history
             />
         </DockTab>
+    }
+}
+
+/// The tab closed whose document shown last had the view `view` (`Workspace::closed_tabs`).
+#[component]
+pub fn ClosedTab(workspace: Workspace, view: Uuid) -> DockNode {
+    let documents = create_memo(move || {
+        let closed = workspace.closed().into_iter();
+        let is = |held: &SavedDocument| held.view.block() == Some(view);
+        let mut closed = closed.filter(|documents| documents.first().is_some_and(is));
+        closed.next().unwrap_or_default()
+    });
+    let shown = create_memo(move || {
+        let shown = documents.with(|documents| documents.first().copied())?;
+        match saved::item(&shown).page_editor(&workspace.types()) {
+            Some(page) => Some((page.name.clone(), page.icon)),
+            None => {
+                let label = workspace.label(shown.block, shown.block_type);
+                Some((label.name.clone(), be_sdk_beui::label_glyph(&label)))
+            }
+        }
+    });
+    let title = create_memo(move || {
+        let title = shown.get().map(|(name, _)| name).unwrap_or_default();
+        match documents.with(Vec::len) {
+            0 | 1 => title,
+            several => format!("{title} +{}", several - 1),
+        }
+    });
+    let icon = create_memo(move || shown.get()?.1);
+    view! {
+        <DockClosedTab
+            id={view.to_string()}
+            title
+            icon
+            on_open={move || {
+                workspace.show_recent(view);
+            }}
+        />
     }
 }
 

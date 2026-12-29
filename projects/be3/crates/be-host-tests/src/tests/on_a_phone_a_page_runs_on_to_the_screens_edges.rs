@@ -33,10 +33,11 @@ fn on_a_phone_a_page_runs_on_to_the_screens_edges() {
     host.click("#dock.back");
     host.pause(600);
     host.run(&["settle"]);
-    host.run(&["scroll", "200,500", "220"]);
+    host.run(&["scroll", "200,500", "540"]);
     host.run(&["settle"]);
     host.snapshot("on_a_phone_the_files_run_on_to_the_screens_edges");
-    host.click("TreeItem \"Canvas\"");
+    let canvas = file_row(&mut host, "Canvas");
+    host.click(&canvas);
     host.wait("Pane \"Canvas\"");
     host.pause(600);
     let (x, y, width, height) = host.place("#infinite-canvas.canvas");

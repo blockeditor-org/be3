@@ -157,6 +157,7 @@ impl Held {
             there.extend(declaration.tabs.iter().map(|tab| &tab.tab));
             there.extend(declaration.dialogs.iter().map(|dialog| &dialog.tab));
             there.extend(declaration.bars.iter().map(|bar| &bar.tab));
+            there.extend(declaration.closed.iter().map(|closed| &closed.tab));
         }
         self.ids.borrow_mut().retain(|path, _| there.contains(path));
     }

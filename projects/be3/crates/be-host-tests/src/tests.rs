@@ -29,6 +29,7 @@ mod a_control_focused_in_the_desktops_apps_panel_reads_as_focused;
 mod a_deleted_joined_block_says_so_on_each_of_its_tabs;
 mod a_demo_tab_unlocked_from_its_grip_moves_beside_the_files_with_its_page;
 mod a_desktop_bar_dragged_to_another_display_stays_there_after_a_restart;
+mod a_desktop_bars_panel_too_tall_for_the_display_scrolls_over_the_bars;
 mod a_desktop_session_whose_app_is_not_staged_says_its_block_could_not_be_opened;
 mod a_desktop_whose_gpu_is_lost_goes_on_on_a_new_one_on_each_display;
 mod a_desktop_whose_lock_time_is_later_than_its_displays_locks_at_its_own;
@@ -708,10 +709,13 @@ fn choose_type(host: &mut HostTest, label: &str) {
     host.gone("#picker.search");
 }
 
-/// Checks in the list a phone's title opens that no document is open, and closes it.
+/// Checks in the list a phone's title opens that every document is closed, and closes the list.
 fn nothing_open(host: &mut HostTest) {
     host.click("#dock.switch");
-    host.wait("Nothing else is open.");
+    host.wait("Heading \"Closed\"");
+    for open in ["This tab", "Other tabs"] {
+        host.gone(&format!("Heading \"{open}\""));
+    }
     host.run(&["back"]);
     host.pause(600);
     host.gone("#sheet.handle");
@@ -748,15 +752,29 @@ fn notes_and_first_in_a_tab_on_a_phone(host: &mut HostTest, first: &str) {
 }
 
 fn row_menu(host: &mut HostTest, title: &str) -> String {
+    row_part(host, title, "more")
+}
+
+/// The row of `title` among the files, not the one that Recent has for its tab.
+fn file_row(host: &mut HostTest, title: &str) -> String {
+    row_part(host, title, "row")
+}
+
+fn row_part(host: &mut HostTest, title: &str, part: &str) -> String {
     let tree = host.tree();
     let row = format!("TreeItem \"{title}\"");
+    let mut among = false;
     tree.lines()
-        .skip_while(|line| !line.contains(&row))
-        .skip(1)
-        .take_while(|line| !line.contains("TreeItem "))
+        .filter(|line| {
+            if line.contains("TreeItem ") {
+                among = line.contains(&row);
+            }
+            among
+        })
         .flat_map(str::split_whitespace)
-        .find(|word| word.starts_with("#file-tree.") && word.ends_with(".more"))
-        .unwrap_or_else(|| panic!("the file row {title:?} has no menu button in\n{tree}"))
+        .filter(|word| !word.starts_with("#file-tree.recent."))
+        .find(|word| word.starts_with("#file-tree.") && word.ends_with(&format!(".{part}")))
+        .unwrap_or_else(|| panic!("the file row {title:?} has no {part} in\n{tree}"))
         .to_owned()
 }
 
