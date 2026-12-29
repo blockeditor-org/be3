@@ -15,7 +15,7 @@ fn a_modal_sheet_opened_again_rests_where_it_did_the_first_time() {
                 <ListItem grow=1.0>
                     <Frame />
                 </ListItem>
-                <ModalSheet open={open} on_close={move || open.set(false)}>
+                <ModalSheet open={open} on_dismiss={move || open.set(false)}>
                     <Frame @node_ref=&content height=120.0 />
                 </ModalSheet>
             </List>

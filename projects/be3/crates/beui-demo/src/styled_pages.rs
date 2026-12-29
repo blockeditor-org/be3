@@ -3336,7 +3336,7 @@ fn LongSheet() -> NodeId {
                 "Swipe up on the sheet to raise it, then keep swiping to scroll its rows."
             </Text>
             <Text style=TextStyle::CAPTION>{picked}</Text>
-            <ModalSheet open={sheet} detent=Detent::Middle on_close={move || sheet.set(false)}>
+            <ModalSheet open={sheet} detent=Detent::Middle on_dismiss={move || sheet.set(false)}>
                 <List spacing=Space::None>
                     <ForEach value={(1..=60).collect::<Vec<usize>>()}>|row: usize|
                         <ActionRow

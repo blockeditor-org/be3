@@ -13,7 +13,7 @@ fn a_backdrop_drag_expands_an_unscrolled_half_open_sheet() {
                 @node_ref=&sheet
                 open=true
                 detent=Detent::Middle
-                on_close={move || closed.update(|n| *n += 1)}
+                on_dismiss={move || closed.update(|n| *n += 1)}
             >
                 <Frame height=2000.0 />
             </ModalSheet>

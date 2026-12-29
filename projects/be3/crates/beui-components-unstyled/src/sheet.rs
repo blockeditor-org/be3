@@ -240,7 +240,7 @@ impl Stops {
 /// raises it and, past its highest stop, scrolls what it holds (the module's doc). It rests on
 /// `stops` (shares of `extent`), never taller than it holds, and opens at `rest`. A flick takes it to
 /// the next stop that way and a slower release to the nearest. One let go below its lowest stop slides
-/// out and asks `on_close` once it is out of sight, so a finger may catch it until then; kept open, it
+/// out and asks `on_dismiss` once it is out of sight, so a finger may catch it until then; kept open, it
 /// rises again. A tap above it, Escape and a back gesture ask at once, and it slides out when `open`
 /// turns false. Either way `on_gone` hears that it is gone. `on_presence` hears how far it is up,
 /// from 0 to 1 at its lowest stop.
@@ -267,7 +267,7 @@ pub fn Sheet(
     stands: Signal<bool>,
     on_presence: Callback<f32>,
     on_gone: Callback<()>,
-    on_close: Callback<()>,
+    on_dismiss: Callback<()>,
     #[prop(children)] face: Render<ScrollHandle, NodeId>,
 ) -> NodeId {
     let shares: Rc<[f32]> = Rc::from(stops);
@@ -458,7 +458,7 @@ pub fn Sheet(
     });
     // A release that settles out of sight asks to close once it is there; kept open, it rises
     // again.
-    let close = on_close;
+    let close = on_dismiss;
     let snapped = Callback::new(move |stop: f32| {
         aim.set(placed.with_untracked(|placed| placed.aim_at(stop)));
         aimed.set(stop);
@@ -750,7 +750,7 @@ struct ModalSheetRoot {
     rest: f32,
     stops: Stored<Vec<f32>>,
     room: SheetRoom,
-    on_close: Callback<()>,
+    on_dismiss: Callback<()>,
     on_outside: Callback<()>,
 }
 
@@ -765,13 +765,13 @@ pub fn ModalSheet(
     #[prop(default = SheetRoom::new())]
     room: SheetRoom,
     /// A swipe away, Escape and back, and a press outside unless `on_outside` takes it.
-    on_close: Callback<()>,
-    /// A press outside the sheet, on its scrim, in place of `on_close`: a blocking dialog
+    on_dismiss: Callback<()>,
+    /// A press outside the sheet, on its scrim, in place of `on_dismiss`: a blocking dialog
     /// calls attention to itself there rather than closing.
     on_outside: Option<Callback<()>>,
     #[prop(children)] face: RenderFn<ModalSheetHandle, NodeId>,
 ) -> NodeId {
-    let outside = on_outside.unwrap_or(on_close);
+    let outside = on_outside.unwrap_or(on_dismiss);
     let presence = create_signal(0.0_f32);
     provide_context(ModalSheetRoot {
         open,
@@ -779,7 +779,7 @@ pub fn ModalSheet(
         rest,
         stops: store(stops),
         room,
-        on_close,
+        on_dismiss,
         on_outside: outside,
     });
     view! {
@@ -788,7 +788,7 @@ pub fn ModalSheet(
             open={open}
             placement=Placement::Edge(LayerEdge::Bottom)
             policy=LayerPolicy::BlocksAll
-            on_dismiss={move |_: Dismiss| on_close.call(())}
+            on_dismiss={move |_: Dismiss| on_dismiss.call(())}
         >|| {
             if let Some(SheetGone(gone)) = use_context() {
                 // A sheet inside this one is not the popup's.
@@ -810,7 +810,7 @@ pub fn ModalSheetContent(#[prop(children)] face: Render<ScrollHandle, NodeId>) -
         rest,
         stops,
         room,
-        on_close,
+        on_dismiss,
         on_outside,
     } = use_context().expect("a `ModalSheetContent` is placed in a `ModalSheet`");
     let stops = stops.with(Clone::clone);
@@ -865,7 +865,7 @@ pub fn ModalSheetContent(#[prop(children)] face: Render<ScrollHandle, NodeId>) -
                     grip={room.grip}
                     panel
                     stands
-                    on_close={on_close}
+                    on_dismiss={on_dismiss}
                 >|sheet: ScrollHandle| {
                     face.call(sheet)
                 }</Sheet>

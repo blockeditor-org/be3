@@ -543,7 +543,7 @@ fn PickerSheet(
     });
     view! {
         <Layers>
-            <ModalSheet open detent=Detent::Full room on_close={move || close_surface(picker)}>||
+            <ModalSheet open detent=Detent::Full room on_dismiss={move || close_surface(picker)}>||
                 <Frame
                     height={move || match creating.get() {
                         true => Length::INTRINSIC,

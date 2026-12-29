@@ -48,7 +48,6 @@ fn a_root_gives_a_tab_two_levels_down_its_owners_menu_block_and_dialog() {
         glyph: String::new(),
         size: Vec2 { x: 160.0, y: 90.0 },
         modal: false,
-        dismiss_on_outside_press: false,
         notice: None,
         closable: true,
     });

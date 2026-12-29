@@ -516,7 +516,7 @@ pub(crate) fn DockSwitcher(handle: DockSwitcherHandle) -> NodeId {
     });
     let rowed = create_memo(move || fixed.with(|fixed| !fixed.is_empty()));
     view! {
-        <ModalSheet open on_close={close}>
+        <ModalSheet open on_dismiss={close}>
             <List spacing=Space::None>
                 <Show value={none}>
                     <Frame padding=SHEET_PADDING>

@@ -21,7 +21,7 @@ fn a_back_button_on_a_sheet_is_what_back_does_and_a_press_outside_closes_the_she
         });
         view! {
             <Frame>
-                <ModalSheet open on_close={move || open.set(false)}>||
+                <ModalSheet open on_dismiss={move || open.set(false)}>||
                     <Frame height=200.0>
                         <Show
                             value={deeper}

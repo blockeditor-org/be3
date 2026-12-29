@@ -53,7 +53,7 @@ fn what_opens_after_a_toast_covers_it_and_a_toast_comes_over_what_is_open() {
                         <ModalSheet
                             open={open}
                             detent=Detent::Fit
-                            on_close={move || open.set(false)}
+                            on_dismiss={move || open.set(false)}
                         >
                             <List spacing=Space::None>
                                 <Button

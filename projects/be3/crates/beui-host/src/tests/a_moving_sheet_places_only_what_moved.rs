@@ -11,7 +11,7 @@ fn a_moving_sheet_places_only_what_moved() {
     let open = create_signal(false);
     let document = build_node(move || {
         view! {
-            <ModalSheet open={open} detent=Detent::Fit on_close={move || open.set(false)}>
+            <ModalSheet open={open} detent=Detent::Fit on_dismiss={move || open.set(false)}>
                 <Frame height=120.0 />
             </ModalSheet>
         }
