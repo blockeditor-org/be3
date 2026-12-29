@@ -2650,7 +2650,7 @@ fn DockFullscreenView(dock: State) -> NodeId {
         at: shown.get().min,
     });
     let view = view! {
-        <List spacing=0.0>
+        <Overlays>
             <beui_components_unstyled::Overlay
                 @node_ref={&dock.fullscreen_layer}
                 anchor
@@ -2678,7 +2678,7 @@ fn DockFullscreenView(dock: State) -> NodeId {
             >|_: WindowHandle|
                 <Portal node={in_window} />
             </Window>
-        </List>
+        </Overlays>
     };
     create_effect(move || {
         if !windowed.get() || !untrack(|| front.get()) {

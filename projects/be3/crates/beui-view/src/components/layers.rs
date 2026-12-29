@@ -9,10 +9,25 @@ pub use crate::types::tree::Layer;
 /// around it), never one in a layer beneath.
 #[component]
 pub fn Layers(children: Children<Layer>) -> NodeId {
-    Active::layers(LayersProps { children })
+    Active::layers(LayersProps {
+        children,
+        apart: false,
+    })
 }
 
-/// What a core is handed to build a [`Layers`].
+/// Holds overlays and windows alone, for a component that shows in one of several: like a bare
+/// `Overlay` it takes no place where it is built, and no spacing in a list.
+#[component]
+pub fn Overlays(children: Children<Layer>) -> NodeId {
+    Active::layers(LayersProps {
+        children,
+        apart: true,
+    })
+}
+
+/// What a core is handed to build a [`Layers`] or an [`Overlays`].
 pub(crate) struct LayersProps {
     pub(crate) children: Children<Layer>,
+    /// Whether all it holds shows elsewhere (`Overlays`).
+    pub(crate) apart: bool,
 }

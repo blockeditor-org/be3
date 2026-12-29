@@ -197,18 +197,18 @@ pub(crate) fn AnchoredLayer(
             content={move || face.call(beside)}
         />
     };
-    // A popup that never becomes a sheet (a tooltip) is its overlay alone: no list around it
+    // A popup that never becomes a sheet (a tooltip) is its overlay alone: no `Overlays` around it
     // and no empty `Show` for a sheet it never builds.
     if never_sheet {
         return dropdown;
     }
     view! {
-        <List spacing=0.0>
+        <Overlays>
             {dropdown}
             <Show value={as_sheet}>|| {
                 face.call(PopupHandle { sheet: true, open: raised, ..beside })
             }</Show>
-        </List>
+        </Overlays>
     }
 }
 

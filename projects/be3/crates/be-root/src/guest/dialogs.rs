@@ -84,53 +84,51 @@ pub(super) fn UnsentDialog(core: Signal<RootView>, done: Callback<Closed>) -> No
             actions={vec![DialogAction::cancel("Close")]}
             on_dismiss={move || done.call(Closed::Dismissed)}
         >
-            <List spacing=Space::None>
-                <List spacing=Space::Md>
-                    <Text style=TextStyle::CAPTION>
-                        "These edits were made on this device but could not be sent: you can no longer edit these blocks, the server refused them, it did not show who may see them now, or a change is damaged. They stay here until you restore or discard them. Restore sends them again: an edit waiting on the server sends once the server shows who may see its block."
-                    </Text>
-                    <ForEach
-                        value={edits}
-                        key={|edit: &UnsentEdit| edit.block}
-                        fallback={|| view! {
-                            <EmptyState title="No unsent edits." />
-                        }}
-                    >|edit: ReadSignal<UnsentEdit>| {
-                        let block = edit.with_untracked(|edit| edit.block);
-                        let name = create_memo(move || edit.with(edit_name));
-                        let detail = create_memo(move || edit.with(edit_detail));
-                        view! {
-                            <List
-                                direction=Direction::Horizontal
-                                align=Align::Center
-                                spacing=Space::Md
-                            >
-                                <ListItem grow=1.0>
-                                    <List spacing=Space::Xs2>
-                                        <Text>{name}</Text>
-                                        <Text style=TextStyle::CAPTION>{detail}</Text>
-                                    </List>
-                                </ListItem>
-                                <Toolbar label="Unsent edits">||
-                                    <Button
-                                        label="Restore"
-                                        role=ButtonRole::Primary
-                                        disabled={move || edit.with(|edit| !restorable(edit))}
-                                        @test_id={format!("unsent.{block}.restore")}
-                                        on_click={move || ask_core(CoreCommand::RestoreUnsent(block))}
-                                    />
-                                    <Button
-                                        icon_only=true
-                                        glyph=ICON_TRASH
-                                        label="Discard"
-                                        @test_id={format!("unsent.{block}.discard")}
-                                        on_click={move || discarding.set(Some(block))}
-                                    />
-                                </Toolbar>
-                            </List>
-                        }
-                    }</ForEach>
-                </List>
+            <List spacing=Space::Md>
+                <Text style=TextStyle::CAPTION>
+                    "These edits were made on this device but could not be sent: you can no longer edit these blocks, the server refused them, it did not show who may see them now, or a change is damaged. They stay here until you restore or discard them. Restore sends them again: an edit waiting on the server sends once the server shows who may see its block."
+                </Text>
+                <ForEach
+                    value={edits}
+                    key={|edit: &UnsentEdit| edit.block}
+                    fallback={|| view! {
+                        <EmptyState title="No unsent edits." />
+                    }}
+                >|edit: ReadSignal<UnsentEdit>| {
+                    let block = edit.with_untracked(|edit| edit.block);
+                    let name = create_memo(move || edit.with(edit_name));
+                    let detail = create_memo(move || edit.with(edit_detail));
+                    view! {
+                        <List
+                            direction=Direction::Horizontal
+                            align=Align::Center
+                            spacing=Space::Md
+                        >
+                            <ListItem grow=1.0>
+                                <List spacing=Space::Xs2>
+                                    <Text>{name}</Text>
+                                    <Text style=TextStyle::CAPTION>{detail}</Text>
+                                </List>
+                            </ListItem>
+                            <Toolbar label="Unsent edits">||
+                                <Button
+                                    label="Restore"
+                                    role=ButtonRole::Primary
+                                    disabled={move || edit.with(|edit| !restorable(edit))}
+                                    @test_id={format!("unsent.{block}.restore")}
+                                    on_click={move || ask_core(CoreCommand::RestoreUnsent(block))}
+                                />
+                                <Button
+                                    icon_only=true
+                                    glyph=ICON_TRASH
+                                    label="Discard"
+                                    @test_id={format!("unsent.{block}.discard")}
+                                    on_click={move || discarding.set(Some(block))}
+                                />
+                            </Toolbar>
+                        </List>
+                    }
+                }</ForEach>
                 <Dialog
                     open={asks}
                     kind=DialogKind::Alert

@@ -12,6 +12,8 @@ use beui_types::{Rect, Sides, Vec2};
 #[derive(Default)]
 pub struct LayersNode {
     items: ChildList<NodeId>,
+    /// Whether it holds overlays alone, which show elsewhere, and so takes no place.
+    apart: bool,
 }
 
 impl ChildHost for LayersNode {
@@ -25,6 +27,10 @@ impl ChildHost for LayersNode {
 impl Element for LayersNode {
     fn paints_from_layout(&self) -> bool {
         false
+    }
+
+    fn collapsed(&self) -> bool {
+        self.apart
     }
 
     fn measure(&self, doc: &mut Document, painter: &Painter, available: Vec2) -> Vec2 {
@@ -115,7 +121,10 @@ impl Element for LayersNode {
 }
 
 impl Document {
-    pub fn create_layers(&mut self) -> NodeOf<LayersNode> {
-        self.arena.insert(LayersNode::default())
+    pub fn create_layers(&mut self, apart: bool) -> NodeOf<LayersNode> {
+        self.arena.insert(LayersNode {
+            apart,
+            ..LayersNode::default()
+        })
     }
 }

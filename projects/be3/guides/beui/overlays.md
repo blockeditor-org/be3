@@ -109,17 +109,21 @@ narrow app region. The exception is a window with a layer space, below.
 
 An `Overlay`'s content is built on open and removed on close, like `Show`: a
 closed one costs only its overlay node (an `Anchored` one, such as a menu or
-tooltip, not even that) and nothing in it is focusable, hit, or described. Every overlay component (`Modal`, `Anchored` and
-the popups on it, `Dialog`, `DockDialog`) builds its body fresh on each open, so
-it never shows values left over from the last one. A caller that wants its
-content kept, with its state, while closed wraps its own body in a `Kept` with
-a `KeepAlive` around the overlay: what the `Kept` builds on first open is kept,
-paused, while closed, and reads the overlay's context (its presence) as the
-rest of the content does: wrap the body in a `Kept` to keep a draft across
-closes (beui-demo's Filters popover). Content can be built more than once, so it is an
-`Fn`. State the rest of a component reads (which rows a select's search
-hides) belongs outside the content, derived from data, since the content's
-nodes may not exist.
+tooltip, not even that) and nothing in it is focusable, hit, or described. Open
+or closed it takes no place where it is built, and no spacing in a `List`, so an
+overlay can stand anywhere among the rows it is about. A component that shows in
+one of several layers (`Dialog`'s window and sheet) holds them in the base
+`Overlays`, which takes none either. Every overlay component (`Modal`,
+`Anchored` and the popups on it, `Dialog`, `DockDialog`) builds its body fresh
+on each open, so it never shows values left over from the last one. A caller
+that wants its content kept, with its state, while closed wraps its own body in
+a `Kept` with a `KeepAlive` around the overlay: what the `Kept` builds on first
+open is kept, paused, while closed, and reads the overlay's context (its
+presence) as the rest of the content does: wrap the body in a `Kept` to keep a
+draft across closes (beui-demo's Filters popover). Content can be built more
+than once, so it is an `Fn`. State the rest of a component reads (which rows a
+select's search hides) belongs outside the content, derived from data, since the
+content's nodes may not exist.
 
 The base `Overlay` shows its content exactly while `open` holds. An animated
 close belongs to unstyled's overlay, not its owner: the content calls

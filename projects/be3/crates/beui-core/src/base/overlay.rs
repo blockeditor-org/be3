@@ -493,8 +493,8 @@ impl Element for OverlayNode {
         false
     }
 
-    fn shows(&self, _doc: &Document) -> bool {
-        false
+    fn collapsed(&self) -> bool {
+        true
     }
 
     fn measure(&self, _doc: &mut Document, _painter: &Painter, _available: Vec2) -> Vec2 {

@@ -5,7 +5,15 @@ use beui_core_html::insets::Role;
 use beui_core_html::tree::{LayersKind, host};
 
 pub(crate) fn layers(props: LayersProps) -> NodeId {
-    let LayersProps { children } = props;
+    let LayersProps { children, apart } = props;
+    if apart {
+        let overlays = create("Overlays", "div");
+        // No box, so no size, and no gap in a list.
+        set_style(overlays, "display", Some("contents".to_owned()));
+        set_insets(overlays, Role::Apart);
+        children.mount(host::<LayersKind>(overlays));
+        return overlays;
+    }
     let layers = create("Layers", "div");
     set_attribute(layers, "class", Some("beui-layers".to_owned()));
     set_style(layers, "display", Some("grid".to_owned()));
