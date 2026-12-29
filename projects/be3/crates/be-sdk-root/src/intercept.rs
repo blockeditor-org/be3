@@ -10,9 +10,11 @@
 //! editors, and they take theirs while the focus is there.
 //!
 //! A program window, and a view that takes the clipboard's keys itself
-//! (`window-requests.clipboard-keys`, a terminal's), keep the chords with Ctrl and Alt, which mean
-//! something there (Ctrl+K cuts the rest of a shell's line): only those with Super and the media
-//! keys are taken from them by an editor.
+//! (`window-requests.clipboard-keys`, a terminal's), keep the chords a program in them can be sent
+//! (Ctrl+K cuts the rest of a shell's line, Ctrl+Left goes back a word, F10 ends htop): an editor
+//! takes only Ctrl+Tab, those with Super and the media keys from them. The root's dock takes its other
+//! chords too (Ctrl+PageDown, a window's Alt+F4), but none that types, such as its Ctrl+W
+//! (`Hearer::keeps`).
 //!
 //! What has the keyboard may ask for every key (`window-requests.every-key`): each chord then
 //! goes to it as if no one had intercepted it, but for the root's own Super chords, and
@@ -47,7 +49,7 @@ pub(crate) struct Hearer {
     pub(crate) at: Option<(LayerId, Surface)>,
     /// It hears every key (`window-requests.every-key`).
     pub(crate) every_key: bool,
-    /// It keeps the chords with Ctrl and Alt from the editors around it.
+    /// It keeps some chords from what is around it (`Hearer::keeps`).
     pub(crate) keeps_chords: bool,
     /// It holds the pointer, locked or within it.
     pub(crate) holds_pointer: bool,
@@ -418,6 +420,22 @@ impl Embedding {
     }
 }
 
+impl Hearer {
+    /// Whether `press`, a chord the root's dock (`dock`) or an editor around it intercepts, is its own
+    /// all the same: the one place that decides what a terminal or a program's window keeps.
+    fn keeps(&self, press: KeyPress, dock: bool) -> bool {
+        let Modifiers {
+            ctrl, alt, logo, ..
+        } = press.modifiers;
+        let switches = ctrl && !alt && press.key == Key::Tab;
+        if !self.keeps_chords || logo || press.key.is_media() || switches {
+            return false;
+        }
+        let types = || (' '..='~').any(|typed| Key::unshifted(typed) == Some(press.key));
+        !dock || (ctrl != alt && types())
+    }
+}
+
 impl Intercepting {
     /// What `routed`, the deliveries one event of `window`'s made, become
     /// (`Embedding::hand_intercepted`), with the root's layer `compositor` and where a chord the
@@ -458,11 +476,10 @@ impl Intercepting {
                     let own = self.own.iter().any(|chord| chord.matches(press));
                     let asks =
                         |chords: &[KeyChord]| chords.iter().any(|chord| chord.matches(press));
-                    let by_asks = self.by.as_ref().is_some_and(|by| asks(&by.chords));
-                    let by_carries = by_asks && self.by.as_ref().is_some_and(|by| by.carries);
-                    let keeps =
-                        focus.keeps_chords && !press.modifiers.logo && !press.key.is_media();
-                    let mut editors = self.editors.iter().filter(|_| !keeps);
+                    let by = self.by.as_ref().filter(|_| !focus.keeps(press, true));
+                    let by_asks = by.is_some_and(|by| asks(&by.chords));
+                    let by_carries = by_asks && by.is_some_and(|by| by.carries);
+                    let mut editors = self.editors.iter().filter(|_| !focus.keeps(press, false));
                     let editor = editors.position(|taking| asks(&taking.chords));
                     let (asked, asked_by) = match by_asks {
                         true => (true, to.by),

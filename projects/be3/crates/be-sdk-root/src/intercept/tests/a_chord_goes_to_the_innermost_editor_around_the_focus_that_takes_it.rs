@@ -4,8 +4,8 @@ const WORKSPACE: LayerId = LayerId(5);
 const TEXT: LayerId = LayerId(6);
 
 /// A text in a workspace of the session's desktop: a chord both take is the workspace's, and one
-/// only the desktop takes the desktop's. A terminal there keeps the chords with Ctrl, though not
-/// those with Super.
+/// only the desktop takes the desktop's. A terminal there keeps Ctrl with a letter, though not
+/// Ctrl+Tab nor what has Super.
 #[test]
 fn a_chord_goes_to_the_innermost_editor_around_the_focus_that_takes_it() {
     const LOGO: Modifiers = Modifiers {
@@ -50,5 +50,6 @@ fn a_chord_goes_to_the_innermost_editor_around_the_focus_that_takes_it() {
     assert_eq!(taker(false, Key::K, CTRL), Some(WORKSPACE));
     assert_eq!(taker(false, Key::Tab, CTRL), Some(SESSION));
     assert_eq!(taker(true, Key::K, CTRL), Some(TEXT));
+    assert_eq!(taker(true, Key::Tab, CTRL), Some(SESSION));
     assert_eq!(taker(true, Key::Tab, LOGO), Some(SESSION));
 }
