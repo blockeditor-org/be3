@@ -48,7 +48,7 @@ pub(crate) struct Hearer {
     pub(crate) at: Option<(LayerId, Surface)>,
     /// It hears every key (`window-requests.every-key`).
     pub(crate) every_key: bool,
-    /// It keeps the chords with Ctrl and Alt from the editors around it.
+    /// It keeps some chords from what is around it (`Hearer::keeps`).
     pub(crate) keeps_chords: bool,
     /// It holds the pointer, locked or within it.
     pub(crate) holds_pointer: bool,
@@ -471,12 +471,8 @@ impl Intercepting {
                     let own = self.own.iter().any(|chord| chord.matches(press));
                     let asks =
                         |chords: &[KeyChord]| chords.iter().any(|chord| chord.matches(press));
-                    let keeps =
-                        focus.keeps_chords && !press.modifiers.logo && !press.key.is_media();
-                    let by = self
-                        .by
-                        .as_ref()
-                        .filter(|_| !(keeps && is_ctrl_letter(press)));
+                    let keeps = focus.keeps(press);
+                    let by = self.by.as_ref().filter(|_| !keeps);
                     let by_asks = by.is_some_and(|by| asks(&by.chords));
                     let by_carries = by_asks && by.is_some_and(|by| by.carries);
                     let mut editors = self.editors.iter().filter(|_| !keeps);
