@@ -306,7 +306,8 @@ pub(crate) fn Timeline(state: VideoState) -> NodeId {
                 }</ForEach>
                 <DropMarker target={target} scale={pixels_per_frame.read_only()} />
                 <CanvasItem x={playhead_x} y=0.0 width=1.5 height={playhead_height}>
-                    <Frame fill=ColorRole::Accent />
+                    // Edged in the page's colour, so it shows over a clip of its own colour.
+                    <Frame fill=ColorRole::Accent border={Border::new(ColorRole::Background)} />
                 </CanvasItem>
             </Canvas>
         </Interactive>

@@ -7,8 +7,8 @@ use be_sdk_beui::beui::styled::*;
 use be_type_gem_hunt::SIDE;
 use beui::{Align2, Direction};
 
-/// Each cell's side: the size of a button's hit area.
-const CELL: Length = Length::Size(Size::Lg);
+/// Each cell's side: a button's height.
+const CELL: Length = Length::Size(Size::Control);
 
 /// What a cell of the field shows.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

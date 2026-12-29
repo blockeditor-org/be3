@@ -25,7 +25,7 @@ use uuid::Uuid;
 
 use super::field_line_count;
 use be_sdk_beui::beui::TextAlign;
-use beui::{Align, Direction};
+use beui::{Align, Direction, Justify};
 
 #[derive(Clone, Copy)]
 struct Schema(ContentProjection<DatabaseSchemaContent>);
@@ -224,67 +224,81 @@ fn FieldRow(
                 <Text size=TextSize::Lg color=TextColor::Muted align=TextAlign::Center>
                     <Icon glyph={glyph} />
                 </Text>
-                <Interactive capture_presses=true>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
-                        <Frame width=NAME_WIDTH>
-                            <TextInput
-                                value={Binding::new(name, renamed)}
-                                label="Field name"
-                                disabled={off}
-                                @test_id={format!("database-schema.name.{id}")}
-                            />
-                        </Frame>
-                        <Show
-                            value={newer}
-                            fallback={move || view! {
-                                <Select
-                                    options={view! {
-                                        <ForEach
-                                            value={FIELD_TYPES.map(|(kind, _, _)| kind).to_vec()}
-                                        >|kind: DatabaseFieldType|
-                                            <ChoiceItem value=kind label={field_type_label(kind)} />
-                                        </ForEach>
+                <ListItem grow=1.0>
+                    <List
+                        direction=Direction::Horizontal
+                        align=Align::Center
+                        justify=Justify::SpaceBetween
+                        spacing=ROW_SPACING
+                        wrap=true
+                    >
+                        <Interactive capture_presses=true>
+                            <List
+                                direction=Direction::Horizontal
+                                align=Align::Center
+                                spacing=ROW_SPACING
+                                wrap=true
+                            >
+                                <Frame width={Length::AtMost(NAME_WIDTH)}>
+                                    <TextInput
+                                        value={Binding::new(name, renamed)}
+                                        label="Field name"
+                                        disabled={off}
+                                        @test_id={format!("database-schema.name.{id}")}
+                                    />
+                                </Frame>
+                                <Show
+                                    value={newer}
+                                    fallback={move || view! {
+                                        <Select
+                                            options={view! {
+                                                <ForEach
+                                                    value={FIELD_TYPES.map(|(kind, _, _)| kind).to_vec()}
+                                                >|kind: DatabaseFieldType|
+                                                    <ChoiceItem value=kind label={field_type_label(kind)} />
+                                                </ForEach>
+                                            }}
+                                            selected={Binding::new(kind, retyped)}
+                                            label="Field type"
+                                            disabled={read_only}
+                                            @test_id={format!("database-schema.type.{id}")}
+                                        />
                                     }}
-                                    selected={Binding::new(kind, retyped)}
-                                    label="Field type"
+                                >
+                                    <Text color=TextColor::Muted>{said}</Text>
+                                </Show>
+                            </List>
+                        </Interactive>
+                        <Interactive capture_presses=true>
+                            <Toolbar label="Field" spacing=ROW_SPACING>||
+                                <Button
+                                    icon_only=true
+                                    glyph=ICON_ARROW_UP
+                                    label="Move up"
                                     disabled={read_only}
-                                    @test_id={format!("database-schema.type.{id}")}
+                                    @test_id={format!("database-schema.up.{id}")}
+                                    on_click={move || mover(-1)}
                                 />
-                            }}
-                        >
-                            <Text color=TextColor::Muted>{said}</Text>
-                        </Show>
+                                <Button
+                                    icon_only=true
+                                    glyph=ICON_ARROW_DOWN
+                                    label="Move down"
+                                    disabled={read_only}
+                                    @test_id={format!("database-schema.down.{id}")}
+                                    on_click={move || mover(1)}
+                                />
+                                <Button
+                                    icon_only=true
+                                    glyph=ICON_TRASH
+                                    label="Delete field"
+                                    disabled={read_only}
+                                    @test_id={format!("database-schema.delete.{id}")}
+                                    on_click={remove}
+                                />
+                            </Toolbar>
+                        </Interactive>
                     </List>
-                </Interactive>
-                <Spacer />
-                <Interactive capture_presses=true>
-                    <Toolbar label="Field" spacing=ROW_SPACING>||
-                        <Button
-                            icon_only=true
-                            glyph=ICON_ARROW_UP
-                            label="Move up"
-                            disabled={read_only}
-                            @test_id={format!("database-schema.up.{id}")}
-                            on_click={move || mover(-1)}
-                        />
-                        <Button
-                            icon_only=true
-                            glyph=ICON_ARROW_DOWN
-                            label="Move down"
-                            disabled={read_only}
-                            @test_id={format!("database-schema.down.{id}")}
-                            on_click={move || mover(1)}
-                        />
-                        <Button
-                            icon_only=true
-                            glyph=ICON_TRASH
-                            label="Delete field"
-                            disabled={read_only}
-                            @test_id={format!("database-schema.delete.{id}")}
-                            on_click={remove}
-                        />
-                    </Toolbar>
-                </Interactive>
+                </ListItem>
             </List>
             <Show value={damaged}>
                 <Text color=TextColor::Muted>{said}</Text>
@@ -389,7 +403,7 @@ fn NumberOptions(
                         bound=Bound::Step
                         read_only={read_only}
                     />
-                    <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
+                    <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING wrap=true>
                         <Text>"Scale"</Text>
                         <Select
                             options={view! {
@@ -487,7 +501,7 @@ fn OptionalNumber(
     // A scrub shows here and is written once, when it is kept.
     let typed = HeldValue::new(Binding::new(value, move |value: f64| write(Some(value))));
     view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
+        <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING wrap=true>
             <Checkbox
                 label={bound.label()}
                 checked={Binding::new(set, toggled)}
@@ -503,7 +517,6 @@ fn OptionalNumber(
                     @test_id={format!("database-schema.number.{id}.{}", bound.test_id())}
                 />
             </Frame>
-            <Spacer />
         </List>
     }
 }
@@ -553,7 +566,6 @@ fn EnumOptions(
                         on_click={add}
                     />
                     <Text>"Add option"</Text>
-                    <Spacer />
                 </List>
                 <Text style=TextStyle::CAPTION>
                     "A closed option marks a row finished: views can hide closed rows, the board folds their columns, and a merged pull request moves rows to the first one. New rows start at the default."
@@ -653,7 +665,7 @@ fn EnumOptionRow(
                     </ForEach>
                 }}
             />
-            <Frame width=NAME_WIDTH>
+            <Frame width={Length::AtMost(NAME_WIDTH)}>
                 <TextInput
                     value={Binding::new(name, renamed)}
                     label="Option name"
@@ -770,7 +782,7 @@ fn BlockOptions(
     };
     view! {
         <Frame padding={Padding::ZERO.left(Space::Xl3)}>
-            <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
+            <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING wrap=true>
                 <Text>"Block type"</Text>
                 <Select
                     options={view! {
@@ -790,7 +802,6 @@ fn BlockOptions(
                     disabled={read_only}
                     @test_id={format!("database-schema.block.{id}.type")}
                 />
-                <Spacer />
             </List>
         </Frame>
     }
@@ -875,7 +886,7 @@ fn RelationOptions(
     view! {
         <Frame padding={Padding::ZERO.left(Space::Xl3)}>
             <List spacing=ROW_SPACING>
-                <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
+                <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING wrap=true>
                     <Text>"Links to"</Text>
                     <Button
                         @node_ref={&button}
@@ -890,11 +901,10 @@ fn RelationOptions(
                         disabled={read_only}
                         @test_id={format!("database-schema.relation.{id}.multiple")}
                     />
-                    <Spacer />
                 </List>
-                <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
+                <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING wrap=true>
                     <Text>"Shown on the linked rows as"</Text>
-                    <Frame width=NAME_WIDTH>
+                    <Frame width={Length::AtMost(NAME_WIDTH)}>
                         <TextInput
                             value={Binding::new(inverse, renamed)}
                             placeholder="No column"
@@ -902,7 +912,6 @@ fn RelationOptions(
                             @test_id={format!("database-schema.relation.{id}.inverse")}
                         />
                     </Frame>
-                    <Spacer />
                 </List>
             </List>
         </Frame>
