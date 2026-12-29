@@ -399,7 +399,7 @@ impl DockMessage {
 impl DockTabEvent {
     pub fn tab(&self) -> &DockTabPath {
         match self {
-            Self::Close(tab) | Self::Reopen(tab) => tab,
+            Self::Close(tab) | Self::Add(tab) | Self::Reopen(tab) => tab,
         }
     }
 
@@ -407,6 +407,7 @@ impl DockTabEvent {
     pub fn at(&self, tab: DockTabPath) -> Self {
         match self {
             Self::Close(_) => Self::Close(tab),
+            Self::Add(_) => Self::Add(tab),
             Self::Reopen(_) => Self::Reopen(tab),
         }
     }

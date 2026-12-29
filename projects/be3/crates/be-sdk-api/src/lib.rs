@@ -1423,6 +1423,8 @@ pub mod types {
         pub title: String,
         pub glyph: String,
         pub closable: bool,
+        /// Whether the user may ask to add a document beside it (`dock-tab-event.add`).
+        pub adds: bool,
         /// Whether Back closes the tab it leaves. False for a tab whose closing can lose work, such as
         /// a program's window: Back then returns from it and leaves it open.
         pub back_closes: bool,
@@ -1922,11 +1924,13 @@ pub mod types {
     }
 
     /// What the user does with a tab, which its owner carries out: closes one
-    /// that is open, or opens again one of `dock-declaration.closed`.
+    /// that is open, asks for a document to add beside one, or opens again one of
+    /// `dock-declaration.closed`.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockTabEvent {
         Close(DockTabPath),
+        Add(DockTabPath),
         Reopen(DockTabPath),
     }
 

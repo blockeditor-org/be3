@@ -1627,6 +1627,7 @@ impl Found {
                     picture,
                     unread,
                     on_close,
+                    on_add,
                     back_closes,
                     may_fullscreen,
                     may_hide,
@@ -1641,6 +1642,7 @@ impl Found {
                     picture: picture.get(),
                     unread: unread.get(),
                     closable: on_close.is_some(),
+                    adds: on_add.is_some(),
                     back_closes: *back_closes,
                     group: group.get(),
                     notice: notice.get(),
@@ -1717,6 +1719,13 @@ impl Found {
     fn on_close(&self, tab: TabId) -> Option<Callback<()>> {
         match &self.tabs.get(&tab)?.kind {
             EntryKind::Tab { on_close, .. } => *on_close,
+            EntryKind::Group { .. } => None,
+        }
+    }
+
+    fn on_add(&self, tab: TabId) -> Option<Callback<()>> {
+        match &self.tabs.get(&tab)?.kind {
+            EntryKind::Tab { on_add, .. } => *on_add,
             EntryKind::Group { .. } => None,
         }
     }
@@ -1885,6 +1894,17 @@ pub fn Docking(
     });
     link.listen(Callback::new(move |event: DockHostEvent| match event {
         DockHostEvent::Close(tab) => on_close.call(tab),
+        DockHostEvent::Add(tab) => {
+            let found = found.get_untracked();
+            match found.foreign.get(&tab) {
+                Some((joined, inner)) => joined.tell(DockHostEvent::Add(*inner)),
+                None => {
+                    if let Some(add) = found.on_add(tab) {
+                        add.call(());
+                    }
+                }
+            }
+        }
         DockHostEvent::Reopen(tab) => {
             let open = found.with_untracked(|found| {
                 let mut closed = found.closed.iter();

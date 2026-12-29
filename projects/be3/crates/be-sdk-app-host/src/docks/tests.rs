@@ -74,6 +74,7 @@ fn declaration(tabs: &[(u64, &str)]) -> DockDeclaration {
                 title: (*key).into(),
                 glyph: String::new(),
                 closable: true,
+                adds: false,
                 back_closes: true,
                 unread: 0,
                 side_pane_of: None,
