@@ -935,6 +935,7 @@ enum DockTabHold
   1 Loose
   2 Locked
   3 Unlocked
+  4 Together
 
 struct DockTabPath
   1 via

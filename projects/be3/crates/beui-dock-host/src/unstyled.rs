@@ -7,6 +7,7 @@ mod compact;
 mod dialog;
 mod fluid;
 mod fullscreen;
+mod halves;
 mod hosting;
 mod keyboard;
 mod leaving;
@@ -80,6 +81,8 @@ use dialog::{DialogParts, DockDialogs};
 pub use dialog::{DockDialogHandle, DockDialogSheetHandle};
 use fullscreen::DockAway;
 pub use fullscreen::DockAwayHandle;
+pub(crate) use halves::{DockCardCarry, DockCarriedCard};
+use halves::{DockHalfOpened, DockHalvesView};
 use hosting::holding_area;
 use hosting::manager::{floating_surface, hide_floating};
 pub use hosting::{DockArea, DockDisplay, DockHost, DockHostLayout, DockWindowActions};
@@ -342,6 +345,8 @@ pub struct DockSwitcherCardHandle {
     pub menu: Memo<Vec<MenuNode>>,
     pub pick: Callback<()>,
     pub close: Callback<()>,
+    /// The document a hold on it lifts, to be put on a half of the page (`DockCarriedCard`).
+    pub carry: Option<DockCardCarry>,
 }
 
 thread_local! {
@@ -524,8 +529,11 @@ struct State {
     /// The tabs seen though the state shows others: those of what a pane left (`leaving.rs`) and of
     /// the page beneath one that slides. A joined editor draws only the bodies its host says show.
     lingering: Signal<Vec<TabId>>,
-    /// The slide of the stacked dock's pages, while it is stacked.
-    slide: ComponentRef<BackSlideApi>,
+    /// The slide of each page the stacked dock shows, by what it shows it in, while it is stacked.
+    slides: Stored<RefCell<HashMap<LeafId, ComponentRef<BackSlideApi>>>>,
+    /// What the stacked dock lays its pages out in, and what the window covers of it.
+    stack_pane: NodeRef,
+    stack_covers: Signal<Sides>,
     dragged_edits: Stored<RefCell<Vec<Box<dyn FnOnce(&mut DockState)>>>>,
 }
 
@@ -776,8 +784,14 @@ impl State {
         let Some((_, size)) = dragged else {
             return;
         };
+        let ends = (split == SplitId::HALVES)
+            .then(|| untrack(|| self.half_left()))
+            .flatten();
         if keeps {
-            self.edit(|state| state.set_split_size(split, size));
+            self.edit(|state| match ends {
+                Some(left) => state.show_half(left),
+                None => state.set_split_size(split, size),
+            });
         }
         self.dragged_splits
             .update(|splits| splits.retain(|(held, _)| *held != split));
@@ -785,10 +799,14 @@ impl State {
 
     /// The shape of `tree` as `state` has it, its splits as they are dragged to; tracked.
     fn shape(&self, state: &DockState, tree: Tree) -> Option<DockShape> {
-        let shape = tree_shape(state, tree)?;
+        Some(self.dragged(tree_shape(state, tree)?))
+    }
+
+    /// `shape` with its splits as they are dragged to; tracked.
+    fn dragged(&self, shape: DockShape) -> DockShape {
         self.dragged_splits.with(|splits| {
             let dragged = splits.iter();
-            Some(dragged.fold(shape, |shape, (split, size)| shape.resized(*split, *size)))
+            dragged.fold(shape, |shape, (split, size)| shape.resized(*split, *size))
         })
     }
 
@@ -1306,6 +1324,9 @@ impl State {
     }
 
     fn splitter_test_id(&self, split: SplitId) -> String {
+        if split == SplitId::HALVES {
+            return "dock.halves.splitter".to_owned();
+        }
         match self
             .state
             .with_untracked(|state| state.split_key(split).map(str::to_owned))
@@ -1481,9 +1502,15 @@ impl State {
     /// Shows `tab` as one opened from `from`, or from the tab shown (`DockState::open`). A page a
     /// stacked dock goes back to comes back as by back, past those between, which stay open.
     fn open(&self, tab: TabId, from: Option<TabId>) {
-        let way = match self.slide.try_get() {
+        let slide = self.state.with_untracked(DockState::stacked_leaf);
+        let slide = self.slides.value().borrow().get(&slide).copied();
+        let way = match slide.and_then(|slide| slide.try_get()) {
             Some(slide) => self.state.with_untracked(|state| {
                 let shown = state.stacked_tab()?;
+                // The other half shows it already.
+                if state.stacked_tabs().contains(&tab) {
+                    return None;
+                }
                 let here = from.is_none_or(|from| state.is_of(shown, from));
                 Some((slide, state.way_back(tab).filter(|_| here)?))
             }),
@@ -1504,12 +1531,6 @@ impl State {
         }
     }
 
-    fn go_back(&self) {
-        if let Some(visit) = self.state.with_untracked(DockState::back) {
-            self.go_back_from(visit);
-        }
-    }
-
     /// Goes back as `visit` says, which a press may have done already by showing another page: that
     /// one then stays, and what going back closes closes all the same.
     fn go_back_from(&self, visit: DockStep) {
@@ -1518,6 +1539,9 @@ impl State {
         }
         let closed = untrack(|| self.closed_going_back(visit));
         self.edit(|state| {
+            if state.stacked_tab() != Some(visit.to) && state.stacked_tabs().contains(&visit.to) {
+                state.show(visit.to);
+            }
             if state.back() == Some(visit) {
                 state.go_back(!closed.is_empty());
             } else if closed.is_empty() {
@@ -1866,7 +1890,11 @@ impl State {
         self.drop_carried(dragged, DockDrop::Tab { leaf, index });
     }
 
-    fn splitter_of(&self, tree: Tree, split: SplitId) -> Option<DockSplitter> {
+    /// The splitter `split` of `tree`, or of the stacked dock's halves.
+    fn splitter_of(&self, tree: Option<Tree>, split: SplitId) -> Option<DockSplitter> {
+        let Some(tree) = tree else {
+            return self.halves_layout()?.splitter(split);
+        };
         let area = self.pane_rect(tree)?;
         let state = self.state.get_untracked();
         self.layout_tree(&state, tree, area).splitter(split)
@@ -2395,7 +2423,9 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         moving,
         holding_page,
         lingering,
-        slide: ComponentRef::new(),
+        slides: store(RefCell::default()),
+        stack_pane: NodeRef::new(),
+        stack_covers: create_signal(Sides::ZERO),
         in_motion: create_memo(move || moving.get() > 0),
         dragged_edits: store(RefCell::default()),
         thickness: splitter_thickness,
@@ -2689,12 +2719,34 @@ fn DockFullscreenView(dock: State) -> NodeId {
 fn DockStack(dock: State) -> NodeId {
     let state = dock.state;
     let stacked = create_memo(move || state.with(DockState::stacked_tab));
-    let slide_api = dock.slide;
+    let switching = create_signal(false);
+    let switcher = dock
+        .switcher
+        .map(|switcher| switcher.call(switcher_handle(dock, stacked, switching)));
+    view! {
+        <Layers>
+            <DockHalvesView dock switching />
+            {switcher}
+        </Layers>
+    }
+}
+
+/// The page of a stacked dock in `leaf`, one of its halves or `LeafId::STACK`, under its bar.
+#[component]
+fn DockStackPageView(dock: State, leaf: LeafId, switching: Signal<bool>) -> NodeId {
+    let state = dock.state;
+    let stacked = create_memo(move || state.with(|state| state.stacked_in(leaf)));
+    let slide_api = ComponentRef::new();
+    let slides = dock.slides;
+    slides.value().borrow_mut().insert(leaf, slide_api);
+    on_cleanup(move || {
+        slides.try_with(|slides| slides.borrow_mut().remove(&leaf));
+    });
     let Arriving {
         covered,
         late,
         slid: arrived,
-    } = arriving(dock, stacked);
+    } = arriving(dock, leaf, stacked, slide_api);
     let staged = create_memo(move || {
         let tab = stacked.get()?;
         state.with(|state| state.compact_tree_of(tab))
@@ -2724,21 +2776,26 @@ fn DockStack(dock: State) -> NodeId {
         },
     );
     let occupied = create_memo(move || shown.with(Option::is_some));
-    let backward = create_memo(move || state.with(|state| state.back().is_some()));
+    let backward = create_memo(move || {
+        let back = |state: &DockState| state.back_beside(stacked.get()?);
+        match dock.place_landing() {
+            Some((after, _)) => back(&after).is_some(),
+            None => state.with(|state| back(state).is_some()),
+        }
+    });
     // What the page sliding away goes back from. Its slide is over once another page is shown.
     let leaving = create_signal(None::<DockStep>);
     let sliding = create_memo(move || {
         state.with(|state| {
-            state.back().is_some_and(|back| {
+            state.back_in(leaf).is_some_and(|back| {
                 leaving.get().is_none_or(|leaving| {
                     back.from == leaving.from && state.is_of(back.to, leaving.to)
                 })
             })
         })
     });
-    let switching = create_signal(false);
-    let document_beside = |state: &DockState, (tab, side): (TabId, Beside)| {
-        let documents = state.documents_of(Entry::Tab(tab));
+    let document_beside = move |state: &DockState, (tab, side): (TabId, Beside)| {
+        let documents = state.documents_in(leaf, tab);
         state.shown_tab(documents.beside(side == Beside::After)?)
     };
     let beside_of = move |side: Beside| {
@@ -2800,7 +2857,7 @@ fn DockStack(dock: State) -> NodeId {
     });
     let marks = create_memo(move || {
         let tab = shown.get()?;
-        state.with(|state| marks_of(state, tab))
+        state.with(|state| marks_of(state, leaf, tab))
     });
     let bar = dock.stack.map(|stack| {
         stack.call(DockStackHandle {
@@ -2810,8 +2867,8 @@ fn DockStack(dock: State) -> NodeId {
                 back.or(beside.get())
             }),
             beneath_page: Func::new(move |tab| match beside.with_untracked(Option::is_some) {
-                true => page_switched_to(dock, tab),
-                false => page_back_at(dock, tab),
+                true => page_switched_to(dock, leaf, tab),
+                false => page_back_at(dock, leaf, tab),
             }),
             moving,
             offered,
@@ -2819,13 +2876,13 @@ fn DockStack(dock: State) -> NodeId {
             back: Callback::new(move |()| {
                 slide_api.get().go_back();
             }),
-            open_switcher: Callback::new(move |()| switching.set(true)),
+            open_switcher: Callback::new(move |()| {
+                dock.focus_half(leaf);
+                switching.set(true);
+            }),
             switching: switching.read_only(),
         })
     });
-    let switcher = dock
-        .switcher
-        .map(|switcher| switcher.call(switcher_handle(dock, stacked, switching)));
     let barred = create_memo(move || bar.is_some() && occupied.get());
     let bar_size = create_signal(Vec2::ZERO);
     if let Some(bar) = bar {
@@ -2840,7 +2897,7 @@ fn DockStack(dock: State) -> NodeId {
     // the dock came to show it: a page kept (`DockState::all_tabs`) then stays open, unseen, so going
     // back shows it at once.
     let ahead = create_memo(move || {
-        let tab = state.with(DockState::back)?.from;
+        let tab = state.with(|state| state.back_in(leaf))?.from;
         let kept = state.with(|state| state.all_tabs().contains(&tab));
         (kept && !covered.get() && leaving.with(Option::is_none) && dock.unopened(tab))
             .then_some(tab)
@@ -2852,18 +2909,18 @@ fn DockStack(dock: State) -> NodeId {
             holding.set(false);
         }
     });
-    let page_covered = dock.provide_covered(None, covered);
+    let page_covered = dock.provide_covered((leaf != LeafId::STACK).then_some(leaf), covered);
     let slide = view! {
         <BackSlide
             enabled={sliding}
             api=slide_api
             behind={move |cover: ReadSignal<f32>| {
                 let dock = dock;
-                leaving.set(state.with_untracked(DockState::back));
+                leaving.set(state.with_untracked(|state| state.back_in(leaf)));
                 on_cleanup(move || leaving.set(None));
                 view! {
                     <Layers>
-                        <BackPreview dock />
+                        <BackPreview dock leaf />
                         <Frame
                             takes_insets={InsetSides::ALL}
                             fill={move || dock.back_shade.get().scale_alpha(cover.get())}
@@ -2874,7 +2931,11 @@ fn DockStack(dock: State) -> NodeId {
             edge={move || dock.page_edge.call()}
             on_back={move || match leaving.get_untracked().filter(|_| !sliding.get_untracked()) {
                 Some(visit) => dock.go_back_from(visit),
-                None => dock.go_back(),
+                None => {
+                    if let Some(visit) = state.with_untracked(|state| state.back_in(leaf)) {
+                        dock.go_back_from(visit);
+                    }
+                }
             }}
             on_hold={move |holds| holding.set(holds)}
             on_slide={move |moving: Option<PageMove>| {
@@ -2894,7 +2955,7 @@ fn DockStack(dock: State) -> NodeId {
                 view! {
                     <Layers>
                         <Dynamic value={beside} fallback=()>
-                            |to: TabId| <PageBeside dock tab=to />
+                            |to: TabId| <PageBeside dock leaf tab=to />
                         </Dynamic>
                     </Layers>
                 }
@@ -2947,22 +3008,21 @@ fn DockStack(dock: State) -> NodeId {
                         let dock = dock;
                         view! {
                             <Frame inert=true>
-                                <BackPreview dock />
+                                <BackPreview dock leaf />
                             </Frame>
                         }
                     }</Dynamic>
                     {slide}
                 </Layers>
             </Frame>
-            {switcher}
         </Layers>
     }
 }
 
 #[component]
-fn BackPreview(dock: State) -> NodeId {
+fn BackPreview(dock: State, leaf: LeafId) -> NodeId {
     let state = dock.state;
-    let Some(visit) = state.with_untracked(DockState::back) else {
+    let Some(visit) = state.with_untracked(|state| state.back_in(leaf)) else {
         return view! {
             <Frame />
         };
@@ -2974,9 +3034,9 @@ fn BackPreview(dock: State) -> NodeId {
 
 /// The page of `tab` as a swipe brings it, named where it is not open yet.
 #[component]
-fn PageBeside(dock: State, tab: TabId) -> NodeId {
+fn PageBeside(dock: State, leaf: LeafId, tab: TabId) -> NodeId {
     let covered = create_memo(move || !dock.whole(tab));
-    let page = page_switched_to(dock, tab);
+    let page = page_switched_to(dock, leaf, tab);
     view! {
         <Layers>
             <PagePreview dock tab />
@@ -3003,34 +3063,38 @@ fn PagePreview(dock: State, tab: TabId) -> NodeId {
     }
 }
 
-fn marks_of(state: &DockState, tab: TabId) -> Option<DockMarks> {
-    let TabDocuments { tab, documents, at } = state.documents_of(Entry::Tab(tab));
+fn marks_of(state: &DockState, leaf: LeafId, tab: TabId) -> Option<DockMarks> {
+    let TabDocuments { tab, documents, at } = state.documents_in(leaf, tab);
     let count = documents.len();
     (count > 1).then_some(DockMarks { tab, count, at })
 }
 
 /// What the bar holds of the page of `tab` once it was switched to.
-fn page_switched_to(dock: State, tab: TabId) -> DockStackPage {
+fn page_switched_to(dock: State, leaf: LeafId, tab: TabId) -> DockStackPage {
     let mut after = dock.state.get_untracked();
     after.show(tab);
     let state = dock.state;
-    let marks = create_memo(move || state.with(|state| marks_of(state, tab)));
-    page_once(dock, tab, after.back().is_some(), marks)
+    let marks = create_memo(move || state.with(|state| marks_of(state, leaf, tab)));
+    page_once(dock, tab, after.back_in(leaf).is_some(), marks)
 }
 
 /// What the bar holds of the page of `tab` once back went there.
-fn page_back_at(dock: State, tab: TabId) -> DockStackPage {
+fn page_back_at(dock: State, leaf: LeafId, tab: TabId) -> DockStackPage {
     let mut after = dock.state.get_untracked();
-    if let Some(visit) = after.back() {
+    if let Some(visit) = after.back_in(leaf) {
+        if after.stacked_tab() != Some(visit.to) {
+            after.show(visit.to);
+        }
         let closed = untrack(|| dock.closed_going_back(visit));
         after.go_back(!closed.is_empty());
         for tab in closed.into_iter().flat_map(|(_, tabs)| tabs) {
             after.close(tab);
         }
     }
-    let marks = marks_of(&after, tab);
+    let leaf = after.stacked_leaf();
+    let marks = marks_of(&after, leaf, tab);
     let marks = create_memo(move || marks);
-    page_once(dock, tab, after.back().is_some(), marks)
+    page_once(dock, tab, after.back_in(leaf).is_some(), marks)
 }
 
 fn page_once(
@@ -3075,7 +3139,9 @@ fn DockStackBody(
             <Show value={here}>
                 <ListItem grow=1.0>
                     <DockBarred dock holder={BarHolder::Tab(shown)}>
-                        <DockPanel dock tab={panel} />
+                        <fluid::DockHeldSize dock tab={panel}>
+                            <DockPanel dock tab={panel} />
+                        </fluid::DockHeldSize>
                     </DockBarred>
                 </ListItem>
             </Show>
@@ -3137,6 +3203,7 @@ fn switcher_handle(
     switching: Signal<bool>,
 ) -> DockSwitcherHandle {
     let state = dock.state;
+    dock.leave_to_carry(switching);
     let here = create_memo(move || {
         let tab = shown.get()?;
         Some(state.with(|state| state.documents_of(Entry::Tab(tab))))
@@ -3198,14 +3265,13 @@ fn switcher_handle(
                     dock.on_reopen.call(tab);
                 }),
                 close: Callback::new(|()| {}),
+                carry: None,
             }
         }),
         card: Func::new(move |entry: Entry| {
             // What stands for it is the document it shows; picking it shows that one's own tab.
-            let document = create_memo(move || {
-                let shown = state.with(|state| state.documents_of(entry).shown());
-                dock.document_tab(shown)
-            });
+            let shown = move || state.with(|state| state.documents_of(entry).shown());
+            let document = create_memo(move || dock.document_tab(shown()));
             let tab = create_memo(move || {
                 let document = document.get()?;
                 Some(state.with(|state| state.shown_of(document)))
@@ -3224,19 +3290,34 @@ fn switcher_handle(
                 }),
                 closable: untrack(|| dock.entry_closable(entry)),
                 menu: create_memo(move || {
-                    closing_switcher(
-                        dock_menu_items(dock.menus.read_only(), tab.get()),
-                        switching,
-                    )
+                    let beside = dock.put_beside(shown());
+                    let mut items = Vec::from_iter(beside.map(|beside| MenuNode::action(&beside)));
+                    let own = dock_menu_items(dock.menus.read_only(), tab.get());
+                    if !items.is_empty() && !own.is_empty() {
+                        items.push(MenuNode::Separator);
+                    }
+                    items.extend(own);
+                    closing_switcher(items, switching)
                 }),
                 pick: Callback::new(move |()| {
+                    // A mouse that carries it lets go over it.
+                    if dock.carried.with_untracked(Option::is_some) {
+                        return;
+                    }
                     switching.set(false);
+                    if dock.put_in_half(untrack(shown)) {
+                        return;
+                    }
                     if let Some(tab) = tab.get_untracked() {
-                        dock.show(tab);
+                        dock.edit(|state| {
+                            state.show(tab);
+                            state.share_halves(None);
+                        });
                         dock.give_keyboard(tab);
                     }
                 }),
                 close: Callback::new(move |()| dock.close_entry(entry)),
+                carry: Some(DockCardCarry::new(dock, create_memo(shown))),
             }
         }),
     }
@@ -3527,7 +3608,7 @@ fn DockTreeCanvas(
                 let dock = dock;
                 view! {
                     <CanvasItem arranged={split_key(split)}>
-                        <DockSplitterView dock tree split />
+                        <DockSplitterView dock tree={Some(tree)} split />
                     </CanvasItem>
                 }
             }</ForEach>
@@ -4371,14 +4452,16 @@ fn GripMenu(
 }
 
 #[component]
-fn DockSplitterView(dock: State, tree: Tree, split: SplitId) -> NodeId {
+fn DockSplitterView(dock: State, tree: Option<Tree>, split: SplitId) -> NodeId {
     let hovered = create_signal(false);
     let active = create_signal(false);
     let focused = create_signal(false);
     let state = dock.state;
-    let direction = state
-        .with_untracked(|state| state.split_direction(split))
-        .unwrap_or(Direction::Horizontal);
+    let direction = match tree {
+        Some(_) => state.with_untracked(|state| state.split_direction(split)),
+        None => Some(untrack(|| dock.stacks_along())),
+    };
+    let direction = direction.unwrap_or(Direction::Horizontal);
     let size = create_memo(move || {
         let dragged = dock.dragged_splits.with(|splits| {
             let mut splits = splits.iter();
@@ -4417,10 +4500,15 @@ fn DockSplitterView(dock: State, tree: Tree, split: SplitId) -> NodeId {
         Func::new(move |carry: SplitterCarry| carry == carried),
         Func::new({
             move |_: SplitterCarry| {
-                let area = dock
-                    .panes
-                    .try_with(|panes| panes.borrow().get(&tree).copied())
-                    .flatten();
+                let area = match tree {
+                    Some(tree) => {
+                        let pane = |panes: &RefCell<HashMap<Tree, NodeRef>>| {
+                            panes.borrow().get(&tree).copied()
+                        };
+                        dock.panes.try_with(pane).flatten()
+                    }
+                    None => Some(dock.stack_pane),
+                };
                 let space = beui_view::drag::space();
                 let placed =
                     |node: Option<NodeRef>| node?.try_get().and_then(|node| space.placed(node));
