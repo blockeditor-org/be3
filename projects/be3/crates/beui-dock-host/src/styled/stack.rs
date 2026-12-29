@@ -1,9 +1,10 @@
 use std::ops::Range;
 
+use beui_components_styled::border::Separator;
+use beui_components_styled::button::slab_row;
 use beui_components_styled::frame::{Border, ColorRole, Frame, Radius};
-use beui_components_styled::material::{Material, Pane};
-use beui_components_styled::place::{AtPlace, Place};
-use beui_components_styled::state_shade::StateShade;
+use beui_components_styled::material::{BarCorners, Material, Pane, provide_over_page};
+use beui_components_styled::place::Place;
 use beui_view::types::{AboveEmbeds, DragGesture, InsetSides, Overflow, Sides, Vec2, vec2};
 
 use crate::styled::{DockMenu, PLATE_REACH};
@@ -16,9 +17,7 @@ use beui_components_styled::button::Button;
 use beui_components_styled::empty_state::{EmptyState, LoadingLate};
 use beui_components_styled::pressable::Pressable;
 use beui_components_styled::sheet::ModalSheet;
-use beui_components_styled::text::{
-    Icon, Text, TextColor, TextStyle, provide_on_glass, use_text_room,
-};
+use beui_components_styled::text::{Icon, Text, TextColor, TextStyle, provide_on_glass};
 use beui_components_styled::theme::{ThemeKind, use_theme};
 use beui_components_styled::tokens::{CornerSet, Padding, Size, Space, Stroke};
 use beui_components_styled::{Grid, List};
@@ -37,21 +36,18 @@ use beui_view::types::{Align, Direction, TextAlign};
 const BAR_MARGIN: Space = Space::Md;
 /// How far below it a page begins at rest.
 const BAR_CLEAR: Space = Space::Xs;
-const BAR_PADDING: Space = Space::Xs;
-/// What it holds is lower, so that it stays as high whatever the page brings.
-const BAR_HEIGHT: Size = Size::Touch;
 /// How far behind the bar the page is whole, where only the bar's round ends show it: from there it
 /// fades out to the window's edge, so that what a phone shows there (its clock) is read over it.
 const FADE_BEHIND: Space = Space::Md;
 /// How much of it is hidden there, but on e-paper, where nothing is half hidden.
 const VEIL: f32 = 0.7;
-/// What its round ends keep of what it holds.
-const BAR_ENDS: Space = Space::Md;
-const BAR_SPACING: Space = Space::Xs2;
 const TITLE_PADDING: Space = Space::Md;
+/// The same where the title is at one of the bar's round ends.
+const TITLE_AT_END: Space = Space::Xl;
+/// How much of a button is there, as pages change, when the line beside it is.
+const SEAM_FROM: f32 = 0.5;
 const TITLE_SPACING: Space = Space::Md;
 const SHEET_PADDING: Space = Space::Lg;
-const TITLE_RADIUS: Radius = Radius::Lg;
 /// How much of the page a move leaves is covered as one title takes the other's place, and how far
 /// each goes with its page meanwhile.
 const TITLES_CROSS: Range<f32> = 0.4..0.6;
@@ -72,7 +68,9 @@ const CARD_LINES: Space = Space::Sm;
 
 #[component]
 pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
-    provide_on_glass(true);
+    provide_on_glass(|| true);
+    provide_over_page();
+    Place::Slab.provide();
     let DockStackHandle {
         page,
         beneath,
@@ -153,10 +151,9 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
                         border={Border::new(ColorRole::Border)}
                         radius=Radius::Full
                         corners=CornerSet::ALL
-                        padding={Padding::symmetric(BAR_ENDS, BAR_PADDING)}
                         @test_id={"dock.stack"}
                     >
-                        <Frame height={use_text_room(BAR_HEIGHT)}>
+                        <Frame height={slab_row()}>
                                 <Layers>
                                     <Dynamic value={beneath} fallback=()>|tab: TabId| {
                                         let page = beneath_page.call(tab);
@@ -174,6 +171,7 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
                                                     named={named_below}
                                                     nudge={nudge_below}
                                                     offered={uncovered}
+                                                    cuts=false
                                                 />
                                             </Frame>
                                         }
@@ -195,6 +193,13 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
     built
 }
 
+/// What `content` builds, in pieces of the bar, the last of them with these of its `corners`.
+#[component]
+fn PieceAt(corners: CornerSet, #[prop(children)] content: Build<NodeId>) -> NodeId {
+    provide_context(BarCorners(Radius::Full, create_memo(move || corners)));
+    content.call()
+}
+
 /// What the bar holds of one page: back as far as `arrow` says, its name as far as `named`, and its
 /// menu as far as `offered`.
 #[component]
@@ -208,6 +213,9 @@ fn DockStackFace(
     named: Memo<f32>,
     nudge: Memo<Vec2>,
     offered: Memo<f32>,
+    /// Whether the bar is cut into its pieces, which one page of two does.
+    #[prop(default = true)]
+    cuts: bool,
 ) -> NodeId {
     let DockStackPage {
         title,
@@ -216,10 +224,10 @@ fn DockStackFace(
         ..
     } = page;
     view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=BAR_SPACING>
+        <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
             <Show value={backward}>
                 <Frame opacity={arrow}>
-                    <AtPlace place=Place::Line>||
+                    <PieceAt corners=CornerSet::LEFT>||
                         <Button
                             icon_only=true
                             @test_id={"dock.back"}
@@ -227,8 +235,11 @@ fn DockStackFace(
                             label="Back"
                             on_click={back}
                         />
-                    </AtPlace>
+                    </PieceAt>
                 </Frame>
+            </Show>
+            <Show value={move || cuts && backward.get() && arrow.get() > SEAM_FROM}>
+                <Separator direction=Direction::Vertical />
             </Show>
             <ListItem grow=1.0>
                 <Interactive
@@ -240,10 +251,17 @@ fn DockStackFace(
                     </Frame>
                 </Interactive>
             </ListItem>
+            <Show
+                value={move || cuts && offered.get() > SEAM_FROM && menu.with(|menu| !menu.is_empty())}
+            >
+                <Separator direction=Direction::Vertical />
+            </Show>
             <Frame opacity={offered}>
-                <List direction=Direction::Horizontal align=Align::Center spacing=BAR_SPACING>
-                    <DockMenu menu tab={title} test_prefix={"dock".to_owned()} />
-                </List>
+                <PieceAt corners=CornerSet::RIGHT>||
+                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
+                        <DockMenu menu tab={title} test_prefix={"dock".to_owned()} />
+                    </List>
+                </PieceAt>
             </Frame>
         </List>
     }
@@ -261,16 +279,29 @@ fn DockTitleButton(
         notice,
         icon,
         marks,
+        backward,
+        menu,
         ..
     } = page;
+    // It is the piece at an end of the bar where nothing else is.
+    let ends = create_memo(move || (!backward.get(), menu.with(Vec::is_empty)));
+    let corners = create_memo(move || {
+        let (left, right) = ends.get();
+        CornerSet::new(left, right, right, left)
+    });
+    let padding = create_memo(move || {
+        let (left, right) = ends.get();
+        let side = |at_end: bool| if at_end { TITLE_AT_END } else { TITLE_PADDING };
+        Padding::new(side(left), Space::None, side(right), Space::None)
+    });
     let which = create_memo(move || {
         let which = |marks: DockMarks| format!("Document {} of {}", marks.at + 1, marks.count);
         marks.get().map(which).unwrap_or_default()
     });
     let noticed = create_memo(move || notice.with(Option::is_some));
     let title = create_memo(move || notice.get().unwrap_or_else(|| title.get()));
-    // As high as the tools beside it.
-    let target = use_text_room(Size::Control);
+    // As high as any button beside it, so that the bar stays as it is when the page brings them.
+    let target = slab_row();
     view! {
         <unstyled::Button
             @test_id={"dock.switch"}
@@ -281,21 +312,24 @@ fn DockTitleButton(
             on_click={on_click}
         >|handle: unstyled::ButtonHandle| {
             let unstyled::ButtonHandle { hovered, focused, .. } = handle;
-            let fill = create_memo(move || match hovered.get() {
-                true => ColorRole::State(StateShade::Hover),
-                false => ColorRole::None,
+            let material = create_memo(move || match (switching.get(), hovered.get()) {
+                (true, _) => Material::Active,
+                (false, true) => Material::Chrome,
+                (false, false) => Material::None,
             });
             view! {
-                <Frame
-                    fill={fill}
-                    radius=TITLE_RADIUS
+                <Pane
+                    material
+                    hovered
                     focus={focused}
+                    radius=Radius::Full
+                    corners
                     height={target}
-                    padding={Padding::horizontal(TITLE_PADDING)}
+                    padding
                     align={Align2::new(Align::Stretch, Align::Center)}
                 >
                     <DockTitle title icon noticed />
-                </Frame>
+                </Pane>
             }
         }</unstyled::Button>
     }
@@ -310,7 +344,7 @@ fn DockTitle(title: Memo<String>, icon: Memo<Option<Glyph>>, noticed: Memo<bool>
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=TITLE_SPACING>
             <Show value={move || icon.with(Option::is_some)}>
-                <Text color=TextColor::Accent align=TextAlign::Center>
+                <Text color={label} align=TextAlign::Center>
                     <Icon glyph={icon} />
                 </Text>
             </Show>

@@ -6,16 +6,15 @@ use beui_view::types::Placement;
 use beui_view::types::ScrollPosition;
 use beui_view::types::icons::Glyph;
 
-use crate::border::Separator;
 use crate::button::ButtonFace;
 use crate::list::{Grid, List};
-use crate::material::{Material, Pane};
+use crate::material::{Material, Pane, unavailable};
 use crate::row::{RowFace, RowSize, RowTrailing};
 use crate::scroll::Scroll;
 use crate::sheet::AnchoredSheet;
 use crate::text::{Icon, Text, TextColor, TextSize, Weight, provide_on_glass, use_text_room};
-use crate::theme::use_tap_height;
-use crate::tokens::{CornerSet, Length, Padding, Size, Space};
+use crate::theme::{use_tap_height, use_tap_room};
+use crate::tokens::{CornerSet, Length, Padding, Size, Space, Stroke};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
     ButtonHandle, MenuItem, MenuMark, MenuRowHandle, MenuRowKind, PopupHandle, SheetWhen,
@@ -33,12 +32,18 @@ use beui_view::types::{Pos2, Vec2};
 
 const PADDING_HORIZONTAL: Space = Space::Lg;
 const PADDING_VERTICAL: Space = Space::Sm;
-const MENU_PADDING: Space = Space::Xs;
+const MENU_PADDING: Space = Space::Sm;
+/// How high a row of a menu is where a mouse points at it.
+const MENU_ROW: Size = Size::Custom(34.0);
+const MENU_RADIUS: Radius = Radius::Custom(12.0);
 const MENU_MAX_WIDTH: f32 = 400.0;
+/// Above and below a row that holds more than a line.
+const MENU_ROW_ENDS: Space = Space::Xs;
 const SHORTCUT_SPACING: Space = Space::Xl3;
 const SHEET_PADDING: Space = Space::Md;
+/// Above and below the line between two groups of rows.
+const SEPARATOR_MARGIN: Space = Space::Xs;
 const MENU_ROW_SPACING: Space = Space::Xs2;
-const SHEET_SEPARATOR_SPACING: Space = Space::Xs;
 const SHEET_CAPTION_PADDING: Space = Space::Lg;
 const SHEET_TILE_PADDING: Space = Space::Lg;
 const CAPTION_PADDING_VERTICAL: Space = Space::Xs;
@@ -127,7 +132,7 @@ pub fn MenuPopup(
     let anchor = anchor.memo();
     let placement = create_memo(move || match anchor.get() {
         MenuAnchor::Window => Placement::Fill,
-        MenuAnchor::Node(_) | MenuAnchor::Point(..) => Placement::Menu,
+        MenuAnchor::Node(_) | MenuAnchor::Point(..) => Placement::MENU,
     });
     // Where the point is as the menu opens: the popup then follows the node itself.
     let at = create_memo(move |was: Option<&Option<Pos2>>| {
@@ -207,11 +212,11 @@ pub fn MenuFace(popup: PopupHandle) -> NodeId {
 /// One level of a menu in its panel, whose submenus open beside their rows.
 #[component]
 fn MenuDropdown(on_scroll: Callback<ScrollPosition>) -> NodeId {
-    provide_on_glass(true);
+    provide_on_glass(|| true);
     view! {
         <MenuCard on_scroll>
             <unstyled::MenuContent>||
-                <List spacing=MENU_ROW_SPACING>
+                <List spacing=Space::None>
                     <unstyled::MenuBack>|handle: MenuRowHandle|
                         <MenuRow handle />
                     </unstyled::MenuBack>
@@ -273,7 +278,7 @@ fn ToolbarPanel(children: Child) -> NodeId {
 fn MenuRow(handle: MenuRowHandle) -> NodeId {
     match handle.kind {
         MenuRowKind::Caption => view! {
-            <MenuCaptionFace handle padding=PADDING_HORIZONTAL spacing=MENU_PADDING />
+            <MenuCaptionFace handle padding=PADDING_HORIZONTAL />
         },
         MenuRowKind::Grid => view! {
             <MenuGridFace separated={handle.separated} tile_padding=PADDING_VERTICAL />
@@ -281,7 +286,7 @@ fn MenuRow(handle: MenuRowHandle) -> NodeId {
         MenuRowKind::Tile => view! {
             <MenuTileFace handle padding=PADDING_VERTICAL />
         },
-        MenuRowKind::Row | MenuRowKind::Back => view! {
+        MenuRowKind::Row | MenuRowKind::Note | MenuRowKind::Back => view! {
             <MenuRowFace handle />
         },
     }
@@ -290,6 +295,7 @@ fn MenuRow(handle: MenuRowHandle) -> NodeId {
 #[component]
 fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
     let MenuRowHandle {
+        kind,
         label,
         lead,
         glyph_color,
@@ -312,23 +318,27 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
     let shortcut = shortcut.memo();
     let disabled = disabled.memo();
     let danger = danger.memo();
+    // What only says something is to be read, not an action that can't be done now.
+    let (plain, strength) = match kind {
+        MenuRowKind::Note => (create_memo(|| TextColor::Muted), create_memo(|| 1.0)),
+        _ => unavailable(disabled),
+    };
     let color = create_memo(move || match (disabled.get(), danger.get()) {
-        (true, _) => TextColor::Muted,
         (false, true) => TextColor::Danger,
-        (false, false) => TextColor::Default,
+        _ => plain.get(),
     });
     let tick = tick(radio);
-    let mark_color = create_memo(move || match disabled.get() {
-        true => TextColor::Muted,
-        false => TextColor::Accent,
-    });
     let icon_color = create_memo(move || match (disabled.get(), danger.get(), mark.get()) {
-        (true, _, _) => TextColor::Muted,
+        (true, ..) => TextColor::Muted,
         (false, true, _) => TextColor::Danger,
         (false, false, MenuMark::Checked) => TextColor::Accent,
         _ => glyph_color
             .get()
             .map_or(TextColor::Muted, TextColor::Custom),
+    });
+    let tick_color = create_memo(move || match disabled.get() {
+        true => TextColor::Muted,
+        false => TextColor::Accent,
     });
     let has_glyph = create_memo(move || mark.get() != MenuMark::None);
     let glyph = create_memo(move || mark_glyph(mark.get(), tick));
@@ -336,22 +346,25 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
     let detail = detail.memo();
     let chevron_color = TextColor::Muted;
     let fill_color = create_memo(move || row_background(focused.get(), pointed.get()));
+    let row = use_tap_room(MENU_ROW);
+    let height = create_memo(move || Length::AtLeast(row.get()));
     view! {
-        <List spacing=MENU_PADDING>
+        <List spacing=Space::None>
             <Show value={separated}>
-                <Separator />
+                <MenuSeparator />
             </Show>
             <Frame
                 fill={fill_color}
                 radius=Radius::Md
-                height={use_tap_height()}
+                height
                 align={Align2::new(Align::Stretch, Align::Center)}
-                padding={RowSize::Compact.padding()}
+                padding={Padding::symmetric(PADDING_HORIZONTAL, MENU_ROW_ENDS)}
+                opacity={strength}
             >
                 <List
                     direction=Direction::Horizontal
                     align=Align::Center
-                    spacing={RowSize::Compact.spacing()}
+                    spacing=PADDING_HORIZONTAL
                 >
                     <MenuTreeLead depth expanded toggle indent=TREE_INDENT chevron=TREE_CHEVRON />
                     <Show value={move || !lead.with(String::is_empty)}>
@@ -385,7 +398,7 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
                         </ListItem>
                     </Show>
                     <Show value={end_mark}>
-                        <GlyphSlot glyph={Some(tick)} color={mark_color} />
+                        <GlyphSlot glyph={Some(tick)} color=tick_color />
                     </Show>
                     <Show value={has_submenu}>
                         <Text size=TextSize::Sm color={chevron_color} align=TextAlign::Center>
@@ -399,12 +412,12 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
 }
 
 #[component]
-fn GlyphSlot(glyph: Prop<Option<Glyph>>, color: Memo<TextColor>) -> NodeId {
+fn GlyphSlot(glyph: Prop<Option<Glyph>>, color: Prop<TextColor>) -> NodeId {
     let width = use_text_room(Size::Custom(TextSize::Base.icon_px()));
     view! {
         <Frame width>
-            <Text color align=TextAlign::Center>
-                <Icon glyph={glyph} />
+            <Text align=TextAlign::Center>
+                <Icon glyph={glyph} color />
             </Text>
         </Frame>
     }
@@ -469,14 +482,14 @@ pub(crate) fn MenuTreeLead(
 }
 
 #[component]
-fn MenuCaptionFace(handle: MenuRowHandle, padding: Space, spacing: Space) -> NodeId {
+fn MenuCaptionFace(handle: MenuRowHandle, padding: Space) -> NodeId {
     let MenuRowHandle {
         label, separated, ..
     } = handle;
     view! {
-        <List spacing>
+        <List spacing=Space::None>
             <Show value={separated}>
-                <Separator />
+                <MenuSeparator />
             </Show>
             <Frame padding={Padding::symmetric(padding, CAPTION_PADDING_VERTICAL)}>
                 <Text
@@ -493,12 +506,25 @@ fn MenuCaptionFace(handle: MenuRowHandle, padding: Space, spacing: Space) -> Nod
     }
 }
 
+/// The line between two groups of a menu's rows, as far from one as from the other.
+#[component]
+fn MenuSeparator() -> NodeId {
+    view! {
+        <Frame padding={Padding::symmetric(MENU_PADDING, SEPARATOR_MARGIN)}>
+            <Frame
+                fill=ColorRole::MenuLine
+                height={Size::Custom(Stroke::Hairline.px())}
+            />
+        </Frame>
+    }
+}
+
 #[component]
 fn MenuGridFace(separated: Prop<bool>, tile_padding: Space) -> NodeId {
     view! {
-        <List spacing=MENU_ROW_SPACING>
+        <List spacing=Space::None>
             <Show value={separated}>
-                <Separator />
+                <MenuSeparator />
             </Show>
             <Grid
                 columns={vec![Track::Fraction(1.0); unstyled::GRID_COLUMNS]}
@@ -552,8 +578,8 @@ fn MenuTileFace(handle: MenuRowHandle, padding: Space) -> NodeId {
             padding={Padding::symmetric(TILE_PADDING, padding)}
         >
             <List align=Align::Center spacing=TILE_SPACING>
-                <Text size=TextSize::Xl color={icon_color} align=TextAlign::Center>
-                    <Icon glyph={glyph} />
+                <Text size=TextSize::Xl align=TextAlign::Center>
+                    <Icon glyph={glyph} color={icon_color} />
                 </Text>
                 <Text size=TextSize::Sm color align=TextAlign::Center overflow=Overflow::Ellipsis>
                     {label}
@@ -567,7 +593,7 @@ fn MenuTileFace(handle: MenuRowHandle, padding: Space) -> NodeId {
 fn MenuSheetRow(handle: MenuRowHandle) -> NodeId {
     match handle.kind {
         MenuRowKind::Caption => view! {
-            <MenuCaptionFace handle padding=SHEET_CAPTION_PADDING spacing=SHEET_SEPARATOR_SPACING />
+            <MenuCaptionFace handle padding=SHEET_CAPTION_PADDING />
         },
         MenuRowKind::Grid => view! {
             <MenuGridFace separated={handle.separated} tile_padding=SHEET_TILE_PADDING />
@@ -575,7 +601,7 @@ fn MenuSheetRow(handle: MenuRowHandle) -> NodeId {
         MenuRowKind::Tile => view! {
             <MenuTileFace handle padding=SHEET_TILE_PADDING />
         },
-        MenuRowKind::Row | MenuRowKind::Back => view! {
+        MenuRowKind::Row | MenuRowKind::Note | MenuRowKind::Back => view! {
             <MenuSheetRowFace handle />
         },
     }
@@ -616,9 +642,9 @@ fn MenuSheetRowFace(handle: MenuRowHandle) -> NodeId {
         (false, false) => RowTrailing::None,
     });
     view! {
-        <List spacing=SHEET_SEPARATOR_SPACING>
+        <List spacing=Space::None>
             <Show value={separated}>
-                <Separator />
+                <MenuSeparator />
             </Show>
             <RowFace
                 hovered=pointed
@@ -650,7 +676,7 @@ fn MenuCard(on_scroll: Callback<ScrollPosition>, children: Child) -> NodeId {
                 <Pane
                     material=Material::Panel
                     border={Border::DEFAULT}
-                    radius=Radius::Md
+                    radius=MENU_RADIUS
                     corners=CornerSet::ALL
                 >
                     <List spacing=Space::None>

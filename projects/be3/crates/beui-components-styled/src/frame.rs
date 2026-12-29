@@ -28,6 +28,8 @@ pub enum ColorRole {
     Border,
     /// Around a floating window.
     WindowEdge,
+    /// Between two groups of a menu's rows.
+    MenuLine,
     Text,
     TextMuted,
     Accent,
@@ -62,7 +64,7 @@ pub enum ColorRole {
 }
 
 impl ColorRole {
-    pub const ROLES: [ColorRole; 42] = [
+    pub const ROLES: [ColorRole; 43] = [
         ColorRole::Background,
         ColorRole::Surface,
         ColorRole::Control,
@@ -71,6 +73,7 @@ impl ColorRole {
         ColorRole::State(StateShade::Pressed),
         ColorRole::Border,
         ColorRole::WindowEdge,
+        ColorRole::MenuLine,
         ColorRole::Text,
         ColorRole::TextMuted,
         ColorRole::Accent,
@@ -126,6 +129,7 @@ impl ColorRole {
             ColorRole::Shade => theme.shade.get(),
             ColorRole::Border => theme.border.get(),
             ColorRole::WindowEdge => theme.window_edge.get(),
+            ColorRole::MenuLine => theme.menu_line.get(),
             ColorRole::Text => theme.text.get(),
             ColorRole::TextMuted => theme.text_muted.get(),
             ColorRole::Accent => theme.accent.get(),
@@ -166,6 +170,7 @@ impl ColorRole {
             ColorRole::Shade => "shade",
             ColorRole::Border => "border",
             ColorRole::WindowEdge => "window edge",
+            ColorRole::MenuLine => "menu line",
             ColorRole::Text => "text",
             ColorRole::TextMuted => "text muted",
             ColorRole::Accent => "accent",

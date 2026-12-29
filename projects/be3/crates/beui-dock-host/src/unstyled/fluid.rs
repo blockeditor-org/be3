@@ -1765,7 +1765,6 @@ fn DockOpened(dock: State, leaf: LeafId) -> NodeId {
                     {dock.chrome.call(DockChromeHandle {
                         window: false,
                         inside: no,
-                        focused: no,
                         see_through: no,
                         content: view! {
                             <Frame />
@@ -1819,13 +1818,6 @@ pub(super) fn DockRowAfter(
         })
     });
     let no = create_memo(|| false);
-    let focused = create_memo(move || {
-        after.with(|after| {
-            after
-                .as_ref()
-                .is_some_and(|after| after.focused_bar() == Some(leaf))
-        })
-    });
     let lit = create_memo(move || {
         after.with(|after| after.as_ref().is_some_and(|after| lines_focus(after, leaf)))
     });
@@ -1918,7 +1910,6 @@ pub(super) fn DockRowAfter(
         grip: Some(dock.grip.call(DockGripHandle {
             floating: false,
             vertical,
-            focused,
             locked: no,
         })),
         tabs: Some(tabs),
@@ -1933,7 +1924,6 @@ pub(super) fn DockRowAfter(
     dock.chrome.call(DockChromeHandle {
         window: false,
         inside: no,
-        focused: no,
         see_through: no,
         content: bar,
     })
