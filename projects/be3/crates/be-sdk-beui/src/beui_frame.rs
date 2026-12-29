@@ -112,7 +112,7 @@ pub(crate) fn FrameChrome(
         "editor.palette",
         "Command palette",
         move || match host_palette {
-            true => asking.open_palette(be_sdk_api::PaletteMode::Actions),
+            true => asking.open_palette(),
             false => palette.set(true),
         },
     )

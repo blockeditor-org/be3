@@ -217,16 +217,15 @@ fn WorkspaceBody(shell: Shell) -> NodeId {
     }
 }
 
-/// What the workspace offers the host's palette and its keys. Quick open asks the host for its
-/// palette of blocks, from its documents too, but not over a dialog or sheet of its own, which would
-/// stay over what it opens; the tab keys are the dock's.
+/// What the workspace offers the host's palette and its keys. Going to a file is offered from its
+/// documents too, but not over a dialog or sheet of its own, which would stay over what it opens;
+/// the tab keys are the dock's.
 fn workspace_actions(shell: Shell) {
     let Shell {
         workspace, sheet, ..
     } = shell;
-    let host = workspace.host();
-    Action::new("workspace.quick-open", "Go to a file", move || {
-        host.open_palette(be_sdk_beui::PaletteMode::Blocks)
+    Action::new("workspace.go-to", "Go to a file", move || {
+        workspace.go_to(None)
     })
     .glyph(ICON_SEARCH)
     .shortcut(Chord::ctrl(Key::K))

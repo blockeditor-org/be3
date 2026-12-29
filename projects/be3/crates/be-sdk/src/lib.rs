@@ -86,7 +86,7 @@ pub use be_sdk_api::{
     WindowOrigin, WindowRequests, WindowsWatch,
 };
 pub use be_sdk_api::{
-    AnchorSpace, AnchoredPlacement, HostTransform, HostView, PaletteMode, ParentView, View,
+    AnchorSpace, AnchoredPlacement, HostTransform, HostView, ParentView, View,
     ViewAnchor, ViewEdge, ViewId, ViewPlacement, ViewRef,
 };
 pub use be_sdk_api::{

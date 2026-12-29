@@ -155,13 +155,8 @@ pub trait Editors {
     /// The catalog of the apps staged on this device (`block-types`), its generation for the
     /// instance to count: none while the apps staged are those it was last read from.
     fn changed_block_types(&mut self) -> Option<BlockCatalog>;
-    /// The blocks quick open offers for `text` (`find-blocks`), or none until the search index
-    /// answered it, which is wanted until then and is asked again for each step.
-    fn find_blocks(&mut self, text: &str) -> Option<Vec<OpenableBlock>>;
-    /// Opens `block` as the editor `from` (the root's instance and the editor) asked to, or as
-    /// the session's editor would for none: the nearest editor placing it that shows blocks
-    /// shows it, the session's editor being the one showing `showing`.
-    fn open_block(&mut self, from: Option<(u64, u64)>, block: OpenableBlock, showing: Option<Uuid>);
+    /// Opens `block` as the session's editor would, the one showing `showing`.
+    fn open_block(&mut self, block: OpenableBlock, showing: Option<Uuid>);
     /// Asks the stack to list `block` at its next step, as it lists those editors are asked
     /// for (a pressed notification's, `open-pushed`).
     fn want_listed(&mut self, block: Uuid);
@@ -879,13 +874,10 @@ impl Stack {
             let listed = running.then(|| crate::node(pressed.block)).flatten();
             if let Some(node) = listed {
                 self.0.editors.borrow_mut().open_block(
-                    None,
                     OpenableBlock {
                         block: pressed.block,
                         block_type: node.content_type,
                         name: node.metadata.name().unwrap_or_default(),
-                        detail: String::new(),
-                        at: Vec::new(),
                     },
                     showing,
                 );
@@ -1157,14 +1149,9 @@ impl stack::Guest for Stack {
         })
     }
 
-    fn open_block(
-        &self,
-        opener: Option<be_wasm_stack_api::OpenedIn>,
-        block: OpenableBlock,
-    ) -> LocalFuture<()> {
+    fn open_block(&self, block: OpenableBlock) -> LocalFuture<()> {
         let showing = self.showing();
-        let from = opener.map(|opener| (opener.instance, opener.editor));
-        self.0.editors.borrow_mut().open_block(from, block, showing);
+        self.0.editors.borrow_mut().open_block(block, showing);
         Box::pin(async {})
     }
 
@@ -1253,15 +1240,6 @@ impl stack::Guest for Stack {
                 reply(stored.map(|part| part.map(|part| be_wasm_ops::encode(&part))));
             });
         })
-    }
-
-    fn find_blocks(&self, text: String) -> LocalFuture<Vec<OpenableBlock>> {
-        let stack = self.clone();
-        let found = self.0.asks.ask(move || {
-            let mut editors = stack.0.editors.borrow_mut();
-            editors.find_blocks(&text)
-        });
-        Box::pin(async move { found.await.unwrap_or_default() })
     }
 
     fn editor_of(
