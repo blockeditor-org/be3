@@ -2,13 +2,10 @@
 //! (`open-block.host-palette`): Ctrl+Shift+P, or an editor asking for it
 //! (`shell-message.open-palette`), lists the live actions of the editor whose view has the
 //! keyboard and of each editor placing it, outward, each under its app's name, innermost first;
-//! choosing one gives that view the keyboard back and runs it (`app.run-action`). An editor
-//! asking for quick open (`PaletteMode::Blocks`, the workspace's Ctrl+K) gets it as a palette of
-//! blocks, which the stack's instance finds for what is typed (`stack.find-blocks`) and opens the one chosen
-//! as that editor asked to (`stack.open-block`).
+//! choosing one gives that view the keyboard back and runs it (`app.run-action`).
 
 use be_lib_ui_types::KeyChord;
-use be_sdk_api::{EditorInstanceId, PaletteMode, ScreenId, ViewRef};
+use be_sdk_api::{EditorInstanceId, ScreenId, ViewRef};
 use be_sdk_root::Embedded;
 
 use super::*;
@@ -39,7 +36,7 @@ struct Row {
 enum Run {
     /// Runs the action `id` of the view of the app `app` that offers it.
     Action { app: u64, view: ViewRef, id: String },
-    /// Opens the block (quick open, the settings).
+    /// Opens the block (the settings).
     Open(OpenableBlock),
     /// Runs the action of this id of the root's dock.
     Dock(String),
@@ -51,45 +48,6 @@ enum Run {
     Theme,
 }
 
-/// Quick open while the palette shows it: what is typed, the rows it shows, the editor it was
-/// asked from, and the host's answers.
-struct Blocks {
-    /// What is typed, as it changed since the root last asked the host for it, which the
-    /// palette document's search field sets.
-    typed: Rc<RefCell<Option<String>>>,
-    /// The editor that asked for it, which the block chosen opens as.
-    from: Option<OpenedIn>,
-    /// The host's answer to the find under way, once it answered, until shown.
-    found: Rc<RefCell<Option<Vec<OpenableBlock>>>>,
-    /// The find under way (`stack.find-blocks`), which stops, and with it the stack's instance's search, as
-    /// what is typed changes or the palette closes.
-    finding: Option<Rc<Stop>>,
-}
-
-impl Drop for Blocks {
-    fn drop(&mut self) {
-        if let Some(finding) = self.finding.take() {
-            finding.stop();
-        }
-    }
-}
-
-/// Stops a find under way: its call to the host, dropped, is cancelled.
-#[derive(Default)]
-struct Stop {
-    stopped: Cell<bool>,
-    waker: RefCell<Option<std::task::Waker>>,
-}
-
-impl Stop {
-    fn stop(&self) {
-        self.stopped.set(true);
-        if let Some(waker) = self.waker.take() {
-            waker.wake();
-        }
-    }
-}
-
 /// The action of the palette's row picked, `id` of the view `view` of `app`.
 pub(super) struct Picked {
     pub(super) app: Embedded,
@@ -97,25 +55,15 @@ pub(super) struct Picked {
     pub(super) id: String,
 }
 
-/// What the palette's document shows.
-#[derive(Clone, Copy)]
-struct Shown {
-    items: Signal<Vec<CommandPaletteItem>>,
-    /// Whether the host is still to find what is typed (quick open).
-    pending: Signal<bool>,
-}
-
 /// The palette while it is open.
 pub(super) struct Palette {
     surface: BeuiSurface,
     rows: Rc<Vec<Row>>,
-    /// What it shows, the palette document's own, once it ran.
-    shown: Rc<Cell<Option<Shown>>>,
+    /// The rows it shows, the palette document's own, once it ran.
+    shown: Rc<Cell<Option<Signal<Vec<CommandPaletteItem>>>>>,
     /// The names of the blocks of the editors it lists, once the stack's instance named them
     /// (`stack.block-names`), until its rows are named after them.
     names: Rc<RefCell<Option<Vec<(Uuid, String)>>>>,
-    /// Quick open, while it shows blocks.
-    blocks: Option<Blocks>,
     /// The row picked, by its key, which its document sets.
     chosen: Rc<RefCell<Option<String>>>,
     /// Whether it closed with nothing picked (Escape, a press outside), which its document sets.
@@ -133,54 +81,32 @@ impl Root {
             return;
         }
         let from = self.embedding.borrow().focused_editor(None);
-        self.open_palette(
-            from.map(|(app, editor, screen)| (app, editor, Some(screen))),
-            PaletteMode::Actions,
-        );
+        self.open_palette(from.map(|(app, editor, screen)| (app, editor, Some(screen))));
     }
 
     /// Opens the palette an editor asked for (`shell-message.open-palette`): its actions, then
-    /// those of each editor placing it, or quick open, its blocks.
+    /// those of each editor placing it.
     pub(super) fn ask_palette(&self) {
         let asked = self.embedding.borrow().take_palette_ask();
-        let Some((app, editor, mode)) = asked else {
+        let Some((app, editor)) = asked else {
             return;
         };
         if self.palette.borrow().is_some() || self.palette_barred() {
             return;
         }
-        self.open_palette(Some((app, editor, None)), mode);
+        self.open_palette(Some((app, editor, None)));
     }
 
     /// Opens the palette listing outward from `from`, the editor and the screen of it that has
-    /// the keyboard, if one has: its actions, or for quick open the blocks the host finds, the
-    /// block chosen opening as that editor asked to.
-    fn open_palette(
-        &self,
-        from: Option<(Embedded, EditorInstanceId, Option<ScreenId>)>,
-        mode: PaletteMode,
-    ) {
+    /// the keyboard, if one has.
+    fn open_palette(&self, from: Option<(Embedded, EditorInstanceId, Option<ScreenId>)>) {
         let Some(beui) = self.beui.borrow().clone() else {
             return;
         };
-        let blocks = (mode == PaletteMode::Blocks).then(|| Blocks {
-            // Every block, by name, for nothing typed yet.
-            typed: Rc::new(RefCell::new(Some(String::new()))),
-            from: from.as_ref().map(|(app, editor, _)| OpenedIn {
-                instance: app.instance(),
-                editor: editor.0,
-            }),
-            found: Rc::default(),
-            finding: None,
-        });
-        let rows = Rc::new(match mode {
-            PaletteMode::Actions => self.palette_rows(from),
-            PaletteMode::Blocks => Vec::new(),
-        });
+        let rows = Rc::new(self.palette_rows(from));
         let items: Vec<CommandPaletteItem> = rows.iter().map(|row| row.item.clone()).collect();
-        let shown_in: Rc<Cell<Option<Shown>>> = Rc::default();
+        let shown_in: Rc<Cell<Option<Signal<Vec<CommandPaletteItem>>>>> = Rc::default();
         let shown_out = Rc::clone(&shown_in);
-        let typed_out = blocks.as_ref().map(|blocks| Rc::clone(&blocks.typed));
         // The rows are named after the blocks of the editors they run on once the host names
         // them, as be-host's palette names them.
         let names: Rc<RefCell<Option<Vec<(Uuid, String)>>>> = Rc::default();
@@ -205,10 +131,6 @@ impl Root {
                 }
             });
         }
-        let (placeholder, label) = match mode {
-            PaletteMode::Actions => ("Run a command", "Command palette"),
-            PaletteMode::Blocks => ("Go to a file", "Quick open"),
-        };
         let chosen: Rc<RefCell<Option<String>>> = Rc::default();
         let closed: Rc<Cell<bool>> = Rc::default();
         let (picks, closes) = (Rc::clone(&chosen), Rc::clone(&closed));
@@ -222,25 +144,9 @@ impl Root {
             self.redraw.heeds(),
             move || {
                 let open = create_signal(true);
-                let query = create_signal(String::new());
-                let shown = Shown {
-                    items: create_signal(items.clone()),
-                    pending: create_signal(false),
-                };
+                let shown = create_signal(items.clone());
                 shown_out.set(Some(shown));
-                if let Some(typed_out) = typed_out.clone() {
-                    // Quick open asks the host again as what is typed changes.
-                    let wakes_typed = wakes.clone();
-                    create_effect_on(
-                        move || query.get(),
-                        move |typed, _| {
-                            *typed_out.borrow_mut() = Some(typed.clone());
-                            shown.pending.set(true);
-                            wakes_typed.ask();
-                        },
-                    );
-                }
-                let items = create_memo(move || shown.items.get());
+                let items = create_memo(move || shown.get());
                 let wakes_too = wakes.clone();
                 create_effect(move || {
                     if !open.get() {
@@ -253,10 +159,6 @@ impl Root {
                         <CommandPalette
                             open
                             items={CommandPaletteItems::list(items)}
-                            query
-                            pending={shown.pending}
-                            placeholder={placeholder.to_owned()}
-                            label={label.to_owned()}
                             id="root.palette"
                             on_select={move |key: String| {
                                 *picks.borrow_mut() = Some(key);
@@ -277,7 +179,6 @@ impl Root {
             rows,
             shown: shown_in,
             names,
-            blocks,
             chosen,
             closed,
         });
@@ -441,12 +342,6 @@ impl Root {
         rows
     }
 
-    /// Finds the blocks the palette's search asks for, and names its rows.
-    pub(super) fn settle_palette(&self) {
-        self.find_blocks();
-        self.name_rows();
-    }
-
     /// Closes the palette once its document said it closed or a row was picked: the keyboard
     /// goes back to the layer that had it, or for a row picked to the layer showing the screen it
     /// runs on, as be-host focuses the chosen row's view. The row runs there once the frame is
@@ -471,11 +366,7 @@ impl Root {
         let Some(run) = picked else {
             return;
         };
-        let closed = self.palette.borrow_mut().take();
-        let from = closed
-            .as_ref()
-            .and_then(|palette| palette.blocks.as_ref())
-            .and_then(|blocks| blocks.from);
+        *self.palette.borrow_mut() = None;
         let action = match &run {
             Some(Run::Action { app, view, id }) => self
                 .embedding
@@ -505,14 +396,13 @@ impl Root {
             Some(Run::Theme) => self.cycle_theme(),
             _ => {}
         }
-        // The block chosen opens as the editor that asked for quick open asked to.
         if let Some(Run::Open(block)) = run {
-            open_block(from, block);
+            open_block(block);
         }
     }
 
     /// Names each editor's rows after its block, once the host named the blocks.
-    fn name_rows(&self) {
+    pub(super) fn name_rows(&self) {
         let mut palette = self.palette.borrow_mut();
         let Some(palette) = palette.as_mut() else {
             return;
@@ -540,80 +430,7 @@ impl Root {
             .collect();
         let items: Vec<CommandPaletteItem> = rows.iter().map(|row| row.item.clone()).collect();
         palette.rows = Rc::new(rows);
-        palette.surface.enter(|| shown.items.set(items));
-    }
-
-    /// Keeps quick open's rows to what the stack's instance finds for what is typed: asks it again as that
-    /// changes (`stack.find-blocks`), stopping the find under way, and shows the answer to the
-    /// last, in the host's order.
-    fn find_blocks(&self) {
-        let mut palette = self.palette.borrow_mut();
-        let Some(palette) = palette.as_mut() else {
-            return;
-        };
-        let Some(blocks) = palette.blocks.as_mut() else {
-            return;
-        };
-        let Some(shown) = palette.shown.get() else {
-            return;
-        };
-        let typed = blocks.typed.borrow_mut().take();
-        if let Some(typed) = typed {
-            if let Some(finding) = blocks.finding.take() {
-                finding.stop();
-            }
-            // An answer the last find gave that is not shown yet is for what was typed before.
-            blocks.found.borrow_mut().take();
-            let stop = Rc::new(Stop::default());
-            blocks.finding = Some(Rc::clone(&stop));
-            let finding = be_sdk_root::stack::reached(|stack| stack.find_blocks(typed));
-            let found = Rc::clone(&blocks.found);
-            let redraw = self.redraw.clone();
-            be_wasm_ops::guest::spawn(async move {
-                let mut finding = std::pin::pin!(finding);
-                let answer = std::future::poll_fn(|context| {
-                    if stop.stopped.get() {
-                        return std::task::Poll::Ready(None);
-                    }
-                    *stop.waker.borrow_mut() = Some(context.waker().clone());
-                    finding.as_mut().poll(context).map(Some)
-                })
-                .await;
-                // Stopped, the find is dropped, which cancels it; a host that stopped answering
-                // stops the root too.
-                if let Some(Ok(answer)) = answer {
-                    *found.borrow_mut() = Some(answer);
-                    redraw.ask();
-                }
-            });
-        }
-        let Some(found) = blocks.found.borrow_mut().take() else {
-            return;
-        };
-        let count = found.len();
-        let rows: Vec<Row> = found
-            .into_iter()
-            .enumerate()
-            .map(|(at, block)| Row {
-                item: CommandPaletteItem {
-                    key: block.block.simple().to_string(),
-                    title: block.name.clone(),
-                    detail: block.detail.clone(),
-                    glyph: Some(beui::icons::ICON_FILE),
-                    // In the host's order, which a search answers in.
-                    ranked: Some(u32::try_from(count - at).unwrap_or(u32::MAX)),
-                    ..CommandPaletteItem::default()
-                },
-                run: Run::Open(block),
-                block: None,
-            })
-            .collect();
-        let items: Vec<CommandPaletteItem> = rows.iter().map(|row| row.item.clone()).collect();
-        palette.rows = Rc::new(rows);
-        palette.surface.enter(|| {
-            shown.items.set(items);
-            shown.pending.set(false);
-        });
+        palette.surface.enter(|| shown.set(items));
     }
 
     /// Whether the palette stays shut, as be-host's does: while the session is locked, and while

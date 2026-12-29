@@ -1,4 +1,3 @@
-use be_sdk_api::PaletteMode;
 use beui::Vec2;
 use beui::styled::Root;
 use beui::{Key, Modifiers};
@@ -30,7 +29,7 @@ fn with_a_host_palette_the_menu_asks_the_host_for_it() {
         .on_phone();
 
     test.pick_menu("editor.palette");
-    assert_eq!(test.take_palette_opens(), vec![PaletteMode::Actions]);
+    assert_eq!(test.take_palette_opens(), 1);
     assert!(
         !test.shown("command-palette.search"),
         "the frame draws no palette of its own"
