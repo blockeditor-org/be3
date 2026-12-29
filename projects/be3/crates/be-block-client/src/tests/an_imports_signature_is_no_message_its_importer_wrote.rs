@@ -17,6 +17,7 @@ async fn an_imports_signature_is_no_message_its_importer_wrote() {
         arrival: 0,
         said: None,
         signature: Vec::new(),
+        rest: be_wasm_schema::Unknown::default(),
     };
     let key = importer.sealing_key(chat).await.unwrap();
     let entry = importer.imported_entry(chat, key, (0, 1), &original);
@@ -38,6 +39,7 @@ async fn an_imports_signature_is_no_message_its_importer_wrote() {
             bytes: importer.open_for(chat, sealed).unwrap(),
         }),
         signature: logged.entry.signature.clone(),
+        rest: be_wasm_schema::Unknown::default(),
     };
     assert_eq!(
         importer.verify_exported(APP, &posing).await.unwrap(),

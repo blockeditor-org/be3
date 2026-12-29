@@ -2,19 +2,17 @@
 //! types of its own in place of the protocol's, which change with the server, so that work made
 //! offline is still read after an update.
 //!
-//! **What growing one means.** A build passes over the fields it does not know, and writes the entry
-//! again without them (`Pending`, as it is sealed again). So a new field that changes what is sent is
-//! `#[schema(critical)]`, and an older build then holds the entry back; one that does not is
-//! optional. A new case of an enum here holds its entry back too. What mirrors a type of the
-//! protocol's gains only critical fields: written again from that type, which has no place for one a
-//! newer build gave it, it would lose it.
+//! **What growing one means.** A build writes an entry again from what it knows of it (`Pending`, as
+//! it is sealed again; what mirrors a type of the protocol's, always). So each field one gains is
+//! critical (`#[schema(gains_critical)]`), and an older build holds back an entry that sets it. A
+//! new case of an enum here holds its entry back too.
 
 use std::sync::LazyLock;
 
 use be_block_content::Announcement;
 use be_block_protocol::{ErrorCode, KeyKind, KeyRow, KeySet, WrappedBy, WrappedKey};
 use be_lib_parts::Hash;
-use be_wasm_schema::{Descriptor, Encode, Error, Kept, UnknownVariant, Via};
+use be_wasm_schema::{Descriptor, Encode, Error, Kept, Unknown, UnknownVariant, Via};
 use uuid::Uuid;
 
 use super::{
@@ -24,7 +22,8 @@ use super::{
 /// An operation as it is kept, which says of one this build can not read what it holds back.
 ///
 /// This much every build reads for good, as one that does not read would close the scope: what an
-/// older build must respect gets a row for its block, not a field here.
+/// older build must respect gets a row for its block, not a field here. What a newer build says
+/// here is kept with an operation that does not read, and gone from one this build writes again.
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen, never_critical)]
 pub struct Waits {
@@ -32,6 +31,8 @@ pub struct Waits {
     /// Whether it makes the block, which the server then does not have.
     pub creates: bool,
     op: Kept<KeptOp>,
+    #[schema(unknown)]
+    rest: Unknown,
 }
 
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
@@ -62,6 +63,7 @@ impl Via<Op> for Waits {
             block: op.block(),
             creates: op.creates(),
             op: Kept::new(&kept)?,
+            rest: Unknown::default(),
         })
     }
 
@@ -88,14 +90,14 @@ impl Via<Op> for Waits {
 /// A value kept in the types this build has for it, which are not frozen: a build that has others
 /// goes without it, and what is made of that is said where it is read back.
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, drops_unknown = "only a build of the same types reads what it holds")]
 pub(super) struct OfBuild {
     /// None of nothing kept.
     kept: Option<Built>,
 }
 
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, drops_unknown = "only a build of the same types reads it")]
 struct Built {
     /// The types `value` was written as (`types_of`).
     of: Hash,

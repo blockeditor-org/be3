@@ -10,6 +10,7 @@ use be_block_keys::merkle::{self, TreeHash};
 use be_block_protocol::{ErrorCode, LogEntry, LogHead, LogPage, Logged, NewEntry, Op as Call};
 use be_block_store::ObjectStore;
 use be_lib_parts::Hash;
+use be_wasm_schema::Unknown;
 use uuid::Uuid;
 
 use super::{Drained, Peer, authorship::entry_statement};
@@ -110,7 +111,7 @@ impl Authored {
 /// what its author signed commits to (`Said::hash`) so the signature tells nothing of a guessed
 /// payload to whoever lacks the block's key, even once the entry is redacted.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, gains_critical)]
 pub struct Said {
     pub salt: [u8; LOG_SALT_BYTES],
     /// The payload as the app wrote it.
@@ -145,7 +146,7 @@ impl Said {
 /// An entry an import brings in: as it was written, with its place in the new block's log and the
 /// length of the history it is part of, which its importer signs with it.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, drops_unknown = "its importer signs the bytes it is sealed as, which travel as they were written")]
 pub(crate) struct ImportedEntry {
     pub place: u64,
     pub count: u64,
@@ -176,6 +177,8 @@ pub struct ExportedEntry {
     /// that its author wrote one there, though not what.
     pub said: Option<Said>,
     pub signature: Vec<u8>,
+    #[schema(unknown)]
+    pub rest: Unknown,
 }
 
 /// A run of a block's signed log, verified against `head`.
@@ -1284,6 +1287,7 @@ impl<S: ObjectStore> Peer<S> {
                             arrival: logged.entry.arrival,
                             said: logged.opened,
                             signature: logged.entry.signature,
+                            rest: Unknown::default(),
                         },
                     }),
             );

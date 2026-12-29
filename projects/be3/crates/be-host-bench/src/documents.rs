@@ -333,6 +333,7 @@ fn messages_in(chat: Uuid, count: usize, author: &Author) -> Vec<ExportedEntry> 
                 arrival: time,
                 said: Some(said),
                 signature,
+                rest: be_wasm_schema::Unknown::default(),
             }
         })
         .collect()

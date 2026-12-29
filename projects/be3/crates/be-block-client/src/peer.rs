@@ -18,6 +18,7 @@ use be_block_store::{
     Vault,
 };
 use be_lib_parts::{ChunkerConfig, Hash, LoadedPart, Manifest, Part, Stored};
+use be_wasm_schema::Unknown;
 use uuid::Uuid;
 
 use crate::{
@@ -846,6 +847,7 @@ impl<S: ObjectStore> Peer<S> {
                 server: None,
                 server_offset: None,
                 database: None,
+                rest: Unknown::default(),
             })?;
         }
         *peer.session.lock().unwrap() = (OrganizationRole::Editor, OrganizationKind::Personal);
@@ -1436,6 +1438,7 @@ impl<S: ObjectStore> Peer<S> {
             server: self.server(),
             server_offset: self.server_clock.lock().unwrap().offset,
             database: *self.database.lock().unwrap(),
+            rest: Unknown::default(),
         })?)
     }
 
