@@ -75,7 +75,7 @@ fn a_block_discarded_before_a_restart_is_not_editable_before_a_replica_opens() {
             .iter()
             .any(|unsent| unsent.block == block && unsent.refused.is_none())
     });
-    crate::discard_unsent(block);
+    discard_listed(block);
     wait_until("discarded the unsent edits and closed the block", |held| {
         !held.unsent.iter().any(|unsent| unsent.block == block) && !held.blocks.contains_key(&block)
     });

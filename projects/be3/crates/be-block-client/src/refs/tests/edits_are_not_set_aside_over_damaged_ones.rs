@@ -34,7 +34,7 @@ fn edits_are_not_set_aside_over_damaged_ones() {
 
     let refs = db.scope(scope.clone()).unwrap();
     assert!(!refs.move_to_unsent(block, 0, None).unwrap());
-    assert!(refs.discard_unsent(block).unwrap().is_none());
+    assert!(refs.goes(block, None).is_empty());
     assert_eq!(refs.counts().operations, 1);
 
     // Nothing of a write that puts what waits where the damaged row is stands either.

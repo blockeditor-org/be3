@@ -60,7 +60,7 @@ fn a_block_the_server_refuses_to_make_leaves_the_files_for_the_unsent_edits() {
         flush();
         ask_for(vec![Query::Block(block)]);
     }
-    discard_unsent(block);
+    discard_listed(block);
     wait_until("heard that it is nowhere", |shared| {
         shared.graph.ready(Query::Block(block))
     });

@@ -136,6 +136,10 @@ pub fn uncombined(misread: Misread) -> &'static str {
     }
 }
 
+/// What the person is told in place of a block that does not open as changes this device made to it
+/// and did not send are damaged, which they may discard.
+pub const CHANGES_DAMAGED: &str = "Changes made to this on this device are damaged, so it can't be opened. Discard them among the unsent edits.";
+
 /// What the person is told in place of a block that is nowhere, or nowhere this account may know of.
 pub const NOWHERE: &str =
     "This isn't there. It may have been deleted, or you no longer have access to it.";

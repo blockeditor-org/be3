@@ -24,7 +24,15 @@ impl StackState {
             | CoreCommand::TryAgain
             | CoreCommand::StartOver(_) => {}
             CoreCommand::RestoreUnsent(block) => be_host_stack::restore_unsent(block),
-            CoreCommand::DiscardUnsent(block) => be_host_stack::discard_unsent(block),
+            CoreCommand::DiscardUnsent { block, aside } => {
+                let listed = be_host_stack::unsent().into_iter();
+                let listed = listed.filter(|unsent| unsent.block == block);
+                for shown in listed.map(|unsent| unsent.aside) {
+                    if shown.map(crate::core_view::set_aside) == aside {
+                        be_host_stack::discard_unsent(block, shown);
+                    }
+                }
+            }
             CoreCommand::OpenAccount(key) => self.open_account_by_key(&key, false),
             CoreCommand::ChooseOrganization(key) => self.open_account_by_key(&key, true),
             // A local account is only removed once confirmed, which the root has asked.

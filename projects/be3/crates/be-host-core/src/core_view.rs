@@ -360,7 +360,7 @@ fn sentence(text: &str) -> String {
 }
 
 /// Why a block's changes were set aside, as the root words it.
-fn set_aside(why: be_block_client::Unsendable) -> SetAside {
+pub(crate) fn set_aside(why: be_block_client::Unsendable) -> SetAside {
     use be_block_protocol::ErrorCode;
     let aside = match why {
         be_block_client::Unsendable::SetAside(aside) => aside,

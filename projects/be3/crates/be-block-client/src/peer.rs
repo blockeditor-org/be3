@@ -405,6 +405,12 @@ pub enum Drained {
         /// Why, for the person: what the read or write that failed answered.
         why: String,
     },
+    /// Something kept of the block does not read, so nothing of it is sent by this build. What
+    /// waits of it that is damaged is let go of as the person says (`Unsendable::Damaged`).
+    Unread {
+        block: Uuid,
+        why: Misread,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1994,6 +2000,12 @@ impl<S: ObjectStore> Peer<S> {
         })
     }
 
+    /// Whether `block` does not open for damage to its edits not sent yet alone, which the person
+    /// may discard (`discard_unsent`).
+    pub fn edits_damaged(&self, block: Uuid) -> bool {
+        self.refs.edits_damaged(block)
+    }
+
     /// Whether this device holds the key `block` is sealed with now, its keys asked for again
     /// when it does not: what `sealing_key` finds, read only, never rotating. A server that
     /// cannot be reached for the block's summary or keys fails as that, not as false.
@@ -2382,8 +2394,9 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// `scope_key_under` for a creation, which is never refused offline: where the logs cannot
-    /// be read, the scope the kept summary names is taken, and the creation is marked to be
-    /// checked so before it is sent (`Creation::unchecked`, `Peer::send_creation`). Answers the
+    /// be read, as offline, or as the server has none where a creation that waits does not read,
+    /// the scope the kept summary names is taken, and the creation is marked to be checked so
+    /// before it is sent (`Creation::unchecked`, `Peer::send_creation`). Answers the
     /// key and whether that is so.
     pub(crate) async fn scope_key_making(&self, parent: Uuid) -> Result<(Uuid, bool), ClientError> {
         let summary = self.summary(parent).await?;
@@ -2391,6 +2404,7 @@ impl<S: ObjectStore> Peer<S> {
         let scope = scope_of(&summary)?;
         let unchecked = match self.signed_below(parent, scope).await {
             Err(error) if error.is_unreachable() => true,
+            Err(error) if error.is_lost_access() && self.uncreated(parent) => true,
             checked => {
                 checked?;
                 false
@@ -2793,6 +2807,12 @@ impl<S: ObjectStore> Peer<S> {
                 None
             }
         }
+    }
+
+    /// No replica holds what was discarded of `block` any more (`discard_unsent`), so it
+    /// may be edited on, if this account may edit it.
+    pub fn replica_gone(&self, block: Uuid) {
+        self.refs.replica_gone(block);
     }
 
     /// Every block `discarded` answers for, as the refs database keeps them across restarts.
@@ -5044,6 +5064,7 @@ impl<S: ObjectStore> Peer<S> {
         }
         // Its rows would not be written over the one that does not read (`Refs::write`).
         self.refs.check_reads(block)?;
+        let discards = self.refs.discards(block);
         // A write on a commit sealed again since (`reseal`) goes on the one in its place.
         write.expected = write.expected.map(|expected| self.refs.replaced(expected));
         if let Some((_, ours)) = &mut write.merging {
@@ -5169,7 +5190,10 @@ impl<S: ObjectStore> Peer<S> {
             if tries == 0 {
                 self.paused_before_queue().await;
             }
-            let pushed = self.refs.push_publish(pending)?;
+            let pushed = match self.refs.discards(block) == discards {
+                true => self.refs.push_publish(pending)?,
+                false => crate::refs::Pushed::Dropped,
+            };
             match pushed {
                 crate::refs::Pushed::Queued(_) => break id,
                 // Discarded while it was sealed: as if the discard had come first.
