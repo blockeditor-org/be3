@@ -76,6 +76,7 @@ fn main_screen(windows: bool) -> ScreenRequest {
         origin: None,
         shown: be_sdk_api::EditorShown::default(),
         insets: Default::default(),
+        effects: Default::default(),
     }
 }
 

@@ -10,11 +10,9 @@ use std::error::Error;
 use be_lib_window_system::app::{SafeArea, Setup, Waker};
 use be_lib_window_system::window::WindowState;
 use be_sdk::accesskit::{ActionRequest, Affine, TreeUpdate};
-#[cfg(target_arch = "wasm32")]
-use be_sdk::driver::Damage;
-use be_sdk::driver::{Driver, Ran, Regions, Surface, Surfaces};
+use be_sdk::driver::{Damage, Driver, Ran, Regions, Surface, Surfaces};
 use be_sdk::{
-    Claim, Description, EditorHost, Frame, HostView, Input, Module, ShownView, Stopped, TimedInput,
+    Claim, Description, EditorHost, EffectSlab, Frame, HostView, Input, Module, ShownView, Stopped, TimedInput,
     ViewHandler, ViewId, ViewPlacement, ViewRef,
 };
 #[cfg(target_arch = "wasm32")]
@@ -29,6 +27,7 @@ use beui_runner::{Incoming, Runner};
 use beui_types::window::{
     HostPlacement, WindowId, WindowPlacement, WindowReport, WindowRequest, WindowRequests,
 };
+use beui_types::geometry::Region;
 use beui_types::{ActionGroup, Pos2, Rect, Sides, Vec2, vec2};
 
 use be_sdk_beui_platform_api::{
@@ -120,6 +119,7 @@ fn launch(
         floated: HashMap::default(),
         asks: Vec::new(),
         escaped: HashMap::default(),
+        effects: HashMap::default(),
         spaces: HashMap::default(),
         placements: HashMap::default(),
         held: Vec::new(),
@@ -163,6 +163,8 @@ struct ModuleRunner {
     floated: HashMap<WindowId, Floated>,
     asks: Vec<(ViewRef, be_sdk_api::WindowRequest)>,
     escaped: HashMap<ViewRef, Vec<escaped::Shown>>,
+    /// The slabs each view's last frame lay on.
+    effects: HashMap<ViewRef, Vec<EffectSlab>>,
     spaces: HashMap<ViewRef, be_sdk_api::AnchorSpace>,
     placements: HashMap<ViewRef, ViewPlacement>,
     /// Input that waits for the app's next frame: input for a view the host announced after
@@ -252,7 +254,9 @@ impl ModuleRunner {
         );
         let shown = |id: &ViewRef| regions.iter().any(|region| region.id() == *id);
         self.float(regions);
-        self.windows.retain(|id, _| shown(id));
+        for (_, window) in self.windows.extract_if(|id, _| !shown(id)) {
+            (self.runner.context().windows()).set_hosted_effect(window, None);
+        }
         // A focused view that closed takes the keyboard with it. One given the keyboard before
         // it is first listed keeps it until it is.
         let had_keyboard = !self.focused.is_empty();
@@ -291,6 +295,7 @@ impl ModuleRunner {
         self.sized.retain(|window, _| windows.contains(window));
         self.origins.retain(|window, _| windows.contains(window));
         self.escaped.retain(|id, _| shown(id));
+        self.effects.retain(|id, _| shown(id));
         self.spaces = regions
             .iter()
             .filter_map(|region| Some((region.id(), region.anchor_space?)))
@@ -302,13 +307,10 @@ impl ModuleRunner {
         for region in regions {
             let id = region.id();
             if let Some(window) = self.windows.get(&id).copied() {
-                escaped::set_space(
-                    self.runner.context(),
-                    window,
-                    region.anchor_space,
-                    region.covered,
-                    ratio,
-                );
+                let context = self.runner.context();
+                escaped::set_space(context, window, region, ratio);
+                let effect = escaped::hosted(&region.effects.under);
+                context.windows().set_hosted_effect(window, effect);
                 let raster = match region.raster.is_finite() && region.raster > 0.0 {
                     true => region.raster,
                     false => region.scale_factor,
@@ -848,6 +850,16 @@ impl ModuleRunner {
         }
         let anchored = escaped::report(held, region.view.id, ratio);
         let backdrop = backdrop.filter(|_| !report.shows_through);
+        // From the corner of what is drawn of it.
+        let effects: Vec<EffectSlab> = (report.effects.into_iter())
+            .map(|slab| slab.scaled(ratio.recip()).translated(-region.visible))
+            .collect();
+        let told = self.effects.entry(id).or_default();
+        if *told != effects {
+            told.clone_from(&effects);
+            // They go with a painting, though nothing it paints may have changed.
+            surfaces.of(id).damage(Damage::Region(Region::NOTHING));
+        }
         let to_region = |rect: Rect| rect.scaled(ratio.recip());
         let fitted = report
             .fitted
@@ -887,6 +899,7 @@ impl ModuleRunner {
             fitted,
             backdrop,
             loading: report.loading,
+            effects,
             ..Frame::default()
         }
     }

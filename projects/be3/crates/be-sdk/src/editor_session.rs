@@ -11,7 +11,7 @@ use be_sdk_api::{
     ChildStatus, DockTabPath, EditorContext, EditorInstanceId, EditorReport, EditorShown,
     EditorState, Failure, FrameChrome, FrameReport, HostView, MAX_CHILDREN, MAX_COLLECTION_ITEMS,
     MenuEntry, Occluder, OpeningKind, ParentView, ScreenPlacement, ScreenRequest, ScreenWindow,
-    TimedInput, View, ViewId, ViewPlacement, ViewReport, ViewSize, ViewportMetrics,
+    TimedInput, View, ViewEffects, ViewId, ViewPlacement, ViewReport, ViewSize, ViewportMetrics,
 };
 use be_sdk_ui::BlockCatalog;
 use std::{
@@ -98,6 +98,7 @@ struct ViewState {
     host_place: Option<String>,
     origin: Option<Pos2>,
     insets: Insets,
+    effects: ViewEffects,
     anchor_space: Option<AnchorSpace>,
     anchored: Option<AnchoredPlacement>,
 }
@@ -444,6 +445,7 @@ impl EditorSession {
             state.host_place.clone_from(&request.host_place);
             state.origin = request.origin;
             state.insets = request.insets;
+            state.effects.clone_from(&request.effects);
             state.anchor_space.clone_from(&request.anchor_space);
         }
     }
@@ -813,6 +815,7 @@ impl EditorSession {
             anchor_space: state.and_then(|state| state.anchor_space),
             origin: state.and_then(|state| state.origin),
             insets: state.map_or_else(Insets::default, |state| state.insets),
+            effects: state.map_or_else(ViewEffects::default, |state| state.effects.clone()),
         }
     }
 

@@ -1007,6 +1007,10 @@ fn anchored_request(
         fit: false,
         shown: be_sdk_api::EditorShown::default(),
         insets: Default::default(),
+        effects: be_sdk_api::ViewEffects {
+            under: region.effects.anchored.clone(),
+            ..region.effects.clone()
+        },
     }
 }
 
@@ -1064,6 +1068,7 @@ fn opened_window(region: &ShownView, view: ViewId, screen: ScreenId, size: Vec2)
         fit: false,
         shown: be_sdk_api::EditorShown::default(),
         insets: Default::default(),
+        effects: Default::default(),
     }
 }
 

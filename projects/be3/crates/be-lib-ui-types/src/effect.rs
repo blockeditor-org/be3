@@ -39,6 +39,12 @@ impl EffectPane {
             ..self
         }
     }
+
+    pub fn is_finite(&self) -> bool {
+        let Rect { min, max } = self.rect;
+        let mut lengths = [min.x, min.y, max.x, max.y].into_iter().chain(self.radii);
+        lengths.all(f32::is_finite)
+    }
 }
 
 /// Panes of one effect that lie at one height, bottom first.

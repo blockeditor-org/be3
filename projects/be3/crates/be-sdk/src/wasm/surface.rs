@@ -200,7 +200,8 @@ impl Surfaces {
             presented = Some(PresentedFrame {
                 sequence,
                 painted,
-                loading: ran.loading.clone(),
+                loading: ran.loading,
+                effects: ran.effects,
             });
         }
         Ok(PresentCommit {

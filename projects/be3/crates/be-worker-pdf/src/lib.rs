@@ -30,6 +30,7 @@ pub enum Target {
         scale: f32,
         origin_pts: Pos2,
         size_pts: Vec2,
+        effects: Default::default(),
     },
 }
 
