@@ -79,7 +79,7 @@ the view hidden until what it reads has arrived. Read the content inside
 
 ### Content and state
 
-`editor.content::<FooContent>(editor.block_id()).signal()` is a `ContentProjection` of the
+`editor.content_signal::<FooContent>(editor.block_id())` is a `ContentProjection` of the
 block's replica in its type module. Bind what you read as projections of it
 and write back with `operate(edit)`, using the edit helpers of the types crate,
 so a change wakes only the bindings that read what changed

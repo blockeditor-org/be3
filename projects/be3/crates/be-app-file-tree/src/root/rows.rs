@@ -25,8 +25,8 @@ use be_sdk_beui::block_tree::{BlockTree, Listed, TreeBlock, TreeEntry, TreeNode,
 use be_sdk_beui::sections::{is_system, own_system, workspaces};
 use be_sdk_beui::{
     AccessLevel, AccountRole, Arrival, BlockInfo, BlockParent, BlockQuery, BlockSize,
-    ChildOperations, ContentExt, Editor, EditorExt, LiveExt, Press, Recent, SavedDocument,
-    SettingsExt, blocks_there, documents_there, label_glyph, phone_layout,
+    ChildOperations, Editor, EditorExt, LiveExt, Press, Recent, SavedDocument, SettingsExt,
+    blocks_there, documents_there, label_glyph, phone_layout,
 };
 use be_sdk_database::tags::{ShownTag, tags_of};
 use uuid::Uuid;
@@ -996,15 +996,13 @@ fn pinned_in(editor: Editor, section: Uuid) -> Vec<Uuid> {
         return Vec::new();
     };
     let Ok(Some(home)) = editor
-        .content::<SettingsContent>(settings)
-        .signal()
+        .content_signal::<SettingsContent>(settings)
         .read(|settings| settings.root().kind(HomeContent::CONTENT_TYPE))
     else {
         return Vec::new();
     };
     editor
-        .content::<HomeContent>(home)
-        .signal()
+        .content_signal::<HomeContent>(home)
         .read(|home| home.root().pinned())
         .unwrap_or_default()
 }

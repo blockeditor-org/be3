@@ -8,7 +8,7 @@ use be_sdk_beui::beui::icons::{ICON_ARROW_LEFT, ICON_ARROW_RIGHT};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Color32, ImageFit, NodeId, PointerPress, Pos2, Rect, Vec2};
-use be_sdk_beui::{ContentExt, ContentFileReplace, Editor, EditorExt, LiveExt, keep};
+use be_sdk_beui::{ContentFileReplace, Editor, EditorExt, LiveExt, keep};
 
 use super::pages::{Pages, Shown, Viewport};
 use super::{filter, imported};
@@ -21,7 +21,7 @@ const TOOLBAR: &str = "toolbar";
 
 #[component]
 pub fn PdfEditor(editor: Editor) -> NodeId {
-    let block = editor.content::<PdfContent>(editor.block_id()).signal();
+    let block = editor.content_signal::<PdfContent>(editor.block_id());
     let payload = block.payload();
     let pages = Pages::new();
     let shown = pages.shown();
@@ -326,7 +326,7 @@ fn PageCanvas(
 
 #[component]
 pub fn PdfPreview(editor: Editor) -> NodeId {
-    let block = editor.content::<PdfContent>(editor.block_id()).signal();
+    let block = editor.content_signal::<PdfContent>(editor.block_id());
     let payload = block.payload();
     let pages = Pages::new();
     let shown = pages.shown();

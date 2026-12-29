@@ -55,7 +55,7 @@ the instance and the replica.
 - `write-content` writes content outright, since it may name a block nothing
   follows (projects/be3/guides/blocks/host.md, "Creating and replacing").
 
-On the app side, `editor.content::<C>(block).signal()` is a `ContentProjection` built
+On the app side, `editor.content_signal::<C>(block)` is a `ContentProjection` built
 on `be_sdk_type_guest::editor::EditorMirror<C>`. `operate` applies to what the
 view sees and queues for the host. A `mine` operation coming back only
 confirms, and only that this device's replica took the edit: it confirms at
@@ -223,7 +223,7 @@ inside `pump` and `operate`. A read between frames (`ready`, `read`, `take_proje
 updates waiting and asks for a pump (`on_due`) when it took anything a callback announces.
 
 A UI framework adds traits on the same `Editor`. be-sdk-beui's: `LiveExt` (`get`, tracked as any signal
-is, and `signal`, a memo), `ContentExt` (`signal`, a `ContentProjection`), `EditorExt` (its frame, what it
+is, and `signal`, a memo), `EditorExt` (`content_signal`, a `ContentProjection`, its frame, what it
 shows at a node, its undo and zoom) and `SettingsExt`. `keep(subscription)` keeps a callback until the
 scope goes. `get` outside a memo waits at the nearest `Loading` while the value has not arrived.
 

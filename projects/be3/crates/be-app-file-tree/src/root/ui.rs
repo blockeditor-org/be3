@@ -1109,7 +1109,7 @@ fn land_arrivals(tools: RowTools, blocks: &[ClipBlock], action: DropAction, fold
         history.changed(placed.collect());
     };
     match action {
-        // Out of wherever it was, which the editor knows of blocks no row here lists.
+        // Out of wherever it was, which the host knows of blocks no row here lists.
         DropAction::Move => place(false),
         DropAction::Reference => place(true),
         DropAction::Copy => {

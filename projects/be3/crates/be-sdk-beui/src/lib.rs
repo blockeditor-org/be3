@@ -41,7 +41,7 @@ pub use beui_frame::phone_layout;
 pub use block_link::{BlockDisplay, BlockLink, block_icon_color, label_glyph, watch_block_label};
 pub use child::{ChildBlock, ChildBlockHandle, ChildDockTab, Subregion};
 pub use chrome::{NARROW_WIDTH, SIDE_PANEL_WIDTH, narrow_chrome};
-pub use content::{ContentExt, ContentProjection, DragHold, Lacking, Payload, keep};
+pub use content::{ContentProjection, DragHold, Lacking, Payload, keep};
 pub use docked::SavedDockLayout;
 pub use drags::Arrival;
 pub use editor::{

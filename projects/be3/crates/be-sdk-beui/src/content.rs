@@ -4,51 +4,46 @@ use be_block_content::be_block_model::{Document, FieldRef, List, Model, ReadWhol
 use be_block_content::{LiveEdit, ObjectId, Root, Touched};
 use be_sdk::LackingEdit;
 use be_sdk::{
-    BlockList, BlockQuery, ContentGesture, Live, LiveContent, Objects, Projected, Subscription,
+    BlockList, BlockQuery, ContentGesture, Editor, Live, LiveContent, Objects, Projected,
+    Subscription,
 };
 use beui::reactive::*;
+use uuid::Uuid;
 
 /// Keeps `subscription` until the calling scope goes.
 pub fn keep(subscription: Subscription) {
     on_cleanup(move || drop(subscription));
 }
 
-/// How beui reads a `LiveContent`.
-pub trait ContentExt<C: LiveEdit> {
-    /// The content as signals, which read as loading until it arrives. That of a block this viewer
-    /// cannot view (deleted elsewhere, or no longer shared) never arrives: it settles as the empty
-    /// content once the graph says so.
-    fn signal(&self) -> ContentProjection<C>;
-}
-
-impl<C: LiveEdit + Clone + Default + 'static> ContentExt<C> for LiveContent<C> {
-    fn signal(&self) -> ContentProjection<C> {
-        let (editor, block) = (self.editor(), self.block());
-        let contents = Rc::clone(&crate::editor::state(editor).contents);
-        let held = contents.projections.borrow().get(&block).and_then(|held| {
-            let held = held.downcast_ref::<OwnedContentProjection<C>>()?;
-            Some(held.handle)
+/// The signals of `block` as `editor` reads it (`EditorExt::content_signal`).
+pub(crate) fn signal<C>(editor: Editor, block: Uuid) -> ContentProjection<C>
+where
+    C: LiveEdit + Clone + Default + 'static,
+{
+    let live = editor.content::<C>(block);
+    let key = live.block();
+    let contents = Rc::clone(&crate::editor::state(editor).contents);
+    let held = contents.projections.borrow().get(&key).and_then(|held| {
+        let held = held.downcast_ref::<OwnedContentProjection<C>>()?;
+        Some(held.handle)
+    });
+    let projection = held.unwrap_or_else(|| {
+        let owned = contents.shared.run(|| {
+            let found = key.map(|block| editor.blocks(BlockQuery::Block(block)));
+            OwnedContentProjection::new(live, found)
         });
-        let projection = held.unwrap_or_else(|| {
-            let owned = contents.shared.run(|| {
-                let found = block.map(|block| editor.blocks(BlockQuery::Block(block)));
-                OwnedContentProjection::new(self.clone(), found)
-            });
-            let projection = owned.handle;
-            let mut projections = contents.projections.borrow_mut();
-            projections.insert(block, Box::new(owned));
-            projection
-        });
-        // Read where it is asked for: an editor shows its own content, so a `Loaded` it is
-        // asked for under holds until the content arrives, however the editor reads it later
-        // (in an effect, a callback, a painting).
-        if block.is_none_or(|block| block == editor.block_id())
-            && untrack(|| projection.ready()) == Err(Pending::Loading)
-        {
-            crate::loading::hold_picture_while(move || projection.ready().is_err());
-        }
+        let projection = owned.handle;
+        let mut projections = contents.projections.borrow_mut();
+        projections.insert(key, Box::new(owned));
         projection
+    });
+    // Read where it is asked for: an editor shows its own content, so a `Loaded` it is asked for
+    // under holds until the content arrives, however the editor reads it later (in an effect, a
+    // callback, a painting).
+    if block == editor.block_id() && untrack(|| projection.ready()) == Err(Pending::Loading) {
+        crate::loading::hold_picture_while(move || projection.ready().is_err());
     }
+    projection
 }
 
 struct Projection<C: LiveEdit> {

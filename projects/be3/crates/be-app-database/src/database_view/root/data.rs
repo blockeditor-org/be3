@@ -12,7 +12,7 @@ use be_sdk_beui::be_block_content::{Misread, ObjectId};
 use be_sdk_beui::be_sdk_ui::BlockLabel;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::{
-    BlockFilter, ContentExt, ContentProjection, Editor, EditorExt, LiveExt, NewBlock, OpenRequest,
+    BlockFilter, ContentProjection, Editor, EditorExt, LiveExt, NewBlock, OpenRequest,
     RelatedContent, SettingsExt,
 };
 use be_sdk_database::DatabaseBlockPickRequest;
@@ -118,9 +118,7 @@ pub struct ViewData {
 
 impl ViewData {
     pub fn new(editor: Editor) -> Data {
-        let view = editor
-            .content::<DatabaseViewContent>(editor.block_id())
-            .signal();
+        let view = editor.content_signal::<DatabaseViewContent>(editor.block_id());
         let database_ref = view.field(ObjectId::ROOT, DatabaseView::DATABASE);
         let database_id = create_memo(move || database_ref.get().map(Uuid::from));
         let database = RelatedContent::<DatabaseContent>::following(editor, database_id);
@@ -750,8 +748,7 @@ impl ViewData {
         };
         let source = self
             .editor
-            .content::<DatabaseContent>(inverse.source)
-            .signal();
+            .content_signal::<DatabaseContent>(inverse.source);
         // A link to this row is written in the row it is from, whose cell only a newer version
         // may read.
         let locked = |link: &RowRef| {
@@ -942,7 +939,7 @@ fn keep_registered(
         let wanted = normal_prefix(&prefix.get());
         match registry.get() {
             Some(registry) => {
-                let held = editor.content::<PrefixRegistryContent>(registry).signal();
+                let held = editor.content_signal::<PrefixRegistryContent>(registry);
                 let Ok(registered) =
                     held.read(|content| content.root().prefix_of(database).map(normal_prefix))
                 else {
@@ -973,8 +970,7 @@ fn keep_registered(
         let wanted = prefix.get();
         let own = database_id.get();
         editor
-            .content::<PrefixRegistryContent>(registry)
-            .signal()
+            .content_signal::<PrefixRegistryContent>(registry)
             .read(|content| {
                 content
                     .root()

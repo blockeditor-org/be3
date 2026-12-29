@@ -9,9 +9,7 @@ use be_sdk_beui::be_sdk_ui::BlockLabel;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::ValueDrag;
 use be_sdk_beui::beui::{Image, Pos2, Rect, Vec2};
-use be_sdk_beui::{
-    Arrival, BlockFilter, ContentExt, DragHold, Editor, EditorExt, LiveExt, Waker, keep,
-};
+use be_sdk_beui::{Arrival, BlockFilter, DragHold, Editor, EditorExt, LiveExt, Waker, keep};
 use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery};
 use be_type_map::{Map, MapColor, MapContent, MapCoordinate, MapPoint, MapRegion};
 use uuid::Uuid;
@@ -80,7 +78,7 @@ pub(crate) struct MapState {
 
 impl MapState {
     pub(crate) fn new(editor: Editor, preview: bool) -> Self {
-        let block = editor.content::<MapContent>(editor.block_id()).signal();
+        let block = editor.content_signal::<MapContent>(editor.block_id());
         let points = block.project(|map| map.root().points());
         let preview_region = block.project(|map| map.root().preview_region);
         let displayed_region = block.project(|map| map.root().displayed_region());

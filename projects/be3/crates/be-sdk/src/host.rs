@@ -488,8 +488,8 @@ pub struct Fields {
     pub(crate) graph: Rc<crate::graph::GraphState>,
     pub(crate) account: Cell<Uuid>,
     pub(crate) organization: Cell<Uuid>,
-    /// Whether it offers no sharing (`opening.offers-share`).
-    pub(crate) share_withheld: Cell<bool>,
+    /// Whether it offers sharing (`opening.offers-share`).
+    pub(crate) offers_share: Cell<bool>,
     pub(crate) page_origin: RefCell<String>,
     pub(crate) module: RefCell<std::rc::Weak<crate::module::ModuleState>>,
     pub(crate) docks: RefCell<crate::docks::Docks>,
@@ -1063,12 +1063,16 @@ impl Host {
     /// data can name a block of another type). The
     /// instance's own block is not shared here: the editors that show it share their whole
     /// cache (`Toolkit::beside`), and one made for another block must not take it over.
-    pub(crate) fn projection<C>(&self, block: Option<Uuid>) -> Option<crate::LiveContent<C>>
+    pub(crate) fn projection<C>(
+        &self,
+        block: Option<Uuid>,
+        own: Uuid,
+    ) -> Option<crate::LiveContent<C>>
     where
         C: be_block_content::LiveEdit + Clone + Default + 'static,
     {
         let Some(id) = block else {
-            return Some(crate::LiveContent::new(self.clone(), None));
+            return Some(crate::LiveContent::new(self.clone(), None, own));
         };
         let held = self
             .projections
@@ -1080,7 +1084,7 @@ impl Host {
             Some(Err(())) => return None,
             None => {}
         }
-        let live = crate::LiveContent::new(self.clone(), block);
+        let live = crate::LiveContent::new(self.clone(), block, own);
         self.projections.borrow_mut().insert(id, live.hold());
         Some(live)
     }
@@ -1397,7 +1401,7 @@ impl Host {
     }
 
     pub(crate) fn set_offers_share(&self, offered: bool) {
-        self.share_withheld.set(!offered);
+        self.offers_share.set(offered);
     }
 
     pub fn set_page_origin(&self, origin: String) {

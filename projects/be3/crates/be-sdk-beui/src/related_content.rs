@@ -6,7 +6,7 @@ use uuid::Uuid;
 use be_block_content::Root;
 use be_block_content::be_block_model::{Document, FieldRef, List, Model, ObjectId, ReadWhole};
 
-use crate::{ContentExt, ContentProjection, Editor};
+use crate::{ContentProjection, Editor, EditorExt};
 
 /// The content of a block that may be another later, as one a setting or a field names: with none,
 /// and until it arrives, it reads as the default.
@@ -39,7 +39,7 @@ where
 
     fn projection(&self) -> Option<ContentProjection<C>> {
         let block = self.id.get_untracked()?;
-        Some(self.editor.content(block).signal())
+        Some(self.editor.content_signal(block))
     }
 
     pub fn read<T>(&self, read: impl FnOnce(&C) -> T) -> Option<T> {
@@ -73,7 +73,7 @@ where
         create_binding(move || match id.get() {
             None => value.set(T::default()),
             Some(block) => {
-                let inner = read(editor.content(block).signal());
+                let inner = read(editor.content_signal(block));
                 create_binding(move || value.set(inner.get()));
             }
         });
@@ -99,7 +99,7 @@ where
         let editor = self.editor;
         create_binding(move || match id.get() {
             Some(block) => {
-                let content = editor.content::<Document<R>>(block).signal();
+                let content = editor.content_signal::<Document<R>>(block);
                 content.keep_items(owner, field, items);
             }
             None => items.reconcile_owned([]),

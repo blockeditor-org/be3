@@ -23,8 +23,8 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::ValueDrag;
 use be_sdk_beui::beui::{PointerId, PointerPress, Pos2, Rect, Thumbhash, Vec2, pos2};
 use be_sdk_beui::{
-    Arrival, BlockFilter, ChildState, ContentExt, Editor, EditorExt, InteractionMode, LiveExt,
-    OpenRequest, ResizeMode, keep,
+    Arrival, BlockFilter, ChildState, Editor, EditorExt, InteractionMode, LiveExt, OpenRequest,
+    ResizeMode, keep,
 };
 use be_sdk_beui::{BlockParent, BlockQuery, DropAction, PickAnchor};
 use be_sdk_beui::{ContentGesture, ContentProjection};
@@ -680,7 +680,7 @@ pub(crate) struct CanvasState {
 
 impl CanvasState {
     pub(crate) fn new(editor: Editor, preview: bool) -> Self {
-        let content = editor.content::<CanvasContent>(editor.block_id()).signal();
+        let content = editor.content_signal::<CanvasContent>(editor.block_id());
         let entities = Entities::new(content);
         let profile = create_signal(CanvasProfile::default());
         let read_profile = create_signal(false);
@@ -2902,8 +2902,7 @@ impl CanvasState {
             return Ok(self.rasters_of(entities));
         }
         self.editor
-            .content::<CanvasContent>(canvas)
-            .signal()
+            .content_signal::<CanvasContent>(canvas)
             .read(|content| {
                 entities
                     .iter()
@@ -3629,7 +3628,7 @@ impl CanvasState {
             let taken_from = match access.get().map(|blocks| blocks.get()) {
                 Some(Err(Pending::Loading)) => return,
                 Some(Ok(blocks)) if blocks.iter().any(|block| block.access.can_edit()) => {
-                    let from = state.editor.content::<CanvasContent>(paste.canvas).signal();
+                    let from = state.editor.content_signal::<CanvasContent>(paste.canvas);
                     if let Err(Pending::Loading) = from.read(|_| ()) {
                         return;
                     }

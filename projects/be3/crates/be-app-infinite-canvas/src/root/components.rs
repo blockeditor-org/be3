@@ -5,7 +5,7 @@ use be_sdk_beui::be_sdk_ui::BlockLabel;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{ContentExt, LiveExt, OpenRequest};
+use be_sdk_beui::{EditorExt, LiveExt, OpenRequest};
 use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_database::{DatabaseValueEditor, RowValues, ValueLabels};
 use be_sdk_ui_database::DatabaseValueChange;
@@ -60,8 +60,7 @@ pub(crate) fn CanvasComponents(state: CanvasState) -> NodeId {
 fn ComponentRow(state: CanvasState, schema_id: Uuid) -> NodeId {
     let schema = state
         .editor()
-        .content::<DatabaseSchemaContent>(schema_id)
-        .signal();
+        .content_signal::<DatabaseSchemaContent>(schema_id);
     let fields = schema.project(|schema| schema.root().fields());
     let fields = create_memo(move || fields.get());
     let named = create_memo(move || {

@@ -4,7 +4,7 @@ use be_sdk_beui::beui::icons::{ICON_PLUS, ICON_TRASH};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Vec2};
-use be_sdk_beui::{BlockQuery, ContentExt, Editor, LiveExt, Loaded, OpenRequest, SettingsExt};
+use be_sdk_beui::{BlockQuery, Editor, EditorExt, LiveExt, Loaded, OpenRequest, SettingsExt};
 use be_sdk_database::tags::TagDot;
 use beui::{Align, Direction};
 use uuid::Uuid;
@@ -50,7 +50,7 @@ pub fn TagsView(editor: Editor) -> NodeId {
         editor.blocks(BlockQuery::Block(block)),
         editor.blocks(BlockQuery::Parents(block)),
     ));
-    let tags = editor.content::<TagsContent>(editor.block_id()).signal();
+    let tags = editor.content_signal::<TagsContent>(editor.block_id());
     let ids = tags.project(|tags| tags.root().tags());
     let editable = editor.editable().signal();
     let description = move || match owner_name(editor) {
@@ -105,7 +105,7 @@ pub fn TagsView(editor: Editor) -> NodeId {
 
 #[component]
 fn TagRow(editor: Editor, tag: Uuid) -> NodeId {
-    let content = editor.content::<TagContent>(tag).signal();
+    let content = editor.content_signal::<TagContent>(tag);
     let name = content.project(|content| content.root().name.clone());
     let color = content.project(|content| content.root().color);
     let editable = editor.editable().signal();

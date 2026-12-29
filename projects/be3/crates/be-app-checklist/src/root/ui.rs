@@ -2,7 +2,7 @@ use be_sdk_beui::be_block_content::ObjectId;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{ContentExt, ContentProjection, Editor};
+use be_sdk_beui::{ContentProjection, Editor, EditorExt};
 use be_type_checklist::{Checklist as ChecklistModel, ChecklistContent, ChecklistItem};
 use beui::{Align, Direction};
 
@@ -27,9 +27,7 @@ impl Filter {
 
 #[component]
 pub fn Checklist(editor: Editor) -> NodeId {
-    let checklist: List = editor
-        .content::<ChecklistContent>(editor.block_id())
-        .signal();
+    let checklist: List = editor.content_signal::<ChecklistContent>(editor.block_id());
     let flags = checklist.project(|checklist| {
         checklist
             .root()

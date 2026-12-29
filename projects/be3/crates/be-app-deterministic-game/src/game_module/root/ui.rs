@@ -2,7 +2,7 @@ use be_sdk_beui::beui::dock::{DockPane, DockSplit, DockTab, Docking};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, TextAlign};
-use be_sdk_beui::{ContentExt, ContentFileReplace, Editor, EditorExt};
+use be_sdk_beui::{ContentFileReplace, Editor, EditorExt};
 use be_type_deterministic_game::GameModuleContent;
 use tabletop_host::Game;
 
@@ -20,9 +20,7 @@ enum Loaded {
 
 #[component]
 pub fn ModuleView(editor: Editor) -> NodeId {
-    let module = editor
-        .content::<GameModuleContent>(editor.block_id())
-        .signal();
+    let module = editor.content_signal::<GameModuleContent>(editor.block_id());
     let payload = module.payload();
     let loaded = create_memo(move || match payload.get() {
         Err(Pending::Loading) => Loaded::Loading,

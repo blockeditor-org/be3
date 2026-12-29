@@ -56,7 +56,8 @@ impl Fixture {
         content.apply(&add_first);
         content.apply(&add_second);
         host.set_block_content(HostContent::of(&content));
-        let projection = LiveContent::<ChecklistContent>::new(host.clone(), None);
+        let projection =
+            LiveContent::<ChecklistContent>::new(host.clone(), None, uuid::Uuid::nil());
         let runs = [
             Rc::new(Cell::new(0)),
             Rc::new(Cell::new(0)),

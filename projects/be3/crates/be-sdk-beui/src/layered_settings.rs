@@ -10,7 +10,7 @@ use uuid::Uuid;
 use crate::editor::{hold_settings, state};
 use crate::root_settings::own_settings_blocks;
 use crate::{
-    ContentExt, Editor, KeptEdit, LiveExt, SettingsAnswer, SettingsChangeLog, SettingsExt,
+    Editor, EditorExt, KeptEdit, LiveExt, SettingsAnswer, SettingsChangeLog, SettingsExt,
     SettingsLayers, SettingsTarget as Target, Subscription, Unwritten,
 };
 
@@ -93,8 +93,7 @@ where
             block
                 .and_then(|block| {
                     editor
-                        .content::<Document<R>>(block)
-                        .signal()
+                        .content_signal::<Document<R>>(block)
                         .read(|content| content.root())
                         .ok()
                 })
@@ -118,8 +117,7 @@ where
             let loaded = |block: Option<Uuid>| {
                 block.is_none_or(|block| {
                     editor
-                        .content::<Document<R>>(block)
-                        .signal()
+                        .content_signal::<Document<R>>(block)
                         .read(|_| ())
                         .is_ok()
                 })

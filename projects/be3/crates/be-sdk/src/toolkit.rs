@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use crate::host::{Host, Identity};
 use crate::live::Subject;
-use crate::{Editor, Live, Module, Subscription};
+use crate::{Editor, Live, Module, Subscription, Waker};
 
 /// What the editor hears of drags (`Toolkit::take_drags`).
 #[derive(Clone, Debug, PartialEq)]
@@ -84,6 +84,11 @@ pub struct Toolkit(pub(crate) Editor);
 impl Toolkit {
     pub fn of(editor: Editor) -> Self {
         Self(editor)
+    }
+
+    /// Has the editor take another turn, and frame, once woken.
+    pub fn waker(&self) -> Waker {
+        self.0.host().waker.clone()
     }
 
     /// The instance it is an editor of, none until it has one.

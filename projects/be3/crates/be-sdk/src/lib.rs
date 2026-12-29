@@ -12,7 +12,6 @@ mod clock;
 mod content;
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 mod cooldown;
-pub mod debug;
 pub mod desktop;
 mod docks;
 pub mod driver;
@@ -40,6 +39,7 @@ mod runtime;
 mod screens;
 pub mod session;
 pub mod shell;
+mod staged_files;
 mod state;
 pub mod testing;
 pub mod toolkit;
@@ -120,6 +120,7 @@ pub use module::Module;
 pub use preferences::host_preferences;
 #[cfg(target_arch = "wasm32")]
 pub use previews::preview_texture;
+pub use staged_files::StagedFiles;
 pub use state::Subscription;
 #[cfg(target_arch = "wasm32")]
 pub use wgpu;

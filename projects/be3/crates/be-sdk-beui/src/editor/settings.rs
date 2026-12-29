@@ -15,7 +15,7 @@ use beui::reactive::*;
 use uuid::Uuid;
 
 use super::state;
-use crate::content::ContentExt;
+use crate::EditorExt;
 use crate::root_settings::{RootSetting, RootSettings, SettingsGraph, layers};
 use crate::{BlockList, BlockParent, BlockQuery, Editor, LiveExt, NewBlock};
 use be_sdk::toolkit::Toolkit;
@@ -50,38 +50,94 @@ pub(super) struct SettingsCache {
 
 /// What a block is set to, the settings of its account, organization and folders laid over each
 /// other, and its tags.
-pub trait SettingsExt: Copy + Into<Editor> {
+pub trait SettingsExt {
     /// The account's settings, as this editor reads them: what `RootSettings` finds and makes the
     /// account's through.
+    fn settings_graph(&self) -> Rc<dyn SettingsGraph>;
+
+    fn organization_settings(&self) -> Option<Uuid>;
+
+    fn organization_layers(&self, kind: Uuid) -> OrganizationLayers;
+
+    fn settings_block(&self, owner: Uuid) -> Option<Uuid>;
+
+    fn settings_owner(&self, settings: Uuid) -> Option<Uuid>;
+
+    fn edit_kind(&self, owner: Uuid, kind: Uuid) -> Option<Uuid>;
+
+    fn workspace_of(&self, block: Uuid) -> Option<Uuid>;
+
+    fn kinds_above(&self, block: Uuid) -> Memo<KindsAbove>;
+
+    fn nearest_settings(&self, block: Uuid, kind: Uuid) -> Memo<Option<SetKind>>;
+
+    fn resolved_settings<R>(&self, block: Uuid) -> Memo<Resolution<R>>
+    where
+        R: Layered + PartialEq + 'static,
+        Document<R>: LiveEdit + Clone + Default;
+
+    fn effective_settings<R>(&self) -> Memo<R>
+    where
+        R: Layered + PartialEq + 'static,
+        Document<R>: LiveEdit + Clone + Default;
+
+    fn inherited_settings<R>(&self) -> Memo<R>
+    where
+        R: Layered + PartialEq + 'static,
+        Document<R>: LiveEdit + Clone + Default;
+
+    fn ensure_settings_block(&self, owner: Uuid) -> Option<Uuid>;
+
+    fn ensure_block_kind<R>(&self, owner: Uuid, content: Document<R>) -> Option<Uuid>
+    where
+        R: Layered + 'static,
+        Document<R>: BlockContent;
+
+    fn change_block_kind<R>(&self, owner: Uuid, edit: be_block_content::Edit) -> Option<Uuid>
+    where
+        R: Layered + 'static,
+        Document<R>: BlockContent + LiveEdit<Op = be_block_content::Edit> + Clone + Default;
+
+    fn clear_block_kind(&self, settings: Uuid, kind: Uuid);
+
+    fn available_tags(&self, block: Uuid) -> Memo<Vec<Uuid>>;
+
+    fn set_tagged(&self, block: Uuid, tag: Uuid, on: bool);
+
+    fn workspace_tags(&self, block: Uuid) -> Option<Uuid>;
+
+    fn personal_tags(&self) -> Option<Uuid>;
+
+    fn add_tag(&self, tags: Uuid, name: &str, color: TagColor) -> Uuid;
+
+    fn remove_tag(&self, tags: Uuid, tag: Uuid);
+}
+
+impl SettingsExt for Editor {
     fn settings_graph(&self) -> Rc<dyn SettingsGraph> {
         state(*self)
     }
 
     fn organization_settings(&self) -> Option<Uuid> {
-        let editor: Editor = (*self).into();
-        let settings = be_block::organization_settings(editor.organization_id());
-        let state = state(editor);
+        let settings = be_block::organization_settings(self.organization_id());
+        let state = state(*self);
         if state.settings.borrow().organization.is_none() {
             let listed = state
                 .shared
-                .run(|| editor.blocks(BlockQuery::Block(settings)));
+                .run(|| self.blocks(BlockQuery::Block(settings)));
             state.settings.borrow_mut().organization = Some(listed);
         }
-        editor
-            .info(settings)
+        self.info(settings)
             .get()
             .filter(|info| info.access.can_view())
             .map(|_| settings)
     }
 
     fn organization_layers(&self, kind: Uuid) -> OrganizationLayers {
-        let editor: Editor = (*self).into();
-        let Some(settings) = editor.organization_settings() else {
+        let Some(settings) = self.organization_settings() else {
             return OrganizationLayers::default();
         };
-        editor
-            .content::<SettingsContent>(settings)
-            .signal()
+        self.content_signal::<SettingsContent>(settings)
             .read(|content| {
                 let root = content.root();
                 OrganizationLayers {
@@ -93,18 +149,15 @@ pub trait SettingsExt: Copy + Into<Editor> {
     }
 
     fn settings_block(&self, owner: Uuid) -> Option<Uuid> {
-        let editor: Editor = (*self).into();
-        editor
-            .info(owner)
+        self.info(owner)
             .get()
             .and_then(|info| info.metadata.get(&SETTINGS))
             .map(|found| found.0)
-            .or_else(|| state(editor).settings.borrow().created.get(&owner).copied())
+            .or_else(|| state(*self).settings.borrow().created.get(&owner).copied())
     }
 
     fn settings_owner(&self, settings: Uuid) -> Option<Uuid> {
-        let editor: Editor = (*self).into();
-        let info = editor.info(settings).get()?;
+        let info = self.info(settings).get()?;
         match (info.block_type == Settings::CONTENT_TYPE, info.parent) {
             (true, Some(BlockParent::Block(owner))) => Some(owner),
             _ => None,
@@ -112,14 +165,12 @@ pub trait SettingsExt: Copy + Into<Editor> {
     }
 
     fn edit_kind(&self, owner: Uuid, kind: Uuid) -> Option<Uuid> {
-        let editor: Editor = (*self).into();
-        editor
-            .info(owner)
+        self.info(owner)
             .get()
             .and_then(|info| info.metadata.get(&edit_kind_key(kind)))
             .map(|found| found.0)
             .or_else(|| {
-                state(editor)
+                state(*self)
                     .settings
                     .borrow()
                     .created_kinds
@@ -129,11 +180,10 @@ pub trait SettingsExt: Copy + Into<Editor> {
     }
 
     fn workspace_of(&self, block: Uuid) -> Option<Uuid> {
-        let editor: Editor = (*self).into();
         let mut current = block;
         let mut outermost = None;
         for _ in 0..MAX_DEPTH {
-            let Some(info) = editor
+            let Some(info) = self
                 .info(current)
                 .get()
                 .filter(|info| info.access.can_view())
@@ -153,7 +203,7 @@ pub trait SettingsExt: Copy + Into<Editor> {
     }
 
     fn kinds_above(&self, block: Uuid) -> Memo<KindsAbove> {
-        let editor: Editor = (*self).into();
+        let editor = *self;
         if let Some(found) = state(editor).settings.borrow().kinds.get(&block) {
             return *found;
         }
@@ -172,7 +222,7 @@ pub trait SettingsExt: Copy + Into<Editor> {
     }
 
     fn nearest_settings(&self, block: Uuid, kind: Uuid) -> Memo<Option<SetKind>> {
-        let editor: Editor = (*self).into();
+        let editor = *self;
         let kinds = editor.kinds_above(block);
         create_memo(move || kinds.with(|kinds| kinds.get(&kind).copied()))
     }
@@ -182,7 +232,7 @@ pub trait SettingsExt: Copy + Into<Editor> {
         R: Layered + PartialEq + 'static,
         Document<R>: LiveEdit + Clone + Default,
     {
-        let editor: Editor = (*self).into();
+        let editor = *self;
         let key = (block, TypeId::of::<R>());
         if let Some(found) = state(editor)
             .settings
@@ -204,8 +254,7 @@ pub trait SettingsExt: Copy + Into<Editor> {
                 let read = |block: Option<Uuid>| -> Option<R> {
                     let block = block?;
                     editor
-                        .content::<Document<R>>(block)
-                        .signal()
+                        .content_signal::<Document<R>>(block)
                         .read(|content| content.root())
                         .ok()
                 };
@@ -245,7 +294,7 @@ pub trait SettingsExt: Copy + Into<Editor> {
         R: Layered + PartialEq + 'static,
         Document<R>: LiveEdit + Clone + Default,
     {
-        let editor: Editor = (*self).into();
+        let editor = *self;
         let resolved = editor.resolved_settings::<R>(editor.block_id());
         create_memo(move || resolved.with(Resolution::value))
     }
@@ -255,7 +304,7 @@ pub trait SettingsExt: Copy + Into<Editor> {
         R: Layered + PartialEq + 'static,
         Document<R>: LiveEdit + Clone + Default,
     {
-        let editor: Editor = (*self).into();
+        let editor = *self;
         create_memo(move || {
             let below = RootSettings::default()
                 .read(&*state(editor))
@@ -271,8 +320,7 @@ pub trait SettingsExt: Copy + Into<Editor> {
                 .unwrap_or_default();
             be_block_content::layered(below.into_iter().filter_map(|block| {
                 editor
-                    .content::<Document<R>>(block)
-                    .signal()
+                    .content_signal::<Document<R>>(block)
                     .read(|content| content.root())
                     .ok()
             }))
@@ -280,11 +328,10 @@ pub trait SettingsExt: Copy + Into<Editor> {
     }
 
     fn ensure_settings_block(&self, owner: Uuid) -> Option<Uuid> {
-        let editor: Editor = (*self).into();
-        if let Some(found) = untrack(|| editor.settings_block(owner)) {
+        if let Some(found) = untrack(|| self.settings_block(owner)) {
             return Some(found);
         }
-        create_settings_block(editor, owner, SettingsContent::default())
+        create_settings_block(*self, owner, SettingsContent::default())
     }
 
     fn ensure_block_kind<R>(&self, owner: Uuid, content: Document<R>) -> Option<Uuid>
@@ -292,16 +339,15 @@ pub trait SettingsExt: Copy + Into<Editor> {
         R: Layered + 'static,
         Document<R>: BlockContent,
     {
-        let editor: Editor = (*self).into();
         let kind = R::CONTENT_TYPE;
         if EDIT_KINDS.contains(&kind) {
-            return ensure_edit_kind::<R>(editor, owner, content);
+            return ensure_edit_kind::<R>(*self, owner, content);
         }
-        let existing = untrack(|| editor.settings_block(owner));
+        let existing = untrack(|| self.settings_block(owner));
         let block = Uuid::now_v7();
         let settings = match existing {
             Some(settings) => {
-                if let Some(found) = state(editor)
+                if let Some(found) = state(*self)
                     .settings
                     .borrow()
                     .created_kinds
@@ -309,7 +355,7 @@ pub trait SettingsExt: Copy + Into<Editor> {
                 {
                     return Some(*found);
                 }
-                let held = editor.content::<SettingsContent>(settings).signal();
+                let held = self.content_signal::<SettingsContent>(settings);
                 let own = untrack(|| held.read(|content| content.root().kind(kind))).ok()?;
                 if let Some(found) = own {
                     return Some(found);
@@ -320,10 +366,10 @@ pub trait SettingsExt: Copy + Into<Editor> {
             None => {
                 let mut content = SettingsContent::default();
                 content.apply(&Settings::set_kind(kind, block));
-                create_settings_block(editor, owner, content)?
+                create_settings_block(*self, owner, content)?
             }
         };
-        editor.create_block(NewBlock {
+        self.create_block(NewBlock {
             id: block,
             owner_only: R::VISIBILITY.owner_only(),
             ..NewBlock::of(&content, BlockParent::Block(settings))
@@ -331,12 +377,12 @@ pub trait SettingsExt: Copy + Into<Editor> {
         if R::VISIBILITY == KindVisibility::Inside {
             // Made for the person, not asked by them: a refusal leaves it members-only, which
             // its row shows.
-            editor.then(
-                editor.set_access(block, ANYONE_INSIDE, AccessLevel::View),
+            self.then(
+                self.set_access(block, ANYONE_INSIDE, AccessLevel::View),
                 |_| {},
             );
         }
-        state(editor)
+        state(*self)
             .settings
             .borrow_mut()
             .created_kinds
@@ -349,8 +395,7 @@ pub trait SettingsExt: Copy + Into<Editor> {
         R: Layered + 'static,
         Document<R>: BlockContent + LiveEdit<Op = be_block_content::Edit> + Clone + Default,
     {
-        let editor: Editor = (*self).into();
-        let kinds = editor.kinds_above(owner);
+        let kinds = self.kinds_above(owner);
         let here = untrack(|| {
             kinds.with(|kinds| {
                 kinds
@@ -360,8 +405,8 @@ pub trait SettingsExt: Copy + Into<Editor> {
             })
         })
         .or_else(|| {
-            let settings = untrack(|| editor.settings_block(owner))?;
-            state(editor)
+            let settings = untrack(|| self.settings_block(owner))?;
+            state(*self)
                 .settings
                 .borrow()
                 .created_kinds
@@ -369,16 +414,16 @@ pub trait SettingsExt: Copy + Into<Editor> {
                 .copied()
         });
         if let Some(block) = here {
-            editor.content::<Document<R>>(block).signal().operate(edit);
+            self.content_signal::<Document<R>>(block).operate(edit);
             return Some(block);
         }
         let mut content = Document::<R>::default();
         content.apply(&edit);
-        editor.ensure_block_kind::<R>(owner, content)
+        self.ensure_block_kind::<R>(owner, content)
     }
 
     fn clear_block_kind(&self, settings: Uuid, kind: Uuid) {
-        let editor: Editor = (*self).into();
+        let editor = *self;
         if EDIT_KINDS.contains(&kind) {
             let owner = untrack(|| editor.settings_owner(settings)).unwrap_or(settings);
             let Some(block) = untrack(|| editor.edit_kind(owner, kind)) else {
@@ -393,7 +438,7 @@ pub trait SettingsExt: Copy + Into<Editor> {
             editor.delete_block(block, kind, BlockParent::Block(owner));
             return;
         }
-        let held = editor.content::<SettingsContent>(settings).signal();
+        let held = editor.content_signal::<SettingsContent>(settings);
         let Ok(Some(block)) = untrack(|| held.read(|content| content.root().kind(kind))) else {
             return;
         };
@@ -406,59 +451,50 @@ pub trait SettingsExt: Copy + Into<Editor> {
     }
 
     fn available_tags(&self, block: Uuid) -> Memo<Vec<Uuid>> {
-        let editor: Editor = (*self).into();
+        let editor = *self;
         let resolved = editor.resolved_settings::<Tags>(block);
         create_memo(move || resolved.with(|resolved| resolved.value().tags()))
     }
 
     fn set_tagged(&self, block: Uuid, tag: Uuid, on: bool) {
-        let editor: Editor = (*self).into();
-        let Some(info) = editor.info(block).current() else {
+        let Some(info) = self.info(block).current() else {
             return;
         };
         let tags = retagged(&info.metadata, tag, on);
         let value = (!tags.is_empty()).then_some(tags);
-        editor.define(block, TAGGED.definition(value.as_ref()));
+        self.define(block, TAGGED.definition(value.as_ref()));
     }
 
     fn workspace_tags(&self, block: Uuid) -> Option<Uuid> {
-        let editor: Editor = (*self).into();
-        let owner = untrack(|| editor.workspace_of(block))?;
-        editor.ensure_block_kind::<Tags>(owner, TagsContent::default())
+        let owner = untrack(|| self.workspace_of(block))?;
+        self.ensure_block_kind::<Tags>(owner, TagsContent::default())
     }
 
     fn personal_tags(&self) -> Option<Uuid> {
-        let editor: Editor = (*self).into();
-        let client = editor.client_id();
-        RootSetting::<TagsContent>::default().ensure(&*state(editor), client)
+        let client = self.client_id();
+        RootSetting::<TagsContent>::default().ensure(&*state(*self), client)
     }
 
     fn add_tag(&self, tags: Uuid, name: &str, color: TagColor) -> Uuid {
-        let editor: Editor = (*self).into();
         let tag = Tag {
             name: name.trim().to_owned(),
             color,
         };
         let content = TagContent::new(&tag);
-        let created = editor.create(&content, BlockParent::Block(tags));
-        editor
-            .content::<TagsContent>(tags)
-            .signal()
+        let created = self.create(&content, BlockParent::Block(tags));
+        self.content_signal::<TagsContent>(tags)
             .operate(Tags::add(created));
         created
     }
 
     fn remove_tag(&self, tags: Uuid, tag: Uuid) {
-        let editor: Editor = (*self).into();
+        let editor = *self;
         editor
-            .content::<TagsContent>(tags)
-            .signal()
+            .content_signal::<TagsContent>(tags)
             .operate(Tags::remove(tag));
         editor.delete_block(tag, TagContent::CONTENT_TYPE, BlockParent::Block(tags));
     }
 }
-
-impl SettingsExt for Editor {}
 
 fn walk(editor: Editor, block: Uuid) -> KindsAbove {
     let mut found = KindsAbove::new();
@@ -487,8 +523,7 @@ fn walk(editor: Editor, block: Uuid) -> KindsAbove {
             && held_by(editor, settings, Settings::CONTENT_TYPE, current)
         {
             let kinds = editor
-                .content::<SettingsContent>(settings)
-                .signal()
+                .content_signal::<SettingsContent>(settings)
                 .read(|content| content.root().kinds.clone())
                 .unwrap_or_default();
             for (kind, BlockRef(set)) in kinds.iter() {
@@ -554,11 +589,11 @@ where
 {
     for (block, block_type) in Toolkit::of(editor).settings_blocks().iter() {
         if *block_type == Settings::CONTENT_TYPE {
-            editor.content::<SettingsContent>(*block).signal();
+            editor.content_signal::<SettingsContent>(*block);
         } else if *block_type == SettingsProfile::CONTENT_TYPE {
-            editor.content::<SettingsProfileContent>(*block).signal();
+            editor.content_signal::<SettingsProfileContent>(*block);
         } else if *block_type == R::CONTENT_TYPE {
-            editor.content::<Document<R>>(*block).signal();
+            editor.content_signal::<Document<R>>(*block);
         }
     }
 }

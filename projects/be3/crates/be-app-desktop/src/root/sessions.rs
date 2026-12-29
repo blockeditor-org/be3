@@ -4,7 +4,7 @@ use be_sdk_beui::be_block_content::EditorViewContent;
 use be_sdk_beui::be_block_content::{BlockContent, VIEW_EDITOR};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::root_settings::RootSettings;
-use be_sdk_beui::{BlockParent, ContentExt, NewBlock, SettingsExt};
+use be_sdk_beui::{BlockParent, EditorExt, NewBlock, SettingsExt};
 use be_sdk_manifest::WORKSPACE_EDITOR;
 use be_sdk_shell::Workspace;
 use uuid::Uuid;
@@ -54,8 +54,7 @@ impl Sessions {
             )
         });
         editor
-            .content::<SettingsContent>(settings)
-            .signal()
+            .content_signal::<SettingsContent>(settings)
             .operate(Settings::list_session(session));
         self.open(session);
     }

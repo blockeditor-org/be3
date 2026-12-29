@@ -19,8 +19,7 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::{NodeId, Vec2};
 use be_sdk_beui::{
-    BlockFilter, ChildTarget, ContentExt, ContentProjection, Editor, EditorExt, LiveExt,
-    watch_block_label,
+    BlockFilter, ChildTarget, ContentProjection, Editor, EditorExt, LiveExt, watch_block_label,
 };
 use uuid::Uuid;
 
@@ -76,9 +75,7 @@ fn number_scale_label(scale: DatabaseNumberScale) -> &'static str {
 
 #[component]
 pub fn SchemaView(editor: Editor) -> NodeId {
-    let schema = editor
-        .content::<DatabaseSchemaContent>(editor.block_id())
-        .signal();
+    let schema = editor.content_signal::<DatabaseSchemaContent>(editor.block_id());
     let rows = schema.project(|schema| schema.root().fields());
     let schema = Schema(schema);
     let keys = create_memo(move || {

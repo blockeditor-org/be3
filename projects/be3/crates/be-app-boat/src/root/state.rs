@@ -10,8 +10,7 @@ use std::time::Duration;
 use be_sdk_beui::be_block_content::{SettingsLayer, ViewStateKind};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::{
-    ContentExt, ContentProjection, Editor, EditorExt, KeptEdit, LayeredSettings, LiveExt, Task,
-    Unwritten,
+    ContentProjection, Editor, EditorExt, KeptEdit, LayeredSettings, LiveExt, Task, Unwritten,
 };
 use be_type_boat::{Boat, BoatContent, BoatKey, BoatSettings, BoatTerminal, TerminalAgent};
 use uuid::Uuid;
@@ -128,7 +127,7 @@ pub(crate) struct State {
 
 impl State {
     pub(crate) fn new(editor: Editor) -> Self {
-        let content = editor.content::<BoatContent>(editor.block_id()).signal();
+        let content = editor.content_signal::<BoatContent>(editor.block_id());
         let filters = {
             let read = content.project(|content| Filters::of(&content.root()));
             create_memo(move || read.get())

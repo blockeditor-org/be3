@@ -12,7 +12,7 @@ mod toolbar;
 use be_sdk_beui::beui::dock::{
     DockAlign, DockBar, DockBarPlacement, DockEdge, DockPane, DockTab, Docking, DockingLayout,
 };
-use be_sdk_beui::{ContentExt, Creation, Editor, EditorExt, Loaded};
+use be_sdk_beui::{Creation, Editor, EditorExt, Loaded};
 use beui::NodeId;
 use beui::reactive::*;
 use beui::styled::*;
@@ -88,7 +88,7 @@ pub fn TextEditor(editor: Editor) -> NodeId {
                         <SettingsDialog state={state} open={settings} />
                         <ListItem grow=1.0>
                             <Loaded label="Loading the text">|| {
-                                editor.content::<TextContent>(editor.block_id()).signal();
+                                editor.content_signal::<TextContent>(editor.block_id());
                                 view! {
                                     <Show value={state.hex_view} fallback={text_surface}>
                                         <HexView state={state} />

@@ -11,7 +11,7 @@ use be_sdk_beui::be_block_content::setting::Setting;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{BlockQuery, ContentExt, ContentProjection, Editor, LiveExt};
+use be_sdk_beui::{BlockQuery, ContentProjection, Editor, EditorExt, LiveExt};
 use uuid::Uuid;
 
 use crate::display::modes::{lock_after_label, rate_label, screen_off_label, size_label};
@@ -253,8 +253,7 @@ fn values(editor: Editor, kinds: impl Fn(uuid::Uuid) -> Option<Uuid>) -> Values 
     let display = kinds(DisplaySettingsContent::CONTENT_TYPE)
         .and_then(|block| {
             editor
-                .content::<DisplaySettingsContent>(block)
-                .signal()
+                .content_signal::<DisplaySettingsContent>(block)
                 .read(|content| content.root())
                 .ok()
         })
@@ -262,8 +261,7 @@ fn values(editor: Editor, kinds: impl Fn(uuid::Uuid) -> Option<Uuid>) -> Values 
     let input = kinds(InputSettingsContent::CONTENT_TYPE)
         .and_then(|block| {
             editor
-                .content::<InputSettingsContent>(block)
-                .signal()
+                .content_signal::<InputSettingsContent>(block)
                 .read(|content| content.root())
                 .ok()
         })
@@ -290,8 +288,7 @@ fn DevicesTable(editor: Editor, settings: ContentProjection<SettingsContent>) ->
             .into_iter()
             .map(|id| {
                 let profile = editor
-                    .content::<SettingsProfileContent>(id)
-                    .signal()
+                    .content_signal::<SettingsProfileContent>(id)
                     .read(|content| content.root())
                     .unwrap_or_default();
                 let name = children
@@ -404,9 +401,7 @@ fn DevicesRow(model: Memo<Model>, key: String) -> NodeId {
 
 #[component]
 pub(super) fn DevicesPage(editor: Editor) -> NodeId {
-    let settings = editor
-        .content::<SettingsContent>(editor.block_id())
-        .signal();
+    let settings = editor.content_signal::<SettingsContent>(editor.block_id());
     view! {
         <Page>
             <Section

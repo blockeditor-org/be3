@@ -1,7 +1,7 @@
 use be_sdk_beui::Loaded;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::Root;
-use be_sdk_beui::{ContentExt, Creation, Editor};
+use be_sdk_beui::{Creation, Editor, EditorExt};
 use be_type_example_counter::CounterContent;
 use uuid::Uuid;
 
@@ -48,7 +48,7 @@ pub struct CounterHost;
 #[component]
 impl be_sdk_beui::BeuiRoot for CounterHost {
     fn host(editor: Editor) {
-        let counter = editor.content::<CounterContent>(editor.block_id()).signal();
+        let counter = editor.content_signal::<CounterContent>(editor.block_id());
         let added = std::cell::Cell::new(false);
         create_effect(move || {
             if counter.ready().is_ok() && !added.replace(true) {

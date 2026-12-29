@@ -9,7 +9,8 @@ use be_block_content::{BlockMove, LiveEdit, ObjectId, Root, Touched};
 use be_lib_ready::{Pending, Ready};
 use be_sdk_type_guest::editor::{EditorMirror, FromEditor, Gesture, LackingEdit, ToEditor};
 
-use crate::Editor;
+use be_sdk_api::BlockCommand;
+
 use crate::host::Host;
 use crate::state::{Callbacks, Subscription};
 
@@ -32,6 +33,8 @@ pub struct ContentGesture(u64);
 struct Projection<C: LiveEdit> {
     host: Host,
     block: Option<uuid::Uuid>,
+    /// The block, the instance's own named too.
+    named: uuid::Uuid,
     mirror: RefCell<EditorMirror<C>>,
     told: Cell<bool>,
     watchers: Callbacks<Option<Touched>, Run<C>>,
@@ -62,11 +65,11 @@ impl<C: LiveEdit> Drop for Projection<C> {
 }
 
 /// The content of a block, as an editor reads and edits it (`Editor::content`).
-pub struct LiveContent<C: LiveEdit>(Rc<Projection<C>>, Editor);
+pub struct LiveContent<C: LiveEdit>(Rc<Projection<C>>);
 
 impl<C: LiveEdit> Clone for LiveContent<C> {
     fn clone(&self) -> Self {
-        Self(Rc::clone(&self.0), self.1)
+        Self(Rc::clone(&self.0))
     }
 }
 
@@ -89,56 +92,54 @@ impl<C: LiveEdit + 'static> LiveContent<C> {
     /// of another content type.
     pub(crate) fn upgrade(held: &std::rc::Weak<dyn std::any::Any>) -> Option<Result<Self, ()>> {
         let any = held.upgrade()?;
-        Some(
-            any.downcast::<Projection<C>>()
-                .map(|held| Self(held, Editor::CLOSED))
-                .map_err(|_| ()),
-        )
+        Some(any.downcast::<Projection<C>>().map(Self).map_err(|_| ()))
     }
 }
 
 impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
-    pub(crate) fn new(host: Host, block: Option<uuid::Uuid>) -> Self {
+    /// A projection of `block`, which is `own` when none: the instance's.
+    pub(crate) fn new(host: Host, block: Option<uuid::Uuid>, own: uuid::Uuid) -> Self {
         host.follow(block);
-        let live = Self(
-            Rc::new(Projection {
-                host,
-                block,
-                mirror: RefCell::new(EditorMirror::default()),
-                told: Cell::new(false),
-                watchers: Callbacks::default(),
-                touched: RefCell::new(Vec::new()),
-                announced: Cell::new(0),
-                revisions: Callbacks::default(),
-                lacking_revision: Cell::new(0),
-                lacking_followed: Cell::new(false),
-                lacking_changes: Callbacks::default(),
-                ended: Callbacks::default(),
-                due: RefCell::new(Vec::new()),
-                reads: RefCell::new(HashMap::default()),
-                refused: Cell::new(false),
-            }),
-            Editor::CLOSED,
-        );
+        let live = Self(Rc::new(Projection {
+            host,
+            named: block.unwrap_or(own),
+            block,
+            mirror: RefCell::new(EditorMirror::default()),
+            told: Cell::new(false),
+            watchers: Callbacks::default(),
+            touched: RefCell::new(Vec::new()),
+            announced: Cell::new(0),
+            revisions: Callbacks::default(),
+            lacking_revision: Cell::new(0),
+            lacking_followed: Cell::new(false),
+            lacking_changes: Callbacks::default(),
+            ended: Callbacks::default(),
+            due: RefCell::new(Vec::new()),
+            reads: RefCell::new(HashMap::default()),
+            refused: Cell::new(false),
+        }));
         let held = Rc::downgrade(&live.0);
         live.0.host.take_answers(
             block,
             Rc::new(move || {
                 held.upgrade()
-                    .is_none_or(|held| Self(held, Editor::CLOSED).adopts_a_change())
+                    .is_none_or(|held| Self(held).adopts_a_change())
             }),
         );
         live
     }
 
-    /// It, as `editor` asked for it.
-    pub(crate) fn asked_by(&self, editor: Editor) -> Self {
-        Self(Rc::clone(&self.0), editor)
+    /// Whether edits are taken now: `operate` drops one where they are not.
+    pub fn editable(&self) -> bool {
+        self.0.host.editable()
     }
 
-    /// The editor that asked for it.
-    pub fn editor(&self) -> Editor {
-        self.1
+    pub fn undo(&self) {
+        self.0.host.command(self.0.named, BlockCommand::Undo);
+    }
+
+    pub fn redo(&self) {
+        self.0.host.command(self.0.named, BlockCommand::Redo);
     }
 
     /// Takes in what arrived, and says whether any of it is for a frame to tell of.
@@ -188,10 +189,11 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
         self.0.refused.get()
     }
 
-    /// A projection of `block` that never loads, failing with `reason`, on a host of its own:
+    /// A projection of `block` that never loads, failing with why, on a host of its own:
     /// it takes none of the block's updates and sends nothing.
-    pub(crate) fn refused(block: Option<uuid::Uuid>, reason: String) -> Self {
-        let live = Self::new(Host::default(), block);
+    pub(crate) fn refused(block: Option<uuid::Uuid>, own: uuid::Uuid) -> Self {
+        let live = Self::new(Host::default(), block, own);
+        let reason = crate::host::another_type(live.0.named);
         live.0.refused.set(true);
         let _ = live
             .0
@@ -419,7 +421,7 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
 
     /// Makes an edit outside any gesture.
     pub fn operate(&self, operation: C::Op) {
-        if !self.0.host.editable() || !self.loaded() {
+        if !self.editable() || !self.loaded() {
             return;
         }
         self.send_operation(None, operation);
@@ -428,14 +430,14 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
     /// Makes an edit in the open gesture `gesture`. One in a gesture the replica ended
     /// (`on_gesture_ended`) is dropped.
     pub fn operate_in(&self, gesture: ContentGesture, operation: C::Op) {
-        if !self.0.host.editable() || !self.loaded() {
+        if !self.editable() || !self.loaded() {
             return;
         }
         self.send_operation(Some(gesture.0), operation);
     }
 
     fn gesture(&self, id: u64, gesture: Gesture) {
-        if !self.0.host.editable() || !self.loaded() {
+        if !self.editable() || !self.loaded() {
             return;
         }
         let message = self.0.mirror.borrow_mut().gesture(id, gesture);
@@ -498,7 +500,7 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
     /// Ends the current undo step, so the next edit starts one of its own however soon it
     /// comes, without opening a gesture.
     pub fn break_step(&self) {
-        if self.0.host.editable() && self.loaded() {
+        if self.editable() && self.loaded() {
             self.send(FromEditor::Break);
         }
     }

@@ -7,8 +7,7 @@ use be_sdk_beui::be_sdk_ui::{BlockCatalog, BlockLabel};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::ValueDrag;
 use be_sdk_beui::{
-    BlockFilter, ChildTarget, ContentExt, ContentProjection, DragHold, Editor, EditorExt, LiveExt,
-    PickAnchor,
+    BlockFilter, ChildTarget, ContentProjection, DragHold, Editor, EditorExt, LiveExt, PickAnchor,
 };
 use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery};
 use be_type_video::VideoContent;
@@ -57,7 +56,7 @@ struct Inner {
 
 impl VideoState {
     pub(crate) fn new(editor: Editor) -> Self {
-        let block = editor.content::<VideoContent>(editor.block_id()).signal();
+        let block = editor.content_signal::<VideoContent>(editor.block_id());
         let clips = block.project(|video| video.root().video().clips().to_vec());
         let edit = block.project(|video| video.root().video());
         let duration = block.project(|video| video.root().video().duration());

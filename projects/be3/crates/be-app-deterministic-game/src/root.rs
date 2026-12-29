@@ -1,14 +1,13 @@
+use be_sdk_beui::StagedFiles;
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::beui::styled::Root;
-use be_sdk_beui::debug::StagedFiles;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::{
-    BlockFilter, BlockList, BlockParent, BlockQuery, ContentExt, Creation, Editor, LiveExt,
-    PickAnchor, answer,
+    BlockFilter, BlockList, BlockParent, BlockQuery, Creation, Editor, LiveExt, PickAnchor, answer,
 };
 use be_sdk_beui::{ContentProjection, EditorExt};
 use be_type_deterministic_game::{
@@ -49,9 +48,7 @@ struct BlockGame {
 impl BlockGame {
     fn new(editor: Editor) -> Self {
         let account = editor.account_id();
-        let block = editor
-            .content::<DeterministicGameContent>(editor.block_id())
-            .signal();
+        let block = editor.content_signal::<DeterministicGameContent>(editor.block_id());
         let player = create_signal(account);
         let shown = create_signal(None);
         Self {
@@ -75,7 +72,7 @@ impl BlockGame {
         {
             return;
         }
-        let projection = self.editor.content::<GameModuleContent>(module).signal();
+        let projection = self.editor.content_signal::<GameModuleContent>(module);
         *self.module.borrow_mut() = Some((module, projection));
         *self.loaded.borrow_mut() = None;
     }

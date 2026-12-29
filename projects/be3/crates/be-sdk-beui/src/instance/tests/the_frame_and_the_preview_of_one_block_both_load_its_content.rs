@@ -1,5 +1,5 @@
 use super::*;
-use crate::ContentExt;
+use crate::EditorExt;
 use be_block_content::ObjectId;
 use be_sdk::testing::HostContent;
 use be_type_presentation::PresentationContent;
@@ -13,9 +13,7 @@ thread_local! {
 struct CountingRoot;
 
 fn count(editor: crate::Editor) -> beui::NodeId {
-    let content = editor
-        .content::<PresentationContent>(editor.block_id())
-        .signal();
+    let content = editor.content_signal::<PresentationContent>(editor.block_id());
     let slides = content.project(|deck| deck.root().slides.len());
     let seen = beui::reactive::create_memo(move || content.ready().ok().map(|()| slides.get()));
     SEEN.with(|held| held.borrow_mut().push(seen));
