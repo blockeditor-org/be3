@@ -16,7 +16,12 @@ pub(super) struct Arriving {
 }
 
 /// How the page `stacked` shows comes, one opened over the page back leads to by a slide.
-pub(super) fn arriving(dock: State, stacked: Memo<Option<TabId>>) -> Arriving {
+pub(super) fn arriving(
+    dock: State,
+    leaf: LeafId,
+    stacked: Memo<Option<TabId>>,
+    slide: ComponentRef<BackSlideApi>,
+) -> Arriving {
     let state = dock.state;
     // The tabs of an editor's dock joined in place of a tab are of that tab's page. The documents of
     // one tab are each a page.
@@ -54,9 +59,10 @@ pub(super) fn arriving(dock: State, stacked: Memo<Option<TabId>>) -> Arriving {
             let Some(&(left, before)) = before else {
                 return;
             };
-            let from = state.with_untracked(|state| Some(state.standing_in(state.back()?.from)));
+            let from =
+                state.with_untracked(|state| Some(state.standing_in(state.back_in(leaf)?.from)));
             if opens > before && from.is_some() && from == left {
-                dock.slide.get().arrive();
+                slide.get().arrive();
             }
         },
     );

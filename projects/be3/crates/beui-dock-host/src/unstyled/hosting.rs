@@ -482,16 +482,17 @@ impl DockHostLayout {
                     shared.set_bar_hidden(bar, above.state.is_bar_hidden(bar));
                 }
             }
-            let tabs = state.all_tabs();
+            let mut visible = state.shown_tabs(mode);
+            for tab in lingering {
+                if !visible.contains(&tab) && state.contains(tab) {
+                    visible.push(tab);
+                }
+            }
             DockHosted {
-                tabs: tabs.clone(),
+                tabs: state.all_tabs(),
                 focused: state.focused_or_host(),
                 shown: state.stacked_tab(),
-                visible: tabs
-                    .iter()
-                    .copied()
-                    .filter(|tab| state.is_shown(*tab, mode) || lingering.contains(tab))
-                    .collect(),
+                visible,
                 fullscreen: state.fullscreen(),
                 mode,
                 covers: covers

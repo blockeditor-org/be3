@@ -75,6 +75,7 @@ fn a_docks_layout_is_its_tree_and_back() {
             window("first", &[7, 10], false),
             window("second", &[8], true),
         ],
+        together: vec![("loose".to_owned(), 0.3)],
         unlocked: vec![DockLock::Area("panels".to_owned())],
         outside: vec![DockOutside {
             tab: TabId::new(9),
@@ -89,6 +90,7 @@ fn a_docks_layout_is_its_tree_and_back() {
         .map(|tab| (TabId::new(tab), format!("tab {tab}")))
         .collect();
     let state = DockState::from_spec(&spec);
+    assert_eq!(state.together(), [("loose".to_owned(), 0.3)]);
     let empty = |key: &str| (key == "nothing").then_some(30);
     let (put, gone) = own_edit(&[], &keys, &keys, &state, true, &empty, &|_| None);
     assert_eq!(gone, []);

@@ -91,6 +91,7 @@ struct Building<'a> {
     /// Whether to leave out what holds nothing, as the one who shows the dock does.
     tidy: bool,
     unlocked: Vec<DockLock>,
+    together: Vec<(String, f32)>,
 }
 
 fn rank(node: &DockTreeNode) -> u32 {
@@ -182,6 +183,7 @@ impl<'a> Building<'a> {
             shown: shown.collect(),
             tidy,
             unlocked: Vec::new(),
+            together: Vec::new(),
         }
     }
 
@@ -302,13 +304,15 @@ impl<'a> Building<'a> {
             Some(joined) => self.dock(joined),
             None => self.body(layer, &node.id),
         };
-        if hold == DockTabHold::Unlocked {
-            self.unlocked.push(DockLock::Group(group.clone()));
+        match hold {
+            DockTabHold::Unlocked => self.unlocked.push(DockLock::Group(group.clone())),
+            DockTabHold::Together(share) => self.together.push((group.clone(), share)),
+            DockTabHold::Loose | DockTabHold::Locked => {}
         }
         match (root, tab) {
             (Some(root), _) => Some(DockSpecEntry::Group {
                 key: group,
-                pinned: hold != DockTabHold::Loose,
+                pinned: matches!(hold, DockTabHold::Locked | DockTabHold::Unlocked),
                 root: Box::new(root),
             }),
             (None, Some(tab)) => Some(DockSpecEntry::Tab(tab)),
@@ -359,6 +363,7 @@ impl<'a> Building<'a> {
             main,
             windows,
             unlocked: self.unlocked,
+            together: self.together,
             ..DockSpec::default()
         }
     }
@@ -401,15 +406,22 @@ trait Owners {
 struct Splitting<'a> {
     owners: &'a mut dyn Owners,
     unlocked: &'a [DockLock],
+    together: &'a [(String, f32)],
     nodes: Vec<(usize, DockTreeNode)>,
 }
 
 impl Splitting<'_> {
     fn hold(&self, key: String, pinned: bool) -> DockTabHold {
-        match (pinned, self.unlocked.contains(&DockLock::Group(key))) {
-            (false, _) => DockTabHold::Loose,
-            (true, true) => DockTabHold::Unlocked,
-            (true, false) => DockTabHold::Locked,
+        if !pinned {
+            let mut together = self.together.iter();
+            let share = together.find(|(held, _)| *held == key);
+            return share.map_or(DockTabHold::Loose, |(_, share)| {
+                DockTabHold::Together(*share)
+            });
+        }
+        match self.unlocked.contains(&DockLock::Group(key)) {
+            true => DockTabHold::Unlocked,
+            false => DockTabHold::Locked,
         }
     }
 
@@ -882,6 +894,7 @@ fn own_nodes(
     let mut splitting = Splitting {
         owners: &mut owners,
         unlocked: &spec.unlocked,
+        together: &spec.together,
         nodes: Vec::new(),
     };
     splitting.spec(&spec);
@@ -1190,6 +1203,7 @@ impl<'a> Trees<'a> {
         let mut splitting = Splitting {
             owners: self,
             unlocked: &spec.unlocked,
+            together: &spec.together,
             nodes: Vec::new(),
         };
         splitting.spec(spec);
