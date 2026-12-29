@@ -1,4 +1,3 @@
-use be_sdk_beui::beui::icons::ICON_ARROW_LEFT;
 use be_sdk_beui::beui::icons::ICON_CHEVRON_RIGHT;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -417,24 +416,12 @@ fn OutButton(picker: Picker, held: Memo<Option<Pick>>) -> NodeId {
         })
     });
     view! {
-        <Show
-            value={went_in}
-            fallback={move || view! {
-                <Button
-                    icon_only=true
-                    glyph=ICON_ARROW_LEFT
-                    label="Out of this folder"
-                    @test_id="picker.out"
-                    on_click={move || picker.go_out()}
-                />
-            }}
-        >
-            <BackButton
-                label="Out of this folder"
-                @test_id="picker.out"
-                on_click={move || picker.go_out()}
-            />
-        </Show>
+        <BackButton
+            label="Out of this folder"
+            takes_back={went_in}
+            @test_id="picker.out"
+            on_click={move || picker.go_out()}
+        />
     }
 }
 

@@ -7,7 +7,8 @@ use super::*;
 
 #[test]
 fn an_import_keeps_the_folder_it_started_in() {
-    let (fixture, _) = editor();
+    let (mut fixture, _) = editor();
+    fixture.test.catalog(catalog());
     let folder = Uuid::new_v4();
     let mut info = BlockInfo::new(folder, FolderContent::CONTENT_TYPE, BlockParent::Root);
     info.set_name("Trips".to_owned());
