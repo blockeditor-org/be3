@@ -23,8 +23,10 @@ wait 'value="Ran Share"'
 click '#bar.menu'
 click 'MenuItem "Rename"'
 wait 'value="Ran Rename"'
+wait not 'MenuItem "Rename"'
 # In a field between two tools the arrows, Home and End are the caret's, at the ends of its text too.
 click '#bar.title'
+wait 'TextInput "Title" value="bc" focused'
 key home
 key left
 type 'a'
