@@ -41,10 +41,11 @@ def _short(app):
 GROUP = 8
 
 # Defines the apps each test's host stages, one :host-with-<apps> for each
-# distinct set of apps and :host-with-all with every app, and gives each test
-# named in `apps` its host as apart_env for cargo_test, with the apps it stages
-# and every app's manifest, which HostTest names the missing app from when the
-# host shows a block no staged app edits. It answers that and the groups for
+# distinct set of apps and :host-with-all with every app for those that `apps`
+# gives None, and gives each other test its host as apart_env for cargo_test,
+# with the apps it stages and every app's manifest, which HostTest names the
+# missing app from when the host shows a block no staged app edits. Every test
+# is in `apps`: one left out is refused. It answers that and the groups for
 # cargo_test: the tests that stage the same apps, GROUP at most to a group, in
 # the order of their names, run in one process, the desktop's against one be-host
 # (BE3_DRIVE_SHARED, projects/be3/crates/be-tool-drive/src/shared.rs), as :test-shared-<apps>-<n>.
@@ -58,9 +59,14 @@ def host_test_apps(apps, thorough = []):
     apart_env = {}
     hosted = {}
     tests = [path.removeprefix("src/tests/").removesuffix(".rs") for path in glob(["src/tests/*.rs"])]
+    for test in tests:
+        if test not in apps:
+            fail("APPS in projects/be3/crates/be-host-tests/BUCK does not say which apps the host of {} stages".format(test))
     for test, wanted in apps.items():
         if test not in tests:
             fail("{} names no test under projects/be3/crates/be-host-tests/src/tests".format(test))
+        if wanted == None:
+            continue
         for app in wanted:
             if app not in every and not app.startswith("//projects/"):
                 fail("{} names {}, which is not an app: there is no projects/be3/crates/be-app-{}".format(test, app, app))
