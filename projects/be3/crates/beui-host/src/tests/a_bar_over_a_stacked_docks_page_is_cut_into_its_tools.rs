@@ -51,7 +51,10 @@ fn a_bar_over_a_stacked_docks_page_is_cut_into_its_tools() {
         }
     });
     let mut harness = Harness::sized(document, VIEWPORT);
-    harness.context().windows().set_hosted_effect(Some(NAME));
+    harness
+        .context()
+        .windows()
+        .set_hosted_effect(crate::WindowId::MAIN, Some(NAME));
     harness.frame(Vec::new());
     harness.settle();
     // The panes in the bar but itself, from its start, and whether each is a cut.
