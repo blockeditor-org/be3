@@ -146,21 +146,19 @@ whoever serves the layout interface, never of the host directly, and that a view
 
 ## Steps
 
-2. **Bars in the tree** (Bars). The tree is there (Today). Two parts, each landing alone, in this order. What
-   they give is that a bar needs no rule of its own in a join, a restore or an edit.
+2. **Bars in the tree** (Bars). No work of its own: a bar as it is works, and what goes for this only pays off once
+   apps publish the trees the bars would be in. Take it up only once step 3 is built, in two parts that land alone:
    Depends on: step 3.
-   1. **Bars as leaves of `DockState`.** `Vec<Bar>`, `DockSpec::bars` and what copies them go; bars are attached to a
-      tab, a pane or a display and move with it. The protocol is as it was, made from the tree in `convert.rs`.
-      Nothing looks different. Crates: beui-dock-state, beui-dock, beui-dock-host, be-sdk-beui-dock.
-   2. **Bars as nodes of `DockTreeNode`**, with a place at an edge. `DockPlacedBar`, `PlaceBar`, `HideBar` and the
-      parking in be-sdk-app-host go; `MoveBar`, which starts a drag, stays. Done when the desktop, the workspace and the
-      canvas run on it with their host tests passing. Crates: be-sdk-api, be-sdk-app-host, be-sdk-beui*, be-root.
+   1. **Bars as leaves of `DockState`**, attached to a tab, a pane or a display, with the protocol as it was, made from
+      the tree in `convert.rs`. Crates: beui-dock-state, beui-dock, beui-dock-host, be-sdk-beui-dock.
+   2. **Bars as nodes of `DockTreeNode`**, with a place at an edge. `MoveBar`, which starts a drag, stays. Done when the
+      desktop, the workspace and the canvas run on it with their host tests passing. Crates: be-sdk-api,
+      be-sdk-app-host, be-sdk-beui*, be-root.
 3. **Apps' own trees and foreign tabs.** An app publishes the tree of each tab's body, hears what
    the user changed and saves it; tabs move between trees and change owner, foreign tabs kept as
    opaque ids. Done when a browser-like test app's tabs pop out and dock beside another app's and
    take another app's tab in, with no docking code of its own, and a Photoshop-like test app
    publishes panels and restores them.
-   A stacked dock tells the pages of a joined dock what a bar over all of it covers, as it tells the page of a bar's own tab.
 4. **Restore ids** (Restore ids). Done when a restart restores every tab of a saved layout or
    an empty placeholder for an id the window manager forgot. Depends on: step 2.
 5. **What goes.** From the app protocol: `DockTabPath` and its paths through children, the splicing

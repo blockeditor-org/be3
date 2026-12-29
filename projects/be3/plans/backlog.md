@@ -380,6 +380,12 @@ Done when:
   off**: a canvas under a text is 48 points short until the drop. Knowing its size exactly needs a
   second measured wrapper around the tool bars, and a rule for bars that wrap in a narrow place, or
   the page is laid out again for each place. Done when: the page doesn't move as the tab is dropped.
+- **A tab held over a tab that moves away from under it swings the panes without end.** Carry the only tab
+  of a pane over the top tab of two documents in the pane to its right: the carried tab's pane closes for
+  the preview, the other widens to the left and its tab leaves the pointer, so the preview ends, the panes
+  go back and it starts again. In a test it never settles (`docks_beside`, tab 1 dropped beside tab 3 and
+  tab 2 carried over their tab). Done when: held still, the preview comes to rest, and what is
+  dropped is what it shows.
 
 ## 98. Controls that do nothing for a moment
 
@@ -411,3 +417,11 @@ Done when:
   measures too high for its width, so a child that still measures the height it had on the wide page
   would push it past the page. Whether the child does is not known. Done when: a test narrows a text with
   a picture and finds it within its card.
+
+## 101. Bars of a dock
+
+- **A bar turned upright shows cut to its grip for a moment.** In a canvas, drag a bar from the bottom edge to
+  the left or right one, then switch to another canvas: its bar is only its grip for about three frames, the
+  first time and never again. Done when: its first frame has the whole bar, with a test.
+- **A bar over all of a stacked dock doesn't tell a joined dock's pages what it covers**, as it tells the page of
+  its own tab, so a page there has no room kept clear of the bar. Done when: they are told, with a test.
