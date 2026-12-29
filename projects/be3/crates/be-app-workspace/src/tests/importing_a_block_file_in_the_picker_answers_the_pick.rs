@@ -11,7 +11,7 @@ fn importing_a_block_file_in_the_picker_answers_the_pick() {
     fixture.settle();
     fixture.test.take_requests();
 
-    fixture.test.click("picker.import");
+    fixture.test.click("picker.new.import");
     fixture.settle();
 
     let imports: Vec<_> = fixture
@@ -41,7 +41,7 @@ fn importing_a_block_file_in_the_picker_answers_the_pick() {
     );
     assert!(fixture.test.take_picked().is_empty());
 
-    fixture.test.click("picker.import");
+    fixture.test.click("picker.new.import");
     fixture.settle();
     let request = fixture
         .test
@@ -70,11 +70,12 @@ fn importing_a_block_file_in_the_picker_answers_the_pick() {
             block_type: SHOWN_TYPE,
             linked: false,
             name: Some("Notes".to_owned()),
-            placed: false,
+            placed: None,
+            at: None,
         }))]
     );
     assert!(
-        !fixture.test.shown("picker.import"),
+        !fixture.test.shown("picker.new.import"),
         "an answered pick closes the menu"
     );
 }

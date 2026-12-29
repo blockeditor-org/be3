@@ -176,7 +176,8 @@ impl Link {
                     continue;
                 }
                 let watch = Rc::new(under(parent, || {
-                    blocks::SearchWatch::new(search.text.clone(), search.within)
+                    let types = search.types.clone();
+                    blocks::SearchWatch::new(search.text.clone(), search.within, types)
                 }));
                 let (host, asked) = (host.clone(), search.clone());
                 follow(
