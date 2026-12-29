@@ -474,19 +474,7 @@ pub fn ButtonFace(
         />
     };
     let face = view! {
-        <Face
-            place
-            material
-            fill
-            border
-            hovered
-            focused
-            width
-            height
-            padding
-        >
-            {content}
-        </Face>
+        <Face place material fill border hovered focused width height padding>{content}</Face>
     };
     view! {
         <Tooltip label={tooltip}>

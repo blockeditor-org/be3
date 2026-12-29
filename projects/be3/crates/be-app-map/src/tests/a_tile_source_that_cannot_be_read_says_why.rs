@@ -1,5 +1,3 @@
-use be_sdk_beui::beui::{Key, Modifiers};
-
 use super::*;
 
 /// When the tile source's TileJSON cannot be read, the map fetches no tiles and says why;
@@ -18,22 +16,11 @@ fn a_tile_source_that_cannot_be_read_says_why() {
     editor.settle_until("the map to say why", |editor| editor.shown("map.error"));
 
     assert!(!editor.has_fetches());
+    let error = error_shown(&mut editor);
     assert!(
-        editor
-            .label("map.error")
-            .starts_with("the tile source could not be read"),
-        "{}",
-        editor.label("map.error")
+        error.starts_with("the tile source could not be read"),
+        "{error}"
     );
-
-    editor.click("map.error");
-    editor.settle();
-    assert!(
-        editor.shown("map.error.reason"),
-        "a press on the mark shows the whole of it"
-    );
-    editor.key(Key::Escape, Modifiers::NONE);
-    editor.settle();
 
     editor.click("map.reload");
     assert_eq!(serve_tiles(&mut editor).len(), 16);

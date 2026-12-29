@@ -120,19 +120,7 @@ fn ToggleButtonFace(handle: ToggleHandle) -> NodeId {
 
     view! {
         <Tooltip label={tooltip}>
-            <Face
-                place
-                material
-                fill
-                border
-                hovered
-                focused
-                width
-                height
-                padding
-            >
-                {content}
-            </Face>
+            <Face place material fill border hovered focused width height padding>{content}</Face>
         </Tooltip>
     }
 }

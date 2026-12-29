@@ -148,17 +148,15 @@ fn TriggerFace(
     let grow = upright_or(place, 0.0, 1.0);
     view! {
         <Frame width={width} focus={focused} focus_offset=Stroke::Focus radius=Radius::Md>
-            <Frame
-                height
-                align={inner}
-                fill={fill}
-                border={border}
-                radius=Radius::Md
-                padding
-            >
+            <Frame height align={inner} fill={fill} border={border} radius=Radius::Md padding>
                 <List direction align=Align::Center spacing>
                     <ListItem grow align={across}>
-                        <Text style color={text_color} align={text_align} overflow=Overflow::Ellipsis>
+                        <Text
+                            style
+                            color={text_color}
+                            align={text_align}
+                            overflow=Overflow::Ellipsis
+                        >
                             {label_text}
                         </Text>
                     </ListItem>
