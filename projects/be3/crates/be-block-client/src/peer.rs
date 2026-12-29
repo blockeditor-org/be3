@@ -430,7 +430,9 @@ pub enum Drained {
         why: crate::refs::Aside,
     },
     /// The server will never take a seal of its own order: it is dropped, as the server's journal
-    /// holds its edits, and a replica that opens on that seals again once they may pass.
+    /// holds its edits, and a replica that opens on that seals again once they may pass. Or it has
+    /// what another device wrote over a head that did not open: the blank this one wrote over it is
+    /// dropped (`Aside::Uncombined`).
     TakenBack {
         block: Uuid,
         why: crate::refs::Aside,
@@ -5166,12 +5168,14 @@ impl<S: ObjectStore> Peer<S> {
             ..
         } = write;
         // The commit it goes on, to tell a write that changes nothing: unknown when it is not to
-        // be had (`base_metadata`), and then the write is sealed all the same.
+        // be had (`base_metadata`) or a blank goes over it as it does not open (`reset`), and then
+        // the write is sealed all the same.
         let previous = match expected {
             Some(head) => match self.load_head(block, head).await {
                 Ok(previous) => Some(previous),
                 Err(ClientError::MissingObject(_)) => None,
                 Err(error) if offline::unreachable(&error) => None,
+                Err(error) if whole && error.misread() == Some(Misread::Damaged) => None,
                 Err(error) => return Err(error),
             },
             None => None,

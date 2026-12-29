@@ -158,10 +158,11 @@ impl<S: ObjectStore> CommitStore<S> {
         Ok(held)
     }
 
-    /// Commit `id`, unless the store lacks it or the key it is sealed under.
+    /// Commit `id`, unless the store lacks it or the key it is sealed under, or it is damaged, as
+    /// the head a blank is written over may be: what that holds of an order is not to be told.
     fn known(&self, id: CommitId) -> Result<Option<Commit>, StoreError> {
         match self.try_get(id) {
-            Err(StoreError::MissingKey(_)) => Ok(None),
+            Err(StoreError::MissingKey(_) | StoreError::Corrupt) => Ok(None),
             commit => commit,
         }
     }

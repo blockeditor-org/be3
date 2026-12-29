@@ -1028,7 +1028,8 @@ pub enum Aside {
     Misplaced,
     /// The server's head counts entries it counts too, which this device cannot tell apart to
     /// merge them: it no longer has them, or another build wrote them in formats this one does
-    /// not read. Merged all the same, they would count twice.
+    /// not read. Merged all the same, they would count twice. Or it goes on a blank written over a
+    /// head that does not open (`Peer::reset`), which another device wrote over first.
     Uncombined,
 }
 
@@ -5489,7 +5490,8 @@ impl Refs {
     }
 
     /// Takes `commit`, a seal or merge of `block` whose edits the server's journal holds
-    /// (`InJournals::journaled`), out of the outbox again with those that go on it, as the server
+    /// (`InJournals::journaled`), or a blank, which holds none (`Pending::whole`), out of the outbox
+    /// again with those that go on it, as the server
     /// refused it for good (`why`), answering whether it did. A merge takes along the waiting
     /// commits it brings in if the journal holds all of theirs. With anything else on it,
     /// whose edits may be on this device alone, all stay, to be set aside together.
@@ -5515,7 +5517,7 @@ impl Refs {
                 if !commits.contains(&pending.commit) && !pending.goes_on(&commits) {
                     continue;
                 }
-                if !pending.journals.journaled {
+                if !pending.journals.journaled && !pending.whole {
                     return Ok(false);
                 }
                 commits.insert(pending.commit);
