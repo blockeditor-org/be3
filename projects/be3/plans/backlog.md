@@ -369,14 +369,11 @@ Done when:
   second measured wrapper around the tool bars, and a rule for bars that wrap in a narrow place, or
   the page is laid out again for each place. Done when: the page doesn't move as the tab is dropped.
 
-## 98. Controls that do nothing for a moment
+## 98. What still waits its turn as the stack stops
 
-- **Drive presses a disabled control and says nothing.** `click` on a disabled control passes, and
-  the test fails later, at what the press should have shown. Done when: `click` with the primary
-  button on a disabled control fails with a sentence naming it, and tests that press one on
-  purpose say so.
-- **Switching organizations asks about discarding while a save is under way.** In the block
-  stack's instance `be_host_stack::flush` cannot wait, so `StackState::switch_organization` asks
-  "Discard and switch" for any edit not saved at that moment, though the stack that stops keeps
-  the open edits and finishes its imports. Found by reading. Done when: it switches as `SwitchAccount`
-  does, with the question and its commands gone.
+- **A stopping worker drops the commands that wait.** An edit, a creation or a move that waits
+  behind a server command on its block (`Served::deferred`, such as a share under way), for the
+  device to attach (`Served::held`) or for a seal (`after_order`) goes as the worker returns
+  (`stopping` in be-host-stack's worker.rs), as another account or organization is chosen. Found by
+  reading. Done when: what they change is kept on the device first, without waiting on a silent
+  server, with a test.

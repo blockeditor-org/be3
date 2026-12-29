@@ -577,8 +577,7 @@ that may change what the person made, not a held clock, a flush or a seal
 server does not hold yet, or no commit, is not counted, and nothing settled
 waits on a server that does not answer). The "Saving changes" toast follows `unsaved`.
 
-The close and switch guards ask only while `be_host_stack::flush()` returns
-more than zero. It returns the worker's count as it answers the flush: open
+`be_host_stack::flush()` returns the worker's count as it answers the flush: open
 blocks whose edits the journal does not hold, blocks still opening that were
 sent edits, commands sent before the flush
 that still wait in `Uploads` or `Served`, and unfinished imports. Commands sent
