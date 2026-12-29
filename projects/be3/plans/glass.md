@@ -1,9 +1,8 @@
 # Glass
 
-**Where it stands.** Steps 4 to 6, the rest of a phone, are next. The stacked bar floats over a phone's page as glass already, and
+**Where it stands.** Steps 4 to 6, the rest of a phone, follow step 1. The stacked bar floats over a phone's page as glass already, and
 the page behind it is told its insets (projects/be3/guides/beui/docking.md, Modes); "How a phone is laid out" is what is
-still to come. Steps 1 and 2 wait for projects/be3/plans/a_smaller_app_protocol.md, which
-rewrites the types every view would report its glass in.
+still to come. Step 1 comes first: it makes the bars of the apps glass.
 
 What is known and left so: Space draws with a `Glazier` of its own, since only one listener hears when glass is newly ready;
 and the shade over the page beneath one that is moved aside (`back_shade`), which the dock draws itself, is not seen through a phone's bar. A chosen tool of which a scrolled bar shows less than its
@@ -246,7 +245,7 @@ Its pictures take 31 MB on the phone and 85 MB at 4K, and nothing where glass is
    projects/be3/guides/apps/framework.md and projects/be3/guides/apps/runtime.md describe both fields. Crates: beui-core, beui-view,
    beui-components-styled, beui-dock, be-sdk-api, be-sdk, be-sdk-beui-platform-api, be-sdk-beui-platform, be-sdk-beui,
    be-sdk-app-host, be-sdk-root, be-lib-layers, be-lib-glass, be-host.
-   Depends on: projects/be3/plans/a_smaller_app_protocol.md.
+   Depends on: none.
 2. **The desktop's bars.** Laid out as above and made of materials. Done when: paintings of the desktop with its bars in
    every theme. Depends on: step 1. Crates: be-app-desktop, beui-dock, beui-dock-host.
 3. **Wallpaper.** `ChildLayer::Behind`, the display setting naming an image block with its row in the
