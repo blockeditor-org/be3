@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use crate::{HostTest, Options, Player, server};
 
 mod a_beui_demos_dock_joins_the_workspace_dock_as_a_locked_group;
@@ -646,6 +648,68 @@ fn adds_a_card_of_its_size(host: &mut HostTest, add: &[&str]) -> [f32; 4] {
     let settled = added(host);
     assert_eq!(shown, settled, "the card first shows as it stays");
     settled.expect("the picture lands on the canvas as a card of its own")
+}
+
+/// The window as it shows, whatever the apps laid out since (the tree says that).
+struct Shot {
+    width: usize,
+    /// Pixels a point.
+    scale: f32,
+    pixels: Vec<[u8; 4]>,
+}
+
+impl Shot {
+    /// Of `host`'s window, `across` points wide.
+    fn of(host: &mut HostTest, across: f32) -> Self {
+        let (width, _, rgba) = host.shot();
+        let (pixels, _) = rgba.as_chunks::<4>();
+        Self {
+            width: width as usize,
+            scale: width as f32 / across,
+            pixels: pixels.to_vec(),
+        }
+    }
+
+    /// The pixels of `place`, as `HostTest::place` says it.
+    fn within(&self, place: (f32, f32, f32, f32)) -> impl Iterator<Item = [u8; 4]> {
+        let at = |points: f32| (points.max(0.0) * self.scale).round() as usize;
+        let (left, top, width, height) = place;
+        let (from, to) = (at(left), at(left + width).min(self.width));
+        let rows = self.pixels.chunks(self.width);
+        let rows = rows.take(at(top + height)).skip(at(top));
+        rows.flat_map(move |row| row[from.min(to)..to].iter().copied())
+    }
+
+    /// How many pixels of `place` text and icons draw on: far from its most common colour.
+    fn ink(&self, place: (f32, f32, f32, f32)) -> usize {
+        let mut counts = BTreeMap::new();
+        for pixel in self.within(place) {
+            *counts.entry(pixel).or_insert(0) += 1;
+        }
+        let Some((ground, _)) = counts.iter().max_by_key(|(_, count)| **count) else {
+            return 0;
+        };
+        let drawn = counts
+            .iter()
+            .filter(|(pixel, _)| apart(**pixel, *ground) > 80);
+        drawn.map(|(_, count)| *count).sum()
+    }
+
+    /// The share of the pixels of `place` that are as in `other`.
+    fn same(&self, other: &Self, place: (f32, f32, f32, f32)) -> f32 {
+        let pairs: Vec<_> = self.within(place).zip(other.within(place)).collect();
+        let same = pairs.iter().filter(|(one, two)| apart(*one, *two) <= 8);
+        same.count() as f32 / pairs.len().max(1) as f32
+    }
+}
+
+/// How far apart two colours are, in the channel they differ most in.
+fn apart(one: [u8; 4], two: [u8; 4]) -> u8 {
+    let channels = one.into_iter().zip(two);
+    channels
+        .map(|(one, two)| one.abs_diff(two))
+        .max()
+        .unwrap_or(0)
 }
 
 /// Where a line of the tree says its node is, as `x, y, width, height`.

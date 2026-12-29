@@ -1,5 +1,8 @@
 use super::*;
 
+/// A finger on a canvas within a text has it take the whole window, over the text, and one beside it
+/// gives that back. The canvas draws each new size late (`present late`): until then its old picture
+/// stays at the old place, so in every frame the text's words show and the canvas looks as it did.
 #[test]
 fn a_canvas_in_a_text_takes_the_window_and_gives_it_back_with_its_picture() {
     let mut host = HostTest::start(Options {
@@ -21,21 +24,27 @@ fn a_canvas_in_a_text_takes_the_window_and_gives_it_back_with_its_picture() {
     host.pause(600);
     host.wait("Pane \"Canvas\"");
     host.run(&["settle"]);
-    let (x, y, width, height) = host.place("Pane \"Canvas\"");
+    let (left, top, _, _) = host.place("MultilineTextInput");
+    let card = host.place("Pane \"Canvas\"");
+    let (x, y, width, height) = card;
+    let words = (left, top, width / 2.0, y - top);
     let inside = format!("{:.0},{:.0}", x + width / 2.0, y + height / 2.0);
     let below = format!("{:.0},{:.0}", x + width / 2.0, y + height + 200.0);
     host.run(&["present", "late"]);
     host.run(&["step", "on"]);
-    let frame = |host: &mut HostTest, words: &[&str]| {
-        host.run(&[&["--no-settle"], words].concat());
-        let (width, height, _pixels) = host.shot();
-        assert!(width > 0 && height > 0);
-        let tree = host.tree();
-        for line in tree.lines().filter(|l| {
-            l.contains("Pane \"Canvas") || l.contains("canvas.canvas") || l.contains("ock.grip")
-        }) {
-            eprintln!("{words:?} {line}");
-        }
+    let before = Shot::of(&mut host, 411.0);
+    let written = before.ink(words);
+    assert!(written > 0, "the words show");
+    let frame = |host: &mut HostTest, step: &[&str]| {
+        host.run(&[&["--no-settle"], step].concat());
+        let shot = Shot::of(host, 411.0);
+        let shown = shot.ink(words);
+        assert!(shown * 2 > written, "{step:?}: {shown} of {written} remain");
+        let same = shot.same(&before, card);
+        assert!(
+            same > 0.9,
+            "{step:?}: only {same} of the canvas is as it was"
+        );
     };
     for at in [&inside, &below] {
         frame(&mut host, &["touch", "down", &format!("0={at}")]);

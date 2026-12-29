@@ -1522,14 +1522,16 @@ pub mod types {
     /// A bar of the dock: an entry that belongs to the tab `owner` and shows
     /// while it does, or, with no `owner`, to the declaring dock itself,
     /// showing whichever tab is shown and wrapping the whole dock (a docked
-    /// dock's own bars, which the root gives the tab that hosts it), at `placement` (in a declaration the one
-    /// it starts at).
-    /// Its body is the owner's view `tab`, which is no tab of
-    /// the tree, laid out along its placement's edge; `size` is that body's
-    /// size as its owner last laid it out, which the root gives it: turned, where it has since put
-    /// the bar at an edge that runs the other way than it was laid out for, down the side if `vertical`. `key`
-    /// names it for good, as a tab's does. `open` while a menu or panel its owner opened
-    /// from it shows, which keeps a band that hides out from under it.
+    /// dock's own bars, which the root gives the tab that hosts it), at
+    /// `placement` (in a declaration the one it starts at).
+    /// Its body is the owner's view `tab`, which is no tab of the tree. `size`
+    /// is how large its owner measured it along its placement's edge, down the
+    /// side if `vertical`, which is the size the root gives the view; zero until
+    /// it is measured, and then it takes no room and shows nothing. The
+    /// owner lays it out turned only once the view has the size it turned to.
+    /// `key` names it for good, as a tab's does. `open` while a menu or panel
+    /// its owner opened from it shows, which keeps a band that hides out from
+    /// under it.
     /// `display` is the display a dock's own bar is on until it is moved, by the
     /// `name` its holder tells (`dock-hosted-area`), `none` for the first. `like` is
     /// the bar of the first display that one of a dock's own on a further display

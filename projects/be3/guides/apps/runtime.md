@@ -1036,8 +1036,13 @@ the stack's instance serves editors and the root acts on what they ask.
 ### Late answers and idle editors
 
 An editor that answers late is shown in a later frame without holding the host
-up. Until then its last painting is drawn at the size it was painted, from the
-view's top-left, never stretched, until the app reports the new size. A
+up, its last painting drawn at the size it was painted, never stretched. What lies over its
+placer (a child that takes the frame, a dialog, a sheet, a menu) changes its place with its
+picture: put elsewhere at another size, it keeps the place, clip, turn and size its picture was
+drawn for until the app drew the new size, for `LATE_PICTURE` at most, and goes to the new place at
+once from then on (be-sdk-root's `held::Places`); presses go by the place shown. Put elsewhere at
+the same size, it goes there at once. What lies beneath its placer shows through the hole the placer
+painted, so it follows that, its last painting at the view's top left. A
 present says the placement each surface was painted at
 (`presented-frame.painted`), which the root keeps per surface and makes the view's layer from
 (be-sdk-root's `Embedded::layer`: the surface at the size and raster it was painted at, placed at
