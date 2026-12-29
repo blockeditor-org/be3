@@ -25,7 +25,7 @@ use crate::transfers::Changes;
 
 use super::{InstanceRole, ServedEvent, Serving, ServingHost, can_view, editable};
 use be_host_base::host;
-use be_host_stack::revisions;
+use be_host_stack::{Query, revisions};
 
 type Visit<'a> = dyn FnMut(&mut Uuid) + 'a;
 
@@ -69,6 +69,18 @@ pub struct Services {
     /// What an app without `sharing` asked to open to anyone inside on a block it made, held
     /// until the server takes the create (`Serving::settle_openings`).
     pub openings: Vec<Opening>,
+    /// Pastes held until the stack knows their blocks (`Serving::settle_pastes`).
+    pastes: Vec<Paste>,
+}
+
+/// A `paste-blocks` held until the stack knows its blocks (`Services::pastes`): it holds only
+/// what something shows, and a block is pasted where nothing shows it too, as one copied on
+/// another device or from an editor closed since.
+struct Paste {
+    blocks: Vec<Uuid>,
+    parent: be_sdk_api::BlockParent,
+    moves: bool,
+    answering: Answering<Result<Vec<PastedBlock>, Failure>>,
 }
 
 /// A `set-access` held until the block it opens is the server's (`Services::openings`).
@@ -386,6 +398,84 @@ impl Serving {
         }
     }
 
+    /// What the pastes held for `instance` wait for the stack to know.
+    pub fn pasting(&self, instance: EditorInstanceId) -> impl Iterator<Item = Query> + '_ {
+        let pastes = self.services.pastes.iter();
+        let own = pastes.filter(move |paste| paste.answering.instance == instance);
+        own.flat_map(|paste| &paste.blocks)
+            .map(|block| Query::Block(*block))
+    }
+
+    /// Answers each paste held once the stack knows its blocks, or that they are nowhere this
+    /// account may look; one of a block that could not be read fails whole, and says why.
+    pub fn settle_pastes(&mut self) {
+        for paste in std::mem::take(&mut self.services.pastes) {
+            if paste.answering.withdrawn() {
+                continue;
+            }
+            let mut blocks = paste.blocks.iter().map(|block| Query::Block(*block));
+            if let Some(why) = blocks.clone().find_map(be_host_stack::failure) {
+                paste.answering.send(Err(Failure::Failed(why)));
+            } else if blocks.all(be_host_stack::ready) {
+                let pasted = self.paste(&paste);
+                paste.answering.send(Ok(pasted));
+            } else {
+                self.services.pastes.push(paste);
+            }
+        }
+    }
+
+    /// Pastes the blocks of `paste` this account may view.
+    fn paste(&self, paste: &Paste) -> Vec<PastedBlock> {
+        let (instance, moves) = (paste.answering.instance, paste.moves);
+        let resolved = be_host_stack::app_graph::parent_of(paste.parent);
+        let parent = resolved.unwrap_or(be_block_graph::BlockParent::Detached);
+        // Offline, a folder this device never read cannot take a block (its content
+        // says what it holds): the paste falls back to placing, which the host refuses
+        // with a notice.
+        let editable = resolved.is_some()
+            && !parent
+                .block()
+                .is_some_and(|parent| !editable(parent) || be_host_stack::out_of_reach(parent));
+        let mut pasted = Vec::new();
+        for block in paste.blocks.iter().copied() {
+            let cut = crate::cuts::take(block);
+            let Some(node) = be_host_stack::node(block).filter(|node| node.access.can_view())
+            else {
+                continue;
+            };
+            let movable = editable
+                && cut.is_some_and(|cut| cut.was_parent)
+                && node.access.can_edit()
+                && parent != be_block_graph::BlockParent::Detached
+                && parent.block() != Some(block);
+            let moved = movable && !moves;
+            if moved {
+                be_host_stack::set_parent(block, parent);
+            }
+            // A cut reference is moved by the editor, which knows how
+            // its holder keeps it, and only while the holder still
+            // keeps it and may be changed; otherwise the paste links.
+            let cut_from = cut
+                .filter(|cut| match cut.was_parent {
+                    true => {
+                        let from = be_block_graph::BlockParent::Block(cut.holder);
+                        movable && moves && node.parent == Some(from)
+                    }
+                    false => editable && keeps_reference(cut.holder, block),
+                })
+                .map(|cut| cut.holder)
+                .map(|holder| self.local(instance, holder));
+            pasted.push(PastedBlock {
+                block_id: self.local(instance, block),
+                block_type: node.content_type,
+                moved,
+                cut_from,
+            });
+        }
+        pasted
+    }
+
     /// Whether `instance` shows a revision preview, which may read but change nothing.
     pub(super) fn previewing(&self, instance: EditorInstanceId) -> bool {
         self.blocks
@@ -674,53 +764,14 @@ impl Serving {
                 parent,
                 moves,
             } => {
-                let resolved = be_host_stack::app_graph::parent_of(parent);
-                let parent = resolved.unwrap_or(be_block_graph::BlockParent::Detached);
-                // Offline, a folder this device never read cannot take a block (its content
-                // says what it holds): the paste falls back to placing, which the host refuses
-                // with a notice.
-                let editable = resolved.is_some()
-                    && !parent.block().is_some_and(|parent| {
-                        !editable(parent) || be_host_stack::out_of_reach(parent)
-                    });
-                let mut pasted = Vec::new();
-                for block in blocks {
-                    let cut = crate::cuts::take(block);
-                    let Some(node) =
-                        be_host_stack::node(block).filter(|node| node.access.can_view())
-                    else {
-                        continue;
-                    };
-                    let movable = editable
-                        && cut.is_some_and(|cut| cut.was_parent)
-                        && node.access.can_edit()
-                        && parent != be_block_graph::BlockParent::Detached
-                        && parent.block() != Some(block);
-                    let moved = movable && !moves;
-                    if moved {
-                        be_host_stack::set_parent(block, parent);
-                    }
-                    // A cut reference is moved by the editor, which knows how
-                    // its holder keeps it, and only while the holder still
-                    // keeps it and may be changed; otherwise the paste links.
-                    let cut_from = cut
-                        .filter(|cut| match cut.was_parent {
-                            true => {
-                                let from = be_block_graph::BlockParent::Block(cut.holder);
-                                movable && moves && node.parent == Some(from)
-                            }
-                            false => editable && keeps_reference(cut.holder, block),
-                        })
-                        .map(|cut| cut.holder)
-                        .map(|holder| self.local(instance, holder));
-                    pasted.push(PastedBlock {
-                        block_id: self.local(instance, block),
-                        block_type: node.content_type,
-                        moved,
-                        cut_from,
-                    });
-                }
-                self.answer_now(reply, Ok(pasted));
+                let answering = self.answering(instance, reply);
+                self.services.pastes.push(Paste {
+                    blocks,
+                    parent,
+                    moves,
+                    answering,
+                });
+                self.settle_pastes();
             }
             Call::CopyBlocks {
                 reply,
@@ -971,10 +1022,13 @@ impl Serving {
         for op in ops {
             self.withdraw(op);
         }
-        // An instance that stops waits on no opening.
+        // An instance that stops waits on no opening and no paste.
         self.services
             .openings
             .retain(|opening| opening.answering.instance != instance);
+        self.services
+            .pastes
+            .retain(|paste| paste.answering.instance != instance);
         self.forget_fetches(Some(instance));
     }
 
