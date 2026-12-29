@@ -601,19 +601,6 @@ impl Embedding {
         self.forward(told).own
     }
 
-    /// Has `place` place what the session shows. While `carries`, as a window is moved or resized or
-    /// a page slides, no app hears of its screens' places but one with a view anchored to one (a
-    /// menu, a sheet), which follows it. The rest hear where they went once `place` lets it go, each
-    /// once.
-    pub fn place_carried(&mut self, carries: impl Fn() -> bool, place: impl FnOnce(&mut Self)) {
-        let hold = |embedding: &mut Self, held| {
-            for app in &embedding.apps {
-                app.hold_places(held);
-            }
-        };
-        embedded::place_carried(self, carries, hold, place);
-    }
-
     /// Lets go of the app with the handle `instance`: once no other `Embedded` of it is left,
     /// its instance stops.
     pub fn remove(&mut self, instance: u64) {

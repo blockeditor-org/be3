@@ -43,8 +43,6 @@ pub fn Desk(
     on_works: Callback<BTreeMap<u32, Rect>>,
     /// Hears where the pointer and fingers are to be watched.
     on_watch: Callback<WatchedScreen>,
-    /// Hears whether what shows in it is on its way somewhere (`DockHostLayout::carries`).
-    on_carry: Callback<bool>,
     /// Hears whether the next back gesture is the dock's to catch: for a page it holds
     /// (`DockHostLayout::holds_page`), or a sheet or menu of its own open over everything.
     on_hold: Callback<bool>,
@@ -62,8 +60,6 @@ pub fn Desk(
         let works = areas.iter().map(|area| (area.display, area.work));
         untrack(|| on_works.call(works.collect()));
     });
-    let carries = create_memo(move || layout.carries());
-    create_effect(move || on_carry.call(carries.get()));
     let blocks = layer_blocks();
     let holds = create_memo(move || layout.holds_page() || blocks.get());
     create_effect(move || on_hold.call(holds.get()));
