@@ -1,5 +1,4 @@
 use be_sdk_beui::LiveExt;
-use be_sdk_beui::desktop::Desktop;
 use be_sdk_beui::beui::dock::{DockWindowPlace, TabId};
 use be_sdk_beui::beui::icons::{
     ICON_APP_WINDOW, ICON_ARCHIVE_RESTORE, ICON_CIRCLE_MINUS, ICON_EXTERNAL_LINK, ICON_EYE,

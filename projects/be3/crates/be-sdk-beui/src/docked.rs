@@ -99,7 +99,7 @@ impl DockedTabs {
             Some(child) => child.get(),
             None => frame.get(),
         });
-        let link = self.link(host.clone(), editor, frame, docked);
+        let link = self.link(editor, frame, docked);
         provide_context(saved::keeper(
             host.clone(),
             editor,
@@ -146,7 +146,6 @@ impl DockedTabs {
 
     fn link(
         self: &Rc<Self>,
-        host: EditorHost,
         editor: Editor,
         frame: Memo<Vec<MenuNode>>,
         docked: bool,
@@ -154,7 +153,6 @@ impl DockedTabs {
         let link = Rc::new_cyclic(|this| ProtocolLink {
             this: Weak::clone(this),
             surface: editor.surface(),
-            host,
             docked,
             pushed: editor.dock_changes(),
             tabs: Rc::downgrade(self),
@@ -388,7 +386,6 @@ struct Panel {
 
 struct ProtocolLink {
     this: Weak<ProtocolLink>,
-    host: EditorHost,
     surface: Surface,
     docked: bool,
     pushed: Trigger,
