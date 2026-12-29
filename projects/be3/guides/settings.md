@@ -133,6 +133,10 @@ the size of each one's tree), and `organization` on the organization's (`root/or
 who may read each kind, what comes from above. "Settings" in the file tree's and shell's block
 menus opens or makes a block's settings.
 
+In Display, "Scale" draws everything larger and "Text size" text alone, in points of body text
+(`DisplaySettings::text_points`). Unset, it is what the system and the main pointer make it
+(projects/be3/guides/beui/text.md), and its row says how large that is now.
+
 Tests: be-block's `settings_resolve_from_the_organization_the_nearest_block_and_the_viewer`;
 be-block-graph's access tests, including random graphs (`src/tests.rs`); be-server's settings
 and open-inside tests; be-block-client's

@@ -13,7 +13,7 @@ use beui_components_unstyled::{
 };
 use beui_view::reactive::*;
 
-use crate::text::{Text, TextColor};
+use crate::text::{Text, TextColor, use_mark_size};
 use crate::theme::use_tap_height;
 use beui_view::types::{Align, Align2, Direction};
 
@@ -116,12 +116,14 @@ pub(super) fn OptionFace(handle: ChoiceOptionHandle) -> NodeId {
 
 #[component]
 fn RadioMark(checked: Memo<bool>) -> NodeId {
+    let side = use_mark_size(MARK_BOX);
+    let dot = use_mark_size(MARK_DOT);
     let ring_color =
         create_memo(move || Some(Border::new(ring(checked.get())).width(Stroke::Focus)));
     view! {
         <Frame
-            width=MARK_BOX
-            height=MARK_BOX
+            width=side
+            height=side
             border={ring_color}
             radius=Radius::Full
             align=Align::Center
@@ -132,7 +134,7 @@ fn RadioMark(checked: Memo<bool>) -> NodeId {
                     <Frame />
                 }}
             >
-                <Frame width=MARK_DOT height=MARK_DOT fill=ColorRole::Accent radius=Radius::Full />
+                <Frame width=dot height=dot fill=ColorRole::Accent radius=Radius::Full />
             </Show>
         </Frame>
     }

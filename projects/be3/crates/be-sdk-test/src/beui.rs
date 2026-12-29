@@ -1355,11 +1355,12 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             .receive_from_peer(None, from, M::ID, message.encoded());
     }
 
-    /// Has the host say what the device's main pointer is.
+    /// Has the host say what the device's main pointer is, and text the size that goes with it.
     pub fn main_pointer(&mut self, pointer: be_sdk_api::MainPointer) {
         let preferences = self.document().preferences().current();
         self.set_preferences(be_sdk_api::Preferences {
             pointer,
+            text_scale: beui::TextScale::usual(pointer),
             ..preferences
         });
     }

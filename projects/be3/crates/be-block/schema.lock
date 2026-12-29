@@ -42,6 +42,7 @@ struct DisplaySettings
   14 keyboard_in_bar
   15 arrangement
   16 glass
+  17 text_points
 
 struct Home
   1 landing

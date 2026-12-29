@@ -7,8 +7,11 @@ use be_type_map::{MapColor, MapPoint};
 use beui::Align;
 use uuid::Uuid;
 
-const MARKER_SIZE: TextSize = TextSize::Xl;
-const RING_SIZE: f32 = MARKER_SIZE.icon_px() + 6.0;
+/// The text size its pin is an icon beside, whatever size other text is: what is on a map is where
+/// it is for everyone.
+const MARKER_SIZE: TextSize = TextSize::Custom(20.0);
+const PIN_SIZE: f32 = MARKER_SIZE.px() * ICON_SCALE;
+const RING_SIZE: f32 = PIN_SIZE + 6.0;
 const LABEL_HEIGHT: f32 = 18.0;
 const LABEL_WIDTH: f32 = 168.0;
 const HIT_RADIUS: f32 = 14.0;
@@ -102,9 +105,9 @@ pub(crate) fn point_at(
 fn marker_rect(tip: Pos2) -> Rect {
     Rect::from_min_max(
         Pos2::new(
-            tip.x - MARKER_SIZE.icon_px() / 2.0,
-            tip.y - MARKER_SIZE.icon_px(),
+            tip.x - PIN_SIZE / 2.0,
+            tip.y - PIN_SIZE,
         ),
-        Pos2::new(tip.x + MARKER_SIZE.icon_px() / 2.0, tip.y),
+        Pos2::new(tip.x + PIN_SIZE / 2.0, tip.y),
     )
 }
