@@ -1,20 +1,23 @@
 //! The rows a shell picks a window or display from, on a host that shows only what is picked
-//! (`PicksWindowsWatch`, Windows). Mounting them is what makes the host list
-//! (`PickableWindowsWatch`, watched only while they are), so mount them only while shown.
+//! (`Desktop::picks_windows`, Windows). Mounting them is what makes the host list
+//! (`Desktop::on_pickable_windows`), so mount them only while shown.
 
+use be_sdk_beui::LiveExt;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::{ICON_APP_WINDOW, ICON_MONITOR};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{
-    Editor, PickableWindow, PickableWindowsWatch, PicksWindowsWatch, WindowKind, desktop,
-};
+use be_sdk_beui::desktop::Desktop;
+use be_sdk_beui::{Editor, PickableWindow, WindowKind, keep};
 
 const SECTION_SPACING: Space = Space::Md;
 
 /// Whether the host shows only what the person picks.
 pub fn picks_windows(editor: Editor) -> Memo<bool> {
-    editor.watch::<PicksWindowsWatch>()
+    Desktop::of(editor.host())
+        .picks_windows()
+        .or_default()
+        .signal()
 }
 
 /// What can be picked, in sections: displays then windows; or, for a tab kept for `program_id`,
@@ -28,7 +31,8 @@ pub fn PickableList(
     #[prop(default = None)] launch: Option<u64>,
     on_picked: Callback<()>,
 ) -> NodeId {
-    let pickable = editor.watch_while::<PickableWindowsWatch>(|| true);
+    let pickable = create_signal(Vec::new());
+    keep(Desktop::of(editor.host()).on_pickable_windows(move |listed| pickable.set(listed)));
     let sorted = move |keep: Box<dyn Fn(&PickableWindow) -> bool>| {
         create_memo(move || {
             pickable.with(|listed| {
@@ -96,7 +100,7 @@ pub fn PickableList(
                 glyph
                 @test_id={format!("{}.{id}", row_prefix.get_untracked())}
                 on_click={move || {
-                    editor.act(move || desktop::windows::guest::pick(id, launch).detach());
+                    Desktop::of(editor.host()).pick(id, launch);
                     on_picked.call(());
                 }}
             />

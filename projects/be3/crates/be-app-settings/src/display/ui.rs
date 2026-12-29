@@ -2,10 +2,8 @@ use be_sdk_beui::be_block::DisplaySettings;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{
-    ChangesToast, DesktopBarWatch, DisplaysWatch, Editor, LayeredSettings, LayeredSettingsRow,
-    LiveExt, PowerWatch,
-};
+use be_sdk_beui::desktop::Desktop;
+use be_sdk_beui::{ChangesToast, Editor, LayeredSettings, LayeredSettingsRow, LiveExt};
 
 use super::appearance::AppearanceSection;
 use super::arrangement::ArrangementRow;
@@ -18,8 +16,9 @@ pub(super) type Settings = LayeredSettings<DisplaySettings>;
 pub fn DisplaySettingsView(editor: Editor, settings: Settings) -> NodeId {
     let read_only = create_memo(move || !editor.editable().get());
     let merged = settings.effective();
-    let offered = editor.offered::<DisplaysWatch>();
-    let displays = editor.watch::<DisplaysWatch>();
+    let desktop = Desktop::of(editor.host());
+    let offered = desktop.displays().is_some().signal();
+    let displays = desktop.displays().or_default().signal();
     let ids = create_memo(move || {
         displays.with(|displays| {
             displays
@@ -38,7 +37,7 @@ pub fn DisplaySettingsView(editor: Editor, settings: Settings) -> NodeId {
                 > 1
         })
     });
-    let bar = editor.offered::<DesktopBarWatch>();
+    let bar = desktop.bar().is_some().signal();
     let rotate_shown = create_memo(move || bar.get() && offered.get());
     let in_bar = create_memo(move || merged.with(DisplaySettings::rotate_in_bar));
     let rotate_in_bar = DisplaySettings::rotate_in_bar_setting();
@@ -48,7 +47,7 @@ pub fn DisplaySettingsView(editor: Editor, settings: Settings) -> NodeId {
     let keyboard_in_bar = DisplaySettings::keyboard_in_bar_setting();
     let keyboard_row = settings.row(&keyboard_in_bar);
     let show_keyboard = settings.setter(&keyboard_in_bar);
-    let power = editor.offered::<PowerWatch>();
+    let power = desktop.power().is_some().signal();
     let page = NodeRef::new();
     view! {
         <Page @node_ref=&page>

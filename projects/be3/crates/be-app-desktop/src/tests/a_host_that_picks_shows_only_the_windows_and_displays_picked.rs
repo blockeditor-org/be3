@@ -1,5 +1,5 @@
+use be_sdk_api::{PickableWindowsWatch, PicksWindowsWatch};
 use be_sdk_beui::beui::PointerButton;
-use be_sdk_beui::{PickableWindowsWatch, PicksWindowsWatch};
 
 use super::*;
 

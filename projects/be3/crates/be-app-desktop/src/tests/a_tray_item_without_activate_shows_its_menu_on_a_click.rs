@@ -1,4 +1,5 @@
-use be_sdk_beui::{HostTrayItem, TrayMenuItem, TrayRequest, TrayStatus, TrayWatch};
+use be_sdk_api::TrayWatch;
+use be_sdk_beui::{HostTrayItem, TrayMenuItem, TrayRequest, TrayStatus};
 
 use super::*;
 

@@ -1,9 +1,10 @@
 use be_block_input::InputSettingsContent;
 use be_block_input::input_settings::{InputDevice, PointerSettings, PointerSpeed};
+use be_sdk_api::{DisplaysWatch, InputDevicesWatch, InputReachWatch};
 use be_sdk_beui::beui::{Key, Modifiers};
 use be_sdk_beui::{
-    DisplayMode, DisplaysWatch, EditorHost, HostDisplay, InputDevicesWatch, InputReach,
-    InputReachWatch, OwnedEditor, PointerDevice, Pointing, Rotation,
+    DisplayMode, EditorHost, HostDisplay, InputReach, OwnedEditor, PointerDevice, Pointing,
+    Rotation,
 };
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;

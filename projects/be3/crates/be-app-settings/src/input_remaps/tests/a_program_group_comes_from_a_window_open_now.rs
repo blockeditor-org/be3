@@ -1,7 +1,6 @@
 use super::*;
-use be_sdk_beui::{
-    HostProgram, OpenProgram, OpenProgramsWatch, ProgramAction, ProgramCatalog, ProgramsWatch,
-};
+use be_sdk_api::{OpenProgramsWatch, ProgramsWatch};
+use be_sdk_beui::{HostProgram, OpenProgram, ProgramAction, ProgramCatalog};
 
 #[test]
 fn a_program_group_comes_from_a_window_open_now() {

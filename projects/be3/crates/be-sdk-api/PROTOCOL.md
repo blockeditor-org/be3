@@ -87,7 +87,7 @@ whose `next` answers with the latest value once it changed; a change made while
 the app does not ask is kept, folded into the ones after it, until it does.
 One named `*-watch` with a `constructor()` and `next` and nothing else is a
 latest-value watch, which `#[interface]` implements `be_wasm_ops::Watched` for, so
-an editor follows any of them with `editor.watch::<W>()`.
+an editor follows any of them the same way.
 Input is one of them: batches for one screen that the app has not taken yet
 merge, whatever the app draws with: a pointer's (the mouse's, a finger's, the pen's) move
 takes the place of the last one it made since anything but a move came, unless the

@@ -113,8 +113,8 @@ Notes on particular calls:
   (`ChildBlock`'s and `Subregion`'s `keyboard`, the protocol's `keyboard-ask`),
   and the host moves the keyboard at the commit that carries the ask, without
   waiting for the child's app (projects/be3/guides/apps/children.md, Focus).
-- `create_block_agent(block, name)`, `rotate_agent_token(agent)` and
-  `remove_agent(agent)` make, re-key and delete an agent that reaches only one
+- `be_sdk::agents::Agents` has `create(block, name)`, `rotate_token(agent)` and
+  `remove(agent)`, which make, re-key and delete an agent that reaches only one
   block, the editor's own, one below it, or one the app made that still sits
   alone in the account's Unfiled (projects/be3/guides/tracker.md, A block's agent), for an
   app that hands its credentials (`BlockAgent::credentials`, the JSON
@@ -166,18 +166,19 @@ Notes on particular calls:
   block's key with the organization, the block, the sender and the time, so
   the server reads none of it; the device that shows it names the sender (whom
   the server vouches for) and the block itself. A member whose mode is
-  `mentions` is told only of what mentions them. `MutesWatch` follows
-  the account's mode for every block, and `set_mute` changes one; the
+  `mentions` is told only of what mentions them. `Shell::mutes` follows
+  the account's mode for every block, and `Shell::set_mute` changes one; the
   workspace's block menu offers them (Notifications: All, Mentions only, Off),
   showing a change until the host answers and going back if it refuses.
   `BeuiTest::take_announced` records what the editor's log entries announced.
-- `set_push_device(on)` turns pushes to this device on or off and `PushDeviceWatch` follows it
+- `Account::set_push_device(on)` turns pushes to this device on or off and `Account::push_device` follows it
   (none on a host that cannot receive them, which is every host but the web build and Android); turning
   them on asks for the person's permission, so call it from their press. The settings list's
   "Notifications" switch is its one user (projects/be3/guides/running/web.md, push notifications).
-- The shell-only calls (share dialog, access lists, show and dialog requests,
-  `close_editor`, ...) serve the instance that draws the host's window; no
-  other editor has any use for them.
+- `be_sdk::shell::Shell` (share dialog, contacts, mutes, show and dialog requests, closing
+  another editor, ...) serves the instance that draws the host's window, `placer::Placer` what is
+  placed as a dialog, `account::Account` the settings, `debug::Debug` the files an app was staged with;
+  no other editor has any use for them.
 - The host's leave confirm and the shell's share dialog name the block in their
   own words, from the host's graph. Each passes the name through
   `be_lib_quoted_name::quotable_name`, which drops control and format characters,
@@ -313,15 +314,14 @@ ancestors', `blocks` for blocks to open.
 
 ## Watches and host calls
 
-`editor.watch::<W>()` is a memo of a watch resource of the protocol (a
-`#[resource]` named `*Watch` with a constructor taking nothing and `next`), its `Default` until
-the host answers; `editor.offered::<W>()` says whether the host has answered
-at all. A watch is opened on first read and answered at once, on every change
-and after an app restart. Each watch has its own revision, so one changing
-wakes no other. `editor.watch_while::<W>(open)` opens a watch of its own only
-while `open` reads true, starting from `Default` at each opening, for a watch
-whose opening starts something on the host (`be_sdk_api::starts_anew`, whose
-new watches are not told earlier values).
+A watch of the protocol (a `#[resource]` named `*Watch` with a constructor taking nothing and
+`next`) reaches an app as a method of the object it belongs to, which answers a `Live`: `editor.host().role()`,
+`Desktop::of(host).power()`. It is opened by the first call and answered at once, on every change
+and after an app restart. `Desktop`'s are a `Live<Option<T>>`, none until the host answers; `or_default`
+makes one of the value or its default. Each watch is told of by itself, so one changing wakes no reader of
+another. A watch whose opening starts something on the host (`be_sdk_api::starts_anew`, whose
+new watches are not told earlier values) is a callback instead, open for as long as its
+`Subscription` is held: `Desktop::on_input_captured`, `Desktop::on_pickable_windows`.
 
 The core watches are in `be_sdk_api::account`; some (contacts, program windows)
 are answered only to the shell (be-host-grants' `published::shell_only`). The desktop's watches and calls are the `be3:desktop`
@@ -329,8 +329,7 @@ extension (projects/be3/guides/desktop.md), usable only by an app whose manifest
 A host without an extension answers its watches unsupported, which an editor
 sees as never offered.
 
-A host call is a function of the same interface made inside `editor.act`:
-`editor.act(move || desktop::power::guest::request(action).detach())`.
+A call of the desktop's is a method of `Desktop` too: `Desktop::of(host).request_power(action)`.
 
 On the host, `be_host_base::watches::publish::<W>(&value)` sets a value,
 `watched::<W>()` says whether any watch is open (the host starts PulseAudio

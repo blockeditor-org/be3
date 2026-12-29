@@ -1,4 +1,5 @@
 use super::*;
+use be_sdk_beui::shell::Shell;
 use be_sdk_beui::{HostWindowId, Picture, Subregion, SubregionContent};
 use std::cell::RefCell;
 
@@ -68,7 +69,7 @@ fn a_placed_window_hears_its_status_and_is_asked_to_close() {
     assert!(state.unresponsive);
     assert_eq!(state.notice.as_deref(), Some("Click to use this window"));
 
-    test.host().close_child(placement.child);
+    Shell::of(test.host().clone()).close_child(placement.child);
     test.run();
     assert_eq!(test.take_child_closes(), vec![placement.child]);
     assert!(test.take_child_closes().is_empty());

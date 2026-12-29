@@ -6,7 +6,7 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::desktop;
+use be_sdk_beui::desktop::Desktop;
 use be_sdk_beui::{Editor, WifiLink, WifiNetwork, WifiRequest, WifiSecurity, WifiStatus};
 
 use beui::{Align, Direction};
@@ -130,7 +130,7 @@ fn secret_name(security: WifiSecurity) -> &'static str {
 }
 
 pub(crate) fn scan(editor: Editor) {
-    editor.act(move || desktop::wifi::guest::request(WifiRequest::Scan).detach());
+    Desktop::of(editor.host()).request_wifi(WifiRequest::Scan);
 }
 
 #[component]
@@ -148,7 +148,7 @@ pub(crate) fn WifiPanel(editor: Editor, status: Memo<WifiStatus>, on_back: Callb
                     <Text style=TextStyle::HEADING>"Wi-Fi"</Text>
                 </ListItem>
                 <Switch
-                    on={Binding::new(enabled, move |on: bool| editor.act(move || desktop::wifi::guest::request(WifiRequest::SetEnabled(on)).detach()))}
+                    on={Binding::new(enabled, move |on: bool| Desktop::of(editor.host()).request_wifi(WifiRequest::SetEnabled(on)))}
                     label="Wi-Fi"
                     @test_id={"desktop.wifi.enabled"}
                 />
@@ -231,15 +231,14 @@ fn NetworkRow(
                     ssid: chosen.clone(),
                     password: None,
                 };
-                editor.act(move || desktop::wifi::guest::request(request).detach());
+                Desktop::of(editor.host()).request_wifi(request);
             }
             (false, WifiSecurity::Password | WifiSecurity::Wep) => asking.set(Some(chosen.clone())),
             (false, WifiSecurity::Enterprise) => {}
         }
     };
     let id = format!("desktop.wifi.network.{ssid}");
-    let disconnect =
-        move || editor.act(|| desktop::wifi::guest::request(WifiRequest::Disconnect).detach());
+    let disconnect = move || Desktop::of(editor.host()).request_wifi(WifiRequest::Disconnect);
     let disconnect_id = store(format!("{id}.disconnect"));
     let lock_id = format!("{id}.lock");
     let entered = ssid.clone();
@@ -315,7 +314,7 @@ fn PasswordEntry(
             ssid: ssid.clone(),
             password: Some(typed.into()),
         };
-        editor.act(move || desktop::wifi::guest::request(request).detach());
+        Desktop::of(editor.host()).request_wifi(request);
     };
     let submitted = connect.clone();
     let password_test_id = format!("{id}.password");
@@ -408,7 +407,7 @@ fn HiddenEntry(editor: Editor, status: Memo<WifiStatus>, other: Signal<bool>) ->
         };
         joining.set(Some(ssid));
         password.set(String::new());
-        editor.act(move || desktop::wifi::guest::request(request).detach());
+        Desktop::of(editor.host()).request_wifi(request);
     };
     let submitted = join;
     let typed = join;

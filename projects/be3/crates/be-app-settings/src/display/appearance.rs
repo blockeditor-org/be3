@@ -1,9 +1,10 @@
+use be_sdk_beui::account::Account;
 use be_sdk_beui::be_block::DisplaySettings;
 use be_sdk_beui::be_block::display_settings::GlassUse;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, ThemeKind};
-use be_sdk_beui::{Editor, HostEffects, LayeredSettingsRow, PreferenceSourcesWatch};
+use be_sdk_beui::{Editor, HostEffects, LayeredSettingsRow, LiveExt};
 
 use super::ui::Settings;
 use crate::custom::unlisted;
@@ -15,7 +16,7 @@ pub(super) fn AppearanceSection(
     settings: Settings,
     read_only: Memo<bool>,
 ) -> NodeId {
-    let sources = editor.watch::<PreferenceSourcesWatch>();
+    let sources = Account::of(editor.host()).preference_sources().signal();
     let system = create_memo(move || sources.get().system.resolve());
     let developer = create_memo(move || sources.get().developer);
     let theme = DisplaySettings::theme_setting().with_default(Some(system.get_untracked().theme));
