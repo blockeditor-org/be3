@@ -258,9 +258,9 @@ embedded `ChildBlock` sits in an ordinary item.
 Focused into, a pan-and-zoom editor is handed the whole ancestor frame, not
 its card's footprint, so its chrome has room (the example's card list is a
 220-point dock pane) while its content stays where the camera puts it. The
-host keeps the last painting at the rectangle it was made for until the
-editor paints at the new size, both on takeover and when handing the frame
-back, rather than stretching it.
+root keeps the last painting where it was made for until the editor painted at the
+new size, both on takeover and when handing the frame back, rather than stretching it
+(projects/be3/guides/apps/runtime.md, Late answers and idle editors).
 
 That only looks right if the editor paints just its content and chrome. A
 frame is cleared to its `Root`'s `clear_color` (projects/be3/guides/adding_an_app.md,

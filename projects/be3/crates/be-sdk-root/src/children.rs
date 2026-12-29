@@ -71,6 +71,7 @@ use std::{
 
 use crate::camera::{CameraSpec, PlacedPanner, TakingScreen};
 use crate::changes::{Marked, Standing, changed};
+use crate::held::{self, Places};
 #[cfg(test)]
 use crate::visits;
 use be_lib_geometry::{Pos2, Rect, pos2};
@@ -313,6 +314,9 @@ struct TabScreen {
     screen: ScreenId,
     /// Asked by the settle just made.
     asked: bool,
+    /// The places a joined dock's was asked for, if it can lie elsewhere than its placer's picture
+    /// has it: it lies over that, or is a bar, of which its placer draws nothing.
+    places: Places<ChildPlacement>,
 }
 
 /// Which of its screens each view of a dock was given, the longest ago first, kept once no dock
@@ -349,6 +353,7 @@ fn tab_screen_of(
         tab,
         screen,
         asked: true,
+        places: Places::default(),
     });
     screen
 }
@@ -472,11 +477,52 @@ struct Editor {
     /// for its main view still.
     main: RefCell<Option<ScreenRequest>>,
     preview: RefCell<Option<ScreenRequest>>,
+    /// The places its main view was asked for.
+    places: RefCell<Places<Place>>,
     /// Where its preview's picture comes from: its editor, or its block's kept thumbnail
     /// (`thumbnails`).
     thumbnail: Marked<thumbnails::Thumb>,
     /// The heads its thumbnail was asked for at.
     heads: RefCell<thumbnails::Heads>,
+}
+
+/// Where a child shows its main view.
+#[derive(Clone, Debug, PartialEq)]
+struct Place {
+    placement: ChildPlacement,
+    /// The zoom it is drawn at there (`placed_zoom`).
+    zoom: f32,
+    /// The size of its placer's view, while it takes that frame over.
+    frame: Option<be_lib_geometry::Vec2>,
+}
+
+impl Place {
+    /// Whether it lies over its placer, which draws nothing for it there: only then can it be
+    /// elsewhere than its placer's picture has it.
+    fn over(&self) -> bool {
+        self.frame.is_some() || self.placement.layer == ChildLayer::Above
+    }
+
+    /// From its view's points to its placer's, and what of its placer's it may show: the whole of
+    /// its placer's view while it takes the frame, else its place, laid out at its zoom and turned
+    /// by its rotation about its middle, within its clip.
+    fn shows(&self) -> (Affine, Rect) {
+        if let Some(frame) = self.frame {
+            return (Affine::IDENTITY, Rect::from_min_size(Pos2::ZERO, frame));
+        }
+        let scale = be_lib_geometry::vec2(self.zoom, self.zoom);
+        let to_placer = placed_transform(&self.placement, scale);
+        let size = self.placement.rect.size() / self.zoom.max(f32::EPSILON);
+        let swept = to_placer.bounds(Rect::from_min_size(Pos2::ZERO, size));
+        (to_placer, self.placement.clip.intersect(swept))
+    }
+
+    fn opacity(&self) -> f32 {
+        match self.frame {
+            Some(_) => 1.0,
+            None => self.placement.opacity.clamp(0.0, 1.0),
+        }
+    }
 }
 
 /// What one place asked of the editor it shows in a settle.
@@ -550,6 +596,7 @@ impl Editor {
             tab_asks: RefCell::new(Vec::new()),
             main: RefCell::new(None),
             preview: RefCell::new(None),
+            places: RefCell::default(),
             thumbnail: Marked::new(thumbnails::Thumb::Live),
             heads: RefCell::default(),
         })
@@ -766,7 +813,18 @@ impl Editor {
             if ask.stands {
                 continue;
             }
-            app.note_bar(screen, docks.is_bar(editor, ask.tab));
+            let bar = docks.is_bar(editor, ask.tab);
+            app.note_bar(screen, bar);
+            if let Some(tab) = (self.tabs.borrow_mut().iter_mut()).find(|tab| tab.tab == ask.tab) {
+                match bar || ask.placement.layer == ChildLayer::Above {
+                    true => {
+                        let size = ask.placement.rect.size();
+                        let place = ask.placement.clone();
+                        tab.places.place(place, size, ask.raster, crate::now());
+                    }
+                    false => tab.places.clear(),
+                }
+            }
             screens.push(tab_screen(
                 screen,
                 editor,
@@ -856,6 +914,23 @@ impl Editor {
             app.set_view(editor, view, false);
         }
         app.show_editor(editor, screens);
+        match main_place.zip(main.as_ref()) {
+            Some((ask, main)) => {
+                let points = |size: ViewVec2| be_lib_geometry::vec2(size.x, size.y);
+                let frame = (ask.framing.as_ref()).map(|placer| points(placer.metrics.logical));
+                let zoom = placed_zoom(&ask.placement, self.pans()).filter(|_| frame.is_none());
+                let place = Place {
+                    placement: ask.placement.clone(),
+                    zoom: zoom.map_or(1.0, |(_, zoom)| zoom),
+                    frame,
+                };
+                let metrics = &main.metrics;
+                let (size, raster) = (points(metrics.logical), metrics.raster);
+                let mut places = self.places.borrow_mut();
+                places.place(place, size, raster, crate::now());
+            }
+            None => self.places.borrow_mut().clear(),
+        }
         *self.main.borrow_mut() = main;
         *self.preview.borrow_mut() = preview;
     }
@@ -1267,9 +1342,18 @@ pub fn let_go_of_apps(embedding: &mut Embedding) {
     }
 }
 
-/// When a preview being drawn has had its turn and gives it up, on the frame clock (`Children::settle`).
-pub fn renders_next() -> Option<Duration> {
-    thumbnails::next()
+/// When the root next gives up on something it waits for an app to draw, on the frame clock
+/// (`give_up`): a preview, which has had its turn, or a picture for a new place (`held`).
+pub fn gives_up_next() -> Option<Duration> {
+    thumbnails::next().into_iter().chain(held::next()).min()
+}
+
+/// Has the settle that follows give up on what has had its time by the frame clock's `now`. Every
+/// frame of the root's does (`set_clock`), one with no session to settle too: it would be woken for
+/// that again and again.
+pub(crate) fn give_up(now: Duration) {
+    thumbnails::due(now);
+    held::due(now);
 }
 
 /// Stops the apps the root runs that held no editor for a while, as be-host's runtime stopped
@@ -1429,6 +1513,16 @@ impl Child {
             true => self.editor.preview.borrow().clone(),
             false => self.editor.main.borrow().clone(),
         }
+    }
+
+    /// Where `drawn`, the picture its app last drew of it, shows: over its placer, at the place
+    /// that was drawn for (`Places::shown`), else where its placer has it.
+    fn place(&self, drawn: Option<&Layer>) -> Option<Place> {
+        let places = self.editor.places.borrow();
+        let latest = places.latest()?;
+        let shown = drawn.and_then(|drawn| places.shown_as(drawn));
+        let shown = shown.filter(|shown| shown.over() || latest.over());
+        Some(shown.unwrap_or(latest).clone())
     }
 
     /// The size it is laid out at and the zoom it is drawn at (`placed_zoom`), when it shows its
@@ -1822,7 +1916,6 @@ impl Children {
         now: Duration,
     ) {
         windows::watch(&spawning.wake);
-        thumbnails::due(now);
         if self.settled.stands(&(parent.instance(), editor)) {
             return;
         }
@@ -3841,9 +3934,19 @@ impl Children {
         layers: &mut Vec<Layer>,
         escaping: &mut Escaping,
     ) {
+        self.stack(screen, Stack::new(layer, backdrop), layers, escaping);
+    }
+
+    /// `layers`, of the placer that `stack` is of.
+    fn stack(
+        &self,
+        screen: &ScreenRequest,
+        mut stack: Stack,
+        layers: &mut Vec<Layer>,
+        escaping: &mut Escaping,
+    ) {
         #[cfg(test)]
         visits::note(|visits| visits.layered += 1);
-        let mut stack = Stack::new(layer, backdrop);
         let to_window = stack.to_window;
         let shown = stack.shown;
         let placed_in = |editor: EditorInstanceId, view: ViewId| {
@@ -3900,7 +4003,6 @@ impl Children {
                 }
                 continue;
             }
-            let placement = &child.placement;
             let stacked = stacked(child.child);
             // Its place shows the backdrop its app clears its view to, not what lies under it,
             // until its app draws there: under its surface in the room it grew into, or alone
@@ -3912,6 +4014,11 @@ impl Children {
             }
             let drawn = app.layer(child.screen(editor), pos2(0.0, 0.0));
             let waiting = drawn.is_none();
+            let Some(place) = child.place(drawn.as_ref()) else {
+                continue;
+            };
+            let placement = &place.placement;
+            let framing = place.frame.is_some();
             // A dialog comes over what is there, which shows until its app draws it.
             if waiting && matches!(child.shown, Shown::Dialog(_)) {
                 continue;
@@ -3941,43 +4048,13 @@ impl Children {
             }) else {
                 continue;
             };
-            let framing = child.framing;
-            // From its view's points to its placer's, and what of its placer's it may show: the
-            // whole of its placer's view while it takes the frame, else its place, laid out at
-            // its zoom and turned by its rotation about its middle, within its clip.
-            let (to_placer, clip, opacity) = match framing {
-                true => (
-                    Affine::IDENTITY,
-                    Rect::from_min_max(
-                        pos2(0.0, 0.0),
-                        pos2(screen.metrics.logical.x, screen.metrics.logical.y),
-                    ),
-                    1.0,
-                ),
-                false => {
-                    let zoom = child.zoom().map_or(1.0, |(_, zoom)| zoom);
-                    let scale = be_lib_geometry::vec2(zoom, zoom);
-                    let to_placer = placed_transform(placement, scale);
-                    let swept = to_placer.bounds(Rect::from_min_size(
-                        pos2(0.0, 0.0),
-                        be_lib_geometry::vec2(
-                            placement.rect.width() / scale.x.max(f32::EPSILON),
-                            placement.rect.height() / scale.y.max(f32::EPSILON),
-                        ),
-                    ));
-                    (
-                        to_placer,
-                        placement.clip.intersect(swept),
-                        placement.opacity,
-                    )
-                }
-            };
+            let (to_placer, clip) = place.shows();
             shown_child.transform = shown_child.transform.then(&to_placer).then(&to_window);
             let Some(from_window) = shown_child.transform.inverse() else {
                 continue;
             };
             let clip = to_window.bounds(clip).intersect(shown);
-            let place = from_window.bounds(clip);
+            let area = from_window.bounds(clip);
             // Its surface is cleared to its backdrop where its app drew, but under its overlays: the
             // fill is needed only there, and where its place reaches past that, the room it grew
             // into.
@@ -3985,16 +4062,16 @@ impl Children {
                 pos2(0.0, 0.0),
                 pos2(shown_child.size.0 as f32, shown_child.size.1 as f32),
             );
-            let grown = !waiting && !drew.expand(0.5).contains_rect(place);
+            let grown = !waiting && !drew.expand(0.5).contains_rect(area);
             if grown || !waiting && app.has_overlays(child.screen(editor)) {
                 shown_child.fill = backdrop;
             }
             shown_child.clip = match shown_child.fill.is_some() {
                 // Its fill shows over all its place, its surface within what it drew.
-                true => place,
-                false => shown_child.clip.intersect(place),
+                true => area,
+                false => shown_child.clip.intersect(area),
             };
-            shown_child.opacity = stack.layer.opacity * opacity.clamp(0.0, 1.0);
+            shown_child.opacity = stack.layer.opacity * place.opacity();
             // One its app has not drawn yet shows its fill alone, taking no input: presses there
             // reach its placer, as before it was placed.
             if !waiting {
@@ -4011,6 +4088,8 @@ impl Children {
             }
             let active = child.takes_input(&self.revoked);
             shown_child.input.hit = match (framing, active) {
+                // It gave the frame back, so its placer takes the presses but at its place.
+                (true, _) if !child.framing => Area::Nowhere,
                 (true, _) => framing_hit(
                     shown_child.size,
                     stack.pixels,
@@ -4023,7 +4102,17 @@ impl Children {
                 (false, true) => Area::Whole,
                 (false, false) => Area::Nowhere,
             };
-            if active && !framing && placement.layer == ChildLayer::Below {
+            // Where its placer leaves the presses to it: its place, and that too as it gives the
+            // frame back, whose picture still shows, for a press there is none of its placer's.
+            let own = match (framing, child.framing) {
+                (true, true) => None,
+                (true, false) => Some(&child.placement),
+                (false, _) => Some(placement),
+            };
+            if let Some(placement) = own
+                && active
+                && placement.layer == ChildLayer::Below
+            {
                 // A child placed to fit takes the presses only where it took room.
                 let room = child.fitted().map_or(placement.rect.size(), |room| {
                     be_lib_geometry::vec2(room.width, room.height)
@@ -4175,19 +4264,20 @@ impl Children {
             let Some((app, editor)) = owner.hosted() else {
                 continue;
             };
-            let Some(screen) = owner
-                .tabs
-                .borrow()
-                .iter()
-                .find(|tab| tab.tab == ask.tab)
-                .map(|tab| tab.screen)
-            else {
+            let tabs = owner.tabs.borrow();
+            let Some(tab) = tabs.iter().find(|tab| tab.tab == ask.tab) else {
                 continue;
             };
+            let Some(drawn) = app.layer(tab.screen, Pos2::ZERO) else {
+                continue;
+            };
+            let held =
+                (tab.places.shown_as(&drawn)).filter(|held| Some(*held) != tab.places.latest());
             let nested = owner.nested.borrow();
             stack.place_body(
                 ask,
-                (app, editor, screen),
+                held,
+                (app, editor, tab.screen),
                 &nested,
                 stacked(ask.body),
                 escaping,
@@ -4207,6 +4297,8 @@ struct Stack {
     to_window: Affine,
     /// What of the window it shows in.
     shown: Rect,
+    /// What of the window its place is, which its picture may not fill yet.
+    room: Rect,
     /// The color its view is cleared to, unless that shows what is behind it, and whether a child
     /// placed below it is to show that color.
     backdrop: Option<[u8; 4]>,
@@ -4222,10 +4314,12 @@ struct Stack {
 impl Stack {
     fn new(layer: Layer, backdrop: Option<[u8; 4]>) -> Self {
         let pixels = 1.0 / layer.transform.across().length().max(f32::EPSILON);
+        let shown = layer.transform.bounds(layer.clip);
         Self {
             pixels,
             to_window: Affine::scaling(pixels).then(&layer.transform),
-            shown: layer.transform.bounds(layer.clip),
+            shown,
+            room: shown,
             backdrop,
             bare: false,
             layer,
@@ -4277,21 +4371,27 @@ impl Stack {
     }
 
     /// Places the body `ask` of a joined dock, which `screen` shows, with the children placed in
-    /// it, which are `nested`'s.
+    /// it, which are `nested`'s: at `held` while its picture is still the one of that place.
     fn place_body(
         &mut self,
         ask: &TabAsk,
+        held: Option<&ChildPlacement>,
         (app, editor, screen): (Embedded, EditorInstanceId, ScreenId),
         nested: &Children,
         stacked: &Stacked,
         escaping: &mut Escaping,
     ) {
-        let placement = &ask.placement;
+        let placement = held.unwrap_or(&ask.placement);
+        // The placer may have drawn anew already, of another size than its place still has.
+        let within = match held {
+            Some(_) => self.room,
+            None => self.shown,
+        };
         let at = self.to_window.bounds(placement.rect);
         let clip = self
             .to_window
             .bounds(placement.clip.intersect(placement.rect))
-            .intersect(self.shown);
+            .intersect(within);
         let Some(mut body) = app.layer(screen, at.min) else {
             return;
         };
@@ -4304,8 +4404,11 @@ impl Stack {
         let request = tab_screen(screen, editor, ask, false);
         let mut shown = Vec::new();
         let (popups, presented) = (escaping.popups.len(), escaping.presented.len());
-        let backdrop = app.backdrop(screen);
-        nested.layers(&request, body, backdrop, &mut shown, escaping);
+        let placer = Stack {
+            room: clip,
+            ..Stack::new(body, app.backdrop(screen))
+        };
+        nested.stack(&request, placer, &mut shown, escaping);
         self.cover(&mut shown, stacked);
         if stacked.inert {
             let escaped = escaping.popups[popups..].iter_mut();

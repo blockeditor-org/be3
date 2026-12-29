@@ -19,7 +19,7 @@ use std::{
     time::Duration,
 };
 
-use be_wasm_guest_host::{Deadline, Wake, Worker, thread::Threaded};
+use be_wasm_guest_host::{Deadline, Presents, Wake, Worker, thread::Threaded};
 
 pub use crate::capabilities::Grants;
 use crate::{
@@ -253,6 +253,8 @@ pub struct Instance {
     /// What each of its surfaces shows: the texture it presented last, until it lets the surface
     /// go and its host no longer keeps it (`retain`).
     presented: BTreeMap<u32, PresentedTexture>,
+    /// What it presented that is yet to show (`show_heard`).
+    presents: Presents<PresentedTexture>,
     /// The surfaces it let go of whose texture stays until its host says whether it keeps them
     /// (`retain`).
     released: BTreeSet<u32>,
@@ -320,6 +322,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         granted,
         regrants,
         presented: BTreeMap::new(),
+        presents: Presents::default(),
         released: BTreeSet::new(),
         holding: false,
         imports,
@@ -435,19 +438,20 @@ impl Instance {
         // keeps it; for any other it goes now.
         for surface in self.worker.take_released() {
             match self.holding {
-                true if self.presented.contains_key(&surface) => {
+                true if self.presented.contains_key(&surface) || self.presents.holds(surface) => {
                     self.released.insert(surface);
                 }
                 _ => {
                     self.presented.remove(&surface);
+                    self.presents.forget(surface);
                 }
             }
         }
         if let Some((presented, _)) = self.worker.take_presented() {
-            for presented in presented {
+            for presented in &presented {
                 self.released.remove(&presented.surface);
-                self.presented.insert(presented.surface, presented);
             }
+            self.presents.came(presented);
         }
         let received = self.worker.take_received();
         match &self.failure {
@@ -464,21 +468,34 @@ impl Instance {
     /// what it did until the next call, where for a host that never calls it, it goes at once.
     pub fn retain(&mut self, keeps: impl Fn(u32) -> bool) {
         self.holding = true;
-        let presented = &mut self.presented;
+        let (presented, presents) = (&mut self.presented, &mut self.presents);
         self.released.retain(|surface| {
             let kept = keeps(*surface);
             if !kept {
                 presented.remove(surface);
+                presents.forget(*surface);
             }
             kept
         });
     }
 
-    /// What the instance's surface `surface` shows: the texture it presented last, on the device
-    /// its display gave it, or None if it never presented that surface, or let it go and its
-    /// host no longer keeps it (`retain`).
+    /// What the instance's surface `surface` shows: the texture it presented last that its host
+    /// heard of (`show_heard`), on the device its display gave it, or None if it never presented
+    /// that surface, or let it go and its host no longer keeps it (`retain`).
     pub fn surface(&self, surface: u32) -> Option<&PresentedTexture> {
         self.presented.get(&surface)
+    }
+
+    /// All the frames `receive` answered so far were handed to who names its surfaces.
+    pub fn handed_on(&mut self) {
+        self.presents.handed_on();
+    }
+
+    /// Its surfaces show what it presented with the frames handed on, now that they were heard.
+    pub fn show_heard(&mut self) {
+        for presented in self.presents.take_heard() {
+            self.presented.insert(presented.surface, presented);
+        }
     }
 
     /// Offers it `texture` as the image `image`, which its gpu imports by that id

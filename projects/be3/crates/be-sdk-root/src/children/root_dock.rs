@@ -403,7 +403,7 @@ impl Children {
                     (root.screen(body), root.stacking.get(&body.body))
                 {
                     let shown = (app.clone(), *editor, screen);
-                    stack.place_body(body, shown, self, stacked, escaping);
+                    stack.place_body(body, None, shown, self, stacked, escaping);
                 }
             }
         }
