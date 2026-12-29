@@ -29,7 +29,7 @@ mod two_other_fingers_hold_the_zoom_anew;
 mod what_a_pen_presses_first_is_glided_to;
 mod what_a_placed_child_asks_moves_the_camera_placing_it;
 mod what_an_opening_editor_asks_for_is_there_at_once;
-mod with_canvas_touch_off_a_child_that_holds_the_frame_hears_its_fingers;
+mod with_canvas_touch_off_a_child_that_takes_input_hears_its_fingers;
 mod with_canvas_touch_off_fingers_do_nothing_where_one_draws;
 
 /// The editor's screen: shown a point to a point at the window's top left, its content right
@@ -84,7 +84,7 @@ fn spec(pan: PanMode) -> CameraSpec {
             raster: 1.0,
             pan: PanMode::OneFinger,
         }],
-        edited: Vec::new(),
+        taking: Vec::new(),
         layer: SCREEN,
         area: Rect::from_min_max(pos2(100.0, 0.0), pos2(800.0, 600.0)),
         reach: Rect::from_min_max(pos2(100.0, 0.0), pos2(800.0, 600.0)),
@@ -227,12 +227,13 @@ fn shown(cameras: &mut Cameras) -> Option<Rect> {
     cameras.take_placed().pop().map(|(_, _, view)| view.view)
 }
 
-/// The child, holding its placer's frame, with `drawn_on` where one draws in it.
-fn editing(drawn_on: Vec<Rect>) -> Edited {
-    Edited {
+/// The child, which takes input, with `drawn_on` where one draws in it, and holds its placer's frame
+/// if `tapped`.
+fn taking(tapped: bool, drawn_on: Vec<Rect>) -> TakingScreen {
+    TakingScreen {
         layer: CHILD,
         raster: 1.0,
-        content: true,
+        tapped,
         drawn_on,
     }
 }

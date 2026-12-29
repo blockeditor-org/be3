@@ -2,8 +2,9 @@ use be_lib_ui_types::CanvasTouch;
 
 use super::*;
 
+/// Such as a checklist placed on a canvas, whether it holds the frame or not.
 #[test]
-fn with_canvas_touch_off_a_child_that_holds_the_frame_hears_its_fingers() {
+fn with_canvas_touch_off_a_child_that_takes_input_hears_its_fingers() {
     crate::set_preferences(be_sdk_api::Preferences {
         canvas_touch: CanvasTouch::Off,
         ..Default::default()
@@ -12,7 +13,7 @@ fn with_canvas_touch_off_a_child_that_holds_the_frame_hears_its_fingers() {
     // The right half of the child is a drawing of its own.
     let drawn = Rect::from_min_max(pos2(100.0, 0.0), pos2(200.0, 100.0));
     let spec = CameraSpec {
-        edited: vec![editing(vec![drawn])],
+        taking: vec![taking(false, vec![drawn])],
         ..spec(PanMode::TwoFinger)
     };
     keep(&mut cameras, vec![spec], Vec::new(), &[1]);

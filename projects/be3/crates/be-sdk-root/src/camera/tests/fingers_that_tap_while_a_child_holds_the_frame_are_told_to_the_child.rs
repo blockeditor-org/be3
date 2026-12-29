@@ -1,18 +1,19 @@
 use super::*;
 
-/// As Ctrl+Z does, they undo in the card being edited, wherever on the content they tap.
+/// As Ctrl+Z does, fingers that tap a card undo in it while it is edited, and else in its placer.
 #[test]
 fn fingers_that_tap_while_a_child_holds_the_frame_are_told_to_the_child() {
     let mut cameras = kept(PanMode::TwoFinger);
-    for (edited, hears) in [(Vec::new(), SCREEN), (vec![editing(Vec::new())], CHILD)] {
+    for (taking, hears) in [
+        (Vec::new(), SCREEN),
+        (vec![taking(false, Vec::new())], SCREEN),
+        (vec![taking(true, Vec::new())], CHILD),
+    ] {
         let spec = CameraSpec {
-            edited,
+            taking,
             ..spec(PanMode::TwoFinger)
         };
         keep(&mut cameras, vec![spec], Vec::new(), &[1]);
-        for target in [SCREEN, CHILD] {
-            let told: Vec<LayerId> = tap(&mut cameras, target, |_| {});
-            assert_eq!(told, [hears], "tapped on {target:?}");
-        }
+        assert_eq!(tap(&mut cameras, CHILD, |_| {}), [hears]);
     }
 }

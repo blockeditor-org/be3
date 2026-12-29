@@ -64,9 +64,9 @@ pub(crate) struct CameraSpec {
     /// which keep no camera of their own: what they ask of one moves this camera, as be-host's
     /// `CameraOwner` moves the nearest camera above a placed child.
     pub placed: Vec<PlacedPanner>,
-    /// The screens of the child that holds its frame, and of the one that holds that one's, the
-    /// innermost last.
-    pub edited: Vec<Edited>,
+    /// The screens of the children that take input where they are placed, any number of levels deep,
+    /// each before those of its own children.
+    pub taking: Vec<TakingScreen>,
     /// The layer showing the screen that holds its content.
     pub layer: LayerId,
     /// Where its content shows in that screen, in the screen's points.
@@ -88,14 +88,15 @@ pub(crate) struct CameraSpec {
     pub intrinsic: Option<Vec2>,
 }
 
-/// A screen of a child that holds the frame, so the person edits it.
+/// A screen of a child that takes input where it is placed.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Edited {
+pub(crate) struct TakingScreen {
     pub layer: LayerId,
     /// The pixels per point it is painted at.
     pub raster: f32,
-    /// Whether it holds the child's content, and so hears the fingers that tap it.
-    pub content: bool,
+    /// Whether it hears the fingers that tap: it has the content of the child that holds the frame,
+    /// or of the one that holds that one's.
+    pub tapped: bool,
     /// As `CameraSpec::drawn_on`, in its own points.
     pub drawn_on: Vec<Rect>,
 }
@@ -116,14 +117,14 @@ pub(crate) struct PlacedPanner {
 
 impl CameraSpec {
     /// Whether a finger that `target` hears land, at `heard` in its pixels and `at` in the camera's
-    /// points, is where one draws only while canvas touch is on: in the child being edited, where
+    /// points, is where one draws only while canvas touch is on: in a child that takes input, where
     /// that says so of itself, and else wherever the editor draws, over what it only shows too.
     fn draws(&self, target: LayerId, heard: Pos2, at: Pos2) -> bool {
-        let edited = self.edited.iter().find(|edited| edited.layer == target);
-        let (drawn_on, at) = match edited {
-            Some(edited) => {
-                let at = Pos2::ZERO + heard.to_vec2() / edited.raster.max(f32::EPSILON);
-                (&edited.drawn_on, at)
+        let taking = self.taking.iter().find(|taking| taking.layer == target);
+        let (drawn_on, at) = match taking {
+            Some(taking) => {
+                let at = Pos2::ZERO + heard.to_vec2() / taking.raster.max(f32::EPSILON);
+                (&taking.drawn_on, at)
             }
             None => (&self.drawn_on, at),
         };
@@ -1187,12 +1188,12 @@ impl Cameras {
                 since,
                 looked,
             } = camera.tap;
-            // The innermost child that holds the frame undoes, as it does by Ctrl+Z.
-            let edited = camera.spec.edited.iter().rev();
-            let mut edited = edited.filter(|edited| edited.content);
+            // The innermost undoes, as by Ctrl+Z.
+            let taking = camera.spec.taking.iter().rev();
+            let mut tapped = taking.filter(|taking| taking.tapped);
             if let Some(fingers) = tapping.lifted(time.saturating_sub(since))
-                && let Some(shown) = edited
-                    .find_map(|edited| layer(edited.layer))
+                && let Some(shown) = tapped
+                    .find_map(|tapped| layer(tapped.layer))
                     .or_else(|| layer(camera.spec.layer))
             {
                 moved |= camera.viewport != looked;

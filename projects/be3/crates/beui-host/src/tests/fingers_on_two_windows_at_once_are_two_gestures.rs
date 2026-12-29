@@ -58,13 +58,14 @@ fn fingers_on_two_windows_at_once_are_two_gestures() {
     harness.frame_in(window, vec![touch(4, TouchPhase::End, there)]);
     harness.frame_in(window, vec![touch(3, TouchPhase::End, main)]);
     assert_eq!(
-        taps.take(),
+        taps.get_untracked(),
         [(window, 2)],
         "two fingers tapped in one window are a two-finger tap there"
     );
 
+    taps.set(Vec::new());
     // As a root tells it, whose camera had the fingers.
     harness.frame_in(WindowId::MAIN, vec![Input::PointerMoved(main)]);
     harness.frame_in(window, vec![Input::FingerTap(3)]);
-    assert_eq!(taps.take(), [(window, 3)]);
+    assert_eq!(taps.get_untracked(), [(window, 3)]);
 }

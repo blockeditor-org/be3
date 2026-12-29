@@ -22,25 +22,26 @@ fn two_fingers_that_tap_one_of_two_texts_undo_in_that_one() {
     host.run(&["drag", "Tab \"One\"", &edge]);
     host.run(&["settle"]);
     let text = |name: &str| format!("MultilineTextInput value=\"{name}\"");
-    for name in ["One", "Two"] {
+    let write = |host: &mut HostTest, name: &str| {
         host.click(&format!("Tab \"{name}\""));
         host.run(&["settle"]);
         host.wait("MultilineTextInput focused");
         host.type_text(name);
         host.wait(&format!("{} focused", text(name)));
-    }
-    for (tapped, left) in [("Two", Some("One")), ("One", None)] {
+    };
+    write(&mut host, "One");
+    for (tapped, left) in [("Two", "One"), ("One", "Two")] {
+        // Both have something to undo.
+        write(&mut host, "Two");
         let (x, y, width, height) = host.place(&text(tapped));
         let at = |part: f32| format!("{:.0},{:.0}", x + width * part, y + height * 0.5);
         let (first, second) = (format!("0={}", at(0.4)), format!("1={}", at(0.6)));
         host.run(&["touch", "down", &first, &second]);
         host.run(&["touch", "up"]);
         host.gone(&text(tapped));
-        if let Some(left) = left {
-            host.run(&["settle"]);
-            let tree = host.tree();
-            assert!(tree.contains(&text(left)), "{left} is left alone:\n{tree}");
-        }
+        host.run(&["settle"]);
+        let tree = host.tree();
+        assert!(tree.contains(&text(left)), "{left} is left alone:\n{tree}");
     }
     host.close();
 }

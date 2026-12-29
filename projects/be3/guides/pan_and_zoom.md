@@ -112,17 +112,19 @@ from one on its own content, so the press goes to the editor, which calls
 pointer in the editor and pans until release, or until a second finger pinches with
 it. A finger that lands on a rectangle the
 editor reports as `drawing` while canvas touch is off does nothing until it lifts: it neither
-reaches the editor nor pans or pinches (projects/be3/guides/canvas.md, device input). So it is on a card
-there that only shows; a card that holds the frame hears its fingers, but where it reports `drawing` itself.
+reaches the editor nor pans or pinches (projects/be3/guides/canvas.md, device input).
+So it is on a card there that only shows; one that takes input (the card being
+edited, a checklist in place) hears its fingers, but where it reports `drawing`
+itself (`CameraSpec::taking`).
 
 **Two fingers that tap undo, three redo**, in every editor (be-sdk-beui's frame, `on_finger_tap`).
 beui recognises the tap where it hears the fingers, by `Tapping`: they land, hardly move and lift
 soon, with no pen down. Only what asked in the window tapped hears it, as an app runs once for all
 its editors; a docked editor's tabs and bars are windows of their own (`DockedTabs::hear_taps`).
 Over a camera's content the second finger is the camera's, so the root recognises it by the
-same rule, puts the view back where it was and tells the editor (`Input::FingerTap`). It goes to the
-innermost child that holds the frame (`CameraSpec::edited`), as Ctrl+Z does, else to the editor whose
-camera has the fingers.
+same rule, puts the view back where it was and tells the editor (`Input::FingerTap`). On a child
+that holds the frame it goes to that child, as Ctrl+Z does, and else to the editor whose
+camera has the fingers: a press beside such a child takes the frame back first.
 
 **A second finger pinches only while the first drags nothing.** The first's press is then
 cancelled in the editor, which leaves everything as it was before the press (a canvas its
