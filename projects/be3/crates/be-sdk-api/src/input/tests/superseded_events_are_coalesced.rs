@@ -27,7 +27,7 @@ fn superseded_events_are_coalesced() {
         held(),
         held(),
     ] {
-        InputBatch::queue(&mut queued, input(event));
+        queue(&mut queued, input(event));
     }
     assert_eq!(queued.len(), 1);
     assert_eq!(

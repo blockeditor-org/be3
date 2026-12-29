@@ -38,12 +38,7 @@ fn an_editor_closed_before_the_app_was_told_of_it_is_never_sent() {
     let mut run = Run::<()>::new(Session::new("Test", None), Preferences::default());
     run.session.start(0);
     let input = |editor: u64| {
-        AppCall::Input(InputBatch {
-            screen: ScreenId(editor),
-            events: Vec::new(),
-            every_sample: false,
-            dismissed: Vec::new(),
-        })
+        AppCall::Input(AppInput::Batch(InputBatch::new(ScreenId(editor), false)))
     };
     let dismiss = |editor| AppCall::Surface(EditorInstanceId(editor), SurfaceEvent::Dismiss);
     run.open_once_started(EditorInstanceId(7));

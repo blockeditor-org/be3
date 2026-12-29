@@ -5,12 +5,12 @@ use be_lib_stable_hash::{HashMap, HashSet};
 use std::collections::BTreeMap;
 
 use crate::calls::{AppCall, Heard};
+use be_sdk_api::AppInput;
 use be_sdk_api::Catalog;
 use be_sdk_api::DebugTemplate;
 use be_sdk_api::EditorInstanceId;
 use be_sdk_api::Fonts;
 use be_sdk_api::HelloAccepted;
-use be_sdk_api::InputBatch;
 use be_sdk_api::Preferences;
 use be_sdk_api::Watch;
 use be_sdk_api::app::embed as app;
@@ -43,7 +43,7 @@ pub struct Wire {
     preferences: Watch<Preferences>,
     utc_offset: Watch<i32>,
     fonts: Watch<Fonts>,
-    input: Watch<Vec<InputBatch>>,
+    input: Watch<Vec<AppInput>>,
     block_types: Watch<Catalog>,
     debug_templates: Watch<Vec<DebugTemplate>>,
 }
@@ -126,10 +126,10 @@ impl Wire {
             }
             AppCall::UtcOffset(seconds) => self.utc_offset.change(connection, |_| seconds),
             AppCall::Fonts(fonts) => self.fonts.change(connection, |held| merged(held, fonts)),
-            AppCall::Input(batch) => self.input.hold(|held| {
-                let mut batches = held.unwrap_or_default();
-                InputBatch::queue(&mut batches, batch);
-                batches
+            AppCall::Input(input) => self.input.hold(|held| {
+                let mut waiting = held.unwrap_or_default();
+                AppInput::queue(&mut waiting, input);
+                waiting
             }),
             AppCall::Screens(screens) => {
                 app::screens(connection, screens);
@@ -147,12 +147,6 @@ impl Wire {
             AppCall::BlockTypes(catalog) => self.block_types.change(connection, |_| catalog),
             AppCall::DebugTemplates(templates) => {
                 self.debug_templates.change(connection, |_| templates)
-            }
-            AppCall::RunAction { view, id, anchor } => {
-                app::run_action(connection, view, id, anchor);
-            }
-            AppCall::NodeAction { screen, request } => {
-                app::node_action(connection, screen, request);
             }
             AppCall::Surface(instance, event) => {
                 app::surface_event(connection, instance, event);

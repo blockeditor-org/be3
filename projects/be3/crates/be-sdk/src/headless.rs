@@ -1,5 +1,5 @@
 use be_sdk_api::{
-    EditorInstanceId, Fonts, Hello, HelloAccepted, InputBatch, LayoutCommit, Opening, Preferences,
+    AppInput, EditorInstanceId, Fonts, Hello, HelloAccepted, LayoutCommit, Opening, Preferences,
     ScreenLayout, ScreenPlacement, ScreenRequest, ops::guest::Executor,
 };
 
@@ -88,8 +88,8 @@ impl HeadlessApp {
         self.receive(Delivery::Configure(serial))
     }
 
-    pub fn input(&mut self, batch: InputBatch) -> Result<(), String> {
-        self.receive(Delivery::Input(batch))
+    pub fn input(&mut self, input: AppInput) -> Result<(), String> {
+        self.receive(Delivery::Input(input))
     }
 
     pub fn draw_frame(&mut self, now_micros: u64, wall_micros: u64) -> Result<(), String> {

@@ -664,7 +664,7 @@ for no frame of its own, and it paints once it is shown. A tab closes when its
 owner stops declaring it. Every view offers its own commands and its
 own menu of them: an instance says a view's as its `view-state` (`actions`, and
 `menu`, a tree that names them), and whatever shows one runs it with
-`app.run-action`, naming the view and the action. The host gives the root the
+`app-input.run-action`, naming the view and the action. The host gives the root the
 state of each spliced tab's view as that `dock-tab`'s `view` (a declaring
 instance leaves it empty), whatever level the tab's owner is at; the root shows
 its menu on the tab's bar. A root running one of a tab's and a placer running
@@ -1243,7 +1243,8 @@ configures the child, and the child shows that size from the next frame.
 `editor-state.intrinsic` is for children placed at a size their placer
 chooses, such as cards on a canvas, which only take the size as a hint.
 
-Input reaches an app through its `input` watch, which the app pulls,
+What the person does, on its screens and by a command or a screen reader, reaches an app through
+its one `input` watch, in the order they did it. The app pulls it,
 while `draw` is pushed, so a draw could otherwise overtake input the host
 sent before it and the frame would show it a frame late, or not, depending on
 timing. The host therefore asks for a draw only once the app has taken all

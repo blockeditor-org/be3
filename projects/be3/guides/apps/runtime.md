@@ -752,9 +752,9 @@ routes always brings a request: whatever the app answers with a frame (input, an
 change it shows) goes through `Run::send_for_frame`, which asks for one if it sends anything,
 and the rest through `Run::queue`; both hold it until the session runs. The input of one delivery
 leaves together (`Embedded::send_input`), as each send an app takes in by itself is a step of its
-own: two fingers' moves, or a mouse's move and its wheel. Input and an action
-(`run-action`, `node-action`) come with a frame however a host sends them: `Run::queue` asks for
-one for them too (`Outbound::comes_with_frame`), so an app asks for none of its own for them
+own: two fingers' moves, or a mouse's move and its wheel. What the person did (`AppInput`: input
+and the actions they ran) comes with a frame however a host sends it: `Run::queue` asks for
+one for it too (`AppCall::comes_with_frame`), so an app asks for none of its own for it
 (be-sdk's `Delivery::comes_with_frame`, in `Runtime::step`). For what it reads from a watch, an
 editor's events among it, the app asks (`frame-needed`). One the root hears before the app has
 laid out the frame in flight was said before the app began that frame, which meets it
