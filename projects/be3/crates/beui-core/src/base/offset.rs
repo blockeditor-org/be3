@@ -249,6 +249,23 @@ impl OffsetNode {
         off
     }
 
+    /// Whether a scroll within this one that holds what is to be revealed moved in this layout, which
+    /// left what `Document` was told of to invalidate past the first `before`.
+    fn revealed_moves(&self, doc: &Document, host: NodeId, before: usize) -> bool {
+        let kept = match &self.kept {
+            Some((_, Kept::Revealed(target))) => Some(*target),
+            _ => None,
+        };
+        let asked = doc.reveals.get(&host).map(|(target, _)| *target);
+        let Some(target) = asked.or(kept) else {
+            return false;
+        };
+        doc.enclosing_viewers(target)
+            .iter()
+            .take_while(|viewer| **viewer != host)
+            .any(|viewer| doc.invalidated[before..].contains(viewer))
+    }
+
     /// How far to go on from `offset` to show what is to be revealed. The rest of the frame's
     /// layouts keep that in view instead of keeping in place what was shown.
     fn revealed(
@@ -256,7 +273,7 @@ impl OffsetNode {
         doc: &mut Document,
         out: &Rects,
         host: NodeId,
-        main: f32,
+        position: ScrollPosition,
         offset: f32,
         snapping: bool,
     ) -> f32 {
@@ -307,7 +324,9 @@ impl OffsetNode {
             ),
         };
         let (before, after) = doc.offset_insets(host).along(self.direction);
-        let shown = revealed_offset(start - before, end + after, offset, main);
+        // Not past the end, which it would be taken back from: a focus ring may reach over that.
+        let end = (end + after).min(position.content.max(offset + position.viewport));
+        let shown = revealed_offset(start - before, end, offset, position.viewport);
         // At the end it is snapped to, what is as near as counts as the end is shown, or the next
         // layout would snap it back.
         let near = if snapping { END_SLACK } else { 0.0 };
@@ -474,7 +493,14 @@ impl Element for OffsetNode {
             true => 0.0,
             false => reported + self.drift(doc, out, host),
         };
-        let revealed = self.revealed(doc, out, host, main, self.offset + held, snapping);
+        let revealed = match self.revealed_moves(doc, host, invalidated) {
+            // Where it comes to is known once what it is in was laid out where it went.
+            true => {
+                doc.invalidate_after_layout(host);
+                0.0
+            }
+            false => self.revealed(doc, out, host, position, self.offset + held, snapping),
+        };
         doc.report_anchor_shift(outer);
         let shift = held + revealed;
         if shift != 0.0 {
