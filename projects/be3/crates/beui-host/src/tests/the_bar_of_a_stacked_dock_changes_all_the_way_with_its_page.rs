@@ -19,11 +19,10 @@ fn Held(id: u64, menu: bool) -> NodeId {
 fn drawn(harness: &Harness) -> (Vec<f32>, Vec<f32>) {
     let document = harness.document();
     let bar = harness.rect(harness.find("dock.stack"));
-    let mut cuts: Vec<f32> = document
-        .effect_panes(WindowId::MAIN)
+    let mut cuts: Vec<f32> = panes_in(document, WindowId::MAIN)
         .iter()
-        .filter(|(_, pane)| GlassLook::of(&pane.params).is_some_and(|look| look.cut))
-        .map(|(_, pane)| pane.rect.center().x - bar.left())
+        .filter(|pane| GlassLook::of(&pane.params).is_some_and(|look| look.cut))
+        .map(|pane| pane.rect.center().x - bar.left())
         .collect();
     cuts.sort_by(f32::total_cmp);
     let titles = ["dock.below.stack.title", "dock.stack.title"];

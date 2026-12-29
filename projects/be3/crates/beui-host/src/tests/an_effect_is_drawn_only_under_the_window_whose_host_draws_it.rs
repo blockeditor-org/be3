@@ -35,7 +35,7 @@ fn an_effect_is_drawn_only_under_the_window_whose_host_draws_it() {
             context.windows().set_hosted_effect(window, effect);
         }
         harness.frame(Vec::new());
-        [WindowId::MAIN, bar].map(|window| harness.document().effect_panes(window).len())
+        [WindowId::MAIN, bar].map(|window| panes_in(harness.document(), window).len())
     };
     assert_eq!(panes(None), [0, 0]);
     assert_eq!(panes(Some(bar)), [0, 1]);

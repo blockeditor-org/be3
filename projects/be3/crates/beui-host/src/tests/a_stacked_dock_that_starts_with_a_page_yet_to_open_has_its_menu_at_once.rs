@@ -39,11 +39,11 @@ fn a_stacked_dock_that_starts_with_a_page_yet_to_open_has_its_menu_at_once() {
         .set_hosted_effect(WindowId::MAIN, Some(NAME));
     harness.settle();
     let cuts = |harness: &Harness| -> Vec<Rect> {
-        let panes = harness.document().effect_panes(WindowId::MAIN);
+        let panes = panes_in(harness.document(), WindowId::MAIN);
         let cut =
             |pane: &beui::EffectPane| GlassLook::of(&pane.params).is_some_and(|look| look.cut);
-        let panes = panes.into_iter().filter(|(_, pane)| cut(pane));
-        panes.map(|(_, pane)| pane.rect).collect()
+        let panes = panes.into_iter().filter(cut);
+        panes.map(|pane| pane.rect).collect()
     };
     assert_eq!(cuts(&harness), [], "it has no menu yet");
     whole.set(true);

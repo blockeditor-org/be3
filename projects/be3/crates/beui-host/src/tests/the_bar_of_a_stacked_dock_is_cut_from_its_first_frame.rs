@@ -45,9 +45,7 @@ fn the_bar_of_a_stacked_dock_is_cut_from_its_first_frame() {
     // The first tells the dock how narrow it is.
     harness.frame(Vec::new());
     harness.frame(Vec::new());
-    let panes = harness.document().effect_panes(WindowId::MAIN);
-    let looks = panes
-        .iter()
-        .filter_map(|(_, pane)| GlassLook::of(&pane.params));
+    let panes = panes_in(harness.document(), WindowId::MAIN);
+    let looks = panes.iter().filter_map(|pane| GlassLook::of(&pane.params));
     assert_eq!(looks.filter(|look| look.cut).count(), 1, "beside its menu");
 }
