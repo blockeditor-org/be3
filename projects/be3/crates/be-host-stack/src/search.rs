@@ -487,7 +487,7 @@ impl Searching {
     /// Where the server has `block` while a move this device made of it is not taken.
     fn moved_from(&self, peer: &Peer<Store>, block: Uuid) -> Option<Option<BlockParent>> {
         let sending = self.sending.get(&block).copied();
-        sending.or_else(|| peer.moved_from(block))
+        sending.or_else(|| peer.moved(block).map(|(from, _)| from))
     }
 
     /// Queues a block an entry of whose log, at `seq`, the server redacted: its document goes.

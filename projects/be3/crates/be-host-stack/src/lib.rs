@@ -273,10 +273,7 @@ pub struct UnsentEdit {
     pub block: Uuid,
     pub name: Option<String>,
     pub offerable: bool,
-    /// Why the server refused it, in words (`refusal`), when it did rather than access being
-    /// lost (`UnsentBlock::refused`).
-    pub refused: Option<&'static str>,
-    /// Why it was set aside, which `refused` words: none when access to it was lost.
+    /// Why it was set aside: none when access to it was lost.
     pub aside: Option<be_block_client::Unsendable>,
     /// Edits kept on this device that never became a commit (`UnsentBlock::kept_edits`).
     pub kept_edits: usize,
@@ -288,15 +285,20 @@ pub struct UnsentEdit {
 
 /// Why the server refused something of a block, in words for the person; its code goes to the log.
 pub fn refusal(code: be_block_protocol::ErrorCode) -> &'static str {
+    refused_for(code).why()
+}
+
+fn refused_for(code: be_block_protocol::ErrorCode) -> be_wasm_stack_api::Refusal {
     use be_block_protocol::ErrorCode;
+    use be_wasm_stack_api::Refusal;
     match code {
-        ErrorCode::OverQuota => "it would go over a limit",
-        ErrorCode::InvalidRequest => "the server does not take it as it is",
-        ErrorCode::ObjectTooLarge => "it is too large",
-        ErrorCode::ParentCycle => "it would lie in itself",
-        ErrorCode::PolicyRefused => "your organization does not allow it",
-        ErrorCode::PermissionDenied | ErrorCode::BlockNotFound => "you may not do that",
-        _ => "the server would not say why",
+        ErrorCode::OverQuota => Refusal::OverQuota,
+        ErrorCode::InvalidRequest => Refusal::Invalid,
+        ErrorCode::ObjectTooLarge => Refusal::TooLarge,
+        ErrorCode::ParentCycle => Refusal::InItself,
+        ErrorCode::PolicyRefused => Refusal::Policy,
+        ErrorCode::PermissionDenied | ErrorCode::BlockNotFound => Refusal::NotPermitted,
+        _ => Refusal::Unexplained,
     }
 }
 
@@ -313,37 +315,39 @@ pub(crate) fn why(error: &be_block_client::ClientError) -> String {
         ClientError::Content(_) | ClientError::Encoding(_) | ClientError::Unexpected => {
             "something went wrong with it".to_owned()
         }
-        error => error.to_string(),
+        ClientError::Disconnected(_) => "there is no connection to the server".to_owned(),
+        ClientError::TimedOut(_) => "the server did not answer in time".to_owned(),
+        ClientError::Incompatible { .. } | ClientError::NoBuild(_) => {
+            "this version of be-host and the server's do not go together: update it".to_owned()
+        }
+        // These name nothing.
+        ClientError::Unanswered
+        | ClientError::Contended
+        | ClientError::Locked(_)
+        | ClientError::Forged(_)
+        | ClientError::Newer(_)
+        | ClientError::Withheld(_)
+        | ClientError::LogForked(_)
+        | ClientError::Outdated(_)
+        | ClientError::Discarded(_)
+        | ClientError::NothingKept(_)
+        | ClientError::NotYet(_) => error.to_string(),
     }
 }
 
-/// Why edits were set aside among the unsent, in words for the person.
-pub fn aside(why: be_block_client::Unsendable) -> &'static str {
-    let aside = match why {
-        be_block_client::Unsendable::SetAside(aside) => aside,
-        be_block_client::Unsendable::Entries => return "what was said in it could not be sent",
-        be_block_client::Unsendable::Damaged => {
-            return "a change to it is damaged on this device, so neither that nor what was changed since can be sent";
-        }
-    };
-    match aside {
-        // Nothing sends it again by itself.
-        be_block_client::Aside::Refused(be_block_protocol::ErrorCode::OverQuota) => {
-            "it would go over a limit: restore it once there is room"
-        }
-        be_block_client::Aside::Refused(code) => refusal(code),
-        be_block_client::Aside::KeyOutdated => {
-            "it was locked offline with a key someone who lost access may hold"
-        }
-        be_block_client::Aside::Withheld => {
-            "the server did not show who may see it now, so it could not be locked again: restore it later to send it"
-        }
-        be_block_client::Aside::Misplaced => {
-            "it was locked offline under a folder it is not really in: discard it to go on editing"
-        }
-        be_block_client::Aside::Uncombined => {
-            "it could not be combined with others' changes without counting some edits twice. Restoring it may not help: if this device still cannot tell which edits those are, it is set aside again"
-        }
+/// Why edits were set aside among the unsent, as the root's view has it, which words it
+/// (`SetAside::why`).
+pub fn set_aside(why: be_block_client::Unsendable) -> be_wasm_stack_api::SetAside {
+    use be_block_client::{Aside, Unsendable};
+    use be_wasm_stack_api::SetAside;
+    match why {
+        Unsendable::Entries => SetAside::Entries,
+        Unsendable::Damaged => SetAside::Damaged,
+        Unsendable::SetAside(Aside::Refused(code)) => SetAside::Refused(refused_for(code)),
+        Unsendable::SetAside(Aside::KeyOutdated) => SetAside::KeyOutdated,
+        Unsendable::SetAside(Aside::Withheld) => SetAside::Withheld,
+        Unsendable::SetAside(Aside::Misplaced) => SetAside::Misplaced,
+        Unsendable::SetAside(Aside::Uncombined) => SetAside::Uncombined,
     }
 }
 
@@ -2006,7 +2010,7 @@ pub fn unopened(block: Uuid) -> Option<seen::Unopened> {
 pub fn refused_to_make(block: Uuid) -> Option<String> {
     with_seen(|shared| {
         let unsent = shared.unsent.iter().find(|unsent| unsent.block == block)?;
-        let why = aside(unsent.refused?);
+        let why = set_aside(unsent.refused?).why();
         let made = shared.graph.get(block).is_some();
         (!made).then(|| format!("The server refused to make a block of your settings: {why}."))
     })
@@ -2108,7 +2112,6 @@ fn unsent_rows(
                 block,
                 name: named(block).or_else(|| own.then(|| unsent.name.clone()).flatten()),
                 offerable: unsent.may_be_sent(),
-                refused: None,
                 // What was made in the row's block goes with it, whatever it is listed for.
                 aside: unsent.refused.filter(|_| unsent.made_in.is_none()),
                 kept_edits: unsent.kept_edits,
@@ -2116,9 +2119,6 @@ fn unsent_rows(
                 made_in,
             }),
         }
-    }
-    for row in &mut rows {
-        row.refused = row.aside.map(aside);
     }
     rows
 }

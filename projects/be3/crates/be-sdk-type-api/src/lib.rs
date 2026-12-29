@@ -188,6 +188,10 @@ pub mod types {
         pub misread: Option<Misread>,
         /// Whether it is `unreadable` as what it opened on is gone for good (`LoadError::Gone`).
         pub gone: bool,
+        /// Whether others changed the content too, and what was edited here cannot be combined with
+        /// that without counting some edits twice: it is not saved, and tried again with the next
+        /// edit.
+        pub uncombined: bool,
         /// None until the replica has loaded, and once it was released.
         pub undo: Option<UndoState>,
         /// How many local edits (an editor's messages and the host's changes)

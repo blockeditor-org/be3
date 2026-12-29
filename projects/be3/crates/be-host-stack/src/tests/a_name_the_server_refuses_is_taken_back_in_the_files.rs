@@ -51,11 +51,7 @@ fn a_name_the_server_refuses_is_taken_back_in_the_files() {
         "the block stays in the files when they are listed again"
     );
 
-    // The menu counts what waits there: the next is no notice of its own.
-    be_host_base::notices::clear();
+    // Listed beside it, another is told as well.
     set_name(other, Some("n".repeat(70 * 1024)));
-    wait_until("set the other's name aside too", |shared| {
-        shared.unsent.len() == 2 && !shared.draining
-    });
-    assert_eq!(notices_about("among the unsent edits"), [""; 0]);
+    noticed("“Other”");
 }

@@ -1,7 +1,7 @@
 use super::*;
 
 /// The host cannot tell which edits both sides of a merge count, and asked again it would answer
-/// the same: the holder says so once, and neither seals nor asks on a timer. The next edit has it
+/// the same: the holder says so in its status, and neither seals nor asks on a timer. The next edit has it
 /// ask again.
 #[test]
 fn a_merge_that_cannot_be_combined_waits_for_the_next_edit() {
@@ -20,7 +20,7 @@ fn a_merge_that_cannot_be_combined_waits_for_the_next_edit() {
         sim.advance(1_000);
     }
     assert_eq!(sim.resumes, asked, "it asked again");
-    assert_eq!(sim.errors.len(), 1, "{:?}", sim.errors);
+    assert!(sim.devices[0].status.uncombined, "it says so");
     assert!(!sim.devices[0].status.owes_seal);
 
     sim.uncombined = false;
@@ -31,4 +31,5 @@ fn a_merge_that_cannot_be_combined_waits_for_the_next_edit() {
     saved.sort();
     assert_eq!(saved, ["more", "ours", "theirs"]);
     assert!(sim.devices[0].status.clean);
+    assert!(!sim.devices[0].status.uncombined);
 }

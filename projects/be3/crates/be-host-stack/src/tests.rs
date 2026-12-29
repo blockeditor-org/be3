@@ -31,6 +31,7 @@ mod a_block_left_unsealed_that_does_not_open_holds_up_no_other_and_is_sealed_at_
 mod a_block_made_offline_and_damaged_is_offered_to_discard_once_the_server_is_reached;
 mod a_block_made_while_a_listing_is_answered_stays_listed;
 mod a_block_made_while_the_server_is_silent_shows_and_takes_edits_at_once;
+mod a_block_moved_twice_with_both_refused_is_listed_where_it_was;
 mod a_block_named_before_it_arrives_is_created_with_that_name;
 mod a_block_not_on_this_device_loads_until_the_first_connect_ends;
 mod a_block_of_a_type_without_a_module_is_found_by_its_name_until_a_full_put;
@@ -49,6 +50,7 @@ mod a_block_shared_with_a_new_agent_at_once_is_sealed_to_it;
 mod a_block_that_is_nowhere_is_not_made_by_opening_it_and_opens_once_it_is_there;
 mod a_block_the_server_refuses_to_make_leaves_the_files_for_the_unsent_edits;
 mod a_block_waiting_to_be_placed_leaves_a_search_complete_offline;
+mod a_block_whose_damaged_move_is_discarded_is_listed_where_it_was;
 mod a_block_whose_first_join_is_refused_for_now_opens_once_it_succeeds;
 mod a_block_whose_kept_head_does_not_read_is_told_damaged_alone;
 mod a_block_whose_module_does_not_start_is_found_by_its_name_then_its_text;
@@ -315,6 +317,7 @@ mod blocks_made_offline_just_before_a_kill_are_in_their_folder;
 mod blocks_made_online_just_before_a_kill_are_in_their_folder;
 mod blocks_moved_renamed_and_deleted_offline_reach_the_server_on_reconnect;
 mod blocks_renamed_moved_and_deleted_in_folders_offline_stay_so_after_restarts;
+mod blocks_set_aside_together_are_told_in_one_notice_and_each_once;
 mod blocks_that_stay_queued_for_search_hold_up_none_behind_them;
 mod closing_a_block_while_the_server_is_silent_holds_up_no_edit;
 mod content_the_server_refuses_is_not_copied_nor_sent_again_until_an_edit_makes_it_pass;
@@ -365,11 +368,13 @@ mod what_a_block_that_left_a_tree_became_is_read_again_when_a_read_of_it_fails;
 mod what_a_stop_forgets_is_gone_from_the_disk;
 mod what_does_not_combine_with_a_damaged_version_is_told_once_and_waits;
 mod what_is_imported_is_found_by_search;
+mod what_is_refused_as_the_stack_stops_is_told;
 mod what_is_typed_is_found_through_the_workspaces_search_index;
 mod what_is_typed_while_a_log_waits_for_an_update_survives_a_restart;
 mod what_is_typed_while_a_reconnect_waits_on_a_silent_server_survives_a_crash;
 mod what_is_typed_while_a_seal_waits_on_a_silent_server_survives_a_crash_and_is_sent_once;
 mod what_is_written_offline_is_found_by_search;
+mod what_keeps_edits_back_for_two_reasons_is_told_once_of_each;
 mod what_only_moves_how_much_is_left_to_save_is_told_from_what_the_page_shows;
 mod what_waits_behind_a_silent_server_as_the_stack_stops_is_kept_in_order;
 mod what_waits_behind_an_import_as_the_stack_stops_is_kept;
@@ -1611,13 +1616,12 @@ impl Device {
     }
 
     /// Saves `bytes` as what `index` holds, and publishes it.
-    fn overwrite_index(&self, index: Uuid, bytes: Vec<u8>) {
+    fn overwrite(&self, block: Uuid, content_type: Uuid, bytes: Vec<u8>) {
         let peer = std::sync::Arc::clone(&self.peer.borrow());
         self.runtime.block_on(async {
-            let head = peer.remote_head(index).await.expect("the server answers");
-            let write =
-                be_block_client::Write::encoded(be_block_graph::SEARCH_INDEX_TYPE, bytes, head);
-            peer.seal(index, write)
+            let head = peer.remote_head(block).await.expect("the server answers");
+            let write = be_block_client::Write::encoded(content_type, bytes, head);
+            peer.seal(block, write)
                 .await
                 .expect("the other device writes");
             peer.drain(|_| false)
@@ -2454,7 +2458,7 @@ impl Sends {
     fn stand(&mut self, block: Uuid, what: &str) {
         let refused = |shared: &Shared| {
             self.sealed.lock().unwrap().len() > self.stood
-                && (shared.kept_back.get(&block))
+                && (shared.kept_back.get(&(block, crate::worker::Kept::NotTaken)))
                     .is_some_and(|kept| kept.told.contains("does not take"))
                 && shared.owing == 0
                 && shared.waiting == 0
@@ -3059,4 +3063,43 @@ impl BlockContent for Damaged {
     fn decode(_: &[u8]) -> Result<Self, be_block_content::ContentError> {
         Ok(Self)
     }
+}
+
+/// Folders in a workspace: an attic with an orchard in it, a cellar and a loft, sent and asked for.
+/// Answers the attic, the cellar, the loft and the orchard.
+fn four_folders() -> [Uuid; 4] {
+    use be_block_graph::BlockParent;
+    use be_type_workspace::{FolderContent, WorkspaceContent};
+    let made_in = |content_type, parent, name| {
+        let block = Uuid::new_v4();
+        let metadata = be_block_content::BlockMetadata::named(name);
+        create(block, content_type, parent, metadata, None, false);
+        block
+    };
+    let folder = FolderContent::CONTENT_TYPE;
+    let team = made_in(WorkspaceContent::CONTENT_TYPE, BlockParent::Root, "Team");
+    let within = |parent, name| made_in(folder, BlockParent::Block(parent), name);
+    let (attic, cellar) = (within(team, "Attic"), within(team, "Cellar"));
+    let (loft, orchard) = (within(team, "Loft"), within(attic, "Orchard"));
+    wait_until("knew folders", |_| is_known(folder));
+    let listed = be_block_content::ChildChange::Add(orchard);
+    assert!(made(change_child(attic, folder, listed)));
+    let folders = [attic, cellar, loft, orchard];
+    ask_for(folders.map(Query::Block).to_vec());
+    flush_and_send();
+    folders
+}
+
+/// Moves `block` from one folder to another, as an app does: each folder's list, and its place.
+fn move_between(block: Uuid, from: Uuid, to: Uuid) {
+    use be_block_content::ChildChange;
+    let folder = be_type_workspace::FolderContent::CONTENT_TYPE;
+    assert!(made(change_child(to, folder, ChildChange::Add(block))));
+    set_parent(block, be_block_graph::BlockParent::Block(to));
+    let gone = ChildChange::Delete(block);
+    assert!(made(change_child(from, folder, gone)));
+    wait_until("moved it here", |shared| {
+        let lists = |folder| shared.graph.get(folder)?.refers_to(block);
+        lists(from) == Some(false) && lists(to) == Some(true)
+    });
 }

@@ -4749,22 +4749,26 @@ impl Refs {
     }
 
     /// Where the server has `block` while a move of it is not taken, waiting in the outbox or set
-    /// aside among the unsent: where its first came from.
-    pub fn moved_from(&self, block: Uuid) -> Option<Option<BlockParent>> {
+    /// aside among the unsent: where its first came from. And where the last was to go.
+    pub fn moved(&self, block: Uuid) -> Option<(Option<BlockParent>, BlockParent)> {
         let state = self.state.lock().unwrap();
         let aside = state.unsent.get(&block).into_iter();
-        let mut waiting = state
-            .outbox
-            .of(block)
-            .map(|(_, op)| op)
-            .chain(aside.flat_map(|unsent| &unsent.ops));
-        waiting.find_map(|op| match op {
-            Op::Move(moving) if moving.block == block => Some(moving.from),
-            _ => None,
-        })
+        // What was set aside was made before what waits since.
+        let moves = (aside.flat_map(|unsent| &unsent.ops))
+            .chain(state.outbox.of(block).map(|(_, op)| op))
+            .filter_map(|op| match op {
+                Op::Move(moving) if moving.block == block => Some(moving),
+                _ => None,
+            });
+        let mut moved = None;
+        for moving in moves {
+            let (from, _) = moved.unwrap_or((moving.from, moving.parent));
+            moved = Some((from, moving.parent));
+        }
+        moved
     }
 
-    /// The blocks whose moves wait in the outbox, each with where it came from (`moved_from`).
+    /// The blocks whose moves wait in the outbox, each with where it came from (`moved`).
     pub fn moves(&self) -> HashMap<Uuid, Option<BlockParent>> {
         let state = self.state.lock().unwrap();
         let mut moves = HashMap::new();

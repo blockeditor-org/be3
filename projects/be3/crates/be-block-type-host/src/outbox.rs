@@ -42,7 +42,7 @@ impl Sent {
         let missed: HashSet<Uuid> = drained
             .iter()
             .filter_map(|outcome| match outcome {
-                // No commit: a move or a definition.
+                // Let go of, and no commit.
                 Drained::Refused {
                     restored: Some(_), ..
                 } => None,

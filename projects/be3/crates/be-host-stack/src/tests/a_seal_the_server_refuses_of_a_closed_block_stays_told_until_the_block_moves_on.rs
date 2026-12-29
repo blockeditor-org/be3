@@ -39,6 +39,8 @@ fn a_seal_the_server_refuses_of_a_closed_block_stays_told_until_the_block_moves_
     wait_until("told the seal was refused", |shared| {
         shared.connected && shared.waiting == 0 && !shared.draining && told(shared)
     });
+    noticed("does not take");
+    be_host_base::notices::clear();
     flush_and_send();
     assert!(with_shared(told).expect("the stack is running"));
 
@@ -51,7 +53,7 @@ fn a_seal_the_server_refuses_of_a_closed_block_stays_told_until_the_block_moves_
     // The replica opened on the journal owes the seal itself, and is refused it.
     wait_until("owes a seal for the long prefix", |shared| shared.owing > 0);
     sends.stand(block, "told the seal was refused again");
-    assert_eq!(notices_about("does not take").len(), 1, "told anew");
+    assert_eq!(notices_about("does not take"), [""; 0], "told anew");
     editor.operate(Database::set_prefix("ROW"));
     flush_and_send();
     wait_until("told nothing is wrong any more", |shared| {
