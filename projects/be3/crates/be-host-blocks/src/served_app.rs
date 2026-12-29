@@ -358,6 +358,7 @@ impl<H: ServingHost + Default> ServedApp<H> {
                 self.serving.publish(open, value);
             }
         }
+        self.serving.serve_held(&mut self.outside);
         let mut messages = self.serving.pass(&self.outside, &|instance| {
             self.wires.get(&instance).is_some_and(EditorWire::listens)
         });
