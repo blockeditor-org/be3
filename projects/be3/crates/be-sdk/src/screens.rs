@@ -793,12 +793,13 @@ impl Screens {
         let mut owes = false;
         for (instance, session) in &mut self.sessions {
             if everything || reporting.contains(instance) || woken.contains(instance) {
-                session.outbound();
-                owes |= session.owes_report();
+                // No frame takes the mark of one never drawn: the turn it takes here does, and what
+                // it hears during that turn marks it for another.
                 if session.unseen() {
-                    // One never drawn has no frame take its mark: its turn just did.
                     self.dirty.editors().remove(instance);
                 }
+                session.outbound();
+                owes |= session.owes_report();
             }
         }
         owes
