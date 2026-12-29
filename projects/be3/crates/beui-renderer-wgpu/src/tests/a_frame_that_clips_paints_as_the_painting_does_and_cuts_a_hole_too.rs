@@ -23,18 +23,24 @@ fn a_frame_that_clips_paints_as_the_painting_does_and_cuts_a_hole_too() {
     // Between pixels, but for what puts it on them.
     self::drawn(1.5, vec2(1.3, 0.45));
 
+    let mut document = build(move || {
+        view! {
+            <Root clear_color={Color32::WHITE}>
+                <Frame padding=BOX>
+                    <Frame clip=true radius=20.0>
+                        <Hole />
+                    </Frame>
+                </Frame>
+            </Root>
+        }
+    });
     let context = Context::new(beui_font_skrifa::SkrifaFonts::default());
     let mut target = Target::in_format(wgpu::TextureFormat::Rgba8Unorm);
     target.draw_in(
         &context,
-        Color32::TRANSPARENT,
+        Color32::WHITE,
         |_| Repaint::Everything,
-        |painter| {
-            painter.rect_filled(everything(), 0.0, Color32::WHITE);
-            painter
-                .with_round_clip(everything().expand(-8.0), 20.0.into())
-                .punch(everything(), 0.0);
-        },
+        |painter| document.show(painter.ctx(), everything()),
     );
     let drawn = target.read();
     assert_eq!(drawn.pixel(9, 9), [255; 4], "its corner is no hole");

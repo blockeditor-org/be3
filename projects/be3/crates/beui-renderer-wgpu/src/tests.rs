@@ -137,7 +137,9 @@ use std::cell::RefCell;
 
 use crate::Draw;
 use crate::DrawAt;
+use beui_core::base::embed::EmbedSlot;
 use beui_core::context::Context;
+use beui_core::current::with_document;
 use beui_core::document::Document;
 use beui_core::filter::{ColorVision, Filter};
 use beui_core::painter::Painter;
@@ -148,6 +150,17 @@ use beui_view::primitives::*;
 use beui_view::reactive::*;
 
 const SIZE: u32 = 64;
+
+/// Leaves its rect to what the host shows behind the surface.
+#[component]
+fn Hole() -> NodeId {
+    let state = EmbedSlot::new().0.value();
+    with_document(move |document| {
+        let embed = document.create_embed(state);
+        document.set_embed_punch(embed, true);
+        embed.id()
+    })
+}
 
 thread_local! {
     /// How many layers the renderers of this test's thread have drawn a hole or a fade on.
@@ -453,7 +466,7 @@ impl Target {
         self.renderer.prepare(
             &self.queue,
             output.main(),
-            vec2(SIZE as f32, SIZE as f32) / context.pixels_per_point(),
+            vec2(SIZE as f32, SIZE as f32),
             context.pixels_per_point(),
             repaint,
         );

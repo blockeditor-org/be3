@@ -298,8 +298,8 @@ fn a_bar_of_many_tools(chosen: bool) -> DocumentTest {
     };
     use beui::dock_host::styled::DockHost;
     use beui::icons::ICON_X;
-    use beui::styled::Frame;
     use beui::reactive::*;
+    use beui::styled::Frame;
     use beui::styled::ToggleButton;
 
     const STAGE: u64 = 1;
@@ -309,35 +309,37 @@ fn a_bar_of_many_tools(chosen: bool) -> DocumentTest {
     let document = build(move || {
         let layout = DockingLayout::<u64>::new();
         view! {
-            <Root><DockHost>
-                <Docking layout focus=STAGE>
-                    <DockPane id="stage">
-                        <DockTab id=STAGE title="Stage">
-                            <Frame />
-                        </DockTab>
-                    </DockPane>
-                    <DockBar
-                        id=9_u64
-                        parent=STAGE
-                        placement={DockBarPlacement::Over(DockEdge::Bottom, DockAlign::Center)}
-                    >
-                        <DockBarSurface label="Tools" @test_id="bar">||
-                            <Frame @test_id="grip">
-                                <DockBarGrip />
-                            </Frame>
-                            <ForEach value={(0..TOOLS).collect::<Vec<_>>()}>|tool: usize|
-                                <ToggleButton
-                                    icon_only=true
-                                    glyph=ICON_X
-                                    label={format!("Tool {tool}")}
-                                    pressed={create_signal(chosen)}
-                                    @test_id={format!("tool.{tool}")}
-                                />
-                            </ForEach>
-                        </DockBarSurface>
-                    </DockBar>
-                </Docking>
-            </DockHost></Root>
+            <Root>
+                <DockHost>
+                    <Docking layout focus=STAGE>
+                        <DockPane id="stage">
+                            <DockTab id=STAGE title="Stage">
+                                <Frame />
+                            </DockTab>
+                        </DockPane>
+                        <DockBar
+                            id=9_u64
+                            parent=STAGE
+                            placement={DockBarPlacement::Over(DockEdge::Bottom, DockAlign::Center)}
+                        >
+                            <DockBarSurface label="Tools" @test_id="bar">||
+                                <Frame @test_id="grip">
+                                    <DockBarGrip />
+                                </Frame>
+                                <ForEach value={(0..TOOLS).collect::<Vec<_>>()}>|tool: usize|
+                                    <ToggleButton
+                                        icon_only=true
+                                        glyph=ICON_X
+                                        label={format!("Tool {tool}")}
+                                        pressed={create_signal(chosen)}
+                                        @test_id={format!("tool.{tool}")}
+                                    />
+                                </ForEach>
+                            </DockBarSurface>
+                        </DockBar>
+                    </Docking>
+                </DockHost>
+            </Root>
         }
     });
     let mut test = DocumentTest::new(document, size);
