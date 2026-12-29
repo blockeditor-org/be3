@@ -11,6 +11,7 @@ use crate::sheet::AnchoredSheet;
 use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, use_text_room};
 use crate::theme::{field_border, use_tap_height, use_theme};
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
+use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{ChoiceItem, PopupHandle, SelectOptionHandle, SelectTriggerHandle};
 use beui_view::reactive::NodeId;
@@ -36,8 +37,8 @@ fn default_width() -> Length {
     }
 }
 
-/// In an upright bar it is as wide as a tool, its value small over its arrow and cut short; the list
-/// it opens is as wide as ever.
+/// In an upright bar it is as wide as a tool, its value small over its arrow and cut short, which a
+/// tooltip shows whole after its name; the list it opens is as wide as ever.
 #[component]
 pub fn Select<T>(
     #[prop(default = ComponentRef::new())] api: ComponentRef<crate::SelectApi<T>>,
@@ -83,6 +84,7 @@ fn TriggerFace(
     width: Prop<Length>,
 ) -> NodeId {
     let SelectTriggerHandle {
+        title,
         label,
         hovered,
         focused,
@@ -95,6 +97,10 @@ fn TriggerFace(
             placeholder if placeholder.is_empty() => "Select...".to_owned(),
             placeholder => placeholder,
         })
+    });
+    let whole = create_memo(move || match title.get() {
+        title if title.is_empty() => label_text.get(),
+        title => format!("{title}: {}", label_text.get()),
     });
     let theme = use_theme();
     let border = create_memo(move || {
@@ -146,7 +152,7 @@ fn TriggerFace(
     // As wide as the field over its arrow too, which cuts it short.
     let across = upright_or(place, Some(Align::Stretch), None);
     let grow = upright_or(place, 0.0, 1.0);
-    view! {
+    let field = view! {
         <Frame width={width} focus={focused} focus_offset=Stroke::Focus radius=Radius::Md>
             <Frame height align={inner} fill={fill} border={border} radius=Radius::Md padding>
                 <List direction align=Align::Center spacing>
@@ -166,6 +172,12 @@ fn TriggerFace(
                 </List>
             </Frame>
         </Frame>
+    };
+    if place.never_upright() {
+        return field;
+    }
+    view! {
+        <Tooltip label={whole} disabled={move || !place.get().upright()}>{field}</Tooltip>
     }
 }
 

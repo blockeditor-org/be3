@@ -8,11 +8,16 @@ use beui_components_styled::text::provide_on_glass;
 use beui_components_styled::tokens::{CornerSet, Padding, Space};
 use beui_components_styled::toolbar::Toolbar;
 use beui_components_unstyled::menu::MenuNodes;
+use beui_view::measure::window_rect;
+use beui_view::nodes::TreeNode;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::icons::{ICON_GRIP_HORIZONTAL, ICON_GRIP_VERTICAL};
-use beui_view::types::{Align, Direction, FingerClaim, PointerPress};
+use beui_view::types::{
+    Align, Align2, Direction, FingerClaim, PointerInput, PointerPress, PointerStage, Pos2, Rect,
+    pos2, vec2,
+};
 
 use crate::{DockBarControl, use_dock_bar};
 
@@ -33,16 +38,20 @@ pub const BAND_FILL: ColorRole = ColorRole::Surface;
 pub const PLATE_EDGE: Space = Space::Xs2;
 /// How far from a bar's rounded ends what is no piece of it stands, clear of the curve.
 const BAR_END: Space = Space::Md;
-/// How far from the round end of a bar in pieces a field stands, whose corners would meet the curve
-/// where a tool's icon is well clear of it.
-const FIELD_END: Space = Space::Lg;
+/// How far from the pieces beside it, or a bar's round end, what is no piece of the bar stands: a
+/// field's corners would meet the curve where a tool's icon is well clear of it.
+const INSET: Space = Space::Lg;
+
+/// What lies between the tools of the bar around, for those in a line of their own.
+#[derive(Clone, Copy)]
+struct Spacing(Memo<Space>);
 
 /// The surface of a dock's bar, around a [`Toolbar`] of its `children`: raised and rounded where
 /// it floats over its page, flat in a band beside it. Over the page of a dock that shows one tab at
 /// a time it is made as that dock's own bar is: of pieces, one for each of its buttons, that it cuts to its round ends. What is no button
 /// is in a [`DockBarInset`]. Offered less than it needs, it lets `.shrink(..)`
 /// children narrow (through `least_length`) before it scrolls, with no scroll bar: that would lie over
-/// its tools, the last of which is cut where there is more.
+/// its tools, the last of which is cut where there is more. Pressing that one brings it in whole.
 #[component]
 pub fn DockBarSurface(
     /// What its tools are for.
@@ -85,9 +94,18 @@ pub fn DockBarSurface(
         (false, Direction::Horizontal) => Padding::symmetric(BAR_END, Space::Xs),
         (false, Direction::Vertical) => Padding::symmetric(Space::Xs, BAR_END),
     });
-    let spacing = between_tools(bar, spacing);
+    // Nothing, where they are pieces of it.
+    let spacing = create_memo(move || match pieces.get() {
+        true => Space::None,
+        false => spacing.get(),
+    });
+    provide_context(Spacing(spacing));
     view! {
-        <Interactive @node_ref=&surface press_focus=false>
+        <Interactive
+            @node_ref=&surface
+            press_focus=false
+            on_pointer={reveal_cut(surface, direction)}
+        >
             <Pane material fill border radius corners=CornerSet::ALL clip={pieces}>
                 <PanelList direction={direction} spacing=Space::None>
                     <ListItem shrink=1.0>
@@ -107,28 +125,60 @@ pub fn DockBarSurface(
     }
 }
 
-/// What lies between a bar's tools: nothing where they are pieces of it.
-fn between_tools(bar: Option<DockBarControl>, spacing: Prop<Space>) -> Memo<Space> {
-    create_memo(move || match bar.is_some_and(|bar| bar.over_stacked()) {
-        true => Space::None,
-        false => spacing.get(),
+/// Brings a tool that the bar cuts off into it whole once it has been pressed, and some of the one
+/// after it, so a mouse that has no wheel gets to them all. A finger scrolls the bar.
+fn reveal_cut(bar: NodeRef, direction: Memo<Direction>) -> Callback<PointerInput, bool> {
+    let pressed = StoredCell::new(None::<NodeId>);
+    let at = move |pos: Pos2| {
+        let tools = bar.try_get()?.focusables_within();
+        // The innermost: the scroll they are in takes the focus as well, as it overflows.
+        tools
+            .into_iter()
+            .rfind(|tool| window_rect(*tool).is_some_and(|rect| rect.contains(pos)))
+    };
+    Callback::new(move |input: PointerInput| {
+        match input.stage {
+            PointerStage::Down if !input.pointer.is_touch() => pressed.set(at(input.pos)),
+            PointerStage::Up => {
+                let tool = pressed.replace(None).filter(|_| input.inside);
+                let direction = direction.get_untracked();
+                let part = tool.and_then(|tool| {
+                    let shown = window_rect(bar.try_get()?)?;
+                    Some((tool, whole(window_rect(tool)?, shown, direction)?))
+                });
+                if let Some((tool, part)) = part {
+                    tool.reveal_part(part);
+                }
+            }
+            PointerStage::Cancel => pressed.set(None),
+            _ => {}
+        }
+        false
     })
+}
+
+/// The part of a tool to show, in fractions of its size, where `shown` cuts it: all of it, and as
+/// much beside it as shows that the bar goes on.
+fn whole(tool: Rect, shown: Rect, direction: Direction) -> Option<Rect> {
+    let (before, after) = (shown.min - tool.min, tool.max - shown.max);
+    let cut = direction.main(before) > 0.5 || direction.main(after) > 0.5;
+    let more = vec2(0.5, 0.5);
+    cut.then(|| Rect::from_min_max(Pos2::ZERO - more, pos2(1.0, 1.0) + more))
 }
 
 /// Tools of a [`DockBarSurface`] that come and go together, in a line of their own that goes the way
 /// the bar does. Where its tools are pieces these are too, from one side of it to the other.
 #[component]
-pub fn DockBarTools(
-    #[prop(default = Space::Xs2)] spacing: Prop<Space>,
-    #[prop(children)] children: Build<Children<ListItem>>,
-) -> NodeId {
+pub fn DockBarTools(#[prop(children)] children: Build<Children<ListItem>>) -> NodeId {
     let bar = use_dock_bar();
     let direction = create_memo(move || bar.map_or(Direction::Horizontal, |bar| bar.direction()));
     let align = create_memo(move || match bar.is_some_and(|bar| bar.over_stacked()) {
         true => Align::Stretch,
         false => Align::Center,
     });
-    let spacing = between_tools(bar, spacing);
+    let spacing = use_context::<Spacing>().map_or(Prop::Static(Space::Xs2), |Spacing(spacing)| {
+        spacing.into_prop()
+    });
     view! {
         <PanelList direction align spacing>{children.call()}</PanelList>
     }
@@ -137,26 +187,21 @@ pub fn DockBarTools(
 /// What is no button in a [`DockBarSurface`], such as a text or a field: clear of the buttons beside it
 /// where they are pieces of that bar, and of an upright one's sides.
 #[component]
-pub fn DockBarInset(
-    /// Whether it stands last now, and so clear of the curve the bar is cut to.
-    #[prop(default = true)]
-    last: Prop<bool>,
-    children: Child,
-) -> NodeId {
-    let last = last.memo();
+pub fn DockBarInset(children: Child) -> NodeId {
     let bar = use_dock_bar();
     let padding = create_memo(move || {
         let Some(bar) = bar.filter(|bar| bar.over_stacked()) else {
             return Padding::ZERO;
         };
-        let end = if last.get() { FIELD_END } else { BAR_END };
         match bar.direction() {
-            Direction::Horizontal => Padding::symmetric(BAR_END, Space::None).right(end),
-            Direction::Vertical => Padding::symmetric(Space::Xs, BAR_END).bottom(end),
+            Direction::Horizontal => Padding::horizontal(INSET),
+            Direction::Vertical => Padding::symmetric(Space::Xs, INSET),
         }
     });
     view! {
-        <PanelFrame padding>{children}</PanelFrame>
+        <PanelFrame padding align={Align2::new(Align::Stretch, Align::Center)}>
+            {children}
+        </PanelFrame>
     }
 }
 

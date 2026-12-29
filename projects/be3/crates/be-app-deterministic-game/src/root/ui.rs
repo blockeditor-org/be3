@@ -21,7 +21,7 @@ pub(crate) mod moves;
 mod play;
 mod skin;
 
-use beui::{Align, Align2, Direction};
+use beui::{Align, Direction};
 use board::Stage;
 use layout::Layout;
 use moves::MoveTable;
@@ -409,7 +409,7 @@ fn ActionBar(panel: Panel) -> NodeId {
             <Frame @test_id={"game.actions.grip"}>
                 <DockBarGrip />
             </Frame>
-            <DockBarInset last={move || controls.with(Vec::is_empty)}>
+            <DockBarInset>
                 <SeatPicker game seat />
             </DockBarInset>
             <Controls game controls editable />
@@ -466,7 +466,7 @@ fn Controls(
     editable: Memo<bool>,
 ) -> NodeId {
     view! {
-        <DockBarTools spacing=Space::Sm>||
+        <DockBarTools>||
             <ForEach value={controls}>|action: Action|
                 <ControlButton game action editable={editable} />
             </ForEach>
@@ -503,13 +503,10 @@ fn ControlButton(game: Stored<Rc<dyn GameModel>>, action: Action, editable: Memo
                 }}
             >|| {
                 let confirm = confirm.clone(); let effect = effect.clone(); let question = question.clone(); view! {
-                    <DockBarTools spacing=Space::Xs>||
-                        <Frame
-                            padding={Padding::symmetric(Space::Sm, Space::Xs2)}
-                            align={Align2::CENTER}
-                        >
+                    <DockBarTools>||
+                        <DockBarInset>
                             <Text style=TextStyle::CAPTION>{question}</Text>
-                        </Frame>
+                        </DockBarInset>
                         <Button
                             icon_only=true
                             glyph=ICON_CHECK
@@ -588,7 +585,7 @@ fn ChoiceButtons(play: Play) -> NodeId {
     let choices = play.choices;
     let cancel = move || play.cancel();
     view! {
-        <DockBarTools spacing=Space::Sm>||
+        <DockBarTools>||
             <ForEach value={choices}>|action: Action| {
                 let index = action.index;
                 view! {
