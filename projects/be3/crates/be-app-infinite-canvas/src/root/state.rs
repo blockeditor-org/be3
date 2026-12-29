@@ -666,6 +666,8 @@ pub(crate) struct CanvasState {
     pub(crate) entered_group: Signal<Option<Uuid>>,
     pub(crate) gesture: Signal<Option<Gesture>>,
     pub(crate) focused_editor: Signal<Option<Uuid>>,
+    /// How many times an editor was entered (`ChildMode::Active`).
+    pub(crate) entered: Signal<u64>,
     pub(crate) editing_text: Signal<Option<Uuid>>,
     labels: Memo<Ready<HashMap<Uuid, BlockLabel>>>,
     types: Memo<HashMap<Uuid, Uuid>>,
@@ -719,6 +721,7 @@ impl CanvasState {
         let entered_group = create_signal(None);
         let gesture = create_signal(None);
         let focused_editor = create_signal(None);
+        let entered = create_signal(0);
         let editing_text = create_signal(None);
         let dependencies = editor.blocks(BlockQuery::References(editor.block_id()));
         let references = create_memo(move || dependencies.get());
@@ -858,6 +861,7 @@ impl CanvasState {
             entered_group,
             gesture,
             focused_editor,
+            entered,
             editing_text,
             labels,
             types,
@@ -1026,14 +1030,9 @@ impl CanvasState {
     }
 
     pub(crate) fn report_child(&self, entity: Uuid, state: ChildState) {
-        let released = self
-            .cells
-            .value()
-            .children
-            .borrow()
-            .get(&entity)
-            .is_some_and(|held| held.active && !state.active);
-        if released && self.focused_editor.get_untracked() == Some(entity) {
+        if self.focused_editor.get_untracked() == Some(entity)
+            && state.left(self.entered.get_untracked())
+        {
             self.focus_editor(None);
         }
         self.cells
@@ -1759,6 +1758,9 @@ impl CanvasState {
     }
 
     pub(crate) fn focus_editor(&self, entity: Option<Uuid>) {
+        if entity.is_some() {
+            self.entered.update(|entered| *entered += 1);
+        }
         self.focused_editor.set(entity);
     }
 

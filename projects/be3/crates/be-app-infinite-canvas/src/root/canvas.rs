@@ -769,7 +769,7 @@ fn EntityEmbed(state: CanvasState, id: Uuid, scale: Memo<f32>) -> CanvasItem {
     let mode = create_memo(move || match entity.get() {
         Some(entity) => match entity.shape {
             CanvasShape::Editor => match state.focused_editor.get() == Some(id) {
-                true => ChildMode::Active,
+                true => ChildMode::Active(state.entered.get()),
                 false => match (
                     state.shows_preview(id),
                     state.works_in_place(id) && large.get(),

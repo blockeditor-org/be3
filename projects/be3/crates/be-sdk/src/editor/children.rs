@@ -14,6 +14,8 @@ pub struct ChildState {
     pub placed: bool,
     pub available: bool,
     pub active: bool,
+    /// The serial of the `ChildMode::Active` it is placed in, once the host took that back.
+    pub taken_back: u64,
     /// What its editor says of itself.
     pub said: EditorState,
     /// Whether it is a picker showing a card the size it wants, which its placer frames.
@@ -50,6 +52,12 @@ impl ChildState {
         }
     }
 
+    /// Whether it is out of what it was entered with, `ChildMode::Active(entered)`: the host took
+    /// that back, or it is placed no more, as in a row out of view.
+    pub fn left(&self, entered: u64) -> bool {
+        !self.placed || self.taken_back >= entered
+    }
+
     pub fn of(host: &Host, child: Option<ChildId>) -> Self {
         let Some(status) = child.and_then(|child| host.child_status(child)) else {
             return Self {
@@ -61,6 +69,7 @@ impl ChildState {
             placed: true,
             available: status.available,
             active: status.active,
+            taken_back: status.taken_back,
             card: status.card,
             said: status.state,
             interaction: Some(status.interaction),

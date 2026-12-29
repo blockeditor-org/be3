@@ -516,6 +516,7 @@ struct ChildStatus
   29 card
   30 unresponsive
   31 reopens
+  32 taken_back
 
 struct Color
   1 red

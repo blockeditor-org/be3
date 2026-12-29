@@ -544,6 +544,7 @@ struct ShownChild
   12 frame
   13 card
   14 reopens
+  15 taken_back
 
 struct ShownDialog
   1 content

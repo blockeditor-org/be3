@@ -98,6 +98,7 @@ pub fn child_status<H: ServingHost + Default>(
         frame: be_sdk_api::ops::decode(&child.frame).unwrap_or_default(),
         available,
         active: available && child.active,
+        taken_back: child.taken_back,
         interaction: described.map_or(InteractionMode::Preview, |editor| editor.interaction),
         capabilities: described
             .map_or_else(EditorCapabilities::default, |editor| editor.capabilities),
@@ -153,6 +154,7 @@ fn window_status(
         frame: Default::default(),
         available,
         active: available && child.active,
+        taken_back: child.taken_back,
         interaction: InteractionMode::Preview,
         capabilities: EditorCapabilities::default(),
         resize: ResizeMode::None,
