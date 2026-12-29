@@ -17,6 +17,7 @@ fn a_workspace_gone_into_in_the_picker_is_where_it_adds() {
     host.wait("Heading \"New in Team\"");
     choose_type(&mut host, "Text");
     host.wait("Pane \"Text\"");
+    host.wait("TreeItem \"Team\" description=\"1 item\"");
     let team = file_row(&mut host, "Team");
     let text = file_row(&mut host, "Text");
     let (team, text) = (host.place(&team), host.place(&text));
