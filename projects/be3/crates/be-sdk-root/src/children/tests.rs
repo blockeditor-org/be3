@@ -341,7 +341,13 @@ fn looked_at(count: u64, place: Place) -> Visits {
             let layers = kept.get(|| {
                 let mut layers = Vec::new();
                 if let Some(layer) = parent.layer(main.screen, Pos2::ZERO) {
-                    children.layers(&main, (layer, Vec::new()), None, &mut layers, &mut Escaping::default());
+                    children.layers(
+                        &main,
+                        (layer, Vec::new()),
+                        None,
+                        &mut layers,
+                        &mut Escaping::default(),
+                    );
                 }
                 layers
             });

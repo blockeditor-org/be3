@@ -1,8 +1,8 @@
 use be_lib_geometry::{Pos2, Rect, Vec2, pos2};
 
 use crate::color::Color32;
-use crate::layout::Sides;
 use crate::effect::EffectSlab;
+use crate::layout::Sides;
 use crate::window::WindowId;
 
 /// What an open layer makes inert beneath it: a mechanism a core keeps for the layer. Which one

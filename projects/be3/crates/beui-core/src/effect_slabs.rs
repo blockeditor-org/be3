@@ -89,7 +89,10 @@ impl Document {
         let slabs = self.slabs_of(effect, self.escaped_panes(effect, overlay), &[]);
         let slabs = slabs.into_iter();
         slabs
-            .map(|(_, slab)| slab.scaled(to_host.scale.x).translated(to_host.origin.to_vec2()))
+            .map(|(_, slab)| {
+                slab.scaled(to_host.scale.x)
+                    .translated(to_host.origin.to_vec2())
+            })
             .collect()
     }
 

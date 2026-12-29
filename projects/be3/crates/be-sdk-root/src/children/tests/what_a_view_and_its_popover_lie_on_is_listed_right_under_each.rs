@@ -16,7 +16,7 @@ fn what_a_view_and_its_popover_lie_on_is_listed_right_under_each() {
         let mut escaping = Escaping::default();
         let page = app.layer(ScreenId(1), Pos2::ZERO).expect("the page shows");
         let page = app.lying(page);
-        children.layers(&screen(), page, &mut layers, &mut escaping);
+        children.layers(&screen(), page, None, &mut layers, &mut escaping);
         children.anchored_layers(&app, None, &mut layers, &mut escaping);
 
         let [page, popover] = [1, 2].map(|screen| app.layer_id(ScreenId(screen)));

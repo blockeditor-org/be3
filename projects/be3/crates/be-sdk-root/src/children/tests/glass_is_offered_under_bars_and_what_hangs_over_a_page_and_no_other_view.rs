@@ -15,6 +15,7 @@ fn glass_is_offered_under_bars_and_what_hangs_over_a_page_and_no_other_view() {
                 scale: be_lib_geometry::vec2(1.0, 1.0),
             },
             bounds: rect((0.0, 0.0), (400.0, 300.0)),
+            insets: Default::default(),
         };
         let place = placed(rect((0.0, 0.0), (100.0, 100.0)), ChildMode::Live);
         let screens = || {

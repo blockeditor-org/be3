@@ -1,8 +1,8 @@
 //! A frame of the document: what it follows of its context, the input it takes, layout, what
 //! it places after layout, paint and what it publishes, in that order (`show_content`).
 
-use crate::effect_slabs::HostedEffects;
 use super::*;
+use crate::effect_slabs::HostedEffects;
 use beui_types::{Key, KeyChord, Modifiers};
 
 impl Document {

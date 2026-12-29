@@ -783,9 +783,7 @@ impl Document {
         hosted: &str,
         overlay: NodeOf<OverlayNode>,
     ) -> Vec<(NodeId, EffectPane)> {
-        self.panes_where(hosted, |node| {
-            self.shows_in(node) == Some(Some(overlay))
-        })
+        self.panes_where(hosted, |node| self.shows_in(node) == Some(Some(overlay)))
     }
 
     fn panes_where(

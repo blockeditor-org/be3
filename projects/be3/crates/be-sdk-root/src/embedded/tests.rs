@@ -251,12 +251,7 @@ pub(crate) fn draws_hung(app: &Embedded, at: Rect, slabs: &[(ScreenId, EffectSla
     state.take_in(sent, false);
 }
 
-fn hang(
-    sent: &mut [Heard],
-    anchor: be_sdk_api::ViewAnchor,
-    rect: Rect,
-    scrim: Option<Scrim>,
-) {
+fn hang(sent: &mut [Heard], anchor: be_sdk_api::ViewAnchor, rect: Rect, scrim: Option<Scrim>) {
     for heard in sent {
         let Heard::LaidOut(commit) = heard else {
             continue;

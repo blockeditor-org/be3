@@ -66,7 +66,10 @@ fn the_bar_of_a_stacked_dock_changes_all_the_way_with_its_page() {
         }
     });
     let mut harness = Harness::sized(document, VIEWPORT);
-    harness.context().windows().set_hosted_effect(Some(NAME));
+    harness
+        .context()
+        .windows()
+        .set_hosted_effect(WindowId::MAIN, Some(NAME));
     harness.settle();
     let bar = harness.rect(harness.find("dock.stack")).width();
     assert_eq!(drawn(&harness), (vec![], vec![1.0]), "of the files");

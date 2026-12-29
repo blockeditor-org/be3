@@ -12,8 +12,8 @@ use be_lib_window_system::window::WindowState;
 use be_sdk::accesskit::{ActionRequest, Affine, TreeUpdate};
 use be_sdk::driver::{Damage, Driver, Ran, Regions, Surface, Surfaces};
 use be_sdk::{
-    Claim, Description, Editor, EffectSlab, Frame, HostView, Input, Module, ShownView, Stopped, TimedInput,
-    ViewHandler, ViewId, ViewPlacement, ViewRef,
+    Claim, Description, Editor, EffectSlab, Frame, HostView, Input, Module, ShownView, Stopped,
+    TimedInput, ViewHandler, ViewId, ViewPlacement, ViewRef,
 };
 #[cfg(target_arch = "wasm32")]
 use be_sdk::{PaintTarget, SurfaceGpu, SurfaceRect};
@@ -24,10 +24,10 @@ use beui_core::program::Program;
 use beui_core::window::WindowHosting;
 use beui_runner::renderer::Loaded;
 use beui_runner::{Incoming, Runner};
+use beui_types::geometry::Region;
 use beui_types::window::{
     HostPlacement, WindowId, WindowPlacement, WindowReport, WindowRequest, WindowRequests,
 };
-use beui_types::geometry::Region;
 use beui_types::{ActionGroup, Pos2, Rect, Sides, Vec2, vec2};
 
 use be_sdk_beui_platform_api::{

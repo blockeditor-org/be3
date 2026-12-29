@@ -26,12 +26,7 @@ pub(crate) fn hosted(offers: &[String]) -> Option<&'static str> {
     offers.iter().any(|name| name == glass).then_some(glass)
 }
 
-pub(crate) fn set_space(
-    context: &Context,
-    window: WindowId,
-    region: &ShownView,
-    ratio: f32,
-) {
+pub(crate) fn set_space(context: &Context, window: WindowId, region: &ShownView, ratio: f32) {
     let space = region.anchor_space.map(|space| LayerSpace {
         to_host: HostTransform {
             origin: space.to_host.origin,

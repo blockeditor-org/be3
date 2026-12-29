@@ -38,7 +38,10 @@ fn the_bar_of_a_stacked_dock_is_cut_from_its_first_frame() {
         }
     });
     let mut harness = Harness::sized(document, VIEWPORT);
-    harness.context().windows().set_hosted_effect(Some(NAME));
+    harness
+        .context()
+        .windows()
+        .set_hosted_effect(WindowId::MAIN, Some(NAME));
     // The first tells the dock how narrow it is.
     harness.frame(Vec::new());
     harness.frame(Vec::new());

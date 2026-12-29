@@ -59,6 +59,9 @@ fn what_a_picture_lies_on_is_kept_replaced_and_gone_with_it() {
         draws_lying(&app, 21, &[(BAR, glass(60.0))]);
         app.show_editor(EDITOR, Vec::new());
         draws_lying(&app, 31, &[]);
-        assert!(app.state.borrow().slabs.is_empty(), "gone with its editor's screens");
+        assert!(
+            app.state.borrow().slabs.is_empty(),
+            "gone with its editor's screens"
+        );
     });
 }

@@ -33,7 +33,10 @@ fn a_stacked_dock_that_starts_with_a_page_yet_to_open_has_its_menu_at_once() {
         }
     });
     let mut harness = Harness::sized(document, VIEWPORT);
-    harness.context().windows().set_hosted_effect(Some(NAME));
+    harness
+        .context()
+        .windows()
+        .set_hosted_effect(WindowId::MAIN, Some(NAME));
     harness.settle();
     let cuts = |harness: &Harness| -> Vec<Rect> {
         let panes = harness.document().effect_panes(WindowId::MAIN);

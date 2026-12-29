@@ -1,5 +1,7 @@
 use be_lib_stable_hash::HashSet;
-use be_sdk_api::{EditorInstanceId, ScreenEffects, ScreenId, ScreenLayout, ScreenPlacement, ViewId};
+use be_sdk_api::{
+    EditorInstanceId, ScreenEffects, ScreenId, ScreenLayout, ScreenPlacement, ViewId,
+};
 use std::time::Duration;
 
 use crate::cooldown::Cooldown;

@@ -3791,7 +3791,13 @@ impl Children {
                     .hangs_from
                     .is_some_and(|from| escaping.inert.contains(&from));
                 let backdrop = parent.backdrop(view.request.screen);
-                self.layers(&view.request, parent.lying(view.layer), backdrop, &mut layers, escaping);
+                self.layers(
+                    &view.request,
+                    parent.lying(view.layer),
+                    backdrop,
+                    &mut layers,
+                    escaping,
+                );
                 for layer in layers.iter_mut().filter(|_| inert) {
                     layer.input.inert = true;
                     escaping.inert.insert(layer.id);
@@ -3873,11 +3879,13 @@ impl Children {
                         ..LayerInput::default()
                     };
                     let mut held = Vec::new();
-                    child
-                        .editor
-                        .nested
-                        .borrow()
-                        .layers(&request, app.lying(presented), None, &mut held, escaping);
+                    child.editor.nested.borrow().layers(
+                        &request,
+                        app.lying(presented),
+                        None,
+                        &mut held,
+                        escaping,
+                    );
                     // A press in a presentation leaves the keyboard with the editor presenting,
                     // as be-host's presented views take no focus on a press: a clicked slide
                     // leaves its keys to the deck.
@@ -4028,7 +4036,13 @@ impl Children {
             }
             let mut shown = Vec::new();
             let nested = child.editor.nested.borrow();
-            nested.layers(&request, app.lying(shown_child), backdrop, &mut shown, escaping);
+            nested.layers(
+                &request,
+                app.lying(shown_child),
+                backdrop,
+                &mut shown,
+                escaping,
+            );
             if !framing {
                 stack.cover(&mut shown, stacked);
             }
