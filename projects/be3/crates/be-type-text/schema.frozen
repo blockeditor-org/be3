@@ -1,0 +1,32 @@
+# What each frozen Schema type of this crate was (be-wasm-schema's frozen.rs): its golden bytes,
+# which every later build must still decode, and its descriptor, which every later build's is
+# checked against. Written only by hand, from what a frozen type's test prints.
+
+frozen be_type_text::text::TextBlock
+  golden 180f170474657874280110370474657874
+struct be_type_text::text::TextBlock
+  keeps unknown
+  1 language: be_type_text::text::TextLanguage
+  2 indentation: option<be_type_text::text::TextIndentation>
+  3 body: text
+enum be_type_text::text::TextIndentation
+  grows
+  1 Tabs: ()
+  2 Spaces: be_type_text::text::TextIndentation#Spaces
+struct be_type_text::text::TextIndentation#Spaces
+  1 width: u8 [default = 1102]
+newtype be_type_text::text::TextLanguage: text
+
+frozen be_type_text::text::TextIndentation
+  golden 180110
+  golden 1804280211a5
+enum be_type_text::text::TextIndentation
+  grows
+  1 Tabs: ()
+  2 Spaces: be_type_text::text::TextIndentation#Spaces
+struct be_type_text::text::TextIndentation#Spaces
+  1 width: u8 [default = 1102]
+
+frozen be_type_text::text::TextLanguage
+  golden 170474657874
+newtype be_type_text::text::TextLanguage: text

@@ -1,0 +1,42 @@
+# What each frozen Schema type of this crate was (be-wasm-schema's frozen.rs): its golden bytes,
+# which every later build must still decode, and its descriptor, which every later build's is
+# checked against. Written only by hand, from what a frozen type's test prints.
+
+frozen be_type_workspace::file::FileHeader
+  golden 180c170474657874270474657874
+struct be_type_workspace::file::FileHeader
+  keeps unknown
+  1 source_name: text
+  2 media_type: text
+
+frozen be_type_workspace::folder::Folder
+  golden 18291927080124150102030405060708090a0b0c0d0e0f10281116f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff
+newtype be_block_model::ObjectId: uuid
+struct be_block_model::field::Item<be_type_workspace::folder::FolderEntry>
+  1 id: be_block_model::ObjectId
+  2 value: be_type_workspace::folder::FolderEntry
+struct be_type_workspace::folder::Folder
+  keeps unknown
+  1 entries: [be_block_model::field::Item<be_type_workspace::folder::FolderEntry>]
+struct be_type_workspace::folder::FolderEntry
+  keeps unknown
+  1 block: reference [default = 1600000000000000000000000000000000]
+
+frozen be_type_workspace::folder::FolderEntry
+  golden 181116f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff
+struct be_type_workspace::folder::FolderEntry
+  keeps unknown
+  1 block: reference [default = 1600000000000000000000000000000000]
+
+frozen be_type_workspace::workspace::Workspace
+  golden 18291927080124150102030405060708090a0b0c0d0e0f10281116f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff
+newtype be_block_model::ObjectId: uuid
+struct be_block_model::field::Item<be_type_workspace::folder::FolderEntry>
+  1 id: be_block_model::ObjectId
+  2 value: be_type_workspace::folder::FolderEntry
+struct be_type_workspace::folder::FolderEntry
+  keeps unknown
+  1 block: reference [default = 1600000000000000000000000000000000]
+struct be_type_workspace::workspace::Workspace
+  keeps unknown
+  1 entries: [be_block_model::field::Item<be_type_workspace::folder::FolderEntry>]
