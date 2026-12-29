@@ -47,6 +47,7 @@ mod a_fitted_sheet_pulled_past_its_top_carries_its_surface_to_the_bottom;
 mod a_fixed_side_pane_keeps_its_width_when_the_window_resizes;
 mod a_folder_selected_in_the_tree_leaves_the_open_file_marked;
 mod a_fraction_wide_frame_keeps_its_width_where_its_parent_stretches;
+mod a_frame_clips_what_sticks_out_of_it_by_its_round_corners;
 mod a_frame_moves_turns_and_fades_what_it_holds;
 mod a_joined_docks_bar_docks_along_the_edge_of_the_whole_dock;
 mod a_list_leaves_no_gap_for_a_hidden_frame;
@@ -85,6 +86,7 @@ mod a_sample_carries_the_source_it_was_written_with;
 mod a_sample_shows_its_code_when_asked;
 mod a_scroll_pulled_past_its_end_shows_it_as_its_face_draws_it;
 mod a_scrollbar_shows_over_a_page_as_it_scrolls_and_widens_to_a_track_under_the_pointer;
+mod a_scrolled_bar_over_a_phones_page_cuts_its_chosen_tool_to_its_round_end;
 mod a_select_in_a_narrow_side_pane_lists_as_wide_as_itself_within_the_pane;
 mod a_sheet_and_a_dialog_on_e_paper_dim_nothing_and_have_a_line;
 mod a_sheet_closed_again_on_its_way_out_asks_once;
@@ -171,6 +173,7 @@ mod the_demo_pages_scroll_rather_than_spilling_off_a_small_window;
 mod the_demo_paints_with_only_the_fonts_beui_carries;
 mod the_demo_top_bar_fits_a_phone_wide_window;
 mod the_editor_takes_on_a_theme_chosen_while_it_is_open;
+mod the_focus_ring_of_a_tool_at_a_bars_end_lies_within_its_curve;
 mod the_inspector_paints_the_component_shadow_tree;
 mod the_inspector_paints_with_the_styled_components;
 mod the_launcher_sample_narrows_its_programs_as_a_name_is_typed;
@@ -285,6 +288,64 @@ fn shown(size: Vec2, page: Page) -> DocumentTest {
         }
         _ => alone(size, page),
     }
+}
+
+/// A bar over a phone's page, longer than it, its tools chosen or not.
+fn a_bar_of_many_tools(chosen: bool) -> DocumentTest {
+    use beui::dock::styled::{DockBarGrip, DockBarSurface};
+    use beui::dock::{
+        DockAlign, DockBar, DockBarPlacement, DockEdge, DockPane, DockTab, Docking, DockingLayout,
+    };
+    use beui::dock_host::styled::DockHost;
+    use beui::icons::ICON_X;
+    use beui::reactive::*;
+    use beui::styled::Frame;
+    use beui::styled::ToggleButton;
+
+    const STAGE: u64 = 1;
+    const TOOLS: usize = 16;
+
+    let size = Vec2::new(390.0, 300.0);
+    let document = build(move || {
+        let layout = DockingLayout::<u64>::new();
+        view! {
+            <Root>
+                <DockHost>
+                    <Docking layout focus=STAGE>
+                        <DockPane id="stage">
+                            <DockTab id=STAGE title="Stage">
+                                <Frame />
+                            </DockTab>
+                        </DockPane>
+                        <DockBar
+                            id=9_u64
+                            parent=STAGE
+                            placement={DockBarPlacement::Over(DockEdge::Bottom, DockAlign::Center)}
+                        >
+                            <DockBarSurface label="Tools" @test_id="bar">||
+                                <Frame @test_id="grip">
+                                    <DockBarGrip />
+                                </Frame>
+                                <ForEach value={(0..TOOLS).collect::<Vec<_>>()}>|tool: usize|
+                                    <ToggleButton
+                                        icon_only=true
+                                        glyph=ICON_X
+                                        label={format!("Tool {tool}")}
+                                        pressed={create_signal(chosen)}
+                                        @test_id={format!("tool.{tool}")}
+                                    />
+                                </ForEach>
+                            </DockBarSurface>
+                        </DockBar>
+                    </Docking>
+                </DockHost>
+            </Root>
+        }
+    });
+    let mut test = DocumentTest::new(document, size);
+    pointed_at(&mut test, size);
+    test.settle();
+    test
 }
 
 fn drop_bar(test: &mut DocumentTest, from: Pos2, to: Pos2) {
