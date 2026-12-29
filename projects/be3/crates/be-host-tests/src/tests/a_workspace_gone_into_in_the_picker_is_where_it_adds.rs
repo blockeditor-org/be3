@@ -13,8 +13,10 @@ fn a_workspace_gone_into_in_the_picker_is_where_it_adds() {
     open_add_to_my_files(&mut host);
     host.wait("Heading \"New in My files\"");
     host.click("#picker.out");
+    host.pause(600);
     host.click("ListBoxOption \"Team\"");
     host.wait("Heading \"New in Team\"");
+    host.pause(600);
     choose_type(&mut host, "Text");
     host.wait("Pane \"Text\"");
     host.wait("TreeItem \"Team\" description=\"1 item\"");

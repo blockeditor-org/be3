@@ -92,9 +92,11 @@ fn one_of_a_hundred_files_of_a_name_is_found_by_its_folder_and_another_made_besi
         host.wait("Heading \"New in 1987\"");
         host.click("#picker.out");
         host.wait("Heading \"Years\"");
+        host.pause(600);
         host.click("ListBoxOption \"70 more…\"");
         host.click("ListBoxOption \"1961\"");
         host.wait("Heading \"New in 1961\"");
+        host.pause(600);
         host.wait("ListBoxOption \"Budget\"");
         host.run(&["settle"]);
         host.snapshot(&format!("a_folder_gone_into_in_the_picker_{size}"));
