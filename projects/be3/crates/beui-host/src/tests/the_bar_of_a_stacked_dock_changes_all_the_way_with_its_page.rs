@@ -86,9 +86,8 @@ fn the_bar_of_a_stacked_dock_changes_all_the_way_with_its_page() {
             return None;
         }
         let (cuts, titles) = drawn(harness);
-        let [start, end] = [0, 1].map(|side| {
-            ends(over)[side] * (1.0 - gone) + ends(under)[side] * gone
-        });
+        let [start, end] =
+            [0, 1].map(|side| ends(over)[side] * (1.0 - gone) + ends(under)[side] * gone);
         let mut wanted = Vec::new();
         wanted.extend((start > 2.0).then_some(start));
         wanted.extend((end > 2.0).then_some(bar - end));

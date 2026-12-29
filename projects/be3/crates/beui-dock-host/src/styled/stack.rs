@@ -265,9 +265,7 @@ impl BarEnds {
     /// How far from the bar's end its piece there ends, with the page shown there as far as `page`
     /// says and the one below as far as `below`.
     fn between(self, page: Memo<f32>, below: Memo<f32>) -> Memo<f32> {
-        create_memo(move || {
-            self.page.get().x * page.get() + self.below.get().x * below.get()
-        })
+        create_memo(move || self.page.get().x * page.get() + self.below.get().x * below.get())
     }
 
     fn alike(self) -> Memo<bool> {

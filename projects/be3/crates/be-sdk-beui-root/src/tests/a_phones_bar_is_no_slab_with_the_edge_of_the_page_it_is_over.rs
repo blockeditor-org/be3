@@ -27,7 +27,9 @@ fn a_phones_bar_is_no_slab_with_the_edge_of_the_page_it_is_over() {
                     <DockHost>
                         <Docking layout focus=1u64>
                             <DockPane id="pages">
-                                <DockTab id=1u64 title="Beneath"><Frame /></DockTab>
+                                <DockTab id=1u64 title="Beneath">
+                                    <Frame />
+                                </DockTab>
                                 <Show value={open}>
                                     <DockTab id=2u64 title="Page" on_close={|| {}}>
                                         <Frame />
