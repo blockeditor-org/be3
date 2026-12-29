@@ -21,6 +21,7 @@ struct Opened
   4 shared_closed
   5 system
   6 unfiled
+  7 recent_closed
 
 enum RowKey
   1 Block
@@ -36,6 +37,8 @@ enum RowKey
   11 SystemNote
   12 UnfiledNote
   13 Pinned
+  14 Recent
+  15 RecentTab
 
 enum Sort
   1 BlockOrder

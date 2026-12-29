@@ -77,7 +77,7 @@ enum Command
   25 OfflineChoices
   26 Reads
   27 Duplicate
-  28 Seed
+  28 retired Seed
   29 Replace
   30 Flush
   31 SealOwed
@@ -289,11 +289,6 @@ struct Command#Revision
   1 block
   2 request
   3 reply
-
-struct Command#Seed
-  1 block
-  2 content_type
-  3 content
 
 struct Command#SendToPeers
   1 block

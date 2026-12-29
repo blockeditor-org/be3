@@ -671,6 +671,11 @@ struct DockChildRequest
   2 retired owner
   3 request
 
+struct DockClosedTab
+  1 tab
+  2 title
+  3 glyph
+
 struct DockCompact
   1 stage
   2 shown
@@ -690,6 +695,7 @@ struct DockDeclaration
   5 retired root
   6 focus
   7 groups
+  8 closed
 
 struct DockDeclare
   1 retired view

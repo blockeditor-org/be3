@@ -2,6 +2,12 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
+newtype Recent
+
+struct RecentTab
+  1 documents
+  2 layout
+
 struct SavedBarPlace
   1 bar
   2 via
@@ -22,6 +28,15 @@ struct SavedDockLayout
   5 nodes
   6 arranged
   7 keys
+
+struct SavedDocument
+  1 tab
+  2 view
+  3 block
+  4 block_type
+  5 editor
+  6 drawn_by
+  7 page
 
 struct SavedKey
   1 key
