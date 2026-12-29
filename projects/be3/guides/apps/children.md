@@ -57,7 +57,8 @@ editor's manifest and tells the placer, as it does for its own children.
 An app is not stepped for its screens moving alone, as in a page that scrolls or a window carried: it
 hears where they are (`screen-request.anchor-space`) before the next thing the root tells it, input or a
 frame it asked for, or at once while a view it anchored hangs from one (`State::ask_kept`). Such a view
-goes along with its screen meanwhile (`Embedded::anchored`).
+goes along with its screen meanwhile (`Embedded::anchored`). It hears at once where the window it is in
+changes its size.
 
 The keyboard follows the rules in Focus, below: the root
 reads each editor's `keyboard-ask` from the placements it settles and, once the
