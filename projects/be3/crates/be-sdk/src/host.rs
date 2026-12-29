@@ -32,7 +32,7 @@ use be_sdk_api::{
     LinkBaseWatch, RoleWatch, Watched,
 };
 pub use be_sdk_api::{BlockFilter, FileFilter, SavedFile};
-use be_sdk_type_guest::editor::{EditorOperation, FromEditor, PeerPresence, Snapshot, ToEditor};
+use be_sdk_type_guest::editor::{FromEditor, PeerPresence, Snapshot, ToEditor};
 use be_sdk_ui::BlockCatalog;
 use uuid::Uuid;
 
@@ -1172,18 +1172,6 @@ impl EditorHost {
         self.update_content(None, ToEditor::Snapshot(content.snapshot()));
     }
 
-    pub(crate) fn set_content_of(&self, block: Uuid, content: HostContent) {
-        self.update_content(Some(block), ToEditor::Snapshot(content.snapshot()));
-    }
-
-    pub(crate) fn push_content_operations(&self, operations: Vec<EditorOperation>) {
-        self.update_content(None, ToEditor::Operations(operations));
-    }
-
-    pub(crate) fn push_content_operations_of(&self, block: Uuid, operations: Vec<EditorOperation>) {
-        self.update_content(Some(block), ToEditor::Operations(operations));
-    }
-
     /// Takes what a replica sent, and says whether it is for a frame to tell of. The replica's
     /// answers to the editor's own edits are not, unless it took one otherwise than it was
     /// made: the editor shows them already.
@@ -1378,29 +1366,6 @@ impl EditorHost {
         );
     }
 
-    pub(crate) fn take_content_operations(&self) -> Vec<Vec<u8>> {
-        self.take_operations_where(None)
-    }
-
-    pub(crate) fn take_content_operations_of(&self, block: Uuid) -> Vec<Vec<u8>> {
-        self.take_operations_where(Some(block))
-    }
-
-    fn take_operations_where(&self, block: Option<Uuid>) -> Vec<Vec<u8>> {
-        let mut held = self.content_operations.borrow_mut();
-        let (taken, kept) = std::mem::take(&mut *held)
-            .into_iter()
-            .partition::<Vec<_>, _>(|(target, _)| *target == block);
-        *held = kept;
-        taken
-            .into_iter()
-            .filter_map(|(_, outgoing)| match outgoing {
-                FromEditor::Operate { operation, .. } => Some(operation),
-                _ => None,
-            })
-            .collect()
-    }
-
     pub(crate) fn take_outgoing(
         &self,
         mut send: impl FnMut(Option<Uuid>, FromEditor) -> Option<FromEditor>,
@@ -1472,11 +1437,6 @@ impl EditorHost {
         }
         drop(requests);
         self.waker.wake();
-    }
-
-    #[cfg(test)]
-    pub(crate) fn take_content_resend_requests(&self) -> Vec<Option<Uuid>> {
-        std::mem::take(&mut self.resend_requests.borrow_mut())
     }
 
     /// Whether an editor of the instance reads its own content, which has yet to arrive.
