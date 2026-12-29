@@ -38,6 +38,17 @@ fn an_off_switch_shows_its_track_on_any_fill_in_every_theme() {
             "{:?}: the off track is painted in the track colour",
             each.kind
         );
+        if let Some(outline) = each.control_outline {
+            assert!(
+                output.main().shapes().iter().any(|shape| {
+                    matches!(shape, crate::native::Shape::Rect { color, stroke_width, .. }
+                        if *color == outline && *stroke_width > 0.0)
+                }),
+                "{:?}: the off track is outlined",
+                each.kind
+            );
+            continue;
+        }
         for surface in [each.background, each.surface, each.control, each.shade] {
             assert_ne!(
                 each.track, surface,

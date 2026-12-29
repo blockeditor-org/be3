@@ -421,13 +421,15 @@ pub fn ButtonFace(
     let height = create_memo(move || place.get().height(icon_only.get(), row.get()));
     let face = view! {
         <FocusRing
-            focused
+            focused={move || focused.get() && place.get() != Place::Title}
             radius={place.look(Place::radius)}
             offset={place.look(Place::focus_ring_offset)}
         >
             <Frame
                 fill={fill_color}
                 border={border}
+                focus={move || focused.get() && place.get() == Place::Title}
+                focus_offset={place.look(Place::focus_ring_offset)}
                 radius={place.look(Place::radius)}
                 width={width}
                 height={height}

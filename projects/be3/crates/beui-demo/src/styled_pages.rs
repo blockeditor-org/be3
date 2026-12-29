@@ -3841,7 +3841,7 @@ fn ScrollRowFace(
         false => TextColor::Muted,
     });
     let fill_color = create_memo(move || match (selected.get(), hovered.get()) {
-        (true, _) => ColorRole::AccentSoft,
+        (true, _) => ColorRole::Picked,
         (false, true) => ColorRole::State(StateShade::Hover),
         (false, false) => ColorRole::None,
     });

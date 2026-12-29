@@ -146,7 +146,7 @@ fn SegmentFace(handle: DateTimePickerSegmentHandle) -> NodeId {
         ..
     } = handle;
     let fill = create_memo(move || match focused.get() {
-        true => ColorRole::AccentSoft,
+        true => ColorRole::Picked,
         false => ColorRole::None,
     });
     let ink = create_memo(

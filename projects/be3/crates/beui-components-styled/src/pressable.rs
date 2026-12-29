@@ -1,5 +1,4 @@
 use crate::button::ButtonRole;
-use crate::focus_ring::FocusRing;
 use crate::frame::{Frame, Radius};
 use crate::place::Place;
 use crate::tokens::Padding;
@@ -39,9 +38,7 @@ pub fn Pressable(
             } = handle;
             let fill = move || ButtonRole::Secondary.fill(Place::Row, disabled.get(), hovered.get(), active.get());
             view! {
-                <FocusRing focused radius>
-                    <Frame fill={fill} radius padding>{content.call(handle)}</Frame>
-                </FocusRing>
+                <Frame fill={fill} focus={focused} radius padding>{content.call(handle)}</Frame>
             }
         }</unstyled::Button>
     }
