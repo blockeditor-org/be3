@@ -321,9 +321,13 @@ impl<K: DockKey> DockingLayout<K> {
         self.any.ask_for(DockId::of(key), Asked::Keyboard);
     }
 
+    /// Where a bar is shown, a place it is only carried over too.
     pub fn bar_placement(&self, key: &K) -> Option<DockBarPlacement> {
         let bar = self.tab_of(key)?;
-        self.any.state.with(|state| state.bar_placement(bar))
+        let shown = self.any.hosted(|hosted| hosted.bar_placement(bar));
+        shown
+            .flatten()
+            .or_else(|| self.any.state.with(|state| state.bar_placement(bar)))
     }
 
     /// The display one of the dock's own bars is on; `None` while it is on none there.

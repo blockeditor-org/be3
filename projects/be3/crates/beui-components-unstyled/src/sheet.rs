@@ -56,7 +56,7 @@ struct SheetRoot {
     top: Memo<f32>,
     placed: Memo<Stops>,
     raised: Memo<f32>,
-    extent: Memo<f32>,
+    screen: Memo<Screen>,
     kept: Signal<f32>,
     step: Callback<bool>,
     drag: Callback<DragGesture>,
@@ -171,6 +171,30 @@ enum Aim {
     Away,
 }
 
+/// The screen a sheet rises over: how tall it is, and how much of that is covered at its foot (a
+/// phone's gesture bar, its keyboard), which the sheet reaches under.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Screen {
+    extent: f32,
+    foot: f32,
+}
+
+impl Screen {
+    fn clear(self) -> f32 {
+        (self.extent - self.foot).max(1.0)
+    }
+
+    /// How high a sheet stands that takes `share` of what is clear.
+    fn at(self, share: f32) -> f32 {
+        self.foot + share * self.clear()
+    }
+
+    /// The share of what is clear a sheet standing `raised` high takes.
+    fn share(self, raised: f32) -> f32 {
+        ((raised - self.foot) / self.clear()).max(0.0)
+    }
+}
+
 /// Where a sheet stands, as offsets of its scroll: the highest it rises (the scroll's
 /// viewport), its stops, lowest first, and the one it rests at when it opens.
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -181,21 +205,21 @@ struct Stops {
 }
 
 impl Stops {
-    /// A sheet of `height` (its grip and what it holds) on a screen `extent` tall, with stops
-    /// at `shares` of it, never taller than it holds.
-    fn of(height: f32, extent: f32, shares: &[f32], rest: f32) -> Self {
+    /// A sheet of `height` (its grip, what it holds and its foot) on `screen`, with stops at
+    /// `shares` of it, never taller than it holds.
+    fn of(height: f32, screen: Screen, shares: &[f32], rest: f32) -> Self {
         let highest = shares.iter().copied().fold(0.0, f32::max);
-        let top = height.min(highest * extent).max(0.0);
+        let top = height.min(screen.at(highest)).max(0.0);
         let mut stops: Vec<f32> = shares
             .iter()
-            .map(|share| (share * extent).min(top))
+            .map(|share| screen.at(*share).min(top))
             .collect();
         stops.sort_by(f32::total_cmp);
         stops.dedup_by(|a, b| (*a - *b).abs() < SETTLED);
         Self {
             top,
             stops,
-            rest: (rest * extent).min(top),
+            rest: screen.at(rest).min(top),
         }
     }
 
@@ -239,7 +263,7 @@ impl Stops {
 
 /// A panel rising from the bottom of a narrow screen: a vertical `Scroll` whose one offset
 /// raises it and, past its highest stop, scrolls what it holds (the module's doc). It rests on
-/// `stops` (shares of `extent`), never taller than it holds, and opens at `rest`. A flick takes it to
+/// `stops` (shares of what of `extent` its `foot` leaves clear), never taller than it holds, and opens at `rest`. A flick takes it to
 /// the next stop that way and a slower release to the nearest. One let go below its lowest stop slides
 /// out and asks `on_dismiss` once it is out of sight, so a finger may catch it until then; kept open, it
 /// rises again. A tap above it, Escape and a back gesture ask at once, and it slides out when `open`
@@ -275,11 +299,15 @@ pub fn Sheet(
     #[prop(children)] face: Render<ScrollHandle, NodeId>,
 ) -> NodeId {
     let shares: Rc<[f32]> = Rc::from(stops);
-    let extent = create_memo(move || extent.get().max(1.0));
+    let foot = foot.memo();
+    let screen = create_memo(move || Screen {
+        extent: extent.get().max(1.0),
+        foot: foot.get(),
+    });
     let height = create_signal(0.0_f32);
     let placed = {
         let shares = Rc::clone(&shares);
-        create_memo(move || Stops::of(height.get(), extent.get(), &shares, rest))
+        create_memo(move || Stops::of(height.get(), screen.get(), &shares, rest))
     };
     let snaps = create_memo(move || {
         let mut snaps = vec![0.0];
@@ -613,13 +641,13 @@ pub fn Sheet(
         top,
         placed,
         raised,
-        extent,
+        screen,
         kept,
         step,
         drag,
         grip_taken,
         grip,
-        foot: foot.memo(),
+        foot,
         panel,
         close,
     });
@@ -713,13 +741,13 @@ impl SheetRoom {
         }
     }
 
-    /// The most a sheet standing at `stop`, a share of the screen, shows at once under its grip.
+    /// The most a sheet standing at `stop`, a share of the clear screen, shows at once under its grip.
     pub fn at(self, stop: f32) -> f32 {
         let extent = match self.extent.get() {
             0.0 => self.viewport.get().y,
             extent => extent,
         };
-        (stop * extent - self.grip.get() - self.foot.get()).max(0.0)
+        (stop * (extent - self.foot.get()) - self.grip.get()).max(0.0)
     }
 }
 
@@ -839,7 +867,7 @@ pub fn ModalSheetContent(#[prop(children)] face: Render<ScrollHandle, NodeId>) -
         presence.linger_while(create_memo(move || !gone.get()), panel);
     }
     let scroll = ComponentRef::<ScrollApi>::new();
-    let extent = room.extent;
+    let SheetRoom { extent, foot, .. } = room;
     let highest = stops.iter().copied().fold(rest, f32::max);
     let press = crate::Press::new()
         .on_click(on_outside)
@@ -853,7 +881,7 @@ pub fn ModalSheetContent(#[prop(children)] face: Render<ScrollHandle, NodeId>) -
         ));
     let built = view! {
         <List @node_ref=&whole spacing=0.0>
-            <ListItem grow=1.0 min={move || extent.get() * (1.0 - highest)}>
+            <ListItem grow=1.0 min={move || (extent.get() - foot.get()) * (1.0 - highest)}>
                 <Interactive
                     @test_id={"sheet.outside"}
                     presses={press.presses()}
@@ -872,7 +900,7 @@ pub fn ModalSheetContent(#[prop(children)] face: Render<ScrollHandle, NodeId>) -
                     on_presence={presence}
                     on_gone={move || gone.set(true)}
                     grip={room.grip}
-                    foot={room.foot}
+                    foot
                     panel
                     stands
                     on_dismiss={on_dismiss}
@@ -888,7 +916,6 @@ pub fn ModalSheetContent(#[prop(children)] face: Render<ScrollHandle, NodeId>) -
             extent.set(measured.height());
         }
     });
-    let foot = room.foot;
     view! {
         <Frame
             takes_insets={InsetSides::NONE.bottom(true)}
@@ -903,7 +930,7 @@ pub fn ModalSheetContent(#[prop(children)] face: Render<ScrollHandle, NodeId>) -
 /// being edited), Up and Down settle it on the next stop that way. Both keys are taken, pressed
 /// and let go, even where no stop is that way, so they never scroll what holds the sheet. A
 /// screen reader finds it as a slider named "Sheet height" whose value is the share of the
-/// extent it stands at, read as the stop it rests at ("Stop 2 of 3"), which its Increment and
+/// clear screen it takes, read as the stop it rests at ("Stop 2 of 3"), which its Increment and
 /// Decrement step (a phone's screen reader swiping up and down). A Tab stop, and a slider, only
 /// when the sheet has more than one stop. A finger's drag on it drags the sheet's scroll, as
 /// anywhere on the sheet; a mouse's drags it too, as a finger's would.
@@ -925,7 +952,7 @@ fn GripControl(face: Render<SheetGripHandle, NodeId>) -> NodeId {
     let SheetRoot {
         placed,
         raised,
-        extent,
+        screen,
         step,
         drag,
         grip_taken,
@@ -952,7 +979,7 @@ fn GripControl(face: Render<SheetGripHandle, NodeId>) -> NodeId {
         }
         let (stops, top) = placed.with(|placed| (placed.stops.clone(), placed.top));
         let at = raised.get().min(top);
-        let share = at / extent.get();
+        let share = screen.get().share(at);
         node.set_numeric_value(f64::from(share * 100.0));
         node.set_min_numeric_value(0.0);
         node.set_max_numeric_value(100.0);

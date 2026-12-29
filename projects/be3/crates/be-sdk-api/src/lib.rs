@@ -6305,6 +6305,23 @@ impl Insets {
             Pos2::new(outer.max.x - self.right, outer.max.y - self.bottom),
         )
     }
+
+    /// Those of `outer` around `clear` that lie beside `bounds`, within it: none at a side where
+    /// `bounds` stops short of `clear`.
+    pub fn beside(outer: Rect, clear: Rect, bounds: Rect) -> Self {
+        const MEETS: f32 = 0.5;
+        let (around, short) = (Self::between(outer, clear), Self::between(clear, bounds));
+        let kept = |around: f32, short: f32| match short.abs() < MEETS {
+            true => around,
+            false => 0.0,
+        };
+        Self {
+            left: kept(around.left, short.left),
+            top: kept(around.top, short.top),
+            right: kept(around.right, short.right),
+            bottom: kept(around.bottom, short.bottom),
+        }
+    }
 }
 
 impl FitArea {
