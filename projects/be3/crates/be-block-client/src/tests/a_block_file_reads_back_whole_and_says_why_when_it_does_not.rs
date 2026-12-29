@@ -23,6 +23,7 @@ fn a_block_file_reads_back_whole_and_says_why_when_it_does_not() {
         arrival: -7,
         said,
         signature: vec![9; 64],
+        rest: be_wasm_schema::Unknown::default(),
     };
     let said = crate::Said {
         salt: [3; crate::LOG_SALT_BYTES],

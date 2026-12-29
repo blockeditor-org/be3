@@ -13,6 +13,12 @@ fn refused<Old: Encode, New: Encode>(containing: &str) {
 fn a_later_build_may_not_change_what_older_builds_would_misread() {
     refused::<Wide, Narrow>("count was `u64` and cannot become `u32`");
     refused::<SettingV1, SettingLinked>("to was added, so it must decode when missing");
+    refused::<SettingV1, SettingWithin>(
+        "within was added and is critical, yet a struct or a tuple",
+    );
+    refused::<SettingV1, SettingBeside>(
+        "beside was added and is critical, yet a struct or a tuple",
+    );
     refused::<SettingV3, SettingFlagged>("changed whether it is critical or no_copy");
     refused::<PersonKeeping, PersonV1>("keeps its #[schema(unknown)] field");
     refused::<ShapeV1, ShapeV2>("keeps its #[schema(unknown)] case");
@@ -65,6 +71,22 @@ impl Encode for SettingUnlinked {
             }
         })
     }
+}
+
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
+struct SettingWithin {
+    name: String,
+    #[schema(critical)]
+    within: SettingV1,
+}
+
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
+struct SettingBeside {
+    name: String,
+    #[schema(critical)]
+    beside: (u32, bool),
 }
 
 #[derive(Debug, PartialEq, Schema)]

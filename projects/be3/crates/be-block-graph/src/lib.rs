@@ -44,7 +44,7 @@ pub const EDIT_KINDS: [Uuid; 2] = [PREFIXES_TYPE, TAGS_TYPE];
 /// deleted while `over`, the parent's head as it got the block, is still its head
 /// (`BlockGraph::holds`).
 #[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, gains_critical)]
 pub struct Unplaced {
     pub over: Option<CommitId>,
 }

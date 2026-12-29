@@ -251,6 +251,10 @@ struct Pinned
   11 block
   12 left_out
 
+struct SettingBeside
+  1 name
+  2 beside
+
 struct SettingFlagged
   1 name
   2 checksum
@@ -276,6 +280,10 @@ struct SettingV2
 struct SettingV3
   1 name
   2 checksum
+
+struct SettingWithin
+  1 name
+  2 within
 
 enum ShapeOtherDefault
   1 Dot
