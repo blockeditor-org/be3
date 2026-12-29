@@ -396,7 +396,8 @@ pub trait Encode {
     const WIRE: Wire;
 
     /// Whether the type is frozen: whether every later build must read what this one writes.
-    /// A frozen type may hold only frozen types (the derive checks it at compile time).
+    /// A frozen type may hold only frozen types (the derive checks it at compile time), and a
+    /// generic one marked so is frozen exactly when what it is given is.
     const FROZEN: bool;
 
     /// Whether a later build may write a value of it that this one refuses, as it holds an enum
