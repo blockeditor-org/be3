@@ -367,3 +367,14 @@ Done when:
   where it is previewed. A tab lands only in a row of tabs, so only those should scroll for it: a `Carry`
   can say only that it `scrolls_nothing`, and `Reorder` makes the tabs'. Done when: neither page has
   moved after a tab is held at the bottom of one and dropped.
+
+## 98. An embedded picture on a narrower page
+
+- **A picture in a text spills out of its frame once the window is narrowed.** Seen in December 2026 on
+  a glass branch, going from a desktop's width to a phone's: the picture is wider than its card. The code
+  below is the same on dev. Not reproduced since; found by reading only: its frame
+  (projects/be3/crates/be-app-text/src/root/large_embed.rs) is at most as wide as the picture and has its
+  `aspect_ratio`, and `cover` (projects/be3/crates/beui-core/src/base/frame.rs) widens a frame whose child
+  measures too high for its width, so a child that still measures the height it had on the wide page
+  would push it past the page. Whether the child does is not known. Done when: a test narrows a text with
+  a picture and finds it within its card.
