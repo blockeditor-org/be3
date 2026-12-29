@@ -121,10 +121,11 @@ impl Material {
             Material::Seam => Some(EffectPart::Gap),
             _ => {
                 let mut look = self.look(kind, hovered, background);
-                look.hang = match (over_page, self) {
-                    (false, _) => GlassHang::Behind,
-                    (true, Material::Panel) => GlassHang::Page(PANEL_OVER_PAGE),
-                    (true, _) => GlassHang::Page(BAR_OVER_PAGE),
+                look.hang = match (self, over_page) {
+                    // What opens from a page opens over it.
+                    (Material::Panel, _) => GlassHang::Page(PANEL_OVER_PAGE),
+                    (_, true) => GlassHang::Page(BAR_OVER_PAGE),
+                    (_, false) => GlassHang::Behind,
                 };
                 Some(EffectPart::Pane {
                     params: look.params().into(),
@@ -249,12 +250,12 @@ pub(crate) fn unavailable(disabled: Memo<bool>) -> (Memo<TextColor>, Memo<f32>) 
 
 const UNAVAILABLE: f32 = 0.5;
 
-/// What the panes built here hang over, where that is not what lies behind their window.
+/// Whether the bars built here hang over their own window's page, not over what lies behind it.
 #[derive(Clone, Copy)]
 struct OverPage(Memo<bool>);
 
-/// Says of what the component holds, and of what opens from it, that its panes hang over their own
-/// window's page, while `over` it.
+/// Says of the bars that the component holds that they hang over their own window's page, while
+/// `over` it. A `Material::Panel` always does.
 pub fn provide_over_page(over: impl Fn() -> bool + 'static) {
     provide_context(OverPage(create_memo(over)));
 }
