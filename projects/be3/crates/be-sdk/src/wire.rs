@@ -1,15 +1,14 @@
 use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 
+use be_sdk_api::AppInput;
 use be_sdk_api::EditorInstanceId;
 use be_sdk_api::Failure;
 use be_sdk_api::Fonts;
 use be_sdk_api::Hello;
 use be_sdk_api::HelloAccepted;
-use be_sdk_api::InputBatch;
 use be_sdk_api::Opening;
 use be_sdk_api::Preferences;
 use be_sdk_api::PresentCommit;
-use be_sdk_api::ScreenId;
 use be_sdk_api::ScreenRequest;
 use be_sdk_api::app::exports::Guest;
 use be_sdk_api::app::exports::GuestEditor;
@@ -44,7 +43,7 @@ pub(crate) enum Delivery {
     Fonts(Fonts),
     Screens(Vec<ScreenRequest>),
     Configure(u64),
-    Input(InputBatch),
+    Input(AppInput),
     Draw {
         now_micros: u64,
         wall_micros: u64,
@@ -61,18 +60,14 @@ pub(crate) enum Delivery {
     Close(EditorInstanceId, Sender<()>),
     /// A call on an editor's session.
     Editor(EditorInstanceId, EditorCall),
-    /// A call on the screens, and whether it comes with a frame (`comes_with_frame`).
-    #[cfg_attr(
-        not(target_arch = "wasm32"),
-        expect(dead_code, reason = "read by the wasm runtime")
-    )]
-    Call(Box<dyn FnOnce(&mut crate::screens::Screens)>, bool),
+    /// A call on the screens.
+    Call(Box<dyn FnOnce(&mut crate::screens::Screens)>),
     Paintings(Sender<Vec<u8>>),
 }
 
 impl Delivery {
     /// Whether the host asks the app for a frame with it, so the app asks none of its own:
-    /// input and an action (`run-action`, `node-action`), as be-sdk-app-host's
+    /// what the person did, as be-sdk-app-host's
     /// `AppCall::comes_with_frame` says for every host. Asked again, its
     /// `frame-needed` would reach the host while that frame is in flight and have it ask for
     /// one more after it, an empty frame what comes next then waits behind.
@@ -81,7 +76,7 @@ impl Delivery {
         expect(dead_code, reason = "read by the wasm runtime")
     )]
     pub(crate) fn comes_with_frame(&self) -> bool {
-        matches!(self, Self::Input(_) | Self::Call(_, true))
+        matches!(self, Self::Input(_))
     }
 
     pub(crate) fn name(&self) -> &'static str {
@@ -135,12 +130,7 @@ impl Shared {
     }
 
     fn screens(&self, call: impl FnOnce(&mut crate::screens::Screens) + 'static) {
-        self.push(Delivery::Call(Box::new(call), false));
-    }
-
-    /// An action on the screens (`run-action`, `node-action`), which comes with a frame.
-    fn act(&self, call: impl FnOnce(&mut crate::screens::Screens) + 'static) {
-        self.push(Delivery::Call(Box::new(call), true));
+        self.push(Delivery::Call(Box::new(call)));
     }
 
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
@@ -211,9 +201,9 @@ impl Shared {
             wire.push(Delivery::Fonts(fonts))
         });
         let wire = self.clone();
-        follow(host::input(), move |batches| {
-            for batch in batches {
-                wire.push(Delivery::Input(batch));
+        follow(host::input(), move |inputs| {
+            for input in inputs {
+                wire.push(Delivery::Input(input));
             }
         });
     }
@@ -257,27 +247,6 @@ impl Guest for Exports {
 
     fn screens(&self, screens: Vec<ScreenRequest>) -> LocalFuture<()> {
         self.0.push(Delivery::Screens(screens));
-        Box::pin(std::future::ready(()))
-    }
-
-    fn run_action(
-        &self,
-        view: be_sdk_api::ViewRef,
-        id: String,
-        anchor: Option<be_sdk_api::Rect>,
-    ) -> LocalFuture<()> {
-        self.0
-            .act(move |screens| screens.run_action(view, id, anchor));
-        Box::pin(std::future::ready(()))
-    }
-
-    fn node_action(
-        &self,
-        screen: ScreenId,
-        request: be_sdk_api::accessibility::ActionRequest,
-    ) -> LocalFuture<()> {
-        self.0
-            .act(move |screens| screens.node_action(screen, request.into()));
         Box::pin(std::future::ready(()))
     }
 

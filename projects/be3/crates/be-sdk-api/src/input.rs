@@ -1,4 +1,4 @@
-use crate::{Input, InputBatch, TimedInput};
+use crate::{AppInput, Input, InputBatch, TimedInput};
 
 impl InputBatch {
     pub fn new(screen: crate::ScreenId, every_sample: bool) -> Self {
@@ -7,15 +7,6 @@ impl InputBatch {
             events: Vec::new(),
             every_sample,
             dismissed: Vec::new(),
-        }
-    }
-
-    pub fn queue(batches: &mut Vec<InputBatch>, incoming: InputBatch) {
-        match batches.last_mut() {
-            Some(last) if last.screen == incoming.screen && incoming.dismissed.is_empty() => {
-                last.merge(&incoming)
-            }
-            _ => batches.push(incoming),
         }
     }
 
@@ -28,6 +19,20 @@ impl InputBatch {
 
     pub fn push(&mut self, event: impl Into<TimedInput>) {
         be_lib_ui_types::input::enqueue(&mut self.events, event.into(), self.every_sample);
+    }
+}
+
+impl AppInput {
+    /// Adds `incoming` to what waits for the app, merged as `InputBatch` says.
+    pub fn queue(waiting: &mut Vec<Self>, incoming: Self) {
+        if let (Some(Self::Batch(last)), Self::Batch(batch)) = (waiting.last_mut(), &incoming)
+            && last.screen == batch.screen
+            && batch.dismissed.is_empty()
+        {
+            last.merge(batch);
+            return;
+        }
+        waiting.push(incoming);
     }
 }
 

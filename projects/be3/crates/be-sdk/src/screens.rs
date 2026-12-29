@@ -1,6 +1,6 @@
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::{
-    AnchorSpace, AnchoredPlacement, Catalog, DebugTemplate, EditorInstanceId, EditorShown,
+    AnchorSpace, AnchoredPlacement, AppInput, Catalog, DebugTemplate, EditorInstanceId, EditorShown,
     HostTransform, HostView, LayoutCommit, MAX_COLLECTION_ITEMS, Opening, Pos2, Rect, ScreenId,
     ScreenLayout, ScreenPlacement, ScreenRequest, SurfaceSpec, TemplateCategory, Vec2, ViewId,
     ViewPlacement, ViewRef, ViewportMetrics, WindowRequest,
@@ -547,7 +547,7 @@ impl Screens {
         paintings.encode()
     }
 
-    pub(crate) fn node_action(
+    fn node_action(
         &mut self,
         screen: ScreenId,
         request: be_sdk_api::accesskit::ActionRequest,
@@ -561,7 +561,7 @@ impl Screens {
         }
     }
 
-    pub(crate) fn run_action(&mut self, view: ViewRef, id: String, anchor: Option<Rect>) {
+    fn run_action(&mut self, view: ViewRef, id: String, anchor: Option<Rect>) {
         if let Some(session) = self.sessions.get_mut(&view.instance) {
             session.run_action(view.view, id, anchor);
             self.mark(view.instance);
@@ -673,7 +673,15 @@ impl Screens {
                 }
                 self.relayout();
             }
-            Delivery::Input(batch) => {
+            Delivery::Input(AppInput::RunAction { view, id, anchor }) => {
+                self.run_action(view, id, anchor);
+                return true;
+            }
+            Delivery::Input(AppInput::NodeAction { screen, request }) => {
+                self.node_action(screen, request.into());
+                return true;
+            }
+            Delivery::Input(AppInput::Batch(batch)) => {
                 let Some((instance, region)) = self.screen(batch.screen) else {
                     return false;
                 };
@@ -696,7 +704,7 @@ impl Screens {
                 return true;
             }
             Delivery::Editor(instance, call) => return self.call(instance, call),
-            Delivery::Call(call, _) => {
+            Delivery::Call(call) => {
                 call(self);
                 return true;
             }
