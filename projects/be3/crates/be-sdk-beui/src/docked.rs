@@ -257,8 +257,7 @@ impl DockedTabs {
 
     /// Measures each bar as long as it would be with room for all of it: what the dock hosting this
     /// one gives it where it has that room, known from the frame that declares the bar. A bar given
-    /// less is laid out in what it has (`BarPanel`), so its layout does not say. One of an editor
-    /// that shows its dock itself and only lends its bars is measured once the host holds it.
+    /// less is laid out in what it has (`BarPanel`), so its layout does not say.
     pub(crate) fn measure_bars(
         &self,
         document: &mut beui::native::Document,
@@ -271,14 +270,10 @@ impl DockedTabs {
             let unturned = link.unturned.get_untracked();
             link.leave_turned(document, Vec::new());
             for tab in link.bars() {
-                if !link.docked && !link.lends(tab) {
-                    continue;
-                }
-                let measured = beui::native::with_reactive_scope(document, || {
-                    link.panel(tab, None)?;
-                    link.panels.borrow().get(&tab)?.bar
-                })
-                .and_then(|bar| document.measure_node(context, bar, beui::Vec2::splat(BAR_ROOM)));
+                let measured = beui::native::with_reactive_scope(document, || link.bar_node(tab))
+                    .and_then(|bar| {
+                        document.measure_node(context, bar, beui::Vec2::splat(BAR_ROOM))
+                    });
                 let Some((size, direction)) = measured.zip(link.bar_direction(tab)) else {
                     continue;
                 };
@@ -802,6 +797,23 @@ impl ProtocolLink {
         if self.unturned.with_untracked(|held| *held != unturned) {
             beui::native::with_reactive_scope(document, || self.unturned.set(unturned));
         }
+    }
+
+    /// What `bar` is measured by. One the dock shows itself, which it lends to the host, is measured
+    /// there: a panel of it made for the host would take it from where it shows, so that is not before
+    /// the host holds it.
+    fn bar_node(&self, bar: TabId) -> Option<NodeId> {
+        if !self.docked {
+            let bodies = self.bodies.borrow().clone()?;
+            if let Some(shown) = bodies.lent.call(bar) {
+                return Some(shown);
+            }
+            if !self.lends(bar) {
+                return None;
+            }
+        }
+        self.panel(bar, None)?;
+        self.panels.borrow().get(&bar)?.bar
     }
 
     /// Whether the host holds `bar`, which it shows.
