@@ -18,7 +18,7 @@ use std::{
 use be_wasm_capabilities_host::{GivenExtension, Role};
 use be_wasm_dylink::ImportedMemory;
 use be_wasm_guest_host::{
-    Presented, Wake, Worker,
+    Presented, Presents, Wake, Worker,
     canonical::host::{MODULE, names},
     pipe::{Change, Handed},
     web::{Code, Pictures, Runs, Sound, WebGuest},
@@ -546,9 +546,8 @@ pub struct Instance {
     /// The surface each of the page's canvases shows, by its id (`show`), whose presents the
     /// worker sends pictures of.
     shown: RefCell<HashMap<u32, u32>>,
-    /// The pictures of the presents that came with the frames taken since the last
-    /// `take_pictures`, the latest of each surface.
-    pictures: Vec<SurfaceBitmap>,
+    /// The pictures of the presents that came since the last `take_pictures`.
+    pictures: Presents<SurfaceBitmap>,
     /// Each grant changed while it runs, with how many frames it was sent before: told to its
     /// worker once those are on their way (`regrant`).
     regrants: VecDeque<(u64, Regrant)>,
@@ -632,7 +631,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         failure: None,
         held: RefCell::default(),
         shown: RefCell::default(),
-        pictures: Vec::new(),
+        pictures: Presents::default(),
         regrants: VecDeque::new(),
         audio: grants.audio.is_some(),
         sound: host.sound,
@@ -667,10 +666,15 @@ impl Instance {
         self.worker.channel().post(&message, None)
     }
 
-    /// The pictures of the presents that came with the frames `receive` took since the last
-    /// call, the latest of each surface.
+    /// All the frames `receive` answered so far were handed to who names its surfaces.
+    pub fn handed_on(&mut self) {
+        self.pictures.handed_on();
+    }
+
+    /// The pictures of the presents that came with the frames handed on since the last call, the
+    /// latest of each surface.
     pub fn take_pictures(&mut self) -> Vec<SurfaceBitmap> {
-        std::mem::take(&mut self.pictures)
+        self.pictures.take_heard()
     }
 
     /// Whether the instance still holds `surface`, which a canvas was handed for (`show`): it
@@ -941,10 +945,7 @@ impl Instance {
         let received = self.worker.take_received();
         // A present's picture came with the frames that carry it, which are taken now.
         if let Some((pictures, _)) = self.worker.take_presented() {
-            for picture in pictures {
-                self.pictures.retain(|held| held.surface != picture.surface);
-                self.pictures.push(picture);
-            }
+            self.pictures.came(pictures);
         }
         match &self.failure {
             Some(failure) if received.is_empty() => Err(failure.clone()),

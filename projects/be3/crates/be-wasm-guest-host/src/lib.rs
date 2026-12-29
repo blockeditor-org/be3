@@ -2,6 +2,7 @@ pub mod bell;
 pub mod canonical;
 mod in_process;
 pub mod pipe;
+mod presents;
 pub mod tally;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod thread;
@@ -15,6 +16,7 @@ mod tests;
 use std::sync::Arc;
 
 pub use in_process::InProcess;
+pub use presents::Presents;
 pub use worker::{
     Channel, Deadline, Event, NOT_RESPONDING, Presented, Produced, Received, STEP_TIMEOUT, STOPPED,
     StepTime, Steps, Worker, wakes,

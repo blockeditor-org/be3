@@ -1,5 +1,12 @@
 pub use be_lib_geometry as geometry;
 
+/// How long, by the frame clock, what an app draws stays where it was once it is put elsewhere at
+/// another size, while its picture of that size is not there: longer than an app that is only a few
+/// frames late takes (60 ms was the longest measured on a phone), so no frame shows the picture of
+/// the one in the place of the other, and short enough that what a person did still seems answered
+/// at once. One that takes longer is better shown where it goes, with what it has yet to draw empty.
+pub const LATE_PICTURE: std::time::Duration = std::time::Duration::from_millis(100);
+
 /// The vocabulary beui and the app protocol share. The Rust in `be-lib-ui-types` is
 /// generated from this, so these shapes are what every program serializes.
 /// Keys and modifiers are `be3:keys` (`be-lib-ui-keys`), and the preferences and the
