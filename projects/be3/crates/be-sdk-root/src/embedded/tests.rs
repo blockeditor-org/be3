@@ -5,7 +5,6 @@ use be_sdk_app_host::pacing::{Ask, Asking};
 
 use super::*;
 
-mod a_carry_let_go_as_it_is_placed_tells_the_places_it_held;
 mod a_dialog_dims_no_more_than_shows_of_the_view_it_is_opened_in;
 mod a_hidden_views_last_frame_costs_the_frames_after_it_nothing;
 mod a_popovers_layer_says_its_drag_keeps_its_finger;
@@ -17,6 +16,7 @@ mod an_app_is_taken_to_stop_on_what_it_was_opening_if_anything;
 mod an_app_nothing_shows_wants_no_frame_for_what_it_said_to_be_shown;
 mod an_app_owes_its_root_only_what_is_due_now;
 mod an_app_slow_to_draw_is_told_only_the_latest_of_a_dock;
+mod an_app_whose_screen_only_moves_is_told_with_what_it_hears_next;
 mod an_editor_opened_anew_is_relayed_though_it_says_the_same;
 mod one_frame_at_most_waits_in_vain_for_an_apps_first_picture;
 mod presenting_ends_when_its_editor_closes_or_its_app_stops;

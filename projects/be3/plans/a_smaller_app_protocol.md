@@ -189,8 +189,7 @@ that they did by comparing them with the last (be-sdk's `docks.rs`, `sent`; be-s
 - What the host answers of it (`DockHosted`): the layout, and the lists of tabs open, visible and
   covered. A divider dragged sends all of it to each editor joined, once a frame.
 - What an app is asked for (its `ScreenRequest`s): every screen for one that moved or was
-  resized. As a window is moved or resized the root holds the places back
-  (`Embedding::place_carried`), a workaround that goes once a place is sent alone.
+  resized. One that only moved goes with what the app is told next.
 
 Change: each is a stream of changes by identity, the first of them the whole: a tab, pane or
 split by its path, a screen by its id, a body's cover by its tab. The sender names what changed from

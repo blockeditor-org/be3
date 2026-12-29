@@ -406,8 +406,9 @@ struct State {
     scrims: HashMap<ScreenId, Scrim>,
     /// The screens the root asks for (`Embedded::show`), without the windows it floats.
     asked: Vec<ScreenRequest>,
-    /// The places of its screens it is told nothing of for now (`Embedding::place_carried`).
-    places: HeldPlaces<Vec<ScreenRequest>>,
+    /// Whether its screens are elsewhere than it was told: it hears of that with what it is told
+    /// next (`send_for_frame`, `ask`), or at once while a view it anchored hangs from one.
+    moved: bool,
     /// The windows the app opened from a screen asked with windows, which the root floats
     /// (`floating`), bottom first: each asked for besides `asked`.
     floating: Vec<Floating>,
@@ -635,7 +636,7 @@ impl Embedded {
             anchored: HashMap::default(),
             scrims: HashMap::default(),
             asked: Vec::new(),
-            places: HeldPlaces::default(),
+            moved: false,
             floating: Vec::new(),
             pressed: None,
             held: None,
@@ -1857,16 +1858,6 @@ impl Embedded {
         )
     }
 
-    /// Whether it hears of its screens' places only once let go (`Embedding::place_carried`). What
-    /// it anchored goes along meanwhile (`anchored`), past the bounds the app would keep it in.
-    pub(crate) fn hold_places(&self, held: bool) {
-        let mut state = self.state.quietly();
-        let State { places, run, .. } = &mut *state;
-        if places.hold(held, &run.screens) {
-            state.send_screens();
-        }
-    }
-
     /// Whether a popover or other layer of its editor `editor`'s that takes the keyboard is
     /// open, as its last frame said: a view it anchored (a menu or a popover it opened), or one
     /// in a screen of its own, which the root does not see but as the screen asking for the
@@ -2138,11 +2129,8 @@ impl Embedded {
         if !offers {
             return;
         }
-        let send = state
-            .run
-            .send_for_frame(vec![AppCall::RunAction { view, id, anchor }]);
+        state.send_for_frame(vec![AppCall::RunAction { view, id, anchor }]);
         state.retold = true;
-        state.wire.send(send);
         state.flush();
     }
 
@@ -2216,8 +2204,7 @@ impl Embedded {
             screen,
             request: request.into(),
         };
-        let send = state.run.send_for_frame(vec![action]);
-        state.wire.send(send);
+        state.send_for_frame(vec![action]);
         state.flush();
     }
 
@@ -2332,8 +2319,7 @@ impl Embedded {
         }
         let mut batch = InputBatch::new(screen, false);
         batch.dismissed = views;
-        let send = state.run.send_for_frame(vec![AppCall::Input(batch)]);
-        state.wire.send(send);
+        state.send_for_frame(vec![AppCall::Input(batch)]);
         state.flush();
     }
 
@@ -2510,8 +2496,7 @@ impl Embedded {
             time_micros: time.map(|nanos| nanos / 1000),
             over: over.map(|over| over.screen),
         });
-        let send = state.run.send_for_frame(vec![AppCall::Input(batch)]);
-        state.wire.send(send);
+        state.send_for_frame(vec![AppCall::Input(batch)]);
     }
 
     /// Sends the app the input it was given (`input`), all of it at once: each send it takes in by
@@ -2562,11 +2547,8 @@ pub fn tell_editor(instance: u64, editor: EditorInstanceId, event: SurfaceEvent)
     if state.failure.is_some() || !state.run.session.running() {
         return;
     }
-    let send = state
-        .run
-        .send_for_frame(vec![AppCall::Surface(editor, event)]);
+    state.send_for_frame(vec![AppCall::Surface(editor, event)]);
     state.retold = true;
-    state.wire.send(send);
     state.flush();
 }
 
@@ -2964,23 +2946,51 @@ impl State {
         for screen in &mut screens {
             screen.shown = self.shown(screen.instance);
         }
+        for screen in &mut screens {
+            let mut asked = self.run.screens.iter();
+            if let Some(before) = asked.find(|before| before.screen == screen.screen) {
+                keep_size(before, screen);
+            }
+        }
         if self.run.screens == screens {
             return;
         }
         changed();
+        self.moved = true;
         let only_moved = only_moved(&self.run.screens, &screens);
-        let before = std::mem::replace(&mut self.run.screens, screens);
+        self.run.screens = screens;
         self.show_left_out();
-        if !(only_moved && self.places.keep(before)) {
+        if !only_moved || !self.anchored.is_empty() {
             self.send_screens();
         }
     }
 
     /// Tells the app of the screens it is asked for.
     fn send_screens(&mut self) {
-        let screens = self.run.screens.clone();
-        self.places.sent();
         self.retold = true;
+        let told = self.tell_screens();
+        let send = self.run.queue(told);
+        self.run.pacing.need();
+        self.wire.send(send);
+        self.flush();
+    }
+
+    /// Sends the app `calls`, which it answers with a frame (`Run::send_for_frame`), after where its
+    /// screens went.
+    fn send_for_frame(&mut self, calls: Vec<AppCall>) {
+        let mut told = Vec::new();
+        if self.moved && !calls.is_empty() {
+            told.extend(self.tell_screens());
+        }
+        told.extend(calls);
+        let send = self.run.send_for_frame(told);
+        self.wire.send(send);
+    }
+
+    /// What tells the app of the screens it is asked for.
+    fn tell_screens(&mut self) -> [AppCall; 2] {
+        let screens = self.run.screens.clone();
+        self.moved = false;
         self.configured += 1;
         let serial = self.configured;
         for screen in &screens {
@@ -2995,12 +3005,7 @@ impl State {
             .retain(|screen, _| screens.iter().any(|asked| asked.screen == *screen));
         // The screens a Running Apps panel lists changed.
         apps_changed();
-        let send = self
-            .run
-            .queue([AppCall::Screens(screens), AppCall::Configure(serial)]);
-        self.run.pacing.need();
-        self.wire.send(send);
-        self.flush();
+        [AppCall::Screens(screens), AppCall::Configure(serial)]
     }
 
     /// Places the children of each view asked for again that its layout has yet to bring back,
@@ -3067,10 +3072,15 @@ impl State {
         });
         if ask == Ask::Draw {
             let micros = |at: Duration| u64::try_from(at.as_micros()).unwrap_or(u64::MAX);
-            self.wire.send([AppCall::Draw {
+            let mut told = Vec::new();
+            if self.moved {
+                told.extend(self.tell_screens());
+            }
+            told.push(AppCall::Draw {
                 now_micros: micros(self.now),
                 wall_micros: micros(wall_clock_at(self.now)),
-            }]);
+            });
+            self.wire.send(told);
             self.flush();
         }
         ask
@@ -3145,10 +3155,9 @@ impl State {
         if told.is_empty() {
             return;
         }
-        let send = self.run.send_for_frame(told);
+        self.send_for_frame(told);
         self.dock_updates.sent = self.run.last_sent();
         self.retold = true;
-        self.wire.send(send);
         self.flush();
     }
 
@@ -3464,6 +3473,10 @@ impl State {
                     }
                 }
                 self.run.pacing.laid_out();
+                // It placed them by where it was told that its screens are.
+                if self.moved && !self.anchored.is_empty() {
+                    self.send_screens();
+                }
             }
             Heard::Presented(commit) => {
                 self.run.holds.heard_presents(1);
@@ -3677,8 +3690,7 @@ impl State {
                 if state.failure.is_some() {
                     return;
                 }
-                let send = state.run.send_for_frame(vec![AppCall::Fonts(fonts)]);
-                state.wire.send(send);
+                state.send_for_frame(vec![AppCall::Fonts(fonts)]);
                 state.flush();
             }
         });
@@ -3697,8 +3709,7 @@ impl State {
                 over: None,
             });
         }
-        let send = self.run.send_for_frame(vec![AppCall::Input(batch)]);
-        self.wire.send(send);
+        self.send_for_frame(vec![AppCall::Input(batch)]);
         self.flush();
     }
 
@@ -3876,8 +3887,7 @@ impl State {
             utc_offset: CLOCK.get().2,
         };
         let told = self.run.tell(telling);
-        let send = self.run.send_for_frame(told);
-        self.wire.send(send);
+        self.send_for_frame(told);
         self.tell_types();
     }
 
@@ -4569,52 +4579,34 @@ fn frames_kept(
         .collect()
 }
 
-/// Whether an app hears of its screens' places as they move, or only once what moves them is let
-/// go, and the places it last heard of, while they have been elsewhere since.
-#[derive(Default)]
-struct HeldPlaces<P> {
-    held: bool,
-    heard: Option<P>,
-}
-
-impl<P: PartialEq> HeldPlaces<P> {
-    /// Holds its places back, or no longer: whether it is told now of where they went. Let go of
-    /// where it heard they were, it has nothing to hear.
-    fn hold(&mut self, held: bool, now: &P) -> bool {
-        self.held = held;
-        if held {
-            return false;
-        }
-        self.heard.take().is_some_and(|heard| heard != *now)
+/// Has `now` ask for the size `before` did where it is only rounded otherwise: a place that a
+/// scroll moved is as large as before but for the last bits of its edges, and its app would lay
+/// itself out anew for that.
+fn keep_size(before: &ScreenRequest, now: &mut ScreenRequest) {
+    const HAIR: f32 = 1.0 / 256.0;
+    let near = |before: f32, now: f32| (before - now).abs() <= HAIR;
+    let (told, asked) = (before.metrics, &mut now.metrics);
+    if near(told.logical.x, asked.logical.x)
+        && near(told.logical.y, asked.logical.y)
+        && (told.scale_factor, told.raster) == (asked.scale_factor, asked.raster)
+    {
+        asked.logical = told.logical;
+        (asked.pixel_width, asked.pixel_height) = (told.pixel_width, told.pixel_height);
     }
-
-    /// Whether the change of its screens' places from `before` is kept from it.
-    fn keep(&mut self, before: P) -> bool {
-        if self.held {
-            self.heard.get_or_insert(before);
-        }
-        self.held
+    if let (Some(told), Some(asked)) = (before.shown.view_frame, &mut now.shown.view_frame)
+        && told.placed
+        && asked.placed
+        && near(told.view.min.x * told.scale, asked.view.min.x * told.scale)
+        && near(told.view.min.y * told.scale, asked.view.min.y * told.scale)
+        && near(told.view.max.x * told.scale, asked.view.max.x * told.scale)
+        && near(told.view.max.y * told.scale, asked.view.max.y * told.scale)
+        && near(
+            told.view.width() * told.scale,
+            told.view.width() * asked.scale,
+        )
+    {
+        *asked = told;
     }
-
-    fn sent(&mut self) {
-        self.heard = None;
-    }
-}
-
-/// Has `place` place what `placer` shows, its places held back (`hold`) while something of it is
-/// carried: asked again after, as the frame `place` runs may be the one that lets go, and none may
-/// come after it.
-pub(crate) fn place_carried<P>(
-    placer: &mut P,
-    carries: impl Fn() -> bool,
-    hold: impl Fn(&mut P, bool),
-    place: impl FnOnce(&mut P),
-) {
-    if carries() {
-        hold(placer, true);
-    }
-    place(placer);
-    hold(placer, carries());
 }
 
 /// Whether `now` asks for the screens `before` did, but for where they are and where what each
