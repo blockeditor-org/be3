@@ -427,10 +427,10 @@ fn DockTitleButton(
             on_click={on_click}
         >|handle: unstyled::ButtonHandle| {
             let unstyled::ButtonHandle { hovered, focused, .. } = handle;
-            let material = create_memo(move || match (switching.get(), hovered.get()) {
-                (true, _) => Material::Active,
-                (false, true) => Material::Chrome,
-                (false, false) => Material::None,
+            // The switcher covers it as it opens, so like a menu's button it looks no different then.
+            let material = create_memo(move || match hovered.get() {
+                true => Material::Chrome,
+                false => Material::None,
             });
             view! {
                 <FocusRing focused radius={BAR.ring_radius()} offset={BAR.ring_offset()}>
