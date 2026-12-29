@@ -4630,19 +4630,22 @@ fn keep_size(before: &ScreenRequest, now: &mut ScreenRequest) {
 }
 
 /// Whether `now` asks for the screens `before` did, but for where they are and where what each
-/// hangs its frame menu from is: in the same window, no larger than it was.
+/// hangs its frame menu from is, in a window of the same size.
 fn only_moved(before: &[ScreenRequest], now: &[ScreenRequest]) -> bool {
+    let window = |screen: &ScreenRequest| {
+        let space = screen.anchor_space?;
+        Some((space.bounds, space.insets))
+    };
     let mut both = before.iter().zip(now);
     before.len() == now.len()
         && both.all(|(before, now)| {
+            let windows = window(before).zip(window(now));
             let mut now = now.clone();
-            if let (Some(before), Some(now)) = (&before.anchor_space, &mut now.anchor_space) {
-                now.to_host.origin = before.to_host.origin;
-            }
+            now.anchor_space = before.anchor_space;
             if let (Some(before), Some(now)) = (&before.frame, &mut now.frame) {
                 now.anchor = before.anchor;
             }
-            *before == now
+            *before == now && windows.is_none_or(|(before, now)| before == now)
         })
 }
 

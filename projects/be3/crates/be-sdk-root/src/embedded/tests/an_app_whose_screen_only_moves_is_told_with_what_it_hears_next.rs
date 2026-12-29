@@ -9,6 +9,7 @@ fn an_app_whose_screen_only_moves_is_told_with_what_it_hears_next() {
     }));
     executor.enter(|| {
         let app = running("canvas", &[1]);
+        let window = std::cell::Cell::new(844.0);
         let shown_at = |top: f32, height: f32| {
             let mut screen = crate::children::tests::screen();
             screen.metrics.logical.y = (top + height) - top;
@@ -18,7 +19,7 @@ fn an_app_whose_screen_only_moves_is_told_with_what_it_hears_next() {
                     origin: pos2(10.3, top),
                     scale: vec2(1.0, 1.0),
                 },
-                bounds: Rect::from_min_size(Pos2::ZERO, vec2(411.0, 844.0)),
+                bounds: Rect::from_min_size(Pos2::ZERO, vec2(411.0, window.get())),
                 insets: Insets::default(),
             });
             app.show(vec![screen]);
@@ -60,5 +61,8 @@ fn an_app_whose_screen_only_moves_is_told_with_what_it_hears_next() {
 
         shown_at(300.0, 260.0);
         assert_eq!(told(), before + 3, "at once where it is resized");
+        window.set(520.0);
+        shown_at(300.0, 260.0);
+        assert_eq!(told(), before + 4, "or the window it is in");
     });
 }
