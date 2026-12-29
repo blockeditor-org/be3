@@ -173,16 +173,16 @@ fn EventBlock(item: Memo<Option<Placed>>, on_pick: Callback<ObjectId>) -> Canvas
     };
     view! {
         <CanvasItem x={x} y={y} width={width} height={height}>
-            <Frame fill=ColorRole::Accent radius=Radius::Xs>
                 <Pressable
                     label={title}
+                    role=ButtonRole::Primary
+                    radius=Radius::Xs
                     padding=ITEM_PADDING
                     @test_id={element_test_id}
                     on_click={open}
                 >||
                     <Text style=TextStyle::CAPTION color=TextColor::OnAccent>{title}</Text>
                 </Pressable>
-            </Frame>
         </CanvasItem>
     }
 }

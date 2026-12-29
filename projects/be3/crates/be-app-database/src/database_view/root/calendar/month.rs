@@ -157,9 +157,10 @@ fn MonthCell(
                     let open = move || on_pick_event.call(row);
                     view! {
                         <Tooltip label={title}>
-                            <Frame fill=ColorRole::Accent radius=Radius::Xs>
                                 <Pressable
                                     label={title}
+                                    role=ButtonRole::Primary
+                                    radius=Radius::Xs
                                     padding=ITEM_PADDING
                                     @test_id={format!("database-view.calendar.event.{row}")}
                                     on_click={open}
@@ -172,7 +173,6 @@ fn MonthCell(
                                         {title}
                                     </Text>
                                 </Pressable>
-                            </Frame>
                         </Tooltip>
                     }
                 }</ForEach>
