@@ -3066,9 +3066,12 @@ async fn drain_outbox(
                                 "A newer version of be-host changed {named} on this device. Update it to send what was changed."
                             ),
                             Misread::Damaged => {
-                                let listed = peer.unsent().iter().any(|unsent| unsent.block == block);
+                                let listed =
+                                    peer.unsent().iter().any(|unsent| unsent.block == block);
                                 let discard = match listed {
-                                    true => " What can be discarded of it is among the unsent edits.",
+                                    true => {
+                                        " What can be discarded of it is among the unsent edits."
+                                    }
                                     false => "",
                                 };
                                 format!(
@@ -5072,8 +5075,8 @@ async fn apply(
         Command::DiscardUnsent { block, shown } => {
             let mut listed = peer.unsent().into_iter();
             let listed = listed.find(|unsent| unsent.block == block);
-            let lost = (listed.as_ref())
-                .is_some_and(|unsent| unsent.refused.is_none() || unsent.lost());
+            let lost =
+                (listed.as_ref()).is_some_and(|unsent| unsent.refused.is_none() || unsent.lost());
             let closed = peer.unread(block).is_some();
             let moved = peer.moved_from(block).is_some();
             let (gone, error) = match peer.discard_unsent(block, shown) {
