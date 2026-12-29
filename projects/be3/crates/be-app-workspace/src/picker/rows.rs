@@ -11,7 +11,9 @@ use be_sdk_beui::beui::icons::{
     Glyph, ICON_BLOCKS, ICON_FILE_UP, ICON_FOLDER, ICON_LAYOUT_TEMPLATE,
 };
 use be_sdk_beui::sections::{shared_with_me, workspaces};
-use be_sdk_beui::{BlockInfo, BlockParent, Press, Search, SearchLocation, SearchResults, label_glyph};
+use be_sdk_beui::{
+    BlockInfo, BlockParent, Press, Search, SearchLocation, SearchResults, label_glyph,
+};
 use be_type_workspace::FolderContent;
 use uuid::Uuid;
 
@@ -273,7 +275,11 @@ impl Listing<'_> {
         let by_id = typed.parse().ok().and_then(|id| self.picker.info(id));
         let by_id = by_id.and_then(|block| self.row(Kind::Named, &block));
         let hits = found.hits.iter().filter_map(|hit| {
-            if found.names.iter().any(|named| named.block_id == hit.block_id) {
+            if found
+                .names
+                .iter()
+                .any(|named| named.block_id == hit.block_id)
+            {
                 return None;
             }
             let block = self.picker.info(hit.block_id)?;
@@ -358,7 +364,11 @@ impl Listing<'_> {
                 .filter(|entry| entry.name.to_lowercase().contains(&typed));
             rows.extend(so_called.map(|entry| make(tile_key(entry), entry, None)));
         }
-        let shown = if all && typed.is_none() { &every } else { &first };
+        let shown = if all && typed.is_none() {
+            &every
+        } else {
+            &first
+        };
         rows.extend(shown.iter().map(|entry| {
             let id = match &named {
                 Some(_) => format!("named.{}", tile_key(entry)),
@@ -368,8 +378,13 @@ impl Listing<'_> {
         }));
         if !all && typed.is_none() {
             rows.push(
-                Row::new(Kind::New, "every", "More kinds\u{2026}", PickAction::EveryKind)
-                    .glyph(Some(ICON_BLOCKS), None),
+                Row::new(
+                    Kind::New,
+                    "every",
+                    "More kinds\u{2026}",
+                    PickAction::EveryKind,
+                )
+                .glyph(Some(ICON_BLOCKS), None),
             );
         }
         let templates = self.picker.templates_for(held.import_parent());

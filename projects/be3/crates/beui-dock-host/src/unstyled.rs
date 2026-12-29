@@ -1570,7 +1570,9 @@ impl State {
     /// Whether `close_entry` closes every document of the entry.
     /// The document `tab` is of, if another may be added beside it.
     fn adds_beside(&self, tab: TabId) -> Option<TabId> {
-        let shown = self.state.with(|state| state.documents_of(Entry::Tab(tab)).shown());
+        let shown = self
+            .state
+            .with(|state| state.documents_of(Entry::Tab(tab)).shown());
         let document = self.document_tab(shown)?;
         self.adds.call(document).then_some(document)
     }

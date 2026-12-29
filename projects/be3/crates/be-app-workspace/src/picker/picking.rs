@@ -149,7 +149,9 @@ impl Picker {
         while let Some(id) = at.filter(|id| !above.contains(id)) {
             above.push(id);
             let info = self.info(id);
-            at = info.and_then(|info| info.parent).and_then(BlockParent::block);
+            at = info
+                .and_then(|info| info.parent)
+                .and_then(BlockParent::block);
         }
         above
     }
@@ -167,10 +169,8 @@ impl Picker {
 
     /// Whether the host has said what the block is, or that it cannot.
     fn known(&self, id: Uuid) -> bool {
-        !matches!(
-            self.watched(BlockQuery::Block(id)),
-            Err(Pending::Loading)
-        ) || self.editor.blocks().info(id).get().is_some()
+        !matches!(self.watched(BlockQuery::Block(id)), Err(Pending::Loading))
+            || self.editor.blocks().info(id).get().is_some()
     }
 
     fn watched(&self, query: BlockQuery) -> Ready<Vec<BlockInfo>> {

@@ -70,6 +70,11 @@ fn a_stacked_dock_asks_for_a_document_to_add_from_its_switcher_and_past_the_last
     swipe(&mut harness, -120.0);
     harness.click(harness.center(harness.find("dock.switch")));
     harness.settle();
-    assert!(harness.document().find_test_id("dock.switcher.add").is_none());
+    assert!(
+        harness
+            .document()
+            .find_test_id("dock.switcher.add")
+            .is_none()
+    );
     assert_eq!(added.get_untracked(), [11, 10], "the files take none");
 }

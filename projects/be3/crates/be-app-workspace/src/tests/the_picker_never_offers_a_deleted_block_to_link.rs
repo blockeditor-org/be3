@@ -8,7 +8,12 @@ use super::*;
 fn the_picker_never_offers_a_deleted_block_to_link() {
     let (mut fixture, _) = editor();
     fixture.test.catalog(catalog());
-    let (space, kept, folder, inside) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    let (space, kept, folder, inside) = (
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+    );
     let store = fixture.test.store();
     let mut team = BlockInfo::new(space, WorkspaceContent::CONTENT_TYPE, BlockParent::Root);
     team.references = vec![kept, folder, inside];
@@ -16,7 +21,11 @@ fn the_picker_never_offers_a_deleted_block_to_link() {
     let mut notes = BlockInfo::new(kept, SHOWN_TYPE, BlockParent::Block(space));
     notes.set_name("Notes");
     store.add_block(notes);
-    let mut deleted = BlockInfo::new(folder, FolderContent::CONTENT_TYPE, BlockParent::Block(space));
+    let mut deleted = BlockInfo::new(
+        folder,
+        FolderContent::CONTENT_TYPE,
+        BlockParent::Block(space),
+    );
     deleted.set_name("Old notes");
     deleted.deleted = true;
     store.add_block(deleted);

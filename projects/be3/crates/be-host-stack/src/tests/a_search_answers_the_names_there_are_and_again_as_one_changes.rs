@@ -35,7 +35,9 @@ fn a_search_answers_the_names_there_are_and_again_as_one_changes() {
     want_searches(Owner::Host, vec![ask.clone()]);
     told(&ask, &["Budget"]);
     want(Owner::Host, vec![Query::Block(block)]);
-    wait_until("listed the block", |shared| shared.graph.get(block).is_some());
+    wait_until("listed the block", |shared| {
+        shared.graph.get(block).is_some()
+    });
     set_name(block, Some("Budgets of old".to_owned()));
     told(&ask, &["Budgets of old"]);
     set_name(block, Some("Costs".to_owned()));

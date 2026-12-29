@@ -82,7 +82,11 @@ impl Opening {
             }
             OpeningKind::Picker(open) => {
                 open.filter.excluded.iter_mut().for_each(&mut existing);
-                open.filter.recent.iter_mut().flatten().for_each(&mut existing);
+                open.filter
+                    .recent
+                    .iter_mut()
+                    .flatten()
+                    .for_each(&mut existing);
                 if let Some(place) = &mut open.filter.place {
                     location(place, &mut existing);
                 }

@@ -1596,7 +1596,6 @@ pub mod stack {
     use super::types::HeadlessEditors;
     use super::types::OpenableBlock;
     use super::types::OpenedEditor;
-    use super::types::OpenedIn;
     use super::types::PlacedAfter;
     use super::types::PreviewedHeads;
     use super::types::PushedNotification;

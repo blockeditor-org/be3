@@ -713,7 +713,8 @@ fn kind_of_block(host: &mut HostTest, label: &str) -> String {
         let mut named = tree.lines().filter(|line| line.contains(&named));
         named.find_map(|line| {
             let mut words = line.split_whitespace();
-            words.find(|word| word.starts_with("#picker.new."))
+            words
+                .find(|word| word.starts_with("#picker.new."))
                 .map(str::to_owned)
         })
     };
