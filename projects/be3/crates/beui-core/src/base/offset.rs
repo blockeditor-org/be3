@@ -273,7 +273,7 @@ impl OffsetNode {
         doc: &mut Document,
         out: &Rects,
         host: NodeId,
-        main: f32,
+        position: ScrollPosition,
         offset: f32,
         snapping: bool,
     ) -> f32 {
@@ -324,7 +324,9 @@ impl OffsetNode {
             ),
         };
         let (before, after) = doc.offset_insets(host).along(self.direction);
-        let shown = revealed_offset(start - before, end + after, offset, main);
+        // Not past the end, which it would be taken back from: a focus ring may reach over that.
+        let end = (end + after).min(position.content.max(offset + position.viewport));
+        let shown = revealed_offset(start - before, end, offset, position.viewport);
         // At the end it is snapped to, what is as near as counts as the end is shown, or the next
         // layout would snap it back.
         let near = if snapping { END_SLACK } else { 0.0 };
@@ -497,7 +499,7 @@ impl Element for OffsetNode {
                 doc.invalidate_after_layout(host);
                 0.0
             }
-            false => self.revealed(doc, out, host, main, self.offset + held, snapping),
+            false => self.revealed(doc, out, host, position, self.offset + held, snapping),
         };
         doc.report_anchor_shift(outer);
         let shift = held + revealed;
