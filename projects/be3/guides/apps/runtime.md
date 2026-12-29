@@ -982,7 +982,10 @@ frames that carry the present, the root host hands over once it stepped the root
 with those frames (`Root::take_pictures`), and the page draws into the surface's
 `bitmaprenderer` canvas as it shows the layers of the frame that took the
 present in, in the same task: a present and the layout that places it show
-together, never one without the other.
+together, never one without the other. Natively the same holds of the texture an app
+presented: it shows once the root was stepped with the frames that came with it
+(`Instance::show_heard`), so what comes after the root's last step of a frame waits for the
+next (both keep it in be-wasm-guest-host's `Presents`).
 
 A root keeps the same frames (be-sdk-root's `Embedded`, through its `Run`'s `Shown`): what the
 app last painted of each screen of an editor the root still asks a screen of, but no view the
@@ -1040,8 +1043,14 @@ the stack's instance serves editors and the root acts on what they ask.
 ### Late answers and idle editors
 
 An editor that answers late is shown in a later frame without holding the host
-up. Until then its last painting is drawn at the size it was painted, from the
-view's top-left, never stretched, until the app reports the new size. A
+up, its last painting drawn at the size it was painted, never stretched. What lies over its
+placer (a child that takes the frame, a dialog, a sheet, a menu), and a bar of a joined dock, of
+which its placer draws nothing, changes its place with its
+picture: put elsewhere at another size, it keeps the place, clip, turn and size its picture was
+drawn for until the app drew the new size, for `LATE_PICTURE` at most, and goes to the new place at
+once from then on (be-sdk-root's `held::Places`); presses go by the place shown. Put elsewhere at
+the same size, it goes there at once. What lies beneath its placer shows through the hole the placer
+painted, so it follows that, its last painting at the view's top left. A
 present says the placement each surface was painted at
 (`presented-frame.painted`), which the root keeps per surface and makes the view's layer from
 (be-sdk-root's `Embedded::layer`: the surface at the size and raster it was painted at, placed at

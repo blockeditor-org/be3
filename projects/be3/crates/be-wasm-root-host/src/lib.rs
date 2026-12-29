@@ -411,6 +411,9 @@ struct Core<G> {
     /// last stepped: what it has yet to take in.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     unstepped: bool,
+    /// Whether the root takes in what its apps present only as its next frame starts
+    /// (`frame-request.presents-late`), so it shows from then on.
+    presents_late: bool,
     /// The pictures the root withdrew (`host.withdraw-picture`), until its host takes them to
     /// forget what it holds of them: by its placer instance and the image.
     withdrawn_pictures: Vec<(u64, u64)>,
@@ -678,6 +681,7 @@ impl<G: Inline> Core<G> {
             #[cfg(target_arch = "wasm32")]
             pictures: Vec::new(),
             unstepped: false,
+            presents_late: false,
             withdrawn_pictures: Vec::new(),
         };
         core.received()?;
@@ -1448,6 +1452,9 @@ impl<G: Inline> Core<G> {
         // What came before the frame the root hears before it, so the frame asks an app that said
         // it needs one, and not the next.
         self.take_in();
+        // What the root took in late it hears with this frame, whose layers show it (`step`).
+        self.show_heard();
+        self.presents_late = request.presents_late;
         let ticket = frames::embed::frame(&mut self.connection, request);
         self.drawing = Some(Drawing {
             ticket,
@@ -1612,12 +1619,10 @@ impl<G: Inline> Core<G> {
             return Ok(false);
         }
         self.unstepped = false;
-        // What the apps presented, the root now hears of.
-        #[cfg(target_arch = "wasm32")]
-        for (op, picture) in self.sandbox.take_pictures() {
-            self.pictures
-                .retain(|(held, kept)| (*held, kept.surface) != (op, picture.surface));
-            self.pictures.push((op, picture));
+        // What the apps presented, the root now hears of, so its next layers are for that. What
+        // came since waits: the frame the root just drew places the pictures before.
+        if !self.presents_late {
+            self.show_heard();
         }
         for frame in &frames {
             let _ = self.ops.relayed(frame);
@@ -1627,6 +1632,18 @@ impl<G: Inline> Core<G> {
         self.guest.step()?;
         self.received()?;
         Ok(true)
+    }
+
+    /// The apps' surfaces show what they presented with the frames the root was sent.
+    fn show_heard(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.sandbox.show_heard();
+        #[cfg(target_arch = "wasm32")]
+        for (op, picture) in self.sandbox.take_pictures() {
+            self.pictures
+                .retain(|(held, kept)| (*held, kept.surface) != (op, picture.surface));
+            self.pictures.push((op, picture));
+        }
     }
 
     /// Takes the frames the root sent.

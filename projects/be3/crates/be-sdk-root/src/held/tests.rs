@@ -1,0 +1,7 @@
+use be_lib_geometry::vec2;
+
+use super::*;
+
+mod a_late_picture_of_a_place_gone_from_is_not_shown_there_again;
+mod a_picture_shows_at_the_place_it_was_drawn_for;
+mod each_step_of_a_place_that_grows_waits_for_its_own_picture;
