@@ -504,6 +504,14 @@ impl be_wasm_schema::Via<Entry> for SignedBytes {
             _ => Err(be_wasm_schema::ErrorKind::OutOfRange.into()),
         }
     }
+
+    fn via_examples(depth: u32) -> Vec<Self> {
+        let key = ed25519_dalek::SigningKey::from_bytes(&[1; 32]);
+        <AccessEntry as be_wasm_schema::Encode>::examples(depth)
+            .into_iter()
+            .map(|says| Statement::Access(says).sign_with(&key))
+            .collect()
+    }
 }
 
 impl Entry {
