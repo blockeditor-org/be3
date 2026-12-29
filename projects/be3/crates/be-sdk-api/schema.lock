@@ -755,7 +755,7 @@ struct DockFree
 enum DockGoingBack
   1 Stays
   2 Closes
-  3 Went
+  3 retired Went
 
 struct DockGroupTitle
   1 via
