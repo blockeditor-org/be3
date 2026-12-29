@@ -1943,6 +1943,7 @@ pub fn Docking(
             scope,
             body,
             empty,
+            lent: RenderFn::new(|_: TabId| None),
             hosts,
         });
     }

@@ -124,6 +124,8 @@ struct HostInner {
     dock: Cell<Option<ComponentRef<DockApi>>>,
     bars_link: RefCell<Option<Rc<dyn DockHostLink>>>,
     bars_hosted: Signal<Option<DockHosted>>,
+    /// How many of the bars it lends that host shows.
+    bars_taken: Signal<usize>,
     structure: RefCell<Option<Structure>>,
     /// The count of the layout last taken with a declaration.
     arranged: Cell<u64>,
@@ -187,6 +189,7 @@ impl DockHostLayout {
             dock: Cell::new(None),
             bars_link: RefCell::default(),
             bars_hosted: create_signal(None),
+            bars_taken: create_signal(0),
             structure: RefCell::default(),
             arranged: Cell::new(0),
             hosts: create_signal(Vec::new()),
@@ -734,7 +737,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
     inner.dock.set(Some(api));
     let declared = layout.declared;
     let placed = inner.placed;
-    let bars_hosted = inner.bars_hosted;
+    let (bars_hosted, bars_taken) = (inner.bars_hosted, inner.bars_taken);
     let bars_joined = inner.bars_link.borrow().is_some();
     let title = Func::new(move |tab: TabId| {
         let title = layout.declared_tab(tab, |tab| tab.title.clone());
@@ -960,7 +963,15 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 moving: layout.moving,
                 holding_page: layout.holding_page,
                 lingering: layout.lingering,
-                bars_away: create_memo(move || bars_hosted.with(Option::is_some)),
+                // The host shows them once it is drawn with them: until then they stay here.
+                bars_away: create_memo(move || {
+                    bars_hosted.with(|hosted| {
+                        hosted.as_ref().is_some_and(|hosted| {
+                            let shows = |bar: &TabId| !hosted.state.is_bar_hidden(*bar);
+                            bars_taken.get() > 0 || !hosted.state.bars().iter().any(shows)
+                        })
+                    })
+                }),
                 bars_lent: bars_joined.then(|| crate::unstyled::BarsLent {
                     hosted: create_memo(move || bars_hosted.get()),
                     request: Callback::new(move |request: DockRequest| layout.apply(request)),
@@ -998,16 +1009,25 @@ fn join_bars(layout: DockHostLayout, link: Rc<dyn DockHostLink>) {
         }
         untrack(|| declaring.declare(declaration));
     });
+    let dock = move || layout.inner().dock.get().and_then(|dock| dock.try_get());
+    let taken = inner.bars_taken;
     if let Some(scope) = owner_scope() {
         link.place(DockBodies {
             scope,
             // One panel per bar: the dock's own, shown here while the host holds it.
             body: RenderFn::new(move |bar: TabId| {
-                let dock = layout.inner().dock.get().and_then(|dock| dock.try_get());
-                dock.and_then(|dock| dock.0.lent_bar(bar))
+                untrack(|| taken.update(|taken| *taken += 1));
+                on_cleanup(move || {
+                    if taken.is_alive() {
+                        taken.update(|taken| *taken -= 1);
+                    }
+                });
+                dock()
+                    .and_then(|dock| dock.0.lent_bar(bar))
                     .unwrap_or_else(|| layout.body(bar))
             }),
             empty: RenderFn::new(|_: String| None),
+            lent: RenderFn::new(move |bar: TabId| dock()?.0.bar_panel(bar)),
             hosts: create_memo(Vec::new),
         });
     }

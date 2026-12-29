@@ -359,6 +359,7 @@ pub fn host_child(
             scope,
             body: tab_body,
             empty,
+            lent: RenderFn::new(|_: TabId| None),
             hosts: create_memo(Vec::new),
         });
     }
