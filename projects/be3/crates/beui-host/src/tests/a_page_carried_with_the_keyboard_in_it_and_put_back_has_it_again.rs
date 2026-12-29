@@ -1,7 +1,7 @@
 use super::*;
 
 /// The page typed in is carried over the side of the files' pane and on to its middle, and put back with
-/// Escape: what is typed next goes on where it was.
+/// Escape: what is typed next goes on where it was, though the program changed the dock meanwhile.
 #[test]
 fn a_page_carried_with_the_keyboard_in_it_and_put_back_has_it_again() {
     let mut pages = pages(vec2(1200.0, 600.0));
@@ -23,6 +23,8 @@ fn a_page_carried_with_the_keyboard_in_it_and_put_back_has_it_again() {
         pages.harness.settle();
         pages.harness.find("dock.drop");
     }
+    pages.change(|pages| pages.layout.show(&2));
+    pages.harness.settle();
     pages.harness.key(Key::Escape, Modifiers::NONE);
     pages.harness.settle();
     pages.harness.up(files.center(), PointerButton::Primary);

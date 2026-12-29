@@ -445,9 +445,9 @@ for a tab from another pane, `part_for_bar`), each tree canvas lays its panes an
 as the place's state would (`State::previewed`) and springs every rect from where it is drawn
 (`Parting`, as `provide_settle` says): a pane that would close shrinks into its edge away from the
 neighbour taking its room, and a pane that only the drop makes grows out of its edge. A pane's panel
-keeps the size it was last laid out at while the dock carries anything, also one hidden then, unless
-the panes had other sizes since (`DockHeldSize`, `State::note_size`), clipped by
-the pane as it moves, and once dropped has the size it comes to rest at, though the pane has yet to
+keeps the size it has while the dock carries a tab or pane, and one that is uncovered then has that
+of the page over it (`DockHeldSize`, `State::size_held`); in or over a tab of several panes it is
+laid out for each place instead. It is clipped by the pane as it moves, and once dropped has the size it comes to rest at, though the pane has yet to
 spring there (`Springing`). Its bars go with the edge they are at, laid out once for the length they
 have where the pane comes to rest (`rest_growth`), carried or dropped, so they are seen as the drop
 leaves them; what they cover of the panel is as it was until all is at rest. The root holds back where the screens in it are meanwhile (`DockHostLayout::carries`,

@@ -6,7 +6,6 @@
 
 use be_lib_motion::SpringMotion;
 use beui_components_unstyled::{Settle, use_settle};
-use std::cell::OnceCell;
 use std::rc::Rc;
 
 use be_lib_stable_hash::HashMap;
@@ -42,6 +41,8 @@ pub(super) struct DockPlace {
     /// The tab of the top row that would hold one more document, and what it would be then.
     grown: Option<(Entry, Entry)>,
     rest: Option<Rect>,
+    /// The dock's state it was worked out from (`State::edits`).
+    edits: u64,
 }
 
 impl PartialEq for DockPlace {
@@ -59,7 +60,10 @@ impl State {
         let place = create_memo(move || {
             let dragged = dock.carried()?;
             let place = over.get().or_else(|| dock.bar_place.get())?;
-            let state = dock.state.get();
+            if place.edits == dock.edits.get() {
+                return Some(place);
+            }
+            let state = dock.state.get_untracked();
             untrack(|| dock.carried_out(&state, dragged, place.drop))
         });
         self.place_now.set(Some(place));
@@ -512,6 +516,7 @@ impl State {
             landed,
             after: Rc::new(after),
             rest,
+            edits: self.edits.get_untracked(),
         })
     }
 
@@ -944,24 +949,33 @@ impl State {
         }
     }
 
-    /// How large `tab`'s panel stays while a carry of the dock's own lasts: as it was last laid out.
-    fn size_kept(&self, tab: TabId) -> Option<Vec2> {
-        self.panel_sizes
-            .with(|sizes| sizes.borrow().get(&tab).copied())
-    }
-
-    /// Notes how large `tab`'s panel is laid out, but in a carry of the dock's own. One that had another
-    /// size has had its room changed (by the window, a splitter, a drop), so what those hidden had
-    /// is forgotten.
-    fn note_size(&self, tab: TabId, size: Vec2) {
-        let mode = self.mode.get_untracked();
-        self.panel_sizes.with(|sizes| {
-            let mut sizes = sizes.borrow_mut();
-            if sizes.insert(tab, size).is_some_and(|before| before != size) {
-                self.state
-                    .with_untracked(|state| sizes.retain(|tab, _| state.is_shown(*tab, mode)));
+    /// How large `tab`'s panel stays while a carry of the dock's own lasts, wherever that shows it: as it
+    /// is, or, hidden, as the page over it in its pane. None where one of the two is several panes,
+    /// which part it another way.
+    fn size_held(&self, tab: TabId) -> Option<Vec2> {
+        let over = self.state.with_untracked(|state| {
+            let mut entry = Entry::Tab(tab);
+            loop {
+                let (leaf, _) = state.locate(entry)?;
+                let shown = state.active_entry(leaf)?;
+                if shown != entry {
+                    return Some((entry, shown));
+                }
+                match state.tree_of(leaf)? {
+                    Tree::Group(group) => entry = Entry::Group(group),
+                    Tree::Surface(_) => return Some((Entry::Tab(tab), Entry::Tab(tab))),
+                }
             }
         });
+        let (own, over) = over?;
+        let [_] = untrack(|| self.entry_shows(own))[..] else {
+            return None;
+        };
+        let [over] = untrack(|| self.entry_shows(over))[..] else {
+            return None;
+        };
+        self.panel_sizes
+            .with(|sizes| sizes.borrow().get(&over).copied())
     }
 }
 
@@ -1519,42 +1533,36 @@ fn collapsed(rect: Rect, direction: Direction, first: bool, length: f32) -> Rect
     shrunk
 }
 
-/// Lays a pane's panel out at the size it had when a carry of the dock was lifted, until the
-/// carry ends, then at the size it has once the panes come to rest, clipped by the pane as it
+/// Lays a pane's panel out at one size while a carry of the dock lasts (`State::size_held`), then, and
+/// where it has none, at the size it has once the panes come to rest, clipped by the pane as it
 /// moves: resizing a panel each frame would lay out and present every app and program in it again
 /// (projects/be3/guides/apps/runtime.md, Settling).
 #[component]
 pub(super) fn DockHeldSize(
     dock: State,
-    /// The tab whose panel it is, which keeps its size wherever the carry shows it. What is none's is
-    /// laid out for each place.
+    /// The tab whose panel it is. What is none's is laid out for each place.
     tab: Prop<Option<TabId>>,
-    children: Child,
+    #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
     let within = use_context::<Springing>();
+    // What is in it is laid out as it comes to rest, whatever the panes around it do.
+    provide_context(Springing::at_rest());
+    let content = content.call();
     let tab = tab.memo();
     // A carried tool bar only opens and closes bands, so the panels beside them resize then.
     let carrying = create_memo(move || dock.carried().is_some());
     let arrangement = create_memo(move || {
         let (tab, carrying) = (tab.get(), carrying.get());
-        let kept = tab.filter(|_| carrying).and_then(|tab| dock.size_kept(tab));
-        // One the carry reveals keeps the first size it has.
-        let kept = kept.map_or_else(OnceCell::new, OnceCell::from);
+        let held = tab.filter(|_| carrying).and_then(|tab| dock.size_held(tab));
         Some(CanvasArrangement::new(move |size| {
             let grows = within.map_or(Vec2::ZERO, |within| within.grows());
-            let size = kept
-                .get()
-                .copied()
-                .unwrap_or_else(|| match grows == Vec2::ZERO {
-                    true => size,
-                    false => Vec2::new((size.x + grows.x).round(), (size.y + grows.y).round()),
-                });
-            match (carrying, tab) {
-                (_, None) => {}
-                (true, Some(_)) => {
-                    kept.get_or_init(|| size);
-                }
-                (false, Some(tab)) => dock.note_size(tab, size),
+            let size = held.unwrap_or_else(|| match grows == Vec2::ZERO {
+                true => size,
+                false => Vec2::new((size.x + grows.x).round(), (size.y + grows.y).round()),
+            });
+            if let Some(tab) = tab.filter(|_| !carrying) {
+                dock.panel_sizes
+                    .with(|sizes| sizes.borrow_mut().insert(tab, size));
             }
             vec![(0, Rect::from_min_size(Pos2::ZERO, size))]
         }))
@@ -1568,7 +1576,7 @@ pub(super) fn DockHeldSize(
         <Frame takes_insets={InsetSides::ALL} on_insets={covers}>
             <Canvas arrangement view>
                 <CanvasItem arranged=0u64 clip={parted}>
-                    <Frame padding={covers}>{children}</Frame>
+                    <Frame padding={covers}>{content}</Frame>
                 </CanvasItem>
             </Canvas>
         </Frame>
@@ -1722,7 +1730,6 @@ pub(super) fn DockCarriedLayer(
 /// the page it would show.
 #[component]
 fn DockOpened(dock: State, leaf: LeafId) -> NodeId {
-    provide_context(Springing::at_rest());
     let after = dock.previewed_last();
     let no = create_memo(|| false);
     // Of one carry, whatever makes this pane has its tabs on the same side.

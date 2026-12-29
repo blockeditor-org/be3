@@ -4,8 +4,8 @@ use crate::primitives::Canvas;
 use std::cell::Cell;
 use std::rc::Rc;
 
-/// The page is shown until the tab beside it is lifted. Uncovered by that one's drop place at the side
-/// of their pane, it keeps the size it had there.
+/// The pane has another size since the page was last shown in it. The tab over the page is carried to
+/// the side of their pane and on to another: the page has the size that one had, at both.
 #[test]
 fn a_page_a_carry_uncovers_keeps_the_size_of_the_one_over_it() {
     let _root = crate::reactive::RootScope::new();
@@ -47,20 +47,28 @@ fn a_page_a_carry_uncovers_keeps_the_size_of_the_one_over_it() {
     harness.settle();
     let root = harness.document().root().expect("the dock was built");
     let mut docks = Docks { harness, root };
-    let tab = dock_tab(docks.harness.document(), root, "Tab 2");
-    docks.harness.click(docks.harness.center(tab));
+    for title in ["Tab 2", "Tab 1"] {
+        let tab = dock_tab(docks.harness.document(), root, title);
+        docks.harness.click(docks.harness.center(tab));
+        docks.harness.settle();
+    }
+    let splitter = docks
+        .harness
+        .center(docks.harness.find("dock.splitter.split"));
+    docks.harness.drag(splitter, splitter + vec2(60.0, 0.0));
     docks.harness.settle();
-    let page = docks.content(2);
+    let page = docks.content(1);
+    let right = docks.content(3);
 
-    // Pressed, Tab 1 is shown as it is lifted.
     let before = laid.get();
-    docks.carry();
-    docks.over(page.center());
+    docks.carry_tab("Tab 1");
     docks.over(in_from(page, Side::Right, DEEP));
     assert_eq!(docks.content(2).size(), page.size());
+    docks.over(right.center());
+    assert_eq!(docks.content(2).size(), page.size(), "over another pane");
     assert!(
-        laid.get() <= before + 1,
-        "as it is uncovered: {}",
+        laid.get() <= before + 2,
+        "as each place uncovers it: {}",
         laid.get() - before
     );
 }

@@ -5,7 +5,7 @@ use super::*;
 /// once the tab is dropped, each does for where it comes to rest, though the panes have yet to
 /// spring there.
 #[test]
-fn a_tab_dragged_over_the_panes_sends_the_apps_nothing_until_it_is_dropped() {
+fn a_tab_dragged_over_the_panes_lays_out_only_tool_bars_until_it_is_dropped() {
     let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Text");
     add_to_my_files(&mut host, "Canvas");
@@ -20,11 +20,21 @@ fn a_tab_dragged_over_the_panes_sends_the_apps_nothing_until_it_is_dropped() {
     host.run(&["move", "700,300"]);
     host.pause(1000);
 
+    let sizes = |host: &mut HostTest| {
+        ["#infinite-canvas.canvas", "#text.surface"].map(|page| {
+            let (.., width, height) = host.place(page);
+            (width, height)
+        })
+    };
+    host.run(&["move", "1085,400"]);
+    host.pause(1000);
+    let before = sizes(&mut host);
     host.run(&["frames"]);
-    for at in ["1085,400", "700,700", "275,400", "1085,400"] {
+    for at in ["700,700", "275,400", "1085,400"] {
         host.run(&["move", at]);
         host.pause(1000);
         bars_laid_out(stepping(&mut host), at);
+        assert_eq!(sizes(&mut host), before, "at {at}");
         host.run(&["frames"]);
     }
 

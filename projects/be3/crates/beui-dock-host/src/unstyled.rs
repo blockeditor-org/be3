@@ -354,6 +354,8 @@ struct TabBar {
 #[derive(Clone, Copy)]
 struct State {
     state: Binding<DockState>,
+    /// How many times `state` has changed.
+    edits: Memo<u64>,
     on_close: Callback<TabId>,
     /// This dock among the others in the document, for its carries (`DockCarry`).
     id: u64,
@@ -403,7 +405,8 @@ struct State {
     bars: Stored<RefCell<HashMap<LeafId, TabBar>>>,
     /// The panels built now, kept by the dock's `KeepAlive` (`Held::Panel`).
     panels: Signal<HashMap<TabId, NodeId>>,
-    /// How large each panel was last laid out but in a carry of the dock's (`State::note_size`).
+    /// How large each panel was last laid out but in a carry of the dock's, which reads only those
+    /// shown (`State::size_held`).
     panel_sizes: Stored<RefCell<HashMap<TabId, Vec2>>>,
     /// How many views show each tab's panel now: panes and the fullscreen view, not the back
     /// preview, which only pictures the page a back gesture goes to.
@@ -459,7 +462,8 @@ struct State {
     /// A tab moved while the focus was on it in its bar (`State::focus_on_tab`), by the keyboard
     /// or a pointer whose press focused it, and active in its pane after the move: that pane
     /// gives its panel the keyboard as it shows it, since the tab's row is built again
-    /// elsewhere. Set by the move's edit and cleared by the next (`State::edit`).
+    /// elsewhere. Set by the move's edit and cleared by the next (`State::edit`). In a carry, the tab
+    /// lifted with the keyboard in its page (`State::return_keyboard_after_carry`).
     keyboard_after_move: StoredCell<Option<TabId>>,
     /// The floating windows the focus is in.
     focused_windows: Signal<Vec<SurfaceId>>,
@@ -711,8 +715,11 @@ impl State {
     }
 
     fn edit(&self, change: impl FnOnce(&mut DockState)) {
-        // A move's hand-over of the keyboard lasts only for the edit that made it.
-        self.keyboard_after_move.set(None);
+        // A move's hand-over of the keyboard lasts only for the edit that made it, a carry's until it
+        // ends (`return_keyboard_after_carry`).
+        if untrack(|| self.carried().is_none()) {
+            self.keyboard_after_move.set(None);
+        }
         let current = self.state.get_untracked();
         let mut next = current.clone();
         change(&mut next);
@@ -2286,8 +2293,13 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
     });
     let further = create_memo(move || (1..names.with(Vec::len)).collect::<Vec<_>>());
     let dock_body = NodeRef::new();
+    let edits = create_memo(move |last: Option<&u64>| {
+        state.with(|_| ());
+        last.map_or(0, |last| last + 1)
+    });
     let dock = State {
         state,
+        edits,
         windows: store(RefCell::default()),
         dialog_layers: store(RefCell::default()),
         stacked: store(RefCell::default()),
