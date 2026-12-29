@@ -422,7 +422,7 @@ until Enter drops it; Ctrl+Shift and an arrow pass over the places into a tab (`
 the arrow its edge faces (`step_toward`), so Right reaches "right of" a pane, never its top
 band. Carried off its bar, its row keeps the focus (hidden and shrunk, not collapsed); dropped
 in another bar or pane, where its row is built again, the pane that shows it gives its panel
-the keyboard (`keyboard_after_move`, which lasts only for the drop's edit), as pressing its tab
+the keyboard (`keyboard_after_move`, which lasts for the drop's edit, or a carry), as pressing its tab
 would. A pointer's drop always gives the dropped tab the keyboard (`drop_carried`), and a page put back
 that had it as it was lifted has it again (`return_keyboard_after_carry`). Pane grips are not focusable, so a pane
 moves only by the pointer.
@@ -447,40 +447,38 @@ as the place's state would (`State::previewed`) and springs every rect from wher
 neighbour taking its room, and a pane that only the drop makes grows out of its edge. A pane's panel
 keeps the size it has while the dock carries a tab or pane, and one that is uncovered then has that
 of the page over it (`DockHeldSize`, `State::size_held`); in or over a tab of several panes it is
-laid out for each place instead. It is clipped by the pane as it moves, and once dropped has the size it comes to rest at, though the pane has yet to
-spring there (`Springing`). Its bars go with the edge they are at, laid out once for the length they
-have where the pane comes to rest (`rest_growth`), carried or dropped, so they are seen as the drop
-leaves them; what they cover of the panel is as it was until all is at rest. The root holds back where the screens in it are meanwhile (`DockHostLayout::carries`,
-`Embedding::place_carried`), a tab gliding home, a gap closing in a bar and a stacked page that slides
-counted with the panes (`moving`). So no app or program in it lays out or draws a panel until the drop commits, and
-once then, and a bar once for each place; a panel
-dropped into another pane moves there through its `Kept`, built once, and an app in it is placed
-at its new size once, never unplaced on the way (a window resized mid-carry resizes its panels only then too); its
-docked tool bars are the pane's and move with it. Nothing is said in
-words but to a screen reader (`place_label`): what the drop would make is drawn from the state after it.
-`DockOpenings` draws each pane only that state has where the canvas lays it out, and `DockJoined` the
-pane over a middle, over the page there: the pane's row of tabs as it would be (`DockRowAfter`, the
-real faces, taking no input) over the carried page itself (`DockPageAfter`), moved there through its
-`Kept`, at the size it has, clipped, over the page's background. Its bars lie as they would after the
-drop. No tint covers it: the outline says where it lands
-(projects/be3/decisions/a_carried_page_is_seen_where_it_would_land.md). A drop that would make a
-floating window shows that window, following the pointer (`DockWindowAfter`), an overlay over the
-windows that takes no input, as a carried bar has. An opening starts one point long (`SHUT`), so the
-page is never unplaced between two places. A tab never opened has no page yet (`is_built`), as no app
-starts in a carry, and shows its icon and name instead (`DockPreviewHandle::Unopened`). Where a page parts inside its tab, the document there gets
-its row too (`State::kept_within`), and a tab that would hold one document more or fewer has its
-title and icons as they would be (`State::becomes`). Openings lie over the panes, so over the editors placed in
-them (projects/be3/guides/apps/children.md, Drawing order). The pane the page is carried from shows what the drop
-leaves it, the next tab or nothing as it closes (`left_after`, `Page::After`), and a window left empty
-is not drawn (`window_leaves`); with no place chosen it shows the page again. Of a tab of several
+laid out for each place instead. It is clipped by the pane as it moves, and once dropped has the size it comes
+to rest at, though the pane has yet to spring there (`Springing`). Its bars go with the edge they are at, laid
+out once for the length they have where the pane comes to rest (`rest_growth`), carried or dropped, so they
+are seen as the drop leaves them; what they cover of the panel is as it was until all is at rest. The root
+holds back where the screens in it are meanwhile (`DockHostLayout::carries`, `Embedding::place_carried`), a
+tab gliding home, a gap closing in a bar and a stacked page that slides counted with the panes (`moving`). So
+no app or program in it lays out or draws a panel until the drop commits, and once then, and a bar once for
+each place; a panel dropped into another pane moves there through its `Kept`, built once, and an app in it is
+placed at its new size once, never unplaced on the way (a window resized mid-carry resizes its panels only
+then too); its docked tool bars are the pane's and move with it. Nothing is said in words but to a screen
+reader (`place_label`): what the drop would make is drawn from the state after it. `DockOpenings` draws each
+pane only that state has where the canvas lays it out, and `DockJoined` the pane over a middle, over the page
+there: the pane's row of tabs as it would be (`DockRowAfter`, the real faces, taking no input) over the
+carried page itself (`DockPageAfter`), moved there through its `Kept`, at the size it has, clipped, over the
+page's background. Its bars lie as they would after the drop. No tint covers it: the outline says where it
+lands (projects/be3/decisions/a_carried_page_is_seen_where_it_would_land.md). A drop that would make a
+floating window shows that window, following the pointer (`DockWindowAfter`), an overlay over the windows that
+takes no input, as a carried bar has. An opening starts one point long (`SHUT`), so the page is never unplaced
+between two places. A tab never opened has no page yet (`is_built`), as no app starts in a carry, and shows
+its icon and name instead (`DockPreviewHandle::Unopened`). Where a page parts inside its tab, the document
+there gets its row too (`State::kept_within`), and a tab that would hold one document more or fewer has its
+title and icons as they would be (`State::becomes`). Openings lie over the panes, so over the editors placed
+in them (projects/be3/guides/apps/children.md, Drawing order). The pane the page is carried from shows what
+the drop leaves it, the next tab or nothing as it closes (`left_after`, `Page::After`), and a window left
+empty is not drawn (`window_leaves`); with no place chosen it shows the page again. Of a tab of several
 documents that joins another tab, which it does not survive, the document shown there is seen
 (`State::lands`). The place is worked out again as the state changes under a carry held still
-(`State::follow_place`). The carried tab is listed once: under the pointer while it floats or is over a bar, else in
-the opening. Dropped, the panes go on from where they are drawn, those of a tab too, whose tree is only
-then built (`Parting::go_on`).
-A group is a tab holding a dock tree of its own (`Entry::Group`); the tree tidies itself after every
-change (a one-tab group becomes the tab). A pinned group is never tidied away and admits only its
-own tabs, one that has a dock of its own joined in its place among them.
+(`State::follow_place`). The carried tab is listed once: under the pointer while it floats or is over a bar,
+else in the opening. Dropped, the panes go on from where they are drawn, those of a tab too, whose tree is
+only then built (`Parting::go_on`). A group is a tab holding a dock tree of its own (`Entry::Group`); the tree
+tidies itself after every change (a one-tab group becomes the tab). A pinned group is never tidied away and
+admits only its own tabs, one that has a dock of its own joined in its place among them.
 
 A `locked` pane makes an area, which a pane split off it is in too. Locks belong to places, not
 tabs: while an area is locked, what lies in it moves and splits freely inside but cannot leave or
