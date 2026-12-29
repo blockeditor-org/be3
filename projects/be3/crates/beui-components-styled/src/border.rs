@@ -27,17 +27,16 @@ pub fn Separator(
 ) -> NodeId {
     let place = Placed::here();
     let direction = direction.memo();
-    let across_pieces = place.pieces();
     let row = place.row();
     let length = create_memo(move || match (place.get(), direction.get()) {
-        _ if !across_pieces.get() => length.get(),
+        _ if !place.get().in_pieces() => length.get(),
         (Place::Tools(_), _) | (_, Direction::Vertical) => Length::Size(row.get()),
         (_, Direction::Horizontal) => Length::FILL,
     });
     let width = measurement_along(Direction::Horizontal, direction, length);
     let height = measurement_along(Direction::Vertical, direction, length);
     if !place.never_pieces() {
-        let material = create_memo(move || match across_pieces.get() {
+        let material = create_memo(move || match place.get().in_pieces() {
             true => Material::Cut,
             false => Material::None,
         });

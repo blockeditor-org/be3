@@ -75,18 +75,17 @@ fn ToggleButtonFace(handle: ToggleHandle) -> NodeId {
     let text = create_memo(move || place.get().text(icon_only.get()));
     let height = create_memo(move || place.get().height(icon_only.get(), row.get()));
     // In a bar of pieces it looks as a button that is held does.
-    let pieces = place.pieces();
-    let (piece_color, strength) = unavailable(create_memo(move || pieces.get() && disabled.get()));
-    let text_color = create_memo(move || match (pieces.get(), disabled.get()) {
+    let (piece_color, strength) = unavailable(create_memo(move || place.get().in_pieces() && disabled.get()));
+    let text_color = create_memo(move || match (place.get().in_pieces(), disabled.get()) {
         (true, _) => piece_color.get(),
         (false, true) => TextColor::Muted,
         (false, false) => TextColor::Default,
     });
-    let fill = create_memo(move || match pieces.get() {
+    let fill = create_memo(move || match place.get().in_pieces() {
         true => ColorRole::None,
         false => fill_for(place.get(), checked.get(), hovered.get()),
     });
-    let material = create_memo(move || match pieces.get() {
+    let material = Prop::dynamic(move || match place.get().in_pieces() {
         true => {
             let held = checked.get() || active.get();
             piece_material(ButtonRole::Secondary, disabled.get(), hovered.get(), held)
@@ -94,7 +93,7 @@ fn ToggleButtonFace(handle: ToggleHandle) -> NodeId {
         false => Material::None,
     });
     let border = create_memo(move || match (checked.get(), place.get().plain()) {
-        _ if pieces.get() => None,
+        _ if place.get().in_pieces() => None,
         (true, _) => Some(Border::new(ColorRole::Accent)),
         (false, true) => None,
         (false, false) => Some(Border::DEFAULT),

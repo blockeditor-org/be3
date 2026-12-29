@@ -87,7 +87,7 @@ impl Place {
     pub(crate) fn radius(self) -> Radius {
         match self {
             Place::Bar(_) => Radius::Tab,
-            Place::Title | Place::Slab | Place::Tools(_) => Radius::None,
+            Place::Title | Place::Slab => Radius::None,
             Place::Field => Radius::Sm,
             _ => Radius::Md,
         }
@@ -115,7 +115,7 @@ impl Place {
         match self {
             Place::Row => Stroke::Hairline,
             // Inside its piece of the bar.
-            Place::Title | Place::Slab | Place::Tools(_) => Stroke::Custom(-Stroke::Focus.px()),
+            Place::Title | Place::Slab => Stroke::Custom(-Stroke::Focus.px()),
             _ => Stroke::Focus,
         }
     }
@@ -418,15 +418,14 @@ pub fn ButtonFace(
     let open = handle.open;
     let held =
         create_memo(move || active.get() || pressed.get() || open.is_some_and(|open| open.get()));
-    let pieces = place.pieces();
-    let fill = create_memo(move || match pieces.get() {
+    let fill = create_memo(move || match place.get().in_pieces() {
         true => ColorRole::None,
         false => {
             role.get()
                 .fill(place.get(), disabled.get(), hovered.get(), held.get())
         }
     });
-    let material = create_memo(move || match pieces.get() {
+    let material = Prop::dynamic(move || match place.get().in_pieces() {
         true => piece_material(role.get(), disabled.get(), hovered.get(), held.get()),
         false => Material::None,
     });
@@ -495,8 +494,10 @@ pub(crate) fn piece_material(
     held: bool,
 ) -> Material {
     match (held, role, hovered) {
+        // One that is chosen says so while nothing can be done with it.
+        (true, ..) => Material::Active,
         _ if disabled => Material::None,
-        (true, ..) | (_, ButtonRole::Primary, _) => Material::Active,
+        (_, ButtonRole::Primary, _) => Material::Active,
         (_, ButtonRole::Destructive, _) => Material::Danger,
         (false, ButtonRole::Secondary, true) => Material::Chrome,
         (false, ButtonRole::Secondary, false) => Material::None,
@@ -508,7 +509,7 @@ pub(crate) fn piece_material(
 #[component]
 pub(crate) fn Face(
     place: Placed,
-    material: Memo<Material>,
+    material: Prop<Material>,
     fill: Memo<ColorRole>,
     border: Memo<Option<Border>>,
     hovered: ReadSignal<bool>,
@@ -520,15 +521,31 @@ pub(crate) fn Face(
     ring_offset: Prop<Stroke>,
     children: Child,
 ) -> NodeId {
-    let pieces = place.pieces();
+    if place.never_pieces() {
+        return view! {
+            <FocusRing focused radius={ring_radius} offset={ring_offset}>
+                <Frame
+                    fill
+                    border
+                    radius={place.look(Place::radius)}
+                    width
+                    height
+                    align={place.look(Place::align)}
+                    padding
+                >
+                    {children}
+                </Frame>
+            </FocusRing>
+        };
+    }
     let piece = create_signal(None::<NodeId>);
     let (bar_radius, bar_corners) = BarCorners::of(piece.read_only());
     let bar_corners = bar_corners.memo();
-    let radius = create_memo(move || match pieces.get() {
+    let radius = create_memo(move || match place.get().in_pieces() {
         true => bar_radius,
         false => place.get().radius(),
     });
-    let corners = create_memo(move || match pieces.get() {
+    let corners = create_memo(move || match place.get().in_pieces() {
         true => bar_corners.get(),
         false => CornerSet::ALL,
     });
@@ -562,7 +579,7 @@ pub(crate) fn Face(
             fill
             border
             hovered
-            focus={move || focused.get() && pieces.get()}
+            focus={move || focused.get() && place.get().in_pieces()}
             width={longer(width, Direction::Horizontal)}
             height={longer(height, Direction::Vertical)}
             align={place.look(Place::align)}
@@ -580,7 +597,7 @@ pub(crate) fn Face(
     }
     view! {
         <FocusRing
-            focused={move || focused.get() && !pieces.get()}
+            focused={move || focused.get() && !place.get().in_pieces()}
             radius={ring_radius}
             offset={ring_offset}
         >
@@ -612,9 +629,8 @@ fn ButtonContent(
     } = handle;
     // What a piece of a bar is for shows in the piece, not in its text.
     let place = Placed::here();
-    let piece = place.pieces();
-    let (piece_color, strength) = unavailable(create_memo(move || piece.get() && disabled.get()));
-    let label_color = create_memo(move || match (placeholder.get(), piece.get()) {
+    let (piece_color, strength) = unavailable(create_memo(move || place.get().in_pieces() && disabled.get()));
+    let label_color = create_memo(move || match (placeholder.get(), place.get().in_pieces()) {
         (true, _) => TextColor::Muted,
         (false, true) => piece_color.get(),
         (false, false) => role.get().label(disabled.get()),

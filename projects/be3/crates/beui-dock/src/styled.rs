@@ -101,7 +101,7 @@ pub fn DockBarSurface(
                         <Scroll direction={direction} fit=true>
                             <ListItem shrink=1.0>
                                 <PanelFrame padding={padding}>
-                                    <AtPlace place>|| {
+                                    <AtPlace place pieces=true>|| {
                                         let tools = view! {
                                             <Toolbar
                                                 label

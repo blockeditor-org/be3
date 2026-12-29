@@ -74,8 +74,6 @@ tilt, which leans the eye with the device, is not part of this plan.
 - A field, tile or button lying on a `Panel` is to be filled with `ColorRole::OnPanel`, which is see-through so the
   colour behind the panel reaches it too: white at 8% in dark themes and 42% in light ones, hovered 17% and 63%, and the
   ordinary control colour in E-paper. It is the same with glass on or off.
-- A corner of a glass pane is at most half its shorter side (be-lib-glass's `panes`), and the piece at the end of an app's bar on a
-  phone, 42 by 48, is narrower than the bar's curve needs. It is to be fitted as the solid paint's corners are (beui-vello's `fitted`).
 - `Card`, dialogs and sheets are still plain `Frame`s. They choose a `Material` once their views can be glass.
 
 ### The desktop's bars and popovers

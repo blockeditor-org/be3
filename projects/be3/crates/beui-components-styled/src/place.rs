@@ -37,7 +37,8 @@ pub enum Place {
 #[derive(Clone, Copy)]
 pub(crate) enum Placed {
     Fixed(Place),
-    Changing(Memo<Place>),
+    /// And whether it may ever be in a bar of pieces.
+    Changing(Memo<Place>, bool),
 }
 
 /// Between a field's border and what shows of a button in it, which is pressed as high as the
@@ -57,7 +58,7 @@ impl Placed {
     pub(crate) fn get(self) -> Place {
         match self {
             Placed::Fixed(place) => place,
-            Placed::Changing(place) => place.get(),
+            Placed::Changing(place, _) => place.get(),
         }
     }
 
@@ -65,7 +66,7 @@ impl Placed {
     pub(crate) fn look<T: 'static>(self, look: impl Fn(Place) -> T + 'static) -> Prop<T> {
         match self {
             Placed::Fixed(place) => Prop::Static(look(place)),
-            Placed::Changing(place) => Prop::dynamic(move || look(place.get())),
+            Placed::Changing(place, _) => Prop::dynamic(move || look(place.get())),
         }
     }
 
@@ -82,13 +83,12 @@ impl Placed {
         })
     }
 
-    pub(crate) fn pieces(self) -> Memo<bool> {
-        create_memo(move || self.get().in_pieces())
-    }
-
     /// Whether it is in no bar of pieces, whatever changes.
     pub(crate) fn never_pieces(self) -> bool {
-        matches!(self, Placed::Fixed(place) if !place.in_pieces())
+        match self {
+            Placed::Fixed(place) => !place.in_pieces(),
+            Placed::Changing(_, pieces) => !pieces,
+        }
     }
 
     /// Says so of what the component holds.
@@ -138,10 +138,16 @@ impl Place {
 
 /// What `content` builds, at `place`.
 #[component]
-pub fn AtPlace(place: Prop<Place>, #[prop(children)] content: Build<NodeId>) -> NodeId {
+pub fn AtPlace(
+    place: Prop<Place>,
+    /// Whether a place that changes may become a bar of pieces.
+    #[prop(default = false)]
+    pieces: bool,
+    #[prop(children)] content: Build<NodeId>,
+) -> NodeId {
     match place {
         Prop::Static(place) => Placed::Fixed(place),
-        place => Placed::Changing(place.memo()),
+        place => Placed::Changing(place.memo(), pieces),
     }
     .provide();
     content.call()
