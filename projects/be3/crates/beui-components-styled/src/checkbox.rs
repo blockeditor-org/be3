@@ -122,6 +122,6 @@ fn box_fill(disabled: bool, checked: bool, hovered: bool) -> ColorRole {
         (true, false) => ColorRole::Accent,
         (true, true) => ColorRole::State(StateShade::AccentHover),
         (false, false) => ColorRole::Control,
-        (false, true) => ColorRole::State(StateShade::Pressed),
+        (false, true) => ColorRole::Track,
     }
 }

@@ -159,6 +159,8 @@ impl TextColor {
             TextColor::None => Color::TRANSPARENT,
             TextColor::Default => theme.text.get(),
             TextColor::Muted => theme.text_muted.get(),
+            // A border as strong as text would have it read as what can be used.
+            TextColor::Faint if theme.lined.get() => theme.text_muted.get(),
             TextColor::Faint => theme.border.get(),
             TextColor::Accent => theme.accent.get(),
             TextColor::OnAccent => theme.on_accent.get(),

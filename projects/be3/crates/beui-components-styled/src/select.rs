@@ -1,4 +1,5 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
+use crate::state_shade::StateShade;
 use beui_view::types::Overflow;
 
 use crate::form::in_form;
@@ -199,8 +200,8 @@ fn SelectPanel(popup: PopupHandle) -> NodeId {
 
 fn option_background(highlighted: bool, hovered: bool) -> ColorRole {
     match (highlighted, hovered) {
-        (true, _) => ColorRole::AccentSoft,
-        (false, true) => ColorRole::Surface,
+        (true, _) => ColorRole::Picked,
+        (false, true) => ColorRole::State(StateShade::Hover),
         (false, false) => ColorRole::None,
     }
 }

@@ -31,7 +31,7 @@ use super::text::{EntityText, text_region, writes};
 use crate::freehand::LiveStroke;
 use crate::raster::PixelTool;
 use beui::clipboard::formats;
-use beui::{ClipItem, Sides};
+use beui::{ClipItem, Color32, Sides};
 
 const ITEM_MARGIN: f32 = 2.0;
 
@@ -424,6 +424,7 @@ fn CanvasOverlay(
         let mut overlay = Overlay {
             camera: CanvasView::from_corner(Pos2::ZERO, scale),
             palette: palette(&theme),
+            ink: selection_ink(&theme),
             outlines: super::state::selected_outlines(&selected, &selection),
             frame: super::state::selection_frame(&selected, &selection),
             path: selected_path.as_ref().map(|path| path_grips(path, scale)),
@@ -494,6 +495,7 @@ fn LiveOverlay(
         let live = Live {
             camera: CanvasView::from_corner(visible.min, scale),
             palette: palette(&theme),
+            ink: selection_ink(&theme),
             gesture: state.gesture.get(),
             cursors: presence.cursors,
             pen: state.default_style(),
@@ -863,6 +865,28 @@ pub(crate) fn palette(theme: &be_sdk_beui::beui::styled::ThemeStore) -> Palette 
         control: beui::reactive::resolve_color(theme.control.get()),
         border: beui::reactive::resolve_color(theme.border.get()),
         muted: beui::reactive::resolve_color(theme.text_muted.get()),
+        shade: beui::reactive::resolve_color(theme.shade.get()),
+    }
+}
+
+const SELECTION: Color32 = Color32::from_rgb(140, 200, 255);
+const SELECTING: Color32 = Color32::from_rgba_unmultiplied(66, 153, 225, 28);
+
+/// What tells of the selection over the canvas.
+#[derive(Clone, PartialEq)]
+pub(crate) struct SelectionInk {
+    pub(crate) line: Color32,
+    /// Inside the box or lasso being drawn.
+    pub(crate) fill: Color32,
+}
+
+fn selection_ink(theme: &be_sdk_beui::beui::styled::ThemeStore) -> SelectionInk {
+    SelectionInk {
+        line: beui::reactive::resolve_color(theme.own_color(SELECTION)),
+        fill: match theme.lined.get() {
+            true => Color32::TRANSPARENT,
+            false => SELECTING,
+        },
     }
 }
 

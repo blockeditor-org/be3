@@ -6,9 +6,9 @@ use beui_view::reactive::{
 };
 use beui_view::reactive::{component, view};
 use beui_view::types::{Align2, Corners, Outline};
-use beui_view::types::{Color, InsetSides, Sides, Vec2};
+use beui_view::types::{Color, InsetSides, Palette, Sides, Vec2};
 
-use crate::theme::{ThemeStore, use_theme};
+use crate::theme::{PICKED, ThemeStore, use_theme};
 use crate::tokens::{CornerSet, Length, Padding, Stroke};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -33,7 +33,10 @@ pub enum ColorRole {
     Text,
     TextMuted,
     Accent,
+    /// Tinted in the accent, and not chosen: one's own message, a place to drop.
     AccentSoft,
+    /// Chosen: a row, a tile, a segment. What lies on it is drawn in colours that show there.
+    Picked,
     OnAccent,
     Danger,
     DangerFill,
@@ -64,7 +67,7 @@ pub enum ColorRole {
 }
 
 impl ColorRole {
-    pub const ROLES: [ColorRole; 43] = [
+    pub const ROLES: [ColorRole; 45] = [
         ColorRole::Background,
         ColorRole::Surface,
         ColorRole::Control,
@@ -81,6 +84,8 @@ impl ColorRole {
         ColorRole::State(StateShade::AccentActive),
         ColorRole::AccentSoft,
         ColorRole::State(StateShade::AccentSoftHover),
+        ColorRole::Picked,
+        ColorRole::State(StateShade::PickedHover),
         ColorRole::OnAccent,
         ColorRole::Danger,
         ColorRole::DangerFill,
@@ -134,6 +139,7 @@ impl ColorRole {
             ColorRole::TextMuted => theme.text_muted.get(),
             ColorRole::Accent => theme.accent.get(),
             ColorRole::AccentSoft => theme.accent_soft.get(),
+            ColorRole::Picked => theme.picked.get(),
             ColorRole::OnAccent => theme.on_accent.get(),
             ColorRole::Danger => theme.danger.get(),
             ColorRole::DangerFill => theme.danger_fill.get(),
@@ -175,6 +181,7 @@ impl ColorRole {
             ColorRole::TextMuted => "text muted",
             ColorRole::Accent => "accent",
             ColorRole::AccentSoft => "accent soft",
+            ColorRole::Picked => "picked",
             ColorRole::OnAccent => "on accent",
             ColorRole::Danger => "danger",
             ColorRole::DangerFill => "danger fill",
@@ -204,6 +211,49 @@ impl ColorRole {
 
     pub fn custom<M1>(color: impl IntoPropValue<Prop<Color>, M1>) -> Prop<ColorRole> {
         color.into_prop_value().map(ColorRole::Custom)
+    }
+
+    /// Whether a fill of it says something, which a theme may need an outline to show.
+    pub(crate) const fn marks(self) -> bool {
+        matches!(
+            self,
+            ColorRole::AccentSoft
+                | ColorRole::DangerSoft
+                | ColorRole::Track
+                | ColorRole::Picked
+                | ColorRole::State(
+                    StateShade::Hover
+                        | StateShade::Pressed
+                        | StateShade::AccentSoftHover
+                        | StateShade::PickedHover
+                        | StateShade::TrackHover
+                )
+        )
+    }
+
+    /// What lies on a fill of it is drawn in.
+    const fn palette(self) -> Option<Palette> {
+        match self {
+            ColorRole::Picked | ColorRole::State(StateShade::PickedHover | StateShade::Pressed) => {
+                Some(PICKED)
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether it is a solid fill that the accent itself makes.
+    const fn accented(self) -> bool {
+        matches!(
+            self,
+            ColorRole::Accent
+                | ColorRole::DangerFill
+                | ColorRole::State(
+                    StateShade::AccentHover
+                        | StateShade::AccentActive
+                        | StateShade::DangerFillHover
+                        | StateShade::DangerFillActive
+                )
+        )
     }
 
     const fn themed(self) -> bool {
@@ -312,17 +362,46 @@ impl Border {
     }
 }
 
-pub(crate) fn fill_color(fill: Prop<ColorRole>, theme: ThemeStore) -> Prop<Color> {
-    match fill {
-        Prop::Static(role) if !role.themed() => Prop::Static(role.resolve(&theme)),
-        fill => Prop::dynamic(move || fill.get().resolve(&theme)),
-    }
-}
-
-pub(crate) fn border_outline(
+/// How a frame with a fill is drawn: the fill, the palette of what lies on it, and `border`, else
+/// the outline the theme gives the fill.
+pub(crate) fn filled(
+    fill: Prop<ColorRole>,
     border: Prop<Option<Border>>,
     theme: ThemeStore,
-) -> Prop<Option<Outline>> {
+) -> (Prop<Color>, Prop<Option<Palette>>, Prop<Option<Outline>>) {
+    let role = match fill {
+        Prop::Static(role) => {
+            let color = match role.themed() {
+                true => Prop::dynamic(move || role.resolve(&theme)),
+                false => Prop::Static(role.resolve(&theme)),
+            };
+            let border = match (border, role.marks()) {
+                (Prop::Static(None), true) => Prop::dynamic(move || tint_border(role, &theme)),
+                (border, _) => border,
+            };
+            return (
+                color,
+                Prop::Static(role.palette()),
+                border_outline(border, theme),
+            );
+        }
+        fill => fill,
+    };
+    let (colored, held) = (role.clone(), role.clone());
+    let border = Prop::dynamic(move || border.get().or_else(|| tint_border(role.get(), &theme)));
+    (
+        Prop::dynamic(move || colored.get().resolve(&theme)),
+        Prop::dynamic(move || held.get().palette()),
+        border_outline(border, theme),
+    )
+}
+
+fn tint_border(fill: ColorRole, theme: &ThemeStore) -> Option<Border> {
+    (fill.marks() && theme.control_outline.get().is_some())
+        .then_some(Border::new(ColorRole::ControlOutline))
+}
+
+fn border_outline(border: Prop<Option<Border>>, theme: ThemeStore) -> Prop<Option<Outline>> {
     match border {
         Prop::Static(None) => Prop::Static(None),
         Prop::Static(Some(border)) if !border.color.themed() => {
@@ -332,11 +411,25 @@ pub(crate) fn border_outline(
     }
 }
 
-/// The outline a frame draws: the keyboard focus ring, an accent outline `offset` outside the
-/// frame, while `focus` shows one, and the border's the rest of the time.
+/// The keyboard focus ring `offset` outside a frame with `fill`.
+fn ring_outline(fill: ColorRole, offset: Stroke, theme: &ThemeStore) -> Outline {
+    let (offset, width) = (offset.px(), Stroke::Focus.px());
+    let solid = fill.palette().is_some() || fill.accented();
+    let (color, offset) = match (theme.lined.get(), offset > 0.0) {
+        (true, true) => (ColorRole::Accent, offset + width),
+        (true, false) if solid => (ColorRole::OnAccent, offset - width),
+        _ => (ColorRole::Accent, offset),
+    };
+    let color = color.resolve(theme);
+    Outline::new(color, width).offset(offset).over_effect(true)
+}
+
+/// The outline a frame with `fill` draws: the keyboard focus ring while `focus` shows one, and
+/// the border's the rest of the time.
 pub(crate) fn focus_outline(
     focus: Prop<bool>,
     offset: Prop<Stroke>,
+    fill: Prop<ColorRole>,
     under: Prop<Option<Outline>>,
     theme: ThemeStore,
 ) -> Prop<Option<Outline>> {
@@ -345,11 +438,7 @@ pub(crate) fn focus_outline(
     }
     let ring = focus_ring(focus);
     Prop::dynamic(move || match ring.get() {
-        true => Some(
-            Outline::new(ColorRole::Accent.resolve(&theme), Stroke::Focus.px())
-                .offset(offset.get().px())
-                .over_effect(true),
-        ),
+        true => Some(ring_outline(fill.get(), offset.get(), &theme)),
         false => under.get(),
     })
 }
@@ -378,7 +467,9 @@ pub(crate) fn over_insets(
     )
 }
 
-/// A frame: a box with a fill, a rounded corner, an outline, padding and a size. `focus`
+/// A frame: a box with a fill, a rounded corner, an outline, padding and a size. With no `border`
+/// it has the outline its theme gives its `fill`, and what lies on a fill that says something is
+/// chosen or pressed is drawn in the theme's colours for that. `focus`
 /// draws the keyboard focus ring around it, `focus_offset` outside its edge, in place of its
 /// border while the ring shows. `inert` keeps it and what it holds from being
 /// read, reached with Tab or pressed, as the base frame's does. With `fill_insets` it reaches out
@@ -405,8 +496,9 @@ pub fn Frame(
     children: Option<Child>,
 ) -> NodeId {
     let theme = use_theme();
-    let fill = fill_color(fill, theme);
-    let outline = focus_outline(focus, focus_offset, border_outline(border, theme), theme);
+    let around = fill.clone();
+    let (fill, palette, border) = filled(fill, border, theme);
+    let outline = focus_outline(focus, focus_offset, around, border, theme);
     let radius = rounded(radius, corners);
     let width = width.map(Length::px);
     let height = height.map(Length::px);
@@ -425,6 +517,7 @@ pub fn Frame(
                 translate
                 rotate
                 opacity
+                palette
                 fade_edges
                 inert
                 takes_insets
@@ -446,6 +539,7 @@ pub fn Frame(
                 translate
                 rotate
                 opacity
+                palette
                 fade_edges
                 inert
                 takes_insets

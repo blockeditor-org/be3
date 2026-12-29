@@ -7,9 +7,7 @@ use beui_view::reactive::{
 };
 use beui_view::types::{Align2, Color32, Effect, EffectPart, Sides, ThemeKind};
 
-use crate::frame::{
-    Border, ColorRole, Radius, border_outline, fill_color, focus_outline, over_insets, rounded,
-};
+use crate::frame::{Border, ColorRole, Radius, filled, focus_outline, over_insets, rounded};
 use crate::state_shade::StateShade;
 use crate::text::TextColor;
 use crate::theme::use_theme;
@@ -325,10 +323,11 @@ pub fn Pane(
 ) -> NodeId {
     let theme = use_theme();
     let over_page = use_context::<OverPage>().is_some();
-    let fill = fill_color(
-        Prop::dynamic(move || material.get().fill(hovered.get())),
-        theme,
-    );
+    let hover = hovered.clone();
+    let made = material.clone();
+    let fill = Prop::dynamic(move || made.get().fill(hover.get()));
+    let around = fill.clone();
+    let (fill, palette, border) = filled(fill, border, theme);
     let effect = Prop::dynamic(move || {
         if solid {
             return None;
@@ -344,8 +343,7 @@ pub fn Pane(
         )?;
         Some(Effect { name: NAME, part })
     });
-    let border = border_outline(border, theme);
-    let outline = focus_outline(focus, Prop::Static(Stroke::None), border, theme);
+    let outline = focus_outline(focus, Prop::Static(Stroke::None), around, border, theme);
     let radius = rounded(radius, corners);
     let width = width.map(Length::px);
     let height = height.map(Length::px);
@@ -361,6 +359,7 @@ pub fn Pane(
                 effect
                 radius
                 outline
+                palette
                 takes_insets
                 on_insets
             >
@@ -377,6 +376,7 @@ pub fn Pane(
                 effect
                 radius
                 outline
+                palette
                 takes_insets
                 on_insets
             />

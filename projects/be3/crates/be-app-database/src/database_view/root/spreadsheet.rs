@@ -179,7 +179,7 @@ fn Row(data: Data, line: ReadSignal<Line>, position: ReadSignal<usize>) -> NodeI
         fields.with(|fields| fields.iter().map(|field| field.id).collect::<Vec<Uuid>>())
     });
     let header_fill = move || match selected.get() {
-        true => ColorRole::AccentSoft,
+        true => ColorRole::Picked,
         false => ColorRole::Surface,
     };
     view! {
@@ -294,7 +294,7 @@ fn Cell(
     });
     let glyph_color = TextColor::Default;
     let fill = move || match selected.get() {
-        true => ColorRole::AccentSoft,
+        true => ColorRole::Picked,
         false => ColorRole::Background,
     };
     let outline = move || match selected.get() {
