@@ -24,17 +24,25 @@ and ICMP, and the DNS records name its addresses.
 From any machine with Nix (flakes enabled) and the agents' SSH key:
 
 ```
-nix run nixpkgs#nixos-rebuild -- switch --flake ./servers#api --target-host root@api.be3.pfg.pw
+nix run nixpkgs#nixos-rebuild -- switch --flake ./projects/monorepo/servers#api --target-host root@api.be3.pfg.pw
 ```
 
 It builds the system here, copies it over and switches to it; `--build-host root@api.be3.pfg.pw` builds there
 instead. A bad switch is undone with `nixos-rebuild switch --rollback` on the machine, or by picking the previous
-generation in GRUB. `nix flake update --flake ./servers` moves nixpkgs forward.
+generation in GRUB. `nix flake update --flake ./projects/monorepo/servers` moves nixpkgs forward.
+
+Without Nix, the server builds a copy of the source (HEAD's):
+
+```
+git archive HEAD Cargo.toml Cargo.lock projects/monorepo scripts | ssh root@nl.be3.pfg.pw \
+  'rm -rf /root/config && mkdir /root/config && tar x -C /root/config &&
+   nixos-rebuild switch --flake "path:/root/config?dir=projects/monorepo/servers#build"'
+```
 
 A change is checked short of deploying by evaluating it, such as
 `nix eval .#nixosConfigurations.build.config.system.build.toplevel.drvPath` in `projects/monorepo/servers/`, and comparing what it
 names before and after (`nix derivation show -r`). In a git worktree Nix cannot read the git objects, so evaluate a
-copy of the repository as `path:COPY?dir=servers#...` instead; a plain `path:` of projects/monorepo/servers/ alone leaves out the
+copy of the repository as `path:COPY?dir=projects/monorepo/servers#...` instead; a plain `path:` of projects/monorepo/servers/ alone leaves out the
 re-relay source the build server takes from scripts/.
 
 be-server itself is not part of the configuration: `./scripts/deploy` copies the binary and its `build-info.json` to
@@ -46,7 +54,7 @@ nixos-anywhere installs a configuration over SSH onto a server running any Linux
 configuration's call to `common.disk` says (never the volume) and keeping its SSH host keys:
 
 ```
-nix run github:nix-community/nixos-anywhere/1.13.0 -- --flake ./servers#api \
+nix run github:nix-community/nixos-anywhere/1.13.0 -- --flake ./projects/monorepo/servers#api \
   --target-host root@ADDRESS -i ~/.ssh/hetzner_be3 --copy-host-keys
 ```
 

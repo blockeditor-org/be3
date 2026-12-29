@@ -49,7 +49,7 @@ let
   re-relay = pkgs.buildGoModule {
     pname = "re-relay";
     version = "0";
-    src = ../../scripts/internal/re-relay;
+    src = ../../../../scripts/internal/re-relay;
     vendorHash = null;
     env.CGO_ENABLED = 0;
   };
