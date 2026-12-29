@@ -3079,22 +3079,18 @@ fn OnceDialog() -> NodeId {
                     on_click={move || dialog.set(true)}
                 />
             </List>
-            <DialogFrame
+            <Dialog
                 open={dialog}
+                title="Recovery code"
+                id="demo.once"
                 dismiss_on_outside_press=false
+                actions={vec![DialogAction::cancel("Done")]}
                 on_dismiss={move || dialog.set(false)}
             >
-                <DialogBody
-                    title="Recovery code"
-                    id="demo.once"
-                    actions={vec![DialogAction::cancel("Done")]}
-                    on_dismiss={move || dialog.set(false)}
-                >
-                    <Text color=TextColor::Muted @test_id={"demo.once.code"}>
-                        "4512-8830-1197. It is shown only once: a press outside leaves it open."
-                    </Text>
-                </DialogBody>
-            </DialogFrame>
+                <Text color=TextColor::Muted @test_id={"demo.once.code"}>
+                    "4512-8830-1197. It is shown only once: a press outside leaves it open."
+                </Text>
+            </Dialog>
         </List>
     }
 }

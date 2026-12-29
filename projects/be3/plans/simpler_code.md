@@ -25,6 +25,23 @@ projects/be3/plans/one_editor.md.
 
 1,000 to 1,500 lines.
 
+### 3. One form for a dialog, and one way to close it
+
+A dialog is a `Dialog`. `DialogBody` alone is only for what is shown in a frame another document draws, and
+`DialogFrame` only for such a frame. Each says one `on_dismiss`, once, which its close button, Cancel, Escape, back and
+the scrim all reach, and only `open` going false closes it; nothing in a dialog handles Escape itself.
+Unlike the other steps this one changes what a person sees, where it says so. What is left:
+
+- beui's `ModalSheet` says `on_dismiss` as the others do, not `on_close`, and `DockDialog` loses
+  `dismiss_on_outside_press`, which nobody sets, with its field in the app protocol. About 45 lines.
+- be-sdk-shell's artifact settings and Export dialogs, the same around another child, become one, and so do the
+  bodies of New Game and of a block made from a file, which repeat Cancel, Create and its wait. About 75 lines.
+  Depends on: step 2, which changes the same files.
+- Starting a sandbox in the boat and a game's controls (Resign) ask in an alert over the page, which a person sees, not in their row. About 30 lines.
+  Depends on: step 2, which changes the same files.
+- Rename opens in a dialog its placer draws, a sheet on a phone, rather than drawing its own sheet and hearing Escape
+  itself, once the picker does so too. Depends on: projects/be3/plans/nested_tabs.md.
+
 ### 7. be-host-stack: one way from a call to the store
 
 A call from the core or an editor goes through a public function (177 of them, many only wrapping a

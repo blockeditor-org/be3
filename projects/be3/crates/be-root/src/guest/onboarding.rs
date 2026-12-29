@@ -968,202 +968,201 @@ pub(super) fn AddAccountDialog(
         }
     });
     view! {
-        <Frame width=Length::FILL>
-            <DialogBody
-                title={title}
-                id="account"
-                actions={vec![
-                    DialogAction::secondary("Back", choose)
-                        .shown(editing)
-                        .named("back"),
-                    DialogAction::cancel("Cancel"),
-                    DialogAction::secondary("Check now", || ask_core(CoreCommand::CheckSignIn))
-                        .shown(waiting)
-                        .named("check-now"),
-                    DialogAction::primary(footer_primary, move || match waiting.get_untracked() {
-                        true => {
-                            // A login session has no browser of the person's to open it in:
-                            // its link and code show here instead.
-                            let page = core.with_untracked(|view| {
-                                if view.host.login_session {
-                                    return None;
-                                }
-                                let signing_in = view.stack.signing_in.as_ref()?;
-                                Some(signing_in.browser.as_ref()?.url.clone())
-                            });
-                            if let Some(page) = page {
-                                open_page(page);
+        <Dialog
+            open=true
+            title={title}
+            id="account"
+            actions={vec![
+                DialogAction::secondary("Back", choose)
+                    .shown(editing)
+                    .named("back"),
+                DialogAction::cancel("Cancel"),
+                DialogAction::secondary("Check now", || ask_core(CoreCommand::CheckSignIn))
+                    .shown(waiting)
+                    .named("check-now"),
+                DialogAction::primary(footer_primary, move || match waiting.get_untracked() {
+                    true => {
+                        // A login session has no browser of the person's to open it in:
+                        // its link and code show here instead.
+                        let page = core.with_untracked(|view| {
+                            if view.host.login_session {
+                                return None;
                             }
+                            let signing_in = view.stack.signing_in.as_ref()?;
+                            Some(signing_in.browser.as_ref()?.url.clone())
+                        });
+                        if let Some(page) = page {
+                            open_page(page);
                         }
-                        false => submit(),
-                    })
-                    .disabled(move || !waiting.get() && !ready.get())
-                    .busy(connecting)
-                    .shown(create_memo(move || !footer_primary.with(String::is_empty))),
-                ]}
-                on_dismiss={move || done.call(Closed::Dismissed)}
-            >
-                <List spacing=Space::Xl2>
-                    <Show value={choosing}>
-                        <List spacing=Space::Lg>
-                            <Text color=TextColor::Muted>"Choose where to keep your account."</Text>
-                            <Section grouped=true>
-                                <Show value={has_default}>
-                                    <GroupedRow>
-                                        <ActionRow
-                                            label={default_name}
-                                            detail={default_url}
-                                            glyph=ICON_CLOUD
-                                            @test_id="account.default"
-                                            on_click={move || selection.set(Some(Keeping::Default))}
-                                        />
-                                    </GroupedRow>
-                                </Show>
+                    }
+                    false => submit(),
+                })
+                .disabled(move || !waiting.get() && !ready.get())
+                .busy(connecting)
+                .shown(create_memo(move || !footer_primary.with(String::is_empty))),
+            ]}
+            on_dismiss={move || done.call(Closed::Dismissed)}
+        >
+            <List spacing=Space::Xl2>
+                <Show value={choosing}>
+                    <List spacing=Space::Lg>
+                        <Text color=TextColor::Muted>"Choose where to keep your account."</Text>
+                        <Section grouped=true>
+                            <Show value={has_default}>
                                 <GroupedRow>
                                     <ActionRow
-                                        label="On this device"
-                                        detail="A local account, stored on this device"
-                                        glyph=ICON_MONITOR
-                                        @test_id="account.local"
-                                        on_click={move || selection.set(Some(Keeping::Device))}
+                                        label={default_name}
+                                        detail={default_url}
+                                        glyph=ICON_CLOUD
+                                        @test_id="account.default"
+                                        on_click={move || selection.set(Some(Keeping::Default))}
                                     />
                                 </GroupedRow>
-                                <GroupedRow>
-                                    <ActionRow
-                                        label="Another server"
-                                        detail="Connect using a server address"
-                                        glyph=ICON_PLUS
-                                        @test_id="account.custom"
-                                        on_click={move || selection.set(Some(Keeping::Server))}
-                                    />
-                                </GroupedRow>
-                            </Section>
-                        </List>
-                    </Show>
-                    <Show value={editing}>
-                        <Form on_submit={submit}>
-                            <Show value={local}>
-                                <List spacing=Space::Xl>
-                                    <Text color=TextColor::Muted>{kept}</Text>
-                                    <Field label="Display name">
-                                        <TextInput
-                                            value={name}
-                                            label="Display name"
-                                            placeholder="Your name"
-                                            focused=true
-                                            @test_id="account.name"
-                                        />
-                                    </Field>
-                                </List>
                             </Show>
-                            <Show value={move || selection.get() == Some(Keeping::Default)}>
-                                <List spacing=Space::Xs>
-                                    <Text size=TextSize::Lg>{default_name}</Text>
-                                    <Text style=TextStyle::CAPTION>{default_url}</Text>
-                                </List>
-                            </Show>
-                            <Show value={move || selection.get() == Some(Keeping::Server)}>
-                                <Field label="Server address">
+                            <GroupedRow>
+                                <ActionRow
+                                    label="On this device"
+                                    detail="A local account, stored on this device"
+                                    glyph=ICON_MONITOR
+                                    @test_id="account.local"
+                                    on_click={move || selection.set(Some(Keeping::Device))}
+                                />
+                            </GroupedRow>
+                            <GroupedRow>
+                                <ActionRow
+                                    label="Another server"
+                                    detail="Connect using a server address"
+                                    glyph=ICON_PLUS
+                                    @test_id="account.custom"
+                                    on_click={move || selection.set(Some(Keeping::Server))}
+                                />
+                            </GroupedRow>
+                        </Section>
+                    </List>
+                </Show>
+                <Show value={editing}>
+                    <Form on_submit={submit}>
+                        <Show value={local}>
+                            <List spacing=Space::Xl>
+                                <Text color=TextColor::Muted>{kept}</Text>
+                                <Field label="Display name">
                                     <TextInput
-                                        value={url}
-                                        label="Server address"
-                                        placeholder="https://example.com"
+                                        value={name}
+                                        label="Display name"
+                                        placeholder="Your name"
                                         focused=true
-                                        @test_id="account.server"
+                                        @test_id="account.name"
                                     />
                                 </Field>
-                            </Show>
-                            <Show value={remote}>
-                                <Field label={gateway_label}>
-                                    <TextInput
-                                        value={gateway}
-                                        label={gateway_label}
-                                        kind={InputKind::Password}
-                                        @test_id="account.gateway"
-                                    />
-                                </Field>
-                                <Text style=TextStyle::CAPTION>
-                                    "Next, you’ll sign in or create an account in your browser."
-                                </Text>
-                            </Show>
-                        </Form>
-                    </Show>
-                    <Show value={waiting}>
-                        <List spacing=Space::Xl>
-                            <Text color=TextColor::Muted>
-                                "Sign in and approve this code in your browser. You can also use a browser on another device. This is checked every few seconds; once you have approved it, choose Check now."
+                            </List>
+                        </Show>
+                        <Show value={move || selection.get() == Some(Keeping::Default)}>
+                            <List spacing=Space::Xs>
+                                <Text size=TextSize::Lg>{default_name}</Text>
+                                <Text style=TextStyle::CAPTION>{default_url}</Text>
+                            </List>
+                        </Show>
+                        <Show value={move || selection.get() == Some(Keeping::Server)}>
+                            <Field label="Server address">
+                                <TextInput
+                                    value={url}
+                                    label="Server address"
+                                    placeholder="https://example.com"
+                                    focused=true
+                                    @test_id="account.server"
+                                />
+                            </Field>
+                        </Show>
+                        <Show value={remote}>
+                            <Field label={gateway_label}>
+                                <TextInput
+                                    value={gateway}
+                                    label={gateway_label}
+                                    kind={InputKind::Password}
+                                    @test_id="account.gateway"
+                                />
+                            </Field>
+                            <Text style=TextStyle::CAPTION>
+                                "Next, you’ll sign in or create an account in your browser."
                             </Text>
-                            <Card>
-                                <List spacing=Space::Xl>
-                                    <List spacing=Space::Sm>
-                                        <Text style=TextStyle::CAPTION>"Device code"</Text>
-                                        <List
-                                            direction=Direction::Horizontal
-                                            align=Align::Center
-                                            spacing=Space::Lg
-                                        >
-                                            <ListItem grow=1.0>
-                                                <Text
-                                                    size=TextSize::Xl
-                                                    @test_id="account.browser-code"
-                                                >
-                                                    {code}
-                                                </Text>
-                                            </ListItem>
-                                            <Toolbar>||
-                                                <Button
-                                                    icon_only=true
-                                                    label="Copy code"
-                                                    glyph=ICON_COPY
-                                                    @test_id="account.copy-code"
-                                                    on_click={move || copy(code.get_untracked())}
-                                                />
-                                            </Toolbar>
-                                        </List>
-                                    </List>
-                                    <Separator />
-                                    <List spacing=Space::Sm>
-                                        <Text style=TextStyle::CAPTION>"Sign-in link"</Text>
-                                        <List
-                                            direction=Direction::Horizontal
-                                            align=Align::Center
-                                            spacing=Space::Lg
-                                        >
-                                            <ListItem grow=1.0>
-                                                <Text
-                                                    style=TextStyle::CAPTION
-                                                    @test_id="account.browser-url"
-                                                >
-                                                    {link}
-                                                </Text>
-                                            </ListItem>
-                                            <Toolbar>||
-                                                <Button
-                                                    icon_only=true
-                                                    label="Copy link"
-                                                    glyph=ICON_COPY
-                                                    @test_id="account.copy-link"
-                                                    on_click={move || copy(link.get_untracked())}
-                                                />
-                                            </Toolbar>
-                                        </List>
+                        </Show>
+                    </Form>
+                </Show>
+                <Show value={waiting}>
+                    <List spacing=Space::Xl>
+                        <Text color=TextColor::Muted>
+                            "Sign in and approve this code in your browser. You can also use a browser on another device. This is checked every few seconds; once you have approved it, choose Check now."
+                        </Text>
+                        <Card>
+                            <List spacing=Space::Xl>
+                                <List spacing=Space::Sm>
+                                    <Text style=TextStyle::CAPTION>"Device code"</Text>
+                                    <List
+                                        direction=Direction::Horizontal
+                                        align=Align::Center
+                                        spacing=Space::Lg
+                                    >
+                                        <ListItem grow=1.0>
+                                            <Text
+                                                size=TextSize::Xl
+                                                @test_id="account.browser-code"
+                                            >
+                                                {code}
+                                            </Text>
+                                        </ListItem>
+                                        <Toolbar>||
+                                            <Button
+                                                icon_only=true
+                                                label="Copy code"
+                                                glyph=ICON_COPY
+                                                @test_id="account.copy-code"
+                                                on_click={move || copy(code.get_untracked())}
+                                            />
+                                        </Toolbar>
                                     </List>
                                 </List>
-                            </Card>
-                            <Text style=TextStyle::CAPTION>
-                                "Waiting for approval. This window will continue automatically."
-                            </Text>
-                        </List>
-                    </Show>
-                    <Show value={connecting}>
-                        <Text color=TextColor::Muted>"Connecting to the server…"</Text>
-                    </Show>
-                    <Show value={move || error.with(Option::is_some)}>
-                        <be_root_accounts_ui::ErrorText text={error} />
-                    </Show>
-                </List>
-            </DialogBody>
-        </Frame>
+                                <Separator />
+                                <List spacing=Space::Sm>
+                                    <Text style=TextStyle::CAPTION>"Sign-in link"</Text>
+                                    <List
+                                        direction=Direction::Horizontal
+                                        align=Align::Center
+                                        spacing=Space::Lg
+                                    >
+                                        <ListItem grow=1.0>
+                                            <Text
+                                                style=TextStyle::CAPTION
+                                                @test_id="account.browser-url"
+                                            >
+                                                {link}
+                                            </Text>
+                                        </ListItem>
+                                        <Toolbar>||
+                                            <Button
+                                                icon_only=true
+                                                label="Copy link"
+                                                glyph=ICON_COPY
+                                                @test_id="account.copy-link"
+                                                on_click={move || copy(link.get_untracked())}
+                                            />
+                                        </Toolbar>
+                                    </List>
+                                </List>
+                            </List>
+                        </Card>
+                        <Text style=TextStyle::CAPTION>
+                            "Waiting for approval. This window will continue automatically."
+                        </Text>
+                    </List>
+                </Show>
+                <Show value={connecting}>
+                    <Text color=TextColor::Muted>"Connecting to the server…"</Text>
+                </Show>
+                <Show value={move || error.with(Option::is_some)}>
+                    <be_root_accounts_ui::ErrorText text={error} />
+                </Show>
+            </List>
+        </Dialog>
     }
 }
 
@@ -1176,21 +1175,20 @@ pub(super) fn ForgetAccountDialog(key: String, name: String, done: Callback<Clos
         done.call(Closed::Dismissed);
     };
     view! {
-        <Frame width=Length::FILL>
-            <DialogBody
-                kind=DialogKind::Alert
-                title={format!("Remove {name}?")}
-                id="host.remove-account"
-                actions={vec![
-                    DialogAction::destructive("Remove", remove).named("remove"),
-                    DialogAction::cancel("Keep"),
-                ]}
-                on_dismiss={move || done.call(Closed::Dismissed)}
-            >
-                <DialogMessage
-                    text="This account lives only on this device and has no password, so once it is removed nobody can open it again. Its blocks and settings are lost, except what it shared with other accounts."
-                />
-            </DialogBody>
-        </Frame>
+        <Dialog
+            open=true
+            kind=DialogKind::Alert
+            title={format!("Remove {name}?")}
+            id="host.remove-account"
+            actions={vec![
+                DialogAction::destructive("Remove", remove).named("remove"),
+                DialogAction::cancel("Keep"),
+            ]}
+            on_dismiss={move || done.call(Closed::Dismissed)}
+        >
+            <DialogMessage
+                text="This account lives only on this device and has no password, so once it is removed nobody can open it again. Its blocks and settings are lost, except what it shared with other accounts."
+            />
+        </Dialog>
     }
 }
