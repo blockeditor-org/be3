@@ -205,7 +205,7 @@ it is on a phone; thresholds are the styled `Docking`'s `NARROW_WIDTH`, `SHORT_H
   into pieces as the stacked bar is (`DockBarControl::over_stacked`; components.md), and what
   they take of its edges is offered to the page as insets (`DockBarredOver`). Those `Over` it are not:
   the page hears of them as `covers`. Over an edge the bars share it (`Taken`), those along the
-  top and bottom before those along the sides, which keep out of the corners the others reach into. No tab bars or
+  top and bottom before those along the sides, which keep out of the corners the others reach into (but for those over a whole display, `DockBarOverlay`). No tab bars or
   windows, but the whole state is kept, so widening tiles it again. Locks are ignored while
   stacked.
   Two panes of a tab may show together (`unstyled/halves.rs`, `DockState::halves`): the one with the

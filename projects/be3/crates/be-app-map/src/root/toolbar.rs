@@ -44,7 +44,7 @@ pub(crate) fn MapToolbar(state: MapState) -> NodeId {
             <Show value={error}>|reason: ReadSignal<String>|
                 <Button
                     icon_only=true
-                    label={reason}
+                    label="Map error"
                     leading={view! {
                         <Text color=TextColor::Danger>
                             <Icon glyph=ICON_TRIANGLE_ALERT />
