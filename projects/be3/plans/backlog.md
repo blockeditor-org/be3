@@ -368,7 +368,7 @@ Done when:
   can say only that it `scrolls_nothing`, and `Reorder` makes the tabs'. Done when: neither page has
   moved after a tab is held at the bottom of one and dropped.
 
-## 98. An embedded picture on a narrower page
+## 99. An embedded picture on a narrower page
 
 - **A picture in a text spills out of its frame once the window is narrowed.** Seen in December 2026 on
   a glass branch, going from a desktop's width to a phone's: the picture is wider than its card. The code
