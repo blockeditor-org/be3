@@ -15,10 +15,7 @@ fn overlays_take_no_spacing_in_a_list() {
                 <List spacing={20.0}>
                     {swatch(BLUE, 120.0, 30.0)}
                     {closed()}
-                    <Overlays>
-                        {closed()}
-                        {closed()}
-                    </Overlays>
+                    <Overlays>{closed()}{closed()}</Overlays>
                     {swatch(GREEN, 120.0, 30.0)}
                 </List>
             </Root>

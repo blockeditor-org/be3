@@ -12,11 +12,7 @@ fn a_press_beside_a_sheet_goes_a_step_back_in_it_as_back_does() {
         let deeper = create_signal(true);
         let document = build_node(move || {
             view! {
-                <Dialog
-                    open
-                    title="A form"
-                    on_dismiss={move || open.set(false)}
-                >
+                <Dialog open title="A form" on_dismiss={move || open.set(false)}>
                     <Show value={deeper}>
                         <Deeper back={move || deeper.set(false)} />
                     </Show>

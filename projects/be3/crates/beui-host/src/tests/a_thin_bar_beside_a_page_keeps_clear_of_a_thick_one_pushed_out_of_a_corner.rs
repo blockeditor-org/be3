@@ -34,7 +34,11 @@ fn a_thin_bar_beside_a_page_keeps_clear_of_a_thick_one_pushed_out_of_a_corner() 
                     <DockBar id=6u64 parent=1u64 placement={over(DockEdge::Left, DockAlign::Start)}>
                         <SizedBar id=6u64 width=120.0 height=160.0 />
                     </DockBar>
-                    <DockBar id=7u64 parent=1u64 placement={over(DockEdge::Left, DockAlign::Center)}>
+                    <DockBar
+                        id=7u64
+                        parent=1u64
+                        placement={over(DockEdge::Left, DockAlign::Center)}
+                    >
                         <SizedBar id=7u64 width=24.0 height=260.0 />
                     </DockBar>
                 </dock::Docking>

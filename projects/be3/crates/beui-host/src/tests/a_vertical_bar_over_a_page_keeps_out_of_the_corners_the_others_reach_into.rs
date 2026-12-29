@@ -35,7 +35,11 @@ fn a_vertical_bar_over_a_page_keeps_out_of_the_corners_the_others_reach_into() {
                     <DockBar id=6u64 parent=1u64 placement={over(DockEdge::Top, DockAlign::End)}>
                         <SizedBar id=6u64 width=60.0 height=24.0 />
                     </DockBar>
-                    <DockBar id=7u64 parent=1u64 placement={over(DockEdge::Right, DockAlign::Center)}>
+                    <DockBar
+                        id=7u64
+                        parent=1u64
+                        placement={over(DockEdge::Right, DockAlign::Center)}
+                    >
                         <SizedBar id=7u64 width=24.0 height=200.0 />
                     </DockBar>
                 </dock::Docking>

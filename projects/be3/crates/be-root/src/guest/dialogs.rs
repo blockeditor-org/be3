@@ -99,11 +99,7 @@ pub(super) fn UnsentDialog(core: Signal<RootView>, done: Callback<Closed>) -> No
                     let name = create_memo(move || edit.with(edit_name));
                     let detail = create_memo(move || edit.with(edit_detail));
                     view! {
-                        <List
-                            direction=Direction::Horizontal
-                            align=Align::Center
-                            spacing=Space::Md
-                        >
+                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                             <ListItem grow=1.0>
                                 <List spacing=Space::Xs2>
                                     <Text>{name}</Text>

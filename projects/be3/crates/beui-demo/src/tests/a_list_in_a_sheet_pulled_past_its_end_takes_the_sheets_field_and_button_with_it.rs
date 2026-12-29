@@ -11,7 +11,7 @@ fn a_list_in_a_sheet_pulled_past_its_end_takes_the_sheets_field_and_button_with_
         view! {
             <Root>
                 <ModalSheet open=true detent=Detent::High on_dismiss={|| ()}>
-                    <beui::primitives::Frame height=480.0>
+                    <Frame height=Size::Custom(480.0)>
                         <List spacing=Space::Md>
                             <TextInput @test_id="search" label="Search" value={query} />
                             <ListItem grow=1.0>
@@ -23,7 +23,7 @@ fn a_list_in_a_sheet_pulled_past_its_end_takes_the_sheets_field_and_button_with_
                             </ListItem>
                             <Button @test_id="cancel" label="Cancel" on_click={|| ()} />
                         </List>
-                    </beui::primitives::Frame>
+                    </Frame>
                 </ModalSheet>
             </Root>
         }
