@@ -4,13 +4,14 @@ use crate::actions::{
 use crate::anchored::popup_area;
 use crate::back_slide::{BackSlideApi, PageMove};
 use crate::layer_stack::{Overlay, steps_back};
+use crate::sheet::sheet_pages;
 use accesskit::{Node, Role};
 use beui_view::reactive::NodeId;
 use beui_view::types::Dismiss;
 use beui_view::types::Extent;
 use beui_view::types::Placement;
 use beui_view::types::icons::Glyph;
-use beui_view::types::{Key, KeyPress, PointerPress, Pos2};
+use beui_view::types::{Key, KeyPress, PointerPress, Pos2, vec2};
 
 use crate::roving::{CompositeEntry, CompositeEntryHandle, Roving, RovingFocus, RovingOptions};
 use crate::typeahead::Typeahead;
@@ -397,6 +398,10 @@ struct MenuContentRoot {
     /// is `Focus::Away`.
     roving: Roving<Focus>,
     page: Signal<Option<usize>>,
+    /// What the page open slides on, where pages do.
+    slide: StoredCell<Option<ComponentRef<BackSlideApi>>>,
+    /// The list of the page open.
+    page_list: StoredCell<Option<Stored<Self>>>,
     parent: MenuParent,
     title: Option<Memo<String>>,
     title_test_id: Stored<Prop<String>>,
@@ -419,6 +424,16 @@ impl MenuContentRoot {
         if self.page.get_untracked() == Some(index) {
             self.page.set(None);
             set_focus(self, Focus::Row(index));
+        }
+    }
+
+    /// Brings back the page open, which may be sliding out, and the keyboard to it.
+    fn stay_on_page(self) {
+        if let Some(slide) = self.slide.get().and_then(|slide| slide.try_get()) {
+            slide.stay();
+        }
+        if let Some(list) = self.page_list.get().and_then(|list| list.try_value()) {
+            set_focus(*list, first_focus(*list, true));
         }
     }
 }
@@ -500,6 +515,8 @@ pub fn MenuContent(
         page_content: NodeRef::new(),
         roving,
         page,
+        slide: StoredCell::new(None),
+        page_list: StoredCell::new(None),
         parent,
         title,
         title_test_id: store(title_test_id.unwrap_or(Prop::Static(String::new()))),
@@ -515,6 +532,9 @@ pub fn MenuContent(
         intent: store(RefCell::default()),
         typeahead: store(RefCell::default()),
     };
+    if titled && let Some(around) = use_context::<MenuContentRoot>() {
+        around.page_list.set(Some(store(state)));
+    }
     provide_context(state);
     let timer = create_timer(move || {
         settle_intent(state);
@@ -598,7 +618,8 @@ pub struct MenuPages {
 
 /// A menu's list, or the page opened from it, which slides in over it and back out. While it does,
 /// they are together as high as lies between the two, by how much of the list the page covers. The
-/// list is kept beneath a page, so it comes back as it was.
+/// list is kept beneath a page, so it comes back as it was, and each is scrolled in the sheet around
+/// them as it was: while they slide the sheet is at its top, and they are shifted instead.
 #[component]
 fn SlidingPages(
     state: MenuContentRoot,
@@ -607,21 +628,37 @@ fn SlidingPages(
 ) -> NodeId {
     let moves = create_signal(None::<PageMove>);
     let (list_height, page_height) = (create_signal(0.0_f32), create_signal(0.0_f32));
+    let (list_past, page_past) = (create_signal(0.0_f32), create_signal(0.0_f32));
+    let sheet = sheet_pages();
+    let room = move || sheet.map_or(f32::INFINITY, |sheet| sheet.room.get());
+    let take = move || sheet.map_or(0.0, |sheet| sheet.take.call(()));
+    // Scrolls the sheet to where the one that stays was, as far as it still goes.
+    let give = move |past: Signal<f32>, height: Signal<f32>| {
+        if let Some(sheet) = sheet {
+            untrack(|| {
+                let most = (height.get() - room()).max(0.0);
+                sheet.give.call(past.get().min(most));
+            });
+        }
+        past.set(0.0);
+    };
     let height = create_memo(move || match moves.get() {
         None => Extent::INTRINSIC,
         Some(moves) => {
-            let list = list_height.get();
+            let list = list_height.get().min(room());
             // Not laid out yet, it covers nothing either.
-            let page = Some(page_height.get()).filter(|page| *page > 0.0);
+            let page = Some(page_height.get().min(room())).filter(|page| *page > 0.0);
             Extent::px(list + (page.unwrap_or(list) - list) * moves.cover)
         }
     });
     let list = BuildFn::new(move || {
         view! {
             <List spacing=0.0>
-                <Kept>||
-                    <Measured height=list_height content />
-                </Kept>
+                <Frame translate={move || vec2(0.0, -list_past.get())}>
+                    <Kept>||
+                        <Measured height=list_height content />
+                    </Kept>
+                </Frame>
             </List>
         }
     });
@@ -633,15 +670,26 @@ fn SlidingPages(
                         value={state.page}
                         fallback={move || list.call()}
                     >|index: usize| {
+                        // One opened over a page that slides out finds the list shifted already.
+                        let over = moves.with_untracked(Option::is_some);
+                        let arriving = StoredCell::new(true);
                         let api = ComponentRef::<BackSlideApi>::new();
+                        state.slide.set(Some(api));
                         let leave = Callback::new(move |()| {
                             api.get().go_back();
                         });
                         on_cleanup(move || {
                             moves.set(None);
                             page_height.set(0.0);
+                            page_past.set(0.0);
                         });
-                        create_effect(move || api.get().arrive());
+                        create_effect(move || {
+                            if !over {
+                                list_past.set(take());
+                            }
+                            api.get().arrive();
+                            arriving.set(false);
+                        });
                         let page = BuildFn::new(move || view! {
                             <MenuPage state index leave content slide={slide} />
                         });
@@ -650,11 +698,26 @@ fn SlidingPages(
                             list,
                             page: view! {
                                 <List spacing=0.0>
-                                    <Measured height=page_height content=page />
+                                    <Frame translate={move || vec2(0.0, -page_past.get())}>
+                                        <Measured height=page_height content=page />
+                                    </Frame>
                                 </List>
                             },
                             on_back: Callback::new(move |()| state.leave_page(index)),
-                            on_slide: Callback::new(move |moving| moves.set(moving)),
+                            on_slide: Callback::new(move |moving: Option<PageMove>| {
+                                let shown = state.page.get_untracked();
+                                if shown.is_some_and(|shown| shown != index) {
+                                    return;
+                                }
+                                let moved = moves.with_untracked(Option::is_some);
+                                match (moved, moving.is_some()) {
+                                    (false, true) if !arriving.get() => page_past.set(take()),
+                                    (true, false) if shown.is_some() => give(page_past, page_height),
+                                    (true, false) => give(list_past, list_height),
+                                    _ => {}
+                                }
+                                moves.set(moving);
+                            }),
                         })
                     }</Dynamic>
                 </KeepAlive>
@@ -1260,7 +1323,10 @@ fn open_submenu(state: MenuContentRoot, index: usize) -> bool {
         (false, _) => {}
         (true, true) => {
             set_focus(state, Focus::Away);
-            state.page.set(Some(index));
+            match state.page.get_untracked() == Some(index) {
+                true => state.stay_on_page(),
+                false => state.page.set(Some(index)),
+            }
         }
         (true, false) => submenu.set(true),
     }
