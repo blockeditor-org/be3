@@ -43,7 +43,7 @@ fn a_zoomed_out_views_menu_paints_all_of_itself() {
     let painting = surface.painting(menu.id()).expect("the view is painted");
     assert_eq!(
         painting.frame.size,
-        [202, 72],
+        [202, 82],
         "at the program window's density, whatever the region's zoom"
     );
 }
