@@ -192,7 +192,7 @@ pub(crate) struct Osd {
 
 impl Osd {
     pub(crate) fn new(editor: Editor) -> Self {
-        let levels = Desktop::of(editor).media().or_default().signal();
+        let levels = create_memo(move || Desktop::of(editor).media().get().unwrap_or_default());
         let shown = create_signal(Shown::Volume);
         let level = create_memo(move || osd_level(shown.get(), levels.get()));
         Self {

@@ -16,7 +16,12 @@ pub(crate) struct Layouts {
 
 impl Layouts {
     pub(crate) fn new(editor: Editor) -> Self {
-        let listed = Desktop::of(editor).keyboard_layouts().or_default().signal();
+        let listed = create_memo(move || {
+            Desktop::of(editor)
+                .keyboard_layouts()
+                .get()
+                .unwrap_or_default()
+        });
         let several = create_memo(move || listed.with(|listed| listed.layouts.len() > 1));
         Self {
             editor,

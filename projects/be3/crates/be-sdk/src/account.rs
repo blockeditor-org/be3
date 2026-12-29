@@ -15,12 +15,12 @@ impl Account {
 
     /// What the server keeps for the account, none until it said, or on a host with no server.
     pub fn storage_usage(&self) -> Live<Option<AccountStorage>> {
-        self.0.host().watched::<StorageUsageWatch>().map(Option::flatten)
+        self.0.watched::<StorageUsageWatch>().map(Option::flatten)
     }
 
     /// Whether this device shows notifications pushed to it, none where it can receive none.
     pub fn push_device(&self) -> Live<Option<PushDevice>> {
-        self.0.host().watched::<PushDeviceWatch>().map(Option::flatten)
+        self.0.watched::<PushDeviceWatch>().map(Option::flatten)
     }
 
     /// Turns pushes to this device on or off; `push_device` follows it. Call it from a
@@ -31,6 +31,8 @@ impl Account {
 
     /// The system's and the developer's preference layers.
     pub fn preference_sources(&self) -> Live<HostPreferenceSources> {
-        self.0.host().watched::<PreferenceSourcesWatch>().or_default()
+        self.0
+            .watched::<PreferenceSourcesWatch>()
+            .map(Option::unwrap_or_default)
     }
 }

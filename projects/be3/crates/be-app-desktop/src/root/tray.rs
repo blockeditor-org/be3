@@ -55,7 +55,7 @@ pub(crate) fn TrayItems(
     editor: Editor,
     #[prop(default = Direction::Horizontal)] direction: Prop<Direction>,
 ) -> NodeId {
-    let listed = Desktop::of(editor).tray().or_default().signal();
+    let listed = create_memo(move || Desktop::of(editor).tray().get().unwrap_or_default());
     let keys = create_memo(move || {
         listed.with(|items| {
             items

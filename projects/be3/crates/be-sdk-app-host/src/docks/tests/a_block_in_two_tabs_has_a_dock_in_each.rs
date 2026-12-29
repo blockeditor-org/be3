@@ -53,7 +53,7 @@ fn a_block_in_two_tabs_has_a_dock_in_each() {
     };
     let tree = root.trees(OTHER_CHILD)[0].joined.tree;
     let dropped = root.change(tree, vec![first.clone()], Vec::new());
-    assert_eq!(dropped, Ok(true));
+    assert_eq!(dropped, Ok(()));
     hear(&mut root, &mut docks);
     let of = |held: &be_sdk_api::HeldTree| held.node(&own("three")).cloned();
     assert_eq!(of(&docks.trees[&OTHER]), Some(first.clone()));

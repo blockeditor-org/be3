@@ -27,79 +27,79 @@ impl Desktop {
 
     /// The windows of other programs the host shows, told to the shell alone.
     pub fn windows(&self) -> Live<Option<Vec<HostWindow>>> {
-        self.0.host().watched::<WindowsWatch>()
+        self.0.watched::<WindowsWatch>()
     }
 
     /// Whether the host shows only the windows and displays the person picks (`pick`).
     pub fn picks_windows(&self) -> Live<Option<bool>> {
-        self.0.host().watched::<PicksWindowsWatch>()
+        self.0.watched::<PicksWindowsWatch>()
     }
 
     /// The programs with a window open.
     pub fn open_programs(&self) -> Live<Option<Vec<OpenProgram>>> {
-        self.0.host().watched::<OpenProgramsWatch>()
+        self.0.watched::<OpenProgramsWatch>()
     }
 
     /// The programs installed, as last listed (`ProgramAction::List`).
     pub fn programs(&self) -> Live<Option<ProgramCatalog>> {
-        self.0.host().watched::<ProgramsWatch>()
+        self.0.watched::<ProgramsWatch>()
     }
 
     pub fn tray(&self) -> Live<Option<Vec<HostTrayItem>>> {
-        self.0.host().watched::<TrayWatch>()
+        self.0.watched::<TrayWatch>()
     }
 
     /// The programs' notifications the desktop has not reported (`report_notifications`).
     pub fn notifications(&self) -> Live<Option<NotificationInbox>> {
-        self.0.host().watched::<NotificationsWatch>()
+        self.0.watched::<NotificationsWatch>()
     }
 
     pub fn media(&self) -> Live<Option<MediaLevels>> {
-        self.0.host().watched::<MediaWatch>()
+        self.0.watched::<MediaWatch>()
     }
 
     pub fn power(&self) -> Live<Option<PowerAvailability>> {
-        self.0.host().watched::<PowerWatch>()
+        self.0.watched::<PowerWatch>()
     }
 
     pub fn screen_locked(&self) -> Live<Option<bool>> {
-        self.0.host().watched::<ScreenLockedWatch>()
+        self.0.watched::<ScreenLockedWatch>()
     }
 
     pub fn wifi(&self) -> Live<Option<WifiStatus>> {
-        self.0.host().watched::<WifiWatch>()
+        self.0.watched::<WifiWatch>()
     }
 
     pub fn displays(&self) -> Live<Option<Vec<HostDisplay>>> {
-        self.0.host().watched::<DisplaysWatch>()
+        self.0.watched::<DisplaysWatch>()
     }
 
     /// Whether the session shows the desktop's bar.
     pub fn bar(&self) -> Live<Option<bool>> {
-        self.0.host().watched::<DesktopBarWatch>()
+        self.0.watched::<DesktopBarWatch>()
     }
 
     /// Whether the session draws on e-paper.
     pub fn epaper(&self) -> Live<Option<bool>> {
-        self.0.host().watched::<EpaperWatch>()
+        self.0.watched::<EpaperWatch>()
     }
 
     pub fn pointer_devices(&self) -> Live<Option<Vec<PointerDevice>>> {
-        self.0.host().watched::<InputDevicesWatch>()
+        self.0.watched::<InputDevicesWatch>()
     }
 
     /// Which of the input settings take effect in the session.
     pub fn input_reach(&self) -> Live<Option<InputReach>> {
-        self.0.host().watched::<InputReachWatch>()
+        self.0.watched::<InputReachWatch>()
     }
 
     pub fn keyboard_layouts(&self) -> Live<Option<KeyboardLayouts>> {
-        self.0.host().watched::<KeyboardLayoutsWatch>()
+        self.0.watched::<KeyboardLayoutsWatch>()
     }
 
     /// Whether the session remaps input.
     pub fn remaps(&self) -> Live<Option<RemapState>> {
-        self.0.host().watched::<RemapsWatch>()
+        self.0.watched::<RemapsWatch>()
     }
 
     /// Catches the keys, buttons and wheel turns pressed, ahead of the remaps and of programs, until
@@ -118,21 +118,33 @@ impl Desktop {
     /// Shows the window or display numbered `id` of those `on_pickable_windows` lists. A window
     /// answers `launch`, so it fills the tab kept under that launch id.
     pub fn pick(&self, id: u64, launch: Option<u64>) {
-        self.0.host().ask(|| windows::guest::pick(id, launch)).detach();
+        self.0
+            .host()
+            .ask(|| windows::guest::pick(id, launch))
+            .detach();
     }
 
     /// Stops showing a window or display that was picked or launched.
     pub fn unpick(&self, window: HostWindowId) {
-        self.0.host().ask(|| windows::guest::unpick(window)).detach();
+        self.0
+            .host()
+            .ask(|| windows::guest::unpick(window))
+            .detach();
     }
 
     /// Ends the program of `window`, with all its windows and what it had not saved.
     pub fn end_program(&self, window: HostWindowId) {
-        self.0.host().ask(|| windows::guest::end_program(window)).detach();
+        self.0
+            .host()
+            .ask(|| windows::guest::end_program(window))
+            .detach();
     }
 
     pub fn request_program(&self, action: ProgramAction) {
-        self.0.host().ask(|| programs::guest::request(action)).detach();
+        self.0
+            .host()
+            .ask(|| programs::guest::request(action))
+            .detach();
     }
 
     pub fn request_tray(&self, request: TrayRequest) {
@@ -140,11 +152,17 @@ impl Desktop {
     }
 
     pub fn report_notifications(&self, report: NotificationReport) {
-        self.0.host().ask(|| notifications::guest::report(report)).detach();
+        self.0
+            .host()
+            .ask(|| notifications::guest::report(report))
+            .detach();
     }
 
     pub fn request_media(&self, request: MediaRequest) {
-        self.0.host().ask(|| media::guest::request(request)).detach();
+        self.0
+            .host()
+            .ask(|| media::guest::request(request))
+            .detach();
     }
 
     pub fn request_power(&self, action: PowerAction) {
@@ -153,7 +171,10 @@ impl Desktop {
 
     /// Answers whether to go on ending the session (`PowerAvailability::ending`).
     pub fn answer_ending(&self, answer: EndingAnswer) {
-        self.0.host().ask(|| power::guest::answer_ending(answer)).detach();
+        self.0
+            .host()
+            .ask(|| power::guest::answer_ending(answer))
+            .detach();
     }
 
     pub fn request_wifi(&self, request: WifiRequest) {
@@ -167,6 +188,9 @@ impl Desktop {
 
     /// Makes the keyboard layout at `index` the one keys type in.
     pub fn switch_layout(&self, index: u32) {
-        self.0.host().ask(|| input::guest::switch_layout(index)).detach();
+        self.0
+            .host()
+            .ask(|| input::guest::switch_layout(index))
+            .detach();
     }
 }

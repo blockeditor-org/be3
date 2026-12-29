@@ -1,9 +1,10 @@
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use be_sdk_api::{
-    ChildDocks, ChildId, ChildTree, DockDeclaration, DockDeclare, DockEdit, DockHold, DockHosted,
-    DockInstanceEdit, DockInstanceRequest, DockMessage, DockNodeId, DockRefusal, DockRequest,
-    DockTabEvent, DockTreeNode, DockUpdate, EditorInstanceId, OwnedTree,
+    ChildDocks, ChildId, DockDeclaration, DockDeclare, DockEdit, DockHosted, DockInstanceEdit,
+    DockInstanceRequest, DockMessage, DockNodeId, DockRefusal, DockRequest, DockTabEvent,
+    DockTreeNode, DockUpdate, EditorInstanceId, OwnedTree,
 };
 
 use crate::host::Host;
@@ -20,8 +21,7 @@ pub(crate) struct Docks {
     requests: Vec<DockRequest>,
     hosted: Option<DockHosted>,
     events: Vec<DockTabEvent>,
-    /// Something of it, or of its children's, is yet to be sent. The commit of the frame that
-    /// changed it carries it.
+    /// Something of it is yet to be sent. The commit of the frame that changed it carries it.
     owed: bool,
 }
 
@@ -68,47 +68,9 @@ impl Surface {
         std::mem::take(&mut self.0.host().docks.borrow_mut().events)
     }
 
-    pub fn child_dock(&self, child: ChildId) -> Option<Rc<DockDeclaration>> {
-        self.0.host().child_docks.borrow().declared(child)
-    }
-
-    /// The layout trees of `child`'s dock and of those within it (`ChildDocks::trees`).
-    pub fn child_dock_trees(&self, child: ChildId) -> Vec<ChildTree> {
-        self.0.host().child_docks.borrow().trees(child)
-    }
-
-    /// Whether `child`, or one within it, changed a layout tree since the last call.
-    pub fn take_child_dock_edited(&self, child: ChildId) -> bool {
-        self.0.host().child_docks.borrow_mut().take_edited(child)
-    }
-
-    /// Changes the layout tree `tree` of a child's as the user did.
-    pub fn change_child_dock(
-        &self,
-        tree: u64,
-        put: Vec<DockTreeNode>,
-        gone: Vec<DockNodeId>,
-    ) -> Result<(), DockRefusal> {
-        if self.0.host().child_docks.borrow_mut().change(tree, put, gone)? {
-            self.0.host().changed_docks();
-        }
-        Ok(())
-    }
-
-    /// What `child` and those within it asked since the last call.
-    pub fn take_child_dock_requests(&self, child: ChildId) -> Vec<DockRequest> {
-        ChildDocks::take_requests(&self.0.host().child_docks, child)
-    }
-
-    pub fn host_child_dock(&self, child: ChildId, hold: DockHold) {
-        if self.0.host().child_docks.borrow_mut().host(child, hold) {
-            self.0.host().changed_docks();
-        }
-    }
-
-    pub fn tell_child_dock(&self, child: ChildId, event: DockTabEvent) {
-        self.0.host().child_docks.borrow_mut().tell(child, event);
-        self.0.host().changed_docks();
+    /// The docks of the children it placed, which a toolkit hosts in the editor's own.
+    pub fn child_docks(&self) -> Rc<RefCell<ChildDocks>> {
+        Rc::clone(&self.0.host().child_docks)
     }
 }
 
@@ -171,6 +133,6 @@ impl Host {
     }
 
     pub(crate) fn owes_docks(&self) -> bool {
-        self.docks.borrow().owed
+        self.docks.borrow().owed || self.child_docks.borrow().owes()
     }
 }

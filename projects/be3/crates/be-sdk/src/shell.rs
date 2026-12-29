@@ -28,19 +28,25 @@ impl Shell {
     }
 
     pub fn contacts(&self) -> Live<Vec<HostContact>> {
-        self.0.host().watched::<ContactsWatch>().or_default()
+        self.0
+            .watched::<ContactsWatch>()
+            .map(Option::unwrap_or_default)
     }
 
     /// Every block the account set to be notified about otherwise than of all, none until the
     /// server said, or on a host with no server.
     pub fn mutes(&self) -> Live<Option<Vec<BlockMute>>> {
-        self.0.host().watched::<MutesWatch>().map(Option::flatten)
+        self.0.watched::<MutesWatch>().map(Option::flatten)
     }
 
     /// Sets how the signed-in account is notified about `block_id`; `mutes` follows every
     /// block's.
     pub fn set_mute(&self, block_id: Uuid, mode: NotifyMode) -> Asked<Result<(), Failure>> {
-        Asked::of(self.0.host().ask(|| host_services::set_mute(block_id, mode)))
+        Asked::of(
+            self.0
+                .host()
+                .ask(|| host_services::set_mute(block_id, mode)),
+        )
     }
 
     /// Tells the host the shell lays out as on a phone, or no longer does, which every
@@ -51,7 +57,11 @@ impl Shell {
 
     /// The share links open on `block_id` ("anyone with the link"), for its managers.
     pub fn share_links(&self, block_id: Uuid) -> Asked<Result<Vec<ShareLink>, Failure>> {
-        Asked::of(self.0.host().ask(|| host_services::list_share_links(block_id)))
+        Asked::of(
+            self.0
+                .host()
+                .ask(|| host_services::list_share_links(block_id)),
+        )
     }
 
     /// Makes a share link on `block_id` granting `access` to whoever `admits` lets open it, and
@@ -63,7 +73,8 @@ impl Shell {
         admits: LinkAdmits,
     ) -> Asked<Result<SecretText, Failure>> {
         Asked::of(
-            self.0.host()
+            self.0
+                .host()
                 .ask(|| host_services::make_share_link(block_id, access, admits)),
         )
     }
@@ -72,7 +83,8 @@ impl Shell {
     pub fn revoke_share_link(&self, block_id: Uuid, link: &str) -> Asked<Result<(), Failure>> {
         let link = link.to_owned();
         Asked::of(
-            self.0.host()
+            self.0
+                .host()
                 .ask(move || host_services::revoke_share_link(block_id, link.clone())),
         )
     }
@@ -83,7 +95,8 @@ impl Shell {
         access: AccessLevel,
     ) -> Asked<Result<SecretText, Failure>> {
         Asked::of(
-            self.0.host()
+            self.0
+                .host()
                 .ask(|| host_services::make_contact_link(block_id, access)),
         )
     }
@@ -92,7 +105,8 @@ impl Shell {
     /// signed-in one (`host-services.transfer-ownership`). Fails as `set_access` does.
     pub fn transfer_ownership(&self, block_id: Uuid, account: Uuid) -> Asked<Result<(), Failure>> {
         Asked::of(
-            self.0.host()
+            self.0
+                .host()
                 .ask(|| host_services::transfer_ownership(block_id, account)),
         )
     }
@@ -100,11 +114,16 @@ impl Shell {
     /// Accepts ownership of `block_id`, offered to the signed-in account
     /// (`host-services.accept-ownership`). Fails as `set_access` does.
     pub fn accept_ownership(&self, block_id: Uuid) -> Asked<Result<(), Failure>> {
-        Asked::of(self.0.host().ask(|| host_services::accept_ownership(block_id)))
+        Asked::of(
+            self.0
+                .host()
+                .ask(|| host_services::accept_ownership(block_id)),
+        )
     }
 
     pub fn simulate_access(&self, block_id: Uuid, access: AccessLevel) {
-        self.0.host()
+        self.0
+            .host()
             .ask(|| debug::simulate_access(block_id, access))
             .detach();
     }
@@ -122,12 +141,16 @@ impl Shell {
 
     pub fn regenerate_artifact(&self, block_id: Uuid) {
         let action = ArtifactAction::Regenerate;
-        self.0.host().command(block_id, BlockCommand::Artifact { action });
+        self.0
+            .host()
+            .command(block_id, BlockCommand::Artifact { action });
     }
 
     pub fn unlink_artifact(&self, block_id: Uuid) {
         let action = ArtifactAction::Unlink;
-        self.0.host().command(block_id, BlockCommand::Artifact { action });
+        self.0
+            .host()
+            .command(block_id, BlockCommand::Artifact { action });
     }
 
     /// Closes the editor of `block_id`.

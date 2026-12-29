@@ -11,8 +11,8 @@ fn a_watched_value_wakes_only_the_watchers_of_its_own_watch() {
     install();
     let _root = RootScope::new();
     let desktop = Desktop::of(*editor);
-    let windows = desktop.windows().or_default().signal();
-    let tray = desktop.tray().or_default().signal();
+    let windows = create_memo(move || desktop.windows().get().unwrap_or_default());
+    let tray = create_memo(move || desktop.tray().get().unwrap_or_default());
     let runs = Rc::new(Cell::new(0));
     let counted = create_memo({
         let runs = Rc::clone(&runs);

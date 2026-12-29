@@ -9,13 +9,11 @@ use crate::LiveExt;
 use be_sdk::surface::Surface;
 use be_sdk::{ViewId, ViewRef};
 use be_sdk_api as api;
-use be_sdk_api::{
-    ChildId, ChildTree, DockNodeId, DockRefusal, DockTabPath, DockTreeNode, ViewState,
-};
+use be_sdk_api::{ChildId, DockNodeId, DockTabPath, DockTreeNode, ViewState};
 use be_sdk_beui_dock::{
-    BarBody, BodyOf, ChildBody, DockBarRoom, HostsChildren, TabKeys, declaration_to_api,
-    host_child, hosted_from_api, kept_nodes, own_arrange, own_arranged, own_edit, own_state,
-    request_to_api, spec_panes, tab_menu,
+    BarBody, BodyOf, ChildBody, DockBarRoom, TabKeys, declaration_to_api, host_child,
+    hosted_from_api, kept_nodes, own_arrange, own_arranged, own_edit, own_state, request_to_api,
+    spec_panes, tab_menu,
 };
 use beui::NodeId;
 use beui::dock::{
@@ -928,43 +926,6 @@ impl ProtocolLink {
     }
 }
 
-struct EditorDocks(Surface);
-
-impl HostsChildren for EditorDocks {
-    fn declared(&self, child: ChildId) -> Option<Rc<api::DockDeclaration>> {
-        self.0.child_dock(child)
-    }
-
-    fn trees(&self, child: ChildId) -> Vec<ChildTree> {
-        self.0.child_dock_trees(child)
-    }
-
-    fn take_edited(&self, child: ChildId) -> bool {
-        self.0.take_child_dock_edited(child)
-    }
-
-    fn change(
-        &self,
-        tree: u64,
-        put: Vec<DockTreeNode>,
-        gone: Vec<DockNodeId>,
-    ) -> Result<(), DockRefusal> {
-        self.0.change_child_dock(tree, put, gone)
-    }
-
-    fn take_requests(&self, child: ChildId) -> Vec<api::DockRequest> {
-        self.0.take_child_dock_requests(child)
-    }
-
-    fn host(&self, child: ChildId, hold: api::DockHold) {
-        self.0.host_child_dock(child, hold);
-    }
-
-    fn tell(&self, child: ChildId, event: api::DockTabEvent) {
-        self.0.tell_child_dock(child, event);
-    }
-}
-
 pub(crate) fn bridge_child_dock(
     editor: Editor,
     link: Rc<dyn DockHostLink>,
@@ -974,6 +935,11 @@ pub(crate) fn bridge_child_dock(
 ) {
     let surface = Surface::of(editor);
     let pushed = crate::live::changes(&surface.dock_changes());
+    let docks = surface.child_docks();
+    let holding = Rc::clone(&docks);
+    let release = Callback::new(move |child: ChildId| {
+        holding.borrow_mut().host(child, api::DockHold::Released);
+    });
     // The child placed last: one no longer placed stays in the dock that hosts it.
     let child = create_signal(None::<ChildId>);
     create_effect(move || {
@@ -982,7 +948,7 @@ pub(crate) fn bridge_child_dock(
         if placed.is_some() && placed != before {
             // The tab shows another child now: the one before is let go.
             if let Some(before) = before {
-                surface.host_child_dock(before, api::DockHold::Released);
+                release.call(before);
             }
             child.set(placed);
         }
@@ -994,13 +960,12 @@ pub(crate) fn bridge_child_dock(
         move || placed.get(),
         move |_, _| {
             if let Some(before) = child.get_untracked() {
-                surface.host_child_dock(before, api::DockHold::Released);
+                release.call(before);
                 child.set(None);
                 withdrawn.withdraw();
             }
         },
     );
-    let docks: Rc<dyn HostsChildren> = Rc::new(EditorDocks(surface));
     let bars = Rc::clone(&docks);
     let body = RenderFn::new(move |ChildBody { shown, of, owner }: ChildBody| {
         if let (BodyOf::Bar, Some(shown)) = (of, shown.clone()) {

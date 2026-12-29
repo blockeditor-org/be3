@@ -31,7 +31,8 @@ impl Editor {
 
     /// What links to blocks start with, empty on a local server and until the host said.
     pub fn link_base(&self) -> Live<String> {
-        self.watched::<LinkBaseWatch>().or_default()
+        self.watched::<LinkBaseWatch>()
+            .map(Option::unwrap_or_default)
     }
 
     pub fn client_id(&self) -> Uuid {
@@ -218,7 +219,10 @@ impl Editor {
         content: Vec<u8>,
         name: String,
     ) -> Asked<Result<SavedFile, Failure>> {
-        Asked::of(self.host().ask(|| host_services::file_of_content(block_type, content, name)))
+        Asked::of(
+            self.host()
+                .ask(|| host_services::file_of_content(block_type, content, name)),
+        )
     }
 
     pub fn import_blocks(
@@ -233,7 +237,8 @@ impl Editor {
     /// `holder` was moves it, and of any other answers `cut_from`. With no
     /// `blocks` it forgets every cut, whatever `holder` is.
     pub fn cut_blocks(&self, blocks: &[Uuid], holder: Uuid) {
-        self.host().ask(|| host_services::cut_blocks(blocks.to_vec(), holder).detach());
+        self.host()
+            .ask(|| host_services::cut_blocks(blocks.to_vec(), holder).detach());
     }
 
     /// Pastes `be3/blocks` into `parent`: the blocks the editor may view, or
@@ -249,23 +254,25 @@ impl Editor {
     ) -> Asked<Vec<Pasted>> {
         let blocks = blocks.to_vec();
         let editor = *self;
-        Asked::of(self.host().ask(|| host_services::paste_blocks(blocks, parent, moves))).map(
-            move |pasted| {
-                pasted
-                    .unwrap_or_else(|failure| {
-                        editor.report_failure(format!("The blocks could not be pasted. {failure}"));
-                        Vec::new()
-                    })
-                    .into_iter()
-                    .map(|pasted| Pasted {
-                        block: pasted.block_id,
-                        block_type: pasted.block_type,
-                        moved: pasted.moved,
-                        cut_from: pasted.cut_from,
-                    })
-                    .collect()
-            },
+        Asked::of(
+            self.host()
+                .ask(|| host_services::paste_blocks(blocks, parent, moves)),
         )
+        .map(move |pasted| {
+            pasted
+                .unwrap_or_else(|failure| {
+                    editor.report_failure(format!("The blocks could not be pasted. {failure}"));
+                    Vec::new()
+                })
+                .into_iter()
+                .map(|pasted| Pasted {
+                    block: pasted.block_id,
+                    block_type: pasted.block_type,
+                    moved: pasted.moved,
+                    cut_from: pasted.cut_from,
+                })
+                .collect()
+        })
     }
 
     pub fn copy_blocks(
@@ -273,7 +280,11 @@ impl Editor {
         source: Uuid,
         parent: BlockParent,
     ) -> Asked<Result<Option<(Uuid, Uuid)>, Failure>> {
-        Asked::of(self.host().ask(|| host_services::copy_blocks(source, parent))).map(|copied| {
+        Asked::of(
+            self.host()
+                .ask(|| host_services::copy_blocks(source, parent)),
+        )
+        .map(|copied| {
             copied.map(|copied| copied.map(|copied| (copied.block_id, copied.block_type)))
         })
     }
@@ -316,7 +327,8 @@ impl Editor {
     /// for them to read. The host shows it as it shows its own failures, so the editor draws
     /// nothing and keeps no error of its own.
     pub fn report_failure(&self, message: impl Into<String>) {
-        self.host().tell(ShellMessage::ReportFailure(message.into()));
+        self.host()
+            .tell(ShellMessage::ReportFailure(message.into()));
         self.host().changed();
     }
 

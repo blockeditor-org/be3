@@ -14,7 +14,12 @@ const SECTION_SPACING: Space = Space::Md;
 
 /// Whether the host shows only what the person picks.
 pub fn picks_windows(editor: Editor) -> Memo<bool> {
-    Desktop::of(editor).picks_windows().or_default().signal()
+    create_memo(move || {
+        Desktop::of(editor)
+            .picks_windows()
+            .get()
+            .unwrap_or_default()
+    })
 }
 
 /// What can be picked, in sections: displays then windows; or, for a tab kept for `program_id`,

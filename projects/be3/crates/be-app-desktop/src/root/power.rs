@@ -77,7 +77,7 @@ impl PowerChoice {
     pub(crate) fn new(editor: Editor) -> Self {
         Self {
             editor,
-            available: Desktop::of(editor).power().or_default().signal(),
+            available: create_memo(move || Desktop::of(editor).power().get().unwrap_or_default()),
             confirming: create_signal(PowerAction::LogOut),
             asking: create_signal(false),
         }

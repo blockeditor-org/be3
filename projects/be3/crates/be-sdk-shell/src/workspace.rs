@@ -159,10 +159,15 @@ impl Workspace {
             })
         });
         let panels = create_signal(Vec::new());
-        let entries = Desktop::of(editor).windows().or_default().signal();
-        let windows = create_memo(move || entries.with(|entries| listed_windows(entries)));
-        let listing = Desktop::of(editor).programs().or_default().signal();
-        let catalog = create_memo(move || listing.with(|listing| listing.programs.clone()));
+        let desktop = Desktop::of(editor);
+        let windows = create_memo(move || {
+            let entries = desktop.windows().get().unwrap_or_default();
+            listed_windows(&entries)
+        });
+        let catalog = create_memo(move || {
+            let listing = desktop.programs().get();
+            listing.map(|listing| listing.programs).unwrap_or_default()
+        });
         let default_editors = editor.effective_settings::<EditorSettings>();
         let closed = documents_there(editor, move || {
             let recent = editor.view_state::<Recent>().get().ok()??;
@@ -214,7 +219,7 @@ impl Workspace {
             ready: create_signal(false),
             ending: create_signal(false),
             catalog,
-            launchable: Desktop::of(editor).programs().is_some().signal(),
+            launchable: create_memo(move || desktop.programs().get().is_some()),
             unreadable: create_signal(None),
             panels,
             bar_homes: create_signal(Vec::new()),

@@ -99,7 +99,7 @@ fn DesktopBody(workspace: Workspace) -> NodeId {
     let editor = workspace.editor();
     let programs_panel = ProgramsPanel::new(workspace);
     let launches = programs_panel.launches();
-    let keyed = Desktop::of(workspace.editor()).media().is_some().signal();
+    let keyed = create_memo(move || Desktop::of(workspace.editor()).media().get().is_some());
     let notifications = DesktopNotifications::new(editor);
     let status = create_memo(move || {
         let bar = ShellBar::STATUS.tab();

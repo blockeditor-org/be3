@@ -91,7 +91,7 @@ pub(super) fn KeyPicker(
         }
         .to_owned()
     });
-    let pressable = Desktop::of(editor).remaps().is_some().signal();
+    let pressable = create_memo(move || Desktop::of(editor).remaps().get().is_some());
     let tabs = create_memo(move || match pressable.get() {
         true => vec![Tab::Press, Tab::Mouse, Tab::AllKeys],
         false => vec![Tab::Mouse, Tab::AllKeys],

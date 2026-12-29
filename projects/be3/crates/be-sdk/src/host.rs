@@ -19,9 +19,9 @@ use be_sdk_api::blocks::{BlockSubject, BlockValue, HostingHere, OpenRequest};
 use be_sdk_api::host_services::guest as host_services;
 use be_sdk_api::shell_types::ShellMessage;
 use be_sdk_api::{
-    BlockCommand, ChildContent, ChildId, ChildPlacement, ChildStatus, EditorInstanceId, EditorState, Failure,
-    Focus, HostPanel, HostView, HostWindowId, Occluder, ParentView, PerformanceMeasurement, StoredHead,
-    ViewChange, ViewId, ViewPlacement, ViewState, Watched,
+    BlockCommand, ChildContent, ChildId, ChildPlacement, ChildStatus, EditorInstanceId,
+    EditorState, Failure, Focus, HostPanel, HostView, HostWindowId, Occluder, ParentView,
+    PerformanceMeasurement, StoredHead, ViewChange, ViewId, ViewPlacement, ViewState, Watched,
 };
 pub use be_sdk_api::{BlockFilter, FileFilter, SavedFile};
 use be_sdk_type_guest::editor::{FromEditor, PeerPresence, Snapshot, ToEditor};
@@ -498,7 +498,7 @@ pub struct Fields {
     pub(crate) module: RefCell<std::rc::Weak<crate::module::ModuleState>>,
     pub(crate) docks: RefCell<crate::docks::Docks>,
     /// The docks of the children it placed.
-    pub(crate) child_docks: RefCell<be_sdk_api::ChildDocks>,
+    pub(crate) child_docks: Rc<RefCell<be_sdk_api::ChildDocks>>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

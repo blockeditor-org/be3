@@ -116,7 +116,7 @@ impl DesktopNotifications {
         let expiry = create_timer(move || shared.try_value().and_then(|shared| shared.tick()));
         shared.with(|shared| shared.expiry.replace(Some(expiry)));
         let desktop = Desktop::of(editor);
-        let inbox = desktop.notifications().or_default().signal();
+        let inbox = create_memo(move || desktop.notifications().get().unwrap_or_default());
         create_effect(move || {
             let inbox = inbox.get();
             if let Some(shared) = shared.try_value() {
@@ -135,7 +135,7 @@ impl DesktopNotifications {
             listed: listed.read_only(),
             unread: unread.read_only(),
             toasts: toasts.read_only(),
-            offered: desktop.notifications().is_some().signal(),
+            offered: create_memo(move || desktop.notifications().get().is_some()),
             locked: desktop.screen_locked().signal(),
             browsing,
         }
