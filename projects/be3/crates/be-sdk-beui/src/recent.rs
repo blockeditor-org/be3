@@ -55,14 +55,16 @@ impl SavedDocument {
 }
 
 impl Recent {
-    /// This with `open` as the tabs open now, whose views are `views`: a tab closed since stays as
-    /// it was, and a document opened again leaves the closed tab it was in. The second is what
-    /// `MAX_RECENT` leaves no room for.
-    pub fn with_open(self, open: Vec<RecentTab>, views: &HashSet<Uuid>) -> (Self, Vec<RecentTab>) {
+    /// This with `open` as the tabs open now, where `wrote` were: a tab closed since stays as it
+    /// was, also where another device wrote over it, and a document opened again leaves the closed
+    /// tab it was in. The second is what `MAX_RECENT` leaves no room for.
+    pub fn with_open(self, open: Vec<RecentTab>, wrote: Vec<RecentTab>) -> (Self, Vec<RecentTab>) {
+        let documents = open.iter().flat_map(|tab| &tab.documents);
+        let mut views: HashSet<Uuid> = documents.filter_map(|held| held.view.block()).collect();
         let mut closed = Vec::new();
-        for mut tab in self.open.into_iter().chain(self.closed) {
+        for mut tab in wrote.into_iter().chain(self.open).chain(self.closed) {
             let mut documents = std::mem::take(&mut tab.documents);
-            documents.retain(|held| held.view.block().is_some_and(|view| !views.contains(&view)));
+            documents.retain(|held| held.view.block().is_some_and(|view| views.insert(view)));
             if !documents.is_empty() {
                 closed.push(RecentTab { documents, ..tab });
             }
