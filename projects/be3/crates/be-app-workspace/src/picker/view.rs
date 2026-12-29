@@ -169,6 +169,7 @@ fn PickerCard(
     act: Act,
     failure: NodeRef,
 ) -> NodeId {
+    provide_context(Ground(ColorRole::Surface));
     let failed = create_memo(move || error.with(Option::is_some));
     let leave = move || match failed.get_untracked() {
         true => act.call(PickAction::DismissError),
