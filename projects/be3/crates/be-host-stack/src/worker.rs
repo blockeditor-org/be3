@@ -6247,6 +6247,8 @@ async fn imported(
             .unwrap_or_else(PoisonError::into_inner)
             .search
             .sealed(block),
+        // Kept on this device, whose outbox sends it once it can.
+        Err(ClientError::Disconnected(_)) => {}
         Err(error) => {
             not_made_for("Some of what was imported was not kept".to_owned(), &error);
         }
