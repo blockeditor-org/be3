@@ -1,7 +1,7 @@
 use be_sdk::be_block_content::BlockContent;
 use be_sdk::{
-    EditorHost, EditorInstanceId, FrameSpec, GraphCommand, Instance, Module, Rect, ShownView, View,
-    pos2, vec2,
+    App, CreationCore, EditorHost, EditorInstanceId, FrameSpec, GraphCommand, Module, Opening,
+    Rect, ShownView, View, pos2, vec2,
 };
 use be_type_example_triangle::TriangleContent;
 
@@ -11,8 +11,10 @@ mod a_triangle_asks_to_be_painted_until_it_has_been;
 mod creating_a_triangle_makes_a_block_with_no_state;
 
 fn region() -> ShownView {
+    let editor = EditorHost::default();
+    editor.set_instance(EditorInstanceId(1));
     ShownView {
-        instance: EditorInstanceId(1),
+        editor,
         view: View::MAIN,
         block: None,
         rect: Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 300.0)),

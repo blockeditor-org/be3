@@ -9,20 +9,17 @@ fn input_held_for_a_new_view_keeps_its_place_before_input_for_another() {
     let _root = RootScope::new();
     let main_hovered = create_signal(false);
     let preview_hovered = create_signal(false);
-    let mut surface = launched(
-        &EditorHost::default(),
-        Windowed::new(move |id: ViewRef| {
-            let hovered = match id.view.is_main() {
-                true => main_hovered,
-                false => preview_hovered,
-            };
-            view! {
-                <Interactive on_hover_change={hovered}>
-                    <Frame width=Length::FILL height=Length::FILL />
-                </Interactive>
-            }
-        }),
-    );
+    let mut surface = launched(Windowed::new(move |id: ViewRef| {
+        let hovered = match id.view.is_main() {
+            true => main_hovered,
+            false => preview_hovered,
+        };
+        view! {
+            <Interactive on_hover_change={hovered}>
+                <Frame width=Length::FILL height=Length::FILL />
+            </Interactive>
+        }
+    }));
     let main = whole(80.0, 60.0);
     let preview = preview();
     one(&mut surface, &main);

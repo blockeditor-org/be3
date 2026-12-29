@@ -3,15 +3,19 @@ use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
 use be_lib_window_system::platform::PlatformHandle;
+use be_sdk::EditorHost;
 use be_sdk::accesskit::TreeUpdate;
-use be_sdk::driver::HostServices;
 
-pub(crate) struct HostPlatform<'a>(pub(crate) &'a mut HostServices);
+/// The host of the editor whose view last took input, as beui's platform.
+pub(crate) struct HostPlatform<'a>(pub(crate) Option<&'a EditorHost>);
 
 impl PlatformHandle for HostPlatform<'_> {
     /// Copies the clip whole, since the host never asks the editor back for a representation.
     fn copy(&mut self, clip: Clip) {
-        let copying = self.0.host().copying();
+        let Some(host) = self.0 else {
+            return;
+        };
+        let copying = host.copying();
         clip.rendered(move |items| {
             if !items.is_empty() {
                 copying.copied(items);
@@ -20,7 +24,9 @@ impl PlatformHandle for HostPlatform<'_> {
     }
 
     fn paste(&mut self, _formats: &[String], answer: PasteAnswer) {
-        self.0.request_paste();
+        if let Some(host) = self.0 {
+            host.request_paste();
+        }
         drop(answer);
     }
 
@@ -42,8 +48,10 @@ impl PlatformHandle for HostPlatform<'_> {
     }
 
     fn save_file(&mut self, request: FileSaveRequest, answer: FileSaveAnswer) {
-        self.0
-            .save_file(request.file, move |save| answer.send(save));
+        if let Some(host) = self.0 {
+            let asked = host.save_file(request.file);
+            host.then(asked, move |save| answer.send(save));
+        }
     }
 }
 

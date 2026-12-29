@@ -161,7 +161,7 @@ no round trip. The map, game board and PDF editor do this.
 
 Every entry in the add-block menu is a manifest template, and the app makes
 the block in `BeuiRoot::create_block`, handed a `Creation` whose `template()`
-is the template id (`Creation::MAIN` for the plain block). A template may make
+is the template id (`CreationCore::MAIN` for the plain block). A template may make
 another type than its editor's (the presentation's slide templates make
 canvases) and says so in the manifest.
 

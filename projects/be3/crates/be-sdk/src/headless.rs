@@ -4,8 +4,8 @@ use be_sdk_api::{
 };
 
 use crate::{
-    EditorHost, Frame, Instance, Module, Waker,
-    editor_session::EditorSession,
+    EditorHost, Frame, Module, Waker,
+    editor_session::{EditorSession, Open, Views},
     screens::Screens,
     session::{ClientSession, State},
     wire::{Delivery, Shared},
@@ -14,6 +14,7 @@ use crate::{
 pub struct HeadlessApp {
     session: ClientSession,
     screens: Screens,
+    waker: Waker,
     drawn: bool,
     wire: Shared,
     executor: Executor,
@@ -25,10 +26,12 @@ impl HeadlessApp {
         crate::clock::restart();
         let wire = Shared::default();
         let executor = wire.executor();
+        let waker = Waker::default();
         executor.enter(|| wire.watch_shell());
         Self {
             session: ClientSession::new(id, name, version),
-            screens: Screens::new(Vec::new(), Waker::default()),
+            screens: Screens::new(Vec::new(), waker.clone()),
+            waker,
             drawn: false,
             wire,
             executor,
@@ -48,20 +51,26 @@ impl HeadlessApp {
         std::mem::take(&mut self.frames)
     }
 
+    /// Woken as any of its editors is.
+    pub fn waker(&self) -> &Waker {
+        &self.waker
+    }
+
     pub fn hello(&self) -> Hello {
         self.session.hello()
     }
 
+    /// Has `instance` opened with `open` and drawn by what `views` makes, in place of an editor
+    /// its entry point names.
     pub fn adopt(
         &mut self,
         instance: EditorInstanceId,
-        editor: Box<dyn Instance>,
         host: EditorHost,
+        open: Open,
+        views: Views,
     ) {
-        let screens = &mut self.screens;
-        self.executor.enter(|| {
-            screens.adopt(instance, EditorSession::adopt(instance, editor, host));
-        });
+        let session = EditorSession::new(instance, host, open, views);
+        self.screens.adopt(instance, session);
     }
 
     pub fn accept(&mut self, accepted: HelloAccepted) -> Result<(), String> {
@@ -166,14 +175,6 @@ impl HeadlessApp {
 
     pub fn host(&self, instance: EditorInstanceId) -> Option<EditorHost> {
         Some(self.screens.get(instance)?.host().clone())
-    }
-
-    pub fn instance(&self, instance: EditorInstanceId) -> Option<&dyn Instance> {
-        Some(self.screens.get(instance)?.instance())
-    }
-
-    pub fn instance_mut(&mut self, instance: EditorInstanceId) -> Option<&mut dyn Instance> {
-        Some(self.screens.session(instance)?.instance_mut())
     }
 
     pub fn module(&self) -> &Module {

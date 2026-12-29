@@ -21,18 +21,11 @@ struct Plain {
 impl Regions for Plain {
     type Painter = ();
 
-    fn input(
-        &mut self,
-        _services: &mut HostServices,
-        _region: &ShownView,
-        _event: &TimedInput,
-        _over: Option<ViewRef>,
-    ) {
-    }
+    fn input(&mut self, _region: &ShownView, _event: &TimedInput, _over: Option<ViewRef>) {}
 
     fn frame(
         &mut self,
-        _services: &mut HostServices,
+        _used: Option<&EditorHost>,
         active: Option<ViewRef>,
         _regions: &[ShownView],
     ) -> Result<Ran, Option<Stopped>> {
@@ -74,8 +67,10 @@ impl Regions for Plain {
 }
 
 fn shown(instance: u64) -> ShownView {
+    let editor = EditorHost::default();
+    editor.set_instance(EditorInstanceId(instance));
     ShownView {
-        instance: EditorInstanceId(instance),
+        editor,
         view: View::MAIN,
         block: None,
         rect: Rect::from_min_size(Pos2::ZERO, vec2(40.0, 30.0)),
@@ -98,7 +93,7 @@ fn shown(instance: u64) -> ShownView {
 }
 
 fn driven(plain: Plain) -> Driver<Plain> {
-    Driver::new(EditorHost::default(), plain)
+    Driver::new(plain)
 }
 
 fn damaged() -> Damage {

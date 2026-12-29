@@ -3,7 +3,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::drags::Drags;
-use be_sdk::{EditorHost, EditorInstanceId, ViewPlacement, ViewRef};
+use be_sdk::{EditorHost, EditorInstanceId, ViewHandler, ViewRef};
 use be_sdk_beui_platform_api::{Report, View, Views};
 use beui::WindowId;
 use beui::native::Document;
@@ -12,8 +12,6 @@ use beui::styled::*;
 
 pub(crate) trait Shown {
     fn host(&self) -> &EditorHost;
-
-    fn generation(&self) -> u64;
 
     fn docked_key(&self, docked: bool) -> bool;
 
@@ -61,7 +59,6 @@ impl Registry {
 pub(crate) struct Module {
     registry: Rc<Registry>,
     pub(crate) document: RefCell<Option<Document>>,
-    launched: std::cell::Cell<bool>,
 }
 
 impl Default for Module {
@@ -74,7 +71,6 @@ impl Default for Module {
                 keyboard: OwnedSignal::new(Vec::new()),
             }),
             document: RefCell::new(None),
-            launched: std::cell::Cell::new(false),
         }
     }
 }
@@ -84,26 +80,9 @@ impl Module {
         Some(host.module()?.local(Self::default))
     }
 
-    pub(crate) fn show(
-        self: &Rc<Self>,
-        instance: EditorInstanceId,
-        shown: Rc<dyn Shown>,
-        host: &EditorHost,
-    ) {
+    pub(crate) fn show(&self, instance: EditorInstanceId, shown: Rc<dyn Shown>) {
         self.registry.shown.borrow_mut().insert(instance, shown);
         self.touch();
-        if self.launched.replace(true) {
-            return;
-        }
-        let program = ModuleProgram {
-            module: Rc::clone(self),
-            views: None,
-            drags: None,
-            requested: OwnedSignal::new(Vec::new()),
-        };
-        if let Err(error) = be_sdk_beui_platform_api::runtime().launch(host, Box::new(program)) {
-            panic!("the app's beui program could not start: {error}");
-        }
     }
 
     pub(crate) fn hide(&self, instance: EditorInstanceId) {
@@ -130,6 +109,20 @@ impl Module {
 
     pub(crate) fn window(&self, region: ViewRef) -> Option<WindowId> {
         self.registry.windows.borrow().get(&region).copied()
+    }
+}
+
+/// What draws the views of the app `module`, in one beui program.
+pub(crate) fn views(module: &be_sdk::Module) -> Box<dyn ViewHandler> {
+    let program = ModuleProgram {
+        module: module.local(Module::default),
+        views: None,
+        drags: None,
+        requested: OwnedSignal::new(Vec::new()),
+    };
+    match be_sdk_beui_platform_api::runtime().launch(module, Box::new(program)) {
+        Ok(handler) => handler,
+        Err(error) => panic!("the app's beui program could not start: {error}"),
     }
 }
 
@@ -251,21 +244,17 @@ fn ModuleWindows(
     views: Views,
 ) -> beui::NodeId {
     let revision = registry.revision.handle();
-    let generations = Rc::clone(&registry);
+    let shown = Rc::clone(&registry);
     let keys = create_memo(move || {
         revision.track();
         requested.with(|requested| {
             requested
                 .iter()
                 .map(|view| {
-                    let shown = generations.shown(view.id.instance);
-                    let generation = match view.placement {
-                        ViewPlacement::Dock => 0,
-                        _ => shown.as_ref().map_or(0, |shown| shown.generation()),
-                    };
+                    let shown = shown.shown(view.id.instance);
                     let docked = view.id.view.is_main()
                         && shown.is_some_and(|shown| shown.docked_key(view.docked));
-                    (view.view(), view.id.instance, generation, docked)
+                    (view.view(), view.id.instance, docked)
                 })
                 .collect::<Vec<_>>()
         })
@@ -274,7 +263,7 @@ fn ModuleWindows(
         <List spacing=Space::None>
             <ForEach
                 value={keys}
-            >|(shown, instance, _generation, _docked): (be_sdk::View, EditorInstanceId, u64, bool)|
+            >|(shown, instance, _docked): (be_sdk::View, EditorInstanceId, bool)|
                 <ViewWindow
                     registry={Rc::clone(&registry)}
                     shown
