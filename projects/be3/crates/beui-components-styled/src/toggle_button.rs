@@ -4,7 +4,8 @@ use crate::state_shade::StateShade;
 use accesskit::{Node, Role};
 use beui_view::types::icons::Glyph;
 
-use crate::focus_ring::FocusRing;
+use crate::button::{ButtonRole, Face, piece_material};
+use crate::material::{Material, unavailable};
 use crate::text::{Icon, Text, TextColor};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled::{Toggle, ToggleHandle};
@@ -13,6 +14,7 @@ use beui_view::types::{Overflow, TextAlign};
 
 use crate::list::List;
 use crate::place::{Place, Placed};
+use crate::frame::Radius;
 use crate::tokens::{Padding, Space, Stroke};
 use beui_view::reactive::*;
 use beui_view::types::{Align, Direction};
@@ -54,6 +56,7 @@ fn ToggleButtonFace(handle: ToggleHandle) -> NodeId {
     let ToggleHandle {
         checked,
         hovered,
+        active,
         focused,
         disabled,
         label,
@@ -71,43 +74,67 @@ fn ToggleButtonFace(handle: ToggleHandle) -> NodeId {
     let width = create_memo(move || place.get().width(icon_only.get(), row.get()));
     let text = create_memo(move || place.get().text(icon_only.get()));
     let height = create_memo(move || place.get().height(icon_only.get(), row.get()));
-    let text_color = create_memo(move || match disabled.get() {
-        true => TextColor::Muted,
-        false => TextColor::Default,
+    // In a bar of pieces it looks as a button that is held does.
+    let pieces = place.pieces();
+    let (piece_color, strength) = unavailable(create_memo(move || pieces.get() && disabled.get()));
+    let text_color = create_memo(move || match (pieces.get(), disabled.get()) {
+        (true, _) => piece_color.get(),
+        (false, true) => TextColor::Muted,
+        (false, false) => TextColor::Default,
     });
-    let fill_color = create_memo(move || fill_for(place.get(), checked.get(), hovered.get()));
+    let fill = create_memo(move || match pieces.get() {
+        true => ColorRole::None,
+        false => fill_for(place.get(), checked.get(), hovered.get()),
+    });
+    let material = create_memo(move || match pieces.get() {
+        true => {
+            let held = checked.get() || active.get();
+            piece_material(ButtonRole::Secondary, disabled.get(), hovered.get(), held)
+        }
+        false => Material::None,
+    });
     let border = create_memo(move || match (checked.get(), place.get().plain()) {
+        _ if pieces.get() => None,
         (true, _) => Some(Border::new(ColorRole::Accent)),
         (false, true) => None,
         (false, false) => Some(Border::DEFAULT),
     });
+    let content = view! {
+        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
+            <Show value={move || glyph.with(Option::is_some)}>
+                <Text size={text} color={text_color} align=TextAlign::Center>
+                    <Icon glyph={glyph} />
+                </Text>
+            </Show>
+            <Show value={move || !icon_only.get()}>
+                <Text size={text} overflow=Overflow::Ellipsis color={text_color}>{label}</Text>
+            </Show>
+        </List>
+    };
+    let content = match place.never_pieces() {
+        true => content,
+        false => view! {
+            <Frame opacity={strength}>{content}</Frame>
+        },
+    };
 
     view! {
         <Tooltip label={tooltip}>
-            <FocusRing focused offset=Stroke::Focus>
-                <Frame
-                    fill={fill_color}
-                    border={border}
-                    radius={place.look(Place::radius)}
-                    width={width}
-                    height={height}
-                    align={place.look(Place::align)}
-                    padding={padding}
-                >
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-                        <Show value={move || glyph.with(Option::is_some)}>
-                            <Text size={text} color={text_color} align=TextAlign::Center>
-                                <Icon glyph={glyph} />
-                            </Text>
-                        </Show>
-                        <Show value={move || !icon_only.get()}>
-                            <Text size={text} overflow=Overflow::Ellipsis color={text_color}>
-                                {label}
-                            </Text>
-                        </Show>
-                    </List>
-                </Frame>
-            </FocusRing>
+            <Face
+                place
+                material
+                fill
+                border
+                hovered
+                focused
+                width
+                height
+                padding
+                ring_radius=Radius::Md
+                ring_offset=Stroke::Focus
+            >
+                {content}
+            </Face>
         </Tooltip>
     }
 }

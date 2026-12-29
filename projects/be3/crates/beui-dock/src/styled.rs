@@ -1,8 +1,11 @@
 use beui_components_styled::button::Button;
 use beui_components_styled::frame::{Border, ColorRole, Frame as PanelFrame, Radius};
 use beui_components_styled::list::List as PanelList;
+use beui_components_styled::material::{BarCorners, BarEnds, Material, Pane, provide_over_page};
+use beui_components_styled::place::{AtPlace, Place, TOOL_GAP, TOOLS_END};
 use beui_components_styled::scroll::Scroll;
-use beui_components_styled::tokens::{Padding, Space};
+use beui_components_styled::text::provide_on_glass;
+use beui_components_styled::tokens::{CornerSet, Padding, Space};
 use beui_components_styled::toolbar::Toolbar;
 use beui_components_unstyled::menu::MenuNodes;
 use beui_view::primitives::*;
@@ -30,7 +33,8 @@ pub const BAND_FILL: ColorRole = ColorRole::Surface;
 pub const PLATE_EDGE: Space = Space::Xs2;
 
 /// The surface of a dock's bar, around a [`Toolbar`] of its `children`: raised and rounded where
-/// it floats over its page, flat in a band beside it. Offered less than it needs, it lets `.shrink(..)`
+/// it floats over its page, flat in a band beside it. Over the page of a dock that shows one tab at
+/// a time it is made as that dock's own bar is: of pieces, one for each of its buttons. Offered less than it needs, it lets `.shrink(..)`
 /// children narrow (through `least_length`) before it scrolls.
 #[component]
 pub fn DockBarSurface(
@@ -43,6 +47,19 @@ pub fn DockBarSurface(
     let surface = bar.map_or_else(NodeRef::new, |bar| bar.surface());
     let direction = create_memo(move || bar.map_or(Direction::Horizontal, |bar| bar.direction()));
     let band = create_memo(move || bar.is_some_and(|bar| !bar.floats()));
+    let pieces = create_memo(move || bar.is_some_and(|bar| bar.over_stacked()));
+    let material = create_memo(move || match pieces.get() {
+        true => Material::Chrome,
+        false => Material::None,
+    });
+    provide_on_glass(move || pieces.get());
+    provide_over_page(move || pieces.get());
+    let ends = BarEnds::new(direction, pieces);
+    provide_context(ends);
+    let place = create_memo(move || match pieces.get() {
+        true => Place::Tools(direction.get()),
+        false => Place::Page,
+    });
     let fill = create_memo(move || match band.get() {
         true => BAND_FILL,
         false => ColorRole::Control,
@@ -53,32 +70,55 @@ pub fn DockBarSurface(
         false => Radius::Full,
     });
     // The first and last tools stand further in than the rest of the bar's edge, clear of the
-    // curve its ends are cut to.
-    let padding = create_memo(move || match (band.get(), direction.get()) {
-        (true, _) => Padding::all(Space::Xs),
-        (false, Direction::Horizontal) => Padding::symmetric(Space::Md, Space::Xs),
-        (false, Direction::Vertical) => Padding::symmetric(Space::Xs, Space::Md),
+    // curve its ends are cut to. A piece goes from edge to edge, and to the end it is at.
+    let taken = ends.taken();
+    let padding = create_memo(move || {
+        let across = match pieces.get() {
+            true => Space::None,
+            false => Space::Xs,
+        };
+        let end = |taken: bool| if taken { Space::None } else { TOOLS_END };
+        let taken = taken.get();
+        match (band.get(), direction.get()) {
+            (true, _) => Padding::all(Space::Xs),
+            (false, Direction::Horizontal) => {
+                Padding::new(end(taken.top_left), across, end(taken.top_right), across)
+            }
+            (false, Direction::Vertical) => {
+                Padding::new(across, end(taken.top_left), across, end(taken.bottom_left))
+            }
+        }
+    });
+    let spacing = create_memo(move || match pieces.get() {
+        true => Space::Custom((spacing.get().px() - TOOL_GAP.px()).max(0.0)),
+        false => spacing.get(),
     });
     view! {
         <Interactive @node_ref=&surface press_focus=false>
-            <PanelFrame fill={fill} border={border} radius={radius}>
+            <Pane material fill border radius corners=CornerSet::ALL>
                 <PanelList direction={direction} spacing=Space::None>
                     <ListItem shrink=1.0>
                         <Scroll direction={direction} fit=true>
                             <ListItem shrink=1.0>
                                 <PanelFrame padding={padding}>
-                                    <Toolbar
-                                        label
-                                        direction={direction}
-                                        spacing={spacing}
-                                        children
-                                    />
+                                    <AtPlace place>|| {
+                                        let tools = view! {
+                                            <Toolbar
+                                                label
+                                                direction={direction}
+                                                spacing
+                                                children
+                                            />
+                                        };
+                                        ends.around(tools);
+                                        tools
+                                    }</AtPlace>
                                 </PanelFrame>
                             </ListItem>
                         </Scroll>
                     </ListItem>
                 </PanelList>
-            </PanelFrame>
+            </Pane>
         </Interactive>
     }
 }
@@ -136,7 +176,12 @@ pub fn DockBarGrip(control: Option<DockBarControl>) -> NodeId {
                 })),
         )
         .build();
-    view! {
+    // Inside what lifts it, it can't tell where in the bar it is.
+    let piece = create_signal(None::<NodeId>);
+    if let Some(ends) = use_context::<BarEnds>() {
+        provide_context(BarCorners(Radius::Full, ends.corners(piece.read_only())));
+    }
+    let grip = view! {
         <Interactive
             @node_ref={&drag_source.node()}
             presses={drag_source.presses()}
@@ -168,5 +213,7 @@ pub fn DockBarGrip(control: Option<DockBarControl>) -> NodeId {
                 />
             </beui_components_unstyled::CarryFace>
         </Interactive>
-    }
+    };
+    piece.set(Some(grip));
+    grip
 }

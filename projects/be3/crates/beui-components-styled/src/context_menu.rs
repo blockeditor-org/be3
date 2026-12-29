@@ -78,7 +78,7 @@ pub fn ContextMenu(
 #[component]
 pub(crate) fn TextMenuParts(grow: Prop<f32>, children: Child) -> NodeId {
     let justify = Placed::here().look(|place| match place {
-        Place::Bar(_) => Justify::Center,
+        Place::Bar(_) | Place::Tools(_) => Justify::Center,
         _ => Justify::Start,
     });
     view! {
