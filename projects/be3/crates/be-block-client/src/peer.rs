@@ -2089,8 +2089,9 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// `sealing_key` for what goes only into the outbox (a commit and the content it holds),
-    /// which `send_pending` judges again before it is sent: offline, an outdated key is used
-    /// rather than refuse a person's edit, and the edit is set aside then if it still is.
+    /// which `send_pending` judges again before it is sent: offline, or where this account may no
+    /// longer edit the block and so gives it no new epoch, an outdated key is used rather than
+    /// refuse a person's edit, and the edit is set aside then if it still is.
     async fn sealing_key_kept(&self, block: Uuid) -> Result<Uuid, ClientError> {
         self.sealing_key_for(block, true).await
     }
@@ -2174,6 +2175,13 @@ impl<S: ObjectStore> Peer<S> {
                 Err(error) if outbox && error.is_for_now() => return Ok(chosen),
                 // Anything else sealed here may be sent at once: it waits.
                 Err(error) if error.is_for_now() => return Err(error),
+                Err(_) if outbox => {
+                    let asked = self.asked_summary(block).await;
+                    return match asked.is_ok_and(|summary| !summary.access.can_edit()) {
+                        true => Ok(chosen),
+                        false => Err(ClientError::Locked(block)),
+                    };
+                }
                 Err(_) => return Err(ClientError::Locked(block)),
             }
             let rotated = newest();
