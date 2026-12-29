@@ -422,7 +422,7 @@ pub fn ButtonFace(
 ) -> NodeId {
     let ButtonHandle {
         hovered,
-        active,
+        held,
         focused,
         disabled,
         icon_only,
@@ -432,9 +432,7 @@ pub fn ButtonFace(
     let place = Placed::here();
     let role = role.memo();
     let pressed = pressed.memo();
-    let open = handle.open;
-    let held =
-        create_memo(move || active.get() || pressed.get() || open.is_some_and(|open| open.get()));
+    let held = create_memo(move || held.get() || pressed.get());
     let fill = create_memo(move || match place.get().in_pieces() {
         true => ColorRole::None,
         false => role

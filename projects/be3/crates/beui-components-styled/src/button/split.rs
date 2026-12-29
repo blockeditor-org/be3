@@ -66,7 +66,7 @@ pub(super) fn MainFace(
     });
     view! {
         <Tooltip label={handle.tooltip}>
-            <HalfFace handle role held=pressed place side=Side::Leading padding={padding}>
+            <HalfFace handle role pressed place side=Side::Leading padding={padding}>
                 <ButtonContent
                     handle
                     role
@@ -92,7 +92,6 @@ pub(super) fn ArrowFace(handle: ButtonHandle, role: Memo<ButtonRole>, place: Pla
     let ButtonHandle {
         disabled, tooltip, ..
     } = handle;
-    let held = create_memo(move || handle.is_open());
     let ink = create_memo(move || role.get().label(disabled.get()));
     let on_accent = create_memo(move || role.get() == ButtonRole::Primary && !disabled.get());
     let divider = create_memo(move || match on_accent.get() {
@@ -113,7 +112,7 @@ pub(super) fn ArrowFace(handle: ButtonHandle, role: Memo<ButtonRole>, place: Pla
                 />
             </Frame>
             <Tooltip label={tooltip}>
-                <HalfFace handle role held place side=Side::Trailing padding={padding}>
+                <HalfFace handle role place side=Side::Trailing padding={padding}>
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
                         <Text
                             size={place.look(|place| place.text(false))}
@@ -148,7 +147,7 @@ impl Side {
 fn HalfFace(
     handle: ButtonHandle,
     role: Memo<ButtonRole>,
-    held: Prop<bool>,
+    #[prop(default = false)] pressed: Prop<bool>,
     place: Placed,
     side: Side,
     padding: Memo<Padding>,
@@ -156,13 +155,13 @@ fn HalfFace(
 ) -> NodeId {
     let ButtonHandle {
         hovered,
-        active,
+        held,
         focused,
         disabled,
         ..
     } = handle;
     let fill = create_memo(move || {
-        let (hovered, held) = (hovered.get(), active.get() || held.get());
+        let (hovered, held) = (hovered.get(), held.get() || pressed.get());
         match !disabled.get() && (hovered || held) {
             true => role.get().fill(Place::Row, false, hovered, held),
             false => ColorRole::None,
