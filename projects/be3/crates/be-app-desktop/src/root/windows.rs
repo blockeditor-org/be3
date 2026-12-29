@@ -1,3 +1,5 @@
+use be_sdk_beui::LiveExt;
+use be_sdk_beui::desktop::Desktop;
 use be_sdk_beui::beui::dock::{DockWindowPlace, TabId};
 use be_sdk_beui::beui::icons::{
     ICON_APP_WINDOW, ICON_ARCHIVE_RESTORE, ICON_CIRCLE_MINUS, ICON_EXTERNAL_LINK, ICON_EYE,
@@ -6,7 +8,7 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Align, Direction, Extent, NodeId, Rect};
-use be_sdk_beui::{DisplaysWatch, HostWindowId};
+use be_sdk_beui::HostWindowId;
 use be_sdk_shell::{END_PROGRAM, Workspace};
 
 use super::picker::PickButton;
@@ -76,7 +78,7 @@ impl DeskWindows {
                 .chain(tabs.get().into_iter().map(ChipKey::Block))
                 .collect()
         });
-        let watched = workspace.editor().watch::<DisplaysWatch>();
+        let watched = Desktop::of(workspace.editor().host()).displays().or_default().signal();
         let displays = create_memo(move || {
             watched.with(|displays| displays.iter().map(|shown| shown.rect).collect())
         });

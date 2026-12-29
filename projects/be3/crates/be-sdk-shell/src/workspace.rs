@@ -1,3 +1,5 @@
+use be_sdk_beui::desktop::Desktop;
+use be_sdk_beui::shell::Shell;
 use be_sdk_beui::be_block::{Home, PREFERRED_EDITOR, WORKSPACE_TYPE};
 use be_sdk_beui::be_block_content::{BlockContent, BlockMetadata, VIEW_EDITOR};
 use be_sdk_beui::be_block_content::{EditorView, EditorViewContent, ViewRef};
@@ -16,11 +18,11 @@ use be_sdk_beui::beui::icons::{Glyph, ICON_APP_WINDOW, ICON_MONITOR};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{
-    AccessLevel, AccessListing, BlockFilter, ChildState, ContactsWatch, Editor, EditorHost,
+    AccessLevel, AccessListing, BlockFilter, ChildState, Editor, EditorHost,
     FailedChild, Failure, Focus, HostPanel, HostProgram, HostWindow, HostWindowId, LiveExt,
-    LoadingPane, MutesWatch, NotifyMode, PickAnchor, PickedBlock, Press, ProgramsWatch, Recent,
+    LoadingPane, NotifyMode, PickAnchor, PickedBlock, Press, Recent,
     RecentTab, SavedDockLayout, SavedDocument, SecretText, ShareLink, ShellDialog, ShellRequest,
-    ShowBlock, ShowRequest, WindowsWatch, documents_there,
+    ShowBlock, ShowRequest, documents_there,
 };
 use be_sdk_beui::{BlockGraph, BlockInfo, BlockList, BlockParent, BlockQuery, ChildTarget};
 use uuid::Uuid;
@@ -68,7 +70,7 @@ pub struct Workspace {
     tabs: Signal<Tabs>,
     views: Signal<HashMap<TabId, Uuid>>,
     simulated: Signal<HashMap<Uuid, AccessLevel>>,
-    /// The account's mutes as the host publishes them (`MutesWatch`), none
+    /// The account's mutes as the host publishes them (`Shell::mutes`), none
     /// until the server has said.
     mutes: Memo<Option<HashMap<Uuid, NotifyMode>>>,
     /// Modes this workspace set, shown until the host publishes them: each with whether the
@@ -131,9 +133,9 @@ impl Workspace {
             })
         };
         let share_links_listed = {
-            let host = editor.host();
+            let shell = Shell::of(editor.host());
             create_async_memo(move || {
-                let asked = shared.get().map(|block| (block, host.share_links(block)));
+                let asked = shared.get().map(|block| (block, shell.share_links(block)));
                 async move {
                     let Some((block, asked)) = asked else {
                         return Ok(None);
@@ -158,9 +160,9 @@ impl Workspace {
             })
         });
         let panels = create_signal(Vec::new());
-        let entries = editor.watch::<WindowsWatch>();
+        let entries = Desktop::of(editor.host()).windows().or_default().signal();
         let windows = create_memo(move || entries.with(|entries| listed_windows(entries)));
-        let listing = editor.watch::<ProgramsWatch>();
+        let listing = Desktop::of(editor.host()).programs().or_default().signal();
         let catalog = create_memo(move || listing.with(|listing| listing.programs.clone()));
         let default_editors = editor.effective_settings::<EditorSettings>();
         let closed = documents_there(editor, move || {
@@ -190,13 +192,10 @@ impl Workspace {
             views,
             simulated,
             mutes: {
-                let watched = editor.watch::<MutesWatch>();
+                let watched = Shell::of(editor.host()).mutes();
                 create_memo(move || {
-                    watched.with(|mutes| {
-                        mutes
-                            .as_ref()
-                            .map(|mutes| mutes.iter().map(|row| (row.block, row.mode)).collect())
-                    })
+                    let mutes = watched.get()?;
+                    Some(mutes.iter().map(|row| (row.block, row.mode)).collect())
                 })
             },
             setting_mutes: create_signal(HashMap::new()),
@@ -216,7 +215,7 @@ impl Workspace {
             ready: create_signal(false),
             ending: create_signal(false),
             catalog,
-            launchable: editor.offered::<ProgramsWatch>(),
+            launchable: create_memo(move || Desktop::of(editor.host()).programs().get().is_some()),
             unreadable: create_signal(None),
             panels,
             bar_homes: create_signal(Vec::new()),
@@ -240,8 +239,8 @@ impl Workspace {
             workspace.open_landing();
         });
         create_effect(move || {
-            let shown = move |request| workspace.show_requested(request);
-            workspace.editor.on_request(shown);
+            let shown = move |request| untrack(|| workspace.show_requested(request));
+            be_sdk_beui::keep(workspace.shell().on_request(shown));
         });
         // An Enter pressed while the members were listed is carried out once they are.
         let me = workspace.host().account_id();
@@ -277,9 +276,9 @@ impl Workspace {
         create_effect(move || {
             workspace.report_focus();
         });
-        let contacts = workspace.editor.watch::<ContactsWatch>();
+        let contacts = workspace.shell().contacts();
         create_effect_on(
-            move || contacts.track(),
+            move || drop(contacts.get()),
             move |_, _| workspace.relist_share(),
         );
         let artifacts = KeyedItems::new(move |id| {
@@ -437,6 +436,10 @@ impl Workspace {
 
     pub fn host(&self) -> EditorHost {
         self.editor.host()
+    }
+
+    pub(crate) fn shell(&self) -> Shell {
+        Shell::of(self.host())
     }
 
     pub(crate) fn blocks(&self) -> BlockGraph {
@@ -629,7 +632,7 @@ impl Workspace {
                 let workspace = *self;
                 let listing = self.share_members.get_untracked().ok();
                 let access = share.pending_access(listing.as_ref());
-                let asked = self.host().contact_link(share.block, access);
+                let asked = self.shell().contact_link(share.block, access);
                 let task = self.editor.then(asked, move |made| {
                     workspace.contact_made(ask, made);
                 });
@@ -647,7 +650,7 @@ impl Workspace {
                 let listing = self.share_members.get_untracked().ok();
                 let access = share.link_access(listing.as_ref());
                 let asked = self
-                    .host()
+                    .shell()
                     .make_share_link(share.block, access, share.link_admits);
                 let task = self.editor.then(asked, move |made| {
                     workspace.link_made(ask, made.map(|_| ()));
@@ -664,7 +667,7 @@ impl Workspace {
             {
                 share.error = None;
                 let workspace = *self;
-                let asked = self.host().revoke_share_link(share.block, &link);
+                let asked = self.shell().revoke_share_link(share.block, &link);
                 share.revoking_now.push(link.clone());
                 // Listed again once it is answered: whom it granted lose their access then.
                 let task = self
@@ -679,7 +682,7 @@ impl Workspace {
             if let Some(account) = share.transferring.take() {
                 share.error = None;
                 let workspace = *self;
-                let asked = self.host().transfer_ownership(share.block, account);
+                let asked = self.shell().transfer_ownership(share.block, account);
                 // Listed again once it is done: the offer shows only then.
                 let task = self.editor.then(asked, move |set| match set {
                     Ok(()) => workspace.share_listing.refresh(),
@@ -695,10 +698,10 @@ impl Workspace {
             let workspace = *self;
             // An owner withdraws an offer by offering the block to themselves.
             let asked = match action {
-                ShareAction::AcceptOwnership => self.host().accept_ownership(share.block),
+                ShareAction::AcceptOwnership => self.shell().accept_ownership(share.block),
                 _ => {
                     let me = self.host().account_id();
-                    self.host().transfer_ownership(share.block, me)
+                    self.shell().transfer_ownership(share.block, me)
                 }
             };
             let task = self.editor.then(asked, move |set| match set {
@@ -1068,7 +1071,7 @@ impl Workspace {
     }
 
     pub fn exit(&self) {
-        self.host().close_editor(self.editor.block_id());
+        self.shell().close(self.editor.block_id());
     }
 
     fn adopt(&self, restored: Option<saved::Restored>) {
@@ -1211,7 +1214,7 @@ impl Workspace {
             let block_type = inner.block_types.borrow().get(&id).copied()?;
             Some((id, block_type))
         });
-        self.host().report_focus(Focus {
+        self.shell().report_focus(Focus {
             block_id: focused.map(|(id, _)| id),
             block_type: focused.map_or_else(Uuid::nil, |(_, block_type)| block_type),
             editor: active.and_then(editor),
@@ -1437,14 +1440,14 @@ impl Workspace {
             inner.active.set(None);
             self.rerouted();
         }
-        self.host().close_editor(id);
+        self.shell().close(id);
     }
 
     /// The workspace lays out as on a phone (its dock stacks), and tells the host, which tells
     /// every editor (`EditorShown::on_phone`).
     pub fn set_phone(&self, phone: bool) {
         self.phone.set(phone);
-        let asked = self.host().set_phone_layout(phone);
+        let asked = self.shell().set_phone_layout(phone);
         self.editor.then(asked, |_| {});
     }
 
@@ -1498,7 +1501,7 @@ impl Workspace {
             mutes.insert(block, (mode, false));
         });
         let workspace = *self;
-        let asked = self.host().set_mute(block, mode);
+        let asked = self.shell().set_mute(block, mode);
         let task = self.editor.then(asked, move |set| match set {
             Ok(()) => workspace.setting_mutes.update(|mutes| {
                 if let Some((shown, answered)) = mutes.get_mut(&block)
@@ -1527,7 +1530,7 @@ impl Workspace {
         let mut simulated = self.simulated.get_untracked();
         simulated.insert(id, level);
         self.simulated.set(simulated);
-        self.host().simulate_access(id, level);
+        self.shell().simulate_access(id, level);
     }
 
     pub fn label(&self, id: Uuid, block_type: Uuid) -> BlockLabel {

@@ -76,6 +76,18 @@ impl<T: 'static> Live<T> {
         }
     }
 
+    /// What `read` makes of it, of one whose value is always there.
+    pub(crate) fn map<U: 'static>(self, read: impl Fn(T) -> U + 'static) -> Live<U> {
+        let whole = self.read;
+        Live {
+            told: self.told,
+            subject: self.subject,
+            read: Rc::new(move || read(whole())),
+            pending: None,
+            held: self.held,
+        }
+    }
+
     pub(crate) fn held_by(mut self, held: Subscription) -> Self {
         self.held = Some(Rc::new(held));
         self
@@ -116,6 +128,13 @@ impl<T: 'static> Live<T> {
             made
         });
         Some(kept.downcast().expect("an app has one toolkit"))
+    }
+}
+
+impl<T: Default + 'static> Live<Option<T>> {
+    /// It, or its default while there is none.
+    pub fn or_default(self) -> Live<T> {
+        self.map(Option::unwrap_or_default)
     }
 }
 

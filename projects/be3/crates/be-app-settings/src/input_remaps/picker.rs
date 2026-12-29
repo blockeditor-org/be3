@@ -5,12 +5,14 @@ use be_lib_remap::names::{Modifier, Source};
 use be_lib_remap::rules::Wheel;
 use std::time::Duration;
 
+use be_sdk_beui::LiveExt;
+use be_sdk_beui::desktop::Desktop;
 use be_sdk_beui::beui::icons::{ICON_BAN, ICON_KEYBOARD, ICON_SEARCH};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Align, Direction, NodeId, NodeRef, TextAlign};
 use be_sdk_beui::{
-    CapturedChord, CapturedTrigger, Editor, InputCapture, InputCaptureWatch, RemapsWatch, WheelTurn,
+    CapturedChord, CapturedTrigger, Editor, InputCapture, WheelTurn, keep,
 };
 
 use super::keys::{self, NOTHING, id_part, label};
@@ -91,7 +93,7 @@ pub(super) fn KeyPicker(
         }
         .to_owned()
     });
-    let pressable = editor.offered::<RemapsWatch>();
+    let pressable = create_memo(move || Desktop::of(editor.host()).remaps().get().is_some());
     let tabs = create_memo(move || match pressable.get() {
         true => vec![Tab::Press, Tab::Mouse, Tab::AllKeys],
         false => vec![Tab::Mouse, Tab::AllKeys],
@@ -120,11 +122,18 @@ pub(super) fn KeyPicker(
     });
     let current = create_memo(move || Some(tab.get()));
     let pressing = create_memo(move || tab.get() == Tab::Press);
-    let capture = editor.watch_while::<InputCaptureWatch>(move || {
+    let capture = create_signal(InputCapture::default());
+    let capturing = create_memo(move || {
         open.get() && pressing.get() && listening.get() && !resting.get()
     });
+    create_effect(move || {
+        if capturing.get() {
+            capture.set(InputCapture::default());
+            keep(Desktop::of(editor.host()).on_input_captured(move |seen| capture.set(seen)));
+        }
+    });
     // A capture ends with what it caught, so listening on past a wheel turn
-    // that cannot be picked closes the watch for a frame and opens a new one.
+    // that cannot be picked ends it for a frame and starts a new one.
     let resume = create_timer(move || {
         resting.set(false);
         None
@@ -252,7 +261,7 @@ fn caught(chord: &CapturedChord, target: Target) -> Option<Picked> {
 
 /// Catches the next key, button or wheel turn, before any remap or program
 /// sees it, while the session offers that. Only a chord caught while it
-/// listens counts: the last capture's chord outlives its watch.
+/// listens counts: the last capture's chord outlives it.
 #[component]
 fn PressTab(
     target: Memo<Option<Target>>,

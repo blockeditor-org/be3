@@ -6,7 +6,8 @@ use be_sdk::LackingEdit;
 use be_sdk::{BlockList, ContentGesture, Live, LiveContent, Objects, Projected, Subscription};
 use beui::reactive::*;
 
-pub(crate) fn keep(subscription: Subscription) {
+/// Keeps `subscription` until the calling scope goes.
+pub fn keep(subscription: Subscription) {
     on_cleanup(move || drop(subscription));
 }
 

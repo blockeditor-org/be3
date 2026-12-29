@@ -7,6 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
+use be_sdk_beui::agents::Agents;
 use be_sdk_beui::be_block_content::SettingsLayer;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::{
@@ -439,7 +440,7 @@ async fn install(
 ) -> Option<Result<(), Trouble>> {
     let sandbox = terminal.sandbox.clone();
     let machine = step!(api::command(&host, &account, &sandbox, "uname -m", 30));
-    let be = step!(host.terminal_host_binary(arch(&machine)));
+    let be = step!(Agents::of(host.clone()).terminal_host_binary(arch(&machine)));
     let Some(build) = build_of(&be.build_info) else {
         return Some(Err(Trouble::Host(
             "the host named no build for be".to_owned(),
@@ -511,7 +512,7 @@ async fn check(
         &check_command(block),
         30
     ));
-    let build_info = step!(host.terminal_host_build());
+    let build_info = step!(Agents::of(host).terminal_host_build());
     Some(Ok((
         Held::parse(&said),
         build_of(&build_info).unwrap_or_default(),
@@ -526,6 +527,10 @@ pub(crate) struct Shown {
 }
 
 impl State {
+    fn agents(&self) -> Agents {
+        Agents::of(self.editor.host())
+    }
+
     /// The terminal the viewer sees for `sandbox`: their own first, else the first in the
     /// block's content they can open.
     pub(crate) fn terminal_of(&self, sandbox: &str) -> Option<Shown> {
@@ -704,9 +709,8 @@ impl State {
         let state = *self;
         let organization = self.filters.get_untracked().organization;
         let made = self
-            .editor
-            .host()
-            .create_block_agent(block, format!("boat VM {sandbox}"));
+            .agents()
+            .create(block, format!("boat VM {sandbox}"));
         self.editor.then(made, move |made| {
             state.connecting.update(|connecting| {
                 connecting.remove(&sandbox);
@@ -731,7 +735,7 @@ impl State {
             };
             if let Err(why) = state.keep_terminal(block, Some(terminal.clone())) {
                 // Nothing would keep the agent's credentials, so nothing could disconnect it.
-                let removed = state.editor.host().remove_agent(agent);
+                let removed = state.agents().remove(agent);
                 state.editor.then(removed, |_| {});
                 state.unmake(block);
                 state
@@ -864,7 +868,7 @@ impl State {
             );
         };
         let state = *self;
-        let rotated = self.editor.host().rotate_agent_token(agent);
+        let rotated = self.agents().rotate_token(agent);
         self.editor.then(rotated, move |rotated| {
             let token = match rotated {
                 Ok(token) => token,
@@ -916,7 +920,7 @@ impl State {
             return self.forget_terminal(block);
         };
         let state = *self;
-        let removed = self.editor.host().remove_agent(agent);
+        let removed = self.agents().remove(agent);
         self.editor.then(removed, move |removed| match removed {
             Ok(()) => state.forget_terminal(block),
             // The server no longer has the agent (its block was collected, say).

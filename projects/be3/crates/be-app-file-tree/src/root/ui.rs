@@ -17,7 +17,7 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{ClipItem, MainPointer, NodeId, Rect};
 use be_sdk_beui::{
-    AccountRole, Arrival, BlockFilter, Editor, LiveExt, Press, RoleWatch, block_icon_color,
+    AccountRole, Arrival, BlockFilter, Editor, LiveExt, Press, block_icon_color,
     phone_layout,
 };
 use be_sdk_beui::{BlockParent, BlockQuery, DropAction};
@@ -1379,7 +1379,7 @@ fn picker(
 }
 
 pub(crate) fn leavable(editor: Editor, row: Memo<Option<Row>>) -> Memo<bool> {
-    let role = editor.watch::<RoleWatch>();
+    let role = editor.host().role().signal();
     create_memo(move || {
         role.get() != Some(AccountRole::Administrator) && row.get().is_some_and(|row| row.can_leave)
     })
