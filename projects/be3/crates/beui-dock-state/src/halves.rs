@@ -208,6 +208,13 @@ impl DockState {
         }
     }
 
+    /// The half with the focus, or `LeafId::STACK` where one tab shows alone.
+    pub fn stacked_leaf(&self) -> LeafId {
+        let focused = self.stacked_tab().filter(|_| self.halves().is_some());
+        let focused = focused.and_then(|tab| self.held_in_tab(tab));
+        focused.map_or(LeafId::STACK, |(_, leaf)| leaf)
+    }
+
     /// Gives the first half `share` of the room, or shows the one with the focus alone.
     pub fn share_halves(&mut self, share: Option<f32>) {
         if let Some(group) = self.stacked_group() {
@@ -239,6 +246,21 @@ impl DockState {
         let key = self.group_key(group)?;
         let mut together = self.together.iter();
         together.find(|(held, _)| held == key).map(|(_, share)| *share)
+    }
+
+    /// Shows `leaf`, one of the halves, alone.
+    pub fn show_half(&mut self, leaf: LeafId) {
+        self.focus_half(leaf);
+        self.share_halves(None);
+    }
+
+    /// Goes to `leaf`, one of the halves, with the focus where it was in it.
+    pub fn focus_half(&mut self, leaf: LeafId) {
+        if self.stacked_leaf() != leaf
+            && let Some(entry) = self.active_entry(leaf)
+        {
+            self.show_entry(entry);
+        }
     }
 
     fn stacked_group(&self) -> Option<GroupId> {
