@@ -1809,7 +1809,13 @@ fn DayField() -> NodeId {
     });
     view! {
         <List spacing=SECTION_SPACING>
-            <DateTimePicker @test_id="demo.day" value={day} parts=DateTimeParts::Date label="Day" today={Some(today)} />
+            <DateTimePicker
+                @test_id="demo.day"
+                value={day}
+                parts=DateTimeParts::Date
+                label="Day"
+                today={Some(today)}
+            />
             <Text style=TextStyle::CAPTION>{day_text}</Text>
         </List>
     }

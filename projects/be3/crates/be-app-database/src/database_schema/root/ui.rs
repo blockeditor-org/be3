@@ -255,7 +255,10 @@ fn FieldRow(
                                                 <ForEach
                                                     value={FIELD_TYPES.map(|(kind, _, _)| kind).to_vec()}
                                                 >|kind: DatabaseFieldType|
-                                                    <ChoiceItem value=kind label={field_type_label(kind)} />
+                                                    <ChoiceItem
+                                                        value=kind
+                                                        label={field_type_label(kind)}
+                                                    />
                                                 </ForEach>
                                             }}
                                             selected={Binding::new(kind, retyped)}
@@ -403,7 +406,12 @@ fn NumberOptions(
                         bound=Bound::Step
                         read_only={read_only}
                     />
-                    <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING wrap=true>
+                    <List
+                        direction=Direction::Horizontal
+                        align=Align::Center
+                        spacing=ROW_SPACING
+                        wrap=true
+                    >
                         <Text>"Scale"</Text>
                         <Select
                             options={view! {
@@ -886,7 +894,12 @@ fn RelationOptions(
     view! {
         <Frame padding={Padding::ZERO.left(Space::Xl3)}>
             <List spacing=ROW_SPACING>
-                <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING wrap=true>
+                <List
+                    direction=Direction::Horizontal
+                    align=Align::Center
+                    spacing=ROW_SPACING
+                    wrap=true
+                >
                     <Text>"Links to"</Text>
                     <Button
                         @node_ref={&button}
@@ -902,7 +915,12 @@ fn RelationOptions(
                         @test_id={format!("database-schema.relation.{id}.multiple")}
                     />
                 </List>
-                <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING wrap=true>
+                <List
+                    direction=Direction::Horizontal
+                    align=Align::Center
+                    spacing=ROW_SPACING
+                    wrap=true
+                >
                     <Text>"Shown on the linked rows as"</Text>
                     <Frame width={Length::AtMost(NAME_WIDTH)}>
                         <TextInput

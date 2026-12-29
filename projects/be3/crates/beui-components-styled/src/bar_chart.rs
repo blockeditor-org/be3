@@ -330,10 +330,7 @@ pub fn ChartLegend(
                         align=Align::Center
                         spacing=LEGEND_SPACING
                     >
-                        <Frame
-                            width={Length::Size(SWATCH)}
-                            height={Length::Size(SWATCH)}
-                        >
+                        <Frame width={Length::Size(SWATCH)} height={Length::Size(SWATCH)}>
                             <Drawing draw={swatch} />
                         </Frame>
                         <ListItem grow=1.0>
