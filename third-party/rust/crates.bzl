@@ -8787,6 +8787,17 @@ third_party = {
                     ":typed-arena-2.0.2",
                 ],
             },
+            "wasi-guest": {
+                "deps": [
+                    ":caseless-0.2.2",
+                    ":finl_unicode-1.5.0",
+                    ":jetscii-0.5.3",
+                    ":phf-0.13.1",
+                    ":rustc-hash-2.1.2",
+                    ":smallvec-1.16.5",
+                    ":typed-arena-2.0.2",
+                ],
+            },
             "windows-arm64": {
                 "deps": [
                     ":caseless-0.2.2",
@@ -17202,6 +17213,13 @@ third_party = {
                 ],
             },
             "macos-x86_64": {
+                "features": [
+                    "categories",
+                    "default",
+                    "grapheme_clusters",
+                ],
+            },
+            "wasi-guest": {
                 "features": [
                     "categories",
                     "default",
@@ -27256,6 +27274,7 @@ third_party = {
             "linux-x86_64": {},
             "macos-arm64": {},
             "macos-x86_64": {},
+            "wasi-guest": {},
             "windows-arm64": {},
             "windows-x86_64": {},
         },
@@ -37765,6 +37784,10 @@ third_party = {
                 "deps": [
                     ":phf_shared-0.13.1",
                 ],
+                "features": [
+                    "default",
+                    "std",
+                ],
             },
             "wasi-html": {
                 "deps": [
@@ -38089,6 +38112,9 @@ third_party = {
             "wasi-guest": {
                 "deps": [
                     ":siphasher-1.0.3",
+                ],
+                "features": [
+                    "std",
                 ],
             },
             "wasi-html": {
@@ -46015,6 +46041,12 @@ third_party = {
                 ],
             },
             "macos-x86_64": {
+                "features": [
+                    "default",
+                    "std",
+                ],
+            },
+            "wasi-guest": {
                 "features": [
                     "default",
                     "std",
@@ -62043,6 +62075,12 @@ third_party = {
                 ],
             },
             "macos-x86_64": {
+                "features": [
+                    "default",
+                    "std",
+                ],
+            },
+            "wasi-guest": {
                 "features": [
                     "default",
                     "std",

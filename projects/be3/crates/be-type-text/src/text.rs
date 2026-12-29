@@ -218,11 +218,9 @@ impl Root for TextBlock {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x6f4d_8f85_7991_4cdf_ae41_b526_30df_014b);
 
     fn name(document: &Document<Self>) -> Option<String> {
-        let line = Self::body(document)?.iter().copied();
-        let line: Vec<u8> = line.take_while(|byte| *byte != b'\n').collect();
-        let line = String::from_utf8_lossy(&line);
-        let name = line.trim();
-        (!name.is_empty()).then(|| name.to_owned())
+        let language = document.field(ObjectId::ROOT, Self::LANGUAGE);
+        let markdown = language.media_type() == "text/markdown";
+        crate::name::first_line(Self::body(document)?.iter().copied(), markdown)
     }
 
     fn references(document: &Document<Self>, organization: Option<Uuid>) -> Vec<Uuid> {
