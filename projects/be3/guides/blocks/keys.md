@@ -766,7 +766,8 @@ names the organization's head in its signed record (`EscrowKey::head`).
   signed logs show now (Edit or
   above in its log, administering, or from a block above), and only under an
   epoch the logs do not outdate; otherwise, or when no epoch can be made, the
-  edit is set aside among the unsent (`refs::Aside::KeyOutdated`). Whatever
+  edit is set aside among the unsent: as access lost, where the server says this account may
+  not edit the block (`Peer::access_ended`), else as `refs::Aside::KeyOutdated`. Whatever
   path uploads (an outbox commit, a snapshot or a fork through `Peer::hold`),
   an object the server lacks that is sealed under an outdated key
   is not uploaded (`ClientError::Outdated`), so what was first sealed never

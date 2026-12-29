@@ -13,9 +13,7 @@ fn what_is_typed_as_edit_access_is_lost_is_set_aside_and_counts_once_when_restor
     flush_and_send();
     add(block, 2);
     wait_for_count(block, 3);
-    wait_until("had the edit ordered by the server", |held| {
-        held.undurable == 0
-    });
+    runtime.block_on(ordered_by_the_server(&peer, block));
 
     runtime
         .block_on(peer.grant(block, harness.account, be_block_graph::Access::View))
@@ -24,6 +22,15 @@ fn what_is_typed_as_edit_access_is_lost_is_set_aside_and_counts_once_when_restor
     wait_until("set aside the edit the server refused", |held| {
         held.unsent.iter().any(|unsent| unsent.block == block)
     });
+    let why = with_shared(|held| {
+        let unsent = held.unsent.iter().find(|unsent| unsent.block == block);
+        unsent.map(|unsent| unsent.refused)
+    });
+    assert_eq!(
+        why.flatten(),
+        Some(None),
+        "this account lost access, no more"
+    );
     noticed("among the unsent edits");
     wait_for_count(block, 3);
 

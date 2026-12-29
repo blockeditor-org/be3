@@ -32,18 +32,7 @@ fn a_holder_cut_off_before_it_seals_leaves_its_edits_to_the_next_holder() {
             .await
             .expect("the holder submitted its edit to the server's order");
         let reader = harness.outside_peer().await;
-        // The submission's answer is not watched, so the reader asks until the server holds it.
-        while !reader
-            .read_contents(&[(block, None)])
-            .await
-            .expect("the block reads")
-            .into_iter()
-            .any(|read| {
-                read.journal
-                    .expect("the journal opens")
-                    .is_some_and(|journal| !journal.entries.is_empty())
-            })
-        {}
+        ordered_by_the_server(&reader, block).await;
         reader
             .open::<CounterContent>(block)
             .await

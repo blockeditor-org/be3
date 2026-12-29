@@ -239,6 +239,11 @@ pub struct SealsJournal {
 }
 
 impl<'a> Write<'a> {
+    /// The head it goes on.
+    pub fn expected(&self) -> Option<CommitId> {
+        self.expected
+    }
+
     /// Content's stored form, as bytes or as `BlockContent::parts`.
     pub fn encoded(
         content_type: Uuid,
@@ -4278,7 +4283,15 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// What the server says of a block, or offline what this device last heard.
-    pub(super) async fn server_summary(&self, block: Uuid) -> Result<BlockSummary, ClientError> {
+    async fn server_summary(&self, block: Uuid) -> Result<BlockSummary, ClientError> {
+        match self.summary_now(block).await {
+            Err(error) if error.is_unreachable() => self.refs.summary(block).ok_or(error),
+            answered => answered,
+        }
+    }
+
+    /// What the server says of a block, asked now and kept.
+    pub(super) async fn summary_now(&self, block: Uuid) -> Result<BlockSummary, ClientError> {
         // One this device does not know yet may be made here, and taken, before the answer.
         let unknown = self.uncreated(block) || self.refs.summary(block).is_none();
         let response = self.asked_summary(block).await;
@@ -4287,10 +4300,6 @@ impl<S: ObjectStore> Peer<S> {
                 self.note(std::slice::from_ref(&block));
                 Ok(self.summary_with_outbox(block))
             }
-            Err(error) if error.is_unreachable() => match self.refs.summary(block) {
-                Some(summary) => Ok(summary),
-                None => Err(error),
-            },
             Err(ClientError::Refused(code, message)) => {
                 if offline::lost_access(code) && !unknown {
                     self.not_there(block);
@@ -5145,13 +5154,9 @@ impl<S: ObjectStore> Peer<S> {
 
     pub async fn seal(&self, block: Uuid, mut write: Write<'_>) -> Result<Sealed, ClientError> {
         // Its local edits were discarded: none of them is sealed, so none reaches the server
-        // once this account may edit it again (`refs::Dropped`). Answered as unchanged, so a
-        // replica closing with them lets go of them rather than waiting on a seal.
+        // once this account may edit it again (`refs::Dropped`).
         if self.refs.discarded(block) {
-            return match write.expected {
-                Some(head) => Ok(Sealed::Unchanged(head)),
-                None => Err(ClientError::Discarded(block)),
-            };
+            return Err(ClientError::Discarded(block));
         }
         // Its rows would not be written over the one that does not read (`Refs::write`).
         self.refs.check_reads(block)?;
@@ -5288,12 +5293,7 @@ impl<S: ObjectStore> Peer<S> {
             match pushed {
                 crate::refs::Pushed::Queued(_) => break id,
                 // Discarded while it was sealed: as if the discard had come first.
-                crate::refs::Pushed::Dropped => {
-                    return match expected {
-                        Some(head) => Ok(Sealed::Unchanged(head)),
-                        None => Err(ClientError::Discarded(block)),
-                    };
-                }
+                crate::refs::Pushed::Dropped => return Err(ClientError::Discarded(block)),
                 crate::refs::Pushed::OnReplaced if tries < 4 => {
                     tries += 1;
                     expected = expected.map(|head| self.refs.replaced(head));
