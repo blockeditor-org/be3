@@ -8,9 +8,16 @@ fn what_does_not_combine_with_a_damaged_version_is_told_once_and_waits() {
     harness.connect();
     let block = Uuid::new_v4();
     make(block, CounterContent::CONTENT_TYPE);
+    open(block, CounterContent::CONTENT_TYPE);
+    add(block, 1);
+    wait_for_count(block, 1);
     flush_and_send();
     harness.relay().offline(true);
     wait_until("noticed the server was gone", |shared| !shared.connected);
+    add(block, 1);
+    wait_for_count(block, 2);
+    flush();
+    wait_until("kept the edit", |shared| shared.waiting > 0);
     let shared = stack()
         .lock()
         .unwrap()
@@ -18,13 +25,16 @@ fn what_does_not_combine_with_a_damaged_version_is_told_once_and_waits() {
         .map(|stack| std::sync::Arc::clone(&stack.shared))
         .expect("the stack runs");
     let peer = crate::wait_until("has its peer", |held| held.peer.clone());
-    for _ in 0..2 {
-        let misread = be_block_content::Misread::Damaged;
-        super::super::worker::uncombined(&peer, &shared, block, misread);
-    }
-    let told = notices_about("What you changed stays on this device");
-    assert_eq!(told.len(), 1, "{told:?}");
-    assert_eq!(status().sync_error.as_ref(), told.first());
+    let misread = be_block_content::Misread::Damaged;
+    super::super::worker::uncombined(&peer, &shared, block, misread);
+    let told = noticed("What you changed stays on this device");
+    be_host_base::notices::clear();
+    super::super::worker::uncombined(&peer, &shared, block, misread);
+    flush();
+    assert_eq!(notices_about("What you changed"), [""; 0], "told again");
+    wait_until("the menu says so", |shared| {
+        shared.sync_error.as_ref() == Some(&told)
+    });
 
     harness.relay().offline(false);
     retry_now();

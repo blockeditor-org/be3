@@ -329,6 +329,16 @@ impl<'a> Write<'a> {
     }
 }
 
+/// What the server refused of a block, which is as the server has it again.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Restored {
+    /// Its place, the one asked for being `refused`.
+    Place {
+        refused: BlockParent,
+    },
+    Definition,
+}
+
 /// `Diverged` stays in the outbox for the replica host to merge. `Refused` drops a move or
 /// define, and keeps a create or publish with the rest of that block waiting for the next
 /// drain; `Failed` is kept likewise.
@@ -376,12 +386,12 @@ pub enum Drained {
         id: Uuid,
         code: ErrorCode,
     },
-    /// The server refused a change. With `restored`, it was a move or a definition, and the
-    /// block's summary is the server's again (`unchanged`); otherwise a publish.
+    /// The server refused a change: a move or a definition, of which the block's summary is the
+    /// server's again (`unchanged`), or, with none `restored`, a publish.
     Refused {
         block: Uuid,
         code: ErrorCode,
-        restored: bool,
+        restored: Option<Restored>,
     },
     /// The server refused to make the block, or one it was made under, or what was sealed of
     /// it offline is under a key its log shows outdated and could not be sealed again
@@ -3959,6 +3969,13 @@ impl<S: ObjectStore> Peer<S> {
             None => self.summary(block).await?,
         };
         let head = self.local_head(block).or(summary.head);
+        // As the server refuses it, rather than for the key this account is not given to seal with.
+        if !summary.access.can_edit() {
+            return Err(ClientError::Refused(
+                ErrorCode::PermissionDenied,
+                "you may not edit this".to_owned(),
+            ));
+        }
         let current = match head {
             Some(head) => self.metadata_of(block, head).await?,
             None => self.metadata_of_summary(&summary).await?,

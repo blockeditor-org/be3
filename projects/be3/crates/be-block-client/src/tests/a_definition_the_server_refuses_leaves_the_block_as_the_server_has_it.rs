@@ -37,7 +37,7 @@ async fn a_definition_the_server_refuses_leaves_the_block_as_the_server_has_it()
         drained.contains(&Drained::Refused {
             block,
             code: ErrorCode::InvalidRequest,
-            restored: true
+            restored: Some(crate::Restored::Definition)
         }),
         "{drained:?}"
     );

@@ -2972,10 +2972,7 @@ async fn drain_outbox(
                 matches!(
                     outcome,
                     be_block_client::Drained::Failed { .. }
-                        | be_block_client::Drained::Refused {
-                            restored: false,
-                            ..
-                        }
+                        | be_block_client::Drained::Refused { restored: None, .. }
                 )
             });
             shared
@@ -3030,14 +3027,21 @@ async fn drain_outbox(
                     be_block_client::Drained::Refused {
                         block,
                         code,
-                        restored: true,
+                        restored: Some(restored),
                     } => {
-                        let (what, back) = shown_as_refused(peer, shared, *block);
-                        outbox.borrow_mut().put_back.extend(back);
+                        shown_as_refused(peer, shared, *block);
+                        let what = match restored {
+                            be_block_client::Restored::Place { refused } => {
+                                let back = moved_back(peer, shared, *block, *refused);
+                                outbox.borrow_mut().put_back.extend(back);
+                                "to move"
+                            }
+                            be_block_client::Restored::Definition => "a change to",
+                        };
                         if !is_index(peer, *block) {
                             let named = named_block(peer, *block);
                             let why = crate::refusal(*code);
-                            refused(format!("The server refused to {what} {named}: {why}."));
+                            refused(format!("The server refused {what} {named}: {why}."));
                         }
                     }
                     // Shown among the unsent edits. One the server never made leaves the files,
@@ -3058,6 +3062,11 @@ async fn drain_outbox(
                     _ => {}
                 }
                 match outcome {
+                    // An open replica that holds the edits hears so itself, as it seals them again.
+                    be_block_client::Drained::TakenBack { block, .. }
+                        if (shared.lock().unwrap_or_else(PoisonError::into_inner))
+                            .holding
+                            .contains(&block) => {}
                     be_block_client::Drained::TakenBack { block, why } => {
                         let code = match why {
                             be_block_client::Aside::Refused(code) => Some(code),
@@ -3068,7 +3077,7 @@ async fn drain_outbox(
                     be_block_client::Drained::Refused {
                         block,
                         code,
-                        restored: false,
+                        restored: None,
                     } => {
                         let named = named_block(peer, block);
                         let why = crate::refusal(code);
@@ -3151,49 +3160,49 @@ fn unsent_changed(
 
 /// After the server refused a move, a definition or an edit of `block`, the graph shows it as the server
 /// has it again (the summary the drain put back, `Peer::unchanged`), in the listings of both the
-/// place the device showed and the server's. Answers what it refused to do to it, in a word, and the
-/// changes that put a block that was not moved back where it was: its old container let it go as the
-/// move was made here, and the new one took it.
-fn shown_as_refused(
-    peer: &Peer<Store>,
-    shared: &Arc<Mutex<Shared>>,
-    block: Uuid,
-) -> (&'static str, Vec<Command>) {
+/// place the device showed and the server's.
+fn shown_as_refused(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>, block: Uuid) {
     let Some(summary) = peer.known_summary(block) else {
-        return ("change", Vec::new());
+        return;
     };
-    let parent = summary.parent;
-    let node = node_of(peer, &summary);
     let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    let shown = held.graph.get(block);
-    let renamed = shown.is_some_and(|shown| shown.metadata.name() != node.metadata.name());
-    let shown = shown.and_then(|node| node.parent);
-    let mut back = Vec::new();
-    if let Some(shown) = shown
-        && Some(shown) != parent
-    {
-        // Listed in each or not as the graph has it, which is not known while it was not read.
-        let change = |container: Option<BlockParent>, listed: bool, change: ChildChange| {
-            let node = held.graph.get(container?.block()?)?;
-            let made = node.refers_to(block) == Some(!listed);
-            (!made).then_some((node.id, node.content_type, change))
-        };
-        back.extend(change(parent, false, ChildChange::Add(block)));
-        back.extend(change(Some(shown), true, ChildChange::Delete(block)));
-    }
-    held.graph.put(node, summary.changed);
+    let shown = held.graph.get(block).and_then(|node| node.parent);
+    let parent = summary.parent;
+    held.graph.put(node_of(peer, &summary), summary.changed);
     held.graph.relist_around(block, parent);
     if let Some(shown) = shown {
         held.graph.relist(Listing::Children(shown));
     }
-    let what = match (shown.is_some() && shown != parent, renamed) {
-        (true, _) => "move",
-        (false, true) => "rename",
-        (false, false) => "change",
+}
+
+/// The changes that list `block`, whose move under `to` the server refused, where it is again: its
+/// container let it go as the move was made here, and `to` took it. Each lists it or not as the
+/// graph has it, and is changed too while that is not known.
+fn moved_back(
+    peer: &Peer<Store>,
+    shared: &Arc<Mutex<Shared>>,
+    block: Uuid,
+    to: BlockParent,
+) -> Vec<Command> {
+    let at = peer.known_summary(block).and_then(|summary| summary.parent);
+    if at == Some(to) {
+        return Vec::new();
+    }
+    let changes: Vec<_> = {
+        let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        [
+            (at, true, ChildChange::Add(block)),
+            (Some(to), false, ChildChange::Delete(block)),
+        ]
+        .into_iter()
+        .filter_map(|(container, lists, change)| {
+            let node = held.graph.get(container?.block()?)?;
+            (node.refers_to(block) != Some(lists)).then_some((node.id, node.content_type, change))
+        })
+        .collect()
     };
-    // A reply is asked for under the stack's lock, which comes before this one.
-    drop(held);
-    let back = back
+    // A reply is asked for under the stack's lock, which comes before the shared one.
+    changes
         .into_iter()
         .map(|(block, content_type, change)| Command::ChangeChild {
             block,
@@ -3201,16 +3210,20 @@ fn shown_as_refused(
             change: Change::Child(change),
             copying: None,
             reply: crate::replies::expect(|_: ChildAnswer| {}),
-        });
-    (what, back.collect())
+        })
+        .collect()
 }
 
 /// Tells the person that something they did was refused or not done, as `said`.
 pub(super) fn refused(said: String) {
+    crate::seen::notice(crate::seen::Notice::Refused(sentence(&said)));
+}
+
+/// `said` as a sentence begins, which a block with no name may (`named_block`).
+fn sentence(said: &str) -> String {
     let mut said = said.chars();
     let first = said.next().into_iter().flat_map(char::to_uppercase);
-    let said = first.chain(said).collect();
-    crate::seen::notice(crate::seen::Notice::Refused(said));
+    first.chain(said).collect()
 }
 
 /// Tells the person that `what` they asked for was not done for `error`: `what` says so, short of
@@ -3246,6 +3259,7 @@ impl KeptBack {
 /// Edits of `block` are kept back, as `told` says: to the person once, however often it is found
 /// again, and in the menu until they can be sent.
 pub(super) fn keep_back(shared: &Arc<Mutex<Shared>>, block: Uuid, until: Until, told: String) {
+    let told = sentence(&told);
     let kept = KeptBack {
         until,
         told: told.clone(),
@@ -5180,7 +5194,10 @@ async fn apply(
                 held.graph.settle(block)
             };
             if let Err(error) = moved {
-                not_made_for(format!("{} was not moved", named_block(peer, block)), &error);
+                not_made_for(
+                    format!("{} was not moved", named_block(peer, block)),
+                    &error,
+                );
             }
             if settled {
                 tasks.refresh(peer, shared, block);
@@ -5251,7 +5268,10 @@ async fn apply(
                 Err(error) => {
                     let named = named_block(peer, block);
                     let why = crate::why(&error);
-                    (Vec::new(), Some(format!("{named} was not restored: {why}.")))
+                    (
+                        Vec::new(),
+                        Some(format!("{named} was not restored: {why}.")),
+                    )
                 }
             };
             // What the topmost lies in may be edited again, by which it was restored, though the
@@ -5259,8 +5279,7 @@ async fn apply(
             // only be viewed.
             let mut above = restored.first().copied();
             for _ in 0..be_block_keys::MAX_ANCESTRY {
-                above = above
-                    .and_then(|below| peer.known_summary(below)?.parent?.block());
+                above = above.and_then(|below| peer.known_summary(below)?.parent?.block());
                 let Some(summary) = above.and_then(|above| peer.known_summary(above)) else {
                     break;
                 };
@@ -5296,7 +5315,10 @@ async fn apply(
                 Err(error) => {
                     let named = named_block(peer, block);
                     let why = crate::why(&error);
-                    (Vec::new(), Some(format!("{named} was not discarded: {why}.")))
+                    (
+                        Vec::new(),
+                        Some(format!("{named} was not discarded: {why}.")),
+                    )
                 }
             };
             let kept = gone.is_empty() && listed.is_some_and(|unsent| unsent.refused == shown);
@@ -5322,8 +5344,7 @@ async fn apply(
                     // It was shown until now with what waited damaged, or did not open for edits
                     // that are.
                     replicas.let_go_of_discarded(peer, *gone, true);
-                    let (_, back) = shown_as_refused(peer, shared, *gone);
-                    tasks.outbox.borrow_mut().put_back.extend(back);
+                    shown_as_refused(peer, shared, *gone);
                     if closed && let Some(content_type) = wanted.content_type(*gone) {
                         open_wanted(peer, shared, wanted, replicas, *gone, content_type, true)
                             .await;
@@ -5342,8 +5363,7 @@ async fn apply(
                     .relist(Listing::Block(*block));
             }
             if moved {
-                let (_, back) = shown_as_refused(peer, shared, block);
-                tasks.outbox.borrow_mut().put_back.extend(back);
+                shown_as_refused(peer, shared, block);
             }
             unsent_changed(peer, shared, block, error);
             true
@@ -5579,8 +5599,7 @@ async fn apply(
                     else {
                         return reply.send(answer);
                     };
-                    let (command, made) =
-                        crate::copied_in_place(block, content_type, source, to);
+                    let (command, made) = crate::copied_in_place(block, content_type, source, to);
                     let answer = match made {
                         true => answer,
                         false => ChildAnswer::Refused(Refusal::Type),
@@ -6642,7 +6661,7 @@ struct Outbox {
     /// drains again if that drain missed.
     signalled: bool,
     /// The changes that put blocks whose move the server refused back where they were
-    /// (`shown_as_refused`), for the loop to carry out.
+    /// (`moved_back`), for the loop to carry out.
     put_back: Vec<Command>,
 }
 

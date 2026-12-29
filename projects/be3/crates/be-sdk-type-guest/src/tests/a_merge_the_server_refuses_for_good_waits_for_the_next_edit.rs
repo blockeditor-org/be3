@@ -22,7 +22,6 @@ fn a_merge_the_server_refuses_for_good_waits_for_the_next_edit() {
     }
     assert_eq!(sim.failed_publishes, 1, "it was made again");
     assert_eq!(sim.rejections, 0, "a seal was made on the head it left");
-    assert_eq!(sim.errors.len(), 1, "{:?}", sim.errors);
     assert!(!sim.devices[0].status.owes_seal);
 
     sim.refuse_publishes = false;

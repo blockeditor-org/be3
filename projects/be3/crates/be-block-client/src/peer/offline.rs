@@ -9,7 +9,7 @@ use be_block_store::{Descent, MergeBase, ObjectStore};
 use be_lib_parts::Hash;
 use uuid::Uuid;
 
-use super::{Drained, Peer, Reconciled, scope_of};
+use super::{Drained, Peer, Reconciled, Restored, scope_of};
 use crate::{
     ClientError,
     refs::{
@@ -999,7 +999,7 @@ impl<S: ObjectStore> Peer<S> {
                     Drained::Refused {
                         block,
                         code,
-                        restored: false,
+                        restored: None,
                     }
                 }
                 Err(error) => {
@@ -1495,7 +1495,9 @@ impl<S: ObjectStore> Peer<S> {
                 Ok(Drained::Refused {
                     block,
                     code,
-                    restored: true,
+                    restored: Some(Restored::Place {
+                        refused: moving.parent,
+                    }),
                 })
             }
             Err(error) => Err(error),
@@ -1597,7 +1599,7 @@ impl<S: ObjectStore> Peer<S> {
                 Ok(Drained::Refused {
                     block,
                     code,
-                    restored: true,
+                    restored: Some(Restored::Definition),
                 })
             }
             Err(error) => Err(error),
@@ -1841,16 +1843,22 @@ impl<S: ObjectStore> Peer<S> {
                 Ok(Drained::Refused {
                     block,
                     code,
-                    restored: false,
+                    restored: None,
                 })
             }
-            Some(Op::Move(_) | Op::Define(_)) => {
+            Some(op @ (Op::Move(_) | Op::Define(_))) => {
+                let restored = match op {
+                    Op::Move(moving) => Restored::Place {
+                        refused: moving.parent,
+                    },
+                    _ => Restored::Definition,
+                };
                 self.refs.remove(&[sequence])?;
                 self.unchanged(block).await;
                 Ok(Drained::Refused {
                     block,
                     code,
-                    restored: true,
+                    restored: Some(restored),
                 })
             }
             Some(Op::Publish(_) | Op::Unread(_)) | None => Err(ClientError::Refused(
