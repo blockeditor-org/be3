@@ -49,12 +49,15 @@ Environment:
   BE3_DEPLOY_MIRROR   where it is read back from (https://be3.pfg.pw)
   BE3_DEPLOY_HOST     the server, for ssh and scp (root@api.be3.pfg.pw)
   BE3_DEPLOY_DIR      the directory there that holds be-server (/srv/be-server)
-  BE3_DEPLOY_UNITS    the units stopped around the swap (be-server)
+  BE3_DEPLOY_UNITS    the unit stopped around the swap (be-server)
   Web files are uploaded under data/BUILD/web/; /index.html selects the live build.";
 
 /// The mirror's mutable file naming the build whose `be` `./projects/be3/scripts/be` downloads
 /// (projects/monorepo/crates/be-tool-bootstrap/src/be.rs reads it), the build the server runs.
 const BE_RELEASE: &str = "live/be-release";
+
+/// Where the server listens on its own machine (projects/monorepo/servers/api/default.nix).
+const SERVER_ADDRESS: &str = "http://127.0.0.1:9090/";
 
 struct Options {
     apk_metadata: PathBuf,
@@ -371,28 +374,7 @@ fn run(options: &mut Options) -> Result<(), String> {
                 &format!("{host}:{directory}/build-info.json.new"),
             ],
         )?;
-        shell(
-            options,
-            "ssh",
-            &[&host, &format!("sudo systemctl stop {units}")],
-        )?;
-        let moved = shell(
-            options,
-            "ssh",
-            &[
-                &host,
-                &format!(
-                    "chmod +x {directory}/be-server.new && mv {directory}/be-server.new {directory}/be-server && mv {directory}/build-info.json.new {directory}/build-info.json"
-                ),
-            ],
-        );
-        let started = shell(
-            options,
-            "ssh",
-            &[&host, &format!("sudo systemctl start {units}")],
-        );
-        moved?;
-        started?;
+        shell(options, "ssh", &[&host, &swap(&directory, &units)])?;
     }
 
     if let Some(launch) = web_entry.filter(|_| !options.skip_server) {
@@ -851,6 +833,40 @@ fn read_build(path: &Path) -> Result<String, String> {
         ));
     }
     Ok(metadata.id)
+}
+
+/// What runs on the server to swap in the files copied beside its own. A server that refuses its data
+/// or fails to start answers nothing, though systemd started it, so the last build's is put back then,
+/// and the deployment fails before anything names the new build.
+fn swap(directory: &str, units: &str) -> String {
+    let files = format!("be-server {}", be_lib_build_id::FILE);
+    format!(
+        "set -e
+cd {directory}
+chmod +x be-server.new
+systemctl stop {units}
+for file in {files}; do
+  if [ -e $file ]; then mv $file $file.old; fi
+  mv $file.new $file
+done
+systemctl start {units} || true
+if curl -sS -m 20 --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null {SERVER_ADDRESS}; then
+  rm -f be-server.old {info}.old
+  exit 0
+fi
+journalctl -u {units} -n 30 --no-pager
+if [ ! -e be-server.old ]; then
+  echo 'the new server does not answer, and there was none before it to put back'
+  exit 1
+fi
+systemctl stop {units}
+for file in {files}; do mv $file.old $file; done
+systemctl start {units}
+echo 'the new server does not answer, so the last build was put back'
+exit 1
+",
+        info = be_lib_build_id::FILE,
+    )
 }
 
 /// What `live/be-release` becomes, or `None` when this deployment leaves it alone: it names the

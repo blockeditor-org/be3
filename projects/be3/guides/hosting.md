@@ -1,6 +1,6 @@
 # Hosting be-server
 
-The Deploy workflow (.github/workflows/deploy.yml), run by hand on any branch, runs
+Every push to main runs the Deploy workflow (.github/workflows/deploy.yml), which runs
 `./scripts/deploy`, which updates the be-server binary on the server. Everything else on it
 (the systemd unit, Caddy and its gateway, the data directory on the volume) is its NixOS
 configuration, `projects/monorepo/servers/api` (projects/monorepo/guides/servers.md).
@@ -285,12 +285,12 @@ A deployed download connects only to a server of its own build.
 
 ## Deploying
 
-Deploy from the Actions tab: the Deploy workflow, dispatched on a branch, runs `./scripts/deploy`
-on that branch's head, its inputs turning off the steps below as the `--skip-*` flags do, or
-making it a `--dry-run`. Any branch may deploy: the workflow checks none on purpose. Its keys
-are secrets of the `deploy` environment (Keys, below), and that environment's protection rules
-are the only gate on who deploys and from where. `./scripts/deploy` still runs from a
-checkout with the keys, but nothing needs it to.
+A push to main deploys it: the Deploy workflow runs `./scripts/deploy` on main's head. One
+deployment runs at a time, and of the pushes that come meanwhile only the last waits. Nothing
+else starts one: to try a failed deployment again, re-run it from the Actions tab, and to go
+back, revert on main. Its keys are secrets of the `deploy` environment (Keys, below), which the
+repository's settings limit to main. `./scripts/deploy` still runs from a checkout with the
+keys, but nothing needs it to.
 
 `./scripts/deploy //projects/be3/crates/be-tool-local:deploy` (be-tool-local's `deploy`; the
 target `:deploy-without-android` leaves out the APK and `:deploy-without-downloads` every download)
@@ -308,8 +308,10 @@ platform in release in one buck2 command, which also runs the thorough tests (`.
    manifests, type modules and host apps it uses from: every `build-info.json` the deploy ships, `be`'s too, names that directory
    and the SHA-256 of its `hashes.json` (`apps`), which `be` checks the apps against
    (projects/be3/guides/apps/runtime.md, "Headless");
-3. copies `be-server` and `build-info.json` to the VPS, stops the units, swaps the files and
-   starts them;
+3. copies `be-server` and `build-info.json` to the VPS, stops the unit, swaps the files, starts it
+   and waits until it answers. If it doesn't, as when it refuses the data an older build left, the
+   last build's files are put back, the unit's log is printed and the deployment fails before step 4.
+   An app of another build is refused, so everyone needs the new download once this is done;
 4. then publishes the mutable files, which the CDN keeps for 10 seconds, so nothing is purged: `/index.html` with a
    `<base href="/data/BUILD/web/">`, and under `live/` the unlinked `live/downloads.html` and
    `live/be-release`, the build id `./projects/be3/scripts/be` downloads `be` for (projects/be3/guides/tracker.md). Nothing
