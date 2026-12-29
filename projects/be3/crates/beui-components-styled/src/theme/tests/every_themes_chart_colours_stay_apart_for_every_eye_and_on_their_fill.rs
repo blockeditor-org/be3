@@ -70,8 +70,7 @@ fn chart(theme: &Theme) -> [Color32; 6] {
 
 /// Every pair of a coloured theme's six chart colours stays apart for a reader with protanopia
 /// or deuteranopia (ΔE 8, the target) and for everyone else (ΔE 15), and each stands out from
-/// the chart's fill and the surface around it (3:1); e-paper's greys, which have no hue to tell
-/// apart, stay apart in lightness from each other and from muted text.
+/// the chart's fill and the surface around it (3:1). On e-paper patterns tell them apart.
 #[test]
 fn every_themes_chart_colours_stay_apart_for_every_eye_and_on_their_fill() {
     for theme in [Theme::DARK, Theme::OLED, Theme::LIGHT] {
@@ -102,21 +101,5 @@ fn every_themes_chart_colours_stay_apart_for_every_eye_and_on_their_fill() {
                 );
             }
         }
-    }
-    let theme = Theme::EPAPER;
-    let greys = chart(&theme);
-    for (at, one) in greys.iter().enumerate() {
-        for other in &greys[at + 1..] {
-            let apart = delta_e(linear(*one), linear(*other));
-            assert!(
-                apart >= 9.5,
-                "e-paper: {one:?} and {other:?} are ΔE {apart:.1}"
-            );
-        }
-        let apart = delta_e(linear(*one), linear(theme.text_muted));
-        assert!(
-            apart >= 9.5,
-            "e-paper: {one:?} is ΔE {apart:.1} from muted text"
-        );
     }
 }

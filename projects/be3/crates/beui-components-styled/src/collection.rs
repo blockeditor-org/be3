@@ -10,6 +10,7 @@ use crate::state_shade::StateShade;
 use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, provide_text_style};
 use crate::text_area::{FieldText, text_area_geometry};
 use crate::text_input::FieldFace;
+use crate::theme::use_theme;
 use crate::tokens::{Movement, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
@@ -170,17 +171,18 @@ fn highlight<K>(handle: &CollectionEntryHandle<K>) -> (Memo<ColorRole>, Memo<Opt
             enabled && active.get(),
         ) {
             (_, _, true) => ColorRole::State(StateShade::Pressed),
-            (true, true, _) => ColorRole::State(StateShade::AccentSoftHover),
-            (true, false, _) => ColorRole::AccentSoft,
+            (true, true, _) => ColorRole::State(StateShade::PickedHover),
+            (true, false, _) => ColorRole::Picked,
             (false, true, _) => ColorRole::State(StateShade::Hover),
             (false, false, _) if current.get() => ColorRole::Control,
             (false, false, _) => ColorRole::None,
         }
     });
-    let border = create_memo(move || {
-        landing
-            .get()
-            .then_some(Border::new(ColorRole::Accent).width(OUTLINE_WIDTH))
+    let theme = use_theme();
+    let border = create_memo(move || match (landing.get(), current.get()) {
+        (true, _) => Some(Border::new(ColorRole::Accent).width(OUTLINE_WIDTH)),
+        (false, true) if theme.lined.get() => Some(Border::new(ColorRole::Border)),
+        (false, _) => None,
     });
     (fill, border)
 }

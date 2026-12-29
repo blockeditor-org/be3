@@ -11,7 +11,7 @@ use crate::popover::{PANEL_PADDING, PopupFace};
 use crate::scroll::Scroll;
 use crate::segmented_control::SegmentedControl;
 use crate::text::{Icon, Text, TextColor, use_text_room};
-use crate::theme::{field_border, use_tap_room};
+use crate::theme::{field_border, use_tap_room, use_theme};
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use be_lib_datetime::{Date, DateTime, Time};
@@ -96,8 +96,10 @@ fn FieldBox(handle: DateTimePickerFieldHandle, trigger: Option<NodeId>) -> NodeI
         hovered,
         disabled,
     } = handle;
+    let theme = use_theme();
     let border = create_memo(move || {
         Some(Border::new(field_border(
+            &theme,
             disabled.get(),
             focused.get(),
             hovered.get(),
@@ -146,7 +148,7 @@ fn SegmentFace(handle: DateTimePickerSegmentHandle) -> NodeId {
         ..
     } = handle;
     let fill = create_memo(move || match focused.get() {
-        true => ColorRole::AccentSoft,
+        true => ColorRole::Picked,
         false => ColorRole::None,
     });
     let ink = create_memo(

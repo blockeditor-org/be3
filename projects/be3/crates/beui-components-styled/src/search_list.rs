@@ -240,8 +240,8 @@ fn TileFace(handle: CommandPaletteRowHandle) -> NodeId {
     let truncated = create_signal(false);
     let pictured = create_memo(move || image.with(Option::is_some));
     let fill = create_memo(move || match (highlighted.get(), hovered.get()) {
-        (true, true) => ColorRole::State(StateShade::AccentSoftHover),
-        (true, false) => ColorRole::AccentSoft,
+        (true, true) => ColorRole::State(StateShade::PickedHover),
+        (true, false) => ColorRole::Picked,
         (false, true) => ColorRole::State(StateShade::Hover),
         (false, false) => ColorRole::None,
     });

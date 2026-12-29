@@ -4600,6 +4600,7 @@ dependencies = [
  "be-lib-window-system",
  "be-tool-bench",
  "beui",
+ "beui-components-styled",
  "beui-core",
  "beui-devtools",
  "beui-font-skrifa",

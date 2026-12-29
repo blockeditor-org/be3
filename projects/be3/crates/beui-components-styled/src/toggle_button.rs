@@ -114,7 +114,7 @@ fn ToggleButtonFace(handle: ToggleHandle) -> NodeId {
 
 fn fill_for(place: Place, pressed: bool, hovered: bool) -> ColorRole {
     if pressed {
-        ColorRole::AccentSoft
+        ColorRole::Picked
     } else if hovered {
         ColorRole::State(StateShade::Hover)
     } else if place.plain() {

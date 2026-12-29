@@ -148,7 +148,7 @@ fn ring(checked: bool) -> ColorRole {
 
 fn background(active: bool, hovered: bool) -> ColorRole {
     match (active, hovered) {
-        (true, _) => ColorRole::AccentSoft,
+        (true, _) => ColorRole::Picked,
         (false, true) => ColorRole::State(StateShade::Hover),
         _ => ColorRole::None,
     }
