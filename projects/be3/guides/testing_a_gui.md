@@ -379,7 +379,8 @@ compares the layers alone, not what the placers were told of their children nor 
 - Paintings are `drive paint` and fail on overflow (`drive overflows`) in the host or any app
   shown, whatever the crop.
 - Each test names the apps it uses in `APPS` in projects/be3/crates/be-host-tests/BUCK (the comment there
-  says how), so it builds and reruns only for those. A block whose app is missing fails within
+  says how), so it builds and reruns only for those; a test missing there is refused as the
+  targets are made. A block whose app is missing fails within
   seconds, naming the app. A painting that changes when only the staged apps changed means the
   test needs another editor (a row offers "Opens in" only for a type two editors edit).
 - Every test runs the one `//projects/be3/crates/be-host:bin` (`BE_HOST`), with `BE_BUNDLE`, a path list as
