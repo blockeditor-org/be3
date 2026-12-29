@@ -8,7 +8,9 @@
 //! folder's owner, a pending contact link, and that contact's change of recovery phrase), an object the owner uploaded that no block holds yet, and two
 //! invite codes that each make one account, one already used. Beside the server's is what a device of
 //! the owner's keeps (its refs database and objects), which has work that waits to be sent: a note
-//! made, one edited, named and moved, and entries in its log.
+//! made, one edited, named and moved, and entries in its log. Beside that is all a local account has,
+//! which no server holds: a workspace with a folder in it, and there a note saved twice, named and
+//! moved, with entries in its log.
 //!
 //! Once a snapshot is taken, these values are what old data looks like: changing one stops the
 //! snapshots' test guarding that data. Add to the scene, with a `*_SINCE` snapshot name, rather
@@ -64,6 +66,14 @@ pub const DEVICE_OBJECTS: &str = "objects";
 /// What it named a note it made there while that was empty, and what it wrote in it then.
 pub const AWAY_NEW_NAME: &str = "New";
 pub const AWAY_NEW: &str = "Written on the train\n";
+
+/// The local account's workspace and the folder in it.
+pub const LOCAL: &str = "On this device";
+pub const LOCAL_FOLDER: &str = "Garden";
+/// The note in that, at each save, its name and what is in its log.
+pub const LOCAL_NOTE: [&str; 2] = ["Beans\n", "Beans\nand peas\n"];
+pub const LOCAL_NAME: &str = "Beds";
+pub const LOCAL_LOG: [&str; 2] = ["Sown", "Watered"];
 
 pub const NOTES: &str = "Notes";
 pub const ARCHIVE: &str = "Archive";

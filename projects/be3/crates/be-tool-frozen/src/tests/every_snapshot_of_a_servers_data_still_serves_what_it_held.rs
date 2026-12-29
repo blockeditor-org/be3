@@ -2,9 +2,10 @@ use std::sync::Arc;
 
 use be_block_client::ask;
 use be_block_client::{Connection, RefsDb, contacts};
-use be_block_content::{MY_FILES, NAME, ROW_PREFIX};
+use be_block_content::{Along, MY_FILES, NAME, ROW_PREFIX};
+use be_block_graph::BlockParent;
 use be_block_keys::{InviteCode, RecoveryPhrase};
-use be_block_protocol::{KeyKind, OrganizationKind, OrganizationRole, server};
+use be_block_protocol::{KeyKind, Listing, OrganizationKind, OrganizationRole, server};
 use be_block_store::FileStore;
 use be_server::backup::{self, BackupKey, Directory};
 use be_server::store::codes::{CodePurpose, CodeRequest};
@@ -175,8 +176,15 @@ async fn text<S: be_block_store::ObjectStore>(peer: &Peer<S>, block: &str) -> St
 }
 
 pub(super) async fn check(snapshot: &Snapshot, files: &[u8]) {
-    let name = snapshot.name;
     let unpacked = unpack(snapshot, files);
+    // One after the other, as both are too large for a test's stack at once.
+    Box::pin(check_served(snapshot, &unpacked)).await;
+    Box::pin(check_local(snapshot, &unpacked)).await;
+}
+
+/// What the server held, its device and its backup.
+async fn check_served(snapshot: &Snapshot, unpacked: &Unpacked) {
+    let name = snapshot.name;
     let server = start(Some(unpacked.data.clone())).await;
     let organization = id(snapshot.organization);
     let personal = id(snapshot.personal);
@@ -604,7 +612,7 @@ pub(super) async fn check(snapshot: &Snapshot, files: &[u8]) {
         text(&owner, snapshot.shopping).await,
         format!("{}- bread\n", scene::SHOPPING[2])
     );
-    check_device(snapshot, &unpacked, &server, &owner).await;
+    check_device(snapshot, unpacked, &server, &owner).await;
     drop((owner, owner_personal, friend, editor, agent, taker, invited));
     server.stop().await;
 
@@ -699,6 +707,62 @@ async fn check_device(
     let log = owner.read_log(away, 0, 10).await.unwrap();
     let said: Vec<_> = log.entries.iter().map(|entry| entry.bytes()).collect();
     assert_eq!(said, scene::AWAY_LOG.map(|said| Some(said.as_bytes())));
+}
+
+/// What a local account had, which no server has: all of it opens, and more is written on it.
+async fn check_local(snapshot: &Snapshot, unpacked: &Unpacked) {
+    let name = snapshot.name;
+    let kept = unpacked.root.join("local");
+    let phrase = RecoveryPhrase::parse(snapshot.local_phrase).unwrap();
+    let open = || {
+        let (account, organization) = (snapshot.local_account, snapshot.local_organization);
+        crate::freeze::local_peer(&kept, id(account), id(organization), &phrase)
+            .unwrap_or_else(|error| panic!("{name}: a local account no longer opens: {error}"))
+    };
+    let (workspace, folder, note) = (
+        id(snapshot.local_workspace),
+        id(snapshot.local_folder),
+        id(snapshot.local_note),
+    );
+    let peer = open();
+    for (block, parent, named) in [
+        (workspace, BlockParent::Root, scene::LOCAL),
+        (folder, BlockParent::Block(workspace), scene::LOCAL_FOLDER),
+        (note, BlockParent::Block(folder), scene::LOCAL_NAME),
+    ] {
+        assert_eq!(peer.unread(block), None, "{name}: {named}");
+        let listed = peer.listing(Listing::Children(parent)).await.unwrap();
+        assert_eq!(listed.lacks, None, "{name}: {named}");
+        let ids: Vec<Uuid> = listed.blocks.iter().map(|summary| summary.id).collect();
+        assert_eq!(ids, [block], "{name}: {named}");
+        let metadata = peer.metadata(&listed.blocks[0]).unwrap();
+        assert_eq!(metadata.get(&NAME).as_deref(), Some(named), "{name}");
+    }
+    let home: WorkspaceContent = peer.open(workspace).await.unwrap().unwrap();
+    assert_eq!(home.root().blocks(), [folder], "{name}");
+    let garden: FolderContent = peer.open(folder).await.unwrap().unwrap();
+    assert_eq!(garden.root().blocks(), [note], "{name}");
+    let [first, last] = scene::LOCAL_NOTE;
+    assert_eq!(text(&peer, snapshot.local_note).await, last, "{name}");
+    let history = peer.history(note).await.unwrap();
+    let oldest = history.first().expect("it was saved").commit;
+    let oldest: TextContent = peer.open_commit(note, oldest).await.unwrap();
+    assert_eq!(TextBlock::text(&oldest), first, "{name}");
+
+    let head = peer.newest_head(note).await.unwrap();
+    let saved = peer.save(note, &TextBlock::of("Leeks\n"), head).await;
+    assert!(saved.unwrap().published().is_some(), "{name}");
+    peer.append(note, scene::DEVICE_APP, b"Dug", Along::default())
+        .await
+        .unwrap();
+    peer.write_waiting().unwrap();
+    drop(peer);
+    let peer = open();
+    assert_eq!(text(&peer, snapshot.local_note).await, "Leeks\n", "{name}");
+    let log = peer.read_log(note, 0, 10).await.unwrap();
+    let said: Vec<_> = log.entries.iter().map(|entry| entry.bytes()).collect();
+    let [sown, watered] = scene::LOCAL_LOG.map(str::as_bytes);
+    assert_eq!(said, [sown, watered, b"Dug"].map(Some), "{name}");
 }
 
 /// Storage accounting: block and subtree sizes, usage, the quota policy, an agent's charges, and

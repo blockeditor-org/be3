@@ -30,6 +30,13 @@ pub struct Snapshot {
     /// The note the device changed where it had no connection, and the one it made there.
     pub away: &'static str,
     pub away_new: &'static str,
+    /// The local account of `local/`, what makes its identity, and its workspace, folder and note.
+    pub local_account: &'static str,
+    pub local_organization: &'static str,
+    pub local_phrase: &'static str,
+    pub local_workspace: &'static str,
+    pub local_folder: &'static str,
+    pub local_note: &'static str,
     pub personal_files: &'static str,
     pub holiday: &'static str,
     pub holiday_note: &'static str,
