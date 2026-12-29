@@ -6,7 +6,10 @@ fn what_is_painted_over_a_punch_fades_out_with_the_scroll_once() {
     let shown = |hosted: Option<&'static str>| {
         let effect = Some(Effect {
             name: "ripples",
-            part: EffectPart::Gap { shade: 0.0 },
+            part: EffectPart::Pane {
+                params: [].into(),
+                reach: Sides::ZERO,
+            },
         });
         let mut document = build(move || {
             view! {

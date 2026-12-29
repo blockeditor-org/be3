@@ -12,7 +12,7 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
         (layer(1, 0.0, 1000.0), presented(7, 6, None)),
         (layer(2, 130.0, 20.0), presented(3, 2, None)),
     ];
-    let damage = changed_area(&drawn, &moved, 1.0).expect("the same order");
+    let damage = changed_area(&drawn, &moved, EYE).expect("the same order");
     assert_eq!(
         damage.bounds(),
         Rect::from_min_max(pos2(99.0, -1.0), pos2(151.0, 21.0)),
@@ -23,7 +23,7 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
         (layer(1, 0.0, 1000.0), presented(7, 6, None)),
         (layer(2, 100.0, 20.0), presented(4, 3, None)),
     ];
-    let damage = changed_area(&drawn, &redrawn, 1.0).expect("the same order");
+    let damage = changed_area(&drawn, &redrawn, EYE).expect("the same order");
     assert_eq!(
         damage.bounds(),
         Rect::from_min_max(pos2(99.0, -1.0), pos2(121.0, 21.0))
@@ -35,7 +35,7 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
         (layer(1, 0.0, 1000.0), presented(8, 7, Some(vec![caret]))),
         (layer(2, 100.0, 20.0), presented(3, 2, None)),
     ];
-    let damage = changed_area(&drawn, &typed, 1.0).expect("the same order");
+    let damage = changed_area(&drawn, &typed, EYE).expect("the same order");
     assert_eq!(
         damage.bounds(),
         caret.expand(2.0),
@@ -53,7 +53,7 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
     let damage = changed_area(
         &zoomed(3.0, presented(7, 6, None)),
         &zoomed(3.0, presented(8, 7, Some(vec![caret]))),
-        1.0,
+        EYE,
     )
     .expect("the same order");
     assert_eq!(
@@ -66,7 +66,7 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
     let damage = changed_area(
         &zoomed(1.5, presented(7, 6, None)),
         &zoomed(1.5, presented(8, 7, Some(vec![caret]))),
-        1.0,
+        EYE,
     )
     .expect("the same order");
     assert_eq!(
@@ -78,16 +78,16 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
         (layer(1, 0.0, 1000.0), presented(9, 8, Some(vec![caret]))),
         (layer(2, 100.0, 20.0), presented(3, 2, None)),
     ];
-    let damage = changed_area(&drawn, &skipped, 1.0).expect("the same order");
+    let damage = changed_area(&drawn, &skipped, EYE).expect("the same order");
     assert_eq!(
         damage.bounds(),
         Rect::from_min_max(pos2(-1.0, -1.0), pos2(1001.0, 1001.0)),
         "one whose present before was never drawn redraws its layer whole"
     );
 
-    assert!(changed_area(&drawn, &drawn, 1.0).is_some_and(|damage| damage.is_empty()));
+    assert!(changed_area(&drawn, &drawn, EYE).is_some_and(|damage| damage.is_empty()));
     for (was, is) in [(&drawn[..1], &drawn[..]), (&drawn[..], &drawn[..1])] {
-        let damage = changed_area(was, is, 1.0).expect("the rest are in the same order");
+        let damage = changed_area(was, is, EYE).expect("the rest are in the same order");
         assert_eq!(
             damage.bounds(),
             Rect::from_min_max(pos2(99.0, -1.0), pos2(121.0, 21.0)),
@@ -97,7 +97,7 @@ fn the_root_window_redraws_only_the_layers_a_frame_changed() {
 
     let restacked = vec![drawn[1].clone(), drawn[0].clone()];
     assert_eq!(
-        changed_area(&drawn, &restacked, 1.0),
+        changed_area(&drawn, &restacked, EYE),
         None,
         "a new stack redraws everything"
     );

@@ -8,7 +8,7 @@
 //! `REACH`, so only what is that near a change is drawn again. How thick glass is, how it bends
 //! light and how its edges shine are constants here and in `glass.wgsl`: all glass is one glass.
 
-use be_lib_geometry::{Rect, pos2, vec2};
+use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
 use be_lib_ui_types::effect::{EffectPane, HostEffects};
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
@@ -24,16 +24,14 @@ const PIECE_RADIUS: f32 = 1.0;
 /// How far past a pane that changed the panes beside it look different, in points: light goes
 /// through the sides of one into the next.
 pub const SPILL: f32 = THICKNESS * 2.0;
-/// How far from the eye a picture is as high as one unit (`FOCAL` in `glass.wgsl`), and how far
-/// the face of the lowest slab is.
+/// How far from the eye a picture is as high as one unit (`FOCAL` in `glass.wgsl`).
 const FOCAL: f32 = 1.2;
-const LOWEST: f32 = 5.5;
 /// How far the floor is under all the slabs (`FLOOR` in `glass.wgsl`).
 const FLOOR: f32 = 6.15;
+/// The nearest the face of a slab over its page is, in a picture so low that the eye would be in it.
+const NEAREST: f32 = 1.0;
 /// How far from itself a pixel of glass shows what is behind it, in points.
 pub const REACH: f32 = 80.0;
-/// How far around a pixel the light its edges mirror is from, in points.
-const AROUND: f32 = 24.0;
 /// The furthest frost scatters light at the slab's face, in points, however high the picture is.
 /// The furthest sample of a pixel is then some 31 on the floor, and a pixel reads its blurriest copy
 /// at least 40 away, of which light may go `ASIDE` before it scatters: none is held back.
@@ -51,7 +49,38 @@ const ASIDE: f32 = 8.0;
 /// The format of a picture, which holds sRGB-encoded values.
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
-pub use be_lib_glass_look::{GlassLook, GlassStain, NAME};
+pub use be_lib_glass_look::{GlassHang, GlassLook, GlassStain, NAME};
+
+/// How far away at most the face of a slab that hangs so is, in a picture this high.
+fn furthest(hang: GlassHang, height: f32) -> f32 {
+    match hang {
+        GlassHang::Behind => 5.5,
+        GlassHang::Page(over) => {
+            let face = FLOOR * (1.0 - (1.0 + over) * THICKNESS / FOCAL / height);
+            face.max(NEAREST)
+        }
+    }
+}
+
+/// How `panes` hang as one slab: as far up as any of them does.
+pub fn hang(panes: &[GlassPane]) -> GlassHang {
+    let hangs = panes.iter().map(|pane| pane.look.hang);
+    let highest = hangs.reduce(|one, other| match (one, other) {
+        (GlassHang::Page(one), GlassHang::Page(other)) => GlassHang::Page(one.max(other)),
+        (GlassHang::Behind, other) => other,
+        (one, GlassHang::Behind) => one,
+    });
+    highest.unwrap_or_default()
+}
+
+/// How wide the frost of a slab that hangs so scatters light at its face, and how much wider with
+/// each unit further away.
+fn scatter(hang: GlassHang) -> [f32; 2] {
+    match hang {
+        GlassHang::Behind => [1.0, 0.35],
+        GlassHang::Page(_) => [0.75, 1.0],
+    }
+}
 
 /// One piece of a slab of glass.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -63,16 +92,92 @@ pub struct GlassPane {
 }
 
 /// The panes of glass `panes` are. One whose parameters are no look is left out: a view may send
-/// anything.
-pub fn panes(panes: impl Iterator<Item = EffectPane>) -> impl Iterator<Item = GlassPane> {
+/// anything. One that lies in another from side to side is a piece of it, with its corners, so
+/// that one is cut to what is left beside it: nothing, where a later one fills it.
+pub fn panes(panes: impl Iterator<Item = EffectPane>) -> Vec<GlassPane> {
     let seen = panes.filter(|pane| pane.rect.is_positive());
-    seen.filter_map(|pane| {
+    let whole = seen.filter_map(|pane| {
         Some(GlassPane {
             rect: pane.rect,
             radii: pane.radii,
             look: GlassLook::of(&pane.params)?,
         })
+    });
+    let whole: Vec<GlassPane> = whole.collect();
+    let glass = whole.iter().enumerate().filter(|(_, pane)| !pane.look.cut);
+    let glass = glass.map(|(at, _)| at);
+    glass.flat_map(|at| cut(&whole, at)).collect()
+}
+
+/// How far apart the pieces of a pane are, in points.
+const CUT: f32 = 0.5;
+/// How far a piece may fall short of a side it is meant to reach.
+const SHORT: f32 = 0.1;
+
+/// Whether pane `piece` of `all`, bottom first, is a piece of pane `whole`: in it, and from one side
+/// of it to the other. Of two as large as each other it is the later.
+fn is_piece(all: &[GlassPane], piece: usize, whole: usize) -> bool {
+    let (part, of) = (&all[piece], &all[whole]);
+    let across = part.rect.height() >= of.rect.height() - SHORT;
+    let down = part.rect.width() >= of.rect.width() - SHORT;
+    let inside = of.rect.expand(SHORT).contains_rect(part.rect);
+    let spans = match across && down {
+        true => piece > whole,
+        false => across || down,
+    };
+    of.look.plate.is_none() && inside && spans
+}
+
+/// What the others of `all` leave of pane `at`.
+fn cut(all: &[GlassPane], at: usize) -> Vec<GlassPane> {
+    let pane = &all[at];
+    let pieces = (0..all.len()).filter(|piece| is_piece(all, *piece, at));
+    let holes: Vec<Rect> = pieces
+        .map(|piece| &all[piece])
+        .map(|piece| match piece.look.cut {
+            true => {
+                let half = piece.rect.size() / 2.0;
+                let thin = |half: f32| (CUT / 2.0 - half).min(0.0);
+                let across = half.x < half.y;
+                piece.rect.expand2(match across {
+                    true => vec2(thin(half.x), CUT),
+                    false => vec2(CUT, thin(half.y)),
+                })
+            }
+            // Past the sides it reaches, which may be a rounding error away.
+            false => piece.rect.expand(CUT),
+        })
+        .collect();
+    let whole = (0..all.len()).find(|whole| is_piece(all, at, *whole));
+    let left = pane.rect.subtract(&holes).into_iter();
+    left.map(|rect| {
+        let mut radii = pane.corners_at(rect);
+        if let Some(whole) = whole {
+            let of = all[whole].corners_at(rect);
+            radii = std::array::from_fn(|corner| radii[corner].max(of[corner]));
+        }
+        GlassPane {
+            rect,
+            radii,
+            look: pane.look,
+        }
     })
+    .collect()
+}
+
+impl GlassPane {
+    /// The rounding `rect`, a part of it, has of its corners.
+    fn corners_at(&self, rect: Rect) -> [f32; 4] {
+        let near = |left: f32, right: f32| (left - right).abs() <= SHORT;
+        let [left, top, right, bottom] = [
+            near(rect.min.x, self.rect.min.x),
+            near(rect.min.y, self.rect.min.y),
+            near(rect.max.x, self.rect.max.x),
+            near(rect.max.y, self.rect.max.y),
+        ];
+        let at = [left && top, right && top, right && bottom, left && bottom];
+        std::array::from_fn(|corner| if at[corner] { self.radii[corner] } else { 0.0 })
+    }
 }
 
 /// Whether `device` can draw glass, and how well.
@@ -87,11 +192,38 @@ pub fn drawn_on(device: &wgpu::Device) -> HostEffects {
     }
 }
 
+/// Where glass is looked at from: before the middle of a window of this size, in points, which is
+/// drawn at this many pixels a point.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Eye {
+    pub size: Vec2,
+    pub pixels_per_point: f32,
+}
+
+impl Eye {
+    /// Where a pane whose face fills `rect` shows, its sides too. Its back is as large as its face and
+    /// further away, so it shows drawn in towards the middle, and between the two the eye sees the
+    /// sides that face the middle, more of them the further from there the pane is.
+    pub fn sees(&self, rect: Rect) -> Rect {
+        let middle = self.size / 2.0;
+        let back = 1.0 / (1.0 + THICKNESS / FOCAL / self.size.y.max(1.0));
+        let away = |at: Pos2| {
+            pos2(
+                middle.x + (at.x - middle.x) * back,
+                middle.y + (at.y - middle.y) * back,
+            )
+        };
+        rect.union(Rect::from_min_max(away(rect.min), away(rect.max)))
+    }
+}
+
 /// Panes of glass at one height.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GlassSlab {
     pub panes: Vec<GlassPane>,
-    /// What shows of it.
+    /// What it hangs over (`hang`).
+    pub hang: GlassHang,
+    /// What shows of it, its sides too.
     pub clip: Rect,
     pub opacity: f32,
 }
@@ -144,22 +276,20 @@ impl GlassSlab {
             .collect()
     }
 
-    /// Where what is behind it shows through it, in whole pixels, no part over another: all of its
-    /// panes but the insides of its plates.
-    pub fn sees(&self, pixels_per_point: f32) -> Vec<Rect> {
-        let insides = self.insides(pixels_per_point).into_iter();
-        self.around(
-            insides.map(|(_, inside)| inside).collect(),
-            pixels_per_point,
-        )
+    /// Where what is behind it shows through it to `eye`, in whole pixels, no part over another: all
+    /// of its panes and their sides but the insides of its plates.
+    pub fn sees(&self, eye: Eye) -> Vec<Rect> {
+        let insides = self.insides(eye.pixels_per_point).into_iter();
+        self.around(insides.map(|(_, inside)| inside).collect(), eye)
     }
 
-    /// Its panes but for `insides`.
-    fn around(&self, insides: Vec<Rect>, pixels_per_point: f32) -> Vec<Rect> {
+    /// Its panes and their sides but for `insides`.
+    fn around(&self, insides: Vec<Rect>, eye: Eye) -> Vec<Rect> {
+        let pixels_per_point = eye.pixels_per_point;
         let panes = self
             .panes
             .iter()
-            .map(|pane| pixels(pane.rect, pixels_per_point));
+            .map(|pane| pixels(eye.sees(pane.rect), pixels_per_point));
         let panes: Vec<Rect> = panes.filter(Rect::is_positive).collect();
         let whole = panes
             .iter()
@@ -171,13 +301,15 @@ impl GlassSlab {
     }
 }
 
-/// How far away the face of each of `count` slabs is, bottom first: each lies right on the one
-/// under it, apart by a hair so that no two faces meet.
-fn faces(count: usize, height: f32) -> impl Iterator<Item = f32> {
-    std::iter::successors(Some(LOWEST), move |face| {
-        Some((face - 0.0015) / (1.0 + THICKNESS / FOCAL / height))
+/// How far away the face of each of `slabs` is, bottom first: as far as it hangs, or right on the
+/// one under it, apart by a hair so that no two faces meet.
+fn faces(slabs: &[GlassSlab], height: f32) -> impl Iterator<Item = f32> {
+    let mut under = f32::INFINITY;
+    slabs.iter().map(move |slab| {
+        let on = (under - 0.0015) / (1.0 + THICKNESS / FOCAL / height);
+        under = on.min(furthest(slab.hang, height));
+        under
     })
-    .take(count)
 }
 
 #[repr(C)]
@@ -193,6 +325,7 @@ struct Slab {
     rect: [f32; 4],
     depth: [f32; 4],
     soft: [f32; 4],
+    scatter: [f32; 4],
 }
 
 #[repr(C)]
@@ -204,6 +337,8 @@ struct Piece {
     glow: [f32; 4],
     edge: [f32; 4],
     absorption: [f32; 4],
+    passes: [f32; 4],
+    around: [f32; 4],
     plate: [f32; 4],
 }
 
@@ -531,9 +666,13 @@ impl Glass {
             size.0 as f32 / pixels_per_point,
             size.1 as f32 / pixels_per_point,
         );
+        let eye = Eye {
+            size: vec2(width, height),
+            pixels_per_point,
+        };
         let (mut placed, mut pieces, mut parts) = (Vec::new(), Vec::new(), Vec::new());
         let mut cut: Vec<Slab> = Vec::new();
-        for (under, (slab, face)) in slabs.iter().zip(faces(slabs.len(), height)).enumerate() {
+        for (under, (slab, face)) in slabs.iter().zip(faces(slabs, height)).enumerate() {
             // Its face is as large as shows it on the panes' own places, however far away it is.
             let unit = face / FOCAL / height;
             let half = THICKNESS * unit / 2.0;
@@ -585,15 +724,18 @@ impl Glass {
                         look.absorption[0],
                         look.absorption[1],
                         look.absorption[2],
-                        0.0,
+                        look.edge_strength,
                     ],
+                    passes: [look.passes[0], look.passes[1], look.passes[2], 0.0],
+                    around: [look.around[0], look.around[1], look.around[2], 0.0],
                     plate: [plate[0], plate[1], plate[2], face],
                 });
             }
             let count = pieces.len() - first;
             // As `beyondFrost` has it on the floor, straight under the eye. On a slab closer by it is
             // less by a tenth, which no one sees.
-            let floor = frost * (1.0 + 0.35 * (FLOOR - face - 2.0 * half));
+            let [wide, wider] = scatter(slab.hang);
+            let floor = frost * (wide + wider * (FLOOR - face));
             let scattered = floor / FLOOR * FOCAL * size.1 as f32;
             let aside = ASIDE * pixels_per_point;
             let softened = (scattered >= SOFTENED).then_some(aside);
@@ -605,18 +747,19 @@ impl Glass {
                 rect: rect(slab.bounds()),
                 depth: [face + half, half, first as f32, count as f32],
                 soft: [frost, scattered, aside, under as f32],
+                scatter: [wide, wider, 0.0, 0.0],
             };
             placed.push(whole);
             let insides = slab.insides(pixels_per_point);
             let held = insides.iter().map(|(_, inside)| *inside).collect();
-            let sees = slab.around(held, pixels_per_point);
+            let sees = slab.around(held, eye);
             let drawn = (slabs.len() + cut.len()) as u32;
             for part in &sees {
                 // Light goes on no further than this, and a ray of a pixel starts within it.
                 let near = part.scaled(pixels_per_point.recip()).expand(SPILL + 2.0);
                 let start = pieces.len();
                 for (at, pane) in slab.panes.iter().enumerate() {
-                    if pane.rect.intersects(near) {
+                    if eye.sees(pane.rect).intersects(near) {
                         pieces.push(pieces[first + at]);
                     }
                 }
@@ -650,8 +793,8 @@ impl Glass {
             reach: [
                 reach - 2.5 * blurriest.exp2(),
                 blurriest,
-                AROUND * pixels_per_point,
                 SPILL * pixels_per_point,
+                0.0,
             ],
         };
         placed.append(&mut cut);

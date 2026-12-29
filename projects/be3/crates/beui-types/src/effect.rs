@@ -22,8 +22,7 @@ pub enum EffectPart {
         /// there.
         reach: Sides,
     },
-    /// What shows between the panes the frame holds: what is behind them all, under as much of the
-    /// frame's fill as `shade` says, from none of it to all, so that light behind does not glare
-    /// through.
-    Gap { shade: f32 },
+    /// What shows between the panes the frame holds: what is behind them all, where its fill shows
+    /// without the effect.
+    Gap,
 }

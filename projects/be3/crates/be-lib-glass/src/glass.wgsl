@@ -5,7 +5,7 @@
 struct Globals {
   size: vec4f,   // the picture's width and height in points, then in pixels
   reach: vec4f,  // how far from the pixel it draws glass reads, the blurriest copy it reads, how far
-                 // `around` looks, how far light goes on sideways, in pixels
+                 // light goes on sideways, in pixels
 };
 // The slabs, bottom first, and then the parts of them that are drawn: each is its slab with the pieces
 // near it alone, all that a ray there may meet.
@@ -14,6 +14,7 @@ struct Slab {
   depth: vec4f,  // middle z, half thickness, first piece, pieces
   soft: vec4f,   // the frost `soft` is of, 0 none; how far that scatters light on the floor, and how far
                  // from the pixel it draws glass reads it, in pixels; how many slabs are under it
+  scatter: vec4f, // how wide its frost scatters light at its face, and how much wider with distance
 };
 struct Piece {
   rect: vec4f,        // centre and half size
@@ -21,7 +22,9 @@ struct Piece {
   shape: vec4f,       // bevel, one pixel, whether a plate, whether its face reflects
   glow: vec4f,        // its light; frost
   edge: vec4f,        // its edges' colour; stain: over 0 at most, under 0 at least, 0 none
-  absorption: vec4f,
+  absorption: vec4f,  // and how much of its edges' colour they have
+  passes: vec4f,      // what it lets through of each colour, however thick
+  around: vec4f,      // the light round about, linear
   plate: vec4f,       // linear
 };
 const FOCAL = 1.2;
@@ -120,16 +123,6 @@ fn within(p: vec2f, j: u32) -> f32 {
   let P = pieces[j];
   return profile(p - P.rect.xy, P.rect.zw, P.corners);
 }
-// Whether a ray from the eye meets the slab's face within the outline of one of its pieces. The eye
-// sees a slab's side past it, which is cut there and not where the rectangle around the piece ends.
-fn outlined(rd: vec3f, slab: u32) -> bool {
-  let D = slabs[slab].depth;
-  let p = rd.xy * (D.x - D.y) / rd.z;
-  for (var j = u32(D.z); j < u32(D.z) + u32(D.w); j++) {
-    if (within(p, j) <= 0.0) { return true; }
-  }
-  return false;
-}
 struct Hit { at: vec4f, piece: u32 };
 fn slabHit(ro: vec3f, rd: vec3f, slab: u32) -> Hit {
   let first = u32(slabs[slab].depth.z);
@@ -154,27 +147,19 @@ fn pixelOf(p: vec3f) -> vec2f {
 }
 // Glass has a cool cast, which a piece that doesn't reflect goes without.
 fn cool(c: vec3f, on: f32) -> vec3f { return mix(vec3f(luminance(c)), c, on); }
-// The light round about, from the colours near the pixel.
-fn around(rd: vec3f) -> vec3f { return picture(here + vec2f(rd.x, -rd.y) * G.reach.z, G.reach.y); }
-// What a piece mirrors of what is behind and round about, no brighter than its piece's stain has what
-// is seen through it, so that a bright page is not over the text. An edge may shine, by as much
-// brighter as `EDGE`, without glaring beside the text.
-const EDGE = 4.0;
-var<private> dims: f32;
-var<private> dimmed: f32 = 0.0;
-fn mirrored(c: vec3f) -> vec3f { return stained(c, max(dims, 0.0) * mix(EDGE, 1.0, dimmed)); }
+// The light round about the piece being looked at.
+var<private> around: vec3f;
 fn softLight(rd: vec3f, tinted: f32) -> vec3f {
   let sky = smoothstep(-0.25, 0.65, rd.y);
   let strip = pow(max(dot(rd, normalize(vec3f(-0.5, 0.75, -0.35))), 0.0), 14.0);
-  return mirrored(around(rd)) * 0.52 + cool(vec3f(0.16, 0.22, 0.28) * (0.4 + sky * 0.8) + vec3f(0.72, 0.78, 0.83) * strip, tinted);
+  return around * 0.52 + cool(vec3f(0.16, 0.22, 0.28) * (0.4 + sky * 0.8) + vec3f(0.72, 0.78, 0.83) * strip, tinted);
 }
 // What a polished edge mirrors: the light round about, and two lamps overhead, the right one fainter.
 fn lamps(r: vec3f, tinted: f32) -> vec3f {
-  let near = mirrored(around(r));
   let across = smoothstep(-0.62, -0.57, r.x) * (1.0 - smoothstep(0.02, 0.07, r.x))
     + 0.6 * smoothstep(0.17, 0.22, r.x) * (1.0 - smoothstep(0.50, 0.55, r.x));
   let lamp = smoothstep(0.34, 0.40, r.y) * (1.0 - smoothstep(0.84, 0.98, r.y)) * across * step(r.z, 0.3);
-  return mix(vec3f(dot(near, vec3f(0.333))), near, 0.75 * tinted) * (0.55 + 0.6 * smoothstep(-0.5, 0.7, r.y))
+  return mix(vec3f(dot(around, vec3f(0.333))), around, 0.75 * tinted) * (0.55 + 0.6 * smoothstep(-0.5, 0.7, r.y))
     + vec3f(1.9, 1.85, 1.78) * lamp;
 }
 
@@ -198,7 +183,7 @@ fn beyond(ro: vec3f, rd: vec3f, slab: u32, tinted: f32) -> vec3f {
   let at = pixelOf(p);
   // Far past the picture's edge there is only the light round about.
   if (any(abs(at - 0.5 * G.size.zw) > G.size.zw)) { return softLight(rd, tinted); }
-  return mirrored(picture(at, 0.0));
+  return picture(at, 0.0);
 }
 // Through clear glass, its colours apart where it bends light most.
 fn beyondClear(ro: vec3f, rd: vec3f, orig: vec3f, slab: u32, tinted: f32) -> vec3f {
@@ -229,6 +214,8 @@ fn blurred(p: vec3f, radius: f32) -> vec3f {
   let shown = radius / max(p.z, 0.05) * FOCAL * G.size.w;
   return picture(pixelOf(p), log2(max(shown * 0.45, 1.0)));
 }
+// How far apart the samples are this far along, of what they are at the slab's face.
+fn wide(t: f32, slab: u32) -> f32 { return slabs[slab].scatter.x + slabs[slab].scatter.y * t; }
 // How far what all the samples meet is, where no slab's edge is within their reach. Else -1.
 fn meets(ro: vec3f, rd: vec3f, slab: u32, spread: f32) -> f32 {
   if (rd.z <= 0.05) { return -1.0; }
@@ -240,7 +227,7 @@ fn meets(ro: vec3f, rd: vec3f, slab: u32, spread: f32) -> f32 {
     if (p.z < 0.05 || far(pixelOf(p))) { return -1.0; }
     let q = abs(p.xy - slabs[k].rect.xy) - slabs[k].rect.zw;
     let d = max(q.x, q.y);
-    if (abs(d) < spread * (1.0 + 0.35 * t) * 1.6) { return -1.0; }
+    if (abs(d) < spread * wide(t, slab) * 1.6) { return -1.0; }
     if (d < 0.0) { return t; }
   }
   return (FLOOR - ro.z) / rd.z;
@@ -259,22 +246,22 @@ fn beyondFrost(ro: vec3f, rd: vec3f, slab: u32, spread: f32, tinted: f32) -> vec
   if (all_ > 0.0) {
     let once = softly(pixelOf(ro + rd * all_), slab, spread);
     if (once.a > 0.0) { return once.rgb; }
-    let wide = 1.0 + 0.35 * all_;
+    let wide_ = wide(all_, slab);
     for (var i = 0; i < SCATTERED; i++) {
-      sum += blurred(ro + rd * all_ + scattered(i, spread) * wide, spread * wide);
+      sum += blurred(ro + rd * all_ + scattered(i, spread) * wide_, spread * wide_);
     }
     return sum / f32(SCATTERED);
   }
   for (var i = 0; i < SCATTERED; i++) {
     let off = scattered(i, spread);
-    let start = ro + off;
-    let way = rd + off * 0.35;
+    let start = ro + off * slabs[slab].scatter.x;
+    let way = rd + off * slabs[slab].scatter.y;
     var left = 1.0;
     for (var k = i32(slabs[slab].soft.w) - 1; k >= 0 && left > 0.01; k--) {
       let D = slabs[k].depth;
       let t = (D.x - sign(way.z) * D.y - start.z) / way.z;
       if (t <= 0.0) { continue; }
-      let radius = spread * (1.0 + 0.35 * t);
+      let radius = spread * wide(t, slab);
       let p = start + way * t;
       let c = select(covers(p.xy, k, radius * 0.35), 1.0, p.z < 0.05 || far(pixelOf(p)));
       if (c > 0.0) { sum += left * c * blurred(p, radius); left *= 1.0 - c; }
@@ -282,7 +269,7 @@ fn beyondFrost(ro: vec3f, rd: vec3f, slab: u32, spread: f32, tinted: f32) -> vec
     if (left <= 0.01) { continue; }
     let t = (FLOOR - start.z) / way.z;
     if (rd.z <= 0.001 || t <= 0.0) { sum += left * softLight(way, tinted); continue; }
-    sum += left * blurred(start + way * t, spread * (1.0 + 0.35 * t));
+    sum += left * blurred(start + way * t, spread * wide(t, slab));
   }
   return sum / f32(SCATTERED);
 }
@@ -291,25 +278,17 @@ fn fresnel(c: f32) -> f32 {
   let x = (1.0 - IOR) / (1.0 + IOR);
   return x * x + (1.0 - x * x) * pow(1.0 - clamp(c, 0.0, 1.0), 5.0);
 }
-// `c` as bright as `light`, its hue kept as far as it can be: a colour that can shine no brighter
-// goes towards white.
-fn asBright(c: vec3f, light: f32) -> vec3f {
-  let shown = clamp(c, vec3f(0.0), vec3f(1.0));
-  let is = luminance(shown);
-  if (is > light) { return shown * light / is; }
-  return mix(shown, vec3f(1.0), clamp((light - is) / max(1.0 - is, 1e-4), 0.0, 1.0));
-}
 // What is behind keeps its hue, made stronger, while its brightness is held to where text on the
 // glass can be read. Nothing is laid over it, so colour comes through and black stays black.
 fn stained(c: vec3f, stain: f32) -> vec3f {
   let light = luminance(c);
   if (stain > 0.0) {
     let held = stain * (1.0 - exp(-light * 1.15 / stain));
-    return asBright(vec3f(held) + (c - vec3f(light)) * (held / max(light, 1e-4)) * 1.45, held);
+    return max(vec3f(held) + (c - vec3f(light)) * (held / max(light, 1e-4)) * 1.45, vec3f(0.0));
   }
   if (stain < 0.0) {
     let held = -stain + (0.90 + stain) * pow(clamp(light, 0.0, 1.0), 0.7);
-    return asBright(vec3f(held) + (c - vec3f(light)) * min(1.9, 0.55 * held / max(light, 0.02)), held);
+    return clamp(vec3f(held) + (c - vec3f(light)) * min(1.9, 0.55 * held / max(light, 0.02)), vec3f(0.0), vec3f(1.0));
   }
   return c;
 }
@@ -320,7 +299,6 @@ fn trace(dir: vec3f, slab: u32) -> Traced {
   var rd = dir;
   var sum = vec3f(0.0);
   var left = vec3f(1.0);
-  var frost = 0.0;
   var stain = 0.0;
   var tinted = 1.0;
   var entry = vec2f(0.0);
@@ -332,8 +310,9 @@ fn trace(dir: vec3f, slab: u32) -> Traced {
     let p = ro + rd * h.at.x;
     if (layer == 0) { entry = p.xy; }
     // Light that leaves one piece's side goes into another beside it, but no further along.
-    if (any(abs(p.xy - entry) > vec2f(G.reach.w * P.shape.y))) { break; }
+    if (any(abs(p.xy - entry) > vec2f(G.reach.z * P.shape.y))) { break; }
     tinted = P.shape.w;
+    around = P.around.rgb;
     // A plate keeps its own colour: nothing is reflected over it.
     if (P.shape.z > 0.5 && abs(n.z) > 0.9999 && within(p.xy, h.piece) < -P.shape.x) {
       return Traced(sum + left * P.plate.rgb, true);
@@ -342,10 +321,8 @@ fn trace(dir: vec3f, slab: u32) -> Traced {
     let edge = clamp(1.0 - abs(n.z), 0.0, 1.0);
     // Seen straight on, a face that doesn't reflect keeps black black.
     let shine = select(smoothstep(0.02, 0.35, edge), 1.0, P.shape.w > 0.5);
-    dims = P.edge.w;
-    dimmed = 1.0 - smoothstep(0.02, 0.35, edge);
     sum += left * fr * shine * beyond(p + n * 0.003, reflect(rd, n), slab, tinted)
-      * mix(vec3f(1.0), P.edge.rgb, clamp(pow(edge, 0.6) * 0.87, 0.0, 0.95));
+      * mix(vec3f(1.0), P.edge.rgb, clamp(pow(edge, 0.6) * P.absorption.w, 0.0, 0.95));
     // A polished edge: bright where it faces a lamp, so the light slides along it as a window moves.
     if (layer == 0 && edge > 0.001) {
       let polished = smoothstep(0.0, 0.12, edge) * SHINE;
@@ -355,7 +332,17 @@ fn trace(dir: vec3f, slab: u32) -> Traced {
     left *= 1.0 - fr;
     if (max(left.r, max(left.g, left.b)) < 0.0005) { return Traced(sum, true); }
     sum += left * P.glow.rgb;
+    left *= P.passes.rgb;
     if (layer == 0) { stain = P.edge.w; }
+    // Frost scatters light whichever face it comes in by, so each shows what is straight behind it,
+    // as the flat of the glass beside it does. Its underside mirrors the light above.
+    if (P.glow.w > 0.0) {
+      let back = fresnel(abs(refract(rd, n, 1.0 / IOR).z));
+      left *= exp(-P.absorption.rgb * (2.0 * slabs[slab].depth.y + 1.35 * edge));
+      sum += left * back * shine * softLight(vec3f(rd.xy, -rd.z), tinted);
+      left *= 1.0 - back;
+      return Traced(sum + left * stained(beyondFrost(p, rd, slab, P.glow.w, tinted), stain), true);
+    }
     rd = normalize(refract(rd, n, 1.0 / IOR));
     ro = p + rd * 0.00055;
     var escaped = false;
@@ -373,13 +360,10 @@ fn trace(dir: vec3f, slab: u32) -> Traced {
         let back = fresnel(dot(rd, ex.yzw));
         let aside = smoothstep(0.02, 0.35, 1.0 - abs(ex.w));
         let shines = select(aside, 1.0, P.shape.w > 0.5);
-        dimmed = 1.0 - aside;
         sum += left * back * shines * beyond(e + ex.yzw * 0.003, reflect(rd, -ex.yzw), slab, tinted);
-        dimmed = 0.0;
         left *= 1.0 - back;
         rd = normalize(out);
         ro = e + rd * 0.00065;
-        if (abs(ex.w) > 0.85 && rd.z * ex.w > 0.0) { frost = max(frost, P.glow.w); }
         escaped = true;
         break;
       }
@@ -388,7 +372,6 @@ fn trace(dir: vec3f, slab: u32) -> Traced {
     }
     if (!escaped) { return Traced(sum + left * softLight(rd, tinted) * cool(vec3f(0.57, 0.78, 0.95), tinted), true); }
   }
-  if (frost > 0.0) { return Traced(sum + left * stained(beyondFrost(ro, rd, slab, frost, tinted), stain), true); }
   return Traced(sum + left * stained(beyondClear(ro, rd, dir, slab, tinted), stain), true);
 }
 // Whether one ray will do: flat glass, clear of any edge the pixel could show.
@@ -432,8 +415,7 @@ fn ray(at: vec2f) -> vec3f {
     var j = vec2f(fract(f32(s) * 0.754877666 + 0.5), fract(f32(s) * 0.569840296 + 0.5)) - vec2f(0.5);
     if (count == 1u) { j = vec2f(0.0); }
     let rd = ray(in.at.xy + j);
-    var one = Traced(vec3f(0.0), false);
-    if (count == 1u || outlined(rd, in.which)) { one = trace(rd, in.which); }
+    let one = trace(rd, in.which);
     let seen = select(under, one.color, one.hit);
     sum += seen;
     taken += 1.0;

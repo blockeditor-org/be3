@@ -1,5 +1,6 @@
 use std::any::Any;
 
+use crate::base::overlay::OverlayNode;
 use crate::document::Document;
 use crate::node::{Element, NodeOf, Outlined, Rects, SpaceId};
 use crate::painter::Painter;
@@ -130,15 +131,12 @@ impl FrameNode {
         if let Some(effect) = effect.filter(|effect| windows.hosted_effect() == Some(effect.name)) {
             // The effect shows through its window from under it, whatever the window drew there,
             // and so does what lies between panes of it.
-            let fill = self.style.fill;
-            match effect.part {
-                EffectPart::Pane { .. } => painter.punch(rect, self.style.radius.least()),
-                EffectPart::Gap { shade } if !fill.is_clear() => {
-                    painter.punch(rect, self.style.radius.least());
-                    let fill = doc.preferences().resolve_color(fill);
-                    painter.rect_filled(rect, self.style.radius, fill.scale_alpha(shade));
-                }
-                EffectPart::Gap { .. } => {}
+            let shows = match effect.part {
+                EffectPart::Pane { .. } => true,
+                EffectPart::Gap => !self.style.fill.is_clear(),
+            };
+            if shows {
+                painter.punch(rect, self.style.radius.least());
             }
             if let Some(child) = self.child {
                 crate::paint::paint(doc, painter, rects, child);
@@ -727,7 +725,7 @@ impl Document {
 
     /// The panes in `window` of the effect its host draws, as last painted, by their frames and in
     /// its points: what the host draws under it. In no order. An opacity or a turn of what a pane
-    /// is in reaches none of it.
+    /// is in reaches none of it, but one in what shows nothing is not there.
     pub fn effect_panes(&self, window: WindowId) -> Vec<(NodeId, EffectPane)> {
         let Some(hosted) = self.painted_effect else {
             return Vec::new();
@@ -735,11 +733,11 @@ impl Document {
         let panes = self.effect_panes.iter().filter_map(|frame| {
             let node = self.arena.kind_of::<FrameNode>(*frame)?;
             let shown = self.rects.visible(frame)?;
-            if self.window_of(*frame) != window || !shown.is_positive() {
+            if self.window_of(*frame) != window || !shown.is_positive() || self.is_hidden(*frame) {
                 return None;
             }
             let frame = self.arena.get_as::<FrameNode>(node);
-            let effect = frame.style.effect.as_ref().filter(|_| !frame.collapsed)?;
+            let effect = frame.style.effect.as_ref()?;
             if effect.name != hosted {
                 return None;
             }
@@ -751,6 +749,22 @@ impl Document {
             Some((node.id(), pane))
         });
         panes.collect()
+    }
+
+    /// Whether `node` is, or is within its layer in, a frame that shows nothing.
+    fn is_hidden(&self, node: NodeId) -> bool {
+        let mut at = Some(node);
+        while let Some(node) = at {
+            if self.arena.kind_of::<OverlayNode>(node).is_some() {
+                return false;
+            }
+            let frame = self.arena.kind_of::<FrameNode>(node);
+            if frame.is_some_and(|frame| self.arena.get_as(frame).shows_nothing()) {
+                return true;
+            }
+            at = self.arena.parent(node);
+        }
+        false
     }
 
     pub fn set_frame_style(&mut self, frame: NodeOf<FrameNode>, style: FrameStyle) {
