@@ -15,14 +15,14 @@ fn a_paste_soon_after_typing_is_undone_on_its_own() {
     assert_eq!(text(&editor), "one two three");
 
     let block = editor.block_id().expect("the editor has a block");
-    editor.host().undo(block);
+    editor.editor().undo(block);
     editor.run();
     assert_eq!(
         text(&editor),
         "one two",
         "the editor ended a group before the paste, so it is a step of its own"
     );
-    editor.host().undo(block);
+    editor.editor().undo(block);
     editor.run();
     assert_eq!(text(&editor), "one");
 }

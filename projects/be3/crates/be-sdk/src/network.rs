@@ -1,5 +1,5 @@
-//! The app's network (be-sdk-api's `network` interface), its only one on every platform: `EditorHost::fetch`
-//! sends a request through the host and `EditorHost::open_url` opens a link.
+//! The app's network (be-sdk-api's `network` interface), its only one on every platform: `Editor::fetch`
+//! sends a request through the host and `Editor::open_url` opens a link.
 
 use be_sdk_api::Failure;
 use be_sdk_api::network::guest as wit;
@@ -13,7 +13,7 @@ use crate::Asked;
 
 type Body = Stream<Result<Vec<u8>, Failure>>;
 
-/// A response `EditorHost::fetch` answered with: its status and headers (`head`), whatever
+/// A response `Editor::fetch` answered with: its status and headers (`head`), whatever
 /// the status, and its body, read as it arrives (`chunk`) or whole (`bytes`, `text`,
 /// `json`), also whatever the status, so an API's error body reads like any other.
 /// `success` turns a status that is not a success into a failure. Dropping the response

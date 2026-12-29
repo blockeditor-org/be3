@@ -33,7 +33,7 @@ fn history_opens_beside_its_document_and_closes_with_it() {
     assert!(!fixture.says(TITLE), "there is one, and it moved");
 
     show(&mut fixture, second, None);
-    let tab = fixture.host.focused().current().block_id;
+    let tab = fixture.test.editor().focused().current().block_id;
     assert_eq!(tab, Some(second));
     fixture.test.click("dock.tab.3.close");
     fixture.settle();

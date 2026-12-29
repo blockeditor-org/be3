@@ -41,12 +41,11 @@ pub use beui_frame::phone_layout;
 pub use block_link::{BlockDisplay, BlockLink, block_icon_color, label_glyph, watch_block_label};
 pub use child::{ChildBlock, ChildBlockHandle, ChildDockTab, Subregion};
 pub use chrome::{NARROW_WIDTH, SIDE_PANEL_WIDTH, narrow_chrome};
-pub use content::{ContentProjection, DragHold, Lacking, OwnedContentProjection, Payload, keep};
+pub use content::{ContentExt, ContentProjection, DragHold, Lacking, Payload, keep};
 pub use docked::SavedDockLayout;
 pub use drags::Arrival;
 pub use editor::{
-    Creation, Editor, KindsAbove, OrganizationLayers, OwnHistory, OwnedEditor, SetKind,
-    ViewStateHandle,
+    EditorExt, KindsAbove, OrganizationLayers, OwnHistory, SetKind, SettingsExt, ViewStateHandle,
 };
 pub use export::{ExportSettings, Exporter, ExporterOf, Made};
 pub use file_chooser::{ContentFileCreation, ContentFileReplace, FileChooser};
@@ -127,7 +126,7 @@ pub trait BeuiRoot: 'static {
             <beui::styled::Frame />
         }
     }
-    /// Makes the block. A `Creation` that says how itself (`CreationCore::on_create`) makes it
+    /// Makes the block. A `Creation` that says how itself (`Creation::on_create`) makes it
     /// instead, and this is not called.
     fn create_block(creation: &Creation) -> Result<uuid::Uuid, String> {
         let _ = creation;

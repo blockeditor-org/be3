@@ -6,7 +6,8 @@ use be_type_checklist::{Checklist, ChecklistContent};
 
 use super::LiveContent;
 use crate::Subscription;
-use crate::{EditorHost, HostContent};
+use crate::host::Host;
+use crate::host::HostContent;
 
 fn arrived(operation: Vec<u8>, mine: bool) -> crate::EditorOperation {
     crate::EditorOperation {
@@ -37,7 +38,7 @@ mod two_editors_of_one_instance_share_a_blocks_projection;
 mod updates_for_another_block_reach_only_its_projection;
 
 struct Fixture {
-    host: EditorHost,
+    host: Host,
     projection: LiveContent<ChecklistContent>,
     first: ObjectId,
     second: ObjectId,
@@ -47,7 +48,7 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
-        let host = EditorHost::default();
+        let host = Host::default();
         host.set_editable(true);
         let (first, add_first) = Checklist::add("milk");
         let (second, add_second) = Checklist::add("eggs");

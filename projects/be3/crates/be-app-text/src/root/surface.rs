@@ -1,5 +1,5 @@
 use be_sdk_beui::be_block_content::BlockContent;
-use be_sdk_beui::{Arrival, LiveExt, be_sdk_ui::BlockLabel};
+use be_sdk_beui::{Arrival, EditorExt, LiveExt, OpenRequest, be_sdk_ui::BlockLabel, keep};
 use be_type_image::BlobFile as _;
 use be_type_image::ImageContent;
 use beui::NodeId;
@@ -167,7 +167,7 @@ fn OpenEmbed(state: State, widget: usize) -> NodeId {
                     @test_id={"text.embed.open"}
                     on_click={move || {
                         if let Some((id, block_type)) = target {
-                            state.host().open_block(id, block_type);
+                            state.editor.open(OpenRequest::of(id, block_type));
                         }
                     }}
                 />
@@ -211,9 +211,9 @@ fn embed_blocks(state: State, blocks: &[ClipBlock], byte: usize) {
         anchor: position,
         focus: position,
     });
-    let types = state.host().block_types().current();
+    let types = state.editor.block_types().current();
     for block in blocks {
-        let name = match state.inner().client.info(block.id).current() {
+        let name = match state.editor.info(block.id).current() {
             Some(info) => info.label(types.as_ref()).name,
             None => BlockLabel::new(types.as_ref(), block.block_type, None, false).name,
         };
@@ -245,7 +245,7 @@ fn select_where_opened(state: State) {
             return;
         }
         // The place is heard once, its words found or not, so a later edit never selects them.
-        state.editor.on_reveal(move |at| {
+        keep(state.editor.on_reveal(move |at| {
             // A text block is one document: a hit in any other is not this editor's to show.
             if !at.key.is_empty() {
                 return;
@@ -254,7 +254,7 @@ fn select_where_opened(state: State) {
                 state.text.select(found);
                 state.text.reveal_cursor();
             }
-        });
+        }));
     });
 }
 

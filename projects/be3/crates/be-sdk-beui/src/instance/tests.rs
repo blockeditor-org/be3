@@ -1,4 +1,5 @@
 use super::*;
+use crate::testing::Host;
 use be_sdk::App;
 use be_sdk::editor_session::EditorSession;
 use be_sdk_api::{
@@ -47,7 +48,7 @@ mod what_a_frame_changes_of_a_dock_goes_with_it_and_asks_for_no_other;
 fn session<A: BeuiRoot>(block_type: Uuid) -> EditorSession {
     let mut session = EditorSession::new(
         EditorInstanceId(0),
-        EditorHost::default(),
+        Host::default(),
         Box::new(BeuiApp::<A>::open),
         Box::new(BeuiApp::<A>::views),
     );

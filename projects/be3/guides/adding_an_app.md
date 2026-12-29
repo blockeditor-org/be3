@@ -16,7 +16,7 @@ This guide is the how-to for writing one. The rest is under `projects/be3/guides
   frame menu, chrome and side panels, phones, pan and zoom, previews, making
   blocks and artifacts, presence and accessibility.
 - [apps/host_services.md](apps/host_services.md): what an editor asks of the
-  host: the `EditorHost` calls, the graph, picking and renaming a block,
+  host: the `Editor`'s calls, the graph, picking and renaming a block,
   watches and host calls, and adding to the protocol.
 - [apps/children.md](apps/children.md): placing other editors inside yours:
   `Subregion` and `ChildBlock`, modes, focus, a child that takes the frame,
@@ -79,12 +79,11 @@ the view hidden until what it reads has arrived. Read the content inside
 
 ### Content and state
 
-`editor.block_content::<FooContent>()` is a `ContentProjection` of the
+`editor.content::<FooContent>(editor.block_id()).signal()` is a `ContentProjection` of the
 block's replica in its type module. Bind what you read as projections of it
 and write back with `operate(edit)`, using the edit helpers of the types crate,
 so a change wakes only the bindings that read what changed
-(projects/be3/guides/reactive.md, Blocks). `editor.content_of::<C>(block)` is the same for
-another block.
+(projects/be3/guides/reactive.md, Blocks). The same with another's id reads that block.
 
 - Per-view state is a signal the component makes.
 - State worth keeping for this viewer (scroll position, open folders) goes in
@@ -93,7 +92,7 @@ another block.
   View state).
 - Work derived from signals is an effect over them. Something that moves with
   time is a beui timer that stops when idle. Work finishing on another thread
-  wakes the editor through `editor.woken()`'s `Waker`.
+  wakes the editor through the `Waker` of `editor.on_wake(run)`.
 - An editor keeping a mirrored copy (the text editor) calls `record()` on the
   projection and reads `take_projected()`: each foreign edit applied, or
   `Projected::Rebuilt` when it had to re-read the content.

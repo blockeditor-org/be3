@@ -1,7 +1,7 @@
 use std::time::Instant;
 
 use be_sdk_beui::{
-    EditorHost, PerformanceReporter, Waker,
+    Editor, PerformanceReporter, Waker,
     beui::{Image, Pos2, Rect, Vec2},
 };
 
@@ -107,7 +107,7 @@ impl Pane {
         page_rect: Rect,
         visible_rect: Rect,
         pixels_per_point: f32,
-        host: &EditorHost,
+        editor: Editor,
         waker: Waker,
         performance: &PerformanceReporter,
         data: impl FnOnce() -> Option<Vec<u8>>,
@@ -150,7 +150,7 @@ impl Pane {
         };
         let started = Instant::now();
         let sent = self.client.get_or_insert_with(RenderClient::new).send(
-            host,
+            editor,
             waker,
             revision,
             page,

@@ -1,7 +1,9 @@
 use be_sdk_beui::be_block_content::EditorViewContent;
 use be_sdk_beui::beui::native::Document;
 use be_sdk_beui::beui::{Input, Modifiers, NodeId, PointerButton, Pos2, Vec2};
-use be_sdk_beui::{EditorHost, OwnedEditor};
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
+
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
 use be_type_workspace::{FolderContent, WorkspaceContent};
@@ -122,7 +124,7 @@ mod zoomed_into_recent_the_files_list_every_tab_kept;
 
 struct Fixture {
     test: BeuiTest<FileTreeRoot>,
-    host: EditorHost,
+    host: Host,
 }
 
 impl Fixture {
@@ -399,7 +401,7 @@ fn paste_into_folder(
 
 const MY_FILES: Uuid = be_sdk_beui::be_block::my_files(Uuid::nil(), Uuid::nil());
 
-fn files_workspace(host: &EditorHost, inside: &[be_sdk_beui::BlockInfo]) -> be_sdk_beui::BlockInfo {
+fn files_workspace(host: &Host, inside: &[be_sdk_beui::BlockInfo]) -> be_sdk_beui::BlockInfo {
     use be_sdk_beui::be_block_content::BlockContent;
     use be_sdk_beui::{BlockInfo, BlockParent};
     assert_eq!(
@@ -494,10 +496,10 @@ fn viewed_in(
     shape: impl FnOnce(BeuiTest<FileTreeRoot>) -> BeuiTest<FileTreeRoot>,
 ) -> Fixture {
     let tree = Uuid::new_v4();
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_editable(true);
     host.set_view_block(Some(tree));
-    let editor = OwnedEditor::new(host.clone(), tree);
+    let editor = open(&host, tree);
     let mut fixture = Fixture {
         test: shape(BeuiTest::new(editor)),
         host,
@@ -519,7 +521,11 @@ fn beside_tabs(phone: bool, tabs: &[&[u128]]) -> Fixture {
         true => viewed_on_phone(files),
         false => viewed(files),
     };
-    let own = fixture.host.view_block().expect("the files have a view");
+    let own = fixture
+        .test
+        .editor()
+        .view_block()
+        .expect("the files have a view");
     let view = BlockInfo::new(own, VIEW_TYPE, BlockParent::Block(SHELL));
     fixture.host.set_blocks(BlockQuery::Block(own), vec![view]);
     fixture.keep_closed(tabs);

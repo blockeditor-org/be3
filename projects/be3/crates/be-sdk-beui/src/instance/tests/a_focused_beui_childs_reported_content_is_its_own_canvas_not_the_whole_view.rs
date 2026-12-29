@@ -1,4 +1,5 @@
 use super::*;
+use crate::EditorExt;
 use beui::Direction;
 use beui::reactive::*;
 use beui::styled::*;
@@ -11,7 +12,7 @@ impl crate::BeuiRoot for SidebarRoot {
     fn View(editor: crate::Editor) -> beui::styled::Root {
         let node = {
             let canvas = NodeRef::new();
-            editor.content(&canvas);
+            editor.frame(&canvas);
             view! {
                 <List direction=Direction::Horizontal spacing=Space::None>
                     <ListItem length=100.0>

@@ -67,14 +67,13 @@ pub(crate) fn matching(search: &str) -> Vec<&'static str> {
 
 #[component]
 pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
-    let watched = editor.blocks().blocks(BlockQuery::Block(block));
-    let blocks = editor.blocks();
+    let watched = editor.blocks(BlockQuery::Block(block));
     let info = store(move || {
         watched
             .get()
             .ok()
             .and_then(|list| list.into_iter().next())
-            .or_else(|| blocks.info(block).get())
+            .or_else(|| editor.info(block).get())
     });
     let named = create_memo(move || {
         info.with(|info| info())
@@ -116,7 +115,7 @@ pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
         }
     });
     let refused = refused.read_only();
-    let dialog = Placer::of(editor.host());
+    let dialog = Placer::of(editor);
     // A sheet answers once it has slid out, as what placed it takes it away then.
     let answered = create_signal(None::<DialogAnswer>);
     let answer = Callback::new(move |answer: DialogAnswer| match sheet {
@@ -165,7 +164,7 @@ pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
     }
     match sheet {
         true => {
-            let dialog = Placer::of(editor.host());
+            let dialog = Placer::of(editor);
             on_sheet_gone(move || {
                 if let Some(answer) = answered.get_untracked() {
                     dialog.close(answer);
@@ -188,7 +187,6 @@ pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
 fn rename(editor: Editor, block: Uuid, name: &str) -> Result<(), String> {
     let name = name.trim().to_owned();
     editor
-        .blocks()
         .set_name(block, (!name.is_empty()).then_some(name))
         .map(drop)
 }
@@ -206,14 +204,10 @@ fn RenameBody(
 ) -> NodeId {
     let theme = use_theme();
     let set_icon = Callback::new(move |icon: Option<&'static str>| {
-        editor
-            .blocks()
-            .define(block, ICON.definition(icon.map(str::to_owned).as_ref()));
+        editor.define(block, ICON.definition(icon.map(str::to_owned).as_ref()));
     });
     let set_color = Callback::new(move |color: Option<[u8; 3]>| {
-        editor
-            .blocks()
-            .define(block, ICON_COLOR.definition(color.as_ref()));
+        editor.define(block, ICON_COLOR.definition(color.as_ref()));
     });
     let defined = create_memo(move || {
         let look = look.get();

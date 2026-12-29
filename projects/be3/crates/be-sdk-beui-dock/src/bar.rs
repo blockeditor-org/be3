@@ -1,12 +1,11 @@
+use std::cell::RefCell;
 use std::rc::Rc;
 
-use be_sdk_api::{ChildId, DockTabPath};
+use be_sdk_api::{ChildDocks, ChildId, DockTabPath};
 use beui::dock::{DockBarPlacement, use_dock_bar};
 use beui::reactive::*;
 use beui::styled::OverlaysWithin;
 use beui::{Direction, NodeId};
-
-use crate::HostsChildren;
 
 /// What a dock says of the body it built for one of its bars.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -34,7 +33,7 @@ const EMPTY_BAR: beui::Vec2 = beui::vec2(1.0, 1.0);
 /// the dock shows it along the other direction and it has yet to be laid out for that.
 #[component]
 pub fn DockBarRoom(
-    docks: Rc<dyn HostsChildren>,
+    docks: Rc<RefCell<ChildDocks>>,
     heard: Trigger,
     shown: (ChildId, DockTabPath),
     body: NodeId,
@@ -44,7 +43,7 @@ pub fn DockBarRoom(
     // shows.
     let declared = create_memo(move || {
         heard.track();
-        let bar = untrack(|| docks.declared(child))
+        let bar = untrack(|| docks.borrow().declared(child))
             .and_then(|declaration| declaration.bar(&path).cloned());
         let size = bar
             .as_ref()

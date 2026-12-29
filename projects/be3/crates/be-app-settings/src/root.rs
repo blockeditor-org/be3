@@ -37,7 +37,7 @@ impl be_sdk_beui::BeuiRoot for SettingsRoot {
     #[component]
     fn View(editor: Editor) -> Root {
         let block = editor.block_id();
-        let _listed = store(editor.blocks().blocks(BlockQuery::Block(block)));
+        let _listed = store(editor.blocks(BlockQuery::Block(block)));
         view! {
             <Root>
                 <Loaded>

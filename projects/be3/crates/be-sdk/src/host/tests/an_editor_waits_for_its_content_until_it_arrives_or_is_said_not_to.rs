@@ -5,7 +5,7 @@ use super::*;
 /// is told of its own edits is none.
 #[test]
 fn an_editor_waits_for_its_content_until_it_arrives_or_is_said_not_to() {
-    let host = EditorHost::default();
+    let host = Host::default();
     assert!(!host.awaits_content(), "it reads no content");
     host.follow(None);
     assert!(host.awaits_content());

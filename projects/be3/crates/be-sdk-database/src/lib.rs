@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use be_sdk_beui::be_block_content::be_block_model::{BlockRef, Touched};
 use be_sdk_beui::be_block_content::{Misread, ObjectId, unread as unread_words};
-use be_sdk_beui::{LiveExt, be_block_content};
+use be_sdk_beui::{ContentExt, LiveExt, be_block_content};
 pub use be_sdk_ui_database::ValueLabels;
 use be_sdk_ui_database::{
     DatabaseValueChange, block_reference_text, database_value_text, field_type_label,
@@ -838,9 +838,7 @@ pub fn watch_inverses(
         if held.as_ref().is_none_or(|(id, _)| *id != target) {
             *held = Some((
                 target,
-                editor
-                    .blocks()
-                    .blocks(be_sdk_beui::BlockQuery::Backrefs(target)),
+                editor.blocks(be_sdk_beui::BlockQuery::Backrefs(target)),
             ));
         }
         let Some((_, backrefs)) = held.as_ref().filter(|(_, list)| list.get().is_ok()) else {
@@ -894,7 +892,7 @@ fn source_inverses(
     target: Uuid,
     source: Uuid,
 ) -> ReadSignal<Option<Vec<Inverse>>> {
-    let content = editor.content_of::<DatabaseContent>(source);
+    let content = editor.content::<DatabaseContent>(source).signal();
     let content_settled = settled(content);
     let schema_id = content.field(ObjectId::ROOT, Database::SCHEMA);
     let found = create_signal(None);
@@ -906,7 +904,7 @@ fn source_inverses(
             found.set(Some(Vec::new()));
             return;
         };
-        let schema_content = editor.content_of::<DatabaseSchemaContent>(schema);
+        let schema_content = editor.content::<DatabaseSchemaContent>(schema).signal();
         let schema_settled = settled(schema_content);
         let schema = schema_content.project(|schema| schema.root());
         let rows = content.keyed(ObjectId::ROOT, Database::ROWS);
@@ -957,11 +955,10 @@ pub fn watch_row_labels(
             }
         });
     });
-    let blocks = editor.blocks();
     let unreachable = create_memo(move || {
         databases.with(|databases| {
             let refused = |database: &Uuid| {
-                blocks
+                editor
                     .info(*database)
                     .get()
                     .is_some_and(|info| info.no_access())
@@ -981,7 +978,7 @@ pub fn watch_row_labels(
 
 /// Keeps the titles of the rows of `database` in `labels`: an edit writes only those it changes.
 fn watch_row_titles(editor: be_sdk_beui::Editor, database: Uuid, labels: Signal<ValueLabels>) {
-    let content = editor.content_of::<DatabaseContent>(database);
+    let content = editor.content::<DatabaseContent>(database).signal();
     let content_settled = settled(content);
     let schema_id = content.field(ObjectId::ROOT, Database::SCHEMA);
     create_binding(move || {
@@ -989,7 +986,7 @@ fn watch_row_titles(editor: be_sdk_beui::Editor, database: Uuid, labels: Signal<
             return;
         }
         let title_field = schema_id.get().map(|BlockRef(schema)| {
-            let schema_content = editor.content_of::<DatabaseSchemaContent>(schema);
+            let schema_content = editor.content::<DatabaseSchemaContent>(schema).signal();
             let settled = settled(schema_content);
             let title = schema_content.project(|schema| schema.root().title_field());
             (settled, title)
@@ -1117,18 +1114,17 @@ fn forward<T: 'static>(callback: Callback<T>) -> impl Fn(T) + 'static {
     move |value| callback.call(value)
 }
 
-pub fn create_database(creation: &be_sdk_beui::Creation) -> Uuid {
+pub fn create_database(editor: be_sdk_beui::Editor) -> Uuid {
     use be_sdk_beui::BlockParent;
     use be_type_database::database_schema::DatabaseSchema;
 
-    let blocks = creation.blocks();
     let mut fields = DatabaseSchemaContent::default();
     fields.apply(&DatabaseSchema::add_field("Name", DatabaseFieldType::String).1);
-    let schema = blocks.create(&fields, BlockParent::Detached);
-    let database = blocks.create(
+    let schema = editor.create(&fields, BlockParent::Detached);
+    let database = editor.create(
         &DatabaseContent::new(&Database::with_schema(schema)),
         BlockParent::Detached,
     );
-    blocks.set_parent(schema, BlockParent::Block(database));
+    editor.set_parent(schema, BlockParent::Block(database));
     database
 }

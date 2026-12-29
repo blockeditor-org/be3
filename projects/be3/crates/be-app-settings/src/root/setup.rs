@@ -6,7 +6,7 @@ use be_sdk_beui::be_block_content::{BlockContent, Edit};
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{BlockQuery, ContentProjection, Editor, LiveExt};
+use be_sdk_beui::{BlockQuery, ContentExt, ContentProjection, Editor, LiveExt, RelatedContent};
 use beui::{Direction, Extent, Justify};
 use uuid::Uuid;
 
@@ -38,12 +38,13 @@ impl DeviceSetup {
         let held =
             profile.project(|profile| profile.root().kind(DisplaySettingsContent::CONTENT_TYPE));
         let own_block = create_memo(move || held.get());
-        let settings = editor.related_content::<SettingsContent>(parent);
+        let settings = RelatedContent::<SettingsContent>::following(editor, parent);
         let shared =
             settings.project(|settings| settings.root().kind(DisplaySettingsContent::CONTENT_TYPE));
         let every_block = create_memo(move || shared.get());
-        let every_content = editor.related_content::<DisplaySettingsContent>(every_block);
-        let own_content = editor.related_content::<DisplaySettingsContent>(own_block);
+        let every_content =
+            RelatedContent::<DisplaySettingsContent>::following(editor, every_block);
+        let own_content = RelatedContent::<DisplaySettingsContent>::following(editor, own_block);
         let every = every_content.project(|content| content.root());
         let own = own_content.project(|content| content.root());
         let rows = create_memo(move || {
@@ -83,7 +84,10 @@ impl DeviceSetup {
         }
         match self.own_block.get_untracked() {
             Some(block) => {
-                let content = self.editor.content_of::<DisplaySettingsContent>(block);
+                let content = self
+                    .editor
+                    .content::<DisplaySettingsContent>(block)
+                    .signal();
                 for edit in edits {
                     content.operate(edit);
                 }
@@ -93,7 +97,7 @@ impl DeviceSetup {
                 for edit in &edits {
                     content.apply(edit);
                 }
-                let block = self.editor.create_child(&content);
+                let block = self.editor.create(&content, self.editor.here());
                 self.profile.operate(SettingsProfile::set_kind(
                     DisplaySettingsContent::CONTENT_TYPE,
                     block,
@@ -164,7 +168,7 @@ struct DeviceSetupCell<'a> {
 pub(super) fn DeviceSection(setup: DeviceSetup, blocked: Memo<bool>) -> NodeId {
     let editor = setup.editor;
     let block = editor.block_id();
-    let listed = editor.blocks().blocks(BlockQuery::Block(block));
+    let listed = editor.blocks(BlockQuery::Block(block));
     let name = create_memo(move || {
         listed
             .get()
@@ -182,7 +186,7 @@ pub(super) fn DeviceSection(setup: DeviceSetup, blocked: Memo<bool>) -> NodeId {
                         value={Binding::new(name, move |text: String| {
                             // As typed, cut to what a name holds.
                             let name = be_sdk_beui::be_block_content::metadata::clip_name(&text);
-                            let _named = editor.blocks().set_name(block, Some(name.to_owned()));
+                            let _named = editor.set_name(block, Some(name.to_owned()));
                         })}
                         label="Name"
                         disabled={blocked}

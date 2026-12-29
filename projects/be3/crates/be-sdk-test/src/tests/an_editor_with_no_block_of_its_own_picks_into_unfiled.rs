@@ -1,3 +1,6 @@
+use be_sdk_beui::EditorExt;
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use beui::styled::Root;
 
 use super::*;
@@ -29,8 +32,7 @@ impl BeuiRoot for Picking {
 
 #[test]
 fn an_editor_with_no_block_of_its_own_picks_into_unfiled() {
-    let mut test: BeuiTest<Picking> =
-        BeuiTest::new(OwnedEditor::new(EditorHost::default(), Uuid::nil()));
+    let mut test: BeuiTest<Picking> = BeuiTest::new(open(&Host::default(), Uuid::nil()));
     test.settle();
 
     let picker = test

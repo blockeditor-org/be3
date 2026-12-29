@@ -1,10 +1,12 @@
 use super::*;
-use be_sdk_beui::{AccessLevel, BlockGraph, BlockQuery, LiveExt};
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
+use be_sdk_beui::{AccessLevel, BlockQuery, LiveExt};
 
 const SHOWN: Uuid = Uuid::from_u128(0x0b45);
 
 thread_local! {
-    static BLOCKS: RefCell<Option<BlockGraph>> = const { RefCell::new(None) };
+    static EDITOR: Cell<Option<Editor>> = const { Cell::new(None) };
 }
 
 /// Shows the name of a block it lists.
@@ -14,12 +16,11 @@ struct Naming;
 impl BeuiRoot for Naming {
     #[component]
     fn View(editor: Editor) -> Root {
-        let blocks = editor.blocks();
-        BLOCKS.replace(Some(blocks.clone()));
-        let listed = blocks.blocks(BlockQuery::Block(SHOWN));
+        EDITOR.set(Some(editor));
+        let listed = editor.blocks(BlockQuery::Block(SHOWN));
         let name = create_memo(move || {
             let _ = listed.get();
-            blocks
+            editor
                 .info(SHOWN)
                 .get()
                 .and_then(|block| block.name())
@@ -34,17 +35,17 @@ impl BeuiRoot for Naming {
 }
 
 fn named_by(access: AccessLevel) -> String {
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_editable(true);
-    let mut test = BeuiTest::<Naming>::new(OwnedEditor::new(host, Uuid::new_v4()));
+    let mut test = BeuiTest::<Naming>::new(open(&host, Uuid::new_v4()));
     let mut block = BlockInfo::new(SHOWN, Uuid::nil(), BlockParent::Root);
     block.set_name("Notes");
     block.access = access;
     test.store().add_block(block);
     test.settle();
     assert_eq!(test.label("name"), "Notes");
-    let blocks = BLOCKS.take().expect("the editor was built");
-    blocks
+    let editor = EDITOR.take().expect("the editor was built");
+    editor
         .set_name(SHOWN, Some("Plans".to_owned()))
         .expect("the name is short enough");
     test.settle();

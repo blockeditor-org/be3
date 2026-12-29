@@ -15,7 +15,7 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{BlockInfo, Editor};
+use be_sdk_beui::{BlockInfo, Editor, EditorExt};
 use uuid::Uuid;
 
 /// How a container's children are shown.

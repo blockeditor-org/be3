@@ -9,7 +9,7 @@ use be_sdk_beui::beui::icons::{ICON_CHECK, ICON_FLAG, ICON_X};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Vec2};
-use be_sdk_beui::{Editor, LiveExt, LoadingPane};
+use be_sdk_beui::{Editor, EditorExt, LiveExt, LoadingPane};
 use tabletop_api::{Board, Control, GameActionOption, GameScreen, Gesture, Spot};
 
 mod annotations;
@@ -328,7 +328,7 @@ fn GamePlay(
         steps,
     };
     let stage = NodeRef::new();
-    editor.content(&stage);
+    editor.frame(&stage);
     let chrome = editor.chrome_shown().signal();
     view! {
         <List spacing=Space::None>

@@ -1,10 +1,11 @@
 use super::*;
+use be_sdk_beui::testing::Host;
 
 const DISPLAY: &str = "input.pointer.display";
 
 #[test]
 fn a_touchscreen_is_put_on_the_display_chosen_for_it() {
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_watched::<InputDevicesWatch>(&vec![mouse(), touchscreen()]);
     host.set_watched::<DisplaysWatch>(&vec![
         display("laptop", "Built-in display", "eDP-1"),

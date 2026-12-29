@@ -1,3 +1,5 @@
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
@@ -67,10 +69,7 @@ fn rows(count: u128, renamed: &str) -> Vec<BlockInfo> {
 const FOLDER: Uuid = <FolderContent as be_sdk_beui::be_block_content::BlockContent>::CONTENT_TYPE;
 
 /// What ran for `change`, by the label its row then shows.
-fn ran(
-    test: &mut BeuiTest<FileTreeRoot>,
-    change: impl FnOnce(&EditorHost),
-) -> Vec<(String, usize)> {
+fn ran(test: &mut BeuiTest<FileTreeRoot>, change: impl FnOnce(&Host)) -> Vec<(String, usize)> {
     WOKEN.with_borrow_mut(BTreeMap::clear);
     let host = test.host().clone();
     change(&host);
@@ -79,9 +78,9 @@ fn ran(
 }
 
 fn check(sorted: bool, count: u128) {
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_editable(true);
-    let owner = OwnedEditor::new(host.clone(), Uuid::new_v4());
+    let owner = open(&host, Uuid::new_v4());
     let editor = *owner;
     let mut test = BeuiTest::<FileTreeRoot>::with_view(owner, move || {
         view! {

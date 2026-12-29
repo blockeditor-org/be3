@@ -1,4 +1,6 @@
 use super::*;
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use beui::dock::{DockPane, DockTab, Docking, DockingLayout};
 
 thread_local! {
@@ -36,10 +38,10 @@ impl BeuiRoot for GrownRoot {
 
 fn holding(tab: u64) -> BeuiTest<GrownRoot> {
     HOLDS.set(tab);
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_editable(true);
     host.set_block_type(Uuid::from_u128(0x0b45));
-    BeuiTest::new(OwnedEditor::new(host, Uuid::new_v4()))
+    BeuiTest::new(open(&host, Uuid::new_v4()))
 }
 
 /// The root the dock is joined in hands its layout back whole, so nothing there shows a tab the

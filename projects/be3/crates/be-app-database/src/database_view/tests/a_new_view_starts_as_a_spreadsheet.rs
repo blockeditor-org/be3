@@ -1,11 +1,12 @@
 use super::*;
-use be_sdk_beui::GraphCommand;
 use be_sdk_beui::be_block_content::BlockContent;
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::{GraphCommand, creation};
 
 #[test]
 fn a_new_view_starts_as_a_spreadsheet() {
-    let host = EditorHost::default();
-    let creation = Creation::new(CreationCore::new(host.clone(), CreationCore::MAIN));
+    let host = Host::default();
+    let (creation, _open) = creation(&host, Creation::MAIN);
 
     let id = DatabaseViewRoot::create_block(&creation).unwrap();
 

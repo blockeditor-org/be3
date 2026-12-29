@@ -10,9 +10,8 @@ use be_sdk_api::{
 };
 use uuid::Uuid;
 
-use crate::{
-    Artifact, CreationCore, EditorCore, EditorHost, ExportRequest, Module, OpenPicker, OpenRename,
-};
+use crate::surface::Surface;
+use crate::{Artifact, Creation, Editor, ExportRequest, Module, OpenPicker, OpenRename};
 
 /// An editor of an app, or its host component: what the app's entry point names for each its
 /// manifest declares.
@@ -27,38 +26,38 @@ pub trait App: 'static {
 
 /// What an editor opens as (`opening-kind`).
 pub enum Opening {
-    Editor(EditorCore),
+    Editor(Editor),
     /// The host component of the editor's block (projects/be3/guides/apps/host_services.md, "Host
     /// components"): never shown.
-    Host(EditorCore),
+    Host(Editor),
     /// A Join member of the editor's block (projects/be3/guides/blocks/hosted.md, "Hosting"): given no
-    /// content, only the block's host channel (`EditorHost::on_channel`, `EditorHost::tell_host`).
-    Join(EditorCore),
+    /// content, only the block's host channel (`Editor::on_channel`, `Editor::tell_host`).
+    Join(Editor),
     /// The dialog a block is made with.
-    Creation(CreationCore),
+    Creation(Creation),
     /// An artifact to keep made: never shown.
     Artifact(Artifact),
     /// The dialog of an artifact's settings, which makes nothing.
     ArtifactSettings(Artifact),
     /// The Export dialog of the editor's block, which it closes with a dialog answer.
-    Export(EditorCore, ExportRequest),
+    Export(Editor, ExportRequest),
     /// A picker of blocks.
-    Picker(EditorCore, OpenPicker),
+    Picker(Editor, OpenPicker),
     /// A dialog that renames a block, which is not the editor's own.
-    Rename(EditorCore, OpenRename),
+    Rename(Editor, OpenRename),
 }
 
 impl Opening {
     /// The editor it opens, which for a dialog of a block to come has none, and for an artifact is
     /// its source's.
-    pub fn editor(&self) -> &EditorCore {
+    pub fn editor(&self) -> Editor {
         match self {
             Self::Editor(editor)
             | Self::Host(editor)
             | Self::Join(editor)
             | Self::Export(editor, _)
             | Self::Picker(editor, _)
-            | Self::Rename(editor, _) => editor,
+            | Self::Rename(editor, _) => *editor,
             Self::Creation(creation) => creation.editor(),
             Self::Artifact(artifact) | Self::ArtifactSettings(artifact) => artifact.editor(),
         }
@@ -104,7 +103,7 @@ pub trait ViewHandler: Any {
 
 #[derive(Clone)]
 pub struct ShownView {
-    pub editor: EditorHost,
+    pub editor: Editor,
     pub view: View,
     pub block: Option<Uuid>,
     pub rect: Rect,
@@ -134,7 +133,9 @@ pub struct ShownView {
 impl ShownView {
     pub fn id(&self) -> ViewRef {
         ViewRef {
-            instance: self.editor.instance().expect("a shown editor has one"),
+            instance: Surface::of(self.editor)
+                .instance()
+                .expect("a shown editor has one"),
             view: self.view.id,
         }
     }

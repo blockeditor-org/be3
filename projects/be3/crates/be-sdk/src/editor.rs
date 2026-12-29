@@ -1,30 +1,37 @@
-use be_lib_stable_hash::{HashMap, HashSet};
+use be_lib_stable_hash::HashMap;
 use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 
 use be_block_content::presence::{ChannelKind, PresenceKind};
 use be_block_content::{EditorViewContent, ViewStateKind};
 use be_lib_geometry::{CanvasView, Pos2, Rect, Vec2};
-use be_sdk_api::{ChildContent, FitArea, HostPanel, HostWindowId, ViewTarget};
+use be_sdk_api::{ChildContent, HostPanel, HostWindowId, ViewChange, ViewTarget};
 use uuid::Uuid;
 
+use crate::host::Host;
+use crate::live::Subject;
 use crate::state::Subscription;
-use crate::{BlockFilter, BlockGraph, BlockParent, EditorHost, LiveContent, Waker};
+use crate::surface::toolkit;
+use crate::{BlockFilter, BlockParent, LiveContent, Waker};
 
 mod artifact;
+mod blocks;
 mod children;
 mod creation;
 mod fitting;
+mod framing;
+mod services;
 mod shown;
 #[cfg(test)]
 mod tests;
 
 pub use artifact::{Artifact, Regenerate};
+pub use blocks::NewBlock;
 pub use children::{ChildState, PlacedChild};
-pub use creation::CreationCore;
+pub use creation::Creation;
 pub use fitting::Fit;
 pub(crate) use shown::ShownValue;
 
@@ -169,7 +176,7 @@ pub fn short_id(id: &[u8]) -> String {
 type Pump = Rc<dyn Fn()>;
 
 #[derive(Default)]
-pub struct ContentCache {
+struct ContentCache {
     contents: RefCell<HashMap<Option<Uuid>, Box<dyn Any>>>,
     pumps: RefCell<HashMap<Option<Uuid>, Pump>>,
     due: Rc<RefCell<Vec<Option<Uuid>>>>,
@@ -179,16 +186,80 @@ pub struct ContentCache {
 
 type Wake = (u64, Arc<AtomicBool>, Rc<dyn Fn()>);
 
-#[derive(Clone)]
-pub struct EditorCore(Rc<Inner>);
+/// An editor of a block, as an app has it: what it reads, changes and asks. It is a handle, which
+/// any closure may hold: once the editor closed, it reads as one of nothing and does nothing.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct Editor(u64);
 
-struct Inner {
-    host: EditorHost,
+thread_local! {
+    static OPEN: RefCell<HashMap<u64, Rc<State>>> = RefCell::default();
+    static NEXT: Cell<u64> = const { Cell::new(1) };
+}
+
+/// Closes its editor as it is dropped.
+pub struct OwnedEditor(Editor);
+
+impl std::ops::Deref for OwnedEditor {
+    type Target = Editor;
+
+    fn deref(&self) -> &Editor {
+        &self.0
+    }
+}
+
+impl Drop for OwnedEditor {
+    fn drop(&mut self) {
+        // What a toolkit keeps may ask the editor for something as it goes.
+        drop(self.state().toolkit.take());
+        let closed = OPEN.try_with(|open| open.borrow_mut().remove(&self.0.0));
+        drop(closed);
+    }
+}
+
+impl OwnedEditor {
+    /// The editor of `block`, which is the one `host` has open: its own.
+    pub(crate) fn open(host: Host, block: Uuid) -> Self {
+        Self::opened(State::new(host, block))
+    }
+
+    /// One that reads `block` as any other of the blocks `host` lets it read, though it is about
+    /// that one: an exporter's source.
+    pub(crate) fn reading(host: Host, block: Uuid) -> Self {
+        let state = State::new(host, block);
+        Self::opened(State {
+            own: false,
+            ..state
+        })
+    }
+
+    /// Another editor of the block of `editor`, for a view with children of its own: they share
+    /// the content they read and the scale they are shown at.
+    pub(crate) fn beside(editor: Editor) -> Self {
+        let beside = editor.state();
+        Self::opened(State {
+            own: beside.own,
+            scale: Rc::clone(&beside.scale),
+            contents: Rc::clone(&beside.contents),
+            ..State::new(beside.host.clone(), beside.block)
+        })
+    }
+
+    fn opened(state: State) -> Self {
+        let id = NEXT.replace(NEXT.get() + 1);
+        OPEN.with_borrow_mut(|open| open.insert(id, Rc::new(state)));
+        Self(Editor(id))
+    }
+}
+
+pub(crate) struct State {
+    pub(crate) host: Host,
     block: Uuid,
+    /// Whether `block` is the one the host opened, whose content it is sent unasked.
+    own: bool,
     scale: Rc<Cell<PointScale>>,
     contents: Rc<ContentCache>,
     content_rect: Cell<Rect>,
-    /// How a toolkit takes a turn while no view of the editor does (`on_turn`).
+    /// How a toolkit takes a turn while no view of the editor does (`Surface::on_turn`).
     turn: RefCell<Option<Pump>>,
     pushed: Rc<Cell<bool>>,
     seen_ratio: Cell<Option<f32>>,
@@ -196,68 +267,83 @@ struct Inner {
     children: children::Children,
     wakes: Rc<RefCell<Vec<Wake>>>,
     next_wake: Cell<u64>,
+    /// What a toolkit keeps of it (`Surface::kept`).
+    toolkit: RefCell<Option<Rc<dyn Any>>>,
 }
 
-impl EditorCore {
-    pub fn new(host: EditorHost, block: Uuid) -> Self {
-        Self::reading(host, block, Rc::default(), Rc::default())
-    }
-
-    /// Another editor of its block for a view with children of its own: they share the content
-    /// they read and the scale they are shown at.
-    pub fn beside(&self) -> Self {
-        let (scale, contents) = (Rc::clone(&self.0.scale), Rc::clone(&self.0.contents));
-        Self::reading(self.0.host.clone(), self.0.block, scale, contents)
-    }
-
-    fn reading(
-        host: EditorHost,
-        block: Uuid,
-        scale: Rc<Cell<PointScale>>,
-        contents: Rc<ContentCache>,
-    ) -> Self {
-        let pushed = host.change_flag();
-        Self(Rc::new(Inner {
+impl State {
+    fn new(host: Host, block: Uuid) -> Self {
+        Self {
             shown: shown::ShownEditor::of(&host),
+            pushed: host.told().flag(),
             host,
             block,
-            scale,
-            contents,
+            own: true,
+            scale: Rc::default(),
+            contents: Rc::default(),
             content_rect: Cell::new(Rect::ZERO),
-            turn: RefCell::new(None),
-            pushed,
-            seen_ratio: Cell::new(None),
+            turn: RefCell::default(),
+            seen_ratio: Cell::default(),
             children: children::Children::default(),
             wakes: Rc::default(),
-            next_wake: Cell::new(0),
-        }))
+            next_wake: Cell::default(),
+            toolkit: RefCell::default(),
+        }
+    }
+}
+
+impl Editor {
+    pub(crate) const CLOSED: Self = Self(0);
+
+    pub(crate) fn state(&self) -> Rc<State> {
+        let open = OPEN.try_with(|open| open.borrow().get(&self.0).cloned());
+        let open = open.ok().flatten();
+        open.unwrap_or_else(|| Rc::new(State::new(Host::default(), Uuid::nil())))
     }
 
-    pub fn host(&self) -> &EditorHost {
-        &self.0.host
+    pub(crate) fn is_open(&self) -> bool {
+        let open = OPEN.try_with(|open| open.borrow().contains_key(&self.0));
+        open.unwrap_or_default()
     }
 
-    pub fn graph(&self) -> BlockGraph {
-        self.0.host.graph()
+    pub(crate) fn host(&self) -> Host {
+        self.state().host.clone()
     }
 
+    /// The block it is an editor of.
     pub fn block_id(&self) -> Uuid {
-        self.0.block
+        self.state().block
     }
 
-    pub fn contents(&self) -> Rc<ContentCache> {
-        Rc::clone(&self.0.contents)
+    /// Its block, as the parent of those made in it.
+    pub fn here(&self) -> BlockParent {
+        BlockParent::Block(self.block_id())
     }
 
-    pub fn ratio(&self) -> f32 {
-        self.0.scale.get().ratio
-    }
-
-    pub fn content<C>(&self, block: Option<Uuid>) -> LiveContent<C>
+    /// The content of `block`, the editor's own or any other it reads, which is asked for and
+    /// followed for the editor's life.
+    pub fn content<C>(&self, block: Uuid) -> LiveContent<C>
     where
         C: be_block_content::LiveEdit + Clone + Default,
     {
-        let contents = &self.0.contents;
+        let state = self.state();
+        if state.own && block == state.block {
+            return self.held(&state, None);
+        }
+        let live = self.held::<C>(&state, Some(block));
+        // One refused as another type than the block is held as watches nothing: the watch
+        // names the block's type, and the projection held follows it.
+        if !live.is_refused() {
+            state.host.watch_content(block, C::CONTENT_TYPE);
+        }
+        live
+    }
+
+    fn held<C>(&self, state: &State, block: Option<Uuid>) -> LiveContent<C>
+    where
+        C: be_block_content::LiveEdit + Clone + Default,
+    {
+        let contents = &state.contents;
         // Block data can name a block of another type than it is held as: it reads as failed,
         // kept out of every cache, so what holds it already goes on taking its updates.
         let refused = || {
@@ -265,10 +351,11 @@ impl EditorCore {
             if let Some(held) = contents.refused.borrow().get(&key)
                 && let Some(live) = held.downcast_ref::<LiveContent<C>>()
             {
-                return live.clone();
+                return live.asked_by(*self);
             }
-            let named = block.unwrap_or(self.0.block);
-            let live = LiveContent::<C>::refused(block, crate::host::another_type(named));
+            let named = block.unwrap_or(state.block);
+            let live =
+                LiveContent::<C>::refused(block, crate::host::another_type(named)).asked_by(*self);
             contents
                 .refused
                 .borrow_mut()
@@ -277,14 +364,15 @@ impl EditorCore {
         };
         if let Some(held) = contents.contents.borrow().get(&block) {
             return match held.downcast_ref::<LiveContent<C>>() {
-                Some(live) => live.clone(),
+                Some(live) => live.asked_by(*self),
                 None => refused(),
             };
         }
         // Another editor of the instance may hold it: they share it.
-        let Some(live) = self.0.host.projection::<C>(block) else {
+        let Some(live) = state.host.projection::<C>(block) else {
             return refused();
         };
+        let live = live.asked_by(*self);
         let due = Rc::downgrade(&contents.due);
         live.on_due_while(move || {
             let Some(due) = due.upgrade() else {
@@ -306,43 +394,15 @@ impl EditorCore {
         live
     }
 
-    pub fn content_of<C>(&self, block: Uuid) -> LiveContent<C>
-    where
-        C: be_block_content::LiveEdit + Clone + Default,
-    {
-        if block == self.0.block {
-            return self.content(None);
-        }
-        self.watched_content(block)
-    }
-
-    /// The content of `block` as the host sends it to an instance that holds it open, even
-    /// when `block` is this editor's: an editor reading a block not its instance's own (an
-    /// exporter's source) holds it so.
-    pub fn watched_content<C>(&self, block: Uuid) -> LiveContent<C>
-    where
-        C: be_block_content::LiveEdit + Clone + Default,
-    {
-        let live = self.content(Some(block));
-        // One refused as another type than the block is held as watches nothing: the watch
-        // names the block's type, and the projection held follows it.
-        if !live.is_refused() {
-            self.0.host.watch_content(block, C::CONTENT_TYPE);
-        }
-        live
-    }
-
     pub(crate) fn view_content(&self) -> Option<LiveContent<EditorViewContent>> {
-        self.0
-            .host
-            .view_block()
-            .map(|block| self.content_of::<EditorViewContent>(block))
+        let view = self.host().view_block.get()?;
+        Some(self.content(view))
     }
 
     /// Keeps `value` as the `K` in the view block (none removes it), unless it is kept already.
     /// It is what is kept from here on, and is sent, all written meanwhile folded into one edit,
     /// once none was written for a moment, or some waited a few seconds
-    /// (`EditorHost::hold_view_state`), or the editor hides or closes, or its app is put away
+    /// (`Host::hold_view_state`), or the editor hides or closes, or its app is put away
     /// (`Screens::release`): so what is sent is where an editor stands, not half of a change it
     /// makes over several frames.
     /// Each edit is written to the device, sent to the server and answered, which costs far more
@@ -352,13 +412,13 @@ impl EditorCore {
         let Some(view) = self.view_content() else {
             return;
         };
-        let client = self.0.host.client_id();
+        let client = self.host().client_id.get();
         let now = now_milliseconds();
         let edit = view.read(|held| held.root().set_view_state(value, now, client));
         match edit {
             Ok(Ok(Some(edit))) => {
                 view.operate_anyway(edit);
-                self.0.host.hold_view_state(Rc::new(move || view.release()));
+                self.host().hold_view_state(Rc::new(move || view.release()));
             }
             Ok(Ok(None)) | Err(_) => {}
             // A kind that cannot be encoded is a bug in its type: what is kept stays.
@@ -366,152 +426,88 @@ impl EditorCore {
         }
     }
 
-    pub fn create_child<C: be_block_content::BlockContent>(&self, content: &C) -> Uuid {
-        self.graph()
-            .create(content, BlockParent::Block(self.0.block))
-    }
-
-    /// A child block of the type that takes `file`, a file the host stored for this editor
-    /// (`BlockGraph::create_of_file`).
-    pub fn create_child_of_file(&self, file: &crate::StoredFile) -> Uuid {
-        self.graph()
-            .create_of_file(file, BlockParent::Block(self.0.block))
-    }
-
-    pub fn version(&self, command: crate::VersionCommand) {
-        self.0.host.version(self.0.block, command);
-    }
-
     /// A waker, and `run` in each frame that follows a wake of it, however many wakes came before
     /// that frame. A frame it did not wake does not run it.
-    pub fn woken(&self, run: impl Fn() + 'static) -> (Waker, Subscription) {
+    pub fn on_wake(&self, run: impl Fn() + 'static) -> (Waker, Subscription) {
+        let (state, scope) = (self.state(), (toolkit().scope)());
         let woken = Arc::new(AtomicBool::new(false));
-        let id = self.0.next_wake.get();
-        self.0.next_wake.set(id + 1);
-        self.0
-            .wakes
-            .borrow_mut()
-            .push((id, Arc::clone(&woken), Rc::new(run)));
-        let wakes = Rc::downgrade(&self.0.wakes);
+        let id = state.next_wake.replace(state.next_wake.get() + 1);
+        let run = Rc::new(move || scope(&run));
+        state.wakes.borrow_mut().push((id, Arc::clone(&woken), run));
+        let wakes = Rc::downgrade(&state.wakes);
         let unsubscribe = Subscription::new(move || {
             if let Some(wakes) = wakes.upgrade() {
                 wakes.borrow_mut().retain(|(held, _, _)| *held != id);
             }
         });
-        (self.0.host.waker().noting(woken), unsubscribe)
+        (state.host.waker.noting(woken), unsubscribe)
     }
 
+    /// Shares `value` with the devices that show the block, or no longer (`peers`).
     pub fn show<P: PresenceKind>(&self, value: Option<&P>) {
         let value = value.map(P::encoded);
-        self.0.host.show_presence(None, P::ID, value);
+        self.host().show_presence(None, P::ID, value);
     }
 
     pub fn send_to_peers<M: ChannelKind>(&self, to: Option<u64>, message: &M) {
-        self.0
-            .host
+        self.host()
             .send_to_peers(None, to, M::ID, message.encoded());
     }
 
     /// Says the size its content wants, once a view of it knows one.
     pub fn set_intrinsic_size(&self, size: Vec2) {
-        self.0.host.say(|said| said.intrinsic = Some(size));
-    }
-
-    pub fn intrinsic_size(&self) -> Option<Vec2> {
-        self.0.host.said().intrinsic
-    }
-
-    /// Sets what it is laid out at, which the editors beside it share.
-    pub fn set_scale(&self, scale: PointScale) {
-        self.0.scale.set(scale);
+        let host = self.host();
+        if host.said().intrinsic != Some(size) {
+            host.say(|said| said.intrinsic = Some(size));
+            host.told().changed(Subject::Intrinsic);
+        }
     }
 
     pub fn content_rect(&self) -> Rect {
-        self.0.content_rect.get()
+        self.state().content_rect.get()
     }
 
-    pub fn to_host(&self, rect: Rect) -> Rect {
-        rect.scaled(self.ratio().recip())
+    pub(crate) fn ratio(&self) -> f32 {
+        self.state().scale.get().ratio
     }
 
-    pub fn occlude(&self, rect: Rect) {
-        self.0.host.occlude(self.to_host(rect));
-    }
-
-    /// Tells the host where the shown view's content is.
-    pub fn report_content(&self, rect: Rect) {
-        self.0.host.report_content(self.to_host(rect));
-    }
-
-    /// Reports where the editor's content was laid out, in the frame's points: `placed` tells of a
-    /// move here, in the layout that moved it. Where an editor with a camera is first is heard in
-    /// the next frame, as the host sets the camera by it: until then the editor would load what it
-    /// never shows.
-    pub fn place_content(&self, rect: Rect) {
-        self.0.content_rect.set(rect);
-        let (host, shown) = (&self.0.host, &self.0.shown);
-        let placed = shown.placed.get();
-        if placed == rect {
-            return;
-        }
-        if !placed.is_positive() && host.capabilities().pan_and_zoom {
-            host.request_frame_in(std::time::Duration::ZERO);
-            return;
-        }
-        shown.placed.set(rect);
-        shown.tell();
-    }
-
-    /// Reports where the editor's canvas was laid out, in the frame's points: `canvas()` is
-    /// the camera in its own points from then on, and tells of it here.
-    pub fn place_canvas(&self, rect: Rect) {
-        let shown = &self.0.shown;
-        if shown.canvas_rect.get() == rect {
-            return;
-        }
-        shown.canvas_rect.set(rect);
-        // A preview is drawn through no camera, which only its frame knows it is (`begin_frame`).
-        let framed = shown.world.get().is_some();
-        shown.canvas.set(self.canvas_view().filter(|_| framed));
-        shown.tell();
-    }
-
-    fn view_rect(&self) -> Option<Rect> {
+    pub(crate) fn view_rect(&self) -> Option<Rect> {
         let ratio = self.ratio();
-        self.0.host.view().map(|rect| rect.scaled(ratio))
+        self.host().view().map(|rect| rect.scaled(ratio))
     }
 
-    fn view_scale(&self) -> f32 {
-        self.0.host.view_scale().unwrap_or(1.0)
+    pub(crate) fn view_scale(&self) -> f32 {
+        self.host().view_scale().unwrap_or(1.0)
     }
 
     /// The camera in the frame's points: where the world's origin shows in the frame, which
     /// is what the host's view and the room of `fit` are in.
-    fn frame_view(&self) -> Option<CanvasView> {
+    pub(crate) fn frame_view(&self) -> Option<CanvasView> {
         let scale = self.view_scale();
         self.view_rect()
             .map(|rect| CanvasView::new(rect.min, scale))
     }
 
     /// The camera in the points of the editor's canvas.
-    fn canvas_view(&self) -> Option<CanvasView> {
-        let corner = self.0.shown.canvas_rect.get().min.to_vec2();
+    pub(crate) fn canvas_view(&self) -> Option<CanvasView> {
+        let corner = self.state().shown.canvas_rect.get().min.to_vec2();
         self.frame_view()
             .map(|view| CanvasView::new(view.origin - corner, view.scale))
     }
 
     pub fn pan(&self, delta: Vec2) {
-        self.0.host.pan_view(delta / self.ratio());
+        let change = ViewChange::Pan(delta / self.ratio());
+        self.host().change_view(change);
     }
 
     /// Zooms by `factor` from where the camera looks, or goes to: a step of zooming in or out.
     pub fn zoom(&self, factor: f32) {
-        self.0.host.zoom_view(factor);
+        self.host().change_view(ViewChange::Zoom(factor));
     }
 
     /// Zooms to `scale`, what is in the middle of the content staying there.
     pub fn zoom_to(&self, scale: f32) {
-        let middle = self.0.content_rect.get().center();
+        let middle = self.state().content_rect.get().center();
         if let Some(view) = self.frame_view() {
             self.show_at(middle, view.to_canvas(middle), Some(scale));
         }
@@ -519,121 +515,24 @@ impl EditorCore {
 
     /// Has the world's point `world` show at `at`, in the frame's points, at `scale`, or at the
     /// scale the camera has or goes to.
-    fn show_at(&self, at: Pos2, world: Pos2, scale: Option<f32>) {
+    pub(crate) fn show_at(&self, at: Pos2, world: Pos2, scale: Option<f32>) {
         let ratio = self.ratio();
-        self.0.host.show_view(ViewTarget {
+        self.host().change_view(ViewChange::Show(ViewTarget {
             world: Pos2::new(world.x / ratio, world.y / ratio),
             at: Pos2::new(at.x / ratio, at.y / ratio),
             scale,
-        });
+        }));
     }
 
     pub fn pan_drag(&self) {
-        self.0.host.pan_drag_view();
-    }
-
-    pub fn keep_fitted(&self, area: Option<FitArea>) {
-        self.0.host.keep_fitted(area);
-    }
-
-    pub(crate) fn fit_view(&self) {
-        self.0.host.fit_view();
+        self.host().change_view(ViewChange::PanDrag);
     }
 
     pub fn reveal(&self, target: Rect) {
         if self.frame_view().is_some() {
-            let middle = self.0.content_rect.get().center();
+            let middle = self.state().content_rect.get().center();
             self.show_at(middle, target.center(), None);
         }
-    }
-
-    /// For a toolkit: `take`, which calls `begin_frame`, takes the turns of an editor nothing shows
-    /// (`Opening::Host`, `Opening::Artifact`), which no frame does. It is kept for as long as this
-    /// is, so it holds none of it.
-    pub fn on_turn(&self, take: impl Fn() + 'static) {
-        *self.0.turn.borrow_mut() = Some(Rc::new(take));
-    }
-
-    pub(crate) fn take_turn(&self) {
-        let take = self.0.turn.borrow().clone();
-        match take {
-            Some(take) => take(),
-            None => self.begin_frame(|| {}),
-        }
-    }
-
-    pub fn begin_frame(&self, settle: fn()) {
-        let inner = &self.0;
-        let ratio = self.ratio();
-        let rescaled = inner.seen_ratio.replace(Some(ratio)) != Some(ratio);
-        let pushed = inner.pushed.replace(false) | rescaled;
-        if pushed {
-            inner.host.flush_changes();
-        }
-        let mut due = std::mem::take(&mut *inner.contents.due.borrow_mut());
-        if pushed {
-            due.extend(inner.host.updated_content());
-        }
-        self.pump(due);
-        let wakes = inner.wakes.borrow().clone();
-        for (_, woken, run) in wakes {
-            if woken.swap(false, Ordering::AcqRel) {
-                run();
-            }
-        }
-        let (host, shown) = (&inner.host, &inner.shown);
-        shown.placed.set(inner.content_rect.get());
-        if pushed {
-            let in_frame = |rect: Rect| rect.scaled(ratio);
-            shown.chrome.set(host.chrome_shown());
-            shown
-                .placed_content
-                .set(host.placed_content().map(in_frame));
-            shown.frame_anchor.set(host.frame_anchor().map(in_frame));
-            shown.editable.set(host.editable());
-            shown.presenting.set(host.presenting());
-            shown.on_canvas.set(host.on_canvas());
-            shown.on_phone.set(host.on_phone());
-            shown.visible.set(host.visible());
-            let scale = self.view_scale();
-            let world = |rect: Rect| rect.size() / scale.max(f32::EPSILON);
-            shown.canvas.set(self.canvas_view());
-            shown.world.set(self.view_rect().map(world));
-            shown.scale.set(scale);
-        }
-        let pixels_per_point = inner.scale.get().pixels_per_point;
-        shown.pixels_per_point.set(pixels_per_point);
-        shown.tell();
-        if pushed || inner.children.take_moved() {
-            inner.children.follow(host);
-        }
-        if pushed {
-            host.tell_happened(settle);
-        }
-    }
-
-    fn pump(&self, blocks: Vec<Option<Uuid>>) {
-        let pumps: Vec<_> = {
-            let held = self.0.contents.pumps.borrow();
-            let mut pumped = HashSet::default();
-            blocks
-                .into_iter()
-                .filter(|block| pumped.insert(*block))
-                .filter_map(|block| held.get(&block).cloned())
-                .collect()
-        };
-        for pump in pumps {
-            pump();
-        }
-    }
-
-    pub fn add_child(
-        &self,
-        on_state: impl Fn(&ChildState) + 'static,
-        on_details: impl Fn() + 'static,
-        on_focus: impl Fn() + 'static,
-    ) -> PlacedChild {
-        self.0.children.add(on_state, on_details, on_focus)
     }
 }
 

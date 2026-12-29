@@ -13,8 +13,8 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{
-    ChildBlock, ChildBlockHandle, ChildMode, ChildTarget, Editor, HostPanel, HostWindowId, Loaded,
-    TopBar,
+    ChildBlock, ChildBlockHandle, ChildMode, ChildTarget, Editor, EditorExt, HostPanel,
+    HostWindowId, Loaded, TopBar,
 };
 use be_sdk_shell::{
     BlockTab, ClosedTab, PanelStatus, PanelWindow, ProgramTab, ProgramWindow, UnshownWindows,
@@ -147,7 +147,7 @@ fn WorkspaceBody(shell: Shell) -> NodeId {
         },
     );
     let surface = NodeRef::new();
-    workspace.editor().content(&surface);
+    workspace.editor().frame(&surface);
     workspace_actions(shell);
     let block_tabs = workspace.block_tabs();
     let top_windows = workspace.program_tabs();
@@ -224,9 +224,9 @@ fn workspace_actions(shell: Shell) {
     let Shell {
         workspace, sheet, ..
     } = shell;
-    let host = workspace.host();
+    let editor = workspace.editor();
     Action::new("workspace.quick-open", "Go to a file", move || {
-        host.open_palette(be_sdk_beui::PaletteMode::Blocks)
+        editor.open_palette(be_sdk_beui::PaletteMode::Blocks)
     })
     .glyph(ICON_SEARCH)
     .shortcut(Chord::ctrl(Key::K))

@@ -16,7 +16,8 @@ use be_sdk_api::{HoldsSecrets, ReplicaFrame};
 use be_sdk_type_guest::editor::{FromEditor, ToEditor};
 use uuid::Uuid;
 
-use crate::{EditorHost, GraphCommand, ShellRequest};
+use crate::host::Host;
+use crate::{ShellRequest, graph::GraphCommand};
 
 struct Held {
     content_type: Uuid,
@@ -39,7 +40,7 @@ pub(crate) struct Link {
 }
 
 /// Hands `value`, what a watch of `subject` answered, to the editor's host.
-fn deliver(host: &EditorHost, subject: BlockSubject, value: BlockValue) {
+fn deliver(host: &Host, subject: BlockSubject, value: BlockValue) {
     match (subject, value) {
         (BlockSubject::Blocks(query), BlockValue::Blocks(Ok(listed))) => {
             let listed = listed.into_iter().map(crate::BlockInfo::decode);
@@ -122,7 +123,7 @@ impl Link {
         self.closing = true;
     }
 
-    pub(crate) fn exchange(&mut self, instance: EditorInstanceId, host: &EditorHost) {
+    pub(crate) fn exchange(&mut self, instance: EditorInstanceId, host: &Host) {
         self.instance = Some(instance);
         send_graph(self.instance, host);
         self.watch(host);
@@ -138,7 +139,7 @@ impl Link {
         }
     }
 
-    fn watch(&mut self, host: &EditorHost) {
+    fn watch(&mut self, host: &Host) {
         if let Some(watched) = host.take_content_watch() {
             let own = self.own.map(|(block, _)| block);
             self.replicas.retain(|block, held| {
@@ -157,7 +158,7 @@ impl Link {
                 let watch = Rc::new(under(parent, || blocks::BlockWatch::new(subject)));
                 let host = host.clone();
                 follow(
-                    host.waker(),
+                    host.waker.clone(),
                     &watch,
                     blocks::BlockWatch::next,
                     move |value| {
@@ -179,7 +180,7 @@ impl Link {
                 }));
                 let (host, asked) = (host.clone(), search.clone());
                 follow(
-                    host.waker(),
+                    host.waker.clone(),
                     &watch,
                     blocks::SearchWatch::next,
                     move |results| {
@@ -193,7 +194,7 @@ impl Link {
             let watch = Rc::new(self.under(blocks::ShowRequests::new));
             let host = host.clone();
             follow(
-                host.waker(),
+                host.waker.clone(),
                 &watch,
                 blocks::ShowRequests::next,
                 move |requests| {
@@ -206,7 +207,7 @@ impl Link {
         }
     }
 
-    fn hold(&mut self, host: &EditorHost, block: Uuid, content_type: Uuid) {
+    fn hold(&mut self, host: &Host, block: Uuid, content_type: Uuid) {
         if self
             .replicas
             .get(&block)
@@ -227,7 +228,7 @@ impl Link {
                 if let Some(message) = ToEditor::decode(&frame.bytes)
                     && host.receive_from_replica(shown, message)
                 {
-                    host.waker().wake();
+                    host.waker.wake();
                 }
             }
         });
@@ -244,7 +245,7 @@ impl Link {
 
     fn send(
         &mut self,
-        host: &EditorHost,
+        host: &Host,
         block: Option<Uuid>,
         message: FromEditor,
     ) -> Option<FromEditor> {
@@ -272,7 +273,7 @@ impl Link {
             secrets: held.secrets.get(),
         });
         let room = Rc::downgrade(&held.window);
-        let waker = host.waker();
+        let waker = host.waker.clone();
         spawn(async move {
             let _ = accepted.await;
             let Some(room) = room.upgrade() else {
@@ -289,14 +290,14 @@ impl Link {
         None
     }
 
-    fn send_frames(&mut self, host: &EditorHost) {
+    fn send_frames(&mut self, host: &Host) {
         host.take_outgoing(|block, message| self.send(host, block, message));
     }
 }
 
 /// Sends the graph changes `host` holds, before any later call: a host call sends them first
-/// (`EditorHost::ask`), so the host hears of a block made before a call about it.
-pub(crate) fn send_graph(instance: Option<EditorInstanceId>, host: &EditorHost) {
+/// (`Host::ask`), so the host hears of a block made before a call about it.
+pub(crate) fn send_graph(instance: Option<EditorInstanceId>, host: &Host) {
     for command in host.take_graph_commands() {
         let made = match command {
             GraphCommand::Create {
@@ -334,7 +335,7 @@ pub(crate) fn send_graph(instance: Option<EditorInstanceId>, host: &EditorHost) 
                 spawn(async move {
                     if defined.await.is_err() {
                         host.definition_refused(id);
-                        host.waker().wake();
+                        host.waker.wake();
                     }
                 });
                 continue;

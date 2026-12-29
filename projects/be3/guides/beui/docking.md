@@ -256,7 +256,7 @@ close the documents opened from it, and from them, that are still in its tab. Wh
 
 Neither moves the keyboard into the tab where it is elsewhere, in the files that opened it.
 `DockingLayout::give_keyboard` (`DockRequest::GiveKeyboard`) does, for one the person goes on in: a double
-click on a file (`EditorHost::go_to_block`).
+click on a file (`Editor::open` of an `OpenRequest` that goes to it).
 
 Opening a page the one shown was itself opened from, however far back, goes back to it, so back always
 ends. Those between stay open. One gone back from or past that stays open forgets what it was opened from,

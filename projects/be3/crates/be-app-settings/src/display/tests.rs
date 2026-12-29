@@ -8,9 +8,10 @@ use be_sdk_beui::be_block_content::{BlockContent, Root};
 use be_sdk_beui::beui::native::Document;
 use be_sdk_beui::beui::native::Shape;
 use be_sdk_beui::beui::{Color32, Key, Modifiers, Vec2};
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use be_sdk_beui::{
-    BlockInfo, BlockParent, EditorHost, HostDisplay, HostEffects, HostPreferenceSources,
-    OwnedEditor, PowerAvailability,
+    BlockInfo, BlockParent, HostDisplay, HostEffects, HostPreferenceSources, PowerAvailability,
 };
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
@@ -83,11 +84,11 @@ struct Harness {
 
 impl Harness {
     fn new() -> Self {
-        Self::with_host(EditorHost::default())
+        Self::with_host(Host::default())
     }
 
     fn in_a_session(displays: Vec<HostDisplay>) -> Self {
-        let host = EditorHost::default();
+        let host = Host::default();
         host.set_watched::<DisplaysWatch>(&displays);
         host.set_watched::<DesktopBarWatch>(&true);
         host.set_watched::<PowerWatch>(&PowerAvailability::default());
@@ -97,19 +98,19 @@ impl Harness {
     }
 
     fn in_a_window() -> Self {
-        let host = EditorHost::default();
+        let host = Host::default();
         host.set_watched::<DesktopBarWatch>(&true);
         let mut harness = Self::with_host(host);
         harness.editor.set_size(Vec2::new(800.0, SESSION_HEIGHT));
         harness
     }
 
-    fn with_host(host: EditorHost) -> Self {
+    fn with_host(host: Host) -> Self {
         let block = Uuid::new_v4();
         let client = Uuid::new_v4();
         host.set_editable(true);
         host.set_client_id(client);
-        let editor = OwnedEditor::new(host, block);
+        let editor = open(&host, block);
         let mut harness = Self {
             editor: BeuiTest::new(editor),
             block,

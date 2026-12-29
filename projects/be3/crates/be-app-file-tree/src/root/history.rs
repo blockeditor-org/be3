@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::{Editor, OwnHistory, Stepped};
+use be_sdk_beui::{Editor, EditorExt, OwnHistory, Stepped};
 use uuid::Uuid;
 
 /// How many acts are kept: the oldest go.
@@ -9,7 +9,7 @@ pub(crate) const MAX_ACTS: usize = 100;
 
 /// What the person did to the files in this pane, which the pane's undo takes back: exactly
 /// that, and nothing done elsewhere. It lasts while the pane is open. Each act is the changes it
-/// asked the host for, by the ids the host takes them back by (`EditorHost::step_changes`).
+/// asked the host for, by the ids the host takes them back by (`Editor::step_changes`).
 #[derive(Clone, Copy)]
 pub(crate) struct History {
     editor: Editor,
@@ -86,7 +86,7 @@ impl History {
             }
         });
         let history = *self;
-        let asked = self.editor.host().step_changes(&act, !redo);
+        let asked = self.editor.step_changes(&act, !redo);
         let _ = self
             .editor
             .then(asked, move |stepped| history.stepped(&act, redo, stepped));
