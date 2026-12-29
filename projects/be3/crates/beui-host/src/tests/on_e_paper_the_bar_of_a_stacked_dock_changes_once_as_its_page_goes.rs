@@ -35,8 +35,9 @@ fn on_e_paper_the_bar_of_a_stacked_dock_changes_once_as_its_page_goes() {
     // Each title, where it is and whether it is there.
     let bar = |harness: &Harness| -> Vec<(Rect, f32)> {
         let document = harness.document();
-        let titles = document.find_test_ids("dock.stack.title").into_iter();
-        let titles = titles.map(|title| {
+        let titles = ["dock.below.stack.title", "dock.stack.title"];
+        let titles = titles.map(|title| document.find_test_id(title));
+        let titles = titles.into_iter().flatten().map(|title| {
             let frame = document.arena.kind_of::<FrameNode>(title);
             let there = document.arena.get_as(frame.expect("it is a frame")).opacity;
             let name = document.children(title)[0];

@@ -26,9 +26,9 @@ fn drawn(harness: &Harness) -> (Vec<f32>, Vec<f32>) {
         .map(|(_, pane)| pane.rect.center().x - bar.left())
         .collect();
     cuts.sort_by(f32::total_cmp);
-    let mut titles = document.find_test_ids("dock.stack.title");
-    titles.sort_by_key(|title| document.paint_order(*title));
-    let there = titles.into_iter().map(|title| {
+    let titles = ["dock.below.stack.title", "dock.stack.title"];
+    let titles = titles.map(|title| document.find_test_id(title));
+    let there = titles.into_iter().flatten().map(|title| {
         let frame = document.arena.kind_of::<FrameNode>(title);
         document.arena.get_as(frame.expect("it is a frame")).opacity
     });
