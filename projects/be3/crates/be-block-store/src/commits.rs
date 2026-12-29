@@ -158,11 +158,10 @@ impl<S: ObjectStore> CommitStore<S> {
         Ok(held)
     }
 
-    /// Commit `id`, unless the store lacks it or the key it is sealed under, or it is damaged, as
-    /// the head a blank is written over may be: what that holds of an order is not to be told.
+    /// Commit `id`, unless the store lacks it (`try_get`) or the key it is sealed under.
     fn known(&self, id: CommitId) -> Result<Option<Commit>, StoreError> {
         match self.try_get(id) {
-            Err(StoreError::MissingKey(_) | StoreError::Corrupt) => Ok(None),
+            Err(StoreError::MissingKey(_)) => Ok(None),
             commit => commit,
         }
     }
@@ -189,13 +188,14 @@ impl<S: ObjectStore> CommitStore<S> {
     pub fn get(&self, id: CommitId) -> Result<Commit, StoreError> {
         match self.try_get(id)? {
             Some(commit) => Ok(commit),
-            // The vault's own error for what it does not hold.
+            // The vault's own error for what it does not hold, or holds damaged.
             None => self.vault.get_value(id.hash()),
         }
     }
 
     /// Commit `id`, or none where the vault does not hold it: one the vault let go of is never
-    /// answered from what was decoded of it.
+    /// answered from what was decoded of it. One held damaged counts as one it does not hold, so
+    /// that the history of what was written over it reads (`get` says what is wrong with it).
     pub fn try_get(&self, id: CommitId) -> Result<Option<Commit>, StoreError> {
         if !self.has(id)? {
             self.decoded().forget(id);
@@ -205,7 +205,10 @@ impl<S: ObjectStore> CommitStore<S> {
         if let Some(commit) = kept {
             return Ok(Some(commit));
         }
-        let commit: Commit = self.vault.get_value(id.hash())?;
+        let commit: Commit = match self.vault.get_value(id.hash()) {
+            Err(error) if error.is_damaged() => return Ok(None),
+            commit => commit?,
+        };
         self.decoded().keep(id, &commit);
         Ok(Some(commit))
     }

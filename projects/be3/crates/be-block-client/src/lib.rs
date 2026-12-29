@@ -281,12 +281,10 @@ impl ClientError {
     /// Why the bytes asked for do not read, where they were had and are at fault, so that reading
     /// them again fails the same.
     pub fn misread(&self) -> Option<Misread> {
-        use StoreError::{ChunkTooLarge, Corrupt, Encoding, Newer};
         match self {
             Self::Content(error) => Some(error.misread()),
-            Self::Store(Encoding(error)) => Some(Misread::of(error)),
-            Self::Store(Newer) => Some(Misread::Newer),
-            Self::Store(Corrupt | ChunkTooLarge) => Some(Misread::Damaged),
+            Self::Store(error) if error.is_newer() => Some(Misread::Newer),
+            Self::Store(error) if error.is_damaged() => Some(Misread::Damaged),
             _ => None,
         }
     }

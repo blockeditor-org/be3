@@ -4785,9 +4785,12 @@ impl<S: ObjectStore> Peer<S> {
         if !self.try_fetch(commit.hash()).await? {
             return Ok(false);
         }
-        // Fetched but gone at once: the store lost it, which is not the server's pruning.
-        let Some(held) = self.commits.try_get(commit)? else {
-            return Err(ClientError::MissingObject(commit.hash()));
+        let held = match self.commits.try_get(commit)? {
+            Some(held) => held,
+            // Damaged: it loads as nothing's base.
+            None if self.commits.has(commit)? => return Ok(false),
+            // Fetched but gone at once: the store lost it, which is not the server's pruning.
+            None => return Err(ClientError::MissingObject(commit.hash())),
         };
         let vault = self.commits.vault();
         loop {
@@ -4969,9 +4972,9 @@ impl<S: ObjectStore> Peer<S> {
         if self.whole.lock().unwrap().contains(&head) {
             return Ok(true);
         }
-        let whole = match self.commits.try_get(head)? {
-            Some(commit) => self.commits.vault().holds_all(&commit.manifest)?,
-            None => false,
+        let whole = match self.commits.has(head)? {
+            true => (self.commits.vault()).holds_all(&self.commits.get(head)?.manifest)?,
+            false => false,
         };
         if whole {
             self.whole.lock().unwrap().insert(head);

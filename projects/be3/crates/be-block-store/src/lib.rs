@@ -36,6 +36,16 @@ impl StoreError {
             _ => false,
         }
     }
+
+    /// Whether the bytes were had and are at fault, so that reading them again fails the same:
+    /// neither missing, nor sealed under a key not held here, nor a newer build's.
+    pub fn is_damaged(&self) -> bool {
+        match self {
+            Self::Corrupt | Self::ChunkTooLarge => true,
+            Self::Encoding(error) => !error.is_newer(),
+            _ => false,
+        }
+    }
 }
 
 impl fmt::Display for StoreError {
