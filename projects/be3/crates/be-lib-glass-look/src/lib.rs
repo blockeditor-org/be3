@@ -59,8 +59,8 @@ pub struct GlassLook {
     /// How much of each colour it lets through however thick it is: all of it, unless it is stained
     /// glass.
     pub passes: [f32; 3],
-    /// How much of each colour is left at the rim of its bevels and on its sides, highlights too: all of
-    /// it, unless its edges could not be told from a bright page.
+    /// How much of each colour is left at the rim of its bevels, highlights too, and ever more of it along
+    /// its sides: all of it, unless its edges could not be told from a bright page.
     pub outline: [f32; 3],
     /// The light round about, as linear red, green and blue, which its edges mirror.
     pub around: [f32; 3],

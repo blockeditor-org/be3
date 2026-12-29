@@ -25,7 +25,7 @@ struct Piece {
   edge: vec4f,        // its edges' colour; stain: over 0 at most, under 0 at least, 0 none
   absorption: vec4f,  // and how much of its edges' colour they have
   passes: vec4f,      // what it lets through of each colour, however thick
-  outline: vec4f,     // what is left of each colour at its rim and on its sides
+  outline: vec4f,     // what is left of each colour at its rim, and less so along its sides
   around: vec4f,      // the light round about, linear
   plate: vec4f,       // linear
 };
@@ -331,7 +331,11 @@ fn trace(dir: vec3f, slab: u32) -> Traced {
     let p = ro + rd * h.at.x;
     if (layer == 0) {
       entry = p.xy;
-      outline = mix(vec3f(1.0), P.outline.rgb, smoothstep(0.02, 0.45, 1.0 - abs(n.z)));
+      // Strongest at the rim of the face, it clears along the side, where the page is seen through it.
+      let D = slabs[slab].depth;
+      let along = clamp((p.z - D.x + D.y - P.shape.x) / (2.0 * D.y - P.shape.x), 0.0, 1.0);
+      let strength = smoothstep(0.02, 0.45, 1.0 - abs(n.z)) * (1.0 - sqrt(along));
+      outline = mix(vec3f(1.0), P.outline.rgb, strength);
     }
     // Light that leaves one piece's side goes into another beside it, but no further along.
     if (any(abs(p.xy - entry) > vec2f(G.reach.z * P.shape.y))) { break; }
