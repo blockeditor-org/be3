@@ -23,6 +23,7 @@ fn an_editor_can_read_and_edit_a_block_it_watches() {
     );
     let mut editor = Editor::open(own, CounterContent::CONTENT_TYPE);
     editor.to_replica(own, CounterContent::CONTENT_TYPE, &FromEditor::Resend);
+    counted(own, 0);
 
     let unknown = Uuid::new_v4();
     editor.replica(unknown, Uuid::from_u128(0xdead_beef));
