@@ -942,15 +942,8 @@ impl<S: ObjectStore> Vault<S> {
             }
             Ok(true)
         })?;
-        // Exactly, since a buffer that grows holds its bytes twice, and memory never shrinks in
-        // wasm. What the manifest claims to hold is not known to be so, so it is bounded by what
-        // the chunks its nodes name can.
-        let expected = (end - offset).min(chunks.len() as u64 * packing::LONGEST as u64);
+        // Grown as chunks open: what the manifest and its nodes claim to hold is not known to be so.
         let mut data = Vec::new();
-        usize::try_from(expected)
-            .ok()
-            .and_then(|expected| data.try_reserve_exact(expected).ok())
-            .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::OutOfMemory))?;
         for (chunk, position) in chunks {
             let sealed = self
                 .store
@@ -959,6 +952,8 @@ impl<S: ObjectStore> Vault<S> {
             let plain = self.keys.open_chunk(&sealed, chunk.length)?;
             let start = usize::try_from(offset.saturating_sub(position)).unwrap_or(0);
             let stop = usize::try_from((end - position).min(u64::from(chunk.length))).unwrap_or(0);
+            data.try_reserve(stop - start)
+                .map_err(|_| std::io::Error::from(std::io::ErrorKind::OutOfMemory))?;
             data.extend_from_slice(&plain[start..stop]);
         }
         Ok(data)
