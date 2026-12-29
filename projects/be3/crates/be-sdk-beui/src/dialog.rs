@@ -30,7 +30,9 @@ impl DialogControl {
 #[component]
 pub(crate) fn AppDialog(
     editor: Editor,
-    control: Rc<Cell<Option<DialogControl>>>,
+    /// Filled with what lays it out in the frame its placer gives it; without one it is laid out as
+    /// in a wide one.
+    control: Option<Rc<Cell<Option<DialogControl>>>>,
     #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
     let narrow = create_signal(false);
@@ -57,11 +59,13 @@ pub(crate) fn AppDialog(
             keep(toolkit.on_dismiss(move |()| dismiss.call(())));
         }
     });
-    control.set(Some(DialogControl {
-        narrow,
-        inset,
-        modal,
-    }));
+    if let Some(control) = control {
+        control.set(Some(DialogControl {
+            narrow,
+            inset,
+            modal,
+        }));
+    }
     on_key(
         KeyAt::Root,
         KeyPhase::Bubble,
