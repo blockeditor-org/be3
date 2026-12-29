@@ -369,9 +369,6 @@ struct Stack {
     name: String,
     commands: Option<worker::CommandPost>,
     nudges: Option<nudge::Nudges>,
-    /// Dropped as the stack stops, which has the worker close its connection
-    /// (`Inbox::stopped`).
-    _stopping: tokio::sync::oneshot::Sender<()>,
     held: std::collections::HashSet<Uuid>,
     /// The blocks whose version status each owner shows (`want_versions`).
     versioned: std::collections::HashMap<Owner, Vec<Uuid>>,
@@ -504,6 +501,10 @@ impl Stack {
 
 impl Drop for Stack {
     fn drop(&mut self) {
+        // The connection is shared (`link::signed_in`): closed now rather than once the worker
+        // hears it stopped, so whatever asks for one next (the organizations listed for the
+        // next, the next stack) is handed a new one rather than this, closed under it.
+        worker::cut_off(&self.shared);
         self.commands = None;
         self.nudges = None;
         #[cfg(any(not(target_arch = "wasm32"), be_guest))]
@@ -792,7 +793,6 @@ pub fn start(config: Config) {
     set_guest(false);
     let (commands, receiver) = worker::command_channel();
     let (nudges, nudged) = nudge::channel();
-    let (stopping, stopped) = tokio::sync::oneshot::channel();
     let sent = Arc::new(AtomicUsize::new(0));
     let handover = Arc::new(seen::Handover::default());
     let account = config.account;
@@ -827,7 +827,6 @@ pub fn start(config: Config) {
         commands: receiver,
         nudged,
         handover: Arc::clone(&handover),
-        stopped,
     };
     // Natively the worker is a thread of this process, which a test reaches into; in a guest a
     // task on the guest's executor.
@@ -849,7 +848,6 @@ pub fn start(config: Config) {
         name,
         commands: Some(commands),
         nudges: Some(nudges),
-        _stopping: stopping,
         held: std::collections::HashSet::new(),
         versioned: std::collections::HashMap::new(),
         handover,
@@ -909,9 +907,10 @@ pub fn installed_for(account: Uuid, organization: Uuid) -> bool {
 
 /// Stops the stack. It first waits, as a flush does and no longer, for the server to order the
 /// edits on their way to it, which closing the connection would lose. Then it closes the
-/// connection so whatever the worker waits on fails at once, and the worker carries out what still
-/// waits its turn, offline, and keeps what open replicas hold as local commits. Returns without waiting for the worker; the next stack's
-/// worker waits for it (use `stop_and_wait` where the process ends or its files go).
+/// connection so whatever the worker waits on fails at once, and the worker carries out what
+/// still waits its turn, offline, and keeps what open replicas hold as local commits. Returns
+/// without waiting for the worker; the next stack's worker waits for it (use `stop_and_wait`
+/// where the process ends or its files go).
 pub fn stop() {
     let running = stack()
         .lock()
@@ -934,19 +933,6 @@ fn stop_now() {
     if let Some(mut stack) = stack {
         let taken = stack.catch_up();
         stack.handover.close();
-        // The connection is shared (`link::signed_in`): closed now rather than once the worker
-        // hears it stopped, so whatever asks for one next (the organizations listed for the
-        // next, the next stack) is handed a new one rather than this, closed under it.
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(connection) = stack
-            .shared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .connection
-            .take()
-        {
-            connection.close();
-        }
         let mut kept = OWN_INVITATIONS
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -1017,8 +1003,9 @@ pub async fn stop_and_tell() -> be_wasm_stack_api::StackStopped {
     send_flush(move |unsaved| {
         let _ = done.send(unsaved);
     });
+    // Whether nothing was left to carry out nor to send.
     let sent = async {
-        let _ = sealed.await;
+        let kept_all = sealed.await.is_ok_and(|unsaved| unsaved == 0);
         loop {
             let shown = handover.shown();
             take_updates();
@@ -1028,7 +1015,7 @@ pub async fn stop_and_tell() -> be_wasm_stack_api::StackStopped {
                 (drained || !seen.connected).then_some(seen.connected)
             });
             if let Some(drained) = drained.unwrap_or(Some(false)) {
-                break drained;
+                break drained && kept_all;
             }
             handover.shown_past(shown).await;
         }
@@ -1038,15 +1025,13 @@ pub async fn stop_and_tell() -> be_wasm_stack_api::StackStopped {
         futures_util::future::Either::Left((sent, _)) => sent,
         futures_util::future::Either::Right(_) => false,
     };
-    let status = status();
-    let unsent = !sent && !status.local && status.waiting > 0;
     stop_now();
     platform::stopped().await;
     // As the worker left them once it ended.
     let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
     be_wasm_stack_api::StackStopped {
         lost: u32::try_from(held.undurable + held.unwritten + held.importing).unwrap_or(u32::MAX),
-        unsent,
+        unsent: !sent && !held.local && held.waiting > 0,
     }
 }
 
@@ -1091,24 +1076,22 @@ fn ask_again(afresh: bool) {
 #[cfg(any(not(target_arch = "wasm32"), be_guest))]
 const FLUSH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
-/// Seals what the open blocks owe and waits for the worker to answer, then returns what closing
-/// now would lose, as the worker counted it when it answered: open blocks whose edits the
-/// device's journal does not hold yet, commands sent before the flush that still wait their turn
-/// (behind an upload or the server lane), and unfinished imports. Commands sent after the flush
-/// do not count. When the worker does not answer in time, and on the web, which cannot wait, it
-/// is `status().unsaved` as read before the flush.
-pub fn flush() -> usize {
-    let unsaved = status().unsaved;
+/// Seals what the open blocks owe and waits for the worker to answer, for a while, and on the web,
+/// which cannot wait, not at all.
+pub fn flush() {
     let (done, sealed) = std::sync::mpsc::channel();
-    send_flush(move |unsaved| {
-        let _ = done.send(unsaved as usize);
+    send_flush(move |_| {
+        let _ = done.send(());
     });
-    platform::await_flush(sealed).unwrap_or(unsaved)
+    platform::await_flush(sealed);
 }
 
-/// Has the worker flush, answering `flushed` with what ending now would lose (`flush`). What this
-/// device keeps is written here first: the worker may wait on a server gone silent until whoever
-/// flushes has ended.
+/// Has the worker flush, answering `flushed` with what ending the process now would lose, as the
+/// worker counts it when it answers: open blocks whose edits the device's journal does not hold
+/// yet, commands sent before the flush that still wait their turn (behind an upload or the server
+/// lane), and unfinished imports. Commands sent after the flush do not count. What this device
+/// keeps is written here first: the worker may wait on a server gone silent until whoever flushes
+/// has ended.
 fn send_flush(flushed: impl FnOnce(u64) + Send + 'static) {
     let running = with_stack(|stack| {
         let shared = Arc::clone(&stack.shared);
