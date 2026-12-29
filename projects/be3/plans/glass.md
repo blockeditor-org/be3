@@ -141,14 +141,6 @@ and its lists of files are never glass.
   glass one. They need `OnPanel` (What the materials lack).
 - **Only the paint changes.** The same rects and radii with glass off.
 
-### The edge of a sliding page
-
-A page that slides over another (`BackSlide` and the dock's own slides) stays solid. Its leading edge is a slab's: a little of the lamps' light along it and, while it is
-on the far side of the window's middle, its side in perspective, which is 2 points wide where the page starts. It is nearly what a slide
-looks like today, by the geometry and light of the bars and not a second effect. Only that strip is traced: the page is not sampled and
-nothing is frosted. It is the same in every styled slide, the floating bar stays over it and still, and with glass off and in E-paper a slide looks
-as it does today.
-
 ### The app protocol (be-sdk-api)
 
 - `ScreenRequest.effects`: the names of the effects the host draws under this view, of which glass is the only one yet. The root names it for
@@ -303,6 +295,3 @@ Its pictures take 31 MB on the phone and 85 MB at 4K, and nothing where glass is
    images of Settings on a phone and a page of cards on the desktop, in every theme with glass; a test finds the same rects with glass off, a card
    in a card and a card over a picture solid; the scroll of 30 cards is measured, within its bound, and recorded here. The user picks from
    pictures before any of it is built. Depends on: step 1. Crates: beui-components-styled, beui-core, be-sdk-root, be-lib-glass, be-host.
-11. **The edge of a sliding page.** As above. Done when: lavapipe images of the edge at a quarter, a half and three quarters of
-   the way, in the dark, OLED and light themes, and of a slide with glass off as it was; a test finds that a step of a slide traces only the edge's strip.
-   The user sees pictures before any of it lands. Depends on: step 1. Crates: beui-components-styled, beui-dock-host, be-lib-glass, be-host.

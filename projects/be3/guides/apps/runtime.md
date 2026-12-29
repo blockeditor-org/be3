@@ -671,7 +671,8 @@ past its panes, where the sides that face the middle of the window are seen (`Ey
 nothing further from a pixel than `be_lib_glass::REACH`, so what changed under a slab redraws the slab within that
 (`through_glass`), but for the insides of plates, and panes that came, went or changed redraw themselves and as
 much around them (`changed_glass`). A slab that comes or goes, or starts or stops being glass, moves those over it nearer or further, which are
-redrawn whole; so is one whose most frost changes. `Glazier` makes the pipelines on a thread of their own when the first slab is seen,
+redrawn whole; so is one whose most frost changes. One that is but the edge of a page
+sliding over another (`GlassLook::only`) moves none: only the strip its bevel and its side show in is drawn, and slabs over it take it for the page. `Glazier` makes the pipelines on a thread of their own when the first slab is seen,
 plain colours showing until they are ready, and lends all windows one picture and its copy, some 9 bytes a pixel, let
 go of once no window that is shown lists a slab.
 
