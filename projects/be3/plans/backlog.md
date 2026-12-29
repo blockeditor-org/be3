@@ -368,3 +368,15 @@ Done when:
   off**: a canvas under a text is 48 points short until the drop. Knowing its size exactly needs a
   second measured wrapper around the tool bars, and a rule for bars that wrap in a narrow place, or
   the page is laid out again for each place. Done when: the page doesn't move as the tab is dropped.
+
+## 98. Controls that do nothing for a moment
+
+- **Drive presses a disabled control and says nothing.** `click` on a disabled control passes, and
+  the test fails later, at what the press should have shown. Done when: `click` with the primary
+  button on a disabled control fails with a sentence naming it, and tests that press one on
+  purpose say so.
+- **Switching organizations asks about discarding while a save is under way.** In the block
+  stack's instance `be_host_stack::flush` cannot wait, so `StackState::switch_organization` asks
+  "Discard and switch" for any edit not saved at that moment, though the stack that stops keeps
+  the open edits and finishes its imports. Found by reading. Done when: it switches as `SwitchAccount`
+  does, with the question and its commands gone.
