@@ -19,7 +19,7 @@ mod tab_menu;
 #[cfg(test)]
 mod tests;
 
-use be_lib_stable_hash::HashMap;
+use be_lib_stable_hash::{HashMap, HashSet};
 use beui_view::types::AboveEmbeds;
 use keyboard::Awaiting;
 use std::cell::{Cell, RefCell};
@@ -514,7 +514,6 @@ struct State {
     areas: Memo<Vec<DockArea>>,
     names: Memo<Vec<String>>,
     works: Signal<HashMap<usize, Rect>>,
-    bars_away: Memo<bool>,
     /// The host it lends its bars to (`DockHost`'s `bars`): its answers, and where a lent bar's
     /// choices go, which forwards them while the host holds the bar.
     bars_lent: Option<BarsLent>,
@@ -2229,7 +2228,6 @@ pub(crate) struct DockConfig {
     pub(crate) holding_page: Signal<bool>,
     pub(crate) lingering: Signal<Vec<TabId>>,
     pub(crate) bar_band: Option<RenderFn<DockBarBandHandle, NodeId>>,
-    pub(crate) bars_away: Memo<bool>,
     pub(crate) bars_lent: Option<BarsLent>,
     pub(crate) bar_beside: Func<TabId, bool>,
     pub(crate) tab_key: Func<TabId, Option<String>>,
@@ -2305,7 +2303,6 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         areas,
         holding_page,
         lingering,
-        bars_away,
         bars_lent,
         bar_beside,
         tab_key,
@@ -2446,7 +2443,6 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         areas,
         names,
         works,
-        bars_away,
         bars_lent,
         bar_band: bar_band
             .unwrap_or_else(|| RenderFn::new(|handle: DockBarBandHandle| handle.body)),
@@ -4066,6 +4062,8 @@ fn EmptyPane(dock: State, leaf: LeafId) -> NodeId {
 #[derive(Clone, Copy)]
 pub(crate) struct BarsLent {
     pub(crate) hosted: Memo<Option<beui_dock::DockHosted>>,
+    /// The bars whose views the host has.
+    pub(crate) taken: Signal<HashSet<TabId>>,
     pub(crate) request: Callback<DockRequest>,
 }
 

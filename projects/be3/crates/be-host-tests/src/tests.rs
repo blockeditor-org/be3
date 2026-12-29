@@ -12,7 +12,9 @@ mod a_block_whose_app_keeps_stopping_stays_closed_until_it_is_tried_again;
 mod a_canvas_exported_from_the_files_with_its_editor_closed_becomes_an_image_that_follows_it;
 mod a_canvas_in_a_canvas_keeps_to_its_card_and_closes_when_pressed_outside;
 mod a_canvas_in_a_canvas_shows_its_tool_bar_in_place_of_the_outer_ones;
+mod a_canvas_in_a_text_has_its_tools_shown_in_every_frame_as_it_is_entered;
 mod a_canvas_in_a_text_takes_the_window_and_gives_it_back_with_its_picture;
+mod a_canvas_in_a_text_whose_tools_were_moved_shows_them_there_in_every_frame;
 mod a_canvas_pans_with_the_wheel_and_drags_and_zooms_with_ctrl;
 mod a_canvas_popped_out_into_a_window_hides_the_files_behind_it;
 mod a_canvas_revision_previews_under_its_revision_bar;
@@ -708,6 +710,50 @@ impl Shot {
             .filter(|(pixel, _)| apart(**pixel, *ground) > 80);
         drawn.map(|(_, count)| *count).sum()
     }
+}
+
+/// Adds a text with a canvas in it, and answers a point in the canvas.
+fn add_a_canvas_to_a_text(host: &mut HostTest) -> String {
+    add_to_my_files(host, "Text");
+    host.click("MultilineTextInput");
+    host.type_text("above\n");
+    host.click("#text.insert-block");
+    choose_type(host, "Canvas");
+    host.wait("Pane \"Canvas\"");
+    host.run(&["settle"]);
+    let (x, y, width, height) = host.place("Pane \"Canvas\"");
+    format!("{:.0},{:.0}", x + width / 2.0, y + height / 2.0)
+}
+
+/// A press at `inside` a canvas in a text enters it, which draws each frame late (`present late`):
+/// in every frame the page has the text's tools or all the canvas's, once each. The tree is a frame
+/// behind the picture, so this goes by that: by how much is drawn along each edge of the page that
+/// has tools.
+fn has_its_tools_in_every_frame_as_it_is_entered(host: &mut HostTest, inside: &str) {
+    let (left, top, width, _) = host.place("Pane \"Text\"");
+    let bottom = 720.0 - 110.0;
+    let edges = [
+        (left, top, width, 60.0),
+        (left, bottom, width, 110.0),
+        (left, top + 60.0, 60.0, bottom - top - 60.0),
+    ];
+    let drawn = |shot: Shot| edges.map(|edge| shot.ink(edge));
+    let texts = drawn(Shot::of(host, 1100.0));
+    host.run(&["present", "late"]);
+    host.run(&["step", "on"]);
+    host.run(&["--no-settle", "click", inside]);
+    let frames: Vec<_> = (0..14).map(|_| drawn(Shot::of(host, 1100.0))).collect();
+    host.run(&["step", "off"]);
+    host.run(&["present", "now"]);
+    host.wait("GenericContainer #infinite-canvas.dock at");
+    host.run(&["settle"]);
+    let canvases = drawn(Shot::of(host, 1100.0));
+    let entered = frames.iter().position(|frame| *frame != texts);
+    let entered = entered.expect("the canvas's tools take the text's place");
+    assert!(
+        frames[entered..].iter().all(|frame| *frame == canvases),
+        "along the top, bottom and left {texts:?} are drawn on, then {canvases:?}: {frames:?}"
+    );
 }
 
 /// How far apart two colours are, in the channel they differ most in.

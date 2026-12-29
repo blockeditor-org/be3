@@ -1,12 +1,18 @@
 use be_sdk_test::DocumentTest;
 use be_sdk_test::prelude::*;
 use beui::datetime::Date;
+use beui::dock::{
+    DockBodies, DockDeclaration, DockHostEvent, DockHostLink, DockHosted, DockMode, DockRequest,
+    DockState, TabId,
+};
 use beui::native::Document;
 use beui::{Input, NodeId, Pos2, Vec2, pos2, vec2};
 use beui_host::native::build;
 
 use super::*;
 use crate::{DemoRoot, LoneRoot, PAGES, Page};
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::time::Duration;
 
 mod a_back_swipe_carries_a_menu_page_out_of_its_sheet_or_lets_it_back;
@@ -16,6 +22,7 @@ mod a_bar_carried_into_a_band_moves_the_bars_beside_its_slot_aside;
 mod a_bar_floating_over_the_dock_stays_above_its_windows_which_keep_their_grip_off_its_band;
 mod a_bar_hidden_from_its_grip_menu_takes_no_room_until_the_page_shows_it;
 mod a_bar_its_dock_lends_a_host_is_built_once_wherever_it_shows;
+mod a_bar_its_dock_lends_a_host_shows_where_that_has_it_until_the_host_takes_it;
 mod a_button_pointed_at_on_a_shaded_area_shows_it_in_every_theme;
 mod a_card_opened_from_a_button_flips_above_it_near_the_bottom;
 mod a_card_opened_from_a_button_opens_under_it_where_there_is_room;
@@ -208,6 +215,84 @@ mod typing_in_a_menu_moves_to_the_item_its_letters_start;
 mod waiting_for_data_shows_progress_until_it_arrives;
 
 const TODAY: (i32, u8, u8) = (2026, 1, 15);
+
+/// A host the dock lends its bars to, which holds them while `holds` says so and places each
+/// through the bodies the dock gave it.
+struct Lender {
+    holds: OwnedSignal<Option<DockHosted>>,
+    declared: RefCell<Option<DockDeclaration>>,
+    bodies: RefCell<Option<DockBodies>>,
+}
+
+impl DockHostLink for Lender {
+    fn declare(&self, declaration: DockDeclaration) {
+        *self.declared.borrow_mut() = Some(declaration);
+    }
+
+    fn hosted(&self) -> Memo<Option<DockHosted>> {
+        let holds = self.holds.read_only();
+        create_memo(move || holds.get())
+    }
+
+    fn request(&self, _: DockRequest) {}
+
+    fn listen(&self, _: Callback<DockHostEvent>) {}
+
+    fn place(&self, bodies: DockBodies) {
+        *self.bodies.borrow_mut() = Some(bodies);
+    }
+
+    fn withdraw(&self) {}
+}
+
+impl Lender {
+    fn new() -> Rc<Self> {
+        Rc::new(Self {
+            holds: OwnedSignal::new(None),
+            declared: RefCell::default(),
+            bodies: RefCell::default(),
+        })
+    }
+
+    fn declared(&self) -> DockDeclaration {
+        let declared = self.declared.borrow();
+        declared.clone().expect("the dock lends its bars")
+    }
+
+    fn hold(&self, state: DockState) {
+        self.holds.set(Some(DockHosted {
+            state,
+            tabs: Vec::new(),
+            focused: None,
+            shown: None,
+            visible: Vec::new(),
+            fullscreen: None,
+            mode: DockMode::Tiled,
+            covers: Vec::new(),
+            areas: Vec::new(),
+            windows: Vec::new(),
+            pointed: None,
+            called: None,
+            carried: None,
+            unturned: Vec::new(),
+        }));
+    }
+
+    /// Has the host show `bar`, for as long as the scope this answers.
+    fn takes(&self, test: &mut DocumentTest, bar: TabId) -> Scope {
+        let bodies = self.bodies.borrow().clone();
+        let bodies = bodies.expect("the dock places its bars");
+        beui::native::with_reactive_scope(&mut test.document_mut(), || {
+            let placed = Scope::detached();
+            placed.run(|| {
+                bodies.body.call(bar);
+                bodies.shows.call((bar, true));
+                on_cleanup(move || bodies.shows.call((bar, false)));
+            });
+            placed
+        })
+    }
+}
 
 fn demo_document(today: Date) -> Document {
     build(move || {
