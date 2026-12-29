@@ -15,9 +15,12 @@ fn a_render_kept_has_one_that_came_late_asked_for_again() {
     let mut now = Duration::ZERO;
     for _ in 0..4 {
         while thumbnails::start_next(now).is_some() {}
+        for child in &children {
+            thumbnails::gave_up(&child.editor, now, thumbnails::Progress::Loading);
+        }
         now += thumbnails::RENDER_TIMEOUT;
         for child in &children {
-            thumbnails::gave_up(&child.editor, now, true);
+            thumbnails::gave_up(&child.editor, now, thumbnails::Progress::Loading);
         }
     }
     assert!(again().is_empty());

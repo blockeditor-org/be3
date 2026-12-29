@@ -15,13 +15,26 @@ fn a_thumbnail_whose_view_still_loads_past_the_timeout_gives_up_its_turn_and_wai
     let Shown::Block(block) = &child.shown else {
         panic!("a block is placed");
     };
+    assert!(!thumbnails::gave_up(
+        &child.editor,
+        Duration::ZERO,
+        thumbnails::Progress::Loading
+    ));
     let late = thumbnails::RENDER_TIMEOUT + Duration::from_millis(1);
-    assert!(!thumbnails::gave_up(&child.editor, late, true));
+    assert!(!thumbnails::gave_up(
+        &child.editor,
+        late,
+        thumbnails::Progress::Loading
+    ));
     assert_eq!(thumbnails::running(), 0, "the next in turn may start");
     assert!(thumbnails::rendering(&child.editor));
 
     // What it waited for came: it is drawn, and kept, however late.
-    assert!(!thumbnails::gave_up(&child.editor, late * 2, false));
+    assert!(!thumbnails::gave_up(
+        &child.editor,
+        late * 2,
+        thumbnails::Progress::Loaded
+    ));
     assert!(thumbnails::kept_as(&child.editor, Some(9)));
     assert!(!thumbnails::failed(block.block, &[1]));
 }

@@ -27,6 +27,14 @@ fn at_most_renders_at_once_thumbnails_are_drawn_at_a_time() {
     assert_eq!(rendering(&children), vec![2, 4]);
     assert_eq!(thumbnails::running(), 2);
 
+    for child in &children {
+        assert!(!thumbnails::gave_up(
+            &child.editor,
+            second,
+            thumbnails::Progress::Loaded
+        ));
+    }
+
     // By the frame clock, a render past its timeout gives up, though its app was asked for its
     // picture and never answered, ending for the next settle to close its editor; one started
     // later runs on.
@@ -39,9 +47,13 @@ fn at_most_renders_at_once_thumbnails_are_drawn_at_a_time() {
     assert!(!thumbnails::gave_up(
         &children[0].editor,
         late - Duration::from_millis(1),
-        false
+        thumbnails::Progress::Loaded
     ));
-    assert!(thumbnails::gave_up(&children[0].editor, late, false));
+    assert!(thumbnails::gave_up(
+        &children[0].editor,
+        late,
+        thumbnails::Progress::Loaded
+    ));
     assert!(matches!(
         &*children[0].editor.thumbnail.borrow(),
         thumbnails::Thumb::Rendered { kept: None, .. }
@@ -57,7 +69,11 @@ fn at_most_renders_at_once_thumbnails_are_drawn_at_a_time() {
     assert!(!thumbnails::failed(Uuid::from_bytes([4; 16]), &[4]));
     while thumbnails::start_next(late).is_some() {}
     assert_eq!(rendering(&children), vec![4, 5]);
-    assert!(!thumbnails::gave_up(&children[2].editor, late, false));
+    assert!(!thumbnails::gave_up(
+        &children[2].editor,
+        late,
+        thumbnails::Progress::Loaded
+    ));
     assert_eq!(thumbnails::running(), 2);
 
     // Only so many failures are remembered: past the most, those before are let go.

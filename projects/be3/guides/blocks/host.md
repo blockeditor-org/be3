@@ -1175,8 +1175,8 @@ starts no editor (projects/be3/decisions/a_thumbnail_is_a_block_its_block_holds.
   on a host that draws nothing (`surface.render` false): a current one of
   its place's shape is offered to the placer's app as its picture; otherwise its editor draws
   it for its preview view at the thumbnail's size, `RENDERS_AT_ONCE` at a time in the order
-  asked (a place that goes takes its queued render with it), giving up after `RENDER_TIMEOUT`
-  by the frame clock if its app drew nothing (one whose view says that it still loads gives
+  asked (a place that goes takes its queued render with it), giving up `RENDER_TIMEOUT`
+  after its app runs, by the frame clock, if that drew nothing (one whose view says that it still loads gives
   its turn to the next and is kept once what it waits for has come; past `LATE_AT_ONCE` such, the
   one waiting longest closes its editor, `Thumb::Late`, as a block is whose content could not be
   read while the stack is not connected: all are asked for again as the stack connects, one as
