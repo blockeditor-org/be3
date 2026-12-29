@@ -239,7 +239,10 @@ pub struct Status {
     pub saves: u64,
     pub conflicts: usize,
     pub conflicted: Vec<Uuid>,
+    /// What failed last that no person caused, for whoever looks into it.
     pub error: Option<String>,
+    /// What this device keeps and cannot send, or not yet (`Seen::sync_error`).
+    pub sync_error: Option<String>,
     pub waiting: usize,
     pub syncing: bool,
     pub unsent: usize,
@@ -255,7 +258,7 @@ impl Status {
         if let Some(error) = &self.write_error {
             return SyncState::Failed(error.clone());
         }
-        match (&self.error, self.connected || self.local) {
+        match (&self.sync_error, self.connected || self.local) {
             (_, false) if self.connecting => SyncState::Connecting,
             (_, false) => SyncState::Offline(u32::try_from(self.waiting).unwrap_or(u32::MAX)),
             (Some(error), true) => SyncState::Failed(error.clone()),
@@ -283,15 +286,34 @@ pub struct UnsentEdit {
     pub made_in: usize,
 }
 
-/// Why the server refused to make a block, in words for the person; its code goes to the log.
+/// Why the server refused something of a block, in words for the person; its code goes to the log.
 pub fn refusal(code: be_block_protocol::ErrorCode) -> &'static str {
     use be_block_protocol::ErrorCode;
     match code {
         ErrorCode::OverQuota => "it would go over a limit",
         ErrorCode::InvalidRequest => "it could not take it as it is",
+        ErrorCode::ObjectTooLarge => "it is too large",
+        ErrorCode::ParentCycle => "it would lie in itself",
         ErrorCode::PolicyRefused => "your organization does not allow it",
-        ErrorCode::PermissionDenied | ErrorCode::BlockNotFound => "you may not make it there",
+        ErrorCode::PermissionDenied | ErrorCode::BlockNotFound => "you may not do that",
         _ => "it would not say why",
+    }
+}
+
+/// Why something was not done for `error`, in words for the person: `error` itself, which may name
+/// what only a log should, goes there.
+pub(crate) fn why(error: &be_block_client::ClientError) -> String {
+    use be_block_client::ClientError;
+    match error {
+        ClientError::Refused(code, _) => format!("the server refused ({})", refusal(*code)),
+        ClientError::MissingObject(_) | ClientError::Tampered(_) => {
+            "the server lacks some of it".to_owned()
+        }
+        ClientError::Store(_) => "this device could not read or write it".to_owned(),
+        ClientError::Content(_) | ClientError::Encoding(_) | ClientError::Unexpected => {
+            "something went wrong with it".to_owned()
+        }
+        error => error.to_string(),
     }
 }
 
@@ -305,9 +327,13 @@ pub fn aside(why: be_block_client::Unsendable) -> &'static str {
         }
     };
     match aside {
+        // Nothing sends it again by itself.
+        be_block_client::Aside::Refused(be_block_protocol::ErrorCode::OverQuota) => {
+            "it would go over a limit: restore it once there is room"
+        }
         be_block_client::Aside::Refused(code) => refusal(code),
         be_block_client::Aside::KeyOutdated => {
-            "it was locked offline with a key someone who lost access may hold, so it was not sent"
+            "it was locked offline with a key someone who lost access may hold"
         }
         be_block_client::Aside::Withheld => {
             "the server did not show who may see it now, so it could not be locked again: restore it later to send it"
@@ -2018,7 +2044,8 @@ pub fn status() -> Status {
         conflicted: shared.conflicts.keys().copied().collect(),
         unwritten: shared.unwritten,
         write_error: shared.write_error.clone(),
-        error: shared.error.clone().or_else(|| shared.sync_error.clone()),
+        error: shared.error.clone(),
+        sync_error: shared.sync_error.clone(),
         waiting: unsealed + shared.waiting,
         syncing: shared.draining || (shared.connected && unsealed + shared.waiting > 0),
         unsent: shared

@@ -28,5 +28,5 @@ fn a_sync_error_clears_once_nothing_waits_to_be_sent() {
     wait_for_count(block, 1);
     flush_and_send();
     wait_until("the error cleared", |shared| shared.sync_error.is_none());
-    assert_eq!(status().error, None);
+    assert_eq!(status().sync_error, None);
 }

@@ -38,10 +38,8 @@ fn a_folder_made_offline_where_access_was_lost_is_told_once_and_discarded_with_i
     retry_now();
     shared.heard(Access::View);
 
-    let told = crate::wait_until("told the folder was not sent", |held| {
-        (held.unsent.len() == 3).then_some(())?;
-        held.sync_error.clone()
-    });
+    wait_until("set all of it aside", |held| held.unsent.len() == 3);
+    let told = noticed("among the unsent edits");
     assert!(
         told.contains("You may no longer make \u{201c}Plans\u{201d}"),
         "{told}"
@@ -53,16 +51,11 @@ fn a_folder_made_offline_where_access_was_lost_is_told_once_and_discarded_with_i
         (folder, Some("Plans"), 2)
     );
 
-    with_shared_mut(|held| held.sync_error = None);
     shared.grant(Access::Edit);
     wait_until("may be sent again", |held| {
         held.unsent.iter().all(|unsent| unsent.may_be_sent())
     });
-    assert_eq!(
-        crate::wait_until("read the error", |held| Some(held.sync_error.clone())),
-        None,
-        "told again"
-    );
+    assert_eq!(notices_about("among the unsent edits"), [told]);
 
     discard_listed(folder);
     wait_until("discarded all of it", |held| held.unsent.is_empty());

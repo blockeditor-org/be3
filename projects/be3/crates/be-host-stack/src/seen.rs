@@ -174,12 +174,13 @@ pub struct Seen {
     /// the outbox into `waiting` again: `waiting` is stale meanwhile.
     pub recounting: bool,
     pub draining: bool,
+    /// What failed last that no person caused, which only the block stack panel shows.
     pub error: Option<String>,
     /// Why the stack could not open what this device keeps, or reach its server, as last tried.
     pub failed: Option<be_wasm_stack_api::OpeningFailure>,
-    /// What went wrong sending: a refused or failed drain of the outbox, or a refused append to
-    /// a session's journal. Unlike `error`, it is about being in step with the server, so it
-    /// clears once the device is connected and nothing waits to be sent (`report`).
+    /// What this device keeps and cannot send, or not yet, in words the menu shows: it clears once
+    /// the device is connected and nothing waits to be sent (`report`). What the person did that
+    /// was refused is told them as it is (`notice`), not kept here.
     pub sync_error: Option<String>,
     pub conflicts: Part<imbl::OrdMap<Uuid, Vec<Conflict>>>,
     pub pairing: Vec<PairingRequest>,

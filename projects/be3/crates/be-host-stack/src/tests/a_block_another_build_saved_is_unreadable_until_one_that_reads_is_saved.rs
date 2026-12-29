@@ -73,9 +73,7 @@ fn a_block_another_build_saved_is_unreadable_until_one_that_reads_is_saved() {
         CounterContent::CONTENT_TYPE,
         be_lib_parts::WrittenContent::whole(CounterContent::default().encode()),
     );
-    wait_until("refused to replace the block", |shared| {
-        (shared.error.as_deref()).is_some_and(|error| error.contains("is not replaced"))
-    });
+    noticed("does not read what is in it");
     let mut five = CounterContent::default();
     five.apply(&be_type_example_counter::Counter::add(5));
     runtime.block_on(async {

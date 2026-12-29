@@ -2,8 +2,10 @@ use std::sync::Arc;
 
 use std::sync::Mutex;
 
-use be_block_client::ClientError;
+use be_block_client::{ClientError, Peer};
 use be_block_commit::CommitId;
+use be_block_content::Misread;
+use be_block_protocol::ErrorCode;
 use be_block_store::ObjectStore;
 use be_sdk_type_api::{Description, EditorId, Status};
 use uuid::Uuid;
@@ -51,7 +53,26 @@ pub trait Host: Sized + 'static {
     /// journal: unlike `record`, it stops being news once the device is in step again.
     fn record_sync(shared: &Arc<Mutex<Self>>, error: ClientError);
 
-    fn report(shared: &Arc<Mutex<Self>>, block: Option<Uuid>, message: String);
+    /// The server never takes `block`'s content as it is, for `code`: its replica keeps the edits,
+    /// and seals again once another edit may make it pass. Told again for each seal refused.
+    fn not_taken(
+        peer: &Peer<Self::Store>,
+        shared: &Arc<Mutex<Self>>,
+        block: Uuid,
+        code: ErrorCode,
+    );
+
+    /// What waits of `block` does not combine with what the server has of it, as one of the two
+    /// does not read: it goes on waiting. Told again at each try.
+    fn uncombined(
+        peer: &Peer<Self::Store>,
+        shared: &Arc<Mutex<Self>>,
+        block: Uuid,
+        misread: Misread,
+    );
+
+    /// Records what went wrong that no person caused.
+    fn report(shared: &Arc<Mutex<Self>>, message: String);
 
     /// Whether this device connects to its server for the first time since it started: work under
     /// way, which ends in a connection or a failure.

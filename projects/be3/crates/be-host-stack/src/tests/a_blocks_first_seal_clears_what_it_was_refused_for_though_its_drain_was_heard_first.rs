@@ -48,7 +48,12 @@ fn a_blocks_first_seal_clears_what_it_was_refused_for_though_its_drain_was_heard
         );
     };
     reports(None);
-    Shared::report(&shared, Some(block), "refused".to_owned());
+    super::super::worker::keep_back(
+        &shared,
+        block,
+        super::super::worker::Until::Moves(None),
+        "refused".to_owned(),
+    );
     {
         let mut held = shared.lock().unwrap();
         held.graph.drained_head(block, head);
@@ -57,6 +62,6 @@ fn a_blocks_first_seal_clears_what_it_was_refused_for_though_its_drain_was_heard
     reports(Some(head));
 
     let held = shared.lock().unwrap();
-    assert_eq!((&held.error, &held.module_error), (&None, &None));
+    assert!(held.kept_back.is_empty() && held.sync_error.is_none());
     assert_eq!(held.saves, 1);
 }

@@ -72,10 +72,6 @@ Each fails a whole `./scripts/verify` when it flakes.
 - **`opening_a_block_sends_its_editor_the_content_once`** (be-host-blocks) hung once in December 2026
   until its 60 s were over, in the same kind of run. It passed 3 of 3 alone. Seen, not explained.
   Done when: what it waited for is found.
-- **A commit that meets a damaged head on the server waits for good, and nothing says so.** Its merge
-  cannot read the head (`Replicas::merge` answers none), so `merge_diverged` leaves the commit in the
-  outbox, and each later drain finds the same. Read in the code, not seen. Done when: the person is
-  told that the block on the server is damaged and that their changes wait.
 - **`on_e_paper_what_a_person_does_with_a_text_is_drawn_once`** (projects/be3/crates/be-host-tests)
   failed once in a whole run of the host suite in December 2026, on a busy build server, as the
   block picker opened: the root stopped with "be3.text's step in round 1125 ran past 10 s", so "the
@@ -112,11 +108,6 @@ Each fails a whole `./scripts/verify` when it flakes.
   (be-app-presentation) says so of a slide's block that is not placed yet, which may show for a
   frame. Read in the code, not seen. Done when: a test opens a deck a frame at a time, and it
   never does.
-
-## 71. A refused rename
-
-- **A name that is refused goes back without a word.** Someone who may only view a block renames
-  it, sees the new name for a moment, then the old one. Done when: they hear why.
 
 ## 72. The window's zoom in space
 
@@ -178,17 +169,6 @@ Each fails a whole `./scripts/verify` when it flakes.
   (`be_block_graph::Unplaced`) until the parent's next head and shows nowhere, not in Recently
   Deleted either. Done when: neither takes a deleted child, a block restored from a version that
   still had it comes back, and a block deleted since a snapshot shows as removed in it.
-
-## 84. A move the server refuses
-
-- **The block is left where nothing lists it.** `set_parent` is kept in the outbox and the server's
-  refusal comes as that is sent, after the move took the block out of its old folder
-  (projects/be3/crates/be-host-blocks/src/transfers.rs): the parent goes back and the block reads as
-  deleted there, a link in the new folder. Done when: a refused parent change lists the block in its
-  old folder again.
-- **A new block refused for quota stays behind.** It is set aside among the unsent changes and
-  doesn't go again by itself once there is room. Done when: it does, as an account's blocks or
-  their limit change, or the notice says that it needs a tap, with a test.
 
 ## 85. Returning to the app on Android
 

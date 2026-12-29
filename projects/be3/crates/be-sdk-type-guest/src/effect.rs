@@ -168,7 +168,6 @@ pub(crate) enum HeadEvent {
     },
     Refused {
         token: Token,
-        why: String,
     },
     Stashed {
         token: Token,

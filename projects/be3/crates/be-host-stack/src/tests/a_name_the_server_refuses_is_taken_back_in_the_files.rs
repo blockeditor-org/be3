@@ -32,13 +32,9 @@ fn a_name_the_server_refuses_is_taken_back_in_the_files() {
         Some(Some("Plan".to_owned())),
         "the block stays in the files, under the name the server has"
     );
-    let said = crate::wait_until("read the sync error", |shared| {
-        Some(shared.sync_error.clone())
-    })
-    .unwrap_or_default();
-    assert!(
-        said.starts_with("The server refused an edit to “Plan”"),
-        "the block was made: only an edit to it was refused: {said}"
+    assert_eq!(
+        noticed("“Plan”"),
+        "The server refused an edit to “Plan”: it could not take it as it is. It waits among the unsent edits.",
     );
 
     refetch(Query::Roots);

@@ -889,9 +889,9 @@ impl Module {
                             ..
                         }) => HeadEvent::Rejected { token, head },
                         Ok(Publication {
-                            outcome: PublishOutcome::Refused(why),
+                            outcome: PublishOutcome::Refused,
                             ..
-                        }) => HeadEvent::Refused { token, why },
+                        }) => HeadEvent::Refused { token },
                         Err(error) => HeadEvent::Failed { token, error },
                     })
                 });

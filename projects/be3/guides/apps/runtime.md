@@ -1093,7 +1093,7 @@ The root says how the task goes (`host.task-said`, a `TaskSaid`), which `be` pri
 
 - `Stands`, each time it changes: it hosts, or why it waits (`HostingStands`, the words the host
   menu uses too): another device hosts it, it is offline and why, or the account has no access.
-- `Told`, what happened meanwhile: the stack's notices, why its changes could not sync, and a
+- `Told`, what happened meanwhile: the stack's notices, what it keeps and cannot send, and a
   stack that stopped and is started again (as one is under a UI, `stack::respawns`), whose last
   changes may be lost.
 - `Failed`, which ends `be` with a failure: the account holds less than Edit on the block or its

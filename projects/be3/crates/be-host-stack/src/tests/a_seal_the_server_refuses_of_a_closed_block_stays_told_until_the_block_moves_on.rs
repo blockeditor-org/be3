@@ -51,9 +51,10 @@ fn a_seal_the_server_refuses_of_a_closed_block_stays_told_until_the_block_moves_
     // The replica opened on the journal owes the seal itself, and is refused it.
     wait_until("owes a seal for the long prefix", |shared| shared.owing > 0);
     sends.stand(block, "told the seal was refused again");
+    assert_eq!(notices_about("does not take").len(), 1, "told anew");
     editor.operate(Database::set_prefix("ROW"));
     flush_and_send();
     wait_until("told nothing is wrong any more", |shared| {
-        shared.sync_error.is_none() && shared.error.is_none()
+        shared.sync_error.is_none() && shared.kept_back.is_empty()
     });
 }

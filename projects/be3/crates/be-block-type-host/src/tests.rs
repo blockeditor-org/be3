@@ -3,8 +3,9 @@ use std::sync::Arc;
 use be_block_client::refs::OpenEdits;
 use be_block_client::{ClientError, Credentials, Peer, PeerConfig, RefsDb};
 use be_block_commit::CommitId;
-use be_block_content::BlockContent;
+use be_block_content::{BlockContent, Misread};
 use be_block_graph::BlockParent;
+use be_block_protocol::ErrorCode;
 use be_lib_parts::Manifest;
 use be_sdk_type_api::{Description, EditorId};
 use be_sdk_type_testing::ledger::Ledger;
@@ -240,7 +241,15 @@ impl Host for Quiet {
         Self::record(shared, error);
     }
 
-    fn report(shared: &Arc<Mutex<Self>>, _: Option<Uuid>, message: String) {
+    fn not_taken(_: &Peer<Self::Store>, shared: &Arc<Mutex<Self>>, _: Uuid, code: ErrorCode) {
+        Self::report(shared, format!("not taken: {code}"));
+    }
+
+    fn uncombined(_: &Peer<Self::Store>, shared: &Arc<Mutex<Self>>, _: Uuid, misread: Misread) {
+        Self::report(shared, be_block_content::uncombined("a block", misread));
+    }
+
+    fn report(shared: &Arc<Mutex<Self>>, message: String) {
         eprintln!("{message}");
         shared.lock().unwrap().reported.push(message);
     }

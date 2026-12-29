@@ -1376,7 +1376,7 @@ pub(super) fn edit_detail(edit: &UnsentEdit) -> String {
     let why = match (&edit.aside, edit.offerable) {
         (Some(SetAside::Refused(refusal)), _) => {
             let why = match refusal {
-                Refusal::OverQuota => "it would go over a limit",
+                Refusal::OverQuota => "it would go over a limit: restore it once there is room",
                 Refusal::Invalid => "it could not take it as it is",
                 Refusal::Policy => "your organization does not allow it",
                 Refusal::NotPermitted => "you may not make it there",

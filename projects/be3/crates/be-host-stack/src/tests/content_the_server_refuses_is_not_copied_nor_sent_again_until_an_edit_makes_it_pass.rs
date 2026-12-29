@@ -29,6 +29,8 @@ fn content_the_server_refuses_is_not_copied_nor_sent_again_until_an_edit_makes_i
         editor.operate(row);
         sends.stand(block, "told the row's seal was refused");
     }
+    let told = notices_about("does not take");
+    assert_eq!(told.len(), 1, "each refusal is told anew: {told:?}");
 
     editor.operate(Database::set_prefix("ROW"));
     wait_until("owes a seal for the shorter prefix", |shared| {
@@ -37,7 +39,7 @@ fn content_the_server_refuses_is_not_copied_nor_sent_again_until_an_edit_makes_i
     flush_and_send();
     assert_eq!(unsent_commits(block), 0);
     wait_until("told nothing is wrong any more", |shared| {
-        shared.module_error.is_none() && shared.error.is_none()
+        shared.kept_back.is_empty() && shared.sync_error.is_none()
     });
     let saved = runtime().block_on(async {
         harness

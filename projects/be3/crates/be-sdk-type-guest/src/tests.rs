@@ -171,7 +171,7 @@ mod a_seal_counted_in_another_run_of_the_order_is_merged_not_taken_as_news;
 mod a_seal_mid_drag_leaves_the_drag_out_of_the_commit;
 mod a_seal_rejected_after_edits_journaled_during_it_merges_and_publishes_them_once;
 mod a_seal_that_failed_is_tried_again_on_a_timer_and_owes_nothing_meanwhile;
-mod a_seal_the_server_refuses_for_good_waits_for_the_next_edit_and_is_told_once;
+mod a_seal_the_server_refuses_for_good_waits_for_the_next_edit;
 mod a_seal_waiting_behind_a_refused_merge_is_not_made;
 mod a_seal_waiting_on_its_state_part_lets_a_reload_land_first;
 mod a_seal_whose_journal_did_not_reach_the_server_opens_as_the_seal;
@@ -2033,7 +2033,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 if self.refuse_publishes {
                     self.failed_publishes += 1;
                     return self.to(device, |host| {
-                        let outcome = PublishOutcome::Refused("too large".to_owned());
+                        let outcome = PublishOutcome::Refused;
                         let saved = Vec::new();
                         reply.send(host, &Ok(Publication { outcome, saved }))
                     });

@@ -32,7 +32,7 @@ fn a_seal_the_server_refuses_as_the_outbox_drains_is_told_until_the_edit_is_undo
     // the edit may be gone before anyone looks.
     flush_and_send();
     wait_until("told nothing is wrong any more", |shared| {
-        shared.sync_error.is_none() && shared.error.is_none()
+        shared.sync_error.is_none() && shared.kept_back.is_empty()
     });
     assert_eq!(
         with_shared(|shared| shared.graph.get(block).and_then(|node| node.head)),
