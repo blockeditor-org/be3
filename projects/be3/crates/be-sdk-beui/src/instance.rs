@@ -552,6 +552,10 @@ impl<A: BeuiRoot> Shown for Parts<A> {
     }
 
     fn before(&self, view: &View, document: &mut Document) {
+        self.editor.core().set_scale(crate::PointScale {
+            ratio: view.ratio,
+            pixels_per_point: view.pixels_per_point(),
+        });
         let cover = self.covers.borrow().get(&view.id.view).copied();
         if let Some(cover) = cover.filter(|cover| cover.get_untracked() != view.insets) {
             beui::native::with_reactive_scope(document, || cover.set(view.insets));
@@ -563,10 +567,6 @@ impl<A: BeuiRoot> Shown for Parts<A> {
             steer(document, self.dialog_control.get(), &self.host, view);
             return take_turn(self.editor, document);
         };
-        self.editor.core().set_scale(crate::PointScale {
-            ratio: view.ratio,
-            pixels_per_point: view.pixels_per_point(),
-        });
         match view.placement {
             ViewPlacement::Parent(ParentView::Main) => {
                 let spec = &view.spec;
