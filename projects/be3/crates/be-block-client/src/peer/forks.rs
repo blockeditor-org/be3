@@ -95,7 +95,7 @@ pub(crate) const KEPT_HEADS: usize = 512;
 /// which orders what goes past `KEPT_HEADS` and which a device shares first.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(
-    unfrozen,
+    frozen,
     drops_unknown = "it is written once, and replaced or removed whole"
 )]
 pub(crate) struct SharedHead {
