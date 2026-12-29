@@ -38,6 +38,8 @@ pub(super) struct Served {
     held: Vec<Command>,
     /// The trees and commits the loop's statuses and the lane's version commands share.
     objects: Objects,
+    /// Tells the command the lane runs that nothing waits for the server any more (`leave`).
+    left: tokio::sync::watch::Sender<()>,
 }
 
 impl Served {
@@ -124,15 +126,21 @@ impl Served {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .serving += 1;
-        let (lane, holding, in_lane, shared) = (
+        let (lane, holding, in_lane, shared, left) = (
             Rc::clone(&self.lane),
             Rc::clone(&self.holding),
             Rc::clone(&self.in_lane),
             Arc::clone(shared),
+            self.left.clone(),
         );
         tasks.spawn(async move {
             let _turn = lane.lock().await;
-            work.await;
+            {
+                // Those that have yet to run as it is told run after, offline.
+                let mut left = left.subscribe();
+                let left = std::pin::pin!(left.changed());
+                futures_util::future::select(std::pin::pin!(work), left).await;
+            }
             {
                 let mut holding = holding.borrow_mut();
                 for block in needs {
@@ -183,6 +191,17 @@ impl Served {
 
     pub(super) fn release(&mut self) -> Vec<Command> {
         std::mem::take(&mut self.held)
+    }
+
+    /// Leaves the command the lane runs where it is, as one whose answer is lost: as the stack
+    /// stops, what waits behind it goes on without the server.
+    pub(super) fn leave(&self) {
+        self.left.send_replace(());
+    }
+
+    /// Whether no command runs in the lane, nor waits its turn or for the device to attach.
+    pub(super) fn is_empty(&self) -> bool {
+        self.in_lane.get() == 0 && self.deferred() == 0 && self.held.is_empty()
     }
 
     /// Commands for the loop that wait their turn: sent, but not yet carried out.

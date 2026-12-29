@@ -563,7 +563,11 @@ the connection a stopping stack closed.
   rather than deleted, here and on other devices (projects/be3/guides/blocks/server.md, "Liveness
   and reclamation"). One that does not open keeps its edits and is tried again
   as its key arrives, as the connection comes back and at the next start.
-- **Stopping**: `be_host_stack::stop`, `stop_and_wait`. Tests stop as a crash
+- **Stopping**: `be_host_stack::stop`, `stop_and_wait`. The worker takes in every command sent before,
+  then goes offline for good (`Session::leave_the_server`) and carries out what still waits its turn
+  (`Session::waits`), in order, before it keeps the open blocks: so nothing a person did is lost, nor
+  waits for the server. The command the lane runs is left as if its answer were lost; one that only the
+  server can do is refused as it is offline. Tests stop as a crash
   would with `crash`: the worker ends without keeping the open blocks. The refs database stays
   open in the process, so what waited to be written survives there; a test that must
   lose it opens the file again (be-block-type-host's `fleet`).
