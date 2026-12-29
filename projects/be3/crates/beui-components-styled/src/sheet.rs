@@ -1,13 +1,14 @@
-use crate::frame::{ColorRole, Frame, Radius};
+use crate::frame::{Border, ColorRole, Frame, Radius};
+use crate::material::{Material, Pane, PanelCover, SEEN};
 use crate::place::Place;
 
 use crate::backdrop::Backdrop;
-use crate::border::Separator;
 use crate::focus_ring::FocusRing;
 use crate::list::List;
 use crate::overscroll::band;
 use crate::scroll::{AutoscrollMarker, ScrollbarLane, fade_edges};
-use crate::tokens::{Movement, Size, Space, Stroke};
+use crate::text::{TextColor, provide_on_glass, use_ink};
+use crate::tokens::{CornerSet, Movement, Padding, Size, Space, Stroke};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
     ModalSheetHandle, PopupHandle, ScrollHandle, ScrollOverscrollHandle, SheetGripHandle, SheetRoom,
@@ -15,7 +16,7 @@ use beui_components_unstyled::{
 use beui_view::primitives::{self, Layers};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::{Align, vec2};
+use beui_view::types::{Align, Direction, vec2};
 
 /// Where a sheet rests as it opens, and whether a person can move it to others.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,6 +55,9 @@ impl Detent {
     }
 }
 
+/// How far a sheet floats in from the window's sides and foot, and its corners.
+const MARGIN: Space = Space::Md;
+const RADIUS: Radius = Radius::Custom(22.0);
 const HANDLE_HEIGHT: Size = Size::Md;
 const GRIP_WIDTH: Size = Size::Custom(36.0);
 const GRIP_HEIGHT: Size = Size::Custom(4.0);
@@ -71,6 +75,7 @@ pub fn ModalSheet(
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
     Place::Page.provide();
+    provide_on_glass(|| true);
     unstyled::provide_settle(Movement::Sheet.spring());
     view! {
         <unstyled::ModalSheet
@@ -78,6 +83,7 @@ pub fn ModalSheet(
             rest={detent.share()}
             stops={detent.stops()}
             room
+            margin={MARGIN.px()}
             on_dismiss={on_dismiss}
             on_outside={on_outside}
         >|handle: ModalSheetHandle|
@@ -104,11 +110,11 @@ pub(crate) fn AnchoredSheet(
     }
 }
 
-/// The parts of an `unstyled::Sheet`: its surface, with its grip over what it holds, and its bar.
-/// Its surface lies beneath what fades at its foot too, one opaque colour to fade into, which a
-/// renderer draws without a layer; pulled past its end, what it holds gives, its grip with it, and
-/// that stays. The panel has a surface of its own as a browser scrolls it ahead of the frame that
-/// moves the one beneath.
+/// The parts of an `unstyled::Sheet`: one panel in from the window's sides and foot, and over it,
+/// cut off at the panel's own corners, what the sheet's scroll raises, with its grip and its bar.
+/// What it holds lies on a cover of the panel, as a browser scrolls it ahead of the frame that
+/// moves the panel, and its grip is one over what scrolls under it. Pulled past its end, what it
+/// holds gives, its grip with it, and the panel reaches from there to where it was.
 #[component]
 fn SheetFace(scroll: ScrollHandle, children: Child) -> NodeId {
     let ScrollHandle {
@@ -119,63 +125,76 @@ fn SheetFace(scroll: ScrollHandle, children: Child) -> NodeId {
     // The grip sticks at the top, so only the bottom fades.
     let faded = fade_edges(direction, position);
     let edges = create_memo(move || faded.get().top(0.0));
-    // As far down as the sheet is short of its viewport's top, so on its foot still once it is up.
-    let below = create_memo(move || {
-        let position = position.get();
-        vec2(0.0, (position.viewport - position.offset).max(0.0))
-    });
+    view! {
+        <unstyled::ScrollOverscroll>|overscroll: ScrollOverscrollHandle| {
+            let band = band(overscroll, position);
+            view! {
+                <Layers>
+                    <unstyled::SheetSurface pulled={band}>
+                        <Pane
+                            material=Material::Panel
+                            border={Border::DEFAULT}
+                            radius=RADIUS
+                            corners=CornerSet::ALL
+                        />
+                    </unstyled::SheetSurface>
+                    <primitives::Frame translate={move || vec2(0.0, -band.get())}>
+                        <Frame padding={Padding::ZERO.bottom(MARGIN)}>
+                            <Frame radius=RADIUS clip=true fade_edges={edges}>
+                                <unstyled::SheetWhole>
+                                    <SheetParts direction>{children}</SheetParts>
+                                </unstyled::SheetWhole>
+                            </Frame>
+                        </Frame>
+                    </primitives::Frame>
+                    // Over what it holds, whose cover would hide the panel's own.
+                    <unstyled::SheetSurface pulled={band}>
+                        <PanelCover solid=false border={Border::DEFAULT} radius=RADIUS />
+                    </unstyled::SheetSurface>
+                </Layers>
+            }
+        }</unstyled::ScrollOverscroll>
+    }
+}
+
+#[component]
+fn SheetParts(direction: Prop<Direction>, children: Child) -> NodeId {
     view! {
         <Layers>
-            <primitives::Frame translate={below}>
-                <Frame fill=ColorRole::Surface />
-            </primitives::Frame>
-            <Frame fade_edges={edges}>
-                <Layers>
-                    <unstyled::ScrollOverscroll>|overscroll: ScrollOverscrollHandle| {
-                        let band = band(overscroll, position);
-                        view! {
-                            <primitives::Frame translate={move || vec2(0.0, -band.get())}>
-                                <unstyled::SheetPanel>
-                                    <Frame fill=ColorRole::Surface>
-                                        <List spacing=Space::None>
-                                            <unstyled::SheetGrip>|grip: SheetGripHandle|
-                                                <SheetGripFace focused={grip.focused} />
-                                            </unstyled::SheetGrip>
-                                            <unstyled::SheetContent>
-                                                {children}
-                                            </unstyled::SheetContent>
-                                        </List>
-                                    </Frame>
-                                </unstyled::SheetPanel>
-                            </primitives::Frame>
-                        }
-                    }</unstyled::ScrollOverscroll>
-                    <ScrollbarLane direction />
-                    <AutoscrollMarker direction />
-                </Layers>
+            <unstyled::SheetPanel>
+                <PanelCover radius=RADIUS corners=CornerSet::TOP clip=true>
+                    <List spacing=Space::None>
+                        <unstyled::SheetGrip>|grip: SheetGripHandle|
+                            <SheetGripFace focused={grip.focused} />
+                        </unstyled::SheetGrip>
+                        <unstyled::SheetContent>{children}</unstyled::SheetContent>
+                    </List>
+                </PanelCover>
+            </unstyled::SheetPanel>
+            // Clear of the corners, which would cut its ends off.
+            <Frame padding={Padding::vertical(Space::Custom(RADIUS.px()))}>
+                <ScrollbarLane direction={direction.clone()} />
             </Frame>
+            <AutoscrollMarker direction />
         </Layers>
     }
 }
 
 #[component]
 fn SheetGripFace(focused: ReadSignal<bool>) -> NodeId {
-    // Filled, as it stays over what the sheet holds while that scrolls under it.
+    let ink = use_ink(SEEN);
     view! {
-        <Frame fill=ColorRole::Surface>
-            <List spacing=Space::None>
-                <Separator />
-                <Frame height=HANDLE_HEIGHT align=Align::Center>
-                    <FocusRing focused offset=Stroke::Focus>
-                        <Frame
-                            width=GRIP_WIDTH
-                            height=GRIP_HEIGHT
-                            radius=Radius::Xs
-                            fill=ColorRole::TextMuted
-                        />
-                    </FocusRing>
-                </Frame>
-            </List>
-        </Frame>
+        <PanelCover>
+            <Frame height=HANDLE_HEIGHT align=Align::Center>
+                <FocusRing focused offset=Stroke::Focus>
+                    <Frame
+                        width=GRIP_WIDTH
+                        height=GRIP_HEIGHT
+                        radius=Radius::Xs
+                        fill={ColorRole::custom(move || ink(TextColor::Muted))}
+                    />
+                </FocusRing>
+            </Frame>
+        </PanelCover>
     }
 }

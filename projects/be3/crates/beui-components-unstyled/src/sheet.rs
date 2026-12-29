@@ -11,7 +11,10 @@
 //! lowers the sheet at once: how far the content was scrolled is held as the content's own
 //! shift until the sheet is back at its top with the grip let go, when it becomes the scroll
 //! again. Pulled past the end of what it holds, the sheet's surface carries on down to the
-//! bottom edge, so no gap opens under it. It rises as it opens, and settles, as the scroll does
+//! bottom edge, so no gap opens under it. One that keeps a `margin` floats that far in from the
+//! window's sides and foot: its scroll reaches down to the window's edge all the same, so its stops
+//! are where they would be without, and its face cuts what shows of it off at the margin
+//! (`SheetSurface`, `SheetWhole`). It rises as it opens, and settles, as the scroll does
 //! (`provide_settle`).
 
 use crate::layer_policy::LayerPolicy;
@@ -63,6 +66,7 @@ struct SheetRoot {
     grip_taken: Callback<bool>,
     grip: Signal<f32>,
     foot: Memo<f32>,
+    margin: f32,
     panel: NodeRef,
     close: Callback<()>,
 }
@@ -177,6 +181,8 @@ enum Aim {
 struct Screen {
     extent: f32,
     foot: f32,
+    /// How far in from its edges a sheet stays.
+    margin: f32,
 }
 
 impl Screen {
@@ -186,7 +192,7 @@ impl Screen {
 
     /// How high a sheet stands that takes `share` of what is clear.
     fn at(self, share: f32) -> f32 {
-        self.foot + share * self.clear()
+        (self.foot + share * self.clear()).min(self.extent - self.margin)
     }
 
     /// The share of what is clear a sheet standing `raised` high takes.
@@ -287,6 +293,10 @@ pub fn Sheet(
     /// How much of its foot covers what the screen's edge has over it: what it holds ends above.
     #[prop(default = 0.0)]
     foot: Prop<f32>,
+    /// How far its surface stays off its viewport's foot (`SheetSurface`), and its top off the
+    /// screen's.
+    #[prop(default = 0.0)]
+    margin: f32,
     /// Filled with its panel.
     #[prop(default = NodeRef::new())]
     panel: NodeRef,
@@ -303,6 +313,7 @@ pub fn Sheet(
     let screen = create_memo(move || Screen {
         extent: extent.get().max(1.0),
         foot: foot.get(),
+        margin,
     });
     let height = create_signal(0.0_f32);
     let placed = {
@@ -648,6 +659,7 @@ pub fn Sheet(
         grip_taken,
         grip,
         foot,
+        margin,
         panel,
         close,
     });
@@ -709,19 +721,61 @@ pub fn SheetPanel(children: Child) -> NodeId {
     }
 }
 
+/// Where a sheet's surface shows: from the sheet's top to its `margin` off the window's foot,
+/// whatever it holds, for its face to lay a surface there, or a line over one. Lowered past its
+/// lowest stop it goes down whole, out of sight. `pulled` is how far its face draws the sheet above
+/// where it stands, as it is pulled past its end: the surface reaches up as far.
+#[component]
+pub fn SheetSurface(#[prop(default = 0.0)] pulled: Prop<f32>, children: Child) -> NodeId {
+    let SheetRoot {
+        placed,
+        raised,
+        top,
+        margin,
+        ..
+    } = SheetRoot::of("SheetSurface");
+    let pulled = pulled.memo();
+    let height = create_memo(move || {
+        let stands = raised.get().min(top.get());
+        let lowest = placed.with(Stops::lowest);
+        Extent::px((stands.max(lowest) + pulled.get() - margin).max(0.0))
+    });
+    let down = create_memo(move || {
+        let stands = raised.get().min(top.get());
+        vec2(0.0, top.get() - stands - pulled.get())
+    });
+    view! {
+        <Frame translate={down}>
+            <Frame height={height}>{children}</Frame>
+        </Frame>
+    }
+}
+
+/// As tall as the sheet's highest stop in a face that shows less of it, cut off at its `margin`:
+/// the sheet's [`SheetPanel`] goes in it.
+#[component]
+pub fn SheetWhole(children: Child) -> NodeId {
+    let SheetRoot { top, .. } = SheetRoot::of("SheetWhole");
+    view! {
+        <Frame height={move || Extent::px(top.get())}>{children}</Frame>
+    }
+}
+
 /// What a sheet holds, under its [`SheetGrip`].
 #[component]
 pub fn SheetContent(children: Child) -> NodeId {
-    let SheetRoot { kept, foot, .. } = SheetRoot::of("SheetContent");
+    let SheetRoot {
+        kept, foot, margin, ..
+    } = SheetRoot::of("SheetContent");
     view! {
-        <Frame padding={move || Sides::ZERO.bottom(foot.get())}>
+        <Frame padding={move || Sides::ZERO.bottom(foot.get().max(margin))}>
             <Offset fit=true offset={kept}>{children}</Offset>
         </Frame>
     }
 }
 
-/// The room a sheet has for what it holds: the screen it rises over, less its grip and what covers
-/// the screen's edge at its foot, as they were last laid out. Until it is, the screen is its
+/// The room a sheet has for what it holds: the screen it rises over, less its grip, its margin and
+/// what covers the screen's edge at its foot, as they were last laid out. Until it is, the screen is its
 /// viewport, so what it holds has its height in the sheet's first layout.
 #[derive(Clone, Copy)]
 pub struct SheetRoom {
@@ -729,6 +783,7 @@ pub struct SheetRoom {
     extent: Signal<f32>,
     grip: Signal<f32>,
     foot: Signal<f32>,
+    margin: Signal<f32>,
 }
 
 impl SheetRoom {
@@ -738,6 +793,7 @@ impl SheetRoom {
             extent: create_signal(0.0),
             grip: create_signal(0.0),
             foot: create_signal(0.0),
+            margin: create_signal(0.0),
         }
     }
 
@@ -747,7 +803,12 @@ impl SheetRoom {
             0.0 => self.viewport.get().y,
             extent => extent,
         };
-        (stop * (extent - self.foot.get()) - self.grip.get()).max(0.0)
+        let screen = Screen {
+            extent,
+            foot: self.foot.get(),
+            margin: self.margin.get(),
+        };
+        (screen.at(stop) - screen.foot.max(screen.margin) - self.grip.get()).max(0.0)
     }
 }
 
@@ -787,6 +848,7 @@ struct ModalSheetRoot {
     rest: f32,
     stops: Stored<Vec<f32>>,
     room: SheetRoom,
+    margin: f32,
     on_dismiss: Callback<()>,
     overlay: NodeRef,
 }
@@ -801,6 +863,9 @@ pub fn ModalSheet(
     /// Told the room it has as it is laid out, for its owner to size what it holds by.
     #[prop(default = SheetRoom::new())]
     room: SheetRoom,
+    /// How far its surface stays off its window's edges.
+    #[prop(default = 0.0)]
+    margin: f32,
     /// A swipe away, Escape and back, and a press outside unless `on_outside` takes it.
     on_dismiss: Callback<()>,
     /// A press outside the sheet, on its scrim, in place of `on_dismiss`: a blocking dialog
@@ -811,12 +876,14 @@ pub fn ModalSheet(
     let outside = on_outside.unwrap_or(on_dismiss);
     let presence = create_signal(0.0_f32);
     let overlay = NodeRef::new();
+    room.margin.set(margin);
     provide_context(ModalSheetRoot {
         open,
         presence,
         rest,
         stops: store(stops),
         room,
+        margin,
         on_dismiss,
         overlay,
     });
@@ -852,6 +919,7 @@ pub fn ModalSheetContent(#[prop(children)] face: Render<ScrollHandle, NodeId>) -
         rest,
         stops,
         room,
+        margin,
         on_dismiss,
         overlay,
     } = use_context().expect("a `ModalSheetContent` is placed in a `ModalSheet`");
@@ -874,44 +942,66 @@ pub fn ModalSheetContent(#[prop(children)] face: Render<ScrollHandle, NodeId>) -
     let scroll = ComponentRef::<ScrollApi>::new();
     let SheetRoom { extent, foot, .. } = room;
     let highest = stops.iter().copied().fold(rest, f32::max);
-    let press = crate::Press::new()
-        .on_click(move || dismiss_layer(overlay.get(), Dismiss::OutsidePress))
-        .listening(gestures::scroll_drag(
-            Some(Direction::Vertical),
-            move |gesture: DragGesture| {
-                if let Some(scroll) = scroll.try_get() {
-                    scroll.drag(gesture);
-                }
-            },
-        ));
+    let above = create_memo(move || {
+        let clear = extent.get() - foot.get();
+        (clear * (1.0 - highest)).max(margin)
+    });
+    let sheet = view! {
+        <Sheet
+            extent
+            open
+            rest
+            stops
+            scroll
+            on_presence={presence}
+            on_gone={move || gone.set(true)}
+            grip={room.grip}
+            foot
+            margin
+            panel
+            stands
+            on_dismiss={on_dismiss}
+        >|sheet: ScrollHandle| {
+            face.call(sheet)
+        }</Sheet>
+    };
+    // Its scroll reaches the window's foot, so what is outside it there lies over that.
+    let sheet = match margin > 0.0 {
+        true => view! {
+            <Layers>
+                {sheet}
+                <List spacing=0.0>
+                    <ListItem grow=1.0>
+                        <Frame />
+                    </ListItem>
+                    <ListItem length={Some(margin)}>
+                        <OutsideSheet overlay scroll />
+                    </ListItem>
+                </List>
+            </Layers>
+        },
+        false => sheet,
+    };
+    let beside = (margin > 0.0).then_some(margin);
     let built = view! {
         <List @node_ref=&whole spacing=0.0>
-            <ListItem grow=1.0 min={move || (extent.get() - foot.get()) * (1.0 - highest)}>
-                <Interactive
-                    @test_id={"sheet.outside"}
-                    presses={press.presses()}
-                    on_pointer={press.on_pointer()}
-                >
-                    <Frame />
-                </Interactive>
+            <ListItem grow=1.0 min={above}>
+                <OutsideSheet @test_id={"sheet.outside"} overlay scroll />
             </ListItem>
             <ListItem shrink=1.0>
-                <Sheet
-                    extent
-                    open
-                    rest
-                    stops
-                    scroll
-                    on_presence={presence}
-                    on_gone={move || gone.set(true)}
-                    grip={room.grip}
-                    foot
-                    panel
-                    stands
-                    on_dismiss={on_dismiss}
-                >|sheet: ScrollHandle| {
-                    face.call(sheet)
-                }</Sheet>
+                <List direction=Direction::Horizontal spacing=0.0>
+                    {beside.map(|margin| view! {
+                        <ListItem length={Some(margin)}>
+                            <OutsideSheet overlay scroll />
+                        </ListItem>
+                    })}
+                    <ListItem grow=1.0>{sheet}</ListItem>
+                    {beside.map(|margin| view! {
+                        <ListItem length={Some(margin)}>
+                            <OutsideSheet overlay scroll />
+                        </ListItem>
+                    })}
+                </List>
             </ListItem>
         </List>
     };
@@ -928,6 +1018,27 @@ pub fn ModalSheetContent(#[prop(children)] face: Render<ScrollHandle, NodeId>) -
         >
             {built}
         </Frame>
+    }
+}
+
+/// What of the window a modal sheet leaves: a press there lands outside the sheet, and a drag moves
+/// the sheet.
+#[component]
+fn OutsideSheet(overlay: NodeRef, scroll: ComponentRef<ScrollApi>) -> NodeId {
+    let press = crate::Press::new()
+        .on_click(move || dismiss_layer(overlay.get(), Dismiss::OutsidePress))
+        .listening(gestures::scroll_drag(
+            Some(Direction::Vertical),
+            move |gesture: DragGesture| {
+                if let Some(scroll) = scroll.try_get() {
+                    scroll.drag(gesture);
+                }
+            },
+        ));
+    view! {
+        <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
+            <Frame />
+        </Interactive>
     }
 }
 

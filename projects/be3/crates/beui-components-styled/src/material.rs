@@ -30,7 +30,7 @@ pub enum Material {
     Active,
     /// One of them that has a notice, or is carried.
     Marked,
-    /// Menus and popovers.
+    /// Menus, sheets and dialogs.
     Panel,
     /// What closes a window.
     Danger,
@@ -315,6 +315,42 @@ fn encoded(part: f32, toward: f32) -> u8 {
     match toward > 0.5 {
         true => part.ceil() as u8,
         false => part.floor() as u8,
+    }
+}
+
+/// What lies on a [`Material::Panel`] over something else on it, such as the handle of a sheet over
+/// what scrolls under it: `solid`, it has the panel's fill, which hides that, and where the panel is
+/// glass it cuts that away instead, so the same glass shows there. Not `solid` it hides nothing. Its
+/// border shows only where the panel is not glass, whose edge is border enough.
+#[component]
+pub(crate) fn PanelCover(
+    #[prop(default = true)] solid: bool,
+    #[prop(default = None)] border: Prop<Option<Border>>,
+    #[prop(default = Radius::None)] radius: Prop<Radius>,
+    #[prop(default = CornerSet::ALL)] corners: Prop<CornerSet>,
+    #[prop(default = false)] clip: Prop<bool>,
+    children: Option<Child>,
+) -> NodeId {
+    let theme = use_theme();
+    let role = match solid {
+        true => Material::Panel.fill(false),
+        false => ColorRole::None,
+    };
+    let (fill, _, outline) = filled(Prop::Static(role), border, theme);
+    let effect = Prop::dynamic(move || {
+        has_glass(theme.kind.get()).then_some(Effect {
+            name: NAME,
+            part: EffectPart::Gap,
+        })
+    });
+    let radius = rounded(radius, corners);
+    match children {
+        Some(child) => view! {
+            <primitives::Frame fill effect radius outline clip>{child}</primitives::Frame>
+        },
+        None => view! {
+            <primitives::Frame fill effect radius outline clip />
+        },
     }
 }
 

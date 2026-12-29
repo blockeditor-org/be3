@@ -7,7 +7,7 @@ use crate::reactive::*;
 const FOOT: f32 = 48.0;
 const SIZE: Vec2 = Vec2::new(400.0, 600.0);
 
-/// A sheet's surface goes on to the edge of the screen, under the system's bar, with what it holds
+/// A sheet's surface goes on to near the edge of the screen, under the system's bar, with what it holds
 /// clear of that: in a window of its own, and in a host's, which says how far its screen goes on
 /// past where layers may go.
 #[test]
@@ -34,7 +34,7 @@ fn a_sheet_reaches_under_what_covers_its_windows_foot() {
     assert_eq!(held.bottom(), SIZE.y - FOOT);
     let shapes = harness.frame(Vec::new()).main().shapes();
     let under = shapes.iter().any(|shape| match shape {
-        Shape::Rect { rect, .. } => rect.top() > 0.0 && rect.bottom() >= SIZE.y,
+        Shape::Rect { rect, .. } => rect.top() > 0.0 && rect.bottom() >= SIZE.y - 8.0,
         _ => false,
     });
     assert!(under, "its surface goes on beneath what covers the foot");

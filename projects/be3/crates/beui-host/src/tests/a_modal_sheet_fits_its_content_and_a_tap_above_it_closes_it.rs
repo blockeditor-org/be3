@@ -41,7 +41,7 @@ fn a_modal_sheet_fits_its_content_and_a_tap_above_it_closes_it() {
         120.0,
         "a fitted sheet is as tall as what it holds"
     );
-    assert_eq!(body.bottom(), 600.0, "and it sits on the bottom edge");
+    assert_eq!(body.bottom(), 592.0, "and it floats just off the bottom edge");
 
     let outside = harness.find("sheet.outside");
     let above = harness.center(outside);

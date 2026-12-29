@@ -116,6 +116,11 @@ impl Element for BeakNode {
         let Some(pointing) = self.pointing.filter(|_| self.reach > 0.0) else {
             return;
         };
+        // The host draws what it would point from, as panes, which have no beak.
+        let effect = self.style.effect.as_ref();
+        if effect.is_some_and(|effect| painter.state().effect == Some(effect.name)) {
+            return;
+        }
         let (lowest, highest) = beak_room(self.reach, &self.style, rect);
         if lowest > highest {
             return;
