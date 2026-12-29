@@ -1600,17 +1600,23 @@ impl Workspace {
                 if !workspace.state.is_alive() {
                     return;
                 }
+                let to = OpenRequest {
+                    at: picked.at.clone(),
+                    keyboard: true,
+                    ..OpenRequest::of(picked.block_id, picked.block_type)
+                };
+                // The host has its editor find the words, and shows it where it is or in a tab of
+                // its own.
+                if to.at.is_some() && beside.is_none() {
+                    return workspace.editor().open(to);
+                }
                 let name = picked.wants_a_name();
                 let item = TabItem::new(picked.block_id, picked.block_type).after(beside);
                 if let Some(tab) = workspace.show_item(item, None) {
                     workspace.layout().give_keyboard(&tab);
                 }
-                if let Some(at) = picked.at {
-                    workspace.editor().open(OpenRequest {
-                        at: Some(at),
-                        keyboard: true,
-                        ..OpenRequest::of(picked.block_id, picked.block_type)
-                    });
+                if to.at.is_some() {
+                    workspace.editor().open(to);
                 }
                 if name {
                     workspace.open_rename(picked.block_id, PickAnchor::Centre);

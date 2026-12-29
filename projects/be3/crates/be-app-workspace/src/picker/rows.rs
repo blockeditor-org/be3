@@ -16,6 +16,7 @@ use be_sdk_beui::{
     BlockInfo, BlockParent, Press, Search, SearchLocation, SearchResults, label_glyph,
 };
 use be_type_workspace::FolderContent;
+use std::collections::HashSet;
 use uuid::Uuid;
 
 use super::model::{Found, Pick, PickAction, common, every, tile_key};
@@ -34,7 +35,7 @@ pub(crate) enum Kind {
 }
 
 impl Kind {
-    /// How many rows it shows until it is asked for whole, so what lies beneath is near and a
+    /// How many rows it shows until it is asked for more, so what lies beneath is near and a
     /// large folder opens as fast as a small one.
     fn first(self) -> usize {
         match self {
@@ -55,6 +56,10 @@ impl Kind {
         }
     }
 }
+
+/// How many more rows a section shows each time it is asked to: one file among more is found by
+/// its name.
+const MORE: usize = 200;
 
 /// What names a row: its section, and what it is in it.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -139,9 +144,6 @@ impl Picker {
         if let Some(new) = listing.new(folder) {
             sections.insert(at, new);
         }
-        for section in &mut sections {
-            listing.cut(section);
-        }
         sections.retain(|section| !section.rows.is_empty() || section.kind == Kind::Folder);
         sections
     }
@@ -193,17 +195,25 @@ impl Listing<'_> {
         }
     }
 
-    /// The row of a block: a folder's goes into it, another's answers the pick, if it may.
-    fn row(&self, kind: Kind, block: &BlockInfo) -> Option<Row> {
-        self.catalog.display_name(block.block_type)?;
+    /// Whether a block has a row: a folder the account may see, another that answers the pick.
+    fn shows(&self, block: &BlockInfo) -> bool {
+        self.catalog.display_name(block.block_type).is_some()
+            && match goes_in(self.catalog, block.block_type) {
+                true => !block.deleted && block.access.can_view(),
+                false => self.answers(block),
+            }
+    }
+
+    /// The row of a block: a folder's goes into it, another's answers the pick.
+    fn row(&self, kind: Kind, block: &BlockInfo) -> Row {
         let row = self.chosen(kind, block.id, block);
         match goes_in(self.catalog, block.block_type) {
-            true => (!block.deleted && block.access.can_view()).then(|| Row {
+            true => Row {
                 glyph: row.glyph.or(Some(ICON_FOLDER)),
                 does: PickAction::Into(Some(block.id)),
                 ..row
-            }),
-            false => self.answers(block).then_some(row),
+            },
+            false => row,
         }
     }
 
@@ -213,36 +223,40 @@ impl Listing<'_> {
         title: impl Into<String>,
         blocks: impl IntoIterator<Item = BlockInfo>,
     ) -> Section {
+        let blocks = blocks.into_iter().filter(|block| self.shows(block));
         Section {
             kind,
             title: title.into(),
-            rows: blocks
-                .into_iter()
-                .filter_map(|block| self.row(kind, &block))
-                .collect(),
+            rows: self.first(kind, blocks, |block| self.row(kind, &block)),
             empty: "",
         }
     }
 
-    /// Leaves the first of the section's rows, and one that shows them all.
-    fn cut(&self, section: &mut Section) {
-        let (kind, first) = (section.kind, section.kind.first());
-        // Those to make say so themselves (`Listing::new`).
-        if kind == Kind::New || self.held.whole.contains(&kind) || section.rows.len() <= first + 1 {
-            return;
+    /// The rows of the first of `items`, and one that shows more. No row is made of the others.
+    fn first<T>(
+        &self,
+        kind: Kind,
+        items: impl IntoIterator<Item = T>,
+        row: impl Fn(T) -> Row,
+    ) -> Vec<Row> {
+        let asked = self.held.page.more.iter().filter(|more| **more == kind);
+        let first = kind.first() + MORE * asked.count();
+        let mut items = items.into_iter();
+        let mut rows: Vec<Row> = items.by_ref().take(first).map(row).collect();
+        let more = items.count();
+        if more > 0 {
+            let says = format!("{more} more\u{2026}");
+            let asks = PickAction::More(kind);
+            rows.push(Row::new(kind, "more", says, asks).glyph(Some(ICON_ELLIPSIS), None));
         }
-        let more = format!("{} more\u{2026}", section.rows.len() - first);
-        section.rows.truncate(first);
-        section.rows.push(
-            Row::new(kind, "every", more, PickAction::Whole(kind)).glyph(Some(ICON_ELLIPSIS), None),
-        );
+        rows
     }
 
     /// What there is with nothing typed: a folder gone into alone, else also what was shown
     /// lately and every folder. The folder it opens in joins them once it is known.
     fn browsed(&self, folder: Option<Option<Uuid>>) -> Vec<Section> {
         let mut sections = Vec::new();
-        let opened = self.held.at.is_none();
+        let opened = self.held.page.at.is_none();
         if let Some(recent) = self.held.filter.recent.as_ref().filter(|_| opened) {
             let blocks = recent.iter().filter_map(|id| self.picker.info(*id));
             sections.push(self.section(Kind::Recent, "Recent", blocks));
@@ -273,6 +287,8 @@ impl Listing<'_> {
                 );
             }
             sections.push(shown);
+            // Read as it shows, so that going out of it leads there at once.
+            self.picker.above_shown(self.held);
         }
         if opened || folder == Some(None) {
             let editor = self.picker.editor();
@@ -288,9 +304,11 @@ impl Listing<'_> {
     /// What was found for what is typed: the blocks so named, then those that say it.
     fn found(&self, typed: &str, found: &SearchResults) -> Vec<Section> {
         let goes_to = self.held.filter.recent.is_some();
-        let named = found.names.iter().filter_map(|block| {
-            let goes_in = goes_in(self.catalog, block.block_type);
-            let does = match goes_in {
+        let named = found.names.iter().filter(|block| {
+            goes_in(self.catalog, block.block_type) || goes_to || self.puts(block.block_id)
+        });
+        let named = self.first(Kind::Named, named, |block| {
+            let does = match goes_in(self.catalog, block.block_type) {
                 true => PickAction::Into(Some(block.block_id)),
                 false => PickAction::Choose(Found {
                     id: block.block_id,
@@ -299,29 +317,34 @@ impl Listing<'_> {
                     at: None,
                 }),
             };
-            let row = Row {
+            Row {
                 detail: block.folders.join(" / "),
                 ..Row::new(Kind::Named, block.block_id, block.name.clone(), does).glyph(
                     self.catalog.icon(block.block_type),
                     self.catalog.color(block.block_type),
                 )
-            };
-            (goes_in || goes_to || self.puts(block.block_id)).then_some(row)
+            }
         });
         // A block asked for by its id is named by no other row.
         let by_id = typed.parse().ok().and_then(|id| self.picker.info(id));
-        let by_id = by_id.and_then(|block| self.row(Kind::Named, &block));
-        let hits = found.hits.iter().filter_map(|hit| {
-            if found
-                .names
-                .iter()
-                .any(|named| named.block_id == hit.block_id)
-            {
-                return None;
-            }
+        let by_id = by_id.filter(|block| self.shows(block));
+        let by_id = by_id.map(|block| self.row(Kind::Named, &block));
+        let names: HashSet<Uuid> = found.names.iter().map(|named| named.block_id).collect();
+        let hits = found.hits.iter();
+        let hits: Vec<_> = hits.filter(|hit| !names.contains(&hit.block_id)).collect();
+        // They come together, once what each is in is known.
+        let known = hits.iter().filter(|hit| self.picker.known(hit.block_id));
+        let hits = match known.count() == hits.len() {
+            true => hits,
+            false => Vec::new(),
+        };
+        let hits = hits.into_iter().filter_map(|hit| {
             let block = self.picker.info(hit.block_id)?;
+            self.shows(&block).then_some((hit, block))
+        });
+        let hits = self.first(Kind::Content, hits, |(hit, block)| {
             let id = format!("{}{}", hit.block_id, hit.key);
-            let mut row = self.row(Kind::Content, &block)?;
+            let mut row = self.row(Kind::Content, &block);
             row.key = RowKey(Kind::Content, id);
             row.detail = hit.snippet.clone();
             if let (PickAction::Choose(found), Some(words)) = (&mut row.does, hit.matched().next())
@@ -331,7 +354,7 @@ impl Listing<'_> {
                     text: hit.snippet[words].to_owned(),
                 });
             }
-            Some(row)
+            row
         });
         vec![
             Section {
@@ -343,7 +366,7 @@ impl Listing<'_> {
             Section {
                 kind: Kind::Content,
                 title: "In content".to_owned(),
-                rows: hits.collect(),
+                rows: hits,
                 empty: "",
             },
         ]
@@ -363,7 +386,7 @@ impl Listing<'_> {
         let held = self.held;
         let into = match held.filter.recent.is_some() {
             true => folder?,
-            false => held.place.unwrap_or(held.parent).block(),
+            false => held.page.place.unwrap_or(held.parent).block(),
         };
         let title = match into {
             Some(into) if self.picker.info(into).is_none() => "New here".to_owned(),
@@ -371,7 +394,7 @@ impl Listing<'_> {
             None => "New in Unfiled".to_owned(),
         };
         let takes = into.and_then(|into| self.picker.info(into));
-        if held.place.is_some() && takes.is_some_and(|folder| !folder.access.can_edit()) {
+        if held.page.place.is_some() && takes.is_some_and(|folder| !folder.access.can_edit()) {
             return None;
         }
         let typed = self.picker.typed();
@@ -391,7 +414,7 @@ impl Listing<'_> {
         let every = every(self.catalog, held);
         let first = common(self.catalog, held);
         // With few kinds, or once asked for, they are all there.
-        let all = held.whole.contains(&Kind::New) || first.is_empty() || first.len() == every.len();
+        let all = held.page.more.contains(&Kind::New) || first.is_empty() || first.len() == every.len();
         let mut rows: Vec<Row> = Vec::new();
         if let Some(typed) = &typed {
             let typed = typed.to_lowercase();
@@ -418,7 +441,7 @@ impl Listing<'_> {
                     Kind::New,
                     "every",
                     "More kinds\u{2026}",
-                    PickAction::Whole(Kind::New),
+                    PickAction::More(Kind::New),
                 )
                 .glyph(Some(ICON_BLOCKS), None),
             );
