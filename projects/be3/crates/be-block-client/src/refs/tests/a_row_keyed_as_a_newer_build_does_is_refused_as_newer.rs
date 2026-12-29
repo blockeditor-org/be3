@@ -31,5 +31,10 @@ fn a_row_keyed_as_a_newer_build_does_is_refused_as_newer() {
     // So the scope does not open, rather than open without some of its edits.
     let head = CommitId::from_hash(Hash::from_bytes([3; 32]));
     let keyed = row(Table::Head, &place_key(block, 4), &head);
-    refused(Table::Head, State::load(vec![keyed], true).err());
+    let scope = Scope {
+        server: "server".to_owned(),
+        account: Uuid::new_v4(),
+        organization: Uuid::new_v4(),
+    };
+    refused(Table::Head, State::load(vec![keyed], &scope).err());
 }

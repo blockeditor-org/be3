@@ -675,7 +675,7 @@ impl be_block_store::Ledger for DeviceLedger {
 pub(crate) struct Session {
     #[schema(with = kept_rows::KeptRole)]
     pub role: OrganizationRole,
-    #[schema(with = kept_rows::KeptKind)]
+    #[schema(with = kept_rows::KeptOrganizationKind)]
     pub kind: OrganizationKind,
     pub escrows: Vec<EscrowKey>,
     pub pinned: crate::contacts::Pinned,
@@ -1500,18 +1500,15 @@ impl SetAside {
 
 /// A local edit the host gave a replica: an editor's frame, or a change the host made.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, grows)]
 pub enum KeptEdit {
-    Frame {
-        editor: u64,
-        bytes: Vec<u8>,
-    },
+    Frame { editor: u64, bytes: Vec<u8> },
     Change(KeptChange),
 }
 
 /// A change the host asked of a replica (`be_sdk_type_api::Change`), as kept.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, grows)]
 pub enum KeptChange {
     Child(be_block_content::ChildChange),
     Move {
@@ -1905,7 +1902,11 @@ impl State {
     fn keep(&mut self, summary: BlockSummary, rows: &mut Vec<Row>) {
         let id = summary.id;
         self.touched.insert(id);
-        rows.push(row_as::<kept_rows::KeptSummary, _>(Table::Summary, &id, &summary));
+        rows.push(row_as::<kept_rows::KeptSummary, _>(
+            Table::Summary,
+            &id,
+            &summary,
+        ));
         let parent = summary.parent;
         let (access, metadata) = (summary.access, summary.metadata.clone());
         let old = self.summaries.insert(id, summary);
@@ -2909,7 +2910,11 @@ impl Refs {
             // Past every listing, so each still lists what lies in it now (`placed_in`).
             for (block, summary) in &mut state.summaries {
                 summary.changed = 1;
-                rows.push(row_as::<kept_rows::KeptSummary, _>(Table::Summary, &block, summary));
+                rows.push(row_as::<kept_rows::KeptSummary, _>(
+                    Table::Summary,
+                    &block,
+                    summary,
+                ));
             }
         }
         self.write(rows)

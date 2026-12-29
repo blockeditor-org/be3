@@ -5,7 +5,9 @@
 //! **What growing one means.** A build passes over the fields it does not know, and writes the entry
 //! again without them (`Pending`, as it is sealed again). So a new field that changes what is sent is
 //! `#[schema(critical)]`, and an older build then holds the entry back; one that does not is
-//! optional. A new case of an enum here holds its entry back too.
+//! optional. A new case of an enum here holds its entry back too. What mirrors a type of the
+//! protocol's gains only critical fields: written again from that type, which has no place for one a
+//! newer build gave it, it would lose it.
 
 use std::sync::LazyLock;
 
@@ -151,7 +153,7 @@ impl Via<Option<be_block_protocol::Op>> for OfBuild {
 
 /// The keys a creation makes, and what each is sealed under.
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, gains_critical, mirrors = KeySet)]
 pub(super) struct KeptKeys {
     #[schema(with = Vec<KeptKey>)]
     keys: Vec<KeyRow>,
@@ -159,77 +161,23 @@ pub(super) struct KeptKeys {
     wrapped: Vec<WrappedKey>,
 }
 
-impl Via<KeySet> for KeptKeys {
-    fn to(set: &KeySet) -> Result<Self, Error> {
-        let KeySet { keys, wrapped } = set.clone();
-        Ok(Self { keys, wrapped })
-    }
-
-    fn into_value(self) -> Result<KeySet, Error> {
-        let Self { keys, wrapped } = self;
-        Ok(KeySet { keys, wrapped })
-    }
-}
-
 /// A key of a block: a row of `Table::Key`.
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, gains_critical, mirrors = KeyRow)]
 pub(super) struct KeptKey {
     id: Uuid,
     block: Uuid,
-    kind: KeptKeyKind,
+    kind: KeyKind,
     epoch: u64,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, grows)]
-enum KeptKeyKind {
-    Data,
-    Scope,
-    Escrow,
-}
-
-impl Via<KeyRow> for KeptKey {
-    fn to(row: &KeyRow) -> Result<Self, Error> {
-        let KeyRow {
-            id,
-            block,
-            kind,
-            epoch,
-        } = *row;
-        Ok(Self {
-            id,
-            block,
-            kind: match kind {
-                KeyKind::Data => KeptKeyKind::Data,
-                KeyKind::Scope => KeptKeyKind::Scope,
-                KeyKind::Escrow => KeptKeyKind::Escrow,
-            },
-            epoch,
-        })
-    }
-
-    fn into_value(self) -> Result<KeyRow, Error> {
-        Ok(KeyRow {
-            id: self.id,
-            block: self.block,
-            kind: match self.kind {
-                KeptKeyKind::Data => KeyKind::Data,
-                KeptKeyKind::Scope => KeyKind::Scope,
-                KeptKeyKind::Escrow => KeyKind::Escrow,
-            },
-            epoch: self.epoch,
-        })
-    }
 }
 
 /// A key sealed under another: a row of `Table::Wrap`.
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, gains_critical, mirrors = WrappedKey)]
 pub(super) struct KeptWrap {
     key: Uuid,
     #[schema(with = KeptUnder)]
-    under: WrappedBy,
+    wrapped_by: WrappedBy,
     sealed_by: Option<[u8; 32]>,
     sealed_to: Option<[u8; 32]>,
     sender: Uuid,
@@ -237,102 +185,20 @@ pub(super) struct KeptWrap {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, grows)]
+#[schema(unfrozen, grows, mirrors = WrappedBy)]
 pub(super) enum KeptUnder {
     Key(Uuid),
     Account(Uuid),
 }
 
-impl Via<WrappedBy> for KeptUnder {
-    fn to(under: &WrappedBy) -> Result<Self, Error> {
-        Ok(match under {
-            WrappedBy::Key(key) => Self::Key(*key),
-            WrappedBy::Account(account) => Self::Account(*account),
-        })
-    }
-
-    fn into_value(self) -> Result<WrappedBy, Error> {
-        Ok(match self {
-            Self::Key(key) => WrappedBy::Key(key),
-            Self::Account(account) => WrappedBy::Account(account),
-        })
-    }
-}
-
-impl Via<WrappedKey> for KeptWrap {
-    fn to(wrap: &WrappedKey) -> Result<Self, Error> {
-        let WrappedKey {
-            key,
-            wrapped_by: under,
-            sealed_by,
-            sealed_to,
-            sender,
-            sealed,
-        } = wrap.clone();
-        Ok(Self {
-            key,
-            under,
-            sealed_by,
-            sealed_to,
-            sender,
-            sealed,
-        })
-    }
-
-    fn into_value(self) -> Result<WrappedKey, Error> {
-        let Self {
-            key,
-            under: wrapped_by,
-            sealed_by,
-            sealed_to,
-            sender,
-            sealed,
-        } = self;
-        Ok(WrappedKey {
-            key,
-            wrapped_by,
-            sealed_by,
-            sealed_to,
-            sender,
-            sealed,
-        })
-    }
-}
-
 /// What an app has an entry announce (`be_block_content::Announcement`).
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, gains_critical, mirrors = Announcement)]
 pub(super) struct KeptAnnouncement {
     key: String,
     text: String,
     several: String,
     mentions: Vec<Uuid>,
-}
-
-impl Via<Announcement> for KeptAnnouncement {
-    fn to(announcement: &Announcement) -> Result<Self, Error> {
-        let Announcement {
-            key,
-            text,
-            several,
-            mentions,
-        } = announcement.clone();
-        Ok(Self {
-            key,
-            text,
-            several,
-            mentions,
-        })
-    }
-
-    fn into_value(self) -> Result<Announcement, Error> {
-        Ok(Announcement {
-            key: self.key,
-            text: self.text,
-            several: self.several,
-            mentions: self.mentions,
-        })
-    }
 }
 
 /// Why something was set aside. A reason only a newer build knows is one the server did not say.
