@@ -50,7 +50,7 @@ pub(super) struct KeptServer {
 
 /// An organization the account is a member of (`Table::Workspaces`).
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(frozen, gains_critical, mirrors = Organization)]
+#[schema(frozen, grows, gains_critical, mirrors = Organization)]
 pub(super) struct KeptOrganization {
     id: Uuid,
     name: String,
@@ -106,7 +106,7 @@ pub(super) struct KeptSummary {
 
 /// The organizations an account is a member of (`Table::Workspaces`).
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(frozen, gains_critical)]
+#[schema(frozen, grows, gains_critical)]
 pub(super) struct KeptWorkspaces {
     #[schema(with = Vec<KeptOrganization>)]
     pub(super) organizations: Vec<Organization>,
@@ -114,7 +114,7 @@ pub(super) struct KeptWorkspaces {
 
 /// A key sealed under another, and which of them this device got it as (`Table::Wrap`).
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(frozen, gains_critical)]
+#[schema(frozen, grows, gains_critical)]
 pub(super) struct KeptWrapped {
     pub(super) sequence: u64,
     #[schema(with = KeptWrap)]

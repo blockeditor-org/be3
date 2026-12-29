@@ -739,7 +739,7 @@ impl be_block_store::Ledger for DeviceLedger {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(frozen)]
+#[schema(frozen, grows)]
 pub(crate) struct Session {
     #[schema(with = kept_rows::KeptRole)]
     pub role: OrganizationRole,
@@ -819,7 +819,7 @@ impl SentLowering {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(frozen, gains_critical)]
+#[schema(frozen, grows, gains_critical)]
 pub struct Creation {
     pub block: Uuid,
     pub content_type: Uuid,
@@ -861,7 +861,7 @@ impl Creation {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(frozen, gains_critical)]
+#[schema(frozen, grows, gains_critical)]
 pub struct Moving {
     pub block: Uuid,
     pub parent: BlockParent,
@@ -5587,7 +5587,7 @@ struct ReplacedKey {
 
 /// The key of `Table::Wrap`.
 #[derive(be_wasm_schema::Schema)]
-#[schema(frozen, gains_critical)]
+#[schema(frozen, grows, gains_critical)]
 struct WrapKey {
     key: Uuid,
     #[schema(with = kept_ops::KeptUnder)]

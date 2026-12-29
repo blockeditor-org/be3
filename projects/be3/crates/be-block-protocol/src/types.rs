@@ -225,7 +225,7 @@ pub struct SealedKey {
 
 /// A key change sealed for one contact, after an account took a new recovery phrase.
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-#[schema(frozen)]
+#[schema(unfrozen)]
 pub struct KeyChange {
     pub contact: AccountId,
     pub sealed: Vec<u8>,

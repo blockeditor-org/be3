@@ -168,7 +168,7 @@ impl Via<Option<be_block_protocol::Op>> for OfBuild {
 
 /// The keys a creation makes, and what each is sealed under.
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(frozen, gains_critical, mirrors = KeySet)]
+#[schema(frozen, grows, gains_critical, mirrors = KeySet)]
 pub(super) struct KeptKeys {
     #[schema(with = Vec<KeptKey>)]
     keys: Vec<KeyRow>,
@@ -188,7 +188,7 @@ pub(super) struct KeptKey {
 
 /// A key sealed under another: a row of `Table::Wrap`.
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(frozen, gains_critical, mirrors = WrappedKey)]
+#[schema(frozen, grows, gains_critical, mirrors = WrappedKey)]
 pub(super) struct KeptWrap {
     key: Uuid,
     #[schema(with = KeptUnder)]
