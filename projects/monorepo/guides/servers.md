@@ -34,7 +34,7 @@ generation in GRUB. `nix flake update --flake ./projects/monorepo/servers` moves
 Without Nix, the server builds a copy of the source (HEAD's):
 
 ```
-git archive HEAD Cargo.toml Cargo.lock projects/monorepo scripts | ssh root@nl.be3.pfg.pw \
+git archive HEAD Cargo.toml Cargo.lock projects/monorepo scripts third-party/dependencies.lock.json | ssh root@nl.be3.pfg.pw \
   'rm -rf /root/config && mkdir /root/config && tar x -C /root/config &&
    nixos-rebuild switch --flake "path:/root/config?dir=projects/monorepo/servers#build"'
 ```

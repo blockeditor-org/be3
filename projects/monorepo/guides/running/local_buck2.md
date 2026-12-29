@@ -6,6 +6,8 @@ or `local` saved as the first line of `~/.config/be3/build-server` (projects/mon
 
     [build]
     execution_platforms = root//projects/monorepo/buck/platforms:execution_platforms_local
+    [buck2]
+    default_allow_cache_upload = false
     [buck2_re_client]
     enabled = false
     [fbcode]

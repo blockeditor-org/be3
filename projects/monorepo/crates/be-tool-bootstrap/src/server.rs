@@ -42,6 +42,9 @@ pub fn configure(buck2: &Path) -> Result<()> {
             config,
             "execution_platforms = root//projects/monorepo/buck/platforms:execution_platforms_local"
         );
+        // Nowhere to upload what runs here.
+        let _ = writeln!(config, "[buck2]");
+        let _ = writeln!(config, "default_allow_cache_upload = false");
         let _ = writeln!(config, "[buck2_re_client]");
         let _ = writeln!(config, "enabled = false");
         let _ = writeln!(config, "[fbcode]");

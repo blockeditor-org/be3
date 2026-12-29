@@ -323,6 +323,15 @@
     },
     "version": "1.63.0"
   },
+  "re-storage": {
+    "files": {
+      "": {
+        "sha256": "481b63bab90912a35c6220f7dfde4c7fd53ebf2ef3d81b0bd89a1822981100cd",
+        "size": 11798520
+      }
+    },
+    "version": "2026-12-29"
+  },
   "rust-nightly": {
     "files": {
       "cargo": {

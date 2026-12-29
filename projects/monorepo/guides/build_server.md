@@ -110,10 +110,12 @@ Buildbarn's installer image. The machine is the NixOS configuration `build` in p
 projects/monorepo/guides/servers.md), deployed like any other server; Buildbarn's configurations are `buildbarn.nix`. Their logs are
 `journalctl -u re-storage` (and `bb-scheduler`, `bb-worker`, `bb-runner`).
 
-- **Deploying re-storage** is deploying the server like any other change (projects/monorepo/guides/servers.md): the
-  configuration builds it from the crate's source and the workspace's Cargo.lock, with nixpkgs' rustc, not the
-  repository's. A restart answers nothing until it has looked at every file (minutes, with millions); buck2 retries
-  the calls it breaks.
+- **Deploying re-storage.** The configuration runs the program third-party/dependencies.lock.json pins. After a change
+  to the crate, `./scripts/buck build -m release //projects/monorepo/crates/be-tool-re-storage:bin --out
+  target/re-storage` on Linux, give `re-storage` the day as its version in third-party/dependencies.json,
+  `./scripts/deps pin re-storage "" target/re-storage` (projects/monorepo/guides/dependencies.md), and deploy the
+  server like any other change (projects/monorepo/guides/servers.md). A restart answers nothing until it has looked at
+  every file (minutes, with millions); buck2 retries the calls it breaks.
 
 - **The front door** is Caddy on port 443 (`Caddyfile`), with a Let's Encrypt certificate it gets
   itself for nl.be3.pfg.pw. It answers 401 to any request without `Authorization: Bearer TOKEN` and forwards the rest

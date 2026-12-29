@@ -24,26 +24,19 @@ let
   # The worker's files and actions' directories (worker/), and bb_runner (runner/).
   bbData = "/var/lib/buildbarn";
 
-  # The cache and the front end (projects/monorepo/crates/be-tool-re-storage), from the repository's own source and Cargo.lock.
+  # The cache and the front end (projects/monorepo/crates/be-tool-re-storage): the program buck2 built, by its pin
+  # (projects/monorepo/guides/build_server.md, Deploying). It is built for any Linux, so it runs through nix-ld.
   re-storage =
     let
-      root = ../../../..;
-      crate = "projects/monorepo/crates/be-tool-re-storage";
-      files = pkgs.lib.fileset;
-    in
-    pkgs.rustPlatform.buildRustPackage {
-      pname = "re-storage";
-      version = "0";
-      src = files.toSource {
-        inherit root;
-        fileset = files.unions [ (root + "/Cargo.toml") (root + "/Cargo.lock") (root + "/${crate}") ];
+      pins = builtins.fromJSON (builtins.readFile ../../../../third-party/dependencies.lock.json);
+      inherit (pins.re-storage.files."") sha256;
+      program = pkgs.fetchurl {
+        name = "re-storage";
+        url = "https://be-deps.b-cdn.net/${sha256}";
+        inherit sha256;
       };
-      cargoLock.lockFile = root + "/Cargo.lock";
-      # The other crates of the workspace are not in the source.
-      postPatch = ''
-        sed -i '/^members = \[/,/^\]/c members = ["${crate}"]' Cargo.toml
-      '';
-    };
+    in
+    pkgs.runCommand "re-storage" { } "install -D -m 0755 ${program} $out/bin/re-storage";
 
   # The tunnel's server end, from the same source clients run (projects/monorepo/guides/build_server.md, Behind a proxy).
   re-relay = pkgs.buildGoModule {
@@ -150,6 +143,8 @@ in
   };
 
   virtualisation.docker.enable = true;
+  # re-storage's program (above).
+  programs.nix-ld.enable = true;
 
   # Caddy's tokens, each made once and kept on the disk: NL_TUNNEL_TOKEN is clients' BE3_NL_TOKEN, NL_DASH_TOKEN the
   # dashboard's cookie (projects/monorepo/guides/build_server.md). Read one with `ssh root@nl.be3.pfg.pw cat /var/lib/nl-secrets/caddy.env`.
@@ -184,6 +179,7 @@ in
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
     wantedBy = [ "multi-user.target" ];
+    environment.NIX_LD_LIBRARY_PATH = "/run/current-system/sw/share/nix-ld/lib";
     serviceConfig = {
       ExecStart = builtins.concatStringsSep " " [
         "${re-storage}/bin/re-storage"

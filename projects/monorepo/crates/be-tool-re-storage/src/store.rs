@@ -16,7 +16,7 @@ use std::{
         Mutex,
         atomic::{AtomicU64, Ordering::Relaxed},
     },
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Instant, SystemTime, UNIX_EPOCH},
 };
 
 use prost::Message as _;
@@ -733,7 +733,9 @@ impl Store {
         loop {
             let now = self.now();
             let mut index = self.index.lock().expect("index");
-            // A few hundred at a time, so requests waiting on the lock are not held up for long.
+            let locked = Instant::now();
+            // A few hundred at a time, and the lock left alone for as long as it was held, or the requests waiting for
+            // it would hardly ever get it before the next few hundred.
             let evicted = index.evict(now, self.config.window, bytes, blobs, 256);
             for key in &evicted.blobs {
                 self.remove_blob_file(key);
@@ -746,6 +748,7 @@ impl Store {
             let done = evicted.blobs.is_empty()
                 || (index.total_bytes() <= bytes && index.blob_count() <= blobs);
             drop(index);
+            let held = locked.elapsed();
             for tier in TIERS {
                 let (blobs, bytes) = evicted.per_tier[tier as usize];
                 Metrics::add(&self.metrics.evicted_blobs[tier as usize], blobs);
@@ -762,6 +765,7 @@ impl Store {
             if done {
                 return;
             }
+            std::thread::sleep(held);
         }
     }
 
