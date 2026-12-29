@@ -28,7 +28,7 @@ use beui_view::types::window::{WindowId, WindowPlacement, WindowReport};
 use beui_view::types::{
     Align, Align2, Color, Direction, Extent, LayerLevel, Placement, PointerPress,
 };
-use beui_view::types::{Pos2, Rect, Sides, Vec2, pos2, vec2};
+use beui_view::types::{Pos2, Rect, Sides, Vec2, pos2};
 use beui_view::window::WindowHandle;
 
 use beui_dock::{
@@ -367,6 +367,7 @@ impl State {
                 .map(|(_, _, pane)| (edge, edge_distance(pane, edge, rect.min + grab))),
             _ => None,
         };
+        self.lifting.drawn.set(None);
         self.lifting.lift.set(Some(Lift {
             bar,
             edge,
@@ -801,14 +802,11 @@ impl State {
         }
     }
 
-    /// Drops a carried bar on `place`: its slot glides there from where it was drawn.
+    /// Drops a carried bar on `place`.
     pub(super) fn commit_bar(&self, bar: TabId, place: BarPlace) {
         if place.placement.is_window() {
             self.place_bar(bar, place.placement);
             return;
-        }
-        if let Some(drawn) = self.lifting.drawn.get() {
-            self.lifting.landing.set(Some((bar, drawn)));
         }
         let dock = *self;
         self.edit(|state| {
@@ -945,10 +943,9 @@ pub(super) struct Lifting {
     /// The bar the dock's carry lifted, while the board carries it.
     pub(super) lifted: Memo<Option<Lift>>,
     lift: Signal<Option<Lift>>,
-    /// Where the carried bar was drawn last, in the dock's window.
-    drawn: Signal<Option<Pos2>>,
-    /// A bar just dropped and where it was drawn, which its slot glides from.
-    landing: Signal<Option<(TabId, Pos2)>>,
+    /// A bar and where it was drawn last under the pointer, in the dock's window, which the slot it
+    /// comes to glides from.
+    drawn: Signal<Option<(TabId, Pos2)>>,
     window_moved: StoredCell<Option<TabId>>,
     preview: Memo<Option<DockState>>,
 }
@@ -958,6 +955,7 @@ impl Lifting {
         state: Binding<DockState>,
         names: Memo<Vec<String>>,
         carried: Memo<Option<TabId>>,
+        shown: Signal<Option<(TabId, DockBarPlacement)>>,
     ) -> Self {
         let lift = create_signal(None::<Lift>);
         let over = create_signal(None::<ReadSignal<Option<BarPlace>>>);
@@ -968,37 +966,49 @@ impl Lifting {
         let preview = create_memo(move || {
             let lift = lifted.get()?;
             let mut state = state.get();
-            match over.get().and_then(|over| over.get()) {
-                Some(place) if place.shown => {
-                    names.with(|displays| place.apply(&mut state, lift.bar, displays));
-                }
-                _ => state.set_bar_hidden(lift.bar, true),
+            match landing(over) {
+                Some(place) => names.with(|displays| place.apply(&mut state, lift.bar, displays)),
+                None => state.set_bar_hidden(lift.bar, true),
             }
             Some(state)
+        });
+        let lies = create_memo(move || Some((lifted.get()?.bar, landing(over)?.placement)));
+        create_effect(move || {
+            let lies = lies.get();
+            if shown.get_untracked() != lies {
+                shown.set(lies);
+            }
         });
         Self {
             over,
             lifted,
             lift,
             drawn: create_signal(None),
-            landing: create_signal(None),
             window_moved: StoredCell::new(None),
             preview,
         }
     }
 
+    /// The place the carried bar is shown in, none while it is drawn under the pointer.
+    fn landing(&self) -> Option<BarPlace> {
+        landing(self.over)
+    }
+
     /// The placement `bar` takes while carried: the chosen place's, else floating.
     fn looks(&self, bar: TabId) -> Option<DockBarPlacement> {
         let lift = self.lifted.get().filter(|lift| lift.bar == bar)?;
-        let over = self.over.get().and_then(|over| over.get());
-        Some(match over {
-            Some(place) if place.shown => place.placement,
-            _ => DockBarPlacement::Window {
-                edge: lift.edge,
-                origin: Pos2::ZERO,
-            },
-        })
+        let window = DockBarPlacement::Window {
+            edge: lift.edge,
+            origin: Pos2::ZERO,
+        };
+        Some(self.landing().map_or(window, |place| place.placement))
     }
+}
+
+/// Of what `over` chose, the place the dock shows a bar in.
+fn landing(over: Signal<Option<ReadSignal<Option<BarPlace>>>>) -> Option<BarPlace> {
+    let place = over.get()?.get()?;
+    place.shown.then_some(place)
 }
 
 /// How deep a band of a body this size is, for how near its edge a floating bar shows there.
@@ -1549,7 +1559,7 @@ fn DockBarLine(
                         let dock = dock;
                         view! {
                             <ListItem shrink=1.0>
-                                <DockBarSlot dock bar placement />
+                                <DockBarSlot dock bar />
                             </ListItem>
                         }
                     }</ForEach>
@@ -1617,7 +1627,8 @@ fn DockBarLine(
         let corners = beside.zip(across_growth).map(|(beside, growth)| {
             let across = run.across();
             let room = across.main(area.size()) + growth.get() - margin;
-            let depth = wants.across[align_place(align)];
+            // One depth for the whole side: where a bar lies along it starts from the others'.
+            let depth = wants.across.into_iter().fold(0.0, f32::max);
             let side = usize::from(edge == DockEdge::Right);
             beside.map(|edge| edge.get().corners(room, depth, scale)[side])
         });
@@ -1761,10 +1772,9 @@ fn DockBarOverlay(
         <List direction={edge.direction().across()} spacing={margin}>
             <ForEach value={bars}>|bar: TabId| {
                 let dock = dock;
-                let placement = DockBarPlacement::Over(edge, align);
                 view! {
                     <ListItem shrink=1.0>
-                        <DockBarSlot dock bar placement />
+                        <DockBarSlot dock bar />
                     </ListItem>
                 }
             }</ForEach>
@@ -1996,92 +2006,54 @@ fn DockBarWindow(dock: State, bar: TabId) -> NodeId {
 }
 
 /// One bar in a run or floating line, gliding from where it was drawn to where its line puts
-/// it whenever a carried bar's place changes (the bars beside a slot moving aside for it) and,
-/// just dropped, from where the carried bar was drawn. While carried, it is the gap it would
-/// fill there, the size it was lifted at, turned to lie along its line.
+/// it whenever a carried bar's place changes (the bars beside a slot moving aside for it), the
+/// carried one too, which comes from under the pointer where it was drawn there.
 #[component]
-fn DockBarSlot(dock: State, bar: TabId, placement: DockBarPlacement) -> NodeId {
+fn DockBarSlot(dock: State, bar: TabId) -> NodeId {
     let lifting = dock.lifting;
-    let lifted = create_memo(move || {
-        lifting
-            .lifted
-            .with(|lift| lift.filter(|lift| lift.bar == bar).map(|lift| lift.size))
-    });
-    let gap = create_memo(move || {
-        let size = lifted.get().unwrap_or(Vec2::ZERO);
-        let (long, short) = (size.x.max(size.y), size.x.min(size.y));
-        match placement.edge().direction() {
-            Direction::Horizontal => vec2(long, short),
-            Direction::Vertical => vec2(short, long),
-        }
-    });
-    let width = create_memo(move || gap.get().x);
-    let height = create_memo(move || gap.get().y);
     let from = create_memo(move || {
-        lifting
-            .landing
-            .get()
-            .filter(|(landed, _)| *landed == bar)
-            .map(|(_, at)| at)
+        let drawn = lifting.drawn.get()?;
+        (drawn.0 == bar).then_some(drawn.1)
     });
-    let shown = view! {
-        <Show
-            value={move || lifted.get().is_some()}
-            fallback={move || view! {
-                <DockBarPanel dock bar={Some(bar)} />
-            }}
-        >
-            <Frame width=width height=height />
-        </Show>
-    };
     let glided = view! {
-        <Glide on={lifting.preview} from={from}>{shown}</Glide>
+        <Glide on={lifting.preview} from={from}>
+            <DockBarPanel dock bar={Some(bar)} />
+        </Glide>
     };
     // The glide has taken where to start from; a slot built later starts where it is laid out.
     create_effect(move || {
         if from.get().is_some() {
-            untrack(|| lifting.landing.set(None));
+            untrack(|| lifting.drawn.set(None));
         }
     });
     glided
 }
 
-/// The carried bar, drawn where the carry is: on a band's slot, across the band, held along it
-/// where it was grabbed; elsewhere under the pointer as it was grabbed.
+/// The carried bar where no line shows it, under the pointer as it was grabbed.
 #[component]
 pub(super) fn DockBarLifted(dock: State) -> NodeId {
     let lifting = dock.lifting;
     let board = drag_board();
-    let lifted = create_memo(move || lifting.lifted.with(|lift| lift.map(|lift| lift.bar)));
+    let lifted = create_memo(move || {
+        let lift = lifting.lifted.get()?;
+        lifting.landing().is_none().then_some(lift)
+    });
+    let bar = create_memo(move || lifted.with(|lift| lift.map(|lift| lift.bar)));
     let held = view! {
-        <DockBarPanel dock bar={lifted} />
+        <DockBarPanel dock bar />
     };
     let at = create_memo(move || {
-        let lift = lifting.lifted.get()?;
+        let lift = lifted.get()?;
         let frame = board.frame_of(&dock.carry(DockDragged::Bar(lift.bar)))?;
-        let pointer = frame.item.center();
-        let over = lifting.over.get().and_then(|over| over.get());
-        let long = |grab: Vec2| match lift.size.x >= lift.size.y {
-            true => grab.x,
-            false => grab.y,
-        };
-        Some(match (frame.floating, over.map(|place| place.placement)) {
-            (false, Some(DockBarPlacement::Beside(edge, _))) => match edge.direction() {
-                Direction::Horizontal => pos2(pointer.x - long(lift.grab), frame.item.min.y),
-                Direction::Vertical => pos2(frame.item.min.x, pointer.y - long(lift.grab)),
-            },
-            _ => pointer - lift.grab,
-        })
+        Some(frame.item.center() - lift.grab)
     });
     create_effect(move || {
-        if let Some(at) = at.get() {
-            untrack(|| lifting.drawn.set(Some(at)));
-        } else if lifted.with(Option::is_none) {
-            untrack(|| lifting.drawn.set(None));
+        if let Some(drawn) = bar.get().zip(at.get()) {
+            untrack(|| lifting.drawn.set(Some(drawn)));
         }
     });
     let level = create_memo(move || {
-        let size = lifting.lifted.with(|lift| lift.map(|lift| lift.size));
+        let size = lifted.with(|lift| lift.map(|lift| lift.size));
         let area = Rect::from_min_size(at.get().unwrap_or(Pos2::ZERO), size.unwrap_or(Vec2::ZERO));
         dock.bar_level(area)
     });

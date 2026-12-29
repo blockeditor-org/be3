@@ -583,11 +583,12 @@ alone even inside another dock's tab.
   edge), or, over none it may land on, in a window of its own (stacked there are no windows,
   so over the nearest edge of the tab shown); let go at speed there it is
   thrown along its path first, never into a band, and not at all with motion reduced. The bands
-  draw the chosen place (`Lifting::preview`): the carried bar's slot is a gap its size, and every
-  bar slot glides (`Glide`) from where it was drawn as the place changes, so the bars beside a
-  slot move aside; a dropped bar glides from where it was drawn into its slot. The bar is drawn
-  by the dock (`Carry::drawn_by_site`, `DockBarLifted`), on a band's slot across the band and
-  under the pointer along it, else under the pointer as grabbed; the carry is `kept_in` the
+  draw the chosen place (`Lifting::preview`), the carried bar itself in it, laid out as it would be
+  dropped there, and every bar slot glides (`Glide`) from where it was drawn as the place changes, so
+  the bars beside it move aside. Only where no place is shown is the bar drawn under the pointer as
+  grabbed (`Carry::drawn_by_site`, `DockBarLifted`), and it glides from there into the slot it comes
+  to, carried or dropped. An app hears where its bar is shown meanwhile (`DockHosted::carried`), apart
+  from the layout, which has it there only once dropped, and lays it out for that; the carry is `kept_in` the
   dock's window, so it crosses the dock's own windows and leaves the window it was popped into.
   Panels keep resizing while a bar is carried (`DockHeldSize` holds them only for tabs and
   panes). The grip's menu button holds the focus, so a focused grip carries its bar from the

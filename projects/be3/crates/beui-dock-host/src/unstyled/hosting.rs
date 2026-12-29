@@ -12,8 +12,8 @@ use beui_dock::{
     DockHostSlot, DockHosted, DockHostedArea, DockJoin, DockRequest, DockSnap, DockWindowPlace,
 };
 use beui_dock_state::{
-    DockEdge, DockMode, DockSpec, DockSpecNode, DockState, DockWindowOpening, GroupId, LeafId,
-    SurfaceId, TabId, joined_host,
+    DockBarPlacement, DockEdge, DockMode, DockSpec, DockSpecNode, DockState, DockWindowOpening,
+    GroupId, LeafId, SurfaceId, TabId, joined_host,
 };
 use beui_view::component_ref::ComponentRef;
 use beui_view::primitives::*;
@@ -136,6 +136,8 @@ pub struct DockHostLayout {
     state: Signal<DockState>,
     mode: Signal<DockMode>,
     covers: Signal<BarCovers>,
+    /// The bar being carried, where the dock shows it as it would lie dropped now.
+    carried_bar: Signal<Option<(TabId, DockBarPlacement)>>,
     attention: Signal<(u64, Option<TabId>)>,
     reveal: super::reveal::BandReveal,
     pub(super) area: Signal<Rect>,
@@ -193,6 +195,7 @@ impl DockHostLayout {
             state: create_signal(DockState::default()),
             mode: create_signal(DockMode::Tiled),
             covers: create_signal(BarCovers::default()),
+            carried_bar: create_signal(None),
             attention: create_signal((0, None)),
             reveal: super::reveal::BandReveal::new(),
             area: create_signal(Rect::ZERO),
@@ -469,6 +472,8 @@ impl DockHostLayout {
         let pointed = self.pointed.get();
         let (calls, called) = self.attention.get();
         let lingering = self.lingering.get();
+        let carried = self.carried_bar.get();
+        let carried = carried.or_else(|| above.as_ref()?.carried);
         self.state.with(|state| {
             let mut shared = state.clone();
             if let Some(above) = &above {
@@ -503,6 +508,7 @@ impl DockHostLayout {
                 windows,
                 pointed,
                 called: called.map(|tab| (tab, calls)),
+                carried,
                 state: shared,
             }
         })
@@ -940,6 +946,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 bar_margin,
                 bar_band,
                 covers: layout.covers,
+                shown_bar: layout.carried_bar,
                 attention: layout.attention,
                 reveal: layout.reveal,
                 area: layout.area,

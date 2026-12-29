@@ -342,6 +342,7 @@ fn hosted(tabs: &[u64], bar: u64, placement: DockBarPlacement) -> DockUpdate {
         windows: Vec::new(),
         pointed: None,
         called: None,
+        carried: None,
     }))
 }
 

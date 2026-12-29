@@ -1707,6 +1707,16 @@ pub mod types {
         /// The tab the user was last called back to, such as a modal dialog
         /// by a press on what it blocks.
         pub called: Option<DockCalled>,
+        /// The bar being carried, where the root shows it as it would lie dropped now. Its editor
+        /// lays it out for that place, which `arranged` has only once it is dropped.
+        pub carried: Option<DockCarriedBar>,
+    }
+
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockCarriedBar {
+        pub bar: DockTabPath,
+        pub placement: DockBarPlacement,
     }
 
     /// A display a dock is on: `display` counts the host's displays as in
@@ -5612,12 +5622,12 @@ pub use types::{
 };
 pub use types::{
     DockAlign, DockArea, DockArranged, DockBand, DockBar, DockBarEdge, DockBarHide, DockBarMove,
-    DockBarPlace, DockBarPlacement, DockBarWindow, DockCalled, DockChild, DockChildEdit,
-    DockChildEvent, DockChildHosted, DockChildRequest, DockClosedTab, DockCompact, DockCover,
-    DockDeclaration, DockDeclare, DockDeclaredChild, DockDialog, DockDirection, DockDragStage,
-    DockEdge, DockEdit, DockFree, DockGoingBack, DockGroupTitle, DockHold, DockHosted,
-    DockHostedArea, DockInstanceEdit, DockInstanceRequest, DockJoined, DockJoinedEdit, DockLeft,
-    DockLength, DockMessage, DockMode, DockNodeId, DockNodeKind, DockNodePlace, DockOpen,
+    DockBarPlace, DockBarPlacement, DockBarWindow, DockCalled, DockCarriedBar, DockChild,
+    DockChildEdit, DockChildEvent, DockChildHosted, DockChildRequest, DockClosedTab, DockCompact,
+    DockCover, DockDeclaration, DockDeclare, DockDeclaredChild, DockDialog, DockDirection,
+    DockDragStage, DockEdge, DockEdit, DockFree, DockGoingBack, DockGroupTitle, DockHold,
+    DockHosted, DockHostedArea, DockInstanceEdit, DockInstanceRequest, DockJoined, DockJoinedEdit,
+    DockLeft, DockLength, DockMessage, DockMode, DockNodeId, DockNodeKind, DockNodePlace, DockOpen,
     DockOpener, DockParent, DockPicture, DockPlacedBar, DockPlacedWindow, DockRequest, DockSide,
     DockSnap, DockSnapped, DockStack, DockTab, DockTabEvent, DockTabHold, DockTabPath,
     DockTreeNode, DockUpdate, DockWindowAt, DockWindowOpening, DockWindowPlace,
