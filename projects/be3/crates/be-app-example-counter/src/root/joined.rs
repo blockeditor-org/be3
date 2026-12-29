@@ -5,7 +5,7 @@ use std::rc::Rc;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{ChannelEvent, Editor, MemberEvent};
+use be_sdk_beui::{ChannelEvent, ContentProjection, Editor, MemberEvent};
 use be_type_example_counter::{Counter, CounterContent};
 
 /// The counter as someone who joined it sees it: holding no key of the block, they see the count
@@ -41,8 +41,7 @@ pub(crate) fn Joined(editor: Editor) -> NodeId {
 
 /// The host's side: it tells everyone who joined the count, as they join and as it changes, and
 /// adds one for each message of theirs.
-pub(crate) fn host(editor: Editor) {
-    let counter = editor.block_content::<CounterContent>();
+pub(crate) fn host(editor: Editor, counter: ContentProjection<CounterContent>) {
     let count = counter.project(|content| content.root().value());
     let members = Rc::new(RefCell::new(BTreeSet::<u64>::new()));
     let tell = move |member: u64, count: i64| {
@@ -62,8 +61,8 @@ pub(crate) fn host(editor: Editor) {
                 tell(joined.member, count.get_untracked());
             }
         }
-        MemberEvent::Said(said) => {
-            if counter.ready().is_ok() && members.borrow().contains(&said.member) {
+        MemberEvent::Said(_) => {
+            if counter.ready().is_ok() {
                 counter.operate(Counter::add(1));
             }
         }

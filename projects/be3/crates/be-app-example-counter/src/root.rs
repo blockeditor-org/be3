@@ -55,6 +55,6 @@ impl be_sdk_beui::BeuiRoot for CounterHost {
                 counter.operate(be_type_example_counter::Counter::add(1));
             }
         });
-        joined::host(editor);
+        joined::host(editor, counter);
     }
 }
