@@ -8,7 +8,8 @@ fn a_drag_goes_through_a_sheet_and_the_list_in_it_as_through_one_scroll() {
     let _root = crate::reactive::RootScope::new();
     let sheet = NodeRef::new();
     let closed = create_signal(0);
-    let document = sheet_around_a_list(styled::Detent::Middle, sheet, closed);
+    let rows = create_signal(SHEET_ROWS);
+    let document = sheet_around_a_list(styled::Detent::Middle, sheet, closed, rows);
     let mut harness = Harness::sized(document, Vec2::new(400.0, 600.0));
     harness.settle();
     let sheet = sheet.get();
