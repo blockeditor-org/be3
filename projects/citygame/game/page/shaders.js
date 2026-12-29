@@ -420,7 +420,7 @@ void main(){float s=0.,w=0.,m=0.;for(int y=0;y<9;y++)for(int x=0;x<12;x++){vec2 
  float e=clamp(.30*pow(mix(exp(s/w),m/w,.6),-.62),.13,3.3),p=texelFetch(uL,ivec2(0),0).r;o=vec4(p>0.?mix(p,e,uK):e);}`;
 const OUT_FS = `#define FLAT ${RICH ? 0 : 1} // a phone does without the slopes of walls when it spreads the haze over the picture
 precision highp float; uniform highp sampler2D uT,uX; uniform sampler2D uB,uL; uniform vec2 uP; uniform float uTime; in vec2 vU; out vec4 o;
-${GLSL_DEPTH}vec3 aces(vec3 x){x*=.92;return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
+${GLSL_HDR}${GLSL_DEPTH}vec3 aces(vec3 x){x*=.92;return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
 #if FLAT==1
 /** Edges smoothed along themselves, after T. Lottes: a phone would have to write several samples of every point to memory for the real thing. */
 vec3 smoothed(vec3 m,float E){vec2 r=1./vec2(textureSize(uT,0));
@@ -439,5 +439,5 @@ void main(){vec4 t=texture(uT,vU);float c0=1./dz(vU),E=texelFetch(uL,ivec2(0),0)
  c=smoothed(c,E);
 #endif
  float ao=mix(fx.a,1.,smoothstep(1.2,3.5,dot(c,vec3(.33))));vec3 al=c/(max(c.r,max(c.g,c.b))+.05);c*=mix(vec3(ao),vec3(1.),(1.-ao)*al*.35);
- c+=fx.rgb;c+=texture(uB,vU).rgb*.13;{float l=dot(c,vec3(.25,.6,.15));c=mix(l*vec3(.78,.98,1.25),c,mix(.35,1.,smoothstep(.0,.03,l)));} /* eyes see hardly any colour in the dark */ c*=E;vec2 q=vU-.5;c*=1.-dot(q,q)*.55;c=pow(aces(c),vec3(1./2.2));
+ c+=fx.rgb;c+=texture(uB,vU).rgb*.13;{float l=dot(c,vec3(.25,.6,.15));c=mix(l*vec3(.78,.98,1.25),c,mix(.35,1.,smoothstep(.0,.03,l)));} /* eyes see hardly any colour in the dark */ c*=E;vec2 q=vU-.5;c*=1.-dot(q,q)*.55;c=beyond(pow(aces(c),vec3(1./2.2)),c);
  c+=(fract(sin(dot(gl_FragCoord.xy+uTime,vec2(12.99,78.23)))*43758.5)-.5)/160.;o=vec4(c,1.);}`;

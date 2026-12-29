@@ -113,3 +113,5 @@ Design principles:
 - The economy is a sealed loop: nothing is made from nowhere or lost.
 - What is built makes sense as a place: it is held up, can be reached, and has a reason to be there. Space is scarce, but not all of it is in use: some homes and shops stand empty, as in a real city.
 - Residents are real: whoever is seen has a life in the city that explains why they are there.
+
+HDR (game/page/hdr.js): colours up to white are drawn into the lower 85 % of the WebGL canvas and what is brighter above that, and a WebGPU canvas over it spreads them out for the screen. A new shader that writes to the screen itself has to go through `beyond`, as `tone` does. Chromium's software graphics end when a WebGPU canvas is shown, so the check looks at a texture instead: the last step needs a real screen.

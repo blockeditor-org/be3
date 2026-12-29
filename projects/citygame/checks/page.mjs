@@ -27,10 +27,11 @@ const ok = (what, passed, seen) => {
     console.log(`${passed ? "  ok  " : " FAIL "} ${label}: ${what}${seen === undefined ? "" : `  [${typeof seen === "string" ? seen : JSON.stringify(seen)}]`}`);
     if (!passed) failed++;
 };
+const check = await import(pathToFileURL(resolve(rest[0])).href);
 const temporary = mkdtempSync("/tmp/city-");
 const browser = await chromium.launch({
     ...(process.env.BE3_CHROME ? { executablePath: process.env.BE3_CHROME } : {}),
-    args: ["--no-sandbox", "--disable-dev-shm-usage", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--js-flags=--expose-gc --max-old-space-size=2200", "--enable-precise-memory-info"],
+    args: ["--no-sandbox", "--disable-dev-shm-usage", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--js-flags=--expose-gc --max-old-space-size=2200", "--enable-precise-memory-info", ...(check.flags ?? [])],
     env: { ...process.env, TMPDIR: temporary },
 });
 const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
@@ -44,7 +45,6 @@ await page.route("**/*", (route) => {
 });
 // Drawing the city without a graphics card takes most of a machine, so nothing is drawn, no light baked, and the meshes are kept from
 // the graphics process, which would hold gigabytes of copies. Only a check that looks at the picture says so, and how large it is: `export const draws = [width, height]`.
-const check = await import(pathToFileURL(resolve(rest[0])).href);
 if (check.draws) { await page.setViewportSize({ width: check.draws[0], height: check.draws[1] }); await page.addInitScript(() => { window.GI_PASSES = 1; const ask = window.matchMedia.bind(window); window.matchMedia = (q) => (q === "(pointer:coarse)" ? { matches: true } : ask(q)); }); } // as on a phone: that is much less to draw
 else await page.addInitScript(() => {
     window.GI_PASSES = 0;

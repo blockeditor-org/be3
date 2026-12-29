@@ -17,7 +17,8 @@ vQ=onto(toThing(q,position-vec3(q.z,0,q.w)),anrm.xyz)*SCALES[vM&31];
 vec3 w=(vR&8191)==0?blown(position,anrm.w,vM&31):position;gl_Position=projectionMatrix*viewMatrix*vec4(w.x,w.y+u.x*uUp,w.z,1.);}`;
 /** Colours as bright as the eye takes them to be. */
 const PLAIN_TONE = `uniform highp sampler2D uL9;
-vec3 tone(vec3 c){float e=texelFetch(uL9,ivec2(0),0).r;c*=e>0.?e:1.;return sqrt(clamp(c*(2.31*c+.03)/(c*(2.06*c+.54)+.14),0.,1.));}
+${GLSL_HDR}
+vec3 tone(vec3 c){float e=texelFetch(uL9,ivec2(0),0).r;c*=e>0.?e:1.;return beyond(sqrt(clamp(c*(2.31*c+.03)/(c*(2.06*c+.54)+.14),0.,1.)),c);}
 `;
 /** The one volume of light: 2 m to a cell; the fourth number is how much of the sun gets there. */
 /** To the screen, or as bright as it is with the distance beside it, for whoever goes on working on it. */
@@ -171,7 +172,7 @@ const PLAIN_SCALES = `const vec2 SCALES[24]=vec2[24](${Array.from({ length: 24 }
 const has9 = (m, f) => m.fragmentShader === f;
 /** What it takes to draw a material `h`, as it was to begin with, with these layers: [vertex shader, fragment shader, defines, uniforms]. */
 function plainMade(h, q) {
-  const D = { ...h.defines }, batch = h.defines.BATCH, solid = has9(h, FS), glass = has9(h, GFS), sign = has9(h, SFS), pick = [['LIT', q.light], ['TEXTURED', q.textures], ['FOG', q.fog], ['SHADOW', q.shadow], ['MOVING', q.moving], ['DIRECTIONS', q.directions], ['LAMPS', q.lamps], ['RAW', q.raw]], all = { uL9: U.uL9, uSV: U.uSV, uPT: U.uPT, ...h.uniforms };
+  const D = { ...h.defines }, batch = h.defines.BATCH, solid = has9(h, FS), glass = has9(h, GFS), sign = has9(h, SFS), pick = [['LIT', q.light], ['TEXTURED', q.textures], ['FOG', q.fog], ['SHADOW', q.shadow], ['MOVING', q.moving], ['DIRECTIONS', q.directions], ['LAMPS', q.lamps], ['RAW', q.raw]], all = { uHdr: U.uHdr, uL9: U.uL9, uSV: U.uSV, uPT: U.uPT, ...h.uniforms };
   if (q.today || !solid && !glass && !sign) return q.raw ? [h.vertexShader, h.fragmentShader, D, h.uniforms] : [h.vertexShader, h.fragmentShader.replace('void main()', 'void main9()') + '\n' + PLAIN_TONE + 'void main(){main9();o.rgb=tone(o.rgb);' + (h.transparent ? '}' : 'o.a=1.;}'), D, all];
   for (const [k, on] of pick) if (on) D[k] = 1; return [solid ? PLAIN_SCALES + (batch ? PLAIN_VS : h.vertexShader) : h.vertexShader, solid ? PLAIN_SCALES + PLAIN_FS : glass ? PLAIN_GLASS : PLAIN_SIGN, D, all];
 }
@@ -217,12 +218,12 @@ function plainDraw(dt) {
   sky.visible = true; c.near = N; c.far = Fa; c.updateProjectionMatrix(); U.uUp.value = 0; scene.matrixWorldAutoUpdate = true; if (started && !SIMPLE.list) { gl.depthRange(0, .05); renderer.render(handScene, handCam); } gl.depthRange(0, 1); gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH]); did('drawing the city'); if (!post.kept && !DEEP.on) hiddenAsk(); game.info = { ...renderer.info.render }; if (!SIMPLE.list) plainEye(dt); did('getting used to the light');
 }
 /** The eye gets used to the light by what has been drawn: now and then a hundred points of it are looked at, undoing what tone() has done to them. */
-const PLAIN_EXP = { src: `precision highp float; uniform sampler2D uT,uL; uniform float uK; out vec4 o;
-void main(){float p=texelFetch(uL,ivec2(0),0).r,E=p>0.?p:1.,s=0.,w=0.,m=0.;for(int y=0;y<9;y++)for(int x=0;x<12;x++){vec3 y2=texelFetch(uT,ivec2(x,y),0).rgb;y2*=y2;vec3 a=2.31-2.06*y2,b=.03-.54*y2,c=min((sqrt(b*b+.56*a*y2)-b)/(2.*a)/E,vec3(6.));
+const PLAIN_EXP = { src: `precision highp float; uniform sampler2D uT,uL; uniform float uK,uHdr; out vec4 o;
+void main(){float p=texelFetch(uL,ivec2(0),0).r,E=p>0.?p:1.,s=0.,w=0.,m=0.;for(int y=0;y<9;y++)for(int x=0;x<12;x++){vec3 y2=texelFetch(uT,ivec2(x,y),0).rgb;if(uHdr>.5)y2=min(y2/${HDR_UP},1.);y2*=y2;vec3 a=2.31-2.06*y2,b=.03-.54*y2,c=min((sqrt(b*b+.56*a*y2)-b)/(2.*a)/E,vec3(6.));
   vec2 q=(vec2(x,y)+.5)/vec2(12.,9.)-vec2(.5,.45);float k=exp(-dot(q,q)*5.),l=dot(c,vec3(.25,.6,.15));k*=smoothstep(.0008,.01,l)*.97+.03;s+=k*log(l+.004);m+=k*l;w+=k;}
  float e=clamp(.30*pow(mix(exp(s/w),m/w,.6),-.62),.13,3.3);o=vec4(p>0.?mix(p,e,uK):e);}` };
 function plainEye(dt) {
   const S = SIMPLE, gl = renderer.getContext(); S.eyeT = (S.eyeT || 0) + dt; const jump = post.at.distanceTo(camera.position) > 6; post.at.copy(camera.position); if (jump) S.eyeN = 8; if (S.eyeN > 0) S.eyeN--; else if (S.eyeT < .05) return;
   if (!S.eye) { S.eye = new THREE.WebGLRenderTarget(12, 9, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); } renderer.setRenderTarget(S.eye); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null) /* three.js would believe that it is */; gl.blitFramebuffer(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, 0, 0, 12, 9, gl.COLOR_BUFFER_BIT, gl.NEAREST);
-  pass(PLAIN_EXP, { uT: { value: S.eye.texture }, uL: { value: post.l[0].texture }, uK: { value: S.eyeN > 0 ? .7 : 1 - Math.exp(-S.eyeT * 1.8) } }, post.l[1]); post.l.reverse(); S.eyeT = 0; renderer.setRenderTarget(null);
+  pass(PLAIN_EXP, { uHdr: U.uHdr, uT: { value: S.eye.texture }, uL: { value: post.l[0].texture }, uK: { value: S.eyeN > 0 ? .7 : 1 - Math.exp(-S.eyeT * 1.8) } }, post.l[1]); post.l.reverse(); S.eyeT = 0; renderer.setRenderTarget(null);
 }
