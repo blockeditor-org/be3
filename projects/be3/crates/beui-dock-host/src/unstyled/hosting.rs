@@ -147,9 +147,6 @@ pub struct DockHostLayout {
     displays: Signal<Vec<DockDisplay>>,
     /// What the bars leave of each further display, by its place among them; the first's is `area`.
     pub(super) works: Signal<HashMap<usize, Rect>>,
-    dragged_window: Signal<Option<(super::SurfaceId, Rect)>>,
-    dragged_splits: Signal<Vec<(super::SplitId, super::SplitSize)>>,
-    moving: Signal<usize>,
     holding_page: Signal<bool>,
     pub(super) lingering: Signal<Vec<TabId>>,
     pointed: Signal<Option<u32>>,
@@ -203,9 +200,6 @@ impl DockHostLayout {
             opening: create_signal(Vec::new()),
             displays: create_signal(Vec::new()),
             works: create_signal(HashMap::default()),
-            dragged_window: create_signal(None),
-            dragged_splits: create_signal(Vec::new()),
-            moving: create_signal(0),
             holding_page: create_signal(false),
             lingering: create_signal(Vec::new()),
             pointed: create_signal(None),
@@ -270,15 +264,6 @@ impl DockHostLayout {
 
     pub fn focused(&self) -> Option<TabId> {
         self.state.with(DockState::focused_tab)
-    }
-
-    /// Whether what shows in it is on its way somewhere: the person carries a tab, a pane, a
-    /// splitter or a floating window, a stacked page slides, or the panes have yet to spring to
-    /// where the layout puts them.
-    pub fn carries(&self) -> bool {
-        self.dragged_window.with(Option::is_some)
-            || !self.dragged_splits.with(Vec::is_empty)
-            || self.moving.get() > 0
     }
 
     /// Whether a back gesture holds the page of a stacked dock, or one called off is still bringing
@@ -953,9 +938,6 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 displays: layout.displays,
                 works: layout.works,
                 areas: create_memo(move || layout.given_areas()),
-                dragged_window: layout.dragged_window,
-                dragged_splits: layout.dragged_splits,
-                moving: layout.moving,
                 holding_page: layout.holding_page,
                 lingering: layout.lingering,
                 bars_away: create_memo(move || bars_hosted.with(Option::is_some)),
