@@ -1,7 +1,7 @@
 use be_type_video::VideoContent;
 
 use be_sdk_beui::Loaded;
-use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};
+use be_sdk_beui::beui::dock::styled::{DockBarEnd, DockBarGrip, DockBarSurface};
 use be_sdk_beui::beui::dock::{DockAlign, DockBarPlacement, DockEdge};
 use be_sdk_beui::beui::dock::{
     DockBar, DockPane, DockSplit, DockTab, Docking, DockingLayout, SplitSize, use_dock_bar,
@@ -169,23 +169,25 @@ fn FrameRateBar(state: VideoState) -> NodeId {
             <Frame @test_id={"video.frame-rate-bar.grip"}>
                 <DockBarGrip />
             </Frame>
-            <Select
-                options={view! {
-                    <ForEach value={options}>|index: usize|
-                        <ChoiceItem
-                            value={FRAME_RATES[index]}
-                            label={frame_rate_label(FRAME_RATES[index])}
-                        />
-                    </ForEach>
-                }}
-                selected={Binding::new(chosen, move |frame_rate: Option<_>| {
-                    if let Some(frame_rate) = frame_rate {
-                        state.operate(VideoOperation::SetFrameRate { frame_rate });
-                    }
-                })}
-                label="Frames per second"
-                @test_id={"video.frame-rate"}
-            />
+            <DockBarEnd>
+                <Select
+                    options={view! {
+                        <ForEach value={options}>|index: usize|
+                            <ChoiceItem
+                                value={FRAME_RATES[index]}
+                                label={frame_rate_label(FRAME_RATES[index])}
+                            />
+                        </ForEach>
+                    }}
+                    selected={Binding::new(chosen, move |frame_rate: Option<_>| {
+                        if let Some(frame_rate) = frame_rate {
+                            state.operate(VideoOperation::SetFrameRate { frame_rate });
+                        }
+                    })}
+                    label="Frames per second"
+                    @test_id={"video.frame-rate"}
+                />
+            </DockBarEnd>
         </DockBarSurface>
     }
 }
@@ -231,7 +233,9 @@ fn PlaybackBar(state: VideoState) -> NodeId {
                 label="Go to the end"
                 on_click={move || state.seek(state.duration.get_untracked())}
             />
-            <Text style=TextStyle::CAPTION>{position}</Text>
+            <DockBarEnd>
+                <Text style=TextStyle::CAPTION>{position}</Text>
+            </DockBarEnd>
         </DockBarSurface>
     }
 }

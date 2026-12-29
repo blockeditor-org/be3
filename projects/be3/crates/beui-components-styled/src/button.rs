@@ -7,12 +7,12 @@ use beui_view::types::icons::{Glyph, ICON_CHEVRON_DOWN};
 use crate::context_menu::MenuFace;
 use crate::focus_ring::FocusRing;
 use crate::list::List;
-use crate::material::{BarCorners, Material, Pane, unavailable};
-use crate::place::{FIELD_INSET, Place, Placed};
+use crate::material::{Material, Pane, unavailable};
+use crate::place::{FIELD_INSET, Place, Placed, TOOL_GAP, WINDOW_RADIUS};
 use crate::progress::{INLINE_PROGRESS_WIDTH, Progress};
 use crate::text::{ICON_SCALE, Icon, Text, TextColor, TextSize, use_text_room};
 use crate::theme::use_tap_room;
-use crate::tokens::{Length, Padding, Size, Space, Stroke};
+use crate::tokens::{CornerSet, Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{ButtonHandle, MenuItem, Opens, PopupHandle};
@@ -34,18 +34,24 @@ const GLYPH_SPACING: Space = Space::Sm;
 /// Beside the label of a filled button in a bar, whose sides show.
 const FILLED_IN_BAR: Space = Space::Lg;
 const MIN_HIT: Size = Size::Custom(24.0);
+/// How long along a bar of tools in pieces one of them is: a bar holds as many as any other.
+const TOOL_PIECE: Size = Size::Custom(Size::Toolbar.px() + TOOL_GAP.px());
+
+/// How far within a tool in pieces its focus ring is: one at the bar's end is narrower than the bar's
+/// curve is wide, so the ring's own curve would go past it any further out.
+const TOOL_RING_OFFSET: Stroke = Stroke::Custom(-Stroke::Focus.px() - 3.0);
 
 /// How a button measures at each place.
 impl Place {
     pub(crate) fn padding(self, icon_only: bool) -> Padding {
         let (horizontal, vertical) = match (self, icon_only) {
             (Place::Row, true) => (Space::Xs2, Space::Xs2),
-            (Place::Title | Place::Slab, true) => (Space::Xs2, Space::None),
+            (Place::Title | Place::Slab(_), true) => (Space::Xs2, Space::None),
             (Place::Title, false) => (Space::Sm, Space::None),
-            (Place::Slab, false) => (Space::Lg, Space::None),
+            (Place::Slab(None), false) => (Space::Lg, Space::None),
             (Place::Row, false) => (Space::Sm, Space::Xs2),
             (Place::Bar(_), true) => (Space::Xs, Space::Xs),
-            (Place::Bar(_), false) => (Space::Md, Space::None),
+            (Place::Bar(_) | Place::Slab(Some(_)), false) => (Space::Md, Space::None),
             (_, true) => (Space::Md, Space::Md),
             (_, false) => (Space::Xl, Space::Md),
         };
@@ -55,7 +61,9 @@ impl Place {
     /// `row` is how high the controls of the line are there (`Placed::row`).
     pub(crate) fn width(self, icon_only: bool, row: Size) -> Length {
         match (self, icon_only) {
+            (Place::Slab(Some(Direction::Vertical)), _) => Length::AtLeast(row),
             (_, false) => Length::INTRINSIC,
+            (Place::Slab(Some(Direction::Horizontal)), true) => Length::AtLeast(TOOL_PIECE),
             (Place::Bar(Direction::Horizontal), true) => Length::AtLeast(Size::Toolbar),
             (Place::Row, true) => Length::AtLeast(MIN_HIT),
             (_, true) => Length::AtLeast(row),
@@ -64,6 +72,7 @@ impl Place {
 
     pub(crate) fn height(self, icon_only: bool, row: Size) -> Length {
         match (self, icon_only) {
+            (Place::Slab(Some(Direction::Vertical)), _) => Length::AtLeast(TOOL_PIECE),
             (Place::Bar(Direction::Vertical), true) => Length::AtLeast(Size::Toolbar),
             (Place::Row, _) => Length::AtLeast(MIN_HIT),
             _ => Length::AtLeast(row),
@@ -72,7 +81,7 @@ impl Place {
 
     pub(crate) fn align(self) -> Align2 {
         match self {
-            Place::Bar(_) | Place::Title | Place::Slab | Place::Field => Align2::CENTER,
+            Place::Bar(_) | Place::Title | Place::Slab(_) | Place::Field => Align2::CENTER,
             _ => Align2::STRETCH,
         }
     }
@@ -80,7 +89,7 @@ impl Place {
     pub(crate) fn radius(self) -> Radius {
         match self {
             Place::Bar(_) => Radius::Tab,
-            Place::Title | Place::Slab => Radius::None,
+            Place::Title | Place::Slab(_) => Radius::None,
             Place::Field => Radius::Sm,
             _ => Radius::Md,
         }
@@ -98,9 +107,9 @@ impl Place {
     /// above and below both.
     fn split_padding(self) -> (Space, Space, Space) {
         match self {
-            Place::Row | Place::Title | Place::Slab => (Space::Xs, Space::Xs2, Space::None),
+            Place::Row | Place::Title | Place::Slab(None) => (Space::Xs, Space::Xs2, Space::None),
             Place::Page | Place::Line | Place::Field => (Space::Lg, Space::Xs, Space::Sm),
-            Place::Bar(_) => (Space::Sm, Space::Xs2, Space::None),
+            Place::Bar(_) | Place::Slab(Some(_)) => (Space::Sm, Space::Xs2, Space::None),
         }
     }
 
@@ -108,7 +117,8 @@ impl Place {
         match self {
             Place::Row => Stroke::Hairline,
             // Inside its piece of the bar.
-            Place::Title | Place::Slab => Stroke::Custom(-Stroke::Focus.px()),
+            Place::Title | Place::Slab(None) => Stroke::Custom(-Stroke::Focus.px()),
+            Place::Slab(Some(_)) => TOOL_RING_OFFSET,
             _ => Stroke::Focus,
         }
     }
@@ -411,9 +421,15 @@ pub fn ButtonFace(
     let open = handle.open;
     let held =
         create_memo(move || active.get() || pressed.get() || open.is_some_and(|open| open.get()));
-    let fill_color = create_memo(move || {
-        role.get()
-            .fill(place.get(), disabled.get(), hovered.get(), held.get())
+    let fill = create_memo(move || match place.get().in_pieces() {
+        true => ColorRole::None,
+        false => role
+            .get()
+            .fill(place.get(), disabled.get(), hovered.get(), held.get()),
+    });
+    let material = Prop::dynamic(move || match place.get().in_pieces() {
+        true => piece_material(role.get(), disabled.get(), hovered.get(), held.get()),
+        false => Material::None,
     });
     let border = create_memo(move || role.get().border(place.get()));
     let justify = create_memo(move || match wide.get() || icon_only.get() {
@@ -443,51 +459,22 @@ pub fn ButtonFace(
             leading
         />
     };
-    if untrack(|| place.get().in_pieces()) {
-        let (radius, corners) = BarCorners::here();
-        let material = create_memo(move || match (held.get(), role.get(), hovered.get()) {
-            _ if disabled.get() => Material::None,
-            (true, ..) | (_, ButtonRole::Primary, _) => Material::Active,
-            (_, ButtonRole::Destructive, _) => Material::Danger,
-            (false, ButtonRole::Secondary, true) => Material::Chrome,
-            (false, ButtonRole::Secondary, false) => Material::None,
-        });
-        return view! {
-            <Tooltip label={tooltip}>
-                <Pane
-                    material
-                    hovered
-                    focus={focused}
-                    width
-                    height
-                    align={place.look(Place::align)}
-                    padding
-                    radius
-                    corners
-                >
-                    {content}
-                </Pane>
-            </Tooltip>
-        };
-    }
     let face = view! {
-        <FocusRing
+        <Face
+            place
+            material
+            fill
+            border
+            hovered
             focused
-            radius={place.look(Place::radius)}
-            offset={place.look(Place::focus_ring_offset)}
+            width
+            height
+            padding
+            ring_radius={place.look(Place::radius)}
+            ring_offset={place.look(Place::focus_ring_offset)}
         >
-            <Frame
-                fill={fill_color}
-                border={border}
-                radius={place.look(Place::radius)}
-                width={width}
-                height={height}
-                align={place.look(Place::align)}
-                padding={padding}
-            >
-                {content}
-            </Frame>
-        </FocusRing>
+            {content}
+        </Face>
     };
     view! {
         <Tooltip label={tooltip}>
@@ -498,6 +485,90 @@ pub fn ButtonFace(
                 _ => face,
             }}
         </Tooltip>
+    }
+}
+
+/// What the piece of a bar that a button is, is made of.
+pub(crate) fn piece_material(
+    role: ButtonRole,
+    disabled: bool,
+    hovered: bool,
+    held: bool,
+) -> Material {
+    match (held, role, hovered) {
+        // One that is chosen says so while nothing can be done with it.
+        (true, ..) => Material::Active,
+        _ if disabled => Material::None,
+        (_, ButtonRole::Primary, _) => Material::Active,
+        (_, ButtonRole::Destructive, _) => Material::Danger,
+        (false, ButtonRole::Secondary, true) => Material::Chrome,
+        (false, ButtonRole::Secondary, false) => Material::None,
+    }
+}
+
+/// The box a button's content is in: rounded and filled with `fill`, the focus ring around it, or
+/// in a bar of pieces one of them, of `material`, which the bar clips to its corners.
+#[component]
+pub(crate) fn Face(
+    place: Placed,
+    material: Prop<Material>,
+    fill: Memo<ColorRole>,
+    border: Memo<Option<Border>>,
+    hovered: ReadSignal<bool>,
+    focused: ReadSignal<bool>,
+    width: Memo<Length>,
+    height: Memo<Length>,
+    padding: Memo<Padding>,
+    ring_radius: Prop<Radius>,
+    ring_offset: Prop<Stroke>,
+    children: Child,
+) -> NodeId {
+    if place.never_pieces() {
+        return view! {
+            <FocusRing focused radius={ring_radius} offset={ring_offset}>
+                <Frame
+                    fill
+                    border
+                    radius={place.look(Place::radius)}
+                    width
+                    height
+                    align={place.look(Place::align)}
+                    padding
+                >
+                    {children}
+                </Frame>
+            </FocusRing>
+        };
+    }
+    let pane = view! {
+        <Pane
+            material
+            fill
+            border
+            hovered
+            width
+            height
+            align={place.look(Place::align)}
+            padding
+            radius={place.look(Place::radius)}
+            corners=CornerSet::ALL
+        >
+            {children}
+        </Pane>
+    };
+    // A ring in a piece may be at any end of the bar, so it is as round as one there.
+    let (outside_radius, outside) = (ring_radius.memo(), ring_offset.memo());
+    let ring_radius = create_memo(move || match place.get() {
+        Place::Title => WINDOW_RADIUS,
+        Place::Slab(_) => Radius::Full,
+        _ => outside_radius.get(),
+    });
+    let ring_offset = create_memo(move || match place.get() {
+        place if place.in_pieces() => place.focus_ring_offset(),
+        _ => outside.get(),
+    });
+    view! {
+        <FocusRing focused radius={ring_radius} offset={ring_offset}>{pane}</FocusRing>
     }
 }
 
@@ -523,9 +594,11 @@ fn ButtonContent(
         ..
     } = handle;
     // What a piece of a bar is for shows in the piece, not in its text.
-    let piece = untrack(|| Placed::here().get().in_pieces());
-    let (piece_color, strength) = unavailable(create_memo(move || piece && disabled.get()));
-    let label_color = create_memo(move || match (placeholder.get(), piece) {
+    let place = Placed::here();
+    let (piece_color, strength) = unavailable(create_memo(move || {
+        place.get().in_pieces() && disabled.get()
+    }));
+    let label_color = create_memo(move || match (placeholder.get(), place.get().in_pieces()) {
         (true, _) => TextColor::Muted,
         (false, true) => piece_color.get(),
         (false, false) => role.get().label(disabled.get()),
@@ -567,11 +640,11 @@ fn ButtonContent(
             </Show>
         </List>
     };
-    match piece {
-        true => view! {
+    match place.never_pieces() {
+        true => content,
+        false => view! {
             <Frame opacity={strength}>{content}</Frame>
         },
-        false => content,
     }
 }
 
