@@ -45,7 +45,7 @@ use std::{
 
 use be_lib_geometry::Pos2;
 use be_lib_layers::{Area, Layer, LayerId, PressAreas, Surface};
-use be_lib_ui_types::effect::{EffectPane, EffectSlab};
+use be_lib_ui_types::effect::EffectSlab;
 use be_lib_ui_types::{ClipItem, Fonts, ImeArea};
 use be_lib_window_system::app::{SafeArea, Setup, Waker};
 use be_lib_window_system::clip::Clip;
@@ -70,51 +70,6 @@ use beui_types::{
     ActionInfo, Color32, HostTransform, Modifiers, NodeId, Preferences, Rect, Sides, Vec2,
     WindowId, vec2,
 };
-
-/// How far a pane may lie over something placed, in points, before it is over it: places are rounded.
-const OVERLAP: f32 = 0.5;
-
-/// A pane of an effect as `BeuiSurface::slabs` places it.
-struct Piece {
-    own: Rect,
-    /// Its `paint_order`: its layer, then where it is in that.
-    order: Vec<usize>,
-    pane: EffectPane,
-    /// How many of what is placed lie under its slab, its layer, and how many slabs of those lie
-    /// under this one.
-    slab: (usize, usize, usize),
-}
-
-/// Sorts `panes` as they are painted and puts each in the lowest slab that lies over all of
-/// `placed`, by its paint order and place, and of `panes` that it is painted over. One that another
-/// holds is of the same slab.
-fn stack(panes: &mut [Piece], mut placed: Vec<(Vec<usize>, Rect)>) {
-    let layer = |order: &[usize]| order.first().copied().unwrap_or(0);
-    placed.sort_by(|(left, _), (right, _)| left.cmp(right));
-    panes.sort_by(|left, right| left.order.cmp(&right.order));
-    for at in 0..panes.len() {
-        let (before, rest) = panes.split_at_mut(at);
-        let Piece {
-            own, order, slab, ..
-        } = &mut rest[0];
-        let of = layer(order);
-        let under = placed.iter().rposition(|(placed, rect)| {
-            layer(placed) < of || *placed < *order && own.intersect(*rect).is_positive()
-        });
-        let over = before.iter().filter_map(|piece| {
-            let (under, layer_, level) = piece.slab;
-            let holds = order.starts_with(&piece.order);
-            // What is held may be too thin to lie over anything.
-            let over = holds || own.intersect(piece.own).is_positive();
-            (over && layer(&piece.order) == of).then_some((
-                under,
-                layer_,
-                level + usize::from(!holds),
-            ))
-        });
-        *slab = over.fold((under.map_or(0, |last| last + 1), of, 0), Ord::max);
-    }
-}
 
 /// What the surfaces of one root drawn with beui share.
 #[derive(Clone)]
@@ -997,58 +952,25 @@ impl BeuiSurface {
     /// or none.
     pub fn host_effect(&mut self, effect: Option<&'static str>) {
         let windows = self.runner.context().windows();
-        if windows.hosted_effect() != effect {
-            windows.set_hosted_effect(effect);
+        if windows.hosted_effect(WindowId::MAIN) != effect {
+            windows.set_hosted_effect(WindowId::MAIN, effect);
             self.due = Some(Due::Now);
         }
     }
 
-    /// The panes of the effect of the document's last frame, in the surface's pixels: slabs of them,
-    /// both bottom first, each with how many of the nodes `placed` it lies over. A slab is of one of
-    /// the document's layers, over what is placed in those beneath, with what is placed in its own on
-    /// it, but for a pane drawn over some of that, as a bar floating over a page is, which is of
-    /// another slab over the last of those.
+    /// The slabs of the effect of the document's last frame (`Document::effect_slabs`), in the
+    /// surface's pixels, each with how many of the nodes `placed` it lies over.
     pub fn slabs(
         &mut self,
         placed: impl FnOnce(&beui_core::document::Document) -> Vec<NodeId>,
     ) -> Vec<(usize, EffectSlab)> {
         let raster = self.canvas.raster;
-        let Some(effect) = self.runner.context().windows().hosted_effect() else {
-            return Vec::new();
-        };
         self.read(|document| {
-            let (mut nodes, panes): (Vec<NodeId>, Vec<EffectPane>) =
-                document.effect_panes(WindowId::MAIN).into_iter().unzip();
-            if panes.is_empty() {
-                return Vec::new();
-            }
-            nodes.extend(placed(document));
-            let place = |node: &NodeId| document.node_rect(*node).unwrap_or(Rect::NOTHING);
-            let mut orders = document.paint_orders(&nodes);
-            let below = orders.split_off(panes.len()).into_iter();
-            let below: Vec<(Vec<usize>, Rect)> =
-                below.zip(nodes[panes.len()..].iter().map(place)).collect();
-            let mut panes: Vec<Piece> = (nodes.iter().zip(orders))
-                .zip(panes)
-                .map(|((node, order), pane)| Piece {
-                    // Without how far it reaches past its edges.
-                    own: pane.rect.intersect(place(node)).shrink(OVERLAP),
-                    order,
-                    pane: pane.scaled(raster),
-                    slab: (0, 0, 0),
-                })
-                .collect();
-            stack(&mut panes, below);
-            panes.sort_by_key(|piece| piece.slab);
-            let runs = panes.chunk_by(|piece, next| piece.slab == next.slab);
-            runs.map(|run| {
-                let slab = EffectSlab {
-                    effect: effect.to_owned(),
-                    panes: run.iter().map(|piece| piece.pane.clone()).collect(),
-                };
-                (run[0].slab.0, slab)
-            })
-            .collect()
+            let slabs = document.effect_slabs(WindowId::MAIN, &placed(document));
+            let slabs = slabs.into_iter();
+            slabs
+                .map(|(under, slab)| (under, slab.scaled(raster)))
+                .collect()
         })
     }
 

@@ -27,7 +27,7 @@ fn a_pane_in_what_shows_nothing_is_not_drawn() {
     harness
         .context()
         .windows()
-        .set_hosted_effect(Some("ripples"));
+        .set_hosted_effect(crate::WindowId::MAIN, Some("ripples"));
     let mut shown = |at: f32| {
         opacity.set(at);
         harness.frame(Vec::new());

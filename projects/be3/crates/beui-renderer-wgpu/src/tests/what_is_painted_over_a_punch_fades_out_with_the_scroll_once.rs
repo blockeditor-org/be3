@@ -25,7 +25,7 @@ fn what_is_painted_over_a_punch_fades_out_with_the_scroll_once() {
             }
         });
         let context = Context::new(beui_font_skrifa::SkrifaFonts::default());
-        context.windows().set_hosted_effect(hosted);
+        context.windows().set_hosted_effect(WindowId::MAIN, hosted);
         let mut target = Target::new();
         target.draw_in(
             &context,

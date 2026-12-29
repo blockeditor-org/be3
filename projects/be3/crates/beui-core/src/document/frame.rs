@@ -2,6 +2,7 @@
 //! it places after layout, paint and what it publishes, in that order (`show_content`).
 
 use super::*;
+use crate::effect_slabs::HostedEffects;
 use beui_types::{Key, KeyChord, Modifiers};
 
 impl Document {
@@ -232,8 +233,12 @@ impl Document {
         if let Some(flashes) = &self.flashes {
             flashes.prune(now);
         }
-        let effect = ctx.windows().hosted_effect();
-        let hosted_anew = std::mem::replace(&mut self.painted_effect, effect) != effect;
+        let effects = HostedEffects {
+            windows: ctx.windows().hosted_effects(),
+            escaped: self.escapes.effects(),
+        };
+        let hosted_anew = self.painted_effects != effects;
+        self.painted_effects = effects;
         if self.arena.take_everything() || hosted_anew {
             self.damage.everything();
             self.paint_cache.get_mut().clear();
@@ -416,7 +421,8 @@ impl Document {
             self.paint_cache.get_mut().paint_into(WindowId::MAIN);
             paint::paint(
                 self,
-                &ctx.window_painter(ctx.drawing_window()),
+                &ctx.window_painter(ctx.drawing_window())
+                    .over_effect(self.painted_effects.windows.get(&WindowId::MAIN).copied()),
                 &self.rects,
                 root,
             );
@@ -439,7 +445,12 @@ impl Document {
             let scrim = (!layer.escapes).then(|| self.overlay_scrim(overlay));
             let content = self.overlay_content(overlay);
             let beak = self.overlay_beak(overlay);
-            let painter = ctx.window_painter(layer.window);
+            let window = ctx.window_painter(layer.window);
+            let effects = match layer.escapes {
+                true => &self.painted_effects.escaped,
+                false => &self.painted_effects.windows,
+            };
+            let painter = window.over_effect(effects.get(&layer.window).copied());
             let into = match layer.escapes {
                 true => self.escapes.paint_window(overlay).unwrap_or(layer.window),
                 false => layer.window,

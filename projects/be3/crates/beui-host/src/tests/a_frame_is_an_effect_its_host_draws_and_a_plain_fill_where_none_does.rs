@@ -61,7 +61,10 @@ fn a_frame_is_an_effect_its_host_draws_and_a_plain_fill_where_none_does() {
     assert_eq!((painted(&solid, PIECE), painted(&solid, SEAM)), (1, 1));
     assert_eq!(punched(&solid), []);
 
-    harness.context().windows().set_hosted_effect(Some("glass"));
+    harness
+        .context()
+        .windows()
+        .set_hosted_effect(crate::WindowId::MAIN, Some("glass"));
     let other = harness.frame(Vec::new());
     assert_eq!((painted(&other, PIECE), painted(&other, SEAM)), (1, 1));
     assert_eq!(harness.document().effect_panes(WindowId::MAIN), []);
@@ -69,7 +72,7 @@ fn a_frame_is_an_effect_its_host_draws_and_a_plain_fill_where_none_does() {
     harness
         .context()
         .windows()
-        .set_hosted_effect(Some("ripples"));
+        .set_hosted_effect(crate::WindowId::MAIN, Some("ripples"));
     let rippled = harness.frame(Vec::new());
     assert_eq!((painted(&rippled, PIECE), painted(&rippled, SEAM)), (0, 0));
     assert_eq!(harness.document().node_rect(piece.get()), place);
