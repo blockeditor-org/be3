@@ -34,11 +34,6 @@ fn a_paste_takes_a_block_nothing_shows() {
     let mut editor = Editor::open(folder, CounterContent::CONTENT_TYPE);
     be_host_stack::flush_and_send();
     let_go(unshown);
-    let pasted = editor.paste(&[unshown, nowhere], folder, false);
-    let pasted: Vec<Uuid> = pasted.iter().map(|pasted| pasted.block_id).collect();
-    assert_eq!(pasted, [unshown]);
-
-    let_go(unshown);
     let into = be_sdk_api::BlockParent::Block(folder);
     let copied = editor.ask(|| services::copy_blocks(unshown, into));
     editor.until("the copy is answered", |_| copied.borrow().is_some());
@@ -49,5 +44,15 @@ fn a_paste_takes_a_block_nothing_shows() {
     assert_eq!(
         copied.map(|copied| copied.block_type),
         Some(CounterContent::CONTENT_TYPE)
+    );
+
+    let_go(unshown);
+    let pasted = editor.paste(&[unshown, nowhere], folder, false);
+    let pasted: Vec<Uuid> = pasted.iter().map(|pasted| pasted.block_id).collect();
+    assert_eq!(pasted, [unshown]);
+    be_host_stack::flush_and_send();
+    assert!(
+        be_host_stack::node(unshown).is_some(),
+        "the stack keeps it for the editor, which goes on to place it"
     );
 }

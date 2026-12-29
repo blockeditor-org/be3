@@ -1,5 +1,6 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use be_lib_stable_hash::HashMap;
 
@@ -21,7 +22,7 @@ use be_sdk_api::ops::Reply;
 use be_sdk_api::{BlockAgent, SecretText};
 use uuid::Uuid;
 
-use crate::transfers::Changes;
+use crate::transfers::{Changes, UNLISTED_WAIT};
 
 use super::{InstanceRole, ServedEvent, Serving, ServingHost, can_view, editable, looked_up};
 use be_host_base::host;
@@ -71,6 +72,9 @@ pub struct Services {
     pub openings: Vec<Opening>,
     /// Calls held until the stack knows the blocks they name (`Serving::serve_held`).
     held: Vec<Held>,
+    /// What each instance's last paste read, which it goes on to move or to refer to: the stack
+    /// keeps that for it.
+    pasted: HashMap<EditorInstanceId, Vec<Query>>,
 }
 
 /// A call held until the stack knows `blocks`, which the call reads where they are not shown too
@@ -81,6 +85,8 @@ struct Held {
     op: OpId,
     call: Call,
     reads: Vec<Query>,
+    /// When, by the frame clock, it was asked: it gives up once it waited `UNLISTED_WAIT`.
+    since: Duration,
     aborted: Aborted,
 }
 
@@ -102,6 +108,20 @@ fn needed(call: &Call) -> Option<(OpId, Vec<Query>)> {
         _ => return None,
     };
     Some((op, vec![Query::Block(*block)]))
+}
+
+/// Answers `call`, whose blocks the stack never came to know (`needed`), that it failed. It did
+/// nothing: what a paste would have moved is still cut.
+fn given_up(call: Call) -> (OpId, Outcome) {
+    let why = "This device couldn't read what it needs for that. Try again once you're online.";
+    let failed = Failure::Failed(why.to_owned());
+    match call {
+        Call::PasteBlocks { reply, .. } => reply.answer(&Err(failed)),
+        Call::CopyBlocks { reply, .. } => reply.answer(&Err(failed)),
+        Call::ReadPlainFile { reply, .. } => reply.answer(&Err(failed)),
+        Call::ExportBlock { reply, .. } => reply.answer(&FileSave::Failed(why.to_owned())),
+        call => call.refuse(OpError::Canceled),
+    }
 }
 
 /// Why `block` could not be read, if it could not.
@@ -482,35 +502,56 @@ impl Serving {
                 op,
                 call,
                 reads,
+                since: be_host_base::host::now(),
                 aborted,
             });
         }
         self.run(host, instance, call);
     }
 
-    /// What the calls held for `instance` wait for the stack to know.
+    /// What the calls held for `instance` wait for the stack to know, and what its last paste read.
     pub fn looks_up(&self, instance: EditorInstanceId) -> impl Iterator<Item = Query> + '_ {
         let held = self.services.held.iter();
         let own = held.filter(move |held| held.instance == instance);
-        own.flat_map(|held| held.reads.iter().copied())
+        let pasted = self.services.pasted.get(&instance);
+        own.map(|held| &held.reads)
+            .chain(pasted)
+            .flat_map(|reads| reads.iter().copied())
     }
 
-    /// Serves each call held once the stack knows what it reads.
-    pub fn serve_held(&mut self, host: &mut impl ServingHost) {
+    /// When the first of the calls held gives up, by the frame clock.
+    pub fn gives_up_at(&self) -> Option<Duration> {
+        let held = self.services.held.iter();
+        held.map(|held| held.since + UNLISTED_WAIT).min()
+    }
+
+    /// Serves each call held once the stack knows what it reads, or, at `now` by the frame clock,
+    /// gives it up.
+    pub fn serve_held(&mut self, host: &mut impl ServingHost, now: Duration) {
         for held in std::mem::take(&mut self.services.held) {
             if held.aborted.aborted() {
                 continue;
             }
-            if !held.reads.iter().copied().all(looked_up) {
+            let known = held.reads.iter().copied().all(looked_up);
+            if !known && now < held.since + UNLISTED_WAIT {
                 self.services.held.push(held);
                 continue;
             }
             self.services.serving.remove(&held.op);
-            self.run(host, held.instance, held.call);
+            match known {
+                true => self.run(host, held.instance, held.call),
+                false => self.services.answers.push(given_up(held.call)),
+            }
         }
     }
 
     fn run(&mut self, host: &mut impl ServingHost, instance: EditorInstanceId, call: Call) {
+        if let Call::PasteBlocks { .. } = &call {
+            let reads = needed(&call).map(|(_, reads)| reads);
+            self.services
+                .pasted
+                .insert(instance, reads.unwrap_or_default());
+        }
         match call {
             Call::ListRevisions {
                 reply,
@@ -725,9 +766,13 @@ impl Serving {
                 holder,
             } => {
                 self.services.answers.push(reply.answer(&()));
-                if blocks.is_empty() || editable(holder) {
-                    crate::cuts::record(blocks, holder);
-                }
+                // None, where it may not be changed: a paste moves neither these nor what was cut
+                // before them.
+                let blocks = match editable(holder) {
+                    true => blocks,
+                    false => Vec::new(),
+                };
+                crate::cuts::record(blocks, holder);
             }
             Call::StepChanges {
                 reply,
@@ -762,7 +807,8 @@ impl Serving {
                     });
                 let mut pasted = Vec::new();
                 for block in blocks {
-                    let holder = crate::cuts::take(block).filter(|_| editable);
+                    // One that cannot take it leaves it cut.
+                    let holder = editable.then(|| crate::cuts::take(block)).flatten();
                     let Some(node) =
                         be_host_stack::node(block).filter(|node| node.access.can_view())
                     else {
@@ -1048,6 +1094,7 @@ impl Serving {
         for op in ops {
             self.withdraw(op);
         }
+        self.services.pasted.remove(&instance);
         // An instance that stops waits on no opening.
         self.services
             .openings
