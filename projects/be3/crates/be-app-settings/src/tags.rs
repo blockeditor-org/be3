@@ -137,7 +137,12 @@ fn TagRow(editor: Editor, tag: Uuid) -> NodeId {
         <List spacing=Space::None>
             <SettingsRow label={name} description={count}>||
                 <ListItem shrink=1.0>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md wrap=true>
+                    <List
+                        direction=Direction::Horizontal
+                        align=Align::Center
+                        spacing=Space::Md
+                        wrap=true
+                    >
                         <TagDot color={color} size=TextSize::Base />
                         <Frame width=NAME_WIDTH>
                             <TextInput

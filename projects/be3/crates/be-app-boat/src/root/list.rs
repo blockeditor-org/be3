@@ -257,7 +257,11 @@ fn TerminalLine(state: State, id: String, phase: Memo<Phase>, name: Memo<String>
                                 <Icon glyph=ICON_SQUARE_TERMINAL />
                             </Text>
                             <ListItem grow=1.0>
-                                <Text style=TextStyle::CAPTION color={color} @test_id={part("status")}>
+                                <Text
+                                    style=TextStyle::CAPTION
+                                    color={color}
+                                    @test_id={part("status")}
+                                >
                                     {text}
                                 </Text>
                             </ListItem>
@@ -467,7 +471,12 @@ fn SandboxRow(state: State, id: String) -> NodeId {
                 </List>
                 <TerminalLine state id={sandbox_id} phase name />
                 <Show value={asking}>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=SPACING wrap=true>
+                    <List
+                        direction=Direction::Horizontal
+                        align=Align::Center
+                        spacing=SPACING
+                        wrap=true
+                    >
                         <ListItem grow=1.0 min=SENTENCE_LEAST>
                             <Text style=TextStyle::CAPTION>{question}</Text>
                         </ListItem>

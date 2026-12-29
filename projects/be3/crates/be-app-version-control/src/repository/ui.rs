@@ -109,7 +109,12 @@ pub fn RepositoryView(editor: Editor) -> NodeId {
                         @test_id={"repository.upstream"}
                     />
                 </Show>
-                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md wrap=true>
+                <List
+                    direction=Direction::Horizontal
+                    align=Align::Center
+                    spacing=Space::Md
+                    wrap=true
+                >
                     <Button
                         label="Copy this history"
                         disabled={blocked}

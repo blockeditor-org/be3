@@ -5162,8 +5162,7 @@ async fn apply(
             // only be viewed.
             let mut above = restored.first().copied();
             for _ in 0..be_block_keys::MAX_ANCESTRY {
-                above = above
-                    .and_then(|below| peer.known_summary(below)?.parent?.block());
+                above = above.and_then(|below| peer.known_summary(below)?.parent?.block());
                 let Some(summary) = above.and_then(|above| peer.known_summary(above)) else {
                     break;
                 };

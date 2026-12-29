@@ -103,7 +103,10 @@ fn Running(session: Session, editor: Editor) -> NodeId {
                                         <Text style=TextStyle::CAPTION color=TextColor::Warning>
                                             <Icon glyph={ICON_UNPLUG.to_owned()} />
                                         </Text>
-                                        <Text style=TextStyle::CAPTION @test_id={"terminal.offline"}>
+                                        <Text
+                                            style=TextStyle::CAPTION
+                                            @test_id={"terminal.offline"}
+                                        >
                                             "No machine is running this terminal"
                                         </Text>
                                         <Toolbar>||
@@ -119,9 +122,13 @@ fn Running(session: Session, editor: Editor) -> NodeId {
                                     </List>
                                 }}
                             >
-                                <Text style=TextStyle::CAPTION @test_id={"terminal.host"}>{place}</Text>
+                                <Text style=TextStyle::CAPTION @test_id={"terminal.host"}>
+                                    {place}
+                                </Text>
                             </Show>
-                            <Text style=TextStyle::CAPTION @test_id={"terminal.status"}>{status}</Text>
+                            <Text style=TextStyle::CAPTION @test_id={"terminal.status"}>
+                                {status}
+                            </Text>
                             <Spacer />
                             <Show value={alternate}>
                                 <ToggleButton

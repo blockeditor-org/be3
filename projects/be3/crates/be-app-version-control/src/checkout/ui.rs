@@ -175,7 +175,12 @@ pub fn CheckoutView(editor: Editor) -> NodeId {
             </List>
             <Show value={behind}>
                 <Card>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md wrap=true>
+                    <List
+                        direction=Direction::Horizontal
+                        align=Align::Center
+                        spacing=Space::Md
+                        wrap=true
+                    >
                         <ListItem grow=1.0 min=SENTENCE_LEAST>
                             <Text>"Someone saved newer changes on this branch."</Text>
                         </ListItem>

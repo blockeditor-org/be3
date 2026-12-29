@@ -1,7 +1,7 @@
 use super::*;
 use crate::dock::{DockPane, DockSplit, DockTab, DockingLayout, SplitSize, dock_menu};
-use crate::reactive::*;
 use crate::icons::ICON_X;
+use crate::reactive::*;
 
 /// The dock with a pane `width` wide on the right, whose page pins three icons.
 fn harness(width: f32) -> Harness {
