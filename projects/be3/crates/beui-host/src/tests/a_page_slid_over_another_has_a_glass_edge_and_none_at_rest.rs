@@ -57,7 +57,7 @@ fn a_page_slid_over_another_has_a_glass_edge_and_none_at_rest() {
         let look = GlassLook::of(&edge.params).expect("it is glass");
         assert_eq!(look.only, Some(GlassSide::Left));
         assert!(edge.rect.left() > 50.0, "{edge:?}");
-        assert_eq!(edge.rect.width(), 2.0);
+        assert_eq!(edge.rect.width(), 390.0, "it is the page's");
         assert_eq!((edge.rect.top(), edge.rect.bottom()), (0.0, 600.0));
     }
 }

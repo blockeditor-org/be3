@@ -203,8 +203,8 @@ impl Material {
     }
 }
 
-/// The edge of a page on the side where another shows `beside` it, as the glass its window's host
-/// draws there, if the theme has glass. The page stays as it is but for that.
+/// A page as the glass its window's host draws of it, only its edge on the side where another shows
+/// `beside` it, if the theme has glass. The page stays as it is but for that.
 pub(crate) fn page_edge(beside: Beside) -> Prop<Option<Effect>> {
     let theme = use_theme();
     Prop::dynamic(move || {

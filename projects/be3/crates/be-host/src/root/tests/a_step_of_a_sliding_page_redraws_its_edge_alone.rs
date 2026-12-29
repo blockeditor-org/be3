@@ -13,7 +13,7 @@ fn a_step_of_a_sliding_page_redraws_its_edge_alone() {
         let slab = EffectSlab {
             effect: NAME.to_owned(),
             panes: vec![EffectPane {
-                rect: Rect::from_min_max(pos2(left, 0.0), pos2(left + 2.0, 300.0)),
+                rect: Rect::from_min_max(pos2(left, 0.0), pos2(1000.0, 300.0)),
                 radii: [0.0; 4],
                 fill: [0; 4],
                 params: look.params(),

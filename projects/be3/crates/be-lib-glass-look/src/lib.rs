@@ -64,9 +64,8 @@ pub struct GlassLook {
     pub hang: GlassHang,
     /// Whether it is only where the pane it lies in is cut, and no glass itself.
     pub cut: bool,
-    /// The side of it that is all there is to see of it, if it is but the edge of what its view draws
-    /// itself, such as a page sliding over another. It goes on past its other sides, and lies in that
-    /// page: glass over it looks as it does without it.
+    /// The side of it that is all there is to see of it, if it is what its view draws itself, such as a
+    /// page sliding over another. Glass over it looks as it does without it.
     pub only: Option<GlassSide>,
     /// Whether its flat face reflects, and has the cool cast of glass. Without, black behind it
     /// stays black.

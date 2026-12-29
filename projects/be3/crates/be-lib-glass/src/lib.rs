@@ -123,14 +123,22 @@ impl GlassPane {
 
 /// The panes of glass `panes` are. One whose parameters are no look is left out: a view may send
 /// anything. One that lies in another from side to side is a piece of it, with its corners, so
-/// that one is cut to what is left beside it: nothing, where a later one fills it.
+/// that one is cut to what is left beside it: nothing, where a later one fills it. Of one that is but
+/// the edge of a page (`GlassLook::only`), only that is left.
 pub fn panes(panes: impl Iterator<Item = EffectPane>) -> Vec<GlassPane> {
     let seen = panes.filter(|pane| pane.rect.is_positive());
     let whole = seen.filter_map(|pane| {
+        let look = GlassLook::of(&pane.params)?;
+        let mut rect = pane.rect;
+        match look.only {
+            Some(GlassSide::Left) => rect.max.x = rect.max.x.min(rect.min.x + SIDE),
+            Some(GlassSide::Right) => rect.min.x = rect.min.x.max(rect.max.x - SIDE),
+            None => {}
+        }
         Some(GlassPane {
-            rect: pane.rect,
+            rect,
             radii: pane.radii,
-            look: GlassLook::of(&pane.params)?,
+            look,
         })
     });
     let whole: Vec<GlassPane> = whole.collect();
@@ -139,6 +147,8 @@ pub fn panes(panes: impl Iterator<Item = EffectPane>) -> Vec<GlassPane> {
     glass.flat_map(|at| cut(&whole, at)).collect()
 }
 
+/// How much of a page its edge shows (`GlassLook::only`), in points.
+const SIDE: f32 = 2.0;
 /// How far apart the pieces of a pane are, in points.
 const CUT: f32 = 0.5;
 /// How far a piece may fall short of a side it is meant to reach.
@@ -179,23 +189,88 @@ fn cut(all: &[GlassPane], at: usize) -> Vec<GlassPane> {
         })
         .collect();
     let whole = (0..all.len()).find(|whole| is_piece(all, at, *whole));
+    let outline = whole.map_or(pane, |whole| &all[whole]);
+    let round = outline.fitted().into_iter().fold(0.0, f32::max);
     let left = pane.rect.subtract(&holes).into_iter();
     left.map(|rect| {
-        let mut radii = pane.corners_at(rect);
-        if let Some(whole) = whole {
-            let of = all[whole].corners_at(rect);
-            radii = std::array::from_fn(|corner| radii[corner].max(of[corner]));
-        }
+        let (own, of) = (pane.corners_at(rect), outline.corners_at(rect));
+        let (rect, cut) = outline.within_curves(rect);
         GlassPane {
             rect,
-            radii,
+            // No larger than the outline has them, to leave room for those of a cut beside them.
+            radii: std::array::from_fn(|at| own[at].max(of[at]).min(round).max(cut[at])),
             look: pane.look,
         }
     })
+    .filter(|pane| pane.rect.is_positive())
     .collect()
 }
 
 impl GlassPane {
+    /// The rounding its corners have on it.
+    fn fitted(&self) -> [f32; 4] {
+        fitted([self.rect.width(), self.rect.height()], self.radii)
+    }
+
+    /// `rect`, a part of it from one side to the other, without what the curve of its round ends
+    /// leaves out where `rect` is cut off within them, and the rounding that takes of the corners
+    /// there: near enough, as a rounded rectangle is no part of a circle.
+    fn within_curves(&self, rect: Rect) -> (Rect, [f32; 4]) {
+        let whole = self.rect;
+        let near = |left: f32, right: f32| (left - right).abs() <= SHORT;
+        let spans = |low: [f32; 2], high: [f32; 2]| near(low[0], low[1]) && near(high[0], high[1]);
+        let across = spans([rect.min.y, whole.min.y], [rect.max.y, whole.max.y]);
+        let down = spans([rect.min.x, whole.min.x], [rect.max.x, whole.max.x]);
+        if across == down {
+            return (rect, [0.0; 4]);
+        }
+        // How far in from its side the outline is as far from a round end's tip as `at`.
+        let inset = |at: f32, radius: f32| match at < radius {
+            true => radius - (radius * radius - (radius - at).powi(2)).max(0.0).sqrt(),
+            false => 0.0,
+        };
+        // Along the pane, which `rect` is a stretch of: from its top left clockwise.
+        let (from, to, length) = match across {
+            true => (rect.min.x - whole.min.x, rect.max.x - whole.min.x, whole.width()),
+            false => (rect.min.y - whole.min.y, rect.max.y - whole.min.y, whole.height()),
+        };
+        let [top_left, top_right, bottom_right, bottom_left] = self.fitted();
+        // The two of its sides that go along it, each by the rounding at its start and at its end.
+        let sides = match across {
+            true => [(top_left, top_right), (bottom_left, bottom_right)],
+            false => [(top_left, bottom_left), (top_right, bottom_right)],
+        };
+        let sides = sides.map(|(start, end)| {
+            let at = |at: f32| inset(at, start).max(inset(length - at, end));
+            let all = match to > start && from < length - end {
+                true => 0.0,
+                // In a curve as a whole, it is as high as that is in its middle.
+                false => at((from + to) / 2.0),
+            };
+            // The curve goes on for longer than it is deep, which a corner can only be in between.
+            let left = |at: f32| (start - at).max(at - length + end).max(0.0);
+            let cut = |edge: f32| ((at(edge) + left(edge)) / 2.0 - all).max(0.0);
+            // The pane's own ends are round already.
+            let first = if from > SHORT { cut(from) } else { 0.0 };
+            let last = if to < length - SHORT { cut(to) } else { 0.0 };
+            (all, first, last)
+        });
+        let [(near_side, a, b), (far_side, d, c)] = sides;
+        let mut rect = rect;
+        match across {
+            true => {
+                rect.min.y += near_side;
+                rect.max.y -= far_side;
+                (rect, [a, b, c, d])
+            }
+            false => {
+                rect.min.x += near_side;
+                rect.max.x -= far_side;
+                (rect, [a, d, c, b])
+            }
+        }
+    }
+
     /// The rounding `rect`, a part of it, has of its corners.
     fn corners_at(&self, rect: Rect) -> [f32; 4] {
         let near = |left: f32, right: f32| (left - right).abs() <= SHORT;

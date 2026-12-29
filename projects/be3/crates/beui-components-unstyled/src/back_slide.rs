@@ -6,7 +6,7 @@ use std::time::Duration;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::{AboveEmbeds, BackEdge, BackGesture, Direction, DragGesture};
+use beui_view::types::{AboveEmbeds, BackEdge, BackGesture, DragGesture};
 use beui_view::types::{
     PointerId, PointerInput, PointerStage, TOUCH_DRAG_THRESHOLD, Vec2, pos2, vec2,
 };
@@ -554,8 +554,8 @@ pub fn BackSlide(
     #[prop(default = Func::new(|_: Beside| false))] has_beside: Func<Beside, bool>,
     beside: Option<RenderFn<Beside, NodeId>>,
     #[prop(default = Callback::default())] on_beside: Callback<Beside>,
-    /// What lies along the side of the moving page that another shows beside, which it is handed, over
-    /// that page's edge.
+    /// What lies over the moving page, to draw its edge on the side another shows beside, which it is
+    /// handed.
     edge: Option<RenderFn<Beside, NodeId>>,
     children: Child,
 ) -> NodeId {
@@ -691,11 +691,10 @@ fn PageEdge(edge: RenderFn<Beside, NodeId>, shift: ReadSignal<Vec2>) -> NodeId {
     let starts = create_memo(move || shift.get().x > 0.0);
     let ends = create_memo(move || shift.get().x < 0.0);
     view! {
-        <List direction=Direction::Horizontal spacing=0.0>
+        <Layers>
             <Show value={starts}>{edge.call(Beside::Before)}</Show>
-            <Spacer />
             <Show value={ends}>{edge.call(Beside::After)}</Show>
-        </List>
+        </Layers>
     }
 }
 
