@@ -18,7 +18,7 @@ use super::state;
 use crate::content::ContentExt;
 use crate::root_settings::{RootSetting, RootSettings, SettingsGraph, layers};
 use crate::{BlockList, BlockParent, BlockQuery, Editor, LiveExt, NewBlock};
-use be_sdk::surface::Surface;
+use be_sdk::toolkit::Toolkit;
 
 const MAX_DEPTH: usize = 256;
 
@@ -545,14 +545,14 @@ fn open_above(editor: Editor, block: Uuid, found: &mut KindsAbove) {
 }
 
 /// Reads every block the account's settings of the kind `R` come from on this device from now
-/// on, as the editor opened knowing them (`Surface::settings_blocks`), so they all arrive
+/// on, as the editor opened knowing them (`Toolkit::settings_blocks`), so they all arrive
 /// together: following them, each names the next only once it was read.
 pub(crate) fn hold_settings<R>(editor: Editor)
 where
     R: Layered + PartialEq + 'static,
     Document<R>: LiveEdit + Clone + Default,
 {
-    for (block, block_type) in Surface::of(editor).settings_blocks().iter() {
+    for (block, block_type) in Toolkit::of(editor).settings_blocks().iter() {
         if *block_type == Settings::CONTENT_TYPE {
             editor.content::<SettingsContent>(*block).signal();
         } else if *block_type == SettingsProfile::CONTENT_TYPE {

@@ -1,5 +1,5 @@
 use super::*;
-use crate::surface::Surface;
+use crate::toolkit::Toolkit;
 
 mod a_dock_changed_outside_a_frame_is_owed_until_it_is_reported;
 mod a_dock_declared_while_opening_is_sent_once_the_content_arrives;

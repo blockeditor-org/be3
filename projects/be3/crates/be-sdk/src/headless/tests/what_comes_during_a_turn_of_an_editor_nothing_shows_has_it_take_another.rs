@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::headless::HeadlessApp;
 use crate::host::Host;
-use crate::surface::Surface;
+use crate::toolkit::Toolkit;
 
 const INSTANCE: EditorInstanceId = EditorInstanceId(1);
 
@@ -27,7 +27,7 @@ fn what_comes_during_a_turn_of_an_editor_nothing_shows_has_it_take_another() {
     let taken = Rc::clone(&turns);
     let open = move |opening: crate::Opening| -> Box<dyn std::any::Any> {
         let waker = opening.editor().waker();
-        Surface::of(opening.editor()).on_turn(move || {
+        Toolkit::of(opening.editor()).on_turn(move || {
             taken.set(taken.get() + 1);
             if taken.get() == 1 {
                 waker.wake();

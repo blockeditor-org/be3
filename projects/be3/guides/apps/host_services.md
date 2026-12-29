@@ -89,7 +89,7 @@ Notes on particular calls:
   that takes the pointer (a main view or a dock view given the frame, never a
   bar) hears `surface-event.drag` with the point, the clip as it comes in, and the
   `DropAction`. Back over the source's own views it hears so too
-  (`drag-over.own`) and draws the item again itself. `Surface::accept_drag`
+  (`drag-over.own`) and draws the item again itself. `Toolkit::accept_drag`
   says whether it goes there, for the cursor, and `shell-message.dropped`
   answers each drop with where it was put, where the label glides, or none,
   when it glides home. be-sdk answers none for a drop its editor did not take in
@@ -481,7 +481,7 @@ in a reactive scope kept while it runs, and is where the component does its
 work (it needs no `View`, whose default is empty, since it is never shown):
 be-app-example-counter's `CounterHost` adds one to its block once the content
 arrives, and one each time someone who joined asks (`root/joined.rs`). With no frames, the guest takes in
-what changed each time the instance is woken instead (`Surface::on_turn`, which
+what changed each time the instance is woken instead (`Toolkit::on_turn`, which
 be-sdk-beui runs as `begin_frame` inside that scope, so the effects woken
 then run as it ends). The host opens it with `opening-kind.host` (block, type,
 whether it may edit) and stops it with

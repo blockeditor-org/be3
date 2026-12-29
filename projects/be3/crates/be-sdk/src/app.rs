@@ -10,7 +10,7 @@ use be_sdk_api::{
 };
 use uuid::Uuid;
 
-use crate::surface::Surface;
+use crate::toolkit::Toolkit;
 use crate::{Artifact, Creation, Editor, ExportRequest, Module, OpenPicker, OpenRename};
 
 /// An editor of an app, or its host component: what the app's entry point names for each its
@@ -133,7 +133,7 @@ pub struct ShownView {
 impl ShownView {
     pub fn id(&self) -> ViewRef {
         ViewRef {
-            instance: Surface::of(self.editor)
+            instance: Toolkit::of(self.editor)
                 .instance()
                 .expect("a shown editor has one"),
             view: self.view.id,

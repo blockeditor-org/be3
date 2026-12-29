@@ -9,7 +9,7 @@ use be_sdk_api::{
 
 use crate::host::Host;
 use crate::live::Subject;
-use crate::surface::Surface;
+use crate::toolkit::Toolkit;
 
 #[derive(Default)]
 pub(crate) struct Docks {
@@ -25,7 +25,7 @@ pub(crate) struct Docks {
     owed: bool,
 }
 
-impl Surface {
+impl Toolkit {
     pub fn declare_dock(&self, declaration: Option<DockDeclaration>) {
         self.0.host().docks.borrow_mut().declared = declaration;
         self.0.host().changed_docks();

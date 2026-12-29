@@ -2,7 +2,7 @@ use beui::canvas::{Canvas, CanvasItem};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use be_sdk::surface::Surface;
+use be_sdk::toolkit::Toolkit;
 use be_sdk_api::blocks::HostingHere;
 use be_sdk_api::{MenuAction, MenuEntry, MenuPin, MenuSubmenu, ViewState};
 use beui::NodeId;
@@ -107,7 +107,7 @@ pub(crate) fn FrameChrome(
     let placed = editor.placed_content();
     beui::dock::provide_dock_shows_through(create_memo(move || placed.get().is_some()));
     let palette = create_signal(false);
-    let host_palette = Surface::of(editor).host_palette();
+    let host_palette = Toolkit::of(editor).host_palette();
     let opener = Action::new(
         "editor.palette",
         "Command palette",
@@ -204,7 +204,7 @@ pub(crate) fn FrameChrome(
     create_effect(move || {
         let (picked, picking) = (Rc::clone(&picked), Rc::clone(&picking));
         keep(
-            Surface::of(editor).on_menu_pick(move |(view, id)| match view.is_main() {
+            Toolkit::of(editor).on_menu_pick(move |(view, id)| match view.is_main() {
                 true => run_menu_pick(&picked, &id),
                 false => picking.pick(TabId::new(view.0), &id),
             }),
@@ -449,7 +449,7 @@ fn export_actions(editor: Editor, live: Memo<bool>) -> Vec<Action> {
             // one of the type's own editor, so an editor that is not it offers none.
             let listed = create_memo(move || {
                 let types = editor.block_types().get();
-                Surface::of(editor).block_type().and_then(|block_type| {
+                Toolkit::of(editor).block_type().and_then(|block_type| {
                     types
                         .exporters(block_type)
                         .iter()
@@ -503,7 +503,7 @@ fn frame_actions(
         });
         keep_hosting.set(action);
     });
-    let zoom = Surface::of(editor)
+    let zoom = Toolkit::of(editor)
         .capabilities()
         .pan_and_zoom
         .then(|| crate::zoom::register(editor, live));
@@ -544,7 +544,7 @@ fn frame_actions(
     FrameActions {
         content,
         details: Action::new("editor.details", "File details", move || {
-            Surface::of(editor).show_details()
+            Toolkit::of(editor).show_details()
         })
         .glyph(ICON_INFO)
         .register(),
@@ -658,13 +658,13 @@ pub(crate) fn FrameMenu(
         }
         tidy_menu(listed)
     });
-    let surface = Surface::of(editor);
+    let toolkit = Toolkit::of(editor);
     create_effect(move || {
         let menu = menu.get();
         let said = published_menu(&menu);
         *published.borrow_mut() = menu.clone();
         untrack(|| listed.set(menu));
-        surface.set_menu(be_sdk::ViewId::MAIN, said);
+        toolkit.set_menu(be_sdk::ViewId::MAIN, said);
     });
     view! {
         <List spacing=Space::None />

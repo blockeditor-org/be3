@@ -1,7 +1,7 @@
 use be_sdk_api::shell_types::ShellMessage;
 use be_sdk_api::{DialogAnswer, ViewChange};
 use be_sdk_beui::placer::Placer;
-use be_sdk_beui::surface::Surface;
+use be_sdk_beui::toolkit::Toolkit;
 use beui::Vec2;
 use beui::styled::Root;
 
@@ -17,10 +17,10 @@ impl BeuiRoot for OrderRoot {
         dialog.close(DialogAnswer::Dismissed);
         editor.pan(Vec2::new(1.0, 0.0));
         dialog.close(DialogAnswer::Accepted);
-        Surface::of(editor).fit_now(None);
+        Toolkit::of(editor).fit_now(None);
         dialog.close(DialogAnswer::Dismissed);
         editor.request_paste();
-        Surface::of(editor).leave_frame();
+        Toolkit::of(editor).leave_frame();
         editor.request_paste();
         view! {
             <Root>

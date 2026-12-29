@@ -65,7 +65,7 @@ use uuid::Uuid;
 use crate::editor_session::EditorSession;
 use crate::host::Host;
 use crate::screens::Screens;
-use crate::surface::Surface;
+use crate::toolkit::Toolkit;
 use crate::wasm::Surfaces;
 use crate::wire::Delivery;
 use crate::{Anchored, Frame, ShownView, ViewHandler};
@@ -124,9 +124,9 @@ impl ViewHandler for AnchoringViews {
                     .spaces
                     .push(region.anchor_space);
                 if let Some(layer) = *self.shared.child_in.borrow() {
-                    Surface::of(region.editor).in_view(View::anchored(layer), || {
+                    Toolkit::of(region.editor).in_view(View::anchored(layer), || {
                         let rect = Rect::from_min_size(pos2(230.0, 140.0), vec2(30.0, 20.0));
-                        Surface::of(region.editor).place_child(ChildPlacement {
+                        Toolkit::of(region.editor).place_child(ChildPlacement {
                             child: ChildId(1),
                             content: ChildContent::Rename(Uuid::from_bytes([9; 16])),
                             rect,

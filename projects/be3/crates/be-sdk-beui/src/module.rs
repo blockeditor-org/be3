@@ -3,7 +3,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::drags::Drags;
-use be_sdk::surface::Surface;
+use be_sdk::toolkit::Toolkit;
 use be_sdk::{EditorInstanceId, ViewHandler, ViewRef};
 use be_sdk_beui_platform_api::{Report, View, Views};
 use beui::WindowId;
@@ -12,7 +12,7 @@ use beui::reactive::*;
 use beui::styled::*;
 
 pub(crate) trait Shown {
-    fn surface(&self) -> Surface;
+    fn toolkit(&self) -> Toolkit;
 
     fn docked_key(&self, docked: bool) -> bool;
 
@@ -45,11 +45,11 @@ struct Registry {
 }
 
 impl Registry {
-    /// The view shown in `window`, with its editor's surface.
-    fn view_in(&self, window: WindowId) -> Option<(ViewRef, Surface)> {
+    /// The view shown in `window`, with what its editor tells the host by.
+    fn view_in(&self, window: WindowId) -> Option<(ViewRef, Toolkit)> {
         let windows = self.windows.borrow();
         let (view, _) = windows.iter().find(|(_, shown)| **shown == window)?;
-        Some((*view, self.shown(view.instance)?.surface()))
+        Some((*view, self.shown(view.instance)?.toolkit()))
     }
 
     fn shown(&self, instance: EditorInstanceId) -> Option<Rc<dyn Shown>> {
@@ -77,8 +77,8 @@ impl Default for Module {
 }
 
 impl Module {
-    pub(crate) fn of(surface: Surface) -> Option<Rc<Self>> {
-        Some(surface.module()?.local(Self::default))
+    pub(crate) fn of(toolkit: Toolkit) -> Option<Rc<Self>> {
+        Some(toolkit.module()?.local(Self::default))
     }
 
     pub(crate) fn show(&self, instance: EditorInstanceId, shown: Rc<dyn Shown>) {
@@ -200,7 +200,7 @@ impl beui::native::Program for ModuleProgram {
         drags.let_go_of_closed(document, |instance| module.shown(instance).is_some());
         for (instance, shown) in &editors {
             let modifiers = context.input(|input| input.modifiers);
-            drags.hear(document, *instance, shown.surface(), modifiers, |view| {
+            drags.hear(document, *instance, shown.toolkit(), modifiers, |view| {
                 let ratio = shown_views.iter().find(|shown| shown.id == view)?.ratio;
                 Some((module.window(view)?, ratio))
             });
@@ -208,7 +208,7 @@ impl beui::native::Program for ModuleProgram {
         for view in &shown_views {
             if let Some(shown) = module.shown(view.id.instance) {
                 shown
-                    .surface()
+                    .toolkit()
                     .in_view(view.view(), || shown.before(view, document));
             }
         }
@@ -221,7 +221,7 @@ impl beui::native::Program for ModuleProgram {
                 continue;
             };
             let report = shown
-                .surface()
+                .toolkit()
                 .in_view(view.view(), || shown.after(view, context, document, window));
             views.report(view.id, report);
         }
@@ -230,7 +230,7 @@ impl beui::native::Program for ModuleProgram {
                 continue;
             };
             let size = context.windows().size(window).unwrap_or_default();
-            let report = shown.surface().in_view(be_sdk::View::window(id.view), || {
+            let report = shown.toolkit().in_view(be_sdk::View::window(id.view), || {
                 shown.floated(document, window, size)
             });
             views.report(id, report);

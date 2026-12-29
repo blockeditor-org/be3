@@ -14,7 +14,7 @@ use uuid::Uuid;
 use crate::host::Host;
 use crate::live::Subject;
 use crate::state::Subscription;
-use crate::surface::toolkit;
+use crate::toolkit::hooks;
 use crate::{BlockFilter, BlockParent, LiveContent, Waker};
 
 mod artifact;
@@ -259,7 +259,7 @@ pub(crate) struct State {
     scale: Rc<Cell<PointScale>>,
     contents: Rc<ContentCache>,
     content_rect: Cell<Rect>,
-    /// How a toolkit takes a turn while no view of the editor does (`Surface::on_turn`).
+    /// How a toolkit takes a turn while no view of the editor does (`Toolkit::on_turn`).
     turn: RefCell<Option<Pump>>,
     pushed: Rc<Cell<bool>>,
     seen_ratio: Cell<Option<f32>>,
@@ -267,7 +267,7 @@ pub(crate) struct State {
     children: children::Children,
     wakes: Rc<RefCell<Vec<Wake>>>,
     next_wake: Cell<u64>,
-    /// What a toolkit keeps of it (`Surface::kept`).
+    /// What a toolkit keeps of it (`Toolkit::kept`).
     toolkit: RefCell<Option<Rc<dyn Any>>>,
 }
 
@@ -429,7 +429,7 @@ impl Editor {
     /// A waker, and `run` in each frame that follows a wake of it, however many wakes came before
     /// that frame. A frame it did not wake does not run it.
     pub fn on_wake(&self, run: impl Fn() + 'static) -> (Waker, Subscription) {
-        let (state, scope) = (self.state(), (toolkit().scope)());
+        let (state, scope) = (self.state(), (hooks().scope)());
         let woken = Arc::new(AtomicBool::new(false));
         let id = state.next_wake.replace(state.next_wake.get() + 1);
         let run = Rc::new(move || scope(&run));

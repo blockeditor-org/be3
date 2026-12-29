@@ -4,7 +4,7 @@ use std::rc::{Rc, Weak};
 
 use be_block::DisplaySettings;
 use be_block_content::SettingsLayer;
-use be_sdk::surface::Surface;
+use be_sdk::toolkit::Toolkit;
 use be_sdk_api as api;
 use be_wasm_schema::Schema;
 use beui::dock::{DockHostLink, DockKeeper, DockKept, DockRequest, DockState, TabId};
@@ -113,7 +113,7 @@ fn keep_layout<T: Kept + 'static>(
     changed: impl Fn() + 'static,
     declared: Memo<bool>,
 ) {
-    let Some(block_type) = Surface::of(editor).block_type() else {
+    let Some(block_type) = Toolkit::of(editor).block_type() else {
         return;
     };
     let setting = DisplaySettings::dock_layout_setting(&dock_layout_key(block_type));

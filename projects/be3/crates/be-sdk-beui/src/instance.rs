@@ -6,7 +6,7 @@ use std::marker::PhantomData;
 use std::rc::Rc;
 
 use be_lib_stable_hash::HashMap;
-use be_sdk::surface::Surface;
+use be_sdk::toolkit::Toolkit;
 use be_sdk::{
     Artifact, EditorInstanceId, HostView, Opening, ParentView, View as ShownView, ViewHandler,
     ViewPlacement,
@@ -44,9 +44,9 @@ impl<A: BeuiRoot> BeuiApp<A> {
     pub(crate) fn opened(opening: Opening, adopted: Option<Adopted>) -> (Editor, Box<dyn Any>) {
         crate::editor::install();
         let editor = opening.editor();
-        let surface = Surface::of(editor);
+        let toolkit = Toolkit::of(editor);
         if let Some(size) =
-            A::intrinsic_size().filter(|_| surface.intrinsic_size().current().is_none())
+            A::intrinsic_size().filter(|_| toolkit.intrinsic_size().current().is_none())
         {
             editor.set_intrinsic_size(size);
         }
@@ -126,11 +126,11 @@ impl<A: BeuiRoot> BeuiApp<A> {
 
     /// Has the app's views show `editor`, which `owned` holds, or what `shows` has does.
     fn show(editor: Editor, owned: Option<OwnedEditor>, shows: Shows) -> (Editor, Box<dyn Any>) {
-        let surface = Surface::of(editor);
-        let module = Module::of(surface).expect("an editor belongs to a module");
-        let instance = surface.instance().expect("an editor is an instance");
+        let toolkit = Toolkit::of(editor);
+        let module = Module::of(toolkit).expect("an editor belongs to a module");
+        let instance = toolkit.instance().expect("an editor is an instance");
         let parts = Parts::<A> {
-            surface,
+            toolkit,
             editor,
             _owned: owned,
             shows,
@@ -161,13 +161,13 @@ impl Drop for Showing {
 
 /// Runs `work` on `editor`, which nothing shows, in a scope of its own.
 fn run(editor: Editor, work: impl FnOnce(Editor)) -> (Editor, Box<dyn Any>) {
-    let surface = Surface::of(editor);
+    let toolkit = Toolkit::of(editor);
     let scope = Rc::new(Scope::root());
     let turns = Rc::downgrade(&scope);
-    surface.on_turn(move || {
+    toolkit.on_turn(move || {
         if let Some(scope) = turns.upgrade() {
             // Inside an entry, so the effects woken by what arrived run as it ends, as in a frame.
-            scope.run(|| surface.begin_frame());
+            scope.run(|| toolkit.begin_frame());
         }
     });
     scope.run(|| work(editor));
@@ -175,7 +175,7 @@ fn run(editor: Editor, work: impl FnOnce(Editor)) -> (Editor, Box<dyn Any>) {
 }
 
 struct Parts<A: BeuiRoot> {
-    surface: Surface,
+    toolkit: Toolkit,
     editor: Editor,
     /// What keeps `editor`, where a test hands it one of its own.
     _owned: Option<OwnedEditor>,
@@ -442,7 +442,7 @@ impl<A: BeuiRoot> Parts<A> {
 
 /// Has `editor` take in what came, inside the document, as its callbacks change what it shows.
 fn take_turn(editor: Editor, document: &mut Document) {
-    beui::native::with_reactive_scope(document, || Surface::of(editor).begin_frame());
+    beui::native::with_reactive_scope(document, || Toolkit::of(editor).begin_frame());
 }
 
 /// An editor that took its placer's frame shows the placer's world around its content.
@@ -483,8 +483,8 @@ fn empty() -> RenderFn<WindowHandle, NodeId> {
 }
 
 impl<A: BeuiRoot> Shown for Parts<A> {
-    fn surface(&self) -> Surface {
-        self.surface
+    fn toolkit(&self) -> Toolkit {
+        self.toolkit
     }
 
     fn docked_key(&self, docked: bool) -> bool {
@@ -541,7 +541,7 @@ impl<A: BeuiRoot> Shown for Parts<A> {
     }
 
     fn before(&self, view: &View, document: &mut Document) {
-        self.surface.set_scale(crate::PointScale {
+        self.toolkit.set_scale(crate::PointScale {
             ratio: view.ratio,
             pixels_per_point: view.pixels_per_point(),
         });
@@ -597,7 +597,7 @@ impl<A: BeuiRoot> Shown for Parts<A> {
             ViewPlacement::Parent(ParentView::Main) => {
                 let (report, exit) = self.frame_report(chrome, view, context, document, window);
                 if exit {
-                    self.surface.leave_frame();
+                    self.toolkit.leave_frame();
                 }
                 Report {
                     loading: self.main_loads.loading(document, window),
