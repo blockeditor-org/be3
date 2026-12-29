@@ -433,7 +433,9 @@ nothing but its `Docking`.
   frame to a card as it does alone.
 - A joined editor's tool bar (`DockBar`) shows in the root's band at the size
   it measured, squeezed along its run where the band is shorter (a phone's),
-  so its surface scrolls instead of being cut off.
+  so its surface scrolls instead of being cut off, and turned where the
+  root has put it along the other direction until the editor has laid it out for
+  that (`DockBar::direction`).
 - A joined frame shows no main view of its own, so its dock tab views carry
   `FrameSpec::phone` too: on a phone it lays out, and opens Rename as a sheet,
   as an editor on its own does.

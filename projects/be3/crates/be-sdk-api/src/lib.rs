@@ -1521,7 +1521,8 @@ pub mod types {
     /// it starts at).
     /// Its body is the owner's view `tab`, which is no tab of
     /// the tree, laid out along its placement's edge; `size` is that body's
-    /// size as its owner last laid it out, which the root gives it. `key`
+    /// size as its owner last laid it out, along `direction`, which the root gives it: turned, where
+    /// it has since put the bar at an edge that runs the other way. `key`
     /// names it for good, as a tab's does. `kind` says which bars are the
     /// same bar of different tabs: the declaring editor's block type and the
     /// bar's own key (`{block type}/{key}`), which the host passes on
@@ -1540,6 +1541,7 @@ pub mod types {
         pub owner: Option<DockTabPath>,
         pub placement: DockBarPlacement,
         pub size: be_lib_geometry::Vec2,
+        pub direction: DockDirection,
         pub open: bool,
         pub pane: Option<DockTabPath>,
         pub display: Option<String>,

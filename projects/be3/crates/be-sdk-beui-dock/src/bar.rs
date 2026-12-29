@@ -1,25 +1,38 @@
 use std::rc::Rc;
 
 use be_sdk_api::{ChildId, DockTabPath};
-use beui::dock::use_dock_bar;
+use beui::dock::{DockBarPlacement, use_dock_bar};
 use beui::reactive::*;
 use beui::styled::OverlaysWithin;
 use beui::{Direction, NodeId};
 
 use crate::HostsChildren;
+use crate::convert::direction_from_api;
 
 /// What a dock says of the body it built for one of its bars.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BarBody {
-    /// As it is with room for all of it.
+    /// As it is with room for all of it, laid out along `direction`.
     pub size: beui::Vec2,
+    pub direction: Direction,
     /// Whether a menu or panel opened from it shows.
     pub open: bool,
 }
 
+impl Default for BarBody {
+    fn default() -> Self {
+        Self {
+            size: beui::Vec2::ZERO,
+            direction: Direction::Horizontal,
+            open: false,
+        }
+    }
+}
+
 const EMPTY_BAR: beui::Vec2 = beui::vec2(1.0, 1.0);
 
-/// The room the bar `shown` of a child's dock takes, around `body`: the size it measured.
+/// The room the bar `shown` of a child's dock takes, around `body`: the size it measured, turned while
+/// the dock shows it along the other direction and it has yet to be laid out for that.
 #[component]
 pub fn DockBarRoom(
     docks: Rc<dyn HostsChildren>,
@@ -28,7 +41,8 @@ pub fn DockBarRoom(
     body: NodeId,
 ) -> NodeId {
     let (child, path) = shown;
-    // The bar's size as it measured, and whether something opened from it shows.
+    // The bar's size as it measured, the direction it did along, and whether something opened from it
+    // shows.
     let declared = create_memo(move || {
         heard.track();
         let bar = untrack(|| docks.declared(child))
@@ -38,17 +52,27 @@ pub fn DockBarRoom(
             .map(|bar| bar.size)
             .filter(|size| size.x > 0.0 && size.y > 0.0)
             .unwrap_or(EMPTY_BAR);
-        (size, bar.is_some_and(|bar| bar.open))
+        let direction = bar.as_ref().map(|bar| direction_from_api(bar.direction));
+        (size, direction, bar.is_some_and(|bar| bar.open))
     });
-    // Whether it runs across (along a top or bottom edge) where the dock shows it at an edge,
-    // which is not always the one the child declared it at.
+    // Where the dock shows it, which is not always the edge the child declared it at.
     let control = use_dock_bar();
-    let across = create_memo(move || {
-        let placement = control.as_ref()?.placement();
-        (!placement.is_window()).then(|| placement.direction() == Direction::Horizontal)
+    let placement = create_memo(move || Some(control.as_ref()?.placement()));
+    let size = create_memo(move || {
+        let (size, measured, _) = declared.get();
+        let along = placement.get().map(DockBarPlacement::direction);
+        match along.is_some() && measured.is_some() && along != measured {
+            true => beui::vec2(size.y, size.x),
+            false => size,
+        }
+    });
+    // Along which of its sides the edge it is at runs, if it is at one.
+    let along = create_memo(move || {
+        let placement = placement.get().filter(|placement| !placement.is_window());
+        placement.map(DockBarPlacement::direction)
     });
     if let Some(within) = use_context::<OverlaysWithin>() {
-        within.follow(create_memo(move || declared.get().1));
+        within.follow(create_memo(move || declared.get().2));
     }
     // Along the edge it docks at, the bar is at most as long as it measured, so a band shorter
     // than the bar (a phone's) squeezes it and its surface scrolls, rather than cutting it off;
@@ -59,8 +83,8 @@ pub fn DockBarRoom(
     };
     view! {
         <beui::styled::Frame
-            width={move || length(declared.get().0.x, across.get() == Some(true))}
-            height={move || length(declared.get().0.y, across.get() == Some(false))}
+            width={move || length(size.get().x, along.get() == Some(Direction::Horizontal))}
+            height={move || length(size.get().y, along.get() == Some(Direction::Vertical))}
         >
             {body}
         </beui::styled::Frame>
