@@ -22,8 +22,9 @@ Unlike the other steps this one changes what a person sees, where it says so. Wh
 - be-sdk-shell's artifact settings and Export dialogs, the same around another child, become one, and so do the
   bodies of New Game and of a block made from a file, which repeat Cancel, Create and its wait. About 75 lines.
 - Starting a sandbox in the boat and a game's controls (Resign) ask in an alert over the page, which a person sees, not in their row. About 30 lines.
-- Rename and the picker open in a dialog their placer draws, a sheet on a phone, rather than drawing their own sheet and
-  hearing Escape themselves.
+- The picker's card (`PickerCard`) leaves hearing Escape and back to `AppDialog`, as the rename form does.
+
+A sheet stays with whoever draws what scrolls in it, so Rename and the picker keep drawing their own.
 
 ### 7. be-host-stack: one way from a call to the store
 
