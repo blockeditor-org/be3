@@ -13,10 +13,9 @@ use crate::border::Separator;
 use crate::button::{Button, ButtonFace, ButtonRole};
 use crate::frame::Frame;
 use crate::list::List;
-use crate::material::BarCorners;
 use crate::place::{Place, Placed};
 use crate::text::use_text_room;
-use crate::tokens::{CornerSet, Length, Padding, Size, Space};
+use crate::tokens::{Length, Padding, Size, Space};
 use beui_view::types::MainPointer;
 use beui_view::types::{Align, Align2, Direction};
 use beui_view::types::{MenuAlign, Placement};
@@ -50,10 +49,10 @@ pub fn Toolbar(
     // A line of tools in a row is no taller than the row lets its buttons be.
     let around = Placed::here();
     let place = create_memo(move || match around.get() {
-        around @ (Place::Row | Place::Title | Place::Slab) => around,
+        around @ (Place::Row | Place::Title | Place::Slab(_)) => around,
         _ => Place::Bar(direction.get()),
     });
-    Placed::Changing(place).provide();
+    Placed::Changing(place, !around.never_pieces()).provide();
     let pointer = use_main_pointer();
     let control = use_text_room(Size::Control);
     // As thick upright as lying, so a bar carried from one edge of a page to another fits there.
@@ -72,11 +71,17 @@ pub fn Toolbar(
         Direction::Horizontal => Align2::new(Align::Stretch, Align::Center),
         Direction::Vertical => Align2::new(Align::Center, Align::Stretch),
     });
+    // Every tool of an upright bar in pieces goes from one side of it to the other, as wide as the
+    // widest of them is.
+    let fill = create_memo(move || match place.get() {
+        Place::Slab(Some(Direction::Vertical)) => Align::Stretch,
+        _ => Align::Center,
+    });
     view! {
         <Interactive press_focus=false>
             <unstyled::Toolbar label direction={direction}>
                 <Frame width height align>
-                    <List direction={direction} align=Align::Center spacing={spacing} wrap>
+                    <List direction={direction} align={fill} spacing={spacing} wrap>
                         {children.map_or_else(Children::default, Build::call)}
                         {actions.map(|actions| view! {
                             <unstyled::ToolbarActions
@@ -131,29 +136,6 @@ fn ToolbarActionsFace(
             },
         }
     };
-    // The last piece of a bar has the corners of its end.
-    let ends = use_context::<BarCorners>();
-    let end = move |last: Memo<bool>| {
-        if let Some(BarCorners(radius, corners)) = ends.clone() {
-            let corners = create_memo(move || match last.get() {
-                true => corners.get(),
-                false => CornerSet::NONE,
-            });
-            provide_context(BarCorners(radius, corners));
-        }
-    };
-    let last_pin = create_memo(move || {
-        let last = |actions: &Vec<Action>| actions.last().map(Action::key);
-        match overflow.with(Vec::is_empty) {
-            true => labelled.with(last).or_else(|| icons.with(last)),
-            false => None,
-        }
-    });
-    let (always, end_pin) = (create_memo(|| true), end.clone());
-    let pin = move |actions, key, labelled| {
-        end_pin(create_memo(move || last_pin.get() == Some(key)));
-        pin(actions, key, labelled)
-    };
     let icon_pin = pin.clone();
     let labelled_pin = pin;
     let never = create_memo(|| false);
@@ -184,7 +166,6 @@ fn ToolbarActionsFace(
             </Show>
             <ForEach value={label_keys}>|key: u64| { labelled_pin(labelled, key, named) }</ForEach>
             <Show value={move || overflow.with(|items| !items.is_empty())}>|| {
-                end(always);
                 if untrack(|| place.get().in_pieces()) && use_context::<PopupArea>().is_none() {
                     provide_context(PopupArea {
                         area: create_memo(|| None),

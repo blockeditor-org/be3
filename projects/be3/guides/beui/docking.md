@@ -198,7 +198,8 @@ it is on a phone; thresholds are the styled `Docking`'s `NARROW_WIDTH`, `SHORT_H
   for one pinned icon, the menu's first (Undo); the rest are in the menu (`ToolbarRoom::Named`). A joined editor's stage (the one
   bare pane of its group) is named and listed as the tab its dock took the place of
   (`DockState::standing_in`), so a document reads as itself. The bars `Beside` a tab have no band:
-  they float over its page as those `Over` it do, drawn alike (`DockBarControl::floats`), and what
+  they float over its page as those `Over` it do, drawn alike (`DockBarControl::floats`), cut
+  into pieces as the stacked bar is (`DockBarControl::over_stacked`; components.md), and what
   they take of its edges is offered to the page as insets (`DockBarredOver`). Those `Over` it are not:
   the page hears of them as `covers`. No tab bars or
   windows, but the whole state is kept, so widening tiles it again. Locks are ignored while

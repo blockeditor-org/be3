@@ -2,8 +2,9 @@ use std::ops::Range;
 
 use beui_components_styled::border::Separator;
 use beui_components_styled::button::slab_row;
+use beui_components_styled::focus_ring::FocusRing;
 use beui_components_styled::frame::{Border, ColorRole, Frame, Radius};
-use beui_components_styled::material::{BarCorners, Material, Pane, provide_over_page};
+use beui_components_styled::material::{Material, Pane, provide_over_page};
 use beui_components_styled::place::Place;
 use beui_view::types::{AboveEmbeds, DragGesture, InsetSides, Overflow, Sides, Vec2, vec2};
 
@@ -69,8 +70,8 @@ const CARD_LINES: Space = Space::Sm;
 #[component]
 pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
     provide_on_glass(|| true);
-    provide_over_page();
-    Place::Slab.provide();
+    provide_over_page(|| true);
+    Place::Slab(None).provide();
     let DockStackHandle {
         test_prefix,
         page,
@@ -152,6 +153,7 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
                         border={Border::new(ColorRole::Border)}
                         radius=Radius::Full
                         corners=CornerSet::ALL
+                        clip=true
                         @test_id={named_in(test_prefix, "stack")}
                     >
                         <Frame height={slab_row()}>
@@ -200,13 +202,6 @@ fn named_in(test_prefix: Memo<String>, part: &'static str) -> impl Fn() -> Strin
     move || format!("{}.{part}", test_prefix.get())
 }
 
-/// What `content` builds, in pieces of the bar, the last of them with these of its `corners`.
-#[component]
-fn PieceAt(corners: CornerSet, #[prop(children)] content: Build<NodeId>) -> NodeId {
-    provide_context(BarCorners(Radius::Full, create_memo(move || corners)));
-    content.call()
-}
-
 /// What the bar holds of one page: back as far as `arrow` says, its name as far as `named`, and its
 /// menu as far as `offered`.
 #[component]
@@ -235,15 +230,13 @@ fn DockStackFace(
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
             <Show value={backward}>
                 <Frame opacity={arrow}>
-                    <PieceAt corners=CornerSet::LEFT>||
-                        <Button
-                            icon_only=true
-                            @test_id={named_in(test_prefix, "back")}
-                            glyph=ICON_ARROW_LEFT
-                            label="Back"
-                            on_click={back}
-                        />
-                    </PieceAt>
+                    <Button
+                        icon_only=true
+                        @test_id={named_in(test_prefix, "back")}
+                        glyph=ICON_ARROW_LEFT
+                        label="Back"
+                        on_click={back}
+                    />
                 </Frame>
             </Show>
             <Show value={move || cuts && backward.get() && arrow.get() > SEAM_FROM}>
@@ -265,13 +258,11 @@ fn DockStackFace(
                 <Separator direction=Direction::Vertical />
             </Show>
             <Frame opacity={offered}>
-                <PieceAt corners=CornerSet::RIGHT>||
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
-                        <Dynamic value={test_prefix}>|test_prefix: String|
-                            <DockMenu menu tab={title} test_prefix />
-                        </Dynamic>
-                    </List>
-                </PieceAt>
+                <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
+                    <Dynamic value={test_prefix}>|test_prefix: String|
+                        <DockMenu menu tab={title} test_prefix />
+                    </Dynamic>
+                </List>
             </Frame>
         </List>
     }
@@ -295,13 +286,8 @@ fn DockTitleButton(
         ..
     } = page;
     // It is the piece at an end of the bar where nothing else is.
-    let ends = create_memo(move || (!backward.get(), menu.with(Vec::is_empty)));
-    let corners = create_memo(move || {
-        let (left, right) = ends.get();
-        CornerSet::new(left, right, right, left)
-    });
     let padding = create_memo(move || {
-        let (left, right) = ends.get();
+        let (left, right) = (!backward.get(), menu.with(Vec::is_empty));
         let side = |at_end: bool| if at_end { TITLE_AT_END } else { TITLE_PADDING };
         Padding::new(side(left), Space::None, side(right), Space::None)
     });
@@ -329,18 +315,17 @@ fn DockTitleButton(
                 (false, false) => Material::None,
             });
             view! {
-                <Pane
-                    material
-                    hovered
-                    focus={focused}
-                    radius=Radius::Full
-                    corners
-                    height={target}
-                    padding
-                    align={Align2::new(Align::Stretch, Align::Center)}
-                >
-                    <DockTitle title icon noticed />
-                </Pane>
+                <FocusRing focused radius=Radius::Full offset={Stroke::Custom(-Stroke::Focus.px())}>
+                    <Pane
+                        material
+                        hovered
+                        height={target}
+                        padding
+                        align={Align2::new(Align::Stretch, Align::Center)}
+                    >
+                        <DockTitle title icon noticed />
+                    </Pane>
+                </FocusRing>
             }
         }</unstyled::Button>
     }
