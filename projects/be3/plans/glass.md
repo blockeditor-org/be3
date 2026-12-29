@@ -1,8 +1,8 @@
 # Glass
 
-**Where it stands.** Steps 4 to 6, the rest of a phone, follow step 1. The stacked bar floats over a phone's page as glass already, and
+**Where it stands.** Steps 4 to 6, the rest of a phone, are next. The stacked bar floats over a phone's page as glass already, and
 the page behind it is told its insets (projects/be3/guides/beui/docking.md, Modes); "How a phone is laid out" is what is
-still to come. Step 1 comes first: it makes the bars of the apps glass.
+still to come.
 
 What is known and left so: Space draws with a `Glazier` of its own, since only one listener hears when glass is newly ready;
 and the shade over the page beneath one that is moved aside (`back_shade`), which the dock draws itself, is not seen through a phone's bar. A chosen tool of which a scrolled bar shows less than its
@@ -15,10 +15,11 @@ shifts as a window moves. It is for every host that draws with wgpu: the desktop
 (`be-host --desktop`), the ordinary app window, phones, and Space last. On the web, and wherever it is
 turned off, the same components paint solid colours.
 
-The root's dock is glass already: its windows, title bars, tabs and menus, on the desktop and in the app window, and a phone's bar
+The root's dock is glass already: its windows, title bars, tabs and menus, on the desktop and in the app window, and a phone's bar.
+So are the bars of the apps' docks that are joined to it and the menus and popovers of every app
 (projects/be3/guides/apps/runtime.md, The layer list; `Material` and `Pane` in projects/be3/guides/beui/components.md;
-projects/be3/decisions/the_host_draws_the_glass_under_a_view_which_only_says_where_it_is.md). What is left is every other
-view's glass, a wallpaper to see through it, the desktop's bars, a phone's sheets and other bars, and Space.
+projects/be3/decisions/the_host_draws_the_glass_under_a_view_which_only_says_where_it_is.md). What is left is cards, sheets
+and dialogs, what lies on a panel, a wallpaper to see through it, the desktop's bars, the rest of a phone, and Space.
 
 **A view reports its glass panes, and what composites the view draws them under its surface.** Text and
 content stay pixels on a surface that is transparent where the panes are. Only the host holds
@@ -75,7 +76,7 @@ tilt, which leans the eye with the device, is not part of this plan.
 - A field, tile or button lying on a `Panel` is to be filled with `ColorRole::OnPanel`, which is see-through so the
   colour behind the panel reaches it too: white at 8% in dark themes and 42% in light ones, hovered 17% and 63%, and the
   ordinary control colour in E-paper. It is the same with glass on or off.
-- `Card`, dialogs and sheets are still plain `Frame`s. They choose a `Material` once their views can be glass.
+- `Card`, dialogs and sheets are still plain `Frame`s. They choose a `Material` in steps 6 and 10.
 
 ### The desktop's bars and popovers
 
@@ -104,23 +105,13 @@ whole window, and the stacked bar floats over it at the top. Still to come:
   from the stage by a seam, as a tiled panel is.
 - The compact dock and the tiled dock on a wide phone or tablet are laid out as a tiled window.
 
-### Which frames of an app's view are glass
+### Which of an app's views are glass
 
-In the root's dock every pane is glass, each of the document's layers a slab of its own (`BeuiSurface::slabs`), and a pane
-cuts a hole in whatever its surface drew beneath it. That is right where only other windows' frames lie beneath, whose
-labels under a glass title bar are lost. In an app's view it is not: a menu over a page
-would show what is under the window in place of the page. So there a `Frame` with an effect has it drawn only when it is either
-
-- in the document's bottom layer or in a layer that escaped its window (`escape.rs`), with nothing of its own
-  surface drawn under it but the holes of children; or
-- a mark over the view's children (`AboveEmbeds`), with children under the whole of it, such as a bar over a placed page.
-
-An editor's tool bar needs neither: its owner draws all of it (`DockBarSurface`, grip included), in a view of its own
-where the editor's dock is joined, so its panes are that view's plain ones.
-
-Any other overlay drawn in the same surface as what it covers paints solid: a bar over content its own app
-draws, a bar of the dock's own floated over an edge, or a revealed hidden tool bar of the desktop's, until one or the other has a view of its own. The core
-decides it from what it painted, so no component asks.
+The root offers glass where a view is a layer of its own over others: a joined dock's bar and all that is anchored
+(projects/be3/guides/apps/runtime.md, The layer list). There every pane is glass, as in the root's dock. A page is offered none, since a
+pane cuts a hole in whatever its surface drew beneath it: a bar over content its own app draws, or a menu that stays within its
+window, would show what is under the window in place of the page. So these paint solid until they have a view of their own: a bar of the
+dock's own floated over an edge, a revealed hidden tool bar of the desktop's, and the bars of an editor placed in another's page.
 
 ### Glass inside a page
 
@@ -132,47 +123,13 @@ and its lists of files are never glass.
   look is all in its edges: the bevel with the lamps on it, the sides that face the middle, and those changing as the page scrolls
   past the eye. So a card needs a stain that parts it from the page, as `Panel` has.
 - **Which cards.** A card on a plain page is a `Frame` in the document's bottom layer with nothing of its own surface under it, so
-  the rule above has it already. A card in a card is solid, and so is a card over a picture its own page draws.
+  its page can be offered glass for it alone. A card in a card is solid, and so is a card over a picture its own page draws.
 - **What it may cost.** A page of 30 cards scrolling redraws all of them each frame. The bound the step must hold: with 30 cards in sight
   at a phone's 390 by 844 at 3 the frame takes at most 1.5 times what it takes with them solid, and a card nothing moved in costs nothing. A card over a plain
   colour can be drawn without a copy or frost: only its rim of bevel and side is traced, and the rest filled.
 - **What lies in it.** Tracks, fields and lines are filled with colours made for a solid card, and some are the very colour of a dark
   glass one. They need `OnPanel` (What the materials lack).
 - **Only the paint changes.** The same rects and radii with glass off.
-
-### The app protocol (be-sdk-api)
-
-- `ScreenRequest.effects`: the names of the effects the host draws under this view, of which glass is the only one yet. The root names it for
-  windows, anchored views, the shell's own view and a joined dock's bars (`ChildContent::DockTab` of a bar), on hosts that
-  can draw it. It never does for a child placed in another editor's content, which may be zoomed, turned or shown as a picture.
-- `FrameReport.effects`: the view's panes, bottom first, each the name of its effect, an `EffectPane` (be-lib-ui-types: a rect,
-  four corner radii, the plain colour shown where the effect is not drawn, and parameters as bytes), and `above`: how many of the view's
-  `ChildPlacements.children`, from the first, the pane lies over, whichever layer each asks for and whether or not it is
-  shown. 0 is a plate, under them all; a stacked bar lies over the page. It names nothing of beui's or of glass's, and any framework can fill it. The
-  host draws nothing for an effect or parameters it does not know, which come from an app and may be anything.
-- `ChildPlacement.insets`: how much of the child its placer covers at each edge. `ScreenRequest.insets` is that, as
-  the root sends it to the child's view, with what covers the placer at the same edges of the window added. The app keeps content clear of it.
-
-The panes shown are those of the frame whose texture is shown, as `floating_painted` must be, so
-glass and content never part during a resize.
-
-### Views' glass in the layer list
-
-be-sdk-root lists a view's glass from its report before the first of the
-view's children that lie below it, not just before the view's own layer, as `Stack::lie_on` does for the root's dock.
-Panes over some of the children
-(`above`) are a slab of their own, listed right after the last child they lie over. `Children::layers`
-(`be-sdk-root/src/children.rs`) must list the children below in the order of `ChildPlacements.children`, or a count means nothing.
-A joined bar's own glass is listed just before the bar's view, over the stage, since a glass layer is always listed with
-the view it is of. The order is glass, children with any glass between them, the
-view, children above it (and the wallpaper before the glass; Wallpaper, below).
-
-Glass over its own view's children (`above` more than 0) lies close to them: a bar's back (a joined tool bar's too) half
-a thickness over what it covers, since a bar on a page looks wrong floating high above it. Its frost's radius is the frost
-amount · (0.75 + the distance), or the page's words show through a bar. An anchored view's glass lies right on
-the slab under it, or two and a half thicknesses over a page. Damage widens around glass that lies close by only its bevel and its
-frost's radius, about 40 points, so a page scrolling on a phone copies and blurs two strips and not the screen, where a
-window's glass reaches 80 (`be_lib_glass::REACH`).
 
 be-lib-glass must also run in a wasm guest on be3:gpu, since Space will be one.
 
@@ -209,6 +166,9 @@ GPU; what they say is how much more there is to draw.
 | a tab's menu opened or closed at 4K | 70 ms | 485 ms |
 | a small window dragged at 4K | 91 ms | 890 ms |
 
+The glass of a second bar costs far less than the first's: a page scrolled under a phone's bar and its own bar of tools takes 390 ms
+with glass off, 640 with the phone's bar of glass and 670 to 710 with both.
+
 Its pictures take 31 MB on the phone and 85 MB at 4K, and nothing where glass is off. What keeps it to that:
 
 - Only what changed is drawn anew (`changed_area`), also where a window, a popup or a slab comes or goes.
@@ -234,20 +194,12 @@ Its pictures take 31 MB on the phone and 85 MB at 4K, and nothing where glass is
 
 ## Steps
 
-1. **Panes of every view.** The window's offer and report in beui-core, `ScreenRequest.effects`
-   and `FrameReport.effects`, and the views' glass in the layer list. `Card`, dialogs and sheets choose
-   materials, and `OnPanel` is added. Done
-   when: a test in be-sdk-root offers glass and finds an app's panes on its window's and popup's
-   layers and on a joined dock's bars, none on any other placed child's, and the frame's own panes on a resize; an in-window overlay
-   paints solid; an `AboveEmbeds` mark wholly over a child reports a pane listed over that child and under the next, with
-   children of different kinds and one not shown among them; tests of `changed_area` cover damage under glass that lies close,
-   and lavapipe images a bar lying close over a page's text in a light and a dark theme.
-   projects/be3/guides/apps/framework.md and projects/be3/guides/apps/runtime.md describe both fields. Crates: beui-core, beui-view,
-   beui-components-styled, beui-dock, be-sdk-api, be-sdk, be-sdk-beui-platform-api, be-sdk-beui-platform, be-sdk-beui,
-   be-sdk-app-host, be-sdk-root, be-lib-layers, be-lib-glass, be-host.
-   Depends on: none.
+1. **What lies on a panel.** `ColorRole::OnPanel` (What the materials lack), chosen by what is on a `Panel` itself and not by each
+   place it is used, with `held` and `provide_on_glass` gone where it takes their place. Done when: paintings of a popover of fields,
+   tiles and buttons, one of them dangerous, in every theme, the same with glass on or off but for the glass. Depends on: none. Crates:
+   beui-types, beui-components-styled.
 2. **The desktop's bars.** Laid out as above and made of materials. Done when: paintings of the desktop with its bars in
-   every theme. Depends on: step 1. Crates: be-app-desktop, beui-dock, beui-dock-host.
+   every theme. Depends on: none. Crates: be-app-desktop, beui-dock, beui-dock-host.
 3. **Wallpaper.** `ChildLayer::Behind`, the display setting naming an image block with its row in the
    settings editor, and the desktop app placing it on each display. Done when: a test in be-sdk-root lists a
    child behind before its placer's other children and before its glass;
@@ -260,12 +212,11 @@ Its pictures take 31 MB on the phone and 85 MB at 4K, and nothing where glass is
    Crates: be-sdk-api, be-sdk-beui-dock, beui-dock-host, beui-dock, be-app-workspace, beui-dock-state, be-app-file-tree.
 5. **The chat's message box.** The chat's message box as a `DockBar`. Done when: paintings of a chat at a phone's size and of a
    sheet over it. Depends on: none. Crates: be-sdk-root, be-app-chat.
-6. **Glass on the rest of a phone.** The stacked bar is glass; the other bars over the page and the sheets, which apps' views draw, are
-   to be. The root offers glass to a phone's shell, bars and sheets. Done when: a host test at a
-   phone's size finds the format bar's panes over the page and a sheet's over both; scrolling
-   the page redraws the page and the bars within their reach, and lays neither bar out; lavapipe images of a page scrolled under both bars
-   in the light, dark and OLED themes; and the Android build compiles with it. Record here, from lavapipe, a frame of scrolling
-   against the same with glass off. Depends on: steps 1, 4 and 5. Crates: beui-dock-host, be-sdk-root, be-host.
+6. **Sheets and dialogs.** Both choose a `Material`, and every sheet takes the shape above at once (`ModalSheet`). The user
+   picks from pictures before any of it is built. Done when: a host test at a
+   phone's size finds the format bar's panes over the page and a sheet's over both; lavapipe images of a page scrolled under both bars and
+   under a sheet in the light, dark and OLED themes; and the Android build compiles with it. Record here, from lavapipe, a frame of scrolling
+   against the same with glass off. Depends on: steps 1, 4 and 5. Crates: beui-components-styled, be-sdk-root, be-host.
 7. **Glass in Space.** The host composites an offscreen window with its lowest glass layer left out and hands back
    that layer's panes with the texture. Any glass above it in the same window is drawn into the
    texture as from the front, since a window's layers are not drawn apart in 3D
