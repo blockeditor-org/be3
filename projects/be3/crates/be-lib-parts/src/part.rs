@@ -5,7 +5,7 @@ use uuid::Uuid;
 use crate::Hash;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub struct ChunkRef {
     pub hash: Hash,
     /// Its bytes' length as content has them, whatever it is sealed as.
@@ -14,7 +14,7 @@ pub struct ChunkRef {
 
 /// A sealed `Node` and the length of the bytes under it.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub struct NodeRef {
     pub hash: Hash,
     pub length: u64,
@@ -22,7 +22,7 @@ pub struct NodeRef {
 
 /// A saved part of a block's stored form, as a manifest names it.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, closed)]
+#[schema(frozen, closed)]
 pub enum PartRef {
     /// A part's bytes in one chunk.
     Chunk(ChunkRef),

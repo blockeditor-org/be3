@@ -4,13 +4,13 @@ use uuid::Uuid;
 use be_block_content::{ChildChange, Root};
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct Folder {
     pub entries: List<FolderEntry>,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct FolderEntry {
     pub block: BlockRef,
 }
