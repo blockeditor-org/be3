@@ -11,11 +11,11 @@ use super::*;
 const EDITOR: Uuid = Uuid::from_bytes([6; 16]);
 
 thread_local! {
-    static HOST: RefCell<Option<EditorHost>> = const { RefCell::new(None) };
+    static HOST: RefCell<Option<Host>> = const { RefCell::new(None) };
 }
 
 fn open(opening: crate::Opening) -> Box<dyn std::any::Any> {
-    HOST.set(Some(opening.editor().host().clone()));
+    HOST.set(Some(opening.editor().host()));
     Box::new(())
 }
 
@@ -106,7 +106,7 @@ fn news_an_app_of_no_screens_hears_with_a_draw_has_its_next_frame_drawn() {
 
     pacing.need();
     assert_eq!(ask(&mut pacing), Ask::Draw);
-    HOST.with_borrow(|host| host.as_ref().expect("it opened").waker().wake());
+    HOST.with_borrow(|host| host.as_ref().expect("it opened").waker.wake());
     draw(&mut pacing);
     assert_eq!(ask(&mut pacing), Ask::Draw, "the news is still to be drawn");
 }

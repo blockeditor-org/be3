@@ -7,7 +7,7 @@ use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Vec2};
-use be_sdk_beui::{Creation, Editor, LiveExt, ZoomBar};
+use be_sdk_beui::{Creation, Editor, EditorExt, LiveExt, ZoomBar};
 use uuid::Uuid;
 
 pub(crate) mod canvas;

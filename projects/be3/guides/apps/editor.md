@@ -161,7 +161,7 @@ no round trip. The map, game board and PDF editor do this.
 
 Every entry in the add-block menu is a manifest template, and the app makes
 the block in `BeuiRoot::create_block`, handed a `Creation` whose `template()`
-is the template id (`CreationCore::MAIN` for the plain block). A template may make
+is the template id (`Creation::MAIN` for the plain block). A template may make
 another type than its editor's (the presentation's slide templates make
 canvases) and says so in the manifest.
 
@@ -203,7 +203,7 @@ from (the canvas: what is selected).
 Registering an exporter gives the editor an `editor.export.<name>` action,
 which the frame's menu lists (`Editor::export_actions` for the editor's own
 menus). It asks the host for the block's Export dialog
-(`EditorHost::export_block_with`, `block-command.export`), which the
+(`Editor::export_block_with`, `block-command.export`), which the
 instance drawing the window shows as a `SubregionContent::Export` child; the
 host runs it in the app of the block's editor, open or not
 (`opening-kind.export`), and be-sdk-beui draws it: the exporter's settings,

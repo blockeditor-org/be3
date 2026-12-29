@@ -14,7 +14,8 @@ use be_sdk_beui::beui::reactive::toggle_keyboard;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Pos2, Rect, Vec2};
-use be_sdk_beui::{HostDisplay, utc_offset};
+use be_sdk_beui::desktop::Desktop;
+use be_sdk_beui::{HostDisplay, SettingsExt, utc_offset};
 use be_sdk_shell::{SHELL_BARS, Workspace};
 
 use super::clock::ClockButton;
@@ -251,7 +252,12 @@ impl Shell {
         windows: DeskWindows,
         layouts: Layouts,
     ) -> Self {
-        let displays = workspace.desktop().displays().or_default().signal();
+        let displays = create_memo(move || {
+            Desktop::of(workspace.editor())
+                .displays()
+                .get()
+                .unwrap_or_default()
+        });
         Self {
             workspace,
             notifications,
@@ -373,13 +379,13 @@ pub(crate) fn StatusBar(
 fn StatusItems(shell: Shell, display: u32) -> NodeId {
     let direction = bar_direction();
     let editor = shell.workspace.editor();
-    let desktop = shell.workspace.desktop();
-    let levels = desktop.media().or_default().signal();
+    let desktop = Desktop::of(shell.workspace.editor());
+    let levels = create_memo(move || desktop.media().get().unwrap_or_default());
     let audible = create_memo(move || levels.with(|levels| levels.output.is_some()));
-    let wifi = desktop.wifi().or_default().signal();
+    let wifi = create_memo(move || desktop.wifi().get().unwrap_or_default());
     let wireless = create_memo(move || wifi.with(|wifi| wifi.available));
-    let powered = desktop.power().is_some().signal();
-    let epaper = desktop.epaper().or_default().signal();
+    let powered = create_memo(move || desktop.power().get().is_some());
+    let epaper = create_memo(move || desktop.epaper().get().unwrap_or_default());
     let refresh = Callback::new(move |()| desktop.refresh_epaper());
     let displays = shell.displays;
     let screen =

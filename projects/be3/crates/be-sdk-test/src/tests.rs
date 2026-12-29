@@ -1,8 +1,10 @@
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use std::cell::{Cell, RefCell};
 
 use be_sdk_beui::{
     AppEditor, BeuiRoot, ChildBlock, ChildBlockHandle, ChildContent, ChildMode, ChildState,
-    ChildTarget, Editor, EditorHost, OwnedEditor,
+    ChildTarget, Editor,
 };
 use beui::NodeId;
 use beui::reactive::*;
@@ -266,10 +268,10 @@ fn standalone(
     Uuid,
     beui::dock::DockingLayout<u64>,
 ) {
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_editable(true);
     host.set_block_type(STANDALONE_TYPE);
-    let mut test = BeuiTest::<StandaloneRoot>::new(OwnedEditor::new(host, Uuid::new_v4()));
+    let mut test = BeuiTest::<StandaloneRoot>::new(open(&host, Uuid::new_v4()));
     if docked {
         test = test.docked();
     }

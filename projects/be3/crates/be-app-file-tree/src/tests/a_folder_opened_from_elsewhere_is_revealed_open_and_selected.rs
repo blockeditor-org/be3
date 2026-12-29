@@ -20,7 +20,7 @@ fn a_folder_opened_from_elsewhere_is_revealed_open_and_selected() {
     fixture.settle();
     assert!(!fixture.test.shown(&format!("file-tree.{}.row", report.id)));
 
-    Shell::of(fixture.host.clone()).report_focus(Focus {
+    Shell::of(fixture.test.editor()).report_focus(Focus {
         block_id: Some(inner_folder),
         block_type: FolderContent::CONTENT_TYPE,
         editor: None,

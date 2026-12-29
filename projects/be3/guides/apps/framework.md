@@ -7,14 +7,14 @@ in `projects/be3/crates/be-sdk-api/PROTOCOL.md`.
 ## The crates
 
 - `projects/be3/crates/be-sdk`: the core, with no UI framework in it. It speaks the app
-  protocol, keeps each instance's `EditorHost`, gives every screen the host
+  protocol, keeps what each `Editor` names, gives every screen the host
   asks for and every window an instance opens a surface of its own, and owns
   the wgpu device. Its state (content, graph, editor, artifact and creation
   state) is plain values with change callbacks
   (projects/be3/guides/blocks/apps.md, State and change callbacks), so any UI
   framework can adapt it.
 - `projects/be3/crates/be-sdk-beui`: what every beui editor goes through. `BeuiApp<A>`
-  implements be-sdk's `App` for a `BeuiRoot`, turns the callbacks into
+  implements be-sdk's `App` for a `BeuiRoot`; its traits on the `Editor` turn the callbacks into
   signals, and adds the frame's chrome, menu and children.
 - `projects/be3/crates/be-sdk-beui-platform`: beui's platform for an app module (fonts,
   renderer, the runner).

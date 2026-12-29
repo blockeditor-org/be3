@@ -16,7 +16,7 @@ pub(super) fn AppearanceSection(
     settings: Settings,
     read_only: Memo<bool>,
 ) -> NodeId {
-    let sources = Account::of(editor.host()).preference_sources().signal();
+    let sources = Account::of(editor).preference_sources().signal();
     let system = create_memo(move || sources.get().system.resolve());
     let developer = create_memo(move || sources.get().developer);
     let theme = DisplaySettings::theme_setting().with_default(Some(system.get_untracked().theme));

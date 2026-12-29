@@ -15,7 +15,7 @@ struct FailingPaste;
 impl BeuiRoot for FailingPaste {
     #[component]
     fn View(editor: Editor) -> Root {
-        let asked = editor.host().paste_blocks(
+        let asked = editor.paste_blocks(
             &[Uuid::from_u128(1)],
             BlockParent::Block(editor.block_id()),
             false,

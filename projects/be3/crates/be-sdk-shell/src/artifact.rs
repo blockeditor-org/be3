@@ -1,6 +1,7 @@
 use be_sdk_beui::beui::icons::{ICON_REFRESH_CW, ICON_SETTINGS, ICON_SPARKLES, ICON_UNLINK};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
+use be_sdk_beui::shell::Shell;
 use uuid::Uuid;
 
 use super::dialogs::OpenDialog;
@@ -201,7 +202,7 @@ fn block_command(
         };
         match command {
             Command::Settings => workspace.open_dialog(OpenDialog::ArtifactSettings(id)),
-            Command::Regenerate => workspace.shell().regenerate_artifact(id),
+            Command::Regenerate => Shell::of(workspace.editor()).regenerate_artifact(id),
             Command::Unlink => workspace.open_dialog(OpenDialog::Unlink(id)),
         }
     }

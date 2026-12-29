@@ -7,7 +7,7 @@ fn editing_gives_the_slide_the_whole_stage() {
 
     assert_eq!(test.rect_of("presentation.stage"), editor.content_rect());
 
-    editor.host().set_presenting(true);
+    test.host().set_presenting(true);
     test.run();
 
     let stage = editor.content_rect();

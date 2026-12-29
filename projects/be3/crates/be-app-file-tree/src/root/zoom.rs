@@ -2,9 +2,9 @@ use be_sdk_beui::be_block_content::ViewStateKind;
 use be_wasm_schema::Schema;
 use std::cell::RefCell;
 
-use be_sdk_beui::Editor;
 use be_sdk_beui::Press;
 use be_sdk_beui::beui::reactive::*;
+use be_sdk_beui::{Editor, EditorExt};
 
 use uuid::Uuid;
 

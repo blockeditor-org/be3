@@ -3,12 +3,52 @@ use std::rc::Rc;
 use be_block_content::be_block_model::{Document, FieldRef, List, Model, ReadWhole};
 use be_block_content::{LiveEdit, ObjectId, Root, Touched};
 use be_sdk::LackingEdit;
-use be_sdk::{BlockList, ContentGesture, Live, LiveContent, Objects, Projected, Subscription};
+use be_sdk::{
+    BlockList, BlockQuery, ContentGesture, Live, LiveContent, Objects, Projected, Subscription,
+};
 use beui::reactive::*;
 
 /// Keeps `subscription` until the calling scope goes.
 pub fn keep(subscription: Subscription) {
     on_cleanup(move || drop(subscription));
+}
+
+/// How beui reads a `LiveContent`.
+pub trait ContentExt<C: LiveEdit> {
+    /// The content as signals, which read as loading until it arrives. That of a block this viewer
+    /// cannot view (deleted elsewhere, or no longer shared) never arrives: it settles as the empty
+    /// content once the graph says so.
+    fn signal(&self) -> ContentProjection<C>;
+}
+
+impl<C: LiveEdit + Clone + Default + 'static> ContentExt<C> for LiveContent<C> {
+    fn signal(&self) -> ContentProjection<C> {
+        let (editor, block) = (self.editor(), self.block());
+        let contents = Rc::clone(&crate::editor::state(editor).contents);
+        let held = contents.projections.borrow().get(&block).and_then(|held| {
+            let held = held.downcast_ref::<OwnedContentProjection<C>>()?;
+            Some(held.handle)
+        });
+        let projection = held.unwrap_or_else(|| {
+            let owned = contents.shared.run(|| {
+                let found = block.map(|block| editor.blocks(BlockQuery::Block(block)));
+                OwnedContentProjection::new(self.clone(), found)
+            });
+            let projection = owned.handle;
+            let mut projections = contents.projections.borrow_mut();
+            projections.insert(block, Box::new(owned));
+            projection
+        });
+        // Read where it is asked for: an editor shows its own content, so a `Loaded` it is
+        // asked for under holds until the content arrives, however the editor reads it later
+        // (in an effect, a callback, a painting).
+        if block.is_none_or(|block| block == editor.block_id())
+            && untrack(|| projection.ready()) == Err(Pending::Loading)
+        {
+            crate::loading::hold_picture_while(move || projection.ready().is_err());
+        }
+        projection
+    }
 }
 
 struct Projection<C: LiveEdit> {
@@ -18,7 +58,7 @@ struct Projection<C: LiveEdit> {
     /// empty content first.
     arrived: OwnedSource<()>,
     /// The graph's watch of the block, for a projection of a block that may be one this
-    /// viewer cannot view (`unless_unviewable`).
+    /// viewer cannot view (`OwnedContentProjection::new`).
     found: Option<BlockList>,
     live: LiveContent<C>,
     /// Where what the projection builds once for every view that reads it (its `payload`)
@@ -69,27 +109,16 @@ impl<C: LiveEdit> PartialEq for ContentProjection<C> {
 
 impl<C: LiveEdit> Eq for ContentProjection<C> {}
 
-pub struct OwnedContentProjection<C: LiveEdit + 'static> {
+struct OwnedContentProjection<C: LiveEdit + 'static> {
     handle: ContentProjection<C>,
     _state: OwnedStored<Projection<C>>,
 }
 
-impl<C: LiveEdit + Clone + Default + 'static> From<LiveContent<C>> for OwnedContentProjection<C> {
-    fn from(live: LiveContent<C>) -> Self {
-        Self::following(live, None)
-    }
-}
-
 impl<C: LiveEdit + Clone + Default + 'static> OwnedContentProjection<C> {
-    /// A projection of a block that may be one this viewer cannot view, which `found` (the
-    /// graph's watch of it) tells: deleted elsewhere, or no longer shared, its content never
-    /// arrives, so the projection settles with the empty content rather than hold a `Loading`
-    /// for ever.
-    pub(crate) fn unless_unviewable(live: LiveContent<C>, found: BlockList) -> Self {
-        Self::following(live, Some(found))
-    }
-
-    fn following(live: LiveContent<C>, found: Option<BlockList>) -> Self {
+    /// A projection of `live`. `found` is the graph's watch of a block that may be one this viewer
+    /// cannot view: deleted elsewhere, or no longer shared, its content never arrives, so the
+    /// projection settles with the empty content rather than hold a `Loading` for ever.
+    fn new(live: LiveContent<C>, found: Option<BlockList>) -> Self {
         let state = OwnedStored::new(Projection {
             announcing: std::cell::RefCell::new(Vec::new()),
             announced: OwnedTrigger::new(),
@@ -138,20 +167,6 @@ fn arrival<C: LiveEdit + Clone + Default + 'static>(
     match live.ready() {
         Err(Pending::Loading) if !viewable() => Ok(()),
         arrived => arrived,
-    }
-}
-
-impl<C: LiveEdit + 'static> OwnedContentProjection<C> {
-    pub fn handle(&self) -> ContentProjection<C> {
-        self.handle
-    }
-}
-
-impl<C: LiveEdit + 'static> std::ops::Deref for OwnedContentProjection<C> {
-    type Target = ContentProjection<C>;
-
-    fn deref(&self) -> &ContentProjection<C> {
-        &self.handle
     }
 }
 

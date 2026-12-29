@@ -3,7 +3,7 @@
 An editor writes where it stands (its scroll, its caret, its open folders) on every change. The
 framework keeps each write at once and sends all of them in one edit once none was written for a
 second, or some waited five, or sooner as the editor hides or closes or the app goes to the
-background or stops in order. It is one rule for all view state, in `EditorCore::set_view_state`.
+background or stops in order. It is one rule for all view state, in `Editor::set_view_state`.
 
 ## Why
 

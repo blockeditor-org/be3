@@ -1,4 +1,6 @@
 use be_sdk_beui::network::{Request, ResponseHead};
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use beui::styled::Root;
 
 use super::*;
@@ -22,7 +24,7 @@ impl BeuiRoot for FetchingRoot {
 fn Fetched(editor: Editor) -> NodeId {
     let shown = create_signal("waiting".to_owned());
     let request = Request::get("https://api.example.test/items").bearer("token");
-    let asked = editor.host().fetch(request);
+    let asked = editor.fetch(request);
     editor.then(
         async move {
             let mut response = match asked.await? {
@@ -47,8 +49,7 @@ fn Fetched(editor: Editor) -> NodeId {
 
 #[test]
 fn a_fetched_body_reaches_the_editor_in_the_chunks_it_arrived_in() {
-    let mut test: BeuiTest<FetchingRoot> =
-        BeuiTest::new(OwnedEditor::new(EditorHost::default(), Uuid::new_v4()));
+    let mut test: BeuiTest<FetchingRoot> = BeuiTest::new(open(&Host::default(), Uuid::new_v4()));
     test.run();
 
     let fetches = test.take_fetches();

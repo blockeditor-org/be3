@@ -34,7 +34,7 @@ pub(crate) fn with_block_menu(
         &info.backrefs,
     ));
     // The access a block is viewed at is part of sharing, which a local account has none of.
-    if workspace.host().offers_share() {
+    if workspace.editor().offers_share() {
         added.push(access(workspace, info));
     }
     added.extend(notifications(workspace, info));

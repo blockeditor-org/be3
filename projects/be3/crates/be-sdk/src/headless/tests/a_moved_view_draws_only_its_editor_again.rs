@@ -10,7 +10,8 @@ use be_sdk_api::{
 use uuid::Uuid;
 
 use crate::headless::HeadlessApp;
-use crate::{EditorHost, Frame, ShownView, ViewHandler, Waker};
+use crate::host::Host;
+use crate::{Frame, ShownView, ViewHandler, Waker};
 
 const CANVAS: EditorInstanceId = EditorInstanceId(1);
 const OTHER: EditorInstanceId = EditorInstanceId(2);
@@ -106,7 +107,7 @@ fn open(app: &mut HeadlessApp, instance: EditorInstanceId, drawn: &Rc<Cell<u32>>
     let drawn = Rc::clone(drawn);
     app.adopt(
         instance,
-        EditorHost::new(Waker::default()),
+        Host::new(Waker::default()),
         Box::new(|_| Box::new(())),
         Box::new(move |_| Box::new(CountedViews(Rc::clone(&drawn)))),
     );
@@ -135,7 +136,7 @@ fn a_moved_view_draws_only_its_editor_again() {
         .unwrap();
     app.draw();
     app.outbound();
-    let view = |app: &HeadlessApp| app.host(CANVAS).and_then(|host| host.view());
+    let view = |app: &HeadlessApp| app.editor(CANVAS).and_then(|editor| editor.host().view());
     assert_eq!(
         view(&app),
         Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(100.0, 100.0)))

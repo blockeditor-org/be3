@@ -11,8 +11,8 @@ use be_sdk_beui::agents::Agents;
 use be_sdk_beui::be_block_content::SettingsLayer;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::{
-    BlockParent, BlockQuery, Failure, KeptEdit, LiveExt, TerminalHostFile, TerminalHostSource,
-    Unwritten,
+    BlockParent, BlockQuery, Editor, Failure, KeptEdit, LiveExt, NewBlock, OpenRequest,
+    TerminalHostFile, TerminalHostSource, Unwritten,
 };
 use be_type_boat::{Boat, BoatSettings, TerminalAgent};
 use be_type_terminal::TerminalContent;
@@ -378,7 +378,7 @@ fn arch(machine: &str) -> String {
 /// Writes the credentials file and starts the service, with the units too when `units`, and
 /// the link to `build` when given. Credentials left staged are deleted when it stops early.
 async fn install_credentials(
-    host: be_sdk_beui::EditorHost,
+    editor: Editor,
     account: Account,
     block: Uuid,
     terminal: TerminalAgent,
@@ -388,14 +388,14 @@ async fn install_credentials(
     let sandbox = terminal.sandbox.clone();
     if units {
         step!(api::write_file(
-            &host,
+            editor,
             &account,
             &sandbox,
             &format!("{STAGING}/be-terminal@.service"),
             SERVICE_UNIT,
         ));
         step!(api::write_file(
-            &host,
+            editor,
             &account,
             &sandbox,
             &format!("{STAGING}/be-terminal@.path"),
@@ -403,7 +403,7 @@ async fn install_credentials(
         ));
     }
     let written = api::write_file(
-        &host,
+        editor,
         &account,
         &sandbox,
         &format!("{STAGING}/{}", credentials_name(block)),
@@ -413,7 +413,7 @@ async fn install_credentials(
     let installed = match written {
         Ok(()) => {
             api::command(
-                &host,
+                editor,
                 &account,
                 &sandbox,
                 &install_command(block, build.as_deref(), units),
@@ -425,7 +425,7 @@ async fn install_credentials(
     };
     if let Err(error) = installed {
         // A write that failed may still have landed; nothing secret stays on the disk.
-        let _ = api::command(&host, &account, &sandbox, &unstage_command(block), 30).await;
+        let _ = api::command(editor, &account, &sandbox, &unstage_command(block), 30).await;
         return Some(Err(error.into()));
     }
     Some(Ok(()))
@@ -433,17 +433,17 @@ async fn install_credentials(
 
 /// Puts `be` of the host's own build in the sandbox, then the units and credentials.
 async fn install(
-    host: be_sdk_beui::EditorHost,
+    editor: Editor,
     account: Account,
     block: Uuid,
     terminal: TerminalAgent,
 ) -> Option<Result<(), Trouble>> {
     let sandbox = terminal.sandbox.clone();
-    let machine = step!(api::command(&host, &account, &sandbox, "uname -m", 30));
-    let be = step!(Agents::of(host.clone()).terminal_host_binary(arch(&machine)));
+    let machine = step!(api::command(editor, &account, &sandbox, "uname -m", 30));
+    let be = step!(Agents::of(editor).terminal_host_binary(arch(&machine)));
     let Some(build) = build_of(&be.build_info) else {
         return Some(Err(Trouble::Host(
-            "the host named no build for be".to_owned(),
+            "the editor named no build for be".to_owned(),
         )));
     };
     let command = match be.source {
@@ -462,11 +462,11 @@ async fn install(
                 Ok(asked) => asked,
                 Err(message) => return Some(Err(Trouble::Host(message))),
             };
-            let held = step!(api::command(&host, &account, &sandbox, &asked, 30));
+            let held = step!(api::command(editor, &account, &sandbox, &asked, 30));
             if held.trim() != "present" {
                 for file in files {
                     step!(api::upload(
-                        &host,
+                        editor,
                         &account,
                         &sandbox,
                         &format!("{BE_DIRECTORY}/builds/{build}/{}.part.{block}", file.name),
@@ -482,37 +482,37 @@ async fn install(
         Err(message) => return Some(Err(Trouble::Host(message))),
     };
     step!(api::command(
-        &host,
+        editor,
         &account,
         &sandbox,
         &command,
         COMMAND_TIMEOUT
     ));
     step!(api::write_file(
-        &host,
+        editor,
         &account,
         &sandbox,
         &format!("{BE_DIRECTORY}/builds/{build}/build-info.json"),
         &be.build_info,
     ));
-    install_credentials(host, account, block, terminal, Some(build), true).await
+    install_credentials(editor, account, block, terminal, Some(build), true).await
 }
 
 /// What the sandbox holds of a terminal, and the host's own build.
 async fn check(
-    host: be_sdk_beui::EditorHost,
+    editor: Editor,
     account: Account,
     block: Uuid,
     sandbox: String,
 ) -> Option<Result<(Held, String), Trouble>> {
     let said = step!(api::command(
-        &host,
+        editor,
         &account,
         &sandbox,
         &check_command(block),
         30
     ));
-    let build_info = step!(Agents::of(host).terminal_host_build());
+    let build_info = step!(Agents::of(editor).terminal_host_build());
     Some(Ok((
         Held::parse(&said),
         build_of(&build_info).unwrap_or_default(),
@@ -528,7 +528,7 @@ pub(crate) struct Shown {
 
 impl State {
     fn agents(&self) -> Agents {
-        Agents::of(self.editor.host())
+        Agents::of(self.editor)
     }
 
     /// The terminal the viewer sees for `sandbox`: their own first, else the first in the
@@ -693,10 +693,9 @@ impl State {
         let Some(account) = untrack(|| self.account()) else {
             return;
         };
-        let block = self.editor.blocks().create_named(
-            &TerminalContent::default(),
-            BlockParent::Unfiled,
-            format!("Terminal: {name}"),
+        let block = self.editor.create_block(
+            NewBlock::of(&TerminalContent::default(), BlockParent::Unfiled)
+                .named(format!("Terminal: {name}")),
         );
         self.connecting.update(|connecting| {
             connecting.insert(sandbox.clone(), block);
@@ -719,7 +718,6 @@ impl State {
                     state.unmake(block);
                     state
                         .editor
-                        .host()
                         .report_failure(format!("The terminal could not be made. {failure}"));
                     return;
                 }
@@ -738,7 +736,6 @@ impl State {
                 state.unmake(block);
                 state
                     .editor
-                    .host()
                     .report_failure(format!("The terminal could not be made. {why}"));
                 return;
             }
@@ -755,7 +752,7 @@ impl State {
         if referenced && !self.read_only.get_untracked() {
             self.content.operate(Boat::remove_terminal(block));
         }
-        self.editor.host().delete_block(
+        self.editor.delete_block(
             block,
             <TerminalContent as be_sdk_beui::be_block_content::BlockContent>::CONTENT_TYPE,
             BlockParent::Unfiled,
@@ -765,7 +762,7 @@ impl State {
     fn install_terminal(&self, block: Uuid, terminal: TerminalAgent, account: Account) {
         self.set_status(block, Some(TerminalStatus::Connecting));
         let state = *self;
-        let installing = install(self.editor.host(), account, block, terminal);
+        let installing = install(self.editor, account, block, terminal);
         self.editor
             .then(installing, move |answer| state.finished(block, answer));
     }
@@ -801,7 +798,7 @@ impl State {
         self.set_status(block, Some(TerminalStatus::Checking));
         let state = *self;
         let asked = check(
-            self.editor.host(),
+            self.editor,
             account.clone(),
             block,
             terminal.sandbox.clone(),
@@ -836,13 +833,13 @@ impl State {
         let state = *self;
         match refresh {
             true => {
-                let writing = install(self.editor.host(), account, block, terminal);
+                let writing = install(self.editor, account, block, terminal);
                 self.editor
                     .then(writing, move |answer| state.finished(block, answer));
             }
             false => {
                 let writing =
-                    install_credentials(self.editor.host(), account, block, terminal, None, false);
+                    install_credentials(self.editor, account, block, terminal, None, false);
                 self.editor
                     .then(writing, move |answer| state.finished(block, answer));
             }
@@ -906,7 +903,7 @@ impl State {
         });
         if running && let Some(account) = untrack(|| self.account()) {
             let stopping = api::command(
-                &self.editor.host(),
+                self.editor,
                 &account,
                 &terminal.sandbox,
                 &remove_command(block),
@@ -940,17 +937,17 @@ impl State {
             self.content.operate(Boat::remove_terminal(block));
         }
         if let Err(why) = self.keep_terminal(block, None) {
-            let host = self.editor.host();
-            host.report_failure(format!("The terminal could not be forgotten. {why}"));
+            let editor = self.editor;
+            editor.report_failure(format!("The terminal could not be forgotten. {why}"));
         }
         self.set_status(block, None);
     }
 
     pub(crate) fn open_terminal(&self, block: Uuid) {
-        self.editor.host().open_block(
+        self.editor.open(OpenRequest::of(
             block,
             <TerminalContent as be_sdk_beui::be_block_content::BlockContent>::CONTENT_TYPE,
-        );
+        ));
     }
 }
 
@@ -972,7 +969,6 @@ pub(super) fn own_terminals(effective: Memo<BoatSettings>) -> Memo<BTreeMap<Uuid
 /// The terminals the block references that the viewer can open.
 pub(super) fn visible_terminals(editor: be_sdk_beui::Editor) -> Memo<BTreeSet<Uuid>> {
     let references = editor
-        .blocks()
         .blocks(BlockQuery::References(editor.block_id()))
         .signal();
     create_memo(move || {

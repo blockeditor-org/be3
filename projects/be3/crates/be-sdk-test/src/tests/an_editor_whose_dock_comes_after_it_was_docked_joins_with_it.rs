@@ -1,5 +1,7 @@
 use super::*;
 use be_sdk_api::DockMessage;
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use beui::dock::{DockPane, DockTab, Docking, DockingLayout};
 
 const LATE_TYPE: Uuid = Uuid::from_u128(0x0b46);
@@ -61,10 +63,10 @@ fn an_editor_whose_dock_comes_after_it_was_docked_joins_with_it() {
     let _root = beui::reactive::RootScope::new();
     let shows = create_signal(false);
     SHOWS.with(|cell| cell.set(Some(shows)));
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_editable(true);
     host.set_block_type(LATE_TYPE);
-    let mut test = BeuiTest::<LateRoot>::new(OwnedEditor::new(host.clone(), Uuid::new_v4()));
+    let mut test = BeuiTest::<LateRoot>::new(open(&host, Uuid::new_v4()));
     test.run();
     test = test.docked();
     test.take_dock_messages();

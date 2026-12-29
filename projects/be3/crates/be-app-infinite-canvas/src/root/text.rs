@@ -338,7 +338,6 @@ fn live_text(
     grows: Signal<bool>,
 ) -> TextAreaState {
     let object = ObjectId::from_uuid(id);
-    let editor = state.editor();
     let content = state.content();
     let document = Arc::new(LiveText::new(FieldOf::<Canvas>::rich(object, Entity::TEXT)));
     let _ = untrack(|| content.read(|content| document.adopt(content)));
@@ -365,7 +364,7 @@ fn live_text(
             }
             if !editing {
                 if adopted.replace(false) {
-                    document.sync(&content.live(), &editor.host(), state.block_id(), false);
+                    document.sync(&content.live(), false);
                 }
                 let _ = content.read(|content| document.adopt(content));
                 if document.take_external_edit() {
@@ -378,7 +377,7 @@ fn live_text(
             if state.drafts(id) && !document.with_text(Sequence::is_empty) {
                 state.write_draft(id);
             }
-            match document.sync(&content.live(), &editor.host(), state.block_id(), first) {
+            match document.sync(&content.live(), first) {
                 Synced::Waiting => return,
                 Synced::External | Synced::Unchanged => area.sync(),
             }

@@ -2,53 +2,56 @@ use crate::placer::Placer;
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use be_block_content::BlockContent;
+use be_sdk_api::BlockParent;
 use uuid::Uuid;
 
-use super::EditorCore;
-use crate::{BlockParent, DialogAnswer, EditorHost};
+use super::Editor;
+use crate::DialogAnswer;
 
-type Maker = Rc<dyn Fn(&CreationCore) -> Result<Uuid, String>>;
+type Maker = Rc<dyn Fn(&Creation) -> Result<Uuid, String>>;
 
 /// The dialog a block is made with.
 #[derive(Clone)]
-pub struct CreationCore(Rc<Inner>);
+pub struct Creation(Rc<Inner>);
 
 struct Inner {
-    editor: EditorCore,
+    editor: Editor,
     template: String,
     maker: RefCell<Option<Maker>>,
 }
 
-impl CreationCore {
+impl Creation {
     pub const MAIN: &str = "main";
 
-    pub fn new(host: EditorHost, template: impl Into<String>) -> Self {
+    pub(crate) fn new(editor: Editor, template: impl Into<String>) -> Self {
         Self(Rc::new(Inner {
-            editor: EditorCore::new(host, Uuid::nil()),
+            editor,
             template: template.into(),
             maker: RefCell::new(None),
         }))
     }
 
     /// The dialog's editor, which has no block of its own.
-    pub fn editor(&self) -> &EditorCore {
-        &self.0.editor
+    pub fn editor(&self) -> Editor {
+        self.0.editor
     }
 
     pub fn template(&self) -> &str {
         &self.0.template
     }
 
-    pub fn create<C: be_block_content::BlockContent>(&self, content: &C) -> Uuid {
-        self.0.editor.graph().create(content, BlockParent::Detached)
+    /// Makes a block of `content`, nowhere yet: what a maker answers with (`on_create`).
+    pub fn create<C: BlockContent>(&self, content: &C) -> Uuid {
+        self.0.editor.create(content, BlockParent::Detached)
     }
 
     pub fn accept(&self) {
-        Placer::of(self.0.editor.host().clone()).close(DialogAnswer::Accepted);
+        Placer::of(self.0.editor).close(DialogAnswer::Accepted);
     }
 
     pub fn cancel(&self) {
-        Placer::of(self.0.editor.host().clone()).close(DialogAnswer::Dismissed);
+        Placer::of(self.0.editor).close(DialogAnswer::Dismissed);
     }
 
     /// Makes the block once the host asks for it, as `make`, which takes the place of any given

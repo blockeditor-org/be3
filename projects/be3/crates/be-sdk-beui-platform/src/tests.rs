@@ -1,3 +1,4 @@
+use be_sdk::testing::{Host, host, open};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -53,11 +54,19 @@ mod what_is_typed_just_before_the_keyboard_goes_is_still_typed;
 
 const INSTANCE: EditorInstanceId = EditorInstanceId(1);
 
+/// The editor `instance`, open for as long as the test runs.
+fn opened(instance: EditorInstanceId) -> be_sdk::Editor {
+    let host = Host::default();
+    host.set_instance(instance);
+    let owned = open(&host, Default::default());
+    let editor = *owned;
+    std::mem::forget(owned);
+    editor
+}
+
 fn region(size: Vec2, visible: Vec2, pixels: [u32; 2]) -> ShownView {
-    let editor = EditorHost::default();
-    editor.set_instance(INSTANCE);
     ShownView {
-        editor,
+        editor: opened(INSTANCE),
         view: be_sdk::View::MAIN,
         block: None,
         rect: Rect::from_min_size(Pos2::ZERO, size),

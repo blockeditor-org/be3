@@ -9,13 +9,13 @@ use be_sdk_beui::LiveExt;
 fn a_block_is_followed_only_while_something_reads_it() {
     let mut test = BeuiTest::<ChildRoot>::editing(Uuid::new_v4());
     let (first, second) = (Uuid::new_v4(), Uuid::new_v4());
-    let host = test.host().clone();
+    let editor = test.editor();
     let _root = RootScope::new();
     let shown = create_signal(Some(first));
     let runs = create_signal(0);
     let history = create_memo(move || {
         runs.track();
-        host.history(shown.get()?).get()
+        editor.history(shown.get()?).get()
     });
     let mut followed = |block: Uuid| {
         history.get_untracked();

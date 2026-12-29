@@ -4,6 +4,7 @@ use be_sdk_beui::be_block::{
     OfflinePolicy, OfflineSettings, OfflineSettingsContent, OrganizationPolicies,
     OrganizationPoliciesContent, WORKSPACE_TYPE, WhoMay, organization_settings,
 };
+use be_sdk_beui::testing::Host;
 use be_sdk_test::ContentStore;
 use be_wasm_schema::Schema;
 
@@ -60,12 +61,12 @@ impl Organization {
     }
 
     fn open<R: BeuiRoot + be_sdk_beui::AppEditor>(&self, block: Uuid, size: Vec2) -> BeuiTest<R> {
-        let host = EditorHost::default();
+        let host = Host::default();
         host.set_account_id(Uuid::nil());
         host.set_organization_id(Uuid::from_u128(0x0e0f));
         host.set_editable(true);
         host.set_client_id(Uuid::from_u128(0x0e10));
-        let mut editor = BeuiTest::<R>::new(OwnedEditor::new(host, block));
+        let mut editor = BeuiTest::<R>::new(open(&host, block));
         editor.set_size(size);
         self.fill(&editor.store());
         editor.run();

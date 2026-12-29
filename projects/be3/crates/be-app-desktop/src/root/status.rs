@@ -91,7 +91,7 @@ pub(crate) fn StatusButton(
         shown.set(next);
     });
     let power = PowerChoice::new(status.editor);
-    let desktop = Desktop::of(status.editor.host());
+    let desktop = Desktop::of(status.editor);
     // Fires in the frame that starts it, which the display has yet to show, and asks in the next.
     let drawn = Cell::new(false);
     let refresh = create_timer(move || {

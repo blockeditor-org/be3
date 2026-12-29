@@ -1,5 +1,7 @@
 use super::*;
-use be_sdk_beui::LiveExt;
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
+use be_sdk_beui::{LiveExt, keep};
 
 thread_local! {
     static HEARD: RefCell<Vec<(&'static str, usize)>> = const { RefCell::new(Vec::new()) };
@@ -30,10 +32,10 @@ impl BeuiRoot for SwappedRoot {
 #[component]
 fn Hearing(editor: Editor, name: &'static str) -> NodeId {
     let times = create_signal(0_usize);
-    editor.on_resized(move |_| {
+    keep(editor.on_resized(move |_| {
         times.update(|times| *times += 1);
         HEARD.with_borrow_mut(|heard| heard.push((name, times.get_untracked())));
-    });
+    }));
     view! {
         <Frame />
     }
@@ -41,8 +43,8 @@ fn Hearing(editor: Editor, name: &'static str) -> NodeId {
 
 #[test]
 fn an_event_goes_to_the_component_shown_by_what_came_with_it() {
-    let host = EditorHost::default();
-    let mut test = BeuiTest::<SwappedRoot>::new(OwnedEditor::new(host.clone(), Uuid::new_v4()));
+    let host = Host::default();
+    let mut test = BeuiTest::<SwappedRoot>::new(open(&host, Uuid::new_v4()));
     test.resize_embed(beui::Vec2::new(300.0, 200.0));
     assert_eq!(HEARD.take(), [("before", 1)]);
 

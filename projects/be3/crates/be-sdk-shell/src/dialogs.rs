@@ -9,9 +9,10 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
+use be_sdk_beui::shell::Shell;
 use be_sdk_beui::{
     AccessLevel, AccessListing, ChildId, ChildMode, ChildState, ExportRequest, LinkAdmits,
-    ShareLink, Subregion, SubregionContent,
+    SettingsExt, ShareLink, Subregion, SubregionContent,
 };
 use uuid::Uuid;
 
@@ -110,7 +111,7 @@ fn UnlinkDialog(workspace: Workspace) -> NodeId {
             actions={vec![
                 DialogAction::destructive("Unlink", move || {
                     if let Some(block) = block.get_untracked() {
-                        workspace.shell().unlink_artifact(block);
+                        Shell::of(workspace.editor()).unlink_artifact(block);
                     }
                     workspace.close_dialog();
                 }),
@@ -207,7 +208,7 @@ fn ArtifactSettingsDialog(workspace: Workspace) -> NodeId {
         }
     });
     let dismiss = move || match child.get_untracked() {
-        Some(child) => workspace.shell().dismiss_child(child),
+        Some(child) => Shell::of(workspace.editor()).dismiss_child(child),
         None => workspace.close_dialog(),
     };
     let editor = workspace.editor();
@@ -262,7 +263,7 @@ fn ExportDialog(workspace: Workspace) -> NodeId {
         }
     });
     let dismiss = move || match child.get_untracked() {
-        Some(child) => workspace.shell().dismiss_child(child),
+        Some(child) => Shell::of(workspace.editor()).dismiss_child(child),
         None => workspace.close_dialog(),
     };
     let editor = workspace.editor();
@@ -293,7 +294,7 @@ fn ExportDialog(workspace: Workspace) -> NodeId {
 fn ShareDialog(workspace: Workspace) -> NodeId {
     let tab = use_frame_anchor();
     let share = workspace.share;
-    let me = workspace.host().account_id();
+    let me = workspace.editor().account_id();
 
     let open = create_memo(move || share.with(Option::is_some));
     let state = kept(create_memo(move || share.get()));
@@ -462,7 +463,7 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
     });
     // An invitation is offered only where the server would make its share link, which it
     // refuses a guest.
-    let role = workspace.host().role();
+    let role = workspace.editor().role();
     let invites = create_memo(move || {
         let outside = policy.with(OrganizationPolicies::shares_outside);
         let guest = role.get() == Some(be_sdk_beui::AccountRole::Guest);

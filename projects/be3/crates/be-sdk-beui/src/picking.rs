@@ -6,6 +6,7 @@ use beui::reactive::*;
 use beui::styled::*;
 use beui::{NodeId, Pos2, Rect, Vec2};
 
+use crate::editor::state;
 use crate::popover::{ChildPopover, Face, Popovers, Shown};
 use crate::{ChildState, Editor, SubregionContent};
 
@@ -108,14 +109,12 @@ impl Picking {
         self.0.filter == *filter
     }
 
-    pub(crate) fn answer(&self, editor: &Editor, answer: BlockPick) {
+    pub(crate) fn answer(&self, editor: Editor, answer: BlockPick) {
         let Some(answer_with) = self.0.answer.borrow_mut().take() else {
             return;
         };
         if let Err(failure) = &answer {
-            editor
-                .host()
-                .report_failure(format!("The block could not be picked. {failure}"));
+            editor.report_failure(format!("The block could not be picked. {failure}"));
         }
         if let Ok(Some(block)) = answer {
             answer_with(block);
@@ -125,7 +124,7 @@ impl Picking {
 
 #[component]
 pub(crate) fn Pickers(editor: Editor) -> NodeId {
-    let picking = editor.picking();
+    let picking = state(editor).picking.read_only();
     view! {
         <Layers>
             <Keyed
@@ -148,7 +147,7 @@ fn PickerPopover(editor: Editor, picking: Picking) -> NodeId {
         filter: picking.0.filter.clone(),
         parent: picking.0.parent,
     };
-    let remembered = editor.picker_size();
+    let remembered = state(editor).picker_size.get();
     let size = create_signal(remembered.unwrap_or(UNSIZED));
     let sized = create_signal(remembered.is_some());
     let card = create_signal(false);
@@ -158,8 +157,8 @@ fn PickerPopover(editor: Editor, picking: Picking) -> NodeId {
     });
     let shown = create_memo(move || size.get());
     let picked = picking.clone();
-    let on_state = Callback::new(move |state: ChildState| {
-        let wanted = state
+    let on_state = Callback::new(move |child: ChildState| {
+        let wanted = child
             .said
             .intrinsic
             .filter(|size| size.x > 0.0 && size.y > 0.0);
@@ -167,22 +166,22 @@ fn PickerPopover(editor: Editor, picking: Picking) -> NodeId {
             && !sheet
             && size.get_untracked() != wanted
         {
-            editor.remember_picker_size(wanted);
+            state(editor).picker_size.set(Some(wanted));
             size.set(wanted);
         }
         if wanted.is_some() && !sized.get_untracked() {
             sized.set(true);
         }
-        let carded = state.card && !sheet;
+        let carded = child.card && !sheet;
         card.set(carded);
-        if let Some(error) = state.error.clone() {
-            return editor.finish_pick(serial, Err(Failure::Failed(error)));
+        if let Some(error) = child.error.clone() {
+            return state(editor).finish_pick(serial, Err(Failure::Failed(error)));
         }
-        if let Some(answer) = state.picked {
+        if let Some(answer) = child.picked {
             // What was picked is there at once; its sheet stays until it has slid out.
-            match sheet && state.answer.is_none() {
-                true => picked.answer(&editor, answer),
-                false => editor.finish_pick(serial, answer),
+            match sheet && child.answer.is_none() {
+                true => picked.answer(editor, answer),
+                false => state(editor).finish_pick(serial, answer),
             }
         }
     });
@@ -200,7 +199,7 @@ fn PickerPopover(editor: Editor, picking: Picking) -> NodeId {
             sized={sized}
             testing="picker.child"
             on_state
-            on_dismiss={move || editor.finish_pick(serial, Ok(None))}
+            on_dismiss={move || state(editor).finish_pick(serial, Ok(None))}
         />
     }
 }

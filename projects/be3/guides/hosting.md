@@ -271,7 +271,7 @@ it; making one there says so. Each time one starts there, be-root has its host a
 keep the origin's storage rather than evict it, unless it already does (`host.keep-storage`:
 `navigator.storage.persisted()` then `persist()`), with a toast when it will not as the account
 is made. Its editors offer no Share and no viewing access (`opening.offers-share`,
-`EditorHost::offers_share`), its files show no Shared with me, and its host menu no contacts or
+`Editor::offers_share`), its files show no Shared with me, and its host menu no contacts or
 share links; a contact or share link it is handed (a page opened at one) is refused with a
 notice (`NO_SERVER`). With one member it holds every block, so it goes without what
 the server enforces between members: `may_create`'s reserved ids and who makes workspaces,

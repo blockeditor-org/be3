@@ -1,16 +1,18 @@
 use super::*;
+use be_sdk::testing::{Host, open};
 
 use crate::desktop::Desktop;
 use be_sdk_api::{HostTrayItem, TrayWatch, WindowsWatch};
 
 #[test]
 fn a_watched_value_wakes_only_the_watchers_of_its_own_watch() {
-    let host = EditorHost::default();
-    let editor = OwnedEditor::new(host.clone(), Uuid::new_v4());
+    let host = Host::default();
+    let editor = open(&host, Uuid::new_v4());
+    install();
     let _root = RootScope::new();
-    let desktop = Desktop::of(host.clone());
-    let windows = desktop.windows().or_default().signal();
-    let tray = desktop.tray().or_default().signal();
+    let desktop = Desktop::of(*editor);
+    let windows = create_memo(move || desktop.windows().get().unwrap_or_default());
+    let tray = create_memo(move || desktop.tray().get().unwrap_or_default());
     let runs = Rc::new(Cell::new(0));
     let counted = create_memo({
         let runs = Rc::clone(&runs);
@@ -20,12 +22,12 @@ fn a_watched_value_wakes_only_the_watchers_of_its_own_watch() {
         }
     });
     host.set_watched::<TrayWatch>(&vec![HostTrayItem::default()]);
-    editor.begin_frame();
+    Surface::of(*editor).begin_frame();
     assert_eq!(counted.get_untracked(), 1);
     let before = runs.get();
 
     host.set_watched::<WindowsWatch>(&Vec::new());
-    editor.begin_frame();
+    Surface::of(*editor).begin_frame();
     assert!(windows.get_untracked().is_empty());
     assert_eq!(counted.get_untracked(), 1);
     assert_eq!(
@@ -35,11 +37,11 @@ fn a_watched_value_wakes_only_the_watchers_of_its_own_watch() {
     );
 
     host.set_watched::<TrayWatch>(&vec![HostTrayItem::default()]);
-    editor.begin_frame();
+    Surface::of(*editor).begin_frame();
     assert_eq!(runs.get(), before, "the same tray again changes nothing");
 
     host.set_watched::<TrayWatch>(&Vec::new());
-    editor.begin_frame();
+    Surface::of(*editor).begin_frame();
     assert_eq!(counted.get_untracked(), 0);
     assert_eq!(
         runs.get(),

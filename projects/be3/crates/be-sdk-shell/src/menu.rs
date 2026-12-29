@@ -3,7 +3,7 @@ use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::be_sdk_ui::BlockTypes;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::MenuItem;
-use be_sdk_beui::{BlockInfo, BlockParent, PickAnchor};
+use be_sdk_beui::{BlockInfo, BlockParent, PickAnchor, SettingsExt};
 use uuid::Uuid;
 
 use super::dialogs::OpenDialog;
@@ -27,7 +27,7 @@ pub struct Permissions {
     pub add: bool,
     pub edit: bool,
     /// Whether the account may share the block (it manages it). Whether Share is offered at
-    /// all is the host's (`EditorHost::offers_share`).
+    /// all is the host's (`Editor::offers_share`).
     pub share: bool,
     pub settings: bool,
     pub delete: bool,
@@ -78,9 +78,9 @@ pub fn permissions(
     let is_reference =
         containing.is_some_and(|id| reference.parent != Some(BlockParent::Block(id)));
     let types = workspace.types();
-    let host = workspace.host();
+    let editor = workspace.editor();
     let offers_delete = is_reference
-        || reference.id != be_block::my_files(host.organization_id(), host.account_id());
+        || reference.id != be_block::my_files(editor.organization_id(), editor.account_id());
     Permissions {
         add: types.child_operations(reference.block_type).add && can_edit,
         edit: can_edit,
@@ -116,7 +116,7 @@ pub fn apply(
             if let Some(files) = workspace.my_files()
                 && let Some(source) = permissions.source
             {
-                workspace.host().move_block(
+                workspace.editor().move_block(
                     reference.id,
                     reference.block_type,
                     source,
@@ -129,11 +129,11 @@ pub fn apply(
         BlockAction::Share => workspace.open_dialog(OpenDialog::Share(reference.id)),
         BlockAction::Unlink => {
             if let Some(BlockParent::Block(container)) = permissions.source {
-                workspace.host().unlink_block(reference.id, container);
+                workspace.editor().unlink_block(reference.id, container);
             }
         }
         BlockAction::Restore => {
-            let _change = workspace.host().restore_block(reference.id);
+            let _change = workspace.editor().restore_block(reference.id);
         }
         BlockAction::Settings => {
             if let Some(settings) = workspace.editor().ensure_settings_block(reference.id) {
@@ -146,7 +146,7 @@ pub fn apply(
         BlockAction::Delete => {
             if let Some(source) = permissions.source {
                 workspace
-                    .host()
+                    .editor()
                     .delete_block(reference.id, reference.block_type, source);
             }
         }
@@ -199,7 +199,7 @@ pub(crate) fn ReferenceMenuItem(
             })
         })
     });
-    let offers_share = workspace.host().offers_share();
+    let offers_share = workspace.editor().offers_share();
     let edit = create_memo(move || rights.get().is_none_or(|rights| rights.1));
     let delete = create_memo(move || rights.get().is_none_or(|rights| rights.2));
     let files = create_memo(move || workspace.my_files());

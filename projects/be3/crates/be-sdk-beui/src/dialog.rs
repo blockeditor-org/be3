@@ -4,12 +4,12 @@ use std::rc::Rc;
 
 use be_sdk::placer::Placer;
 use be_sdk::surface::Surface;
-use be_sdk::{DialogAnswer, DialogFrame, EditorHost};
+use be_sdk::{DialogAnswer, DialogFrame};
 use beui::reactive::*;
 use beui::styled::*;
 use beui::{BackGesture, Key, KeyAt, KeyPhase, NodeId};
 
-use crate::{Artifact, LiveExt, keep};
+use crate::{Artifact, Editor, LiveExt, keep};
 
 #[derive(Clone, Copy)]
 pub(crate) struct DialogControl {
@@ -29,7 +29,7 @@ impl DialogControl {
 
 #[component]
 pub(crate) fn AppDialog(
-    host: EditorHost,
+    editor: Editor,
     control: Rc<Cell<Option<DialogControl>>>,
     #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
@@ -46,10 +46,10 @@ pub(crate) fn AppDialog(
     let dismissal = DialogDismissal::new();
     provide_context(dismissal);
     let handled = create_memo(move || dismissal.handled());
-    let surface = Surface::of(host.clone());
+    let surface = Surface::of(editor);
     let dismiss = Callback::new(move |()| {
         if !dismissal.dismiss() {
-            Placer::of(host.clone()).close(DialogAnswer::Dismissed);
+            Placer::of(editor).close(DialogAnswer::Dismissed);
         }
     });
     create_effect(move || {
@@ -93,7 +93,7 @@ pub(crate) fn SettingsDialog(
     let saved = artifact.saved_settings().signal();
     let unchanged =
         create_memo(move || settings.with(|settings| saved.with(|saved| settings == saved)));
-    let cancel = Placer::of(artifact.editor().host().clone());
+    let cancel = Placer::of(artifact.editor());
     let body = content.call();
     view! {
         <DialogBody

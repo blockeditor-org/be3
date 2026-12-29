@@ -21,7 +21,7 @@ use crate::{
 };
 
 /// An editor of this app: its `App`, and what its manifest says it can do
-/// (`EditorHost::capabilities`).
+/// (`Surface::capabilities`).
 #[derive(Clone, Copy)]
 pub(crate) struct Opener {
     pub(crate) open: fn(crate::Opening) -> Box<dyn std::any::Any>,
@@ -155,7 +155,7 @@ impl Screens {
 
     pub(crate) fn adopt(&mut self, instance: EditorInstanceId, mut session: EditorSession) {
         session.join(&self.module);
-        self.marked_by(instance, &session.host().waker());
+        self.marked_by(instance, &session.host().waker);
         self.sessions.insert(instance, session);
         self.touch_everything();
     }
@@ -205,7 +205,7 @@ impl Screens {
     }
 
     /// Has the next `outbound` send the view state its editors hold that is due, and says how long it
-    /// is until the next is (`EditorCore::set_view_state`).
+    /// is until the next is (`Editor::set_view_state`).
     pub(crate) fn settle_view_state(&mut self) -> Option<std::time::Duration> {
         let mut next: Option<std::time::Duration> = None;
         for (instance, session) in &self.sessions {
@@ -437,7 +437,7 @@ impl Screens {
     }
 
     /// Whether another app asked something of an editor since last asked
-    /// (`EditorHost::take_asked_by_another_app`).
+    /// (`Host::take_asked_by_another_app`).
     #[cfg(target_arch = "wasm32")]
     pub(crate) fn take_asked_by_another_app(&self) -> bool {
         let sessions = self.sessions.values();
@@ -518,7 +518,7 @@ impl Screens {
                 .find(|(declared, _)| *declared == editor)
                 .map(|(_, opener)| *opener)
                 .unwrap_or_else(|| panic!("this app has no editor {editor}"));
-            let host = crate::EditorHost::new(waker);
+            let host = crate::host::Host::new(waker);
             host.set_capabilities(opener.capabilities);
             let (open, views) = (Box::new(opener.open), Box::new(opener.views));
             let mut session = EditorSession::new(instance, host, open, views);

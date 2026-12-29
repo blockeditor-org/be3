@@ -8,7 +8,7 @@ mod an_editor_of_no_framework_lays_out_its_dock_and_hears_what_the_user_changed;
 mod an_editor_says_how_it_is_once_opened_then_only_what_changed;
 
 /// The session of an editor that does nothing.
-fn plain(host: &EditorHost) -> EditorSession {
+fn plain(host: &Host) -> EditorSession {
     EditorSession::new(
         EditorInstanceId(1),
         host.clone(),

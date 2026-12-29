@@ -252,7 +252,7 @@ fn SubregionView(
     // times it grew, so neither can hide the other's growth.
     let own_asks = growths(keyboard);
     let keyboard = Prop::dynamic(move || own_asks.get() + tab_asks.get());
-    let state = editor.register_child(
+    let state = crate::editor::state(editor).register_child(
         slot,
         placed.into_prop(),
         mode.into_prop(),
@@ -312,9 +312,15 @@ fn SubregionView(
     let key = framing_key();
     create_effect(move || {
         let taken = framing.get().then_some(menu);
-        untrack(|| editor.hold_frame_child_menu(key, taken));
+        untrack(|| crate::editor::state(editor).hold_frame_child_menu(key, taken));
     });
-    on_cleanup(move || editor.hold_frame_child_menu(key, None));
+    // None once the editor closed, which may be what takes the child away.
+    let framed = Rc::downgrade(&crate::editor::state(editor));
+    on_cleanup(move || {
+        if let Some(framed) = framed.upgrade() {
+            framed.hold_frame_child_menu(key, None);
+        }
+    });
     // `content` says so of its child itself.
     let unsaid = content.is_none();
     let closed = create_memo(move || {
@@ -401,7 +407,9 @@ fn tab_keyboard_asks(
             })
     });
     keyboard_asks(tab, interactive, move || {
-        editor.popped().with_untracked(Option::is_some)
+        crate::editor::state(editor)
+            .popped
+            .with_untracked(Option::is_some)
     })
 }
 
@@ -496,7 +504,7 @@ fn PreviewLabel(editor: Editor, target: Memo<Option<ChildTarget>>) -> NodeId {
 
 /// Runs an action of what `editor` placed, for a menu mirrored of it.
 pub(crate) fn run_actions(editor: Editor) -> RunAction {
-    let surface = editor.surface();
+    let surface = be_sdk::surface::Surface::of(editor);
     Rc::new(move |of, id| surface.run_action_of(of, id))
 }
 

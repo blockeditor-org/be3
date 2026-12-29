@@ -1,3 +1,5 @@
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use beui::TextScale;
 use beui::styled::Root;
 
@@ -21,8 +23,7 @@ impl BeuiRoot for LineRoot {
 
 #[test]
 fn text_on_a_canvas_keeps_its_size_whatever_text_size_the_person_has() {
-    let mut test: BeuiTest<LineRoot> =
-        BeuiTest::new(OwnedEditor::new(EditorHost::default(), Uuid::new_v4()));
+    let mut test: BeuiTest<LineRoot> = BeuiTest::new(open(&Host::default(), Uuid::new_v4()));
     test.run();
     let usual = test.rect_of("line").height();
     let preferences = test.document().preferences().current();

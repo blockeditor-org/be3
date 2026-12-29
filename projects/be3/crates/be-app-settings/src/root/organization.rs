@@ -9,7 +9,9 @@ use be_sdk_beui::be_block_content::{
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{BlockParent, Editor, LayeredSettings, LiveExt};
+use be_sdk_beui::{
+    BlockParent, ContentExt, Editor, LayeredSettings, LiveExt, NewBlock, SettingsExt,
+};
 use uuid::Uuid;
 
 use super::block::name_of;
@@ -164,7 +166,8 @@ const GRACE: Policy<OfflineSettings, Option<u32>> = Policy {
 
 fn policy_block(editor: Editor, settings: Uuid, kind: Uuid) -> Option<Uuid> {
     editor
-        .content_of::<SettingsContent>(settings)
+        .content::<SettingsContent>(settings)
+        .signal()
         .read(|content| content.root().policy(kind))
         .ok()
         .flatten()
@@ -177,21 +180,20 @@ where
 {
     let kind = R::CONTENT_TYPE;
     if let Some(block) = untrack(|| policy_block(editor, settings, kind)) {
-        editor.content_of::<Document<R>>(block).operate(edit);
+        editor.content::<Document<R>>(block).signal().operate(edit);
         return;
     }
     let mut content = Document::<R>::default();
     content.apply(&edit);
-    let block = editor.blocks().create_at(
-        Uuid::now_v7(),
-        kind,
-        Some(content.written()),
-        BlockParent::Block(settings),
-        BlockMetadata::default(),
-        false,
-    );
+    let block = editor.create_block(NewBlock {
+        id: Uuid::now_v7(),
+        metadata: BlockMetadata::default(),
+        owner_only: false,
+        ..NewBlock::written(kind, Some(content.written()), BlockParent::Block(settings))
+    });
     editor
-        .content_of::<SettingsContent>(settings)
+        .content::<SettingsContent>(settings)
+        .signal()
         .operate(Settings::set_policy(kind, block));
 }
 
@@ -199,7 +201,7 @@ where
 pub(super) fn OrganizationPage(editor: Editor) -> NodeId {
     let block = editor.block_id();
     let settings = create_memo(move || Some(block));
-    let locked = create_memo(move || !editor.blocks().access(block).get().can_manage());
+    let locked = create_memo(move || !editor.access(block).get().can_manage());
     view! {
         <Page>
             <Section grouped=true title="Sharing and workspaces" description={ABOUT}>
@@ -238,7 +240,8 @@ where
         let (held, misread) = policy_block(editor, settings, R::CONTENT_TYPE)
             .and_then(|block| {
                 editor
-                    .content_of::<Document<R>>(block)
+                    .content::<Document<R>>(block)
+                    .signal()
                     .read(|content| (content.root(), content.misread()))
                     .ok()
             })

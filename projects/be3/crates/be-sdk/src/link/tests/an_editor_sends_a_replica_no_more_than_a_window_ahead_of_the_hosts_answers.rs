@@ -51,7 +51,7 @@ fn an_editor_sends_a_replica_no_more_than_a_window_ahead_of_the_hosts_answers() 
     let waker = crate::Waker::default();
     let woken = Arc::clone(&woke);
     waker.install(move || woken.store(true, Ordering::SeqCst));
-    let editor = EditorHost::new(waker);
+    let editor = Host::new(waker);
     let mut link = Link::default();
     link.connect(Uuid::from_u128(1), Uuid::from_u128(2));
     let operations = STREAM_WINDOW as u8 * 2 + 5;

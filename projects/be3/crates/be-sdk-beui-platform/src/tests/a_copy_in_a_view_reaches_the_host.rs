@@ -12,8 +12,7 @@ fn a_copy_in_a_view_reaches_the_host() {
         }
     }));
     one(&mut surface, &view);
-    let copies: Vec<_> = view
-        .editor
+    let copies: Vec<_> = host(view.editor)
         .take_told()
         .into_iter()
         .filter_map(|message| match message {

@@ -11,7 +11,10 @@ use be_sdk_beui::be_block_content::Edit;
 use be_sdk_beui::be_block_content::{Misread, ObjectId};
 use be_sdk_beui::be_sdk_ui::BlockLabel;
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::{BlockFilter, ContentProjection, Editor, LiveExt, RelatedContent};
+use be_sdk_beui::{
+    BlockFilter, ContentExt, ContentProjection, Editor, EditorExt, LiveExt, NewBlock, OpenRequest,
+    RelatedContent, SettingsExt,
+};
 use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_database::{relation_targets, watch_inverses, watch_row_labels};
 use be_type_database::database::Inverse;
@@ -115,13 +118,15 @@ pub struct ViewData {
 
 impl ViewData {
     pub fn new(editor: Editor) -> Data {
-        let view = editor.block_content::<DatabaseViewContent>();
+        let view = editor
+            .content::<DatabaseViewContent>(editor.block_id())
+            .signal();
         let database_ref = view.field(ObjectId::ROOT, DatabaseView::DATABASE);
         let database_id = create_memo(move || database_ref.get().map(Uuid::from));
-        let database = editor.related_content::<DatabaseContent>(database_id);
+        let database = RelatedContent::<DatabaseContent>::following(editor, database_id);
         let schema_ref = database.field(ObjectId::ROOT, Database::SCHEMA);
         let schema_id = create_memo(move || schema_ref.get().map(Uuid::from));
-        let schema = editor.related_content::<DatabaseSchemaContent>(schema_id);
+        let schema = RelatedContent::<DatabaseSchemaContent>::following(editor, schema_id);
 
         let rows = database.keyed(ObjectId::ROOT, Database::ROWS);
         let found_inverses = watch_inverses(editor, database_id);
@@ -451,8 +456,8 @@ impl ViewData {
         let Some(database) = self.database_id.get_untracked() else {
             return;
         };
-        let blocks = self.editor.blocks();
-        let container = blocks
+        let editor = self.editor;
+        let container = editor
             .info(self.editor.block_id())
             .get()
             .and_then(|info| info.parent)
@@ -461,16 +466,18 @@ impl ViewData {
         view.kind = DatabaseViewKind::List;
         view.group_by = self.group_by.get_untracked();
         let count = self.views.with_untracked(Vec::len);
-        let created = blocks.create_named(
-            &DatabaseViewContent::new(&view),
-            match container {
-                Some(_) => BlockParent::Detached,
-                None => BlockParent::Unfiled,
-            },
-            format!("View {}", count + 1),
+        let created = editor.create_block(
+            NewBlock::of(
+                &DatabaseViewContent::new(&view),
+                match container {
+                    Some(_) => BlockParent::Detached,
+                    None => BlockParent::Unfiled,
+                },
+            )
+            .named(format!("View {}", count + 1)),
         );
         if let Some(container) = container {
-            self.editor.host().place_block(
+            self.editor.place_block(
                 created,
                 DatabaseViewContent::CONTENT_TYPE,
                 BlockParent::Block(container),
@@ -478,23 +485,20 @@ impl ViewData {
             );
         }
         self.editor
-            .host()
-            .open_block(created, DatabaseViewContent::CONTENT_TYPE);
+            .open(OpenRequest::of(created, DatabaseViewContent::CONTENT_TYPE));
     }
 
     pub fn open_view(&self, view: Uuid) {
         if view != self.editor.block_id() {
             self.editor
-                .host()
-                .open_block(view, DatabaseViewContent::CONTENT_TYPE);
+                .open(OpenRequest::of(view, DatabaseViewContent::CONTENT_TYPE));
         }
     }
 
     pub fn open_schema(&self) {
         if let Some(schema) = self.schema_id.get_untracked() {
             self.editor
-                .host()
-                .open_block(schema, DatabaseSchemaContent::CONTENT_TYPE);
+                .open(OpenRequest::of(schema, DatabaseSchemaContent::CONTENT_TYPE));
         }
     }
 
@@ -514,8 +518,7 @@ impl ViewData {
         };
         if let Some(page) = page {
             self.editor
-                .host()
-                .open_block(page, TextContent::CONTENT_TYPE);
+                .open(OpenRequest::of(page, TextContent::CONTENT_TYPE));
         }
     }
 
@@ -707,10 +710,8 @@ impl ViewData {
 
     pub fn create_page(&self, row: ObjectId, name: String) -> Option<Uuid> {
         let database = self.database_id.get_untracked()?;
-        let page = self.editor.blocks().create_named(
-            &TextBlock::new("").content(),
-            BlockParent::Block(database),
-            name,
+        let page = self.editor.create_block(
+            NewBlock::of(&TextBlock::new("").content(), BlockParent::Block(database)).named(name),
         );
         self.database.operate(Database::set_page(row, Some(page)));
         Some(page)
@@ -718,7 +719,7 @@ impl ViewData {
 
     pub fn remove_row(&self, row: ObjectId) {
         if let Some(page) = self.page_of(row) {
-            self.editor.blocks().set_parent(page, BlockParent::Detached);
+            self.editor.set_parent(page, BlockParent::Detached);
         }
         if untrack(|| self.selected_row()) == Some(row) {
             self.deselect();
@@ -747,7 +748,10 @@ impl ViewData {
             database,
             row: row.as_uuid(),
         };
-        let source = self.editor.content_of::<DatabaseContent>(inverse.source);
+        let source = self
+            .editor
+            .content::<DatabaseContent>(inverse.source)
+            .signal();
         // A link to this row is written in the row it is from, whose cell only a newer version
         // may read.
         let locked = |link: &RowRef| {
@@ -872,12 +876,11 @@ fn watch_database_blocks<T: Clone + PartialEq + Default + 'static>(
 ) -> Memo<T> {
     let found = create_signal(T::default());
     let derive = Rc::new(derive);
-    let client = editor.blocks();
     create_binding(move || {
         let Some(database_id) = database_id.get() else {
             return;
         };
-        let list = client.blocks(query(database_id));
+        let list = editor.blocks(query(database_id));
         let derive = Rc::clone(&derive);
         create_binding(move || {
             if let Ok(blocks) = list.get() {
@@ -939,7 +942,7 @@ fn keep_registered(
         let wanted = normal_prefix(&prefix.get());
         match registry.get() {
             Some(registry) => {
-                let held = editor.content_of::<PrefixRegistryContent>(registry);
+                let held = editor.content::<PrefixRegistryContent>(registry).signal();
                 let Ok(registered) =
                     held.read(|content| content.root().prefix_of(database).map(normal_prefix))
                 else {
@@ -947,7 +950,7 @@ fn keep_registered(
                 };
                 let owner = untrack(|| nearest.get().map(|set| set.owner));
                 if registered.unwrap_or_default() != wanted
-                    && owner.is_some_and(|owner| editor.blocks().access(owner).get().can_edit())
+                    && owner.is_some_and(|owner| editor.access(owner).get().can_edit())
                 {
                     untrack(|| held.operate(PrefixRegistry::register(database, Some(&wanted))));
                 }
@@ -970,7 +973,8 @@ fn keep_registered(
         let wanted = prefix.get();
         let own = database_id.get();
         editor
-            .content_of::<PrefixRegistryContent>(registry)
+            .content::<PrefixRegistryContent>(registry)
+            .signal()
             .read(|content| {
                 content
                     .root()

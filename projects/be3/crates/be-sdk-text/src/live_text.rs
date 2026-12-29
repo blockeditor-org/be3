@@ -7,7 +7,7 @@ use be_block_content::be_block_model::marks::Rich;
 use be_block_content::be_block_model::{
     Change, Document as Content, Edit, FieldRef, ObjectId, RichText, Sequence, Text, Value,
 };
-use be_sdk::{EditorHost, LiveContent, Projected};
+use be_sdk::{LiveContent, Projected};
 use beui_text_editor_core::{
     ChangeLog, CursorPosition, Document, DocumentEdit, DocumentRead, Formats, Pos, SeqOp,
     TextChanges, TextIndentation, TextLanguage, anchor_in, anchor_index_in,
@@ -260,18 +260,15 @@ impl<F: TextField> LiveText<F> {
         true
     }
 
-    pub fn sync(
-        &self,
-        content: &LiveContent<Content<F::Root>>,
-        host: &EditorHost,
-        block: Uuid,
-        whole: bool,
-    ) -> Synced {
+    pub fn sync(&self, content: &LiveContent<Content<F::Root>>, whole: bool) -> Synced {
+        let editor = content.editor();
+        // None is the editor's own.
+        let block = content.block().unwrap_or_else(|| editor.block_id());
         let outgoing = self.take_outgoing();
         let own = outgoing
             .iter()
             .any(|outgoing| matches!(outgoing, Outgoing::Edit(_)));
-        let mut whole = whole || (own && !host.editable());
+        let mut whole = whole || (own && !editor.editable().current());
         for outgoing in outgoing {
             match outgoing {
                 Outgoing::Edit(operation) => content.operate(operation),
@@ -279,8 +276,8 @@ impl<F: TextField> LiveText<F> {
             }
         }
         match self.take_history() {
-            Some(History::Undo) => host.undo(block),
-            Some(History::Redo) => host.redo(block),
+            Some(History::Undo) => editor.undo(block),
+            Some(History::Redo) => editor.redo(block),
             None => {}
         }
         if content.revision().is_err() {

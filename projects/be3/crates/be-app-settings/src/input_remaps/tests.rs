@@ -1,7 +1,9 @@
 use be_block_input::{InputRemapper, InputRemapperContent};
 use be_sdk_api::RemapsWatch;
+use be_sdk_beui::RemapState;
 use be_sdk_beui::beui::{Key, Modifiers, Vec2, pos2};
-use be_sdk_beui::{EditorHost, OwnedEditor, RemapState};
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
 use uuid::Uuid;
@@ -28,10 +30,10 @@ const CAPS_TO_ESCAPE: &str =
 const SIZE: Vec2 = Vec2::new(800.0, 1400.0);
 
 fn editor(state: RemapState, config: Option<&str>) -> BeuiTest<InputRemapsRoot> {
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_editable(true);
     host.set_watched::<RemapsWatch>(&state);
-    let mut editor = BeuiTest::new(OwnedEditor::new(host, Uuid::new_v4())).with_size(SIZE);
+    let mut editor = BeuiTest::new(open(&host, Uuid::new_v4())).with_size(SIZE);
     let mut content = InputRemapperContent::default();
     if let Some(config) = config {
         content.apply(&InputRemapper::set(

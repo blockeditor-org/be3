@@ -3,7 +3,7 @@ use be_lib_ready::Pending;
 
 #[test]
 fn an_edit_before_the_content_arrives_is_dropped() {
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_editable(true);
     let projection = LiveContent::<ChecklistContent>::new(host.clone(), None);
     let (_, add) = Checklist::add("typed into nothing");

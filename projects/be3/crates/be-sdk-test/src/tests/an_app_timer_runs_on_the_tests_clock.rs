@@ -1,3 +1,5 @@
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use beui::styled::Root;
 use std::time::Duration;
 
@@ -39,8 +41,7 @@ fn Alarm() -> NodeId {
 
 #[test]
 fn an_app_timer_runs_on_the_tests_clock() {
-    let mut test: BeuiTest<AlarmRoot> =
-        BeuiTest::new(OwnedEditor::new(EditorHost::default(), Uuid::new_v4()));
+    let mut test: BeuiTest<AlarmRoot> = BeuiTest::new(open(&Host::default(), Uuid::new_v4()));
     test.run();
     assert_eq!(test.label("alarm"), "waiting");
 

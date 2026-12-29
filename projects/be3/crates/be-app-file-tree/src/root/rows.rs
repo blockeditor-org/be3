@@ -24,9 +24,9 @@ use be_sdk_beui::beui::styled::carrying;
 use be_sdk_beui::block_tree::{BlockTree, Listed, TreeBlock, TreeEntry, TreeNode, TreeNote};
 use be_sdk_beui::sections::{is_system, own_system, workspaces};
 use be_sdk_beui::{
-    AccessLevel, AccountRole, Arrival, BlockGraph, BlockInfo, BlockParent, BlockQuery, BlockSize,
-    ChildOperations, Editor, LiveExt, Press, Recent, SavedDocument, blocks_there, documents_there,
-    label_glyph, phone_layout,
+    AccessLevel, AccountRole, Arrival, BlockInfo, BlockParent, BlockQuery, BlockSize,
+    ChildOperations, ContentExt, Editor, EditorExt, LiveExt, Press, Recent, SavedDocument,
+    SettingsExt, blocks_there, documents_there, label_glyph, phone_layout,
 };
 use be_sdk_database::tags::{ShownTag, tags_of};
 use uuid::Uuid;
@@ -315,17 +315,17 @@ pub(crate) struct Listing<T: 'static> {
 
 impl<T: Clone + PartialEq + 'static> Listing<T> {
     pub(crate) fn watch(
-        client: &BlockGraph,
+        editor: Editor,
         query: BlockQuery,
         read: impl Fn(BlockInfo) -> Option<T> + 'static,
     ) -> Self {
-        let ids = client.block_ids(query).signal();
-        let (client, read) = (client.clone(), Rc::new(read));
+        let ids = editor.block_ids(query).signal();
+        let (editor, read) = (editor, Rc::new(read));
         Self {
             ids,
             reads: KeyedItems::new(move |id| {
-                let (client, read) = (client.clone(), Rc::clone(&read));
-                create_memo(move || client.info(id).get().and_then(|info| read(info)))
+                let (editor, read) = (editor, Rc::clone(&read));
+                create_memo(move || editor.info(id).get().and_then(|info| read(info)))
             }),
         }
     }
@@ -471,7 +471,6 @@ impl Container {
         pointed: Memo<bool>,
         query: BlockQuery,
     ) -> Self {
-        let client = editor.blocks();
         let block = match query {
             BlockQuery::References(id) => Some(id),
             _ => None,
@@ -490,7 +489,7 @@ impl Container {
                 placed: Rc::default(),
             })
         });
-        let listing = Listing::watch(&client, query, move |info| {
+        let listing = Listing::watch(editor, query, move |info| {
             let size = match sizes.get() {
                 Some(sizes) => sizes.placing(info.id, pointed),
                 None => Ok(0),
@@ -501,7 +500,7 @@ impl Container {
             shown.then(|| key.map(|key| (key, Child::listed_in(block, &info))))
         });
         let holder = create_memo(move || {
-            let info = block.and_then(|id| client.info(id).get());
+            let info = block.and_then(|id| editor.info(id).get());
             info.map(|info| Holder::of(editor.block_types().get().as_ref(), &info))
         });
         let last = RefCell::new(None::<Vec<Child>>);
@@ -541,7 +540,7 @@ impl PartialEq for Sizes {
 impl Sizes {
     /// What `id` and all below it take, loading until the host answers.
     fn of(&self, id: Uuid) -> Ready<Option<u64>> {
-        let size = self.editor.blocks().block_size(self.query, id).get()?;
+        let size = self.editor.block_size(self.query, id).get()?;
         Ok(size.map(|size| size.tree))
     }
 
@@ -572,9 +571,8 @@ struct Roots {
 
 impl Roots {
     fn watch(editor: Editor) -> Patient<Self> {
-        let listing = Listing::watch(&editor.blocks(), BlockQuery::Roots, Some);
-        let host = editor.host();
-        let (organization, account) = (host.organization_id(), host.account_id());
+        let listing = Listing::watch(editor, BlockQuery::Roots, Some);
+        let (organization, account) = (editor.organization_id(), editor.account_id());
         Patient::new(move || {
             let roots = listing.read()?;
             let types = editor.block_types().get();
@@ -667,7 +665,6 @@ impl Tree {
                 }
             },
         );
-        let host = editor.host();
         let containers: Containers = Rc::new(KeyedItems::new(move |query| {
             Container::watch(editor, arrangements, pointed, query)
         }));
@@ -685,8 +682,8 @@ impl Tree {
         });
         // A guest keeps nothing of its own here but its settings: Shared with me is all its
         // files pane shows (projects/be3/decisions/a_guest_makes_only_its_own_shell.md).
-        let role = editor.host().role().signal();
-        let my_files = my_files(host.organization_id(), host.account_id());
+        let role = editor.role().signal();
+        let my_files = my_files(editor.organization_id(), editor.account_id());
 
         let recent = recent_tabs(editor, pointed);
         let placed = KeyedStore::new();
@@ -738,7 +735,7 @@ impl Tree {
                 shown.copied().collect()
             });
             // A local account has no server, so nothing is ever shared with it.
-            let shares = guest || host.offers_share();
+            let shares = guest || editor.offers_share();
             let queries: HashSet<BlockQuery> = [
                 Some(BlockQuery::OwnerOffers),
                 shares.then_some(BlockQuery::Shared),
@@ -895,7 +892,7 @@ impl Tree {
     /// Whether `key` is a workspace's own row, at the top.
     ///
     /// Its depth tells: a workspace is a block at the root, and every other section lists only
-    /// blocks in another (`BlockGraph::shared`), so a workspace's key has no second row.
+    /// blocks in another (`Editor::shared`), so a workspace's key has no second row.
     fn is_workspace(&self, key: &RowKey) -> bool {
         self.placed.try_get(key).is_some_and(|place| {
             place.with_untracked(|place| place.depth == 0 && place.id.is_some())
@@ -966,7 +963,7 @@ impl Tree {
 
 /// The view block of the shell the files are shown in, which keeps the tabs it showed last.
 pub(crate) fn shell_view(editor: Editor) -> Option<Uuid> {
-    let own = editor.blocks().info(editor.view_block()?).get()?;
+    let own = editor.info(editor.view_block()?).get()?;
     match own.parent {
         Some(BlockParent::Block(shell)) => Some(shell),
         _ => None,
@@ -999,13 +996,15 @@ fn pinned_in(editor: Editor, section: Uuid) -> Vec<Uuid> {
         return Vec::new();
     };
     let Ok(Some(home)) = editor
-        .content_of::<SettingsContent>(settings)
+        .content::<SettingsContent>(settings)
+        .signal()
         .read(|settings| settings.root().kind(HomeContent::CONTENT_TYPE))
     else {
         return Vec::new();
     };
     editor
-        .content_of::<HomeContent>(home)
+        .content::<HomeContent>(home)
+        .signal()
         .read(|home| home.root().pinned())
         .unwrap_or_default()
 }
@@ -1195,27 +1194,23 @@ fn watch_row(
     containers: Containers,
     key: RowKey,
 ) -> Memo<Option<Row>> {
-    let (client, account) = (editor.blocks(), editor.host().account_id());
-    let tagging = client.clone();
+    let account = editor.account_id();
     let tags = KeyedItems::new(move |tag| {
-        let listing = Listing::watch(&tagging, BlockQuery::Block(tag), |tag| {
+        let listing = Listing::watch(editor, BlockQuery::Block(tag), |tag| {
             Some(ShownTag::of(&tag))
         });
         create_memo(move || listing.read().ok()?.pop())
     });
-    let using = client.clone();
     let uses = KeyedItems::new(move |id| {
-        let listing = Listing::watch(&using, BlockQuery::Backrefs(id), move |user| {
+        let listing = Listing::watch(editor, BlockQuery::Backrefs(id), move |user| {
             let name = || user.label(editor.block_types().get().as_ref()).name;
             (!user.deleted && user.id != id && places(&user)).then(name)
         });
         create_memo(move || listing.read().ok())
     });
-    let naming = client.clone();
     let beside = KeyedItems::new(move |id| {
-        let naming = naming.clone();
         create_memo(move || {
-            let info = naming.info(id).get()?;
+            let info = editor.info(id).get()?;
             Some(info.label(editor.block_types().get().as_ref()).name)
         })
     });
@@ -1224,7 +1219,7 @@ fn watch_row(
         let Some(id) = place.id else {
             return Some(place.row());
         };
-        let info = client.info(id).get()?;
+        let info = editor.info(id).get()?;
         let container = place
             .container
             .and_then(|container| containers.get(&BlockQuery::References(container)));
@@ -1392,14 +1387,14 @@ fn describe(
 
 /// What inspecting `row` says of its block, None for a row that shows none.
 pub(crate) fn inspect(editor: Editor, row: &Row) -> Option<Inspection> {
-    let (client, types) = (editor.blocks(), editor.block_types().get());
-    let block = client.info(row.id?).get()?;
+    let types = editor.block_types().get();
+    let block = editor.info(row.id?).get()?;
     let parent = match block.parent {
         Some(BlockParent::Root) => "Root".to_owned(),
         Some(BlockParent::Detached) => "Recently Deleted".to_owned(),
         Some(BlockParent::Unfiled) => "Unfiled".to_owned(),
         Some(BlockParent::Block(id)) => {
-            let named = client.info(id).get().map_or_else(
+            let named = editor.info(id).get().map_or_else(
                 || id.to_string(),
                 |parent| format!("{} ({id})", parent.label(types.as_ref()).name),
             );

@@ -1,5 +1,7 @@
 use super::*;
 use be_sdk_api::{DockNodeId, DockNodePlace, DockRefusal, DockTreeNode};
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use beui::dock::{DockPane, DockSplit, DockTab, Docking, DockingLayout};
 
 const OTHER_TYPE: Uuid = Uuid::from_u128(0x0b47);
@@ -60,10 +62,10 @@ fn a_dropped_edit_is_made_again_though_the_editor_declares_nothing_new() {
     let _root = beui::reactive::RootScope::new();
     let other = create_signal(false);
     OTHER.set(Some(other));
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_editable(true);
     host.set_block_type(OTHER_TYPE);
-    let mut test = BeuiTest::<OtherRoot>::new(OwnedEditor::new(host, Uuid::new_v4())).docked();
+    let mut test = BeuiTest::<OtherRoot>::new(open(&host, Uuid::new_v4())).docked();
     test.run();
     let mut root = DockRoot::default();
     root.hear(&test.take_dock_messages());
