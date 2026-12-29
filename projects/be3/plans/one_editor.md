@@ -247,19 +247,11 @@ The six are be-sdk's `shell::Shell`, `dialog::Dialog`, `account::Account`, `agen
 ### What a toolkit needs
 
 `be_sdk::surface::Surface::of(editor)`: what be-sdk-beui calls, or an app that draws itself and wants the same. An
-app that uses beui never names it. It takes the editor's turn's results to a frame: placing children, drags, the menu,
-occluding, the dialog's dismissal, what the frame measured.
+app that uses beui never names it. It has the frame, the children, the docks, the menus, the drags and the dialog's
+dismissal. The functions of `EditorCore` listed for it below join it with step 1, as `EditorCore` goes.
 
-Drags and menus are callbacks here too:
-
-```rust
-fn on_drag(&self, run: impl Fn(DragHeard) + 'static) -> Subscription;       // Over(DragOver), Left, Ended { taken }
-fn on_menu_pick(&self, run: impl Fn(MenuPick) + 'static) -> Subscription;   // the view and the row's id
-fn on_dismiss(&self, run: impl Fn() + 'static) -> Subscription;
-```
-
-`DragOver::answer(rect)` says that the editor takes it. A `DragOver` that is dropped unanswered refuses, so forgetting to
-answer can't leave the person's drag hanging.
+Drags stay a read (`take_drags`, `answer_drop`): beui hears them inside its document with the window each view is shown in,
+which a callback of one editor doesn't have, and be-sdk refuses a drop left unanswered at the end of its frame.
 
 ### What beui adds
 
@@ -357,10 +349,7 @@ which is where the queues are drained today, so the times are the same but where
 
 | today | then | when it is heard | what could be lost, and what holds it |
 |---|---|---|---|
-| `take_drags`, `answer_drop` | `Surface::on_drag`, `DragOver::answer` | same: before the frame, whose layout then says what is under the pointer | A drop has to be answered within the frame it came in. beui keeps the `DragOver` from the callback to its layout and answers there. Dropped unanswered it refuses, as the host is told now at the end of the frame. A drop over an editor whose content is still loading is refused, as now: there is no drop zone yet |
-| `take_menu_picks` | `Surface::on_menu_pick` | same | A row picked for a hidden view waits for its next frame, as now. beui's menu is made in the frame and the callback comes before it, so beui keeps the pick until the menu is there, as it does now |
-| `take_view_menu_picks` | the same callback, with the view | same | A pick for a dock tab that is gone is dropped, as now |
-| `take_dismiss_request` | `Surface::on_dismiss` | same | Setting the callback is what tells the host that the dialog handles its own dismissal (today `handles_dismiss`). A request from before that is the host's own to act on |
+| `take_drags`, `answer_drop` | **stays**, as a read of `Surface` | before the frame, whose layout then says what is under the pointer | A drop its editor does not answer in the frame that heard it is refused (`refuse_owed_drop`) |
 | `take_child_details`, `take_child_focus` | two callbacks of a placed child | same: once the child's id is known | none |
 | `take_projected` | **stays**, as a read | when the text asks | As a callback it would break the text. The text first sends what was typed, then takes in the others' edits, and reads the whole content again where both happened. An edit told in the turn would come before what was typed is sent, and be applied to a text the content doesn't have |
 
@@ -403,7 +392,7 @@ Not listed: what keeps its name and its place.
 | `replace_written`, `replace_content` | `replace_content`; the written form is `Surface`'s |
 | `performance` | `measure` |
 | `request_frame_in` | `Frame::repaint_after`, which the view answers already |
-| `waker`, `extension`, `block_type`, `capabilities`, `view`, `view_scale`, `pan_view`, `zoom_view`, `show_view`, `keep_fitted`, `fit_view`, `pan_drag_view`, `drag`, `answer_drop`, `accept_drag`, `copying`, `apply_settings`, `leave_frame`, `show_details`, `set_menu`, `frame_anchor`, `run_action_of`, `on_canvas`, `occlude`, `report_content`, `in_view`, `place_child`, `child_status`, `handles_dismiss`, `dismiss_child`, `reopen_child`, `close_child`, `settings_blocks`, `host_palette`, `watch_content`, `show_presence` | `Surface`, for be-sdk-beui |
+| `waker`, `block_type`, `capabilities`, `frame_anchor`, `replace_written` | `Surface`, for be-sdk-beui |
 
 **Of `EditorCore` and `BlockGraph`:** both go.
 
@@ -440,8 +429,7 @@ Not listed: what keeps its name and its place.
 
 Each lands by itself, callers moved, nothing kept beside it:
 
-1. `Surface`, with the callbacks of its events.
-2. `Editor` in be-sdk and be-sdk-beui's as traits on it; `EditorHost`, `EditorCore` and `BlockGraph` go. The
+1. `Editor` in be-sdk and be-sdk-beui's as traits on it; `EditorHost`, `EditorCore` and `BlockGraph` go. The
    apps' callers are moved by a script that can be run again.
 
 What must not get slower is what is read most: `info` for each row of the file tree, and `scale` and `canvas` at each step of a

@@ -6,7 +6,8 @@ use std::rc::Rc;
 
 use be_block_content::presence::{ChannelKind, PresenceKind};
 use be_block_content::{EditorViewContent, ViewState};
-use be_sdk_api::{BlockPick, ChildId, ChildLayer, ChildMode, DialogFrame, Insets, TopBar};
+use be_sdk::surface::Surface;
+use be_sdk_api::{BlockPick, ChildId, ChildLayer, ChildMode, ChildPlacement, DialogFrame, Insets, TopBar};
 use be_sdk_ui::BlockCatalog;
 use beui::TextScale;
 use beui::native::Document;
@@ -458,9 +459,9 @@ impl Editor {
         })
     }
 
-    /// Notified as the docks change (`EditorHost::dock_changes`).
+    /// Notified as the docks change (`Surface::dock_changes`).
     pub(crate) fn dock_changes(&self) -> Trigger {
-        crate::live::changes(&self.state().core.host().dock_changes())
+        crate::live::changes(&Surface::of(self.host()).dock_changes())
     }
 
     pub fn then<T: 'static>(
@@ -1212,43 +1213,46 @@ impl Editor {
             },
         };
         let clear = record.insets.get_untracked().inside(rect);
+        let surface = Surface::of(state.core.host().clone());
         let placed = || {
-            state.core.host().place_child(
-                content.wire(),
-                to_placed(rect),
-                to_placed(placement.clip),
-                record.mode.get_untracked(),
-                record.layer.get_untracked(),
-                record.own_frame.get_untracked(),
-                record.top_bar.get_untracked(),
-                record.rotation.get_untracked(),
-                record.opacity.get_untracked(),
-                to_placed(Rect::from_min_size(
-                    rect.min,
-                    beui::Vec2::new(placement.radius, 0.0),
-                ))
-                .width(),
-                record.intrinsic.get_untracked(),
-                record
-                    .fit
-                    .get_untracked()
-                    .map(|fit| to_placed(Rect::from_min_size(rect.min, fit)).size()),
-                document.panned_by_canvas(node),
-                record.dialog.get_untracked().map(|dialog| DialogFrame {
-                    bottom_inset: dialog.bottom_inset.max(rect.max.y - shown.max.y) * unscale,
-                    ..dialog
-                }),
+            let intrinsic = record.intrinsic.get_untracked();
+            let fit = record.fit.get_untracked();
+            surface.place_child(
+                ChildPlacement {
+                    child: ChildId(0),
+                    content: content.wire(),
+                    rect: to_placed(rect),
+                    clip: to_placed(placement.clip),
+                    own_frame: record.own_frame.get_untracked(),
+                    top_bar: record.top_bar.get_untracked(),
+                    corner_radius: to_placed(Rect::from_min_size(
+                        rect.min,
+                        beui::Vec2::new(placement.radius, 0.0),
+                    ))
+                    .width(),
+                    layer: record.layer.get_untracked(),
+                    mode: record.mode.get_untracked(),
+                    intrinsic,
+                    fit: fit.map(|fit| to_placed(Rect::from_min_size(rect.min, fit)).size()),
+                    rotation: record.rotation.get_untracked(),
+                    opacity: record.opacity.get_untracked(),
+                    follows_view: document.panned_by_canvas(node),
+                    dialog: record.dialog.get_untracked().map(|dialog| DialogFrame {
+                        bottom_inset: dialog.bottom_inset.max(rect.max.y - shown.max.y) * unscale,
+                        ..dialog
+                    }),
+                    docks: record.dock_tab.filter(|_| record.docks),
+                    anchor,
+                    fullscreen: record.fullscreen.get_untracked(),
+                    stands: record.stands,
+                    keyboard_ask: record.keyboard.get_untracked(),
+                    insets: Insets::between(to_placed(rect), to_placed(clear)),
+                },
                 record.dock_tab,
-                record.docks,
-                anchor,
-                record.fullscreen.get_untracked(),
-                record.stands,
-                record.keyboard.get_untracked(),
-                Insets::between(to_placed(rect), to_placed(clear)),
             )
         };
         Some(match escaped {
-            Some((id, _)) => state.core.host().in_view(
+            Some((id, _)) => surface.in_view(
                 be_sdk_api::View::anchored(be_sdk_beui_platform_api::anchored_view(id)),
                 placed,
             ),

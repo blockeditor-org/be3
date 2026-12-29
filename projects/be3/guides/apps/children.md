@@ -416,7 +416,7 @@ app's dock joins that dock, as nested docks do in-process
 nothing but its `Docking`.
 
 - An instance whose frame is placed docked declares its dock
-  (`EditorHost::declare_dock`) instead of drawing it. Each tab body is built
+  (`Surface::declare_dock`) instead of drawing it. Each tab body is built
   where the host shows that tab's view, with that view's window as
   `use_window()`, so its size, key scopes and the menus it opens are the
   tab's.

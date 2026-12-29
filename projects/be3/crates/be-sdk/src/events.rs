@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use be_lib_geometry::Vec2;
 use be_sdk_api::blocks::{ChannelEvent, MemberEvent, ShowRequest};
-use be_sdk_api::{SearchLocation, ShellDialog};
+use be_sdk_api::{SearchLocation, ShellDialog, ViewId};
 use uuid::Uuid;
 
 use crate::state::Subscription;
@@ -26,6 +26,8 @@ pub(crate) struct Happened {
     pub(crate) members: Events<MemberEvent>,
     pub(crate) channel: Events<ChannelEvent>,
     pub(crate) requests: Events<ShellRequest>,
+    pub(crate) menu_picks: Events<(ViewId, String)>,
+    pub(crate) dismissals: Events<()>,
 }
 
 impl Happened {
@@ -37,6 +39,8 @@ impl Happened {
         self.members.tell(settle);
         self.channel.tell(settle);
         self.requests.tell(settle);
+        self.menu_picks.tell(settle);
+        self.dismissals.tell(settle);
     }
 }
 
