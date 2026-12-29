@@ -847,7 +847,12 @@ impl Process {
                 .peer
                 .unsent()
                 .iter()
-                .filter(|unsent| unsent.refused == Some(be_block_client::Aside::Uncombined))
+                .filter(|unsent| {
+                    unsent.refused
+                        == Some(be_block_client::Unsendable::SetAside(
+                            be_block_client::Aside::Uncombined,
+                        ))
+                })
                 .map(|unsent| unsent.commits.len())
                 .sum(),
         };

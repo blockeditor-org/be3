@@ -36,7 +36,7 @@ pub use peer::{
 pub use refs::{
     Aside, ForkKind, HeadFrom, KeptCarried, KeptChange, KeptEdit, KeptLogHead, ListedBlock,
     ListedThrough, LogFork, OpenEdits, OpenEditsKept, PendingCounts, RefsDb, Scope, SetAside,
-    UnsentBlock,
+    Unsendable, UnsentBlock,
 };
 pub use share_links::ScopeOffer;
 

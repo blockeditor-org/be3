@@ -71,7 +71,10 @@ async fn an_edit_made_offline_by_an_author_demoted_since_stays_set_aside() {
         .iter()
         .find(|unsent| unsent.block == revoked.note)
         .expect("the edit set aside is not among the unsent");
-    assert_eq!(aside.refused, Some(crate::Aside::KeyOutdated));
+    assert_eq!(
+        aside.refused,
+        Some(crate::Unsendable::SetAside(crate::Aside::KeyOutdated))
+    );
     assert!(aside.commits.contains(&kept));
 
     harness.stop().await;

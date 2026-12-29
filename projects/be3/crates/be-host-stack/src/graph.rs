@@ -943,6 +943,21 @@ impl Graph {
         self.moved();
     }
 
+    /// `listing` was answered, but not with all that lies there, as `said`: what it holds shows, and
+    /// `failure` says that it is not all.
+    pub fn lacks(&mut self, listing: Listing, said: String) {
+        if let Some(listed) = self.listings.get_mut(&listing) {
+            listed.failure = Some(said);
+            self.moved();
+        }
+    }
+
+    /// Whether `said` is what is said of `listing` as it stands.
+    pub fn says(&self, listing: Listing, said: &str) -> bool {
+        let listed = self.listings.get(&listing);
+        listed.is_some_and(|listed| listed.failure.as_deref() == Some(said))
+    }
+
     /// How the reads that follow what they read stand.
     fn asked(&self) -> impl Iterator<Item = &Asked> {
         let follows = self.follows.values().map(|follow| &follow.asked);
@@ -1134,8 +1149,9 @@ impl Graph {
         })
     }
 
-    /// What the person is told of `query`, which failed. Nothing where what this device kept
-    /// answers it, as offline: it may be out of date, and is there to use.
+    /// What the person is told of `query`, which failed, or was not answered whole (`lacks`): then
+    /// it is `ready` too. Nothing where what this device kept answers it, as offline: it may be out of
+    /// date, and is there to use.
     pub fn failure(&self, query: Query) -> Option<String> {
         let mut needed = HashSet::new();
         self.listings_for(query, &mut needed);

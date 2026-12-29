@@ -132,7 +132,9 @@ impl SettingsGraph for Stack<'_> {
     fn listed(&self) -> bool {
         // The stack answers `ready` as it is now, while what was read of the roots may be from
         // before they were listed, until the host hears that the graph changed.
-        let listed = be_host_stack::ready(be_host_stack::Query::Roots);
+        // Nor are they listed while one of them does not read, which may be the one looked for.
+        let listed = be_host_stack::ready(be_host_stack::Query::Roots)
+            && be_host_stack::failure(be_host_stack::Query::Roots).is_none();
         if listed {
             self.0.borrow_mut().roots = None;
         }

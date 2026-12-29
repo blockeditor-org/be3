@@ -20,7 +20,7 @@ fn a_chat_message_refused_once_the_chat_is_closed_is_discarded_among_the_unsent_
     let listed = crate::unsent();
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].block, chat);
-    assert_eq!(listed[0].aside, Some(be_block_client::Aside::Entries));
+    assert_eq!(listed[0].aside, Some(be_block_client::Unsendable::Entries));
     assert_eq!(listed[0].entries, 1);
 
     // Open, the chat shows it too, and hears that it is gone.
