@@ -603,16 +603,16 @@ into its placer's, naming its tabs through the child
 (`dock-tab-path.via`) and prefixing their keys with the tab's key and the
 child's block id (`dock_prefix`, `DockDeclaration::splice`), up to the root's
 own dock, which no other hosts: only it hears its docked children's declarations (`dock-update.child`) and requests
-(`child-request`, whose paths are the child's), and hosts them (`dock-message.host`, `close`). The host
+(`child-request`, whose paths are the child's), and hosts them (`dock-message.host`, `event`). The host
 splits what the root hosts back down (`DockHosted::own`, `DockHosted::child`),
-so each docked instance hears only its own tabs (`dock-update.hosted`) and its own closes. The
+so each docked instance hears only its own tabs (`dock-update.hosted`) and what the user does with them (`dock-update.event`). The
 root places a descendant's tab body as a child showing `child-content.dock-tab`
 with the full path, and the host shows the owner's view of that body there,
 placed by the dock,
 only for tabs the owner's `dock-hosted.visible` lists, and for the bodies a
 declaration names that are no tabs: a `dock-dialog`'s (which the root presents
 as it presents its own dialogs, a card hanging from the dialog's parent and
-pointing at it, closing it with a `close` of the dialog's `tab`; a small form
+pointing at it, closing it with a `dock-tab-event.close` of the dialog's `tab`; a small form
 of a tab body's own is no dock dialog, its owner draws it as an anchored view
 of its own), a pane's `empty` view, which the root shows
 while the pane holds no tab, and a `dock-bar`'s. A bar belongs to a tab

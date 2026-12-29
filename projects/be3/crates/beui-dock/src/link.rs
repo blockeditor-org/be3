@@ -20,6 +20,8 @@ pub struct DockDeclaration {
     pub bars: Vec<DockDeclaredBar>,
     pub groups: Vec<DockDeclaredGroup>,
     pub hosts: Vec<DockDeclaredHost>,
+    /// The tabs closed before that can be opened again (`DockClosedTab`), in the order they show.
+    pub closed: Vec<DockDeclaredClosed>,
     /// The layout the dock takes with the declaration, whatever it was, where whoever declares it
     /// has it from the docks' owners, counted from 1: it takes each once.
     pub arranged: Option<(u64, DockState)>,
@@ -251,9 +253,18 @@ pub enum DockDragStage {
     Cancel,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct DockDeclaredClosed {
+    pub tab: TabId,
+    pub title: String,
+    pub icon: Option<Glyph>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum DockHostEvent {
     Close(TabId),
+    /// The person opens a tab closed before again (`DockDeclaration::closed`).
+    Reopen(TabId),
 }
 
 #[derive(Clone)]
@@ -389,10 +400,10 @@ pub(crate) struct Joined {
 }
 
 impl Joined {
-    pub(crate) fn close(&self, tab: TabId) {
+    pub(crate) fn tell(&self, event: DockHostEvent) {
         let events = *self.events.borrow();
         if let Some(events) = events {
-            events.call(DockHostEvent::Close(tab));
+            events.call(event);
         }
     }
 }

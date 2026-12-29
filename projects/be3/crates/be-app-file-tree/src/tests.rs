@@ -52,6 +52,7 @@ mod a_row_dropped_into_an_open_folder_as_its_gap_closes_takes_what_is_left_of_it
 mod a_row_in_a_folder_is_reordered_among_its_siblings;
 mod a_row_whose_access_or_settings_are_its_own_opens_them_from_an_icon;
 mod a_row_whose_container_keeps_no_order_only_moves_into_folders;
+mod a_tab_closed_or_opened_moves_no_file_from_under_the_pointer;
 mod a_tag_from_the_workspace_marks_a_block_and_shows_on_its_row;
 mod a_text_block_s_children_list_and_sort_like_a_folder_s;
 mod a_tree_whose_view_block_cannot_be_read_still_shows;
@@ -108,6 +109,7 @@ mod the_inspect_dialog_stays_on_a_narrow_screen;
 mod the_menu_of_one_of_several_selected_rows_acts_on_them_all;
 mod the_new_menu_offers_each_workspace_then_a_new_workspace;
 mod the_selection_keys_stay_the_fields_while_a_row_is_renamed;
+mod the_shells_tabs_shown_last_come_first_and_open_from_there;
 mod the_view_menu_follows_the_block_zoomed_into;
 mod tiles_in_large_icons_take_drops_as_rows_do;
 mod undo_in_the_filter_stays_with_it;
@@ -116,6 +118,7 @@ mod unfiled_lists_what_no_one_placed_and_moves_the_unused_to_recently_deleted;
 mod zoom_in_is_offered_on_every_row_even_one_with_nothing_inside;
 mod zoomed_into_a_block_still_loading_says_so_and_never_that_it_is_empty;
 mod zoomed_into_a_folder_new_adds_straight_into_it;
+mod zoomed_into_recent_the_files_list_every_tab_kept;
 
 struct Fixture {
     test: BeuiTest<FileTreeRoot>,
@@ -123,6 +126,38 @@ struct Fixture {
 }
 
 impl Fixture {
+    /// Has the shell keep `tabs`, each the numbers of its documents, as those closed last.
+    fn keep_closed(&mut self, tabs: &[&[u128]]) {
+        use be_sdk_beui::be_block_content::{EditorView, ViewRef};
+        use be_sdk_beui::beui::dock::{DockState, DockingSnapshot, TabId};
+        use be_sdk_beui::{Recent, RecentTab, SavedDockLayout, SavedDocument};
+        let document = |number: &u128| SavedDocument {
+            tab: *number as u64,
+            view: ViewRef::new(Uuid::from_u128(1000 + number)),
+            block: Uuid::from_u128(*number),
+            block_type: PLAIN,
+            editor: None,
+            drawn_by: Uuid::nil(),
+            page: false,
+        };
+        let layout = DockingSnapshot::<TabId>::new(DockState::default(), []);
+        let closed = tabs.iter().map(|tab| RecentTab {
+            documents: tab.iter().map(document).collect(),
+            layout: SavedDockLayout::of(&layout),
+        });
+        let recent = Recent {
+            open: Vec::new(),
+            closed: closed.collect(),
+        };
+        let mut kept = EditorView::document(None);
+        let edit = kept
+            .root()
+            .set_view_state(Some(&recent), 1, Uuid::nil())
+            .expect("it is written");
+        kept.apply(&edit.expect("it is new"));
+        self.test.hold(Some(SHELL), kept);
+    }
+
     fn settle(&mut self) {
         self.test.run();
     }
@@ -462,6 +497,37 @@ fn viewed_in(
         host,
     };
     fixture.test.hold(None, view);
+    fixture.settle();
+    fixture
+}
+
+const SHELL: Uuid = Uuid::from_u128(0x5e55);
+
+/// The files of a shell whose tabs shown last hold the blocks numbered in `tabs`, named after their
+/// numbers, whose views are numbered from 1000 on.
+fn beside_tabs(phone: bool, tabs: &[&[u128]]) -> Fixture {
+    use be_sdk_beui::be_block_content::{EditorView, VIEW_TYPE};
+    use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery};
+    let files = EditorView::document(None);
+    let mut fixture = match phone {
+        true => viewed_on_phone(files),
+        false => viewed(files),
+    };
+    let own = fixture.host.view_block().expect("the files have a view");
+    let view = BlockInfo::new(own, VIEW_TYPE, BlockParent::Block(SHELL));
+    fixture.host.set_blocks(BlockQuery::Block(own), vec![view]);
+    fixture.keep_closed(tabs);
+    let blocks = tabs.iter().flat_map(|tab| tab.iter());
+    let blocks: Vec<BlockInfo> = blocks
+        .map(|number| named_block(*number, PLAIN, MY_FILES, &format!("Note {number}")))
+        .collect();
+    my_files(&mut fixture, blocks.clone());
+    fixture.settle();
+    for block in blocks {
+        fixture
+            .host
+            .set_blocks(BlockQuery::Block(block.id), vec![block]);
+    }
     fixture.settle();
     fixture
 }

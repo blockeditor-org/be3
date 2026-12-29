@@ -195,7 +195,7 @@ impl Docks {
                     outermost.visible = visible.unwrap_or_default();
                     DockUpdate::Hosted(hosted)
                 }
-                DockMessage::Close(close) => DockUpdate::Close(close.tab),
+                DockMessage::Event(told) => DockUpdate::Event(told.event),
                 DockMessage::ChildEdit(edited) => {
                     edits.push(edited);
                     continue;
@@ -507,11 +507,11 @@ impl Docks {
                         self.host(host.child, host.hold, host.tree);
                     }
                 }
-                DockMessage::Close(close) => {
-                    if self.owns(app, close.child.instance)
-                        && let Some((owner, tab)) = self.owner(close.child, close.tab)
+                DockMessage::Event(told) => {
+                    if self.owns(app, told.child.instance)
+                        && let Some((owner, tab)) = self.owner(told.child, told.event.tab().clone())
                     {
-                        self.send(owner, DockUpdate::Close(tab));
+                        self.send(owner, DockUpdate::Event(told.event.at(tab)));
                     }
                 }
             }
@@ -1257,6 +1257,7 @@ impl Docks {
 
 fn empty_declaration() -> DockDeclaration {
     DockDeclaration {
+        closed: Vec::new(),
         tabs: Vec::new(),
         focus: None,
         groups: Vec::new(),

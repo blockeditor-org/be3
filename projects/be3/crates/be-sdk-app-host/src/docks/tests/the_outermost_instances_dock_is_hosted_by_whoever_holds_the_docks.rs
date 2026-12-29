@@ -56,16 +56,16 @@ fn the_outermost_instances_dock_is_hosted_by_whoever_holds_the_docks() {
             hold: DockHold::Hosted(hosted_by_root()),
             tree: 1,
         }),
-        DockMessage::Close(DockChildClose {
+        DockMessage::Event(DockChildEvent {
             child,
-            tab: path(&[], 100),
+            event: DockTabEvent::Close(path(&[], 100)),
         }),
     ]);
     assert_eq!(
         updates(&mut docks, "shell"),
         [
             (ROOT, DockUpdate::Hosted(Some(hosted_by_root()))),
-            (ROOT, DockUpdate::Close(path(&[], 100))),
+            (ROOT, DockUpdate::Event(DockTabEvent::Close(path(&[], 100)))),
         ]
     );
 

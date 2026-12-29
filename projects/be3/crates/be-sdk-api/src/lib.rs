@@ -1558,6 +1558,18 @@ pub mod types {
         pub groups: Vec<DockGroupTitle>,
         pub dialogs: Vec<DockDialog>,
         pub bars: Vec<DockBar>,
+        pub closed: Vec<DockClosedTab>,
+    }
+
+    /// A tab its owner closed and can open again, which the switcher of a
+    /// stacked dock lists after the open ones: `tab` is that of nothing else
+    /// declared, and closing it (`dock-child-close`) asks its owner to open it.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockClosedTab {
+        pub tab: DockTabPath,
+        pub title: String,
+        pub glyph: String,
     }
 
     /// What a tab that holds more tabs, and is none of `tabs`, is called in
@@ -1895,12 +1907,21 @@ pub mod types {
         pub edit: DockEdit,
     }
 
-    /// `tab` is in the child's paths; the host closes it at its owner.
+    /// What the user does with a tab, which its owner carries out: closes one
+    /// that is open, or opens again one of `dock-declaration.closed`.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum DockTabEvent {
+        Close(DockTabPath),
+        Reopen(DockTabPath),
+    }
+
+    /// `event` is in the child's paths; the host tells the tab's owner.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
-    pub struct DockChildClose {
+    pub struct DockChildEvent {
         pub child: DockChild,
-        pub tab: DockTabPath,
+        pub event: DockTabEvent,
     }
 
     /// What an app's docks say, in a frame. An instance whose main view is
@@ -1909,7 +1930,7 @@ pub mod types {
     /// tree, and asks of the root. The root
     /// hosts each docked child's spliced declaration: it says what it does
     /// with the child's tab (`dock-hold`), changes the layout trees as the
-    /// user does, and passes on the user closing a tab.
+    /// user does, and passes on what the user does with a tab.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockMessage {
@@ -1918,7 +1939,7 @@ pub mod types {
         Request(DockInstanceRequest),
         Host(DockChildHosted),
         ChildEdit(DockChildEdit),
-        Close(DockChildClose),
+        Event(DockChildEvent),
     }
 
     /// How a docked child's dock looks, or its withdrawal.
@@ -1973,7 +1994,7 @@ pub mod types {
     /// For a docked instance: what the root shows of its own
     /// tabs (`none` until the root hosts it, and again once it lets go), the
     /// root's changes of its layout tree, and
-    /// the user closing one of its tabs. For the root, of each docked child it
+    /// what the user does with one of its tabs. For the root, of each docked child it
     /// placed: how its dock looks with its descendants' spliced
     /// in (`none` once it withdrew it or closed), the layout tree of each and
     /// their changes of it, and what the child or a
@@ -1983,7 +2004,7 @@ pub mod types {
     pub enum DockUpdate {
         Hosted(Option<DockHosted>),
         Edit(DockEdit),
-        Close(DockTabPath),
+        Event(DockTabEvent),
         Child(DockDeclaredChild),
         Joined(DockJoined),
         ChildEdit(DockJoinedEdit),
@@ -5590,15 +5611,15 @@ pub use types::{
 };
 pub use types::{
     DockAlign, DockArea, DockArranged, DockBand, DockBar, DockBarEdge, DockBarHide, DockBarMove,
-    DockBarPlace, DockBarPlacement, DockBarWindow, DockCalled, DockChild, DockChildClose,
-    DockChildEdit, DockChildHosted, DockChildRequest, DockCompact, DockCover, DockDeclaration,
-    DockDeclare, DockDeclaredChild, DockDialog, DockDirection, DockDragStage, DockEdge, DockEdit,
-    DockFree, DockGoingBack, DockGroupTitle, DockHold, DockHosted, DockHostedArea,
-    DockInstanceEdit, DockInstanceRequest, DockJoined, DockJoinedEdit, DockLeft, DockLength,
-    DockMessage, DockMode, DockNodeId, DockNodeKind, DockNodePlace, DockOpen, DockOpener,
-    DockParent, DockPicture, DockPlacedBar, DockPlacedWindow, DockRequest, DockSide, DockSnap,
-    DockSnapped, DockStack, DockTab, DockTabHold, DockTabPath, DockTreeNode, DockUpdate,
-    DockWindowAt, DockWindowOpening, DockWindowPlace,
+    DockBarPlace, DockBarPlacement, DockBarWindow, DockCalled, DockChild, DockChildEdit,
+    DockChildEvent, DockChildHosted, DockChildRequest, DockClosedTab, DockCompact, DockCover,
+    DockDeclaration, DockDeclare, DockDeclaredChild, DockDialog, DockDirection, DockDragStage,
+    DockEdge, DockEdit, DockFree, DockGoingBack, DockGroupTitle, DockHold, DockHosted,
+    DockHostedArea, DockInstanceEdit, DockInstanceRequest, DockJoined, DockJoinedEdit, DockLeft,
+    DockLength, DockMessage, DockMode, DockNodeId, DockNodeKind, DockNodePlace, DockOpen,
+    DockOpener, DockParent, DockPicture, DockPlacedBar, DockPlacedWindow, DockRequest, DockSide,
+    DockSnap, DockSnapped, DockStack, DockTab, DockTabEvent, DockTabHold, DockTabPath,
+    DockTreeNode, DockUpdate, DockWindowAt, DockWindowOpening, DockWindowPlace,
 };
 pub use types::{
     ViewRef, WindowOpen, WindowOver, WindowPlace, WindowPlacement, WindowRequest, WindowResize,

@@ -8,7 +8,7 @@ fn a_hosted_state_waiting_for_the_editor_is_replaced_by_the_latest() {
             ..hosted(&declaration(), Vec::new())
         }))
     };
-    let close = DockUpdate::Close(DockTabPath::own(1));
+    let close = DockUpdate::Event(crate::DockTabEvent::Close(DockTabPath::own(1)));
     let (tiled, stacked) = (crate::DockMode::Tiled, crate::DockMode::Stacked);
     let mut waiting = Vec::new();
     for update in [hosted(tiled), close.clone(), hosted(stacked)] {

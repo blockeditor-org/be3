@@ -16,6 +16,7 @@ mod joined;
 mod names;
 mod openers;
 mod owned;
+mod parts;
 mod snapshot;
 mod spec;
 mod switch;

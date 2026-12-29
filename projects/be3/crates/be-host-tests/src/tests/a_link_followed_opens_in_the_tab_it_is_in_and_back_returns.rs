@@ -103,7 +103,8 @@ fn a_link_followed_opens_in_the_tab_it_is_in_and_back_returns() {
     host.click("MenuItem \"Close tab\"");
     host.gone("Tab \"Notes\"");
     phone(&mut host, true);
-    host.click("TreeItem \"Notes\"");
+    let row = file_row(&mut host, "Notes");
+    host.click(&row);
     host.wait("Toolbar \"Notes tools\"");
     host.pause(600);
     follow(&mut host);

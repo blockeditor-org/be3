@@ -13,6 +13,7 @@ struct Barred(Cell<bool>);
 impl HostsChildren for Barred {
     fn declared(&self, _child: ChildId) -> Option<Rc<api::DockDeclaration>> {
         Some(Rc::new(api::DockDeclaration {
+            closed: Vec::new(),
             focus: None,
             groups: Vec::new(),
             tabs: Vec::new(),
@@ -57,7 +58,7 @@ impl HostsChildren for Barred {
 
     fn host(&self, _child: ChildId, _hold: DockHold) {}
 
-    fn close(&self, _child: ChildId, _tab: DockTabPath) {}
+    fn tell(&self, _child: ChildId, _event: api::DockTabEvent) {}
 }
 
 #[component]

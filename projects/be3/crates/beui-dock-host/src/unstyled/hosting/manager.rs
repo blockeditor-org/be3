@@ -11,7 +11,7 @@ use beui_view::types::icons::{
 };
 use beui_view::types::{Pos2, Rect, Vec2};
 
-use super::{DockHostLayout, DockSnap, DockState, DockWindowPlace, TabId};
+use super::{DockHostEvent, DockHostLayout, DockSnap, DockState, DockWindowPlace, TabId};
 use beui_dock_state::SurfaceId;
 
 pub struct DockWindowActions {
@@ -433,7 +433,7 @@ impl DockHostLayout {
 
     /// Closes through the tab's own `on_close`, so the shell decides what closing means.
     pub fn close_tab(&self, tab: TabId) {
-        self.close(tab);
+        self.tell(DockHostEvent::Close(tab));
     }
 
     fn toggle_window_fullscreen(&self, tab: TabId) {

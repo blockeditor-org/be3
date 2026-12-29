@@ -1,8 +1,8 @@
 use super::*;
 use be_sdk_api::{
-    DockArranged, DockChildClose, DockChildHosted, DockDeclare, DockInstanceEdit,
+    DockArranged, DockChildEvent, DockChildHosted, DockDeclare, DockInstanceEdit,
     DockInstanceRequest, DockNodeId, DockNodeKind, DockNodePlace, DockParent, DockStack, DockTab,
-    DockTabHold, DockTreeNode,
+    DockTabEvent, DockTabHold, DockTreeNode,
 };
 
 const ROOT: EditorInstanceId = EditorInstanceId(1);
@@ -61,6 +61,7 @@ fn tree(tabs: &[(u64, &str)]) -> Vec<DockTreeNode> {
 
 fn declaration(tabs: &[(u64, &str)]) -> DockDeclaration {
     DockDeclaration {
+        closed: Vec::new(),
         focus: None,
         groups: Vec::new(),
         tabs: tabs

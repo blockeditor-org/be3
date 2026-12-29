@@ -35,6 +35,11 @@ impl TabItem {
         self
     }
 
+    /// `SavedDocument::document`.
+    pub(crate) fn document(&self) -> (Uuid, Option<Uuid>) {
+        (self.id, self.editor.filter(|_| self.page))
+    }
+
     /// The editor a page of a block is named after, its name and its icon.
     pub(crate) fn page_editor<'a>(&self, types: &'a BlockCatalog) -> Option<&'a EditorEntry> {
         types.editor(self.editor.filter(|_| self.page)?)
