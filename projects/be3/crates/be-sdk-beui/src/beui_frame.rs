@@ -199,14 +199,17 @@ pub(crate) fn FrameChrome(
             />
         </Layers>
     };
-    // The one that hears picks, so that each reaches the menu it was made in. Set once the frame's
-    // menu is there, as it hears those kept until now.
-    keep(
-        Surface::of(editor).on_menu_pick(move |(view, id)| match view.is_main() {
-            true => run_menu_pick(&picked, &id),
-            false => picking.pick(TabId::new(view.0), &id),
-        }),
-    );
+    // The one that hears picks, so that each reaches the menu it was made in. It hears those kept
+    // until now, so it is set in an effect made after the one that fills the frame's menu.
+    create_effect(move || {
+        let (picked, picking) = (Rc::clone(&picked), Rc::clone(&picking));
+        keep(
+            Surface::of(editor).on_menu_pick(move |(view, id)| match view.is_main() {
+                true => run_menu_pick(&picked, &id),
+                false => picking.pick(TabId::new(view.0), &id),
+            }),
+        );
+    });
     root.take()
         .expect("view() builds its root synchronously")
         .holding(frame)

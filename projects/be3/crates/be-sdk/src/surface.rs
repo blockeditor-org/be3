@@ -12,8 +12,8 @@ use be_sdk_api::{
 };
 use uuid::Uuid;
 
+use crate::host::{Host, Identity};
 use crate::live::Subject;
-use crate::host::Host;
 use crate::{Editor, Live, Module, Subscription};
 
 /// What the editor hears of drags (`Surface::take_drags`).
@@ -120,11 +120,20 @@ impl Surface {
         done
     }
 
-    /// Places a child in the view drawn now, on those placed before it, and says which it is:
-    /// `placed.child` is not read. `dock_tab` is the editor's own dock tab it is in the body of,
-    /// by which it stays the same child whichever view shows that tab.
-    pub fn place_child(&self, mut placed: ChildPlacement, dock_tab: Option<u64>) -> ChildId {
-        let view = self.0.host().shown_view().unwrap_or(ViewId::MAIN);
+    /// Which child the one showing `content` in the view drawn now is, before it is placed there:
+    /// a second one of the same is another. `dock_tab` is the editor's own dock tab it is in the
+    /// body of, by which it stays the same child whichever view shows that tab.
+    pub fn next_child(&self, content: &ChildContent, dock_tab: Option<u64>) -> ChildId {
+        let host = self.0.host();
+        let view = host.shown_view().unwrap_or(ViewId::MAIN);
+        let mut children = host.children.borrow_mut();
+        children.identify(view, dock_tab, Identity::of(content))
+    }
+
+    /// Places a child in the view drawn now, on those placed before it.
+    pub fn place_child(&self, mut placed: ChildPlacement) {
+        let host = self.0.host();
+        let view = host.shown_view().unwrap_or(ViewId::MAIN);
         let rotation = Rotation::new(placed.rect.center(), placed.rotation);
         placed.clip = placed.clip.intersect(rotation.bounds(placed.rect));
         placed.corner_radius = placed.corner_radius.max(0.0);
@@ -138,7 +147,7 @@ impl Surface {
         if !matches!(placed.content, ChildContent::Block { .. }) {
             placed.docks = None;
         }
-        self.0.host().children.borrow_mut().place(view, dock_tab, placed)
+        host.children.borrow_mut().place(view, placed);
     }
 
     /// The person asked to try this child again, whose app stopped on it too often

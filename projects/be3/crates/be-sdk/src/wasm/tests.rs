@@ -126,32 +126,29 @@ impl ViewHandler for AnchoringViews {
                 if let Some(layer) = *self.shared.child_in.borrow() {
                     Surface::of(region.editor).in_view(View::anchored(layer), || {
                         let rect = Rect::from_min_size(pos2(230.0, 140.0), vec2(30.0, 20.0));
-                        Surface::of(region.editor).place_child(
-                            ChildPlacement {
-                                child: ChildId(0),
-                                content: ChildContent::Rename(Uuid::from_bytes([9; 16])),
-                                rect,
-                                clip: rect,
-                                own_frame: false,
-                                top_bar: TopBar::Hidden,
-                                corner_radius: 0.0,
-                                layer: ChildLayer::Above,
-                                mode: ChildMode::Active,
-                                intrinsic: None,
-                                fit: None,
-                                rotation: 0.0,
-                                opacity: 1.0,
-                                follows_view: false,
-                                dialog: None,
-                                docks: None,
-                                anchor: None,
-                                fullscreen: false,
-                                stands: 0,
-                                keyboard_ask: 0,
-                                insets: Insets::default(),
-                            },
-                            None,
-                        )
+                        Surface::of(region.editor).place_child(ChildPlacement {
+                            child: ChildId(1),
+                            content: ChildContent::Rename(Uuid::from_bytes([9; 16])),
+                            rect,
+                            clip: rect,
+                            own_frame: false,
+                            top_bar: TopBar::Hidden,
+                            corner_radius: 0.0,
+                            layer: ChildLayer::Above,
+                            mode: ChildMode::Active,
+                            intrinsic: None,
+                            fit: None,
+                            rotation: 0.0,
+                            opacity: 1.0,
+                            follows_view: false,
+                            dialog: None,
+                            docks: None,
+                            anchor: None,
+                            fullscreen: false,
+                            stands: 0,
+                            keyboard_ask: 0,
+                            insets: Insets::default(),
+                        })
                     });
                 }
                 Frame {

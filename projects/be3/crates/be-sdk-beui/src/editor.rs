@@ -640,7 +640,7 @@ impl EditorState {
 
     pub(crate) fn end_frame(&self, document: &Document, window: beui::WindowId) {
         let zone = document.zone();
-        let records = editor
+        let records = self
             .records()
             .into_iter()
             .filter(|record| record.zone == 0 || record.zone == zone)
@@ -692,46 +692,49 @@ impl EditorState {
             Some(tab) if untrack(|| tab.fullscreen()) => None,
             Some(tab) => match tab.handle() {
                 Some(handle) => document.node_rect(handle).map(to_placed),
-                None => self.editor.frame_anchor(),
+                None => {
+                    let anchor = self.editor.frame_anchor().current();
+                    anchor.map(|anchor| anchor.scaled(unscale))
+                }
             },
         };
         let clear = record.insets.get_untracked().inside(rect);
         let placed = || {
             let intrinsic = record.intrinsic.get_untracked();
             let fit = record.fit.get_untracked();
-            self.surface.place_child(
-                ChildPlacement {
-                    child: ChildId(0),
-                    content: content.wire(),
-                    rect: to_placed(rect),
-                    clip: to_placed(placement.clip),
-                    own_frame: record.own_frame.get_untracked(),
-                    top_bar: record.top_bar.get_untracked(),
-                    corner_radius: to_placed(Rect::from_min_size(
-                        rect.min,
-                        beui::Vec2::new(placement.radius, 0.0),
-                    ))
-                    .width(),
-                    layer: record.layer.get_untracked(),
-                    mode: record.mode.get_untracked(),
-                    intrinsic,
-                    fit: fit.map(|fit| to_placed(Rect::from_min_size(rect.min, fit)).size()),
-                    rotation: record.rotation.get_untracked(),
-                    opacity: record.opacity.get_untracked(),
-                    follows_view: document.panned_by_canvas(node),
-                    dialog: record.dialog.get_untracked().map(|dialog| DialogFrame {
-                        bottom_inset: dialog.bottom_inset.max(rect.max.y - shown.max.y) * unscale,
-                        ..dialog
-                    }),
-                    docks: record.dock_tab.filter(|_| record.docks),
-                    anchor,
-                    fullscreen: record.fullscreen.get_untracked(),
-                    stands: record.stands,
-                    keyboard_ask: record.keyboard.get_untracked(),
-                    insets: Insets::between(to_placed(rect), to_placed(clear)),
-                },
-                record.dock_tab,
-            )
+            let content = content.wire();
+            let child = self.surface.next_child(&content, record.dock_tab);
+            self.surface.place_child(ChildPlacement {
+                child,
+                content,
+                rect: to_placed(rect),
+                clip: to_placed(placement.clip),
+                own_frame: record.own_frame.get_untracked(),
+                top_bar: record.top_bar.get_untracked(),
+                corner_radius: to_placed(Rect::from_min_size(
+                    rect.min,
+                    beui::Vec2::new(placement.radius, 0.0),
+                ))
+                .width(),
+                layer: record.layer.get_untracked(),
+                mode: record.mode.get_untracked(),
+                intrinsic,
+                fit: fit.map(|fit| to_placed(Rect::from_min_size(rect.min, fit)).size()),
+                rotation: record.rotation.get_untracked(),
+                opacity: record.opacity.get_untracked(),
+                follows_view: document.panned_by_canvas(node),
+                dialog: record.dialog.get_untracked().map(|dialog| DialogFrame {
+                    bottom_inset: dialog.bottom_inset.max(rect.max.y - shown.max.y) * unscale,
+                    ..dialog
+                }),
+                docks: record.dock_tab.filter(|_| record.docks),
+                anchor,
+                fullscreen: record.fullscreen.get_untracked(),
+                stands: record.stands,
+                keyboard_ask: record.keyboard.get_untracked(),
+                insets: Insets::between(to_placed(rect), to_placed(clear)),
+            });
+            child
         };
         Some(match escaped {
             Some((id, _)) => self.surface.in_view(

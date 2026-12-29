@@ -291,7 +291,12 @@ pub(crate) struct Children {
 }
 
 impl Children {
-    fn identify(&mut self, view: ViewId, dock_tab: Option<u64>, identity: Identity) -> ChildId {
+    pub(crate) fn identify(
+        &mut self,
+        view: ViewId,
+        dock_tab: Option<u64>,
+        identity: Identity,
+    ) -> ChildId {
         let scope = match dock_tab {
             Some(tab) => {
                 self.tab_views.insert(tab, view);
@@ -323,20 +328,12 @@ impl Children {
         child
     }
 
-    pub(crate) fn place(
-        &mut self,
-        view: ViewId,
-        dock_tab: Option<u64>,
-        mut placed: ChildPlacement,
-    ) -> ChildId {
-        let child = self.identify(view, dock_tab, Identity::of(&placed.content));
-        placed.child = child;
+    pub(crate) fn place(&mut self, view: ViewId, placed: ChildPlacement) {
         self.placing
             .entry(view)
             .or_default()
             .placements
             .push(placed);
-        child
     }
 
     fn placed_in(&self, scope: ChildScope, view: ViewId) -> bool {
