@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use be_sdk_beui::Fit;
 use be_sdk_beui::beui::canvas::Interactive;
-use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};
+use be_sdk_beui::beui::dock::styled::{DockBarEnd, DockBarGrip, DockBarSurface};
 use be_sdk_beui::beui::dock::{DockAlign, DockBarPlacement, DockEdge};
 use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking, use_dock_bar};
 use be_sdk_beui::beui::icons::{ICON_CHECK, ICON_FLAG, ICON_X};
@@ -411,7 +411,9 @@ fn ActionBar(panel: Panel) -> NodeId {
             <Frame @test_id={"game.actions.grip"}>
                 <DockBarGrip />
             </Frame>
-            <SeatPicker game seat />
+            <DockBarEnd last={controls.with(Vec::is_empty)}>
+                <SeatPicker game seat />
+            </DockBarEnd>
             <Controls game controls editable direction />
         </DockBarSurface>
     }

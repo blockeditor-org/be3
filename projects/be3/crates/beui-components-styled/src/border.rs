@@ -1,7 +1,7 @@
 use crate::frame::{ColorRole, Frame};
 
 use crate::material::{Material, Pane};
-use crate::place::Placed;
+use crate::place::{Place, Placed};
 use crate::tokens::{Length, Size, Stroke};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -9,8 +9,8 @@ use beui_view::types::Direction;
 
 fn measurement_along(
     axis: Direction,
-    direction: Prop<Direction>,
-    length: Prop<Length>,
+    direction: Memo<Direction>,
+    length: Memo<Length>,
 ) -> Memo<Length> {
     create_memo(move || match direction.get() == axis {
         true => length.get(),
@@ -26,23 +26,24 @@ pub fn Separator(
     #[prop(default = Length::INTRINSIC)] length: Prop<Length>,
 ) -> NodeId {
     let place = Placed::here();
-    if untrack(|| place.get().in_pieces()) {
-        let row = place.row();
-        let hairline = Size::Custom(Stroke::Hairline.px());
-        let width = create_memo(move || match direction.get() {
-            Direction::Horizontal => Length::FILL,
-            Direction::Vertical => Length::Size(hairline),
-        });
-        let height = create_memo(move || match direction.get() {
-            Direction::Horizontal => Length::Size(hairline),
-            Direction::Vertical => Length::Size(row.get()),
-        });
-        return view! {
-            <Pane material=Material::Cut width height />
-        };
-    }
+    let direction = direction.memo();
+    let row = place.row();
+    let length = create_memo(move || match (place.get(), direction.get()) {
+        _ if !place.get().in_pieces() => length.get(),
+        (Place::Slab(Some(_)), _) | (_, Direction::Vertical) => Length::Size(row.get()),
+        (_, Direction::Horizontal) => Length::FILL,
+    });
     let width = measurement_along(Direction::Horizontal, direction, length);
     let height = measurement_along(Direction::Vertical, direction, length);
+    if !place.never_pieces() {
+        let material = create_memo(move || match place.get().in_pieces() {
+            true => Material::Cut,
+            false => Material::None,
+        });
+        return view! {
+            <Pane material fill=ColorRole::Border width height />
+        };
+    }
     view! {
         <Frame fill=ColorRole::Border width=width height=height />
     }

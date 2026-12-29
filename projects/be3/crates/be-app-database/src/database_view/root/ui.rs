@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};
+use be_sdk_beui::beui::dock::styled::{DockBarEnd, DockBarGrip, DockBarSurface};
 use be_sdk_beui::beui::dock::{DockAlign, DockBarPlacement, DockEdge, DockMode};
 use be_sdk_beui::beui::dock::{
     DockBar, DockPane, DockSplit, DockTab, Docking, DockingLayout, SplitSize,
@@ -118,7 +118,9 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
                         @test_id={"database-view.cell-editor"}
                     >||
                         <DockBarGrip />
-                        <CellEditor data={data} />
+                        <DockBarEnd>
+                            <CellEditor data={data} />
+                        </DockBarEnd>
                     </DockBarSurface>
                 </DockBar>
             </Show>

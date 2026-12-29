@@ -20,8 +20,9 @@ pub enum Place {
     Row,
     /// A title bar, whose pieces its buttons fill.
     Title,
-    /// A phone's bar: as a title bar, with what is in it as large as on a page.
-    Slab,
+    /// A phone's bar: as a title bar, with what is in it as large as on a page. A bar of tools says
+    /// which way it goes: each is as long along it as one in any other bar.
+    Slab(Option<Direction>),
     /// Beside fields, or in a setting: as tall as on a page.
     Line,
     /// In a field, inside its border.
@@ -34,12 +35,15 @@ pub enum Place {
 #[derive(Clone, Copy)]
 pub(crate) enum Placed {
     Fixed(Place),
-    Changing(Memo<Place>),
+    /// And whether it may ever be in a bar of pieces.
+    Changing(Memo<Place>, bool),
 }
 
 /// Between a field's border and what shows of a button in it, which is pressed as high as the
 /// field is.
 pub(crate) const FIELD_INSET: Space = Space::Xs2;
+/// The least space there is between two tools in a bar, which its pieces take in.
+pub const TOOL_GAP: Space = Space::Xs2;
 
 impl Placed {
     pub(crate) fn here() -> Self {
@@ -49,7 +53,7 @@ impl Placed {
     pub(crate) fn get(self) -> Place {
         match self {
             Placed::Fixed(place) => place,
-            Placed::Changing(place) => place.get(),
+            Placed::Changing(place, _) => place.get(),
         }
     }
 
@@ -57,7 +61,7 @@ impl Placed {
     pub(crate) fn look<T: 'static>(self, look: impl Fn(Place) -> T + 'static) -> Prop<T> {
         match self {
             Placed::Fixed(place) => Prop::Static(look(place)),
-            Placed::Changing(place) => Prop::dynamic(move || look(place.get())),
+            Placed::Changing(place, _) => Prop::dynamic(move || look(place.get())),
         }
     }
 
@@ -68,10 +72,18 @@ impl Placed {
         let control = use_text_room(Size::Control);
         create_memo(move || match self.get() {
             Place::Title => title.get(),
-            Place::Slab => slab.get(),
+            Place::Slab(_) => slab.get(),
             Place::Field => Size::Custom(control.get().px() - 2.0 * FIELD_INSET.px()),
             _ => control.get(),
         })
+    }
+
+    /// Whether it is in no bar of pieces, whatever changes.
+    pub(crate) fn never_pieces(self) -> bool {
+        match self {
+            Placed::Fixed(place) => !place.in_pieces(),
+            Placed::Changing(_, pieces) => !pieces,
+        }
     }
 
     /// Says so of what the component holds.
@@ -92,7 +104,7 @@ impl Place {
 
     /// Whether its buttons are pieces of the bar they are in, from one side of it to the other.
     pub fn in_pieces(self) -> bool {
-        matches!(self, Place::Title | Place::Slab)
+        matches!(self, Place::Title | Place::Slab(_))
     }
 
     pub(crate) fn plain(self) -> bool {
@@ -102,10 +114,16 @@ impl Place {
 
 /// What `content` builds, at `place`.
 #[component]
-pub fn AtPlace(place: Prop<Place>, #[prop(children)] content: Build<NodeId>) -> NodeId {
+pub fn AtPlace(
+    place: Prop<Place>,
+    /// Whether a place that changes may become a bar of pieces.
+    #[prop(default = false)]
+    pieces: bool,
+    #[prop(children)] content: Build<NodeId>,
+) -> NodeId {
     match place {
         Prop::Static(place) => Placed::Fixed(place),
-        place => Placed::Changing(place.memo()),
+        place => Placed::Changing(place.memo(), pieces),
     }
     .provide();
     content.call()
