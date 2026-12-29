@@ -253,6 +253,8 @@ pub struct Instance {
     /// What each of its surfaces shows: the texture it presented last, until it lets the surface
     /// go and its host no longer keeps it (`retain`).
     presented: BTreeMap<u32, PresentedTexture>,
+    /// What each showed as its host last said (`hold_back`), while it takes presents in late.
+    before: Option<BTreeMap<u32, PresentedTexture>>,
     /// The surfaces it let go of whose texture stays until its host says whether it keeps them
     /// (`retain`).
     released: BTreeSet<u32>,
@@ -320,6 +322,7 @@ pub fn spawn(source: Source, config: Config, wake: Wake) -> Result<Instance, Str
         granted,
         regrants,
         presented: BTreeMap::new(),
+        before: None,
         released: BTreeSet::new(),
         holding: false,
         imports,
@@ -478,7 +481,14 @@ impl Instance {
     /// its display gave it, or None if it never presented that surface, or let it go and its
     /// host no longer keeps it (`retain`).
     pub fn surface(&self, surface: u32) -> Option<&PresentedTexture> {
-        self.presented.get(&surface)
+        let presented = self.before.as_ref().unwrap_or(&self.presented);
+        presented.get(&surface)
+    }
+
+    /// Has its surfaces show what they do now, whatever it presents, until this is called again: with
+    /// `late` unset they show what it presents as it comes.
+    pub fn hold_back(&mut self, late: bool) {
+        self.before = late.then(|| self.presented.clone());
     }
 
     /// Offers it `texture` as the image `image`, which its gpu imports by that id

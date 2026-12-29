@@ -1448,6 +1448,9 @@ impl<G: Inline> Core<G> {
         // What came before the frame the root hears before it, so the frame asks an app that said
         // it needs one, and not the next.
         self.take_in();
+        // A present the root takes in with its next frame shows from that one on too.
+        #[cfg(not(target_arch = "wasm32"))]
+        self.sandbox.hold_back(request.presents_late);
         let ticket = frames::embed::frame(&mut self.connection, request);
         self.drawing = Some(Drawing {
             ticket,

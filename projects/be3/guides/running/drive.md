@@ -351,7 +351,8 @@ again. With the clock stopped:
 poll, rather than as it settles the frame the app laid out in: a frame is then drawn between
 an app's layout and its present, as one is when a present misses its frame's deadline, which a
 stopped clock never lets happen (projects/be3/guides/apps/runtime.md, Layout and present commits). The root
-takes in its own apps' presents the same way (`frame-request.presents-late`). Busy names
+takes in its own apps' presents the same way (`frame-request.presents-late`), and natively what
+they presented shows from the frame that takes it in on (`Instance::hold_back`). Busy names
 the app whose present is held. `drive present now` takes them in as they come again.
 
 `drive store hold` holds the device's storage, as a slow disk would (`Lifecycle::SavesHeld`,
