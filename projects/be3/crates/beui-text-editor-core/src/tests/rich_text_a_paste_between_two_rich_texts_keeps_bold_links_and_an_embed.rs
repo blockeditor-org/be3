@@ -1,4 +1,5 @@
-use be_lib_ui_types::clipboard::{ClipFormat, Uuid};
+use be_lib_ui_types::clipboard::ClipFormat;
+use uuid::Uuid;
 
 use super::*;
 
