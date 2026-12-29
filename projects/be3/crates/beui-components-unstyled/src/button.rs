@@ -24,14 +24,9 @@ pub struct ButtonHandle {
     pub glyph: Memo<Option<Glyph>>,
     pub icon_only: Memo<bool>,
     pub tooltip: Memo<String>,
-    /// Whether what the button opens is open, for one that opens something.
-    pub open: Option<Binding<bool>>,
-}
-
-impl ButtonHandle {
-    pub fn is_open(&self) -> bool {
-        self.open.is_some_and(|open| open.get())
-    }
+    /// Whether it looks held down: while it is pressed, and while what it opens is open beside it.
+    /// A sheet covers it, so under one it isn't.
+    pub held: Memo<bool>,
 }
 
 /// The root a button is placed in, before its popup, whose popup it opens.
@@ -45,6 +40,8 @@ pub enum Opens {
 #[derive(Clone, Copy)]
 pub(crate) struct Trigger {
     pub(crate) open: Binding<bool>,
+    /// Whether that is open beside the button, rather than as a sheet.
+    pub(crate) dropped: Memo<bool>,
     /// Where the popup hangs from: filled with the button.
     pub(crate) node: NodeRef,
 }
@@ -187,6 +184,8 @@ pub fn Button(
         node
     }));
 
+    let held =
+        create_memo(move || active.get() || trigger.is_some_and(|trigger| trigger.dropped.get()));
     let content_node = face.map(|build| {
         build.call(ButtonHandle {
             hovered: hovered.read_only(),
@@ -198,7 +197,7 @@ pub fn Button(
             glyph,
             icon_only,
             tooltip,
-            open: trigger.map(|trigger| trigger.open),
+            held,
         })
     });
 

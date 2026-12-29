@@ -249,7 +249,7 @@ fn ActionPin(
                     glyph,
                     icon_only,
                     tooltip,
-                    open: None,
+                    held: create_memo(move || active.get()),
                 };
                 view! {
                     <ButtonFace handle={face} role={role} pressed={checked} />
