@@ -45,7 +45,7 @@ fn every_tool_of_an_upright_bar_over_a_page_goes_from_side_to_side() {
     harness
         .context()
         .windows()
-        .set_hosted_effect(Some(be_lib_glass_look::NAME));
+        .set_hosted_effect(crate::WindowId::MAIN, Some(be_lib_glass_look::NAME));
     harness.frame(Vec::new());
     harness.settle();
     let rect = |name: &str| harness.rect(harness.find(name));
