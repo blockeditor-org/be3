@@ -31,7 +31,7 @@ use super::text::{EntityText, text_region, writes};
 use crate::freehand::LiveStroke;
 use crate::raster::PixelTool;
 use beui::clipboard::formats;
-use beui::{ClipItem, Sides};
+use beui::{ClipItem, Color32, Sides};
 
 const ITEM_MARGIN: f32 = 2.0;
 
@@ -857,14 +857,23 @@ fn entity_of(state: CanvasState, id: Uuid) -> Memo<Option<CanvasEntity>> {
 }
 
 pub(crate) fn palette(theme: &be_sdk_beui::beui::styled::ThemeStore) -> Palette {
+    let selection = beui::reactive::resolve_color(theme.accent.get());
     Palette {
         auto: beui::reactive::resolve_color(theme.text.get()),
         surface: beui::reactive::resolve_color(theme.surface.get()),
         control: beui::reactive::resolve_color(theme.control.get()),
         border: beui::reactive::resolve_color(theme.border.get()),
         muted: beui::reactive::resolve_color(theme.text_muted.get()),
+        shade: beui::reactive::resolve_color(theme.shade.get()),
+        selection,
+        selecting: match theme.lined.get() {
+            true => Color32::TRANSPARENT,
+            false => selection.scale_alpha(SELECTING_ALPHA),
+        },
     }
 }
+
+const SELECTING_ALPHA: f32 = 0.11;
 
 fn content_bounds(entity: CanvasEntity) -> Rect {
     match entity.shape {

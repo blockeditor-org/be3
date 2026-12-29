@@ -1,3 +1,6 @@
+use std::cell::Cell;
+use std::rc::Rc;
+
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::{Color, Color32, ColorDefinitions, ColorVar, MainPointer, SchemeColors};
@@ -9,11 +12,12 @@ use crate::tokens::{Length, Size, Space};
 pub use beui_view::types::ThemeKind;
 
 /// The theme's colour tokens; the one place theme colours live. The built-in
-/// themes (`DARK`, `OLED`, `LIGHT`, `EPAPER`) are literal. A document with no
-/// `ThemeProvider` uses references instead (one CSS-style variable per token,
+/// themes (`DARK`, `OLED`, `LIGHT`, `EPAPER`) are literal. A document
+/// uses references instead (one CSS-style variable per token,
 /// light values from `LIGHT` or `EPAPER`, dark from `DARK` or `OLED`), so the
 /// colour scheme picks between them on either core and a prerendered page hydrates
-/// unchanged. Add a field, with a value in every built-in theme, for a colour that
+/// unchanged. So does each `ThemeProvider`, with variables of its own that are its
+/// theme's in either scheme. Add a field, with a value in every built-in theme, for a colour that
 /// belongs to the theme rather than to one component.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Theme {
@@ -31,11 +35,17 @@ pub struct Theme {
     pub menu_line: Color32,
     pub text: Color32,
     pub text_muted: Color32,
+    /// What need not be read: a separator in a text, what is not available.
+    pub text_faint: Color32,
     pub accent: Color32,
     pub accent_hover: Color32,
     pub accent_active: Color32,
     pub accent_soft: Color32,
-    pub accent_soft_hover: Color32,
+    /// What is chosen: a row, a tile, a segment. `accent_soft` is only tinted.
+    pub picked: Color32,
+    pub picked_hover: Color32,
+    /// Behind selected text.
+    pub selection: Color32,
     pub on_accent: Color32,
     pub danger: Color32,
     pub danger_fill: Color32,
@@ -58,8 +68,11 @@ pub struct Theme {
     pub track_hover: Color32,
     pub knob: Color32,
     /// Whether every piece of a window is the one white, told apart by lines alone: a seam is a
-    /// hairline, and a row of pieces ends in one.
+    /// hairline, and a row of pieces ends in one. A chart's bars are told apart by
+    /// stripes then, and the keyboard focus ring keeps a gap from the solid fill it is on or around.
     pub lined: bool,
+    /// Around a control, and around a fill that says something, a hovered one, a tinted one or a
+    /// track (`ColorRole::marks`), where the fill alone would not show it.
     pub control_outline: Option<Color32>,
     pub knob_outline: Option<Color32>,
     pub dim: Color32,
@@ -95,11 +108,14 @@ impl Theme {
         menu_line: Color32::from_rgba_unmultiplied(141, 153, 174, 153),
         text: Color32::from_rgb(230, 235, 243),
         text_muted: Color32::from_rgb(141, 153, 174),
+        text_faint: Color32::from_rgb(42, 50, 64),
         accent: Color32::from_rgb(82, 137, 255),
         accent_hover: Color32::from_rgb(110, 159, 255),
         accent_active: Color32::from_rgb(58, 106, 212),
         accent_soft: Color32::from_rgb(33, 48, 84),
-        accent_soft_hover: Color32::from_rgb(44, 63, 108),
+        picked: Color32::from_rgb(33, 48, 84),
+        picked_hover: Color32::from_rgb(44, 63, 108),
+        selection: Color32::from_rgb(33, 48, 84),
         on_accent: Color32::from_rgb(247, 250, 255),
         danger: Color32::from_rgb(255, 118, 117),
         danger_fill: Color32::from_rgb(214, 62, 62),
@@ -144,11 +160,14 @@ impl Theme {
         menu_line: Color32::from_rgba_unmultiplied(141, 153, 174, 153),
         text: Color32::from_rgb(230, 235, 243),
         text_muted: Color32::from_rgb(141, 153, 174),
+        text_faint: Color32::from_rgb(40, 45, 55),
         accent: Color32::from_rgb(82, 137, 255),
         accent_hover: Color32::from_rgb(110, 159, 255),
         accent_active: Color32::from_rgb(58, 106, 212),
         accent_soft: Color32::from_rgb(22, 34, 62),
-        accent_soft_hover: Color32::from_rgb(32, 48, 86),
+        picked: Color32::from_rgb(22, 34, 62),
+        picked_hover: Color32::from_rgb(32, 48, 86),
+        selection: Color32::from_rgb(22, 34, 62),
         on_accent: Color32::from_rgb(247, 250, 255),
         danger: Color32::from_rgb(255, 118, 117),
         danger_fill: Color32::from_rgb(214, 62, 62),
@@ -193,11 +212,14 @@ impl Theme {
         menu_line: Color32::from_rgb(208, 214, 224),
         text: Color32::from_rgb(24, 29, 38),
         text_muted: Color32::from_rgb(92, 102, 120),
+        text_faint: Color32::from_rgb(208, 214, 224),
         accent: Color32::from_rgb(37, 99, 235),
         accent_hover: Color32::from_rgb(29, 84, 210),
         accent_active: Color32::from_rgb(24, 70, 180),
         accent_soft: Color32::from_rgb(214, 228, 255),
-        accent_soft_hover: Color32::from_rgb(196, 214, 252),
+        picked: Color32::from_rgb(214, 228, 255),
+        picked_hover: Color32::from_rgb(196, 214, 252),
+        selection: Color32::from_rgb(214, 228, 255),
         on_accent: Color32::WHITE,
         danger: Color32::from_rgb(200, 40, 40),
         danger_fill: Color32::from_rgb(200, 40, 40),
@@ -229,47 +251,52 @@ impl Theme {
         syntax: LIGHT_SYNTAX,
     };
 
-    /// For an e-paper panel, which shows solid white and solid black best: grey is only for
-    /// antialiasing and small parts, and nothing is dimmed, so what opens over a page has a line
-    /// around it.
+    /// For an e-paper panel, which shows solid white and solid black best: what is chosen or pressed
+    /// is black, with what lies on it in the colours of `PICKED_ON_PAPER`, what the pointer is over
+    /// or only has a tint is white with an outline, and all else is white. Grey is only for
+    /// antialiasing, small parts and selected text. Nothing is dimmed, so what opens over a page has
+    /// a line around it.
     pub const EPAPER: Theme = Theme {
         kind: ThemeKind::EPaper,
         background: Color32::WHITE,
         surface: Color32::WHITE,
         control: Color32::WHITE,
         shade: Color32::WHITE,
-        hover: Color32::from_gray(232),
-        pressed: Color32::from_gray(200),
+        hover: Color32::WHITE,
+        pressed: Color32::BLACK,
         border: Color32::BLACK,
         window_edge: Color32::BLACK,
         menu_line: Color32::BLACK,
         text: Color32::BLACK,
         text_muted: Color32::from_gray(80),
+        text_faint: Color32::from_gray(80),
         accent: Color32::BLACK,
-        accent_hover: Color32::from_gray(64),
-        accent_active: Color32::from_gray(100),
-        accent_soft: Color32::from_gray(212),
-        accent_soft_hover: Color32::from_gray(192),
+        accent_hover: Color32::BLACK,
+        accent_active: Color32::BLACK,
+        accent_soft: Color32::WHITE,
+        picked: Color32::BLACK,
+        picked_hover: Color32::BLACK,
+        selection: Color32::from_gray(212),
         on_accent: Color32::WHITE,
         danger: Color32::BLACK,
         danger_fill: Color32::BLACK,
-        danger_fill_hover: Color32::from_gray(64),
-        danger_fill_active: Color32::from_gray(100),
-        danger_soft: Color32::from_gray(212),
+        danger_fill_hover: Color32::BLACK,
+        danger_fill_active: Color32::BLACK,
+        danger_soft: Color32::WHITE,
         on_danger: Color32::WHITE,
         warning: Color32::from_gray(80),
         success: Color32::from_gray(80),
-        chart_1: Color32::from_gray(0),
-        chart_2: Color32::from_gray(150),
-        chart_3: Color32::from_gray(46),
-        chart_4: Color32::from_gray(214),
-        chart_5: Color32::from_gray(113),
-        chart_6: Color32::from_gray(182),
+        chart_1: Color32::BLACK,
+        chart_2: Color32::BLACK,
+        chart_3: Color32::BLACK,
+        chart_4: Color32::BLACK,
+        chart_5: Color32::BLACK,
+        chart_6: Color32::BLACK,
         scroll_thumb: Color32::BLACK,
-        scroll_thumb_hover: Color32::from_gray(64),
-        scroll_thumb_active: Color32::from_gray(100),
-        track: Color32::from_gray(200),
-        track_hover: Color32::from_gray(176),
+        scroll_thumb_hover: Color32::BLACK,
+        scroll_thumb_active: Color32::BLACK,
+        track: Color32::WHITE,
+        track_hover: Color32::WHITE,
         knob: Color32::WHITE,
         lined: true,
         control_outline: Some(Color32::BLACK),
@@ -279,6 +306,67 @@ impl Theme {
         scrim_soft: Color32::TRANSPARENT,
         scrim_strong: Color32::WHITE,
         syntax: EPAPER_SYNTAX,
+    };
+
+    /// What lies on something `picked` or `pressed` is drawn in, where that is another ground than
+    /// a page's.
+    pub(crate) const fn on_picked(kind: ThemeKind) -> Option<Self> {
+        match kind {
+            ThemeKind::EPaper => Some(Self::PICKED_ON_PAPER),
+            ThemeKind::Dark | ThemeKind::OledDark | ThemeKind::Light => None,
+        }
+    }
+
+    const PICKED_ON_PAPER: Theme = Theme {
+        kind: ThemeKind::EPaper,
+        background: Color32::BLACK,
+        surface: Color32::BLACK,
+        control: Color32::BLACK,
+        shade: Color32::BLACK,
+        hover: Color32::BLACK,
+        pressed: Color32::BLACK,
+        border: Color32::WHITE,
+        window_edge: Color32::WHITE,
+        menu_line: Color32::WHITE,
+        text: Color32::WHITE,
+        text_muted: Color32::from_gray(190),
+        text_faint: Color32::from_gray(190),
+        accent: Color32::WHITE,
+        accent_hover: Color32::WHITE,
+        accent_active: Color32::WHITE,
+        accent_soft: Color32::BLACK,
+        picked: Color32::BLACK,
+        picked_hover: Color32::BLACK,
+        selection: Color32::from_gray(70),
+        on_accent: Color32::BLACK,
+        danger: Color32::WHITE,
+        danger_fill: Color32::WHITE,
+        danger_fill_hover: Color32::WHITE,
+        danger_fill_active: Color32::WHITE,
+        danger_soft: Color32::BLACK,
+        on_danger: Color32::BLACK,
+        warning: Color32::from_gray(190),
+        success: Color32::from_gray(190),
+        chart_1: Color32::WHITE,
+        chart_2: Color32::WHITE,
+        chart_3: Color32::WHITE,
+        chart_4: Color32::WHITE,
+        chart_5: Color32::WHITE,
+        chart_6: Color32::WHITE,
+        scroll_thumb: Color32::WHITE,
+        scroll_thumb_hover: Color32::WHITE,
+        scroll_thumb_active: Color32::WHITE,
+        track: Color32::BLACK,
+        track_hover: Color32::BLACK,
+        knob: Color32::BLACK,
+        lined: true,
+        control_outline: Some(Color32::WHITE),
+        knob_outline: Some(Color32::WHITE),
+        dim: Color32::TRANSPARENT,
+        scrim: Color32::TRANSPARENT,
+        scrim_soft: Color32::TRANSPARENT,
+        scrim_strong: Color32::BLACK,
+        syntax: PICKED_ON_PAPER_SYNTAX,
     };
 }
 
@@ -342,6 +430,17 @@ const EPAPER_SYNTAX: SyntaxColors = SyntaxColors {
     ..SyntaxColors::uniform(Color::BLACK)
 };
 
+const PICKED_ON_PAPER_SYNTAX: SyntaxColors = SyntaxColors {
+    comment: Color::literal(Color32::from_gray(190)),
+    punctuation: Color::literal(Color32::from_gray(190)),
+    markdown_symbol: Color::literal(Color32::from_gray(190)),
+    invisible: Color::literal(Color32::from_gray(110)),
+    ..SyntaxColors::uniform(Color::WHITE)
+};
+
+// What lies on something chosen or pressed is drawn in it.
+beui_view::types::color_palette!(pub(crate) PICKED);
+
 macro_rules! color_roles {
     (roles: [$($role:ident),* $(,)?], outlines: [$($outline:ident),* $(,)?], syntax: [$($syntax:ident),* $(,)?] $(,)?) => {
         #[allow(non_upper_case_globals)]
@@ -386,36 +485,36 @@ macro_rules! color_roles {
                 }
             }
 
-            pub fn referenced(kind: ThemeKind, light: &Theme, dark: &Theme) -> Self {
+            fn named(light: &Theme, dark: &Theme, vars: Vars) -> Self {
                 Self {
-                    kind,
-                    referenced: true,
+                    kind: light.kind,
+                    referenced: vars == Vars::Document,
                     lined: light.lined,
-                    $($role: role_vars::$role.color(),)*
+                    $($role: vars.of(role_vars::$role).color(),)*
                     $($outline: (light.$outline.is_some() || dark.$outline.is_some())
-                        .then(|| role_vars::$outline.color()),)*
+                        .then(|| vars.of(role_vars::$outline).color()),)*
                     syntax: SyntaxColors {
-                        $($syntax: syntax_vars::$syntax.color(),)*
+                        $($syntax: vars.of(syntax_vars::$syntax).color(),)*
                     },
                 }
             }
         }
 
         impl Theme {
-            pub fn definitions(light: &Theme, dark: &Theme) -> ColorDefinitions {
+            fn definitions(light: &Theme, dark: &Theme, vars: Vars) -> ColorDefinitions {
                 let syntax = |color: Color| color.as_literal().unwrap_or(Color32::TRANSPARENT);
                 let outline = |color: Option<Color32>| color.unwrap_or(Color32::TRANSPARENT);
                 ColorDefinitions::from_iter([
                     $((
-                        role_vars::$role,
+                        vars.of(role_vars::$role),
                         SchemeColors::new(light.$role, dark.$role),
                     ),)*
                     $((
-                        role_vars::$outline,
+                        vars.of(role_vars::$outline),
                         SchemeColors::new(outline(light.$outline), outline(dark.$outline)),
                     ),)*
                     $((
-                        syntax_vars::$syntax,
+                        vars.of(syntax_vars::$syntax),
                         SchemeColors::new(syntax(light.syntax.$syntax), syntax(dark.syntax.$syntax)),
                     ),)*
                 ])
@@ -426,10 +525,48 @@ macro_rules! color_roles {
 
 pub type ThemeStore = ThemeTokensStore;
 
+/// Whose variables a theme's colours are in: the document's, or a provider's of its own.
+#[derive(Clone, Copy, PartialEq)]
+enum Vars {
+    Document,
+    Provider(u32),
+}
+
+impl Vars {
+    fn of(self, var: ColorVar) -> ColorVar {
+        match self {
+            Vars::Document => var,
+            Vars::Provider(number) => var.numbered(number),
+        }
+    }
+
+    /// Defines them as `themes`, light and dark, says, and what they are on something picked.
+    fn define(self, themes: Memo<(Theme, Theme)>) {
+        define_colors(create_memo(move || {
+            let (light, dark) = themes.get();
+            Theme::definitions(&light, &dark, self)
+        }));
+        define_palette(
+            PICKED,
+            create_memo(move || {
+                let (light, dark) = themes.get();
+                let on = |theme: &Theme| Theme::on_picked(theme.kind);
+                match (on(&light), on(&dark)) {
+                    (None, None) => ColorDefinitions::default(),
+                    (on_light, on_dark) => {
+                        let (light, dark) = (on_light.unwrap_or(light), on_dark.unwrap_or(dark));
+                        Theme::definitions(&light, &dark, self)
+                    }
+                }
+            }),
+        );
+    }
+}
+
 color_roles! {
     roles: [
-        background, surface, control, shade, hover, pressed, border, window_edge, menu_line, text, text_muted, accent,
-        accent_hover, accent_active, accent_soft, accent_soft_hover, on_accent, danger, danger_fill,
+        background, surface, control, shade, hover, pressed, border, window_edge, menu_line, text, text_muted, text_faint, accent,
+        accent_hover, accent_active, accent_soft, picked, picked_hover, selection, on_accent, danger, danger_fill,
         danger_fill_hover, danger_fill_active, danger_soft, on_danger, warning, success, chart_1,
         chart_2, chart_3, chart_4, chart_5, chart_6,
         scroll_thumb, scroll_thumb_hover, scroll_thumb_active, track, track_hover, knob, dim, scrim, scrim_soft,
@@ -452,8 +589,19 @@ impl Default for Theme {
 
 #[component]
 pub fn ThemeProvider(theme: Prop<Theme>, #[prop(children)] content: Build<NodeId>) -> NodeId {
-    let store = ThemeStore::new(ThemeTokens::literal(&theme.get_untracked()));
-    create_effect(move || store.set(ThemeTokens::literal(&theme.get())));
+    let providers = tree_local(|| Rc::new(Cell::new(0)));
+    let vars = Vars::Provider(providers.replace(providers.get() + 1));
+    let themes = create_memo(move || {
+        let theme = theme.get();
+        (theme, theme)
+    });
+    vars.define(themes);
+    let named = move || {
+        let (light, dark) = themes.get();
+        ThemeTokens::named(&light, &dark, vars)
+    };
+    let store = ThemeStore::new(untrack(named));
+    create_effect(move || store.set(named()));
     provide_context(store);
     content.call()
 }
@@ -472,14 +620,19 @@ pub fn knob_border(theme: &ThemeStore) -> Memo<Option<Border>> {
     create_memo(move || outline.get().map(|_| Border::new(ColorRole::KnobOutline)))
 }
 
-pub(crate) fn field_border(disabled: bool, focused: bool, hovered: bool) -> ColorRole {
-    if disabled {
-        return ColorRole::Border;
-    }
+/// The line around a field. One the pointer is over keeps a `lined` theme's, which a muted colour
+/// would only weaken.
+pub(crate) fn field_border(
+    theme: &ThemeStore,
+    disabled: bool,
+    focused: bool,
+    hovered: bool,
+) -> ColorRole {
     match (focused, hovered) {
+        _ if disabled => ColorRole::Border,
         (true, _) => ColorRole::Accent,
-        (false, true) => ColorRole::TextMuted,
-        (false, false) => ColorRole::Border,
+        (false, true) if !theme.lined.get() => ColorRole::TextMuted,
+        (false, _) => ColorRole::Border,
     }
 }
 
@@ -533,10 +686,22 @@ pub fn define_themed_colors(definitions: ThemedDefinitions) {
 }
 
 impl ThemeTokensStore {
+    /// What `color`, which something has of its own, is drawn as: the colour of text on e-paper,
+    /// which would only dither it.
+    pub fn own_color(&self, color: Color32) -> Color {
+        match self.lined.get() {
+            true => self.text.get(),
+            false => color.into(),
+        }
+    }
+
+    /// A caller's own colour for each theme, in `var` as it has `define_themed_colors` define it: on
+    /// e-paper an `own_color`.
     pub fn themed(&self, var: ColorVar, literal: impl FnOnce(ThemeKind) -> Color32) -> Color {
-        match self.referenced.get() {
-            true => var.color(),
-            false => literal(self.kind.get()).into(),
+        match (self.lined.get(), self.referenced.get()) {
+            (true, _) => self.text.get(),
+            (false, true) => var.color(),
+            (false, false) => literal(self.kind.get()).into(),
         }
     }
 }
@@ -546,13 +711,13 @@ fn tree_theme_store() -> ThemeStore {
         let preferences = use_preferences();
         let kind = create_memo(move || preferences.get().theme);
         let themes = create_memo(move || scheme_themes(kind.get()));
-        define_colors(create_memo(move || {
-            let (light, dark) = themes.get();
-            Theme::definitions(&light, &dark)
-        }));
+        Vars::Document.define(themes);
         let referenced = move || {
             let (light, dark) = themes.get();
-            ThemeTokens::referenced(kind.get(), &light, &dark)
+            ThemeTokens {
+                kind: kind.get(),
+                ..ThemeTokens::named(&light, &dark, Vars::Document)
+            }
         };
         let store = ThemeStore::new(untrack(referenced));
         create_effect(move || store.set(referenced()));

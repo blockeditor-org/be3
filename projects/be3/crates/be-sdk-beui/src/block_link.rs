@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use be_sdk_ui::{BlockLabel, BlockTypes, Reach};
 use beui::reactive::*;
 use beui::styled::*;
-use beui::{Color32, NodeId, ThemeKind};
+use beui::{Color32, NodeId};
 
 use crate::{BlockList, BlockQuery, ChildTarget, Editor, LiveExt};
 
@@ -27,13 +27,11 @@ pub fn label_glyph(label: &BlockLabel) -> Option<Glyph> {
     }
 }
 
-/// What a block's icon is drawn in: the `color` it or its type chose, but plain text on
-/// e-paper, which would only dither it.
+/// What a block's icon is drawn in: the `color` it or its type chose.
 pub fn block_icon_color(theme: &ThemeStore, color: Option<[u8; 3]>) -> TextColor {
     match color {
         None => TextColor::Muted,
-        Some(_) if theme.kind.get() == ThemeKind::EPaper => TextColor::Default,
-        Some([r, g, b]) => TextColor::Custom(Color32::from_rgb(r, g, b).into()),
+        Some([r, g, b]) => TextColor::Custom(theme.own_color(Color32::from_rgb(r, g, b))),
     }
 }
 

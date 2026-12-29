@@ -94,7 +94,7 @@ fn track_fill(disabled: bool, on: bool, hovered: bool) -> ColorRole {
     if disabled {
         return match on {
             true => ColorRole::AccentSoft,
-            false => ColorRole::Border,
+            false => ColorRole::Track,
         };
     }
     match (on, hovered) {

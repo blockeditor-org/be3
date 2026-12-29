@@ -1809,7 +1809,7 @@ fn DayField() -> NodeId {
     });
     view! {
         <List spacing=SECTION_SPACING>
-            <DateTimePicker value={day} parts=DateTimeParts::Date label="Day" today={Some(today)} />
+            <DateTimePicker @test_id="demo.day" value={day} parts=DateTimeParts::Date label="Day" today={Some(today)} />
             <Text style=TextStyle::CAPTION>{day_text}</Text>
         </List>
     }
@@ -3841,7 +3841,7 @@ fn ScrollRowFace(
         false => TextColor::Muted,
     });
     let fill_color = create_memo(move || match (selected.get(), hovered.get()) {
-        (true, _) => ColorRole::AccentSoft,
+        (true, _) => ColorRole::Picked,
         (false, true) => ColorRole::State(StateShade::Hover),
         (false, false) => ColorRole::None,
     });

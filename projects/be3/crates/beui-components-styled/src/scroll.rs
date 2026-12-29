@@ -4,7 +4,7 @@ use crate::list::List;
 use crate::overscroll::RubberBand;
 use crate::scrollbar::Scrollbar;
 use crate::text::{Icon, Text};
-use crate::theme::{SCROLL_FADE, SCROLLBAR_WIDTH, ThemeKind, use_theme};
+use crate::theme::{SCROLL_FADE, SCROLLBAR_WIDTH, use_theme};
 use crate::tokens::{Size, Space, Stroke};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::ScrollHandle;
@@ -127,10 +127,10 @@ pub(crate) fn fade_edges(
     direction: Prop<Direction>,
     position: Memo<ScrollPosition>,
 ) -> Memo<Sides> {
-    let theme = use_theme().kind;
-    create_memo(move || match theme.get() {
-        ThemeKind::EPaper => Sides::ZERO,
-        _ => faded(direction.get(), position.get()),
+    let lined = use_theme().lined;
+    create_memo(move || match lined.get() {
+        true => Sides::ZERO,
+        false => faded(direction.get(), position.get()),
     })
 }
 

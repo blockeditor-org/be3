@@ -424,7 +424,10 @@ fn Clip(
     let face = view! {
         <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
             <Frame
-                fill=ColorRole::Control
+                fill={move || match selected.get() {
+                    true => ColorRole::Picked,
+                    false => ColorRole::Control,
+                }}
                 radius=CLIP_RADIUS
                 border={move || match selected.get() {
                     true => Border::FOCUS,

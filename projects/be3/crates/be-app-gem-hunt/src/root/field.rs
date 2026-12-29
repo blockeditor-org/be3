@@ -78,10 +78,9 @@ fn Cell(looks: Memo<Vec<Look>>, cell: u16, dig: Rc<dyn Fn(u16)>) -> NodeId {
     };
     let glyph = move || matches!(look.get(), Look::Gem | Look::Buried).then_some(ICON_GEM);
     let fill = move || match look.get() {
-        Look::Gem => ColorRole::Accent,
-        Look::Buried => ColorRole::AccentSoft,
+        Look::Gem => ColorRole::Picked,
         Look::Near(_) => ColorRole::Shade,
-        Look::Hidden { .. } => ColorRole::None,
+        Look::Hidden { .. } | Look::Buried => ColorRole::None,
     };
     let near = create_memo(move || match look.get() {
         Look::Near(near) if near > 0 => near.to_string(),

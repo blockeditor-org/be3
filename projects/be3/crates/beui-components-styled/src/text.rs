@@ -8,7 +8,7 @@ use beui_view::types::{FontFamily, FontId, Overflow, TextAlign};
 use beui_view::types::{TextCaret, TextMark, TextScale};
 
 use crate::frame::ColorRole;
-use crate::material::{READABLE, SEEN, held};
+use crate::material::{READABLE, SEEN, has_glass, held};
 use crate::theme::{ThemeStore, use_theme};
 use crate::tokens::{Size, Space};
 use beui_view::types::SpanBackground;
@@ -159,7 +159,7 @@ impl TextColor {
             TextColor::None => Color::TRANSPARENT,
             TextColor::Default => theme.text.get(),
             TextColor::Muted => theme.text_muted.get(),
-            TextColor::Faint => theme.border.get(),
+            TextColor::Faint => theme.text_faint.get(),
             TextColor::Accent => theme.accent.get(),
             TextColor::OnAccent => theme.on_accent.get(),
             TextColor::OnDanger => theme.on_danger.get(),
@@ -431,7 +431,7 @@ fn use_ink(least: f32) -> impl Fn(TextColor) -> Color + Copy + 'static {
     move |role| match role {
         // Faint is for what need not be read.
         TextColor::None | TextColor::Faint => role.resolve(&theme),
-        role if on_glass.is_some_and(|OnGlass(on)| on.get()) => {
+        role if on_glass.is_some_and(|OnGlass(on)| on.get()) && has_glass(theme.kind.get()) => {
             let color = resolve_color(role.resolve(&theme));
             Color::literal(held(color, theme.kind.get(), least))
         }
