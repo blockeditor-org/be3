@@ -29,8 +29,8 @@ pub struct DocumentInput {
     pub(crate) screen_pointer: Option<Pos2>,
     pub(crate) last_pointer: Option<beui_types::PointerSample>,
     pub(crate) acted: Acted,
-    /// The frame, by its clock, that last took a press or its release: what moves the focus in it
-    /// does so for a person.
+    /// The frame, by its clock, that last took a press or its release, or a key pressed: what
+    /// moves the focus in it does so for a person.
     pub(crate) pressed_in: Option<Instant>,
     pub(crate) focus_dirty: bool,
     pub(crate) focus_wanted: Option<NodeId>,

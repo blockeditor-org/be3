@@ -201,6 +201,11 @@ pub(crate) fn screen() -> ScreenRequest {
     }
 }
 
+/// Placed active, as the `serial`th that was entered.
+fn entered(serial: u64) -> ChildMode {
+    ChildMode::Active(serial.try_into().expect("a serial grows from 1"))
+}
+
 fn rect(min: (f32, f32), max: (f32, f32)) -> Rect {
     Rect::from_min_max(pos2(min.0, min.1), pos2(max.0, max.1))
 }

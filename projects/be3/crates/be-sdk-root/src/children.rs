@@ -62,6 +62,7 @@ use std::{
     cell::{Cell, RefCell},
     collections::VecDeque,
     future::Future,
+    num::NonZeroU64,
     pin::Pin,
     rc::{Rc, Weak},
     task::{Context, Poll, Waker},
@@ -227,12 +228,11 @@ pub struct Children {
     panel_reports: HashMap<(EditorInstanceId, ViewId, ChildId), PanelReport>,
     /// What the stack's instance was told last of each view's children (`stack.show-children`).
     told: HashMap<(EditorInstanceId, ViewId), Vec<ShownChild>>,
-    /// The children placed active that were taken back (`revoke`), and how they were placed then:
-    /// they are passive until placed otherwise, as where they are entered anew.
-    revoked: HashMap<(EditorInstanceId, ViewId, ChildId), ChildMode>,
+    /// The children placed active that were taken back (`revoke`): they are passive.
+    revoked: TakenBack,
     /// The children that took their placer's frame and were taken back from it (`revoke`): they
-    /// show in their place until placed otherwise.
-    frame_revoked: HashMap<(EditorInstanceId, ViewId, ChildId), ChildMode>,
+    /// show in their place.
+    frame_revoked: TakenBack,
     /// The highest `keyboard-ask` serial of each editor's placements the root acted on.
     asked: HashMap<EditorInstanceId, u64>,
     /// Each editor's latest ask, by the child it names, until the child takes the keyboard or
@@ -1528,11 +1528,7 @@ impl Child {
     /// taken back from it, its editor open); empty otherwise, as for one in a frame of its own
     /// whose dock joined its placer's, whose menu its tabs show. One in a dock's tab that is still
     /// loading may yet join it: its placer hears of its menu once that is known.
-    fn frame_state(
-        &self,
-        frame_revoked: &HashMap<(EditorInstanceId, ViewId, ChildId), ChildMode>,
-        docks: &Docks,
-    ) -> Vec<u8> {
+    fn frame_state(&self, frame_revoked: &TakenBack, docks: &Docks) -> Vec<u8> {
         let owns_frame = matches!(self.placement.mode, ChildMode::Active(_) | ChildMode::Live)
             && !frame_revoked.contains_key(&(self.placer, self.view, self.child))
             && self.hosted().is_some_and(|(app, editor)| {
@@ -1553,38 +1549,30 @@ impl Child {
     /// Whether its placer hears it is active, as be-host's status says: it takes the input
     /// (`takes_input`), and placed active, it still has the frame it took over, so the placer of
     /// one that gave the frame back (Escape, or the framework's exit) hears it let go.
-    fn active(
-        &self,
-        revoked: &HashMap<(EditorInstanceId, ViewId, ChildId), ChildMode>,
-        frame_revoked: &HashMap<(EditorInstanceId, ViewId, ChildId), ChildMode>,
-    ) -> bool {
+    fn active(&self, revoked: &TakenBack, frame_revoked: &TakenBack) -> bool {
         self.takes_input(revoked)
             && !(matches!(self.placement.mode, ChildMode::Active(_))
                 && frame_revoked.contains_key(&(self.placer, self.view, self.child)))
     }
 
-    /// The serial it is placed active with, once that was taken back, as its placer hears it: 0
-    /// for none.
-    fn taken_back(
-        &self,
-        revoked: &HashMap<(EditorInstanceId, ViewId, ChildId), ChildMode>,
-        frame_revoked: &HashMap<(EditorInstanceId, ViewId, ChildId), ChildMode>,
-    ) -> u64 {
+    /// The serial it is placed active with, once that was taken back, as its placer hears it.
+    fn taken_back(&self, revoked: &TakenBack, frame_revoked: &TakenBack) -> Option<NonZeroU64> {
         match self.placement.mode {
-            ChildMode::Active(entered) if !self.active(revoked, frame_revoked) => entered,
-            _ => 0,
+            ChildMode::Active(entered) if !self.active(revoked, frame_revoked) => Some(entered),
+            _ => None,
         }
     }
 
     /// Whether it takes the input where it is placed: placed to, and not taken back (`revoked`).
-    fn takes_input(
-        &self,
-        revoked: &HashMap<(EditorInstanceId, ViewId, ChildId), ChildMode>,
-    ) -> bool {
+    fn takes_input(&self, revoked: &TakenBack) -> bool {
         takes_input(self.placement.mode)
             && !revoked.contains_key(&(self.placer, self.view, self.child))
     }
 }
+
+/// Children that were taken back, by their placer, its view and themselves, and how each was placed
+/// then: it stays so until placed otherwise, as where it is entered anew.
+type TakenBack = HashMap<(EditorInstanceId, ViewId, ChildId), ChildMode>;
 
 /// What names the editor a place keeps (`Child::key`): its place, and what it shows.
 type ChildKey = (EditorInstanceId, ViewId, ChildId, Vec<u8>);
@@ -2111,7 +2099,7 @@ impl Children {
                             window: None,
                             shown_in: None,
                             active: takes_input(placement.mode),
-                            taken_back: 0,
+                            taken_back: None,
                             error: None,
                             reopens: false,
                             preview: ShownPreview::None,
@@ -2154,7 +2142,7 @@ impl Children {
                             }),
                             shown_in: None,
                             active: takes_input(placement.mode),
-                            taken_back: 0,
+                            taken_back: None,
                             error: None,
                             reopens: false,
                             preview: ShownPreview::None,
@@ -2183,7 +2171,7 @@ impl Children {
                             window: None,
                             shown_in: None,
                             active: false,
-                            taken_back: 0,
+                            taken_back: None,
                             error: Some(NOT_SHOWN_YET.to_owned()),
                             reopens: false,
                             preview: ShownPreview::None,
@@ -2447,7 +2435,7 @@ impl Children {
                     window: None,
                     shown_in,
                     active: true,
-                    taken_back: 0,
+                    taken_back: None,
                     error: None,
                     reopens: false,
                     preview: ShownPreview::None,
@@ -4706,8 +4694,8 @@ fn tab_screen(
 /// What decides which child takes a view's frame over (`framing`).
 struct Framing<'a> {
     /// The children taken back from their placers' frames, and as active children.
-    frame_revoked: &'a HashMap<(EditorInstanceId, ViewId, ChildId), ChildMode>,
-    revoked: &'a HashMap<(EditorInstanceId, ViewId, ChildId), ChildMode>,
+    frame_revoked: &'a TakenBack,
+    revoked: &'a TakenBack,
     /// The view of each editor that holds its content (`content_view`).
     content: &'a dyn Fn(EditorInstanceId) -> ViewId,
     /// Whether a child shows its screen, which draws the frame it takes.

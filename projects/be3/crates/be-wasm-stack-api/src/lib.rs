@@ -1517,8 +1517,8 @@ pub mod types {
         /// to its placer: a child placed active, live or in place.
         pub active: bool,
         /// The serial it is placed active with, once the root took that back
-        /// (`child-status.taken-back`): 0 for none.
-        pub taken_back: u64,
+        /// (`child-status.taken-back`).
+        pub taken_back: Option<std::num::NonZeroU64>,
         /// Why the root shows nothing of it, said for the person to read:
         /// its app could not start or stopped, or the root shows no such
         /// child yet.

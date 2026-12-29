@@ -86,7 +86,13 @@ pub(crate) fn TextSurface(state: State, content: NodeRef) -> NodeId {
             @node_ref={&surface}
             keyboard_on_focus=false
             @test_id={"text.surface"}
-            on_widget_press={move |widget: usize| focus_embed(state, widget)}
+            on_widget_press={move |widget: Option<usize>| match widget {
+                Some(widget) => focus_embed(state, widget),
+                None => {
+                    state.leave_embed();
+                    false
+                }
+            }}
             on_image_paste={move |image: PickedFile| paste_image(state, image)}
             block={embed_row}
             selected_widget={open_row}
@@ -129,7 +135,7 @@ fn caret_when_given_the_keyboard(state: State, content: NodeRef, surface: NodeRe
             let focus_in = |node: NodeRef| node.try_get().and_then(kept_focus_within).is_some();
             let find = state.text.find_open().get_untracked();
             let chosen = !empty && focus_in(content) && (find || !focus_in(surface));
-            if !chosen && state.focused_embed.get_untracked().is_none() {
+            if !chosen && state.entered.get_untracked().child().is_none() {
                 state.text.focus();
                 unseen.set(true);
             }

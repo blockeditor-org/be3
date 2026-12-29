@@ -21,7 +21,7 @@ fn a_preview_placed_live_while_its_thumbnail_renders_keeps_its_editor() {
     // opened afresh, it is drawn live, and its place among the renders is freed.
     let promoted = reconcile(
         vec![previewed],
-        vec![wanted(placed(place, ChildMode::Active(1)))],
+        vec![wanted(placed(place, entered(1)))],
         &[],
     );
     assert!(promoted.opened.is_empty());

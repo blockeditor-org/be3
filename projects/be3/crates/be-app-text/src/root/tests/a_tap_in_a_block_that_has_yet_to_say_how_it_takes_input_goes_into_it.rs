@@ -1,32 +1,13 @@
-use be_sdk_beui::testing::Host;
-use be_sdk_beui::testing::open;
-use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery, ChildContent, ChildMode};
+use be_sdk_beui::ChildMode;
 
 use super::*;
 
 #[test]
 fn a_tap_in_a_block_that_has_yet_to_say_how_it_takes_input_goes_into_it() {
-    let canvas = Uuid::from_u128(0x0a);
-    let host = Host::default();
-    host.set_editable(true);
-    host.set_organization_id(ORGANIZATION_ID);
-    let mut info = BlockInfo::new(canvas, Uuid::from_u128(7), BlockParent::Block(BLOCK_ID));
-    info.set_name("Canvas");
-    host.set_blocks(BlockQuery::References(BLOCK_ID), vec![info]);
-    let mut editor = BeuiTest::<TextRoot>::new(open(&host, BLOCK_ID))
-        .with_size(Vec2::new(411.0, 760.0))
-        .on_phone();
-    let url = block_url("https://example.com/", ORGANIZATION_ID, canvas);
-    editor.hold(None, TextBlock::of(&format!("above\n![Canvas]({url})\n")));
-    editor.run();
-    let placed = |editor: &BeuiTest<TextRoot>| {
-        editor
-            .placed(|content| matches!(content, ChildContent::Block { .. }))
-            .expect("the canvas is placed")
-    };
-    let shown = placed(&editor);
+    let mut editor = showing_a_canvas();
+    let shown = canvas_in(&editor);
     assert_eq!(shown.mode, ChildMode::Passive);
     editor.tap(shown.rect.center());
     editor.run();
-    assert_eq!(placed(&editor).mode, ChildMode::Active(1));
+    assert_eq!(canvas_in(&editor).mode, entered(1));
 }

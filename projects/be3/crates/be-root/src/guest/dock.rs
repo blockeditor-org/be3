@@ -395,7 +395,8 @@ impl RootDock {
             return opened.then_some(DOCK_LAYER);
         }
         let before = self.trapped.take()?;
-        if focused != Some(DOCK_LAYER) || types {
+        // One of the dock's own that had it, as a button gone to by Tab, has it again.
+        if focused != Some(DOCK_LAYER) || before == Some(DOCK_LAYER) || types {
             return None;
         }
         let bodies = self.held.bodies.borrow();

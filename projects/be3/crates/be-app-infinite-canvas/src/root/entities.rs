@@ -1009,15 +1009,8 @@ impl Entities {
             .collect()
     }
 
-    pub(crate) fn region(&self) -> WorldRect {
-        crate::geometry::embedded_region(
-            self.first_frame().as_ref().map(entity_bounds),
-            self.extent(),
-        )
-    }
-
     /// What the entities draw, the draft among them (`drawn_bounds`).
-    fn extent(&self) -> Option<WorldRect> {
+    pub(crate) fn extent(&self) -> Option<WorldRect> {
         let drafted = self.draft.with(|draft| draft.as_ref().map(drawn_bounds));
         match (self.extent.get(), drafted) {
             (Some(extent), Some(drafted)) => Some(extent.union(drafted)),
