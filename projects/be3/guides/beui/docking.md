@@ -195,7 +195,9 @@ it is on a phone; thresholds are the styled `Docking`'s `NARROW_WIDTH`, `SHORT_H
   edges is offered with the bar's: the page fades out from beneath the bar's edge to the screen's, so
   that the clock is read over it (on e-paper, which fades nothing, it ends above the bar). The bar comes before the page for the keyboard, and has
   back and the page's icon and title, which opens the switcher, a sheet. Beside the title there is room
-  for one pinned icon, the menu's first (Undo); the rest are in the menu (`ToolbarRoom::Named`). A joined editor's stage (the one
+  for one pinned icon, the menu's first (Undo); the rest are in the menu (`ToolbarRoom::Named`). As a page
+  slides, held or by itself, the bar goes with it all the way (`BarEnds`): the pieces beside the title grow
+  and shrink from those of one page to those of the other, and one title is gone before the other comes. A joined editor's stage (the one
   bare pane of its group) is named and listed as the tab its dock took the place of
   (`DockState::standing_in`), so a document reads as itself. The bars `Beside` a tab have no band:
   they float over its page as those `Over` it do, drawn alike (`DockBarControl::floats`), cut
