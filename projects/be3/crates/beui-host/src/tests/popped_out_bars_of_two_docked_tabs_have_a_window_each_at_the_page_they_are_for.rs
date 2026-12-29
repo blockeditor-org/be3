@@ -5,7 +5,7 @@ use crate::dock::{
 };
 
 #[component]
-fn SharedTools(id: u64, tools: usize, pressed: Signal<Vec<u64>>) -> NodeId {
+fn CanvasTools(id: u64, tools: usize, pressed: Signal<Vec<u64>>) -> NodeId {
     let bar = use_dock_bar();
     let direction = create_memo(move || bar.map_or(Direction::Horizontal, |bar| bar.direction()));
     let press = beui::styled::Press::new()
@@ -27,8 +27,12 @@ fn SharedTools(id: u64, tools: usize, pressed: Signal<Vec<u64>>) -> NodeId {
 }
 
 #[component]
-fn SharedCanvas(id: u64, tools: usize, pressed: Signal<Vec<u64>>) -> NodeId {
-    let layout = DockingLayout::<&'static str>::new();
+fn Canvased(
+    id: u64,
+    layout: DockingLayout<&'static str>,
+    tools: usize,
+    pressed: Signal<Vec<u64>>,
+) -> NodeId {
     view! {
         <dock::Docking layout>
             <DockPane id="stage" bare=true>
@@ -41,7 +45,7 @@ fn SharedCanvas(id: u64, tools: usize, pressed: Signal<Vec<u64>>) -> NodeId {
                 parent="stage"
                 placement={DockBarPlacement::Over(DockEdge::Bottom, DockAlign::Center)}
             >
-                <SharedTools id tools pressed />
+                <CanvasTools id tools pressed />
             </DockBar>
         </dock::Docking>
     }
@@ -58,33 +62,33 @@ fn pick(harness: &mut Harness, grip: &str, row: &str) {
     harness.frame(Vec::new());
 }
 
+/// Two canvases side by side, whose tools the same layout pops out: each has its tools at its own
+/// page, and they go with its tab.
 #[test]
-fn bars_of_one_key_from_two_docked_tabs_share_one_window_that_follows_the_tab_shown_last() {
+fn popped_out_bars_of_two_docked_tabs_have_a_window_each_at_the_page_they_are_for() {
     let _root = crate::reactive::RootScope::new();
     let built = Rc::new(std::cell::Cell::new(None));
     let handle = Rc::clone(&built);
     let document = build_node(move || {
         let outer = DockingLayout::<u64>::new();
         let pressed = create_signal(Vec::new());
-        handle.set(Some((outer, pressed)));
+        let [one, two] = [(); 2].map(|()| DockingLayout::<&'static str>::new());
+        handle.set(Some((outer, two, pressed)));
         view! {
             <dock_host::styled::DockHost>
-                <dock::Docking layout=outer focus=2u64>
-                    <DockSplit id="root" size={SplitSize::Fraction(0.7)}>
-                        <DockPane id="canvases">
+                <dock::Docking layout=outer focus=1u64>
+                    <DockSplit id="root" size={SplitSize::Fraction(0.5)}>
+                        <DockPane id="left">
                             <DockTab id=1u64 title="Canvas 1">
-                                <SharedCanvas id=1 tools=2 pressed />
-                            </DockTab>
-                            <DockTab id=2u64 title="Canvas 2">
-                                <SharedCanvas id=2 tools=5 pressed />
+                                <Canvased id=1 layout=one tools=2 pressed />
                             </DockTab>
                             <DockTab id=3u64 title="Notes">
                                 <Frame @test_id="content.3" />
                             </DockTab>
                         </DockPane>
-                        <DockPane id="side">
-                            <DockTab id=4u64 title="Side">
-                                <Frame @test_id="content.4" />
+                        <DockPane id="right">
+                            <DockTab id=2u64 title="Canvas 2">
+                                <Canvased id=2 layout=two tools=5 pressed />
                             </DockTab>
                         </DockPane>
                     </DockSplit>
@@ -92,85 +96,61 @@ fn bars_of_one_key_from_two_docked_tabs_share_one_window_that_follows_the_tab_sh
             </dock_host::styled::DockHost>
         }
     });
-    let (outer, pressed) = built.get().expect("the dock was built");
+    let (outer, inner, pressed) = built.get().expect("the dock was built");
     let mut harness = Harness::sized(document, WIDE_VIEWPORT);
     harness.frame(Vec::new());
     harness.frame(Vec::new());
-    outer.show(&1);
-    harness.frame(Vec::new());
-    harness.frame(Vec::new());
-    let placements = || {
-        let state = outer.state().get_untracked();
-        state
-            .bars()
-            .into_iter()
-            .map(|bar| state.bar_placement(bar))
-            .collect::<Vec<_>>()
+    let bars = outer.state().with_untracked(|state| state.bars());
+    let [one, two] = bars[..] else {
+        panic!("both docked tabs declared their bar: {bars:?}");
     };
-    assert_eq!(placements().len(), 2, "both docked tabs declared their bar");
+    let placement = |bar: TabId| {
+        let placement = outer
+            .state()
+            .with_untracked(|state| state.bar_placement(bar));
+        placement.expect("the bar is placed")
+    };
+    let from_page = |harness: &Harness, id: u64| {
+        let page = harness.rect(harness.find(&format!("content.{id}")));
+        harness.rect(harness.find(&format!("bar.{id}"))).min - page.min
+    };
 
+    let there = placement(two);
     pick(&mut harness, "grip.1", "Pop out into a window");
-    let popped = placements();
-    assert!(
-        popped
-            .iter()
-            .all(|placement| placement.is_some_and(DockBarPlacement::is_window)),
-        "popping out one tab's bar pops out every bar of its key: {popped:?}"
-    );
-    assert_eq!(popped[0], popped[1], "they share one place");
-    let first = harness.rect(harness.find("bar.1"));
-
-    outer.show(&2);
-    harness.frame(Vec::new());
-    let second = harness.rect(harness.find("bar.2"));
+    let popped = placement(one);
+    assert!(popped.is_window());
     assert_eq!(
-        second.min, first.min,
-        "the window shows the bar of the tab shown last, from the same corner"
+        placement(two),
+        there,
+        "the other's tools stay where they are"
     );
-    assert!(
-        second.width() > first.width(),
-        "and takes that bar's size: {second:?} after {first:?}"
+
+    inner.place_bar(&"tools", popped);
+    harness.frame(Vec::new());
+    harness.frame(Vec::new());
+    assert_eq!(
+        from_page(&harness, 1),
+        from_page(&harness, 2),
+        "one place puts each window at its own page"
     );
+    harness.click(harness.center(harness.find("tool.1.1")));
     harness.click(harness.center(harness.find("tool.2.4")));
-    harness.frame(Vec::new());
-    assert_eq!(
-        pressed.get_untracked(),
-        vec![2],
-        "a press in the window reaches the bar it shows"
-    );
+    assert_eq!(pressed.get_untracked(), vec![1, 2]);
 
-    outer.show(&4);
-    harness.frame(Vec::new());
-    harness.click(harness.center(harness.find("tool.2.0")));
-    harness.frame(Vec::new());
-    assert_eq!(pressed.get_untracked(), vec![2, 2]);
-    let state = outer.state().get_untracked();
-    assert_eq!(
-        state.focused_tab(),
-        Some(TabId::new(4)),
-        "pressing the window does not count as showing the tab whose bar it shows"
-    );
-    assert!(harness.document().find_test_id("bar.2").is_some());
-
+    let at = from_page(&harness, 1);
     outer.show(&3);
     harness.frame(Vec::new());
     assert!(
-        harness.document().find_test_id("bar.1").is_none()
-            && harness.document().find_test_id("bar.2").is_none(),
-        "while neither tab with the bar is shown, the window hides"
+        harness.document().find_test_id("bar.1").is_none(),
+        "it hides with its tab"
     );
-
+    assert!(harness.document().find_test_id("bar.2").is_some());
     outer.show(&1);
     harness.frame(Vec::new());
-    assert_eq!(harness.rect(harness.find("bar.1")).min, first.min);
-    harness.click(harness.center(harness.find("tool.1.1")));
     harness.frame(Vec::new());
-    assert_eq!(pressed.get_untracked(), vec![2, 2, 1]);
+    assert_eq!(from_page(&harness, 1), at);
 
     pick(&mut harness, "grip.1", "Float over the bottom");
-    assert_eq!(
-        placements(),
-        vec![Some(DockBarPlacement::Over(DockEdge::Bottom, DockAlign::Center)); 2],
-        "docking one back docks them all"
-    );
+    assert_eq!(placement(one), there);
+    assert!(placement(two).is_window());
 }

@@ -73,7 +73,6 @@ pub fn declaration_to_api(
     declaration: &DockDeclaration,
     keys: &TabKeys,
     body: &dyn Fn(TabId) -> BarBody,
-    kind: &dyn Fn(&str) -> String,
 ) -> api::DockDeclaration {
     let within = declaration.spec.pinned_tabs();
     let groups = declaration.groups.iter().map(|group| api::DockGroupTitle {
@@ -136,13 +135,13 @@ pub fn declaration_to_api(
                 api::DockBar {
                     tab: own(bar.tab),
                     key: bar.key.clone(),
-                    kind: kind(&bar.kind),
                     owner: bar.owner.map(own),
                     placement: placement_to_api(bar.placement),
                     size,
                     open,
                     pane: bar.pane.map(own),
                     display: bar.display.clone(),
+                    like: bar.like.map(own),
                 }
             })
             .collect(),
@@ -226,11 +225,11 @@ pub(crate) fn declaration_from_api(
         .map(|bar| DockDeclaredBar {
             tab: paths.tab(&bar.tab),
             key: bar.key.clone(),
-            kind: bar.kind.clone(),
             owner: bar.owner.as_ref().map(|owner| paths.tab(owner)),
             placement: placement_from_api(&bar.placement),
             pane: bar.pane.as_ref().map(|pane| paths.tab(pane)),
             display: bar.display.clone(),
+            like: bar.like.as_ref().map(|like| paths.tab(like)),
         })
         .collect();
     let hosts = joined_roots(&spec)

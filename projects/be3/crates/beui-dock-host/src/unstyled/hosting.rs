@@ -85,7 +85,8 @@ impl Declared {
 struct Structure {
     spec: DockSpec,
     hosts: Vec<(TabId, DockSpecNode, Option<TabId>)>,
-    bar_kinds: Vec<(TabId, String)>,
+    /// The bars that start out placed as another (`DockState::adopt_bars`).
+    likes: Vec<(TabId, TabId)>,
     arranged: Option<(u64, DockState)>,
 }
 
@@ -98,10 +99,10 @@ impl Structure {
                 .iter()
                 .map(|host| (host.tab.tab, host.root.clone(), host.focus))
                 .collect(),
-            bar_kinds: declaration
+            likes: declaration
                 .bars
                 .iter()
-                .map(|bar| (bar.tab, bar.kind.clone()))
+                .filter_map(|bar| Some((bar.tab, bar.like?)))
                 .collect(),
             arranged: declaration.arranged.clone(),
         }
@@ -437,9 +438,7 @@ impl DockHostLayout {
             .filter(|window| !matches!(window.opens, DockWindowOpening::At(_)))
             .filter_map(|window| Some((next.surface_by_key(&window.key)?, window.opens)))
             .collect();
-        let kinds: HashMap<TabId, String> = structure.bar_kinds.iter().cloned().collect();
-        let bar_key = |bar: TabId| super::bars::shared_key(kinds.get(&bar).cloned(), bar);
-        next.adopt_bar_placements(&current, &bar_key);
+        next.adopt_bars(&current, &structure.likes);
         let hosts: Vec<TabId> = structure.hosts.iter().map(|(host, _, _)| *host).collect();
         let held = self.inner().hosts;
         held.set(hosts);
@@ -860,9 +859,6 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
         })
     });
     let dialog = Func::new(move |tab: TabId| layout.held_dialog(tab));
-    let bar_key = Func::new(move |bar: TabId| {
-        declared.with(|declared| Some(declared.as_ref()?.bar(bar)?.kind.clone()))
-    });
     let bar_beside = Func::new(move |bar: TabId| {
         declared.with(|declared| {
             let bar = declared.as_ref().and_then(|declared| declared.bar(bar));
@@ -951,7 +947,6 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                     hosted: create_memo(move || bars_hosted.get()),
                     request: Callback::new(move |request: DockRequest| layout.apply(request)),
                 }),
-                bar_key,
                 bar_beside,
                 tab_key,
             }}

@@ -11,7 +11,6 @@ fn a_descendants_bar_is_placed_by_the_root_and_its_moves_reach_it() {
     inner.bars.push(DockBar {
         tab: path(&[], 9),
         key: "tools".to_owned(),
-        kind: "canvas/tools".to_owned(),
         owner: Some(path(&[], 5)),
         placement: DockBarPlacement::Over(DockBarEdge {
             edge: DockEdge::Bottom,
@@ -21,6 +20,7 @@ fn a_descendants_bar_is_placed_by_the_root_and_its_moves_reach_it() {
         open: false,
         pane: None,
         display: None,
+        like: None,
     });
     docks.heard("inner", vec![declare(INNER, Some(inner))]);
     host(&mut docks, DockHold::Hosted(hosted_by_root()));

@@ -61,8 +61,9 @@ impl DockAlign {
 }
 
 /// `Over` floats over the body, which keeps its full size; `Beside` docks in a band along the whole
-/// edge that the body gives up room for; `Window` pops out into a dock window (`origin` relative to
-/// the dock), which floats over the body's edge in a stacked dock.
+/// edge that the body gives up room for; `Window` pops out into a dock window (`origin` from the corner
+/// of the pane that shows its tab, or, for a bar of the dock's own, of the dock), which floats over the
+/// body's edge in a stacked dock.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum DockBarPlacement {
     Over(DockEdge, DockAlign),
@@ -516,90 +517,35 @@ impl DockState {
         }
     }
 
-    pub fn bar_windows(&self, key: &dyn Fn(TabId) -> String) -> Vec<(String, Vec<TabId>)> {
-        let mut windows: Vec<(String, Vec<TabId>)> = Vec::new();
-        for held in self.bars.iter().filter(|held| held.placement.is_window()) {
-            let shared = key(held.bar);
-            match windows.iter_mut().find(|(held, _)| *held == shared) {
-                Some((_, bars)) => bars.push(held.bar),
-                None => windows.push((shared, vec![held.bar])),
+    /// Places each bar this has and `before` had not as the one it is `like` there, on another display,
+    /// is: hidden with it, and docked along the edge of its window where that has one. A display none
+    /// of whose bars `before` had hides the bands the first does.
+    pub fn adopt_bars(&mut self, before: &DockState, like: &[(TabId, TabId)]) {
+        for (bar, like) in like {
+            if before.bar(*bar).is_some() {
+                continue;
             }
-        }
-        windows
-    }
-
-    /// The bar a key's shared window shows: the one whose tab was focused last and is shown. The other
-    /// bars stay laid out in the window, clipped to nothing, so their bodies keep running.
-    pub fn followed_bar(&self, bars: &[TabId]) -> Option<TabId> {
-        let recent = self.recent_tabs();
-        bars.iter()
-            .copied()
-            .filter(|bar| self.is_bar_shown(*bar, crate::DockMode::Tiled))
-            .min_by_key(|bar| {
-                self.bar_tab(*bar)
-                    .and_then(|tab| recent.iter().position(|held| *held == tab))
-                    .unwrap_or(usize::MAX)
-            })
-    }
-
-    /// Places every bar of this bar's key the same way, so every instance's bar of one kind moves
-    /// together.
-    pub fn share_bar_placement(&mut self, bar: TabId, key: &dyn Fn(TabId) -> String) {
-        let Some((placement, hidden)) = self.bar(bar).map(|bar| (bar.placement, bar.hidden)) else {
-            return;
-        };
-        let shared = key(bar);
-        for held in self.bars.iter_mut() {
-            if held.bar != bar && key(held.bar) == shared {
-                held.placement = placement;
-                held.hidden = hidden;
-            }
-        }
-    }
-
-    /// Places each bar this has and `before` had not as the bar of its key `before` had: one on its
-    /// own home, else the first display's, whose window it does not land over but is docked along its
-    /// edge. A display none of whose bars it had hides the bands the
-    /// first does.
-    pub fn adopt_bar_placements(&mut self, before: &DockState, key: &dyn Fn(TabId) -> String) {
-        let arrived: Vec<TabId> = self
-            .bars
-            .iter()
-            .map(|held| held.bar)
-            .filter(|bar| before.bar(*bar).is_none())
-            .collect();
-        for bar in arrived {
-            let shared = key(bar);
-            let home = self.bar_home(bar).map(str::to_owned);
-            let there = self.bars.iter().map(|held| held.bar).collect::<Vec<_>>();
-            let alike = |home: &Option<String>| {
-                let mut held = before.bars.iter();
-                held.find(|held| {
-                    held.home == *home && there.contains(&held.bar) && key(held.bar) == shared
-                })
-                .map(|held| (held.placement, held.hidden))
+            let (Some(declared), Some(like)) = (self.bar_placement(*bar), before.bar(*like)) else {
+                continue;
             };
-            let first = || {
-                let (placement, hidden) = alike(&None)?;
-                let placement = match placement {
-                    DockBarPlacement::Window { edge, .. } => {
-                        let declared = self.bar_placement(bar)?;
-                        DockBarPlacement::Beside(edge, declared.align())
-                    }
-                    placed => placed,
-                };
-                Some((placement, hidden))
-            };
-            if let Some((placement, hidden)) = alike(&home).or_else(first) {
-                self.set_bar_placement(bar, placement);
-                self.set_bar_hidden(bar, hidden);
-            }
-            if home.is_some() && !before.bars.iter().any(|held| held.home == home) {
-                for edge in DockEdge::ALL {
-                    let band = |display| DockBand { display, edge };
-                    let hidden = before.is_band_auto_hidden(&band(None));
-                    self.set_band_auto_hidden(band(home.clone()), hidden);
+            let placement = match like.placement {
+                DockBarPlacement::Window { edge, .. } => {
+                    DockBarPlacement::Beside(edge, declared.align())
                 }
+                placed => placed,
+            };
+            self.set_bar_placement(*bar, placement);
+            self.set_bar_hidden(*bar, like.hidden);
+        }
+        let known = before.bar_homes();
+        for home in self.bar_homes() {
+            if known.contains(&home) {
+                continue;
+            }
+            for edge in DockEdge::ALL {
+                let band = |display| DockBand { display, edge };
+                let hidden = before.is_band_auto_hidden(&band(None));
+                self.set_band_auto_hidden(band(Some(home.clone())), hidden);
             }
         }
     }

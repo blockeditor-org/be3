@@ -20,13 +20,13 @@ fn a_root_arranges_a_childs_bars_once_it_holds_them() {
     dock.bars.push(DockBar {
         tab: DockTabPath::own(9),
         key: "tools".to_owned(),
-        kind: "canvas/tools".to_owned(),
         owner: Some(DockTabPath::own(5)),
         placement: at(DockEdge::Top),
         size: Vec2 { x: 100.0, y: 20.0 },
         open: false,
         pane: None,
         display: None,
+        like: None,
     });
     // The child asks for the layout a person left before the root has any of it.
     let left = DockPlacedBar {

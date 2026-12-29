@@ -12,13 +12,13 @@ fn bar(tab: u64, owner: u64, placement: DockBarPlacement) -> DockBar {
     DockBar {
         tab: path(&[], tab),
         key: "tools".to_owned(),
-        kind: "canvas/tools".to_owned(),
         owner: Some(path(&[], owner)),
         placement,
         size: Vec2 { x: 160.0, y: 32.0 },
         open: false,
         pane: None,
         display: None,
+        like: None,
     }
 }
 
