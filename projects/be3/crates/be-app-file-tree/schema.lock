@@ -2,9 +2,6 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
-struct Arranged
-  1 containers
-
 struct Arrangement
   1 display
   2 sort
@@ -14,14 +11,14 @@ enum Display
   2 SmallIcons
   3 LargeIcons
 
-struct Opened
-  1 expanded
-  2 orphans
-  3 collapsed
-  4 shared_closed
-  5 system
-  6 unfiled
-  7 recent_closed
+struct Folded
+  1 orphans_open
+  2 shared_closed
+  3 system_open
+  4 unfiled_open
+  5 recent_closed
+
+newtype Opened
 
 enum RowKey
   1 Block

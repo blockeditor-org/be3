@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::{Rc, Weak};
 
-use be_block_content::{EditorViewContent, LiveEdit, ViewState};
+use be_block_content::{EditorViewContent, LiveEdit, StateKey, ViewState};
 use be_sdk::toolkit::{Hooks, Toolkit};
 use be_sdk_api::{
     BlockPick, ChildId, ChildLayer, ChildMode, ChildPlacement, DialogFrame, Insets, TopBar,
@@ -81,7 +81,7 @@ pub(crate) struct Contents {
         RefCell<be_lib_stable_hash::HashMap<Option<Uuid>, Box<dyn std::any::Any>>>,
     /// What each view block read keeps of each kind (`ViewStateHandle::get`), by both.
     view_states:
-        RefCell<be_lib_stable_hash::HashMap<(Option<Uuid>, Uuid), Memo<Option<ViewState>>>>,
+        RefCell<be_lib_stable_hash::HashMap<(Option<Uuid>, StateKey), Memo<Option<ViewState>>>>,
     /// Where its projections are made, on their first read: the editor and its preview share
     /// them, and they outlive the view that first read each.
     pub(crate) shared: SharedScope,
@@ -458,20 +458,20 @@ impl EditorState {
         }
     }
 
-    /// What `view`, the content of a view block, keeps of the kind `kind`: its own signal, so what
+    /// What `view`, the content of a view block, keeps under `state`: its own signal, so what
     /// moves on every frame of a scroll wakes no reader of another kind.
     pub(crate) fn kept_in(
         &self,
         view: &ContentProjection<EditorViewContent>,
-        kind: Uuid,
+        state: StateKey,
     ) -> Memo<Option<ViewState>> {
-        let key = (view.block(), kind);
+        let key = (view.block(), state);
         let kept = self.contents.view_states.borrow().get(&key).copied();
         kept.unwrap_or_else(|| {
             let kept = self
                 .contents
                 .shared
-                .run(|| view.project(move |view| view.root().stored(kind).cloned()));
+                .run(|| view.project(move |view| view.root().stored(state).cloned()));
             self.contents.view_states.borrow_mut().insert(key, kept);
             kept
         })

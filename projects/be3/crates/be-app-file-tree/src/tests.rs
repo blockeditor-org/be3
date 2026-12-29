@@ -156,7 +156,7 @@ impl Fixture {
         let mut kept = EditorView::document(None);
         let edit = kept
             .root()
-            .set_view_state(Some(&recent), 1, Uuid::nil())
+            .set_view_state(None, Some(&recent), 1, Uuid::nil())
             .expect("it is written");
         kept.apply(&edit.expect("it is new"));
         self.test.hold(Some(SHELL), kept);

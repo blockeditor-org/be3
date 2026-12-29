@@ -7,6 +7,7 @@ mod history;
 mod hits;
 mod icons;
 mod kinds;
+mod kept;
 mod menu;
 mod rename;
 pub(crate) mod rows;

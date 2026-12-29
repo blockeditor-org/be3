@@ -88,7 +88,8 @@ so a change wakes only the bindings that read what changed
 - Per-view state is a signal the component makes.
 - State worth keeping for this viewer (scroll position, open folders) goes in
   the editor's view block: a `ViewStateKind` type read and written with
-  `editor.view_state::<K>()`, on every change (projects/be3/guides/blocks/workspaces.md,
+  `editor.view_state::<K>()`, on every change, or `.of(block)` for what is kept of each of
+  several blocks (projects/be3/guides/blocks/workspaces.md,
   View state).
 - Work derived from signals is an effect over them. Something that moves with
   time is a beui timer that stops when idle. Work finishing on another thread

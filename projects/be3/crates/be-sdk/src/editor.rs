@@ -396,7 +396,8 @@ impl Editor {
         Some(self.content(view))
     }
 
-    /// Keeps `value` as the `K` in the view block (none removes it), unless it is kept already.
+    /// Keeps `value` as the `K` in the view block, of the block `of` if the editor keeps the kind
+    /// by block (none removes it), unless it is kept already.
     /// It is what is kept from here on, and is sent, all written meanwhile folded into one edit,
     /// once none was written for a moment, or some waited a few seconds
     /// (`Host::hold_view_state`), or the editor hides or closes, or its app is put away
@@ -405,13 +406,13 @@ impl Editor {
     /// Each edit is written to the device, sent to the server and answered, which costs far more
     /// than a frame of a scroll, and nobody hears of where an editor stands but the next to open
     /// it.
-    pub fn set_view_state<K: ViewStateKind>(&self, value: Option<&K>) {
+    pub fn set_view_state<K: ViewStateKind>(&self, of: Option<Uuid>, value: Option<&K>) {
         let Some(view) = self.view_content() else {
             return;
         };
         let client = self.host().client_id.get();
         let now = now_milliseconds();
-        let edit = view.read(|held| held.root().set_view_state(value, now, client));
+        let edit = view.read(|held| held.root().set_view_state(of, value, now, client));
         match edit {
             Ok(Ok(Some(edit))) => {
                 view.operate_anyway(edit);

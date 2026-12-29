@@ -3,8 +3,8 @@
 The files pane lists any block's children (a folder's, a workspace's, a text block's, a
 presentation's) as a tree (the default), small icons or large icons, in the block's own order
 (the default, which dragging changes) or sorted by name, kind, when each was made or size. Each
-container's choice is kept in the file tree's view state (`Arranged` in
-`projects/be3/crates/be-app-file-tree/src/root/arrange.rs`), keyed by the container's block id, with only
+container's choice is kept in the file tree's view state (`Arrangement` in
+`projects/be3/crates/be-app-file-tree/src/root/arrange.rs`), an entry for each container, with only
 the choices that are not the default stored.
 
 - **Per container, in the view.** It is how this place looks at that container, as which

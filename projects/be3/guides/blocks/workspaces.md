@@ -257,12 +257,16 @@ block is a view and which editor opens it (the host skips `DELETED_FROM` for
 one, and a block's places leave views out).
 
 The content is `be_block_content::EditorView { content, state }` (`VIEW_TYPE`, served
-by workspace-ui's type module): the block shown, and a `LatestMap<Uuid, ViewState>`
+by workspace-ui's type module): the block shown, and the entries (`Kept`)
 the editor owns. Each kind of view state is a type implementing `ViewStateKind`
 (`Schema + PartialEq`, `const ID: Uuid`, beside
 `PresenceKind`), kept as its own entry under its id, so two devices writing
 different kinds (the shell's layout and its recent tabs) merge without overwriting
-each other; don't fold an editor's kinds into one struct. A value names blocks
+each other; don't fold an editor's kinds into one struct. What an editor keeps of each of
+many blocks (how the files list each folder) is a kind too, and never a list in one value: an entry's
+key (`StateKey`) names a block beside the kind, so two editors that share the view, or two
+devices, lose nothing of another block's. A view keeps a kind of 500 blocks
+(`KEPT_BY_BLOCK`), those written last, as nothing tells it that a block is gone. A value names blocks
 through `ViewRef`s, encoded as references (`be_wasm_schema::Reference`), and
 `references()` is `content` plus every one found in the entries: a
 deleted child is blanked (`ViewRef::block()` reads `None`) and a replaced one
@@ -275,7 +279,8 @@ block is read, `Ok(None)` when nothing is kept or there is no view block,
 `Failed` when what is kept does not decode). Most kinds, and `keep`, start
 afresh on `Failed` and write over it; only the shell's layout
 keeps an unreadable value until it is reset.
-`set(Option<K>)` writes at once unless the value is the one
+`view_state::<K>().of(block)` is the same handle on what is kept of `block`, and `each()` reads
+all of them. `set(Option<K>)` writes at once unless the value is the one
 kept, skipping editability since view state is the viewer's own. `keep(restore,
 current)` is the usual pairing: put back once, then write whatever is shown.
 A handle made inside a `Loaded` makes it wait for the view block, while the
@@ -290,7 +295,7 @@ kinds in one edit once none was written for a second, or some waited five, or so
 hides or closes or the app goes to the background or stops
 (projects/be3/decisions/view_state_is_sent_once_it_is_still.md). A burst of writes on its way is folded into one put too
 (`Document::absorb_operation` drops an unsent stamped put a later one to the
-same key replaces). An editor on no content (the file tree,
+same entry replaces). An editor on no content (the file tree,
 workspace-ui) is opened on its own view block, names no `edits` in its
 manifest, and so is never offered by Open with. `be_block::profile` holds the
 shells' and file tree's ids.

@@ -12,6 +12,7 @@ mod a_decoded_blob_reads_its_payload_from_where_it_was_stored;
 mod a_link_in_a_text_reads_as_it_was_written;
 mod a_long_name_is_cut_and_keeps_its_extension;
 mod a_set_absorbed_drops_an_earlier_set_only_when_nothing_else_reads_it;
+mod a_view_keeps_a_kind_of_the_blocks_written_last;
 mod a_view_state_is_written_read_and_skipped_when_unchanged;
 mod a_view_states_refs_are_repointed_and_blanked_by_its_children;
 mod an_exported_files_name_holds_no_path;
@@ -53,4 +54,37 @@ fn header(name: &str) -> Header {
 
 fn image(name: &str, payload: &[u8]) -> BytesContent {
     BytesContent::new(header(name), payload.to_vec())
+}
+mod view_states_of_blocks_written_apart_merge;
+
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
+struct Sorted(u32);
+
+impl ViewStateKind for Sorted {
+    const ID: Uuid = Uuid::from_u128(1);
+}
+
+fn numbered(number: usize) -> Uuid {
+    Uuid::from_u128(number as u128 + 1)
+}
+
+fn keep(view: &mut EditorViewContent, of: Option<usize>, value: Option<u32>, time: u64) {
+    let edit = view.root().set_view_state(
+        of.map(numbered),
+        value.map(Sorted).as_ref(),
+        time,
+        Uuid::nil(),
+    );
+    view.apply(&edit.expect("encodes").expect("a change"));
+}
+
+fn kept(view: &EditorViewContent) -> Vec<(Uuid, u32)> {
+    let mut kept: Vec<_> = view
+        .root()
+        .by_block::<Sorted>()
+        .map(|(of, sorted)| (of, sorted.0))
+        .collect();
+    kept.sort_unstable();
+    kept
 }
