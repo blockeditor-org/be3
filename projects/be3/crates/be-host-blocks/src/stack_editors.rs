@@ -1144,7 +1144,9 @@ impl StackEditors {
     fn give_up_later(&mut self) {
         let now = be_host_base::host::now();
         let (reveals, transfers) = (self.reveals.gives_up_at(), self.transfers.gives_up_at(now));
-        let Some(at) = reveals.into_iter().chain(transfers).min() else {
+        let held = self.served.values();
+        let held = held.filter_map(|served| served.serving.gives_up_at());
+        let Some(at) = reveals.into_iter().chain(transfers).chain(held).min() else {
             return;
         };
         if self

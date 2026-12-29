@@ -512,13 +512,13 @@ impl Transfers {
             .map(be_host_stack::Query::References)
     }
 
-    /// Whether another transfer may wait for its block to be listed (`MAX_UNLISTED`): refused,
-    /// saying so, when it may not.
+    /// Whether another transfer may wait for its block, `child`, which the graph does not know, to
+    /// be listed (`MAX_UNLISTED`): refused, saying so, when it may not.
     fn refused_unlisted(&self, child: Uuid) -> bool {
         let waiting = self
             .transfers
             .iter()
-            .filter(|transfer| transfer.unchecked)
+            .filter(|transfer| transfer.unchecked && be_host_stack::node(transfer.child).is_none())
             .count();
         if waiting < MAX_UNLISTED {
             return false;
@@ -623,7 +623,7 @@ impl Transfers {
             return;
         };
         let unchecked = unlisted || holder.is_some_and(|holder| !read(holder));
-        if unchecked && self.refused_unlisted(child) {
+        if unlisted && self.refused_unlisted(child) {
             return;
         }
         if !linked && refused_within(parent, child) {
@@ -684,7 +684,7 @@ impl Transfers {
             return;
         };
         let unchecked = unlisted || unshown;
-        if unchecked && self.refused_unlisted(child) {
+        if unlisted && self.refused_unlisted(child) {
             return;
         }
         if !is_reference && refused_within(destination, child) {
@@ -1411,7 +1411,7 @@ impl Transfers {
                     continue;
                 }
                 if let Some(from) = transfer.takes_from() {
-                    if !read(from) && !stalled(&mut transfer.unlisted_since, now) {
+                    if !read(from) && !stalled(&mut transfer.stalled_since, now) {
                         self.transfers.push(transfer);
                         continue;
                     }
@@ -1420,7 +1420,14 @@ impl Transfers {
                         let source = SidebarDragSource::Block(from);
                         transfer.left = transfer.left.or(self.place_in(source, transfer.child));
                         transfer.source = Some(source);
+                    } else if lists(from, transfer.child).is_none() {
+                        be_host_base::notices::refuse(format!(
+                            "{} couldn't be read, so it may still show {}.",
+                            name_of(from, "The folder it was in"),
+                            transfer.name
+                        ));
                     }
+                    transfer.stalled_since = None;
                 }
                 transfer.unchecked = false;
                 if transfer.reparents() && refused_reparenting(transfer.child) {
@@ -1827,7 +1834,8 @@ struct PendingTransfer {
     unchecked: bool,
     /// When, by the frame clock, it first found its block unlisted (`UNLISTED_WAIT`).
     unlisted_since: Option<std::time::Duration>,
-    /// When, by the frame clock, it first could not ask a container's type (`stalled`).
+    /// When, by the frame clock, it first could not go on for a container: read what that lists
+    /// (`takes_from`), or ask its type (`stalled`).
     stalled_since: Option<std::time::Duration>,
     /// What the block is called as it is queued, for a refusal to name: the graph can let it go
     /// once its source does.
@@ -1904,7 +1912,8 @@ impl PendingTransfer {
 
     /// Whether it gives its block another parent, or none, rather than moving a link to it.
     fn reparents(&self) -> bool {
-        self.parent_after.is_some() || !matches!(self.source, Some(SidebarDragSource::Block(_)))
+        let out_of_none = |source| !matches!(source, SidebarDragSource::Block(_));
+        self.parent_after.is_some() || self.source.is_some_and(out_of_none)
     }
 
     /// The block it takes its own out of: of one it gives another parent and no source, the
@@ -1970,17 +1979,27 @@ impl PendingTransfer {
         }
     }
 
-    /// It is done: what `waiting` holds for its block, asked for from where this one took it,
-    /// takes it from where it is now.
+    /// It is done: what `waiting` holds for its block, asked for from where this one took it, or
+    /// from nowhere before this one gave the block its parent, takes it from where it is now.
     fn done(&self, waiting: &mut std::collections::VecDeque<Self>) {
-        let (Some(from), Some(to)) = (self.source, self.destination) else {
+        let Some(to) = self.destination else {
             return;
         };
         let to = match is_unfiled(to) {
             true => SidebarDragSource::Unfiled,
             false => SidebarDragSource::Block(to),
         };
-        went(self.child, from, to, waiting.iter_mut());
+        if self.parent_after.is_some() {
+            for later in waiting.iter_mut() {
+                let placed = later.source.is_none() && later.parent_after.is_some();
+                if later.child == self.child && placed {
+                    later.source = Some(to);
+                }
+            }
+        }
+        if let Some(from) = self.source {
+            went(self.child, from, to, waiting.iter_mut());
+        }
     }
 }
 
@@ -2143,8 +2162,7 @@ fn lists(container: Uuid, block: Uuid) -> Option<bool> {
 /// Whether the content of `container` is read, or could not be: until then `lists` may yet
 /// answer.
 fn read(container: Uuid) -> bool {
-    be_host_stack::node(container).is_some_and(|node| node.references.is_some())
-        || crate::serving::looked_up(be_host_stack::Query::References(container))
+    crate::serving::looked_up(be_host_stack::Query::References(container))
 }
 
 /// The block that is `child`'s parent, unless that is an Unfiled, which lists nothing.

@@ -5,10 +5,11 @@ use be_type_database::database_view::{DatabaseView, DatabaseViewContent};
 use be_type_example_counter::CounterContent;
 
 /// A reference is cut from a block whose editor closes before the paste, so the stack lets go of
-/// both: the paste has them read again, and still names where the reference was cut from.
+/// both: the paste has them read again, and still names where the reference was cut from. While
+/// that can't be, it says so after a while, and what was cut is still cut.
 #[test]
 fn a_paste_reads_what_its_blocks_were_cut_from() {
-    let harness = be_host_testing::Harness::start();
+    let mut harness = be_host_testing::Harness::start();
     harness.connect();
     knows(DatabaseViewContent::CONTENT_TYPE);
     knows(CounterContent::CONTENT_TYPE);
@@ -59,6 +60,19 @@ fn a_paste_reads_what_its_blocks_were_cut_from() {
         let gone = |block| be_host_stack::node(block).is_none();
         (gone(holder) && gone(linked)).then_some(())
     });
+    harness.stop_server();
+    let into = be_sdk_api::BlockParent::Block(folder);
+    let asked = paster.ask(|| services::paste_blocks(vec![linked], into, false));
+    assert!(asked.borrow().is_none(), "it waits for them");
+    let later = be_host_base::host::now() + crate::transfers::UNLISTED_WAIT;
+    let served = &mut paster.served;
+    served.serving.serve_held(&mut served.outside, later);
+    paster.step();
+    assert!(matches!(
+        asked.take(),
+        Some(Ok(Err(be_sdk_api::Failure::Failed(_))))
+    ));
+    harness.start_server();
     let pasted = paster.paste(&[linked], folder, false);
     let from: Vec<_> = pasted.iter().map(|pasted| pasted.cut_from).collect();
     assert_eq!(from, [Some(holder)]);
