@@ -21,6 +21,7 @@ mod a_frame_waits_for_its_child_and_shows_it;
 mod a_paced_app_awaits_its_pipeline_and_map_on_lavapipe_alike_one_at_a_time_in_parallel_and_over_seeds;
 mod a_password_reaches_the_host_only_while_locked_with_none_checked_or_waited_for;
 mod a_picture_offered_or_not_wakes_the_host_to_step_its_root;
+mod a_picture_the_root_takes_in_late_shows_from_its_next_frame_on;
 mod a_root_has_its_host_keep_statistics_only_while_it_watches_them;
 mod a_root_names_what_its_child_presented_only_by_handle;
 mod a_root_shares_through_its_hosts_share_sheet_where_it_has_one;
@@ -148,29 +149,31 @@ fn shown(done: &FrameDone) -> Vec<LayerId> {
     .collect()
 }
 
+/// What asks for a frame for the frame clock's `time`.
+fn request(time: u64) -> FrameRequest {
+    FrameRequest {
+        time,
+        wall_clock: 0,
+        utc_offset: 0,
+        device: Default::default(),
+        windows: vec![be_wasm_root_api::ShownWindow {
+            window: None,
+            size: window(),
+            safe_area: Default::default(),
+        }],
+        reports: Vec::new(),
+        held: None,
+        presents_late: false,
+        clock_stopped: false,
+        host_popups: Vec::new(),
+        displays: Vec::new(),
+    }
+}
+
 /// Draws a frame of the root for the frame clock's `time`.
 fn step(root: &mut Root, time: u64) -> FrameDone {
-    root.frame(
-        FrameRequest {
-            time,
-            wall_clock: 0,
-            utc_offset: 0,
-            device: Default::default(),
-            windows: vec![be_wasm_root_api::ShownWindow {
-                window: None,
-                size: window(),
-                safe_area: Default::default(),
-            }],
-            reports: Vec::new(),
-            held: None,
-            presents_late: false,
-            clock_stopped: false,
-            host_popups: Vec::new(),
-            displays: Vec::new(),
-        },
-        Instant::now() + PATIENT,
-    )
-    .expect("the root draws")
+    root.frame(request(time), Instant::now() + PATIENT)
+        .expect("the root draws")
 }
 
 /// The layer `id` of a frame's one window, if it shows.
