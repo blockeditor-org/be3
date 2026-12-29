@@ -279,6 +279,8 @@ struct State {
     let_go: bool,
     /// The frame clock's time, as the last frame was asked for.
     now: Duration,
+    /// That time as of the frame before, which two passes of one frame are not.
+    earlier: Duration,
     /// The root's frames so far, the pass the app's pacing counts.
     pass: u64,
     /// What each screen showed when the app last painted it.
@@ -409,9 +411,10 @@ struct State {
     scrims: HashMap<ScreenId, Scrim>,
     /// The screens the root asks for (`Embedded::show`), without the windows it floats.
     asked: Vec<ScreenRequest>,
-    /// Whether its screens are elsewhere than it was told: it hears of that with what it is told
-    /// next (`send_for_frame`, `ask`), or at once while a view it anchored hangs from one.
-    moved: bool,
+    /// When its screens last moved, as of the frame clock, while they are elsewhere than it was
+    /// told: it hears of that with what it is told next (`send_for_frame`, `ask`), or once they rest
+    /// while a view it anchored hangs from one (`moving`).
+    moved: Option<Duration>,
     /// The windows the app opened from a screen asked with windows, which the root floats
     /// (`floating`), bottom first: each asked for besides `asked`.
     floating: Vec<Floating>,
@@ -594,6 +597,7 @@ impl Embedded {
             painted_answer: None,
             let_go: false,
             now,
+            earlier: now,
             pass: 0,
             painted: HashMap::default(),
             missed: false,
@@ -640,7 +644,7 @@ impl Embedded {
             anchored: HashMap::default(),
             scrims: HashMap::default(),
             asked: Vec::new(),
-            moved: false,
+            moved: None,
             floating: Vec::new(),
             pressed: None,
             held: None,
@@ -1580,7 +1584,9 @@ impl Embedded {
     pub async fn frame(&self, now: Duration) {
         let earlier = {
             let mut state = self.state.quietly();
-            state.now = now;
+            if now != state.now {
+                state.earlier = std::mem::replace(&mut state.now, now);
+            }
             state.pass += 1;
             state.retold = false;
             // The frame asked for now shows the cursor as it is.
@@ -1711,8 +1717,9 @@ impl Embedded {
             &state.run.pacing,
             state.now,
         );
-        // A window springing back is stepped in each frame, as an animation is.
-        if state.spring.moving() {
+        // A window springing back is stepped in each frame, as an animation is. Screens that moved
+        // rest once a frame goes by in which they did not.
+        if state.spring.moving() || state.moving().is_some() {
             let springing = just_after(state.now);
             wants.next = Some(wants.next.map_or(springing, |next| next.min(springing)));
         }
@@ -2972,15 +2979,13 @@ impl State {
             return;
         }
         changed();
-        self.moved = true;
+        self.moved = Some(self.now);
         let only_moved = only_moved(&self.run.screens, &screens);
         self.run.screens = screens;
         self.show_left_out();
         if !only_moved {
             // The screens a Running Apps panel lists changed.
             apps_changed();
-        }
-        if !only_moved || !self.anchored.is_empty() {
             self.send_screens();
         }
     }
@@ -2999,7 +3004,7 @@ impl State {
     /// screens went.
     fn send_for_frame(&mut self, calls: Vec<AppCall>) {
         let mut told = Vec::new();
-        if self.moved && !calls.is_empty() {
+        if self.moved.is_some() && !calls.is_empty() {
             told.extend(self.tell_screens());
         }
         told.extend(calls);
@@ -3010,7 +3015,7 @@ impl State {
     /// What tells the app of the screens it is asked for.
     fn tell_screens(&mut self) -> [AppCall; 2] {
         let screens = self.run.screens.clone();
-        self.moved = false;
+        self.moved = None;
         self.configured += 1;
         let serial = self.configured;
         for screen in &screens {
@@ -3079,8 +3084,20 @@ impl State {
         self.run.session.granted_surface().is_some()
     }
 
+    /// When its screens last moved, while a view it anchored hangs from where it was told they are:
+    /// the view goes along with its screen (`Embedded::anchored`), and once they rest the app keeps
+    /// it within its bounds from where they are.
+    fn moving(&self) -> Option<Duration> {
+        self.moved
+            .filter(|_| self.draws() && !self.anchored.is_empty())
+    }
+
     /// Asks the app for a frame if its pacing says one is due.
     fn ask(&mut self) -> Ask {
+        // A frame went by in which they did not move.
+        if self.moving().is_some_and(|moved| moved < self.earlier) {
+            self.run.pacing.need();
+        }
         let ask = self.run.pacing.ask(Asking {
             drawing: self.draws(),
             now: self.now,
@@ -3091,7 +3108,7 @@ impl State {
         if ask == Ask::Draw {
             let micros = |at: Duration| u64::try_from(at.as_micros()).unwrap_or(u64::MAX);
             let mut told = Vec::new();
-            if self.moved {
+            if self.moved.is_some() {
                 told.extend(self.tell_screens());
             }
             told.push(AppCall::Draw {
@@ -3493,10 +3510,6 @@ impl State {
                     }
                 }
                 self.run.pacing.laid_out();
-                // It placed them by where it was told that its screens are.
-                if self.moved && !self.anchored.is_empty() {
-                    self.send_screens();
-                }
             }
             Heard::Presented(commit) => {
                 self.run.holds.heard_presents(1);
