@@ -16,7 +16,7 @@ fn paste_on_a_folder_moves_a_cut_link_out_of_where_it_was() {
     fixture.choose(link.id, "Cut");
     fixture.test.take_requests();
     fixture.asked();
-    paste_into_folder(&mut fixture, folder, link.id, Some(MY_FILES));
+    paste_into_folder(&mut fixture, folder, link.id, Some(MY_FILES), false);
     assert_eq!(
         fixture.asked(),
         vec![(
@@ -32,7 +32,7 @@ fn paste_on_a_folder_moves_a_cut_link_out_of_where_it_was() {
         "the link leaves the block the host says it was cut from for the folder"
     );
 
-    paste_into_folder(&mut fixture, folder, link.id, Some(folder));
+    paste_into_folder(&mut fixture, folder, link.id, Some(folder), false);
     assert_eq!(
         fixture.asked(),
         Vec::new(),
@@ -42,7 +42,7 @@ fn paste_on_a_folder_moves_a_cut_link_out_of_where_it_was() {
     fixture.choose(link.id, "Cut");
     fixture.test.take_requests();
     fixture.asked();
-    paste_into_folder(&mut fixture, folder, link.id, None);
+    paste_into_folder(&mut fixture, folder, link.id, None, false);
     assert_eq!(
         fixture.asked(),
         vec![(

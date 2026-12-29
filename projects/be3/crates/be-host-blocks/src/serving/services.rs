@@ -80,20 +80,28 @@ struct Held {
     instance: EditorInstanceId,
     op: OpId,
     call: Call,
-    blocks: Vec<Uuid>,
+    reads: Vec<Query>,
     aborted: Aborted,
 }
 
-/// The op of `call` and the blocks it reads, of one that may name blocks nothing here shows: one
-/// copied on another device, or from an editor closed since.
-fn needed(call: &Call) -> Option<(OpId, Vec<Uuid>)> {
-    match call {
-        Call::PasteBlocks { reply, blocks, .. } => Some((reply.op(), blocks.clone())),
-        Call::CopyBlocks { reply, source, .. } => Some((reply.op(), vec![*source])),
-        Call::ExportBlock { reply, block } => Some((reply.op(), vec![*block])),
-        Call::ReadPlainFile { reply, block } => Some((reply.op(), vec![*block])),
-        _ => None,
-    }
+/// The op of `call` and what it reads, of one that may name blocks nothing here shows: one copied
+/// on another device, or from an editor closed since. A paste also reads whether what its blocks
+/// were cut from still refers to them.
+fn needed(call: &Call) -> Option<(OpId, Vec<Query>)> {
+    let (op, block) = match call {
+        Call::PasteBlocks { reply, blocks, .. } => {
+            let holders = blocks.iter().copied().filter_map(crate::cuts::holder);
+            let reads = (blocks.iter().copied().map(Query::Block))
+                .chain(holders.map(Query::References))
+                .collect();
+            return Some((reply.op(), reads));
+        }
+        Call::CopyBlocks { reply, source, .. } => (reply.op(), source),
+        Call::ExportBlock { reply, block } => (reply.op(), block),
+        Call::ReadPlainFile { reply, block } => (reply.op(), block),
+        _ => return None,
+    };
+    Some((op, vec![Query::Block(*block)]))
 }
 
 /// Why `block` could not be read, if it could not.
@@ -465,35 +473,35 @@ impl Serving {
         if self.refuses_block_agents(instance, &call) || self.refuses_sharing(instance, &call) {
             return self.refuse(call, OpError::Denied);
         }
-        if let Some((op, blocks)) = needed(&call)
-            && !blocks.iter().copied().all(looked_up)
+        if let Some((op, reads)) = needed(&call)
+            && !reads.iter().copied().all(looked_up)
         {
             let aborted = self.work(instance, op);
             return self.services.held.push(Held {
                 instance,
                 op,
                 call,
-                blocks,
+                reads,
                 aborted,
             });
         }
         self.run(host, instance, call);
     }
 
-    /// The blocks the calls held for `instance` wait for the stack to know.
+    /// What the calls held for `instance` wait for the stack to know.
     pub fn looks_up(&self, instance: EditorInstanceId) -> impl Iterator<Item = Query> + '_ {
         let held = self.services.held.iter();
         let own = held.filter(move |held| held.instance == instance);
-        own.flat_map(|held| held.blocks.iter().copied().map(Query::Block))
+        own.flat_map(|held| held.reads.iter().copied())
     }
 
-    /// Serves each call held once the stack knows the blocks it names.
+    /// Serves each call held once the stack knows what it reads.
     pub fn serve_held(&mut self, host: &mut impl ServingHost) {
         for held in std::mem::take(&mut self.services.held) {
             if held.aborted.aborted() {
                 continue;
             }
-            if !held.blocks.iter().copied().all(looked_up) {
+            if !held.reads.iter().copied().all(looked_up) {
                 self.services.held.push(held);
                 continue;
             }
@@ -717,19 +725,9 @@ impl Serving {
                 holder,
             } => {
                 self.services.answers.push(reply.answer(&()));
-                if blocks.is_empty() {
-                    crate::cuts::record([]);
-                    return;
+                if blocks.is_empty() || editable(holder) {
+                    crate::cuts::record(blocks, holder);
                 }
-                if !editable(holder) {
-                    return;
-                }
-                let parent = Some(be_block_graph::BlockParent::Block(holder));
-                crate::cuts::record(blocks.into_iter().map(|block| {
-                    let was_parent =
-                        be_host_stack::node(block).is_some_and(|node| node.parent == parent);
-                    (block, crate::cuts::Cut { holder, was_parent })
-                }));
             }
             Call::StepChanges {
                 reply,
@@ -764,33 +762,30 @@ impl Serving {
                     });
                 let mut pasted = Vec::new();
                 for block in blocks {
-                    let cut = crate::cuts::take(block);
+                    let holder = crate::cuts::take(block).filter(|_| editable);
                     let Some(node) =
                         be_host_stack::node(block).filter(|node| node.access.can_view())
                     else {
                         continue;
                     };
-                    let movable = editable
-                        && cut.is_some_and(|cut| cut.was_parent)
+                    let from_parent = holder.is_some_and(|holder| {
+                        node.parent == Some(be_block_graph::BlockParent::Block(holder))
+                    });
+                    let moved = from_parent
                         && node.access.can_edit()
                         && parent != be_block_graph::BlockParent::Detached
                         && parent.block() != Some(block);
-                    let moved = movable && !moves;
-                    if moved {
+                    if moved && !moves {
                         be_host_stack::set_parent(block, parent);
                     }
                     // A cut reference is moved by the editor, which knows how
                     // its holder keeps it, and only while the holder still
                     // keeps it and may be changed; otherwise the paste links.
-                    let cut_from = cut
-                        .filter(|cut| match cut.was_parent {
-                            true => {
-                                let from = be_block_graph::BlockParent::Block(cut.holder);
-                                movable && moves && node.parent == Some(from)
-                            }
-                            false => editable && keeps_reference(cut.holder, block),
+                    let cut_from = holder
+                        .filter(|holder| match from_parent {
+                            true => moved,
+                            false => keeps_reference(*holder, block),
                         })
-                        .map(|cut| cut.holder)
                         .map(|holder| self.local(instance, holder));
                     pasted.push(PastedBlock {
                         block_id: self.local(instance, block),

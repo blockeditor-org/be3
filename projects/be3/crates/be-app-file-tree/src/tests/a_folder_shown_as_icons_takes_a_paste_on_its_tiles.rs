@@ -30,7 +30,7 @@ fn a_folder_shown_as_icons_takes_a_paste_on_its_tiles() {
     fixture.test.take_requests();
     fixture.asked();
 
-    paste_into_folder(&mut fixture, inbox.id, copied.id, None);
+    paste_into_folder(&mut fixture, inbox.id, copied.id, None, false);
     assert_eq!(
         fixture.asked(),
         vec![(
