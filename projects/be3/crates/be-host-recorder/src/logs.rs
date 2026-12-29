@@ -6,7 +6,7 @@
 
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io::{ErrorKind, Read as _, Write as _},
+    io::{BufRead as _, BufReader, ErrorKind, Read as _, Write},
     path::Path,
     time::{Duration, SystemTime},
 };
@@ -129,6 +129,8 @@ pub struct Unpacked {
 
 /// The most bytes the files of one guest unpack to.
 const UNPACKED: u64 = 2 << 30;
+/// And those of all guests of a file of reports (`pack`).
+const PACKED: u64 = 4 << 30;
 
 /// What the files of a guest hold, given in order with their names, up to the first frame that is
 /// not whole. A large frame that is not is left out alone.
@@ -208,84 +210,93 @@ const REACH: u32 = 26;
 /// What follows the length of one the disk did not hold all of.
 const CUT: &str = " cut";
 
-/// One zstd frame with the files of `guests`, each once and unpacked, and how many of the guests are
-/// in it: all, or as many of the first as `room` bytes hold and `packed` reads, but at least
-/// `always`. The guests share their libraries, fonts and frames, so together they are far smaller
-/// than their files.
-pub(crate) fn pack(
+/// Writes one zstd frame to `into` with the files of `guests`, each once and unpacked, and answers
+/// which files are in it. A guest is left out if it may not fit in what is left of `room` bytes, or
+/// a file of it does not in what `packed` reads, though one after it may. The guests share their libraries, fonts and frames, so together they are
+/// far smaller than their files.
+pub(crate) fn pack<'a>(
     directory: &Path,
-    mut guests: &[&[String]],
-    always: usize,
+    guests: &[&'a [String]],
     room: u64,
-) -> std::io::Result<(Vec<u8>, usize)> {
-    loop {
-        match pack_all(directory, guests, always, room)? {
-            Ok(packed) => return Ok((packed, guests.len())),
-            // The encoder, which holds all it finds things in, went before the next is made.
-            Err(fitted) => guests = &guests[..fitted],
-        }
-    }
-}
-
-/// `guests` packed, or how many of them fit if not all do.
-fn pack_all(
-    directory: &Path,
-    guests: &[&[String]],
-    always: usize,
-    room: u64,
-) -> std::io::Result<Result<Vec<u8>, usize>> {
-    let mut packed = zstd::stream::write::Encoder::new(Vec::new(), 3)?;
+    into: impl Write,
+) -> std::io::Result<BTreeSet<&'a String>> {
+    let counted = Counted { into, written: 0 };
+    let mut packed = zstd::stream::write::Encoder::new(counted, 3)?;
     packed.long_distance_matching(true)?;
     packed.window_log(REACH)?;
     let mut held = BTreeSet::new();
     let mut unpacked = 0;
-    for (fitted, files) in guests.iter().enumerate() {
-        for name in files.iter().filter(|name| held.insert(*name)) {
+    for files in guests {
+        let new = files.iter().filter(|name| !held.contains(name));
+        let new: Vec<&String> = new.collect();
+        // What is packed cannot be taken out again, and is no larger than the files are.
+        let size = |name: &&String| std::fs::metadata(directory.join(name)).map(|file| file.len());
+        let most: u64 = new.iter().flat_map(size).sum();
+        if packed.get_ref().written + most > room {
+            continue;
+        }
+        for name in new {
             // One that went, or was never written, its guest's report says itself.
             let Ok(file) = std::fs::read(directory.join(name)) else {
+                held.insert(name);
                 continue;
             };
             let file = unpack([(name.clone(), file)]);
             let cut = if file.cut.is_some() { CUT } else { "" };
             let about = format!("{name} {}{cut}\n", file.recording.len());
-            unpacked += (about.len() + file.recording.len()) as u64;
+            let size = (about.len() + file.recording.len()) as u64;
+            if unpacked + size > PACKED {
+                break;
+            }
+            unpacked += size;
             packed.write_all(about.as_bytes())?;
             packed.write_all(&file.recording)?;
+            held.insert(name);
         }
         packed.flush()?;
-        // Room for the end of the frame.
-        let fits = packed.get_ref().len() as u64 + 16 <= room && unpacked <= UNPACKED;
-        if fitted >= always && !fits {
-            return Ok(Err(fitted));
-        }
     }
-    Ok(Ok(packed.finish()?))
+    packed.finish()?;
+    Ok(held)
+}
+
+/// Counts what goes through it.
+struct Counted<W> {
+    into: W,
+    written: u64,
+}
+
+impl<W: Write> Write for Counted<W> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let written = self.into.write(bytes)?;
+        self.written += written as u64;
+        Ok(written)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.into.flush()
+    }
 }
 
 /// The files `pack` packed, unpacked.
 pub(crate) fn packed(packed: &[u8]) -> std::io::Result<BTreeMap<String, Unpacked>> {
-    let mut read = zstd::stream::read::Decoder::new(packed)?.take(UNPACKED);
-    let mut all = Vec::new();
-    read.read_to_end(&mut all)?;
+    let mut read = BufReader::new(zstd::stream::read::Decoder::new(packed)?.take(PACKED));
     let mut files = BTreeMap::new();
-    let mut left = all.as_slice();
-    while !left.is_empty() {
-        let end = left.iter().position(|byte| *byte == b'\n');
-        let line = end.and_then(|end| std::str::from_utf8(&left[..end]).ok());
-        let about = line.and_then(|line| line.split_once(' '));
-        let file = about.and_then(|(name, length)| {
-            let from = line?.len() + 1;
+    let mut line = String::new();
+    while read.read_line(&mut line)? > 0 {
+        let about = line.strip_suffix('\n').and_then(|line| {
+            let (name, length) = line.split_once(' ')?;
             let whole = length.strip_suffix(CUT);
-            let to = from.checked_add(whole.unwrap_or(length).parse().ok()?)?;
-            let file = Unpacked {
-                recording: left.get(from..to)?.to_vec(),
-                cut: whole.map(|_| name.to_owned()),
-            };
-            Some((name, file, left.get(to..)?))
+            let length: u64 = whole.unwrap_or(length).parse().ok()?;
+            Some((name.to_owned(), length, whole.is_some()))
         });
-        let (name, file, after) = file.ok_or(ErrorKind::InvalidData)?;
-        files.insert(name.to_owned(), file);
-        left = after;
+        let (name, length, cut) = about.ok_or(ErrorKind::InvalidData)?;
+        let mut recording = Vec::new();
+        if read.by_ref().take(length).read_to_end(&mut recording)? as u64 != length {
+            return Err(ErrorKind::UnexpectedEof.into());
+        }
+        let cut = cut.then(|| name.clone());
+        files.insert(name, Unpacked { recording, cut });
+        line.clear();
     }
     Ok(files)
 }

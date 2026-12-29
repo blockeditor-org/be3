@@ -7,8 +7,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-use be_wasm_host::tape::{self, Answer, Call, Called, Loading, Memory, Tape};
-use be_wasm_ops::{Carried, FrameHead, MethodId, OpId, OpKind, Secrecy, method_id, secrecy};
+use be_sdk_api::{
+    Input, InputBatch, ScreenId,
+    host::__args::{HOST_INPUT_NEXT, HOST_LAYOUT, HostLayoutArgs},
+};
+use be_wasm_host::tape::{self, Answer, Call, Called, Loading, Tape, Wake};
+use be_wasm_ops::{Carried, FrameHead, MethodId, OpId, OpKind, Secrecy, secrecy};
 
 use crate::{
     hash::Hash,
@@ -77,7 +81,9 @@ pub(crate) trait Writes: Send + Sync {
 
 /// The guests recorded in this run, those that ended among them.
 pub(crate) struct Guests {
+    /// When the run began, in milliseconds since the epoch.
     pub(crate) run: u64,
+    began: Instant,
     all: Mutex<Vec<Arc<Guest>>>,
     /// Whether it records: once it does not, no guest joins them.
     on: AtomicBool,
@@ -108,17 +114,21 @@ pub(crate) struct Guest {
     log: Mutex<Log>,
 }
 
-/// When a guest's memory is copied, for its recording to go on from there without what came before.
+/// When a guest's memory is copied, for its recording to go on from there without what came before,
+/// and which copy a report's begins with.
 #[derive(Clone, Copy)]
 pub struct Limits {
     /// How many bytes the disk holds of it since the last copy before the next is due,
     pub due: u64,
     /// which is made once it rested for this long.
     pub rests: Duration,
-    /// Past how many bytes it is copied as the guest's next step ends, which waits for it.
+    /// Past how many bytes it is made whether the guest rests or not.
     pub must: u64,
     /// Past how many the guest is recorded no more.
     pub long: u64,
+    /// A report begins with the last copy that was made this long before its mark, or the one before:
+    /// the last may be of when the person reached for the strip, after what went wrong.
+    pub before: Duration,
 }
 
 /// Where a recording can begin: with the guest, or with a copy of its memory.
@@ -153,18 +163,19 @@ struct Log {
     steps: u64,
     /// When its last step began, by its wall clock.
     stepped: Duration,
-    /// And when it was last handed input.
-    input: Option<Duration>,
+    /// And when it was last in front (`Recorded::front`).
+    front: Option<Duration>,
     /// The first span the files hold, and the one being written.
     first: Span,
     last: Span,
     /// How many bytes the disk holds of `last`, its large frames apart.
     kept: u64,
-    memory: Option<Memory>,
+    /// Has it step, while it runs.
+    wake: Option<Wake>,
     /// When its last step ended, if nothing was written since.
     rests: Option<Instant>,
-    /// Asks for its memory as its next step ends, and has room for it.
-    room: Option<Vec<u8>>,
+    /// Whether its memory is copied as its next step ends.
+    asked: bool,
     /// What `last` begins with, until that is written.
     copied: Option<Vec<u8>>,
     /// The standing calls it has open, each by the frame that started it, without what that carried.
@@ -191,9 +202,10 @@ pub struct Recorded {
     pub files: Vec<String>,
     /// When it last began a step, as `began`.
     pub last: u64,
-    /// When it last had the pointer or the keyboard, which only an app has: what is in front of the
-    /// person did just now.
-    pub input: Option<u64>,
+    /// When the person last pressed, scrolled or typed in it, or it was given another screen to
+    /// show, as only an app is: the one in front of them was just now. No pointer that only goes
+    /// over it counts.
+    pub front: Option<u64>,
     /// How many steps those hold; none where only its files tell.
     pub steps: Option<u64>,
     /// Why it is recorded no further, if it is not.
@@ -233,6 +245,7 @@ impl Log {
         let gone = std::mem::replace(&mut self.first, last);
         self.kept = 0;
         self.copied = Some(copied);
+        self.asked = false;
         self.let_go(gone.larges)
     }
 
@@ -296,62 +309,31 @@ impl Guest {
         }
     }
 
-    /// Puts a copy of `memory` in `into`, as a file begins with it, and answers what `Memory::copy`
-    /// does and when that was.
-    fn copy(&self, memory: &Memory, into: &mut Vec<u8>) -> (Option<u64>, Duration) {
-        let at = self.began.elapsed();
-        let from = Some(at);
-        let header = self.header.clone();
-        into.clear();
-        Header { from, ..header }.write(into);
-        (memory.copy(into, before_memory), at)
-    }
-
-    /// Copies its memory if `limits` say it is time, and answers the large frames its files name no
-    /// more if it did, or when to look again. One that never rests is given room to copy it itself
-    /// only while no other has any.
-    fn copy_if_due(
-        &self,
-        limits: Limits,
-        larges: &Larges,
-        others_wait: bool,
-    ) -> Result<Option<BTreeSet<Key>>, Duration> {
+    /// Has its memory copied if `limits` say it is time, and answers whether it did, or when to look
+    /// again.
+    fn copy_if_due(&self, limits: Limits, larges: &Larges) -> Result<bool, Duration> {
         let mut log = lock(&self.log);
         let kept = log.since_copied(larges);
-        if !log.records() || kept <= limits.due || log.copied.is_some() {
-            return Ok(None);
+        if !log.records() || kept <= limits.due || log.copied.is_some() || log.asked {
+            return Ok(false);
         }
-        let Some(memory) = log.memory.clone() else {
-            return Ok(None);
+        let Some(wake) = log.wake.clone() else {
+            return Ok(false);
         };
-        let must = kept > limits.must && !others_wait;
-        let settled = log.is_settled();
-        let mut room = log.room.take().unwrap_or_default();
-        let rested = log.rests.map(|since| since.elapsed());
-        if settled && rested >= Some(limits.rests) {
-            drop(log);
-            let (calls, at) = self.copy(&memory, &mut room);
-            log = lock(&self.log);
-            let still = calls.is_some_and(|calls| memory.rests(calls));
-            if still && log.rests.is_some() && log.is_settled() && log.records() {
-                return Ok(Some(log.go_on(room, at)));
+        if kept <= limits.must {
+            // One that runs has more to write as its step ends, after which this is asked again.
+            let Some(since) = log.rests.filter(|_| log.is_settled()) else {
+                return Ok(false);
+            };
+            let left = limits.rests.saturating_sub(since.elapsed());
+            if !left.is_zero() {
+                return Err(left);
             }
         }
-        if must {
-            // Written once here, so that the guest's thread finds its pages there.
-            room.resize(memory.size() + memory.size() / 8, 0);
-            log.room = Some(room);
-        }
-        // One that runs has more to write as its step ends, after which this is asked again.
-        match rested.filter(|rested| *rested < limits.rests) {
-            Some(rested) => Err(limits.rests - rested),
-            None => Ok(None),
-        }
-    }
-
-    /// When what is kept of it begins, since the epoch.
-    fn since(&self, log: &Log) -> Duration {
-        self.header.at + log.first.at
+        log.asked = true;
+        drop(log);
+        wake();
+        Ok(true)
     }
 
     /// Whether it still runs, and the first of its files it needs, if anything is kept of it.
@@ -360,11 +342,11 @@ impl Guest {
         (!log.gone).then_some((!log.ended, log.first.part))
     }
 
-    /// Counts `bytes` more that the disk holds of it, and answers how many it does since its memory
+    /// Counts `bytes` more that the disk holds of it, in its file `part`, and answers how many it does since its memory
     /// was copied, with its large frames, of `larges`.
-    pub(crate) fn kept(&self, bytes: u64, larges: &Larges) -> u64 {
+    pub(crate) fn kept(&self, part: usize, bytes: u64, larges: &Larges) -> u64 {
         let mut log = lock(&self.log);
-        log.kept += bytes;
+        log.kept += if part < log.last.part { 0 } else { bytes };
         log.since_copied(larges)
     }
 
@@ -382,7 +364,6 @@ impl Guest {
             return false;
         }
         log.left_out = Some(why);
-        log.room = None;
         true
     }
 }
@@ -395,6 +376,7 @@ impl Guests {
     pub(crate) fn new(run: u64, on: bool) -> Self {
         Self {
             run,
+            began: Instant::now(),
             all: Mutex::default(),
             on: AtomicBool::new(on),
             larges: Larges::default(),
@@ -483,7 +465,6 @@ impl Guests {
         log.passed = 0;
         let dropped = log.settled - left;
         log.settled = left;
-        log.room = None;
         if log.last.part == log.part || left == 0 {
             log.copied = None;
         }
@@ -537,8 +518,9 @@ impl Guests {
         })
     }
 
-    /// Ends each guest's file here, and says what is of each up to now.
-    pub(crate) fn mark(&self) -> Vec<Recorded> {
+    /// Ends each guest's file here, and says what is of each up to now, from the last copy of its
+    /// memory made `before` now (`Limits`).
+    pub(crate) fn mark(&self, before: Duration) -> Vec<Recorded> {
         let all = self.all();
         let marked = all.iter().map(|guest| {
             let mut log = lock(&guest.log);
@@ -551,21 +533,23 @@ impl Guests {
             }
             self.settle(&mut log);
             let mut files = Vec::new();
+            let late = guest.began.elapsed().saturating_sub(log.last.at) < before;
+            let from = if late { &log.first } else { &log.last };
             if !log.gone {
-                let larges = log.larges();
+                let larges = log.larges().filter(|key| late || from.larges.contains(key));
                 files.extend(larges.map(|key| large::file(self.run, key)));
-                let parts = log.first.part..log.part;
+                let parts = from.part..log.part;
                 files.extend(parts.map(|part| logs::file(&guest.id, part)));
             }
             Recorded {
                 guest: guest.name.clone(),
                 path: guest.header.path.clone(),
                 module: guest.module.clone(),
-                began: nanos(guest.since(&log)),
+                began: nanos(guest.header.at + from.at),
                 files,
                 last: nanos(log.stepped),
-                input: log.input.map(nanos),
-                steps: Some(log.steps - log.first.steps),
+                front: log.front.map(nanos),
+                steps: Some(log.steps - from.steps),
                 left_out: log.left_out.map(|why| why.why().to_owned()),
             }
         });
@@ -635,21 +619,16 @@ impl Guests {
         }
     }
 
-    /// Copies the memory of each guest for which `limits` say it is time, and calls `write` after
-    /// each, so that no two copies are held at once. Answers in how long to look again, if one is
-    /// due and does not rest.
-    pub(crate) fn copy_due(&self, limits: Limits, write: impl Fn()) -> Option<Duration> {
+    /// Asks one guest more, for which `limits` say it is time, for a copy of its memory. The rest
+    /// are looked at the next time this is called, as it is once a copy is written: they are large,
+    /// though two are held at once if one asked before steps only now. Answers in how long to look
+    /// again, if one before it is due and did not rest for long enough.
+    pub(crate) fn copy_due(&self, limits: Limits) -> Option<Duration> {
         let mut again = None::<Duration>;
-        let all = self.all();
-        for guest in &all {
-            let mut others = all.iter().filter(|other| !Arc::ptr_eq(other, guest));
-            let others_wait = others.any(|other| lock(&other.log).room.is_some());
-            match guest.copy_if_due(limits, &self.larges, others_wait) {
-                Ok(None) => {}
-                Ok(Some(larges)) => {
-                    self.let_go(larges);
-                    write();
-                }
+        for guest in self.all() {
+            match guest.copy_if_due(limits, &self.larges) {
+                Ok(false) => {}
+                Ok(true) => return again,
                 Err(wait) => again = Some(again.map_or(wait, |before| before.min(wait))),
             }
         }
@@ -696,9 +675,11 @@ impl tape::Recorder for Recorder {
             writes: Arc::clone(&self.writes),
             private: false,
             sent: false,
+            given: false,
             hash: Hash::default(),
             calling: None,
             input: None,
+            screens: BTreeSet::new(),
             opened: Vec::new(),
             closed: Vec::new(),
         }))
@@ -713,6 +694,8 @@ struct Recording {
     private: bool,
     /// Whether its step sent anything yet.
     sent: bool,
+    /// Whether it began its step with something it was given since it last sent anything.
+    given: bool,
     /// When its step began.
     step: Instant,
     hash: Hash,
@@ -720,13 +703,12 @@ struct Recording {
     calling: Option<MethodId>,
     /// The call in which it waits for input.
     input: Option<OpId>,
+    /// The screens it laid out last.
+    screens: BTreeSet<ScreenId>,
     /// The standing calls it opened in its step, and those over since its last ended (`Log::open`).
     opened: Vec<(OpId, Vec<u8>)>,
     closed: Vec<OpId>,
 }
-
-/// What an app calls for the input of its screens.
-const INPUT: MethodId = method_id("be3:app/host#input.next");
 
 impl Recording {
     fn write(&self, entry: &Entry<'_>) {
@@ -747,6 +729,16 @@ impl Recording {
         }
         log.pass();
         log.write(entry);
+    }
+
+    fn records(&self) -> bool {
+        lock(&self.guest.log).records()
+    }
+
+    /// It is in front now, by the one clock of all guests of the run.
+    fn in_front(&self) {
+        let at = Duration::from_millis(self.guests.run) + self.guests.began.elapsed();
+        lock(&self.guest.log).front = Some(at);
     }
 
     /// Has all that is recorded of it so far written in time.
@@ -800,8 +792,8 @@ impl Recording {
 }
 
 impl Tape for Recording {
-    fn loaded(&mut self, memory: Memory) {
-        lock(&self.guest.log).memory = Some(memory);
+    fn loaded(&mut self, wake: Wake) {
+        lock(&self.guest.log).wake = Some(wake);
     }
 
     fn delivered(&mut self, frames: &[Vec<u8>]) {
@@ -811,14 +803,20 @@ impl Tape for Recording {
         if frames.iter().any(|frame| secrecy(frame) != Secrecy::Open) {
             return self.hide();
         }
-        if let Some(input) = self.input
-            && frames.iter().any(|frame| {
-                let head = FrameHead::of(frame);
-                matches!(head, Ok(FrameHead::Complete { op, error: None }) if op == input)
-            })
-        {
-            self.input = None;
-            lock(&self.guest.log).input = Some(self.guest.header.at + self.guest.began.elapsed());
+        if let Some(input) = self.input.filter(|_| self.records()) {
+            let answer = frames
+                .iter()
+                .find_map(|frame| match FrameHead::split(frame) {
+                    Ok((FrameHead::Complete { op, error: None }, answer)) if op == input => {
+                        Some(answer)
+                    }
+                    _ => None,
+                });
+            let batches = answer.and_then(be_wasm_ops::decode::<Vec<InputBatch>>);
+            let mut events = batches.iter().flatten().flat_map(|batch| &batch.events);
+            if events.any(|event| is_of_the_person(&event.input)) {
+                self.in_front();
+            }
         }
         self.closed
             .extend(frames.iter().filter_map(|frame| over(frame)));
@@ -833,6 +831,7 @@ impl Tape for Recording {
         self.step = Instant::now();
         self.hash = Hash::default();
         self.sent = false;
+        self.given = !lock(&self.guest.log).is_settled();
         let at = self.step - self.guest.began;
         self.write(&Entry::Began { call, at });
     }
@@ -868,10 +867,22 @@ impl Tape for Recording {
             return;
         }
         self.sent = true;
-        if let Ok(FrameHead::Start { op, method, .. }) = FrameHead::of(frame)
-            && method == INPUT
-        {
-            self.input = Some(op);
+        match FrameHead::split(frame) {
+            Ok((FrameHead::Start { op, method, .. }, _)) if method == HOST_INPUT_NEXT => {
+                self.input = Some(op);
+            }
+            Ok((FrameHead::Start { method, .. }, args))
+                if method == HOST_LAYOUT && self.records() =>
+            {
+                if let Some(HostLayoutArgs { layout }) = be_wasm_ops::decode(args) {
+                    let screens = layout.screens.iter().map(|placed| placed.screen).collect();
+                    let before = std::mem::replace(&mut self.screens, screens);
+                    if !self.screens.is_subset(&before) {
+                        self.in_front();
+                    }
+                }
+            }
+            _ => {}
         }
         match secrecy(frame) {
             Secrecy::Open => {
@@ -904,12 +915,12 @@ impl Tape for Recording {
         }
     }
 
-    fn ended(&mut self, returned: bool, failure: Option<&str>) {
+    fn ended(&mut self, returned: bool, failure: Option<&str>) -> bool {
         if let Some(why) = failure {
             self.writes.failed(&self.guest.name, why);
         }
         if self.private {
-            return;
+            return false;
         }
         self.write(&Entry::Ended {
             hash: self.hash.whole(),
@@ -917,11 +928,11 @@ impl Tape for Recording {
             returned,
             failure: failure.map(Into::into),
         });
-        if self.sent {
+        if self.sent || !self.given {
             self.settle();
         }
         if !returned || failure.is_some() {
-            return;
+            return false;
         }
         let mut log = lock(&self.guest.log);
         log.open.extend(self.opened.drain(..));
@@ -929,21 +940,31 @@ impl Tape for Recording {
             log.open.remove(&op);
         }
         log.rests = Some(Instant::now());
-        if log.is_settled()
-            && log.records()
-            && let Some(memory) = log.memory.clone()
-            && let Some(mut room) = log.room.take()
-        {
-            let started = Instant::now();
-            if let (Some(_), at) = self.guest.copy(&memory, &mut room) {
-                let larges = log.go_on(room, at);
-                drop(log);
-                let took = started.elapsed().as_micros() as usize;
-                self.guests.held.fetch_max(took, Ordering::Relaxed);
-                self.guests.let_go(larges);
-                self.writes.write_soon(Duration::ZERO);
-            }
+        log.asked && log.is_settled() && log.records()
+    }
+
+    fn copied(&mut self, memory: &[u8]) {
+        let started = Instant::now();
+        let at = started - self.guest.began;
+        let from = Some(at);
+        let header = self.guest.header.clone();
+        // With room for its header and the calls it has open (`Log::go_on`), so that it is not
+        // moved to add them.
+        let mut copied = Vec::with_capacity(memory.len() + (64 << 10));
+        Header { from, ..header }.write(&mut copied);
+        before_memory(&mut copied, memory.len());
+        copied.extend_from_slice(memory);
+        let mut log = lock(&self.guest.log);
+        // A secret may have gone through it meanwhile, as another guest says.
+        if !log.records() {
+            return;
         }
+        let larges = log.go_on(copied, at);
+        drop(log);
+        let took = started.elapsed().as_micros() as usize;
+        self.guests.held.fetch_max(took, Ordering::Relaxed);
+        self.guests.let_go(larges);
+        self.writes.write_soon(Duration::ZERO);
     }
 }
 
@@ -953,14 +974,31 @@ impl Drop for Recording {
         self.settle();
         let mut log = lock(&self.guest.log);
         log.ended = true;
-        log.memory = None;
-        log.room = None;
+        log.wake = None;
         let said = log.left_out.is_some();
         drop(log);
         if said {
             self.writes.left_out();
         }
     }
+}
+
+/// Whether the person did `input` to the app that hears it: a press, a scroll, a touch or a key,
+/// and no pointer going over it, nor what it hears of what is done to another.
+fn is_of_the_person(input: &Input) -> bool {
+    !matches!(
+        input,
+        Input::Focus(_)
+            | Input::FocusVisible(_)
+            | Input::Modifiers(_)
+            | Input::PointerMoved(_)
+            | Input::PointerMotion(_)
+            | Input::PointerLeft
+            | Input::PointerRested(_)
+            | Input::PointerUnlocked
+            | Input::Predicted(_)
+            | Input::PointersCancelled
+    )
 }
 
 /// The op that `frame` ends, if it ends one.

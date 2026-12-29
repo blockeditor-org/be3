@@ -891,9 +891,19 @@ impl Running {
     fn copy_memory(&self) -> Vec<u8> {
         self.with(|scope, _| {
             let view = self.state().view_in(scope);
-            let size = u32::try_from(view.size()).unwrap_or(u32::MAX);
-            view.read(0, size).unwrap_or_default()
+            view.bytes().to_vec()
         })
+    }
+
+    /// Tells its tape that a call ended (`Tape::ended`).
+    fn ended(&mut self, returned: bool, failure: Option<&str>) {
+        let Some(mut tape) = self.state_mut().tape.take() else {
+            return;
+        };
+        if tape.ended(returned, failure) {
+            self.with(|scope, _| tape.copied(self.state().view_in(scope).bytes()));
+        }
+        self.state_mut().tape = Some(tape);
     }
 }
 
@@ -914,8 +924,6 @@ impl Drop for Running {
 
 pub struct App {
     running: Running,
-    /// Says to whoever copies its memory when it runs, if it has a tape.
-    memory: Option<tape::Memory>,
     wake: Arc<Wake>,
     stopped: bool,
     gauge: Arc<gauge::Gauge>,
@@ -973,17 +981,12 @@ impl App {
             }
         }
         let state = running.state_mut();
-        let memory = match (&mut state.tape, &state.memory) {
-            (Some(tape), Memory::Fixed(store)) => {
-                let memory = tape::Memory::new(store.clone());
-                tape.loaded(memory.clone());
-                Some(memory)
-            }
-            _ => None,
-        };
+        if let Some(tape) = &mut state.tape {
+            let wake = Arc::clone(&wake);
+            tape.loaded(Arc::new(move || wake.wake()));
+        }
         let app = Self {
             running,
-            memory,
             wake,
             stopped: false,
             gauge: gauge::Gauge::register(host.name.clone().unwrap_or_else(|| "wasm".to_owned())),
@@ -1042,9 +1045,6 @@ impl App {
             self.stopped = true;
             return Err(INTERRUPTED.to_owned());
         }
-        if let Some(memory) = &self.memory {
-            memory.begin();
-        }
         if let Some(tape) = &mut self.state_mut().tape
             && call != Call::Start
         {
@@ -1063,14 +1063,8 @@ impl App {
             }
             Ok(()) => self.state_mut().take_error().map_or(Ok(()), Err),
         };
-        if let Some(memory) = &self.memory
-            && returned
-        {
-            memory.end();
-        }
-        if let Some(tape) = &mut self.state_mut().tape {
-            tape.ended(returned, outcome.as_ref().err().map(String::as_str));
-        }
+        let failure = outcome.as_ref().err().map(String::as_str);
+        self.running.ended(returned, failure);
         outcome
     }
 

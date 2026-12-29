@@ -94,12 +94,13 @@ fn reports_are_read_back_as_they_were_kept() {
     let zip = zipped.recv().expect("it answers").expect("it zips");
     assert!(zip.without.is_empty() && zip.small.is_empty());
     let (keeps, kept) = mpsc::channel();
-    let keep = |bytes: Vec<u8>| {
+    let keep = || {
         let keeps = keeps.clone();
-        reports.keep(bytes, Box::new(move |kept| drop(keeps.send(kept))));
+        let of = vec![first, faulted];
+        reports.keep(of, Box::new(move |kept| drop(keeps.send(kept))));
         kept.recv().expect("it answers").expect("it is kept")
     };
-    let beside = keep(zip.bytes.clone());
+    let beside = keep();
     assert_eq!(beside, data.0.join("reports").join(ZIP));
     assert_eq!(std::fs::read(&beside).ok().as_ref(), Some(&zip.bytes));
     let zip = zip::ZipArchive::new(std::io::Cursor::new(zip.bytes)).expect("it is a zip");

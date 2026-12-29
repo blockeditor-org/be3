@@ -21,10 +21,17 @@ fn a_folder_of_blocks_whose_content_does_not_come_keeps_few_editors_until_the_st
     let mut now = Duration::ZERO;
     for _ in 0..60 {
         while thumbnails::start_next(now).is_some() {}
+        for child in &children {
+            thumbnails::gave_up(&child.editor, now, thumbnails::Progress::Loading);
+        }
         assert!(drawing(&children).len() <= most);
         now += thumbnails::RENDER_TIMEOUT + Duration::from_millis(1);
         for child in &children {
-            assert!(!thumbnails::gave_up(&child.editor, now, true));
+            assert!(!thumbnails::gave_up(
+                &child.editor,
+                now,
+                thumbnails::Progress::Loading
+            ));
         }
     }
     assert!(thumbnails::start_next(now).is_none(), "each had its turn");

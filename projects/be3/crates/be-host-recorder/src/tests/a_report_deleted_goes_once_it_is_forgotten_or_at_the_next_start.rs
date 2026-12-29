@@ -8,7 +8,7 @@ fn a_report_deleted_goes_once_it_is_forgotten_or_at_the_next_start() {
     let reports = Reports::open(&data.0);
     let marks = [1_000, 2_000, 3_000].map(|at| reports.mark(moment(at, None)));
     let [first, second, third] = marks;
-    reports.keep(b"a zip".to_vec(), Box::new(|_| ()));
+    reports.keep(Vec::new(), Box::new(|_| ()));
     let there = |report: u64| data.0.join(format!("reports/{report}")).exists();
     let zip = data.0.join("reports").join(be_host_root::keeper::ZIP);
     reports.delete(vec![first, second]);

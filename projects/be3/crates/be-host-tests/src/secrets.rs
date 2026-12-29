@@ -79,7 +79,9 @@ impl Tape for Heard {
         self.note(frame, true);
     }
 
-    fn ended(&mut self, _: bool, _: Option<&str>) {}
+    fn ended(&mut self, _: bool, _: Option<&str>) -> bool {
+        false
+    }
 }
 
 /// Shows nothing and keeps nothing: a host with it records nowhere.
@@ -140,7 +142,7 @@ impl Keeper for Secrets {
         answer(Err("it keeps none".to_owned()));
     }
 
-    fn keep(&self, _: Vec<u8>, answer: Box<dyn FnOnce(Result<PathBuf, String>) + Send>) {
+    fn keep(&self, _: Vec<u64>, answer: Box<dyn FnOnce(Result<PathBuf, String>) + Send>) {
         answer(Err("it keeps none".to_owned()));
     }
 

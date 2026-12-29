@@ -47,11 +47,12 @@ const PART: &str = "tmp";
 /// The most pixels a picture is high and wide in the list.
 const SMALL_SIZE: u32 = 480;
 /// Those of a person's host.
-const LIMITS: Limits = Limits {
+pub(crate) const LIMITS: Limits = Limits {
     due: 8 << 20,
     rests: Duration::from_secs(2),
     must: 16 << 20,
     long: 32 << 20,
+    before: Duration::from_secs(60),
 };
 /// How many reports that a fault marked are kept while nobody wrote in them.
 const FAULTS: usize = 10;
@@ -400,7 +401,7 @@ impl Keeper for Reports {
         let marked = nanos(moment.at);
         let guest = moment.fault.as_ref().map(|fault| fault.guest.clone());
         let fault = moment.fault.map(|fault| stopped(&fault.guest, &fault.why));
-        let recordings = self.shared.guests.mark();
+        let recordings = self.shared.guests.mark(self.shared.limits.before);
         let (id, dropped) = self.shared.change(|state| {
             let mut id = marked / 1_000_000;
             while state.reports.iter().any(|report| report.id == id) {
@@ -543,16 +544,17 @@ impl Keeper for Reports {
         self.ask(move |shared| {
             shared.write_out(true);
             shared.drop_zip();
-            let named = lock(&shared.state).recordings.clone();
-            answer(archive::write(&shared.directory, &reports, &named));
+            answer(shared.zip(&reports));
         });
     }
 
-    fn keep(&self, zip: Vec<u8>, answer: Box<dyn FnOnce(Result<PathBuf, String>) + Send>) {
+    fn keep(&self, reports: Vec<u64>, answer: Box<dyn FnOnce(Result<PathBuf, String>) + Send>) {
         self.ask(move |shared| {
             let path = shared.directory.join(ZIP);
-            let kept = shared.write(&path, &zip).map(|()| path);
-            answer(kept.map_err(|why| why.to_string()));
+            answer(shared.zip(&reports).and_then(|zip| {
+                let kept = shared.write(&path, &zip.bytes);
+                kept.map(|()| path).map_err(|why| why.to_string())
+            }));
         });
     }
 
@@ -669,6 +671,12 @@ impl Shared {
         said("which reports were deleted was not kept", kept);
     }
 
+    /// One file with all there is of `reports`.
+    fn zip(&self, reports: &[u64]) -> Result<Zip, String> {
+        let named = lock(&self.state).recordings.clone();
+        archive::write(&self.directory, reports, &named, archive::FULL)
+    }
+
     /// Deletes the file that could not be saved elsewhere (`Keeper::keep`).
     fn drop_zip(&self) {
         let gone = std::fs::remove_file(self.directory.join(ZIP));
@@ -760,8 +768,7 @@ impl Shared {
                 }
                 Err(mpsc::RecvTimeoutError::Timeout) => {
                     self.write_out(false);
-                    let copied = || self.write_out(false);
-                    let again = self.guests.copy_due(self.limits, copied);
+                    let again = self.guests.copy_due(self.limits);
                     writes = again.map(|again| Instant::now() + again);
                 }
                 Err(mpsc::RecvTimeoutError::Disconnected) => return,
@@ -805,7 +812,7 @@ impl Shared {
                 Ok(kept) => {
                     added += kept;
                     !copied
-                        && guest.kept(*kept, larges) > self.limits.long
+                        && guest.kept(part, *kept, larges) > self.limits.long
                         && guest.leave_out(LeftOut::Long)
                 }
                 Err(why) => {

@@ -12,6 +12,7 @@ fn a_run_that_ended_is_replayed_from_past_what_went() {
         rests: Duration::from_secs(3600),
         must: 0,
         long: u64::MAX,
+        before: Duration::ZERO,
     };
     let run = Run::within("a_run_that_ended_is_replayed", limits);
     run.reports.read();

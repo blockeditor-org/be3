@@ -94,7 +94,8 @@ struct Left {
 }
 
 enum Answer {
-    Zipped(Result<Zip, String>),
+    /// Of these reports.
+    Zipped(Vec<u64>, Result<Zip, String>),
     Saved(Result<Option<SavedReports>, String>),
     Picture(u64, Option<ReportPicture>),
 }
@@ -469,8 +470,8 @@ impl Reports {
         self.keeper.finish();
     }
 
-    /// Asks the person where to put the file of reports, or says why there is none.
-    fn zipped(&self, zipped: Result<Zip, String>) {
+    /// Asks the person where to put the file of `reports`, or says why there is none.
+    fn zipped(&self, reports: Vec<u64>, zipped: Result<Zip, String>) {
         let left = Arc::clone(&self.left);
         let Zip {
             bytes,
@@ -484,7 +485,7 @@ impl Reports {
         let file = SavedFile {
             name: keeper::ZIP.to_owned(),
             mime_type: "application/zip".to_owned(),
-            data: bytes.clone(),
+            data: bytes,
         };
         be_host_base::host::save_file(file, move |saved| {
             let with = |kept| SavedReports {
@@ -502,7 +503,7 @@ impl Reports {
                             Some(with(Some(KeptReports { path, why })))
                         })));
                     };
-                    keeper.keep(bytes, Box::new(kept));
+                    keeper.keep(reports, Box::new(kept));
                 }
             }
         });
@@ -608,7 +609,7 @@ impl RootShell {
                 }
             };
             match answer {
-                Answer::Zipped(zipped) => reports.zipped(zipped),
+                Answer::Zipped(ids, zipped) => reports.zipped(ids, zipped),
                 Answer::Picture(report, picture) => {
                     tell(Box::new(move |root| root.answer_picture(report, &picture)));
                 }
@@ -851,7 +852,8 @@ impl RootShell {
             AskedOfReports::Restore(report) => reports.keeper.restore(report),
             AskedOfReports::Save(ids) => {
                 let left = Arc::clone(&reports.left);
-                let answer = Box::new(move |zipped| left.answer(Answer::Zipped(zipped)));
+                let of = ids.clone();
+                let answer = Box::new(move |zipped| left.answer(Answer::Zipped(of, zipped)));
                 reports.keeper.zip(ids, answer);
             }
             AskedOfReports::Picture(report) => {
