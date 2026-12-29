@@ -240,8 +240,11 @@ later, or deleted (`documents_there`).
 
 A session two devices show at once is no shared screen: each reads the layout
 as it starts and writes the whole of its own, so the last to write is what the
-next start shows. `Recent` is merged at each write instead, so the tabs open on
-the other device are among this one's closed ones, and open here too.
+next start shows. `Recent` is merged at each write instead, with the open tabs
+this device wrote last, so the tabs open on the other device are among this
+one's closed ones, and open here too; until this device writes, the files list
+what the other wrote last. A view open here that the other
+had no room for, and detached, is the session's child again at the next write.
 
 ## View state
 
