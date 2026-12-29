@@ -49,7 +49,7 @@ const ASIDE: f32 = 8.0;
 /// The format of a picture, which holds sRGB-encoded values.
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
-pub use be_lib_glass_look::{GlassHang, GlassLook, GlassStain, NAME};
+pub use be_lib_glass_look::{GlassHang, GlassLook, GlassSide, GlassStain, NAME};
 
 /// How far away at most the face of a slab that hangs so is, in a picture this high.
 fn furthest(hang: GlassHang, height: f32) -> f32 {
@@ -89,6 +89,36 @@ pub struct GlassPane {
     /// The rounding of its corners, from its top left clockwise.
     pub radii: [f32; 4],
     pub look: GlassLook,
+}
+
+impl GlassPane {
+    /// Where it shows to `eye`, its sides too (`Eye::sees`).
+    pub fn seen(&self, eye: Eye) -> Rect {
+        let (own, mut seen) = (self.rect, eye.sees(self.rect));
+        let Some(only) = self.look.only else {
+            return seen;
+        };
+        (seen.min.y, seen.max.y) = (own.min.y, own.max.y);
+        match only {
+            GlassSide::Left => seen.max.x = own.max.x,
+            GlassSide::Right => seen.min.x = own.min.x,
+        }
+        seen
+    }
+
+    /// The glass it is: `rect`, or so much more of what it is the edge of that none of its other
+    /// sides shows.
+    fn body(&self) -> Rect {
+        let Some(only) = self.look.only else {
+            return self.rect;
+        };
+        let mut body = self.rect.expand(SPILL);
+        match only {
+            GlassSide::Left => body.min.x = self.rect.min.x,
+            GlassSide::Right => body.max.x = self.rect.max.x,
+        }
+        body
+    }
 }
 
 /// The panes of glass `panes` are. One whose parameters are no look is left out: a view may send
@@ -253,6 +283,13 @@ impl GlassSlab {
         whole.unwrap_or(Rect::ZERO)
     }
 
+    /// Whether it is but the edge of a page (`GlassLook::only`), which is no height of its own: what
+    /// lies over it hangs over the page.
+    fn is_edge(&self) -> bool {
+        let mut panes = self.panes.iter();
+        !self.panes.is_empty() && panes.all(|pane| pane.look.only.is_some())
+    }
+
     /// The insides of its plates, which show nothing but the plate, each with its pane.
     fn insides(&self, pixels_per_point: f32) -> Vec<(usize, Rect)> {
         let clip = pixels(self.clip, pixels_per_point);
@@ -289,7 +326,7 @@ impl GlassSlab {
         let panes = self
             .panes
             .iter()
-            .map(|pane| pixels(eye.sees(pane.rect), pixels_per_point));
+            .map(|pane| pixels(pane.seen(eye), pixels_per_point));
         let panes: Vec<Rect> = panes.filter(Rect::is_positive).collect();
         let whole = panes
             .iter()
@@ -307,8 +344,11 @@ fn faces(slabs: &[GlassSlab], height: f32) -> impl Iterator<Item = f32> {
     let mut under = f32::INFINITY;
     slabs.iter().map(move |slab| {
         let on = (under - 0.0015) / (1.0 + THICKNESS / FOCAL / height);
-        under = on.min(furthest(slab.hang, height));
-        under
+        let face = on.min(furthest(slab.hang, height));
+        if !slab.is_edge() {
+            under = face;
+        }
+        face
     })
 }
 
@@ -690,7 +730,8 @@ impl Glass {
             let panes = || slab.panes.iter();
             for pane in panes() {
                 let look = &pane.look;
-                let least = pane.rect.width().min(pane.rect.height()).max(0.0) / 2.0;
+                let body = pane.body();
+                let least = body.width().min(body.height()).max(0.0) / 2.0;
                 // From the top left clockwise to by rows.
                 let [top_left, top_right, bottom_right, bottom_left] = pane
                     .radii
@@ -701,7 +742,7 @@ impl Glass {
                 let linear = |channel: u8| (f32::from(channel) / 255.0).powf(2.2);
                 let plate = look.plate.unwrap_or_default().map(linear);
                 pieces.push(Piece {
-                    rect: rect(pane.rect),
+                    rect: rect(body),
                     corners: [top_left, top_right, bottom_left, bottom_right],
                     shape: [
                         BEVEL.min(least / 2.0) * unit,
@@ -747,7 +788,7 @@ impl Glass {
                 rect: rect(slab.bounds()),
                 depth: [face + half, half, first as f32, count as f32],
                 soft: [frost, scattered, aside, under as f32],
-                scatter: [wide, wider, 0.0, 0.0],
+                scatter: [wide, wider, f32::from(u8::from(slab.is_edge())), 0.0],
             };
             placed.push(whole);
             let insides = slab.insides(pixels_per_point);
@@ -759,7 +800,7 @@ impl Glass {
                 let near = part.scaled(pixels_per_point.recip()).expand(SPILL + 2.0);
                 let start = pieces.len();
                 for (at, pane) in slab.panes.iter().enumerate() {
-                    if eye.sees(pane.rect).intersects(near) {
+                    if pane.seen(eye).intersects(near) {
                         pieces.push(pieces[first + at]);
                     }
                 }

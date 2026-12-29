@@ -14,7 +14,8 @@ struct Slab {
   depth: vec4f,  // middle z, half thickness, first piece, pieces
   soft: vec4f,   // the frost `soft` is of, 0 none; how far that scatters light on the floor, and how far
                  // from the pixel it draws glass reads it, in pixels; how many slabs are under it
-  scatter: vec4f, // how wide its frost scatters light at its face, and how much wider with distance
+  scatter: vec4f, // how wide its frost scatters light at its face, and how much wider with distance;
+                  // whether it is but the edge of a page, which slabs over it take for the page
 };
 struct Piece {
   rect: vec4f,        // centre and half size
@@ -167,6 +168,7 @@ fn lamps(r: vec3f, tinted: f32) -> vec3f {
 fn landing(ro: vec3f, rd: vec3f, slab: u32) -> f32 {
   let dz = select(min(rd.z, -1e-4), max(rd.z, 1e-4), rd.z >= 0.0);
   for (var k = i32(slabs[slab].soft.w) - 1; k >= 0; k--) {
+    if (slabs[k].scatter.z > 0.5) { continue; }
     let r = slabs[k].rect;
     let D = slabs[k].depth;
     let t = (D.x - sign(dz) * D.y - ro.z) / dz;
@@ -220,6 +222,7 @@ fn wide(t: f32, slab: u32) -> f32 { return slabs[slab].scatter.x + slabs[slab].s
 fn meets(ro: vec3f, rd: vec3f, slab: u32, spread: f32) -> f32 {
   if (rd.z <= 0.05) { return -1.0; }
   for (var k = i32(slabs[slab].soft.w) - 1; k >= 0; k--) {
+    if (slabs[k].scatter.z > 0.5) { continue; }
     let D = slabs[k].depth;
     let t = (D.x - D.y - ro.z) / rd.z;
     if (t <= 0.0) { return -1.0; }
@@ -258,6 +261,7 @@ fn beyondFrost(ro: vec3f, rd: vec3f, slab: u32, spread: f32, tinted: f32) -> vec
     let way = rd + off * slabs[slab].scatter.y;
     var left = 1.0;
     for (var k = i32(slabs[slab].soft.w) - 1; k >= 0 && left > 0.01; k--) {
+      if (slabs[k].scatter.z > 0.5) { continue; }
       let D = slabs[k].depth;
       let t = (D.x - sign(way.z) * D.y - start.z) / way.z;
       if (t <= 0.0) { continue; }

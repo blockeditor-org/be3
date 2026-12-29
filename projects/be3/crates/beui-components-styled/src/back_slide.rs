@@ -1,15 +1,17 @@
 use beui_components_unstyled as unstyled;
-use beui_view::primitives::Layers;
+use beui_components_unstyled::Beside;
+use beui_view::primitives::{self, Layers};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::AboveEmbeds;
+use beui_view::types::{AboveEmbeds, Align, Align2, InsetSides};
 
-use crate::frame::{ColorRole, Frame};
+use crate::frame::{ColorRole, Frame, fill_color};
+use crate::material::page_edge;
 use crate::theme::use_theme;
-use crate::tokens::{Movement, Size, Stroke};
+use crate::tokens::{Movement, Stroke};
 
 /// `unstyled::BackSlide` moving on the theme's movements, with the page `behind` dimmed as far as
-/// the moving one covers it, and a line along its edge where the theme tells pieces apart by lines.
+/// the moving one covers it, and its edge drawn as `PageEdge` has it.
 /// The moving page is opaque, out to the edges of what shows it, for as long as it moves: at rest
 /// it lies on what is there anyway.
 #[component]
@@ -42,8 +44,8 @@ pub fn BackSlide(
                     moves.set(moving.is_some());
                 }
             }}
-            edge={|| view! {
-                <PageEdge />
+            edge={|beside: Beside| view! {
+                <PageEdge beside />
             }}
             behind={move |cover: ReadSignal<f32>| {
                 let shade = create_memo(move || {
@@ -63,20 +65,41 @@ pub fn BackSlide(
     }
 }
 
-/// The line along the edge of a page sliding over another, where the theme tells pieces apart by
-/// lines.
+/// How much of a page its glass edge takes: its bevel.
+const EDGE: f32 = 2.0;
+
+/// The edge of a page sliding over another, on the side where that shows `beside` it: where the
+/// theme tells pieces apart by lines a line, and else that of a slab of glass, as high as the page
+/// with what covers the window's edges, where the window's host draws glass. It draws nothing where
+/// that doesn't.
 #[component]
-pub fn PageEdge() -> NodeId {
-    let lined = use_theme().lined;
-    let line = view! {
-        <Frame
-            width=Size::Custom(Stroke::Hairline.px())
-            fill={move || match lined.get() {
-                true => ColorRole::Border,
-                false => ColorRole::None,
-            }}
-        />
+pub fn PageEdge(beside: Beside) -> NodeId {
+    let theme = use_theme();
+    let lined = theme.lined;
+    let fill = fill_color(
+        Prop::dynamic(move || match lined.get() {
+            true => ColorRole::Border,
+            false => ColorRole::None,
+        }),
+        theme,
+    );
+    let width = create_memo(move || match lined.get() {
+        true => Stroke::Hairline.px(),
+        false => EDGE,
+    });
+    let insets = create_memo(move || match lined.get() {
+        true => InsetSides::NONE,
+        false => InsetSides::ALL,
+    });
+    let along = match beside {
+        Beside::Before => Align::Start,
+        Beside::After => Align::End,
     };
-    above_embeds(line, move || lined.get().then_some(AboveEmbeds::Paints));
-    line
+    let edge = view! {
+        <primitives::Frame takes_insets={insets} align={Align2::new(along, Align::Stretch)}>
+            <primitives::Frame width fill effect={page_edge(beside)} />
+        </primitives::Frame>
+    };
+    above_embeds(edge, move || lined.get().then_some(AboveEmbeds::Paints));
+    edge
 }
