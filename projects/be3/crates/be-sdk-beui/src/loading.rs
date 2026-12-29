@@ -5,7 +5,6 @@ use beui::{NodeId, WindowId};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use be_sdk::surface::Surface;
 use be_sdk_api::ChildId;
 
 use crate::{ChildState, Editor, LiveExt};
@@ -139,7 +138,7 @@ pub fn FailedChild(editor: Editor, state: ReadSignal<ChildState>) -> NodeId {
                     <Button
                         label="Try again"
                         @test_id={"editor.child.reopen"}
-                        on_click={move || Surface::of(editor.host()).reopen_child(child.get_untracked())}
+                        on_click={move || editor.surface().reopen_child(child.get_untracked())}
                     />
                 }}
             />

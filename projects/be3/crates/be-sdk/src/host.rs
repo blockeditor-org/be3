@@ -10,6 +10,7 @@ use std::{
 use crate::asked::{Asked, Task, asking};
 use crate::events::{Happened, ShellRequest};
 use crate::live::{Live, Subject, Told};
+use crate::placer::Placer;
 use crate::network::{Request, Response};
 use crate::state::{Counted, Subscription};
 use crate::surface::{DragHeard, Surface};
@@ -19,6 +20,7 @@ use be_lib_ready::{Pending, Ready};
 use be_sdk_api::blocks::{BlockHistory, BlockSubject, BlockValue, HostingHere, OpenRequest};
 use be_sdk_api::host_services::guest as host_services;
 use be_sdk_api::network::guest as network;
+use be_sdk_api::DialogAnswer;
 use be_sdk_api::ops::OpError;
 use be_sdk_api::shell_types::{
     ShellMessage,
@@ -417,7 +419,6 @@ pub struct EditorHost {
     pub(crate) card: Rc<Cell<bool>>,
     /// Another app asked something of it since `take_asked_by_another_app`.
     asked_by_another_app: Rc<Cell<bool>>,
-    reads: Rc<Cell<u64>>,
     /// The last id given a gesture of this editor's (`LiveContent::begin_gesture`), unique
     /// across the blocks it edits.
     gestures: Rc<Cell<u64>>,
@@ -556,18 +557,6 @@ impl EditorHost {
 
     pub(crate) fn changed(&self) {
         self.told().raise();
-    }
-
-    /// How many times anything read the state the host pushed (every getter an editor's
-    /// frame can reach counts). A test hook: tests check an editor's frame with nothing
-    /// pushed reads nothing.
-    #[doc(hidden)]
-    pub fn reads(&self) -> u64 {
-        self.reads.get()
-    }
-
-    fn read(&self) {
-        self.reads.set(self.reads.get() + 1);
     }
 
     /// An id for a new gesture of this editor's.
@@ -736,6 +725,7 @@ impl EditorHost {
 
     /// What the editor says of itself.
     pub(crate) fn said(&self) -> std::cell::Ref<'_, EditorState> {
+        self.said.borrow_mut().handles_dismiss = self.happened.dismissals.heard();
         self.said.borrow()
     }
 
@@ -1167,7 +1157,6 @@ impl EditorHost {
     }
 
     pub fn editable(&self) -> bool {
-        self.read();
         self.editable.get()
     }
 
@@ -1255,7 +1244,6 @@ impl EditorHost {
     }
 
     pub(crate) fn updated_content(&self) -> Vec<Option<Uuid>> {
-        self.read();
         self.content_updates.borrow().keys().copied().collect()
     }
 
@@ -1656,12 +1644,10 @@ impl EditorHost {
     }
 
     pub(crate) fn view(&self) -> Option<Rect> {
-        self.read();
         self.framed_view().map(|view| view.rect)
     }
 
     pub(crate) fn view_scale(&self) -> Option<f32> {
-        self.read();
         self.framed_view().map(|view| view.scale)
     }
 
@@ -1937,12 +1923,10 @@ impl EditorHost {
     }
 
     pub(crate) fn chrome_shown(&self) -> bool {
-        self.read();
         self.chrome.get().unwrap_or(true)
     }
 
     pub(crate) fn placed_content(&self) -> Option<Rect> {
-        self.read();
         self.placed_content.get()
     }
 
@@ -2003,7 +1987,6 @@ impl EditorHost {
     }
 
     pub fn frame_anchor(&self) -> Option<Rect> {
-        self.read();
         self.frame_anchor.get()
     }
 
@@ -2027,22 +2010,18 @@ impl EditorHost {
     }
 
     pub(crate) fn presenting(&self) -> bool {
-        self.read();
         self.presenting.get()
     }
 
     pub(crate) fn on_canvas(&self) -> bool {
-        self.read();
         self.on_canvas.get()
     }
 
     pub(crate) fn on_phone(&self) -> bool {
-        self.read();
         self.on_phone.get()
     }
 
     pub(crate) fn visible(&self) -> bool {
-        self.read();
         self.visible.get()
     }
 
@@ -2059,7 +2038,6 @@ impl EditorHost {
     }
 
     pub(crate) fn child_status(&self, child: ChildId) -> Option<ChildStatus> {
-        self.read();
         self.child_statuses.borrow().get(&child).cloned()
     }
 
@@ -2132,13 +2110,17 @@ impl EditorHost {
     }
 
     pub(crate) fn flush_changes(&self) {
-        self.read();
         self.told().flush();
     }
 
     /// Tells the callbacks of what happened (`Happened`), at the end of the editor's turn.
     pub(crate) fn tell_happened(&self, settle: fn()) {
         self.happened.tell(settle);
+        // The host dismisses a dialog that hears no dismissal itself: one it asked of a callback
+        // gone by now is answered as it would have.
+        if self.happened.dismissals.forget_unheard() {
+            Placer::of(self.clone()).close(DialogAnswer::Dismissed);
+        }
     }
 
     pub fn defer_changes_unless(&self, ready: impl Fn() -> bool + 'static) {
@@ -2279,12 +2261,10 @@ impl EditorHost {
     }
 
     pub(crate) fn take_child_details(&self, child: ChildId) -> bool {
-        self.read();
         self.child_details.borrow_mut().remove(&child)
     }
 
     pub(crate) fn take_child_focus(&self, child: ChildId) -> bool {
-        self.read();
         self.child_focuses.borrow_mut().remove(&child)
     }
 
