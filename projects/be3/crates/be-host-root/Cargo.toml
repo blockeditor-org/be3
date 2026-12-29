@@ -18,6 +18,7 @@ beui-font-skrifa = { path = "../beui-font-skrifa" }
 be-host-shipped = { path = "../be-host-shipped" }
 be-lib-layers = { path = "../be-lib-layers" }
 be-wasm-host = { path = "../be-wasm-host" }
+serde = { workspace = true, features = ["derive"] }
 
 [lints]
 workspace = true

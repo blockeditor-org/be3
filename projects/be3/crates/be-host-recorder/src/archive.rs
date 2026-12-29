@@ -11,7 +11,7 @@ use zip::{ZipArchive, result::ZipError};
 use crate::{
     logs::{self, Unpacked},
     recorder::{ROOT, Recorded},
-    reports::{ABOUT, About, LOGS, PERFORMANCE, PICTURE, SMALL, TEXT},
+    reports::{ABOUT, About, LOGS, PERFORMANCE, PICTURE, SMALL, TEXT, of_apps},
 };
 
 /// The one file a person saves reports as (`Keeper::zip`).
@@ -36,7 +36,7 @@ const LARGEST: u64 = 256 << 20;
 /// Where it holds the recordings (`logs::pack`).
 const PACKED: &str = "recordings.zst";
 /// Where it says which recordings of which reports are not in it, and which reports have only small
-/// pictures.
+/// pictures, and none of the apps'.
 const WITHOUT: &str = "without-recordings.txt";
 const SMALL_ONES: &str = "small-pictures.txt";
 /// The most bytes one holds as it is written: a phone's host hands it on whole, in its own memory
@@ -148,7 +148,7 @@ pub(crate) fn by_use<'a>(
 /// One file with every file of `reports`, of those in `directory`, and the recordings they name
 /// (`named`). One that would be larger than `full` goes without those that do not fit, the
 /// ones of the most use tried first (`by_use`). If it would be too large without any of them, the
-/// pictures of the oldest are those of the list.
+/// pictures of the oldest are those of the list, and those of their apps (`of_apps`) are left out.
 pub(crate) fn write(
     directory: &Path,
     reports: &[u64],
@@ -160,15 +160,23 @@ pub(crate) fn write(
     let size = |path: PathBuf| std::fs::metadata(path).map_or(0, |about| about.len());
     let mut newest = reports.to_vec();
     newest.sort_unstable_by(|one, other| other.cmp(one));
-    let files = reports.iter().flat_map(|report| {
-        [ABOUT, TEXT, PERFORMANCE, PICTURE].map(|name| size(of(*report).join(name)))
-    });
+    let sizes = |report: u64, names: &[&str]| -> u64 {
+        names.iter().map(|name| size(of(report).join(name))).sum()
+    };
+    let apps = |report: u64| of_apps(&of(report));
+    let pictures = |report: u64| {
+        let apps: u64 = apps(report).into_iter().map(size).sum();
+        sizes(report, &[PICTURE]) + apps
+    };
+    let files = reports
+        .iter()
+        .map(|report| sizes(*report, &[ABOUT, TEXT, PERFORMANCE]) + pictures(*report));
     let (mut bytes, mut small) = (files.sum::<u64>(), Vec::new());
     for report in newest.iter().rev() {
         if bytes <= full {
             break;
         }
-        let [whole, reduced] = [PICTURE, SMALL].map(|name| size(of(*report).join(name)));
+        let (whole, reduced) = (pictures(*report), sizes(*report, &[SMALL]));
         if whole > reduced {
             bytes -= whole - reduced;
             small.push(*report);
@@ -198,6 +206,13 @@ pub(crate) fn write(
         for name in [ABOUT, TEXT, PERFORMANCE, picture] {
             let options = if name == picture { stored } else { packed };
             add(format!("{report}/{name}"), of(*report).join(name), options)?;
+        }
+        let apps = apps(*report)
+            .into_iter()
+            .filter(|_| !small.contains(report));
+        for path in apps {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            add(format!("{report}/{name}"), path.clone(), stored)?;
         }
     }
     zip.start_file(PACKED, stored).map_err(told)?;

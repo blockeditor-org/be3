@@ -1848,6 +1848,7 @@ dependencies = [
  "be-wasm-root-host",
  "be-wasm-sandbox-host",
  "beui-font-skrifa",
+ "serde",
 ]
 
 [[package]]

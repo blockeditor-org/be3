@@ -76,8 +76,30 @@ one), up to `--to`: once as it draws, each frame onto what its canvases hold, an
 frame drawn whole. It says each frame whose pixels differ, or that changed more than it said, with
 where, and keeps pictures of the first four beside the paintings (`-drawn`, `-whole`, `-differs`).
 None means that what is wrong lies past the app's drawing: in how the host shows it, in the order
-the two reached the gpu, or in the person's gpu. A thousand frames of a phone's screen take some
+the two reached the gpu, or in the person's gpu. The pictures of the apps' textures (below) tell which
+of these. A thousand frames of a phone's screen take some
 minutes.
 
 A replay without it holds no fault of the renderer, and none holds one of the host, the platform,
-the block stack or the server: of those a report has the picture and the performance report.
+the block stack or the server: of those a report has the pictures and the performance report.
+
+## Whether the app's texture or the window is wrong
+
+A report has, beside `picture.png`, a picture of the texture of each app's surface in it, as the
+person's gpu held it at the mark: `app-GUEST-INSTANCE-SURFACE.png`. `apps` in `report.json` lists
+them: the `guest` and the `path` its recording has too, the `surface`, the `file`, and the `places`
+the window showed it in, each a `matrix` (CSS's `xx xy yx yy x y`) from the texture's pixels to those
+of `picture.png`, and the `clip` of the texture shown there (left, top, right, bottom). With a
+`matrix` of `1 0 0 1 x y`, the texture's pixel (a, b) is that of `picture.png` at (a + x, b + y).
+Compare the two there:
+
+- **They are the same, and wrong**: the texture was wrong before the window was drawn from it. Replay
+  the app to the mark (its painting is right unless the app drew that) and with `--check-drawing`.
+- **They differ, and the texture is right**: the window was drawn wrong from it, by the host or the
+  person's gpu.
+
+They also differ where another layer lies over the app (the root's, a popup, the strip), where the app
+is seen through, as its colours are multiplied by its alpha, and where the layer has round corners. An
+app is not among them if it is not recorded, and none is while one that runs may hold a secret, when
+there is no `picture.png` either, nor in a report whose picture had to be the small one
+(`small-pictures.txt`).

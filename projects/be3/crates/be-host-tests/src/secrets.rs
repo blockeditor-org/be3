@@ -5,7 +5,7 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
 };
 
-use be_host_root::keeper::{Fault, Keeper, Moment, Shot, Told, Zip};
+use be_host_root::keeper::{AppShot, Fault, Keeper, Moment, Shot, Told, Zip};
 use be_wasm_host::tape::{Answer, Call, Called, Loading, Recorder, Tape};
 use be_wasm_ops::{Secrecy, secrecy};
 use be_wasm_root_api::{Device, Recording, Report, ReportPicture};
@@ -124,7 +124,7 @@ impl Keeper for Secrets {
         0
     }
 
-    fn shot(&self, _: u64, _: Shot) {}
+    fn shot(&self, _: u64, _: Shot, _: Vec<AppShot>) {}
 
     fn picture(&self, _: u64, answer: Box<dyn FnOnce(Option<ReportPicture>) + Send>) {
         answer(None);

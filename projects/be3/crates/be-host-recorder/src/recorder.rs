@@ -510,6 +510,14 @@ impl Guests {
         named.any(|named| lock(&named.log).left_out == Some(LeftOut::Secret))
     }
 
+    /// The name of the last guest that ran at `path`, unless it was given a secret.
+    pub(crate) fn open_at(&self, path: &[u64]) -> Option<String> {
+        let all = lock(&self.all);
+        let guest = all.iter().rfind(|guest| guest.header.path == path)?;
+        let secret = lock(&guest.log).left_out == Some(LeftOut::Secret);
+        (!secret).then(|| guest.name.clone())
+    }
+
     /// Whether a guest that runs may show or hold a secret.
     pub(crate) fn private(&self) -> bool {
         self.all().iter().any(|guest| {

@@ -9,6 +9,7 @@ use std::{
 };
 
 use be_host_desktop::desktop_host::{DesktopHost, Host, PictureSurface, WindowPicture};
+use be_host_root::keeper::{AppShot, Place, Shot};
 use be_lib_layers::{Layer, LayerList, Surface};
 use be_lib_texture_quad::{Pipelines, Quad, Quads};
 use be_lib_ui_types::window::{
@@ -762,6 +763,65 @@ impl Surfaces {
                 document,
             );
         }
+    }
+
+    /// The surfaces of apps the host's own window shows, each with a copy the gpu makes of its
+    /// texture now.
+    pub(super) fn apps(&self) -> Vec<AppShot> {
+        let Some((device, queue)) = self.display.device() else {
+            return Vec::new();
+        };
+        let to_pixels = be_lib_layers::Affine::scaling(self.main.eye.pixels_per_point);
+        let mut apps: Vec<AppShot> = Vec::new();
+        for (layer, shown) in self.main.drawn.borrow().iter() {
+            let (
+                Surface::Screen { instance, surface } | Surface::Anchored { instance, surface },
+                Shown::Texture(shown),
+            ) = (layer.surface, shown)
+            else {
+                continue;
+            };
+            let (matrix, clip) = (layer.transform.then(&to_pixels), layer.clip);
+            let place = Place {
+                matrix: [
+                    matrix.xx, matrix.xy, matrix.yx, matrix.yy, matrix.x, matrix.y,
+                ],
+                clip: [clip.min.x, clip.min.y, clip.max.x, clip.max.y],
+            };
+            let mut same = apps.iter_mut();
+            let same = same.find(|app| (app.instance, app.surface) == (instance, surface));
+            if let Some(app) = same {
+                app.places.push(place);
+                continue;
+            }
+            let (sender, copied) = std::sync::mpsc::channel();
+            be_wasm_gpu_host::read_picture(
+                &device,
+                &queue,
+                &shown.texture,
+                shown.size,
+                move |read| {
+                    let _ = sender.send(read);
+                },
+            );
+            let device = device.clone();
+            let read = move || {
+                device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
+                let (pixels, width, height) = copied.recv().ok()??;
+                Some(Shot {
+                    width,
+                    height,
+                    pixels,
+                })
+            };
+            apps.push(AppShot {
+                instance,
+                surface,
+                places: vec![place],
+                read: Box::new(read),
+            });
+        }
+        apps
     }
 
     /// Has the windows with glass drawn with it once what draws it is made, which until then show

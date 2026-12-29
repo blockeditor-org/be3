@@ -2717,7 +2717,7 @@ impl beui::native::Program for RootShell {
     #[cfg(not(target_arch = "wasm32"))]
     fn captured(&mut self, capture: Option<beui::native::Capture>) {
         if let Some(reports) = &mut self.reports {
-            reports.shot(capture);
+            reports.shot(capture, || self.surfaces.apps());
         }
     }
 

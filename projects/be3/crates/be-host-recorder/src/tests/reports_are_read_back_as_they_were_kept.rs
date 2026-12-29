@@ -39,6 +39,7 @@ fn reports_are_read_back_as_they_were_kept() {
             height: 480,
             pixels: [10, 20, 30, 255].repeat(960 * 480),
         },
+        Vec::new(),
     );
     reports.write(first, "it fr".to_owned());
     reports.write(first, "it froze".to_owned());
