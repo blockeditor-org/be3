@@ -53,6 +53,8 @@ pub struct Config {
     pub dir: PathBuf,
     /// Eviction starts when the blobs fill more than this, and goes on until they fill 98% of it.
     pub max_bytes: u64,
+    /// The same for how many blobs there are: each takes one of the disk's inodes, and memory in the index.
+    pub max_blobs: usize,
     /// How many of a slot's newest results are its current versions.
     pub keep_versions: usize,
     /// Seconds a blob is kept after a client was told it is held, unless the disk holds nothing older: as long as
@@ -119,12 +121,12 @@ pub struct Store {
     pub metrics: Metrics,
     clock: Box<dyn Clock>,
     next_temp: AtomicU64,
-    /// Woken when a write takes the blobs past `max_bytes`.
+    /// Woken when a write takes the blobs past `max_bytes` or `max_blobs`.
     pub over: Notify,
 }
 
 impl Store {
-    /// Opens the store in `config.dir`, making it if it is not there, and drops whatever is over its size.
+    /// Opens the store in `config.dir`, making it if it is not there. What is over its size stays until [`Store::evict`].
     pub fn open(config: Config, clock: Box<dyn Clock>) -> io::Result<Store> {
         let cas = config.dir.join("cas");
         let ac = config.dir.join("ac");
@@ -183,7 +185,7 @@ impl Store {
             index.total_bytes(),
             index.result_count()
         );
-        let store = Store {
+        Ok(Store {
             config,
             cas,
             ac,
@@ -194,9 +196,7 @@ impl Store {
             clock,
             next_temp: AtomicU64::new(0),
             over: Notify::new(),
-        };
-        store.evict();
-        Ok(store)
+        })
     }
 
     pub fn now(&self) -> Time {
@@ -454,7 +454,7 @@ impl Store {
             } else {
                 self.db.send(Op::Touch(key, now));
             }
-            index.total_bytes() > self.config.max_bytes
+            self.is_over(&index)
         };
         if over {
             self.over.notify_one();
@@ -718,18 +718,23 @@ impl Store {
         Ok(directories)
     }
 
-    /// Drops blobs, and the results naming them, while the blobs fill more than `max_bytes`, down to 98% of it.
+    fn is_over(&self, index: &Index) -> bool {
+        index.total_bytes() > self.config.max_bytes || index.blob_count() > self.config.max_blobs
+    }
+
+    /// Drops blobs, and the results naming them, once there are more than `max_bytes` or `max_blobs`, down to 98% of
+    /// both.
     pub fn evict(&self) {
-        let max = self.config.max_bytes;
-        let target = max - max / 50;
-        if self.index.lock().expect("index").total_bytes() <= max {
+        let bytes = self.config.max_bytes - self.config.max_bytes / 50;
+        let blobs = self.config.max_blobs - self.config.max_blobs / 50;
+        if !self.is_over(&self.index.lock().expect("index")) {
             return;
         }
         loop {
             let now = self.now();
             let mut index = self.index.lock().expect("index");
             // A few hundred at a time, so requests waiting on the lock are not held up for long.
-            let evicted = index.evict(now, self.config.window, target, 256);
+            let evicted = index.evict(now, self.config.window, bytes, blobs, 256);
             for key in &evicted.blobs {
                 self.remove_blob_file(key);
                 self.db.send(Op::Forget(*key));
@@ -738,7 +743,8 @@ impl Store {
                 let _ = std::fs::remove_file(path_in(&self.ac, action));
                 self.db.send(Op::ForgetResult(*action));
             }
-            let done = evicted.blobs.is_empty() || index.total_bytes() <= target;
+            let done = evicted.blobs.is_empty()
+                || (index.total_bytes() <= bytes && index.blob_count() <= blobs);
             drop(index);
             for tier in TIERS {
                 let (blobs, bytes) = evicted.per_tier[tier as usize];

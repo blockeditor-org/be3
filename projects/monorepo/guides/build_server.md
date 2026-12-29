@@ -113,7 +113,7 @@ projects/monorepo/guides/servers.md), deployed like any other server; Buildbarn'
 - **Deploying re-storage.** It is not part of the configuration: `./scripts/buck build -m release
   //projects/monorepo/crates/be-tool-re-storage:bin --out re-storage`, copy that to `/srv/re-storage/re-storage.new` on the server,
   `mv` it over `re-storage` and `systemctl restart re-storage`. The unit runs it through `programs.nix-ld`. A
-  restart takes a few seconds; buck2 retries the calls it breaks.
+  restart answers nothing until it has looked at every file (minutes, with millions); buck2 retries the calls it breaks.
 
 - **The front door** is Caddy on port 443 (`Caddyfile`), with a Let's Encrypt certificate it gets
   itself for nl.be3.pfg.pw. It answers 401 to any request without `Authorization: Bearer TOKEN` and forwards the rest
@@ -158,11 +158,13 @@ projects/monorepo/guides/servers.md), deployed like any other server; Buildbarn'
 - **Storage** is the server's own disk, which survives a reboot. re-storage keeps each blob as a file,
   `/var/lib/re-storage/cas/XX/HASH-SIZE`, or `HASH-SIZE.zst` compressed with zstd as every blob of 64 KiB or more is
   written (linked binaries and rlibs, nearly all the bytes, shrink to a third, and compressing as an upload arrives
-  costs it no time); each action result as `ac/XX/HASH-SIZE`; and an index of them in `index.sqlite`: each blob's
-  last use, and each result's outputs and slot. The index is written once a second, and a crash loses at most that
-  second, since startup also adds any blob file the index lacks. It evicts once the files fill 450 GB (`--max-gb`) of the disk, counted in
-  whole 4 KiB blocks, since most blobs are far smaller than one,
-  and the worker keeps a file cache of its own of 60 GB (`/var/lib/buildbarn/worker/cache`).
+  costs it no time); each action result as `ac/XX/HASH-SIZE`; and an index of them in `index.sqlite`: each blob's last
+  use, and each result's outputs and slot. The index is written once a second, and a crash loses at most that second,
+  since startup also adds any blob file the index lacks. It evicts once the files fill 450 GB (`--max-gb`) of the
+  disk, counted in whole 4 KiB blocks, since most blobs are far smaller than one, or once there are 12 million
+  (`MAX_BLOBS`: each takes an inode of the disk's 40 million, and memory), when it drops the least recently used that
+  no result names first, mostly actions' small inputs, and the worker keeps a file cache of its own of 60 GB
+  (`/var/lib/buildbarn/worker/cache`).
   - **Eviction keeps what will be asked for again.** An action's *slot* is its Command, with the contents of the
     `@` files it names (rustc's flags), and with the content hashes in its `buck-out` paths masked: the prelude
     names outputs by content on a build server (`RUST_LOCAL`, profile.bzl), the hash right after a target's

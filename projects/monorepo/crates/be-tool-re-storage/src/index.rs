@@ -17,6 +17,9 @@
 //! window does it drop one of those, again the first tier's least recently used, and counts it. Dropping a blob drops
 //! every result that names it, so a result is held exactly while its outputs are.
 //!
+//! That is for room on the disk. When there are too many blobs instead, [`Tier::Unnamed`] goes first: nearly all of them
+//! are the small files of actions' inputs, which a client that needs one again sends again.
+//!
 //! Sizes are what a blob takes on disk, compressed or not and in whole blocks ([`Stored`]): what `max_bytes` bounds.
 
 use std::collections::{BTreeSet, HashMap};
@@ -369,18 +372,32 @@ impl Index {
         self.results.get_mut(action).expect("held").outputs = outputs;
     }
 
-    /// Drops blobs until at most `target` bytes are held or `limit` blobs have gone, as the module says.
-    pub fn evict(&mut self, now: Time, window: u64, target: u64, limit: usize) -> Evicted {
+    /// Drops blobs until at most `bytes` bytes and `blobs` blobs are held or `limit` blobs have gone, as the module says.
+    pub fn evict(
+        &mut self,
+        now: Time,
+        window: u64,
+        bytes: u64,
+        blobs: usize,
+        limit: usize,
+    ) -> Evicted {
         let mut evicted = Evicted::default();
-        while self.total_bytes() > target && evicted.blobs.len() < limit {
-            let outside = TIERS.iter().find_map(|&tier| {
+        while evicted.blobs.len() < limit {
+            let tiers = if self.blobs.len() > blobs {
+                [Tier::Unnamed, Tier::Replaced, Tier::Current, Tier::Stable]
+            } else if self.total_bytes() > bytes {
+                TIERS
+            } else {
+                break;
+            };
+            let outside = tiers.iter().find_map(|&tier| {
                 let (last_used, key) = *self.lru[tier as usize].first()?;
                 (last_used.saturating_add(window) <= now).then_some((tier, key))
             });
             let (tier, key) = match outside {
                 Some(found) => found,
                 None => {
-                    let Some(found) = TIERS
+                    let Some(found) = tiers
                         .iter()
                         .find_map(|&tier| Some((tier, self.lru[tier as usize].first()?.1)))
                     else {

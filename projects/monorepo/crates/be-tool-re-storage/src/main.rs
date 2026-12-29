@@ -34,6 +34,10 @@ The build server's storage (projects/monorepo/guides/build_server.md): the CAS, 
 ByteStream and Capabilities, evicting replaced outputs first.
 RUST_LOG sets what is logged (default: info).";
 
+/// The build server's disk has 40 million inodes and its index is in memory, while builds leave some 2 million small
+/// blobs a day.
+const MAX_BLOBS: usize = 12_000_000;
+
 struct Options {
     config: Config,
     listen: String,
@@ -75,6 +79,7 @@ fn parse() -> Result<Options, String> {
         config: Config {
             dir: dir.ok_or("--dir is needed")?,
             max_bytes: max_gb * 1_000_000_000,
+            max_blobs: MAX_BLOBS,
             keep_versions,
             window: window_minutes * 60,
             stable_paths: if stable_paths.is_empty() {

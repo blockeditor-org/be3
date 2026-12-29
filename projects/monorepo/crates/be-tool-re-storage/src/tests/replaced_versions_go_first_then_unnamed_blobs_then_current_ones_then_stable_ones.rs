@@ -35,15 +35,15 @@ fn replaced_versions_go_first_then_unnamed_blobs_then_current_ones_then_stable_o
 
     // The stable and unnamed blobs are the least recently used, yet the replaced version's output goes first, with
     // its result; then the unnamed blob, then the current versions, and the stable output last of all.
-    let evicted = index.evict(100, 0, 4 * BLOCK, 1);
+    let evicted = index.evict(100, 0, 4 * BLOCK, usize::MAX, 1);
     assert_eq!(evicted.blobs, vec![outputs[0]]);
     assert_eq!(evicted.results, vec![named(100, 1)]);
-    let evicted = index.evict(100, 0, 3 * BLOCK, 1);
+    let evicted = index.evict(100, 0, 3 * BLOCK, usize::MAX, 1);
     assert_eq!(evicted.blobs, vec![unnamed]);
-    let evicted = index.evict(100, 0, BLOCK, 2);
+    let evicted = index.evict(100, 0, BLOCK, usize::MAX, 2);
     assert_eq!(evicted.blobs, vec![outputs[1], outputs[2]]);
     assert_eq!(index.tier(&stable), Some(Tier::Stable));
-    let evicted = index.evict(100, 0, 0, 1);
+    let evicted = index.evict(100, 0, 0, usize::MAX, 1);
     assert_eq!(evicted.blobs, vec![stable]);
     assert_eq!(evicted.per_tier[Tier::Stable as usize], (1, BLOCK));
 }

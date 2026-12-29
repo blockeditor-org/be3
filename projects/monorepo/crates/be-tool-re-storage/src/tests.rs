@@ -29,6 +29,7 @@ mod execute_goes_to_the_scheduler_with_the_request_metadata;
 mod large_blobs_are_kept_compressed_on_disk;
 mod replaced_versions_go_first_then_unnamed_blobs_then_current_ones_then_stable_ones;
 mod slots_ignore_the_hashes_in_output_paths;
+mod too_many_blobs_drop_the_unnamed_ones_first;
 mod what_find_missing_blobs_says_is_held_can_be_read;
 
 /// A directory of its own, removed with it.
@@ -84,6 +85,7 @@ fn open(dir: &Path, clock: &TestClock, max_bytes: u64, window: u64) -> Arc<Store
             Config {
                 dir: dir.to_owned(),
                 max_bytes,
+                max_blobs: usize::MAX,
                 keep_versions: 2,
                 window,
                 stable_paths: vec!["third-party/".to_owned()],

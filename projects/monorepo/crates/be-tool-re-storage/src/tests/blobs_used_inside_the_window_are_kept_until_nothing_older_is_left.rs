@@ -28,13 +28,13 @@ fn blobs_used_inside_the_window_are_kept_until_nothing_older_is_left() {
 
     // At 1050 with a window of 100, the replaced output was used inside it, so the current one used long ago goes
     // first.
-    let evicted = index.evict(1050, 100, 2 * BLOCK, 10);
+    let evicted = index.evict(1050, 100, 2 * BLOCK, usize::MAX, 10);
     assert_eq!(evicted.blobs, vec![old]);
     assert_eq!(evicted.inside_window, 0);
     // Its result went with it, so the other version is current again. Nothing older is left, so blobs inside the
     // window go too, and are counted: still the first tier's, though the stable output was used longer ago.
     assert_eq!(index.tier(&replaced), Some(Tier::Current));
-    let evicted = index.evict(1050, 100, BLOCK, 10);
+    let evicted = index.evict(1050, 100, BLOCK, usize::MAX, 10);
     assert_eq!(evicted.blobs, vec![replaced]);
     assert_eq!(evicted.inside_window, 1);
 }
