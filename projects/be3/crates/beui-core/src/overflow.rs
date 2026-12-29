@@ -232,8 +232,17 @@ impl Document {
 
     fn scrolls(&self, space: SpaceId) -> (bool, bool) {
         let host = space.node();
-        if space.slot() == 0 || !self.arena.contains(host) {
+        if !self.arena.contains(host) {
             return (false, false);
+        }
+        if space.slot() == 0 {
+            // What a frame cuts off, it was told to.
+            let frame = self
+                .arena
+                .parent(host)
+                .and_then(|parent| self.arena.kind_of::<FrameNode>(parent));
+            let clips = frame.is_some_and(|frame| self.arena.get_as(frame).clip);
+            return (clips, clips);
         }
         let element = self.arena.get(host).as_any();
         if let Some(offset) = element.downcast_ref::<OffsetNode>() {
