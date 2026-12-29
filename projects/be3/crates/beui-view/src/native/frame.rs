@@ -22,6 +22,7 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
         translate,
         rotate,
         opacity,
+        palette,
         fade_edges,
         raised,
         collapsed,
@@ -69,7 +70,11 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
             radius: radius.get(),
             outline: outline.get(),
         };
-        with_document(|document| document.set_frame_style(frame, style));
+        let palette = palette.get();
+        with_document(|document| {
+            document.set_frame_style(frame, style);
+            document.set_frame_palette(frame, palette);
+        });
     });
     frame.id()
 }

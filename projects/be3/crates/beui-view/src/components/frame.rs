@@ -11,6 +11,7 @@ use crate::types::Effect;
 use crate::types::Extent;
 use crate::types::InsetSides;
 use crate::types::Outline;
+use crate::types::Palette;
 use crate::types::Sides;
 use crate::types::Vec2;
 
@@ -42,6 +43,11 @@ use crate::types::Vec2;
 /// it shows in place of the fill and of an outline that is not `over_effect`, which the frame has
 /// elsewhere. It never changes the layout.
 ///
+/// `palette` names other colours for what lies on it (`define_palette`): every colour variable
+/// used within, in what was built before it too, is what the innermost palette around it that the
+/// document has says it is, else what the document says. The frame's own fill and outline are drawn
+/// in the colours around it, and a layer opened from within is in none.
+///
 /// `padding` is offered to what the frame holds as insets. A frame that `takes_insets` reaches
 /// out over those it is offered, to the edge they were cut from, on the sides it names, and
 /// `on_insets` hears by how much, before anything is painted by it: a signal its own content's
@@ -60,6 +66,7 @@ pub fn Frame(
     #[prop(default = Vec2::ZERO)] translate: Prop<Vec2>,
     #[prop(default = 0.0)] rotate: Prop<f32>,
     #[prop(default = 1.0)] opacity: Prop<f32>,
+    #[prop(default = None)] palette: Prop<Option<Palette>>,
     #[prop(default = Sides::ZERO)] fade_edges: Prop<Sides>,
     #[prop(default = false)] raised: Prop<bool>,
     #[prop(default = false)] collapsed: Prop<bool>,
@@ -88,6 +95,7 @@ pub fn Frame(
         translate,
         rotate,
         opacity,
+        palette,
         fade_edges,
         raised,
         collapsed,
@@ -118,6 +126,7 @@ pub(crate) struct FrameProps {
     pub(crate) translate: Prop<Vec2>,
     pub(crate) rotate: Prop<f32>,
     pub(crate) opacity: Prop<f32>,
+    pub(crate) palette: Prop<Option<Palette>>,
     pub(crate) fade_edges: Prop<Sides>,
     pub(crate) raised: Prop<bool>,
     pub(crate) collapsed: Prop<bool>,

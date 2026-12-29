@@ -233,7 +233,7 @@ impl Document {
         let rect = self.node_rect(self.overlay_scrim(overlay));
         Some(Scrim {
             rect: to_host.rect(rect.filter(Rect::is_positive)?),
-            color: self.preferences().resolve_color(fill),
+            color: self.preferences().resolve_color(fill, None),
         })
     }
 
