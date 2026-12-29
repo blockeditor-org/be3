@@ -95,9 +95,7 @@ pub(super) async fn next_step() {
 
 /// A guest waits on nothing where it cannot await: what it must see kept, it stops with
 /// `crate::stop_and_tell`.
-pub(super) fn await_flush(_: std::sync::mpsc::Receiver<usize>) -> Option<usize> {
-    None
-}
+pub(super) fn await_flush(_: std::sync::mpsc::Receiver<()>) {}
 
 /// A request the page side waits on.
 pub trait Request<T>: Future<Output = T> + 'static {}

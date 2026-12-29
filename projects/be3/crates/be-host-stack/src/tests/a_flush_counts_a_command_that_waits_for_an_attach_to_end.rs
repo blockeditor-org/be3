@@ -24,12 +24,12 @@ fn a_flush_counts_a_command_that_waits_for_an_attach_to_end() {
         },
     );
     assert_eq!(
-        flush(),
+        lost_now(),
         1,
         "the change of access waiting for the attach is unsaved"
     );
 
     harness.relay().offline(true);
     assert_eq!(answered.recv(), Ok(false), "it is refused as offline");
-    assert_eq!(flush(), 0, "nothing waits once it was answered");
+    assert_eq!(lost_now(), 0, "nothing waits once it was answered");
 }

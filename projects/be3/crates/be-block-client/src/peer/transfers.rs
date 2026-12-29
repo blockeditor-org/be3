@@ -61,16 +61,20 @@ impl<S: ObjectStore> Peer<S> {
                 missing.push(*hash);
             }
         }
+        let connection = self.connection();
         for batch in missing.chunks(MAX_OBJECT_URLS) {
             let urls = self.download_urls(batch, holder).await?;
-            let dial = self.dial.as_ref();
+            let (dial, connection) = (self.dial.as_ref(), &connection);
             let mut downloads =
                 // Owned hashes, so the stream's future is sent between threads whatever lifetimes
                 // its callers hold it with.
                 futures_util::stream::iter(batch.iter().copied().zip(urls).map(
                     |(hash, url)| async move {
                         match url {
-                            Some(url) => download(hash, &url, dial).await.map(|bytes| (hash, bytes)),
+                            Some(url) => connection
+                                .unless_let_go(download(hash, &url, dial))
+                                .await
+                                .map(|bytes| (hash, bytes)),
                             None => Ok((hash, None)),
                         }
                     },
@@ -99,6 +103,7 @@ impl<S: ObjectStore> Peer<S> {
     /// as not found otherwise, which is `MissingObject`.
     pub(super) async fn upload(&self, hashes: &[Hash]) -> Result<(), ClientError> {
         let store = self.commits.vault().store();
+        let connection = self.connection();
         for batch in hashes.chunks(MAX_OBJECT_URLS) {
             let lengths = batch
                 .iter()
@@ -143,7 +148,7 @@ impl<S: ObjectStore> Peer<S> {
                     return Err(ClientError::Outdated(block));
                 }
             }
-            let dial = self.dial.as_ref();
+            let (dial, connection) = (self.dial.as_ref(), &connection);
             let mut uploads =
                 futures_util::stream::iter(wanted.into_iter().map(|(hash, url)| async move {
                     let bytes = store.get(hash)?.ok_or(ClientError::MissingObject(hash))?;
@@ -152,9 +157,11 @@ impl<S: ObjectStore> Peer<S> {
                         .into_iter()
                         .map(|header| (header.name, header.value))
                         .collect();
-                    http::put(&url.url, &headers, bytes, dial)
-                        .await
-                        .map_err(transfer_failed)
+                    let put = async {
+                        let put = http::put(&url.url, &headers, bytes, dial).await;
+                        put.map_err(transfer_failed)
+                    };
+                    connection.unless_let_go(put).await
                 }))
                 .buffer_unordered(TRANSFERS);
             while let Some(sent) = uploads.next().await {

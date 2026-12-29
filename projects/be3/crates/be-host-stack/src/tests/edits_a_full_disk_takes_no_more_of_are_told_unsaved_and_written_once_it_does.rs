@@ -30,7 +30,7 @@ fn edits_a_full_disk_takes_no_more_of_are_told_unsaved_and_written_once_it_does(
         status().sync_state(),
         be_wasm_stack_api::SyncState::Failed(_)
     ));
-    assert!(flush() > 0, "closing now would lose it");
+    assert!(lost_now() > 0, "closing now would lose it");
     add(block, 4);
     wait_for_count(block, 7);
 
