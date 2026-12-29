@@ -762,6 +762,13 @@ impl Document {
         })
     }
 
+    /// The `Offset`s around `node` (not `node` itself), innermost first, up to the overlay it is in.
+    pub fn offsets_around(&self, node: NodeId) -> Vec<NodeId> {
+        let mut viewers = self.enclosing_viewers(node);
+        viewers.retain(|viewer| self.arena.made_as::<OffsetNode>(*viewer).is_some());
+        viewers
+    }
+
     /// What of the window the `Offset`s around `node` leave clear, if any is covered
     /// (`set_offset_insets`). They are placed before what they hold is laid out.
     pub(crate) fn clear_around(&self, node: NodeId) -> Option<Rect> {

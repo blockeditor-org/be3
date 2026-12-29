@@ -129,6 +129,31 @@ pub fn enclosing(node: NodeId) -> Option<ScrollPosition> {
     }
 }
 
+/// The `Offset`s around `node`, not counting `node` itself, innermost first: up to the overlay it is
+/// in, or a browser's own scroll.
+pub fn around(node: NodeId) -> Vec<NodeId> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let layer = crate::overlay::layer_containing(node);
+        crate::dom::nodes_above(crate::dom::dom(node))
+            .into_iter()
+            .filter(|viewer| *viewer != node)
+            .take_while(|viewer| {
+                find(*viewer).is_some()
+                    || crate::dom::element(*viewer)
+                        .is_none_or(|element| web::browser_position(&element).is_none())
+            })
+            .filter(|viewer| find(*viewer).is_some())
+            .take_while(|viewer| crate::overlay::layer_containing(*viewer) == layer)
+            .collect()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = node;
+        Vec::new()
+    }
+}
+
 /// Brings the part of `node` that `part` takes (fractions of its size) into view in the
 /// scrolls around it, or the whole node where `part` is `None`; a canvas reveals the node. The next
 /// layout does it, by when a node revealed as it is built is in the page.
