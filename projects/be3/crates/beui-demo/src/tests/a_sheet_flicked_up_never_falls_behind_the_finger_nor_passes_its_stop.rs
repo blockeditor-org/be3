@@ -12,7 +12,7 @@ fn a_sheet_flicked_up_never_falls_behind_the_finger_nor_passes_its_stop() {
     let document = build(move || {
         view! {
             <Root>
-                <ModalSheet open=true detent=Detent::Middle on_close={|| {}}>
+                <ModalSheet open=true detent=Detent::Middle on_dismiss={|| {}}>
                     <List spacing=Space::None>
                         <ForEach value={(1..=60).collect::<Vec<usize>>()}>|row: usize|
                             <ActionRow label={format!("Row {row}")} />

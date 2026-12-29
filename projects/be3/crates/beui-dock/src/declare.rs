@@ -22,7 +22,6 @@ pub(crate) struct DialogParts {
     pub(crate) icon: Memo<Option<Glyph>>,
     pub(crate) size: Memo<Vec2>,
     pub(crate) modal: Memo<bool>,
-    pub(crate) dismiss_on_outside_press: Memo<bool>,
     pub(crate) on_close: Option<Callback<()>>,
     pub(crate) content: BuildFn<NodeId>,
 }
@@ -376,8 +375,7 @@ pub fn DockWindow(
 /// A dialog hung from the tab (or dialog) `parent`, shown exactly while that tab is shown. It is
 /// not part of the `DockState`, is never dragged and never saved; a key declared both as a dialog
 /// and as a tab is only a dialog. `modal` blocks only the parent's panel: a press there flashes the
-/// innermost modal dialog, unless `dismiss_on_outside_press` closes it, and the parent's tab label
-/// shows a waiting dot. While there is a `notice`, its header shows that in place of the title.
+/// innermost modal dialog, and the parent's tab label shows a waiting dot. While there is a `notice`, its header shows that in place of the title.
 #[component]
 pub fn DockDialog<K>(
     id: K,
@@ -387,7 +385,6 @@ pub fn DockDialog<K>(
     #[prop(default = None)] icon: Prop<Option<Glyph>>,
     size: Prop<Vec2>,
     #[prop(default = false)] modal: Prop<bool>,
-    #[prop(default = false)] dismiss_on_outside_press: Prop<bool>,
     on_close: Option<Callback<()>>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> DockNode
@@ -405,7 +402,6 @@ where
                 icon: icon.memo(),
                 size: size.memo(),
                 modal: modal.memo(),
-                dismiss_on_outside_press: dismiss_on_outside_press.memo(),
                 on_close,
                 content,
             },

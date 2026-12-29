@@ -26,7 +26,6 @@ pub(crate) struct DialogParts {
     pub(crate) icon: Memo<Option<Glyph>>,
     pub(crate) size: Memo<Vec2>,
     pub(crate) modal: Memo<bool>,
-    pub(crate) dismiss_on_outside_press: Memo<bool>,
     pub(crate) on_close: Option<Callback<()>>,
     pub(crate) content: BuildFn<NodeId>,
 }
@@ -61,8 +60,8 @@ pub struct DockDialogSheetHandle {
     /// A swipe away, Escape or back: asks the dialog's owner to close it (its `on_close`); a
     /// dialog with none stays.
     pub close: Callback<()>,
-    /// A press on the scrim: what a press outside the dialog's window does (closes it with
-    /// `dismiss_on_outside_press`, calls attention to a modal one, else nothing).
+    /// A press on the scrim: what a press outside the dialog's window does (calls
+    /// attention to a modal one, else nothing).
     pub outside: Callback<()>,
     /// Builds what shows the body in the sheet: call it in the sheet's content.
     pub body: BuildFn<NodeId>,
@@ -261,7 +260,6 @@ fn DockDialogView(dock: State, tab: TabId, parent: TabId) -> NodeId {
         icon,
         size,
         modal,
-        dismiss_on_outside_press,
         on_close,
         content,
     } = parts;
@@ -457,9 +455,7 @@ fn DockDialogView(dock: State, tab: TabId, parent: TabId) -> NodeId {
     };
     // A press outside: on the window's owner, or on a sheet's scrim.
     let outside_press = move || {
-        if dismiss_on_outside_press.get_untracked() {
-            close.call(());
-        } else if blocking.get_untracked() {
+        if blocking.get_untracked() {
             call_attention();
         }
     };

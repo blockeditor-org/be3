@@ -133,7 +133,6 @@ pub fn declaration_to_api(
                     .unwrap_or_default(),
                 size: dialog.size,
                 modal: dialog.modal,
-                dismiss_on_outside_press: dialog.dismiss_on_outside_press,
                 closable: dialog.closable,
             })
             .collect(),
@@ -224,7 +223,6 @@ pub(crate) fn declaration_from_api(
             icon: Glyph::from_codepoint(&dialog.glyph),
             size: dialog.size,
             modal: dialog.modal,
-            dismiss_on_outside_press: dialog.dismiss_on_outside_press,
             closable: dialog.closable,
         })
         .collect();

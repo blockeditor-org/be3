@@ -103,7 +103,6 @@ pub struct DockDeclaredDialog {
     pub icon: Option<Glyph>,
     pub size: Vec2,
     pub modal: bool,
-    pub dismiss_on_outside_press: bool,
     pub closable: bool,
 }
 

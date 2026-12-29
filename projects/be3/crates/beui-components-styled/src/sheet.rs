@@ -65,8 +65,8 @@ pub fn ModalSheet(
     /// Told the room it has (see `unstyled::ModalSheet`).
     #[prop(default = SheetRoom::new())]
     room: SheetRoom,
-    on_close: Callback<()>,
-    /// A press on the scrim, in place of `on_close` (see `unstyled::ModalSheet`).
+    on_dismiss: Callback<()>,
+    /// A press on the scrim, in place of `on_dismiss` (see `unstyled::ModalSheet`).
     on_outside: Option<Callback<()>>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
@@ -78,7 +78,7 @@ pub fn ModalSheet(
             rest={detent.share()}
             stops={detent.stops()}
             room
-            on_close={on_close}
+            on_dismiss={on_dismiss}
             on_outside={on_outside}
         >|handle: ModalSheetHandle|
             <Backdrop presence={handle.presence}>
@@ -98,7 +98,7 @@ pub(crate) fn AnchoredSheet(
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
     view! {
-        <ModalSheet open={popup.open} detent=Detent::Fit on_close={popup.close}>||
+        <ModalSheet open={popup.open} detent=Detent::Fit on_dismiss={popup.close}>||
             <Frame padding>{content.call()}</Frame>
         </ModalSheet>
     }
