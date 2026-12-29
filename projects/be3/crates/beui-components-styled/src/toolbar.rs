@@ -13,10 +13,9 @@ use crate::border::Separator;
 use crate::button::{Button, ButtonFace, ButtonRole};
 use crate::frame::Frame;
 use crate::list::List;
-use crate::material::BarCorners;
 use crate::place::{Place, Placed};
 use crate::text::use_text_room;
-use crate::tokens::{CornerSet, Length, Padding, Size, Space};
+use crate::tokens::{Length, Padding, Size, Space};
 use beui_view::types::MainPointer;
 use beui_view::types::{Align, Align2, Direction};
 use beui_view::types::{MenuAlign, Placement};
@@ -137,29 +136,6 @@ fn ToolbarActionsFace(
             },
         }
     };
-    // The last piece of a bar has the corners of its end.
-    let ends = use_context::<BarCorners>();
-    let end = move |last: Memo<bool>| {
-        if let Some(BarCorners(radius, corners)) = ends.clone() {
-            let corners = create_memo(move || match last.get() {
-                true => corners.get(),
-                false => CornerSet::NONE,
-            });
-            provide_context(BarCorners(radius, corners));
-        }
-    };
-    let last_pin = create_memo(move || {
-        let last = |actions: &Vec<Action>| actions.last().map(Action::key);
-        match overflow.with(Vec::is_empty) {
-            true => labelled.with(last).or_else(|| icons.with(last)),
-            false => None,
-        }
-    });
-    let (always, end_pin) = (create_memo(|| true), end.clone());
-    let pin = move |actions, key, labelled| {
-        end_pin(create_memo(move || last_pin.get() == Some(key)));
-        pin(actions, key, labelled)
-    };
     let icon_pin = pin.clone();
     let labelled_pin = pin;
     let never = create_memo(|| false);
@@ -190,7 +166,6 @@ fn ToolbarActionsFace(
             </Show>
             <ForEach value={label_keys}>|key: u64| { labelled_pin(labelled, key, named) }</ForEach>
             <Show value={move || overflow.with(|items| !items.is_empty())}>|| {
-                end(always);
                 if untrack(|| place.get().in_pieces()) && use_context::<PopupArea>().is_none() {
                     provide_context(PopupArea {
                         area: create_memo(|| None),

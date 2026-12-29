@@ -7,7 +7,7 @@ use beui_view::types::icons::{Glyph, ICON_CHEVRON_DOWN};
 use crate::context_menu::MenuFace;
 use crate::focus_ring::FocusRing;
 use crate::list::List;
-use crate::material::{BarCorners, Material, Pane, unavailable};
+use crate::material::{Material, Pane, unavailable};
 use crate::place::{FIELD_INSET, Place, Placed, TOOL_GAP, WINDOW_RADIUS};
 use crate::progress::{INLINE_PROGRESS_WIDTH, Progress};
 use crate::text::{ICON_SCALE, Icon, Text, TextColor, TextSize, use_text_room};
@@ -507,7 +507,7 @@ pub(crate) fn piece_material(
 }
 
 /// The box a button's content is in: rounded and filled with `fill`, the focus ring around it, or
-/// in a bar of pieces one of them, of `material`, with the corners the bar says it has (`BarCorners`).
+/// in a bar of pieces one of them, of `material`, which the bar clips to its corners.
 #[component]
 pub(crate) fn Face(
     place: Placed,
@@ -540,16 +540,6 @@ pub(crate) fn Face(
             </FocusRing>
         };
     }
-    let (bar_radius, bar_corners) = BarCorners::here();
-    let bar_corners = bar_corners.memo();
-    let radius = create_memo(move || match place.get().in_pieces() {
-        true => bar_radius,
-        false => place.get().radius(),
-    });
-    let corners = create_memo(move || match place.get().in_pieces() {
-        true => bar_corners.get(),
-        false => CornerSet::ALL,
-    });
     let pane = view! {
         <Pane
             material
@@ -560,8 +550,8 @@ pub(crate) fn Face(
             height
             align={place.look(Place::align)}
             padding
-            radius
-            corners
+            radius={place.look(Place::radius)}
+            corners=CornerSet::ALL
         >
             {children}
         </Pane>
