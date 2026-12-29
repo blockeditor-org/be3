@@ -19,7 +19,7 @@ fn a_tile_source_naming_tiles_elsewhere_is_not_followed() {
 
         assert!(!editor.has_fetches(), "{template}");
         assert_eq!(
-            editor.label("map.error"),
+            error_shown(&mut editor),
             "the tile source names tiles elsewhere"
         );
     }

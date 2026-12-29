@@ -1,6 +1,8 @@
 use be_sdk_beui::beui::NodeId;
-use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarInset, DockBarSurface};
-use be_sdk_beui::beui::icons::{ICON_FILE_PLUS_CORNER, ICON_REFRESH_CW, ICON_SCAN};
+use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};
+use be_sdk_beui::beui::icons::{
+    ICON_FILE_PLUS_CORNER, ICON_REFRESH_CW, ICON_SCAN, ICON_TRIANGLE_ALERT,
+};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 
@@ -40,11 +42,18 @@ pub(crate) fn MapToolbar(state: MapState) -> NodeId {
                 on_click={move || state.reload_tiles()}
             />
             <Show value={error}>|reason: ReadSignal<String>|
-                <DockBarInset>
-                    <Text style=TextStyle::CAPTION color=TextColor::Danger @test_id={"map.error"}>
-                        {reason}
-                    </Text>
-                </DockBarInset>
+                <Button
+                    icon_only=true
+                    label={reason}
+                    leading={view! {
+                        <Text color=TextColor::Danger>
+                            <Icon glyph=ICON_TRIANGLE_ALERT />
+                        </Text>
+                    }}
+                    @test_id={"map.error"}
+                >|_: PopupHandle|
+                    <Text @test_id={"map.error.reason"}>{reason}</Text>
+                </Button>
             </Show>
         </DockBarSurface>
     }
