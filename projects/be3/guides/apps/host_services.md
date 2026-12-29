@@ -2,7 +2,7 @@
 
 An app has no network, no file system, no block store and no key of its own:
 the host is its only peer. Everything it cannot do itself goes through the
-`EditorHost` (`editor.host()`), whose methods document themselves; this guide
+`Editor`, whose methods document themselves; this guide
 covers how those calls work as a whole and the parts that trip agents up.
 
 ## Asking and answering
@@ -13,7 +13,7 @@ function of the host-services interface
 (`be_sdk_api::host_services`; `fetch` and `open_url` are the
 `network` interface's), made for the editor's own
 instance, and returns an `Asked<T>`. Run it with
-`editor.then(asked, answered)` (`Creation::then` in a creation dialog), which
+`editor.then(asked, answered)` (`creation.editor()` in a creation dialog), which
 takes any future answering an `Option` (an `async` block awaiting several
 `Asked`s): the answer reaches `answered` only if the asking scope is still
 alive, and the returned `Task`'s `cancel()` withdraws the call. Closing the
@@ -41,7 +41,7 @@ Notes on particular calls:
   `chunk()` a piece at a time or `bytes()`, `text()`, `json::<T>()` whole,
   also whatever the status, so an API's JSON error body reads like any other.
   To want only a success, chain `Response::success`, which turns any other
-  status into a failure: `host.fetch(request).map(|answer|
+  status into a failure: `editor.fetch(request).map(|answer|
   answer.and_then(Response::success)).and_then(Response::json::<T>)`. A body
   the host stopped sending ends with a failure, never as if it were whole.
   Dropping the `Response` aborts the request. The host refuses `http://`, and
@@ -57,7 +57,7 @@ Notes on particular calls:
   before the app hears its head: one longer than 64 MiB unpacked
   (`http::MAX_BODY_BYTES`), or not whole within a minute (`net::FETCH_TIMEOUT`),
   fails.
-- The web is where CORS applies: `editor.host().page_origin()` (the
+- The web is where CORS applies: `editor.page_origin()` (the
   opening's `page-origin`) is the origin of the page the host runs in, empty
   natively. An app whose service
   answers no browser page (boat.dev) says it is not available there rather
@@ -100,7 +100,7 @@ Notes on particular calls:
   that stops before it answers took nothing.
 - The editor that takes a move does all of it; the source removes nothing. It
   asks the host to move a block, and writes an editor's own items in its block
-  before it removes them from theirs through `content_of`
+  before it removes them from theirs through `Editor::content`
   (projects/be3/decisions/a_drag_between_apps_is_a_clip_its_target_places.md).
 - The keyboard moves an item between apps by cutting and pasting the same
   clip; a carry it lifts stays in its app.
@@ -194,7 +194,7 @@ An editor draws no error of its own for something the person asked for that
 failed and that leaves nothing to show in place: a copy that could not be
 written, a file that could not be read or saved, a block that could not be
 copied. The SDK reports a failed `pick_block` and `paste_blocks` itself.
-`editor.host().report_failure(message)` hands the message, written for the
+`editor.report_failure(message)` hands the message, written for the
 person to read (a `Failure`'s `Display` usually is), to the host, which shows
 it as it shows its own failures: a toast (`be_host_base::notices::report`,
 drawn by the root, be-root's `guest/notices.rs`). It is the
@@ -214,7 +214,7 @@ last take.
 ## The graph
 
 The graph (which blocks exist, their names, parents, references and access) is
-the host's mirror of the server's. `editor.blocks().blocks(query)` is a `Live` of
+the host's mirror of the server's. `editor.blocks(query)` is a `Live` of
 the `BlockInfo`s for a `BlockQuery` (`Roots`, `Shared`, `Children`,
 `References`, `Backrefs`, ...). Nothing lists every block, so a browser walks
 a folder at a time from `Roots` and `Shared`.
@@ -232,7 +232,7 @@ and Export as (its own file, a block file, and its editor's exporters) from
 describes, and renames through `rename_block`, which says why a name is
 refused; the files pane uses them.
 
-`editor.blocks()` changes it: create, set parent, name, define metadata.
+The editor changes it: create, set parent, name, define metadata.
 Each is a `GraphCommand` the host applies to its mirror at once, checks
 against the account's access, and hands to its peer. Because the peer is the
 host's, a block an instance just created still reaches the server after the
@@ -246,14 +246,14 @@ Apps are trusted today, so they are not limited to the blocks the asking editor
 shows or places: any editor may move or delete any block the account may edit.
 Scoping them comes with untrusted apps.
 
-Each answers the id its change goes by, as `editor.blocks().set_name` does. An
+Each answers the id its change goes by, as `editor.set_name` does. An
 editor with an undo of its own keeps them and hands them to
-`host().step_changes(changes, undone)`, which takes them back or makes them again,
+`editor.step_changes(changes, undone)`, which takes them back or makes them again,
 all or none, and answers how that went (projects/be3/guides/blocks/host.md, "Undo").
 
 ## Copying and cutting blocks
 
-A copy of blocks is a reference: `editor.copy_blocks` writes `be3/blocks` and,
+A copy of blocks is a reference: `editor.copy_references` writes `be3/blocks` and,
 as plain text, each title and its link (with no link base, as on a local
 server, the link's `#block/…` fragment alone, which a text reads as naming the
 block too); the host adds the blocks' exported
@@ -308,17 +308,16 @@ by be-host). The frame menu's Rename anchors at `Editor::frame_anchor`.
 
 When `open-block.host-palette` is set the host draws the command palette from
 the actions every instance describes (projects/be3/guides/apps/editor.md, Actions and the
-palette). An editor asks for it with `EditorHost::open_palette(PaletteMode)`
+palette). An editor asks for it with `Editor::open_palette(PaletteMode)`
 (`shell-message.open-palette`): `actions` for the instance's actions and its
 ancestors', `blocks` for blocks to open.
 
 ## Watches and host calls
 
 A watch of the protocol (a `#[resource]` named `*Watch` with a constructor taking nothing and
-`next`) reaches an app as a method of the object it belongs to, which answers a `Live`: `editor.host().role()`,
-`Desktop::of(host).power()`. It is opened by the first call and answered at once, on every change
-and after an app restart. `Desktop`'s are a `Live<Option<T>>`, none until the host answers; `or_default`
-makes one of the value or its default. Each watch is told of by itself, so one changing wakes no reader of
+`next`) reaches an app as a method of the object it belongs to, which answers a `Live`: `editor.role()`,
+`Desktop::of(editor).power()`. It is opened by the first call and answered at once, on every change
+and after an app restart. `Desktop`'s are a `Live<Option<T>>`, none until the host answers. Each watch is told of by itself, so one changing wakes no reader of
 another. A watch whose opening starts something on the host (`be_sdk_api::starts_anew`, whose
 new watches are not told earlier values) is a callback instead, open for as long as its
 `Subscription` is held: `Desktop::on_input_captured`, `Desktop::on_pickable_windows`.
@@ -428,7 +427,7 @@ editor that closes has what it asked answered as cancelled.
 
 Whether an editor shows a way to share is two questions. Whether sharing is
 offered at all is the host's (`opening.offers-share`,
-`EditorHost::offers_share`): false for a local account, which has no server,
+`Editor::offers_share`): false for a local account, which has no server,
 so the frame registers no `editor.share` and menus leave out Share and the
 access a block is viewed at rather than disable them. Whether this account may
 share a given block is its access (it manages the block: the frame's
@@ -482,7 +481,7 @@ in a reactive scope kept while it runs, and is where the component does its
 work (it needs no `View`, whose default is empty, since it is never shown):
 be-app-example-counter's `CounterHost` adds one to its block once the content
 arrives, and one each time someone who joined asks (`root/joined.rs`). With no frames, the guest takes in
-what changed each time the instance is woken instead (`EditorCore::on_turn`, which
+what changed each time the instance is woken instead (`Surface::on_turn`, which
 be-sdk-beui runs as `begin_frame` inside that scope, so the effects woken
 then run as it ends). The host opens it with `opening-kind.host` (block, type,
 whether it may edit) and stops it with
@@ -599,8 +598,8 @@ In be-sdk-beui, `Editor::on_channel` and `Editor::tell_host`.
 
 ## Workers
 
-An app's workers (projects/be3/guides/adding_an_app.md, Workers) are not an `EditorHost`
-call: `be_sdk::worker::Worker` calls the sandbox (`be3:sandbox`,
+An app's workers (projects/be3/guides/adding_an_app.md, Workers) are not a call
+of the editor's: `be_sdk::worker::Worker` calls the sandbox (`be3:sandbox`,
 `projects/be3/crates/be-wasm-sandbox-api`), which be-sdk-root grants every app it
 embeds (`SandboxGrant::Workers`), as it grants sound, and which is answered at the
 app's own end of its connection by `be_wasm_sandbox_host::Server`, never by the
@@ -632,10 +631,10 @@ its watch ending refuses what was asked. What is so of an editor now, and a late
 replaces, is a field: of `editor-context` where the host says it (`Serving::tell` builds one,
 `EditorSession::set_context` hands the editor what differs), of `editor-state` or a view's
 `view-state` where the editor does (`EditorSession::said` builds one, sent in the layout commit
-when it differs, and its placer reads it in `child-status.state`; `EditorHost::say` changes a
+when it differs, and its placer reads it in `child-status.state`; be-sdk's `Host::say` changes a
 field). What the app
 only tells the host is a `shell-message` in one `shell.tell`, not a function of
-its own (guest: `EditorHost::tell` queues each in the order the editor made it, and
+its own (guest: `Host::tell` queues each in the order the editor made it, and
 `EditorSession::outbound` sends the queue). Every function is an `async fn`, or a plain `fn` where
 nothing is answered; a followed value is a resource whose `next` the host answers with each change.
 
