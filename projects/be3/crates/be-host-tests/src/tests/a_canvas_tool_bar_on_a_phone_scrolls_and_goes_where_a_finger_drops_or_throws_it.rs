@@ -23,13 +23,38 @@ fn a_canvas_tool_bar_on_a_phone_scrolls_and_goes_where_a_finger_drops_or_throws_
     drags(&mut host, (130.0, y), (380.0, y), 20);
 
     let grip = centre(&mut host);
-    drags(&mut host, grip, (5.0, 420.0), 20);
+    carries(&mut host, grip, (60.0, 420.0), 20);
+    let held = host.place(BAR);
+    host.snapshot("a_canvas_tool_bar_held_by_the_left_edge_on_a_phone");
+    host.run(&["touch", "up"]);
+    settles(&mut host);
     let left = host.place(BAR);
+    assert_eq!(held, left, "held there, the bar lies as it does let go");
     assert!(
         left.0 == 8.0 && left.2 < left.3,
         "the bar docks upright at the left edge: {left:?}"
     );
     host.snapshot("a_canvas_tool_bar_dragged_by_a_finger_to_the_left_edge_on_a_phone");
+
+    let grip = centre(&mut host);
+    carries(&mut host, grip, (200.0, 420.0), 20);
+    let lifted = host.place(BAR);
+    assert_eq!(lifted.2, left.2);
+    assert!(
+        lifted.3 >= left.3,
+        "away from every edge, all of the bar is under the finger: {lifted:?}"
+    );
+    host.snapshot("a_canvas_tool_bar_held_in_the_middle_on_a_phone");
+    host.run(&["touch", "move", "0=200,800"]);
+    settles(&mut host);
+    let across = host.place(BAR);
+    assert!(
+        across.2 > 300.0 && across.3 == left.2,
+        "an upright bar lies along the foot, all of it, while held there: {across:?}"
+    );
+    host.run(&["back"]);
+    host.run(&["touch", "up"]);
+    settles(&mut host);
 
     // Both let go nearer to the left edge than to the right one.
     let released = (150.0, 270.0);
@@ -82,8 +107,20 @@ fn centre(host: &mut HostTest) -> (f32, f32) {
     (grip.0 + grip.2 / 2.0, grip.1 + grip.3 / 2.0)
 }
 
-/// A finger put down at `from` and drawn to `to` in `steps` moves, 16 ms apart.
+/// A finger put down at `from`, drawn to `to` in `steps` moves, 16 ms apart, and let go.
 fn drags(host: &mut HostTest, from: (f32, f32), to: (f32, f32), steps: usize) {
+    moves(host, from, to, steps);
+    host.run(&["touch", "up"]);
+    settles(host);
+}
+
+/// As `drags`, still held at `to`.
+fn carries(host: &mut HostTest, from: (f32, f32), to: (f32, f32), steps: usize) {
+    moves(host, from, to, steps);
+    settles(host);
+}
+
+fn moves(host: &mut HostTest, from: (f32, f32), to: (f32, f32), steps: usize) {
     let at = |step: usize| {
         let share = step as f32 / steps as f32;
         let (x, y) = (
@@ -97,7 +134,9 @@ fn drags(host: &mut HostTest, from: (f32, f32), to: (f32, f32), steps: usize) {
         host.run(&["pause", "16"]);
         host.run(&["touch", "move", &at(step)]);
     }
-    host.run(&["touch", "up"]);
+}
+
+fn settles(host: &mut HostTest) {
     host.run(&["pause", "1000"]);
     host.run(&["settle"]);
 }

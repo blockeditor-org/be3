@@ -140,6 +140,9 @@ pub struct DockHosted {
     /// The tab the user was last called back to (a modal dialog, by a press on what it blocks),
     /// and how many calls there were.
     pub called: Option<(TabId, u64)>,
+    /// The bar being carried and where the host shows it as it would lie dropped now: `state` has
+    /// it there only once it is dropped.
+    pub carried: Option<(TabId, DockBarPlacement)>,
 }
 
 /// A display a dock is on.
@@ -154,6 +157,13 @@ pub struct DockHostedArea {
 }
 
 impl DockHosted {
+    /// Where the host shows `bar`, a place it is only carried over too.
+    pub fn bar_placement(&self, bar: TabId) -> Option<DockBarPlacement> {
+        let carried = self.carried.filter(|(carried, _)| *carried == bar);
+        let placed = || self.state.bar_placement(bar);
+        carried.map(|(_, placement)| placement).or_else(placed)
+    }
+
     /// The display the dock's own bar `bar` is on; `None` while it is on none there.
     pub fn bar_display(&self, bar: TabId) -> Option<u32> {
         let names: Vec<String> = self.areas.iter().map(|area| area.name.clone()).collect();
@@ -588,6 +598,9 @@ impl Registry {
                 called: above
                     .called
                     .and_then(|(tab, count)| Some((inner(tab)?, count))),
+                carried: above
+                    .carried
+                    .and_then(|(bar, placement)| Some((inner(bar)?, placement))),
             })
         })
     }

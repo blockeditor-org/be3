@@ -1,5 +1,7 @@
 use super::*;
-use beui::dock::{DockHostedArea, DockMode, DockSnap, DockWindowPlace};
+use beui::dock::{
+    DockAlign, DockBarPlacement, DockEdge, DockHostedArea, DockMode, DockSnap, DockWindowPlace,
+};
 
 fn pictured(title: &str, picture: &Image) -> DockDeclaration {
     let main = DockSpecNode::Pane(pane("main", vec![tab(5)]));
@@ -43,6 +45,7 @@ fn what_a_tab_says_and_where_its_window_is_travel_to_the_host_and_back() {
 
     let tab = paths.tab(&DockTabPath::own(2));
     let rect = Rect::from_min_size(pos2(4.0, 8.0), vec2(300.0, 200.0));
+    let over = DockBarPlacement::Over(DockEdge::Left, DockAlign::End);
     for place in [
         DockWindowPlace::Hidden,
         DockWindowPlace::Snapped {
@@ -71,11 +74,13 @@ fn what_a_tab_says_and_where_its_window_is_travel_to_the_host_and_back() {
             windows: vec![(tab, place)],
             pointed: None,
             called: Some((tab, 3)),
+            carried: Some((tab, over)),
         };
         let own = |tab: TabId| Some(DockTabPath::own(tab.value()));
         let back = hosted_from_api(&hosted_to_api(&hosted, &own), &hosted.state);
         assert_eq!(back.windows, hosted.windows);
         assert_eq!(back.areas, hosted.areas);
         assert_eq!(back.called, hosted.called);
+        assert_eq!(back.bar_placement(tab), Some(over));
     }
 }

@@ -471,6 +471,10 @@ pub fn hosted_from_api(hosted: &api::DockHosted, state: &DockState) -> DockHoste
         .iter()
         .filter_map(|cover| Some((tab(&cover.tab)?, cover.rect)))
         .collect();
+    let carried = hosted.carried.as_ref().and_then(|carried| {
+        let placement = placement_from_api(&carried.placement);
+        Some((tab(&carried.bar)?, placement))
+    });
     DockHosted {
         state,
         tabs,
@@ -496,6 +500,7 @@ pub fn hosted_from_api(hosted: &api::DockHosted, state: &DockState) -> DockHoste
         windows,
         pointed: hosted.pointed,
         called,
+        carried,
     }
 }
 
@@ -547,6 +552,12 @@ pub(crate) fn hosted_to_api(hosted: &DockHosted, path: PathOf<'_>) -> api::DockH
             Some(api::DockCalled {
                 tab: path(tab)?,
                 count,
+            })
+        }),
+        carried: hosted.carried.and_then(|(bar, placement)| {
+            Some(api::DockCarriedBar {
+                bar: path(bar)?,
+                placement: placement_to_api(placement),
             })
         }),
     }

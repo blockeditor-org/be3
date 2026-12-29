@@ -63,6 +63,7 @@ fn a_group_in_place_of_a_tab_crosses_to_the_host_and_back_as_that_tab() {
         windows: Vec::new(),
         pointed: None,
         called: None,
+        carried: None,
         state,
     };
     let hosted = hosted_to_api(&hosted, &|tab| paths.path(tab));
