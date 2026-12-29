@@ -1,6 +1,6 @@
 //! Dynamic artifacts as a host keeps them for the editors that watch them (projects/be3/guides/blocks/host.md,
-//! "Artifacts"): which blocks editors watch (`artifact-watch`), a session for each that is an
-//! artifact, which keeps it made from its source by its exporter, and the states editors are
+//! "Artifacts"): which blocks editors watch the `artifact` of, a session for each that
+//! is an artifact, which keeps it made from its source by its exporter, and the states editors are
 //! told of them (`ArtifactState`). be-host keeps them for its own editors and a root's, and the
 //! block stack's instance keeps them for its own (`StackEditors`), each
 //! with sessions of its own (`ArtifactSession`), which run the exporter.
@@ -83,7 +83,7 @@ impl<S> Default for Artifacts<S> {
 }
 
 impl<S> Artifacts<S> {
-    /// Takes in the blocks editors said they watch (`artifact-watch`), each from its watcher,
+    /// Takes in the blocks editors said they watch the `artifact` of, each from its watcher,
     /// unless it closed since the last call. Answers the blocks no editor watches any more,
     /// whose sessions went.
     pub fn hear(&mut self, watches: impl IntoIterator<Item = (Watcher, Vec<Uuid>)>) -> Vec<Uuid> {

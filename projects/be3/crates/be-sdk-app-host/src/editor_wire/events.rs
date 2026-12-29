@@ -1,8 +1,8 @@
-//! What happens around one editor, on the watch it reads it from (`editor-events-watch`), and
+//! What happens around one editor, on the watch it reads it from (`shell.editor-events`), and
 //! what it was asked there and has yet to answer.
 
 use be_sdk_api::Watch;
-use be_sdk_api::ops::{Connection, OpId, Reply};
+use be_sdk_api::ops::{Connection, OpId};
 use be_sdk_api::shell_types::EditorEvent;
 
 use crate::calls::EditorAnswer;
@@ -44,8 +44,8 @@ pub(super) struct Events {
 }
 
 impl Events {
-    pub(super) fn opened(&mut self, watch: OpId) {
-        self.watch.opened(watch);
+    pub(super) fn opened(&mut self, connection: &mut Connection, watch: OpId) {
+        self.watch.opened(connection, watch);
     }
 
     pub(super) fn is(&self, watch: OpId) -> bool {
@@ -53,8 +53,8 @@ impl Events {
     }
 
     /// Whether the editor waits for what happens next, having taken all that did.
-    pub(super) fn waiting(&self) -> bool {
-        self.watch.waiting()
+    pub(super) fn waiting(&self, connection: &Connection) -> bool {
+        self.watch.has_room(connection)
     }
 
     pub(super) fn push(&mut self, connection: &mut Connection, event: EditorEvent) {
@@ -69,8 +69,8 @@ impl Events {
     }
 
     /// The editor asks for what happened next.
-    pub(super) fn next(&mut self, connection: &mut Connection, reply: Reply<Vec<EditorEvent>>) {
-        self.watch.next(connection, reply);
+    pub(super) fn next(&mut self, connection: &mut Connection) {
+        self.watch.tell(connection);
     }
 
     /// The editor answers `ask`: false when it was not asked it, answered already, or was asked

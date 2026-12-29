@@ -3,8 +3,8 @@
 Depends on: none at the plan level; see each step.
 
 The protocol wasm apps speak (`projects/be3/crates/be-sdk-api`, the `be3:app`, `be3:desktop` and
-`be3:debug` interfaces; not be-sdk or beui above it) has grown to 59 traits (36 of them a `…Watch`
-resource), 104 async functions and about 320 types. Most of that is a few ideas each expressed
+`be3:debug` interfaces; not be-sdk or beui above it) had grown to 59 traits, 104 async functions and about 320 types
+when it was written; 36 of the traits, the watches, are methods since. Most of that is a few ideas each expressed
 several ways, not features apps need. Nothing is frozen (projects/be3/guides/frozen_formats.md), so
 this plan changes the protocol however it needs to, with no compatibility kept, to make it as small
 and as plain as it can be before it is frozen.
@@ -28,7 +28,7 @@ change that replaces a decision there.
 
 ## Steps
 
-In the order 1, 3, 5, 7, 6, 9. Steps 6 and 9 wait for the tabs, so 5 does not wait for them:
+In the order 1, 3, 5, 7, 6, 9; 10 whenever nobody else changes the root, 11 whenever. Steps 6 and 9 wait for the tabs, so 5 does not wait for them:
 what they remove later leaves the grants as 5 sorted them.
 
 ### 1. One handle per editor
@@ -37,7 +37,7 @@ The handle is the editor's grant, which the app holds
 (projects/be3/crates/be-sdk-api/PROTOCOL.md, An editor's content).
 
 Today an editor is named three ways: an explicit `EditorInstanceId` argument (`shell.tell`,
-`ChildStatusesWatch::new`, `ScreenRequest.instance`, `ScreenPlacement.instance`, `ChildStatus.instance`), the parent op of a
+`ScreenRequest.instance`, `ScreenPlacement.instance`, `ChildStatus.instance`), the parent op of a
 call (`host_services`, `blocks`), and the exported `Editor` resource.
 
 Change: `Editor::new` is handed a host-side handle for the instance, and every per-editor call,
@@ -56,33 +56,35 @@ Done when no method or per-editor resource of the protocol takes an `EditorInsta
 
 ### 3. Two flow shapes
 
-All 36 watches have the shape `new()` + `next()`, but `next()` means three things: the latest
-value (preferences, the UTC offset, the account's role), changes merged since the last answer
-(fonts, child statuses), or queued events (`Input`,
-`ShowRequests`). And what the host pushes arrives two ways: some as app exports (`screens`,
-`configure`, `describe`, `run_action`, `node_action`), some as watches the app
-pulls (input, preferences).
+A followed value is a `Watch<T>`, a stream with room for one item, whose changes are merged at the
+host until the app asks past the last; what must all arrive is a `Stream<T>`
+(projects/be3/crates/be-sdk-api/PROTOCOL.md). Each subject is a method that answers one of them. What
+is left are the exports the host waits on no answer from, and the records that say one thing
+together:
 
-Change:
+- `run_action` and `node_action` join `input` as one ordered watch, an app's one stream of what the
+  person does. Today either overtakes input that waits (be-sdk-app-host's `wire.rs`): the keys typed
+  before a command run after it. A test holds the order.
+- Everything the host sent before a `draw` can be read by the app within it, held by a test (a draw
+  waits while input does: `holds_input`). The dock may then let go of a press handed to one of its
+  windows (`State::take_handed`, beui-dock-host) at the end of the frame it came in, taken or not:
+  today the press may come a frame after the ask it is for, so one that something else took leaves
+  the next press on that window moving it.
+- `surface_event` becomes the stream of the `surface` resource. Depends on: step 1.
+- What the same side serves of one subject becomes one record: the preferences and the UTC offset
+  (the root, on the app's connection); the account's role and the link base (the block stack, under
+  the editor's grant); the settings app's push device and preference sources. The storage usage stays
+  its own watch, as the host asks the server for it only while it is watched, and so do contacts and
+  mutes, which change apart. Whether the window is laid out for a phone is a call the shell makes
+  (`set_phone_layout`), not a watch.
 
-- Two generic shapes replace the hand-written watch resources: `Watch<T>`, the latest value,
-  and `Stream<T>`, events in order (be-wasm-ops already has streams). Each subject is a method
-  returning one of them, not a resource type of its own.
-- An app export is only a call the host waits on an answer from (`draw`, `shutdown`,
-  `paintings`). Everything else the host sends is on a watch
-  or a stream the app reads. The protocol says of each stream whether unread items are merged, and
-  how.
-- Everything the host sent before a `draw` can be read by the app within it, held by a test. The
-  dock may then let go of a press handed to one of its windows (`State::take_handed`,
-  beui-dock-host) at the end of the frame it came in, taken or not: today the press may come a
-  frame after the ask it is for, so one that something else took leaves the next press on that
-  window moving it.
-- Small watches of one subject merge into one record per grant, never one across grants: the
-  account's of the settings app (storage usage, push device, preference sources), the shell's
-  (contacts, mutes, the phone layout), the core's (role, preferences, UTC offset, the link base).
-  Fonts stay their own stream: they carry face data and change rarely.
+`screens` and `configure` go with step 7, which must cover the screens said without a draw
+(be-sdk-root's `embedded.rs` says an empty list).
 
-Done when the protocol defines no `…Watch` resource and no export that answers nothing.
+An app export is then only a call the host waits on an answer from (`draw`, `shutdown`,
+`paintings`).
+
+Done when no export answers nothing but `screens` and `configure`.
 
 ### 5. A core every app gets, and grants for the rest
 
@@ -195,6 +197,20 @@ where a frame's screens are said.
 
 Done when renaming a tab, dragging a divider and moving one screen each send one record, held by
 tests that count them, and nothing compares a declaration, a hosted dock or a list of screens.
+
+### 10. The root's own watches
+
+`be3:root` (be-wasm-root-api) asks for what it follows with calls that name the generation they saw
+(`seen: u64`, `#[standing]`: `core`, `notices`, `displays`, `lock`, `statistics` and others). Each
+becomes a `Watch<T>`, and the generations go on both sides.
+
+Done when no method takes a generation.
+
+### 11. The type modules' clock
+
+A type module's clock (`Stream<u64>`, be-sdk-type-api) is a second kind of latest value, for whose
+sake be-wasm-ops' `Outlets` know `Backlog::Latest`. It becomes a `Watch<u64>`, and `Backlog` goes: an
+outlet then queues up to its limit.
 
 ### 8. Close the plan
 
