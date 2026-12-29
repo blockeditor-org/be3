@@ -746,6 +746,9 @@ impl Editor {
                 if let Some((main, size)) = main.as_mut().zip(self.docked_size(docks, editor)) {
                     main.metrics = size;
                 }
+                if let Some(frame) = main.as_mut().and_then(|main| main.frame.as_mut()) {
+                    frame.phone = crate::phone();
+                }
                 main
             }
             None => None,
