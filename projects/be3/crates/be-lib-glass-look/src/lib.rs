@@ -30,6 +30,14 @@ pub enum GlassHang {
     Page(f32),
 }
 
+/// A side of a pane.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
+pub enum GlassSide {
+    Left,
+    Right,
+}
+
 /// What tells one pane from another. All else (how thick glass is, how it bends light, how its
 /// edges shine) is the same for all glass, and be-lib-glass's.
 #[derive(Clone, Copy, Debug, PartialEq, Schema)]
@@ -56,6 +64,10 @@ pub struct GlassLook {
     pub hang: GlassHang,
     /// Whether it is only where the pane it lies in is cut, and no glass itself.
     pub cut: bool,
+    /// The side of it that is all there is to see of it, if it is but the edge of what its view draws
+    /// itself, such as a page sliding over another. It goes on past its other sides, and lies in that
+    /// page: glass over it looks as it does without it.
+    pub only: Option<GlassSide>,
     /// Whether its flat face reflects, and has the cool cast of glass. Without, black behind it
     /// stays black.
     pub reflects: bool,
@@ -74,6 +86,7 @@ impl GlassLook {
         around: [0.0; 3],
         hang: GlassHang::Behind,
         cut: false,
+        only: None,
         reflects: true,
     };
 

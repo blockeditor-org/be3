@@ -1,4 +1,5 @@
-use be_lib_glass_look::{GlassHang, GlassLook, GlassStain, NAME};
+use be_lib_glass_look::{GlassHang, GlassLook, GlassSide, GlassStain, NAME};
+use beui_components_unstyled::Beside;
 use beui_view::primitives;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::{
@@ -196,9 +197,38 @@ impl Material {
             around: background.map(|channel| (f32::from(channel) / 255.0).powf(2.2)),
             hang: GlassHang::Behind,
             cut: self == Material::Cut,
+            only: None,
             reflects: !oled,
         }
     }
+}
+
+/// The edge of a page on the side where another shows `beside` it, as the glass its window's host
+/// draws there, if the theme has glass. The page stays as it is but for that.
+pub(crate) fn page_edge(beside: Beside) -> Prop<Option<Effect>> {
+    let theme = use_theme();
+    Prop::dynamic(move || {
+        let kind = theme.kind.get();
+        if !has_glass(kind) {
+            return None;
+        }
+        let [red, green, blue, _] = resolve_color(theme.background.get()).to_array();
+        let look = GlassLook {
+            only: Some(match beside {
+                Beside::Before => GlassSide::Left,
+                Beside::After => GlassSide::Right,
+            }),
+            hang: GlassHang::Page(0.0),
+            ..Material::Plate.look(kind, false, [red, green, blue])
+        };
+        Some(Effect {
+            name: NAME,
+            part: EffectPart::Pane {
+                params: look.params().into(),
+                reach: Sides::ZERO,
+            },
+        })
+    })
 }
 
 /// How strong what is not available is drawn on glass, where a muted colour hardly differs from any
