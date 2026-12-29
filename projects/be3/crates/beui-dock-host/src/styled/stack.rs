@@ -8,7 +8,7 @@ use beui_view::types::{AboveEmbeds, DragGesture, InsetSides, Overflow, Sides, Ve
 
 use crate::styled::{DockMenu, PLATE_REACH};
 use crate::unstyled::{
-    DockCoverHandle, DockMarks, DockStackHandle, DockStackPage, DockSwitcherCardHandle,
+    DockCarriedCard, DockCoverHandle, DockMarks, DockStackHandle, DockStackPage, DockSwitcherCardHandle,
     DockSwitcherHandle,
 };
 use beui_components_styled::action_row::ActionRow;
@@ -565,7 +565,7 @@ fn DockSwitcherCard(handle: DockSwitcherCardHandle) -> NodeId {
         menu,
         pick,
         close,
-        ..
+        carry,
     } = handle;
     let offered = create_memo(move || menu.with(|items| !items.is_empty()));
     let close_id = format!("dock.switcher.close.{id}");
@@ -577,7 +577,7 @@ fn DockSwitcherCard(handle: DockSwitcherCardHandle) -> NodeId {
         };
         Some(Border::new(color).width(CARD_OUTLINE))
     });
-    view! {
+    let card = view! {
         <Frame
             height=CARD_HEIGHT
             radius=Radius::Lg
@@ -629,5 +629,11 @@ fn DockSwitcherCard(handle: DockSwitcherCardHandle) -> NodeId {
                 </List>
             </List>
         </Frame>
+    };
+    match carry {
+        Some(carry) => view! {
+            <DockCarriedCard carry>{card}</DockCarriedCard>
+        },
+        None => card,
     }
 }
