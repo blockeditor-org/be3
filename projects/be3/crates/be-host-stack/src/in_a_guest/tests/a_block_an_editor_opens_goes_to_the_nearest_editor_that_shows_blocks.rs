@@ -1,6 +1,6 @@
 use std::{cell::RefCell, rc::Rc};
 
-use be_sdk_api::blocks::guest::{ShowRequests, open_block};
+use be_sdk_api::blocks::guest::{open_block, show_requests};
 use be_sdk_api::blocks::{OpenRequest, ShowRequest};
 use be_sdk_api::ops::guest::spawn;
 use be_wasm_stack_api::{StagedApp, StartConfig};
@@ -52,9 +52,9 @@ fn a_block_an_editor_opens_goes_to_the_nearest_editor_that_shows_blocks() {
     let shows = Rc::new(RefCell::new(Vec::new()));
     let into = Rc::clone(&shows);
     app.under(|| {
-        let requests = ShowRequests::new();
+        let mut requests = show_requests();
         spawn(async move {
-            while let Ok(asked) = requests.next().await {
+            while let Some(asked) = requests.recv().await {
                 into.borrow_mut().extend(asked);
             }
         });

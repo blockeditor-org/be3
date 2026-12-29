@@ -37,6 +37,8 @@ struct ShelfBookOpenLockArgs
 struct ShelfBookReadArgs
   1 at
 
+struct ShelfCountArgs
+
 struct ShelfCoverArgs
   1 title
 
