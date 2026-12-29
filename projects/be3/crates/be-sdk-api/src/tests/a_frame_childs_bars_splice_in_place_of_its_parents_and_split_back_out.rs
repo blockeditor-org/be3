@@ -12,6 +12,7 @@ fn bar(tab: u64, key: &str, owner: u64, edge: DockEdge) -> DockBar {
             align: DockAlign::Center,
         }),
         size: Vec2 { x: 200.0, y: 32.0 },
+        vertical: false,
         open: false,
         pane: None,
         display: None,

@@ -132,7 +132,11 @@ pub fn declaration_to_api(
             .bars
             .iter()
             .map(|bar| {
-                let BarBody { size, open } = body(bar.tab);
+                let BarBody {
+                    size,
+                    direction,
+                    open,
+                } = body(bar.tab);
                 api::DockBar {
                     tab: own(bar.tab),
                     key: bar.key.clone(),
@@ -140,6 +144,7 @@ pub fn declaration_to_api(
                     owner: bar.owner.map(own),
                     placement: placement_to_api(bar.placement),
                     size,
+                    vertical: direction == beui::Direction::Vertical,
                     open,
                     pane: bar.pane.map(own),
                     display: bar.display.clone(),

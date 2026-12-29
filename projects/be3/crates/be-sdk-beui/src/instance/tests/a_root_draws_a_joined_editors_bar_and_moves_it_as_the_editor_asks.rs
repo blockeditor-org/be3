@@ -19,6 +19,7 @@ fn barred() -> DockDeclaration {
                 align: DockAlign::Center,
             }),
             size: Vec2 { x: 100.0, y: 20.0 },
+            vertical: false,
             open: false,
             pane: None,
             display: None,
@@ -105,6 +106,12 @@ fn a_root_draws_a_joined_editors_bar_and_moves_it_as_the_editor_asks() {
     assert_eq!(
         placement(),
         Some(Placement::Beside(Edge::Left, Align::Center))
+    );
+    let bar = body(&session, child, 9);
+    assert_eq!(
+        (bar.width(), bar.height()),
+        (20.0, 100.0),
+        "turned before the editor laid it out for the left"
     );
     let hosted = dock_messages(&mut session)
         .into_iter()

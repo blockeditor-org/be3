@@ -27,6 +27,7 @@ impl HostsChildren for Barred {
                     align: DockAlign::Center,
                 }),
                 size: beui::vec2(160.0, 32.0),
+                vertical: false,
                 open: self.0.get(),
                 pane: None,
                 display: None,
