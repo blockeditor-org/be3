@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use be_block_client::ask;
-use be_block_client::{Connection, RefsDb, contacts};
+use be_block_client::{Connection, RefsDb, contacts, share_links};
 use be_block_content::{Along, MY_FILES, NAME};
 use be_block_graph::BlockParent;
 use be_block_keys::{InviteCode, RecoveryPhrase};
@@ -191,7 +191,7 @@ async fn check_served(snapshot: &Snapshot, unpacked: &Unpacked) {
     assert_eq!(
         (owner_storage.held, owner_storage.pending),
         (snapshot.usage.owner_held, snapshot.usage.owner_pending),
-        "{name}: the owner's usage changed"
+        "{name}: the owner's usage is counted another way, which no format holds: unless that was meant, a kept row was misread"
     );
     let store = be_server::ServerStore::open(&server.directory).unwrap();
     assert!(
@@ -300,6 +300,10 @@ async fn check_served(snapshot: &Snapshot, unpacked: &Unpacked) {
         .await
         .unwrap();
     assert_eq!(TextBlock::text(&first), scene::SHOPPING[0]);
+
+    let log = owner.read_log(id(snapshot.shopping), 0, 10).await.unwrap();
+    let said: Vec<_> = log.entries.iter().map(|entry| entry.bytes()).collect();
+    assert_eq!(said, [Some(scene::SHOPPING_LOG.as_bytes())], "{name}");
 
     let program: TextContent = owner.open(id(snapshot.program)).await.unwrap().unwrap();
     assert_eq!(TextBlock::text(&program), scene::PROGRAM);
@@ -419,11 +423,20 @@ async fn check_served(snapshot: &Snapshot, unpacked: &Unpacked) {
         scene::HOLIDAY_NOTE
     );
     assert!(friend.summary(id(snapshot.recipes)).await.is_err());
+    let offered: Vec<Uuid> = (friend.owner_offers().await.unwrap().iter())
+        .map(|offer| offer.block)
+        .collect();
+    assert_eq!(offered, [id(snapshot.holiday_note)], "{name}");
     let owner_personal = peer(&server, snapshot.owner_phrase, &owner_token, personal).await;
     assert_eq!(
         text(&owner_personal, snapshot.usage.friend_note).await,
         scene::FRIEND_NOTE
     );
+    let muted = be_block_protocol::BlockMute {
+        block: id(snapshot.holiday),
+        mode: be_block_protocol::NotifyMode::Mentions,
+    };
+    assert_eq!(owner_personal.mutes().await.unwrap(), [muted], "{name}");
     let holiday = owner_personal.summary(id(snapshot.holiday)).await.unwrap();
     let holiday_note = owner_personal
         .summary(id(snapshot.holiday_note))
@@ -476,6 +489,18 @@ async fn check_served(snapshot: &Snapshot, unpacked: &Unpacked) {
     .await
     .unwrap_or_else(|error| panic!("{name}: the pending link no longer opens: {error}"));
     assert_eq!(card.email, scene::OWNER_EMAIL);
+
+    let code = InviteCode::parse(snapshot.share_code).unwrap();
+    share_links::open_share_link(
+        &taker.connection(),
+        taker.keys().identity(),
+        taker.account(),
+        &code,
+        None,
+    )
+    .await
+    .unwrap_or_else(|error| panic!("{name}: the share link no longer opens: {error}"));
+    assert_eq!(text(&taker, snapshot.recipes).await, scene::RECIPES);
 
     let invited = register(&server, scene::INVITED_EMAIL, personal).await;
     let me = contacts::card(
@@ -740,7 +765,7 @@ async fn check_storage(
     assert_eq!(
         (team.size, team.tree_size),
         (usage.team_size, usage.team_tree_size),
-        "{name}: the team's sizes changed"
+        "{name}: the team's sizes are counted another way, which no format holds: unless that was meant, a kept row was misread"
     );
     assert_eq!(text(owner, usage.agent_note).await, scene::AGENT_NOTE);
     let (agent, _) = Connection::connect(

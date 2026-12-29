@@ -1,4 +1,8 @@
-use std::{fs, io::Read, path::PathBuf};
+use std::{
+    fs,
+    io::Read,
+    path::{Path, PathBuf},
+};
 
 use be_block_client::{Credentials, Peer, PeerConfig};
 use be_block_store::MemoryStore;
@@ -74,7 +78,22 @@ fn unpack(snapshot: &Snapshot, files: &[u8]) -> Unpacked {
             fs::write(target, &bytes).unwrap();
         }
     }
+    outlast(&unpacked.data);
     unpacked
+}
+
+/// Has what ends by the clock (sessions that were not used for long, invitations) end a day from now
+/// in the server's data unpacked at `data`: a snapshot says what later builds read, however old it
+/// is. What is kept in the repository stays as it was written.
+fn outlast(data: &Path) {
+    let database = rusqlite::Connection::open(data.join("metadata.sqlite")).unwrap();
+    let ends = "unixepoch() + 86400";
+    for (table, column) in [("sessions", "expires"), ("links", "invite_expires")] {
+        let moved = database
+            .execute(&format!("UPDATE {table} SET {column} = {ends} WHERE {column} != 0"), [])
+            .unwrap();
+        assert!(moved > 0, "the scene has {table} that end");
+    }
 }
 
 fn id(text: &str) -> Uuid {

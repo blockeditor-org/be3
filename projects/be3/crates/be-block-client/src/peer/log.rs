@@ -69,9 +69,10 @@ impl LoggedEntry {
 /// The bytes of a salt sealed with each entry's payload (`Said::salt`).
 pub const LOG_SALT_BYTES: usize = 32;
 
-/// What an entry's payload seals.
+/// What an entry's payload seals. An entry a later build wrote another way is shown as one that this
+/// build cannot open.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(frozen, closed)]
+#[schema(frozen, grows)]
 pub(crate) enum Payload {
     /// What its author said.
     Said(Said),

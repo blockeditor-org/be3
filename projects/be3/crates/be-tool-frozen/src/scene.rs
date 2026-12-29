@@ -4,12 +4,15 @@
 //! an administrator demoted so the escrow key rotated, a grant revoked so Team's scope key rotated,
 //! and a pending invitation), the personal organization (a
 //! folder shared with a contact made by link, who added a note to it that is charged to the
-//! folder's owner, a pending contact link, and that contact's change of recovery phrase), an object the owner uploaded that no block holds yet, and two
+//! folder's owner, muted there and with a note in it offered to that contact, a note shared by a link, a
+//! pending contact link, and that contact's change of recovery phrase), an object the owner uploaded that no block holds yet, and two
 //! invite codes that each make one account, one already used. Beside the server's is what a device of
 //! the owner's keeps (its refs database and objects), which has work that waits to be sent: a note
 //! made, one edited, named and moved, and entries in its log. Beside that is all a local account has,
 //! which no server holds: a workspace with a folder in it, and there a note saved twice, named and
-//! moved, with entries in its log.
+//! moved, with entries in its log. What is not in it is the endpoints of pushes, which a device registers
+//! again, and what is there for a moment alone: codes and links of a sign-in, and the parts of a change of
+//! recovery phrase.
 //!
 //! It holds only what is frozen (projects/be3/guides/frozen_formats.md): a block of another type may
 //! change so that a snapshot's no longer reads, which would fail the test for what is allowed.
@@ -47,6 +50,8 @@ pub const PLAN: [&str; 2] = [
     "Plan, as the editor saw it\n",
     "Plan, after the editor left\n",
 ];
+/// What the owner said in the shopping list's log, as `DEVICE_APP`.
+pub const SHOPPING_LOG: &str = "Bought the eggs";
 pub const HOLIDAY: &str = "Holiday";
 pub const HOLIDAY_NOTE: &str = "Tickets are in the drawer.\n";
 pub const RECIPES: &str = "Pancakes: flour, eggs, milk.\n";

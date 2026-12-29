@@ -516,7 +516,7 @@ enum Payload
   2 Imported
 
 struct Pending
-  frozen from 15
+  frozen from 12
   1 block
   2 commit
   3 expected
@@ -526,11 +526,8 @@ struct Pending
   7 pinned
   8 references
   9 metadata
-  10 retired journal
-  11 retired journaled
-  12 retired numbered
-  13 whole
-  14 journals
+  10 whole
+  11 journals
 
 struct Pinned
   frozen from 4
@@ -611,15 +608,13 @@ struct UnnamedKey
   2 store
 
 struct Unsealed
-  frozen from 9
+  frozen from 7
   1 block
   2 id
-  3 retired salt
-  4 retired bytes
-  5 signature
-  6 announcement
-  7 redacts
-  8 said
+  3 signature
+  4 announcement
+  5 redacts
+  6 said
 
 enum Unsendable
   1 SetAside

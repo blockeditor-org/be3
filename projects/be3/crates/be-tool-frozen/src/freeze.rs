@@ -9,8 +9,8 @@ use std::{
 use be_block_client::{Credentials, Peer, PeerConfig, RefsDb};
 use be_block_content::{Along, BlockContent, BlockMetadata, MY_FILES, NAME};
 use be_block_graph::{Access, BlockParent};
-use be_block_keys::RecoveryPhrase;
-use be_block_protocol::{OrganizationKind, OrganizationRole};
+use be_block_keys::{Admits, RecoveryPhrase};
+use be_block_protocol::{NotifyMode, OrganizationKind, OrganizationRole};
 use be_block_store::{FileStore, MemoryStore, ObjectStore};
 use be_lib_parts::ChunkerConfig;
 use be_server::store::codes::{CodePurpose, CodeRequest};
@@ -627,6 +627,11 @@ async fn write_scene(
             .published();
     }
     head.ok_or("a save was rejected")?;
+    let said = scene::SHOPPING_LOG.as_bytes();
+    owner
+        .append(shopping, scene::DEVICE_APP, said, Along::default())
+        .await
+        .map_err(text)?;
 
     let program = owner
         .create::<TextContent>(BlockParent::Block(notes))
@@ -789,6 +794,18 @@ async fn write_scene(
         ));
     }
     drop(friend_editing);
+    owner_personal
+        .transfer(holiday_note, friend.account())
+        .await
+        .map_err(text)?;
+    owner_personal
+        .set_mute(holiday, NotifyMode::Mentions)
+        .await
+        .map_err(text)?;
+    let share_code = owner_personal
+        .make_share_link(recipes, Access::View, Admits::Members)
+        .await
+        .map_err(text)?;
     let link_code = be_block_client::contacts::make_link(
         &owner_personal.connection(),
         owner_personal.keys().identity(),
@@ -909,6 +926,7 @@ async fn write_scene(
         holiday: kept(holiday),
         holiday_note: kept(holiday_note),
         recipes: kept(recipes),
+        share_code: kept(share_code),
         usage,
     })
 }

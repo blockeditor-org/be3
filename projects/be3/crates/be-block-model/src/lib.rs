@@ -69,7 +69,7 @@ pub fn set_local_client(client: u64) {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct ObjectId(Uuid);
 
 impl ObjectId {

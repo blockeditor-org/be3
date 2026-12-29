@@ -53,5 +53,5 @@ fn one_blocks_unread_remote_head_keeps_no_others_from_being_written() {
 
     let left = db.backend.load(&scope).unwrap();
     assert!(left.contains(&damaged), "it stays");
-    assert!(left.contains(&row(Table::Remote, &other, &head)));
+    assert!(left.contains(&row!(Table::Remote, &other, &head)));
 }

@@ -166,6 +166,9 @@ pub struct BlockSummary {
     pub owner_only: bool,
 }
 
+/// What a key is for. Closed: a kind says whom a key is sealed to and what it opens, so a device can do
+/// nothing right with a key of a kind it does not know. Another kind of key is a type and a table of its
+/// own.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(frozen, closed)]
 pub enum KeyKind {

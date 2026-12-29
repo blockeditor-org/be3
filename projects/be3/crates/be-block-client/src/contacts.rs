@@ -132,7 +132,7 @@ impl OwnContact {
 /// Open: a later build may keep a contact another way, which this one keeps as it is and never
 /// replaces (`replaces`), so neither the entry nor the rollback floor it holds is lost.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub enum KeptContact {
     Record(OwnContact),
     Removed {

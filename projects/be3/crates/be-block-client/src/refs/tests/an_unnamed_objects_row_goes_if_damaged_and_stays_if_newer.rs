@@ -41,7 +41,7 @@ fn an_unnamed_objects_row_goes_if_damaged_and_stays_if_newer() {
         },
         valued(newer, vec![0xff]),
     ];
-    let mut cut_key = row(Table::Unnamed, &ledger.key(&damaged), &noted);
+    let mut cut_key = row!(Table::Unnamed, &ledger.key(&damaged), &noted);
     cut_key.key.pop();
     let mut cut_value = encode(&noted);
     cut_value.pop();

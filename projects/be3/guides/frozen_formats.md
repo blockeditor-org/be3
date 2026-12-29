@@ -24,8 +24,8 @@ checked-in `schema.lock`. The marks say what is frozen; what follows is the same
 - the encoding, and how a document splits into parts;
 - commits, manifests, block metadata, and the envelopes of sealed bytes;
 - what a key is made from: the recovery phrase, derivation labels and inputs, associated data and
-  what is hashed, each held by a test of recorded values, as no type describes them; a backup's sealing
-  has none, and is held by the snapshot of a server;
+  what is hashed, how parts are packed and sealed, each held by a test of recorded values, as no type
+  describes them; a backup's sealing has none, and is held by the snapshot of a server;
 - access logs, signed logs, key rows and the keys in them, escrow, mailbox letters, and the account
   block (contacts, link codes, retired keys);
 - the server's SQLite database, passkey rows among it, its objects and backups;
@@ -41,7 +41,9 @@ checked-in `schema.lock`. The marks say what is frozen; what follows is the same
   whose content may not survive an update. Such a block is marked as early in its tab and where it is
   offered, but for what no one picks, such as settings;
 - what a device or a person has set up: settings, profiles and their display and input settings, an
-  organization's policies, sessions and tabs. Freezing them takes more than marking them: the values
+  organization's policies, sessions and tabs. A frozen workspace's metadata names some of them by a key
+  that is frozen (its row prefixes, its tags, its home and its settings), so a later build finds the block,
+  though not what is in it. Freezing them takes more than marking them: the values
   an edit writes back whole keep the fields they do not know (`SavedDocument`, `Arrangement`,
   `ScreenPlace`, `OfflineChoice` and the preferences);
 - journals, and the edits kept or set aside for a replica (`Table::JournalBase`, `JournalEntry`,
@@ -82,8 +84,11 @@ A frozen format changes only by adding to it:
   document's root freezes all it holds. A block type's manifest says `frozen` too, or its tabs and
   the add menu mark it as early (`be_sdk_beui::early_badge`), where a template makes the type; a be-tool-cli test holds it to the type.
   An enum frozen `#[schema(closed)]` never gains a
-  variant; one that may is `#[schema(grows)]`
+  variant; one that may is `#[schema(grows)]`, which refuses a variant it does not know, or has an
+  `#[schema(unknown)]` case that holds it, for whoever goes on with one (`KeptContact::Later`)
   (projects/be3/guides/blocks/content_types.md, "The stored form").
+  The compiler sees no further than a field of bytes: what is encoded into one (`AccountBlock`'s
+  maps, a `Letter`'s cases, a blob column) is frozen by whoever encodes it.
   A struct keeps the fields a newer build gave it (`#[schema(unknown)]`), or says why it need not.
   One that is signed, sealed or written again by a build that would drop them is
   `#[schema(gains_critical)]`: such a build then refuses it, but only where a field it gained is used,
@@ -157,13 +162,12 @@ data").
   (`every_kept_accounts_database_opens_with_all_it_holds`); another holds the last one recorded to
   `SCHEMA`, so a change of it is recorded too. `host.sqlite3` holds only settings,
   which are not to be frozen.
-
 - **Whole servers.** `projects/be3/crates/be-tool-frozen/src/snapshots/` holds zipped
   servers (a data directory and a backup of it, what a device keeps that has
   work waiting to be sent, and all that a local account has), made by the `freeze` example
   (`src/freeze.rs`) from `scene.rs` (whose doc comment lists what is in it) and listed in
   `SNAPSHOTS` (src/snapshots.rs). The scene holds only what is frozen, so that a change allowed to
-  another type fails nothing. Its test serves each and
+  another type fails nothing. Its test serves each, with what ends by the clock moved on, and
   reads it as the host and `be` do: signing in by emailed code, token and phrase,
   keys, names, content and history, contacts, the escrow chain, links,
   invitations, what the device kept, read with no connection and then sent, what the

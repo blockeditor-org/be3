@@ -302,7 +302,7 @@ impl Table {
 
     /// Whether every later build is to read it: all but the edits no commit holds yet, and what is
     /// had again (projects/be3/guides/frozen_formats.md).
-    fn is_frozen(self) -> bool {
+    const fn is_frozen(self) -> bool {
         !self.holds_edits()
             && !matches!(
                 self,
@@ -320,7 +320,7 @@ impl Table {
     }
 
     /// Whether its values start with the number of the form they are in (`EDITS_FORM`).
-    fn holds_edits(self) -> bool {
+    const fn holds_edits(self) -> bool {
         matches!(
             self,
             Self::JournalBase
@@ -647,7 +647,7 @@ impl RefsDb {
         }
         self.backend.write(
             &Self::account_scope(server, account),
-            vec![row(
+            vec![row!(
                 Table::Workspaces,
                 &(),
                 &kept_rows::KeptWorkspaces {
@@ -744,7 +744,7 @@ impl be_block_store::Ledger for DeviceLedger {
         object: Hash,
         noted: be_block_store::Noted,
     ) -> Result<Option<be_block_store::Noted>, StoreError> {
-        let row = row(Table::Unnamed, &self.key(&object), &noted);
+        let row = row!(Table::Unnamed, &self.key(&object), &noted);
         let held = self.backend.insert_new(&RefsDb::DEVICE, &row)?;
         match held.map(|held| decode(&held)).transpose() {
             // A newer build's note, which stays: this vault counts the object as its own.
@@ -1713,7 +1713,7 @@ impl Journaled {
 }
 
 fn base_row(block: Uuid, head: &JournalHead) -> Row {
-    row(Table::JournalBase, &block, head)
+    row!(Table::JournalBase, &block, head)
 }
 
 /// A name for an order this device numbers, no other order's (`JournalHead::own`).
@@ -2084,7 +2084,7 @@ impl State {
                 && (view || unsent.refused.is_none())
             {
                 unsent.since = now;
-                rows.push(row(Table::Unsent, &block, &*unsent));
+                rows.push(row!(Table::Unsent, &block, &*unsent));
             }
             for (order, entry) in self
                 .not_appended
@@ -2094,7 +2094,7 @@ impl State {
                 .flatten()
             {
                 entry.since = now;
-                rows.push(row(Table::NotAppended, &place_key(block, *order), &*entry));
+                rows.push(row!(Table::NotAppended, &place_key(block, *order), &*entry));
             }
         }
     }
@@ -2117,11 +2117,7 @@ impl State {
     fn keep(&mut self, summary: BlockSummary, rows: &mut Vec<Row>) {
         let id = summary.id;
         self.touched.insert(id);
-        rows.push(row_as::<kept_rows::KeptSummary, _>(
-            Table::Summary,
-            &id,
-            &summary,
-        ));
+        rows.push(row!(Table::Summary, &id, &kept_as::<kept_rows::KeptSummary, _>(&summary)));
         let parent = summary.parent;
         let (access, metadata) = (summary.access, summary.metadata.clone());
         let old = self.summaries.insert(id, summary);
@@ -2472,7 +2468,7 @@ impl Refs {
             if state.session.as_ref() == Some(&session) {
                 return Ok(());
             }
-            let row = row(Table::Session, &(), &session);
+            let row = row!(Table::Session, &(), &session);
             state.session = Some(session);
             row
         };
@@ -2516,7 +2512,7 @@ impl Refs {
         }
         state.remotes.insert(block, head);
         drop(state);
-        self.write(vec![row(Table::Remote, &block, &head)])
+        self.write(vec![row!(Table::Remote, &block, &head)])
     }
 
     /// The state, locked once each of `heads` is judged against the remote head it would
@@ -2581,11 +2577,11 @@ impl Refs {
             }
             if news.contains(&block) {
                 state.remotes.insert(block, head);
-                rows.push(row(Table::Remote, &block, &head));
+                rows.push(row!(Table::Remote, &block, &head));
             }
             let local = state.heads.get(&block).copied();
             if follows(local) && state.heads.insert(block, head) != Some(head) {
-                rows.push(row(Table::Head, &block, &head));
+                rows.push(row!(Table::Head, &block, &head));
             }
         }
         self.write(rows)
@@ -2626,7 +2622,7 @@ impl Refs {
                 }
                 let known = state.remotes.insert(block, head);
                 if known != Some(head) {
-                    rows.push(row(Table::Remote, &block, &head));
+                    rows.push(row!(Table::Remote, &block, &head));
                     if known.is_some() {
                         moved.push((block, head, state.heads.get(&block).copied()));
                     }
@@ -2660,7 +2656,7 @@ impl Refs {
         if self.state.lock().unwrap().held.insert(block, head) == Some(head) {
             return Ok(());
         }
-        self.write(vec![row(Table::Held, &block, &head)])
+        self.write(vec![row!(Table::Held, &block, &head)])
     }
 
     /// `summary` with what the outbox has yet to tell the server of its block: where a waiting
@@ -2757,7 +2753,7 @@ impl Refs {
     ) -> &'a mut BTreeSet<Uuid> {
         let at = state.listed_at.get(&listing).copied().unwrap_or_default();
         state.listings.entry(listing).or_insert_with(|| {
-            rows.push(row(Table::Listing, &listing, &at));
+            rows.push(row!(Table::Listing, &listing, &at));
             BTreeSet::new()
         })
     }
@@ -2829,7 +2825,7 @@ impl Refs {
                 && state.listings.contains_key(&listing)
             {
                 // The listing's own row holds the sequence; its blocks' rows stay as they are.
-                rows.push(row(Table::Listing, &listing, &sequence));
+                rows.push(row!(Table::Listing, &listing, &sequence));
             }
             Self::set_listing_locked(&mut state, listing, blocks, &mut rows);
         }
@@ -3000,7 +2996,7 @@ impl Refs {
                         block,
                         object: *object,
                     };
-                    rows.push(row(Table::Objects, &key, &()));
+                    rows.push(row!(Table::Objects, &key, &()));
                 }
             }
             if bytes > 0 {
@@ -3121,7 +3117,7 @@ impl Refs {
             }
         }
         self.write(vec![match through {
-            Some(through) => row(Table::ListedThrough, &entry, &through),
+            Some(through) => row!(Table::ListedThrough, &entry, &through),
             None => gone_row(Table::ListedThrough, &entry),
         }])
     }
@@ -3138,16 +3134,12 @@ impl Refs {
             }
             for (listing, at) in &mut state.listed_at {
                 *at = 0;
-                rows.push(row(Table::Listing, listing, at));
+                rows.push(row!(Table::Listing, listing, at));
             }
             // Past every listing, so each still lists what lies in it now (`placed_in`).
             for (block, summary) in &mut state.summaries {
                 summary.changed = 1;
-                rows.push(row_as::<kept_rows::KeptSummary, _>(
-                    Table::Summary,
-                    &block,
-                    summary,
-                ));
+                rows.push(row!(Table::Summary, &block, &kept_as::<kept_rows::KeptSummary, _>(summary)));
             }
         }
         self.write(rows)
@@ -3304,11 +3296,7 @@ impl Refs {
             ..held.clone()
         });
         if let Some(summary) = &summary {
-            rows.push(row_as::<kept_rows::KeptSummary, _>(
-                Table::Summary,
-                &block,
-                summary,
-            ));
+            rows.push(row!(Table::Summary, &block, &kept_as::<kept_rows::KeptSummary, _>(summary)));
         }
         move |state| {
             if dropped {
@@ -3354,7 +3342,7 @@ impl Refs {
             }
         }
         if keys.len() != before {
-            rows.push(row(
+            rows.push(row!(
                 Table::Unmade,
                 &block,
                 &kept_rows::KeptUnmade { keys: keys.clone() },
@@ -3417,7 +3405,7 @@ impl Refs {
         if same(state.log_heads.get(&block)) != same(checked) {
             return Ok(false);
         }
-        let mut rows = vec![row(Table::LogHead, &block, &head)];
+        let mut rows = vec![row!(Table::LogHead, &block, &head)];
         let kept = state.log_entries.entry(block).or_default();
         for entry in entries {
             rows.push(log_entry_row(block, &entry));
@@ -3447,7 +3435,7 @@ impl Refs {
             state.unsent_revision += 1;
             for entry in refused {
                 let order = state.take();
-                rows.push(row(Table::NotAppended, &place_key(block, order), &entry));
+                rows.push(row!(Table::NotAppended, &place_key(block, order), &entry));
                 state
                     .not_appended
                     .entry(block)
@@ -3551,7 +3539,7 @@ impl Refs {
         self.write(vec![match awaited.is_empty() {
             false => {
                 let entries = awaited.clone();
-                row(Table::Awaited, &log, &kept_rows::KeptAwaited { entries })
+                row!(Table::Awaited, &log, &kept_rows::KeptAwaited { entries })
             }
             true => gone_row(Table::Awaited, &log),
         }])?;
@@ -3594,7 +3582,7 @@ impl Refs {
         self.write(vec![match &unsent {
             Some(unsent) => {
                 let sent = unsent.clone();
-                row(Table::Unsure, &log, &kept_rows::KeptUnsure { sent })
+                row!(Table::Unsure, &log, &kept_rows::KeptUnsure { sent })
             }
             None => gone_row(Table::Unsure, &log),
         }])?;
@@ -3621,7 +3609,7 @@ impl Refs {
         {
             return Ok(false);
         }
-        self.write(vec![row(Table::LogForks, &fork.block, &fork)])?;
+        self.write(vec![row!(Table::LogForks, &fork.block, &fork)])?;
         state.log_forks.insert(fork.block, fork);
         Ok(true)
     }
@@ -3726,7 +3714,7 @@ impl Refs {
             state.contacts.contacts = contacts;
             state.contacts.clone()
         };
-        self.write(vec![row(Table::Contacts, &(), &kept)])
+        self.write(vec![row!(Table::Contacts, &(), &kept)])
     }
 
     /// The signing keys this device knows `account` by, oldest first.
@@ -3759,7 +3747,7 @@ impl Refs {
             }
             state.contact_names = names.clone();
         }
-        self.write(vec![row(Table::ContactNames, &(), &names)])
+        self.write(vec![row!(Table::ContactNames, &(), &names)])
     }
 
     /// The newest name card `account` signed with `signing` that this device showed
@@ -3799,7 +3787,7 @@ impl Refs {
             }
             state.name_cards.insert(account, kept.clone());
         }
-        self.write(vec![row(Table::NameCards, &account, &kept)])
+        self.write(vec![row!(Table::NameCards, &account, &kept)])
     }
 
     /// Keeps `key` as one `account` signs with: verified once a contact's card or key change
@@ -3843,7 +3831,7 @@ impl Refs {
             }
             known.clone()
         };
-        self.write(vec![row(
+        self.write(vec![row!(
             Table::Signers,
             &account,
             &kept_rows::KeptSigners { known },
@@ -3872,7 +3860,7 @@ impl Refs {
             }
             known.clone()
         };
-        self.write(vec![row(
+        self.write(vec![row!(
             Table::Signers,
             &account,
             &kept_rows::KeptSigners { known },
@@ -3964,7 +3952,7 @@ impl Refs {
             }
         }
         for (sequence, sealed) in added {
-            let edit = row(Table::OpenEdit, &place_key(block, sequence), &sealed);
+            let edit = row!(Table::OpenEdit, &place_key(block, sequence), &sealed);
             rows.retain(|row: &Row| row.key != edit.key);
             rows.push(edit);
             if now.edits.get(&sequence) != Some(&sealed) {
@@ -3975,7 +3963,7 @@ impl Refs {
         let edits = std::mem::take(&mut now.edits);
         if created || *now != rest {
             changed = true;
-            rows.push(row(Table::OpenEdits, &block, &rest));
+            rows.push(row!(Table::OpenEdits, &block, &rest));
             *now = rest;
         }
         now.edits = edits;
@@ -4001,7 +3989,7 @@ impl Refs {
             count: kept.edits.len(),
             kept: Some(kept),
         };
-        rows.push(row(Table::SetAside, &place_key(block, place), &entry));
+        rows.push(row!(Table::SetAside, &place_key(block, place), &entry));
         let aside = state.set_aside.entry(block).or_default();
         aside.insert(place, entry);
         drop(state);
@@ -4082,7 +4070,7 @@ impl Refs {
             return Ok(());
         };
         entry.kept = None;
-        let mut rows = vec![row(Table::SetAside, &place_key(block, place), &*entry)];
+        let mut rows = vec![row!(Table::SetAside, &place_key(block, place), &*entry)];
         SetAside::trim(block, aside, &mut rows);
         drop(state);
         self.write(rows)
@@ -4111,7 +4099,7 @@ impl Refs {
             state.let_go.insert(block, listed);
             listed
         };
-        self.write(vec![row(
+        self.write(vec![row!(
             Table::LetGo,
             &block,
             &kept_rows::KeptLetGo { listed },
@@ -4140,7 +4128,7 @@ impl Refs {
             let _ = self.write(local_thumbnail_gone(block).to_vec());
             return None;
         };
-        let _ = self.write(vec![row(Table::LocalThumbnail, &block, &kept)]);
+        let _ = self.write(vec![row!(Table::LocalThumbnail, &block, &kept)]);
         Some((kept.source, sealed))
     }
 
@@ -4167,7 +4155,7 @@ impl Refs {
                 source,
                 shown: state.local_thumbnails_shown,
             };
-            rows.push(row(Table::LocalThumbnail, &block, &kept));
+            rows.push(row!(Table::LocalThumbnail, &block, &kept));
             rows.push(Row {
                 table: Table::LocalThumbnailPicture,
                 key: row_key(&block),
@@ -4307,7 +4295,7 @@ impl Refs {
             }
             let op = Op::Publish(pending);
             let sequence = state.take();
-            let rows = vec![outbox_row(sequence, &op), row(Table::Head, &block, &head)];
+            let rows = vec![outbox_row(sequence, &op), row!(Table::Head, &block, &head)];
             state.outbox.insert(sequence, op);
             state.heads.insert(block, head);
             (sequence, rows)
@@ -4537,7 +4525,7 @@ impl Refs {
             }
             journal.head.order.sequence = entry.sequence;
             journal.head.order.barrier = journal.head.order.barrier.max(entry.floor);
-            rows.push(row(
+            rows.push(row!(
                 Table::JournalEntry,
                 &place_key(block, entry.sequence),
                 &entry,
@@ -4670,7 +4658,7 @@ impl Refs {
                 order,
             };
             for entry in journal.entries {
-                rows.push(row(
+                rows.push(row!(
                     Table::JournalEntry,
                     &place_key(block, entry.sequence),
                     &entry,
@@ -4868,12 +4856,12 @@ impl Refs {
             }
             if let Some(head) = state.heads.get(&block).and_then(|head| moved.get(head)) {
                 let head = *head;
-                rows.push(row(Table::Head, &block, &head));
+                rows.push(row!(Table::Head, &block, &head));
                 state.heads.insert(block, head);
             }
             for (before, after) in moved {
                 let before = *before;
-                rows.push(row(
+                rows.push(row!(
                     Table::Replaced,
                     &ReplacedKey { block, before },
                     &kept_rows::KeptReplacement { by: *after },
@@ -5194,7 +5182,7 @@ impl Refs {
             unsent.ops.extend(ops);
             // A later setting aside (what was made of it since) keeps why it was first refused.
             unsent.refused = refused.or(unsent.refused.take());
-            rows.push(row(Table::Unsent, &block, &*unsent));
+            rows.push(row!(Table::Unsent, &block, &*unsent));
         }
         self.write(rows)?;
         Ok(true)
@@ -5429,13 +5417,13 @@ impl Refs {
                     let head = state.head_without(block, &gone.waits);
                     let head = head.or(aside.and_then(|unsent| unsent.head));
                     rows.push(match head {
-                        Some(head) => row(Table::Head, &block, &head),
+                        Some(head) => row!(Table::Head, &block, &head),
                         None => gone_row(Table::Head, &block),
                     });
                     heads.push((block, head));
                 }
                 if let Until::MayEdit = until {
-                    rows.push(row(Table::Dropped, &block, &()));
+                    rows.push(row!(Table::Dropped, &block, &()));
                 }
             }
         }
@@ -5637,7 +5625,7 @@ impl Refs {
                 .get(&block)
                 .is_some_and(|head| waiting.contains(head));
             if let Some(head) = unsent.head.filter(|_| !since) {
-                rows.push(row(Table::Head, &block, &head));
+                rows.push(row!(Table::Head, &block, &head));
                 state.heads.insert(block, head);
             }
             rows
@@ -5651,7 +5639,7 @@ impl Refs {
         match state.head_without(block, &[]) {
             Some(remote) => {
                 if state.heads.insert(block, remote) != Some(remote) {
-                    rows.push(row(Table::Head, &block, &remote));
+                    rows.push(row!(Table::Head, &block, &remote));
                 }
             }
             None => {
@@ -5804,12 +5792,22 @@ struct InForm {
 }
 
 /// A row of a table: its value in be-wasm-schema's format, in the form it says (`InForm`) where the
-/// table holds edits.
-fn row<K: Encode, T: Encode>(table: Table, key: &K, value: &T) -> Row {
-    assert!(
-        !table.is_frozen() || (K::FROZEN && T::FROZEN),
-        "what {table:?} holds is to be read by every later build, so its types are frozen"
-    );
+/// table holds edits. What a frozen table (`Table::is_frozen`) holds is frozen, as every later build is
+/// to read it, or it does not compile.
+macro_rules! row {
+    ($table:expr, $key:expr, $value:expr $(,)?) => {
+        $crate::refs::row_of::<{ $table.is_frozen() }, _, _>($table, $key, $value)
+    };
+}
+use row;
+
+fn row_of<const FROZEN: bool, K: Encode, T: Encode>(table: Table, key: &K, value: &T) -> Row {
+    const {
+        assert!(
+            !FROZEN || (K::FROZEN && T::FROZEN),
+            "every later build is to read what this table holds, so its types are frozen"
+        );
+    }
     let value = encode(value);
     Row {
         table,
@@ -5826,26 +5824,26 @@ fn row<K: Encode, T: Encode>(table: Table, key: &K, value: &T) -> Row {
 
 /// The row that says how many of `block`'s log redactions this device caught up with.
 fn redactions_row(block: Uuid, seen: u64) -> Row {
-    row(
+    row!(
         Table::LogRedactions,
         &block,
         &kept_rows::KeptRedactions { seen },
     )
 }
 
-/// A row of a table that keeps its values as `V`.
-fn row_as<V: Encode + Via<T>, T>(table: Table, key: &impl Encode, value: &T) -> Row {
-    let kept = V::to(value).expect("a refs record always has its kept form");
-    row(table, key, &kept)
+/// `value` as a table that keeps it as a `V` holds it.
+fn kept_as<V: Via<T>, T>(value: &T) -> V {
+    V::to(value).expect("a refs record always has its kept form")
 }
 
 /// The row of `op`, which waits at `sequence`.
 fn outbox_row(sequence: u64, op: &Op) -> Row {
-    row_as::<kept_ops::Waits, _>(Table::Outbox, &sequence, op)
+    row!(Table::Outbox, &sequence, &kept_as::<kept_ops::Waits, _>(op))
 }
 
 fn log_entry_row(block: Uuid, entry: &be_block_protocol::LogEntry) -> Row {
-    row_as::<kept_rows::KeptEntry, _>(Table::LogEntry, &place_key(block, entry.seq), entry)
+    let kept = kept_as::<kept_rows::KeptEntry, _>(entry);
+    row!(Table::LogEntry, &place_key(block, entry.seq), &kept)
 }
 
 /// That `table` has no row keyed `key` any more.
@@ -5880,7 +5878,7 @@ fn listing_entry(listing: &Listing, block: Uuid) -> ListingEntryKey {
 }
 
 fn listing_entry_row(listing: &Listing, block: Uuid) -> Row {
-    row(Table::ListingEntry, &listing_entry(listing, block), &())
+    row!(Table::ListingEntry, &listing_entry(listing, block), &())
 }
 
 fn encode<T: Encode>(value: &T) -> Vec<u8> {
@@ -5894,7 +5892,7 @@ fn decode<T: for<'any> Decode<'any>>(bytes: &[u8]) -> Result<T, StoreError> {
     }
 }
 
-/// What `row_as` wrote as a `V`.
+/// What was kept as a `V` (`kept_as`).
 fn decode_as<V: for<'any> Decode<'any> + Via<T>, T>(bytes: &[u8]) -> Result<T, StoreError> {
     Ok(decode::<V>(bytes)?.into_value()?)
 }

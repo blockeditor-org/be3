@@ -18,6 +18,7 @@ struct Pinned {
     wide: f64,
     block: Reference,
     left_out: u32,
+    keyed: HashMap<String, u8>,
 }
 
 const PINNED: &str = "\
@@ -50,6 +51,7 @@ fn the_encoding_changes_only_with_its_version() {
         wide: 0.5,
         block: Uuid::from_u128(2).into(),
         left_out: 0,
+        keyed: [("b".to_owned(), 1), ("a".to_owned(), 2)].into(),
     };
     let hex: String = bytes(&value)
         .iter()

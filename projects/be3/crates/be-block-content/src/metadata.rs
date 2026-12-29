@@ -194,7 +194,7 @@ pub struct Artifact {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
-#[schema(frozen, closed)]
+#[schema(frozen, grows)]
 pub enum DeletedFrom {
     Root,
     Block(Uuid),

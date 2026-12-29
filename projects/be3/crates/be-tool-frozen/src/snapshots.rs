@@ -44,6 +44,8 @@ pub struct Snapshot {
     pub holiday: &'static str,
     pub holiday_note: &'static str,
     pub recipes: &'static str,
+    /// The code of a link that shares `recipes` with every member.
+    pub share_code: &'static str,
     pub usage: Usage,
 }
 

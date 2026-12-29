@@ -5,7 +5,7 @@
 //! `schema.frozen` to its compiles, projects/monorepo/buck/rust/defs.bzl). The ids are the ones
 //! be-wasm-schema-lock's `numbered` gives, which are the ones ./scripts/verify writes into the
 //! next lockfile, so a change compiles before the lockfile is rewritten. Two checks are the
-//! compiler's, as associated consts the encode and decode functions force: that a frozen type
+//! compiler's, as associated consts the encode, decode and describe functions force: that a frozen type
 //! holds only frozen types (`Encode::FROZEN`), and that a field added to it after freezing
 //! decodes when missing. And each frozen type without type parameters gets a test, which checks
 //! its descriptor and golden bytes against its record in `schema.frozen` (be-wasm-schema's
@@ -495,6 +495,7 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                 #encode_body
             }
             fn describe(d: &mut #s::Describer) -> #s::Shape {
+                let () = <Self as #s::Encode>::SCHEMA_CHECKS;
                 #describe
             }
             fn examples(depth: u32) -> ::std::vec::Vec<Self> {
