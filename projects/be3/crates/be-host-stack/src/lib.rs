@@ -2119,10 +2119,7 @@ fn unsent_in_row(row: Uuid) -> Vec<Uuid> {
         shared
             .unsent
             .iter()
-            .filter(|unsent| {
-                let top = unsent.made_in.is_none() && unsent_row(unsent) == row;
-                top || unsent.block == row
-            })
+            .filter(|unsent| unsent.made_in.is_none() && unsent_row(unsent) == row)
             .map(|unsent| unsent.block)
             .collect()
     })

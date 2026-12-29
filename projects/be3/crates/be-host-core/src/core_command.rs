@@ -25,12 +25,12 @@ impl StackState {
             | CoreCommand::StartOver(_) => {}
             CoreCommand::RestoreUnsent(block) => be_host_stack::restore_unsent(block),
             CoreCommand::DiscardUnsent { block, aside } => {
-                let listed = be_host_stack::unsent().into_iter();
-                let listed = listed.filter(|unsent| unsent.block == block);
-                for shown in listed.map(|unsent| unsent.aside) {
-                    if shown.map(crate::core_view::set_aside) == aside {
-                        be_host_stack::discard_unsent(block, shown);
-                    }
+                let listed = be_host_stack::unsent().into_iter().find(|unsent| {
+                    unsent.block == block
+                        && unsent.aside.map(crate::core_view::set_aside) == aside
+                });
+                if let Some(unsent) = listed {
+                    be_host_stack::discard_unsent(block, unsent.aside);
                 }
             }
             CoreCommand::OpenAccount(key) => self.open_account_by_key(&key, false),

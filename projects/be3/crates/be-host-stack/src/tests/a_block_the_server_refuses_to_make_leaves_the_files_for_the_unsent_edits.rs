@@ -2,7 +2,7 @@ use super::*;
 
 /// A block the server will not make (its name is too large for it) leaves the files for the
 /// unsent edits, where it can be restored or discarded; its open replica does not try to join
-/// a session the server cannot have.
+/// a session the server cannot have. Discarded, nothing is kept of what is typed in it after.
 #[test]
 fn a_block_the_server_refuses_to_make_leaves_the_files_for_the_unsent_edits() {
     let harness = Harness::start();
@@ -63,5 +63,16 @@ fn a_block_the_server_refuses_to_make_leaves_the_files_for_the_unsent_edits() {
     discard_listed(block);
     wait_until("heard that it is nowhere", |shared| {
         shared.graph.ready(Query::Block(block))
+    });
+
+    // An editor still open on it has nowhere to type to.
+    add(block, 1);
+    flush();
+    crate::wait_until("read what is left of it", |shared| {
+        let peer = shared.peer.as_ref()?;
+        assert!(shared.unsent.is_empty() && peer.unsent().is_empty());
+        assert!(peer.open_edits(block).is_none(), "its edits are kept");
+        assert_eq!(peer.pending().operations, 0);
+        Some(())
     });
 }

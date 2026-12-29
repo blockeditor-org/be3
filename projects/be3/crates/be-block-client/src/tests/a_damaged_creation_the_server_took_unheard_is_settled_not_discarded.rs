@@ -4,9 +4,16 @@ use super::*;
 
 /// The server took a block this device made and its answer was lost, and then the creation that
 /// waits is damaged. Nothing offers to discard the block before the server was asked for it, and as
-/// it has the block, the block stays with its keys, and what was made of it since is sent.
+/// it has the block, the block stays with its keys, and what was made of it since is sent: also where
+/// what the device kept of the block's log is damaged too, so it no longer knows which it made.
 #[tokio::test]
 async fn a_damaged_creation_the_server_took_unheard_is_settled_not_discarded() {
+    for log_damaged in [false, true] {
+        settled(log_damaged).await;
+    }
+}
+
+async fn settled(log_damaged: bool) {
     let harness = Harness::start().await;
     let owner = harness.owner("owner@example.com").await;
     let file = RefsFile::new();
@@ -30,6 +37,16 @@ async fn a_damaged_creation_the_server_took_unheard_is_settled_not_discarded() {
     sent.drain(|_| false).await.unwrap();
     drop(sent);
     file.damage_waiting(note, 0);
+    if log_damaged {
+        let damaged = rusqlite::Connection::open(&file.0)
+            .unwrap()
+            .execute(
+                "UPDATE refs SET value = X'' WHERE kind = ?1 AND instr(key, ?2) > 0",
+                rusqlite::params![refs::Table::Logs.code(), note.as_bytes()],
+            )
+            .unwrap();
+        assert_eq!(damaged, 1);
+    }
 
     let offline = harness.offline(&owner, &file.open(), &store);
     let on = offline.local_head(note);

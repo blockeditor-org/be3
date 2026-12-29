@@ -1303,7 +1303,7 @@ impl<S: ObjectStore> Peer<S> {
 
     /// What becomes of `op`, which waits with something of its block that does not read, as `why`
     /// says: it stays. But the server may have taken a creation and its answer been lost, so it is
-    /// asked for the block once before what was made of that may be discarded (`Refs::absent`).
+    /// asked for the block once before that, and so the block, may be discarded (`Refs::absent`).
     async fn drain_unread(
         &self,
         sequence: u64,
@@ -1996,6 +1996,12 @@ impl<S: ObjectStore> Peer<S> {
                 .filter(|summary| be_block_graph::held_by_metadata(summary.content_type))
                 .and_then(|summary| summary.parent?.block()),
         }
+    }
+
+    /// Whether a newer build's change waits of `block`, which that build sends: nothing of the block
+    /// that waits is discarded before (`Refs::goes`).
+    pub fn waits_for_newer(&self, block: Uuid) -> bool {
+        self.refs.holds_unread(block) == Some(Misread::Newer)
     }
 
     /// The topmost block set aside before the server had it that `block`, set aside so too, was

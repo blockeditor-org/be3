@@ -1408,7 +1408,7 @@ pub(super) fn edit_detail(edit: &UnsentEdit) -> String {
             "Something written in it could not be sent, and you cannot write in it now".to_owned()
         }
         (Some(SetAside::Damaged), _) => {
-            "A change to it is damaged on this device, so neither that nor what was changed since can be sent: discard it to go on".to_owned()
+            "A change to it is damaged on this device, so neither that nor what was changed since can be sent: discard those to go on. A file whose making is damaged is deleted".to_owned()
         }
         (None, true) => "You can edit it again".to_owned(),
         (None, false) => "You cannot edit it now".to_owned(),
