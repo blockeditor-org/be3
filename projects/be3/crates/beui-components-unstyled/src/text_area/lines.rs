@@ -831,6 +831,10 @@ fn marker(cx: Context, model: RowModel, item: Memo<Option<InlineItem>>) -> TextM
         depth: create_memo(move || model.row.get().look.depth),
         font: create_memo(move || style.get().font),
         document: cx.document,
+        spaced: create_memo(move || {
+            let row = model.row.get();
+            !row.display[..row.hang].ends_with(['-', '*', '+', '.', ')'])
+        }),
         checked,
         disabled: cx.locked,
     }
