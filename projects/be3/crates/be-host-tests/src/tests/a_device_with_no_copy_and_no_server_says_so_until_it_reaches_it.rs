@@ -1,5 +1,8 @@
 use super::*;
 
+/// Takes all the device keeps but which organizations there are (`Table::Workspaces`).
+const DELETE_COPY: &str = "DELETE FROM refs WHERE kind != 10";
+
 const SENTENCE: &str = "The server can't be reached, and there is no copy on this device to open.";
 
 /// A device that holds nothing of its organization, started while its server cannot be reached,
@@ -12,7 +15,7 @@ fn a_device_with_no_copy_and_no_server_says_so_until_it_reaches_it() {
     let mut host = HostTest::device(&dev);
     host.synced();
     host.offline();
-    host.restart_over("be-refs.sqlite3", "DELETE FROM refs", SENTENCE);
+    host.restart_over("be-refs.sqlite3", DELETE_COPY, SENTENCE);
     host.gone("ProgressIndicator");
     host.wait("Tries again in");
     host.online();
@@ -20,7 +23,7 @@ fn a_device_with_no_copy_and_no_server_says_so_until_it_reaches_it() {
     host.gone(SENTENCE);
     host.synced();
     host.unreachable();
-    host.restart_over("be-refs.sqlite3", "DELETE FROM refs", "Window");
+    host.restart_over("be-refs.sqlite3", DELETE_COPY, "Window");
     host.pause(2_000);
     host.wait("ProgressIndicator \"Connecting to the server\"");
     // Two in turn may wait for the same server to answer.

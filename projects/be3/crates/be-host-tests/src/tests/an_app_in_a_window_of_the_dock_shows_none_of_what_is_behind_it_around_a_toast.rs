@@ -39,6 +39,9 @@ fn an_app_in_a_window_of_the_dock_shows_none_of_what_is_behind_it_around_a_toast
     };
     // With the next setting there, whose look stays as Motion is changed.
     host.run(&["find", "#display.glass", "reveal"]);
+    // The setting has the keyboard already, so no ring around the page goes with it.
+    host.click("#display.motion");
+    host.key("Escape");
     host.run(&["settle"]);
     let background = strip(&mut host);
     host.click("#display.motion");
