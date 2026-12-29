@@ -74,6 +74,7 @@ impl DockState {
             surfaces: std::mem::take(&mut self.surfaces),
             groups: std::mem::take(&mut self.groups),
             unlocked: std::mem::take(&mut self.unlocked),
+            together: std::mem::take(&mut self.together),
             hidden: hidden.into_iter().map(surface).collect(),
             next: held.next + self.next,
             seeded: true,

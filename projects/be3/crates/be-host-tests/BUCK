@@ -374,6 +374,7 @@ APPS = {
     "the_workspaces_keys_work_with_no_document_open_and_nothing_focused": ["text"],
     "two_canvas_tabs_share_one_popped_out_tool_bar_that_follows_the_tab_shown": ["infinite-canvas"],
     "two_texts_side_by_side_describe_themselves_after_a_restart": ["text"],
+    "two_texts_together_on_a_phone_each_take_what_is_typed": ["text"],
     "typing_after_a_new_session_opens_reaches_the_session": ["desktop"],
     "typing_after_a_pause_undoes_as_its_own_step": ["text"],
     "typing_after_adding_notes_reaches_the_notes": ["infinite-canvas", "presentation", "text"],
