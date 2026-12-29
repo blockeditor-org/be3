@@ -118,6 +118,7 @@ struct Slide {
     has_beside: Func<Beside, bool>,
     on_back: Callback<()>,
     on_beside: Callback<Beside>,
+    on_past: Callback<Beside>,
     on_hold: Callback<bool>,
     on_slide: Callback<Option<PageMove>>,
     enabled: Memo<bool>,
@@ -254,7 +255,12 @@ impl Slide {
             true if goes && has && !gesture.cancelled => {
                 self.start(Phase::Leaving, onward.max(0.0))
             }
-            true => self.start(Phase::Returning, onward),
+            true => {
+                self.start(Phase::Returning, onward);
+                if goes && !gesture.cancelled {
+                    self.on_past.call(beside);
+                }
+            }
         }
     }
 
@@ -534,7 +540,8 @@ impl Slide {
 /// gesture is let go to go back, and one held as the slide ends is waited for.
 /// `beside` builds the page on a side of the one shown, where `has_beside` says there is one, for a
 /// swipe (`BackSlideApi::swipe`): the two go together, the way the finger does, and `on_beside` runs
-/// as the page has left. Where there is none the page gives a little and comes back.
+/// as the page has left. Where there is none the page gives a little and comes back, and
+/// `on_past` runs as a swipe that would have gone there is let go.
 /// The moving page needs an opaque background, and a page that must keep its
 /// state is built once and handed to a `Portal` in both places.
 #[component]
@@ -554,6 +561,7 @@ pub fn BackSlide(
     #[prop(default = Func::new(|_: Beside| false))] has_beside: Func<Beside, bool>,
     beside: Option<RenderFn<Beside, NodeId>>,
     #[prop(default = Callback::default())] on_beside: Callback<Beside>,
+    #[prop(default = Callback::default())] on_past: Callback<Beside>,
     /// What lies along the side of the moving page that another shows beside, which it is handed, over
     /// that page's edge.
     edge: Option<RenderFn<Beside, NodeId>>,
@@ -594,6 +602,7 @@ pub fn BackSlide(
         has_beside,
         on_back,
         on_beside,
+        on_past,
         on_hold,
         on_slide,
         enabled,
