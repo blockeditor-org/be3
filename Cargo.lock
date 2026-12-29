@@ -4536,6 +4536,7 @@ dependencies = [
  "accesskit",
  "be-lib-motion",
  "be-lib-stable-hash",
+ "be-lib-ui-types",
  "beui-components-styled",
  "beui-components-unstyled",
  "beui-core",
