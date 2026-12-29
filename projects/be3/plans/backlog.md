@@ -21,6 +21,17 @@ Fixed items are removed as they land.
   Done when: whichever was started last is what the clipboard holds, with a test copying in the
   root's UI while an editor's copy renders.
 
+- **One block that cannot be read fails a whole paste**, on a canvas with the shapes placed without
+  their cards. Read, not seen. Done when: the rest are pasted, and the one is named.
+- **A paste overtaken by a copy links what was cut.** It waits for the stack to read its blocks,
+  and a copy or another cut meanwhile replaces the records it reads as it is answered. Read, not
+  seen. Done when: a paste goes by the cut there was as it was asked for.
+- **`plain_file` may read a block the stack let go of again**: it reads the graph after what held
+  the block for it may be gone. Read, not seen, and narrow.
+- **More than 64 blocks cut from a folder nothing shows are not all pasted**: as many transfers may
+  wait for the graph at once (`MAX_UNLISTED`), and those after them are refused, saying so. Read,
+  not seen.
+
 ## 60. Flaky host tests
 
 Each fails a whole `./scripts/verify` when it flakes.
@@ -54,8 +65,8 @@ Each fails a whole `./scripts/verify` when it flakes.
   beside it. It passed 6 of 6 alone and 5 of 5 with its suite. Seen, not explained. Done when: why
   the view never came is found.
 - **`a_listing_the_server_fails_is_asked_again_by_itself_ever_less_often`** (be-host-stack) failed
-  twice in December 2026 after 60 s with "never reached failed", each time in a run of many crates'
-  suites, the second with "listings loading: false, listings failed: 1" in what the stack said. It
+  three times in December 2026 after 60 s with "never reached failed", each time in a run of many
+  crates' suites, the last two with "listings loading: false, listings failed: 1" in what the stack said. It
   passed 4 of 4 alone. Seen, not explained. Done when: why the listing never failed is found.
 - **`opening_a_block_sends_its_editor_the_content_once`** (be-host-blocks) hung once in December 2026
   until its 60 s were over, in the same kind of run. It passed 3 of 3 alone. Seen, not explained.

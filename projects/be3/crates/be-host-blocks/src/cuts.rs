@@ -7,22 +7,16 @@ use std::sync::{Mutex, PoisonError};
 
 use uuid::Uuid;
 
-/// Where a block was cut from, and whether that place was its parent.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Cut {
-    pub holder: Uuid,
-    pub was_parent: bool,
-}
-
-/// Each be-host's cut (`be_host_base::shell`): a block cut on one device of an account pastes
-/// as a reference on another, even when both run in one process.
-static CUTS: Mutex<BTreeMap<u64, BTreeMap<Uuid, Cut>>> = Mutex::new(BTreeMap::new());
+/// The blocks each be-host (`be_host_base::shell`) cut last, each with what it was cut from: a
+/// block cut on one device of an account pastes as a reference on another, even when both run in
+/// one process.
+static CUTS: Mutex<BTreeMap<u64, BTreeMap<Uuid, Uuid>>> = Mutex::new(BTreeMap::new());
 
 /// Records a cut of `blocks` from `holder` by the be-host this thread works for, replacing its
 /// cuts before it.
-pub fn record(blocks: impl IntoIterator<Item = (Uuid, Cut)>) {
+pub fn record(blocks: Vec<Uuid>, holder: Uuid) {
     let shell = be_host_base::shell::current();
-    let blocks: BTreeMap<Uuid, Cut> = blocks.into_iter().collect();
+    let blocks: BTreeMap<Uuid, Uuid> = blocks.into_iter().map(|block| (block, holder)).collect();
     let mut cuts = CUTS.lock().unwrap_or_else(PoisonError::into_inner);
     match blocks.is_empty() {
         true => cuts.remove(&shell),
@@ -30,8 +24,14 @@ pub fn record(blocks: impl IntoIterator<Item = (Uuid, Cut)>) {
     };
 }
 
-/// Uses up the record of `block`'s cut by the be-host this thread works for, if it has one.
-pub fn take(block: Uuid) -> Option<Cut> {
+/// The block the be-host this thread works for cut `block` from, if it did, leaving the record.
+pub fn holder(block: Uuid) -> Option<Uuid> {
+    let cuts = CUTS.lock().unwrap_or_else(PoisonError::into_inner);
+    (cuts.get(&be_host_base::shell::current())?.get(&block)).copied()
+}
+
+/// Uses up the record of `block`'s cut that `holder` answers from.
+pub fn take(block: Uuid) -> Option<Uuid> {
     let shell = be_host_base::shell::current();
     let mut cuts = CUTS.lock().unwrap_or_else(PoisonError::into_inner);
     let own = cuts.get_mut(&shell)?;

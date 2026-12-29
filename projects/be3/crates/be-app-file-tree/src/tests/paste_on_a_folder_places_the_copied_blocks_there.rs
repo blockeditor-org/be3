@@ -14,7 +14,7 @@ fn paste_on_a_folder_places_the_copied_blocks_there() {
     fixture.test.take_requests();
     fixture.asked();
 
-    paste_into_folder(&mut fixture, folder, notes.id, None);
+    paste_into_folder(&mut fixture, folder, notes.id, None, false);
     assert_eq!(
         fixture.asked(),
         vec![(
@@ -29,7 +29,7 @@ fn paste_on_a_folder_places_the_copied_blocks_there() {
         "a copied block is linked into the folder"
     );
 
-    paste_into_folder(&mut fixture, folder, notes.id, Some(MY_FILES));
+    paste_into_folder(&mut fixture, folder, notes.id, Some(MY_FILES), true);
     assert_eq!(
         fixture.asked(),
         vec![(

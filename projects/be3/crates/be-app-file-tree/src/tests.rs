@@ -342,8 +342,14 @@ fn answer_step(fixture: &mut Fixture, reply: Reply, stepped: be_sdk_beui::Steppe
 }
 
 /// Pastes `block` on `folder` from its row menu, the host answering
-/// `cut_from`.
-fn paste_into_folder(fixture: &mut Fixture, folder: Uuid, block: Uuid, cut_from: Option<Uuid>) {
+/// `cut_from` and whether the block itself is `moved` from there.
+fn paste_into_folder(
+    fixture: &mut Fixture,
+    folder: Uuid,
+    block: Uuid,
+    cut_from: Option<Uuid>,
+    moved: bool,
+) {
     fixture.choose(folder, "Paste");
     let copied = be_sdk_beui::beui::clipboard::Blocks {
         blocks: vec![be_sdk_beui::beui::clipboard::ClipBlock {
@@ -384,7 +390,7 @@ fn paste_into_folder(fixture: &mut Fixture, folder: Uuid, block: Uuid, cut_from:
         Ok(vec![be_sdk_beui::PastedBlock {
             block_id: block,
             block_type: PLAIN,
-            moved: false,
+            moved,
             cut_from,
         }]),
     );
