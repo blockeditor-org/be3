@@ -2,7 +2,7 @@ use be_lib_glass_look::NAME;
 
 use super::*;
 use crate::reactive::*;
-use crate::{EffectPane, WindowId};
+use crate::WindowId;
 
 /// Only its surface is glass, in the shape it has without. Its handle can't be filled there: it
 /// cuts away what scrolls under it.
@@ -15,10 +15,7 @@ fn a_sheet_is_one_pane_of_glass_whose_handle_hides_what_scrolls_under_it() {
     harness.settle();
     let handle = harness.find("sheet.handle");
     let stood = harness.rect(handle);
-    let panes = |harness: &Harness| -> Vec<EffectPane> {
-        let panes = panes_in(harness.document(), WindowId::MAIN);
-        panes.into_iter().map(|(_, pane)| pane).collect()
-    };
+    let panes = |harness: &Harness| panes_in(harness.document(), WindowId::MAIN);
     harness
         .context()
         .windows()

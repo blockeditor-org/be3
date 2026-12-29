@@ -3,7 +3,6 @@ use be_lib_glass_look::NAME;
 use super::*;
 use crate::WindowId;
 use crate::reactive::*;
-use crate::styled::*;
 use crate::unstyled::PopupHandle;
 
 #[test]
@@ -16,12 +15,12 @@ fn a_popover_and_a_selects_list_are_one_pane_of_glass_each() {
             <unstyled::ChoiceItem value="Number" label="Number" />
         };
         view! {
-            <List>
-                <Button @node_ref=&popover label="Filters">|_: PopupHandle|
-                    <Text>"inside"</Text>
-                </Button>
-                <Select @node_ref=&select options selected=Some("String") />
-            </List>
+            <styled::List spacing=styled::Space::Sm>
+                <styled::Button @node_ref=&popover label="Filters">|_: PopupHandle|
+                    <styled::Text>"inside"</styled::Text>
+                </styled::Button>
+                <styled::Select @node_ref=&select options selected=Some("String") />
+            </styled::List>
         }
     });
     let mut harness = Harness::new(document);
