@@ -284,14 +284,15 @@ pub async fn dismiss_account_notice(
 }
 
 /// Ends the session `token` names; with `push_address`, this device's push endpoint, the
-/// account forgets it in every organization too.
+/// account forgets it in every organization too. On a connection of its own: a stack that connects
+/// again just then would share it, and close it as it stops, which could lose this.
 pub async fn logout(
     server_url: String,
     token: String,
     push_address: Option<String>,
 ) -> Result<(), AccountError> {
-    let connection = authenticated(&server_url, token.clone()).await?;
     crate::link::forget(&server_url, &token).await;
+    let (connection, _) = crate::link::connect(&server_url, &token).await?;
     ask(be_block_protocol::write::<(), _>(
         &connection,
         None,
