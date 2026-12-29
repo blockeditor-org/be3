@@ -191,9 +191,7 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
         );
     });
     if !matches!(palette, Prop::Static(None)) {
-        let colors = beui_core_html::colors::sheet();
         bind(palette, move |palette| {
-            let palette = palette.filter(|palette| colors.with(|colors| colors.has(*palette)));
             set_attribute(
                 frame,
                 beui_core_html::colors::PALETTE,

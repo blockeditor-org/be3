@@ -8,9 +8,9 @@ use crate::document::Document;
 use crate::fade::Fade;
 use crate::node::{ANCESTOR_LIMIT, Arena, Element, NodeMap, Rects, SpaceId};
 use crate::painter::{Painter, PainterState, Scope, Shape, placed_shape};
-use beui_types::NodeId;
 use beui_types::WindowId;
 use beui_types::geometry::Region;
+use beui_types::{NodeId, Palette};
 use beui_types::{Pos2, Rect, Vec2};
 
 pub struct Item {
@@ -100,6 +100,11 @@ impl PaintCache {
         self.entries
             .get(&id)
             .map(|painted| Rc::clone(&painted.display))
+    }
+
+    /// The palette of what the node lies on, as last painted.
+    pub fn palette(&self, id: NodeId) -> Option<Palette> {
+        self.entries.get(&id)?.placement.own.palette
     }
 
     pub fn absolute_bounds(&self, id: NodeId) -> Rect {
