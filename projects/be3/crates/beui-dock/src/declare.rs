@@ -260,6 +260,7 @@ pub(crate) enum EntryKind {
         picture: Memo<Option<Image>>,
         unread: Memo<u32>,
         on_close: Option<Callback<()>>,
+        on_add: Option<Callback<()>>,
         back_closes: bool,
         opens_in: Option<DockOpensIn<DockId>>,
         may_fullscreen: Memo<bool>,
@@ -470,7 +471,9 @@ where
 
 /// A tab is closed when it stops being declared, even for a moment (a `Show` that flips, a
 /// `ForEach` rebuilt from new keys), losing its place, history and panel. `on_close` only gives it a
-/// close button and asks the caller to stop declaring it.
+/// close button and asks the caller to stop declaring it. `on_add` has a stacked dock offer to add
+/// another document beside it, in its switcher and to a swipe past the last, and asks the caller for
+/// one.
 ///
 /// `id` is any `DockKey`; left out, it is derived from the tab's title and its place among its
 /// pane's tabs of that title. Give one to a tab the code shows, reads or saves by key.
@@ -499,6 +502,7 @@ pub fn DockTab(
     #[prop(default = None)] picture: Prop<Option<Image>>,
     #[prop(default = 0)] unread: Prop<u32>,
     on_close: Option<Callback<()>>,
+    on_add: Option<Callback<()>>,
     #[prop(default = true)] back_closes: bool,
     opens_in: Option<DockOpensIn<DockId>>,
     #[prop(default = false)] may_fullscreen: Prop<bool>,
@@ -518,6 +522,7 @@ pub fn DockTab(
             picture: picture.memo(),
             unread: unread.memo(),
             on_close,
+            on_add,
             back_closes,
             opens_in,
             may_fullscreen: may_fullscreen.memo(),

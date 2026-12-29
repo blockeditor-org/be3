@@ -55,7 +55,8 @@ fn a_workspace_header_adds_into_that_workspace() {
         block_type: text_type,
         linked: false,
         name: None,
-        placed: false,
+        placed: None,
+        at: None,
     })));
     fixture.settle();
     assert!(

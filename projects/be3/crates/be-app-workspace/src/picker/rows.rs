@@ -1,0 +1,485 @@
+//! What the picker lists, in its order: with nothing typed what was shown lately, the folder it
+//! is in and every folder there is, and what may be made there; with something typed the blocks so
+//! named, those that say it, and what may be made with that name. A pick for an editor, which
+//! mostly makes something, lists that first.
+
+use be_sdk_beui::be_block::WORKSPACE_TYPE;
+use be_sdk_beui::be_block_content::BlockContent;
+use be_sdk_beui::be_block_content::metadata::clip_name;
+use be_sdk_beui::be_sdk_ui::{BlockCatalog, BlockTypes, TemplateEntry};
+use be_sdk_beui::beui::icons::{
+    Glyph, ICON_BLOCKS, ICON_ELLIPSIS, ICON_FILE_UP, ICON_FOLDER, ICON_LAYOUT_TEMPLATE,
+};
+use be_sdk_beui::beui::reactive::Pending;
+use be_sdk_beui::sections::{shared_with_me, workspaces};
+use be_sdk_beui::{
+    BlockInfo, BlockParent, Press, Search, SearchLocation, SearchResults, label_glyph,
+};
+use be_type_workspace::FolderContent;
+use std::collections::HashSet;
+use uuid::Uuid;
+
+use super::model::{Found, Pick, PickAction, common, every, tile_key};
+use super::picking::Picker;
+
+/// What a section of the list holds.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub(crate) enum Kind {
+    Recent,
+    Folder,
+    Folders,
+    Shared,
+    Named,
+    Content,
+    New,
+}
+
+impl Kind {
+    /// How many rows it shows until it is asked for more, so what lies beneath is near and a
+    /// large folder opens as fast as a small one.
+    fn first(self) -> usize {
+        match self {
+            Self::Recent => 5,
+            _ => 30,
+        }
+    }
+
+    pub(crate) fn id(self) -> &'static str {
+        match self {
+            Self::Recent => "recent",
+            Self::Folder => "folder",
+            Self::Folders => "folders",
+            Self::Shared => "shared",
+            Self::Named => "named",
+            Self::Content => "content",
+            Self::New => "new",
+        }
+    }
+}
+
+/// How many more rows a section shows each time it is asked to: one file among more is found by
+/// its name.
+const MORE: usize = 200;
+
+/// What names a row: its section, and what it is in it.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub(crate) struct RowKey(pub(crate) Kind, pub(crate) String);
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Row {
+    pub(crate) key: RowKey,
+    pub(crate) name: String,
+    /// Said beneath the name: where the block is, or its words that were found.
+    pub(crate) detail: String,
+    pub(crate) glyph: Option<Glyph>,
+    pub(crate) color: Option<[u8; 3]>,
+    /// What the account has not read in the block (`BlockInfo::unread`).
+    pub(crate) unread: u32,
+    pub(crate) does: PickAction,
+}
+
+impl Row {
+    fn new(kind: Kind, id: impl ToString, name: impl Into<String>, does: PickAction) -> Self {
+        Self {
+            key: RowKey(kind, id.to_string()),
+            name: name.into(),
+            detail: String::new(),
+            glyph: None,
+            color: None,
+            unread: 0,
+            does,
+        }
+    }
+
+    fn glyph(mut self, glyph: Option<Glyph>, color: Option<[u8; 3]>) -> Self {
+        (self.glyph, self.color) = (glyph, color);
+        self
+    }
+
+    /// Whether it makes a block with the name typed.
+    pub(crate) fn makes_named(&self) -> bool {
+        matches!(
+            self.does,
+            PickAction::Make(_, Some(_)) | PickAction::CopyTemplate(_, Some(_))
+        )
+    }
+
+    pub(crate) fn goes_in(&self) -> bool {
+        matches!(self.does, PickAction::Into(_))
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Section {
+    pub(crate) kind: Kind,
+    pub(crate) title: String,
+    pub(crate) rows: Vec<Row>,
+    /// Said in place of the rows of a folder that has none to show.
+    pub(crate) empty: &'static str,
+}
+
+impl Picker {
+    /// The search for what is typed, among the blocks this pick takes and the folders.
+    pub(crate) fn search(&self, held: &Pick) -> Option<Search> {
+        let mut types = held.filter.block_types.clone();
+        if !types.is_empty() {
+            types.extend([FolderContent::CONTENT_TYPE, WORKSPACE_TYPE]);
+        }
+        Some(Search {
+            text: self.typed()?,
+            within: None,
+            types,
+        })
+    }
+
+    pub(crate) fn sections(&self, held: &Pick, found: Option<&SearchResults>) -> Vec<Section> {
+        let catalog = self.types();
+        let listing = Listing {
+            picker: self,
+            held,
+            catalog: &catalog,
+            above: self.above(held.parent),
+        };
+        let folder = self.folder(held);
+        let mut sections = match (self.typed(), found) {
+            (Some(typed), Some(found)) => listing.found(&typed, found),
+            _ => listing.browsed(folder),
+        };
+        if let Some(new) = listing.new(folder) {
+            // A pick to put something in the block that asked mostly makes it: a kind called what
+            // is typed goes before a file so named.
+            let first = new.rows.first().is_some_and(|row| !row.makes_named());
+            let at = match held.filter.recent.is_none() && first {
+                true => 0,
+                false => sections.len(),
+            };
+            sections.insert(at, new);
+        }
+        sections.retain(|section| !section.rows.is_empty() || section.kind == Kind::Folder);
+        sections
+    }
+}
+
+/// Whether a block of the type holds others for the picker to go into, rather than being chosen.
+pub(crate) fn goes_in(catalog: &BlockCatalog, block_type: Uuid) -> bool {
+    catalog.press(block_type) == Press::Zoom
+}
+
+struct Listing<'a> {
+    picker: &'a Picker,
+    held: &'a Pick,
+    catalog: &'a BlockCatalog,
+    /// The block that asked and those it lies in, none of which may go into it.
+    above: Vec<Uuid>,
+}
+
+impl Listing<'_> {
+    /// Whether `block` answers the pick: to go to, any the account may see; to put in the block
+    /// that asked, none that is there or holds it.
+    fn answers(&self, block: &BlockInfo) -> bool {
+        !block.deleted
+            && block.access.can_view()
+            && self.takes(block.id, block.block_type, block.parent)
+    }
+
+    fn takes(&self, block: Uuid, block_type: Uuid, parent: Option<BlockParent>) -> bool {
+        self.held.filter.recent.is_some()
+            || (self.held.allowed(block_type)
+                && !self.held.filter.excluded.contains(&block)
+                && !self.above.contains(&block)
+                && parent.is_some_and(|parent| {
+                    parent != BlockParent::Detached && Some(parent) != self.held.filter.place
+                }))
+    }
+
+    fn chosen(&self, kind: Kind, id: impl ToString, block: &BlockInfo) -> Row {
+        let label = block.label(self.catalog);
+        let found = Found {
+            id: block.id,
+            block_type: block.block_type,
+            name: label.name.clone(),
+            at: None,
+        };
+        Row {
+            unread: block.unread,
+            ..Row::new(kind, id, label.name.clone(), PickAction::Choose(found))
+                .glyph(label_glyph(&label), self.catalog.color(block.block_type))
+        }
+    }
+
+    /// Whether a block has a row: a folder the account may see, another that answers the pick.
+    fn shows(&self, block: &BlockInfo) -> bool {
+        self.catalog.display_name(block.block_type).is_some()
+            && match goes_in(self.catalog, block.block_type) {
+                true => !block.deleted && block.access.can_view(),
+                false => self.answers(block),
+            }
+    }
+
+    /// The row of a block: a folder's goes into it, another's answers the pick.
+    fn row(&self, kind: Kind, block: &BlockInfo) -> Row {
+        let row = self.chosen(kind, block.id, block);
+        match goes_in(self.catalog, block.block_type) {
+            true => Row {
+                glyph: row.glyph.or(Some(ICON_FOLDER)),
+                does: PickAction::Into(Some(block.id)),
+                ..row
+            },
+            false => row,
+        }
+    }
+
+    fn section(
+        &self,
+        kind: Kind,
+        title: impl Into<String>,
+        blocks: impl IntoIterator<Item = BlockInfo>,
+    ) -> Section {
+        let blocks = blocks.into_iter().filter(|block| self.shows(block));
+        Section {
+            kind,
+            title: title.into(),
+            rows: self.first(kind, blocks, |block| self.row(kind, &block)),
+            empty: "",
+        }
+    }
+
+    /// The rows of the first of `items`, and one that shows more. No row is made of the others.
+    fn first<T>(
+        &self,
+        kind: Kind,
+        items: impl IntoIterator<Item = T>,
+        row: impl Fn(T) -> Row,
+    ) -> Vec<Row> {
+        let asked = self.held.page.more.iter().filter(|more| **more == kind);
+        let first = kind.first() + MORE * asked.count();
+        let mut items = items.into_iter();
+        let mut rows: Vec<Row> = items.by_ref().take(first).map(row).collect();
+        let more = items.count();
+        if more > 0 {
+            let says = format!("{more} more\u{2026}");
+            let asks = PickAction::More(kind);
+            rows.push(Row::new(kind, "more", says, asks).glyph(Some(ICON_ELLIPSIS), None));
+        }
+        rows
+    }
+
+    /// What there is with nothing typed: a folder gone into alone, else also what was shown
+    /// lately and every folder. The folder it opens in joins them once it is known.
+    fn browsed(&self, folder: Option<Option<Uuid>>) -> Vec<Section> {
+        let mut sections = Vec::new();
+        let opened = self.held.page.at.is_none();
+        if let Some(recent) = self.held.filter.recent.as_ref().filter(|_| opened) {
+            let blocks = recent.iter().filter_map(|id| self.picker.info(*id));
+            sections.push(self.section(Kind::Recent, "Recent", blocks));
+        }
+        if let Some(folder) = folder.flatten() {
+            let children = self.picker.children(folder);
+            let empty = match &children {
+                Ok(_) => "Nothing here yet",
+                Err(Pending::Loading) => "Loading\u{2026}",
+                Err(Pending::Failed(_)) => "What is in this folder can't be read.",
+            };
+            let children = children.unwrap_or_default();
+            let mut shown = Section {
+                empty,
+                ..self.section(Kind::Folder, self.name(folder), children)
+            };
+            // Where a folder itself may answer, it is the first of what is in it.
+            if let Some(info) = self.picker.info(folder)
+                && self.held.filter.recent.is_none()
+                && self.answers(&info)
+            {
+                shown.rows.insert(
+                    0,
+                    Row {
+                        detail: "This folder".to_owned(),
+                        ..self.chosen(Kind::Folder, folder, &info)
+                    },
+                );
+            }
+            sections.push(shown);
+            // Read as it shows, so that going out of it leads there at once.
+            self.picker.above_shown(self.held);
+        }
+        if opened || folder == Some(None) {
+            let editor = self.picker.editor();
+            let (roots, shared) = self.picker.top();
+            let (organization, account) = (editor.organization_id(), editor.account_id());
+            let folders = workspaces(roots, organization, account, self.catalog);
+            sections.push(self.section(Kind::Folders, "All folders", folders));
+            sections.push(self.section(Kind::Shared, "Shared with me", shared_with_me(shared)));
+        }
+        sections
+    }
+
+    /// What was found for what is typed: the blocks so named, then those that say it.
+    fn found(&self, typed: &str, found: &SearchResults) -> Vec<Section> {
+        let named = found.names.iter().filter(|block| {
+            goes_in(self.catalog, block.block_type)
+                || self.takes(block.block_id, block.block_type, block.parent)
+        });
+        let named = self.first(Kind::Named, named, |block| {
+            let does = match goes_in(self.catalog, block.block_type) {
+                true => PickAction::Into(Some(block.block_id)),
+                false => PickAction::Choose(Found {
+                    id: block.block_id,
+                    block_type: block.block_type,
+                    name: block.name.clone(),
+                    at: None,
+                }),
+            };
+            Row {
+                detail: block.folders.join(" / "),
+                ..Row::new(Kind::Named, block.block_id, block.name.clone(), does).glyph(
+                    self.catalog.icon(block.block_type),
+                    self.catalog.color(block.block_type),
+                )
+            }
+        });
+        // A block asked for by its id is named by no other row.
+        let by_id = typed.parse().ok().and_then(|id| self.picker.info(id));
+        let by_id = by_id.filter(|block| self.shows(block));
+        let by_id = by_id.map(|block| self.row(Kind::Named, &block));
+        let names: HashSet<Uuid> = found.names.iter().map(|named| named.block_id).collect();
+        let hits = found.hits.iter();
+        let hits: Vec<_> = hits.filter(|hit| !names.contains(&hit.block_id)).collect();
+        // They come together, once what each is in is known.
+        let known = hits.iter().filter(|hit| self.picker.known(hit.block_id));
+        let hits = match known.count() == hits.len() {
+            true => hits,
+            false => Vec::new(),
+        };
+        let hits = hits.into_iter().filter_map(|hit| {
+            let block = self.picker.info(hit.block_id)?;
+            self.shows(&block).then_some((hit, block))
+        });
+        let hits = self.first(Kind::Content, hits, |(hit, block)| {
+            let id = format!("{}{}", hit.block_id, hit.key);
+            let mut row = self.row(Kind::Content, &block);
+            row.key = RowKey(Kind::Content, id);
+            row.detail = hit.snippet.clone();
+            if let (PickAction::Choose(found), Some(words)) = (&mut row.does, hit.matched().next())
+            {
+                found.at = Some(SearchLocation {
+                    key: hit.key.clone(),
+                    text: hit.snippet[words].to_owned(),
+                });
+            }
+            row
+        });
+        vec![
+            Section {
+                kind: Kind::Named,
+                title: "Named".to_owned(),
+                rows: by_id.into_iter().chain(named).collect(),
+                empty: "",
+            },
+            Section {
+                kind: Kind::Content,
+                title: "In content".to_owned(),
+                rows: hits,
+                empty: "",
+            },
+        ]
+    }
+
+    fn name(&self, block: Uuid) -> String {
+        let info = self.picker.info(block);
+        info.map_or_else(
+            || "Untitled".to_owned(),
+            |info| info.label(self.catalog).name,
+        )
+    }
+
+    /// What may be made here, by the kinds of block there are: with something typed those so
+    /// called, and the common ones named so. None while the folder they would go in is not known.
+    fn new(&self, folder: Option<Option<Uuid>>) -> Option<Section> {
+        let held = self.held;
+        let into = match held.filter.recent.is_some() {
+            true => folder?,
+            false => held.page.place.unwrap_or(held.parent).block(),
+        };
+        let title = match into {
+            Some(into) if self.picker.info(into).is_none() => "New here".to_owned(),
+            Some(into) => format!("New in {}", self.name(into)),
+            None => "New in Unfiled".to_owned(),
+        };
+        let takes = into.and_then(|into| self.picker.info(into));
+        if held.page.place.is_some() && takes.is_some_and(|folder| !folder.access.can_edit()) {
+            return None;
+        }
+        let typed = self.picker.typed();
+        let named = typed.as_deref().map(|typed| clip_name(typed).to_owned());
+        let called = |name: &str| match &named {
+            Some(named) => format!("{name} \u{201c}{named}\u{201d}"),
+            None => name.to_owned(),
+        };
+        let make = |id: String, entry: &TemplateEntry, name: Option<String>| {
+            let label = match &name {
+                Some(_) => called(&entry.name),
+                None => entry.name.clone(),
+            };
+            Row::new(Kind::New, id, label, PickAction::Make(entry.clone(), name))
+                .glyph(entry.icon, entry.color)
+        };
+        let every = every(self.catalog, held);
+        let first = common(self.catalog, held);
+        // With few kinds, or once asked for, they are all there.
+        let all =
+            held.page.more.contains(&Kind::New) || first.is_empty() || first.len() == every.len();
+        let mut rows: Vec<Row> = Vec::new();
+        if let Some(typed) = &typed {
+            let typed = typed.to_lowercase();
+            let so_called = every
+                .iter()
+                .filter(|entry| entry.name.to_lowercase().contains(&typed));
+            rows.extend(so_called.map(|entry| make(tile_key(entry), entry, None)));
+        }
+        let shown = if all && typed.is_none() {
+            &every
+        } else {
+            &first
+        };
+        rows.extend(shown.iter().map(|entry| {
+            let id = match &named {
+                Some(_) => format!("named.{}", tile_key(entry)),
+                None => tile_key(entry),
+            };
+            make(id, entry, named.clone())
+        }));
+        if !all && typed.is_none() {
+            rows.push(
+                Row::new(
+                    Kind::New,
+                    "every",
+                    "More kinds\u{2026}",
+                    PickAction::More(Kind::New),
+                )
+                .glyph(Some(ICON_BLOCKS), None),
+            );
+        }
+        let templates = self.picker.templates_for(held.import_parent());
+        rows.extend(templates.into_iter().map(|template| {
+            let does = PickAction::CopyTemplate(template, named.clone());
+            Row::new(Kind::New, template, called(&self.name(template)), does)
+                .glyph(Some(ICON_LAYOUT_TEMPLATE), None)
+        }));
+        if typed.is_none() {
+            let import = match held.importing {
+                Some(_) => "Importing\u{2026}",
+                None => "Import a file\u{2026}",
+            };
+            rows.push(
+                Row::new(Kind::New, "import", import, PickAction::Import)
+                    .glyph(Some(ICON_FILE_UP), None),
+            );
+        }
+        Some(Section {
+            kind: Kind::New,
+            title,
+            rows,
+            empty: "",
+        })
+    }
+}

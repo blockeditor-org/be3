@@ -9,9 +9,10 @@ fn on_a_phone_two_quick_backs_go_from_a_text_past_the_folder_beneath_it() {
     host.run(&["tap", "TreeItem \"My files\""]);
     host.wait("#file-tree.back");
     host.click(NEW);
-    host.wait("MenuItem \"Text\"");
+    host.wait("#picker.search");
     host.pause(600);
-    host.run(&["tap", "MenuItem \"Text\""]);
+    let kind = kind_of_block(&mut host, "Text");
+    host.run(&["tap", &kind]);
     host.pause(600);
     host.wait("Pane \"Text\"");
 

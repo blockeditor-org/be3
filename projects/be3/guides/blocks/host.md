@@ -1075,7 +1075,7 @@ index and search it locally.
   found is listed: one an index change runs again (`forget_answers`, or a run
   that started before it) keeps showing its hits, not complete, until the new
   run's snippets are cut, so a reader never sees the hits go meanwhile.
-- **Opening a hit.** Quick open (`OpenableBlock::at`) and the file tree's hit
+- **Opening a hit.** The picker's and the file tree's hit
   rows (`Editor::open`) open a hit's block with a
   `search-location`: its document key and the words its first match covers. A
   phrase matches only where its words are in a row, as one range
@@ -1089,14 +1089,15 @@ index and search it locally.
   the words occur as whole words, compared as the index folds them
   (`be_lib_search::fold`); an editor that supports no location ignores it.
 - **Apps** watch a search with `search-watch` (`Editor::search` in
-  be-sdk-beui); the file tree's filter lists the hits under "In content", and
-  quick open (be-host-blocks' `quick_open`, the stack's instance's `find-blocks`) lists them after the
-  blocks whose names match ("The table of names").
+  be-sdk-beui). It answers the blocks whose names match first (`SearchResults::names`, "The table of
+  names"), then once the index is searched (`searched`) the hits too, which the file tree's filter and the
+  picker list under "In content".
 
 ## The table of names
 
 `be-host-stack/src/names.rs` finds a block by name among all this account may
-view, shown here or not. `find_names(text, reply)` answers at most 50
+view, shown here or not. Each search wanted that is within no block is answered from it
+(`Seen::named`, made again as the table or the graph moves), of its `types` alone if it names some: at most 50
 (`NamedBlock`), each with the names of the blocks it lies in, the outermost
 first. Each word of the text must start a word of the block's name or of one
 above it ("bud coast" finds Coast/Budget); words are cut and folded as the
@@ -1111,6 +1112,8 @@ opened here.
   refs note each summary kept or dropped (`Refs::take_touched`), and the worker
   reads those into the table, 500 a pass and only once the listings it shows
   are in. A row whose key is not here is read again as keys arrive.
+- **Whether it is whole.** A search says it is `listing` while a tree is still to be listed or
+  what was listed to be read, so more names may come; offline it holds all this device knows.
 - **What fills it.** The server is asked once for the whole tree of each entry
   point the graph follows (`Peer::changed_page`), one at a time in the
   background, and `Peer::listed_through` keeps how far that came

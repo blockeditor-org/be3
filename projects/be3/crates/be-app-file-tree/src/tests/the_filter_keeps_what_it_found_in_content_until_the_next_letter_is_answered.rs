@@ -13,13 +13,19 @@ fn the_filter_keeps_what_it_found_in_content_until_the_next_letter_is_answered()
         .host
         .set_blocks(BlockQuery::Block(week), vec![named.clone()]);
     my_files(&mut fixture, vec![named]);
-    let answer = |fixture: &Fixture, text: &str, hits: Vec<SearchHit>| {
+    let answer = |fixture: &Fixture, text: &str, hits: Vec<SearchHit>, searched: bool| {
         let search = Search {
             text: text.to_owned(),
             within: None,
+            types: Vec::new(),
         };
-        let complete = true;
-        (fixture.host).set_search(search, SearchResults { hits, complete });
+        let found = SearchResults {
+            hits,
+            searched,
+            complete: true,
+            ..SearchResults::default()
+        };
+        fixture.host.set_search(search, found);
     };
     let hit = |matched: u32| SearchHit {
         block_id: week,
@@ -32,14 +38,20 @@ fn the_filter_keeps_what_it_found_in_content_until_the_next_letter_is_answered()
     fixture.test.click("file-tree.filter");
     fixture.settle();
     fixture.test.type_text("l");
-    answer(&fixture, "l", vec![hit(1)]);
+    answer(&fixture, "l", vec![hit(1)], true);
     fixture.settle();
     assert!(fixture.test.shown(&row));
 
     fixture.test.type_text("a");
     assert!(fixture.test.shown(&row), "nothing goes before the answer");
     assert!(fixture.says("in content"));
-    answer(&fixture, "la", Vec::new());
+    answer(&fixture, "la", Vec::new(), false);
+    fixture.settle();
+    assert!(
+        fixture.test.shown(&row),
+        "nor with the names, which are answered first"
+    );
+    answer(&fixture, "la", Vec::new(), true);
     fixture.settle();
     assert!(!fixture.test.shown(&row));
     assert!(fixture.says("Nothing matches"));

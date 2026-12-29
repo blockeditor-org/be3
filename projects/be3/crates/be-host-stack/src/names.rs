@@ -9,8 +9,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 use be_block_client::{ClientError, ListedThrough, Peer};
 use be_block_graph::BlockParent;
 use be_block_protocol::{BlockSummary, ChangeCursor, DEPARTURES_KEPT};
+use be_sdk_api::NamedBlock;
 use uuid::Uuid;
 
+use crate::search::SearchAsk;
 use crate::worker::{Shared, Store, Tasks};
 
 /// The most blocks a find answers.
@@ -29,22 +31,12 @@ const NOTED: i64 = 24 * 60 * 60 * 1000;
 /// The deepest a block lies that is found: past it, its folders are taken for a loop.
 const DEEPEST: usize = 1_000;
 
-/// A block found by its name or its folders'.
-#[derive(Clone, Debug, PartialEq, Eq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
-pub struct NamedBlock {
-    pub id: Uuid,
-    pub content_type: Uuid,
-    /// Its own name, else its type's.
-    pub name: String,
-    /// The names of the blocks it lies in, the outermost first.
-    pub folders: Vec<String>,
-}
-
-impl crate::replies::Refusal for Vec<NamedBlock> {
-    fn refused() -> Self {
-        Vec::new()
-    }
+/// What the table answers the searches the page wants (`Seen::named`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Named {
+    pub found: HashMap<SearchAsk, Vec<NamedBlock>>,
+    /// Whether it has yet to hold all this account may view.
+    pub listing: bool,
 }
 
 struct Row {
@@ -121,6 +113,8 @@ pub(crate) struct Names {
     refused: HashSet<Uuid>,
     /// The graph's revision, and how many trees were listed, when none was left to list.
     settled: Option<(u64, usize)>,
+    /// Counts what changes what a find answers.
+    revision: u64,
     /// The rows and words finds looked at.
     #[cfg(test)]
     looked: std::cell::Cell<usize>,
@@ -128,6 +122,7 @@ pub(crate) struct Names {
 
 impl Names {
     fn remove(&mut self, block: Uuid) {
+        self.revision += 1;
         let Some(row) = self.rows.remove(&block) else {
             return;
         };
@@ -176,6 +171,7 @@ impl Names {
             .map(|(content_type, described)| (content_type, described.display_name))
             .collect();
         self.apps = Some(apps);
+        self.revision += 1;
         self.keys_changed();
     }
 
@@ -273,9 +269,14 @@ impl Names {
     }
 
     /// The best blocks whose names or folders' names hold a word starting with each word of
-    /// `text`. `held` answers whether a block's parent holds it, where the caller knows better
-    /// than its summary.
-    fn find(&self, text: &str, held: impl FnMut(Uuid) -> Option<bool>) -> Vec<NamedBlock> {
+    /// `text`, of `types` alone unless it is empty. `held` answers whether a block's parent holds
+    /// it, where the caller knows better than its summary.
+    fn find(
+        &self,
+        text: &str,
+        types: &[Uuid],
+        held: impl FnMut(Uuid) -> Option<bool>,
+    ) -> Vec<NamedBlock> {
         let whole = words(text);
         let mut asked = whole.clone();
         asked.sort_unstable();
@@ -291,7 +292,10 @@ impl Names {
             held,
             reached: HashMap::new(),
         };
-        let shows = |row: &Row| self.types.contains_key(&row.content_type);
+        let shows = |row: &Row| {
+            self.types.contains_key(&row.content_type)
+                && (types.is_empty() || types.contains(&row.content_type))
+        };
         let mut found: Vec<(Rank, Uuid, &Row)> = Vec::new();
         let mut matching = Vec::new();
         for block in self.candidates(&asked) {
@@ -343,9 +347,10 @@ impl Names {
         found
             .into_iter()
             .map(|(_, block, row)| NamedBlock {
-                id: block,
-                content_type: row.content_type,
+                block_id: block,
+                block_type: row.content_type,
                 name: self.name(row),
+                parent: row.parent,
                 folders: self.folders(row),
             })
             .collect()
@@ -624,16 +629,45 @@ pub(crate) fn followed(peer: &Peer<Store>, shared: &Mutex<Shared>, entry: Uuid, 
     }
 }
 
-/// Answers `crate::find_names`, from what this device knows by now.
-pub(crate) fn find(peer: &Peer<Store>, shared: &Mutex<Shared>, text: &str) -> Vec<NamedBlock> {
-    read(peer, shared);
-    found(&shared.lock().unwrap_or_else(PoisonError::into_inner), text)
+/// What the table holds of `asked`.
+pub(crate) fn found(held: &Shared, asked: &SearchAsk) -> Vec<NamedBlock> {
+    let mut deletions = held.graph.deletions();
+    let held_there = |block| deletions.held(block);
+    held.names.find(&asked.text, &asked.types, held_there)
 }
 
-/// What the table holds of `text`.
-pub(crate) fn found(held: &Shared, text: &str) -> Vec<NamedBlock> {
-    let mut deletions = held.graph.deletions();
-    held.names.find(text, |block| deletions.held(block))
+/// What `named` depends on: it answers otherwise only once one of these is another.
+pub(crate) type NamedAt = (u64, u64, u64, bool);
+
+pub(crate) fn named_at(held: &Shared) -> Option<NamedAt> {
+    let (names, search) = (&held.names, &held.search);
+    let asked = search.wanted().next().is_some();
+    let revisions = (
+        search.wanted_revision(),
+        names.revision,
+        held.graph.revision,
+        listing(held),
+    );
+    asked.then_some(revisions)
+}
+
+/// What the table answers each search wanted of everything this account may view.
+pub(crate) fn named(held: &Shared) -> Named {
+    let asked = held.search.wanted().filter(|asked| asked.within.is_none());
+    Named {
+        found: asked
+            .map(|asked| (asked.clone(), found(held, asked)))
+            .collect(),
+        listing: listing(held),
+    }
+}
+
+/// Whether the table has yet to hold all this account may view: a tree is still to be listed, or
+/// what was listed to be read. With no server to ask, it holds all there is to know.
+fn listing(held: &Shared) -> bool {
+    let names = &held.names;
+    let listed = names.filling.is_none() && names.settled.is_some();
+    held.connected && !held.local && !(listed && names.again.is_empty())
 }
 
 #[cfg(test)]
