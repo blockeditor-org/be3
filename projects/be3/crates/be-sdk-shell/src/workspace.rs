@@ -1571,7 +1571,7 @@ impl Workspace {
         let shown = shown.map(|item| item.id);
         let recent = self.recent();
         let documents = recent.tabs().flat_map(|tab| &tab.documents);
-        let mut listed = HashSet::from_iter(shown);
+        let mut listed: HashSet<Uuid> = HashSet::from_iter(shown);
         let recent = documents
             .map(|held| held.block)
             .filter(|block| listed.insert(*block))

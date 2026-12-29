@@ -34,7 +34,9 @@ fn what_is_added_to_a_tab_opens_beside_its_document() {
     fixture.test.click("dock.switch");
     fixture.settle();
     fixture.test.settle();
-    fixture.test.snapshot("a_phones_switcher_offers_to_add_to_the_tab");
+    fixture
+        .test
+        .snapshot("a_phones_switcher_offers_to_add_to_the_tab");
     fixture.test.click("dock.switcher.add");
     fixture.settle();
     let filter = asked(&fixture);

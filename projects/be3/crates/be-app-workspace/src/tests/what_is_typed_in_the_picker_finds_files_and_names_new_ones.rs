@@ -1,5 +1,7 @@
 use be_sdk_beui::beui::{Key, Modifiers};
-use be_sdk_beui::{BlockParent, NamedBlock, PickedBlock, Search, SearchHit, SearchLocation, SearchResults};
+use be_sdk_beui::{
+    BlockParent, NamedBlock, PickedBlock, Search, SearchHit, SearchLocation, SearchResults,
+};
 
 use super::*;
 

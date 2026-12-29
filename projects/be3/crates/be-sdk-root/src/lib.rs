@@ -1595,9 +1595,7 @@ impl Embedding {
 
     /// The palette an embedded editor asked the root to open (`shell-message.open-palette`),
     /// with the app running it, once.
-    pub fn take_palette_ask(
-        &self,
-    ) -> Option<(Embedded, EditorInstanceId)> {
+    pub fn take_palette_ask(&self) -> Option<(Embedded, EditorInstanceId)> {
         self.apps.iter().find_map(|app| {
             let editor = app.take_palette_ask()?;
             Some((app.clone(), editor))
