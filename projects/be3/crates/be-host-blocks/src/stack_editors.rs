@@ -143,7 +143,7 @@ impl StackEditors {
         if let Shown::Block(shown) = shown {
             let block = shown.block;
             self.asked.push(block);
-            if unlisted_yet(block) {
+            if !crate::serving::looked_up(block) {
                 return None;
             }
         }
@@ -1266,14 +1266,6 @@ impl Drop for StackEditors {
             app.close_all();
         }
     }
-}
-
-/// Whether an ask for an editor of `block` waits: the stack does not list it, but may yet, while
-/// it has yet to read the block's listing, which `StackEditors::step` asks it for.
-fn unlisted_yet(block: Uuid) -> bool {
-    let query = be_host_stack::Query::Block(block);
-    let reading = !be_host_stack::ready(query) && be_host_stack::failure(query).is_none();
-    reading && be_host_stack::node(block).is_none()
 }
 
 /// The app and editor that show `shown`'s block, and the block as it opens: the editor its

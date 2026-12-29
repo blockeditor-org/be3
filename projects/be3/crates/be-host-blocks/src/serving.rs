@@ -847,6 +847,13 @@ fn editable(block: Uuid) -> bool {
     be_host_stack::access(block).can_edit()
 }
 
+/// Whether the stack knows `block`, or that it is nowhere this account may look, or could not
+/// read it. Until then whoever asks after it wants it listed (`be_host_stack::want`) and waits.
+pub(crate) fn looked_up(block: Uuid) -> bool {
+    let query = be_host_stack::Query::Block(block);
+    be_host_stack::ready(query) || be_host_stack::failure(query).is_some()
+}
+
 /// Whether this account may read `block`.
 fn can_view(block: Uuid) -> bool {
     be_host_stack::access(block).can_view()

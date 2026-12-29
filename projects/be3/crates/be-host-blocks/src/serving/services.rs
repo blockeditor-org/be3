@@ -23,7 +23,7 @@ use uuid::Uuid;
 
 use crate::transfers::Changes;
 
-use super::{InstanceRole, ServedEvent, Serving, ServingHost, can_view, editable};
+use super::{InstanceRole, ServedEvent, Serving, ServingHost, can_view, editable, looked_up};
 use be_host_base::host;
 use be_host_stack::{Query, revisions};
 
@@ -78,6 +78,7 @@ pub struct Services {
 /// say whether this account may view it.
 struct Held {
     instance: EditorInstanceId,
+    op: OpId,
     call: Call,
     blocks: Vec<Uuid>,
     aborted: Aborted,
@@ -93,12 +94,6 @@ fn needed(call: &Call) -> Option<(OpId, Vec<Uuid>)> {
         Call::ReadPlainFile { reply, block } => Some((reply.op(), vec![*block])),
         _ => None,
     }
-}
-
-/// Whether the stack knows `block`, or that it is nowhere this account may look, or could not
-/// read it (`unread`).
-fn looked_up(block: Uuid) -> bool {
-    be_host_stack::ready(Query::Block(block)) || unread(block).is_some()
 }
 
 /// Why `block` could not be read, if it could not.
@@ -476,6 +471,7 @@ impl Serving {
             let aborted = self.work(instance, op);
             return self.services.held.push(Held {
                 instance,
+                op,
                 call,
                 blocks,
                 aborted,
@@ -497,10 +493,12 @@ impl Serving {
             if held.aborted.aborted() {
                 continue;
             }
-            match held.blocks.iter().copied().all(looked_up) {
-                true => self.run(host, held.instance, held.call),
-                false => self.services.held.push(held),
+            if !held.blocks.iter().copied().all(looked_up) {
+                self.services.held.push(held);
+                continue;
             }
+            self.services.serving.remove(&held.op);
+            self.run(host, held.instance, held.call);
         }
     }
 
