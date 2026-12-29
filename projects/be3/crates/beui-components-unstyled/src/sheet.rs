@@ -65,6 +65,24 @@ struct SheetRoot {
     foot: Memo<f32>,
     panel: NodeRef,
     close: Callback<()>,
+    pages: SheetPages,
+}
+
+/// How pages that slide over one another in a sheet each keep how far they are scrolled, though the
+/// sheet has one scroll for them.
+#[derive(Clone, Copy)]
+pub(crate) struct SheetPages {
+    /// The most of a page the sheet shows at once, at its highest stop.
+    pub(crate) room: Memo<f32>,
+    /// Scrolls what the sheet holds to its top; how far past that it was.
+    pub(crate) take: Func<(), f32>,
+    /// Scrolls what the sheet holds that far past its top, once it is laid out so long.
+    pub(crate) give: Callback<f32>,
+}
+
+/// The pages of the sheet around the caller, if any.
+pub(crate) fn sheet_pages() -> Option<SheetPages> {
+    use_context::<SheetRoot>().map(|root| root.pages)
 }
 
 impl SheetRoot {
@@ -614,7 +632,11 @@ pub fn Sheet(
                 || (raised >= top - SETTLED
                     && !gripped.get()
                     && !api().is_some_and(|api| api.animating())));
-        if back {
+        // A page that just came back is yet to be laid out as long as it was.
+        let fits = position
+            .get()
+            .is_some_and(|position| position.max_offset() + SETTLED >= top + kept.get());
+        if back && fits {
             untrack(|| {
                 let by = kept.get();
                 kept.set(0.0);
@@ -624,6 +646,31 @@ pub fn Sheet(
             });
         }
     });
+    let highest = shares.iter().copied().fold(0.0, f32::max);
+    let pages = SheetPages {
+        room: create_memo(move || {
+            let screen = screen.get();
+            (screen.at(highest) - screen.foot - grip.get()).max(0.0)
+        }),
+        take: Func::new(move |()| {
+            untrack(|| {
+                let top = top.get();
+                let past = (raised.get() - top).max(0.0);
+                let taken = past + kept.get();
+                kept.set(0.0);
+                if past > SETTLED
+                    && let Some(api) = api()
+                {
+                    moving_aside.set(true);
+                    aim.set(placed.with(|placed| placed.aim_at(top)));
+                    aimed.set(top);
+                    api.scroll_to(top);
+                }
+                taken
+            })
+        }),
+        give: Callback::new(move |past: f32| kept.set(past)),
+    };
     let drag = Callback::new(move |gesture: DragGesture| {
         if let Some(api) = api() {
             api.drag(gesture);
@@ -650,6 +697,7 @@ pub fn Sheet(
         foot,
         panel,
         close,
+        pages,
     });
     view! {
         <Frame height={move || Extent::px(length.get())}>

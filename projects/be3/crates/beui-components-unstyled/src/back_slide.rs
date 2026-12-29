@@ -144,6 +144,11 @@ impl BackSlideApi {
         })
     }
 
+    /// Calls off a going back that was let go already: the page comes back in from where it is.
+    pub fn stay(&self) {
+        untrack(|| self.0.value().stay());
+    }
+
     /// Carries the page as a finger does that swipes it to the one beside it. A swipe that starts as
     /// the page still leaves ends that move at once and goes on from the next.
     pub fn swipe(&self, gesture: DragGesture) {
@@ -401,6 +406,19 @@ impl Slide {
         self.pressing.set(Vec::new());
         self.place(1.0);
         self.start(Phase::Returning, 0.0);
+    }
+
+    fn stay(&self) {
+        let speed = {
+            let state = self.state.borrow();
+            if state.phase != Phase::Leaving || state.beside.is_some() {
+                return;
+            }
+            state.motion.velocity
+        };
+        // The press behind that asks for this ends unheard there: nothing there takes presses now.
+        self.pressing.set(Vec::new());
+        self.start(Phase::Returning, speed);
     }
 
     fn reset(&self) {
