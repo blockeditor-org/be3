@@ -107,6 +107,7 @@ pub fn declaration_to_api(
                         .map(|icon| icon.as_str().to_owned())
                         .unwrap_or_default(),
                     closable: tab.closable,
+                    adds: tab.adds,
                     back_closes: tab.back_closes,
                     unread: tab.unread,
                     side_pane_of: declaration.spec.side_panes.get(&tab.tab).copied().map(own),
@@ -204,6 +205,7 @@ pub(crate) fn declaration_from_api(
             icon: Glyph::from_codepoint(&tab.glyph),
             picture: paths.picture(&tab.tab, tab.picture.as_ref()),
             closable: tab.closable,
+            adds: tab.adds,
             back_closes: tab.back_closes,
             unread: tab.unread,
             group: tab.group.clone(),

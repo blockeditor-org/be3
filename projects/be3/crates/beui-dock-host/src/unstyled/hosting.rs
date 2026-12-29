@@ -758,6 +758,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
     let may_hide = Func::new(move |tab: TabId| layout.may_hide(tab));
     let closable =
         Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.closable) == Some(true));
+    let adds = Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.adds) == Some(true));
     let back_closes =
         Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.back_closes) != Some(false));
     let group_host = Func::new(move |group: GroupId| {
@@ -896,6 +897,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 api,
                 state: Binding::from(layout.state),
                 on_close: Callback::new(move |tab: TabId| layout.tell(DockHostEvent::Close(tab))),
+                on_add: Callback::new(move |tab: TabId| layout.tell(DockHostEvent::Add(tab))),
                 on_reopen: Callback::new(move |tab: TabId| layout.tell(DockHostEvent::Reopen(tab))),
                 title,
                 group_title,
@@ -908,6 +910,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 may_fullscreen,
                 may_hide,
                 closable,
+                adds,
                 back_closes,
                 menu,
                 stack_below,

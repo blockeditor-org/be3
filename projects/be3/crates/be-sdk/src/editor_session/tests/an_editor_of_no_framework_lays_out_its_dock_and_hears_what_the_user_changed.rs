@@ -34,6 +34,7 @@ impl Documents {
             title: format!("Document {document}"),
             glyph: String::new(),
             closable: true,
+            adds: false,
             back_closes: true,
             unread: 0,
             group: None,
