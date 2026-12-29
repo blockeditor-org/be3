@@ -50,7 +50,7 @@ pub fn Toolbar(
     // A line of tools in a row is no taller than the row lets its buttons be.
     let around = Placed::here();
     let place = create_memo(move || match around.get() {
-        around @ (Place::Row | Place::Title | Place::Slab) => around,
+        around @ (Place::Row | Place::Title | Place::Slab | Place::Tools(_)) => around,
         _ => Place::Bar(direction.get()),
     });
     Placed::Changing(place).provide();

@@ -8,11 +8,11 @@ use crate::context_menu::MenuFace;
 use crate::focus_ring::FocusRing;
 use crate::list::List;
 use crate::material::{BarCorners, Material, Pane, unavailable};
-use crate::place::{FIELD_INSET, Place, Placed};
+use crate::place::{FIELD_INSET, Place, Placed, TOOL_GAP};
 use crate::progress::{INLINE_PROGRESS_WIDTH, Progress};
 use crate::text::{ICON_SCALE, Icon, Text, TextColor, TextSize, use_text_room};
 use crate::theme::use_tap_room;
-use crate::tokens::{Length, Padding, Size, Space, Stroke};
+use crate::tokens::{CornerSet, Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{ButtonHandle, MenuItem, Opens, PopupHandle};
@@ -34,18 +34,20 @@ const GLYPH_SPACING: Space = Space::Sm;
 /// Beside the label of a filled button in a bar, whose sides show.
 const FILLED_IN_BAR: Space = Space::Lg;
 const MIN_HIT: Size = Size::Custom(24.0);
+/// How long along a bar of tools in pieces one of them is: a bar holds as many as any other.
+const TOOL_PIECE: Size = Size::Custom(Size::Toolbar.px() + TOOL_GAP.px());
 
 /// How a button measures at each place.
 impl Place {
     pub(crate) fn padding(self, icon_only: bool) -> Padding {
         let (horizontal, vertical) = match (self, icon_only) {
             (Place::Row, true) => (Space::Xs2, Space::Xs2),
-            (Place::Title | Place::Slab, true) => (Space::Xs2, Space::None),
+            (Place::Title | Place::Slab | Place::Tools(_), true) => (Space::Xs2, Space::None),
             (Place::Title, false) => (Space::Sm, Space::None),
             (Place::Slab, false) => (Space::Lg, Space::None),
             (Place::Row, false) => (Space::Sm, Space::Xs2),
             (Place::Bar(_), true) => (Space::Xs, Space::Xs),
-            (Place::Bar(_), false) => (Space::Md, Space::None),
+            (Place::Bar(_) | Place::Tools(_), false) => (Space::Md, Space::None),
             (_, true) => (Space::Md, Space::Md),
             (_, false) => (Space::Xl, Space::Md),
         };
@@ -55,7 +57,9 @@ impl Place {
     /// `row` is how high the controls of the line are there (`Placed::row`).
     pub(crate) fn width(self, icon_only: bool, row: Size) -> Length {
         match (self, icon_only) {
+            (Place::Tools(Direction::Vertical), _) => Length::AtLeast(row),
             (_, false) => Length::INTRINSIC,
+            (Place::Tools(Direction::Horizontal), true) => Length::AtLeast(TOOL_PIECE),
             (Place::Bar(Direction::Horizontal), true) => Length::AtLeast(Size::Toolbar),
             (Place::Row, true) => Length::AtLeast(MIN_HIT),
             (_, true) => Length::AtLeast(row),
@@ -64,6 +68,7 @@ impl Place {
 
     pub(crate) fn height(self, icon_only: bool, row: Size) -> Length {
         match (self, icon_only) {
+            (Place::Tools(Direction::Vertical), _) => Length::AtLeast(TOOL_PIECE),
             (Place::Bar(Direction::Vertical), true) => Length::AtLeast(Size::Toolbar),
             (Place::Row, _) => Length::AtLeast(MIN_HIT),
             _ => Length::AtLeast(row),
@@ -72,7 +77,9 @@ impl Place {
 
     pub(crate) fn align(self) -> Align2 {
         match self {
-            Place::Bar(_) | Place::Title | Place::Slab | Place::Field => Align2::CENTER,
+            Place::Bar(_) | Place::Title | Place::Slab | Place::Tools(_) | Place::Field => {
+                Align2::CENTER
+            }
             _ => Align2::STRETCH,
         }
     }
@@ -80,7 +87,7 @@ impl Place {
     pub(crate) fn radius(self) -> Radius {
         match self {
             Place::Bar(_) => Radius::Tab,
-            Place::Title | Place::Slab => Radius::None,
+            Place::Title | Place::Slab | Place::Tools(_) => Radius::None,
             Place::Field => Radius::Sm,
             _ => Radius::Md,
         }
@@ -100,7 +107,7 @@ impl Place {
         match self {
             Place::Row | Place::Title | Place::Slab => (Space::Xs, Space::Xs2, Space::None),
             Place::Page | Place::Line | Place::Field => (Space::Lg, Space::Xs, Space::Sm),
-            Place::Bar(_) => (Space::Sm, Space::Xs2, Space::None),
+            Place::Bar(_) | Place::Tools(_) => (Space::Sm, Space::Xs2, Space::None),
         }
     }
 
@@ -108,7 +115,7 @@ impl Place {
         match self {
             Place::Row => Stroke::Hairline,
             // Inside its piece of the bar.
-            Place::Title | Place::Slab => Stroke::Custom(-Stroke::Focus.px()),
+            Place::Title | Place::Slab | Place::Tools(_) => Stroke::Custom(-Stroke::Focus.px()),
             _ => Stroke::Focus,
         }
     }
@@ -411,9 +418,17 @@ pub fn ButtonFace(
     let open = handle.open;
     let held =
         create_memo(move || active.get() || pressed.get() || open.is_some_and(|open| open.get()));
-    let fill_color = create_memo(move || {
-        role.get()
-            .fill(place.get(), disabled.get(), hovered.get(), held.get())
+    let pieces = place.pieces();
+    let fill = create_memo(move || match pieces.get() {
+        true => ColorRole::None,
+        false => {
+            role.get()
+                .fill(place.get(), disabled.get(), hovered.get(), held.get())
+        }
+    });
+    let material = create_memo(move || match pieces.get() {
+        true => piece_material(role.get(), disabled.get(), hovered.get(), held.get()),
+        false => Material::None,
     });
     let border = create_memo(move || role.get().border(place.get()));
     let justify = create_memo(move || match wide.get() || icon_only.get() {
@@ -443,51 +458,22 @@ pub fn ButtonFace(
             leading
         />
     };
-    if untrack(|| place.get().in_pieces()) {
-        let (radius, corners) = BarCorners::here();
-        let material = create_memo(move || match (held.get(), role.get(), hovered.get()) {
-            _ if disabled.get() => Material::None,
-            (true, ..) | (_, ButtonRole::Primary, _) => Material::Active,
-            (_, ButtonRole::Destructive, _) => Material::Danger,
-            (false, ButtonRole::Secondary, true) => Material::Chrome,
-            (false, ButtonRole::Secondary, false) => Material::None,
-        });
-        return view! {
-            <Tooltip label={tooltip}>
-                <Pane
-                    material
-                    hovered
-                    focus={focused}
-                    width
-                    height
-                    align={place.look(Place::align)}
-                    padding
-                    radius
-                    corners
-                >
-                    {content}
-                </Pane>
-            </Tooltip>
-        };
-    }
     let face = view! {
-        <FocusRing
+        <Face
+            place
+            material
+            fill
+            border
+            hovered
             focused
-            radius={place.look(Place::radius)}
-            offset={place.look(Place::focus_ring_offset)}
+            width
+            height
+            padding
+            ring_radius={place.look(Place::radius)}
+            ring_offset={place.look(Place::focus_ring_offset)}
         >
-            <Frame
-                fill={fill_color}
-                border={border}
-                radius={place.look(Place::radius)}
-                width={width}
-                height={height}
-                align={place.look(Place::align)}
-                padding={padding}
-            >
-                {content}
-            </Frame>
-        </FocusRing>
+            {content}
+        </Face>
     };
     view! {
         <Tooltip label={tooltip}>
@@ -498,6 +484,108 @@ pub fn ButtonFace(
                 _ => face,
             }}
         </Tooltip>
+    }
+}
+
+/// What the piece of a bar that a button is, is made of.
+pub(crate) fn piece_material(
+    role: ButtonRole,
+    disabled: bool,
+    hovered: bool,
+    held: bool,
+) -> Material {
+    match (held, role, hovered) {
+        _ if disabled => Material::None,
+        (true, ..) | (_, ButtonRole::Primary, _) => Material::Active,
+        (_, ButtonRole::Destructive, _) => Material::Danger,
+        (false, ButtonRole::Secondary, true) => Material::Chrome,
+        (false, ButtonRole::Secondary, false) => Material::None,
+    }
+}
+
+/// The box a button's content is in: rounded and filled with `fill`, the focus ring around it, or
+/// in a bar of pieces one of them, of `material`, with the bar's corners where it stands at an end.
+#[component]
+pub(crate) fn Face(
+    place: Placed,
+    material: Memo<Material>,
+    fill: Memo<ColorRole>,
+    border: Memo<Option<Border>>,
+    hovered: ReadSignal<bool>,
+    focused: ReadSignal<bool>,
+    width: Memo<Length>,
+    height: Memo<Length>,
+    padding: Memo<Padding>,
+    ring_radius: Prop<Radius>,
+    ring_offset: Prop<Stroke>,
+    children: Child,
+) -> NodeId {
+    let pieces = place.pieces();
+    let piece = create_signal(None::<NodeId>);
+    let (bar_radius, bar_corners) = BarCorners::of(piece.read_only());
+    let bar_corners = bar_corners.memo();
+    let radius = create_memo(move || match pieces.get() {
+        true => bar_radius,
+        false => place.get().radius(),
+    });
+    let corners = create_memo(move || match pieces.get() {
+        true => bar_corners.get(),
+        false => CornerSet::ALL,
+    });
+    let room = create_memo(move || place.get().end_room(bar_corners.get()));
+    let longer = move |length: Memo<Length>, along: Direction| {
+        create_memo(move || match place.get() {
+            Place::Tools(direction) if direction == along => {
+                Place::longer(length.get(), room.get().iter().sum())
+            }
+            _ => length.get(),
+        })
+    };
+    let padding = create_memo(move || {
+        let (padding, [start, end]) = (padding.get(), room.get());
+        let more = |space: Space, more: f32| match more > 0.0 {
+            true => Space::Custom(space.px() + more),
+            false => space,
+        };
+        match place.get() {
+            Place::Tools(Direction::Vertical) => padding
+                .top(more(padding.top, start))
+                .bottom(more(padding.bottom, end)),
+            _ => padding
+                .left(more(padding.left, start))
+                .right(more(padding.right, end)),
+        }
+    });
+    let pane = view! {
+        <Pane
+            material
+            fill
+            border
+            hovered
+            focus={move || focused.get() && pieces.get()}
+            width={longer(width, Direction::Horizontal)}
+            height={longer(height, Direction::Vertical)}
+            align={place.look(Place::align)}
+            padding
+            radius
+            corners
+        >
+            {children}
+        </Pane>
+    };
+    piece.set(Some(pane));
+    // The ring lies in the piece where the bar never stops being in them.
+    if untrack(|| matches!(place.get(), Place::Title | Place::Slab)) {
+        return pane;
+    }
+    view! {
+        <FocusRing
+            focused={move || focused.get() && !pieces.get()}
+            radius={ring_radius}
+            offset={ring_offset}
+        >
+            {pane}
+        </FocusRing>
     }
 }
 
@@ -523,9 +611,10 @@ fn ButtonContent(
         ..
     } = handle;
     // What a piece of a bar is for shows in the piece, not in its text.
-    let piece = untrack(|| Placed::here().get().in_pieces());
-    let (piece_color, strength) = unavailable(create_memo(move || piece && disabled.get()));
-    let label_color = create_memo(move || match (placeholder.get(), piece) {
+    let place = Placed::here();
+    let piece = place.pieces();
+    let (piece_color, strength) = unavailable(create_memo(move || piece.get() && disabled.get()));
+    let label_color = create_memo(move || match (placeholder.get(), piece.get()) {
         (true, _) => TextColor::Muted,
         (false, true) => piece_color.get(),
         (false, false) => role.get().label(disabled.get()),
@@ -567,11 +656,11 @@ fn ButtonContent(
             </Show>
         </List>
     };
-    match piece {
-        true => view! {
+    match place.never_pieces() {
+        true => content,
+        false => view! {
             <Frame opacity={strength}>{content}</Frame>
         },
-        false => content,
     }
 }
 

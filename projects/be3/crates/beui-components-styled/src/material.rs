@@ -2,10 +2,11 @@ use be_lib_glass_look::{GlassHang, GlassLook, GlassStain, NAME};
 use beui_view::primitives;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::{
-    Child, Get, IntoProp, Memo, Prop, component, create_memo, provide_context, resolve_color,
+    Child, Get, IntoProp, Memo, Prop, ReadSignal, Set, Signal, component, create_effect,
+    create_memo, create_signal, measure, on_cleanup, provide_context, resolve_color, untrack,
     use_context, view,
 };
-use beui_view::types::{Align2, Color32, Effect, EffectPart, Sides, ThemeKind};
+use beui_view::types::{Align2, Color32, Direction, Effect, EffectPart, Sides, ThemeKind};
 
 use crate::frame::{
     Border, ColorRole, Radius, border_outline, fill_color, focus_outline, over_insets, rounded,
@@ -221,23 +222,134 @@ const UNAVAILABLE: f32 = 0.5;
 pub struct BarCorners(pub Radius, pub Memo<CornerSet>);
 
 impl BarCorners {
-    /// Those of what is being built.
-    pub(crate) fn here() -> (Radius, Prop<CornerSet>) {
-        match use_context::<Self>() {
-            Some(Self(radius, corners)) => (radius, corners.into_prop()),
+    /// Those of what is being built, whose node `piece` says.
+    pub(crate) fn of(piece: ReadSignal<Option<NodeId>>) -> (Radius, Prop<CornerSet>) {
+        if let Some(Self(radius, corners)) = use_context() {
+            return (radius, corners.into_prop());
+        }
+        match use_context::<BarEnds>() {
+            Some(ends) => (Radius::Full, ends.corners(piece).into_prop()),
             None => (Radius::None, Prop::Static(CornerSet::NONE)),
         }
     }
 }
 
+/// The ends of a bar whose pieces are whatever is put in it: the first and the last of them, as
+/// they come and go, have its corners. Provided to what the bar holds.
+#[derive(Clone, Copy)]
+pub struct BarEnds {
+    direction: Memo<Direction>,
+    /// Whether the bar is in pieces now.
+    pieces: Memo<bool>,
+    content: Signal<Option<NodeId>>,
+    taken: Signal<Vec<(NodeId, CornerSet)>>,
+}
+
+/// How far from an end a piece may be laid out and be at it.
+const AT_END: f32 = 0.5;
+
+impl BarEnds {
+    pub fn new(direction: Memo<Direction>, pieces: Memo<bool>) -> Self {
+        Self {
+            direction,
+            pieces,
+            content: create_signal(None),
+            taken: create_signal(Vec::new()),
+        }
+    }
+
+    /// Says which node is around all the bar holds, with nothing between that moves it.
+    pub fn around(self, content: NodeId) {
+        self.content.set(Some(content));
+    }
+
+    /// Those of the bar's corners that a piece of it has. What stands at an end and is none keeps
+    /// clear of the curve.
+    pub fn taken(self) -> Memo<CornerSet> {
+        create_memo(move || {
+            let either = |all: CornerSet, more: CornerSet| {
+                CornerSet::new(
+                    all.top_left || more.top_left,
+                    all.top_right || more.top_right,
+                    all.bottom_right || more.bottom_right,
+                    all.bottom_left || more.bottom_left,
+                )
+            };
+            let corners = |taken: &Vec<(NodeId, CornerSet)>| {
+                taken
+                    .iter()
+                    .map(|(_, corners)| *corners)
+                    .fold(CornerSet::NONE, either)
+            };
+            self.taken.with(corners)
+        })
+    }
+
+    /// The corners the piece `piece` has where it is now.
+    pub fn corners(self, piece: ReadSignal<Option<NodeId>>) -> Memo<CornerSet> {
+        let corners = create_memo(move || {
+            if !self.pieces.get() {
+                return CornerSet::NONE;
+            }
+            let rects = piece
+                .get()
+                .zip(self.content.get())
+                .and_then(|(piece, content)| measure(piece).get().zip(measure(content).get()));
+            let Some((piece, content)) = rects else {
+                return CornerSet::NONE;
+            };
+            match self.direction.get() {
+                Direction::Horizontal => {
+                    let start = piece.min.x <= content.min.x + AT_END;
+                    let end = piece.max.x >= content.max.x - AT_END;
+                    CornerSet::new(start, end, end, start)
+                }
+                Direction::Vertical => {
+                    let start = piece.min.y <= content.min.y + AT_END;
+                    let end = piece.max.y >= content.max.y - AT_END;
+                    CornerSet::new(start, start, end, end)
+                }
+            }
+        });
+        let taken = self.taken;
+        let tell = move |piece: NodeId, corners: CornerSet| {
+            let known = |taken: &Vec<(NodeId, CornerSet)>| {
+                let held = taken.iter().find(|(held, _)| *held == piece);
+                held.map_or(CornerSet::NONE, |(_, corners)| *corners)
+            };
+            if !taken.is_alive() || taken.with_untracked(known) == corners {
+                return;
+            }
+            taken.update(|taken| {
+                taken.retain(|(held, _)| *held != piece);
+                if corners != CornerSet::NONE {
+                    taken.push((piece, corners));
+                }
+            });
+        };
+        create_effect(move || {
+            if let Some(piece) = piece.get() {
+                let corners = corners.get();
+                untrack(|| tell(piece, corners));
+            }
+        });
+        create_effect(move || {
+            if let Some(piece) = piece.get() {
+                on_cleanup(move || tell(piece, CornerSet::NONE));
+            }
+        });
+        corners
+    }
+}
+
 /// What the panes built here hang over, where that is not what lies behind their window.
 #[derive(Clone, Copy)]
-struct OverPage;
+struct OverPage(Memo<bool>);
 
 /// Says of what the component holds, and of what opens from it, that its panes hang over their own
-/// window's page.
-pub fn provide_over_page() {
-    provide_context(OverPage);
+/// window's page, while `over` it.
+pub fn provide_over_page(over: impl Fn() -> bool + 'static) {
+    provide_context(OverPage(create_memo(over)));
 }
 
 /// How many thicknesses of glass over its page a bar hangs, and a menu, which clears the bar.
@@ -304,7 +416,8 @@ fn encoded(part: f32, toward: f32) -> u8 {
 /// and else filled. `reach` has the glass go on past its own edges, to be one piece with the pane
 /// it meets there, as a shown tab is with its body. `corners` are those rounded by `radius`; the
 /// others, where it meets the pieces beside it, are square. `focus` draws the keyboard focus ring
-/// at its edge. Where it is glass, only that ring still shows of its outline.
+/// at its edge. Where it is glass, only that ring still shows of its outline. `fill` shows while it
+/// is made of nothing (`Material::None`).
 /// `fill_insets` is the [`Frame`](crate::Frame)'s.
 #[component]
 pub fn Pane(
@@ -321,12 +434,16 @@ pub fn Pane(
     #[prop(default = None)] border: Prop<Option<Border>>,
     #[prop(default = false)] fill_insets: bool,
     #[prop(default = false)] solid: bool,
+    #[prop(default = ColorRole::None)] fill: Prop<ColorRole>,
     children: Option<Child>,
 ) -> NodeId {
     let theme = use_theme();
-    let over_page = use_context::<OverPage>().is_some();
+    let over_page = use_context::<OverPage>();
     let fill = fill_color(
-        Prop::dynamic(move || material.get().fill(hovered.get())),
+        Prop::dynamic(move || match material.get() {
+            Material::None => fill.get(),
+            material => material.fill(hovered.get()),
+        }),
         theme,
     );
     let effect = Prop::dynamic(move || {
@@ -340,7 +457,7 @@ pub fn Pane(
             hovered.get(),
             background,
             reach.get(),
-            over_page,
+            over_page.is_some_and(|OverPage(over)| over.get()),
         )?;
         Some(Effect { name: NAME, part })
     });

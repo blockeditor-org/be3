@@ -1,8 +1,8 @@
 # Glass
 
 **Where it stands.** Steps 4 to 6, the rest of a phone, are next. The stacked bar floats over a phone's page as glass already, and
-the page behind it is told its insets (projects/be3/guides/beui/docking.md, Modes); "How a phone is laid out" is what the
-other bars and the bar's pieces are still to become. Steps 1 and 2 wait for projects/be3/plans/a_smaller_app_protocol.md, which
+the page behind it is told its insets (projects/be3/guides/beui/docking.md, Modes); "How a phone is laid out" is what is
+still to come. Steps 1 and 2 wait for projects/be3/plans/a_smaller_app_protocol.md, which
 rewrites the types every view would report its glass in.
 
 What is known and left so: Space draws with a `Glazier` of its own, since only one listener hears when glass is newly ready;
@@ -74,7 +74,9 @@ tilt, which leans the eye with the device, is not part of this plan.
 - A field, tile or button lying on a `Panel` is to be filled with `ColorRole::OnPanel`, which is see-through so the
   colour behind the panel reaches it too: white at 8% in dark themes and 42% in light ones, hovered 17% and 63%, and the
   ordinary control colour in E-paper. It is the same with glass on or off.
-- `ToolPill`, `Card`, dialogs and sheets are still plain `Frame`s. They choose a `Material` once their views can be glass.
+- A corner of a glass pane is at most half its shorter side (be-lib-glass's `panes`), and the piece at the end of an app's bar on a
+  phone, 42 by 48, is narrower than the bar's curve needs. It is to be fitted as the solid paint's corners are (beui-vello's `fitted`).
+- `Card`, dialogs and sheets are still plain `Frame`s. They choose a `Material` once their views can be glass.
 
 ### The desktop's bars and popovers
 
@@ -91,8 +93,6 @@ In points, in every theme and with glass on or off:
 The stacked dock (`DockMode::Stacked`), in points, in every theme and with glass on or off. The page has the
 whole window, and the stacked bar floats over it at the top. Still to come:
 
-- Every bar an app floats over its page is cut into pieces as the stacked bar is: 0.5 apart at its seams, and a button whose
-  menu or sheet is open, or a chosen tool, `Active` and a piece of its own.
 - On the files, the bar's middle holds the files' own controls in place of a name: the filter, then Add and the
   account. So there is one bar, not the stacked bar with the files' tool bar under it. The file
   tree declares them as a `DockBar` in a `Docking` of its own, marked `in_title`: the stacked bar shows such a bar in place
@@ -116,7 +116,7 @@ would show what is under the window in place of the page. So there a `Frame` wit
   surface drawn under it but the holes of children; or
 - a mark over the view's children (`AboveEmbeds`), with children under the whole of it, such as a bar over a placed page.
 
-An editor's tool bar needs neither: its owner draws all of it (`ToolPill`, grip included), in a view of its own
+An editor's tool bar needs neither: its owner draws all of it (`DockBarSurface`, grip included), in a view of its own
 where the editor's dock is joined, so its panes are that view's plain ones.
 
 Any other overlay drawn in the same surface as what it covers paints solid: a bar over content its own app
@@ -244,7 +244,7 @@ Its pictures take 31 MB on the phone and 85 MB at 4K, and nothing where glass is
 ## Steps
 
 1. **Panes of every view.** The window's offer and report in beui-core, `ScreenRequest.effects`
-   and `FrameReport.effects`, and the views' glass in the layer list. `Card`, dialogs, sheets and `ToolPill` choose
+   and `FrameReport.effects`, and the views' glass in the layer list. `Card`, dialogs and sheets choose
    materials, and `OnPanel` is added. Done
    when: a test in be-sdk-root offers glass and finds an app's panes on its window's and popup's
    layers and on a joined dock's bars, none on any other placed child's, and the frame's own panes on a resize; an in-window overlay

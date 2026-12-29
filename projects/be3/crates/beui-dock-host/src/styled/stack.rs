@@ -69,7 +69,7 @@ const CARD_LINES: Space = Space::Sm;
 #[component]
 pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
     provide_on_glass(|| true);
-    provide_over_page();
+    provide_over_page(|| true);
     Place::Slab.provide();
     let DockStackHandle {
         page,
