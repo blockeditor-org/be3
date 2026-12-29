@@ -284,7 +284,8 @@ hands `behind` how much of the page back goes to is still covered, which its fac
 the styled one paints the moving page opaque to the edges its window lets it run to while it moves,
 so a page needs no background of its own. Its leading edge, and that of a stacked dock's page, is
 styled `PageEdge`: a line on e-paper, and else the edge of a slab of glass where the host draws glass (`GlassLook::only`), 2 points
-of the page and its side beyond it, listed over what the page places. The unstyled one also hands
+of the page and its side beyond it, listed over what the page places. The pane of it is all of the page, so that a bar
+over the page is of a slab over it (`BeuiSurface::slabs`). The unstyled one also hands
 `on_slide` each step as a `PageMove`, for a bar that stays still over both. `BackSlideApi::swipe` drives
 the same motion to the page on either side (`beside`, `has_beside`, `on_beside`), the two going together.
 A back gesture let

@@ -305,8 +305,6 @@ pub enum Stroke {
     None,
     Hairline,
     Focus,
-    /// The strip of a page along its glass edge.
-    Bevel,
     Custom(f32),
 }
 
@@ -315,7 +313,7 @@ impl Stroke {
         match self {
             Stroke::None => 0.0,
             Stroke::Hairline => 1.0,
-            Stroke::Focus | Stroke::Bevel => 2.0,
+            Stroke::Focus => 2.0,
             Stroke::Custom(px) => px,
         }
     }

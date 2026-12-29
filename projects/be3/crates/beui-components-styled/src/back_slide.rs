@@ -77,10 +77,6 @@ pub fn PageEdge(beside: Beside) -> NodeId {
         true => ColorRole::Border.resolve(&theme),
         false => ColorRole::None.resolve(&theme),
     });
-    let width = create_memo(move || match lined.get() {
-        true => Stroke::Hairline.px(),
-        false => Stroke::Bevel.px(),
-    });
     let insets = create_memo(move || match lined.get() {
         true => InsetSides::NONE,
         false => InsetSides::ALL,
@@ -89,11 +85,19 @@ pub fn PageEdge(beside: Beside) -> NodeId {
         Beside::Before => Align::Start,
         Beside::After => Align::End,
     };
-    let edge = view! {
-        <primitives::Frame takes_insets={insets} align={Align2::new(along, Align::Stretch)}>
-            <primitives::Frame width fill effect={page_edge(beside)} />
-        </primitives::Frame>
+    let line = view! {
+        <primitives::Frame width={Stroke::Hairline.px()} fill />
     };
-    above_embeds(edge, move || lined.get().then_some(AboveEmbeds::Paints));
-    edge
+    above_embeds(line, move || lined.get().then_some(AboveEmbeds::Paints));
+    // The glass is all of the page, of which only the edge is drawn: a bar over the page is over that,
+    // however far from the edge.
+    view! {
+        <primitives::Frame
+            takes_insets={insets}
+            align={Align2::new(along, Align::Stretch)}
+            effect={page_edge(beside)}
+        >
+            {line}
+        </primitives::Frame>
+    }
 }

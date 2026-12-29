@@ -123,14 +123,22 @@ impl GlassPane {
 
 /// The panes of glass `panes` are. One whose parameters are no look is left out: a view may send
 /// anything. One that lies in another from side to side is a piece of it, with its corners, so
-/// that one is cut to what is left beside it: nothing, where a later one fills it.
+/// that one is cut to what is left beside it: nothing, where a later one fills it. Of one that is but
+/// the edge of a page (`GlassLook::only`), only that is left.
 pub fn panes(panes: impl Iterator<Item = EffectPane>) -> Vec<GlassPane> {
     let seen = panes.filter(|pane| pane.rect.is_positive());
     let whole = seen.filter_map(|pane| {
+        let look = GlassLook::of(&pane.params)?;
+        let mut rect = pane.rect;
+        match look.only {
+            Some(GlassSide::Left) => rect.max.x = rect.max.x.min(rect.min.x + SIDE),
+            Some(GlassSide::Right) => rect.min.x = rect.min.x.max(rect.max.x - SIDE),
+            None => {}
+        }
         Some(GlassPane {
-            rect: pane.rect,
+            rect,
             radii: pane.radii,
-            look: GlassLook::of(&pane.params)?,
+            look,
         })
     });
     let whole: Vec<GlassPane> = whole.collect();
@@ -139,6 +147,8 @@ pub fn panes(panes: impl Iterator<Item = EffectPane>) -> Vec<GlassPane> {
     glass.flat_map(|at| cut(&whole, at)).collect()
 }
 
+/// How much of a page its edge shows (`GlassLook::only`), in points.
+const SIDE: f32 = 2.0;
 /// How far apart the pieces of a pane are, in points.
 const CUT: f32 = 0.5;
 /// How far a piece may fall short of a side it is meant to reach.
