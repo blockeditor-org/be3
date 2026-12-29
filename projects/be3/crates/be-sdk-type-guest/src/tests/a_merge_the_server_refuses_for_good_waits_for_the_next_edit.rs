@@ -1,9 +1,8 @@
 use super::*;
 
 /// The server will never take a merge it refused for what it holds, so the holder neither seals
-/// nor merges until the order holds more, though it hears of the head again,
-/// and says so once. An edit that makes the content one
-/// the server takes saves both sides.
+/// nor merges until the order holds more, though it hears of the head again, and says so once. An
+/// edit that makes the content one the server takes saves both sides.
 #[test]
 fn a_merge_the_server_refuses_for_good_waits_for_the_next_edit() {
     let mut sim = Sim::<ChecklistContent>::new(1, checklist_module);

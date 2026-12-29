@@ -3224,8 +3224,17 @@ fn moved_back(
         };
         // A reply is asked for under the stack's lock, which comes before the shared one.
         let reply = crate::replies::expect(move |answer: ChildAnswer| {
-            let listed = || crate::with_seen(|seen| seen.graph.get(container)?.refers_to(block));
-            if answer != ChildAnswer::Made && listed().flatten() != Some(lists) {
+            let listed = crate::with_seen(|seen| seen.graph.get(container)?.refers_to(block));
+            let listed = listed.flatten();
+            let wrong = match answer {
+                ChildAnswer::Made => false,
+                // A type refuses the change of a list that is right already too.
+                ChildAnswer::Refused(crate::Refusal::Type) => listed == Some(!lists),
+                ChildAnswer::Refused(crate::Refusal::Unread(_)) | ChildAnswer::Lost => {
+                    listed != Some(lists)
+                }
+            };
+            if wrong {
                 be_host_base::notices::refuse(sentence(&not));
             }
         });
@@ -3259,6 +3268,14 @@ pub(super) fn not_made_for(what: String, error: &ClientError) {
     refused(format!("{what}: {}.", crate::why(error)));
 }
 
+/// How surely the server did not do what it was asked and answered with `error`.
+fn was_not(error: &ClientError) -> &'static str {
+    match error {
+        ClientError::TimedOut(_) => "may not have been",
+        _ => "was not",
+    }
+}
+
 /// Why edits of a block are kept back.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(crate) enum Kept {
@@ -3272,7 +3289,8 @@ pub(crate) enum Kept {
 
 /// Edits of a block that this device keeps and cannot send (`Shared::kept_back`): so until the
 /// server's head of it is another than `head`, or the block's replica here saved what it held or
-/// took it back (`replicas`' `status`), but for `Kept::Unread`.
+/// took it back (`replicas`' `status`), but for `Kept::Unread`. While the block is open, that
+/// replica alone says when it is over for `Kept::Twice`.
 pub(crate) struct KeptBack {
     pub(crate) head: Option<CommitId>,
     pub(crate) told: String,
@@ -3654,7 +3672,12 @@ fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
             .unsent
             .iter()
             .all(|unsent| unsent.refused == Some(be_block_client::Unsendable::Entries));
-    held.kept_back.retain(|(block, kept), back| match kept {
+    let Shared {
+        kept_back, seen, ..
+    } = &mut *held;
+    kept_back.retain(|(block, kept), back| match kept {
+        // An open block's replica says when it is no more (`replicas`' `status`).
+        Kept::Twice if seen.blocks.contains_key(block) => true,
         Kept::NotTaken | Kept::Twice => peer.known_remote_head(*block) == back.head,
         Kept::Unread => !in_step,
     });
@@ -4951,7 +4974,9 @@ async fn contact(
         }
         ContactCommand::Remove(account) => match peer.remove_contact(account).await {
             Ok(()) => tasks.sync_contacts(peer, shared).await,
-            Err(error) => not_made_for("That contact was not removed".to_owned(), &error),
+            Err(error) => {
+                not_made_for(format!("That contact {} removed", was_not(&error)), &error);
+            }
         },
     }
     crate::changes::wake();
@@ -5268,7 +5293,7 @@ async fn apply(
             };
             if let Err(error) = moved {
                 not_made_for(
-                    format!("{} was not moved", named_block(peer, block)),
+                    format!("{} {} moved", named_block(peer, block), was_not(&error)),
                     &error,
                 );
             }

@@ -170,12 +170,13 @@ impl be_block_type_host::Host for Shared {
             // whose edits are in its head after all, undone, saves nothing either, but nothing
             // of them is refused any more.
             let undone = status.clean && said.is_some_and(|(_, clean)| !clean);
-            if undone || before != status.head && status.head.is_some() {
-                for kept in [Kept::NotTaken, Kept::Twice] {
-                    let kept = held.kept_back.remove(&(block, kept));
-                    if kept.is_some_and(|kept| held.sync_error.as_ref() == Some(&kept.told)) {
-                        held.sync_error = None;
-                    }
+            let taken = undone || before != status.head && status.head.is_some();
+            let combined = !status.uncombined && status.undo.is_some();
+            for (kept, over) in [(Kept::NotTaken, taken), (Kept::Twice, combined)] {
+                let kept = over.then(|| held.kept_back.remove(&(block, kept)));
+                if (kept.flatten()).is_some_and(|kept| held.sync_error.as_ref() == Some(&kept.told))
+                {
+                    held.sync_error = None;
                 }
             }
             // Read first: a write through `Part` copies what a `Seen` handed over shares, and

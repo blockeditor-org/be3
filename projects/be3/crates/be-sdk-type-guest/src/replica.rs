@@ -7526,51 +7526,58 @@ pub(crate) fn replay<C: LiveEdit + Clone + Default>(
                 ))
             })
             .collect::<Result<HashMap<CommitId, C>, crate::Failure>>()?;
-        let base = &journal.base;
-        let mut replaying = Replaying {
-            origin: (base.commit, base.sequence),
-            commits: &commits,
-            parts: &parts,
-            log: Vec::new(),
-        };
-        let mut entries = Vec::new();
-        for entry in &journal.entries {
-            let Some(Submitted { entry: ordered, .. }) = Submitted::decode(&entry.payload) else {
-                return Err("a journal entry this build cannot read".into());
+        let replayed: Result<C, String> = async {
+            let base = &journal.base;
+            let mut replaying = Replaying {
+                origin: (base.commit, base.sequence),
+                commits: &commits,
+                parts: &parts,
+                log: Vec::new(),
             };
-            if entry.sequence <= base.sequence || below_floor(entry.base, entry.floor, &ordered) {
-                continue;
+            let mut entries = Vec::new();
+            for entry in &journal.entries {
+                let Some(Submitted { entry: ordered, .. }) = Submitted::decode(&entry.payload)
+                else {
+                    return Err("a journal entry this build cannot read".into());
+                };
+                if entry.sequence <= base.sequence || below_floor(entry.base, entry.floor, &ordered)
+                {
+                    continue;
+                }
+                if let Some(commit) = replaying.reloads(entry, &ordered)
+                    && !commits.contains_key(&commit)
+                {
+                    return Err("a journal entry reloads a commit".into());
+                }
+                entries.push((entry, ordered));
             }
-            if let Some(commit) = replaying.reloads(entry, &ordered)
-                && !commits.contains_key(&commit)
-            {
-                return Err("a journal entry reloads a commit".into());
+            let (before, after): (Vec<_>, Vec<_>) = entries
+                .into_iter()
+                .partition(|(entry, _)| entry.sequence <= held);
+            let mut replayed = match (base.commit, held > base.sequence) {
+                (_, false) => content.clone(),
+                (None, true) => C::default(),
+                (Some(commit), true) => commits
+                    .get(&commit)
+                    .cloned()
+                    .ok_or("a journal's base is missing")?,
+            };
+            replaying.adopt(&mut replayed, &base.state).await?;
+            replaying.apply(&mut replayed, before).await?;
+            if held > base.sequence {
+                let state = replayed.session_state();
+                replayed = content;
+                if !state.is_empty() {
+                    replayed
+                        .adopt_session_state(&state)
+                        .map_err(|error| error.to_string())?;
+                }
             }
-            entries.push((entry, ordered));
+            replaying.apply(&mut replayed, after).await?;
+            Ok(replayed)
         }
-        let (before, after): (Vec<_>, Vec<_>) = entries
-            .into_iter()
-            .partition(|(entry, _)| entry.sequence <= held);
-        let mut replayed = match (base.commit, held > base.sequence) {
-            (_, false) => content.clone(),
-            (None, true) => C::default(),
-            (Some(commit), true) => commits
-                .get(&commit)
-                .cloned()
-                .ok_or("a journal's base is missing")?,
-        };
-        replaying.adopt(&mut replayed, &base.state).await?;
-        replaying.apply(&mut replayed, before).await?;
-        if held > base.sequence {
-            let state = replayed.session_state();
-            replayed = content;
-            if !state.is_empty() {
-                replayed
-                    .adopt_session_state(&state)
-                    .map_err(|error| error.to_string())?;
-            }
-        }
-        replaying.apply(&mut replayed, after).await?;
+        .await;
+        let replayed = replayed.map_err(crate::Failure::Malformed)?;
         Ok(crate::written(&replayed, organization))
     })
 }

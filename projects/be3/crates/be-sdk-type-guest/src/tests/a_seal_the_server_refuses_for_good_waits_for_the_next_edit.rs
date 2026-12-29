@@ -1,8 +1,8 @@
 use super::*;
 
 /// The server will never take a seal it refused for what it holds, so the holder makes no other
-/// until the order holds more. An edit that makes the
-/// content one the server takes saves everything.
+/// until the order holds more. An edit that makes the content one the server takes saves
+/// everything.
 #[test]
 fn a_seal_the_server_refuses_for_good_waits_for_the_next_edit() {
     let mut sim = Sim::<CounterContent>::new(1, counter_module);
