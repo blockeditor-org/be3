@@ -1,3 +1,6 @@
+use be_lib_ui_types::effect::EffectPane;
+use beui_core::effect_slabs::{Piece, stack};
+
 use super::*;
 
 #[test]

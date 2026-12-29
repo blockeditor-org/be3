@@ -1306,6 +1306,7 @@ mod overscrolling_a_sheet_moves_the_whole_of_it_and_springs_back;
 mod overscrolling_squishes_the_scrollbar_thumb_against_the_end;
 mod painting_never_has_to_move_a_rect_onto_the_pixel_grid;
 mod painting_skips_the_elements_outside_the_damaged_region;
+mod panes_that_overlap_are_of_slabs_in_the_order_they_are_painted;
 mod panning_a_canvas_lays_out_and_paints_none_of_its_items_again;
 mod panning_a_canvas_moves_its_accessibility_spaces_and_describes_none_of_its_items;
 mod performance_measurements_report_what_the_frame_reused;
@@ -4048,6 +4049,7 @@ pub(crate) const LAYER_SPACE: crate::LayerSpace = crate::LayerSpace {
         scale: Vec2::splat(1.0),
     },
     bounds: Rect::from_min_max(pos2(0.0, 0.0), pos2(1000.0, 700.0)),
+    effect: None,
     covered: false,
 };
 

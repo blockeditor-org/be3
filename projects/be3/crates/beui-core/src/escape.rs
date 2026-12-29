@@ -61,6 +61,14 @@ impl Escapes {
             .map(|escape| escape.paint)
     }
 
+    /// The effect their host draws under the layers that escape each window.
+    pub(crate) fn effects(&self) -> HashMap<WindowId, &'static str> {
+        let spaces = self.spaces.iter();
+        spaces
+            .filter_map(|(window, space)| Some((*window, space.effect?)))
+            .collect()
+    }
+
     pub(crate) fn any(&self) -> bool {
         !self.held.is_empty()
     }
@@ -325,6 +333,7 @@ impl Document {
                     .map(|rect| to_host.rect(rect)),
                 keyboard: layer.traps,
                 blocks_owner: layer.kind == LayerKind::BlocksAll,
+                slabs: self.escaped_slabs(layer.window, overlay, to_host),
             });
         }
         escaped
