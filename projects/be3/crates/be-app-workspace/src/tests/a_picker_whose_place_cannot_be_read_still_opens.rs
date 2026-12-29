@@ -16,7 +16,7 @@ fn a_picker_whose_place_cannot_be_read_still_opens() {
         .fail_blocks(BlockQuery::Block(place), "Offline".to_owned());
     fixture.settle();
     assert!(
-        fixture.test.shown("picker.location"),
-        "the menu shows though its place has no name"
+        fixture.test.shown("picker.new"),
+        "the list shows though its place has no name"
     );
 }

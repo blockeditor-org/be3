@@ -1332,10 +1332,9 @@ impl Picker {
         editor.pick_block(
             BlockFilter {
                 name: "Block".to_owned(),
-                block_types: Vec::new(),
                 excluded: excluded.into_iter().collect(),
-                templates: false,
                 place: Some(place),
+                ..BlockFilter::default()
             },
             anchor,
             move |block| picked(block, parent),

@@ -1602,10 +1602,9 @@ impl Workspace {
         self.editor.pick_block(
             BlockFilter {
                 name: "Block".to_owned(),
-                block_types: Vec::new(),
                 excluded,
-                templates: false,
                 place: Some(parent),
+                ..BlockFilter::default()
             },
             PickAnchor::Centre,
             move |picked: PickedBlock| {
@@ -1636,10 +1635,8 @@ impl Workspace {
         self.editor.pick_block(
             BlockFilter {
                 name: "Block".to_owned(),
-                block_types: Vec::new(),
                 excluded: vec![parent],
-                templates: false,
-                place: None,
+                ..BlockFilter::default()
             },
             anchor,
             move |picked: PickedBlock| {

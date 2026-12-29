@@ -241,10 +241,8 @@ fn attach(editor: Editor, chat: Chat, me: Uuid, composer: Composer, anchor: Node
     editor.pick_block(
         BlockFilter {
             name: "Attach".to_owned(),
-            block_types: Vec::new(),
-            excluded: Vec::new(),
             templates: true,
-            place: None,
+            ..BlockFilter::default()
         },
         anchor,
         move |picked| {

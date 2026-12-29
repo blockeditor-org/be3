@@ -33,6 +33,7 @@ fn an_imported_file_opens_without_renaming_its_row() {
         linked: false,
         name: Some("Photo.png".to_owned()),
         placed: false,
+        at: None,
     })));
     fixture.settle();
 

@@ -208,6 +208,10 @@ where
     let searched = store(RefCell::new(query.get_untracked()));
     create_effect(move || {
         let shown = shown.get();
+        // The rows are those of the text before, so what they highlight is settled with the answer.
+        if state.pending.get() {
+            return;
+        }
         let requeried = query.with(|query| *searched.value().borrow() != *query);
         let empty = query.with(|query| {
             *searched.value().borrow_mut() = query.clone();

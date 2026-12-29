@@ -12,7 +12,7 @@ fn a_template_without_a_dialog_is_created_and_answers_the_pick() {
 
     fixture
         .test
-        .click(format!("picker.menu.{TEMPLATE_EDITOR}/main"));
+        .click(format!("picker.new.{TEMPLATE_EDITOR}/main"));
     fixture.settle();
     fixture.settle();
 
@@ -46,6 +46,7 @@ fn a_template_without_a_dialog_is_created_and_answers_the_pick() {
             linked: false,
             name: None,
             placed: false,
+            at: None,
         }))]
     );
 }

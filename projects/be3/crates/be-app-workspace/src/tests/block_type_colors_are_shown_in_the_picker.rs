@@ -3,7 +3,7 @@ use be_sdk_beui::{BlockParent, Preferences, ThemeKind};
 use super::*;
 
 #[test]
-fn block_type_colors_are_shown_in_the_add_menu_and_full_list() {
+fn block_type_colors_are_shown_in_the_picker() {
     let (mut fixture, _) = editor();
     let mut types = catalog();
     types
@@ -15,10 +15,7 @@ fn block_type_colors_are_shown_in_the_add_menu_and_full_list() {
     fixture.test.catalog(types);
     let mut fixture = picking(&fixture, filter(), BlockParent::Root);
     fixture.test.settle();
-    fixture.test.snapshot("block_type_colors_in_the_add_menu");
-    fixture.test.click("picker.more");
-    fixture.test.settle();
-    fixture.test.snapshot("block_type_colors_in_the_full_list");
+    fixture.test.snapshot("block_type_colors_in_the_picker");
     fixture.test.set_preferences(Preferences {
         theme: ThemeKind::EPaper,
         ..Preferences::default()

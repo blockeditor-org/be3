@@ -526,8 +526,6 @@ pub(crate) fn module_filter() -> BlockFilter {
     BlockFilter {
         name: "Game module".to_owned(),
         block_types: vec![GameModuleContent::CONTENT_TYPE],
-        excluded: Vec::new(),
-        templates: false,
-        place: None,
+        ..BlockFilter::default()
     }
 }

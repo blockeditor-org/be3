@@ -20,7 +20,7 @@ fn a_folder_picked_is_made_empty_in_its_place_by_no_editor() {
 
     fixture
         .test
-        .click(format!("picker.menu.{}/folder", Uuid::nil()));
+        .click(format!("picker.new.{}/folder", Uuid::nil()));
     fixture.settle();
 
     assert!(!fixture.test.shown("picker.creation"), "no editor makes it");
@@ -47,6 +47,7 @@ fn a_folder_picked_is_made_empty_in_its_place_by_no_editor() {
             linked: false,
             name: None,
             placed: true,
+            at: None,
         }))],
         "the pick is answered with it, to be named where it shows"
     );
