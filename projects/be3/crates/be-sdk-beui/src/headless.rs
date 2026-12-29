@@ -1,49 +1,22 @@
 use be_lib_stable_hash::HashMap;
-use std::any::Any;
-use std::cell::{Ref, RefMut};
+use std::cell::{Cell, Ref, RefMut};
 use std::rc::Rc;
 
 use be_sdk::headless::HeadlessApp as Core;
-use be_sdk::{Instance, ViewRef};
+use be_sdk::{App, ViewRef};
 use be_sdk_api::{EditorInstanceId, ScreenLayout, ScreenPlacement};
 
-use crate::instance::BeuiInstance;
 use crate::module::Module;
-use crate::{Artifacts, BeuiRoot, Creation, Editor, EditorHost, OwnedEditor};
+use crate::{BeuiApp, BeuiRoot, Editor, EditorHost, OwnedEditor};
 
 pub type View = Box<dyn FnOnce() -> beui::styled::Root>;
 
+/// An editor made already, in place of the one its opening makes.
 pub enum Adopted {
+    /// Its frame shows it, with its own view if one is given.
     Editor(OwnedEditor, Option<View>),
+    /// Its preview shows it.
     Preview(OwnedEditor),
-    Creation(Creation),
-    Artifacts(Artifacts),
-}
-
-impl Adopted {
-    pub(crate) fn host(&self) -> EditorHost {
-        match self {
-            Self::Editor(editor, _) | Self::Preview(editor) => editor.host(),
-            Self::Creation(creation) => creation.host().clone(),
-            Self::Artifacts(artifacts) => artifacts.host().clone(),
-        }
-    }
-}
-
-pub(crate) trait Parts {
-    fn editor(&self) -> Option<Editor>;
-}
-
-impl<A: BeuiRoot> Parts for BeuiInstance<A> {
-    fn editor(&self) -> Option<Editor> {
-        BeuiInstance::editor(self)
-    }
-}
-
-fn parts<A: BeuiRoot>(instance: &dyn Instance) -> &dyn Parts {
-    (instance as &dyn Any)
-        .downcast_ref::<BeuiInstance<A>>()
-        .expect("an adopted instance keeps its root")
 }
 
 pub struct Drawn {
@@ -56,9 +29,8 @@ pub struct Drawn {
 pub struct HeadlessApp {
     core: Core,
     module: Rc<Module>,
-    // Each instance's downcast to its parts, a plain function pointer taken where it is built.
-    #[allow(clippy::type_complexity)]
-    access: HashMap<EditorInstanceId, fn(&dyn Instance) -> &dyn Parts>,
+    /// The editor of each instance opened.
+    editors: HashMap<EditorInstanceId, Rc<Cell<Option<Editor>>>>,
 }
 
 impl std::ops::Deref for HeadlessApp {
@@ -83,18 +55,26 @@ impl HeadlessApp {
         Self {
             core,
             module,
-            access: HashMap::default(),
+            editors: HashMap::default(),
         }
     }
 
-    pub fn adopt<A: BeuiRoot>(&mut self, instance: EditorInstanceId, adopted: Adopted) {
-        let host = adopted.host();
-        self.core.adopt(
-            instance,
-            Box::new(BeuiInstance::<A>::adopting(adopted)),
-            host,
-        );
-        self.access.insert(instance, parts::<A>);
+    /// Has `instance` open as an editor of `A` on `host`, showing `adopted` if one is given.
+    pub fn adopt<A: BeuiRoot>(
+        &mut self,
+        instance: EditorInstanceId,
+        host: EditorHost,
+        adopted: Option<Adopted>,
+    ) {
+        let editor = Rc::new(Cell::new(None));
+        self.editors.insert(instance, Rc::clone(&editor));
+        let open = move |opening| {
+            let (opened, kept) = BeuiApp::<A>::opened(opening, adopted);
+            editor.set(Some(opened));
+            kept
+        };
+        let views = Box::new(BeuiApp::<A>::views);
+        self.core.adopt(instance, host, Box::new(open), views);
     }
 
     pub fn draw(&mut self) -> Option<Drawn> {
@@ -144,11 +124,7 @@ impl HeadlessApp {
     }
 
     pub fn editor(&self, instance: EditorInstanceId) -> Option<Editor> {
-        self.parts(instance)?.editor()
-    }
-
-    fn parts(&self, instance: EditorInstanceId) -> Option<&dyn Parts> {
-        let access = self.access.get(&instance)?;
-        Some(access(self.core.instance(instance)?))
+        self.core.host(instance)?;
+        self.editors.get(&instance)?.get()
     }
 }

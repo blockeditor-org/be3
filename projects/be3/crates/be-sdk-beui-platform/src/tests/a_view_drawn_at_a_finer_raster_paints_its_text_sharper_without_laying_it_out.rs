@@ -28,7 +28,6 @@ fn a_view_drawn_at_a_finer_raster_paints_its_text_sharper_without_laying_it_out(
     let _root = RootScope::new();
     let document = Rc::default();
     let mut surface = launched(
-        &EditorHost::default(),
         Windowed::new(|_| {
             view! {
                 <styled::Text>"Sharper"</styled::Text>

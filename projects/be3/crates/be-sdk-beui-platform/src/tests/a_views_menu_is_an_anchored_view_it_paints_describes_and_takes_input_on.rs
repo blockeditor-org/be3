@@ -57,27 +57,24 @@ fn row(frame: &Frame, label: &str) -> Option<Rect> {
 fn a_views_menu_is_an_anchored_view_it_paints_describes_and_takes_input_on() {
     let _root = RootScope::new();
     let chosen = create_signal(Vec::<usize>::new());
-    let mut surface = launched(
-        &EditorHost::default(),
-        Windowed::new(move |_| {
-            let items = view! {
-                <ForEach value={(0..4).collect::<Vec<usize>>()}>|index: usize| {
-                    let label = format!("Item {index}");
-                    view! {
-                        <beui::styled::MenuItem
-                            label
-                            on_click={move || chosen.update(|chosen| chosen.push(index))}
-                        />
-                    }
-                }</ForEach>
-            };
-            view! {
-                <styled::ContextMenu items>
-                    <styled::Frame />
-                </styled::ContextMenu>
-            }
-        }),
-    );
+    let mut surface = launched(Windowed::new(move |_| {
+        let items = view! {
+            <ForEach value={(0..4).collect::<Vec<usize>>()}>|index: usize| {
+                let label = format!("Item {index}");
+                view! {
+                    <beui::styled::MenuItem
+                        label
+                        on_click={move || chosen.update(|chosen| chosen.push(index))}
+                    />
+                }
+            }</ForEach>
+        };
+        view! {
+            <styled::ContextMenu items>
+                <styled::Frame />
+            </styled::ContextMenu>
+        }
+    }));
     let shown = spaced();
     one(&mut surface, &shown);
     assert!(one(&mut surface, &shown).anchored.is_empty());

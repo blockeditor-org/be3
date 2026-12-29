@@ -5,7 +5,7 @@ use be_sdk_beui::be_block_content::BlockContent;
 #[test]
 fn a_new_view_starts_as_a_spreadsheet() {
     let host = EditorHost::default();
-    let creation = Creation::new(host.clone());
+    let creation = Creation::new(CreationCore::new(host.clone(), CreationCore::MAIN));
 
     let id = DatabaseViewRoot::create_block(&creation).unwrap();
 

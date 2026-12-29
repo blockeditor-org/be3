@@ -5,7 +5,7 @@ use super::*;
 #[test]
 fn a_key_released_through_a_view_that_closes_unframed_is_still_released() {
     let _root = RootScope::new();
-    let mut surface = launched(&EditorHost::default(), Windowed::empty());
+    let mut surface = launched(Windowed::empty());
     let main = whole(80.0, 60.0);
     let pressed = preview();
     let mut new = preview();

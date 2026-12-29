@@ -9,7 +9,6 @@ const CARD: f32 = 60.0;
 fn an_overlay_brings_only_what_it_draws_not_the_views_clear_color() {
     let _root = RootScope::new();
     let mut surface = launched(
-        &EditorHost::default(),
         Windowed::new(move |_| {
             view! {
                 <styled::Layers>

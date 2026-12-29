@@ -51,14 +51,11 @@ fn a_described_view_finds_what_overflows_only_when_the_host_asks() {
             .as_ref()
             .expect("the program reports its windows"),
     );
-    let mut surface = launched(
-        &EditorHost::default(),
-        Counting {
-            shown,
-            windows,
-            asked: Rc::clone(&asked),
-        },
-    );
+    let mut surface = launched(Counting {
+        shown,
+        windows,
+        asked: Rc::clone(&asked),
+    });
     let mut described = region(vec2(100.0, 60.0), vec2(10.0, 20.0), [90, 40]);
     described.describe = Some(1);
     for _ in 0..3 {

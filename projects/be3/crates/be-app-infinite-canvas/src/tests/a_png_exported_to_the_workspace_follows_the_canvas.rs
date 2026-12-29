@@ -1,6 +1,6 @@
 use super::*;
 use be_sdk_beui::be_block_content::{ARTIFACT, BlockContent};
-use be_sdk_beui::{Artifacts, DialogAnswer, OpenArtifact, SavedFile};
+use be_sdk_beui::{DialogAnswer, OpenArtifact, SavedFile};
 use be_sdk_test::HostCall;
 use be_type_image::ImageContent;
 
@@ -66,17 +66,14 @@ fn a_png_exported_to_the_workspace_follows_the_canvas() {
         "the file saved is the image block's own file form"
     );
 
-    let open = |open: fn(Artifacts, Vec<u8>) -> BeuiTest<CanvasRoot>| {
-        let artifacts = Artifacts::new(
-            EditorHost::default(),
-            OpenArtifact {
-                block_id: image.id,
-                block_type: ImageContent::CONTENT_TYPE,
-                source: canvas,
-                exporter: "png".to_owned(),
-            },
-        );
-        let mut opened = open(artifacts, artifact.settings.clone());
+    let open = |open: fn(OpenArtifact, Vec<u8>) -> BeuiTest<CanvasRoot>| {
+        let open_artifact = OpenArtifact {
+            block_id: image.id,
+            block_type: ImageContent::CONTENT_TYPE,
+            source: canvas,
+            exporter: "png".to_owned(),
+        };
+        let mut opened = open(open_artifact, artifact.settings.clone());
         hold_canvas(&editor, &mut opened, canvas);
         opened.store().add_block(image.clone());
         opened.hold(Some(image.id), first.clone());

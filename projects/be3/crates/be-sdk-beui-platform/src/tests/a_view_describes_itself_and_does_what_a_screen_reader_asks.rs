@@ -13,19 +13,16 @@ fn a_view_describes_itself_and_does_what_a_screen_reader_asks() {
     let _root = RootScope::new();
     let clicks = Rc::new(Cell::new(0));
     let counted = Rc::clone(&clicks);
-    let mut surface = launched(
-        &EditorHost::default(),
-        Windowed::new(move |_| {
-            let counted = Rc::clone(&counted);
-            view! {
-                <styled::Button
-                    role=styled::ButtonRole::Primary
-                    label="Save"
-                    on_click={move || counted.set(counted.get() + 1)}
-                />
-            }
-        }),
-    );
+    let mut surface = launched(Windowed::new(move |_| {
+        let counted = Rc::clone(&counted);
+        view! {
+            <styled::Button
+                role=styled::ButtonRole::Primary
+                label="Save"
+                on_click={move || counted.set(counted.get() + 1)}
+            />
+        }
+    }));
     let mut described = region(vec2(100.0, 60.0), vec2(10.0, 20.0), [90, 40]);
     described.describe = Some(1);
 

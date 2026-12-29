@@ -19,93 +19,13 @@ use uuid::Uuid;
 
 use crate::content::keep;
 use crate::{
-    ArtifactsCore, BlockFilter, BlockGraph, BlockInfo, BlockList, BlockParent, BlockQuery,
-    ChildState, ContentCache, ContentProjection, CreationCore, EditorCore, EditorHost,
-    OwnedContentProjection, PickedBlock, PlacedChild, PointScale, SubregionContent, Subscription,
-    Task, Waker,
+    BlockFilter, BlockGraph, BlockInfo, BlockList, BlockParent, BlockQuery, ChildState,
+    ContentProjection, CreationCore, EditorCore, EditorHost, OwnedContentProjection, PickedBlock,
+    PlacedChild, PointScale, SubregionContent, Subscription, Task, Waker,
 };
 use crate::{BlockHistory, Focus, Live, LiveExt};
 use be_sdk_api::FitArea;
 use be_sdk_beui_dock::{Placed, stacked};
-
-#[derive(Clone)]
-pub struct Artifacts(Rc<ArtifactSignals>);
-
-type Regenerate = Rc<dyn Fn(&[u8])>;
-type PollArtifact = Rc<dyn Fn() -> Option<Result<(), String>>>;
-
-struct ArtifactSignals {
-    core: ArtifactsCore,
-    settings: OwnedSignal<Vec<u8>>,
-    saved: OwnedSignal<Vec<u8>>,
-    _changes: [Subscription; 2],
-    /// How the artifact's exporter makes it again (`crate::export::ArtifactRun`).
-    regenerate: RefCell<Option<Regenerate>>,
-    poll: RefCell<Option<PollArtifact>>,
-}
-
-impl Artifacts {
-    pub fn new(host: EditorHost, artifact: crate::OpenArtifact) -> Self {
-        defer_graph_changes(&host);
-        run_async_memos();
-        let core = ArtifactsCore::new(host, artifact);
-        let settings = OwnedSignal::new(core.settings());
-        let saved = OwnedSignal::new(core.saved_settings());
-        let (drafted, kept) = (settings.handle(), saved.handle());
-        let changes = [
-            core.on_settings(move |data| drafted.set(data.to_vec())),
-            core.on_saved_settings(move |data| kept.set(data.to_vec())),
-        ];
-        Self(Rc::new(ArtifactSignals {
-            core,
-            settings,
-            saved,
-            _changes: changes,
-            regenerate: RefCell::new(None),
-            poll: RefCell::new(None),
-        }))
-    }
-
-    pub(crate) fn on_regenerate(&self, work: impl Fn(&[u8]) + 'static) {
-        *self.0.regenerate.borrow_mut() = Some(Rc::new(work));
-    }
-
-    pub(crate) fn on_poll(&self, work: impl Fn() -> Option<Result<(), String>> + 'static) {
-        *self.0.poll.borrow_mut() = Some(Rc::new(work));
-    }
-
-    pub(crate) fn regenerate(&self, data: &[u8]) {
-        let work = self.0.regenerate.borrow().clone();
-        if let Some(work) = work {
-            work(data);
-        }
-    }
-
-    pub(crate) fn poll(&self) -> Option<Result<(), String>> {
-        let work = self.0.poll.borrow().clone();
-        work.and_then(|work| work())
-    }
-
-    pub fn settings(&self) -> ReadSignal<Vec<u8>> {
-        self.0.settings.read_only()
-    }
-
-    pub fn saved_settings(&self) -> ReadSignal<Vec<u8>> {
-        self.0.saved.read_only()
-    }
-
-    pub fn blocks(&self) -> BlockGraph {
-        self.0.core.host().graph()
-    }
-}
-
-impl std::ops::Deref for Artifacts {
-    type Target = ArtifactsCore;
-
-    fn deref(&self) -> &ArtifactsCore {
-        &self.0.core
-    }
-}
 
 struct ChildRecord {
     slot: EmbedSlot,
@@ -165,7 +85,6 @@ pub(crate) fn run_async_memos() {
 
 #[derive(Default)]
 pub(crate) struct Contents {
-    live: Rc<ContentCache>,
     projections: RefCell<be_lib_stable_hash::HashMap<Option<Uuid>, Box<dyn std::any::Any>>>,
     /// What each view block read keeps of each kind (`ViewStateHandle::get`), by both.
     view_states:
@@ -200,27 +119,32 @@ pub struct OwnedEditor {
 
 impl OwnedEditor {
     pub fn new(host: EditorHost, block: Uuid) -> Self {
-        Self::scaled(host, block, Rc::default(), Rc::default())
+        Self::of(EditorCore::new(host, block))
+    }
+
+    pub(crate) fn of(core: EditorCore) -> Self {
+        Self::sharing(core, Rc::default())
+    }
+
+    /// Another of its block, for a view with children of its own: they share the content they
+    /// read.
+    pub(crate) fn beside(&self) -> Self {
+        let state = self.editor.state();
+        Self::sharing(state.core.beside(), Rc::clone(&state.contents))
     }
 
     /// An editor reading `block`, which is not the instance's own: its `block_content` is the
     /// block's content as `content_of` reads another's. An exporter reads its source so in an
     /// instance opened for the export or the artifact it makes (`crate::export`).
-    pub fn reading(host: EditorHost, block: Uuid) -> Self {
-        let owned = Self::new(host, block);
+    pub(crate) fn reading(core: EditorCore) -> Self {
+        let owned = Self::of(core);
         owned.editor.state().reads_another.set(true);
         owned
     }
 
-    pub(crate) fn scaled(
-        host: EditorHost,
-        block: Uuid,
-        scale: Rc<Cell<PointScale>>,
-        contents: Rc<Contents>,
-    ) -> Self {
-        defer_graph_changes(&host);
+    fn sharing(core: EditorCore, contents: Rc<Contents>) -> Self {
+        defer_graph_changes(core.host());
         run_async_memos();
-        let core = EditorCore::scaled(host.clone(), block, scale, Rc::clone(&contents.live));
         let owner = RootScope::new();
         let frame_children = create_signal(Vec::<(u64, Memo<Vec<MenuNode>>)>::new());
         let picking = create_signal(None::<crate::picking::Picking>);
@@ -266,10 +190,6 @@ impl OwnedEditor {
 
     pub fn editor(&self) -> Editor {
         self.editor
-    }
-
-    pub(crate) fn contents(&self) -> Rc<Contents> {
-        Rc::clone(&self.editor.state().contents)
     }
 }
 
@@ -1165,10 +1085,6 @@ impl Editor {
         self.state().core.pixels_per_point()
     }
 
-    pub fn report_resize(&self, size: Vec2) {
-        self.state().core.report_resize(size);
-    }
-
     pub fn show<P: PresenceKind>(&self, value: Option<&P>) {
         self.state().core.show(value);
     }
@@ -1243,10 +1159,6 @@ impl Editor {
 
     pub fn visible(&self) -> Live<bool> {
         self.state().core.visible()
-    }
-
-    pub fn report_visible(&self, visible: bool) {
-        self.state().core.report_visible(visible);
     }
 
     pub fn pan(&self, delta: Vec2) {
@@ -1417,28 +1329,29 @@ struct CreationSignals {
 }
 
 impl Creation {
-    pub const MAIN: &str = CreationCore::MAIN;
-
-    pub fn new(host: EditorHost) -> Self {
-        Self::for_template(host, Self::MAIN)
-    }
-
-    pub fn for_template(host: EditorHost, template: impl Into<String>) -> Self {
-        defer_graph_changes(&host);
-        run_async_memos();
+    pub fn new(core: CreationCore) -> Self {
         Self(Rc::new(CreationSignals {
-            children: OwnedEditor::new(host.clone(), Uuid::nil()),
-            core: CreationCore::new(host, template),
+            children: OwnedEditor::of(core.editor().clone()),
+            core,
         }))
     }
 
+    /// Has `make` make the block, unless its component says how (`CreationCore::on_create`).
+    pub(crate) fn makes(&self, make: fn(&Self) -> Result<Uuid, String>) {
+        let creation = Rc::downgrade(&self.0);
+        self.on_create(move |_| match creation.upgrade() {
+            Some(creation) => make(&Self(creation)),
+            None => Err("the dialog has closed".to_owned()),
+        });
+    }
+
     pub fn blocks(&self) -> BlockGraph {
-        self.0.core.host().graph()
+        self.0.children.blocks()
     }
 
     /// The host of the creation's editor, which picks its files (`FileChooser`).
     pub fn host(&self) -> EditorHost {
-        self.0.core.host().clone()
+        self.0.children.host()
     }
 
     pub fn then<T: 'static>(
@@ -1446,11 +1359,7 @@ impl Creation {
         asked: impl std::future::Future<Output = Option<T>> + 'static,
         answered: impl FnOnce(T) + 'static,
     ) -> Task {
-        then(self.0.core.host(), asked, answered)
-    }
-
-    pub fn begin_frame(&self) {
-        self.0.children.begin_frame();
+        then(self.0.core.editor().host(), asked, answered)
     }
 
     pub fn pick_block(

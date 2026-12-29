@@ -6,7 +6,7 @@ use be_sdk_type_guest::editor::ToEditor;
 #[test]
 fn a_dock_declared_while_opening_is_sent_once_the_content_arrives() {
     let host = EditorHost::new(Waker::default());
-    let mut session = EditorSession::adopt(EditorInstanceId(1), Box::new(Plain), host.clone());
+    let mut session = plain(&host);
     host.follow(None);
     host.declare_dock(Some(empty_dock()));
     assert!(!session.owes_report());

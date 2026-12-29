@@ -17,26 +17,23 @@ fn sent(frame: &Frame) -> usize {
 #[test]
 fn a_view_that_comes_goes_or_is_described_anew_costs_no_more_than_itself() {
     let _root = RootScope::new();
-    let mut surface = launched(
-        &EditorHost::default(),
-        Windowed::new(|view| {
-            let rows = if view.view.is_main() { ROWS } else { 1 };
-            let items = view! {
-                <ForEach value={(0..4).collect::<Vec<usize>>()}>|index: usize|
-                    <styled::MenuItem label={format!("Item {index}")} on_click={|| {}} />
-                </ForEach>
-            };
-            view! {
-                <styled::ContextMenu items>
-                    <styled::List spacing=styled::Space::None>
-                        <ForEach value={(0..rows).collect::<Vec<usize>>()}>|row: usize|
-                            <styled::Text>{format!("Row {row}")}</styled::Text>
-                        </ForEach>
-                    </styled::List>
-                </styled::ContextMenu>
-            }
-        }),
-    );
+    let mut surface = launched(Windowed::new(|view| {
+        let rows = if view.view.is_main() { ROWS } else { 1 };
+        let items = view! {
+            <ForEach value={(0..4).collect::<Vec<usize>>()}>|index: usize|
+                <styled::MenuItem label={format!("Item {index}")} on_click={|| {}} />
+            </ForEach>
+        };
+        view! {
+            <styled::ContextMenu items>
+                <styled::List spacing=styled::Space::None>
+                    <ForEach value={(0..rows).collect::<Vec<usize>>()}>|row: usize|
+                        <styled::Text>{format!("Row {row}")}</styled::Text>
+                    </ForEach>
+                </styled::List>
+            </styled::ContextMenu>
+        }
+    }));
     let mut main = whole(100.0, 60.0);
     main.describe = Some(1);
     main.anchor_space = Some(be_sdk::AnchorSpace {

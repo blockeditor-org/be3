@@ -6,22 +6,10 @@ use be_sdk_api::{
 use uuid::Uuid;
 
 use crate::headless::HeadlessApp;
-use crate::{EditorHost, Frame, Instance, ShownView, ViewHandler, Waker};
+use crate::{EditorHost, Frame, ShownView, ViewHandler, Waker};
 
 const INSTANCE: EditorInstanceId = EditorInstanceId(1);
 const SCREEN: ScreenId = ScreenId(1);
-
-struct Still(EditorHost);
-
-impl Instance for Still {
-    fn connect(&mut self, _block_id: Uuid) {}
-
-    fn open_view(&mut self, _view: be_sdk_api::View) {
-        if !self.0.handles_views() {
-            self.0.handle_views(Box::new(StillViews));
-        }
-    }
-}
 
 struct StillViews;
 
@@ -96,8 +84,12 @@ fn a_frame_carries_the_serial_of_the_host_state_it_was_laid_out_against() {
         preferences: be_sdk_api::Preferences::default(),
     })
     .unwrap();
-    let host = EditorHost::new(Waker::default());
-    app.adopt(INSTANCE, Box::new(Still(host.clone())), host);
+    app.adopt(
+        INSTANCE,
+        EditorHost::new(Waker::default()),
+        Box::new(|_| Box::new(())),
+        Box::new(|_| Box::new(StillViews)),
+    );
     app.open(Opening {
         instance: INSTANCE,
         editor: Uuid::from_bytes([6; 16]),
