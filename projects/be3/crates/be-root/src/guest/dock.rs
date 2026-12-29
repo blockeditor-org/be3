@@ -375,18 +375,20 @@ impl RootDock {
     }
 
     /// Where the keyboard, now in `focused`, goes if something the dock opened over its bodies (a tab's
-    /// menu) opened or closed since this was last asked. The press that opened it left the keyboard
+    /// menu, or its page's) opened or closed since this was last asked. The press that opened it left the keyboard
     /// where it was, and as it closes that gets it back, unless a tab in another body is the dock's
     /// focused one by then (what a row of the menu did put it there), whose body `children` are asked to
-    /// give it. Neither gets it if the keyboard went elsewhere, or something of the dock's own has it.
+    /// give it. Neither gets it if the keyboard went elsewhere, or a field of the dock's own has it.
     pub(super) fn keyboard_over_bodies(
         &mut self,
         focused: Option<LayerId>,
         children: &mut be_sdk_root::Children,
     ) -> Option<LayerId> {
-        let (traps, holds) = self.surface.read(|document| {
+        // A button that opened a menu has the dock's focus again as it closes, but had the keyboard
+        // only if the dock did: a field that a row of it opened keeps it.
+        let (traps, types) = self.surface.read(|document| {
             let traps = document.layers().takes_keyboard();
-            (traps, document.input().focused().is_some())
+            (traps, document.focused_ime_area().is_some())
         });
         if traps {
             children.focus_docked(None);
@@ -395,7 +397,7 @@ impl RootDock {
             return opened.then_some(DOCK_LAYER);
         }
         let before = self.trapped.take()?;
-        if focused != Some(DOCK_LAYER) || holds {
+        if focused != Some(DOCK_LAYER) || types {
             return None;
         }
         let bodies = self.held.bodies.borrow();
