@@ -960,6 +960,10 @@ before it reported, the one the app last reported for a view it does not anchor,
 bottom layer, which has no surface, is filled with the backdrop of the view its session shows
 (`Layer::fill`, guest/session.rs's `backdrop`).
 
+A view that reports no backdrop, as the triangle's, shows what is behind it, and as a child that is its
+placer's backdrop: where the placer reports one, the root fills the placer's place with it under such a
+child (`Stack::bare` in children.rs). So a page sliding over another shows none of it, whatever its app draws.
+
 An app's layout that leaves out a view its host still holds (a dock tab, or a dock bar hidden
 with its tab) lets that view's surface go, and the host keeps the view's last frame
 (`Shown::keep_left_out` in be-sdk-app-host's `holds`: its placement, textures and painting)

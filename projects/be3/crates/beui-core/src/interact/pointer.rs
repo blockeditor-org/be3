@@ -4,15 +4,15 @@ use crate::base::interactive::{InteractiveNode, local_in, press_at};
 use crate::base::overlay::OverlayNode;
 use crate::context::Context;
 use crate::document::{Acted, Document};
-use crate::input::{FINGER_TAP_TIME, LONG_PRESS_DELAY};
+use crate::input::LONG_PRESS_DELAY;
 use crate::node::{NodeOf, Rects};
 use beui_types::Direction;
 use beui_types::NodeId;
 use beui_types::WindowId;
 use beui_types::{
     DRAG_THRESHOLD, PointerEvent, PointerId, PointerInput, PointerPhase, PointerPress,
-    PointerSample, PointerStage, ScrollGesture, TOUCH_DRAG_THRESHOLD, TouchpadGesture, WheelInput,
-    ZoomGesture,
+    PointerSample, PointerStage, ScrollGesture, TOUCH_DRAG_THRESHOLD, Tapping, TouchpadGesture,
+    WheelInput, ZoomGesture,
 };
 use beui_types::{FingerMoves, settle_finger, settle_on};
 use beui_types::{Modifiers, Pen, PointerButton, TouchId};
@@ -355,8 +355,7 @@ fn own(
 
 #[derive(Default)]
 struct Fingers {
-    most: usize,
-    moved: bool,
+    tapping: Tapping,
     since: Option<Instant>,
     hold: Option<Hold>,
 }
@@ -402,7 +401,7 @@ pub(crate) fn begin(doc: &mut Document, frame: &Frame) {
     let count = frame.ctx.input(|input| input.pointer_events.len());
     doc.pointers.routed = vec![Routed::default(); count];
     doc.pointers.hits.clear();
-    doc.pointers.finger_tap = None;
+    doc.pointers.finger_tap = frame.ctx.input(|input| input.finger_tap);
     let (left, window, pos) = frame.ctx.input(|input| {
         (
             input.pointer.outside,
@@ -1450,11 +1449,10 @@ fn finger_down(doc: &mut Document, frame: &Frame, id: TouchId, window: WindowId,
     let count = doc.pointers.touches(window).count();
     let fingers = doc.pointers.fingers(window);
     if count == 1 {
-        fingers.most = 0;
-        fingers.moved = false;
+        fingers.tapping = Tapping::default();
         fingers.since = Some(frame.at);
     }
-    fingers.most = fingers.most.max(count);
+    fingers.tapping.landed(count);
     let Some(primary) = primary_touch(doc, window)
         .filter(|index| doc.pointers.sessions[*index].pointer != PointerId::Touch(id))
     else {
@@ -1542,9 +1540,7 @@ fn finger_moved(doc: &mut Document, frame: &Frame, id: TouchId, pos: Pos2) {
         return;
     };
     let fingers = doc.pointers.fingers(window);
-    if origin.distance(pos) >= TOUCH_DRAG_THRESHOLD {
-        fingers.moved = true;
-    }
+    fingers.tapping.moved(origin, pos);
     let mut moved = false;
     let mut dropped = None;
     if let Some(hold) = &mut fingers.hold {
@@ -1585,18 +1581,16 @@ fn finger_lifted(
 ) {
     let held = doc.pointers.touches(window).count();
     let fingers = doc.pointers.fingers(window);
-    let mut tapped = None;
-    if held == 0 {
-        let quick = fingers
-            .since
-            .take()
-            .is_some_and(|since| frame.at.saturating_duration_since(since) <= FINGER_TAP_TIME);
-        if !cancelled && quick && !fingers.moved && fingers.most >= 2 {
-            tapped = Some(fingers.most);
-        }
+    if cancelled {
+        fingers.tapping.cancelled();
     }
-    if tapped.is_some() {
-        doc.pointers.finger_tap = tapped;
+    if held == 0
+        && let Some(since) = fingers.since.take()
+        && let Some(tapped) = fingers
+            .tapping
+            .lifted(frame.at.saturating_duration_since(since))
+    {
+        doc.pointers.finger_tap = Some(tapped);
     }
     let fingers = doc.pointers.fingers(window);
     let lifted = fingers.hold.as_ref().is_some_and(|hold| hold.finger == id);

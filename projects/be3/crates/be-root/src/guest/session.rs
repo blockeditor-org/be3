@@ -560,9 +560,7 @@ impl Root {
             }) => hosted.app.backdrop(display_screen(hosted.editor, display)),
             _ => None,
         };
-        backdrop.map_or(self.theme_background.get().to_array(), |color| {
-            [color.red, color.green, color.blue, color.alpha]
-        })
+        backdrop.unwrap_or_else(|| self.theme_background.get().to_array())
     }
 
     /// A layer filling each display's window but the host's own under everything it shows, with
@@ -668,7 +666,8 @@ impl Root {
         let main: Vec<_> = views.iter().map(|(_, layer)| layer.id).collect();
         for (view, layer) in views {
             let id = layer.id;
-            children.layers(&view, layer, &mut layers, &mut escaping);
+            let backdrop = hosted.app.backdrop(view.screen);
+            children.layers(&view, layer, backdrop, &mut layers, &mut escaping);
             if let Some(layer) = layers.iter().find(|layer| layer.id == id) {
                 overlays.extend(hosted.app.overlay_layers(view.screen, layer));
             }
@@ -685,7 +684,8 @@ impl Root {
         // The windows it opened that the root floats, over it, each with the children it
         // places, the last raised on top.
         for (request, layer) in hosted.app.window_layers() {
-            children.layers(&request, layer, &mut layers, &mut escaping);
+            let backdrop = hosted.app.backdrop(request.screen);
+            children.layers(&request, layer, backdrop, &mut layers, &mut escaping);
         }
         // And those its children's editors opened, over them.
         children.window_layers(&mut layers, &mut escaping);

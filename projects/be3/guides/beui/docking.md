@@ -265,6 +265,11 @@ so whoever switches to it has no back there. A page that closes hands what it wa
 The root holds the openers and gives each dock those of its own tabs (`DockArranged::openers`), which a
 saved layout keeps. Closing the tab shown shows the one shown before it.
 
+Bars over a page (`DockBarPlacement::Over`) lie over the page alone: a panel that says something of its
+page above it (the workspace's notice that a block is linked elsewhere, or deleted) tells the dock how far
+down the page starts (`dock_page_top`), and the bars float below that. The root says so of each body by
+where the session placed the joined dock's tab in it (`Children::docked_page_tops`).
+
 A stacked dock builds the page back leads to beneath the one shown, and shows it there, covered, until what it holds opened (`dock_opening`, by which a panel says something of
 it opens only while shown); then it is hidden like any tab, so it costs no frames and going back shows
 it at once, also in a dock restored on another page.

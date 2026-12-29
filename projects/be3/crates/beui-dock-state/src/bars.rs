@@ -250,11 +250,15 @@ impl DockState {
 
     /// Whether `tab` shows, or the dock joined in its place does.
     pub fn is_page_shown(&self, tab: TabId, mode: crate::DockMode) -> bool {
-        self.is_shown(tab, mode)
-            || self.joined_group(tab).is_some_and(|group| {
-                let mut inside = self.group_tabs(group).into_iter();
-                inside.any(|tab| self.is_shown(tab, mode))
-            })
+        !self.shown_of_page(tab, mode).is_empty()
+    }
+
+    /// `tab` if it shows, or those of the dock joined in its place that do.
+    pub fn shown_of_page(&self, tab: TabId, mode: crate::DockMode) -> Vec<TabId> {
+        let joined = self.joined_group(tab);
+        let inside = joined.map(|group| self.group_tabs(group));
+        let tabs = std::iter::once(tab).chain(inside.unwrap_or_default());
+        tabs.filter(|tab| self.is_shown(*tab, mode)).collect()
     }
 
     /// The tabs in whose places the docks holding `tree` are joined, outermost first.

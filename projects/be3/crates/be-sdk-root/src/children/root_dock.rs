@@ -235,6 +235,15 @@ impl Children {
         opened
     }
 
+    /// How far down each body of the root's dock the joined dock's tab starts that it holds, if it
+    /// holds one, below what the session says of it.
+    pub fn docked_page_tops(&self) -> impl Iterator<Item = (ChildId, f32)> {
+        self.root_dock.bodies.iter().filter_map(|body| {
+            let tops = self.joined_in(body).map(|held| held.placement.rect.min.y);
+            Some((body.body, tops.reduce(f32::min)?))
+        })
+    }
+
     /// Whether a child the view `view` of `editor` placed is yet to be drawn with its content.
     fn opens_in(&self, editor: EditorInstanceId, view: ViewId) -> bool {
         self.shown.iter().any(|child| {
@@ -386,7 +395,7 @@ impl Children {
         escaping: &mut Escaping,
     ) {
         let root = &self.root_dock;
-        let mut stack = Stack::new(layer);
+        let mut stack = Stack::new(layer, None);
         stack.lie_on(slabs);
         if let Some((app, editor)) = &root.session {
             for body in &root.bodies {

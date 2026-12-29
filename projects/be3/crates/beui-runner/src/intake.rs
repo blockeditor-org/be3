@@ -536,6 +536,7 @@ impl Intake {
             Input::ScrollEnded => events.push(Event::ScrollEnded),
             Input::Zoom(factor) => events.push(Event::Zoom(factor)),
             Input::Touchpad(gesture) => events.push(Event::Touchpad(gesture)),
+            Input::FingerTap(fingers) => events.push(Event::FingerTap(fingers)),
             Input::Back(gesture) => events.push(Event::Back(gesture)),
         }
     }

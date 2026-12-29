@@ -94,8 +94,8 @@ use switch::DockSwitchView;
 use tab_menu::{AskedTabMenu, TabItems};
 
 use beui_dock::{
-    DockDeclaredClosed, DockMenus, DockOpenings, DockPaneControl, DockRequest, DockTabControl,
-    DockTabDriver, DockTabMenu, DockTabOpening, dock_menu_items,
+    DockDeclaredClosed, DockMenus, DockOpenings, DockPageTops, DockPaneControl, DockRequest,
+    DockTabControl, DockTabDriver, DockTabMenu, DockTabOpening, DockTabPageTop, dock_menu_items,
 };
 use beui_dock_state::*;
 
@@ -390,6 +390,7 @@ struct State {
     drag_modifier: Memo<Option<Modifiers>>,
     menus: Signal<DockMenus>,
     openings: Signal<DockOpenings>,
+    page_tops: Signal<DockPageTops>,
     notice: Func<TabId, Option<String>>,
     may_fullscreen: Func<TabId, bool>,
     may_hide: Func<TabId, bool>,
@@ -1094,6 +1095,10 @@ impl State {
         provide_context(DockTabOpening {
             tab,
             openings: self.openings,
+        });
+        provide_context(DockTabPageTop {
+            tab,
+            tops: self.page_tops,
         });
         provide_context(control);
         provide_kept_shown(self.shown);
@@ -2356,6 +2361,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         drag_modifier: create_memo(move || drag_modifier.get()),
         menus,
         openings,
+        page_tops: create_signal(DockPageTops::default()),
         notice,
         may_fullscreen,
         may_hide,

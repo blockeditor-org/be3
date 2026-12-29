@@ -814,6 +814,7 @@ impl Editor {
                 let covers = self.nested.borrow().covered_layers();
                 let placed = self.nested.borrow().placed_editors();
                 let floating = app.floating(request.screen);
+                let drawn_on = app.drawn_on(request.screen);
                 let pan = self.pan_mode();
                 CAMERAS.with_borrow_mut(|cameras| {
                     cameras.push(CameraSpec {
@@ -826,6 +827,7 @@ impl Editor {
                         area,
                         reach,
                         floating,
+                        drawn_on,
                         pan,
                         raster: request.metrics.raster,
                         intrinsic: app
@@ -3694,7 +3696,8 @@ impl Children {
             let nested = child.editor.nested.borrow();
             for (request, layer) in app.window_layers() {
                 if request.instance == editor {
-                    nested.layers(&request, layer, layers, escaping);
+                    let backdrop = app.backdrop(request.screen);
+                    nested.layers(&request, layer, backdrop, layers, escaping);
                 }
             }
             nested.window_layers(layers, escaping);
@@ -3735,7 +3738,8 @@ impl Children {
                 let inert = view
                     .hangs_from
                     .is_some_and(|from| escaping.inert.contains(&from));
-                self.layers(&view.request, view.layer, &mut layers, escaping);
+                let backdrop = parent.backdrop(view.request.screen);
+                self.layers(&view.request, view.layer, backdrop, &mut layers, escaping);
                 for layer in layers.iter_mut().filter(|_| inert) {
                     layer.input.inert = true;
                     escaping.inert.insert(layer.id);
@@ -3768,17 +3772,20 @@ impl Children {
     /// each of them in the order it placed them, whatever they show.
     /// Each child is clipped to what its placement shows of it within what shows of its placer,
     /// and shows its own children the same way. The bodies of joined docks the placer places
-    /// show the views of the editors owning them there.
+    /// show the views of the editors owning them there. Under a child below it that shows what is
+    /// behind it, or is yet to draw, is `backdrop`, the color the placer's view is cleared to
+    /// (`Embedded::backdrop`), not what is behind the placer.
     pub fn layers(
         &self,
         screen: &ScreenRequest,
         layer: Layer,
+        backdrop: Option<[u8; 4]>,
         layers: &mut Vec<Layer>,
         escaping: &mut Escaping,
     ) {
         #[cfg(test)]
         visits::note(|visits| visits.layered += 1);
-        let mut stack = Stack::new(layer);
+        let mut stack = Stack::new(layer, backdrop);
         let to_window = stack.to_window;
         let shown = stack.shown;
         let placed_in = |editor: EditorInstanceId, view: ViewId| {
@@ -3816,7 +3823,7 @@ impl Children {
                         .editor
                         .nested
                         .borrow()
-                        .layers(&request, presented, &mut held, escaping);
+                        .layers(&request, presented, None, &mut held, escaping);
                     // A press in a presentation leaves the keyboard with the editor presenting,
                     // as be-host's presented views take no focus on a press: a clicked slide
                     // leaves its keys to the deck.
@@ -3839,11 +3846,12 @@ impl Children {
             let stacked = stacked(child.child);
             // Its place shows the backdrop its app clears its view to, not what lies under it,
             // until its app draws there: under its surface in the room it grew into, or alone
-            // before its app first draws it, in its placer's backdrop while its app has said
-            // none (be-host's `Backdrop`).
-            let backdrop = app
-                .backdrop(child.screen(editor))
-                .map(|color| [color.red, color.green, color.blue, color.alpha]);
+            // before its app first draws it (be-host's `Backdrop`). Where its app says none, its
+            // placer's shows there.
+            let backdrop = app.backdrop(child.screen(editor));
+            if backdrop.is_none() && !child.framing && child.placement.layer == ChildLayer::Below {
+                stack.bare = true;
+            }
             let drawn = app.layer(child.screen(editor), pos2(0.0, 0.0));
             let waiting = drawn.is_none();
             // A dialog comes over what is there, which shows until its app draws it.
@@ -3862,7 +3870,7 @@ impl Children {
                     clip: Rect::EVERYTHING,
                     corner_radius: 0.0,
                     opacity: 1.0,
-                    fill: Some(backdrop.or(stack.layer.fill)?),
+                    fill: Some(backdrop?),
                     effect: None,
                     shown: true,
                     keeps_finger: false,
@@ -3966,7 +3974,7 @@ impl Children {
             }
             let mut shown = Vec::new();
             let nested = child.editor.nested.borrow();
-            nested.layers(&request, shown_child, &mut shown, escaping);
+            nested.layers(&request, shown_child, backdrop, &mut shown, escaping);
             if !framing {
                 stack.cover(&mut shown, stacked);
             }
@@ -4141,6 +4149,10 @@ struct Stack {
     to_window: Affine,
     /// What of the window it shows in.
     shown: Rect,
+    /// The color its view is cleared to, unless that shows what is behind it, and whether a child
+    /// placed below it is to show that color.
+    backdrop: Option<[u8; 4]>,
+    bare: bool,
     /// Each child's layers by its place in the view's order, below the placer's and over it.
     below: Vec<(usize, Vec<Layer>)>,
     over: Vec<(usize, Vec<Layer>)>,
@@ -4150,12 +4162,14 @@ struct Stack {
 }
 
 impl Stack {
-    fn new(layer: Layer) -> Self {
+    fn new(layer: Layer, backdrop: Option<[u8; 4]>) -> Self {
         let pixels = 1.0 / layer.transform.across().length().max(f32::EPSILON);
         Self {
             pixels,
             to_window: Affine::scaling(pixels).then(&layer.transform),
             shown: layer.transform.bounds(layer.clip),
+            backdrop,
+            bare: false,
             layer,
             below: Vec::new(),
             over: Vec::new(),
@@ -4232,7 +4246,8 @@ impl Stack {
         let request = tab_screen(screen, editor, ask, false);
         let mut shown = Vec::new();
         let (popups, presented) = (escaping.popups.len(), escaping.presented.len());
-        nested.layers(&request, body, &mut shown, escaping);
+        let backdrop = app.backdrop(screen);
+        nested.layers(&request, body, backdrop, &mut shown, escaping);
         self.cover(&mut shown, stacked);
         if stacked.inert {
             let escaped = escaping.popups[popups..].iter_mut();
@@ -4258,8 +4273,26 @@ impl Stack {
             mut below,
             mut over,
             holes,
+            backdrop,
+            bare,
             ..
         } = self;
+        if let Some(color) = backdrop.filter(|_| bare) {
+            layers.push(Layer {
+                id: LayerId::fill_of(layer.id),
+                surface: Surface::Fill,
+                size: (0, 0),
+                fill: Some(color),
+                effect: None,
+                keeps_finger: false,
+                input: LayerInput {
+                    hit: Area::Nowhere,
+                    focuses: false,
+                    ..LayerInput::default()
+                },
+                ..layer.clone()
+            });
+        }
         layer.input.holes.extend(holes);
         below.sort_by_key(|(at, _)| *at);
         over.sort_by_key(|(at, _)| *at);

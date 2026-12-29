@@ -24,7 +24,8 @@ use be_lib_geometry::{CanvasView, Pos2, Rect, Vec2};
 use be_lib_layers::{Layer, LayerId, Surface};
 use be_lib_motion::zoom::{Glide, PinchHold, zoomed};
 use be_lib_ui_types::input::{
-    Input, Key, Modifiers, PointerButton, ScrollDelta, TouchId, TouchPhase, TouchpadGesture,
+    Input, Key, Modifiers, PointerButton, ScrollDelta, Tapping, TouchId, TouchPhase,
+    TouchpadGesture,
 };
 use be_sdk_api::{EditorInstanceId, FitArea, ViewChange, ViewFrame, ViewTarget};
 use be_wasm_stack_api::PanMode;
@@ -72,6 +73,9 @@ pub(crate) struct CameraSpec {
     /// Where the screen's floating chrome (dock bars) takes input, in its points: no gesture
     /// over it is the camera's.
     pub floating: Vec<Rect>,
+    /// Where the screen has surfaces that a finger draws on only while canvas touch is on, in its
+    /// points: with it off, a finger that lands there does nothing.
+    pub drawn_on: Vec<Rect>,
     /// Which gestures move it, as the editor's manifest says.
     pub pan: PanMode,
     /// The pixels per point the screen is painted at: the router hands a layer its input in
@@ -193,13 +197,17 @@ struct Camera {
     /// The two fingers' zoom, held where they began, and where between them it is about: kept
     /// once they lift, while it catches up.
     hold: Option<(PinchHold, Pos2)>,
+    /// Whether the fingers down tap together, when the first landed, and where it looked then:
+    /// it is back there once they did.
+    tapping: (Tapping, Duration, Viewport),
 }
 
 /// A finger down on a camera's content.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Finger {
     id: TouchId,
-    /// Where it is, in the camera's points.
+    /// Where it landed and where it is, in the camera's points.
+    from: Pos2,
     at: Pos2,
     /// The layer that heard it land, and where it last heard it, in its pixels: none once the
     /// camera took it, so the layer heard nothing of it or heard it cancelled.
@@ -221,6 +229,7 @@ impl Camera {
             fingers: Vec::new(),
             pinching: false,
             hold: None,
+            tapping: Default::default(),
         }
     }
 
@@ -470,6 +479,26 @@ impl Camera {
         ))
     }
 
+    /// The finger `id` landed at `at`: `heard` by the layer it landed on, or taken from it.
+    fn landed(
+        &mut self,
+        id: TouchId,
+        at: Pos2,
+        heard: Option<(LayerId, Surface, Pos2)>,
+        now: Duration,
+    ) {
+        if self.fingers.is_empty() {
+            self.tapping = (Tapping::default(), now, self.viewport);
+        }
+        self.fingers.push(Finger {
+            id,
+            from: at,
+            at,
+            heard,
+        });
+        self.tapping.0.landed(self.fingers.len());
+    }
+
     /// `at`, in the window's points, in its screen's points, where its layer shows.
     fn local(&self, at: Pos2, layer: &Layer) -> Option<Pos2> {
         let raster = self.spec.raster.max(f32::EPSILON);
@@ -567,6 +596,9 @@ pub(crate) struct Cameras {
     pointer: Option<Pos2>,
     /// The frame that last moved a camera on its way, while one is.
     stepped: Option<Duration>,
+    /// The fingers that landed where one draws only while canvas touch is on, which was off:
+    /// they do nothing until they lift.
+    kept_off: Vec<TouchId>,
 }
 
 impl Cameras {
@@ -860,6 +892,7 @@ impl Cameras {
                         && let Some(finger) = camera.fingers.iter_mut().find(|held| held.id == id)
                     {
                         finger.at = now;
+                        camera.tapping.0.moved(finger.from, now);
                     }
                 }
                 if ended && let Some((Pointer::Finger(id), _)) = camera.dragging.take() {
@@ -877,8 +910,8 @@ impl Cameras {
                     _ => layer(delivery.target).map(|layer| layer.transform.apply(pos)),
                 };
                 match self.touched(&delivery, id, phase, pos, at, &layer) {
-                    Touched::Taken { cancels, moved: by } => {
-                        out.extend(cancels);
+                    Touched::Taken { hears, moved: by } => {
+                        out.extend(hears);
                         moved |= by;
                         continue;
                     }
@@ -961,6 +994,17 @@ impl Cameras {
         at: Option<Pos2>,
         layer: &impl Fn(LayerId) -> Option<&'a Layer>,
     ) -> Touched {
+        let nothing = Touched::Taken {
+            hears: Vec::new(),
+            moved: false,
+        };
+        if self.kept_off.contains(&id) && phase != TouchPhase::Start {
+            if phase != TouchPhase::Move {
+                self.kept_off.retain(|kept| *kept != id);
+            }
+            return nothing;
+        }
+        let time = delivery.time.map_or_else(crate::now, Duration::from_nanos);
         let held = self
             .cameras
             .iter()
@@ -974,42 +1018,36 @@ impl Cameras {
                 return Touched::Heard;
             };
             let camera = &mut self.cameras[index];
+            if !preferences().canvas_touch.reaches()
+                && camera.spec.drawn_on.iter().any(|rect| rect.contains(local))
+            {
+                if !self.kept_off.contains(&id) {
+                    self.kept_off.push(id);
+                }
+                return nothing;
+            }
             if camera.pinching {
                 // Another two fingers than those that began hold the zoom anew.
                 if camera.fingers.len() == 1 {
                     camera.hold = None;
                 }
-                camera.fingers.push(Finger {
-                    id,
-                    at: local,
-                    heard: None,
-                });
-                return Touched::Taken {
-                    cancels: Vec::new(),
-                    moved: false,
-                };
+                camera.landed(id, local, None, time);
+                return nothing;
             }
             // A finger that lands stops it where it looks.
             camera.stop();
             if camera.fingers.is_empty() {
-                camera.fingers.push(Finger {
-                    id,
-                    at: local,
-                    heard: Some((delivery.target, delivery.surface, pos)),
-                });
+                let heard = (delivery.target, delivery.surface, pos);
+                camera.landed(id, local, Some(heard), time);
                 return Touched::Heard;
             }
             // The second: the two pinch it from now on, and what heard the first hears it
             // cancelled, as be-host's gesture area takes it.
-            camera.fingers.push(Finger {
-                id,
-                at: local,
-                heard: None,
-            });
+            camera.landed(id, local, None, time);
             camera.pinching = true;
             camera.pressed = None;
             camera.dragging = None;
-            let cancels = camera
+            let hears = camera
                 .fingers
                 .iter_mut()
                 .filter_map(|finger| {
@@ -1030,7 +1068,7 @@ impl Cameras {
                 })
                 .collect();
             return Touched::Taken {
-                cancels,
+                hears,
                 moved: false,
             };
         };
@@ -1044,6 +1082,7 @@ impl Cameras {
                     now,
                 ) {
                     finger.at = now;
+                    camera.tapping.0.moved(finger.from, now);
                     if let Some(heard) = finger.heard.as_mut() {
                         heard.2 = pos;
                     }
@@ -1051,6 +1090,9 @@ impl Cameras {
             }
             TouchPhase::End | TouchPhase::Cancel => {
                 camera.fingers.retain(|finger| finger.id != id);
+                if phase == TouchPhase::Cancel {
+                    camera.tapping.0.cancelled();
+                }
             }
         }
         if !camera.pinching {
@@ -1076,16 +1118,30 @@ impl Cameras {
             camera.hold = None;
         }
         // A finger left after a pinch stays the camera's until it lifts.
+        let mut hears = Vec::new();
         if camera.fingers.is_empty() {
             camera.pinching = false;
+            let (tapping, since, looked) = camera.tapping;
+            if let Some(fingers) = tapping.lifted(time.saturating_sub(since))
+                && let Some(shown) = layer(camera.spec.layer)
+            {
+                moved |= camera.viewport != looked;
+                camera.viewport = looked;
+                camera.hold = None;
+                hears.push(Delivery {
+                    target: shown.id,
+                    surface: shown.surface,
+                    input: Input::FingerTap(fingers as u32),
+                    time: delivery.time,
+                    modifiers: Modifiers::NONE,
+                    over: None,
+                });
+            }
         }
         if moved {
             camera.follow();
         }
-        Touched::Taken {
-            cancels: Vec::new(),
-            moved,
-        }
+        Touched::Taken { hears, moved }
     }
 
     /// Zooms the cameras two fingers pinch, once every finger the input moved is where it went.
@@ -1135,6 +1191,9 @@ impl Cameras {
 
     /// Ends the mouse's pans, and with `all` every pointer's and the fingers' pinches.
     pub(crate) fn let_go(&mut self, all: bool) {
+        if all {
+            self.kept_off.clear();
+        }
         for camera in &mut self.cameras {
             if camera
                 .dragging
@@ -1254,9 +1313,9 @@ impl Cameras {
 
 /// What a finger's input did to the cameras (`Cameras::touched`).
 enum Touched {
-    /// A camera took it, moving if `moved`, and the layers that heard its fingers land hear
-    /// them cancelled.
-    Taken { cancels: Vec<Delivery>, moved: bool },
+    /// A camera took it, moving if `moved`, or it does nothing (canvas touch is off). `hears` goes
+    /// out: the fingers called off where they were heard to land, or that they tapped together.
+    Taken { hears: Vec<Delivery>, moved: bool },
     /// It goes on to the layer it was routed to.
     Heard,
 }
