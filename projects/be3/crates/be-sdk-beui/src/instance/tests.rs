@@ -1,6 +1,6 @@
 use super::*;
+use be_sdk::App;
 use be_sdk::editor_session::EditorSession;
-use be_sdk::{App, Waker};
 use be_sdk_api::{
     EditorContext, EditorInstanceId, FrameChrome, FrameSpec, OpenBlock, OpeningKind, ParentView,
     Rect, ScreenId, ScreenPlacement, ScreenRequest, TopBar, View, ViewId, ViewPlacement,
@@ -47,7 +47,7 @@ mod what_a_frame_changes_of_a_dock_goes_with_it_and_asks_for_no_other;
 fn session<A: BeuiRoot>(block_type: Uuid) -> EditorSession {
     let mut session = EditorSession::new(
         EditorInstanceId(0),
-        EditorHost::new(Waker::default()),
+        EditorHost::default(),
         Box::new(BeuiApp::<A>::open),
         Box::new(BeuiApp::<A>::views),
     );

@@ -184,7 +184,7 @@ impl Surfaces {
                 }
                 None => {
                     for placement in ran.painting {
-                        if let Some(session) = screens.session(placement.instance) {
+                        if let Some(session) = screens.get(placement.instance) {
                             session.unrendered(placement.view);
                         }
                     }

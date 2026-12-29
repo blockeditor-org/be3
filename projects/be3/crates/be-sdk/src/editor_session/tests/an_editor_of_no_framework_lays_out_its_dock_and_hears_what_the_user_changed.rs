@@ -107,7 +107,7 @@ fn sent(session: &mut EditorSession, root: &mut HeldTree) -> Vec<DockNodeId> {
 
 #[test]
 fn an_editor_of_no_framework_lays_out_its_dock_and_hears_what_the_user_changed() {
-    let host = EditorHost::new(Waker::default());
+    let host = EditorHost::default();
     let mut session = plain(&host);
     let mut editor = Documents {
         host: host.clone(),

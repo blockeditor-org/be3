@@ -5,7 +5,7 @@ use super::*;
 /// for the full screen again before it said that the person ended the last says both, in order.
 #[test]
 fn an_editor_says_how_it_is_once_opened_then_only_what_changed() {
-    let host = EditorHost::new(Waker::default());
+    let host = EditorHost::default();
     let mut session = plain(&host);
     let said = |session: &mut EditorSession| {
         let mut commit = commit();

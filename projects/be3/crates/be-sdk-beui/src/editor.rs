@@ -21,7 +21,7 @@ use crate::content::keep;
 use crate::{
     BlockFilter, BlockGraph, BlockInfo, BlockList, BlockParent, BlockQuery, ChildState,
     ContentProjection, CreationCore, EditorCore, EditorHost, OwnedContentProjection, PickedBlock,
-    PlacedChild, PointScale, SubregionContent, Subscription, Task, Waker,
+    PlacedChild, SubregionContent, Task, Waker,
 };
 use crate::{BlockHistory, Focus, Live, LiveExt};
 use be_sdk_api::FitArea;

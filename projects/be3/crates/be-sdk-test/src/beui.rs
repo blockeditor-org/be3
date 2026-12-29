@@ -402,8 +402,8 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         let block = block_of(&open);
         let wakes = Arc::new(Wakes::default());
         let woken = Arc::clone(&wakes);
-        host.waker().install(move || woken.wake());
         let mut app = HeadlessApp::new("block-ui-test", "block-ui-test", "0");
+        app.waker().install(move || woken.wake());
         let store = SHARED_STORE
             .with(|shared| shared.borrow_mut().take())
             .unwrap_or_else(|| ContentStore::new(host.organization_id()));

@@ -62,15 +62,12 @@ impl<A: BeuiRoot> BeuiApp<A> {
                     Some(Adopted::Preview(preview)) => (preview.beside(), preview, None),
                 };
                 editor.set_exporters(Rc::from(A::exporters()));
-                Self::show(
-                    editor.editor(),
-                    Shows::Editor {
-                        _editor: editor,
-                        preview,
-                        chrome: Rc::default(),
-                        view: RefCell::new(view),
-                    },
-                )
+                let shows = Shows::Editor {
+                    preview,
+                    chrome: Rc::default(),
+                    view: RefCell::new(view),
+                };
+                Self::show(editor.editor(), Some(editor), shows)
             }
             Opening::Host(core) => {
                 let editor = OwnedEditor::of(core);
@@ -80,7 +77,7 @@ impl<A: BeuiRoot> BeuiApp<A> {
             Opening::Creation(core) => {
                 let creation = Creation::new(core);
                 creation.makes(A::create_block);
-                Self::show(creation.children(), Shows::Creation(creation))
+                Self::show(creation.children(), None, Shows::Creation(creation))
             }
             Opening::Artifact(artifact) => {
                 let exporter = Self::exporter_of(&artifact);
@@ -90,12 +87,12 @@ impl<A: BeuiRoot> BeuiApp<A> {
             Opening::ArtifactSettings(artifact) => {
                 Self::exporter_of(&artifact);
                 let source = OwnedEditor::reading(artifact.editor().clone());
-                Self::show(source.editor(), Shows::Settings(artifact, source))
+                Self::show(source.editor(), Some(source), Shows::Settings(artifact))
             }
             Opening::Export(core, open) => {
                 let source = OwnedEditor::reading(core);
                 source.set_exporters(Rc::from(A::exporters()));
-                Self::show(source.editor(), Shows::Export(open, source))
+                Self::show(source.editor(), Some(source), Shows::Export(open))
             }
         }
     }
@@ -111,7 +108,8 @@ impl<A: BeuiRoot> BeuiApp<A> {
         exporter
     }
 
-    fn show(editor: Editor, shows: Shows) -> (Editor, Box<dyn Any>) {
+    /// Has the app's views show `editor`, which `owned` holds, or what `shows` has does.
+    fn show(editor: Editor, owned: Option<OwnedEditor>, shows: Shows) -> (Editor, Box<dyn Any>) {
         let host = editor.host();
         let module = Module::of(&host).expect("an editor belongs to a module");
         let instance = host.instance().expect("an editor is an instance");
@@ -128,7 +126,12 @@ impl<A: BeuiRoot> BeuiApp<A> {
             root: PhantomData,
         };
         module.show(instance, Rc::new(parts));
-        (editor, Box::new(Showing { module, instance }))
+        let showing = Showing {
+            module,
+            instance,
+            _editor: owned,
+        };
+        (editor, Box::new(showing))
     }
 }
 
@@ -136,6 +139,7 @@ impl<A: BeuiRoot> BeuiApp<A> {
 struct Showing {
     module: Rc<Module>,
     instance: EditorInstanceId,
+    _editor: Option<OwnedEditor>,
 }
 
 impl Drop for Showing {
@@ -188,16 +192,15 @@ struct Parts<A: BeuiRoot> {
 /// What the views of an instance show, by how it opened.
 enum Shows {
     Editor {
-        _editor: OwnedEditor,
         preview: OwnedEditor,
         chrome: Rc<BeuiFrame>,
         /// A test's own view, in place of `BeuiRoot::View`, for the first window that shows it.
         view: RefCell<Option<crate::headless::View>>,
     },
     Creation(Creation),
-    Settings(Artifact, OwnedEditor),
+    Settings(Artifact),
     /// The Export dialog, of the block the editor reads.
-    Export(OpenExport, OwnedEditor),
+    Export(OpenExport),
 }
 
 impl<A: BeuiRoot> Parts<A> {
@@ -211,7 +214,7 @@ impl<A: BeuiRoot> Parts<A> {
             let (host, control, body) = (host.clone(), Rc::clone(&control), Rc::clone(&body));
             let node = beui::reactive::view! {
                 <beui::styled::Root clear_color=beui::styled::ColorRole::Surface>
-                    <AppDialog host control>|| body()</AppDialog>
+                    <AppDialog host control>|| { body() }</AppDialog>
                 </beui::styled::Root>
             }
             .child();
@@ -522,8 +525,8 @@ impl<A: BeuiRoot> Shown for Parts<A> {
                 _ => return empty(),
             },
             Shows::Creation(creation) if main => self.creation_dialog(creation),
-            Shows::Export(open, _) if main => self.export_dialog(open),
-            Shows::Settings(artifact, _) if settings => return self.settings_dialog(artifact),
+            Shows::Export(open) if main => self.export_dialog(open),
+            Shows::Settings(artifact) if settings => return self.settings_dialog(artifact),
             _ => return empty(),
         };
         self.clear_of_covers(view.id, shown)

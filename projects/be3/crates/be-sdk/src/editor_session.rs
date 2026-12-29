@@ -981,12 +981,12 @@ impl EditorSession {
         }
     }
 
-    pub(crate) fn painting(&mut self, view: ViewId) -> Option<beui_paint_format::Painting> {
+    pub(crate) fn painting(&self, view: ViewId) -> Option<beui_paint_format::Painting> {
         let id = self.id(view);
         self.module.with_handler(|handler| handler.painting(id))?
     }
 
-    pub(crate) fn overflows(&mut self, view: ViewId) -> Vec<String> {
+    pub(crate) fn overflows(&self, view: ViewId) -> Vec<String> {
         let id = self.id(view);
         self.module
             .with_handler(|handler| handler.overflows(id))
@@ -995,7 +995,7 @@ impl EditorSession {
 
     #[cfg(target_arch = "wasm32")]
     pub fn paint(
-        &mut self,
+        &self,
         view: ViewId,
         target: &PaintTarget<'_>,
     ) -> Option<Vec<be_sdk_api::SurfaceRect>> {
@@ -1005,7 +1005,7 @@ impl EditorSession {
     }
 
     #[cfg(target_arch = "wasm32")]
-    pub(crate) fn unrendered(&mut self, view: ViewId) {
+    pub(crate) fn unrendered(&self, view: ViewId) {
         let id = self.id(view);
         self.module.with_handler(|handler| handler.unrendered(id));
     }

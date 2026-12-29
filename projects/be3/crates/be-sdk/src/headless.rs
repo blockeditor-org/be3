@@ -14,6 +14,7 @@ use crate::{
 pub struct HeadlessApp {
     session: ClientSession,
     screens: Screens,
+    waker: Waker,
     drawn: bool,
     wire: Shared,
     executor: Executor,
@@ -25,10 +26,12 @@ impl HeadlessApp {
         crate::clock::restart();
         let wire = Shared::default();
         let executor = wire.executor();
+        let waker = Waker::default();
         executor.enter(|| wire.watch_shell());
         Self {
             session: ClientSession::new(id, name, version),
-            screens: Screens::new(Vec::new(), Waker::default()),
+            screens: Screens::new(Vec::new(), waker.clone()),
+            waker,
             drawn: false,
             wire,
             executor,
@@ -46,6 +49,11 @@ impl HeadlessApp {
 
     pub fn take_frames(&mut self) -> Vec<Vec<u8>> {
         std::mem::take(&mut self.frames)
+    }
+
+    /// Woken as any of its editors is.
+    pub fn waker(&self) -> &Waker {
+        &self.waker
     }
 
     pub fn hello(&self) -> Hello {

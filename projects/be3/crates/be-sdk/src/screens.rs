@@ -1,9 +1,9 @@
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::{
-    AnchorSpace, AnchoredPlacement, Catalog, DebugTemplate, EditorContext, EditorInstanceId,
-    EditorShown, HostTransform, HostView, LayoutCommit, MAX_COLLECTION_ITEMS, Opening, OpeningKind,
-    Pos2, Rect, ScreenId, ScreenLayout, ScreenPlacement, ScreenRequest, SurfaceSpec,
-    TemplateCategory, Vec2, ViewId, ViewPlacement, ViewRef, ViewportMetrics, WindowRequest,
+    AnchorSpace, AnchoredPlacement, Catalog, DebugTemplate, EditorInstanceId, EditorShown,
+    HostTransform, HostView, LayoutCommit, MAX_COLLECTION_ITEMS, Opening, Pos2, Rect, ScreenId,
+    ScreenLayout, ScreenPlacement, ScreenRequest, SurfaceSpec, TemplateCategory, Vec2, ViewId,
+    ViewPlacement, ViewRef, ViewportMetrics, WindowRequest,
 };
 use be_sdk_ui::{BlockCatalog, BlockTypeEntry, EditorEntry, TemplateEntry};
 use beui_lucide::Glyph;
@@ -155,6 +155,7 @@ impl Screens {
 
     pub(crate) fn adopt(&mut self, instance: EditorInstanceId, mut session: EditorSession) {
         session.join(&self.module);
+        self.marked_by(instance, &session.host().waker());
         self.sessions.insert(instance, session);
         self.touch_everything();
     }
@@ -493,11 +494,10 @@ impl Screens {
         }
     }
 
-    fn session_of(&mut self, instance: EditorInstanceId, editor: Uuid) -> &mut EditorSession {
-        let openers = &self.openers;
+    /// Has `waker` mark `instance`, and wake the app unless it is in a step.
+    fn marked_by(&self, instance: EditorInstanceId, waker: &Waker) {
         let marks = Arc::clone(&self.dirty);
         let inner = self.waker.clone();
-        let waker = Waker::default();
         waker.install(move || {
             marks.editors().insert(instance);
             marks.woken.store(true, Ordering::SeqCst);
@@ -505,6 +505,12 @@ impl Screens {
                 inner.wake();
             }
         });
+    }
+
+    fn session_of(&mut self, instance: EditorInstanceId, editor: Uuid) -> &mut EditorSession {
+        let waker = Waker::default();
+        self.marked_by(instance, &waker);
+        let openers = &self.openers;
         let module = &self.module;
         self.sessions.entry(instance).or_insert_with(|| {
             let opener = openers
@@ -784,31 +790,23 @@ impl Screens {
         let woken = self.dirty.editors().clone();
         let everything = std::mem::take(&mut self.reporting_everything);
         let reporting = std::mem::take(&mut self.reporting);
-        let mut passed = Vec::new();
         let mut owes = false;
         for (instance, session) in &mut self.sessions {
             if everything || reporting.contains(instance) || woken.contains(instance) {
+                // No frame takes the mark of one never drawn: the turn it takes here does, and what
+                // it hears during that turn marks it for another.
+                if session.unseen() {
+                    self.dirty.editors().remove(instance);
+                }
                 session.outbound();
                 owes |= session.owes_report();
-                if session.unseen() {
-                    passed.push(*instance);
-                }
             }
-        }
-        // One never drawn has no frame take its mark: its turn just did.
-        let mut dirty = self.dirty.editors();
-        for instance in passed {
-            dirty.remove(&instance);
         }
         owes
     }
 
     pub(crate) fn get(&self, instance: EditorInstanceId) -> Option<&EditorSession> {
         self.sessions.get(&instance)
-    }
-
-    pub(crate) fn session(&mut self, instance: EditorInstanceId) -> Option<&mut EditorSession> {
-        self.sessions.get_mut(&instance)
     }
 
     fn screen(&self, screen: ScreenId) -> Option<(EditorInstanceId, ViewId)> {
