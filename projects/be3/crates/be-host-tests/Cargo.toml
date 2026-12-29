@@ -39,6 +39,9 @@ beui-paint-format = { path = "../beui-paint-format" }
 beui-paint-snapshot = { path = "../beui-paint-snapshot" }
 
 [dev-dependencies]
+be-block-content = { path = "../be-block-content" }
+be-type-text = { path = "../be-type-text" }
+be-type-workspace = { path = "../be-type-workspace" }
 zip = { workspace = true, features = ["deflate"] }
 image = { workspace = true, features = ["png"] }
 # The root some tests run and the app it spawns, for what they draw and where.
