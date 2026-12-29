@@ -1,3 +1,4 @@
+use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery};
 use be_type_workspace::FolderContent;
 
@@ -14,7 +15,20 @@ fn the_picker_opens_before_the_folder_it_opens_in_is_known() {
     let mut going = filter();
     going.recent = Some(vec![places.budget]);
     going.place = Some(BlockParent::Block(folder));
-    let mut fixture = picking(&fixture, going, BlockParent::Unfiled);
+    let children = BlockQuery::Children(folder);
+    for asked in [BlockQuery::Block(folder), children] {
+        fixture.test.store().leave_listing(asked);
+    }
+    let host = Host::default();
+    host.set_editable(true);
+    let request = be_sdk_beui::OpenPicker {
+        filter: going,
+        parent: BlockParent::Unfiled,
+        sheet: None,
+    };
+    let picker = BeuiTest::<PickerRoot>::picker_beside(&fixture.test, host.clone(), request);
+    let mut fixture = Fixture::new(picker.with_size(Vec2::new(520.0, 560.0)), host);
+    fixture.settle();
     assert!(
         fixture
             .test
@@ -33,7 +47,6 @@ fn the_picker_opens_before_the_folder_it_opens_in_is_known() {
         fixture.says("Loading\u{2026}") && !fixture.says("Nothing here yet"),
         "what is in it is not known yet"
     );
-    let children = BlockQuery::Children(folder);
     fixture.host.fail_blocks(children, "Offline".to_owned());
     fixture.settle();
     assert!(fixture.says("What is in this folder can't be read."));

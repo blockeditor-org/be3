@@ -53,12 +53,20 @@ fn the_picker_goes_to_what_was_shown_lately_or_through_the_folders() {
                 .shown(&format!("picker.folders.{}", places.space)),
             "and out of the last are all the folders"
         );
+        for shows in [
+            format!("picker.folder.{}", places.work),
+            format!("picker.folder.{}", places.minutes),
+        ] {
+            fixture.test.back();
+            fixture.test.settle();
+            assert!(fixture.test.shown(&shows), "back leads the way it came");
+        }
         fixture.test.back();
         fixture.test.settle();
         assert_eq!(
             fixture.test.take_picked(),
             vec![Ok(None)],
-            "from there back closes it"
+            "from where it opened back closes it"
         );
     }
 }

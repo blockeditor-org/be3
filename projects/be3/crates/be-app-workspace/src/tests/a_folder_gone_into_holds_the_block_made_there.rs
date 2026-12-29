@@ -19,6 +19,7 @@ fn a_folder_gone_into_holds_the_block_made_there() {
 
     fixture.test.click(format!("picker.folder.{}", places.q4));
     fixture.settle();
+    fixture.test.settle();
     assert!(
         fixture.says("New in Q4"),
         "going into a folder makes new blocks there"
