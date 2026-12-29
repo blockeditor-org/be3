@@ -41,6 +41,7 @@ mod screens;
 pub mod session;
 pub mod shell;
 mod state;
+pub mod surface;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 mod wire;
@@ -107,7 +108,7 @@ pub use editor_state::{
 pub use events::ShellRequest;
 pub use graph::{BlockGraph, BlockInfo, BlockList, GraphCommand, Search};
 pub use host::{
-    DragHeard, EditorHost, FileFilter, HeadRead, HostContent, Pasted, PerformanceMeasurementGuard,
+    EditorHost, FileFilter, HeadRead, HostContent, Pasted, PerformanceMeasurementGuard,
     PerformanceReporter, ReplacedContent, RevisionPreview, SavedFile, SentToPeers, ShownPresence,
     StoredFile, Waker,
 };

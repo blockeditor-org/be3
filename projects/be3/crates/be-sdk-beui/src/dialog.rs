@@ -3,19 +3,19 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use be_sdk::placer::Placer;
+use be_sdk::surface::Surface;
 use be_sdk::{DialogAnswer, DialogFrame, EditorHost};
 use beui::reactive::*;
 use beui::styled::*;
 use beui::{BackGesture, Key, KeyAt, KeyPhase, NodeId};
 
-use crate::{Artifact, LiveExt};
+use crate::{Artifact, LiveExt, keep};
 
 #[derive(Clone, Copy)]
 pub(crate) struct DialogControl {
     narrow: Signal<bool>,
     inset: Signal<f32>,
     modal: Signal<bool>,
-    dismiss: Callback<()>,
 }
 
 impl DialogControl {
@@ -24,10 +24,6 @@ impl DialogControl {
         self.narrow.set(frame.narrow);
         self.inset.set(frame.bottom_inset);
         self.modal.set(frame.modal);
-    }
-
-    pub(crate) fn dismiss(&self) {
-        self.dismiss.call(());
     }
 }
 
@@ -50,18 +46,21 @@ pub(crate) fn AppDialog(
     let dismissal = DialogDismissal::new();
     provide_context(dismissal);
     let handled = create_memo(move || dismissal.handled());
-    let told = host.clone();
-    create_effect(move || told.handles_dismiss(handled.get()));
+    let surface = Surface::of(host.clone());
     let dismiss = Callback::new(move |()| {
         if !dismissal.dismiss() {
             Placer::of(host.clone()).close(DialogAnswer::Dismissed);
+        }
+    });
+    create_effect(move || {
+        if handled.get() {
+            keep(surface.on_dismiss(move |()| dismiss.call(())));
         }
     });
     control.set(Some(DialogControl {
         narrow,
         inset,
         modal,
-        dismiss,
     }));
     on_key(
         KeyAt::Root,

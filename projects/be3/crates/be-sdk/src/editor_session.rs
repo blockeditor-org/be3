@@ -318,7 +318,7 @@ impl EditorSession {
         self.host.set_visible(visible);
     }
 
-    pub(crate) fn drag_heard(&self, heard: crate::DragHeard) {
+    pub(crate) fn drag_heard(&self, heard: crate::surface::DragHeard) {
         self.host.drag_heard(heard);
     }
 

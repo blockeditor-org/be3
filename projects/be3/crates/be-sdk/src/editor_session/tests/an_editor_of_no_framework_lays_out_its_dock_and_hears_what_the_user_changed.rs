@@ -19,7 +19,7 @@ fn node(id: &str, parent: Option<&str>, place: DockNodePlace, kind: DockNodeKind
 
 /// An editor whose documents are the tabs of its dock, which it lays out with be-sdk alone.
 struct Documents {
-    host: EditorHost,
+    surface: Surface,
     open: Vec<u64>,
 }
 
@@ -44,7 +44,7 @@ impl Documents {
             side_pane_of: None,
             view: Default::default(),
         });
-        self.host.declare_dock(Some(DockDeclaration {
+        self.surface.declare_dock(Some(DockDeclaration {
             closed: Vec::new(),
             tabs: tabs.collect(),
             focus: None,
@@ -57,7 +57,7 @@ impl Documents {
 
     /// Puts what the tree lacks in it, and leaves the rest where the user has it.
     fn lay_out(&self) {
-        let there = self.host.dock_nodes();
+        let there = self.surface.dock_nodes();
         let stack = DockNodeKind::Stack(DockStack {
             active: None,
             vertical: false,
@@ -84,7 +84,9 @@ impl Documents {
         let wanted = std::iter::once(pane).chain(tabs);
         let lacks = wanted.filter(|node| there.iter().all(|held| held.id != node.id));
         let put = lacks.collect();
-        self.host.edit_dock(put, Vec::new()).expect("it is a tree");
+        self.surface
+            .edit_dock(put, Vec::new())
+            .expect("it is a tree");
     }
 }
 
@@ -111,7 +113,7 @@ fn an_editor_of_no_framework_lays_out_its_dock_and_hears_what_the_user_changed()
     let host = EditorHost::default();
     let mut session = plain(&host);
     let mut editor = Documents {
-        host: host.clone(),
+        surface: Surface::of(host.clone()),
         open: Vec::new(),
     };
     let mut root = HeldTree::default();
@@ -141,7 +143,7 @@ fn an_editor_of_no_framework_lays_out_its_dock_and_hears_what_the_user_changed()
     editor.lay_out();
     assert_eq!(sent(&mut session, &mut root), [], "the tree lacks nothing");
 
-    let nodes = host.dock_nodes();
+    let nodes = editor.surface.dock_nodes();
     assert!(nodes.contains(&moved), "it is where the user put it");
     let held: Vec<_> = root.nodes().cloned().collect();
     assert_eq!(nodes, held, "both have the one tree");
