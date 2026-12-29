@@ -667,8 +667,7 @@ fn page_shown(editor: Editor, settings: ContentProjection<SettingsContent>) -> M
 
 fn blocked<C: Layer>(editor: Editor, layer: ContentProjection<C>, own: Memo<bool>) -> Memo<bool> {
     let loaded = layer.project(|_| true);
-    let read_only = editor.read_only();
-    create_memo(move || !loaded.get() || read_only.get() || !own.get())
+    create_memo(move || !loaded.get() || !editor.editable().get() || !own.get())
 }
 
 /// The kinds of settings `layer` holds a block for, each made when it is first opened. `summary` says

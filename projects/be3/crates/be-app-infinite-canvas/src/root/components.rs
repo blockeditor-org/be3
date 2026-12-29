@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
+use be_sdk_beui::LiveExt;
 use be_sdk_beui::be_block_content::{BlockContent, Misread};
-
 use be_sdk_beui::be_sdk_ui::BlockLabel;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
@@ -133,9 +133,8 @@ fn ComponentRow(state: CanvasState, schema_id: Uuid) -> NodeId {
         }
         labels
     });
-    let read_only = state.editor().read_only();
     let read_only = create_memo(move || {
-        read_only.get()
+        !state.editor().editable().get()
             || state
                 .selected_entities()
                 .iter()

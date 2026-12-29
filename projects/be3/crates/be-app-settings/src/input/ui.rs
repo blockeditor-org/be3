@@ -9,7 +9,7 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, TextAlign};
 use be_sdk_beui::{
     ChangesToast, DisplaysWatch, Editor, HostDisplay, InputDevicesWatch, InputReachWatch,
-    LayeredSettings, LayeredSettingsRow, PointerDevice, SettingHandle,
+    LayeredSettings, LayeredSettingsRow, LiveExt, PointerDevice, SettingHandle,
 };
 
 use super::remapper::RemapperSetting;
@@ -23,7 +23,7 @@ type DeviceKey = (String, u32, u32);
 
 #[component]
 pub fn InputSettingsView(editor: Editor, settings: Settings) -> NodeId {
-    let read_only = editor.read_only();
+    let read_only = create_memo(move || !editor.editable().get());
     let devices = editor.watch::<InputDevicesWatch>();
     let displays = editor.watch::<DisplaysWatch>();
     let effective = settings.effective();

@@ -27,7 +27,7 @@ pub fn DatabaseEditor(editor: Editor) -> NodeId {
         editor.set_intrinsic_size(Some(Vec2::new(INTRINSIC_WIDTH, height)));
     });
 
-    let read_only = editor.read_only();
+    let read_only = create_memo(move || !editor.editable().get());
     let block_id = editor.block_id();
     let new_view = move || {
         let blocks = editor.blocks();

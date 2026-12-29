@@ -4,7 +4,7 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{
     ChangesToast, DesktopBarWatch, DisplaysWatch, Editor, LayeredSettings, LayeredSettingsRow,
-    PowerWatch,
+    LiveExt, PowerWatch,
 };
 
 use super::appearance::AppearanceSection;
@@ -16,7 +16,7 @@ pub(super) type Settings = LayeredSettings<DisplaySettings>;
 
 #[component]
 pub fn DisplaySettingsView(editor: Editor, settings: Settings) -> NodeId {
-    let read_only = editor.read_only();
+    let read_only = create_memo(move || !editor.editable().get());
     let merged = settings.effective();
     let offered = editor.offered::<DisplaysWatch>();
     let displays = editor.watch::<DisplaysWatch>();

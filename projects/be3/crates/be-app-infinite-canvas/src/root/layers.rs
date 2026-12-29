@@ -1,3 +1,4 @@
+use be_sdk_beui::LiveExt;
 use be_sdk_beui::beui::canvas::Interactive;
 use be_sdk_beui::beui::icons::{ICON_EYE, ICON_EYE_OFF};
 use be_sdk_beui::beui::reactive::*;
@@ -19,7 +20,7 @@ pub(crate) fn CanvasLayers(state: CanvasState) -> NodeId {
     let entities = state.entities.ids();
     let ids =
         create_memo(move || entities.with(|ids| ids.iter().rev().copied().collect::<Vec<Uuid>>()));
-    let read_only = state.editor().read_only();
+    let read_only = create_memo(move || !state.editor().editable().get());
     let moved = move |moved: ReorderMove<Uuid, Uuid>| state.move_layer(moved.payload, moved.after);
     let text = move |id: Uuid| {
         state

@@ -406,11 +406,6 @@ impl Editor {
         self.state().core.editable()
     }
 
-    pub fn read_only(&self) -> Memo<bool> {
-        let editable = self.editable();
-        create_memo(move || !editable.get())
-    }
-
     /// The editor's own content, which reads as loading until it arrives.
     pub fn block_content<C>(&self) -> ContentProjection<C>
     where

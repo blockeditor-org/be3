@@ -51,9 +51,8 @@ pub fn PresentationView(editor: Editor) -> NodeId {
         false => editor.content(&bare_stage),
     });
     let keys = move |press: KeyPress| presenting.get_untracked() && navigate(slides, press);
-    let read_only = editor.read_only();
     let duplicable = create_memo(move || {
-        docked.get() && !read_only.get() && slides.target(slides.selected().get()).is_some()
+        docked.get() && editor.editable().get() && slides.target(slides.selected().get()).is_some()
     });
     let duplicate = Action::new("presentation.duplicate", "Duplicate slide", move || {
         if let Some(id) = slides.selected().get_untracked() {
@@ -279,7 +278,7 @@ fn SlideStatus(editor: Editor, state: ReadSignal<ChildState>) -> NodeId {
 
 #[component]
 fn Toolbar(editor: Editor, slides: Slides) -> NodeId {
-    let read_only = editor.read_only();
+    let read_only = create_memo(move || !editor.editable().get());
     let empty = create_memo(move || slides.count() == 0);
     let position = create_memo(move || {
         let count = slides.count();
@@ -396,7 +395,7 @@ fn Playback(editor: Editor, slides: Slides) -> NodeId {
 
 #[component]
 fn SpeakerNotes(editor: Editor, slides: Slides) -> NodeId {
-    let read_only = editor.read_only();
+    let read_only = create_memo(move || !editor.editable().get());
     let selected = slides.selected();
     let notes = create_memo(move || {
         selected
@@ -499,11 +498,10 @@ struct Carried(Uuid);
 #[component]
 fn Filmstrip(editor: Editor, slides: Slides, duplicate: Action) -> NodeId {
     let keys = slides.keys();
-    let read_only = editor.read_only();
     let empty = create_memo(move || slides.count() == 0);
     let drag = move |carried: Vec<Uuid>| {
         let id = *carried.first()?;
-        (!read_only.get_untracked()).then(|| {
+        editor.editable().current().then(|| {
             Carry::new(Carried(id)).preview(move || {
                 view! {
                     <SlideGhost slides id />
@@ -637,7 +635,7 @@ fn SlideGhost(slides: Slides, id: Uuid) -> NodeId {
 
 #[component]
 fn SlideMenu(editor: Editor, slides: Slides, duplicate: Action, id: Uuid) -> Children<MenuItem> {
-    let read_only = editor.read_only();
+    let read_only = create_memo(move || !editor.editable().get());
     view! {
         <MenuItem action={duplicate} @test_id={format!("presentation.slide.{id}.duplicate")} />
         <MenuItem
