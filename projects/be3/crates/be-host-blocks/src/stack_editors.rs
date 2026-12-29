@@ -1035,19 +1035,18 @@ impl be_host_stack::instance::Editors for StackEditors {
     fn find_blocks(
         &mut self,
         text: &str,
-        named: Option<&[be_host_stack::NamedBlock]>,
     ) -> Option<Vec<be_wasm_stack_api::OpenableBlock>> {
-        let hits = match crate::quick_open::search_ask(text) {
-            Some(ask) => {
-                let hits = be_host_stack::searched(&ask);
-                if hits.is_none() {
-                    self.searching.push(text.to_owned());
+        let be_sdk_api::SearchResults { names, hits, .. } =
+            match crate::quick_open::search_ask(text) {
+                Some(ask) => {
+                    let results = be_host_stack::searched(&ask).filter(|found| found.searched);
+                    if results.is_none() {
+                        self.searching.push(text.to_owned());
+                    }
+                    results?
                 }
-                hits?.hits
-            }
-            None => Vec::new(),
-        };
-        let named = named?;
+                None => be_sdk_api::SearchResults::default(),
+            };
         let types = be_host_stack::apps::block_types(be_host_stack::apps::apps().manifests());
         let type_name = |block_type: Uuid| {
             types
@@ -1064,11 +1063,7 @@ impl be_host_stack::instance::Editors for StackEditors {
                     .collect();
                 crate::quick_open::graph_blocks(&open, type_name)
             }
-            false => named
-                .iter()
-                .cloned()
-                .map(crate::quick_open::named)
-                .collect(),
+            false => names.into_iter().map(crate::quick_open::named).collect(),
         };
         let found = crate::quick_open::with_hits(blocks, hits, type_name)
             .into_iter()

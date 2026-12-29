@@ -9,6 +9,7 @@ fn finds(text: &str, blocks: &[Uuid]) {
     let ask = SearchAsk {
         text: text.to_owned(),
         within: None,
+        types: Vec::new(),
     };
     want_searches(Owner::Host, vec![ask.clone()]);
     crate::wait_until(&format!("found {text:?} in what it should"), |shared| {

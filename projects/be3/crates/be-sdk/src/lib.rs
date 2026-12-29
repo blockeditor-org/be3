@@ -94,7 +94,7 @@ pub use be_sdk_api::{
 pub use be_sdk_api::{
     HostEffects, HostPreferenceSources, Motion, PreferenceLayer, Preferences, ThemeKind,
 };
-pub use be_sdk_api::{SearchHit, SearchLocation, SearchResults};
+pub use be_sdk_api::{NamedBlock, SearchHit, SearchLocation, SearchResults};
 pub use be_sdk_type_guest::editor::{
     EditorOperation, FromEditor, LackingEdit, PeerMessage, PeerPresence, ToEditor,
 };

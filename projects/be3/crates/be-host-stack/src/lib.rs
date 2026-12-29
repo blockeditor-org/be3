@@ -60,7 +60,6 @@ pub use platform::{Request, spawn_request};
 pub use be_block_protocol::AccountName;
 pub use changes::{ChangeWatch, Changes};
 pub use graph::{Graph, Node, Owner, Query, Scope};
-pub use names::NamedBlock;
 pub use search::SearchAsk;
 pub use seen::{EVENTS_KEPT, Frame, Part, Seen};
 pub use worker::{
@@ -2799,8 +2798,9 @@ pub fn want(owner: Owner, queries: Vec<Query>) {
     }
 }
 
-/// Names the full-text searches an owner shows (projects/be3/guides/blocks/host.md, "Search"); `searched`
-/// answers each once it ran, and again after an index it read changed (`Changes::search`).
+/// Names the searches an owner shows (projects/be3/guides/blocks/host.md, "Search"); `searched`
+/// answers each with the names it finds, then once it ran, and again after a name or an index it
+/// read changed (`Changes::search`).
 pub fn want_searches(owner: Owner, searches: Vec<SearchAsk>) {
     // Nothing asked, and nothing was: not a change, and callers say so every frame.
     let changed = with_stack(|stack| {
@@ -2821,21 +2821,22 @@ pub fn want_searches(owner: Owner, searches: Vec<SearchAsk>) {
     }
 }
 
-/// Finds the blocks, at most 50 and the best first, whose names, or the names of the blocks they lie in, hold a word starting
-/// with each word of `text`, among all this account may view
+/// What was found for `search` so far: the blocks by name first
 /// (projects/be3/guides/blocks/host.md, "The table of names").
-pub fn find_names(text: String, reply: impl FnOnce(Vec<NamedBlock>) + Send + 'static) {
-    send(Command::FindNames {
-        text,
-        reply: replies::expect(reply),
-    });
-}
-
 pub fn searched(search: &SearchAsk) -> Option<be_sdk_api::SearchResults> {
     with_seen(|seen| {
-        let mut shown = seen.searched.get(search)?.clone();
-        shown.complete &= seen.search_indexed;
-        Some(shown)
+        let hits = seen.searched.get(search);
+        let names = seen.named.found.get(search);
+        if hits.is_none() && names.is_none() {
+            return None;
+        }
+        let hits = hits.cloned().unwrap_or_default();
+        Some(be_sdk_api::SearchResults {
+            listing: names.is_some() && seen.named.listing,
+            names: names.cloned().unwrap_or_default(),
+            complete: hits.complete && seen.search_indexed,
+            ..hits
+        })
     })
     .flatten()
 }
