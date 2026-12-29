@@ -17,6 +17,20 @@ pub(crate) fn hidden(target: &str, lines: &[Rc<Line>]) -> Option<accesskit::Node
     beui_types::target::hidden(target, lines).map(|line| line.id)
 }
 
+/// Why a press on `target` would do nothing: it names a control that is disabled. A disabled text
+/// area leaves its presses to what is around it, and a point is pressed whatever is there.
+pub(crate) fn check_enabled(target: &str, lines: &[Rc<Line>]) -> Result<(), String> {
+    match beui_types::target::named(target, lines) {
+        Some(line) if line.disabled && line.role != accesskit::Role::MultilineTextInput => {
+            Err(format!(
+                "{} is disabled, so pressing it does nothing; #TEST_ID+X,Y presses there anyway",
+                line.text.trim()
+            ))
+        }
+        _ => Ok(()),
+    }
+}
+
 pub(crate) fn node<'a>(target: &str, lines: &'a [Rc<Line>]) -> Result<&'a Line, String> {
     let named = !target.starts_with('#')
         && target

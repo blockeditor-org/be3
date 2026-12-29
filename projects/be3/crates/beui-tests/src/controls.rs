@@ -43,7 +43,7 @@ pub fn TogglesFixture() -> NodeId {
         <List spacing=Space::Md>
             <Checkbox label="Remember me" checked={remember} />
             <Switch label="Lights" on={lights} />
-            <Checkbox label="Locked" checked=true disabled=true />
+            <Checkbox label="Locked" checked=true disabled=true @test_id="toggles.locked" />
             <Text>{report}</Text>
         </List>
     }
