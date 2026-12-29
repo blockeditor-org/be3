@@ -18,7 +18,10 @@ fn a_dock_window_is_one_plate_with_its_shown_tab() {
         output.main().shapes().iter().any(line)
     };
     assert!(lined(&harness.frame(Vec::new())));
-    harness.context().windows().set_hosted_effect(Some(NAME));
+    harness
+        .context()
+        .windows()
+        .set_hosted_effect(crate::WindowId::MAIN, Some(NAME));
     assert!(!lined(&harness.frame(Vec::new())));
     harness.frame(Vec::new());
     let state = harness.document().api::<DockApi>(dock).state();

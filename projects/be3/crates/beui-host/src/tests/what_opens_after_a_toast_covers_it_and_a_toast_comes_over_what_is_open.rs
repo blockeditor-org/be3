@@ -78,6 +78,7 @@ fn what_opens_after_a_toast_covers_it_and_a_toast_comes_over_what_is_open() {
             bounds: Rect::from_min_size(Pos2::ZERO, size),
             insets: Default::default(),
             covered: false,
+            effect: None,
         };
         let space = leaves.then_some(space);
         (harness.context().windows()).set_layer_space(WindowId::MAIN, space);

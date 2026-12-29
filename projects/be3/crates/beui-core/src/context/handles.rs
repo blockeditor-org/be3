@@ -574,17 +574,29 @@ impl<'a> Windows<'a> {
         self.context.inner.windows.set_keyboard_in_a_window(own)
     }
 
-    /// The effect the host draws under the program's windows (`Document::effect_panes`), by name.
-    pub fn hosted_effect(&self) -> Option<&'static str> {
-        self.context.inner.windows.hosted_effect.get()
+    /// The effect the host draws under `window` (`Document::effect_panes`), by name.
+    pub fn hosted_effect(&self, window: WindowId) -> Option<&'static str> {
+        let effects = self.context.inner.windows.hosted_effects.borrow();
+        effects.get(&window).copied()
     }
 
-    /// Says which effect the host draws. A frame that is part of any other paints as if it were
-    /// part of none.
-    pub fn set_hosted_effect(&self, name: Option<&'static str>) {
-        if self.context.inner.windows.hosted_effect.replace(name) != name {
+    /// Says which effect the host draws under `window`. A frame there that is part of any other
+    /// paints as if it were part of none. What is drawn under the layers that escape the window is
+    /// for its `LayerSpace` to say.
+    pub fn set_hosted_effect(&self, window: WindowId, name: Option<&'static str>) {
+        let mut effects = self.context.inner.windows.hosted_effects.borrow_mut();
+        let held = match name {
+            Some(name) => effects.insert(window, name),
+            None => effects.remove(&window),
+        };
+        drop(effects);
+        if held != name {
             self.context.request_repaint();
         }
+    }
+
+    pub(crate) fn hosted_effects(&self) -> be_lib_stable_hash::HashMap<WindowId, &'static str> {
+        self.context.inner.windows.hosted_effects.borrow().clone()
     }
 
     /// The layer space a host gave `window`, if any; views read their document's,

@@ -40,6 +40,7 @@ pub(crate) fn set_space(
             space.insets.bottom,
         ),
         covered,
+        effect: None,
     });
     if context.windows().layer_space(window) != space {
         context.windows().set_layer_space(window, space);

@@ -1,6 +1,7 @@
 use be_lib_geometry::{Pos2, Rect, Vec2, pos2};
 
 use crate::color::Color32;
+use crate::effect::EffectSlab;
 use crate::layout::Sides;
 use crate::window::WindowId;
 
@@ -385,6 +386,8 @@ pub struct LayerSpace {
     /// The host draws over the window (the dock it declares, hosted there), so every overlay
     /// leaves it, not only one that may go past its edges.
     pub covered: bool,
+    /// The effect the host draws under the layers that leave it, by name.
+    pub effect: Option<&'static str>,
 }
 
 impl LayerSpace {
@@ -434,6 +437,8 @@ pub struct EscapedLayer {
     pub trigger: Option<Rect>,
     pub keyboard: bool,
     pub blocks_owner: bool,
+    /// The slabs of the effect its host draws under it, bottom first, in host coordinates.
+    pub slabs: Vec<EffectSlab>,
 }
 
 /// Where an overlay of `content_size` at `placement` against `anchor_rect` goes in
