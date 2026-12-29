@@ -107,8 +107,8 @@ pub(super) async fn next_step() {
     .await;
 }
 
-pub(super) fn await_flush(sealed: std::sync::mpsc::Receiver<usize>) -> Option<usize> {
-    crate::wait_for_answer(&sealed, crate::FLUSH_TIMEOUT)
+pub(super) fn await_flush(sealed: std::sync::mpsc::Receiver<()>) {
+    crate::wait_for_answer(&sealed, crate::FLUSH_TIMEOUT);
 }
 
 /// A request the page side waits on: its future may run on any thread.

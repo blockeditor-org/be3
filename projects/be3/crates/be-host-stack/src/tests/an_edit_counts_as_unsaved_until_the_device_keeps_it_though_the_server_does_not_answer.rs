@@ -12,7 +12,7 @@ fn an_edit_counts_as_unsaved_until_the_device_keeps_it_though_the_server_does_no
     make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     wait_for_count(block, 0);
-    flush();
+    lost_now();
     assert_eq!(status().unsaved, 0);
 
     harness.relay().hold_answers(true);
@@ -62,5 +62,5 @@ fn an_edit_counts_as_unsaved_until_the_device_keeps_it_though_the_server_does_no
     );
 
     harness.relay().hold_answers(false);
-    assert_eq!(flush(), 0);
+    assert_eq!(lost_now(), 0);
 }
