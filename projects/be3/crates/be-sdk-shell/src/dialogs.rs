@@ -1,5 +1,6 @@
 use be_lib_window_system::clip::Clip;
 use be_sdk_beui::be_block::OrganizationPolicies;
+use be_sdk_beui::be_block_content::change_damaged;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::dock::TabId;
 use be_sdk_beui::beui::icons::{
@@ -31,6 +32,8 @@ pub(crate) enum OpenDialog {
     Share(Uuid),
     ArtifactSettings(Uuid),
     Unlink(Uuid),
+    /// Whether to discard what was changed in a block and cannot be sent.
+    DiscardUnsent(Uuid),
     /// The Export dialog of a block (`ShellDialog::Export`).
     Export(Uuid, ExportRequest),
     /// Whether to end the program of the window a tab shows, which stopped answering.
@@ -45,6 +48,7 @@ pub fn WorkspaceDialogs(workspace: Workspace) -> NodeId {
             <ArtifactSettingsDialog workspace={workspace} />
             <ExportDialog workspace />
             <UnlinkDialog workspace />
+            <DiscardUnsentDialog workspace />
             <UnreadableLayoutDialog workspace />
             <EndProgramDialog workspace />
         </List>
@@ -121,6 +125,35 @@ fn UnlinkDialog(workspace: Workspace) -> NodeId {
                 text="This block keeps what was generated for it, but stops being rebuilt from its source and becomes editable."
             />
             <DialogMessage text="The link and its settings cannot be restored." />
+        </Dialog>
+    }
+}
+
+#[component]
+fn DiscardUnsentDialog(workspace: Workspace) -> NodeId {
+    let block = opened(&workspace, |dialog| match dialog {
+        OpenDialog::DiscardUnsent(block) => Some(block),
+        _ => None,
+    });
+    view! {
+        <Dialog
+            open={move || block.with(Option::is_some)}
+            kind=DialogKind::Alert
+            title="Discard the damaged change?"
+            id="workspace.discard-unsent"
+            actions={vec![
+                DialogAction::destructive("Discard", move || {
+                    if let Some(block) = block.get_untracked() {
+                        workspace.host().discard_unsent(block);
+                    }
+                    workspace.close_dialog();
+                }),
+                DialogAction::cancel("Cancel"),
+            ]}
+            on_dismiss={move || workspace.close_dialog()}
+        >
+            <DialogMessage text={change_damaged("this")} />
+            <DialogMessage text="What was changed since is discarded with it, which may be all of a file that was never sent. This is kept only on this device, and cannot be brought back." />
         </Dialog>
     }
 }

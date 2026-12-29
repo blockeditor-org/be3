@@ -849,9 +849,21 @@ sends it. `Peer::write` does both.
   taken to be in the server's journal. So is the operation of a lowering whose answer never came
   (`SentLowering`): its signed records say whether it landed. An operation that
   does not read all the same (`Op::Unread`, a newer build's or a damaged one) stays as it is: the
-  drain says `Drained::Failed` of it and holds back what was made of its block since, the block's
-  making and what was made in it if that waits too, and sends the rest. How a form may grow is in
-  kept_ops.rs. `BlockParent`, `Access` and `Unplaced` are be-block-graph's own, used by all that
+  drain says `Drained::Unread` of it and holds back what was made of its block since, the block's
+  making and what was made in it if that waits too, and sends the rest. A newer build's waits for
+  the app's update. A damaged one nothing ever sends: `Peer::unsent` lists its block
+  (`Unsendable::Damaged`) though all of it stays in the outbox and shows as it is.
+  `Refs::goes` alone says what a discard takes, given what the person was shown, and the list and the
+  question's words come from it: for damage that and what was changed since, and the block itself and
+  what was made in it only where its making waits too (`UnsentBlock::whole`). `Refs::discard` takes it
+  in one write, before memory changes. What a replica still holds of it must not come back: nothing
+  of the block is kept or sealed until the host says that it is gone (`Peer::replica_gone`,
+  `Replicas::let_go_of_damaged`), and a seal begun before is dropped as it ends (`Refs::discards`).
+  A block whose making waits is listed only once the drain asked the server for it
+  (`Peer::drain_unread`), which may have taken it, its answer lost: then the making is settled, and
+  nothing goes. Until then the stack says of it, while it is open, that it is damaged
+  (`Peer::waits_damaged`). A local account takes a damaged creation as final, as it does any. How
+  a form may grow is in kept_ops.rs. `BlockParent`, `Access` and `Unplaced` are be-block-graph's own, used by all that
   is saved.
 - **A row that does not read costs no more than what it is of** (`Table::unread`, `State::load`): it
   goes and is had again where something else has what it holds, a server or what it was worked out
@@ -866,7 +878,8 @@ sends it. `Peer::write` does both.
   Edits no commit holds yet are of formats any update may change, so their rows say in which form
   they are (`EDITS_FORM`). Damaged, they close their block, which is listed among the unsent edits
   (`Unsendable::Damaged`), until the person discards them: they go then with those that stand on them
-  (`Refs::let_damaged_edits_go`), and the block opens on the rest. What else of it was not sent is
+  (`Refs::let_damaged_edits_go`), and the block opens on the rest, unless something damaged waits
+  of it too, which takes them along (`Refs::goes`). What else of it was not sent is
   listed after. Edits set aside stay, and hold
   nothing up. An announcement that was still to be sent stays until the person is told of it
   (`Peer::holds_unsent_notices`). Only what judges every block closes the organization: whom the

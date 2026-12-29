@@ -53,6 +53,8 @@ pub trait RaisedTargets {
     fn show_history(&mut self, from: Option<u64>, block: Uuid, commit: Option<[u8; 32]>) -> bool;
     /// Asks the person whether to leave `block`.
     fn leave(&mut self, block: Uuid);
+    /// Discards what this device changed in `block` and cannot send.
+    fn discard_unsent(&mut self, block: Uuid);
     /// Keeps hosting `block` after its editors close, or no longer (Keep hosting).
     fn keep_hosting(&mut self, block: Uuid, keep: bool);
     /// The artifacts the editor `from` (the root's instance and the editor) watches now
@@ -128,6 +130,7 @@ pub fn act(from: Option<(u64, u64)>, event: ServedEvent, targets: &mut impl Rais
                 }
             }
             BlockCommand::Leave => targets.leave(block),
+            BlockCommand::DiscardUnsent => targets.discard_unsent(block),
             BlockCommand::Artifact { action } => targets.artifact(block, action),
             // Only an editor of the block keeps hosting it.
             BlockCommand::KeepHosting(keep) => {

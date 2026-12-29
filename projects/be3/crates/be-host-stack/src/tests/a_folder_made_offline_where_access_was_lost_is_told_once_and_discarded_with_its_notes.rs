@@ -49,9 +49,12 @@ fn a_folder_made_offline_where_access_was_lost_is_told_once_and_discarded_with_i
     let rows = crate::unsent();
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!(
-        (rows[0].block, rows[0].name.as_deref(), rows[0].made_in),
-        (folder, Some("Plans"), 2)
+        (rows[0].block, rows[0].name.as_deref(), rows[0].whole),
+        (folder, Some("Plans"), true)
     );
+    let mut names = rows[0].made_in.clone();
+    names.sort();
+    assert_eq!(names, ["First", "Second"].map(|name| Some(name.to_owned())));
 
     with_shared_mut(|held| held.sync_error = None);
     shared.grant(Access::Edit);
@@ -64,6 +67,6 @@ fn a_folder_made_offline_where_access_was_lost_is_told_once_and_discarded_with_i
         "told again"
     );
 
-    crate::discard_unsent(folder);
+    discard_listed(folder);
     wait_until("discarded all of it", |held| held.unsent.is_empty());
 }

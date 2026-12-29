@@ -33,6 +33,10 @@ impl RaisedTargets for Targets {
         self.did.push(format!("leave {block}"));
     }
 
+    fn discard_unsent(&mut self, block: Uuid) {
+        self.did.push(format!("discard unsent {block}"));
+    }
+
     fn watch_artifacts(&mut self, from: (u64, u64), blocks: Vec<Uuid>) {
         self.did.push(format!("watch {blocks:?} from {from:?}"));
     }
@@ -90,7 +94,8 @@ fn command(block: Uuid, command: BlockCommand) -> ServedEvent {
 }
 
 /// A block an editor opens goes to the routing from it; a share or history dialog to the shell,
-/// tried in the asker's app first; leaving, and an editor closing itself, to the person; a
+/// tried in the asker's app first; leaving, and an editor closing itself, to the person;
+/// discarding what cannot be sent of a block to what keeps it; a
 /// transfer of a block between containers, whichever block, and an undo or redo, which may come
 /// to one, to the stack's transfers; and what the instance does not
 /// act on yet goes nowhere.
@@ -118,6 +123,11 @@ fn what_an_editor_raises_reaches_what_acts_on_it() {
         &mut targets,
     );
     act(from, command(block, BlockCommand::Leave), &mut targets);
+    act(
+        from,
+        command(block, BlockCommand::DiscardUnsent),
+        &mut targets,
+    );
     act(from, ServedEvent::ArtifactWatch(vec![block]), &mut targets);
     act(None, ServedEvent::ArtifactWatch(vec![block]), &mut targets);
     act(from, ServedEvent::ArtifactOutcome(Ok(())), &mut targets);
@@ -188,6 +198,7 @@ fn what_an_editor_raises_reaches_what_acts_on_it() {
             format!("dialog Share {block} from Some(7)"),
             format!("history {block} from Some(7)"),
             format!("leave {block}"),
+            format!("discard unsent {block}"),
             format!("watch [{block}] from (7, 3)"),
             "outcome Ok(()) from (7, 3)".to_owned(),
             format!("artifact {block} Regenerate"),
