@@ -470,8 +470,8 @@ struct State {
     dialog_frames: Stored<RefCell<HashMap<TabId, NodeRef>>>,
     dialog_bodies: Stored<RefCell<HashMap<TabId, NodeRef>>>,
     dialog_focus: Signal<Option<TabId>>,
-    /// The floating tab whose window or dialog the next press on it moves, or resizes by an edge
-    /// (`DockTabControl::carry_window`).
+    /// The floating tab whose window or dialog the press that comes with the next input moves, or
+    /// resizes by an edge (`DockTabControl::carry_window`).
     handed: Signal<Option<(TabId, Option<WindowEdge>)>>,
     attention: Signal<(u64, Option<TabId>)>,
     given: Signal<(u64, Option<TabId>)>,
@@ -685,7 +685,14 @@ impl DockTabDriver for State {
             }
         };
         if floats {
-            self.handed.set(Some((tab, edge)));
+            let handed = self.handed;
+            handed.set(Some((tab, edge)));
+            // Its press comes with what the dock hears next, taken there or by what lies over it.
+            after_input(move || {
+                if handed.is_alive() {
+                    handed.set(None);
+                }
+            });
         }
     }
 
@@ -724,14 +731,11 @@ impl DockTabDriver for State {
 }
 
 impl State {
-    /// What the press now down on a floating window or dialog of one of `tabs` is for, once
-    /// handed (`carry_window`): to move it, or to resize it by an edge.
-    fn take_handed(&self, tabs: impl Fn(TabId) -> bool) -> Option<Option<WindowEdge>> {
+    /// What the press now down on a floating window or dialog of one of `tabs` is for, if it was
+    /// handed to it (`carry_window`): to move it, or to resize it by an edge.
+    fn handed_to(&self, tabs: impl Fn(TabId) -> bool) -> Option<Option<WindowEdge>> {
         let (tab, edge) = self.handed.get_untracked()?;
-        tabs(tab).then(|| {
-            self.handed.set(None);
-            edge
-        })
+        tabs(tab).then_some(edge)
     }
 
     fn tab_control(&self, tab: TabId) -> DockTabControl {
@@ -5067,7 +5071,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                 window_bar.set(bar.map_or(Area::Nowhere, Area::Within));
             });
             let press = beui_components_unstyled::Press::new().on_press(move |press: PointerPress| {
-                                                    let handed = dock.take_handed(of_window);
+                                                    let handed = dock.handed_to(of_window);
                                                     let carried = handed.is_some() || dock.modifier_held(press.modifiers);
                                                     let grip = handed.flatten().map(Grip::of);
                                                     let bar = grip.is_none() && (carried || dock.over_window_bar(surface, press.pos));
@@ -5381,7 +5385,7 @@ impl DockApi {
     }
 }
 
-/// The claims of a floating window or dialog of one of `tabs`: every press while the next is
+/// The claims of a floating window or dialog of one of `tabs`: every press while one is
 /// handed to it (`carry_window`), else those with the dock's modifiers.
 fn handed_claims(dock: State, tabs: impl Fn(TabId) -> bool + 'static) -> Memo<Vec<Claim>> {
     let modified = modifier_claims(dock.drag_modifier);

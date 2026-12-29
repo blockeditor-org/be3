@@ -501,7 +501,7 @@ fn DockDialogView(dock: State, tab: TabId, parent: TabId) -> NodeId {
             let handed = Rc::new(Cell::new(false));
             let moving = Rc::clone(&handed);
             let press = beui_components_unstyled::Press::new().on_press(move |press: PointerPress| {
-                handed.set(dock.take_handed(|handed| handed == tab) == Some(None));
+                handed.set(dock.handed_to(|handed| handed == tab) == Some(None));
                 match handed.get() {
                     true => grab.call(press.pos),
                     false => dock.focus_dialog(tab),
