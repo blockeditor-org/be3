@@ -64,5 +64,12 @@ fn an_app_whose_screen_only_moves_is_told_with_what_it_hears_next() {
         window.set(520.0);
         shown_at(300.0, 260.0);
         assert_eq!(told(), before + 4, "or the window it is in");
+        let mut screens = app.state.borrow().asked.clone();
+        let space = screens[0].anchor_space.take();
+        app.show(screens.clone());
+        assert_eq!(told(), before + 5, "or has no window to hang things in");
+        screens[0].anchor_space = space;
+        app.show(screens);
+        assert_eq!(told(), before + 6, "or has one again");
     });
 }

@@ -74,6 +74,12 @@ fn an_app_with_a_view_open_is_told_where_its_screens_went_once_they_rest() {
         assert_eq!(told(), before + 1, "moved again right after");
         frame();
         assert_eq!(told(), before + 2);
+        shown_at(75.0);
+        let at_once = clock.get() + Duration::from_millis(1);
+        assert!(
+            app.wants().next.is_none_or(|next| next > at_once),
+            "the frame it draws brings the next look"
+        );
         closes();
 
         shown_at(70.0);

@@ -1718,8 +1718,9 @@ impl Embedded {
             state.now,
         );
         // A window springing back is stepped in each frame, as an animation is. Screens that moved
-        // rest once a frame goes by in which they did not.
-        if state.spring.moving() || state.moving().is_some() {
+        // rest once a frame goes by in which they did not; a frame under way brings the next look.
+        let resting = state.moving().is_some() && !state.run.pacing.in_flight();
+        if state.spring.moving() || resting {
             let springing = just_after(state.now);
             wants.next = Some(wants.next.map_or(springing, |next| next.min(springing)));
         }
@@ -4652,13 +4653,13 @@ fn only_moved(before: &[ScreenRequest], now: &[ScreenRequest]) -> bool {
     let mut both = before.iter().zip(now);
     before.len() == now.len()
         && both.all(|(before, now)| {
-            let windows = window(before).zip(window(now));
+            let same_window = window(before) == window(now);
             let mut now = now.clone();
             now.anchor_space = before.anchor_space;
             if let (Some(before), Some(now)) = (&before.frame, &mut now.frame) {
                 now.anchor = before.anchor;
             }
-            *before == now && windows.is_none_or(|(before, now)| before == now)
+            same_window && *before == now
         })
 }
 
