@@ -68,7 +68,7 @@ fn a_nested_docks_own_bar_is_declared_with_the_tab_its_group_shows() {
     }
 
     let joined = declared(&mut session).expect("the nested dock joins the declaration");
-    let nodes = session.host().dock_nodes();
+    let nodes = Surface::of(session.host().clone()).dock_nodes();
     assert!(
         !nodes.iter().any(|node| node.id == own_node("view:1")),
         "the tab that holds the nested dock gives way to it"

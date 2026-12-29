@@ -55,15 +55,16 @@ use std::rc::Rc;
 
 use be_lib_geometry::{Rect, pos2, vec2};
 use be_sdk_api::{
-    AnchorSpace, AnchoredPlacement, ChildContent, ChildLayer, ChildMode, EditorInstanceId,
-    HelloAccepted, HostTransform, Insets, LayoutCommit, OpenBlock, Opening, OpeningKind,
-    ParentView, ScreenId, ScreenRequest, SurfaceFormat, SurfaceSpec, TimedInput, TopBar, Vec2,
-    View, ViewAnchor, ViewId, ViewPlacement, ViewRef, ViewportMetrics,
+    AnchorSpace, AnchoredPlacement, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement,
+    EditorInstanceId, HelloAccepted, HostTransform, Insets, LayoutCommit, OpenBlock, Opening,
+    OpeningKind, ParentView, ScreenId, ScreenRequest, SurfaceFormat, SurfaceSpec, TimedInput,
+    TopBar, Vec2, View, ViewAnchor, ViewId, ViewPlacement, ViewRef, ViewportMetrics,
 };
 use uuid::Uuid;
 
 use crate::editor_session::EditorSession;
 use crate::screens::Screens;
+use crate::surface::Surface;
 use crate::wasm::Surfaces;
 use crate::wire::Delivery;
 use crate::{Anchored, EditorHost, Frame, ShownView, ViewHandler};
@@ -125,30 +126,33 @@ impl ViewHandler for AnchoringViews {
                     .spaces
                     .push(region.anchor_space);
                 if let Some(layer) = *self.shared.child_in.borrow() {
-                    self.host.in_view(View::anchored(layer), || {
+                    Surface::of(self.host.clone()).in_view(View::anchored(layer), || {
                         let rect = Rect::from_min_size(pos2(230.0, 140.0), vec2(30.0, 20.0));
-                        self.host.place_child(
-                            ChildContent::Rename(Uuid::from_bytes([9; 16])),
-                            rect,
-                            rect,
-                            ChildMode::Active,
-                            ChildLayer::Above,
-                            false,
-                            TopBar::Hidden,
-                            0.0,
-                            1.0,
-                            0.0,
+                        Surface::of(self.host.clone()).place_child(
+                            ChildPlacement {
+                                child: ChildId(0),
+                                content: ChildContent::Rename(Uuid::from_bytes([9; 16])),
+                                rect,
+                                clip: rect,
+                                own_frame: false,
+                                top_bar: TopBar::Hidden,
+                                corner_radius: 0.0,
+                                layer: ChildLayer::Above,
+                                mode: ChildMode::Active,
+                                intrinsic: None,
+                                fit: None,
+                                rotation: 0.0,
+                                opacity: 1.0,
+                                follows_view: false,
+                                dialog: None,
+                                docks: None,
+                                anchor: None,
+                                fullscreen: false,
+                                stands: 0,
+                                keyboard_ask: 0,
+                                insets: Insets::default(),
+                            },
                             None,
-                            None,
-                            false,
-                            None,
-                            None,
-                            false,
-                            None,
-                            false,
-                            0,
-                            0,
-                            Insets::default(),
                         )
                     });
                 }

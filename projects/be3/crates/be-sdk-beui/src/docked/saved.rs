@@ -62,7 +62,7 @@ fn keep_joined(link: &Rc<ProtocolLink>, editor: Editor) {
     });
     keep_layout(
         Rc::downgrade(link),
-        &link.host,
+        &editor.host(),
         editor,
         move || {
             pushed.track();

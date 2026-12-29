@@ -8,6 +8,7 @@ use be_sdk_api::{
 
 use crate::EditorHost;
 use crate::live::Subject;
+use crate::surface::Surface;
 
 #[derive(Default)]
 pub(crate) struct Docks {
@@ -24,19 +25,15 @@ pub(crate) struct Docks {
     owed: bool,
 }
 
-impl EditorHost {
+impl Surface {
     pub fn declare_dock(&self, declaration: Option<DockDeclaration>) {
-        self.docks.borrow_mut().declared = declaration;
-        self.changed_docks();
-    }
-
-    pub(crate) fn declares_dock(&self) -> bool {
-        self.docks.borrow().declared.is_some()
+        self.0.docks.borrow_mut().declared = declaration;
+        self.0.changed_docks();
     }
 
     /// The nodes of the dock's layout tree, as the root has it once it heard of every change.
     pub fn dock_nodes(&self) -> Vec<DockTreeNode> {
-        self.docks.borrow().tree.nodes().cloned().collect()
+        self.0.docks.borrow().tree.nodes().cloned().collect()
     }
 
     /// Changes the dock's layout tree: puts these nodes in it and takes those away, or neither
@@ -47,41 +44,41 @@ impl EditorHost {
         put: Vec<DockTreeNode>,
         gone: Vec<DockNodeId>,
     ) -> Result<bool, DockRefusal> {
-        let mut docks = self.docks.borrow_mut();
+        let mut docks = self.0.docks.borrow_mut();
         let Some(edit) = docks.tree.change(put, gone)? else {
             return Ok(false);
         };
         docks.edits.push(edit);
         drop(docks);
-        self.changed_docks();
+        self.0.changed_docks();
         Ok(true)
     }
 
     pub fn request_dock(&self, request: DockRequest) {
-        self.docks.borrow_mut().requests.push(request);
-        self.changed_docks();
+        self.0.docks.borrow_mut().requests.push(request);
+        self.0.changed_docks();
     }
 
     pub fn dock_hosted(&self) -> Option<DockHosted> {
-        self.docks.borrow().hosted.clone()
+        self.0.docks.borrow().hosted.clone()
     }
 
     pub fn take_dock_events(&self) -> Vec<DockTabEvent> {
-        std::mem::take(&mut self.docks.borrow_mut().events)
+        std::mem::take(&mut self.0.docks.borrow_mut().events)
     }
 
     pub fn child_dock(&self, child: ChildId) -> Option<Rc<DockDeclaration>> {
-        self.child_docks.borrow().declared(child)
+        self.0.child_docks.borrow().declared(child)
     }
 
     /// The layout trees of `child`'s dock and of those within it (`ChildDocks::trees`).
     pub fn child_dock_trees(&self, child: ChildId) -> Vec<ChildTree> {
-        self.child_docks.borrow().trees(child)
+        self.0.child_docks.borrow().trees(child)
     }
 
     /// Whether `child`, or one within it, changed a layout tree since the last call.
     pub fn take_child_dock_edited(&self, child: ChildId) -> bool {
-        self.child_docks.borrow_mut().take_edited(child)
+        self.0.child_docks.borrow_mut().take_edited(child)
     }
 
     /// Changes the layout tree `tree` of a child's as the user did.
@@ -91,26 +88,32 @@ impl EditorHost {
         put: Vec<DockTreeNode>,
         gone: Vec<DockNodeId>,
     ) -> Result<(), DockRefusal> {
-        if self.child_docks.borrow_mut().change(tree, put, gone)? {
-            self.changed_docks();
+        if self.0.child_docks.borrow_mut().change(tree, put, gone)? {
+            self.0.changed_docks();
         }
         Ok(())
     }
 
     /// What `child` and those within it asked since the last call.
     pub fn take_child_dock_requests(&self, child: ChildId) -> Vec<DockRequest> {
-        ChildDocks::take_requests(&self.child_docks, child)
+        ChildDocks::take_requests(&self.0.child_docks, child)
     }
 
     pub fn host_child_dock(&self, child: ChildId, hold: DockHold) {
-        if self.child_docks.borrow_mut().host(child, hold) {
-            self.changed_docks();
+        if self.0.child_docks.borrow_mut().host(child, hold) {
+            self.0.changed_docks();
         }
     }
 
     pub fn tell_child_dock(&self, child: ChildId, event: DockTabEvent) {
-        self.child_docks.borrow_mut().tell(child, event);
-        self.changed_docks();
+        self.0.child_docks.borrow_mut().tell(child, event);
+        self.0.changed_docks();
+    }
+}
+
+impl EditorHost {
+    pub(crate) fn declares_dock(&self) -> bool {
+        self.docks.borrow().declared.is_some()
     }
 
     pub fn receive_dock_updates(&self, updates: Vec<DockUpdate>) {

@@ -11,57 +11,29 @@ use crate::asked::{Asked, Task, asking};
 use crate::events::{Happened, ShellRequest};
 use crate::live::{Live, Subject, Told};
 use crate::network::{Request, Response};
+use crate::placer::Placer;
 use crate::state::{Counted, Subscription};
+use crate::surface::{DragHeard, Surface};
 use be_block_content::presence::PresenceKind;
 use be_lib_geometry::{Rect, Vec2};
 use be_lib_ready::{Pending, Ready};
-use be_sdk_api::ClipItem;
-use be_sdk_api::Insets;
-use be_sdk_api::TopBar;
+use be_sdk_api::DialogAnswer;
 use be_sdk_api::blocks::{BlockHistory, BlockSubject, BlockValue, HostingHere, OpenRequest};
 use be_sdk_api::host_services::guest as host_services;
 use be_sdk_api::network::guest as network;
 use be_sdk_api::ops::OpError;
-use be_sdk_api::shell_types::{ActionOf, ActionRun, CopiedItems, DragStart, ShellMessage};
+use be_sdk_api::shell_types::ShellMessage;
 use be_sdk_api::{
     AccessLevel, AccessListing, AccountRole, ArtifactState, BlockCommand, BlockMember, BlockParent,
-    ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, ChildStatus, DialogFrame,
-    EditorInstanceId, EditorState, Failure, FileSave, FitArea, Focus, HostPanel, HostView,
-    HostWindowId, ImportedBlock, LinkBaseWatch, Occluder, ParentView, PerformanceMeasurement,
-    RevisionsPage, RoleWatch, Stepped, StoredHead, ViewChange, ViewId, ViewPlacement, ViewState,
-    ViewTarget, Watched,
+    ChildContent, ChildId, ChildPlacement, ChildStatus, EditorInstanceId, EditorState, Failure,
+    FileSave, FitArea, Focus, HostPanel, HostView, HostWindowId, ImportedBlock, LinkBaseWatch,
+    Occluder, ParentView, PerformanceMeasurement, RevisionsPage, RoleWatch, Stepped, StoredHead,
+    ViewChange, ViewId, ViewPlacement, ViewState, ViewTarget, Watched,
 };
 pub use be_sdk_api::{BlockFilter, FileFilter, SavedFile};
-use be_sdk_type_guest::editor::{EditorOperation, FromEditor, PeerPresence, Snapshot, ToEditor};
+use be_sdk_type_guest::editor::{FromEditor, PeerPresence, Snapshot, ToEditor};
 use be_sdk_ui::BlockCatalog;
 use uuid::Uuid;
-
-/// What the editor hears of drags (`EditorHost::take_drags`).
-#[derive(Clone, Debug, PartialEq)]
-pub enum DragHeard {
-    /// Something is dragged over one of its views, or dropped there, which it answers with
-    /// `answer_drop` in that frame, if it takes it; none once it left.
-    Over(Option<be_sdk_api::shell_types::DragOver>),
-    /// What it dragged out of itself (`EditorHost::drag`) is carried no more: another editor
-    /// took it, or it was put down.
-    Ended { taken: bool },
-}
-
-/// A copy an editor started (`EditorHost::copying`).
-pub struct Copying {
-    host: EditorHost,
-    copy: u64,
-}
-
-impl Copying {
-    /// Puts `items` on the clipboard, representations of the same content, richest first,
-    /// unless something else was copied since.
-    pub fn copied(self, items: Vec<ClipItem>) {
-        let copy = self.copy;
-        self.host
-            .tell(ShellMessage::Copy(CopiedItems { copy, items }));
-    }
-}
 
 #[derive(Clone)]
 pub struct HostContent {
@@ -318,7 +290,7 @@ struct Placing {
 }
 
 #[derive(Default)]
-struct Children {
+pub(crate) struct Children {
     placing: HashMap<ViewId, Placing>,
     identities: HashMap<ChildKey, ChildId>,
     tab_views: HashMap<u64, ViewId>,
@@ -355,6 +327,22 @@ impl Children {
             }
         };
         self.placing.entry(view).or_default().used.push(key);
+        child
+    }
+
+    pub(crate) fn place(
+        &mut self,
+        view: ViewId,
+        dock_tab: Option<u64>,
+        mut placed: ChildPlacement,
+    ) -> ChildId {
+        let child = self.identify(view, dock_tab, Identity::of(&placed.content));
+        placed.child = child;
+        self.placing
+            .entry(view)
+            .or_default()
+            .placements
+            .push(placed);
         child
     }
 
@@ -424,7 +412,7 @@ pub struct EditorHost {
     /// sends them in one `tell`.
     told: Rc<RefCell<Vec<ShellMessage>>>,
     /// The number of the copy it started last.
-    copies: Rc<Cell<u64>>,
+    pub(crate) copies: Rc<Cell<u64>>,
     watches: Rc<RefCell<Watches>>,
     pub(crate) picked: Rc<Cell<bool>>,
     /// What the editor says of itself to its host and to what placed it, which its session
@@ -434,16 +422,15 @@ pub struct EditorHost {
     pub(crate) card: Rc<Cell<bool>>,
     /// Another app asked something of it since `take_asked_by_another_app`.
     asked_by_another_app: Rc<Cell<bool>>,
-    reads: Rc<Cell<u64>>,
     /// The last id given a gesture of this editor's (`LiveContent::begin_gesture`), unique
     /// across the blocks it edits.
     gestures: Rc<Cell<u64>>,
     opens: Rc<RefCell<Vec<OpenRequest>>>,
     /// What the app's manifest says this editor can do (`editors.<name>.capabilities`).
     capabilities: Rc<RefCell<crate::EditorCapabilities>>,
-    drags_heard: Rc<RefCell<Vec<DragHeard>>>,
+    pub(crate) drags_heard: Rc<RefCell<Vec<DragHeard>>>,
     /// It heard a drop it has yet to answer.
-    drop_owed: Rc<Cell<bool>>,
+    pub(crate) drop_owed: Rc<Cell<bool>>,
     hosting: Rc<Cell<Option<HostingHere>>>,
     pub(crate) happened: Rc<Happened>,
     pub(crate) focused: Rc<RefCell<Focus>>,
@@ -462,16 +449,15 @@ pub struct EditorHost {
     /// Whether the instance's own content was heard of: it arrived, or why it does not.
     heard_content: Rc<Cell<bool>>,
     /// What the account's settings on this device are read from (`opening.settings`).
-    settings_blocks: Rc<RefCell<Rc<[(Uuid, Uuid)]>>>,
+    pub(crate) settings_blocks: Rc<RefCell<Rc<[(Uuid, Uuid)]>>>,
     view_block: Rc<Cell<Option<Uuid>>>,
     view: Rc<Cell<Option<View>>>,
-    dismiss_requested: Rc<Cell<bool>>,
-    host_palette: Rc<Cell<bool>>,
+    pub(crate) host_palette: Rc<Cell<bool>>,
     performance: Arc<Mutex<Vec<PerformanceRecord>>>,
-    showing: Rc<Cell<Option<be_sdk_api::View>>>,
+    pub(crate) showing: Rc<Cell<Option<be_sdk_api::View>>>,
     /// The rect of its content in each view, as it last said.
     contents: Rc<RefCell<HashMap<ViewId, Rect>>>,
-    children: Rc<RefCell<Children>>,
+    pub(crate) children: Rc<RefCell<Children>>,
     child_statuses: Rc<RefCell<HashMap<ChildId, ChildStatus>>>,
     presenting: Rc<Cell<bool>>,
     on_canvas: Rc<Cell<bool>>,
@@ -480,10 +466,9 @@ pub struct EditorHost {
     child_details: Rc<RefCell<HashSet<ChildId>>>,
     child_focuses: Rc<RefCell<HashSet<ChildId>>>,
     /// Each view's menu, with the actions it names.
-    menus: Rc<RefCell<std::collections::BTreeMap<ViewId, ViewState>>>,
+    pub(crate) menus: Rc<RefCell<std::collections::BTreeMap<ViewId, ViewState>>>,
     /// A menu changed since `take_menus_changed`.
-    menus_changed: Rc<Cell<bool>>,
-    menu_picks: Rc<RefCell<Vec<(ViewId, String)>>>,
+    pub(crate) menus_changed: Rc<Cell<bool>>,
     chrome: Rc<Cell<Option<bool>>>,
     placed_content: Rc<Cell<Option<Rect>>>,
     frame_anchor: Rc<Cell<Option<Rect>>>,
@@ -566,33 +551,15 @@ impl EditorHost {
         self.changed();
     }
 
-    /// Tells of each change of the docks: what hosts the editor's own, what the root changed in it
-    /// or asks of it, and what the children declare in theirs.
-    pub fn dock_changes(&self) -> Live<()> {
-        Live::new(self.told(), Subject::Docks, || ())
-    }
-
     /// A flag raised whenever anything the editor mirrors from the host changes, or the
     /// graph defers a change until the next frame, and raised to begin with: an editor's
     /// frame reads the host only when its flag is up, and takes it down.
-    pub fn change_flag(&self) -> Rc<Cell<bool>> {
+    pub(crate) fn change_flag(&self) -> Rc<Cell<bool>> {
         self.told().flag()
     }
 
     pub(crate) fn changed(&self) {
         self.told().raise();
-    }
-
-    /// How many times anything read the state the host pushed (every getter an editor's
-    /// frame can reach counts). A test hook: tests check an editor's frame with nothing
-    /// pushed reads nothing.
-    #[doc(hidden)]
-    pub fn reads(&self) -> u64 {
-        self.reads.get()
-    }
-
-    fn read(&self) {
-        self.reads.set(self.reads.get() + 1);
     }
 
     /// An id for a new gesture of this editor's.
@@ -761,6 +728,7 @@ impl EditorHost {
 
     /// What the editor says of itself.
     pub(crate) fn said(&self) -> std::cell::Ref<'_, EditorState> {
+        self.said.borrow_mut().handles_dismiss = self.happened.dismissals.heard();
         self.said.borrow()
     }
 
@@ -1026,32 +994,11 @@ impl EditorHost {
         }
     }
 
-    /// Drags something out of the editor, held by a pointer pressing one of its views: the host
-    /// carries it over any editor from here on, and answers with `DragHeard::Ended`. None takes
-    /// back what it dragged, which is gone.
-    pub fn drag(&self, start: Option<DragStart>) {
-        self.tell(ShellMessage::Drag(start));
-    }
-
-    /// Where the editor put what was dropped on it, in the points of the view it was dropped on,
-    /// or that it did not take it (none). A drop it has not answered by the end of the frame it
-    /// heard it in, it did not take.
-    pub fn answer_drop(&self, put: Option<Rect>) {
-        self.drop_owed.set(false);
-        self.tell(ShellMessage::Dropped(put));
-    }
-
     /// Answers a drop the editor left unanswered this frame: it did not take it.
     pub(crate) fn refuse_owed_drop(&self) {
         if self.drop_owed.get() {
-            self.answer_drop(None);
+            Surface::of(self.clone()).answer_drop(None);
         }
-    }
-
-    /// What it heard of drags since this was last taken, in order: each comes with a
-    /// frame.
-    pub fn take_drags(&self) -> Vec<DragHeard> {
-        std::mem::take(&mut self.drags_heard.borrow_mut())
     }
 
     pub(crate) fn drag_heard(&self, heard: DragHeard) {
@@ -1213,7 +1160,6 @@ impl EditorHost {
     }
 
     pub fn editable(&self) -> bool {
-        self.read();
         self.editable.get()
     }
 
@@ -1229,22 +1175,10 @@ impl EditorHost {
         self.update_content(None, ToEditor::Snapshot(content.snapshot()));
     }
 
-    pub fn set_content_of(&self, block: Uuid, content: HostContent) {
-        self.update_content(Some(block), ToEditor::Snapshot(content.snapshot()));
-    }
-
-    pub fn push_content_operations(&self, operations: Vec<EditorOperation>) {
-        self.update_content(None, ToEditor::Operations(operations));
-    }
-
-    pub fn push_content_operations_of(&self, block: Uuid, operations: Vec<EditorOperation>) {
-        self.update_content(Some(block), ToEditor::Operations(operations));
-    }
-
     /// Takes what a replica sent, and says whether it is for a frame to tell of. The replica's
     /// answers to the editor's own edits are not, unless it took one otherwise than it was
     /// made: the editor shows them already.
-    pub fn receive_from_replica(&self, block: Option<Uuid>, message: ToEditor) -> bool {
+    pub(crate) fn receive_from_replica(&self, block: Option<Uuid>, message: ToEditor) -> bool {
         if let ToEditor::Operations(operations) = &message
             && operations.iter().all(|operation| operation.mine)
             && !self.content_updates.borrow().contains_key(&block)
@@ -1300,12 +1234,11 @@ impl EditorHost {
         self.changed();
     }
 
-    pub fn updated_content(&self) -> Vec<Option<Uuid>> {
-        self.read();
+    pub(crate) fn updated_content(&self) -> Vec<Option<Uuid>> {
         self.content_updates.borrow().keys().copied().collect()
     }
 
-    pub fn take_content_updates(&self, block: Option<Uuid>) -> Vec<ToEditor> {
+    pub(crate) fn take_content_updates(&self, block: Option<Uuid>) -> Vec<ToEditor> {
         self.content_updates
             .borrow_mut()
             .remove(&block)
@@ -1349,7 +1282,7 @@ impl EditorHost {
     /// from then on, and what it says of the block reaches it. The replica answers whatever joins
     /// an editor with the content, so asking for the content is always what does. Another block's
     /// is joined as it is followed.
-    pub fn hear_of(&self) {
+    pub(crate) fn hear_of(&self) {
         if self.own_content.get() == OwnContent::Unasked {
             self.request_content_resend(None);
         }
@@ -1436,29 +1369,6 @@ impl EditorHost {
         );
     }
 
-    pub fn take_content_operations(&self) -> Vec<Vec<u8>> {
-        self.take_operations_where(None)
-    }
-
-    pub fn take_content_operations_of(&self, block: Uuid) -> Vec<Vec<u8>> {
-        self.take_operations_where(Some(block))
-    }
-
-    fn take_operations_where(&self, block: Option<Uuid>) -> Vec<Vec<u8>> {
-        let mut held = self.content_operations.borrow_mut();
-        let (taken, kept) = std::mem::take(&mut *held)
-            .into_iter()
-            .partition::<Vec<_>, _>(|(target, _)| *target == block);
-        *held = kept;
-        taken
-            .into_iter()
-            .filter_map(|(_, outgoing)| match outgoing {
-                FromEditor::Operate { operation, .. } => Some(operation),
-                _ => None,
-            })
-            .collect()
-    }
-
     pub(crate) fn take_outgoing(
         &self,
         mut send: impl FnMut(Option<Uuid>, FromEditor) -> Option<FromEditor>,
@@ -1520,7 +1430,7 @@ impl EditorHost {
         }
     }
 
-    pub fn request_content_resend(&self, block: Option<Uuid>) {
+    pub(crate) fn request_content_resend(&self, block: Option<Uuid>) {
         if block.is_none() {
             self.own_content.set(OwnContent::Coming);
         }
@@ -1530,11 +1440,6 @@ impl EditorHost {
         }
         drop(requests);
         self.waker.wake();
-    }
-
-    #[cfg(test)]
-    pub(crate) fn take_content_resend_requests(&self) -> Vec<Option<Uuid>> {
-        std::mem::take(&mut self.resend_requests.borrow_mut())
     }
 
     /// Whether an editor of the instance reads its own content, which has yet to arrive.
@@ -1607,7 +1512,7 @@ impl EditorHost {
         self.waker.wake();
     }
 
-    pub fn show_presence(&self, block: Option<Uuid>, kind: Uuid, value: Option<Vec<u8>>) {
+    pub(crate) fn show_presence(&self, block: Option<Uuid>, kind: Uuid, value: Option<Vec<u8>>) {
         if block.is_none() {
             self.hear_of();
         }
@@ -1666,7 +1571,7 @@ impl EditorHost {
         std::mem::take(&mut *self.sent_to_peers.borrow_mut())
     }
 
-    pub fn take_replaced_content(&self) -> Vec<ReplacedContent> {
+    pub(crate) fn take_replaced_content(&self) -> Vec<ReplacedContent> {
         std::mem::take(&mut self.replaced.borrow_mut())
     }
 
@@ -1701,13 +1606,11 @@ impl EditorHost {
         self.view_block.set(view_block);
     }
 
-    pub fn view(&self) -> Option<Rect> {
-        self.read();
+    pub(crate) fn view(&self) -> Option<Rect> {
         self.framed_view().map(|view| view.rect)
     }
 
-    pub fn view_scale(&self) -> Option<f32> {
-        self.read();
+    pub(crate) fn view_scale(&self) -> Option<f32> {
         self.framed_view().map(|view| view.scale)
     }
 
@@ -1733,11 +1636,11 @@ impl EditorHost {
         self.tell(ShellMessage::ChangeView(ViewChange::Zoom(factor)));
     }
 
-    pub fn show_view(&self, target: ViewTarget) {
+    pub(crate) fn show_view(&self, target: ViewTarget) {
         self.tell(ShellMessage::ChangeView(ViewChange::Show(target)));
     }
 
-    pub fn keep_fitted(&self, area: Option<FitArea>) {
+    pub(crate) fn keep_fitted(&self, area: Option<FitArea>) {
         self.tell(ShellMessage::ChangeView(ViewChange::KeepFitted(area)));
     }
 
@@ -1745,18 +1648,12 @@ impl EditorHost {
         self.tell(ShellMessage::ChangeView(ViewChange::Fit));
     }
 
-    pub fn pan_drag_view(&self) {
+    pub(crate) fn pan_drag_view(&self) {
         self.tell(ShellMessage::ChangeView(ViewChange::PanDrag));
     }
 
-    fn shown_view(&self) -> Option<ViewId> {
+    pub(crate) fn shown_view(&self) -> Option<ViewId> {
         self.showing.get().map(|shown| shown.id)
-    }
-
-    /// Says whether the editor takes what is dragged over it where it is now, which the cursor
-    /// shows.
-    pub fn accept_drag(&self, accepted: bool) {
-        self.say(|said| said.accepts_drag = accepted);
     }
 
     /// As its session does; a test harness sets it for the views it shows.
@@ -1975,13 +1872,13 @@ impl EditorHost {
         Asked::of(self.ask(|| network::open_url(url)))
     }
 
-    pub fn request_frame_in(&self, delay: Duration) {
+    pub(crate) fn request_frame_in(&self, delay: Duration) {
         let mut next = self.next_frame.borrow_mut();
         let held = next.entry(self.shown_view()).or_insert(delay);
         *held = (*held).min(delay);
     }
 
-    pub fn take_frame_request(&self, view: ViewId) -> Option<Duration> {
+    pub(crate) fn take_frame_request(&self, view: ViewId) -> Option<Duration> {
         let mut next = self.next_frame.borrow_mut();
         let own = next.remove(&Some(view));
         let any = next.remove(&None);
@@ -1989,16 +1886,14 @@ impl EditorHost {
     }
 
     pub(crate) fn chrome_shown(&self) -> bool {
-        self.read();
         self.chrome.get().unwrap_or(true)
     }
 
     pub(crate) fn placed_content(&self) -> Option<Rect> {
-        self.read();
         self.placed_content.get()
     }
 
-    pub fn set_placed_content(&self, placed: Option<Rect>) {
+    pub(crate) fn set_placed_content(&self, placed: Option<Rect>) {
         if self.placed_content.replace(placed) != placed {
             self.changed();
         }
@@ -2007,18 +1902,6 @@ impl EditorHost {
     pub fn set_chrome_shown(&self, chrome: bool) {
         if self.chrome.replace(Some(chrome)) != Some(chrome) {
             self.changed();
-        }
-    }
-
-    /// Starts a copy, which takes the place of every one started before it, in this app or
-    /// another, and holds what `Copying::copied` hands it once that is rendered.
-    pub fn copying(&self) -> Copying {
-        let copy = self.copies.get() + 1;
-        self.copies.set(copy);
-        self.tell(ShellMessage::Copying(copy));
-        Copying {
-            host: self.clone(),
-            copy,
         }
     }
 
@@ -2038,13 +1921,9 @@ impl EditorHost {
     }
 
     /// Asks to close the artifact's settings the editor shows, storing `settings` on the artifact.
-    pub fn apply_settings(&self, settings: Vec<u8>) {
+    pub(crate) fn apply_settings(&self, settings: Vec<u8>) {
         self.tell(ShellMessage::ApplySettings(settings));
         self.changed();
-    }
-
-    pub fn leave_frame(&self) {
-        self.tell(ShellMessage::LeaveFrame);
     }
 
     /// Tells the person that something they asked for failed: `message` says what and why,
@@ -2062,29 +1941,6 @@ impl EditorHost {
         self.changed();
     }
 
-    /// Asks the host to show the details of what the editor shows.
-    pub fn show_details(&self) {
-        self.tell(ShellMessage::Details);
-        self.changed();
-    }
-
-    /// The menu of the editor's view `view`, with the actions it names, whether or not the view
-    /// describes them too (`Frame::actions`).
-    pub fn set_menu(&self, view: ViewId, menu: ViewState) {
-        let mut menus = self.menus.borrow_mut();
-        let held = menus.get(&view);
-        if held.map_or(menu.menu.is_empty(), |held| *held == menu) {
-            return;
-        }
-        match menu.menu.is_empty() {
-            true => menus.remove(&view),
-            false => menus.insert(view, menu),
-        };
-        drop(menus);
-        self.menus_changed.set(true);
-        self.changed();
-    }
-
     pub(crate) fn menus(&self) -> Ref<'_, std::collections::BTreeMap<ViewId, ViewState>> {
         self.menus.borrow()
     }
@@ -2094,7 +1950,6 @@ impl EditorHost {
     }
 
     pub fn frame_anchor(&self) -> Option<Rect> {
-        self.read();
         self.frame_anchor.get()
     }
 
@@ -2113,66 +1968,23 @@ impl EditorHost {
         {
             self.changed();
         }
-        self.menu_picks.borrow_mut().push((view, id));
-        match view.is_main() {
-            true => self.changed(),
-            false => self.told().changed(Subject::Docks),
-        }
-    }
-
-    pub fn take_menu_picks(&self, view: ViewId) -> Vec<String> {
-        let mut taken = Vec::new();
-        self.menu_picks.borrow_mut().retain(|(held, id)| {
-            let here = *held == view;
-            if here {
-                taken.push(id.clone());
-            }
-            !here
-        });
-        taken
-    }
-
-    pub fn take_view_menu_picks(&self) -> Vec<(ViewId, String)> {
-        let mut taken = Vec::new();
-        self.menu_picks.borrow_mut().retain(|(held, id)| {
-            let here = !held.is_main();
-            if here {
-                taken.push((*held, id.clone()));
-            }
-            !here
-        });
-        taken
-    }
-
-    /// Runs the command `id` of what the editor placed, which it shows a menu of: a child's, or
-    /// a tab's of its dock.
-    pub fn run_action_of(&self, of: ActionOf, id: String) {
-        // The session says where that is (`EditorSession::outbound`).
-        self.tell(ShellMessage::RunAction(ActionRun {
-            of,
-            id,
-            anchor: None,
-        }));
+        self.happened.menu_picks.came((view, id));
         self.changed();
     }
 
     pub(crate) fn presenting(&self) -> bool {
-        self.read();
         self.presenting.get()
     }
 
     pub(crate) fn on_canvas(&self) -> bool {
-        self.read();
         self.on_canvas.get()
     }
 
     pub(crate) fn on_phone(&self) -> bool {
-        self.read();
         self.on_phone.get()
     }
 
     pub(crate) fn visible(&self) -> bool {
-        self.read();
         self.visible.get()
     }
 
@@ -2180,7 +1992,7 @@ impl EditorHost {
         self.say(|said| said.presents = presenting);
     }
 
-    pub fn occlude(&self, rect: Rect) {
+    pub(crate) fn occlude(&self, rect: Rect) {
         let view = self.shown_view().unwrap_or(ViewId::MAIN);
         let mut children = self.children.borrow_mut();
         let placing = children.placing.entry(view).or_default();
@@ -2188,97 +2000,13 @@ impl EditorHost {
         placing.occluders.push(Occluder { after, rect });
     }
 
-    pub fn place_child(
-        &self,
-        content: ChildContent,
-        rect: Rect,
-        clip: Rect,
-        mode: ChildMode,
-        layer: ChildLayer,
-        own_frame: bool,
-        top_bar: TopBar,
-        rotation: f32,
-        opacity: f32,
-        corner_radius: f32,
-        intrinsic: Option<Vec2>,
-        fit: Option<Vec2>,
-        follows_view: bool,
-        dialog: Option<DialogFrame>,
-        dock_tab: Option<u64>,
-        docks: bool,
-        anchor: Option<Rect>,
-        fullscreen: bool,
-        stands: u32,
-        keyboard_ask: u64,
-        insets: Insets,
-    ) -> ChildId {
-        let view = self.shown_view().unwrap_or(ViewId::MAIN);
-        let placed = rect;
-        let clip = clip
-            .intersect(be_lib_geometry::Rotation::new(placed.center(), rotation).bounds(placed));
-        let docks = dock_tab.filter(|_| docks && matches!(content, ChildContent::Block { .. }));
-        let mut children = self.children.borrow_mut();
-        let child = children.identify(view, dock_tab, Identity::of(&content));
-        children
-            .placing
-            .entry(view)
-            .or_default()
-            .placements
-            .push(ChildPlacement {
-                child,
-                content,
-                rect: placed,
-                clip,
-                own_frame,
-                top_bar,
-                corner_radius: corner_radius.max(0.0),
-                layer,
-                mode,
-                intrinsic: intrinsic.map(|size| Vec2 {
-                    x: size.x.max(0.0),
-                    y: size.y.max(0.0),
-                }),
-                fit: fit.map(|size| Vec2 {
-                    x: size.x.max(0.0),
-                    y: size.y.max(0.0),
-                }),
-                rotation,
-                opacity: opacity.clamp(0.0, 1.0),
-                follows_view,
-                dialog,
-                docks,
-                anchor,
-                fullscreen,
-                stands,
-                keyboard_ask,
-                insets,
-            });
-        child
-    }
-
-    pub fn child_status(&self, child: ChildId) -> Option<ChildStatus> {
-        self.read();
+    pub(crate) fn child_status(&self, child: ChildId) -> Option<ChildStatus> {
         self.child_statuses.borrow().get(&child).cloned()
     }
 
-    pub fn handles_dismiss(&self, handles: bool) {
-        self.say(|said| said.handles_dismiss = handles);
-    }
-
-    /// The person asked to try this child again, whose app stopped on it too often
-    /// (`ChildState::reopens`).
-    pub fn reopen_child(&self, child: ChildId) {
-        self.tell(ShellMessage::ReopenChild(child));
-        self.changed();
-    }
-
     pub(crate) fn request_dismiss(&self) {
-        self.dismiss_requested.set(true);
+        self.happened.dismissals.came(());
         self.changed();
-    }
-
-    pub fn take_dismiss_request(&self) -> bool {
-        self.dismiss_requested.take()
     }
 
     pub fn take_opens(&self) -> Vec<OpenRequest> {
@@ -2288,12 +2016,6 @@ impl EditorHost {
     pub(crate) fn set_block_types(&self, catalog: Rc<BlockCatalog>) {
         *self.block_types.borrow_mut() = catalog;
         self.told().changed(Subject::Catalog);
-    }
-
-    /// Every block the account's settings on this device are read from, with its type, as the
-    /// editor opened (`be_block::root_settings::read_from`).
-    pub fn settings_blocks(&self) -> Rc<[(Uuid, Uuid)]> {
-        Rc::clone(&self.settings_blocks.borrow())
     }
 
     pub(crate) fn set_settings_blocks(&self, blocks: Rc<[(Uuid, Uuid)]>) {
@@ -2320,7 +2042,7 @@ impl EditorHost {
         self.organization.get()
     }
 
-    pub fn set_offers_share(&self, offered: bool) {
+    pub(crate) fn set_offers_share(&self, offered: bool) {
         self.offers_share.0.set(offered);
     }
 
@@ -2350,14 +2072,18 @@ impl EditorHost {
         }
     }
 
-    pub fn flush_changes(&self) {
-        self.read();
+    pub(crate) fn flush_changes(&self) {
         self.told().flush();
     }
 
     /// Tells the callbacks of what happened (`Happened`), at the end of the editor's turn.
     pub(crate) fn tell_happened(&self, settle: fn()) {
         self.happened.tell(settle);
+        // The host dismisses a dialog that hears no dismissal itself: one it asked of a callback
+        // gone by now is answered as it would have.
+        if self.happened.dismissals.forget_unheard() {
+            Placer::of(self.clone()).close(DialogAnswer::Dismissed);
+        }
     }
 
     pub fn defer_changes_unless(&self, ready: impl Fn() -> bool + 'static) {
@@ -2426,20 +2152,13 @@ impl EditorHost {
         self.changed();
     }
 
-    pub fn report_content(&self, rect: Rect) {
+    pub(crate) fn report_content(&self, rect: Rect) {
         let view = self.shown_view().unwrap_or(ViewId::MAIN);
         self.contents.borrow_mut().insert(view, rect);
     }
 
     pub(crate) fn take_content(&self, view: ViewId) -> Option<Rect> {
         self.contents.borrow_mut().remove(&view)
-    }
-
-    pub fn in_view<R>(&self, view: be_sdk_api::View, within: impl FnOnce() -> R) -> R {
-        let held = self.showing.replace(Some(view));
-        let done = within();
-        self.showing.set(held);
-        done
     }
 
     pub(crate) fn begin_view(&self, view: ViewId) {
@@ -2469,7 +2188,7 @@ impl EditorHost {
         (placing.placements, placing.occluders)
     }
 
-    pub fn set_child_statuses(&self, statuses: Vec<ChildStatus>) {
+    pub(crate) fn set_child_statuses(&self, statuses: Vec<ChildStatus>) {
         let mut current = self.child_statuses.borrow_mut();
         for status in statuses {
             current.insert(status.child, status);
@@ -2478,18 +2197,18 @@ impl EditorHost {
         self.changed();
     }
 
-    pub fn retain_child_statuses(&self, live: &HashSet<ChildId>) {
+    pub(crate) fn retain_child_statuses(&self, live: &HashSet<ChildId>) {
         self.child_statuses
             .borrow_mut()
             .retain(|child, _| live.contains(child));
     }
 
-    pub fn set_on_canvas(&self, on_canvas: bool) {
+    pub(crate) fn set_on_canvas(&self, on_canvas: bool) {
         self.on_canvas.set(on_canvas);
         self.changed();
     }
 
-    pub fn set_on_phone(&self, on_phone: bool) {
+    pub(crate) fn set_on_phone(&self, on_phone: bool) {
         self.on_phone.set(on_phone);
         self.changed();
     }
@@ -2504,13 +2223,11 @@ impl EditorHost {
         self.changed();
     }
 
-    pub fn take_child_details(&self, child: ChildId) -> bool {
-        self.read();
+    pub(crate) fn take_child_details(&self, child: ChildId) -> bool {
         self.child_details.borrow_mut().remove(&child)
     }
 
-    pub fn take_child_focus(&self, child: ChildId) -> bool {
-        self.read();
+    pub(crate) fn take_child_focus(&self, child: ChildId) -> bool {
         self.child_focuses.borrow_mut().remove(&child)
     }
 
@@ -2522,12 +2239,6 @@ impl EditorHost {
     pub(crate) fn push_child_details(&self, child: ChildId) {
         self.child_details.borrow_mut().insert(child);
         self.changed();
-    }
-
-    /// Whether the host draws the command palette (`open-block.host-palette`), so the frame
-    /// keeps none of its own and asks for the host's with `open_palette`.
-    pub fn host_palette(&self) -> bool {
-        self.host_palette.get()
     }
 
     pub fn set_host_palette(&self, host_palette: bool) {

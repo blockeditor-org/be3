@@ -138,7 +138,7 @@ pub fn FailedChild(editor: Editor, state: ReadSignal<ChildState>) -> NodeId {
                     <Button
                         label="Try again"
                         @test_id={"editor.child.reopen"}
-                        on_click={move || editor.host().reopen_child(child.get_untracked())}
+                        on_click={move || editor.surface().reopen_child(child.get_untracked())}
                     />
                 }}
             />

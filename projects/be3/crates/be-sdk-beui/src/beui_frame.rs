@@ -5,6 +5,7 @@ use std::rc::Rc;
 use be_sdk_api::blocks::HostingHere;
 use be_sdk_api::{MenuAction, MenuEntry, MenuPin, MenuSubmenu, ViewState};
 use beui::NodeId;
+use beui::dock::TabId;
 use beui::icons::{
     ICON_DOWNLOAD, ICON_INFO, ICON_PENCIL_LINE, ICON_RADIO_TOWER, ICON_REDO_2, ICON_SHARE_2,
     ICON_TERMINAL, ICON_UNDO_2, ICON_X,
@@ -16,6 +17,7 @@ use beui::{Key, KeyAt, KeyPhase, Pos2, Rect, Vec2, pos2};
 
 use crate::chrome::ChromeRoot;
 use crate::docked::DockedTabs;
+use crate::keep;
 use crate::picking::Pickers;
 use crate::{BlockHistory, BlockInfo, BlockList, BlockQuery, Editor, LiveExt};
 
@@ -75,10 +77,6 @@ impl BeuiFrame {
         self.exit.clone()
     }
 
-    pub fn menu(&self) -> Rc<RefCell<Vec<MenuNode>>> {
-        Rc::clone(&self.menu)
-    }
-
     pub(crate) fn listed(&self) -> ReadSignal<Vec<MenuNode>> {
         self.listed.read_only()
     }
@@ -108,7 +106,7 @@ pub(crate) fn FrameChrome(
     beui::dock::provide_dock_shows_through(create_memo(move || placed.get().is_some()));
     let palette = create_signal(false);
     let host = editor.host();
-    let host_palette = host.host_palette();
+    let host_palette = editor.surface().host_palette();
     let asking = host.clone();
     let opener = Action::new(
         "editor.palette",
@@ -126,6 +124,7 @@ pub(crate) fn FrameChrome(
         true => opener.detached(),
         false => opener.register(),
     };
+    let (picked, picking) = (Rc::clone(&chrome.menu), Rc::clone(&docked));
     let releasing = Rc::clone(&docked);
     let hosting = Rc::clone(&docked);
     create_effect(move || {
@@ -200,6 +199,16 @@ pub(crate) fn FrameChrome(
             />
         </Layers>
     };
+    // The one that hears picks, so that each reaches the menu it was made in. Set once the frame's
+    // menu is there, as it hears those kept until now.
+    keep(
+        editor
+            .surface()
+            .on_menu_pick(move |(view, id)| match view.is_main() {
+                true => run_menu_pick(&picked, &id),
+                false => picking.pick(TabId::new(view.0), &id),
+            }),
+    );
     root.take()
         .expect("view() builds its root synchronously")
         .holding(frame)
@@ -538,7 +547,7 @@ fn frame_actions(
     FrameActions {
         content,
         details: Action::new("editor.details", "File details", move || {
-            editor.host().show_details()
+            editor.surface().show_details()
         })
         .glyph(ICON_INFO)
         .register(),
@@ -652,13 +661,13 @@ pub(crate) fn FrameMenu(
         }
         tidy_menu(listed)
     });
-    let host = editor.host();
+    let surface = editor.surface();
     create_effect(move || {
         let menu = menu.get();
         let said = published_menu(&menu);
         *published.borrow_mut() = menu.clone();
         untrack(|| listed.set(menu));
-        host.set_menu(be_sdk::ViewId::MAIN, said);
+        surface.set_menu(be_sdk::ViewId::MAIN, said);
     });
     view! {
         <List spacing=Space::None />
