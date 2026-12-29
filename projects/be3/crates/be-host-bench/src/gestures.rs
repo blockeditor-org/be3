@@ -20,6 +20,8 @@ const FILTER: &str = "SearchInput \"Filter files\"";
 /// Where the files are, beside the open block.
 const LIST: &str = "130,400";
 const PALETTE: &str = "Dialog \"Command palette\"";
+/// The search field of the picker of where to go.
+const PICKER: &str = "#picker.search";
 /// The kinds of block opened, as the documents are named, and what shows once one opened.
 pub const KINDS: [(&str, &str); 4] = [
     ("text", "Label value=\"The quick brown"),
@@ -203,6 +205,16 @@ impl Host {
         self.run(&["key", "ctrl+shift+p"])?;
         self.run(&["wait", PALETTE])?;
         self.twice("type in the palette", &["type", "s"], None, &[])?;
+        self.run(escape)?;
+        self.twice(
+            "open the picker",
+            &["key", "ctrl+k"],
+            Some(&[PICKER]),
+            &[escape, &["wait", "not", PICKER]],
+        )?;
+        self.run(&["key", "ctrl+k"])?;
+        self.run(&["wait", PICKER])?;
+        self.twice("type in the picker", &["type", "s"], None, &[])?;
         self.run(escape)?;
         self.twice(
             "open the new menu",
