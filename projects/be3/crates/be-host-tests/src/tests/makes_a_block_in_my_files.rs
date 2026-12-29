@@ -12,8 +12,8 @@ fn makes_a_block_in_my_files() {
     host.run(&["settle"]);
     host.click(NEW);
     host.click(NEW_IN_MY_FILES);
-    host.wait("#picker.more");
-    host.click("MenuItem \"Canvas\"");
+    host.wait("#picker.search");
+    choose_type(&mut host, "Canvas");
     // The root names the canvas's pane after its app, as be-host does.
     host.wait("Pane \"Canvas\"");
     host.wait("#infinite-canvas.dock.block");

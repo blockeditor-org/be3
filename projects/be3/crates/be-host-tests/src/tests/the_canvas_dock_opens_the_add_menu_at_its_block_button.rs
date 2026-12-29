@@ -9,9 +9,9 @@ fn the_canvas_dock_opens_the_add_menu_at_its_block_button() {
     let (button_x, button_y, button_width, _) = host.place("#infinite-canvas.dock.block");
 
     host.click("#infinite-canvas.dock.block");
-    host.wait("#picker.more");
-    let (more_x, _, _, _) = host.place("#picker.more");
-    let (_, import_y, _, import_height) = host.place("#picker.import");
+    host.wait("#picker.search");
+    let (more_x, _, _, _) = host.place("#picker.search");
+    let (_, import_y, _, import_height) = host.place("#picker.new.import");
     assert!(
         import_y + import_height <= button_y && import_y + import_height > button_y - 40.0,
         "the menu stands just above the button, ending at {} over {button_y}",
@@ -28,6 +28,6 @@ fn the_canvas_dock_opens_the_add_menu_at_its_block_button() {
     );
     host.snapshot("the_canvas_dock_opens_the_add_menu_at_its_block_button");
     host.key("Escape");
-    host.gone("#picker.more");
+    host.gone("#picker.search");
     host.close();
 }

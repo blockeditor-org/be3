@@ -7,11 +7,11 @@ fn clicking_away_from_the_add_picker_my_files_opened_closes_it() {
     let mut host = HostTest::start(Options::default());
     host.click("TreeItem \"My files\"");
     host.click("#file-tree.new");
-    host.wait("#picker.more");
+    host.wait("#picker.search");
     host.run(&["click", "1000,650"]);
     host.run(&["settle"]);
     assert!(
-        !host.shown("#picker.more"),
+        !host.shown("#picker.search"),
         "a press outside the picker closes it"
     );
     host.close();
