@@ -9,7 +9,7 @@ use be_sdk_beui::beui::icons::{ICON_CHECK, ICON_FLAG, ICON_X};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Vec2};
-use be_sdk_beui::{Editor, EditorExt, LiveExt, LoadingPane};
+use be_sdk_beui::{Creation, CreationDialog, Editor, EditorExt, LiveExt, LoadingPane};
 use tabletop_api::{Board, Control, GameActionOption, GameScreen, Gesture, Spot};
 
 mod annotations;
@@ -608,8 +608,6 @@ fn ChoiceButtons(play: Play) -> NodeId {
 pub(crate) trait GameCreationModel {
     fn choose_staged(&self, index: usize);
     fn choose_module(&self);
-    fn accept(&self);
-    fn cancel(&self);
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -637,7 +635,8 @@ pub(crate) struct CreationSnapshot {
 
 #[component]
 pub(crate) fn GameCreation(
-    creation: Stored<Rc<dyn GameCreationModel>>,
+    creation: Creation,
+    model: Stored<Rc<dyn GameCreationModel>>,
     snapshot: ReadSignal<CreationSnapshot>,
 ) -> NodeId {
     let games = create_memo(move || snapshot.get().games);
@@ -661,22 +660,9 @@ pub(crate) fn GameCreation(
         true => TextColor::Danger,
         false => TextColor::Muted,
     });
-    let accepted = create_signal(false);
+    let ready = move || snapshot.with(|snapshot| snapshot.ready);
     view! {
-        <DialogBody
-            title="New Game"
-            id="creation"
-            actions={vec![
-                DialogAction::cancel("Cancel"),
-                DialogAction::primary("Create", move || {
-                    accepted.set(true);
-                    creation.value().accept();
-                })
-                .disabled(move || snapshot.with(|snapshot| !snapshot.ready))
-                .busy(accepted),
-            ]}
-            on_dismiss={move || creation.value().cancel()}
-        >
+        <CreationDialog creation title="New Game" ready>
             <List spacing=Space::Md align=Align::Start>
                 <ForEach value={games}>|game: StagedChoice| {
                     let index = game.index;
@@ -698,7 +684,7 @@ pub(crate) fn GameCreation(
                                 role
                                 disabled
                                 @test_id={format!("game.staged.{index}")}
-                                on_click={move || creation.value().choose_staged(index)}
+                                on_click={move || model.value().choose_staged(index)}
                             />
                             {failed.then(|| view! {
                                 <Text style=TextStyle::CAPTION color=TextColor::Danger>
@@ -711,7 +697,7 @@ pub(crate) fn GameCreation(
                 <Button
                     label="Choose game module…"
                     @test_id={"game.choose"}
-                    on_click={move || creation.value().choose_module()}
+                    on_click={move || model.value().choose_module()}
                 />
                 <Show value={move || !status.with(String::is_empty)}>
                     <Text style=TextStyle::CAPTION color={status_color} @test_id={"game.selection"}>
@@ -719,6 +705,6 @@ pub(crate) fn GameCreation(
                     </Text>
                 </Show>
             </List>
-        </DialogBody>
+        </CreationDialog>
     }
 }
