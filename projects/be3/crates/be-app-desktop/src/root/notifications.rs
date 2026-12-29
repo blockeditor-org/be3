@@ -3,7 +3,8 @@ mod history;
 mod markup;
 mod toasts;
 
-use be_sdk_beui::desktop;
+use be_sdk_beui::LiveExt;
+use be_sdk_beui::desktop::Desktop;
 use std::cell::{Cell, RefCell};
 use std::hash::{Hash, Hasher};
 use std::time::{Duration, Instant};
@@ -13,7 +14,6 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{
     Editor, NotificationCloseReason, NotificationInbox, NotificationReport, NotificationRequest,
-    NotificationsWatch, ScreenLockedWatch,
 };
 
 use center::{Center, DEFAULT_ACTION, Incoming, Notification};
@@ -115,7 +115,7 @@ impl DesktopNotifications {
         });
         let expiry = create_timer(move || shared.try_value().and_then(|shared| shared.tick()));
         shared.with(|shared| shared.expiry.replace(Some(expiry)));
-        let inbox = editor.watch::<NotificationsWatch>();
+        let inbox = Desktop::of(editor.host()).notifications().or_default().signal();
         create_effect(move || {
             let inbox = inbox.get();
             if let Some(shared) = shared.try_value() {
@@ -134,8 +134,8 @@ impl DesktopNotifications {
             listed: listed.read_only(),
             unread: unread.read_only(),
             toasts: toasts.read_only(),
-            offered: editor.offered::<NotificationsWatch>(),
-            locked: editor.watch::<ScreenLockedWatch>(),
+            offered: create_memo(move || Desktop::of(editor.host()).notifications().get().is_some()),
+            locked: Desktop::of(editor.host()).screen_locked().or_default().signal(),
             browsing,
         }
     }
@@ -256,14 +256,11 @@ impl Shared {
         let moved = *self.reported.borrow() != kept;
         if received.is_some() || !signals.is_empty() || moved {
             self.reported.replace(kept.clone());
-            self.editor.act(move || {
-                desktop::notifications::guest::report(NotificationReport {
+            Desktop::of(self.editor.host()).report_notifications(NotificationReport {
                     received,
                     signals,
                     kept,
-                })
-                .detach()
-            });
+                });
         }
         wait
     }

@@ -1,8 +1,9 @@
+use be_sdk_beui::account::Account;
 use be_sdk_beui::be_sdk_ui::bytes_label;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{AccountStorage, BlockQuery, Editor, LiveExt, StorageUsageWatch};
+use be_sdk_beui::{AccountStorage, BlockQuery, Editor, LiveExt};
 
 use uuid::Uuid;
 
@@ -18,7 +19,7 @@ const ABOUT_MAP: &str =
 /// bytes each tree holds.
 #[component]
 pub fn StoragePage(editor: Editor) -> NodeId {
-    let usage = editor.watch::<StorageUsageWatch>();
+    let usage = Account::of(editor.host()).storage_usage().signal();
     view! {
         <Page title="Storage">
             <Show

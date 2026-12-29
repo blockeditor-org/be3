@@ -46,8 +46,8 @@ pub fn PickerView(picker: Picker) -> NodeId {
         create_memo(move || held.with(|held| held.as_ref().is_some_and(Pick::surface_open)));
     if !picker.sheet {
         fit(picker, held, menu, failure);
-        let host = picker.host();
-        create_effect(move || host.show_card(surface.get() || error.with(Option::is_some)));
+        let dialog = picker.dialog();
+        create_effect(move || dialog.show_card(surface.get() || error.with(Option::is_some)));
     } else {
         // As a sheet it fits itself, and says a size only as it shows.
         let menu_open = picker.menu_open();
@@ -67,10 +67,10 @@ pub fn PickerView(picker: Picker) -> NodeId {
             }
         });
         on_sheet_gone(move || sheeted.set(sheets.get_untracked()));
-        let host = picker.host();
+        let dialog = picker.dialog();
         create_effect(move || {
             if held.with(Option::is_none) && !sheeted.get() {
-                host.close_dialog(DialogAnswer::Dismissed);
+                dialog.close(DialogAnswer::Dismissed);
             }
         });
     }

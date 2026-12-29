@@ -1,4 +1,5 @@
 use be_block_input::InputSettingsContent;
+use be_sdk_beui::account::Account;
 use be_sdk_beui::be_block::settings::{Settings, SettingsProfile};
 use be_sdk_beui::be_block::{
     DisplaySettings, DisplaySettingsContent, OfflineSettings, OfflineSettingsContent,
@@ -16,8 +17,7 @@ use be_sdk_beui::beui::{NodeId, TextAlign};
 use be_sdk_beui::root_settings::{SETTINGS_LOST, SettingsGraph as _, is_own_settings};
 use be_sdk_beui::{
     BlockParent, BlockQuery, ContentProjection, Editor, FailedPane, LayeredSettings, LiveExt,
-    LoadingPane, PreferenceSourcesWatch, PushDevice, PushDeviceWatch,
-};
+    LoadingPane, PushDevice};
 use be_type_settings::EditorSettingsContent;
 use uuid::Uuid;
 
@@ -69,9 +69,9 @@ pub fn SettingsView(editor: Editor) -> NodeId {
     let roots = store(blocks.blocks(BlockQuery::Roots));
     let _children = store(blocks.blocks(BlockQuery::Children(block)));
     let shown = page_shown(editor, settings);
-    let push_device = editor.watch::<PushDeviceWatch>();
+    let push_device = Account::of(editor.host()).push_device().signal();
     let display = LayeredSettings::<DisplaySettings>::this_device(editor).effective();
-    let sources = editor.watch::<PreferenceSourcesWatch>();
+    let sources = Account::of(editor.host()).preference_sources().signal();
     let kept_offline = kept_offline(editor);
     let summary = move |link: Link| match link {
         Link::Display if own.get() => Some(display.with(|display| {
@@ -287,7 +287,7 @@ fn PushRow(editor: Editor, device: Memo<Option<PushDevice>>) -> NodeId {
             <Switch
                 on={Binding::new(on, move |on: bool| {
                     failed.set(None);
-                    let asked = editor.host().set_push_device(on);
+                    let asked = Account::of(editor.host()).set_push_device(on);
                     editor.then(asked, move |set| {
                         if let Err(failure) = set {
                             failed.set(Some(failure.to_string()));

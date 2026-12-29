@@ -2,6 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use be_sdk_beui::dialog::Dialog;
 use be_sdk_beui::be_block::Home;
 use be_sdk_beui::be_sdk_ui::BlockCatalog;
 use be_sdk_beui::beui::reactive::*;
@@ -60,6 +61,10 @@ impl Picker {
 
     pub(crate) fn host(&self) -> EditorHost {
         self.editor.host()
+    }
+
+    pub(crate) fn dialog(&self) -> Dialog {
+        Dialog::of(self.host())
     }
 
     pub(crate) fn pick(&self) -> Option<Pick> {
@@ -303,7 +308,7 @@ impl Picker {
             && !creating.sent
         {
             creating.sent = true;
-            self.host().commit_child(child, parent, None);
+            self.dialog().commit_child(child, parent, None);
         }
     }
 
@@ -358,7 +363,7 @@ impl Picker {
                         false,
                     );
                 }
-                self.host().answer_pick(answer);
+                self.dialog().answer_pick(answer);
             }
         }
     }

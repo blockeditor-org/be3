@@ -5,7 +5,7 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::desktop;
+use be_sdk_beui::desktop::Desktop;
 use be_sdk_beui::{Editor, HostDisplay, MediaLevels, WifiLink, WifiStatus};
 
 use super::power::{PowerChoice, PowerDialog, PowerRow};
@@ -208,7 +208,7 @@ fn QuickMain(
     };
     let refresh = move || {
         close.call(());
-        editor.act(|| desktop::epaper::guest::refresh().detach());
+        Desktop::of(editor.host()).refresh_epaper();
     };
     view! {
         <List spacing=SPACING>

@@ -8,6 +8,7 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
+use be_sdk_beui::LiveExt;
 use be_sdk_beui::{
     AccessLevel, AccessListing, ChildId, ChildMode, ChildState, ExportRequest, LinkAdmits,
     ShareLink, Subregion, SubregionContent,
@@ -109,7 +110,7 @@ fn UnlinkDialog(workspace: Workspace) -> NodeId {
             actions={vec![
                 DialogAction::destructive("Unlink", move || {
                     if let Some(block) = block.get_untracked() {
-                        workspace.host().unlink_artifact(block);
+                        workspace.shell().unlink_artifact(block);
                     }
                     workspace.close_dialog();
                 }),
@@ -461,7 +462,7 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
     });
     // An invitation is offered only where the server would make its share link, which it
     // refuses a guest.
-    let role = workspace.editor().watch::<be_sdk_beui::RoleWatch>();
+    let role = workspace.host().role();
     let invites = create_memo(move || {
         let outside = policy.with(OrganizationPolicies::shares_outside);
         let guest = role.get() == Some(be_sdk_beui::AccountRole::Guest);

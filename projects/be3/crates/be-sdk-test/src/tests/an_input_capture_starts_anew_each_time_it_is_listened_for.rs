@@ -1,6 +1,7 @@
 use beui::styled::Root;
 
-use be_sdk_beui::{CapturedChord, CapturedTrigger, InputCapture, InputCaptureWatch};
+use be_sdk_beui::desktop::Desktop;
+use be_sdk_beui::{CapturedChord, CapturedTrigger, InputCapture, InputCaptureWatch, keep};
 
 use super::*;
 
@@ -21,7 +22,13 @@ impl BeuiRoot for CaptureRoot {
 #[component]
 fn Capture(editor: Editor) -> NodeId {
     let open = create_signal(false);
-    let capture = editor.watch_while::<InputCaptureWatch>(move || open.get());
+    let capture = create_signal(InputCapture::default());
+    create_effect(move || {
+        if open.get() {
+            capture.set(InputCapture::default());
+            keep(Desktop::of(editor.host()).on_input_captured(move |seen| capture.set(seen)));
+        }
+    });
     let text = create_memo(move || {
         capture.with(|capture| format!("{:?} {}", capture.held, capture.chord.is_some()))
     });
@@ -38,7 +45,7 @@ fn Capture(editor: Editor) -> NodeId {
 }
 
 #[test]
-fn a_watch_open_while_asked_starts_anew_each_time_it_opens() {
+fn an_input_capture_starts_anew_each_time_it_is_listened_for() {
     let mut test: BeuiTest<CaptureRoot> =
         BeuiTest::new(OwnedEditor::new(EditorHost::default(), Uuid::new_v4()));
     test.run();

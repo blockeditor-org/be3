@@ -3,13 +3,13 @@ use be_block_input::input_settings::{
     InputDevice, MAX_POINTER_SPEED, MAX_REPEAT_DELAY, MAX_REPEAT_RATE, MIN_POINTER_SPEED,
     MIN_REPEAT_DELAY, MIN_REPEAT_RATE, PointerField, PointerSetting, PointerSettings, PointerSpeed,
 };
+use be_sdk_beui::desktop::Desktop;
 use be_sdk_beui::be_block_content::Setting;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, TextAlign};
 use be_sdk_beui::{
-    ChangesToast, DisplaysWatch, Editor, HostDisplay, InputDevicesWatch, InputReachWatch,
-    LayeredSettings, LayeredSettingsRow, LiveExt, PointerDevice, SettingHandle,
+    ChangesToast, Editor, HostDisplay, LayeredSettings, LayeredSettingsRow, LiveExt, PointerDevice, SettingHandle,
 };
 
 use super::remapper::RemapperSetting;
@@ -24,8 +24,9 @@ type DeviceKey = (String, u32, u32);
 #[component]
 pub fn InputSettingsView(editor: Editor, settings: Settings) -> NodeId {
     let read_only = create_memo(move || !editor.editable().get());
-    let devices = editor.watch::<InputDevicesWatch>();
-    let displays = editor.watch::<DisplaysWatch>();
+    let desktop = Desktop::of(editor.host());
+    let devices = desktop.pointer_devices().or_default().signal();
+    let displays = desktop.displays().or_default().signal();
     let effective = settings.effective();
     let layout = text_field(settings, InputSettings::layout_setting());
     let variant = text_field(settings, InputSettings::variant_setting());
@@ -42,8 +43,8 @@ pub fn InputSettingsView(editor: Editor, settings: Settings) -> NodeId {
     let set_delay = settings.setter(&delay_setting);
     let set_rate = settings.setter(&rate_setting);
     let set_paste = settings.setter(&paste_setting);
-    let pointers = editor.offered::<InputDevicesWatch>();
-    let reach = editor.watch::<InputReachWatch>();
+    let pointers = create_memo(move || Desktop::of(editor.host()).pointer_devices().get().is_some());
+    let reach = desktop.input_reach().or_default().signal();
     let keyboard = create_memo(move || reach.get().keyboard);
     let pasting = create_memo(move || reach.get().middle_click_paste);
     let page = NodeRef::new();
