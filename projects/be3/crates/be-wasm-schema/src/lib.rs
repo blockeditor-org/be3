@@ -25,7 +25,9 @@
 //! must never grow, or `#[schema(grows)]` one that may, and is refused with a variant this build
 //! does not know. Whatever holds a type that grows is refused with it, up to something that keeps
 //! what it cannot read, so a frozen type holding one is marked `#[schema(grows)]` too. A field of a type the format does not know is written as another that it
-//! does, `#[schema(with = Via)]` (`Via`).
+//! does, `#[schema(with = Via)]` (`Via`). One made to be written in the place of another whose
+//! members it has, such as a stored form of a type that changes with the server, says
+//! `#[schema(mirrors = Other)]`, and has its `Via` made.
 //!
 //! A newtype says how secret each of its values is, `#[schema(secrecy = ...)]` with a
 //! `fn(&Self) -> Secrecy`, and `encode_telling` says how secret what it wrote is, however deep the
@@ -548,6 +550,7 @@ pub unsafe trait ZeroesOnDrop {}
 
 /// How a type the format does not know travels: as `Self`, a type it does, made from the value
 /// and back. A field of that type marked `#[schema(with = Self)]` is written as `Self`.
+/// `#[schema(mirrors = T)]` makes it for a type of the same members.
 pub trait Via<T>: Sized {
     fn to(value: &T) -> Result<Self, Error>;
     fn into_value(self) -> Result<T, Error>;
