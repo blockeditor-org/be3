@@ -7,6 +7,8 @@ use be_sdk_beui::{
 use be_type_workspace::FolderContent;
 use uuid::Uuid;
 
+use super::rows::Kind;
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Creating {
     pub(crate) template: TemplateEntry,
@@ -28,8 +30,9 @@ pub(crate) struct Pick {
     pub(crate) place: Option<BlockParent>,
     /// The folder gone into, none within for the top; none while it shows where it opened.
     pub(crate) at: Option<Option<Uuid>>,
-    /// Whether every kind of block is offered to make, not only the common ones.
-    pub(crate) every_kind: bool,
+    /// The sections shown whole: all the files of a folder, and every kind of block there is to
+    /// make, not only the common ones.
+    pub(crate) whole: Vec<Kind>,
     pub(crate) creating: Option<Creating>,
     pub(crate) importing: Option<u64>,
     pub(crate) error: Option<PickError>,
@@ -66,7 +69,8 @@ impl PickError {
 pub(crate) enum PickAction {
     /// Goes into the folder, or out to the top.
     Into(Option<Uuid>),
-    EveryKind,
+    /// Shows the section whole.
+    Whole(Kind),
     /// Makes a block of the kind, with the name typed for it.
     Make(TemplateEntry, Option<String>),
     /// Answers with a block that is there already.
@@ -105,7 +109,7 @@ impl Pick {
             parent: request.parent,
             place,
             at: None,
-            every_kind: false,
+            whole: Vec::new(),
             creating: None,
             importing: None,
             error: None,
@@ -147,12 +151,13 @@ impl Pick {
             PickAction::Into(folder) => {
                 if self.choosing() {
                     self.at = Some(folder);
+                    self.whole.retain(|kind| *kind == Kind::New);
                     if self.place.is_some() && self.importing.is_none() {
                         self.place = Some(folder.map_or(BlockParent::Unfiled, BlockParent::Block));
                     }
                 }
             }
-            PickAction::EveryKind => self.every_kind = true,
+            PickAction::Whole(kind) => self.whole.push(kind),
             PickAction::Make(template, name) => {
                 let dialog = template.dialog;
                 self.creating = Some(Creating {

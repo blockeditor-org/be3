@@ -14,7 +14,13 @@ fn going_to_a_file_opens_from_wherever_the_focus_is_on_the_desktop() {
     new_session(&mut host);
     add_to_my_files(&mut host, "Canvas");
     host.click("#infinite-canvas.canvas");
-    ask_and_close(&mut host);
+    host.run(&["settle"]);
+    host.key("ctrl+k");
+    host.wait("Heading \"New in My files\"");
+    host.run(&["settle"]);
+    host.snapshot("the_picker_over_a_canvas_on_the_desktop");
+    host.key("Escape");
+    host.gone("#picker.search");
     add_to_my_files(&mut host, "Text");
     host.click("#text.surface");
     host.type_text("kept");
