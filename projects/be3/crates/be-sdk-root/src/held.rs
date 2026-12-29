@@ -12,6 +12,7 @@ use be_lib_layers::Layer;
 use be_lib_ui_types::LATE_PICTURE;
 
 use crate::changes::changed;
+use crate::pixels_over;
 
 /// How far, in pixels, a picture may differ from the size it was asked for and still be drawn at it.
 pub(crate) const SIZE_SLACK: f32 = 1.5;
@@ -39,10 +40,18 @@ pub(crate) fn due(now: Duration) {
     }
 }
 
+/// The pixels a picture `size` big is asked for in, at `pixels` a point.
+fn covered(size: Vec2, pixels: f32) -> Vec2 {
+    vec2(
+        pixels_over(size.x, pixels) as f32,
+        pixels_over(size.y, pixels) as f32,
+    )
+}
+
 /// How far, in pixels, a picture `drawn` at one size, `pixels` a point, is from one of the size
 /// `asked`: none if it is not of that size.
 fn off(drawn: Vec2, asked: Vec2, pixels: f32) -> Option<f32> {
-    let off = (drawn - asked) * pixels;
+    let off = drawn * pixels - covered(asked, pixels);
     let off = off.x.abs().max(off.y.abs());
     (off <= SIZE_SLACK).then_some(off)
 }
@@ -76,12 +85,14 @@ impl<P> Drop for Places<P> {
 }
 
 impl<P> Places<P> {
-    /// It is placed at `place` now, which asks a picture `size` big: one of the size it had is only
-    /// moved, its picture with it.
-    pub(crate) fn place(&mut self, place: P, size: Vec2, now: Duration) {
+    /// It is placed at `place` now, which asks a picture `size` big at `pixels` a point: one of as
+    /// many pixels as before is only moved, its picture with it.
+    pub(crate) fn place(&mut self, place: P, size: Vec2, pixels: f32, now: Duration) {
         self.asked.drain(..self.passed.take());
         match self.asked.back_mut() {
-            Some((last, asked, _)) if *asked == size => *last = place,
+            Some((last, asked, _)) if covered(*asked, pixels) == covered(size, pixels) => {
+                (*last, *asked) = (place, size);
+            }
             _ => self.asked.push_back((place, size, now)),
         }
         // Those before one given up on are shown no more.

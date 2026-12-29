@@ -3508,7 +3508,8 @@ impl State {
                             if hanging.places.latest() != Some(&place) {
                                 let size = anchored.rect.size();
                                 hanging.parent = anchored.parent;
-                                hanging.places.place(place, size, self.now);
+                                let raster = self.painted.get(&report.screen).map_or(1.0, raster);
+                                hanging.places.place(place, size, raster, self.now);
                                 changed();
                             }
                         }

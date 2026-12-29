@@ -27,7 +27,7 @@ fn a_popovers_layer_says_its_drag_keeps_its_finger() {
             floating: vec![rect],
             dims: None,
         };
-        places.place(place, rect.size(), Duration::ZERO);
+        places.place(place, rect.size(), 1.0, Duration::ZERO);
         state.anchored.insert(
             ScreenId(1),
             Hanging {

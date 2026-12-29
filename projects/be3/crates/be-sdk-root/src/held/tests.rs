@@ -4,4 +4,5 @@ use super::*;
 
 mod a_late_picture_of_a_place_gone_from_is_not_shown_there_again;
 mod a_picture_shows_at_the_place_it_was_drawn_for;
+mod a_place_moved_by_parts_of_a_pixel_goes_there_at_once;
 mod each_step_of_a_place_that_grows_waits_for_its_own_picture;

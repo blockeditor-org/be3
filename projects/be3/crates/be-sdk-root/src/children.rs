@@ -819,7 +819,8 @@ impl Editor {
                 match bar || ask.placement.layer == ChildLayer::Above {
                     true => {
                         let size = ask.placement.rect.size();
-                        tab.places.place(ask.placement.clone(), size, crate::now());
+                        let place = ask.placement.clone();
+                        tab.places.place(place, size, ask.raster, crate::now());
                     }
                     false => tab.places.clear(),
                 }
@@ -923,8 +924,10 @@ impl Editor {
                     zoom: zoom.map_or(1.0, |(_, zoom)| zoom),
                     frame,
                 };
-                let size = points(main.metrics.logical);
-                self.places.borrow_mut().place(place, size, crate::now());
+                let metrics = &main.metrics;
+                let (size, raster) = (points(metrics.logical), metrics.raster);
+                let mut places = self.places.borrow_mut();
+                places.place(place, size, raster, crate::now());
             }
             None => self.places.borrow_mut().clear(),
         }
