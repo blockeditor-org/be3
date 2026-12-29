@@ -980,6 +980,7 @@ mod an_app_panel_moved_by_a_drop_keeps_its_state_and_resizes_once;
 mod an_aspect_ratio_frame_centres_the_largest_box_that_fits;
 mod an_awake_kept_subtree_keeps_running_and_reads_as_shown_while_hidden;
 mod an_effect_bound_to_a_node_stops_with_the_scope_that_owns_the_node;
+mod an_effect_is_drawn_only_under_the_window_whose_host_draws_it;
 mod an_effect_stands_for_a_frames_plain_outline_but_not_for_one_over_it;
 mod an_embed_in_a_tab_no_longer_shown_forgets_where_it_was;
 mod an_embed_in_a_window_drawn_at_a_new_raster_reports_it_without_moving;
@@ -5154,7 +5155,10 @@ fn holds(pages: &Stack, id: u64) -> String {
 }
 
 fn laid_out(harness: &mut Harness, effect: Option<&'static str>) -> Vec<(NodeId, Option<Rect>)> {
-    harness.context().windows().set_hosted_effect(effect);
+    harness
+        .context()
+        .windows()
+        .set_hosted_effect(crate::WindowId::MAIN, effect);
     harness.frame(Vec::new());
     harness.frame(Vec::new());
     let document = harness.document();

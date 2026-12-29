@@ -131,9 +131,8 @@ impl FrameNode {
     }
 
     fn paint_box(&self, doc: &Document, painter: &Painter, rects: &Rects, rect: Rect) {
-        let windows = painter.ctx().windows();
         let effect = self.style.effect.as_ref();
-        if let Some(effect) = effect.filter(|effect| windows.hosted_effect() == Some(effect.name)) {
+        if let Some(effect) = effect.filter(|effect| painter.state().effect == Some(effect.name)) {
             // The effect shows through its window from under it, whatever the window drew there,
             // and so does what lies between panes of it.
             let shows = match effect.part {
@@ -765,13 +764,14 @@ impl Document {
     /// its points: what the host draws under it. In no order. An opacity or a turn of what a pane
     /// is in reaches none of it, but one in what shows nothing is not there.
     pub fn effect_panes(&self, window: WindowId) -> Vec<(NodeId, EffectPane)> {
-        let Some(hosted) = self.painted_effect else {
+        let Some(hosted) = self.painted_effects.get(&window).copied() else {
             return Vec::new();
         };
         let panes = self.effect_panes.iter().filter_map(|frame| {
             let node = self.arena.kind_of::<FrameNode>(*frame)?;
             let shown = self.rects.visible(frame)?;
-            if self.window_of(*frame) != window || !shown.is_positive() || self.is_hidden(*frame) {
+            if self.window_of(*frame) != window || !shown.is_positive() || self.is_elsewhere(*frame)
+            {
                 return None;
             }
             let frame = self.arena.get_as::<FrameNode>(node);
@@ -790,12 +790,13 @@ impl Document {
         panes.collect()
     }
 
-    /// Whether `node` is, or is within its layer in, a frame that shows nothing.
-    fn is_hidden(&self, node: NodeId) -> bool {
+    /// Whether `node` is in a layer that escapes its window, or is, or is within its layer in, a
+    /// frame that shows nothing.
+    fn is_elsewhere(&self, node: NodeId) -> bool {
         let mut at = Some(node);
         while let Some(node) = at {
-            if self.arena.kind_of::<OverlayNode>(node).is_some() {
-                return false;
+            if let Some(overlay) = self.arena.kind_of::<OverlayNode>(node) {
+                return self.escapes.paint_window(overlay).is_some();
             }
             let frame = self.arena.kind_of::<FrameNode>(node);
             if frame.is_some_and(|frame| self.arena.get_as(frame).shows_nothing()) {
