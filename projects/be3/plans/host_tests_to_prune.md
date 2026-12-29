@@ -3,7 +3,7 @@
 Depends on: none.
 
 A list for the user to choose from; nothing here is decided or done. Made in December 2026 by reading
-most of the 449 tests of projects/be3/crates/be-host-tests, with nothing run. It fills in two of the
+most of the 450 tests of projects/be3/crates/be-host-tests, with nothing run. It fills in two of the
 options in projects/monorepo/plans/deferred/faster_verify.md, step 6: scenarios and a core set.
 
 **The savings are estimates**, in CPU s of a verify that reruns every host test, from what
@@ -11,7 +11,7 @@ projects/be3/guides/performance.md measured: a test about 4.7 on average, a star
 as a later one of its group. So a dropped small test saves 2 to 3 and a merged one about 2 (its start
 and its repeated opening steps). Verify's wall time is about execution s / 16.
 
-**What it comes to:** A to C save about 150 of some 2,000 CPU s (449 tests at 4.7), so about 10 s of
+**What it comes to:** A to C save about 150 of some 2,000 CPU s (450 tests at 4.7), so about 10 s of
 wall time. Only a core set (D) saves more.
 
 ## A. Make thorough
@@ -71,7 +71,3 @@ run them. At 4.7 CPU s a test, or more, as these draw on a GPU or restart:
 
 Not proposed: the tests of a text kept as the window closes, a phone ends the app or a paste has yet to
 land. They look alike, but each ends the app another way, and what they catch is lost text.
-
-Reruns, not a full verify's cost: 78 tests in verify are not named in `APPS`
-(projects/be3/crates/be-host-tests/BUCK), so they stage every app and rerun when any app changes, though
-nearly all open only one to three apps, mostly Text or Canvas. Naming these is free.
