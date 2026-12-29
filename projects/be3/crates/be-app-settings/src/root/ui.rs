@@ -16,7 +16,7 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, TextAlign};
 use be_sdk_beui::root_settings::{SETTINGS_LOST, is_own_settings};
 use be_sdk_beui::{
-    BlockParent, BlockQuery, ContentExt, ContentProjection, Editor, FailedPane, LayeredSettings,
+    BlockParent, BlockQuery, ContentProjection, Editor, EditorExt, FailedPane, LayeredSettings,
     LiveExt, LoadingPane, NewBlock, OpenRequest, PushDevice, SettingsExt,
 };
 use be_type_settings::EditorSettingsContent;
@@ -61,9 +61,7 @@ impl Layer for SettingsProfileContent {
 
 #[component]
 pub fn SettingsView(editor: Editor) -> NodeId {
-    let settings = editor
-        .content::<SettingsContent>(editor.block_id())
-        .signal();
+    let settings = editor.content_signal::<SettingsContent>(editor.block_id());
     let block = editor.block_id();
     let ours = create_memo(move || is_own_settings(&*editor.settings_graph(), block));
     let own = create_memo(move || ours.get() == Some(true));
@@ -416,8 +414,7 @@ fn Devices(
             };
         };
         let kind = editor
-            .content::<SettingsProfileContent>(profile)
-            .signal()
+            .content_signal::<SettingsProfileContent>(profile)
             .read(|content| content.root().class)
             .ok()
             .flatten()
@@ -502,9 +499,7 @@ fn Organization(editor: Editor, shown: Memo<Option<Link>>) -> DynamicSegment<Lis
 
 #[component]
 pub fn SettingsProfileView(editor: Editor) -> NodeId {
-    let profile = editor
-        .content::<SettingsProfileContent>(editor.block_id())
-        .signal();
+    let profile = editor.content_signal::<SettingsProfileContent>(editor.block_id());
     let block = editor.block_id();
     let listed = editor.blocks(BlockQuery::Block(block));
     let _roots = store(editor.blocks(BlockQuery::Roots));
@@ -523,8 +518,7 @@ pub fn SettingsProfileView(editor: Editor) -> NodeId {
     let used = create_memo(move || {
         parent.get().and_then(|parent| {
             editor
-                .content::<SettingsContent>(parent)
-                .signal()
+                .content_signal::<SettingsContent>(parent)
                 .read(|settings| settings.root().profile(client))
                 .ok()
                 .flatten()
@@ -556,7 +550,7 @@ pub fn SettingsProfileView(editor: Editor) -> NodeId {
                             on_click={move || {
                                 if let Some(settings) = parent.get_untracked() {
                                     editor
-                                        .content::<SettingsContent>(settings).signal()
+                                        .content_signal::<SettingsContent>(settings)
                                         .operate(Settings::add_profile(client, block));
                                 }
                             }}

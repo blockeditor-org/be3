@@ -6,7 +6,7 @@ use be_sdk_beui::Loaded;
 use be_sdk_beui::MemberEvent;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::Root;
-use be_sdk_beui::{ContentExt, Creation, Editor, keep};
+use be_sdk_beui::{Creation, Editor, EditorExt, keep};
 use be_type_gem_hunt::{Hunt, HuntContent};
 use uuid::Uuid;
 
@@ -61,7 +61,7 @@ pub struct HuntHost;
 #[component]
 impl be_sdk_beui::BeuiRoot for HuntHost {
     fn host(editor: Editor) {
-        let hunt = editor.content::<HuntContent>(editor.block_id()).signal();
+        let hunt = editor.content_signal::<HuntContent>(editor.block_id());
         let world = hunt.project(|content| content.root());
         // Each member the channel admitted, by its number, with its account.
         let members: Rc<RefCell<BTreeMap<u64, Uuid>>> = Rc::default();

@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 use super::Editor;
 use crate::asked::{Asked, Task};
-use crate::host::{Pasted, PerformanceReporter, StoredFile, Waker};
+use crate::host::{Pasted, PerformanceReporter, StoredFile};
 use crate::live::{Live, Subject};
 use crate::network::{Request, Response};
 use crate::state::Subscription;
@@ -155,10 +155,6 @@ impl Editor {
             group: Arc::from(group.into()),
             records: Arc::clone(&self.host().performance),
         }
-    }
-
-    pub fn waker(&self) -> Waker {
-        self.host().waker.clone()
     }
 
     /// Runs `answered` with the answer to `asked` once it comes, unless the editor closes first, or

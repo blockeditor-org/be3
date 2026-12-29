@@ -458,7 +458,7 @@ impl Editor {
     /// Whether a block may be shared is its access, apart from this (projects/be3/guides/apps/host_services.md,
     /// "Offered and permitted").
     pub fn offers_share(&self) -> bool {
-        !self.host().share_withheld.get()
+        self.host().offers_share.get()
     }
 
     pub fn list_access(&self, block: Uuid) -> Asked<Result<AccessListing, Failure>> {

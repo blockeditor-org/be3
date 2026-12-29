@@ -32,7 +32,8 @@ fn content_asked_for_as_the_editor_joins_is_the_first_views() {
     let answer = |host: &Host| {
         host.receive_from_replica(None, ToEditor::Snapshot(content.clone().snapshot()));
     };
-    let view = |host: &Host| LiveContent::<ChecklistContent>::new(host.clone(), None);
+    let view =
+        |host: &Host| LiveContent::<ChecklistContent>::new(host.clone(), None, uuid::Uuid::nil());
 
     let host = Host::default();
     host.show_presence(None, kind, Some(vec![1]));

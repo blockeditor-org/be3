@@ -275,7 +275,7 @@ Traps:
 ## Blocks
 
 An editor reads block content through a `ContentProjection` (`be_sdk_beui`):
-`editor.content::<C>(block).signal()`, of its own block (`editor.block_id()`) or
+`editor.content_signal::<C>(block)`, of its own block (`editor.block_id()`) or
 another. These are be-sdk-beui's signals over be-sdk's `LiveContent`, which
 has none of its own (projects/be3/guides/blocks/apps.md); a `Live`'s `signal` does the same for the block graph. The app
 framework pumps them at the top of every frame. A projection is a `Copy` handle

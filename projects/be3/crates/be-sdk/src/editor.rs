@@ -1,6 +1,7 @@
 use be_lib_stable_hash::HashMap;
 use std::any::Any;
 use std::cell::{Cell, RefCell};
+use std::marker::PhantomData;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -187,9 +188,10 @@ struct ContentCache {
 type Wake = (u64, Arc<AtomicBool>, Rc<dyn Fn()>);
 
 /// An editor of a block, as an app has it: what it reads, changes and asks. It is a handle, which
-/// any closure may hold: once the editor closed, it reads as one of nothing and does nothing.
+/// any closure of its thread may hold: once the editor closed, it reads as one of nothing and does
+/// nothing. What a toolkit made for it (beui's signals) went with it.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub struct Editor(u64);
+pub struct Editor(u64, PhantomData<*const ()>);
 
 thread_local! {
     static OPEN: RefCell<HashMap<u64, Rc<State>>> = RefCell::default();
@@ -247,7 +249,7 @@ impl OwnedEditor {
     fn opened(state: State) -> Self {
         let id = NEXT.replace(NEXT.get() + 1);
         OPEN.with_borrow_mut(|open| open.insert(id, Rc::new(state)));
-        Self(Editor(id))
+        Self(Editor(id, PhantomData))
     }
 }
 
@@ -293,8 +295,6 @@ impl State {
 }
 
 impl Editor {
-    pub(crate) const CLOSED: Self = Self(0);
-
     pub(crate) fn state(&self) -> Rc<State> {
         let open = OPEN.try_with(|open| open.borrow().get(&self.0).cloned());
         let open = open.ok().flatten();
@@ -351,11 +351,9 @@ impl Editor {
             if let Some(held) = contents.refused.borrow().get(&key)
                 && let Some(live) = held.downcast_ref::<LiveContent<C>>()
             {
-                return live.asked_by(*self);
+                return live.clone();
             }
-            let named = block.unwrap_or(state.block);
-            let live =
-                LiveContent::<C>::refused(block, crate::host::another_type(named)).asked_by(*self);
+            let live = LiveContent::<C>::refused(block, state.block);
             contents
                 .refused
                 .borrow_mut()
@@ -364,15 +362,14 @@ impl Editor {
         };
         if let Some(held) = contents.contents.borrow().get(&block) {
             return match held.downcast_ref::<LiveContent<C>>() {
-                Some(live) => live.asked_by(*self),
+                Some(live) => live.clone(),
                 None => refused(),
             };
         }
         // Another editor of the instance may hold it: they share it.
-        let Some(live) = state.host.projection::<C>(block) else {
+        let Some(live) = state.host.projection::<C>(block, state.block) else {
             return refused();
         };
-        let live = live.asked_by(*self);
         let due = Rc::downgrade(&contents.due);
         live.on_due_while(move || {
             let Some(due) = due.upgrade() else {
@@ -467,12 +464,8 @@ impl Editor {
         self.state().content_rect.get()
     }
 
-    pub(crate) fn ratio(&self) -> f32 {
-        self.state().scale.get().ratio
-    }
-
     pub(crate) fn view_rect(&self) -> Option<Rect> {
-        let ratio = self.ratio();
+        let ratio = self.state().scale.get().ratio;
         self.host().view().map(|rect| rect.scaled(ratio))
     }
 
@@ -496,7 +489,7 @@ impl Editor {
     }
 
     pub fn pan(&self, delta: Vec2) {
-        let change = ViewChange::Pan(delta / self.ratio());
+        let change = ViewChange::Pan(delta / self.state().scale.get().ratio);
         self.host().change_view(change);
     }
 
@@ -516,7 +509,7 @@ impl Editor {
     /// Has the world's point `world` show at `at`, in the frame's points, at `scale`, or at the
     /// scale the camera has or goes to.
     pub(crate) fn show_at(&self, at: Pos2, world: Pos2, scale: Option<f32>) {
-        let ratio = self.ratio();
+        let ratio = self.state().scale.get().ratio;
         self.host().change_view(ViewChange::Show(ViewTarget {
             world: Pos2::new(world.x / ratio, world.y / ratio),
             at: Pos2::new(at.x / ratio, at.y / ratio),

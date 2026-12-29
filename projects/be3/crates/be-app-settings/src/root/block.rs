@@ -6,7 +6,7 @@ use be_sdk_beui::beui::icons::{ICON_EXTERNAL_LINK, ICON_TRASH};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{
-    AccessLevel, AccessListing, BlockParent, BlockQuery, ContentExt, Editor, LiveExt, OpenRequest,
+    AccessLevel, AccessListing, BlockParent, BlockQuery, Editor, EditorExt, LiveExt, OpenRequest,
     SetKind, SettingsExt,
 };
 use beui::{Align, Direction};
@@ -37,9 +37,7 @@ fn kind_name(editor: Editor, kind: Uuid) -> String {
 
 #[component]
 pub(super) fn BlockSettingsView(editor: Editor, owner: Uuid) -> NodeId {
-    let settings = editor
-        .content::<SettingsContent>(editor.block_id())
-        .signal();
+    let settings = editor.content_signal::<SettingsContent>(editor.block_id());
     let _watched = store((
         editor.blocks(BlockQuery::Block(owner)),
         editor.blocks(BlockQuery::Parents(owner)),

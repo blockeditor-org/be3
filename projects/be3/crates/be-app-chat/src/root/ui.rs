@@ -16,8 +16,8 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{
-    BlockFilter, BlockLink, BlockQuery, ChildTarget, ContentExt, ContentProjection, Editor,
-    EditorExt, KeptEdit, LayeredSettings, LiveExt, PickedFile, utc_offset, watch_block_label,
+    BlockFilter, BlockLink, BlockQuery, ChildTarget, ContentProjection, Editor, EditorExt,
+    KeptEdit, LayeredSettings, LiveExt, PickedFile, utc_offset, watch_block_label,
 };
 use be_type_chat::{ChatContent, ChatEntry, ChatLog, ChatReads, Shown};
 use beui::{Align, Direction, ScrollPosition};
@@ -429,7 +429,7 @@ fn EarlierMessages(chat: Chat, id: String, missing: Memo<Option<Range<u64>>>) ->
 // A view! prop takes its own closure: a reference to the function does not live long enough.
 #[allow(clippy::redundant_closure)]
 pub fn Chat(editor: Editor) -> NodeId {
-    let chat: Chat = editor.content::<ChatContent>(editor.block_id()).signal();
+    let chat: Chat = editor.content_signal::<ChatContent>(editor.block_id());
     let me = editor.account_id();
     let names = Names::new(editor, me);
     let block = editor.block_id();

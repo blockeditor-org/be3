@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
+use be_sdk_beui::beui::reactive::SharedScope;
 use be_sdk_beui::network::{Request, Response};
 use be_sdk_beui::{Editor, Task, Waker};
 pub(crate) use be_worker_map::TileId;
@@ -100,6 +101,8 @@ pub(crate) struct TileWorker {
     downloads: HashMap<TileId, Task>,
     fetched: Fetched,
     waker: Waker,
+    /// What its answers come in: a tile that asked may have gone by then.
+    scope: SharedScope,
     queued: Vec<TileId>,
     waiting: HashMap<TileId, Vec<TileId>>,
     bodies: HashMap<TileId, Rc<Vec<u8>>>,
@@ -124,6 +127,7 @@ impl TileWorker {
             downloads: HashMap::new(),
             fetched: Rc::default(),
             waker,
+            scope: SharedScope::new(),
             queued: Vec::new(),
             waiting: HashMap::new(),
             bodies: HashMap::new(),
@@ -220,12 +224,16 @@ impl TileWorker {
                     .fetch(Request::get(TILE_JSON))
                     .map(|answer| answer.and_then(Response::success))
                     .and_then(Response::json::<TileJson>);
-                let task = editor.then(tile_json, move |result| {
-                    let tile_source = result
-                        .map_err(|failure| format!("the tile source could not be read: {failure}"))
-                        .and_then(TileSource::from_tile_json);
-                    *answer.borrow_mut() = Some(tile_source);
-                    waker.wake();
+                let task = self.scope.run(|| {
+                    editor.then(tile_json, move |result| {
+                        let tile_source = result
+                            .map_err(|failure| {
+                                format!("the tile source could not be read: {failure}")
+                            })
+                            .and_then(TileSource::from_tile_json);
+                        *answer.borrow_mut() = Some(tile_source);
+                        waker.wake();
+                    })
                 });
                 self.lookup = Lookup::Reading(task);
                 None
@@ -243,11 +251,13 @@ impl TileWorker {
                 .fetch(Request::get(tile_source.url(id)))
                 .map(|answer| answer.and_then(Response::success))
                 .and_then(Response::bytes);
-            let task = editor.then(tile, move |result| {
-                fetched
-                    .borrow_mut()
-                    .push((id, result.map_err(|failure| failure.to_string())));
-                waker.wake();
+            let task = self.scope.run(|| {
+                editor.then(tile, move |result| {
+                    fetched
+                        .borrow_mut()
+                        .push((id, result.map_err(|failure| failure.to_string())));
+                    waker.wake();
+                })
             });
             self.downloads.insert(id, task);
         }
@@ -262,11 +272,13 @@ impl TileWorker {
             });
             let rasterized = Rc::clone(&self.rasterized);
             let waker = self.waker.clone();
-            editor.then(async { Some(tile.await) }, move |tile| {
-                rasterized
-                    .borrow_mut()
-                    .push((id, tile.and_then(|tile| tile)));
-                waker.wake();
+            self.scope.run(|| {
+                editor.then(async { Some(tile.await) }, move |tile| {
+                    rasterized
+                        .borrow_mut()
+                        .push((id, tile.and_then(|tile| tile)));
+                    waker.wake();
+                })
             });
             self.rasterizing += 1;
         }

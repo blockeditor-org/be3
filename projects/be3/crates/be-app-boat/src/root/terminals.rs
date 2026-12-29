@@ -443,7 +443,7 @@ async fn install(
     let be = step!(Agents::of(editor).terminal_host_binary(arch(&machine)));
     let Some(build) = build_of(&be.build_info) else {
         return Some(Err(Trouble::Host(
-            "the editor named no build for be".to_owned(),
+            "the host named no build for be".to_owned(),
         )));
     };
     let command = match be.source {

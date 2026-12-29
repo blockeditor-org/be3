@@ -8,7 +8,7 @@ use std::cell::Cell;
 use beui::reactive::*;
 use uuid::Uuid;
 
-use crate::{ContentExt, Editor};
+use crate::{Editor, EditorExt};
 
 /// The `K` kept in the editor's view block (`EditorExt::view_state`).
 pub struct ViewStateHandle<K> {
@@ -46,7 +46,7 @@ impl<K: ViewStateKind> ViewStateHandle<K> {
 
     /// The value kept in the view block `block`, another's, as `get` reads the editor's own.
     pub fn get_in(&self, block: Uuid) -> Ready<Option<K>> {
-        let view = self.editor.content::<EditorViewContent>(block).signal();
+        let view = self.editor.content_signal::<EditorViewContent>(block);
         view.ready().map_err(|pending| match pending {
             Pending::Failed(error) => {
                 Pending::Failed(format!("the view block cannot be read: {error}"))

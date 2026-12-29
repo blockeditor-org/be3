@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use be_sdk::editor_session::EditorSession;
+use be_sdk::toolkit::Toolkit;
 
 use super::*;
 
@@ -11,9 +12,11 @@ fn a_view_drawn_at_a_new_size_wakes_its_app_for_no_other_frame() {
     let host = Host::default();
     let woken = Arc::new(AtomicUsize::new(0));
     let counted = Arc::clone(&woken);
-    open(&host, Default::default()).waker().install(move || {
-        counted.fetch_add(1, Ordering::SeqCst);
-    });
+    Toolkit::of(*open(&host, Default::default()))
+        .waker()
+        .install(move || {
+            counted.fetch_add(1, Ordering::SeqCst);
+        });
     let module = Module::default();
     host.join_module(&module);
     // Its session has the app's wakes reach it.

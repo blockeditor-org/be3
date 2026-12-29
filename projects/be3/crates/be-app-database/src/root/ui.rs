@@ -3,7 +3,7 @@ use be_sdk_beui::beui::dock::{DockPane, DockSplit, DockTab, Docking};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Vec2};
-use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery, ContentExt, EditorExt, LiveExt};
+use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery, EditorExt, LiveExt};
 use be_sdk_beui::{BlockLink, ChildBlock, ChildMode, ChildTarget, Editor};
 use be_type_database::DatabaseSchemaContent;
 use be_type_database::database::{Database, DatabaseContent};
@@ -17,9 +17,7 @@ const CHROME_HEIGHT: f32 = 90.0;
 
 #[component]
 pub fn DatabaseEditor(editor: Editor) -> NodeId {
-    let database = editor
-        .content::<DatabaseContent>(editor.block_id())
-        .signal();
+    let database = editor.content_signal::<DatabaseContent>(editor.block_id());
     let rows = watch_views(editor);
     let schema_ref = database.field(ObjectId::ROOT, Database::SCHEMA);
     let schema = create_memo(move || schema_ref.get().map(Uuid::from));

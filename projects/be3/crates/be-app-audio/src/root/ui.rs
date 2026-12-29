@@ -8,7 +8,7 @@ use be_sdk_beui::beui::dock::{DockPane, DockSplit, DockTab, Docking};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, TextAlign};
-use be_sdk_beui::{ContentExt, ContentFileReplace, Editor, EditorExt};
+use be_sdk_beui::{ContentFileReplace, Editor, EditorExt};
 
 use super::{decode, filter, format_micros};
 use be_type_audio::AudioContent;
@@ -59,7 +59,7 @@ pub fn AudioView(editor: Editor) -> NodeId {
 
 #[component]
 fn Track(editor: Editor) -> NodeId {
-    let audio = editor.content::<AudioContent>(editor.block_id()).signal();
+    let audio = editor.content_signal::<AudioContent>(editor.block_id());
     let source = audio.project(|audio| audio.header().source_name.clone());
     // Decoded here and played through the sound output the root grants the app; its status
     // changes only as playback starts, pauses, ends or fails, and the position counts on the

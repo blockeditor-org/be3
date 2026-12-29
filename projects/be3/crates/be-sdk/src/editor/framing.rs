@@ -27,7 +27,7 @@ impl Toolkit {
     }
 
     pub fn to_host(&self, rect: Rect) -> Rect {
-        rect.scaled(self.0.ratio().recip())
+        rect.scaled(self.ratio().recip())
     }
 
     pub fn occlude(&self, rect: Rect) {
@@ -95,7 +95,7 @@ impl Toolkit {
     /// Takes the editor's turn: tells its callbacks what changed since the last.
     pub fn begin_frame(&self) {
         let inner = self.0.state();
-        let ratio = self.0.ratio();
+        let ratio = self.ratio();
         let rescaled = inner.seen_ratio.replace(Some(ratio)) != Some(ratio);
         let pushed = inner.pushed.replace(false) | rescaled;
         if pushed {
@@ -154,7 +154,7 @@ impl Toolkit {
 
     /// The scale it is laid out at (`set_scale`).
     pub fn ratio(&self) -> f32 {
-        self.0.ratio()
+        self.0.state().scale.get().ratio
     }
 
     /// Another editor of its block, for a view with children of its own: they share the content

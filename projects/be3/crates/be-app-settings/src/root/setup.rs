@@ -6,7 +6,7 @@ use be_sdk_beui::be_block_content::{BlockContent, Edit};
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{BlockQuery, ContentExt, ContentProjection, Editor, LiveExt, RelatedContent};
+use be_sdk_beui::{BlockQuery, ContentProjection, Editor, EditorExt, LiveExt, RelatedContent};
 use beui::{Direction, Extent, Justify};
 use uuid::Uuid;
 
@@ -84,10 +84,7 @@ impl DeviceSetup {
         }
         match self.own_block.get_untracked() {
             Some(block) => {
-                let content = self
-                    .editor
-                    .content::<DisplaySettingsContent>(block)
-                    .signal();
+                let content = self.editor.content_signal::<DisplaySettingsContent>(block);
                 for edit in edits {
                     content.operate(edit);
                 }

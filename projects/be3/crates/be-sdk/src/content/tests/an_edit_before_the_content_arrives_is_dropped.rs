@@ -5,7 +5,7 @@ use be_lib_ready::Pending;
 fn an_edit_before_the_content_arrives_is_dropped() {
     let host = Host::default();
     host.set_editable(true);
-    let projection = LiveContent::<ChecklistContent>::new(host.clone(), None);
+    let projection = LiveContent::<ChecklistContent>::new(host.clone(), None, uuid::Uuid::nil());
     let (_, add) = Checklist::add("typed into nothing");
 
     projection.operate(add);

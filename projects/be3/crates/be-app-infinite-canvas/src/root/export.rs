@@ -17,7 +17,7 @@ use be_sdk_beui::beui::{
     Color32, FontFamily, FontId, Image, LineCap, LineJoin, NodeId, Path, PathElement, Pos2, Rect,
     Stroke, TextAlign, TextLayout, Vec2, native::line_height, pos2, reactive::Painter,
 };
-use be_sdk_beui::{ContentExt, Editor, ExportSettings, ExporterOf, LiveExt, Made, ThemeKind};
+use be_sdk_beui::{Editor, EditorExt, ExportSettings, ExporterOf, LiveExt, Made, ThemeKind};
 use be_type_infinite_canvas::{
     CanvasEntity, CanvasPoint, CanvasRaster, CanvasShape, CanvasTextWeight,
 };
@@ -252,7 +252,7 @@ impl Scene {
 fn images_of(editor: Editor, scene: &Scene) -> Ready<Images> {
     let mut images = Images::new();
     for block in scene.images() {
-        let image = editor.content::<ImageContent>(block).signal();
+        let image = editor.content_signal::<ImageContent>(block);
         let read = image
             .read(|image| image.header().media_type.clone())
             .and_then(|media_type| {
@@ -286,7 +286,7 @@ pub(crate) struct CanvasReader {
 
 impl CanvasReader {
     fn new(editor: Editor) -> Self {
-        let content = editor.content::<CanvasContent>(editor.block_id()).signal();
+        let content = editor.content_signal::<CanvasContent>(editor.block_id());
         let listed = editor.blocks(BlockQuery::References(editor.block_id()));
         Self {
             editor,

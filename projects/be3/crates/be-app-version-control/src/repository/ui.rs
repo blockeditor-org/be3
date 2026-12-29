@@ -4,7 +4,7 @@ use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{
-    BlockFilter, BlockLink, ChildTarget, ContentExt, Editor, EditorExt, LiveExt, VersionCommand,
+    BlockFilter, BlockLink, ChildTarget, Editor, EditorExt, LiveExt, VersionCommand,
     VersionHistory, VersionSteps, short_id,
 };
 use beui::Overflow;
@@ -14,9 +14,7 @@ use crate::NAME_LEAST;
 
 #[component]
 pub fn RepositoryView(editor: Editor) -> NodeId {
-    let content = editor
-        .content::<RepositoryContent>(editor.block_id())
-        .signal();
+    let content = editor.content_signal::<RepositoryContent>(editor.block_id());
     let upstream = content.project(|content| content.root().upstream);
     let status = hold(editor.version_status().signal());
     let editable = editor.editable().signal();

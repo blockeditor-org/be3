@@ -26,8 +26,9 @@ fn what_comes_during_a_turn_of_an_editor_nothing_shows_has_it_take_another() {
     let turns = Rc::new(Cell::new(0));
     let taken = Rc::clone(&turns);
     let open = move |opening: crate::Opening| -> Box<dyn std::any::Any> {
-        let waker = opening.editor().waker();
-        Toolkit::of(opening.editor()).on_turn(move || {
+        let toolkit = Toolkit::of(opening.editor());
+        let waker = toolkit.waker();
+        toolkit.on_turn(move || {
             taken.set(taken.get() + 1);
             if taken.get() == 1 {
                 waker.wake();

@@ -3,8 +3,8 @@ use std::collections::HashMap;
 use be_sdk_beui::be_block_content::ObjectId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::{
-    BlockList, BlockParent, BlockQuery, ChildTarget, ContentExt, ContentProjection, Editor,
-    EditorExt, LiveExt, NewBlock,
+    BlockList, BlockParent, BlockQuery, ChildTarget, ContentProjection, Editor, EditorExt, LiveExt,
+    NewBlock,
 };
 use be_type_presentation::{Presentation, PresentationContent};
 use uuid::Uuid;
@@ -46,9 +46,7 @@ pub struct Slides {
 
 impl Slides {
     pub fn new(editor: Editor) -> Self {
-        let block = editor
-            .content::<PresentationContent>(editor.block_id())
-            .signal();
+        let block = editor.content_signal::<PresentationContent>(editor.block_id());
         let selected = create_signal(None::<Uuid>);
         let slides = Self {
             editor,

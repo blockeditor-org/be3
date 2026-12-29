@@ -177,7 +177,7 @@ Notes on particular calls:
   "Notifications" switch is its one user (projects/be3/guides/running/web.md, push notifications).
 - `be_sdk::shell::Shell` (share dialog, contacts, mutes, show and dialog requests, closing
   another editor, ...) serves the instance that draws the host's window, `placer::Placer` what is
-  placed as a dialog, `account::Account` the settings, `debug::Debug` the files an app was staged with;
+  placed as a dialog, `account::Account` the settings, `StagedFiles` the files an app was staged with;
   no other editor has any use for them.
 - The host's leave confirm and the shell's share dialog name the block in their
   own words, from the host's graph. Each passes the name through

@@ -3,7 +3,7 @@ use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::desktop::Desktop;
-use be_sdk_beui::{ContentExt, ContentProjection, Editor, LiveExt, RemapState};
+use be_sdk_beui::{ContentProjection, Editor, EditorExt, LiveExt, RemapState};
 
 use super::gui::EditorTab;
 use super::raw::TomlTab;
@@ -31,9 +31,7 @@ impl Shared {
 
 #[component]
 pub fn InputRemapsView(editor: Editor) -> NodeId {
-    let remapper = editor
-        .content::<InputRemapperContent>(editor.block_id())
-        .signal();
+    let remapper = editor.content_signal::<InputRemapperContent>(editor.block_id());
     let read_only = create_memo(move || !editor.editable().get());
     let desktop = Desktop::of(editor);
     let offered = create_memo(move || desktop.remaps().get().is_some());

@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use be_sdk_beui::be_block_content::be_block_model::{BlockRef, Touched};
 use be_sdk_beui::be_block_content::{Misread, ObjectId, unread as unread_words};
-use be_sdk_beui::{ContentExt, LiveExt, be_block_content};
+use be_sdk_beui::{EditorExt, LiveExt, be_block_content};
 pub use be_sdk_ui_database::ValueLabels;
 use be_sdk_ui_database::{
     DatabaseValueChange, block_reference_text, database_value_text, field_type_label,
@@ -892,7 +892,7 @@ fn source_inverses(
     target: Uuid,
     source: Uuid,
 ) -> ReadSignal<Option<Vec<Inverse>>> {
-    let content = editor.content::<DatabaseContent>(source).signal();
+    let content = editor.content_signal::<DatabaseContent>(source);
     let content_settled = settled(content);
     let schema_id = content.field(ObjectId::ROOT, Database::SCHEMA);
     let found = create_signal(None);
@@ -904,7 +904,7 @@ fn source_inverses(
             found.set(Some(Vec::new()));
             return;
         };
-        let schema_content = editor.content::<DatabaseSchemaContent>(schema).signal();
+        let schema_content = editor.content_signal::<DatabaseSchemaContent>(schema);
         let schema_settled = settled(schema_content);
         let schema = schema_content.project(|schema| schema.root());
         let rows = content.keyed(ObjectId::ROOT, Database::ROWS);
@@ -978,7 +978,7 @@ pub fn watch_row_labels(
 
 /// Keeps the titles of the rows of `database` in `labels`: an edit writes only those it changes.
 fn watch_row_titles(editor: be_sdk_beui::Editor, database: Uuid, labels: Signal<ValueLabels>) {
-    let content = editor.content::<DatabaseContent>(database).signal();
+    let content = editor.content_signal::<DatabaseContent>(database);
     let content_settled = settled(content);
     let schema_id = content.field(ObjectId::ROOT, Database::SCHEMA);
     create_binding(move || {
@@ -986,7 +986,7 @@ fn watch_row_titles(editor: be_sdk_beui::Editor, database: Uuid, labels: Signal<
             return;
         }
         let title_field = schema_id.get().map(|BlockRef(schema)| {
-            let schema_content = editor.content::<DatabaseSchemaContent>(schema).signal();
+            let schema_content = editor.content_signal::<DatabaseSchemaContent>(schema);
             let settled = settled(schema_content);
             let title = schema_content.project(|schema| schema.root().title_field());
             (settled, title)

@@ -9,7 +9,7 @@ use std::sync::Arc;
 use be_sdk_beui::BlockQuery;
 use be_sdk_beui::be_block_content::ViewStateKind;
 use be_sdk_beui::be_block_content::presence::pick_free_color;
-use be_sdk_beui::{BlockList, ContentExt, EditorExt, LiveExt};
+use be_sdk_beui::{BlockList, EditorExt, LiveExt};
 use be_sdk_beui::{ChildState, ContentProjection, Editor};
 use be_sdk_text::SharedCaret;
 use be_sdk_text::live_text::Synced;
@@ -97,7 +97,7 @@ impl State {
 
     pub fn new(editor: Editor) -> Self {
         let block_id = editor.block_id();
-        let content = editor.content::<TextContent>(editor.block_id()).signal();
+        let content = editor.content_signal::<TextContent>(editor.block_id());
         content.record();
         let document = Arc::new(BlockDocument::new(TextBody));
         let text =

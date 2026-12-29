@@ -2,7 +2,7 @@ use be_sdk_beui::be_block::PrefixRegistryContent;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Vec2};
-use be_sdk_beui::{BlockQuery, ContentExt, Editor, LiveExt, Loaded};
+use be_sdk_beui::{BlockQuery, Editor, EditorExt, LiveExt, Loaded};
 use uuid::Uuid;
 
 const INTRINSIC_WIDTH: f32 = 360.0;
@@ -30,9 +30,7 @@ impl be_sdk_beui::BeuiRoot for PrefixesRoot {
 
 #[component]
 fn PrefixesView(editor: Editor) -> NodeId {
-    let registry = editor
-        .content::<PrefixRegistryContent>(editor.block_id())
-        .signal();
+    let registry = editor.content_signal::<PrefixRegistryContent>(editor.block_id());
     let listed = registry.project(|registry| registry.root().prefixes());
     view! {
         <Page>

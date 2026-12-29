@@ -261,14 +261,11 @@ impl<F: TextField> LiveText<F> {
     }
 
     pub fn sync(&self, content: &LiveContent<Content<F::Root>>, whole: bool) -> Synced {
-        let editor = content.editor();
-        // None is the editor's own.
-        let block = content.block().unwrap_or_else(|| editor.block_id());
         let outgoing = self.take_outgoing();
         let own = outgoing
             .iter()
             .any(|outgoing| matches!(outgoing, Outgoing::Edit(_)));
-        let mut whole = whole || (own && !editor.editable().current());
+        let mut whole = whole || (own && !content.editable());
         for outgoing in outgoing {
             match outgoing {
                 Outgoing::Edit(operation) => content.operate(operation),
@@ -276,8 +273,8 @@ impl<F: TextField> LiveText<F> {
             }
         }
         match self.take_history() {
-            Some(History::Undo) => editor.undo(block),
-            Some(History::Redo) => editor.redo(block),
+            Some(History::Undo) => content.undo(),
+            Some(History::Redo) => content.redo(),
             None => {}
         }
         if content.revision().is_err() {

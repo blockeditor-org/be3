@@ -48,7 +48,7 @@ impl Loads {
 /// Leaves the preview it is called in waiting while `waits` answers so: a frame it draws until
 /// then is not kept as its block's thumbnail. What could not be read yet (offline, or a part this
 /// device does not hold) is waited for too, as it may still come. An editor's own content and a
-/// blob's payload are waited for already (`ContentExt::signal`, `ContentProjection::payload`):
+/// blob's payload are waited for already (`EditorExt::content_signal`, `ContentProjection::payload`):
 /// this is for what is made from them later than the frame they arrive in.
 pub fn hold_picture_while(waits: impl Fn() -> bool + 'static) {
     let Some(held) = use_context::<Loads>().and_then(|loads| loads.pictures) else {
