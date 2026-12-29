@@ -248,7 +248,6 @@ pub(crate) fn me(
     account: &Account,
 ) -> impl Future<Output = Option<Result<String, BoatError>>> + 'static {
     let request = account.request(Request::get(format!("{API}/me")));
-    let editor = editor;
     async move {
         let me: Me = match send(editor, request).await? {
             Ok(me) => me,
@@ -279,7 +278,6 @@ pub(crate) fn sandboxes(
     if let Some((key, value)) = label {
         query.push_str(&format!("&label={}", encoded(&format!("{key}={value}"))));
     }
-    let editor = editor;
     let account = account.clone();
     async move {
         let mut listed = Vec::new();
@@ -333,7 +331,6 @@ pub(crate) fn act(
         )))
         .header("Content-Type", "application/json")
         .with_body(b"{}".to_vec());
-    let editor = editor;
     async move { Some(send::<Ignored>(editor, request).await?.map(|_| ())) }
 }
 
@@ -389,7 +386,6 @@ pub(crate) fn command(
         )))
         .header("Content-Type", "application/json")
         .with_body(body.to_string().into_bytes());
-    let editor = editor;
     async move { Some(send::<Ran>(editor, request).await?.and_then(Ran::succeeded)) }
 }
 
@@ -409,7 +405,6 @@ pub(crate) fn write_file(
         )))
         .header("Content-Type", "application/json")
         .with_body(body.to_string().into_bytes());
-    let editor = editor;
     async move { Some(send::<Ignored>(editor, request).await?.map(|_| ())) }
 }
 
@@ -435,7 +430,6 @@ pub(crate) fn upload(
         )))
         .header("Content-Type", "application/json")
         .with_body(body.to_string().into_bytes());
-    let editor = editor;
     async move {
         let upload: UploadUrl = match send(editor, request).await? {
             Ok(upload) => upload,

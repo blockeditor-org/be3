@@ -550,7 +550,7 @@ pub(crate) fn new_workspace(editor: Editor, renaming: Renaming, history: History
         NewBlock::written(WORKSPACE_TYPE, None, BlockParent::Root).named("New workspace"),
     );
     // It is there, and taken back as what is put there is.
-    let made = (editor).place_block(id, WORKSPACE_TYPE, BlockParent::Root, false);
+    let made = editor.place_block(id, WORKSPACE_TYPE, BlockParent::Root, false);
     history.changed(vec![made]);
     renaming.rename_when_shown(id, None);
 }
@@ -1116,7 +1116,7 @@ fn land_arrivals(tools: RowTools, blocks: &[ClipBlock], action: DropAction, fold
             // One act, once the last copy is made.
             let placed = Rc::new(RefCell::new((blocks.len(), Vec::new())));
             for block in blocks {
-                let (editor, placed) = (editor, Rc::clone(&placed));
+                let placed = Rc::clone(&placed);
                 let asked = editor.copy_blocks(block.id, into);
                 let _ = editor.then(asked, move |copied| {
                     let mut placed = placed.borrow_mut();

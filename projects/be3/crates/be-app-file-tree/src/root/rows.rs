@@ -320,11 +320,11 @@ impl<T: Clone + PartialEq + 'static> Listing<T> {
         read: impl Fn(BlockInfo) -> Option<T> + 'static,
     ) -> Self {
         let ids = editor.block_ids(query).signal();
-        let (editor, read) = (editor, Rc::new(read));
+        let read = Rc::new(read);
         Self {
             ids,
             reads: KeyedItems::new(move |id| {
-                let (editor, read) = (editor, Rc::clone(&read));
+                let read = Rc::clone(&read);
                 create_memo(move || editor.info(id).get().and_then(|info| read(info)))
             }),
         }
