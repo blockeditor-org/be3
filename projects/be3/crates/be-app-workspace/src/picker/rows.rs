@@ -13,7 +13,7 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::Pending;
 use be_sdk_beui::sections::{shared_with_me, workspaces};
 use be_sdk_beui::{
-    BlockInfo, BlockParent, Press, Search, SearchLocation, SearchResults, label_glyph,
+    BlockInfo, BlockParent, NamedBlock, Press, Search, SearchLocation, SearchResults, label_glyph,
 };
 use be_type_workspace::FolderContent;
 use std::collections::HashSet;
@@ -29,6 +29,8 @@ pub(crate) enum Kind {
     Folder,
     Folders,
     Shared,
+    /// The kinds of block called what is typed, where they come before the files.
+    Kinds,
     Named,
     Content,
     New,
@@ -44,12 +46,18 @@ impl Kind {
         }
     }
 
+    /// Whether its rows make blocks.
+    pub(crate) fn makes(self) -> bool {
+        matches!(self, Self::Kinds | Self::New)
+    }
+
     pub(crate) fn id(self) -> &'static str {
         match self {
             Self::Recent => "recent",
             Self::Folder => "folder",
             Self::Folders => "folders",
             Self::Shared => "shared",
+            Self::Kinds => "kinds",
             Self::Named => "named",
             Self::Content => "content",
             Self::New => "new",
@@ -97,7 +105,7 @@ impl Row {
     }
 
     /// Whether it makes a block with the name typed.
-    pub(crate) fn makes_named(&self) -> bool {
+    fn makes_named(&self) -> bool {
         matches!(
             self.does,
             PickAction::Make(_, Some(_)) | PickAction::CopyTemplate(_, Some(_))
@@ -145,15 +153,28 @@ impl Picker {
             (Some(typed), Some(found)) => listing.found(&typed, found),
             _ => listing.browsed(folder),
         };
-        if let Some(new) = listing.new(folder) {
-            // A pick to put something in the block that asked mostly makes it: a kind called what
-            // is typed goes before a file so named.
-            let first = new.rows.first().is_some_and(|row| !row.makes_named());
-            let at = match held.filter.recent.is_none() && first {
-                true => 0,
-                false => sections.len(),
-            };
-            sections.insert(at, new);
+        // A pick to put something in the block that asked mostly makes it, so that comes first: with
+        // something typed the kinds so called, before all files but one of just that name.
+        match (listing.new(folder), &held.filter.recent, self.typed()) {
+            (Some(new), None, None) => sections.insert(0, new),
+            (Some(mut new), None, Some(typed)) => {
+                let (named, mut kinds): (Vec<_>, Vec<_>) =
+                    new.rows.into_iter().partition(Row::makes_named);
+                new.rows = named;
+                for row in &mut kinds {
+                    row.key.0 = Kind::Kinds;
+                }
+                let named = found.is_some_and(|found| listing.names_one(&typed, found));
+                let kinds = Section {
+                    kind: Kind::Kinds,
+                    title: new.title.clone(),
+                    rows: kinds,
+                    empty: "",
+                };
+                sections.insert(usize::from(named), kinds);
+                sections.push(new);
+            }
+            (new, _, _) => sections.extend(new),
         }
         sections.retain(|section| !section.rows.is_empty() || section.kind == Kind::Folder);
         sections
@@ -163,6 +184,11 @@ impl Picker {
 /// Whether a block of the type holds others for the picker to go into, rather than being chosen.
 pub(crate) fn goes_in(catalog: &BlockCatalog, block_type: Uuid) -> bool {
     catalog.press(block_type) == Press::Zoom
+}
+
+fn starts_a_word(name: &str, typed: &str) -> bool {
+    let starts = |at: usize| !name[..at].ends_with(char::is_alphanumeric);
+    name.match_indices(typed).any(|(at, _)| starts(at))
 }
 
 struct Listing<'a> {
@@ -313,12 +339,25 @@ impl Listing<'_> {
         sections
     }
 
+    /// Whether a found block was given just the name typed: one without a name is called what its
+    /// kind is.
+    fn names_one(&self, typed: &str, found: &SearchResults) -> bool {
+        let typed = typed.to_lowercase();
+        let mut names = found.names.iter().filter(|block| self.finds(block));
+        names.any(|block| {
+            block.name.to_lowercase() == typed
+                && self.catalog.display_name(block.block_type) != Some(&*block.name)
+        })
+    }
+
+    fn finds(&self, block: &NamedBlock) -> bool {
+        goes_in(self.catalog, block.block_type)
+            || self.takes(block.block_id, block.block_type, block.parent)
+    }
+
     /// What was found for what is typed: the blocks so named, then those that say it.
     fn found(&self, typed: &str, found: &SearchResults) -> Vec<Section> {
-        let named = found.names.iter().filter(|block| {
-            goes_in(self.catalog, block.block_type)
-                || self.takes(block.block_id, block.block_type, block.parent)
-        });
+        let named = found.names.iter().filter(|block| self.finds(block));
         let named = self.first(Kind::Named, named, |block| {
             let does = match goes_in(self.catalog, block.block_type) {
                 true => PickAction::Into(Some(block.block_id)),
@@ -433,7 +472,7 @@ impl Listing<'_> {
             let typed = typed.to_lowercase();
             let so_called = every
                 .iter()
-                .filter(|entry| entry.name.to_lowercase().contains(&typed));
+                .filter(|entry| starts_a_word(&entry.name.to_lowercase(), &typed));
             rows.extend(so_called.map(|entry| make(tile_key(entry), entry, None)));
         }
         let shown = if all && typed.is_none() {

@@ -51,6 +51,16 @@ fn every_block_id_a_message_carries_is_visited() {
         }),
         ..crate::EditorState::default()
     };
+    let mut found = crate::SearchResults {
+        names: vec![crate::NamedBlock {
+            block_id: Uuid::from_bytes([1; 16]),
+            block_type: Uuid::from_bytes([9; 16]),
+            name: String::new(),
+            parent: Some(BlockParent::Block(Uuid::from_bytes([1; 16]))),
+            folders: Vec::new(),
+        }],
+        ..crate::SearchResults::default()
+    };
     let mut visit = |role, block_id: &mut Uuid| {
         assert_eq!(role, BlockIdRole::Existing);
         *block_id = Uuid::from_bytes([5; 16]);
@@ -58,11 +68,13 @@ fn every_block_id_a_message_carries_is_visited() {
     info.visit_block_ids(&mut visit);
     command.visit_block_ids(&mut visit);
     listing.visit_block_ids(&mut visit);
+    found.visit_block_ids(&mut visit);
     said.visit_block_ids(&mut |block_id| *block_id = Uuid::from_bytes([5; 16]));
     for visited in [
         format!("{info:?}"),
         format!("{command:?}"),
         format!("{listing:?}"),
+        format!("{found:?}"),
         format!("{said:?}"),
     ] {
         assert!(!visited.contains("[1, 1, 1"), "{visited}");

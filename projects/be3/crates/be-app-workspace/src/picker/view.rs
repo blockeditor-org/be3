@@ -378,10 +378,10 @@ fn PickerList(picker: Picker, held: Memo<Option<Pick>>, field: NodeRef, act: Act
             // A kind called what is typed that goes before the files is what Enter makes at once.
             let first = sections.first().map(|section| section.kind);
             let rows = sections.iter().flat_map(|section| &section.rows);
-            let rows = rows.filter(|row| {
-                row.key.0 != Kind::New
-                    || !finding.get()
-                    || (first == Some(Kind::New) && !row.makes_named())
+            let rows = rows.filter(|row| match row.key.0 {
+                Kind::New => !finding.get(),
+                Kind::Kinds => first == Some(Kind::Kinds) || !finding.get(),
+                _ => true,
             });
             rows.map(|row| row.key.clone()).collect::<Vec<_>>()
         })
@@ -395,7 +395,7 @@ fn PickerList(picker: Picker, held: Memo<Option<Pick>>, field: NodeRef, act: Act
     });
     let count = create_memo(move || {
         sections.with(|sections| {
-            let found = sections.iter().filter(|it| it.kind != Kind::New);
+            let found = sections.iter().filter(|it| !it.kind.makes());
             let rows = found.flat_map(|section| &section.rows);
             rows.filter(|row| !matches!(row.does, PickAction::More(_)))
                 .count()
@@ -449,7 +449,7 @@ fn PickerList(picker: Picker, held: Memo<Option<Pick>>, field: NodeRef, act: Act
                             <Scroll>
                                 <SearchResultList>
                                     <ForEach value={kinds}>|kind: Kind|
-                                        <SectionRows kind sections act />
+                                        <SectionRows kind sections field act />
                                     </ForEach>
                                 </SearchResultList>
                             </Scroll>
@@ -477,15 +477,25 @@ fn told(found: &Found) -> String {
 }
 
 #[component]
-fn SectionRows(kind: Kind, sections: Memo<Vec<Section>>, act: Act) -> NodeId {
+fn SectionRows(kind: Kind, sections: Memo<Vec<Section>>, field: NodeRef, act: Act) -> NodeId {
+    let on_button = create_signal(false);
+    let out = move || {
+        // The button goes with its folder, so the keyboard goes back to the field.
+        if on_button.get_untracked()
+            && let Some(field) = field.try_get()
+        {
+            field.focus_into();
+        }
+        act.call(PickAction::Out);
+    };
     let section = create_memo(move || {
         sections.with(|sections| sections.iter().find(|it| it.kind == kind).cloned())
     });
     let title = create_memo(move || section.get().map(|it| it.title).unwrap_or_default());
     let rows = create_memo(move || section.get().map(|it| it.rows).unwrap_or_default());
-    let across = match kind {
-        Kind::New => KINDS_ACROSS,
-        _ => 1,
+    let across = match kind.makes() {
+        true => KINDS_ACROSS,
+        false => 1,
     };
     let said = create_memo(move || section.get().map_or("", |it| it.empty).to_owned());
     let empty = move || rows.with(Vec::is_empty) && !said.with(String::is_empty);
@@ -500,7 +510,8 @@ fn SectionRows(kind: Kind, sections: Memo<Vec<Section>>, act: Act) -> NodeId {
                                 glyph=ICON_ARROW_LEFT
                                 label="Out of this folder"
                                 @test_id="picker.out"
-                                on_click={move || act.call(PickAction::Out)}
+                                on_focus_change={on_button}
+                                on_click={out}
                             />
                         </Toolbar>
                     })}

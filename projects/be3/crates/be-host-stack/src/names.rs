@@ -100,6 +100,8 @@ pub(crate) struct Names {
     /// The apps' block types by name, as of `apps`: a block of another is not found.
     types: HashMap<Uuid, String>,
     apps: Option<Arc<crate::apps::Apps>>,
+    /// The account's Unfiled, which an editor knows as `BlockParent::Unfiled` alone.
+    unfiled: Option<Uuid>,
     /// Rows to read again: those that did not open as keys arrive, and those named after
     /// their type as the apps change.
     again: HashSet<Uuid>,
@@ -350,7 +352,9 @@ impl Names {
                 block_id: block,
                 block_type: row.content_type,
                 name: self.name(row),
-                parent: row.parent,
+                parent: row
+                    .parent
+                    .map(|parent| crate::app_graph::location_of(parent, self.unfiled)),
                 folders: self.folders(row),
             })
             .collect()
@@ -483,6 +487,7 @@ pub(crate) fn step(
 ) {
     {
         let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        held.names.unfiled = Some(be_block::unfiled(peer.organization(), peer.account()));
         held.names.opened(open);
         // What the device shows comes first.
         if held.connected && (held.arriving || held.graph.fetching()) {
