@@ -644,7 +644,7 @@ pub fn Dialog(
     let own_window = create_memo(move || hosting.get() && !sheeted.get());
     let fits = create_memo(move || Some(viewport.get().max(OPENED_AT)));
     view! {
-        <List spacing=0.0>
+        <Overlays>
             <Window
                 size={OPENED_AT}
                 fit={fits}
@@ -674,7 +674,7 @@ pub fn Dialog(
                 })
             }</Window>
             {sheet}
-        </List>
+        </Overlays>
     }
 }
 

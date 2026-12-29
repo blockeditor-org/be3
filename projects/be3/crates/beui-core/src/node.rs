@@ -187,8 +187,8 @@ pub trait Element: Any {
         true
     }
 
-    /// Whether the node is collapsed: laid out at no size and drawing nothing, it takes no
-    /// spacing in a list either, as if it were not there.
+    /// Whether the node is collapsed: laid out at no size and drawing nothing where it is placed,
+    /// it takes no spacing in a list either, as if it were not there. An overlay always is.
     fn collapsed(&self) -> bool {
         false
     }
