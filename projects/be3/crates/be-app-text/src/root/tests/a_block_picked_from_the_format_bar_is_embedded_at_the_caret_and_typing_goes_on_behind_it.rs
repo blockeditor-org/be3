@@ -26,6 +26,7 @@ fn a_block_picked_from_the_format_bar_is_embedded_at_the_caret_and_typing_goes_o
             linked: true,
             name: Some("Blue.png".to_owned()),
             placed: false,
+            at: None,
         })));
         editor.run();
         editor.type_text("x");

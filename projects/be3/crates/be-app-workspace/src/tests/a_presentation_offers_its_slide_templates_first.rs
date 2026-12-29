@@ -30,20 +30,16 @@ fn a_presentation_offers_its_slide_templates_first() {
     fixture.settle();
 
     assert!(
-        fixture.says("New slide"),
-        "the menu leads with the new slide"
-    );
-    assert!(
         fixture
             .test
-            .shown(&format!("picker.menu.{TEMPLATE_EDITOR}/title")),
+            .shown(&format!("picker.new.{TEMPLATE_EDITOR}/title")),
         "its templates come first"
     );
     assert!(
         !fixture
             .test
-            .shown(&format!("picker.menu.{TEMPLATE_EDITOR}/main")),
-        "the common types wait behind Other blocks"
+            .shown(&format!("picker.new.{TEMPLATE_EDITOR}/main")),
+        "the common kinds wait behind More kinds"
     );
     fixture
         .test
@@ -51,7 +47,7 @@ fn a_presentation_offers_its_slide_templates_first() {
 
     fixture
         .test
-        .click(format!("picker.menu.{TEMPLATE_EDITOR}/title"));
+        .click(format!("picker.new.{TEMPLATE_EDITOR}/title"));
     fixture.settle();
     fixture.settle();
     let created = Uuid::new_v4();
@@ -64,6 +60,7 @@ fn a_presentation_offers_its_slide_templates_first() {
             linked: false,
             name: None,
             placed: false,
+            at: None,
         }))]
     );
 }

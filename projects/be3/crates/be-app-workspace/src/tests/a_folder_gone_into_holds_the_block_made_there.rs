@@ -3,7 +3,7 @@ use be_sdk_beui::{BlockCommand, BlockParent, CreationProgress, PickedBlock};
 use super::*;
 
 #[test]
-fn a_folder_chosen_on_the_location_page_holds_the_block_made_there() {
+fn a_folder_gone_into_holds_the_block_made_there() {
     let (mut fixture, _) = editor();
     fixture.test.catalog(catalog());
     let places = places(&mut fixture);
@@ -14,20 +14,18 @@ fn a_folder_chosen_on_the_location_page_holds_the_block_made_there() {
     fixture.settle();
     assert!(
         fixture.says("Work"),
-        "the menu names the folder it makes in"
+        "the list names the folder it makes in"
     );
 
-    fixture.test.click("picker.location");
-    fixture.settle();
-    fixture.test.click(format!("picker.place.{}", places.q4));
+    fixture.test.click(format!("picker.folder.{}", places.q4));
     fixture.settle();
     assert!(
-        fixture.says("Q4"),
-        "choosing a folder goes back to the menu, which names it"
+        fixture.says("New in Q4"),
+        "going into a folder makes new blocks there"
     );
     fixture
         .test
-        .click(format!("picker.menu.{TEMPLATE_EDITOR}/main"));
+        .click(format!("picker.new.{TEMPLATE_EDITOR}/main"));
     fixture.settle();
     fixture.settle();
     assert_eq!(
@@ -51,6 +49,7 @@ fn a_folder_chosen_on_the_location_page_holds_the_block_made_there() {
             linked: false,
             name: None,
             placed: true,
+            at: None,
         }))]
     );
     assert!(
@@ -60,6 +59,6 @@ fn a_folder_chosen_on_the_location_page_holds_the_block_made_there() {
             .iter()
             .any(|(block, command)| *block == created
                 && matches!(command, BlockCommand::Place { parent, .. } if *parent == BlockParent::Block(places.q4))),
-        "the new block is placed in the folder chosen"
+        "the new block is placed in the folder gone into"
     );
 }

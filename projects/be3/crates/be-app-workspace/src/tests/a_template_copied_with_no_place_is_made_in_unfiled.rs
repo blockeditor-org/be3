@@ -42,9 +42,7 @@ fn a_template_copied_with_no_place_is_made_in_unfiled() {
     let mut fixture = picking(&fixture, filter(), BlockParent::Unfiled);
     fixture.settle();
     fixture.test.take_requests();
-    fixture.test.click("picker.templates");
-    fixture.settle();
-    fixture.test.click(format!("picker.template.{template}"));
+    fixture.test.click(format!("picker.new.{template}"));
     fixture.settle();
     let copied = fixture
         .test

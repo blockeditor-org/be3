@@ -34,6 +34,7 @@ fn enter_right_after_choosing_a_new_block_confirms_its_name() {
         linked: false,
         name: None,
         placed: false,
+        at: None,
     })));
     fixture.settle();
     fixture.test.key(Key::Enter, Modifiers::NONE);

@@ -12,7 +12,7 @@ fn a_pick_made_with_no_place_commits_its_block_to_unfiled() {
     fixture.settle();
     fixture
         .test
-        .click(format!("picker.menu.{TEMPLATE_EDITOR}/main"));
+        .click(format!("picker.new.{TEMPLATE_EDITOR}/main"));
     fixture.settle();
     fixture.settle();
 
