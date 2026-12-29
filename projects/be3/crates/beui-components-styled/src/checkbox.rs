@@ -1,12 +1,13 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::state_shade::StateShade;
 use beui_view::types::Overflow;
+use beui_view::types::icons::ICON_CHECK;
 
 use crate::focus_ring::FocusRing;
 use beui_view::types::TextAlign;
 
 use crate::list::List;
-use crate::text::{Text, TextColor, TextSize};
+use crate::text::{Icon, Text, TextColor, TextSize};
 use crate::theme::use_tap_height;
 use crate::tokens::{Length, Size, Space, Stroke};
 use beui_components_unstyled::{Toggle, ToggleHandle};
@@ -14,10 +15,10 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::{Align, Align2, Direction};
 
-/// Its box and the mark in it, beside text of `DRAWN_FOR`: they grow with the text, and what is
+/// Its box and the text its tick is the icon of, beside text of `DRAWN_FOR`: they grow with the text, and what is
 /// drawn on a canvas keeps its size whatever the usual text size is.
 const BOX_SIZE: f32 = 18.0;
-const MARK_SIZE: f32 = 10.0;
+const TICK_SIZE: f32 = 12.0;
 const DRAWN_FOR: f32 = 14.0;
 const SPACING: Space = Space::Md;
 
@@ -58,7 +59,12 @@ fn CheckboxFace(handle: ToggleHandle, size: Prop<TextSize>) -> NodeId {
         _ => tap.get(),
     });
     let side = create_memo(move || Size::Custom(BOX_SIZE * scale.get()));
-    let mark = create_memo(move || Size::Custom(MARK_SIZE * scale.get()));
+    let tick = create_memo(move || TextSize::Custom(TICK_SIZE * scale.get()));
+    // The box of one that can't be changed is pale.
+    let tick_color = create_memo(move || match disabled.get() {
+        true => TextColor::Muted,
+        false => TextColor::OnAccent,
+    });
     let fill_color = create_memo(move || box_fill(disabled.get(), checked.get(), hovered.get()));
     let border = create_memo(move || (!checked.get()).then_some(Border::DEFAULT));
     let label_color = create_memo(move || match disabled.get() {
@@ -84,12 +90,9 @@ fn CheckboxFace(handle: ToggleHandle, size: Prop<TextSize>) -> NodeId {
                                 <Frame />
                             }}
                         >
-                            <Frame
-                                width=mark
-                                height=mark
-                                fill=ColorRole::OnAccent
-                                radius=Radius::Xs
-                            />
+                            <Text size=tick color=tick_color align=TextAlign::Center>
+                                <Icon glyph=ICON_CHECK />
+                            </Text>
                         </Show>
                     </Frame>
                     <Show value={move || !label.with(String::is_empty)}>
