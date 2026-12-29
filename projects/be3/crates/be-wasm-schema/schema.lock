@@ -146,6 +146,14 @@ struct KeepsAll
 struct KeepsSetting
   1 setting
 
+enum KeptRole
+  1 Guest
+  2 Member
+
+struct KeptTold
+  1 name
+  2 role
+
 struct KeyFar
   1 at
   2 far
