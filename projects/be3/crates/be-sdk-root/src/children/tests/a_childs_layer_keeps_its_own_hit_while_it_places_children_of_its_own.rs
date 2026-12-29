@@ -42,7 +42,7 @@ fn a_childs_layer_keeps_its_own_hit_while_it_places_children_of_its_own() {
         let mut layers = Vec::new();
         children.layers(
             &screen(),
-            placer,
+            (placer, Vec::new()),
             None,
             &mut layers,
             &mut Escaping::default(),

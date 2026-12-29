@@ -50,7 +50,7 @@ fn children_stack_in_the_order_they_were_placed_whatever_they_show() {
         let mut layers = Vec::new();
         children.layers(
             &screen(),
-            placer,
+            (placer, Vec::new()),
             None,
             &mut layers,
             &mut Escaping::default(),

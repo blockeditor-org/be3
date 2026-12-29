@@ -31,6 +31,7 @@ fn screen() -> ScreenRequest {
         fit: false,
         shown: EditorShown::default(),
         insets: Default::default(),
+        effects: Default::default(),
     }
 }
 

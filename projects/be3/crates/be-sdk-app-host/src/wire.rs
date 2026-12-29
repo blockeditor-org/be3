@@ -228,6 +228,9 @@ impl Wire {
             (Some(Awaited::Draw), Outcome::Ok(bytes)) => {
                 let commit = be_sdk_api::ops::decode::<be_sdk_api::PresentCommit>(&bytes)
                     .ok_or("the app answered a draw with a present that did not decode")?;
+                commit
+                    .validate()
+                    .map_err(|error| format!("the app presented a frame it may not: {error}"))?;
                 heard.push(Heard::Presented(commit));
             }
             (Some(Awaited::PutAway), Outcome::Ok(_)) => heard.push(Heard::PutAway),
