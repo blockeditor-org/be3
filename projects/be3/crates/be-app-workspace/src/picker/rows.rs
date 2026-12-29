@@ -122,8 +122,8 @@ pub(crate) struct Section {
     pub(crate) kind: Kind,
     pub(crate) title: String,
     pub(crate) rows: Vec<Row>,
-    /// Said in place of the rows of a folder that has none to show.
-    pub(crate) empty: &'static str,
+    /// Said in place of the rows of a folder that has none to show; none while it is not listed.
+    pub(crate) empty: Option<&'static str>,
 }
 
 impl Picker {
@@ -169,7 +169,7 @@ impl Picker {
                     kind: Kind::Kinds,
                     title: new.title.clone(),
                     rows: kinds,
-                    empty: "",
+                    empty: Some(""),
                 };
                 sections.insert(usize::from(named), kinds);
                 sections.push(new);
@@ -266,7 +266,7 @@ impl Listing<'_> {
             kind,
             title: title.into(),
             rows: self.first(kind, blocks, |block| self.row(kind, &block)),
-            empty: "",
+            empty: Some(""),
         }
     }
 
@@ -302,9 +302,9 @@ impl Listing<'_> {
         if let Some(folder) = folder.flatten() {
             let children = self.picker.children(folder);
             let empty = match &children {
-                Ok(_) => "Nothing here yet",
-                Err(Pending::Loading) => "Loading\u{2026}",
-                Err(Pending::Failed(_)) => "What is in this folder can't be read.",
+                Ok(_) => Some("Nothing here yet"),
+                Err(Pending::Loading) => None,
+                Err(Pending::Failed(_)) => Some("What is in this folder can't be read."),
             };
             let children = children.unwrap_or_default();
             let mut shown = Section {
@@ -412,13 +412,13 @@ impl Listing<'_> {
                 kind: Kind::Named,
                 title: "Named".to_owned(),
                 rows: by_id.into_iter().chain(named).collect(),
-                empty: "",
+                empty: Some(""),
             },
             Section {
                 kind: Kind::Content,
                 title: "In content".to_owned(),
                 rows: hits,
-                empty: "",
+                empty: Some(""),
             },
         ]
     }
@@ -518,7 +518,7 @@ impl Listing<'_> {
             kind: Kind::New,
             title,
             rows,
-            empty: "",
+            empty: Some(""),
         })
     }
 }

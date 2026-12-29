@@ -25,7 +25,7 @@ const CREATION_HEIGHT: f32 = 96.0;
 const CREATION_INSET: Space = Space::Sm;
 /// How many kinds of block to make are beside each other.
 const KINDS_ACROSS: usize = 2;
-const LISTED_WITHIN: Duration = Duration::from_millis(150);
+const LISTED_WITHIN: Duration = Duration::from_millis(50);
 
 type Act = Callback<PickAction>;
 
@@ -90,8 +90,8 @@ pub fn PickerView(picker: Picker) -> NodeId {
     view
 }
 
-/// Whether it opens yet: with what it lists, which is mostly known by the next frame, so that a
-/// person sees it once, or without that where it takes longer. A sheet is made only then: it goes on
+/// Whether it opens yet: with what it lists where that is here within a frame or two, so that a person
+/// sees it once, or else at once, with the room for it. A sheet is made only then: it goes on
 /// from the height of the one it was asked in as it is made.
 fn opens_listed(picker: Picker, held: Memo<Option<Pick>>) -> ReadSignal<bool> {
     let opens = create_signal(false);
@@ -525,7 +525,15 @@ fn SectionRows(kind: Kind, sections: Memo<Vec<Section>>, field: NodeRef, act: Ac
         true => KINDS_ACROSS,
         false => 1,
     };
-    let said = create_memo(move || section.get().map_or("", |it| it.empty).to_owned());
+    let said = create_memo(move || {
+        section
+            .get()
+            .and_then(|it| it.empty)
+            .unwrap_or_default()
+            .to_owned()
+    });
+    let waits =
+        create_memo(move || section.with(|it| it.as_ref().is_some_and(|it| it.empty.is_none())));
     let empty = move || rows.with(Vec::is_empty) && !said.with(String::is_empty);
     view! {
         <List spacing=Space::Xs2>
@@ -563,6 +571,9 @@ fn SectionRows(kind: Kind, sections: Memo<Vec<Section>>, field: NodeRef, act: Ac
                     <PickerRow row />
                 </ForEach>
             </Grid>
+            <Show value={waits}>
+                <LoadingState label="Loading what is in this folder" />
+            </Show>
             <Show value={empty}>
                 <Frame padding={Padding::symmetric(Space::Sm, Space::Xs)}>
                     <Text color=TextColor::Muted>{said}</Text>

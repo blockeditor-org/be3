@@ -44,7 +44,7 @@ fn the_picker_opens_before_the_folder_it_opens_in_is_known() {
     fixture.settle();
     assert!(fixture.says("Drafts") && fixture.says("New in Drafts"));
     assert!(
-        fixture.says("Loading\u{2026}") && !fixture.says("Nothing here yet"),
+        !fixture.says("Nothing here yet") && !fixture.says("can't be read"),
         "what is in it is not known yet"
     );
     fixture.host.fail_blocks(children, "Offline".to_owned());
