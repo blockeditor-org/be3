@@ -380,3 +380,13 @@ Done when:
 - **A file found by its words from a dock's Add is opened twice**: once beside the document shown, then once more to go to
   the words (`Workspace::go_to`, projects/be3/crates/be-sdk-shell/src/workspace.rs), as an `OpenRequest` names no document
   to open beside. Done when: one request says both, with a test.
+
+## 105. A dialog another app draws, on a phone
+
+- **The sheet of an Export or an artifact's settings dialog can't be moved by a finger that starts on what it holds**,
+  only by its grip. Found by reading, not seen: the sheet is its placer's
+  (projects/be3/crates/be-sdk-shell/src/dialogs.rs) and what it holds is another app's document, and a finger stays with
+  the view it landed on. `Router::hand_over` (projects/be3/crates/be-lib-input-router/src/lib.rs) gives a press on to a
+  placer, but only the dock's carries call it. Done when: a finger's drag that a dialog's own scrolls don't take goes on
+  in its placer's sheet from where it began, with a host test that swipes the Export dialog away by its content. Rename
+  and the picker could then open in a sheet their placer draws.

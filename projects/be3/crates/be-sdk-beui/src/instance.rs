@@ -8,7 +8,7 @@ use std::rc::Rc;
 use be_lib_stable_hash::HashMap;
 use be_sdk::toolkit::Toolkit;
 use be_sdk::{
-    Artifact, EditorInstanceId, HostView, Opening, ParentView, View as ShownView, ViewHandler,
+    Artifact, EditorInstanceId, HostView, OpenRename, Opening, ParentView, View as ShownView, ViewHandler,
     ViewPlacement,
 };
 use be_sdk_beui_platform_api::{Report, View};
@@ -61,7 +61,10 @@ impl<A: BeuiRoot> BeuiApp<A> {
                 A::Picker().editor(editor).open(open.clone()).build()
             }),
             Opening::Rename(editor, open) => Self::framed(editor, None, false, move |editor| {
-                A::Rename().editor(editor).open(open).build()
+                Renaming::<A>()
+                    .editor(editor)
+                    .open(open.clone())
+                    .build()
             }),
             Opening::Host(editor) => run(editor, A::host),
             Opening::Creation(creation) => {
@@ -190,6 +193,23 @@ struct Parts<A: BeuiRoot> {
     /// How far from the edges of each view its placer draws over it (`View::insets`).
     covers: Rc<RefCell<HashMap<be_sdk::ViewId, beui::reactive::Signal<beui::Sides>>>>,
     root: PhantomData<A>,
+}
+
+/// The app's form that renames a block, in the frame its host gives it.
+#[beui::reactive::component]
+fn Renaming<A: BeuiRoot>(editor: Editor, open: OpenRename) -> beui::styled::Root {
+    // A form that draws its own sheet shows what is beneath around it.
+    let clear_color = match open.sheet {
+        Some(_) => beui::styled::ColorRole::None,
+        None => beui::styled::ColorRole::Surface,
+    };
+    beui::reactive::view! {
+        <beui::styled::Root clear_color>
+            <AppDialog editor>||
+                <A::Rename editor open={open.clone()} />
+            </AppDialog>
+        </beui::styled::Root>
+    }
 }
 
 /// What the views of an instance show, by how it opened.
