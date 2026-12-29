@@ -723,6 +723,9 @@ pub mod types {
     pub struct ViewFrame {
         pub view: be_lib_geometry::Rect,
         pub scale: f32,
+        /// No camera shows it: `view` is where the editor's placer put it, at the scale that fits
+        /// the size it says its content wants.
+        pub placed: bool,
     }
 
     /// An area a view dims beneath itself. The host fills it out to the

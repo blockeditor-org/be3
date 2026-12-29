@@ -4560,7 +4560,11 @@ fn placed_view(
         .map_or(1.0, |intrinsic| {
             (view.width() / intrinsic.x).min(view.height() / intrinsic.y)
         });
-    ViewFrame { view, scale }
+    ViewFrame {
+        view,
+        scale,
+        placed: true,
+    }
 }
 
 /// Where a child placed as `placement` shows its content in its main view's points: its whole

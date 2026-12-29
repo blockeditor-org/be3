@@ -193,13 +193,13 @@ fn confirm_focus(state: State, key: FocusedEmbed, active: bool) {
     }
 }
 
-pub(crate) fn embed_is_live(state: State, key: FocusedEmbed) -> bool {
+/// Whether the block says it is only previewed where it is embedded: one that has yet to say so is
+/// entered as any other.
+pub(crate) fn embed_previews(state: State, key: FocusedEmbed) -> bool {
     state
         .inner()
         .embed_children
         .borrow()
         .get(&key)
-        .is_some_and(|child| {
-            matches!(child.interaction, Some(interaction) if interaction != InteractionMode::Preview)
-        })
+        .is_some_and(|child| child.interaction == Some(InteractionMode::Preview))
 }

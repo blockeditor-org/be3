@@ -1,11 +1,11 @@
 use be_sdk_beui::testing::Host;
 use be_sdk_beui::testing::open;
-use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery, ChildContent, ChildMode, InteractionMode};
+use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery, ChildContent, ChildMode};
 
 use super::*;
 
 #[test]
-fn a_tap_in_an_embedded_canvas_goes_into_it() {
+fn a_tap_in_a_block_that_has_yet_to_say_how_it_takes_input_goes_into_it() {
     let canvas = Uuid::from_u128(0x0a);
     let host = Host::default();
     host.set_editable(true);
@@ -24,11 +24,6 @@ fn a_tap_in_an_embedded_canvas_goes_into_it() {
             .placed(|content| matches!(content, ChildContent::Block { .. }))
             .expect("the canvas is placed")
     };
-    editor.report_child(placed(&editor).child, |status| {
-        status.interaction = InteractionMode::Live;
-        status.state.intrinsic = Some(Vec2::new(300.0, 200.0));
-    });
-    editor.run();
     let shown = placed(&editor);
     assert_ne!(shown.mode, ChildMode::Active);
     editor.tap(shown.rect.center());

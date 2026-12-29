@@ -131,6 +131,9 @@ impl Toolkit {
             shown.canvas.set(self.0.canvas_view());
             shown.world.set(self.0.view_rect().map(world));
             shown.scale.set(scale);
+            shown
+                .in_place
+                .set(host.view_frame().is_some_and(|frame| frame.placed));
         }
         let pixels_per_point = inner.scale.get().pixels_per_point;
         shown.pixels_per_point.set(pixels_per_point);

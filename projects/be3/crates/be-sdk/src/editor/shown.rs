@@ -22,6 +22,7 @@ pub(crate) enum ShownValue {
     CanvasRect,
     World,
     Scale,
+    InPlace,
     PixelsPerPoint,
     Visible,
 }
@@ -42,6 +43,7 @@ pub(super) struct ShownEditor {
     pub(super) canvas_rect: Shown<Rect>,
     pub(super) world: Shown<Option<Vec2>>,
     pub(super) scale: Shown<f32>,
+    pub(super) in_place: Shown<bool>,
     pub(super) pixels_per_point: Shown<f32>,
     pub(super) visible: Shown<bool>,
 }
@@ -94,6 +96,7 @@ impl ShownEditor {
             canvas_rect: Shown::new(told, ShownValue::CanvasRect, Rect::ZERO),
             world: Shown::new(told, ShownValue::World, None),
             scale: Shown::new(told, ShownValue::Scale, 1.0),
+            in_place: Shown::new(told, ShownValue::InPlace, false),
             pixels_per_point: Shown::new(told, ShownValue::PixelsPerPoint, 1.0),
             visible: Shown::new(told, ShownValue::Visible, false),
             told: Rc::clone(told),
@@ -180,5 +183,12 @@ impl Editor {
 
     pub fn scale(&self) -> Live<f32> {
         self.state().shown.scale.live()
+    }
+
+    /// Whether it shows where another editor placed it, with no camera of its own: `world()` is
+    /// then the size it told (`set_intrinsic_size`), so it centres its canvas on what that is the
+    /// size of.
+    pub fn in_place(&self) -> Live<bool> {
+        self.state().shown.in_place.live()
     }
 }

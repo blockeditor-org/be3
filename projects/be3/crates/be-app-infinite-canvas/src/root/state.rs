@@ -645,6 +645,8 @@ pub(crate) struct CanvasState {
     pub(crate) pointer: Signal<Option<Pointing>>,
     caret: Signal<Option<CanvasCaret>>,
     pub(crate) entities: Entities,
+    /// The part of the canvas shown where another editor places it, which asks for that size.
+    pub(crate) region: Memo<WorldRect>,
     /// The tool the person chose, None until they do and once one is put down that was chosen
     /// with nothing before it.
     chosen: Signal<Option<Tool>>,
@@ -682,6 +684,16 @@ impl CanvasState {
     pub(crate) fn new(editor: Editor, preview: bool) -> Self {
         let content = editor.content_signal::<CanvasContent>(editor.block_id());
         let entities = Entities::new(content);
+        let placed_content = editor.placed_content().signal();
+        let in_place = editor.in_place().signal();
+        let region = create_memo(move |before: Option<&WorldRect>| {
+            // It stays while someone works in it there, so its place and what is drawn there do
+            // too.
+            before
+                .copied()
+                .filter(|_| in_place.get() && placed_content.get().is_some())
+                .unwrap_or_else(|| entities.region())
+        });
         let profile = create_signal(CanvasProfile::default());
         let read_profile = create_signal(false);
         create_effect(move || {
@@ -843,6 +855,7 @@ impl CanvasState {
             pointer,
             caret,
             entities,
+            region,
             chosen,
             pen_near: create_signal(false),
             tool,
@@ -960,7 +973,7 @@ impl CanvasState {
     }
 
     pub(crate) fn framed(&self) -> Option<WorldRect> {
-        self.preview.then(|| self.entities.region())
+        (self.preview || self.editor.in_place().current()).then(|| self.region.get())
     }
 
     /// The camera's scale, which sizes what is drawn or reached at a constant size on screen:

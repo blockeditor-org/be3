@@ -1,7 +1,8 @@
 use super::*;
 
-/// The canvas a text shows is a card under its link. A tap in it leaves the text's caret where it
-/// is and gives the canvas the frame, with its tools: what is drawn then is in the canvas.
+/// The canvas a text shows is a card under its link. A finger's tap or long press in it leaves the
+/// text's caret where it is and gives the canvas the frame, with its tools: what is drawn then is in
+/// the canvas. So does the next one, once a press in the text left the canvas.
 #[test]
 fn on_a_phone_a_tap_in_a_canvas_in_a_text_goes_into_it_to_draw_there() {
     let mut host = HostTest::start(Options::default());
@@ -43,5 +44,25 @@ fn on_a_phone_a_tap_in_a_canvas_in_a_text_goes_into_it_to_draw_there() {
     host.run(&["touch", "up"]);
     host.pause(600);
     host.wait("GenericContainer #infinite-canvas.entity.");
+    assert_eq!(
+        host.place("GenericContainer #infinite-canvas.canvas"),
+        (x, y, width, height),
+        "its card stays as it was while it is drawn in"
+    );
+    host.snapshot("on_a_phone_a_canvas_in_a_text_shows_what_is_drawn_in_it_whole");
+
+    let below = format!("{:.0},{:.0}", x + width / 2.0, y + height + 200.0);
+    tap(&mut host, &below);
+    host.pause(600);
+    host.gone("#infinite-canvas.dock.tool.Rectangle");
+    host.snapshot("on_a_phone_a_canvas_in_a_text_closes_in_on_its_drawing_once_left");
+
+    let (x, y, width, height) = host.place("GenericContainer #infinite-canvas.canvas");
+    let inside = format!("{:.0},{:.0}", x + width / 2.0, y + height / 2.0);
+    host.run(&["touch", "down", &format!("0={inside}")]);
+    host.pause(45);
+    host.run(&["touch", "up"]);
+    host.pause(600);
+    host.wait("#infinite-canvas.dock.tool.Rectangle");
     host.close();
 }

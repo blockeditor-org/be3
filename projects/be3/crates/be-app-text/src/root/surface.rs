@@ -10,7 +10,7 @@ use beui::styled::*;
 use beui_text_editor_core::{CursorLeftRightStop, EditorCommand};
 
 use super::embeds::ResolvedEmbed;
-use super::large_embed::{LargeEmbed, embed_is_live};
+use super::large_embed::{LargeEmbed, embed_previews};
 use super::position::bring_unplaced_caret_in_view;
 use super::state::{FocusedEmbed, State};
 use beui::{Align, PickedFile, Pos2};
@@ -188,7 +188,7 @@ fn focus_embed(state: State, widget: usize) -> bool {
         id: embed.id,
         widget,
     };
-    if embed_is_live(state, key) {
+    if !embed_previews(state, key) {
         state.focused_embed.set(Some(key));
         state.inner().focus_confirmed.set(false);
     }

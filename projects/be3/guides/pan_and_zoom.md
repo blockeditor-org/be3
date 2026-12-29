@@ -175,7 +175,11 @@ Whether a view has one depends on how the block is placed:
   `pointers-cancelled` for the mouse) and pans until its release.
 - **Placed by a parent** (a card on a canvas, or a child that took the
   parent's frame): it keeps none. It is told the rectangle the parent placed
-  it at and that rectangle's scale over its intrinsic size, and every pan or
+  it at and that rectangle's scale over its intrinsic size (`ViewFrame::placed`,
+  `editor.in_place()`), so it centres its world on what it told the size of. The
+  infinite canvas keeps that region as it is while it has its placer's frame
+  (`CanvasState::region`), so neither its card nor its drawing moves while someone
+  works in it. Every pan or
   zoom it asks for moves the nearest camera above it (`CameraSpec::placed`),
   never through the parent. That is why zooming while focused into a card
   moves the canvas under it (projects/be3/guides/apps/children.md, Under a root). A placed
