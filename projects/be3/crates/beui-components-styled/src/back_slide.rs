@@ -18,7 +18,16 @@ use crate::tokens::{Movement, Stroke};
 pub fn BackSlide(
     #[prop(default = true)] enabled: Prop<bool>,
     #[prop(default = ComponentRef::new())] api: ComponentRef<unstyled::BackSlideApi>,
+    /// As on `unstyled::BackSlide`.
+    #[prop(default = false)]
+    steps: bool,
+    /// What the pages lie on: a sheet's surface, where they are in one.
+    #[prop(default = ColorRole::Background)]
+    ground: ColorRole,
     #[prop(default = Callback::default())] on_back: Callback<()>,
+    /// As on `unstyled::BackSlide`.
+    #[prop(default = Callback::default())]
+    on_slide: Callback<Option<unstyled::PageMove>>,
     behind: Option<BuildFn<NodeId>>,
     children: Child,
 ) -> NodeId {
@@ -26,20 +35,24 @@ pub fn BackSlide(
     let theme = use_theme();
     let Some(behind) = behind else {
         return view! {
-            <unstyled::BackSlide enabled api on_back={on_back}>{children}</unstyled::BackSlide>
+            <unstyled::BackSlide enabled api steps on_back={on_back} on_slide={on_slide}>
+                {children}
+            </unstyled::BackSlide>
         };
     };
     let moves = create_signal(false);
     let fill = create_memo(move || match moves.get() {
-        true => ColorRole::Background,
+        true => ground,
         false => ColorRole::None,
     });
     view! {
         <unstyled::BackSlide
             enabled
             api
+            steps
             on_back={on_back}
             on_slide={move |moving: Option<unstyled::PageMove>| {
+                on_slide.call(moving);
                 if moves.get_untracked() != moving.is_some() {
                     moves.set(moving.is_some());
                 }

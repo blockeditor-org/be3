@@ -461,17 +461,21 @@ mod a_long_press_on_selectable_text_in_a_context_menu_opens_only_its_toolbar;
 mod a_long_press_on_selectable_text_selects_the_word_and_its_toolbar_copies_it;
 mod a_long_sheet_scrolls_what_it_holds_from_the_keyboard;
 mod a_long_text_area_only_builds_the_lines_in_view;
+mod a_lowered_sheet_whose_content_gets_shorter_ends_where_it_does;
 mod a_markdown_text_reopened_just_below_a_code_block_settles_at_its_line;
 mod a_masked_field_is_told_from_the_frame_it_appears_in_until_it_goes;
 mod a_measured_row_inside_a_scroll_follows_it_without_laying_its_content_out_again;
 mod a_menu_at_a_point_of_a_zoomed_node_opens_there_and_moves_with_it;
+mod a_menu_closed_with_a_page_open_or_leaving_opens_again_from_its_top;
 mod a_menu_filling_a_window_fills_it_again_when_its_host_resizes_it;
 mod a_menu_from_a_zoomed_out_window_escapes_at_full_size;
 mod a_menu_item_shows_its_icon_and_detail_and_runs_its_click_in_a_dropdown_and_a_sheet;
 mod a_menu_opened_by_the_keyboard_starts_on_its_first_item;
 mod a_menu_opened_from_a_zoomed_text_area_opens_where_it_was_asked_for;
+mod a_menu_page_tapped_again_as_it_slides_out_of_a_sheet_comes_back_from_where_it_is;
 mod a_menu_row_that_says_something_is_muted_and_one_that_cannot_be_done_looks_so;
 mod a_menu_row_with_a_submenu_shows_an_arrow_the_leaf_rows_do_not;
+mod a_menu_scrolled_in_a_sheet_is_as_it_was_after_its_page;
 mod a_middle_click_and_ctrl_enter_open_an_item_beside_and_select_nothing;
 mod a_middle_click_on_a_dock_tab_closes_it;
 mod a_middle_drag_on_a_pan_zoom_in_a_scroll_pans_it_rather_than_autoscrolling;
@@ -731,6 +735,7 @@ mod a_selection_wakes_only_the_lines_its_end_crosses;
 mod a_separator_keeps_the_length_it_is_given_where_its_row_centres_it;
 mod a_share_button_shows_where_the_platform_has_a_share_sheet_and_hands_it_the_clip;
 mod a_sheet_a_mouse_pulls_down_past_the_screens_edge_closes;
+mod a_sheet_dragged_by_its_grip_as_a_menu_page_leaves_it_still_shows_the_list_as_it_was;
 mod a_sheet_escapes_attached_to_the_bottom_of_its_layer_space;
 mod a_sheet_is_never_taller_than_what_it_holds;
 mod a_sheet_let_go_by_a_quick_back_gesture_slides_away_at_its_speed;
@@ -1064,6 +1069,7 @@ mod an_overlay_whose_opener_moves_keeps_its_content_where_it_is_shown;
 mod an_unchanged_container_is_not_walked_again_for_accessibility_but_a_moved_one_is;
 mod an_unstyled_scroll_keeps_the_whole_width_for_its_content;
 mod animations_finish_once_and_keep_functional_timers;
+mod another_menu_page_opened_as_one_leaves_its_sheet_leads_back_to_the_list_as_it_was;
 mod answering_a_toast_from_the_keyboard_gives_the_focus_back;
 mod appending_to_a_virtual_list_keeps_the_rows_it_built;
 mod arrow_and_page_keys_walk_a_calendar_by_day_week_month_and_year;
@@ -1083,6 +1089,7 @@ mod autoscroll_marks_where_it_started_in_a_placed_window;
 mod autoscrolling_slowly_away_from_the_end_of_a_following_scroll_leaves_it;
 mod back_and_a_press_outside_close_the_emoji_menu_and_back_the_find_bar;
 mod back_as_a_page_slides_in_takes_it_away_from_where_it_is;
+mod back_twice_as_a_menu_page_leaves_its_sheet_goes_up_two_levels;
 mod backspace_deletes_the_character_before_the_caret;
 mod bars_docked_along_one_edge_share_its_band_side_by_side;
 mod bars_of_docks_joined_in_one_another_come_back_each_around_its_own;
@@ -1498,6 +1505,7 @@ mod the_inspectors_dock_bar_holds_a_pick_toggle_on_its_tree_tools;
 mod the_inspectors_drag_tool_lists_a_carrys_places_and_the_chosen_one;
 mod the_inspectors_theme_overrides_the_programs_until_it_is_cleared;
 mod the_keyboard_and_typing_skip_the_disabled_items_of_a_collection;
+mod the_keyboard_goes_to_the_list_as_a_menu_page_leaves_its_sheet_and_back_if_it_stays;
 mod the_keyboard_is_asked_for_at_the_caret_and_after_an_ime_composition;
 mod the_keyboard_opening_scrolls_the_focused_field_into_what_is_left;
 mod the_left_and_right_arrows_collapse_and_expand_an_inspector_row;
@@ -5288,3 +5296,89 @@ const BARS: SafeArea = SafeArea {
     right: 0.0,
     bottom: 34.0,
 };
+
+/// A menu in a sheet on a phone: thirty rows, with one that opens a page among them, `copy`, and one
+/// after them, `move`, whose page opens another, `more`.
+struct PagedMenu;
+
+impl PagedMenu {
+    const SCREEN: Vec2 = Vec2::new(390.0, 844.0);
+
+    fn open() -> Harness {
+        use crate::reactive::*;
+        use crate::styled::*;
+        let (document, _) = toolbar_of(|| {
+            [view! {
+                <Button
+                    label="Actions"
+                    @test_id="button"
+                    menu={view! {
+                        <unstyled::MenuItem label="First" @test_id="first" />
+                        <ForEach value={(0..20).collect::<Vec<usize>>()}>|item: usize|
+                            <unstyled::MenuItem label={format!("Item {item}")} />
+                        </ForEach>
+                        <unstyled::MenuItem label="Copy to" page=true @test_id="copy">
+                            <unstyled::MenuItem label="Archive" />
+                            <unstyled::MenuItem label="Drafts" @test_id="drafts" />
+                        </unstyled::MenuItem>
+                        <ForEach value={(20..30).collect::<Vec<usize>>()}>|item: usize|
+                            <unstyled::MenuItem label={format!("Item {item}")} />
+                        </ForEach>
+                        <unstyled::MenuItem label="Move to" page=true @test_id="move">
+                            <unstyled::MenuItem label="Home" />
+                            <unstyled::MenuItem label="More" page=true @test_id="more">
+                                <unstyled::MenuItem label="Work" />
+                            </unstyled::MenuItem>
+                        </unstyled::MenuItem>
+                    }}
+                />
+            }]
+        });
+        let mut harness = Harness::sized(document, Self::SCREEN);
+        harness.settle();
+        harness.tap_on("button");
+        harness.settle();
+        harness
+    }
+
+    fn to_its_end(harness: &mut Harness) {
+        // The first raises the sheet to its top.
+        for _ in 0..12 {
+            harness.scroll(pos2(Self::SCREEN.x / 2.0, 700.0), vec2(0.0, 200.0));
+            harness.settle();
+        }
+        let row = harness.top_of("move").expect("the list is there");
+        assert!(row < Self::SCREEN.y, "it is scrolled to its end");
+    }
+
+    fn scrolled() -> Harness {
+        let mut harness = Self::open();
+        Self::to_its_end(&mut harness);
+        harness
+    }
+}
+
+impl Harness {
+    fn tap_on(&mut self, test_id: &str) {
+        let at = self.center(self.find(test_id));
+        self.touch(TouchPhase::Start, at);
+        self.touch(TouchPhase::End, at);
+    }
+
+    fn top_of(&self, test_id: &str) -> Option<f32> {
+        let node = self.document().find_test_id(test_id)?;
+        self.document().node_rect(node).map(|rect| rect.top())
+    }
+
+    /// Goes on until the page of the way back `test_id` slid more than half out of the window.
+    fn slid_past_half(&mut self, test_id: &str) {
+        let half = PagedMenu::SCREEN.x / 2.0;
+        for _ in 0..200 {
+            self.frame(Vec::new());
+            if self.rect(self.find(test_id)).left() > half {
+                return;
+            }
+        }
+        panic!("`{test_id}` slides out");
+    }
+}

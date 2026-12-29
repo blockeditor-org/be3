@@ -144,6 +144,25 @@ impl BackSlideApi {
         })
     }
 
+    /// Whether the page goes back, let go already.
+    pub(crate) fn leaving(&self) -> bool {
+        (self.0.try_value()).is_some_and(|slide| slide.state.borrow().phase == Phase::Leaving)
+    }
+
+    /// Ends a going back that was let go already: its page has left. Whether there was one.
+    pub(crate) fn end(&self) -> bool {
+        let leaving = self.leaving();
+        if leaving {
+            untrack(|| self.0.value().gone());
+        }
+        leaving
+    }
+
+    /// Calls off a going back that was let go already: the page comes back in from where it is.
+    pub fn stay(&self) {
+        untrack(|| self.0.value().stay());
+    }
+
     /// Carries the page as a finger does that swipes it to the one beside it. A swipe that starts as
     /// the page still leaves ends that move at once and goes on from the next.
     pub fn swipe(&self, gesture: DragGesture) {
@@ -403,6 +422,19 @@ impl Slide {
         self.start(Phase::Returning, 0.0);
     }
 
+    fn stay(&self) {
+        let speed = {
+            let state = self.state.borrow();
+            if state.phase != Phase::Leaving || state.beside.is_some() {
+                return;
+            }
+            state.motion.velocity
+        };
+        // The press behind that asks for this ends unheard there: nothing there takes presses now.
+        self.pressing.set(Vec::new());
+        self.start(Phase::Returning, speed);
+    }
+
     fn reset(&self) {
         {
             let mut state = self.state.borrow_mut();
@@ -540,6 +572,10 @@ impl Slide {
 #[component]
 pub fn BackSlide(
     #[prop(default = true)] enabled: Prop<bool>,
+    /// Whether it goes a step back within its layer, as `steps_back` does: Escape, a press outside
+    /// and an ask to close pass it by.
+    #[prop(default = false)]
+    steps: bool,
     #[prop(default = ComponentRef::new())] api: ComponentRef<BackSlideApi>,
     #[prop(default = Callback::default())] on_back: Callback<()>,
     /// Hears whether a gesture holds the page or one called off is still bringing it back: the next
@@ -643,7 +679,7 @@ pub fn BackSlide(
             </Layers>
         </Frame>
     };
-    crate::layer_stack::goes_back(enabled.into_prop_value(), move |gesture| {
+    crate::layer_stack::goes_back(enabled.into_prop_value(), steps, move |gesture| {
         slide.value().gesture(gesture)
     });
     if behind.is_none() && beside.is_none() {
