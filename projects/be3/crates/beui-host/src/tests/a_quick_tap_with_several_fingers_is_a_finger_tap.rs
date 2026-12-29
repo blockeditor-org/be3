@@ -47,4 +47,21 @@ fn a_quick_tap_with_several_fingers_is_a_finger_tap() {
         vec![3],
         "fingers that moved were a pinch, not a tap"
     );
+
+    let pen = |phase| Input::Pen {
+        phase,
+        pos: pos2(200.0, 200.0),
+        pen: Pen::default(),
+    };
+    harness.frame(vec![pen(PenPhase::Down(PointerButton::Primary))]);
+    harness.finger(1, TouchPhase::Start, pos2(50.0, 50.0));
+    harness.finger(2, TouchPhase::Start, pos2(120.0, 50.0));
+    harness.finger(2, TouchPhase::End, pos2(120.0, 50.0));
+    harness.finger(1, TouchPhase::End, pos2(50.0, 50.0));
+    harness.frame(vec![pen(PenPhase::Up(PointerButton::Primary))]);
+    assert_eq!(
+        taps.get_untracked(),
+        vec![3],
+        "the hand of a pen that is down does not tap"
+    );
 }

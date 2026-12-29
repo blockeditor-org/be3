@@ -201,7 +201,11 @@ pub(crate) fn held_modifiers() -> ReadSignal<beui_types::Modifiers> {
 
 pub(crate) fn on_finger_tap(tap: impl Fn(usize) -> bool + 'static) {
     let tap: Rc<beui_core::document_input::FingerTap> = Rc::new(tap);
-    with_document(|document| document.input().register_finger_tap(Rc::downgrade(&tap)));
+    let window = crate::window::use_window().map_or(beui_types::WindowId::MAIN, |window| window.id);
+    with_document(|document| {
+        let input = document.input();
+        input.register_finger_tap(window, Rc::downgrade(&tap));
+    });
     on_cleanup(move || drop(tap));
 }
 

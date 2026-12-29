@@ -3,7 +3,7 @@
 //! `input.rs` and `interact`; this is only what they keep between frames.
 
 use beui_reactive::Get;
-use beui_types::{Key, KeyChord, Modifiers, NodeId, Pos2};
+use beui_types::{Key, KeyChord, Modifiers, NodeId, Pos2, WindowId};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
@@ -44,7 +44,7 @@ pub struct DocumentInput {
     pub(crate) modifiers: ::beui_reactive::OwnedSignal<Modifiers>,
     pub(crate) intercepted_keys: ::beui_reactive::OwnedSignal<Vec<KeyChord>>,
     pub(crate) tab_hands_on: Cell<bool>,
-    finger_taps: RefCell<Vec<Weak<FingerTap>>>,
+    finger_taps: RefCell<Vec<(WindowId, Weak<FingerTap>)>>,
 }
 
 impl DocumentInput {
@@ -121,16 +121,17 @@ impl DocumentInput {
         self.tab_hands_on.set(hands_on);
     }
 
-    /// Has `tap` hear taps by several fingers for as long as it is held.
-    pub fn register_finger_tap(&self, tap: Weak<FingerTap>) {
-        self.finger_taps.borrow_mut().push(tap);
+    /// Has `tap` hear taps by several fingers in `window` for as long as it is held.
+    pub fn register_finger_tap(&self, window: WindowId, tap: Weak<FingerTap>) {
+        self.finger_taps.borrow_mut().push((window, tap));
     }
 
-    /// Who hears a tap by several fingers, until one takes it.
-    pub(crate) fn finger_taps(&self) -> Vec<Rc<FingerTap>> {
+    /// Who hears a tap by several fingers in `window`, until one takes it.
+    pub(crate) fn finger_taps(&self, window: WindowId) -> Vec<Rc<FingerTap>> {
         let mut taps = self.finger_taps.borrow_mut();
-        taps.retain(|tap| tap.strong_count() > 0);
-        taps.iter().filter_map(Weak::upgrade).collect()
+        taps.retain(|(_, tap)| tap.strong_count() > 0);
+        let there = taps.iter().filter(|(held, _)| *held == window);
+        there.filter_map(|(_, tap)| tap.upgrade()).collect()
     }
 
     pub(crate) fn new() -> Self {

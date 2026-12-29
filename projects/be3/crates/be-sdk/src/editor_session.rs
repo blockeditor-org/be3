@@ -1022,7 +1022,7 @@ impl EditorSession {
             .with_handler(|handler| handler.dismiss_anchored(&context, anchored));
     }
 
-    pub(crate) fn input(&mut self, view: ViewId, event: &TimedInput, over: Option<ViewRef>) {
+    pub fn input(&mut self, view: ViewId, event: &TimedInput, over: Option<ViewRef>) {
         self.module.draw_with(&self.draws);
         let context = self.context(view);
         self.module

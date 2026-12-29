@@ -29,8 +29,9 @@ impl Tapping {
         self.spoiled |= from.distance(at) >= TOUCH_DRAG_THRESHOLD;
     }
 
-    /// One was called off.
-    pub fn cancelled(&mut self) {
+    /// They do something else: one was called off or carries something, or a pen is down too, as
+    /// the palm of the hand that writes lands with it.
+    pub fn spoil(&mut self) {
         self.spoiled = true;
     }
 

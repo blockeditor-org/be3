@@ -22,9 +22,9 @@ use be_wasm_schema::Schema;
 pub struct LayerId(pub u64);
 
 impl LayerId {
-    /// The layer showing only a fill (`Surface::Fill`): of `layer`'s place before `layer` shows, or
-    /// of what `layer` places children on that say nothing of what is behind them. It is hashed from it under a tag of its own, so it is no other layer's id and never `layer`'s,
-    /// which the keyboard may already be handed to.
+    /// The layer showing only a fill (`Surface::Fill`) for `layer`: in its place before it shows, or
+    /// behind the children it places that do not say what is behind them. Hashed from `layer` under
+    /// a tag, so it is no other layer's id, nor that of `layer`, which may already have the keyboard.
     pub fn fill_of(layer: LayerId) -> Self {
         Self(std::hash::BuildHasher::hash_one(
             &be_lib_stable_hash::State::default(),

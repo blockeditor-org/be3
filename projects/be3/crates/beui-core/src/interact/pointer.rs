@@ -32,8 +32,8 @@ pub struct Pointers {
     wheel_held: bool,
     /// Each window's fingers, as a gesture is only ever the fingers of one window.
     fingers: Vec<(WindowId, Fingers)>,
-    /// How many fingers tapped this frame, if a window's did.
-    finger_tap: Option<usize>,
+    /// The window whose fingers tapped this frame, if one's did, and how many.
+    finger_tap: Option<(WindowId, usize)>,
     kept_off: Vec<TouchId>,
     /// The owners of the last primary press, and how many clicks it was of each: a press counts
     /// again only for who heard the last.
@@ -468,10 +468,10 @@ pub(crate) fn end_frame(doc: &mut Document, frame: &Frame) {
         .ctx
         .input(|input| input.pointer.mouse().map(|pos| (input.pointer.window, pos)));
     hover(doc, frame, mouse);
-    if let Some(fingers) = doc.pointers.finger_tap
+    if let Some((window, fingers)) = doc.pointers.finger_tap
         && doc.layers().blocking() == 0
     {
-        let taps = doc.input.finger_taps();
+        let taps = doc.input.finger_taps(window);
         doc.lend(|| taps.iter().any(|tap| tap(fingers)));
     }
     cursor(doc, frame);
@@ -490,7 +490,14 @@ fn pointer_event(doc: &mut Document, frame: &Frame, event: PointerEvent) -> Opti
         return None;
     }
     match event.phase {
-        PointerPhase::Down(button) => return down(doc, frame, event, button),
+        PointerPhase::Down(button) => {
+            if event.pointer == PointerId::Pen {
+                for (_, fingers) in &mut doc.pointers.fingers {
+                    fingers.tapping.spoil();
+                }
+            }
+            return down(doc, frame, event, button);
+        }
         PointerPhase::Move => moved(doc, frame, event),
         PointerPhase::Up(button) => up(doc, frame, event, button),
         PointerPhase::Cancel | PointerPhase::Gone => {
@@ -1447,12 +1454,16 @@ fn primary_touch(doc: &Document, window: WindowId) -> Option<usize> {
 
 fn finger_down(doc: &mut Document, frame: &Frame, id: TouchId, window: WindowId, pos: Pos2) {
     let count = doc.pointers.touches(window).count();
+    let writing = doc.pointers.window_of(PointerId::Pen).is_some();
     let fingers = doc.pointers.fingers(window);
     if count == 1 {
         fingers.tapping = Tapping::default();
         fingers.since = Some(frame.at);
     }
     fingers.tapping.landed(count);
+    if writing {
+        fingers.tapping.spoil();
+    }
     let Some(primary) = primary_touch(doc, window)
         .filter(|index| doc.pointers.sessions[*index].pointer != PointerId::Touch(id))
     else {
@@ -1582,7 +1593,7 @@ fn finger_lifted(
     let held = doc.pointers.touches(window).count();
     let fingers = doc.pointers.fingers(window);
     if cancelled {
-        fingers.tapping.cancelled();
+        fingers.tapping.spoil();
     }
     if held == 0
         && let Some(since) = fingers.since.take()
@@ -1590,7 +1601,7 @@ fn finger_lifted(
             .tapping
             .lifted(frame.at.saturating_duration_since(since))
     {
-        doc.pointers.finger_tap = Some(tapped);
+        doc.pointers.finger_tap = Some((window, tapped));
     }
     let fingers = doc.pointers.fingers(window);
     let lifted = fingers.hold.as_ref().is_some_and(|hold| hold.finger == id);
