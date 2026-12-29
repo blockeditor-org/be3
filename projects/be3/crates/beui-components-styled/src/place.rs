@@ -21,9 +21,9 @@ pub enum Place {
     Row,
     /// A title bar, whose pieces its buttons fill.
     Title,
-    /// A phone's bar: as a title bar, with what is in it as large as on a page. A bar of tools says
-    /// which way it goes: each is as long along it as one in any other bar.
-    Slab(Option<Direction>),
+    /// A phone's bar going this way: in pieces as a title bar is, each as large across it as on a
+    /// page and as long along it as a tool in any other bar.
+    Slab(Direction),
     /// Beside fields, or in a setting: as tall as on a page.
     Line,
     /// In a field, inside its border.
@@ -119,7 +119,7 @@ impl Place {
     pub(crate) fn upright(self) -> bool {
         matches!(
             self,
-            Place::Bar(Direction::Vertical) | Place::Slab(Some(Direction::Vertical))
+            Place::Bar(Direction::Vertical) | Place::Slab(Direction::Vertical)
         )
     }
 

@@ -30,7 +30,7 @@ pub fn Separator(
     let row = place.row();
     let length = create_memo(move || match (place.get(), direction.get()) {
         _ if !place.get().in_pieces() => length.get(),
-        (Place::Slab(Some(_)), _) | (_, Direction::Vertical) => Length::Size(row.get()),
+        (Place::Slab(_), _) | (_, Direction::Vertical) => Length::Size(row.get()),
         (_, Direction::Horizontal) => Length::FILL,
     });
     let width = measurement_along(Direction::Horizontal, direction, length);
