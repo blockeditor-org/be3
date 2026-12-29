@@ -1075,9 +1075,3 @@ pub struct SessionTag(pub [u8; 32]);
 
 #[cfg(test)]
 mod tests;
-
-impl<T: Into<String>> From<T> for types::Failure {
-    fn from(why: T) -> Self {
-        Self::Malformed(why.into())
-    }
-}

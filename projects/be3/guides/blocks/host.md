@@ -592,7 +592,8 @@ A move changes what both containers list before the server is asked for the bloc
 refused one, or one discarded among the unsent, has the worker list the block where it was again
 (`moved_back`, `Outbox::put_back`), and tell the person where a container does not take that. That is
 in memory alone: a crash before a container's edit is kept leaves both lists as the move made them,
-and so does a move that is itself damaged on the device and discarded.
+and so does a move that is itself damaged on the device and discarded, or one set aside that a
+company's Delete setting discards (`expire_unsent`).
 
 `be_host_stack::status()` reports `connected`, `syncing`, `waiting` (outbox
 operations), `unsent`, `conflicts`/`conflicted`, `kept`, `connecting` and
