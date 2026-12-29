@@ -7,7 +7,7 @@ use super::*;
 fn a_program_window_is_a_host_layer_at_its_place_as_big_as_its_place() {
     // A window placed at (10, 20) in editor 1's view, 320 by 240 points, of which its placer's
     // clip shows up to (200, 200).
-    let mut placement = placed(rect((10.0, 20.0), (330.0, 260.0)), ChildMode::Active(1));
+    let mut placement = placed(rect((10.0, 20.0), (330.0, 260.0)), entered(1));
     placement.content = ChildContent::Window(HostWindowId(9));
     placement.clip = rect((0.0, 0.0), (200.0, 200.0));
     let mut children = placing(Vec::new());

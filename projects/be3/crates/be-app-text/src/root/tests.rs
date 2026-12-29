@@ -4,6 +4,7 @@ use be_sdk_beui::be_block_content::presence::{PresenceColor, PresenceKind};
 use be_sdk_beui::beui::Modifiers;
 use be_sdk_beui::testing::Host;
 use be_sdk_beui::testing::open;
+use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery, ChildContent, ChildMode, ChildPlacement};
 
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
@@ -22,6 +23,7 @@ use be_sdk_beui::be_block_content::{EditorView, EditorViewContent};
 use be_type_text::{TextBlock, TextContent};
 use beui::Vec2;
 mod a_block_dragged_onto_a_text_is_linked_where_it_is_dropped;
+mod a_block_entered_is_left_as_it_goes_from_the_text;
 mod a_block_in_a_text_is_left_whenever_the_host_takes_it_back_and_entered_again_by_a_tap;
 mod a_block_picked_from_the_format_bar_is_embedded_at_the_caret_and_typing_goes_on_behind_it;
 mod a_bullet_a_peer_makes_a_task_draws_a_checkbox;
@@ -41,6 +43,7 @@ mod a_peers_caret_and_selection_are_drawn_in_their_color;
 mod a_peers_edit_in_the_middle_of_a_word_leaves_it_one_undo_step;
 mod a_phone_formats_from_a_bar_above_the_keyboard;
 mod a_picture_whose_name_comes_after_it_is_embedded_shows_and_takes_its_size;
+mod a_press_on_the_text_leaves_the_block_entered_before_the_host_hears_that_it_was;
 mod a_quoted_code_lines_prefix_takes_the_gutter_before_its_background;
 mod a_quotes_prefix_takes_the_bar_and_the_gap_beside_it;
 mod a_read_only_text_in_hex_view_takes_no_typing_or_deleting;
@@ -138,6 +141,36 @@ fn peer_delete(editor: &mut BeuiTest<TextRoot>, range: std::ops::Range<usize>) {
 
 const BLOCK_ID: Uuid = Uuid::from_u128(0xe2b8_7b59_9c69_4d75_83fd_801b_2727_1388);
 const ORGANIZATION_ID: Uuid = Uuid::from_u128(0x7a20_a314_e4aa_4ca7_b7ae_d68c_3249_0d9d);
+
+/// A text on a phone that shows a canvas under its first line.
+fn showing_a_canvas() -> BeuiTest<TextRoot> {
+    let canvas = Uuid::from_u128(0x0a);
+    let host = Host::default();
+    host.set_editable(true);
+    host.set_organization_id(ORGANIZATION_ID);
+    let mut info = BlockInfo::new(canvas, Uuid::from_u128(7), BlockParent::Block(BLOCK_ID));
+    info.set_name("Canvas");
+    host.set_blocks(BlockQuery::References(BLOCK_ID), vec![info]);
+    let mut editor = BeuiTest::<TextRoot>::new(open(&host, BLOCK_ID))
+        .with_size(Vec2::new(411.0, 760.0))
+        .on_phone();
+    let url = block_url("https://example.com/", ORGANIZATION_ID, canvas);
+    editor.hold(None, TextBlock::of(&format!("above\n![Canvas]({url})\n")));
+    editor.run();
+    editor
+}
+
+/// How the canvas is placed in it.
+fn canvas_in(editor: &BeuiTest<TextRoot>) -> ChildPlacement {
+    editor
+        .placed(|content| matches!(content, ChildContent::Block { .. }))
+        .expect("the canvas is placed")
+}
+
+/// Placed active, as the `serial`th that was entered.
+fn entered(serial: u64) -> ChildMode {
+    ChildMode::Active(serial.try_into().expect("a serial grows from 1"))
+}
 
 fn caret_at(editor: &mut BeuiTest<TextRoot>, index: usize) {
     editor.click("text.surface");

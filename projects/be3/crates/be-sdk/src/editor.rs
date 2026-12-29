@@ -31,7 +31,7 @@ mod tests;
 
 pub use artifact::{Artifact, Regenerate};
 pub use blocks::NewBlock;
-pub use children::{ChildState, PlacedChild};
+pub use children::{ChildState, Entered, PlacedChild};
 pub use creation::Creation;
 pub use fitting::Fit;
 pub(crate) use shown::ShownValue;

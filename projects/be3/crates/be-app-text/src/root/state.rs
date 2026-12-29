@@ -10,7 +10,7 @@ use be_sdk_beui::BlockQuery;
 use be_sdk_beui::be_block_content::ViewStateKind;
 use be_sdk_beui::be_block_content::presence::pick_free_color;
 use be_sdk_beui::{BlockList, EditorExt, LiveExt};
-use be_sdk_beui::{ChildState, ContentProjection, Editor};
+use be_sdk_beui::{ChildState, ContentProjection, Editor, Entered};
 use be_sdk_text::SharedCaret;
 use be_sdk_text::live_text::Synced;
 use beui::Vec2;
@@ -35,7 +35,7 @@ impl ViewStateKind for LineNumbers {
     const ID: Uuid = Uuid::from_u128(0x7465_7874_2d6c_696e_652d_6e75_6d00_0001);
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct FocusedEmbed {
     pub id: Uuid,
     /// Which of the text's widgets it is, as one block may be embedded twice.
@@ -51,9 +51,8 @@ pub(crate) struct State {
     link_base: Memo<String>,
     pub text: TextAreaState,
     pub embed_sizes: Signal<HashMap<Uuid, Vec2>>,
-    pub focused_embed: Signal<Option<FocusedEmbed>>,
-    /// How many times an embed was entered (`ChildMode::Active`).
-    pub entered: Signal<u64>,
+    /// The embed that was entered.
+    pub entered: Signal<Entered<FocusedEmbed>>,
 
     pub embeds: Signal<Vec<ResolvedEmbed>>,
     pub hex_view: Signal<bool>,
@@ -126,8 +125,7 @@ impl State {
             remote.sort_by_key(|(client_id, _)| *client_id);
             remote
         });
-        let focused_embed = create_signal(None);
-        let entered = create_signal(0);
+        let entered = create_signal(Entered::default());
         let embed_sizes = create_signal(HashMap::new());
         let (may_edit, locked) = (
             editor.editable().signal(),
@@ -144,7 +142,6 @@ impl State {
             block_id,
             text,
             embed_sizes,
-            focused_embed,
             entered,
             embeds,
             hex_view,
@@ -210,10 +207,12 @@ impl State {
         }
     }
 
-    /// Hands the embed `key` the input, asked for anew where the host took it back unheard.
     pub fn enter_embed(&self, key: FocusedEmbed) {
-        self.entered.update(|entered| *entered += 1);
-        self.focused_embed.set(Some(key));
+        self.entered.set(self.entered.get_untracked().enter(key));
+    }
+
+    pub fn leave_embed(&self) {
+        self.entered.set(self.entered.get_untracked().leave());
     }
 
     pub fn refresh_embeds(&self) {
@@ -227,7 +226,7 @@ impl State {
         self.hex_view.set(next);
         inner.hex_pending_nibble.set(None);
         inner.hex_selection_anchor.set(None);
-        self.focused_embed.set(None);
+        self.leave_embed();
         if next {
             self.text.close_find();
         }

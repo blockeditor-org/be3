@@ -58,7 +58,7 @@ fn the_focus_reaches_through_what_an_editor_places() {
                 editor: child,
             }),
             active: true,
-            taken_back: 0,
+            taken_back: None,
             error: None,
             reopens: false,
             preview: ShownPreview::None,
