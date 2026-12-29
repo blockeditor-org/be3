@@ -166,7 +166,8 @@ when it is broken; the host gives an app a few seconds to say hello and to
 shut down, and stops one that takes longer.
 
 Input events carry pointer, touch, wheel, key, text, focus and zoom-gesture
-input in the screen's own logical coordinates. Touch input preserves the
+input in the screen's own logical coordinates. A screen given the keyboard hears whether
+a key or a press did so (`focus-visible`): its focus shows a ring only after a key. Touch input preserves the
 device, finger, lifecycle phase and optional normalized pressure. The host
 also sends the primary-pointer events synthesized by its window integration;
 a receiver that handles touch directly suppresses those duplicates. A pinch

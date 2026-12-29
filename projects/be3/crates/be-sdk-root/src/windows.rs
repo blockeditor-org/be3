@@ -643,6 +643,11 @@ impl Windows {
             deliveries.extend(delivered);
             self.dragged.extend(dragged);
         }
+        // The keyboard may go to a view of another window next.
+        let by_key = self.windows[at].router.last_by_key();
+        for routing in &mut self.windows {
+            routing.router.set_last_by_key(by_key);
+        }
         deliveries.extend(self.prune());
         deliveries
     }
@@ -683,6 +688,8 @@ impl Windows {
     fn router(&self) -> Router<LayerId> {
         let mut router = Router::new(self.compositor);
         router.intercept(self.intercepted.clone());
+        let mut others = self.windows.iter();
+        router.set_last_by_key(others.find_map(|routing| routing.router.last_by_key()));
         router
     }
 
