@@ -374,6 +374,7 @@ fn SectionRows(
         Kind::New => KINDS_ACROSS,
         _ => 1,
     };
+    let empty = move || kind == Kind::Folder && rows.with(Vec::is_empty);
     view! {
         <List spacing=Space::Xs2>
             <Frame padding={Padding::ZERO.top(Space::Sm)}>
@@ -401,6 +402,11 @@ fn SectionRows(
                     <PickerRow row />
                 </ForEach>
             </Grid>
+            <Show value={empty}>
+                <Frame padding={Padding::symmetric(Space::Sm, Space::Xs)}>
+                    <Text color=TextColor::Muted>"Nothing here yet"</Text>
+                </Frame>
+            </Show>
         </List>
     }
 }

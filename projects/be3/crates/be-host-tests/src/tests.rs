@@ -899,7 +899,7 @@ fn hover_another_add_menu_row_in_one_frame(host: &mut HostTest) -> String {
     let middle = |(x, y, width, height): (f32, f32, f32, f32)| {
         format!("{:.0},{:.0}", x + width / 2.0, y + height / 2.0)
     };
-    let from = middle(host.place("#picker.new.every"));
+    let from = middle(host.place("ListBoxOption \"Folder\""));
     host.run(&["move", &from]);
     let to = middle(host.place("#picker.new.import"));
     host.run(&["clock", "stop"]);
