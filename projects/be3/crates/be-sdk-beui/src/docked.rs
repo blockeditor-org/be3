@@ -82,6 +82,14 @@ fn HostedHere(bars: Rc<dyn DockHostLink>, content: Box<dyn FnOnce() -> NodeId>) 
     }
 }
 
+fn tab_window(editor: Editor, tab: TabId) -> Option<beui::WindowId> {
+    let toolkit = Toolkit::of(editor);
+    crate::module::Module::of(toolkit)?.window(ViewRef {
+        instance: toolkit.instance()?,
+        view: ViewId(tab.value()),
+    })
+}
+
 impl Drop for DockedTabs {
     fn drop(&mut self) {
         self.forget_windows(|_| true);
@@ -318,10 +326,17 @@ impl DockedTabs {
             .or(hosted.focused)
             .filter(|tab| hosted.visible.contains(tab))
             .or_else(|| hosted.visible.first().copied())?;
-        let toolkit = Toolkit::of(editor);
-        crate::module::Module::of(toolkit)?.window(ViewRef {
-            instance: toolkit.instance()?,
-            view: ViewId(tab.value()),
+        tab_window(editor, tab)
+    }
+
+    /// The windows of its tabs in sight, where its dock is joined in another.
+    pub(crate) fn in_sight(&self, editor: Editor) -> Vec<beui::WindowId> {
+        self.revision.handle().track();
+        let link = self.link.borrow().clone();
+        let hosted = link.and_then(|link| link.watched.get()?.get());
+        hosted.map_or_else(Vec::new, |hosted| {
+            let tabs = hosted.visible.iter();
+            tabs.filter_map(|tab| tab_window(editor, *tab)).collect()
         })
     }
 
