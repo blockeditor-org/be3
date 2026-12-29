@@ -63,12 +63,22 @@ fn picture(p: vec2f, lod: f32) -> vec3f {
   return linear(textureSampleLevel(behind, smooth_, at, level).rgb);
 }
 
-fn corner(p: vec2f, c: vec4f) -> f32 {
-  return select(select(c.z, c.w, p.x >= 0.0), select(c.x, c.y, p.x >= 0.0), p.y >= 0.0);
+// Which of the corners `p` is nearest, as the signs of where it is from the middle: a corner larger
+// than half a side goes on past the middle of it.
+fn quarter(p: vec2f, b: vec2f, c: vec4f) -> vec2f {
+  let row = select(c.zw, c.xy, p.y >= 0.0);
+  let column = select(c.xz, c.yw, p.x >= 0.0);
+  let x = max(row.x - b.x, 0.0) + min(b.x - row.y, 0.0);
+  let y = max(column.y - b.y, 0.0) + min(b.y - column.x, 0.0);
+  return select(vec2f(-1.0), vec2f(1.0), p >= vec2f(x, y));
+}
+fn corner(at: vec2f, c: vec4f) -> f32 {
+  return select(select(c.z, c.w, at.x > 0.0), select(c.x, c.y, at.x > 0.0), at.y > 0.0);
 }
 fn profile(p: vec2f, b: vec2f, c: vec4f) -> f32 {
-  let r = corner(p, c);
-  let q = abs(p) - b + vec2f(r);
+  let at = quarter(p, b, c);
+  let r = corner(at, c);
+  let q = p * at - b + vec2f(r);
   return length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - r;
 }
 fn solid(p: vec3f, b: vec3f, c: vec4f, bevel: f32) -> f32 {
@@ -76,11 +86,12 @@ fn solid(p: vec3f, b: vec3f, c: vec4f, bevel: f32) -> f32 {
   return length(max(s, vec2f(0.0))) + min(max(s.x, s.y), 0.0) - bevel;
 }
 fn solidNormal(p: vec3f, b: vec3f, c: vec4f, bevel: f32) -> vec3f {
-  let r = corner(p.xy, c);
-  let q = abs(p.xy) - b.xy + vec2f(r);
-  var side = max(q, vec2f(0.0)) * sign(p.xy);
+  let at = quarter(p.xy, b.xy, c);
+  let r = corner(at, c);
+  let q = p.xy * at - b.xy + vec2f(r);
+  var side = max(q, vec2f(0.0)) * at;
   if (dot(side, side) > 1e-8) { side = normalize(side); }
-  else { side = select(vec2f(0.0, sign(p.y)), vec2f(sign(p.x), 0.0), q.x > q.y); }
+  else { side = select(vec2f(0.0, at.y), vec2f(at.x, 0.0), q.x > q.y); }
   let s = vec2f(length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - r + bevel, abs(p.z) - b.z + bevel);
   var w = max(s, vec2f(0.0));
   if (dot(w, w) > 1e-8) { w = normalize(w); } else { w = select(vec2f(0.0, 1.0), vec2f(1.0, 0.0), s.x > s.y); }
