@@ -1696,7 +1696,9 @@ pub fn ClosedTab(workspace: Workspace, view: Uuid) -> DockNode {
             id={view.to_string()}
             title
             icon
-            on_open={move || drop(workspace.show_recent(view))}
+            on_open={move || {
+                workspace.show_recent(view);
+            }}
         />
     }
 }

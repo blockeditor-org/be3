@@ -36,7 +36,8 @@ fn a_closed_window_opens_again_with_its_documents() {
     assert_eq!(was.len(), 1, "a link opens in the window it is in");
     assert_eq!(closes(&fixture, "dock.tab.").len(), 2);
 
-    let window = closes(&fixture, "dock.window.");
+    let window = closes(&fixture, "dock.block.");
+    assert_eq!(window.len(), 1, "the window closes from its bar");
     fixture.test.click(window[0].clone());
     fixture.settle();
     fixture.test.settle();
