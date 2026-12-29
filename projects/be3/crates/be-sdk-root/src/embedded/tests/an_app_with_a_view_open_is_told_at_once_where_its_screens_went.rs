@@ -1,3 +1,5 @@
+use be_sdk_api::ViewAnchor;
+
 use super::*;
 
 /// What it opened is kept within the window's bounds, which the app reckons from where its screens
