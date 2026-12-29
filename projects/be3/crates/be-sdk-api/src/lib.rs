@@ -39,7 +39,7 @@ pub mod types {
 
     /// A command an editor offers in one of its views: what its menus name, the
     /// host's command palette and a driver list and a screen reader offers,
-    /// and `app.run-action` runs.
+    /// and `app-input.run-action` runs.
     #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Action {
@@ -400,6 +400,31 @@ pub mod types {
         pub events: Vec<TimedInput>,
         pub every_sample: bool,
         pub dismissed: Vec<crate::ViewId>,
+    }
+
+    /// What a person does to an app (`host.input`), in the order they did it. What waits for the
+    /// app stays in that order: a batch merges only with one just before it.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub enum AppInput {
+        Batch(InputBatch),
+        /// Runs the action `id` of the view `view` (`view-state.actions`), from
+        /// whatever listed it: a menu shown anywhere, the command palette, a
+        /// driver. `anchor`, in host coordinates, is what the menu it was picked
+        /// from belongs to: the tab that shows the view, or the rect a parent
+        /// placed the editor at when it has no tab; `none` when nothing of it is
+        /// visible, or it was not run from a menu. A dialog the command opens
+        /// points at it.
+        RunAction {
+            view: crate::ViewRef,
+            id: String,
+            anchor: Option<be_lib_geometry::Rect>,
+        },
+        /// Runs an action assistive technology asks of a node a screen described.
+        NodeAction {
+            screen: crate::ScreenId,
+            request: super::accessibility::ActionRequest,
+        },
     }
 
     #[derive(Clone, Copy, Debug, PartialEq, Schema)]
@@ -2917,7 +2942,7 @@ pub mod shell_types {
     }
 
     /// The user ran a command of what the editor placed, from a menu it shows
-    /// for it: the host runs it (`app.run-action`) in the view whose menu that
+    /// for it: the host runs it (`app-input.run-action`) in the view whose menu that
     /// is, with `anchor`.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
@@ -3833,7 +3858,7 @@ pub mod host {
     pub use super::types::Fonts;
     pub use super::types::Hello;
     pub use super::types::HelloAccepted;
-    pub use super::types::InputBatch;
+    pub use super::types::AppInput;
     pub use super::types::LayoutCommit;
     pub use super::types::ScreenLayout;
     pub use be_lib_ui_preferences::types::Preferences;
@@ -3847,9 +3872,9 @@ pub mod host {
         /// Faces the app draws with, every change since the last merged: faces to add, or with
         /// `replace` the whole set.
         fn fonts() -> Watch<Fonts>;
-        /// Input for the app's screens: the batches that arrived since the last, merged as
-        /// `input-batch` says.
-        fn input() -> Watch<Vec<InputBatch>>;
+        /// What the person did to the app since the last, its one stream of that, merged as
+        /// `app-input` and `input-batch` say.
+        fn input() -> Watch<Vec<AppInput>>;
         /// The app's first call. Nothing else reaches it before the answer.
         async fn connect(hello: Hello) -> HelloAccepted;
         /// Where each screen the host asked for is drawn, after the screens changed.
@@ -3859,8 +3884,8 @@ pub mod host {
         /// paints. Every draw sends exactly one, before its answer.
         fn laid_out(commit: LayoutCommit);
         /// Something changed that the next frame shows; the host answers with `draw`.
-        /// The host answers input, `run-action` and `node-action` with a `draw` of
-        /// its own, so the app need not ask for one for them. One the host hears
+        /// The host answers `input` with a `draw` of
+        /// its own, so the app need not ask for one for it. One the host hears
         /// after it sent a `draw` and before that draw's `laid-out` is met by that
         /// frame: an app that needs another after it, such as one whose framework
         /// asks for a repaint as it lays out, sends it after `laid-out`. `for_another_app`
@@ -3876,7 +3901,6 @@ pub mod host {
 /// What an app offers its host.
 #[be_wasm_ops::interface(package = "be3:app", export)]
 pub mod app {
-    pub use super::accessibility::ActionRequest;
     pub use super::shell_types::SurfaceEvent;
     pub use super::types::PresentCommit;
     pub use super::types::ScreenRequest;
@@ -3892,23 +3916,6 @@ pub mod app {
     }
 
     pub trait App {
-        /// Runs the action `id` of the view `view` (`view-state.actions`), from
-        /// whatever listed it: a menu shown anywhere, the command palette, a
-        /// driver. `anchor`, in host coordinates, is what the menu it was picked
-        /// from belongs to: the tab that shows the view, or the rect a parent
-        /// placed the editor at when it has no tab; `none` when nothing of it is
-        /// visible, or it was not run from a menu. A dialog the command opens
-        /// points at it. The host follows it with a `draw`, so the app need not
-        /// call `frame-needed` for it.
-        async fn run_action(
-            view: crate::ViewRef,
-            id: String,
-            anchor: Option<be_lib_geometry::Rect>,
-        );
-        /// Runs an action assistive technology asks of a node a screen described.
-        /// The host follows it with a `draw`, so the app need not call
-        /// `frame-needed` for it.
-        async fn node_action(screen: crate::ScreenId, request: ActionRequest);
         /// Tells an editor the host shows what happened to it there. A `draw` that follows is
         /// laid out with it.
         async fn surface_event(instance: crate::EditorInstanceId, event: SurfaceEvent);
@@ -5418,7 +5425,7 @@ pub use shell_types::{
 };
 pub use types::{Action, MenuAction, MenuEntry, MenuPin, MenuSubmenu};
 pub use types::{
-    AnchorSpace, AnchoredPlacement, ChildContent, ChildLayer, ChildMode, ChildPlacement,
+    AnchorSpace, AnchoredPlacement, AppInput, ChildContent, ChildLayer, ChildMode, ChildPlacement,
     ChildPlacements, DialogFrame, EditorContext, EditorReport, EditorShown, EditorState, Failure,
     Focus, FrameChrome, FrameReport, FrameSpec, Hello, HelloAccepted, HostPanel, HostTransform,
     HostView, InputBatch, Insets, LayoutCommit, Occluder, OpenArtifact, OpenBlock, OpenCreation,

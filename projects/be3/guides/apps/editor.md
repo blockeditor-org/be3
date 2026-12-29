@@ -22,7 +22,7 @@ The host hears it as the view's `view-state`: `actions`, each command once
 decides (its own wording, a radio mark, `MenuPin`, submenus, separators). The
 whole state goes again when anything in it changes. Whatever shows a command
 (this menu, a placer's copy of it, a dock tab's, the palette, a driver) runs it
-with one call, `app.run-action(view, id, anchor)`. The protocol knows nothing of
+with one input, `app-input.run-action` (view, id, anchor). The protocol knows nothing of
 beui.
 
 An editor adds its part while its view is built:
@@ -280,7 +280,7 @@ Ctrl+Shift+P opens it and, pressed again, closes it, as does
 editor whose view has the keyboard, then of each editor placing it, outward,
 each under its app's name, innermost first. Ids repeat across instances (each
 has its Undo; the innermost lists first), never within one. Choosing one gives
-the keyboard back to that view and runs it (`app.run-action`). The host's own
+the keyboard back to that view and runs it (`app-input.run-action`). The host's own
 live actions follow (switch account, and the theme, which cycles the display
 settings' theme through the system's, light and dark). It stays shut while the
 session is locked, a dialog is open or onboarding shows. A containing app
@@ -300,7 +300,7 @@ node ids, whether or not anything reads it. be-sdk-beui-platform fills it from t
 tree, so a beui editor needs only the labels and `@test_id`s it already has;
 another framework fills `Frame::description` itself. The host renumbers the
 nodes into its own tree, shows each view as a pane named after the app with its
-actions, and calls back `node-action` and `run-action`. The grafting is
+actions, and sends it `app-input.node-action` and `.run-action`. The grafting is
 be-sdk-app-host's (`accessibility::Graft`, one per view, on be-lib-geometry and
 AccessKit), so any host of the protocol shows an app's tree as be-host does; the
 host puts the pane under its own tree. A view's tree arrives as changes only, so

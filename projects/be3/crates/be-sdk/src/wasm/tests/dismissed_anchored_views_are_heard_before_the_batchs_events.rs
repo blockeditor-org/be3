@@ -1,4 +1,4 @@
-use be_sdk_api::{Input, InputBatch};
+use be_sdk_api::{AppInput, Input, InputBatch};
 
 use super::*;
 
@@ -13,18 +13,18 @@ fn dismissed_anchored_views_are_heard_before_the_batchs_events() {
     let commit = rig.draw();
     let (menu, _) = Rig::anchored(&commit)[0];
     let moved = || TimedInput::from(Input::PointerMoved(pos2(30.0, 40.0)));
-    rig.screens.deliver(Delivery::Input(InputBatch {
+    rig.screens.deliver(Delivery::Input(AppInput::Batch(InputBatch {
         screen: SCREEN,
         events: vec![moved()],
         every_sample: false,
         dismissed: vec![ViewId(1), ViewId(7)],
-    }));
-    rig.screens.deliver(Delivery::Input(InputBatch {
+    })));
+    rig.screens.deliver(Delivery::Input(AppInput::Batch(InputBatch {
         screen: menu,
         events: vec![moved()],
         every_sample: false,
         dismissed: Vec::new(),
-    }));
+    })));
     assert_eq!(
         rig.shared.seen.borrow().heard,
         [

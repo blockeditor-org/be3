@@ -1,6 +1,6 @@
 use super::*;
 use be_sdk_api::{
-    HelloAccepted, InputBatch, ParentView, ScreenRequest, SurfaceFormat, SurfaceSpec, ViewId,
+    AppInput, HelloAccepted, InputBatch, ParentView, ScreenRequest, SurfaceFormat, SurfaceSpec, ViewId,
     ViewPlacement, ViewportMetrics,
 };
 
@@ -21,12 +21,7 @@ fn accept(session: &mut ClientSession) {
 }
 
 fn input(screen: ScreenId) -> Delivery {
-    Delivery::Input(InputBatch {
-        screen,
-        every_sample: false,
-        events: Vec::new(),
-        dismissed: Vec::new(),
-    })
+    Delivery::Input(AppInput::Batch(InputBatch::new(screen, false)))
 }
 
 fn screen(screen: ScreenId, instance: EditorInstanceId) -> ScreenRequest {
