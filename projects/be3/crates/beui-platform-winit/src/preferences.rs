@@ -1,12 +1,13 @@
 use std::sync::{Arc, Mutex};
 
-use be_lib_ui_types::{PreferenceLayer, TextScale, ThemeKind};
+use be_lib_ui_types::{Motion, PreferenceLayer, TextScale, ThemeKind};
 use winit::window::Theme;
 
 #[derive(Default)]
 pub(crate) struct SystemPreferences {
     window: Option<ThemeKind>,
     text_scale: Option<TextScale>,
+    motion: Option<Motion>,
     desktop: Arc<Mutex<PreferenceLayer>>,
 }
 
@@ -18,10 +19,11 @@ impl SystemPreferences {
         });
     }
 
-    /// Reads the text size of a system that tells no window as it changes: as the window opens
-    /// and as it is focused again, as after the person was in the system's settings.
-    pub(crate) fn read_text_scale(&mut self) {
+    /// Reads what a system tells no window as it changes: as the window opens and as it is focused
+    /// again, as after the person was in the system's settings.
+    pub(crate) fn read_system(&mut self) {
         self.text_scale = text_scale();
+        self.motion = motion();
     }
 
     pub(crate) fn layer(&self) -> PreferenceLayer {
@@ -32,6 +34,7 @@ impl SystemPreferences {
         desktop.over(PreferenceLayer {
             theme: self.window,
             text_scale: self.text_scale,
+            motion: self.motion,
             ..PreferenceLayer::EMPTY
         })
     }
@@ -83,6 +86,20 @@ fn text_scale() -> Option<TextScale> {
 /// may read: its own apps alone follow the text size in its settings.
 #[cfg(not(target_os = "windows"))]
 fn text_scale() -> Option<TextScale> {
+    None
+}
+
+/// macOS's "Reduce motion" (System Settings, Accessibility).
+#[cfg(target_os = "macos")]
+fn motion() -> Option<Motion> {
+    objc2_app_kit::NSWorkspace::sharedWorkspace()
+        .accessibilityDisplayShouldReduceMotion()
+        .then_some(Motion::Instant)
+}
+
+/// The Linux desktop tells its own (`watch_desktop`).
+#[cfg(not(target_os = "macos"))]
+fn motion() -> Option<Motion> {
     None
 }
 
