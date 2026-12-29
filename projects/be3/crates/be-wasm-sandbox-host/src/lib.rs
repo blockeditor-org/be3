@@ -759,6 +759,17 @@ impl Server {
         }
     }
 
+    /// Has each instance's surfaces show what they do now until this is called again, as the guest
+    /// takes in `late` what they present (be-wasm-host's `Instance::hold_back`).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn hold_back(&mut self, late: bool) {
+        for served in self.instances.values_mut() {
+            if let Ok(instance) = &mut served.instance {
+                instance.hold_back(late);
+            }
+        }
+    }
+
     /// The name (`config.name`) of the instance the guest spawned with the op `instance`, while it
     /// runs: none for one that could not start or stopped, or one the guest let go of.
     pub fn name_of(&self, instance: OpId) -> Option<&str> {
