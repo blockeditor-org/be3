@@ -324,8 +324,11 @@ fn PickerPages(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
             <PickerList picker held field act={acts} />
         </BackSlide>
     };
-    // Only as it opens: a folder gone into by touch would bring the keyboard up over it.
+    // A sheet only as it opens: a folder gone into by touch would bring the keyboard up over it.
     create_effect(move || {
+        if !picker.sheet {
+            page.get();
+        }
         if let Some(node) = field.try_get() {
             node.focus_into();
         }

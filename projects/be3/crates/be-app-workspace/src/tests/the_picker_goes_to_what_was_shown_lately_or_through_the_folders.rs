@@ -1,4 +1,5 @@
 use be_sdk_beui::BlockParent;
+use be_sdk_beui::beui::{Key, Modifiers};
 
 use super::*;
 
@@ -53,6 +54,15 @@ fn the_picker_goes_to_what_was_shown_lately_or_through_the_folders() {
                 .shown(&format!("picker.folders.{}", places.space)),
             "and out of the last are all the folders"
         );
+        if sheet.is_none() {
+            fixture.test.type_text("zq");
+            fixture.settle();
+            assert!(fixture.says("zq"), "with a mouse the field keeps its keys");
+            for _ in 0..2 {
+                fixture.test.key(Key::Backspace, Modifiers::NONE);
+            }
+            fixture.test.settle();
+        }
         for shows in [
             format!("picker.folder.{}", places.work),
             format!("picker.folder.{}", places.minutes),
