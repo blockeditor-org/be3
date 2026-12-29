@@ -436,9 +436,6 @@ nothing but its `Docking`.
   so its surface scrolls instead of being cut off, and turned where the
   root has put it along the other direction until the editor has laid it out for
   that (`DockBar::vertical`).
-- A joined frame shows no main view of its own, so its dock tab views carry
-  `FrameSpec::phone` too: on a phone it lays out, and opens Rename as a sheet,
-  as an editor on its own does.
 - A child keeps its child id while its body moves between views, and one
   placed in a dock tab's body, with a dock of its own or not, stays open while
   its placer holds the tab (`DockHold`), hidden or shown, and while the placer

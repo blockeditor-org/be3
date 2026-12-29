@@ -510,7 +510,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 top_bar: TopBar::Hidden,
                 dialog: None,
                 anchor: None,
-                phone: false,
             }),
             Kind::Picker | Kind::Rename(..) => Some(be_sdk_api::FrameSpec {
                 chrome: FrameChrome::None,
@@ -518,7 +517,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 top_bar: TopBar::Hidden,
                 dialog: None,
                 anchor: None,
-                phone: false,
             }),
             Kind::Creation | Kind::Export => Some(be_sdk_api::FrameSpec {
                 chrome: FrameChrome::None,
@@ -529,7 +527,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                     ..be_sdk_api::DialogFrame::default()
                 }),
                 anchor: None,
-                phone: false,
             }),
             _ => None,
         };
@@ -789,17 +786,18 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     }
 
     pub fn with_top_bar(self, closable: bool) -> Self {
-        self.with_bar(closable, TopBar::Shown, false)
+        self.with_bar(closable, TopBar::Shown)
     }
 
     pub fn without_top_bar(self) -> Self {
-        self.with_bar(false, TopBar::Hidden, false)
+        self.with_bar(false, TopBar::Hidden)
     }
 
     /// In a phone's layout, pressed with a finger.
     pub fn on_phone(mut self) -> Self {
         self.main_pointer(be_sdk_api::MainPointer::Coarse);
-        self.with_bar(false, TopBar::Hidden, true)
+        self.shown.on_phone = true;
+        self.with_bar(false, TopBar::Hidden)
     }
 
     pub fn in_tab(mut self, tab: Option<Rect>) -> Self {
@@ -810,14 +808,13 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self
     }
 
-    fn with_bar(mut self, closable: bool, top_bar: TopBar, phone: bool) -> Self {
+    fn with_bar(mut self, closable: bool, top_bar: TopBar) -> Self {
         self.frame = Some(be_sdk_api::FrameSpec {
             chrome: FrameChrome::Drawn,
             content: closable.then_some(Rect::from_min_size(Pos2::ZERO, self.size)),
             top_bar,
             dialog: None,
             anchor: None,
-            phone,
         });
         self.place();
         self.run();

@@ -484,6 +484,7 @@ pub struct EditorHost {
     child_statuses: Rc<RefCell<HashMap<ChildId, ChildStatus>>>,
     presenting: Rc<Cell<bool>>,
     on_canvas: Rc<Cell<bool>>,
+    on_phone: Rc<Cell<bool>>,
     child_details: Rc<RefCell<HashSet<ChildId>>>,
     child_focuses: Rc<RefCell<HashSet<ChildId>>>,
     /// Each view's menu, with the actions it names.
@@ -2134,8 +2135,8 @@ impl EditorHost {
         Asked::of(self.ask(|| host_services::set_push_device(on)))
     }
 
-    /// Tells the host the shell lays out as on a phone, or no longer does: every frame's
-    /// `FrameSpec::phone` follows it. Only the shell's is heard.
+    /// Tells the host the shell lays out as on a phone, or no longer does, which every
+    /// editor then hears (`EditorShown::on_phone`). Only the shell's is heard.
     pub fn set_phone_layout(&self, on: bool) -> Asked<Result<(), Failure>> {
         Asked::of(self.ask(|| host_services::set_phone_layout(on)))
     }
@@ -2389,6 +2390,11 @@ impl EditorHost {
     pub(crate) fn on_canvas(&self) -> bool {
         self.read();
         self.on_canvas.get()
+    }
+
+    pub(crate) fn on_phone(&self) -> bool {
+        self.read();
+        self.on_phone.get()
     }
 
     pub fn present(&self, presenting: bool) {
@@ -2718,6 +2724,11 @@ impl EditorHost {
 
     pub fn set_on_canvas(&self, on_canvas: bool) {
         self.on_canvas.set(on_canvas);
+        self.changed();
+    }
+
+    pub fn set_on_phone(&self, on_phone: bool) {
+        self.on_phone.set(on_phone);
         self.changed();
     }
 

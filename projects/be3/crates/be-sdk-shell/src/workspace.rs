@@ -1343,8 +1343,8 @@ impl Workspace {
         self.host().close_editor(id);
     }
 
-    /// The workspace lays out as on a phone (its dock stacks), and tells the host, which sets
-    /// `FrameSpec::phone` on every frame from it.
+    /// The workspace lays out as on a phone (its dock stacks), and tells the host, which tells
+    /// every editor (`EditorShown::on_phone`).
     pub fn set_phone(&self, phone: bool) {
         self.phone.set(phone);
         let asked = self.host().set_phone_layout(phone);

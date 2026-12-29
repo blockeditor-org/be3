@@ -982,11 +982,10 @@ exclusive: a child that owns a frame of its own never takes the frame it was
 placed in.
 
 A child that owns a frame of its own may also be given the framework's top bar
-over it (`child-placement.top-bar`). Whether frames lay out as on a phone is not
-the placer's to say: the shell tells the host (`set-phone-layout`, heard only
-from the shell; workspace-ui says so while its dock stacks), and the host sets
-`frame-spec.phone` on every frame from it, placed, joined to a dock or shown in
-a dialog, so they all agree.
+over it (`child-placement.top-bar`). Whether editors lay out as on a phone is
+not the placer's to say: the shell tells the host (`set-phone-layout`, heard
+only from the shell; workspace-ui says so while its dock stacks), and the host
+tells every editor it shows (`editor-shown.on-phone`).
 
 The panels the host draws itself - its debugging panels - are placed by the
 instance that draws the window, never by the host: the host asks that

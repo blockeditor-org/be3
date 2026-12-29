@@ -16,6 +16,7 @@ pub(crate) enum ShownValue {
     Editable,
     Presenting,
     OnCanvas,
+    OnPhone,
     Placed,
     Canvas,
     CanvasRect,
@@ -35,6 +36,7 @@ pub(super) struct ShownEditor {
     pub(super) editable: Shown<bool>,
     pub(super) presenting: Shown<bool>,
     pub(super) on_canvas: Shown<bool>,
+    pub(super) on_phone: Shown<bool>,
     pub(super) placed: Shown<Rect>,
     pub(super) canvas: Shown<Option<CanvasView>>,
     pub(super) canvas_rect: Shown<Rect>,
@@ -86,6 +88,7 @@ impl ShownEditor {
             editable: Shown::new(told, ShownValue::Editable, host.editable()),
             presenting: Shown::new(told, ShownValue::Presenting, false),
             on_canvas: Shown::new(told, ShownValue::OnCanvas, false),
+            on_phone: Shown::new(told, ShownValue::OnPhone, false),
             placed: Shown::new(told, ShownValue::Placed, Rect::ZERO),
             canvas: Shown::new(told, ShownValue::Canvas, None),
             canvas_rect: Shown::new(told, ShownValue::CanvasRect, Rect::ZERO),
@@ -130,6 +133,11 @@ impl EditorCore {
     /// Whether it lies on a canvas, which everyone sees the same amount of.
     pub fn on_canvas(&self) -> Live<bool> {
         self.0.shown.on_canvas.live()
+    }
+
+    /// Whether the shell lays out as on a phone.
+    pub fn on_phone(&self) -> Live<bool> {
+        self.0.shown.on_phone.live()
     }
 
     /// Where the editor's content is laid out.

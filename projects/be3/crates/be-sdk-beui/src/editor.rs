@@ -745,6 +745,11 @@ impl Editor {
         self.state().core.presenting()
     }
 
+    /// Whether the shell lays out as on a phone (`EditorCore::on_phone`).
+    pub fn on_phone(&self) -> Live<bool> {
+        self.state().core.on_phone()
+    }
+
     /// The text size it is shown at: the person's, or the usual one where it lies on a canvas,
     /// which everyone sees the same amount of.
     pub(crate) fn text_scale(&self) -> ReadSignal<TextScale> {
