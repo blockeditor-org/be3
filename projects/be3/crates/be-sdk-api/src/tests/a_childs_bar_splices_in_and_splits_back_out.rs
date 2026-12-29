@@ -6,7 +6,6 @@ fn barred() -> DockDeclaration {
     declaration.bars.push(DockBar {
         tab: DockTabPath::own(7),
         key: "tools".into(),
-        kind: "canvas/tools".to_owned(),
         owner: Some(DockTabPath::own(4)),
         placement: DockBarPlacement::Over(DockBarEdge {
             edge: DockEdge::Top,
@@ -17,6 +16,7 @@ fn barred() -> DockDeclaration {
         open: false,
         pane: None,
         display: None,
+        like: None,
     });
     declaration
 }

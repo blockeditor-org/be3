@@ -156,7 +156,6 @@ impl DockDeclaration {
         for bar in &self.bars {
             bar.validate()?;
             string(&bar.key)?;
-            string(&bar.kind)?;
             let size = [bar.size.x, bar.size.y];
             let owner = bar.owner.as_ref();
             if !size.iter().all(|side| side.is_finite() && *side >= 0.0)
@@ -267,6 +266,9 @@ impl DockBar {
         }
         if let Some(pane) = &self.pane {
             pane.validate()?;
+        }
+        if let Some(like) = &self.like {
+            like.validate()?;
         }
         named(&self.display)?;
         self.placement.validate()

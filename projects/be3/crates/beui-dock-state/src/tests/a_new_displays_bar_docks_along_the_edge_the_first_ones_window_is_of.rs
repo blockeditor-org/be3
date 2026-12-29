@@ -31,7 +31,7 @@ fn a_new_displays_bar_docks_along_the_edge_the_first_ones_window_is_of() {
 
     let mut state = before.clone();
     state.reconcile(&declared(vec![bar(20, None), bar(21, Some("beside"))]));
-    state.adopt_bar_placements(&before, &|_| "tools".to_owned());
+    state.adopt_bars(&before, &[(TabId::new(21), TabId::new(20))]);
     assert_eq!(state.bar_placement(TabId::new(20)), Some(window));
     assert_eq!(
         state.bar_placement(TabId::new(21)),

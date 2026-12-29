@@ -7,7 +7,6 @@ fn a_hosting_tabs_bar_is_lent_to_the_dock_that_joins_in_its_place() {
     let toolbar = DockBar {
         tab: DockTabPath::own(8),
         key: "toolbar".into(),
-        kind: "canvas/toolbar".to_owned(),
         owner: Some(DockTabPath::own(3)),
         placement: DockBarPlacement::Beside(DockBarEdge {
             edge: DockEdge::Top,
@@ -18,6 +17,7 @@ fn a_hosting_tabs_bar_is_lent_to_the_dock_that_joins_in_its_place() {
         open: false,
         pane: None,
         display: None,
+        like: None,
     };
     let mut spliced = declaration();
     spliced.bars.push(toolbar.clone());

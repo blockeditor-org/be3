@@ -8,7 +8,6 @@ fn a_joined_docks_own_bar_is_lent_to_its_first_tab_and_comes_back_as_its_own() {
     inner.bars.push(DockBar {
         tab: DockTabPath::own(6),
         key: "apps".into(),
-        kind: "desktop/apps".to_owned(),
         owner: None,
         placement: DockBarPlacement::Beside(DockBarEdge {
             edge: DockEdge::Bottom,
@@ -19,6 +18,7 @@ fn a_joined_docks_own_bar_is_lent_to_its_first_tab_and_comes_back_as_its_own() {
         open: false,
         pane: None,
         display: None,
+        like: None,
     });
     assert_eq!(
         inner.validate_own(),

@@ -539,16 +539,16 @@ alone even inside another dock's tab.
   its tab through `use_frame_anchor()`.
 - **`DockBar`**: a tool bar belonging to a tab (or, with no `parent`, to the whole dock), drawn
   wholly by its owner, grip included (`DockBarGrip`). It shows only while its tab is shown, over an
-  edge, docked in a band, or popped into a window. At the root, bars are placed by key
-  (`{block type}/{key}` across apps), so every canvas's `tools` bar shares one placement and one
-  popped-out window. The dock offers no way to show a hidden bar again: its owner must.
+  edge, docked in a band, or popped into a window of its own, whose place counts from the corner of the
+  pane that shows its tab. Bars of two canvases are two bars, which follow one another only as each
+  editor follows the layout kept for its block type (projects/be3/guides/apps/children.md). The dock offers no way to show a hidden bar again: its owner must.
   A bar of the dock's own is on one display of the dock's (`set_displays`): the one its `display`
   names (its home), or the first with none, until it is dragged to another, whose name the layout
   keeps. While the display it was moved to is away it is on its home, and shows on none while that is
   away too, or is the first display, which has its own. Its owner hears where it is
   (`DockingLayout::bar_display`) and what the bars leave of each display (`area`), and declares a bar
-  for every display it may be asked for. One declared for a display the layout knows no bars of takes
-  the place of the bar its `like` names. Placements are shared by key only between bars of one home.
+  for every display it may be asked for. One declared for a display the layout knows no bars of starts
+  out placed as the bar its `like` names, docked where that has a window (`DockState::adopt_bars`).
   A bar of a tab that hosts a joined dock (its dock's own bars, which the joined dock lends that
   tab) shows on the joined dock's first pane until it is dropped on any edge of another of its
   panes, those of docks joined inside it included (`DockState::bar_panes`, `place_bar_on`, saved

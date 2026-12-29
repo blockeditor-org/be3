@@ -909,14 +909,14 @@ impl AnyDockingLayout {
         spec.bars
             .iter()
             .filter_map(|bar| {
-                let (key, kind) = match found.bars.get(&bar.bar) {
-                    Some((key, kind, _)) => (key.clone(), kind.clone()),
+                let (key, like) = match found.bars.get(&bar.bar) {
+                    Some((key, like, _)) => (key.clone(), *like),
                     None => {
                         let (joined, held) = found.foreign.get(&bar.bar)?;
                         let declaration = joined.declaration.borrow();
                         let declared = declaration.as_ref()?.bar(*held)?;
                         let (host, _) = inner.registry.foreign.borrow().inner(bar.bar)?;
-                        (self.path(host, &declared.key)?, declared.kind.clone())
+                        (self.path(host, &declared.key)?, None)
                     }
                 };
                 let owner = match bar.owner {
@@ -926,7 +926,6 @@ impl AnyDockingLayout {
                 Some(DockDeclaredBar {
                     tab: bar.bar,
                     key,
-                    kind,
                     owner,
                     placement: bar.placement,
                     pane: bar
@@ -935,6 +934,7 @@ impl AnyDockingLayout {
                         .and_then(DockBarPane::resolved)
                         .and_then(|pane| spec.owner_tab(pane)),
                     display: bar.home.clone(),
+                    like,
                 })
             })
             .collect()
@@ -1067,10 +1067,10 @@ impl AnyDockingLayout {
                     "two dock bars or dialogs are declared with the id {id:?}"
                 );
                 let owner = parent.as_ref().map(|parent| self.mint(parent));
-                let kind = like.as_ref().unwrap_or(id).key().to_owned();
+                let like = like.as_ref().map(|like| self.mint(like));
                 found
                     .bars
-                    .insert(bar, (id.key().to_owned(), kind, *content));
+                    .insert(bar, (id.key().to_owned(), like, *content));
                 found.spec_bars.push(DockSpecBar {
                     bar,
                     owner,
@@ -1502,7 +1502,7 @@ struct Found {
     dialogs: Vec<(TabId, TabId)>,
     parts: HashMap<TabId, DialogParts>,
     /// Each bar's key, its kind (`DockDeclaredBar::kind`) and its content.
-    bars: HashMap<TabId, (String, String, BuildFn<NodeId>)>,
+    bars: HashMap<TabId, (String, Option<TabId>, BuildFn<NodeId>)>,
     spec_bars: Vec<DockSpecBar>,
     closed: Vec<(TabId, ClosedParts)>,
     see_through: Vec<TabId>,

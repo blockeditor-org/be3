@@ -480,10 +480,9 @@ struct State {
     /// Its `KeepAlive`, which a bar's panel lent to a host is shown from (`lent_bar`).
     keeping: Stored<RefCell<Option<KeepAliveHandle>>>,
     /// The panes that show bars, each with the tab it shows, its body and all of it.
-    bar_bodies: Stored<RefCell<Vec<(Memo<Option<TabId>>, NodeRef, NodeRef)>>>,
-    bar_windows: Stored<RefCell<HashMap<String, WindowHandle>>>,
-    bar_placements: Signal<HashMap<String, WindowPlacement>>,
-    bar_key: Func<TabId, Option<String>>,
+    bar_bodies: Signal<Vec<(Memo<Option<TabId>>, NodeRef, NodeRef)>>,
+    bar_windows: Stored<RefCell<HashMap<TabId, WindowHandle>>>,
+    bar_placements: Signal<HashMap<TabId, WindowPlacement>>,
     /// Whether a bar was declared beside its tab, wherever it was moved since.
     bar_beside: Func<TabId, bool>,
     tab_key: Func<TabId, Option<String>>,
@@ -2159,7 +2158,6 @@ pub(crate) struct DockConfig {
     pub(crate) bar_band: Option<RenderFn<DockBarBandHandle, NodeId>>,
     pub(crate) bars_away: Memo<bool>,
     pub(crate) bars_lent: Option<BarsLent>,
-    pub(crate) bar_key: Func<TabId, Option<String>>,
     pub(crate) bar_beside: Func<TabId, bool>,
     pub(crate) tab_key: Func<TabId, Option<String>>,
 }
@@ -2236,7 +2234,6 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         lingering,
         bars_away,
         bars_lent,
-        bar_key,
         bar_beside,
         tab_key,
     } = config;
@@ -2359,10 +2356,9 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         keyboard: use_window_keyboard(move || dock_body.try_get()),
         bar_panels: store(RefCell::default()),
         keeping: store(RefCell::default()),
-        bar_bodies: store(RefCell::default()),
+        bar_bodies: create_signal(Vec::new()),
         bar_windows: store(RefCell::default()),
         bar_placements: create_signal(HashMap::default()),
-        bar_key,
         bar_beside,
         tab_key,
         relayed: create_signal(None),

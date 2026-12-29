@@ -599,13 +599,8 @@ impl ProtocolLink {
                 .with_untracked(|bodies| bodies.get(&bar).copied())
                 .unwrap_or_default()
         };
-        let block_type = self.host.block_type();
-        let kind = |kind: &str| match block_type {
-            Some(block_type) => format!("{}/{kind}", block_type.simple()),
-            None => kind.to_owned(),
-        };
         let keys = self.keys.borrow();
-        let mut declared = declaration_to_api(declaration, &keys, &body, &kind);
+        let mut declared = declaration_to_api(declaration, &keys, &body);
         if let Some(first) = self.first.get() {
             declared.focus = Some(DockTabPath::own(first.value()));
         }

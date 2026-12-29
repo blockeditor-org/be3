@@ -10,7 +10,6 @@ fn declared() -> DockDeclaration {
         bars: vec![DockBar {
             tab: DockTabPath::own(9),
             key: "apps".to_owned(),
-            kind: "desktop/apps".to_owned(),
             owner: None,
             placement: DockBarPlacement::Beside(DockBarEdge {
                 edge: DockEdge::Bottom,
@@ -21,6 +20,7 @@ fn declared() -> DockDeclaration {
             open: false,
             pane: None,
             display: None,
+            like: None,
         }],
         ..dock_of(vec![dock_tab(5, "Stage")])
     }

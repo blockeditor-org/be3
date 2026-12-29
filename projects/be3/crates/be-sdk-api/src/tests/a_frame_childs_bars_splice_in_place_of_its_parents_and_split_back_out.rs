@@ -5,7 +5,6 @@ fn bar(tab: u64, key: &str, owner: u64, edge: DockEdge) -> DockBar {
     DockBar {
         tab: DockTabPath::own(tab),
         key: key.into(),
-        kind: format!("canvas/{key}"),
         owner: Some(DockTabPath::own(owner)),
         placement: DockBarPlacement::Over(DockBarEdge {
             edge,
@@ -16,6 +15,7 @@ fn bar(tab: u64, key: &str, owner: u64, edge: DockEdge) -> DockBar {
         open: false,
         pane: None,
         display: None,
+        like: None,
     }
 }
 

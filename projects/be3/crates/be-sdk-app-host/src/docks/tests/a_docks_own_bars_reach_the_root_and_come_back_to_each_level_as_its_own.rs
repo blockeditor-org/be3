@@ -7,7 +7,6 @@ fn own_bar(tab: u64, key: &str) -> DockBar {
     DockBar {
         tab: path(&[], tab),
         key: key.to_owned(),
-        kind: format!("desktop/{key}"),
         owner: None,
         placement: DockBarPlacement::Beside(DockBarEdge {
             edge: DockEdge::Bottom,
@@ -18,6 +17,7 @@ fn own_bar(tab: u64, key: &str) -> DockBar {
         open: false,
         pane: None,
         display: None,
+        like: None,
     }
 }
 

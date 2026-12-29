@@ -72,6 +72,7 @@ impl DockDeclaration {
                 key: prefixed(prefix, &bar.key),
                 owner: Some(owner),
                 pane: bar.pane.clone().map(|pane| pane.through(child)),
+                like: bar.like.clone().map(|like| like.through(child)),
                 ..bar.clone()
             })
         }));
@@ -98,6 +99,7 @@ impl DockDeclaration {
                     .clone()
                     .or_else(|| bar.owner.clone().map(|owner| owner.through(child))),
                 pane: None,
+                like: bar.like.clone().map(|like| like.through(child)),
                 ..bar.clone()
             }
         }));
