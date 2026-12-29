@@ -1,7 +1,7 @@
 use super::*;
 use crate::root::export::ImageExport;
 use be_sdk_beui::be_block_content::{ARTIFACT, ARTIFACT_MADE, BlockContent};
-use be_sdk_beui::{OpenArtifact, Artifacts};
+use be_sdk_beui::{Artifacts, OpenArtifact};
 use be_type_image::ImageContent;
 
 /// How many times the artifact instance `keeping` replaced the content of `image`.

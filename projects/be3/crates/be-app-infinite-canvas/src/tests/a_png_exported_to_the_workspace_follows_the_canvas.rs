@@ -1,6 +1,6 @@
 use super::*;
 use be_sdk_beui::be_block_content::{ARTIFACT, BlockContent};
-use be_sdk_beui::{OpenArtifact, Artifacts, DialogAnswer, SavedFile};
+use be_sdk_beui::{Artifacts, DialogAnswer, OpenArtifact, SavedFile};
 use be_sdk_test::HostCall;
 use be_type_image::ImageContent;
 

@@ -1,7 +1,7 @@
-use uuid::Uuid;
 use super::*;
 use be_sdk_api::dock_prefix;
 use beui::dock::DockMode;
+use uuid::Uuid;
 
 /// What the root hosts of a child's dock names the group the child's own child took the place of a
 /// tab with, so the host can split it back into each instance's tabs.

@@ -1,5 +1,5 @@
-use uuid::Uuid;
 use crate::blocks::{OpenRequest, ShowBlock, ShowRequest};
+use uuid::Uuid;
 
 fn shown(block: u8) -> ShowRequest {
     ShowRequest::Block(ShowBlock {

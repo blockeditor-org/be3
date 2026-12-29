@@ -75,7 +75,9 @@ pub(crate) fn open_hit(editor: Editor, hits: Memo<Vec<SearchHit>>, key: &HitKey)
                 key: hit.key,
             },
         ),
-        None => editor.host().go_to_block(hit.block_id, info.block_type, None),
+        None => editor
+            .host()
+            .go_to_block(hit.block_id, info.block_type, None),
     }
 }
 

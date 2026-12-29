@@ -1,4 +1,3 @@
-use uuid::Uuid;
 use be_lib_parts::WrittenContent;
 use be_sdk_api::{
     BlockAgent, HoldsSecrets, LinkAdmits, ReplicaFrame, SecretText, ShareLink, WifiRequest,
@@ -10,6 +9,7 @@ use be_wasm_stack_api::{
     AgentCredentials, CoreCommand, CoreSecret, HostTask, NewAccount, PairingApproval,
     SecretCommand, ServerAccount, stack::__args::StackAskCoreArgs,
 };
+use uuid::Uuid;
 
 use super::*;
 

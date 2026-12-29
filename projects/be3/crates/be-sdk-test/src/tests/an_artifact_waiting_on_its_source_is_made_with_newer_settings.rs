@@ -1,6 +1,6 @@
 use be_sdk_app_host::calls::EditorAnswer;
 use be_sdk_beui::be_block_content::BlockContent as _;
-use be_sdk_beui::{OpenArtifact, Artifacts, Exporter, ExporterOf, Made};
+use be_sdk_beui::{Artifacts, Exporter, ExporterOf, Made, OpenArtifact};
 use be_type_text::TextContent;
 
 use super::*;

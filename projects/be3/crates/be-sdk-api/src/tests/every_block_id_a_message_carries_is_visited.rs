@@ -1,5 +1,5 @@
-use uuid::Uuid;
 use crate::{AccessLevel, BlockIdRole, BlockInfo, BlockParent, VersionCommand};
+use uuid::Uuid;
 
 #[test]
 fn every_block_id_a_message_carries_is_visited() {

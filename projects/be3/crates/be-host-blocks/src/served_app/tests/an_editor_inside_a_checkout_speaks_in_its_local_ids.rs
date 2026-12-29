@@ -33,7 +33,10 @@ fn an_editor_inside_a_checkout_speaks_in_its_local_ids() {
 
     let made = Uuid::new_v4();
     let within = be_sdk_api::BlockParent::Block(local);
-    assert_eq!(editor.create(made, within, Default::default()), Some(Ok(())));
+    assert_eq!(
+        editor.create(made, within, Default::default()),
+        Some(Ok(()))
+    );
     assert_eq!(
         be_host_stack::node(made).and_then(|node| node.parent),
         Some(BlockParent::Block(copy)),
