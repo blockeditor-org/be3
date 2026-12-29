@@ -63,6 +63,19 @@ fn frosted() -> GlassLook {
     }
 }
 
+/// The edge on `side` of a page as high as the picture, 2 wide from `left`.
+fn page_edge(left: f32, side: GlassSide) -> GlassPane {
+    let look = GlassLook {
+        only: Some(side),
+        hang: GlassHang::Page(0.0),
+        ..plate()
+    };
+    GlassPane {
+        radii: [0.0; 4],
+        ..pane(left, 0.0, 2.0, SIZE.1 as f32, look)
+    }
+}
+
 /// Frost that scatters light so far that its samples are read at once.
 fn hoary() -> GlassLook {
     GlassLook {
@@ -191,5 +204,7 @@ mod everything_shows_through_a_slab_but_the_insides_of_its_plates;
 mod frost_read_at_once_is_as_it_is_ray_by_ray;
 mod frost_softens_an_edge_that_clear_glass_keeps_sharp;
 mod glass_looks_as_it_does_whatever_is_further_from_it_than_it_reaches;
+mod glass_over_the_edge_of_a_page_stays_as_it_is;
 mod glass_shows_the_plate_of_the_slab_under_it;
 mod text_on_a_windows_frame_can_be_read_whatever_shows_through_it;
+mod the_edge_of_a_page_shows_its_side_and_leaves_the_page_alone;
