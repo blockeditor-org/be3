@@ -261,6 +261,7 @@ impl State {
     fn has_window(&self, state: &DockState, bar: TabId) -> bool {
         let popped = state.bar_placement(bar);
         popped.is_some_and(DockBarPlacement::is_window)
+            && self.draws(state, bar)
             && state.is_bar_shown(bar, DockMode::Tiled)
             && (!state.is_dock_bar(bar) || state.bar_display(bar, &self.names.get()).is_some())
     }
@@ -493,9 +494,13 @@ impl State {
         window.is_none_or(|window| window_point(Pos2::ZERO, window, self.home()).is_some())
     }
 
+    /// `bar`'s panel, once it is built.
+    pub(super) fn bar_panel(&self, bar: TabId) -> Option<NodeId> {
+        self.bar_panels.try_value()?.borrow().get(&bar).copied()
+    }
+
     fn bar_panel_rect(&self, bar: TabId) -> Option<Rect> {
-        let panel = *self.bar_panels.value().borrow().get(&bar)?;
-        window_rect(panel)
+        window_rect(self.bar_panel(bar)?)
     }
 
     /// Where `bar` shows, with its body and pane rects.
@@ -585,6 +590,13 @@ impl State {
             true => DockBarPlacement::Beside(placed.edge(), placed.align()),
             false => placed,
         })
+    }
+
+    /// Whether the dock draws `bar`: not one hidden, nor one it lends that the host shows.
+    fn draws(&self, state: &DockState, bar: TabId) -> bool {
+        let taken =
+            (self.bars_lent).is_some_and(|lent| lent.taken.with(|taken| taken.contains(&bar)));
+        !state.is_bar_hidden(bar) && !taken
     }
 
     fn keeps_beside(&self, state: &DockState, bar: TabId) -> bool {
@@ -889,12 +901,10 @@ impl State {
         stacked: bool,
         wanted: impl Fn(DockBarPlacement) -> bool + 'static,
     ) -> Memo<Vec<TabId>> {
-        let away = self.bars_away;
         let dock = *self;
         create_memo(move || {
             let mut bars = dock.shown(|state: &DockState| -> Vec<TabId> {
                 let held = match holder {
-                    BarHolder::Tabs(_) if away.get() => Vec::new(),
                     BarHolder::Tabs(owners) => owners.with(|owners| {
                         let bars = owners.iter().flat_map(|owner| state.bars_of(Some(*owner)));
                         bars.collect()
@@ -904,7 +914,7 @@ impl State {
                     }
                 };
                 held.into_iter()
-                    .filter(|bar| !state.is_bar_hidden(*bar))
+                    .filter(|bar| dock.draws(state, *bar))
                     .filter(|bar| dock.bar_lies(state, *bar).is_some_and(&wanted))
                     .collect()
             });
@@ -2116,7 +2126,6 @@ fn DockBarOverlay(
 
 #[component]
 pub(super) fn DockBarWindows(dock: State) -> NodeId {
-    let away = dock.bars_away;
     let lifting = dock.lifting;
     // A bar lifted out of its window keeps that window while carried, as the press carrying
     // it began there.
@@ -2130,9 +2139,6 @@ pub(super) fn DockBarWindows(dock: State) -> NodeId {
             .then_some(bar)
     });
     let bars = create_memo(move |before: Option<&Vec<TabId>>| {
-        if away.get() {
-            return Vec::new();
-        }
         let mut bars = dock.shown(|state| {
             let mut bars = state.bars();
             bars.retain(|bar| dock.has_window(state, *bar));

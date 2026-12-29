@@ -292,6 +292,11 @@ pub struct DockBodies {
     pub scope: ScopeContext,
     pub body: RenderFn<TabId, NodeId>,
     pub empty: RenderFn<String, Option<NodeId>>,
+    /// The panel of a bar whose dock shows it itself and lends it to the host, once that built it,
+    /// and the direction it is laid out along.
+    pub lent: RenderFn<TabId, Option<(NodeId, Direction)>>,
+    /// Hears as the host begins and stops showing a bar in a view of its own.
+    pub shows: Callback<(TabId, bool)>,
     pub hosts: Memo<Vec<TabId>>,
 }
 
