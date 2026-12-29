@@ -1,5 +1,7 @@
 use be_sdk_api::WindowsWatch;
 use be_sdk_beui::be_block_content::{EditorView, EditorViewContent, ViewState, ViewStateKind};
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use be_sdk_shell::SavedLayout;
 
 use crate::root::FilesView;
@@ -8,9 +10,7 @@ use be_type_workspace::{FolderContent, WorkspaceContent};
 use be_sdk_beui::beui::{NodeId, Rect, Vec2};
 
 use be_sdk_beui::beui::native::Document;
-use be_sdk_beui::{
-    BlockParent, ChildContent, ChildId, EditorHost, HostWindowId, OwnedEditor, Picture,
-};
+use be_sdk_beui::{BlockParent, ChildContent, ChildId, HostWindowId, OpenRequest, Picture};
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
 use std::collections::{HashMap, HashSet};
@@ -151,7 +151,7 @@ const TEMPLATE_TYPE: Uuid = Uuid::from_u128(0x7465_6d70_6c61_7465_2d74_7970_6531
 
 struct Fixture<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor = WorkspaceUiRoot> {
     test: BeuiTest<A>,
-    host: EditorHost,
+    host: Host,
     windows: Vec<TestWindow>,
     reported: HashMap<ChildId, TestWindow>,
     opened: HashSet<ChildId>,
@@ -212,7 +212,7 @@ impl TestWindow {
 }
 
 impl<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor> Fixture<A> {
-    fn new(test: BeuiTest<A>, host: EditorHost) -> Self {
+    fn new(test: BeuiTest<A>, host: Host) -> Self {
         Self {
             test,
             host,
@@ -469,13 +469,13 @@ fn profiled_sized(size: Option<Vec2>, layout: Option<ViewState>) -> (Fixture, Uu
 fn open_editor(size: Option<Vec2>, profile: Option<EditorViewContent>) -> (Fixture, Uuid) {
     let workspace = SESSION;
     let opened = Uuid::from_u128(0x3a_0002);
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_editable(true);
     host.set_client_id(Uuid::from_u128(0x3a_0003));
     if profile.is_some() {
         host.set_view_block(Some(workspace));
     }
-    let editor = OwnedEditor::new(host.clone(), workspace);
+    let editor = open(&host, workspace);
     let test = match size {
         Some(size) => BeuiTest::new(editor).with_size(size),
         None => BeuiTest::new(editor),
@@ -618,7 +618,7 @@ fn picking_with(
     parent: be_sdk_beui::BlockParent,
     sheet: Option<u32>,
 ) -> Fixture<PickerRoot> {
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_editable(true);
     host.set_client_id(Uuid::from_u128(0x3a_0003));
     host.set_account_id(beside.host.account_id());
@@ -636,7 +636,7 @@ fn picking_with(
 }
 
 fn renaming(beside: &Fixture, block: Uuid, sheet: Option<u32>) -> Fixture<RenameRoot> {
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_editable(true);
     host.set_client_id(Uuid::from_u128(0x3a_0004));
     host.set_account_id(beside.host.account_id());

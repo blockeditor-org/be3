@@ -4,12 +4,10 @@ use std::rc::Rc;
 use be_lib_stable_hash::HashMap;
 use be_sdk_api as api;
 use be_sdk_api::shell_types::{ActionOf, DockedTab};
-use be_sdk_api::{ChildId, DockTabPath, KeyChord, MenuEntry, MenuPin, ViewState};
+use be_sdk_api::{ChildDocks, ChildId, DockTabPath, KeyChord, MenuEntry, MenuPin, ViewState};
 use beui::icons::Glyph;
 use beui::reactive::*;
 use beui::styled::*;
-
-use crate::HostsChildren;
 
 #[derive(Clone, PartialEq)]
 enum Shape {
@@ -180,7 +178,7 @@ impl MenuMirror {
 
 /// The menu of the tab `shown` of a child's dock, as the child declares it.
 pub fn tab_menu(
-    docks: Rc<dyn HostsChildren>,
+    docks: Rc<RefCell<ChildDocks>>,
     heard: Trigger,
     run: RunAction,
     shown: Option<(ChildId, DockTabPath)>,
@@ -192,7 +190,7 @@ pub fn tab_menu(
         let Some((child, path)) = shown.clone() else {
             return;
         };
-        let view = untrack(|| docks.declared(child))
+        let view = untrack(|| docks.borrow().declared(child))
             .and_then(|declaration| declaration.tab(&path).map(|tab| tab.view.clone()))
             .unwrap_or_default();
         let of = ActionOf::DockTab(DockedTab { child, tab: path });

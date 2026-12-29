@@ -16,8 +16,8 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, TextAlign};
 use be_sdk_beui::root_settings::{SETTINGS_LOST, SettingsGraph as _, is_own_settings};
 use be_sdk_beui::{
-    BlockParent, BlockQuery, ContentProjection, Editor, FailedPane, LayeredSettings, LiveExt,
-    LoadingPane, PushDevice,
+    BlockParent, BlockQuery, ContentExt, ContentProjection, Editor, FailedPane, LayeredSettings,
+    LiveExt, LoadingPane, NewBlock, OpenRequest, PushDevice, SettingsExt,
 };
 use be_type_settings::EditorSettingsContent;
 use uuid::Uuid;
@@ -61,18 +61,19 @@ impl Layer for SettingsProfileContent {
 
 #[component]
 pub fn SettingsView(editor: Editor) -> NodeId {
-    let settings = editor.block_content::<SettingsContent>();
+    let settings = editor
+        .content::<SettingsContent>(editor.block_id())
+        .signal();
     let block = editor.block_id();
     let ours = create_memo(move || is_own_settings(&editor, block));
     let own = create_memo(move || ours.get() == Some(true));
     let blocked = blocked(editor, settings, own);
-    let blocks = editor.blocks();
-    let roots = store(blocks.blocks(BlockQuery::Roots));
-    let _children = store(blocks.blocks(BlockQuery::Children(block)));
+    let roots = store(editor.blocks(BlockQuery::Roots));
+    let _children = store(editor.blocks(BlockQuery::Children(block)));
     let shown = page_shown(editor, settings);
-    let push_device = Account::of(editor.host()).push_device().signal();
+    let push_device = Account::of(editor).push_device().signal();
     let display = LayeredSettings::<DisplaySettings>::this_device(editor).effective();
-    let sources = Account::of(editor.host()).preference_sources().signal();
+    let sources = Account::of(editor).preference_sources().signal();
     let kept_offline = kept_offline(editor);
     let summary = move |link: Link| match link {
         Link::Display if own.get() => Some(display.with(|display| {
@@ -251,12 +252,11 @@ fn Yours(editor: Editor, shown: Memo<Option<Link>>) -> NodeId {
             on_open={move |link: Link| match link {
                 Link::Tags => {
                     if let Some(tags) = editor.personal_tags() {
-                        editor.host().open_block(tags, TagsContent::CONTENT_TYPE);
+                        editor.open(OpenRequest::of(tags, TagsContent::CONTENT_TYPE));
                     }
                 }
                 _ => editor
-                    .host()
-                    .open_block_with(block, SettingsContent::CONTENT_TYPE, STORAGE_EDITOR),
+                    .open(OpenRequest {editor: Some(STORAGE_EDITOR), ..OpenRequest::of(block, SettingsContent::CONTENT_TYPE)}),
             }}
         />
     }
@@ -288,7 +288,7 @@ fn PushRow(editor: Editor, device: Memo<Option<PushDevice>>) -> NodeId {
             <Switch
                 on={Binding::new(on, move |on: bool| {
                     failed.set(None);
-                    let asked = Account::of(editor.host()).set_push_device(on);
+                    let asked = Account::of(editor).set_push_device(on);
                     editor.then(asked, move |set| {
                         if let Err(failure) = set {
                             failed.set(Some(failure.to_string()));
@@ -325,8 +325,8 @@ fn kept_offline(editor: Editor) -> Memo<String> {
 }
 
 pub(super) fn workspaces(editor: Editor) -> Memo<Vec<Uuid>> {
-    let roots = editor.blocks().blocks(BlockQuery::Roots).signal();
-    let account = editor.blocks().account_id();
+    let roots = editor.blocks(BlockQuery::Roots).signal();
+    let account = editor.account_id();
     create_memo(move || {
         let mut found: Vec<Uuid> = roots
             .get()
@@ -337,7 +337,7 @@ pub(super) fn workspaces(editor: Editor) -> Memo<Vec<Uuid>> {
             .collect();
         found.sort_by_key(|id| {
             (
-                editor.blocks().info(*id).get().and_then(|info| info.author) != Some(account),
+                editor.info(*id).get().and_then(|info| info.author) != Some(account),
                 *id,
             )
         });
@@ -357,7 +357,7 @@ fn Workspaces(editor: Editor, shown: Memo<Option<Link>>) -> DynamicSegment<ListI
             return CollectionItem::default();
         };
         let set = editor.settings_block(workspace).is_some();
-        let manages = editor.blocks().access(workspace).get().can_manage();
+        let manages = editor.access(workspace).get().can_manage();
         CollectionItem {
             label: block::name_of(editor, workspace),
             description: match (set, manages) {
@@ -398,9 +398,9 @@ fn Devices(
 ) -> NodeId {
     let block = editor.block_id();
     let profiles = settings.project(|settings| settings.root().profiles());
-    let client = editor.host().client_id();
+    let client = editor.client_id();
     let used = settings.project(move |settings| settings.root().profile(client));
-    let children = editor.blocks().blocks(BlockQuery::Children(block)).signal();
+    let children = editor.blocks(BlockQuery::Children(block)).signal();
     let links = create_memo(move || {
         let profiles = profiles.get().into_iter().map(Link::Profile);
         std::iter::once(Link::Devices)
@@ -416,7 +416,8 @@ fn Devices(
             };
         };
         let kind = editor
-            .content_of::<SettingsProfileContent>(profile)
+            .content::<SettingsProfileContent>(profile)
+            .signal()
             .read(|content| content.root().class)
             .ok()
             .flatten()
@@ -447,13 +448,8 @@ fn Devices(
                     shown
                     on_open={move |link: Link| match link {
                         Link::Profile(profile) => editor
-                            .host()
-                            .open_block(profile, SettingsProfileContent::CONTENT_TYPE),
-                        _ => editor.host().open_block_with(
-                            block,
-                            SettingsContent::CONTENT_TYPE,
-                            DEVICES_EDITOR,
-                        ),
+                            .open(OpenRequest::of(profile, SettingsProfileContent::CONTENT_TYPE)),
+                        _ => editor.open(OpenRequest {editor: Some(DEVICES_EDITOR), ..OpenRequest::of(block, SettingsContent::CONTENT_TYPE)}),
                     }}
                 />
                 <ActionRow
@@ -465,15 +461,10 @@ fn Devices(
                         let count = settings
                             .read(|settings| settings.root().profiles().len())
                             .unwrap_or(0);
-                        let profile = editor.blocks().create_named(
-                            &SettingsProfileContent::default(),
-                            BlockParent::Block(editor.block_id()),
-                            format!("Profile {}", count + 1),
-                        );
+                        let profile = editor.create_block(NewBlock::of(&SettingsProfileContent::default(), BlockParent::Block(editor.block_id())).named(format!("Profile {}", count + 1)));
                         settings.operate(Settings::list_profile(profile));
                         editor
-                            .host()
-                            .open_block(profile, SettingsProfileContent::CONTENT_TYPE);
+                            .open(OpenRequest::of(profile, SettingsProfileContent::CONTENT_TYPE));
                     }}
                 />
             </List>
@@ -492,7 +483,7 @@ fn Organization(editor: Editor, shown: Memo<Option<Link>>) -> DynamicSegment<Lis
                     links={vec![Link::Policies]}
                     item={move |_| CollectionItem {
                         label: "Policies".to_owned(),
-                        description: match editor.blocks().access(settings.get()).get().can_manage() {
+                        description: match editor.access(settings.get()).get().can_manage() {
                             true => "You administer them",
                             false => "Set by its administrators",
                         }
@@ -501,11 +492,7 @@ fn Organization(editor: Editor, shown: Memo<Option<Link>>) -> DynamicSegment<Lis
                     }}
                     shown
                     on_open={move |_| {
-                        editor.host().open_block_with(
-                            settings.get_untracked(),
-                            SettingsContent::CONTENT_TYPE,
-                            ORGANIZATION_EDITOR,
-                        );
+                        editor.open(OpenRequest {editor: Some(ORGANIZATION_EDITOR), ..OpenRequest::of(settings.get_untracked(), SettingsContent::CONTENT_TYPE)});
                     }}
                 />
             </Section>
@@ -515,10 +502,12 @@ fn Organization(editor: Editor, shown: Memo<Option<Link>>) -> DynamicSegment<Lis
 
 #[component]
 pub fn SettingsProfileView(editor: Editor) -> NodeId {
-    let profile = editor.block_content::<SettingsProfileContent>();
+    let profile = editor
+        .content::<SettingsProfileContent>(editor.block_id())
+        .signal();
     let block = editor.block_id();
-    let listed = editor.blocks().blocks(BlockQuery::Block(block));
-    let _roots = store(editor.blocks().blocks(BlockQuery::Roots));
+    let listed = editor.blocks(BlockQuery::Block(block));
+    let _roots = store(editor.blocks(BlockQuery::Roots));
     let parent = create_memo(move || {
         listed
             .get()
@@ -530,11 +519,12 @@ pub fn SettingsProfileView(editor: Editor) -> NodeId {
     let own = create_memo(move || ours.get() == Some(true));
     let setup = DeviceSetup::new(editor, profile, parent);
     let blocked = blocked(editor, profile, own);
-    let client = editor.host().client_id();
+    let client = editor.client_id();
     let used = create_memo(move || {
         parent.get().and_then(|parent| {
             editor
-                .content_of::<SettingsContent>(parent)
+                .content::<SettingsContent>(parent)
+                .signal()
                 .read(|settings| settings.root().profile(client))
                 .ok()
                 .flatten()
@@ -566,7 +556,7 @@ pub fn SettingsProfileView(editor: Editor) -> NodeId {
                             on_click={move || {
                                 if let Some(settings) = parent.get_untracked() {
                                     editor
-                                        .content_of::<SettingsContent>(settings)
+                                        .content::<SettingsContent>(settings).signal()
                                         .operate(Settings::add_profile(client, block));
                                 }
                             }}
@@ -730,11 +720,11 @@ fn open<C: Layer, K: BlockContent + Default>(
     let held = held.ok().flatten();
     let id = held.filter(there).unwrap_or_else(|| {
         if held.is_some() {
-            editor.host().report_failure(SETTINGS_LOST);
+            editor.report_failure(SETTINGS_LOST);
         }
-        let block = editor.create_child(&K::default());
+        let block = editor.create(&K::default(), editor.here());
         layer.operate(C::set_kind(K::CONTENT_TYPE, block));
         block
     });
-    editor.host().open_block(id, K::CONTENT_TYPE);
+    editor.open(OpenRequest::of(id, K::CONTENT_TYPE));
 }

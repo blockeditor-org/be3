@@ -9,7 +9,7 @@ use be_sdk_beui::beui::styled::sheet_stands_at;
 use be_sdk_beui::placer::Placer;
 use be_sdk_beui::{
     BlockInfo, BlockList, BlockParent, BlockQuery, ChildState, CreationProgress, DialogAnswer,
-    Editor, EditorHost, ImportedBlock, LiveExt, OpenPicker,
+    Editor, ImportedBlock, LiveExt, OpenPicker, SettingsExt,
 };
 use uuid::Uuid;
 
@@ -59,14 +59,6 @@ impl Picker {
         self.editor
     }
 
-    pub(crate) fn host(&self) -> EditorHost {
-        self.editor.host()
-    }
-
-    pub(crate) fn placer(&self) -> Placer {
-        Placer::of(self.host())
-    }
-
     pub(crate) fn pick(&self) -> Option<Pick> {
         self.held.get()
     }
@@ -92,7 +84,7 @@ impl Picker {
             && !state.named.get()
         {
             let answered = !matches!(self.watched(id), Err(Pending::Loading))
-                || self.editor.blocks().info(id).get().is_some();
+                || self.editor.info(id).get().is_some();
             state.named.set(answered);
             return state.named.get();
         }
@@ -107,27 +99,27 @@ impl Picker {
         self.watched(id)
             .ok()
             .and_then(|list| list.into_iter().next())
-            .or_else(|| self.editor.blocks().info(id).get())
+            .or_else(|| self.editor.info(id).get())
     }
 
     fn watched(&self, id: Uuid) -> Ready<Vec<BlockInfo>> {
-        let blocks = self.editor.blocks();
+        let editor = self.editor;
         let inner = self.state.value();
         let mut handles = inner.handles.borrow_mut();
         let list = handles
             .entry(id)
-            .or_insert_with(|| blocks.blocks(BlockQuery::Block(id)));
+            .or_insert_with(|| editor.blocks(BlockQuery::Block(id)));
         list.get()
     }
 
     fn top(&self) -> (Vec<BlockInfo>, Vec<BlockInfo>) {
-        let blocks = self.editor.blocks();
+        let editor = self.editor;
         let inner = self.state.value();
         let mut held = inner.roots.borrow_mut();
         let (roots, shared) = held.get_or_insert_with(|| {
             (
-                blocks.blocks(BlockQuery::Roots),
-                blocks.blocks(BlockQuery::Shared),
+                editor.blocks(BlockQuery::Roots),
+                editor.blocks(BlockQuery::Shared),
             )
         });
         (
@@ -137,8 +129,8 @@ impl Picker {
     }
 
     fn my_files(&self) -> Option<Uuid> {
-        let host = self.host();
-        let mine = be_sdk_beui::be_block::my_files(host.organization_id(), host.account_id());
+        let editor = self.editor();
+        let mine = be_sdk_beui::be_block::my_files(editor.organization_id(), editor.account_id());
         self.top()
             .0
             .into_iter()
@@ -179,8 +171,8 @@ impl Picker {
             })
             .collect();
         Graph {
-            organization: self.host().organization_id(),
-            account: self.host().account_id(),
+            organization: self.editor.organization_id(),
+            account: self.editor.account_id(),
             roots,
             shared,
             blocks,
@@ -189,7 +181,7 @@ impl Picker {
     }
 
     fn hold(&self, tree: PickTree, wants: &[BlockQuery]) -> bool {
-        let blocks = self.editor.blocks();
+        let editor = self.editor;
         let inner = self.state.value();
         let mut trees = inner.trees.borrow_mut();
         let lists = trees.entry(tree).or_default();
@@ -198,7 +190,7 @@ impl Picker {
         let mut changed = lists.len() != before;
         for query in wants {
             if !lists.contains_key(query) {
-                lists.insert(*query, blocks.blocks(*query));
+                lists.insert(*query, editor.blocks(*query));
                 changed = true;
             }
         }
@@ -234,12 +226,12 @@ impl Picker {
                 // A file brings its name; a copy of a template is new, and asks for one.
                 let asked = match action {
                     PickAction::CopyTemplate(template) => {
-                        let copied = self.host().copy_blocks(template, parent);
+                        let copied = self.editor.copy_blocks(template, parent);
                         copied.map(|copied| {
                             copied.map(|copied| copied.map(|(block, kind)| unnamed(block, kind)))
                         })
                     }
-                    _ => self.host().import_blocks(parent),
+                    _ => self.editor.import_blocks(parent),
                 };
                 self.editor.then(asked, move |imported| {
                     if let Some(held) = picker.held.get_untracked()
@@ -265,7 +257,6 @@ impl Picker {
         {
             let made = self
                 .editor
-                .blocks()
                 .create(&FolderContent::default(), held.import_parent());
             return self.resolve(held.imported(Ok(Some(unnamed(made, template.block_type)))));
         }
@@ -308,7 +299,7 @@ impl Picker {
             && !creating.sent
         {
             creating.sent = true;
-            self.placer().commit_child(child, parent, None);
+            Placer::of(self.editor).commit_child(child, parent, None);
         }
     }
 
@@ -356,14 +347,14 @@ impl Picker {
                 self.held.set(None);
                 self.state.value().trees.borrow_mut().clear();
                 if let (Ok(Some(_)), Some((block, block_type, container))) = (&answer, into) {
-                    self.host().place_block(
+                    self.editor.place_block(
                         block,
                         block_type,
                         BlockParent::Block(container),
                         false,
                     );
                 }
-                self.placer().answer_pick(answer);
+                Placer::of(self.editor).answer_pick(answer);
             }
         }
     }

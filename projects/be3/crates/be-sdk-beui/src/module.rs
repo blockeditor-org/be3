@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use crate::drags::Drags;
 use be_sdk::surface::Surface;
-use be_sdk::{EditorHost, EditorInstanceId, ViewHandler, ViewRef};
+use be_sdk::{EditorInstanceId, ViewHandler, ViewRef};
 use be_sdk_beui_platform_api::{Report, View, Views};
 use beui::WindowId;
 use beui::native::Document;
@@ -12,7 +12,7 @@ use beui::reactive::*;
 use beui::styled::*;
 
 pub(crate) trait Shown {
-    fn surface(&self) -> &Surface;
+    fn surface(&self) -> Surface;
 
     fn docked_key(&self, docked: bool) -> bool;
 
@@ -49,7 +49,7 @@ impl Registry {
     fn view_in(&self, window: WindowId) -> Option<(ViewRef, Surface)> {
         let windows = self.windows.borrow();
         let (view, _) = windows.iter().find(|(_, shown)| **shown == window)?;
-        Some((*view, self.shown(view.instance)?.surface().clone()))
+        Some((*view, self.shown(view.instance)?.surface()))
     }
 
     fn shown(&self, instance: EditorInstanceId) -> Option<Rc<dyn Shown>> {
@@ -77,8 +77,8 @@ impl Default for Module {
 }
 
 impl Module {
-    pub(crate) fn of(host: &EditorHost) -> Option<Rc<Self>> {
-        Some(host.module()?.local(Self::default))
+    pub(crate) fn of(surface: Surface) -> Option<Rc<Self>> {
+        Some(surface.module()?.local(Self::default))
     }
 
     pub(crate) fn show(&self, instance: EditorInstanceId, shown: Rc<dyn Shown>) {

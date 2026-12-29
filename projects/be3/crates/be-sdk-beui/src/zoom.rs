@@ -1,7 +1,7 @@
 //! A pan-and-zoom editor's zoom (`capabilities.pan_and_zoom`): the frame registers
 //! `editor.zoom-in`, `editor.zoom-out`, `editor.zoom-reset` and `editor.zoom-fit` for it, by one
 //! step (`beui::styled::ZOOM_STEP`), and `ZoomBar` shows them. "Fit" fits what the editor
-//! keeps fitted (`Editor::keep_fitted`), or what it says fitting means (`Editor::fit_with`).
+//! keeps fitted (`EditorExt::keep_fitted`), or what it says fitting means (`EditorExt::fit_with`).
 
 use crate::LiveExt;
 use std::rc::Rc;
@@ -13,8 +13,9 @@ use beui::reactive::*;
 use beui::styled::ZOOM_STEP;
 use beui::styled::*;
 
-use crate::Editor;
 use crate::chrome::narrow_chrome;
+use crate::editor::state;
+use crate::{Editor, EditorExt};
 
 /// The frame's zoom actions for one editor.
 #[derive(Clone)]
@@ -35,7 +36,7 @@ impl PartialEq for ZoomActions {
 
 /// What "fit" does for an editor.
 #[derive(Clone)]
-pub(crate) struct Fitter(Rc<dyn Fn()>);
+pub(crate) struct Fitter(pub(crate) Rc<dyn Fn()>);
 
 impl PartialEq for Fitter {
     fn eq(&self, other: &Self) -> bool {
@@ -43,22 +44,10 @@ impl PartialEq for Fitter {
     }
 }
 
-impl Editor {
-    /// The frame's zoom actions, while the manifest declares `pan_and_zoom`.
-    pub fn zoom_actions(&self) -> ReadSignal<Option<ZoomActions>> {
-        self.zoom_state().0.read_only()
-    }
-
-    /// What `editor.zoom-fit` does here, for an editor whose "fit" is its own (the canvas's
-    /// fit-all). One that keeps an area fitted (`keep_fitted`) needs none.
-    pub fn fit_with(&self, fit: impl Fn() + 'static) {
-        self.zoom_state().1.set(Some(Fitter(Rc::new(fit))));
-    }
-}
-
 /// Registers the zoom actions for `editor`, a pan-and-zoom one, while `live`.
 pub(crate) fn register(editor: Editor, live: Memo<bool>) -> ZoomActions {
-    let (actions, fit) = editor.zoom_state();
+    let state = state(editor);
+    let (actions, fit) = (state.zoom, state.fit);
     let fits = create_memo(move || fit.with(Option::is_some));
     let zoom = ZoomActions {
         zoom_in: Action::new("editor.zoom-in", "Zoom in", move || editor.zoom(ZOOM_STEP))

@@ -4,7 +4,7 @@ use be_sdk_beui::beui::icons::{ICON_PLUS, ICON_TRASH};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Vec2};
-use be_sdk_beui::{BlockQuery, Editor, LiveExt, Loaded};
+use be_sdk_beui::{BlockQuery, ContentExt, Editor, LiveExt, Loaded, OpenRequest, SettingsExt};
 use be_sdk_database::tags::TagDot;
 use beui::{Align, Direction};
 use uuid::Uuid;
@@ -35,9 +35,8 @@ impl be_sdk_beui::BeuiRoot for TagsRoot {
 }
 
 fn owner_name(editor: Editor) -> Option<String> {
-    let blocks = editor.blocks();
-    let parent = blocks.info(editor.block_id()).get()?.parent?.block()?;
-    let held = blocks.info(parent).get()?;
+    let parent = editor.info(editor.block_id()).get()?.parent?.block()?;
+    let held = editor.info(parent).get()?;
     if held.block_type == SettingsContent::CONTENT_TYPE {
         return None;
     }
@@ -48,10 +47,10 @@ fn owner_name(editor: Editor) -> Option<String> {
 pub fn TagsView(editor: Editor) -> NodeId {
     let block = editor.block_id();
     let _watched = store((
-        editor.blocks().blocks(BlockQuery::Block(block)),
-        editor.blocks().blocks(BlockQuery::Parents(block)),
+        editor.blocks(BlockQuery::Block(block)),
+        editor.blocks(BlockQuery::Parents(block)),
     ));
-    let tags = editor.block_content::<TagsContent>();
+    let tags = editor.content::<TagsContent>(editor.block_id()).signal();
     let ids = tags.project(|tags| tags.root().tags());
     let editable = editor.editable().signal();
     let description = move || match owner_name(editor) {
@@ -106,7 +105,7 @@ pub fn TagsView(editor: Editor) -> NodeId {
 
 #[component]
 fn TagRow(editor: Editor, tag: Uuid) -> NodeId {
-    let content = editor.content_of::<TagContent>(tag);
+    let content = editor.content::<TagContent>(tag).signal();
     let name = content.project(|content| content.root().name.clone());
     let color = content.project(|content| content.root().color);
     let editable = editor.editable().signal();
@@ -118,7 +117,7 @@ fn TagRow(editor: Editor, tag: Uuid) -> NodeId {
         }
     };
     let remove = move || editor.remove_tag(editor.block_id(), tag);
-    let found = editor.blocks().blocks(BlockQuery::Backrefs(tag)).signal();
+    let found = editor.blocks(BlockQuery::Backrefs(tag)).signal();
     let tagged = create_memo(move || {
         found
             .get()
@@ -181,14 +180,14 @@ fn TagRow(editor: Editor, tag: Uuid) -> NodeId {
 fn TaggedBlock(editor: Editor, block: Uuid) -> NodeId {
     let label = move || {
         let types = editor.block_types().get();
-        editor.blocks().info(block).get().map_or_else(
+        editor.info(block).get().map_or_else(
             || "A block you can't open".to_owned(),
             |info| info.label(types.as_ref()).name,
         )
     };
     let open = move || {
-        if let Some(info) = editor.blocks().info(block).get() {
-            editor.host().open_block(block, info.block_type);
+        if let Some(info) = editor.info(block).get() {
+            editor.open(OpenRequest::of(block, info.block_type));
         }
     };
     view! {

@@ -19,7 +19,7 @@ const ABOUT_MAP: &str =
 /// bytes each tree holds.
 #[component]
 pub fn StoragePage(editor: Editor) -> NodeId {
-    let usage = Account::of(editor.host()).storage_usage().signal();
+    let usage = Account::of(editor).storage_usage().signal();
     view! {
         <Page title="Storage">
             <Show
@@ -103,13 +103,13 @@ fn BlocksBySize(editor: Editor) -> NodeId {
         None => BlockQuery::Roots,
         Some(block) => BlockQuery::Children(block),
     });
-    let blocks = create_memo(move || editor.blocks().blocks(query.get()).get());
+    let blocks = create_memo(move || editor.blocks(query.get()).get());
     let sizes = KeyedItems::new(move |(query, block)| {
-        create_memo(move || editor.blocks().block_size(query, block).get())
+        create_memo(move || editor.block_size(query, block).get())
     });
     let own = create_memo(move || {
         let block = level.get()?;
-        let size = editor.blocks().block_size(BlockQuery::Block(block), block);
+        let size = editor.block_size(BlockQuery::Block(block), block);
         Some((block, size.get().ok()??.own))
     });
     let items = create_memo(move || {
@@ -131,7 +131,7 @@ fn BlocksBySize(editor: Editor) -> NodeId {
             })
             .collect();
         items.extend(own.get().and_then(|(block, size)| {
-            let name = editor.blocks().info(block).get()?.file_name();
+            let name = editor.info(block).get()?.file_name();
             let name = name.unwrap_or_else(|| "This block".to_owned());
             Some(TreemapItem {
                 key: block,

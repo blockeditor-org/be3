@@ -1,3 +1,4 @@
+use be_sdk_beui::testing::Host;
 use std::collections::{BTreeMap, HashSet};
 
 use be_sdk_beui::be_block::{
@@ -6,7 +7,7 @@ use be_sdk_beui::be_block::{
 use be_sdk_beui::be_block_content::Root;
 use be_sdk_beui::be_block_content::presence::PresenceKind;
 use be_sdk_beui::beui::Vec2;
-use be_sdk_beui::{BlockInfo, BlockParent, EditorHost, OwnedEditor};
+use be_sdk_beui::{BlockInfo, BlockParent};
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
 use be_type_database::database::DatabaseValue;
@@ -374,12 +375,12 @@ fn open_sized(
     size: Option<Vec2>,
 ) -> BeuiTest<CanvasRoot> {
     let block = Uuid::new_v4();
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_editable(true);
     host.set_block_type(
         <CanvasContent as be_sdk_beui::be_block_content::BlockContent>::CONTENT_TYPE,
     );
-    let editor = OwnedEditor::new(host.clone(), block);
+    let editor = open(&host, block);
     let test = match preview {
         true => BeuiTest::preview(editor),
         false => BeuiTest::new(editor),
@@ -557,7 +558,7 @@ fn relay_session(
 
 fn undo(editor: &mut BeuiTest<CanvasRoot>) {
     let block = editor.block_id().expect("the canvas has a block");
-    editor.host().undo(block);
+    editor.editor().undo(block);
     editor.run();
 }
 
@@ -677,7 +678,7 @@ fn export_dialog(editor: &mut BeuiTest<CanvasRoot>, name: &str) -> BeuiTest<Canv
     let [(block, request)] = asked.as_slice() else {
         panic!("exporting asks the host for one Export dialog, asked {asked:?}");
     };
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_editable(true);
     let mut dialog = BeuiTest::export(
         host,

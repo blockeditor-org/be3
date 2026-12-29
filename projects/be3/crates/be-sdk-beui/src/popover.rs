@@ -5,6 +5,7 @@ use beui::unstyled;
 use beui::unstyled::LayerPolicy;
 use beui::{Dismiss, NodeId, OverlayAnchor, Placement, Pos2, Rect, Vec2};
 
+use crate::editor::state;
 use crate::{ChildState, Editor, PickAnchor, Subregion, SubregionContent};
 
 #[derive(Clone, Copy)]
@@ -63,7 +64,7 @@ pub(crate) fn ChildPopover(
         PickAnchor::Node(node) => node.try_get().map(window_of),
         PickAnchor::Centre | PickAnchor::Rect(_) | PickAnchor::Point(_) => None,
     }
-    .or_else(|| editor.content_window());
+    .or_else(|| state(editor).content_window());
     let room = create_signal(None::<Vec2>);
     let child = view! {
         <Subregion
@@ -250,7 +251,7 @@ pub(crate) struct Popped {
 
 #[component]
 pub(crate) fn Popovers(editor: Editor) -> NodeId {
-    let popped = editor.popped();
+    let popped = state(editor).popped.read_only();
     view! {
         <Layers>
             <Keyed
@@ -283,16 +284,16 @@ fn PoppedChild(editor: Editor, popped: Popped) -> NodeId {
     };
     let size = create_signal(first);
     let serial = popped.serial;
-    let on_state = Callback::new(move |state: ChildState| {
-        if let Some(wanted) = state
+    let on_state = Callback::new(move |child: ChildState| {
+        if let Some(wanted) = child
             .said
             .intrinsic
             .filter(|size| size.x > 0.0 && size.y > 0.0)
         {
             size.set(wanted);
         }
-        if state.answer.is_some() {
-            editor.close_popped(serial);
+        if child.answer.is_some() {
+            state(editor).close_popped(serial);
         }
     });
     view! {
@@ -309,7 +310,7 @@ fn PoppedChild(editor: Editor, popped: Popped) -> NodeId {
             sized=true
             testing
             on_state
-            on_dismiss={move || editor.close_popped(serial)}
+            on_dismiss={move || state(editor).close_popped(serial)}
         />
     }
 }

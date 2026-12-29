@@ -14,7 +14,7 @@ use be_sdk::accesskit::{ActionRequest, Affine, TreeUpdate};
 use be_sdk::driver::Damage;
 use be_sdk::driver::{Driver, Ran, Regions, Surface, Surfaces};
 use be_sdk::{
-    Claim, Description, EditorHost, Frame, HostView, Input, Module, ShownView, Stopped, TimedInput,
+    Claim, Description, Editor, Frame, HostView, Input, Module, ShownView, Stopped, TimedInput,
     ViewHandler, ViewId, ViewPlacement, ViewRef,
 };
 #[cfg(target_arch = "wasm32")]
@@ -1065,7 +1065,7 @@ impl Regions for ModuleRunner {
 
     fn frame(
         &mut self,
-        used: Option<&EditorHost>,
+        used: Option<Editor>,
         active: Option<ViewRef>,
         regions: &[ShownView],
     ) -> Result<Ran, Option<Stopped>> {

@@ -3,7 +3,7 @@ use be_sdk_beui::beui::dock::{DockPane, DockSplit, DockTab, Docking};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Vec2};
-use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery, LiveExt};
+use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery, ContentExt, EditorExt, LiveExt};
 use be_sdk_beui::{BlockLink, ChildBlock, ChildMode, ChildTarget, Editor};
 use be_type_database::DatabaseSchemaContent;
 use be_type_database::database::{Database, DatabaseContent};
@@ -17,7 +17,9 @@ const CHROME_HEIGHT: f32 = 90.0;
 
 #[component]
 pub fn DatabaseEditor(editor: Editor) -> NodeId {
-    let database = editor.block_content::<DatabaseContent>();
+    let database = editor
+        .content::<DatabaseContent>(editor.block_id())
+        .signal();
     let rows = watch_views(editor);
     let schema_ref = database.field(ObjectId::ROOT, Database::SCHEMA);
     let schema = create_memo(move || schema_ref.get().map(Uuid::from));
@@ -30,11 +32,10 @@ pub fn DatabaseEditor(editor: Editor) -> NodeId {
     let read_only = create_memo(move || !editor.editable().get());
     let block_id = editor.block_id();
     let new_view = move || {
-        let blocks = editor.blocks();
-        let parent_of = |block: Uuid| blocks.info(block).get().and_then(|info| info.parent);
+        let parent_of = |block: Uuid| editor.info(block).get().and_then(|info| info.parent);
         let container = match parent_of(block_id) {
             Some(BlockParent::Block(above))
-                if blocks
+                if editor
                     .info(above)
                     .get()
                     .is_some_and(|info| info.block_type == DatabaseViewContent::CONTENT_TYPE) =>
@@ -44,7 +45,7 @@ pub fn DatabaseEditor(editor: Editor) -> NodeId {
             other => other,
         };
         let container = container.and_then(BlockParent::block);
-        let created = blocks.create(
+        let created = editor.create(
             &DatabaseViewContent::new(&database_view::DatabaseView::of(block_id)),
             match container {
                 Some(_) => BlockParent::Detached,
@@ -52,7 +53,7 @@ pub fn DatabaseEditor(editor: Editor) -> NodeId {
             },
         );
         if let Some(container) = container {
-            editor.host().place_block(
+            editor.place_block(
                 created,
                 DatabaseViewContent::CONTENT_TYPE,
                 BlockParent::Block(container),
@@ -62,7 +63,7 @@ pub fn DatabaseEditor(editor: Editor) -> NodeId {
     };
 
     let content = NodeRef::new();
-    editor.content(&content);
+    editor.frame(&content);
     view! {
         <Docking>
             <DockSplit>
@@ -147,9 +148,7 @@ fn SchemaPanel(editor: Editor, schema: Memo<Option<Uuid>>) -> NodeId {
 }
 
 fn watch_views(editor: Editor) -> Memo<Vec<BlockInfo>> {
-    let references = editor
-        .blocks()
-        .blocks(BlockQuery::Backrefs(editor.block_id()));
+    let references = editor.blocks(BlockQuery::Backrefs(editor.block_id()));
     hold(create_memo(move || {
         references.get().map(|references| {
             references

@@ -15,9 +15,10 @@ use beui::styled::*;
 use uuid::Uuid;
 
 use crate::placer::Placer;
+use crate::surface::Surface;
 use crate::{
-    Artifact, BlockParent, BlockQuery, Editor, EditorHost, ExportRequest, FileSave, LiveExt,
-    Regenerate, SavedFile, Task,
+    Artifact, BlockParent, BlockQuery, Editor, ExportRequest, FileSave, LiveExt, NewBlock,
+    OpenRequest, Regenerate, SavedFile, Task,
 };
 use be_block_content::BlockMetadata;
 
@@ -94,8 +95,8 @@ where
     S: Encode + for<'de> Decode<'de> + Default + Clone + PartialEq + 'static,
 {
     /// The exporter its manifest declares as `name`. `prepare` runs once on each source it
-    /// exports, given an editor reading it as an editor reads its own block (`block_content`,
-    /// `content_of`), in a scope that lasts as long as the export: whatever state it reads the
+    /// exports, given an editor reading it as an editor reads its own block
+    /// (`Editor::content`), in a scope that lasts as long as the export: whatever state it reads the
     /// source through, it makes there. What it returns makes the content from the settings,
     /// tracked: it runs again as what it read changes, and is `Loading` until all of it arrived.
     pub fn new<M>(name: &'static str, prepare: impl Fn(Editor) -> M + 'static) -> Self
@@ -350,7 +351,7 @@ pub(crate) fn keep_made(artifact: Artifact, source: Editor, exporter: Option<Exp
         None => Err(Pending::Failed(missing.clone())),
     });
     // Whether the block is still an artifact, and the fingerprint of what was last made of it.
-    let listed = source.blocks().blocks(BlockQuery::Block(target));
+    let listed = source.blocks(BlockQuery::Block(target));
     let described = create_memo(move || {
         listed.get().map(|listed| {
             listed.into_iter().next().map_or((false, None), |info| {
@@ -361,7 +362,6 @@ pub(crate) fn keep_made(artifact: Artifact, source: Editor, exporter: Option<Exp
             })
         })
     });
-    let writer = source.host();
     create_effect(move || {
         again.track();
         let result = match (made.get(), described.get()) {
@@ -370,7 +370,7 @@ pub(crate) fn keep_made(artifact: Artifact, source: Editor, exporter: Option<Exp
             (_, Ok((false, _))) => Ok(()),
             (Err(Pending::Failed(error)), _) | (_, Err(Pending::Failed(error))) => Err(error),
             (Ok(made), Ok((true, last))) => {
-                untrack(|| keep(&writer, target, made, last));
+                untrack(|| keep(source, target, made, last));
                 Ok(())
             }
         };
@@ -391,33 +391,29 @@ fn fingerprint(content: &[u8]) -> u64 {
 
 /// Writes `made` into the artifact `target`, unless it is what was made last (`last`), and
 /// renames it if the exporter says to.
-fn keep(host: &EditorHost, target: Uuid, made: MadeBytes, last: Option<u64>) {
+fn keep(source: Editor, target: Uuid, made: MadeBytes, last: Option<u64>) {
     let fingerprint = fingerprint(&made.content);
     if last != Some(fingerprint) {
-        host.replace_written(
-            target,
-            made.block_type,
-            be_lib_parts::WrittenContent::whole(made.content),
-        );
-        host.graph().define(
+        let content = be_lib_parts::WrittenContent::whole(made.content);
+        Surface::of(source).replace_written(target, made.block_type, content);
+        source.define(
             target,
             be_block_content::ARTIFACT_MADE.definition(Some(&fingerprint)),
         );
     }
     if made.renames {
-        rename(host, target, &made.name);
+        rename(source, target, &made.name);
     }
 }
 
-fn rename(host: &EditorHost, block: Uuid, name: &str) {
+fn rename(source: Editor, block: Uuid, name: &str) {
     let name = be_block_content::metadata::clip_name(name);
-    let named = host
-        .graph()
+    let named = source
         .info(block)
         .current()
         .and_then(|info| info.metadata.name());
     if named.as_deref() != Some(name) {
-        let _change = host.graph().set_name(block, Some(name.to_owned()));
+        let _change = source.set_name(block, Some(name.to_owned()));
     }
 }
 
@@ -437,12 +433,10 @@ pub(crate) fn ExportDialog(
     exporter: Option<Exporter>,
     request: ExportRequest,
 ) -> NodeId {
-    let host = source.host();
-    let source_type = host
+    let source_type = Surface::of(source)
         .block_type()
         .expect("the Export dialog is told its block's type");
-    let dismiss = Placer::of(host.clone());
-    let dismiss_host = host.clone();
+    let dismiss = Placer::of(source);
     let on_dismiss = move || dismiss.close(crate::DialogAnswer::Dismissed);
     let Some(exporter) = exporter else {
         let missing = missing(&request.exporter);
@@ -482,12 +476,11 @@ pub(crate) fn ExportDialog(
             untrack(|| {
                 copying.set(None);
                 copy(clip_of(file));
-                host_done(&dismiss_host, busy);
+                sent(source, busy);
             });
         }
     });
     let sending = Sending {
-        host: host.clone(),
         source,
         source_type,
         tasks,
@@ -497,6 +490,9 @@ pub(crate) fn ExportDialog(
         settings,
     };
     let make = exporter.start(source);
+    // What is asked for in the effect is the dialog's: its run is gone by the time the answer
+    // comes.
+    let dialog = owner_scope().expect("a component has a scope");
     create_effect(move || {
         let Some(to) = wanted.get() else {
             return;
@@ -510,7 +506,7 @@ pub(crate) fn ExportDialog(
             }
             Ok(made) => {
                 wanted.set(None);
-                sending.clone().send(to, made);
+                dialog.run(|| sending.clone().send(to, made));
             }
         });
     });
@@ -547,7 +543,6 @@ pub(crate) fn ExportDialog(
 /// Where the Export dialog sends what it made, and how it says it is done.
 #[derive(Clone)]
 struct Sending {
-    host: EditorHost,
     source: Editor,
     source_type: Uuid,
     tasks: Stored<RefCell<Vec<Task>>>,
@@ -563,12 +558,10 @@ impl Sending {
             Destination::Workspace => self.make_artifact(made),
             Destination::File | Destination::Clipboard => {
                 let asked = self
-                    .host
+                    .source
                     .file_of_content(made.block_type, made.content, made.name);
                 let filed = self.clone();
-                // The host's own `then`: the dialog keeps the task, and an effect's run that
-                // asked is gone by the time the answer comes.
-                let task = self.host.then(asked, move |file| match file {
+                let task = self.source.then(asked, move |file| match file {
                     Ok(file) if to == Destination::File => filed.save(file),
                     Ok(file) => filed.copying.set(Some(file)),
                     Err(failure) => filed.fail(&failure.to_string()),
@@ -579,9 +572,9 @@ impl Sending {
     }
 
     fn save(self, file: SavedFile) {
-        let asked = self.host.save_file(file);
+        let asked = self.source.save_file(file);
         let saved = self.clone();
-        let task = self.host.then(asked, move |save| match save {
+        let task = self.source.then(asked, move |save| match save {
             FileSave::Saved => saved.done(),
             FileSave::Cancelled => saved.busy.set(false),
             FileSave::Failed(failure) => saved.fail(&failure),
@@ -593,14 +586,13 @@ impl Sending {
     fn make_artifact(self, made: MadeBytes) {
         let block_type = made.block_type;
         let block = add_artifact(
-            &self.host,
-            self.source.block_id(),
+            self.source,
             self.source_type,
             self.exporter,
             self.settings.get_untracked(),
             made,
         );
-        self.host.open_block(block, block_type);
+        self.source.open(OpenRequest::of(block, block_type));
         self.done();
     }
 
@@ -609,12 +601,12 @@ impl Sending {
     }
 
     fn done(&self) {
-        host_done(&self.host, self.busy);
+        sent(self.source, self.busy);
     }
 
     fn fail(&self, error: &str) {
         self.busy.set(false);
-        self.host
+        self.source
             .report_failure(format!("The block could not be exported. {error}"));
     }
 }
@@ -622,8 +614,7 @@ impl Sending {
 /// Makes `made` a block in the account's Unfiled, as an artifact of `source` that `exporter`
 /// makes again from `settings` whenever `source` changes. Its id.
 fn add_artifact(
-    host: &EditorHost,
-    source: Uuid,
+    source: Editor,
     source_type: Uuid,
     exporter: &str,
     settings: Vec<u8>,
@@ -633,7 +624,7 @@ fn add_artifact(
     metadata.insert(
         &be_block_content::ARTIFACT,
         &be_block_content::Artifact {
-            source: source.into(),
+            source: source.block_id().into(),
             source_type,
             exporter: exporter.to_owned(),
             settings,
@@ -644,18 +635,17 @@ fn add_artifact(
         &be_block_content::ARTIFACT_MADE,
         &fingerprint(&made.content),
     );
-    host.graph().create_with(
-        made.block_type,
-        Some(be_lib_parts::WrittenContent::whole(made.content)),
-        BlockParent::Unfiled,
+    let content = be_lib_parts::WrittenContent::whole(made.content);
+    source.create_block(NewBlock {
         metadata,
-    )
+        ..NewBlock::written(made.block_type, Some(content), BlockParent::Unfiled)
+    })
 }
 
 /// Closes the Export dialog: what it made has gone where it was sent.
-fn host_done(host: &EditorHost, busy: Signal<bool>) {
+fn sent(source: Editor, busy: Signal<bool>) {
     busy.set(false);
-    Placer::of(host.clone()).close(crate::DialogAnswer::Accepted);
+    Placer::of(source).close(crate::DialogAnswer::Accepted);
 }
 
 /// `file` as the clipboard holds it: its own media type, and as text too when it is text.

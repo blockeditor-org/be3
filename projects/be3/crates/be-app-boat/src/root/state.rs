@@ -9,7 +9,10 @@ use std::time::Duration;
 
 use be_sdk_beui::be_block_content::{SettingsLayer, ViewStateKind};
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::{ContentProjection, Editor, KeptEdit, LayeredSettings, LiveExt, Task, Unwritten};
+use be_sdk_beui::{
+    ContentExt, ContentProjection, Editor, EditorExt, KeptEdit, LayeredSettings, LiveExt, Task,
+    Unwritten,
+};
 use be_type_boat::{Boat, BoatContent, BoatKey, BoatSettings, BoatTerminal, TerminalAgent};
 use uuid::Uuid;
 
@@ -125,7 +128,7 @@ pub(crate) struct State {
 
 impl State {
     pub(crate) fn new(editor: Editor) -> Self {
-        let content = editor.block_content::<BoatContent>();
+        let content = editor.content::<BoatContent>(editor.block_id()).signal();
         let filters = {
             let read = content.project(|content| Filters::of(&content.root()));
             create_memo(move || read.get())
@@ -138,7 +141,7 @@ impl State {
             let organization = filters.with(|filters| filters.organization.clone());
             held.with(|held| held.key(&organization).cloned())
         });
-        let on_the_web = !editor.host().page_origin().is_empty();
+        let on_the_web = !editor.page_origin().is_empty();
         let web = create_memo(move || on_the_web);
         let kept = editor.view_state::<Listed>();
         let kept = create_memo(move || kept.get().ok().flatten());
@@ -291,7 +294,7 @@ impl State {
         let filters = self.filters.get_untracked();
         let state = *self;
         let asked = api::sandboxes(
-            &self.editor.host(),
+            self.editor,
             &account,
             &filters.name_prefix,
             filters.label_filter(),
@@ -363,7 +366,7 @@ impl State {
             asked.insert(sandbox.clone(), action);
         });
         let state = *self;
-        let asked = api::act(&self.editor.host(), &account, &sandbox, action);
+        let asked = api::act(self.editor, &account, &sandbox, action);
         self.editor.then(asked, move |answer| match answer {
             Ok(()) => {
                 if let Some(polling) = state.polling.get() {
@@ -376,7 +379,7 @@ impl State {
                 });
                 match error {
                     BoatError::Reconnect { .. } => state.failure.set(Some(error)),
-                    error => state.editor.host().report_failure(error.to_string()),
+                    error => state.editor.report_failure(error.to_string()),
                 }
             }
         });

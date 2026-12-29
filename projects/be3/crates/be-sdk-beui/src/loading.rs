@@ -5,6 +5,7 @@ use beui::{NodeId, WindowId};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use be_sdk::surface::Surface;
 use be_sdk_api::ChildId;
 
 use crate::{ChildState, Editor, LiveExt};
@@ -47,7 +48,7 @@ impl Loads {
 /// Leaves the preview it is called in waiting while `waits` answers so: a frame it draws until
 /// then is not kept as its block's thumbnail. What could not be read yet (offline, or a part this
 /// device does not hold) is waited for too, as it may still come. An editor's own content and a
-/// blob's payload are waited for already (`Editor::block_content`, `ContentProjection::payload`):
+/// blob's payload are waited for already (`ContentExt::signal`, `ContentProjection::payload`):
 /// this is for what is made from them later than the frame they arrive in.
 pub fn hold_picture_while(waits: impl Fn() -> bool + 'static) {
     let Some(held) = use_context::<Loads>().and_then(|loads| loads.pictures) else {
@@ -93,10 +94,10 @@ pub(crate) struct Failing(pub(crate) Editor);
 pub fn FailedPane(error: String) -> NodeId {
     hold_picture_while(|| true);
     let editor = use_context::<Failing>().map(|Failing(editor)| editor);
-    let failing = editor.map(|editor| editor.blocks().failing().signal());
+    let failing = editor.map(|editor| editor.failing().signal());
     let again = move || {
         if let Some(editor) = editor {
-            editor.host().try_again();
+            editor.try_again();
         }
     };
     let title = store(error);
@@ -138,7 +139,7 @@ pub fn FailedChild(editor: Editor, state: ReadSignal<ChildState>) -> NodeId {
                     <Button
                         label="Try again"
                         @test_id={"editor.child.reopen"}
-                        on_click={move || editor.surface().reopen_child(child.get_untracked())}
+                        on_click={move || Surface::of(editor).reopen_child(child.get_untracked())}
                     />
                 }}
             />

@@ -5,7 +5,7 @@ use super::*;
 /// for the full screen again before it said that the person ended the last says both, in order.
 #[test]
 fn an_editor_says_how_it_is_once_opened_then_only_what_changed() {
-    let host = EditorHost::default();
+    let host = Host::default();
     let mut session = plain(&host);
     let said = |session: &mut EditorSession| {
         let mut commit = commit();
@@ -20,15 +20,15 @@ fn an_editor_says_how_it_is_once_opened_then_only_what_changed() {
     assert!(!session.owes_report());
     assert_eq!(said(&mut session), []);
 
-    host.present(true);
+    session.editor().present(true);
     assert_eq!(said(&mut session), [(false, true)]);
     session.stop_presenting();
     assert_eq!(said(&mut session), [(false, false)]);
 
-    host.present(true);
+    session.editor().present(true);
     assert_eq!(said(&mut session), [(false, true)]);
     session.stop_presenting();
-    host.present(true);
+    session.editor().present(true);
     assert_eq!(said(&mut session), [(false, false), (false, true)]);
     assert_eq!(said(&mut session), []);
 }

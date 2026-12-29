@@ -1,8 +1,8 @@
-use be_sdk_beui::Editor;
 use be_sdk_beui::LiveExt;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, icons::*};
+use be_sdk_beui::{Editor, EditorExt};
 use be_sdk_terminal::{Fit, Lines, TerminalInput, TerminalView};
 use be_type_terminal::TerminalWheel;
 
@@ -72,7 +72,7 @@ fn Running(session: Session, editor: Editor) -> NodeId {
     });
     let program = create_memo(move || alternate.get() && !peek.get());
     let content = NodeRef::new();
-    editor.content(&content);
+    editor.frame(&content);
     view! {
         <List spacing=Space::None>
             <Frame

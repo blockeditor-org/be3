@@ -99,7 +99,7 @@ impl Recent {
 /// Whether each block is known and not deleted.
 pub fn blocks_there(editor: Editor) -> KeyedItems<Uuid, Memo<bool>> {
     KeyedItems::new(move |id| {
-        let found = editor.blocks().blocks(BlockQuery::Block(id));
+        let found = editor.blocks(BlockQuery::Block(id));
         create_memo(move || {
             let found = found.get();
             found.is_ok_and(|found| found.iter().any(|info| !info.deleted))

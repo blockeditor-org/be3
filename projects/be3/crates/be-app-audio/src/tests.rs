@@ -1,4 +1,6 @@
-use be_sdk_beui::{Editor, EditorHost, OwnedEditor};
+use be_sdk_beui::Editor;
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
 use uuid::Uuid;
@@ -50,9 +52,9 @@ fn editor() -> (BeuiTest<AudioRoot>, Editor) {
 
 fn editor_of(track: be_type_audio::AudioContent) -> (BeuiTest<AudioRoot>, Editor) {
     let block = Uuid::new_v4();
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_editable(true);
-    let owner = OwnedEditor::new(host.clone(), block);
+    let owner = open(&host, block);
     let editor = *owner;
     let mut test = BeuiTest::new(owner);
     test.hold(None, track);

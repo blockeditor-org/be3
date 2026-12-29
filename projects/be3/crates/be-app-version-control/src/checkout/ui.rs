@@ -7,8 +7,8 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{
-    BlockLink, ChildTarget, ConflictSide, Editor, LiveExt, VersionChangeKind, VersionCommand,
-    VersionHistory, VersionSteps, short_id,
+    BlockLink, ChildTarget, ConflictSide, ContentExt, Editor, LiveExt, VersionChangeKind,
+    VersionCommand, VersionHistory, VersionSteps, short_id,
 };
 use beui::Overflow;
 use beui::{Align, Direction};
@@ -51,7 +51,9 @@ fn conflict_label(kind: ConflictKind) -> &'static str {
 
 #[component]
 pub fn CheckoutView(editor: Editor) -> NodeId {
-    let content = editor.block_content::<CheckoutContent>();
+    let content = editor
+        .content::<CheckoutContent>(editor.block_id())
+        .signal();
     let state = content.project(|content| content.root());
     let status = hold(editor.version_status().signal());
     let editable = editor.editable().signal();

@@ -25,7 +25,7 @@ impl Regions for Plain {
 
     fn frame(
         &mut self,
-        _used: Option<&EditorHost>,
+        _used: Option<Editor>,
         active: Option<ViewRef>,
         _regions: &[ShownView],
     ) -> Result<Ran, Option<Stopped>> {
@@ -67,8 +67,10 @@ impl Regions for Plain {
 }
 
 fn shown(instance: u64) -> ShownView {
-    let editor = EditorHost::default();
-    editor.set_instance(EditorInstanceId(instance));
+    let host = crate::host::Host::default();
+    host.set_instance(EditorInstanceId(instance));
+    // The view names it for as long as the test runs.
+    let editor = **Box::leak(Box::new(crate::testing::open(&host, uuid::Uuid::nil())));
     ShownView {
         editor,
         view: View::MAIN,

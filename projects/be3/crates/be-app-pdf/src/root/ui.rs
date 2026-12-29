@@ -8,7 +8,7 @@ use be_sdk_beui::beui::icons::{ICON_ARROW_LEFT, ICON_ARROW_RIGHT};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Color32, ImageFit, NodeId, PointerPress, Pos2, Rect, Vec2};
-use be_sdk_beui::{ContentFileReplace, Editor, LiveExt};
+use be_sdk_beui::{ContentExt, ContentFileReplace, Editor, EditorExt, LiveExt};
 
 use super::pages::{Pages, Shown, Viewport};
 use super::{filter, imported};
@@ -21,19 +21,19 @@ const TOOLBAR: &str = "toolbar";
 
 #[component]
 pub fn PdfEditor(editor: Editor) -> NodeId {
-    let block = editor.block_content::<PdfContent>();
+    let block = editor.content::<PdfContent>(editor.block_id()).signal();
     let payload = block.payload();
     let pages = Pages::new();
     let shown = pages.shown();
-    let performance = editor
-        .host()
-        .performance(format!("PDF ({})", editor.block_id()));
+    let performance = editor.measure(format!("PDF ({})", editor.block_id()));
 
     let placed = editor.placed().signal();
     let canvas = editor.canvas().signal();
     let canvas_rect = editor.canvas_rect().signal();
     let device = editor.pixels_per_point().signal();
-    let (waker, rendered) = editor.woken();
+    let rendered = create_trigger();
+    let (waker, woken) = editor.on_wake(move || rendered.notify());
+    keep(woken);
     create_effect(move || {
         rendered.track();
         let _measure = performance.measure("Editor pump");
@@ -42,7 +42,7 @@ pub fn PdfEditor(editor: Editor) -> NodeId {
             &block,
             payload,
             &performance,
-            &editor.host(),
+            editor,
             waker.clone(),
             viewport(
                 placed.get(),
@@ -91,7 +91,7 @@ pub fn PdfEditor(editor: Editor) -> NodeId {
 
     let chrome = editor.chrome_shown().signal();
     let content = NodeRef::new();
-    editor.content(&content);
+    editor.frame(&content);
     let controls = Controls {
         page_label,
         first,
@@ -326,7 +326,7 @@ fn PageCanvas(
 
 #[component]
 pub fn PdfPreview(editor: Editor) -> NodeId {
-    let block = editor.block_content::<PdfContent>();
+    let block = editor.content::<PdfContent>(editor.block_id()).signal();
     let payload = block.payload();
     let pages = Pages::new();
     let shown = pages.shown();
@@ -334,12 +334,12 @@ pub fn PdfPreview(editor: Editor) -> NodeId {
     be_sdk_beui::hold_picture_while(move || {
         shown.with(|shown| shown.tiles.is_empty() && shown.error.is_none())
     });
-    let performance = editor
-        .host()
-        .performance(format!("PDF preview ({})", editor.block_id()));
+    let performance = editor.measure(format!("PDF preview ({})", editor.block_id()));
     let placed = editor.placed().signal();
     let device = editor.pixels_per_point().signal();
-    let (waker, rendered) = editor.woken();
+    let rendered = create_trigger();
+    let (waker, woken) = editor.on_wake(move || rendered.notify());
+    keep(woken);
     create_effect(move || {
         rendered.track();
         let _measure = performance.measure("Preview pump");
@@ -348,13 +348,13 @@ pub fn PdfPreview(editor: Editor) -> NodeId {
             &block,
             payload,
             &performance,
-            &editor.host(),
+            editor,
             waker.clone(),
             viewport(placed.get(), placed.get(), None, size, device.get()),
         );
     });
     let content = NodeRef::new();
-    editor.content(&content);
+    editor.frame(&content);
     view! {
         <Frame @node_ref={&content}>
             <PageCanvas shown={shown} />

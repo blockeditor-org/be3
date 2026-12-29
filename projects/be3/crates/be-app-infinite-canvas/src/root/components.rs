@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 
-use be_sdk_beui::LiveExt;
 use be_sdk_beui::be_block_content::{BlockContent, Misread};
 use be_sdk_beui::be_sdk_ui::BlockLabel;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
+use be_sdk_beui::{ContentExt, LiveExt, OpenRequest};
 use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_database::{DatabaseValueEditor, RowValues, ValueLabels};
 use be_sdk_ui_database::DatabaseValueChange;
@@ -60,7 +60,8 @@ pub(crate) fn CanvasComponents(state: CanvasState) -> NodeId {
 fn ComponentRow(state: CanvasState, schema_id: Uuid) -> NodeId {
     let schema = state
         .editor()
-        .related_content::<DatabaseSchemaContent>(create_memo(move || Some(schema_id)));
+        .content::<DatabaseSchemaContent>(schema_id)
+        .signal();
     let fields = schema.project(|schema| schema.root().fields());
     let fields = create_memo(move || fields.get());
     let named = create_memo(move || {
@@ -151,10 +152,10 @@ fn ComponentRow(state: CanvasState, schema_id: Uuid) -> NodeId {
         });
     };
     let open_schema = move || {
-        state
-            .editor()
-            .host()
-            .open_block(schema_id, DatabaseSchemaContent::CONTENT_TYPE);
+        state.editor().open(OpenRequest::of(
+            schema_id,
+            DatabaseSchemaContent::CONTENT_TYPE,
+        ));
     };
     let changed = move |change: DatabaseValueChange| {
         // Where one is shown as unread, all there is to do is clear it.

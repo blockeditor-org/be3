@@ -467,7 +467,7 @@ impl Workspace {
 
     pub(crate) fn end_program(&self, tab: TabId) {
         if let Some(window) = self.program_window(tab) {
-            Desktop::of(self.editor().host()).end_program(window);
+            Desktop::of(self.editor()).end_program(window);
         }
     }
 
@@ -543,7 +543,7 @@ impl Workspace {
         }
         let child = next.child;
         if close && let Some(child) = child {
-            Shell::of(self.host()).close_child(child);
+            Shell::of(self.editor()).close_child(child);
             return;
         }
         if next.fullscreen != held.fullscreen && !self.is_dialog(tab) {
@@ -601,7 +601,7 @@ impl Workspace {
             .heard
             .with_untracked(|heard| heard.get(&tab).and_then(|heard| heard.child));
         match child {
-            Some(child) => Shell::of(self.host()).close_child(child),
+            Some(child) => Shell::of(self.editor()).close_child(child),
             None => {
                 self.heard.update(|heard| {
                     heard.entry(tab).or_default().closing = true;
@@ -649,7 +649,7 @@ impl Workspace {
             .catalog
             .with_untracked(|catalog| launch_action(tab, &program.record, catalog));
         if let Some(action) = action {
-            Desktop::of(self.editor().host()).request_program(action);
+            Desktop::of(self.editor()).request_program(action);
         }
     }
 
@@ -708,9 +708,7 @@ impl Workspace {
             }
             listed.set(true);
             let icon_size = (ICON_POINTS * scale.get_untracked()).ceil() as u32;
-            untrack(|| {
-                Desktop::of(editor.host()).request_program(ProgramAction::List { icon_size })
-            });
+            untrack(|| Desktop::of(editor).request_program(ProgramAction::List { icon_size }));
         });
     }
 

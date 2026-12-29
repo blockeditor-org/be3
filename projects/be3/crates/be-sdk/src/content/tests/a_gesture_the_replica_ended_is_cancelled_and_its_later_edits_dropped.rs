@@ -5,7 +5,7 @@ use be_sdk_type_guest::editor::{FromEditor, Gesture, ToEditor};
 use super::*;
 
 /// What the editor sent its replica since last asked, but asks for its content.
-fn sent(host: &EditorHost) -> Vec<FromEditor> {
+fn sent(host: &Host) -> Vec<FromEditor> {
     let mut sent = Vec::new();
     host.take_outgoing(|_, message| {
         if message != FromEditor::Resend {

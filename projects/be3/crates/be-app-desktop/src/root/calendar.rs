@@ -9,7 +9,9 @@ use be_sdk_beui::beui::icons::ICON_CALENDAR_DAYS;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::calendar::use_calendar_width;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{BlockParent, BlockQuery, Editor, LiveExt, utc_offset};
+use be_sdk_beui::{
+    BlockParent, BlockQuery, Editor, EditorExt, LiveExt, NewBlock, RelatedContent, utc_offset,
+};
 use be_sdk_shell::Workspace;
 use be_type_database::database::{Database, DatabaseContent, DatabaseValue};
 use be_type_database::database_schema::{DatabaseFieldType, DatabaseSchema, DatabaseSchemaContent};
@@ -110,17 +112,17 @@ fn EventRow(event: DayEvent) -> NodeId {
 }
 
 fn day_events(editor: Editor, block: Memo<Option<Uuid>>, day: Memo<Date>) -> Memo<Vec<DayEvent>> {
-    let view = editor.related_content::<DatabaseViewContent>(block);
+    let view = RelatedContent::<DatabaseViewContent>::following(editor, block);
     let found = view.project(|view| {
         let view = view.root();
         (view.database.map(Uuid::from), view.calendar_start)
     });
     let database_id = create_memo(move || found.get().0);
     let start = create_memo(move || found.get().1);
-    let database = editor.related_content::<DatabaseContent>(database_id);
+    let database = RelatedContent::<DatabaseContent>::following(editor, database_id);
     let schema = database.project(|database| database.root().schema.map(Uuid::from));
     let schema_id = create_memo(move || schema.get());
-    let schema = editor.related_content::<DatabaseSchemaContent>(schema_id);
+    let schema = RelatedContent::<DatabaseSchemaContent>::following(editor, schema_id);
     let title = schema.project(|schema| schema.root().title_field());
     let rows = database.project(|database| {
         database
@@ -177,7 +179,6 @@ fn calendar_block(editor: Editor) -> Memo<Option<Uuid>> {
             .and_then(|calendar| calendar.0.block())
     });
     let children = editor
-        .blocks()
         .blocks(BlockQuery::Children(editor.block_id()))
         .signal();
     let created = create_signal(None::<Uuid>);
@@ -207,7 +208,6 @@ fn calendar_block(editor: Editor) -> Memo<Option<Uuid>> {
 }
 
 fn create_calendar(editor: Editor) -> Uuid {
-    let blocks = editor.blocks();
     let mut schema = DatabaseSchemaContent::default();
     let mut add = |name: &str, field_type: DatabaseFieldType| {
         let (id, edit) = DatabaseSchema::add_field(name, field_type);
@@ -217,19 +217,24 @@ fn create_calendar(editor: Editor) -> Uuid {
     add("Name", DatabaseFieldType::String);
     let start = add("Starts", DatabaseFieldType::Datetime);
     let end = add("Ends", DatabaseFieldType::Datetime);
-    let schema = blocks.create(&schema, BlockParent::Detached);
-    let database = blocks.create_named(
-        &DatabaseContent::new(&Database::with_schema(schema)),
-        BlockParent::Detached,
-        "Calendar",
+    let schema = editor.create(&schema, BlockParent::Detached);
+    let database = editor.create_block(
+        NewBlock::of(
+            &DatabaseContent::new(&Database::with_schema(schema)),
+            BlockParent::Detached,
+        )
+        .named("Calendar"),
     );
-    blocks.set_parent(schema, BlockParent::Block(database));
-    let view = editor.create_child(&DatabaseViewContent::new(&DatabaseView {
-        kind: DatabaseViewKind::Calendar,
-        calendar_start: Some(start),
-        calendar_end: Some(end),
-        ..DatabaseView::of(database)
-    }));
-    blocks.set_parent(database, BlockParent::Block(view));
+    editor.set_parent(schema, BlockParent::Block(database));
+    let view = editor.create(
+        &DatabaseViewContent::new(&DatabaseView {
+            kind: DatabaseViewKind::Calendar,
+            calendar_start: Some(start),
+            calendar_end: Some(end),
+            ..DatabaseView::of(database)
+        }),
+        editor.here(),
+    );
+    editor.set_parent(database, BlockParent::Block(view));
     view
 }

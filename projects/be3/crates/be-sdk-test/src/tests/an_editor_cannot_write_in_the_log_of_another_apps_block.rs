@@ -1,4 +1,5 @@
 use super::*;
+use be_sdk_beui::testing::Host;
 
 use be_sdk_beui::FromEditor;
 use be_sdk_beui::be_block_content::{Along, BlockContent};
@@ -22,9 +23,7 @@ fn an_editor_cannot_write_in_the_log_of_another_apps_block() {
     ] {
         let store = crate::ContentStore::new(Uuid::nil());
         let editor = store.next_instance();
-        store.runs_under(editor, EditorHost::default(), None, vec![declared], |_| {
-            false
-        });
+        store.runs_under(editor, Host::default(), None, vec![declared], |_| false);
         store.register(be_type_chat::registrations());
         store.hold(Some(block), ChatContent::default());
         store.editor_sent(

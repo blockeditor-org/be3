@@ -4,8 +4,9 @@ use be_sdk_api::{
 };
 
 use crate::{
-    EditorHost, Frame, Module, Waker,
+    Editor, Frame, Module, Waker,
     editor_session::{EditorSession, Open, Views},
+    host::Host,
     screens::Screens,
     session::{ClientSession, State},
     wire::{Delivery, Shared},
@@ -65,7 +66,7 @@ impl HeadlessApp {
     pub fn adopt(
         &mut self,
         instance: EditorInstanceId,
-        host: EditorHost,
+        host: Host,
         open: Open,
         views: Views,
     ) {
@@ -173,8 +174,13 @@ impl HeadlessApp {
         self.screens.layout()
     }
 
-    pub fn host(&self, instance: EditorInstanceId) -> Option<EditorHost> {
+    pub fn host(&self, instance: EditorInstanceId) -> Option<Host> {
         Some(self.screens.get(instance)?.host().clone())
+    }
+
+    /// The editor `instance` opened.
+    pub fn editor(&self, instance: EditorInstanceId) -> Option<Editor> {
+        Some(self.screens.get(instance)?.editor())
     }
 
     pub fn module(&self) -> &Module {

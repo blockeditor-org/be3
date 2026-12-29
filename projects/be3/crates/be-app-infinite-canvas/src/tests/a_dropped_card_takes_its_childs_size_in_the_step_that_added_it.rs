@@ -50,7 +50,7 @@ pub(super) fn shows(card: &CanvasEntity) -> Vec2 {
 
 pub(super) fn redo(editor: &mut BeuiTest<CanvasRoot>) {
     let block = editor.block_id().expect("the canvas has a block");
-    editor.host().redo(block);
+    editor.editor().redo(block);
     editor.run();
 }
 

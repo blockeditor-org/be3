@@ -1,3 +1,5 @@
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use beui::styled::Root;
 
 use super::*;
@@ -10,7 +12,7 @@ impl BeuiRoot for LinkRoot {
     fn View(editor: Editor) -> Root {
         let opened = create_signal("waiting".to_owned());
         editor.then(
-            editor.host().open_url("https://example.test/sign-in"),
+            editor.open_url("https://example.test/sign-in"),
             move |answer| {
                 opened.set(match answer {
                     Ok(()) => "opened".to_owned(),
@@ -28,8 +30,7 @@ impl BeuiRoot for LinkRoot {
 
 #[test]
 fn an_editor_opens_a_link_through_its_host() {
-    let mut test: BeuiTest<LinkRoot> =
-        BeuiTest::new(OwnedEditor::new(EditorHost::default(), Uuid::new_v4()));
+    let mut test: BeuiTest<LinkRoot> = BeuiTest::new(open(&Host::default(), Uuid::new_v4()));
     test.settle_until("the link to open", |test| test.label("link") != "waiting");
 
     assert_eq!(test.label("link"), "opened");

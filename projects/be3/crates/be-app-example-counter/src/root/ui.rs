@@ -1,8 +1,8 @@
-use be_sdk_beui::Editor;
 use be_sdk_beui::be_block_content::ObjectId;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
+use be_sdk_beui::{ContentExt, Editor};
 use be_type_example_counter::{Counter as CounterModel, CounterContent};
 use beui::{Align, Direction};
 
@@ -10,7 +10,7 @@ const BUTTON_WIDTH: f32 = 44.0;
 
 #[component]
 pub fn Counter(editor: Editor) -> NodeId {
-    let counter = editor.block_content::<CounterContent>();
+    let counter = editor.content::<CounterContent>(editor.block_id()).signal();
     let count = counter.field(ObjectId::ROOT, CounterModel::COUNT);
     // A host's tests check with one that what an app stops on whenever it opens stays closed.
     let opened = StoredCell::new(false);

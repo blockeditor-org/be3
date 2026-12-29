@@ -25,9 +25,9 @@ type DeviceKey = (String, u32, u32);
 #[component]
 pub fn InputSettingsView(editor: Editor, settings: Settings) -> NodeId {
     let read_only = create_memo(move || !editor.editable().get());
-    let desktop = Desktop::of(editor.host());
-    let devices = desktop.pointer_devices().or_default().signal();
-    let displays = desktop.displays().or_default().signal();
+    let desktop = Desktop::of(editor);
+    let devices = create_memo(move || desktop.pointer_devices().get().unwrap_or_default());
+    let displays = create_memo(move || desktop.displays().get().unwrap_or_default());
     let effective = settings.effective();
     let layout = text_field(settings, InputSettings::layout_setting());
     let variant = text_field(settings, InputSettings::variant_setting());
@@ -44,8 +44,8 @@ pub fn InputSettingsView(editor: Editor, settings: Settings) -> NodeId {
     let set_delay = settings.setter(&delay_setting);
     let set_rate = settings.setter(&rate_setting);
     let set_paste = settings.setter(&paste_setting);
-    let pointers = desktop.pointer_devices().is_some().signal();
-    let reach = desktop.input_reach().or_default().signal();
+    let pointers = create_memo(move || desktop.pointer_devices().get().is_some());
+    let reach = create_memo(move || desktop.input_reach().get().unwrap_or_default());
     let keyboard = create_memo(move || reach.get().keyboard);
     let pasting = create_memo(move || reach.get().middle_click_paste);
     let page = NodeRef::new();

@@ -1,4 +1,3 @@
-use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -37,6 +36,8 @@ pub struct ChildDocks {
     unsent: BTreeSet<ChildId>,
     edits: Vec<(ChildId, u64, crate::DockEdit)>,
     events: Vec<(ChildId, DockTabEvent)>,
+    /// The instance did something with one since `take_messages`.
+    owed: bool,
 }
 
 impl ChildDocks {
@@ -115,33 +116,33 @@ impl ChildDocks {
         self.edited.extract_if(.., |held| *held == child).count() > 0
     }
 
-    /// Changes the layout tree `tree` as the user did. Whether there is something to send.
+    /// Changes the layout tree `tree` as the user did.
     pub fn change(
         &mut self,
         tree: u64,
         put: Vec<DockTreeNode>,
         gone: Vec<DockNodeId>,
-    ) -> Result<bool, DockRefusal> {
+    ) -> Result<(), DockRefusal> {
         let Some(held) = self.trees.get_mut(&tree) else {
-            return Ok(false);
+            return Ok(());
         };
         let edit = held.tree.change(put, gone)?;
         let child = held.joined.child;
         self.edits.extend(edit.map(|edit| (child, tree, edit)));
-        Ok(!self.edits.is_empty())
+        self.owed |= !self.edits.is_empty();
+        Ok(())
     }
 
     /// What `child` and those within it asked since the last call, in order.
-    pub fn take_requests(docks: &RefCell<Self>, child: ChildId) -> Vec<DockRequest> {
-        let mut docks = docks.borrow_mut();
-        let asked = docks.requests.extract_if(.., |request| request.0 == child);
+    pub fn take_requests(&mut self, child: ChildId) -> Vec<DockRequest> {
+        let asked = self.requests.extract_if(.., |request| request.0 == child);
         asked.map(|(_, request)| request).collect()
     }
 
-    /// Says what the instance does with `child`'s dock now: whether that changed.
-    pub fn host(&mut self, child: ChildId, hold: DockHold) -> bool {
+    /// Says what the instance does with `child`'s dock now.
+    pub fn host(&mut self, child: ChildId, hold: DockHold) {
         if self.hosting.get(&child) == Some(&hold) {
-            return false;
+            return;
         }
         if matches!(hold, DockHold::Released) {
             // A child let go takes none of what it still asks for.
@@ -149,12 +150,13 @@ impl ChildDocks {
         }
         self.hosting.insert(child, hold);
         self.unsent.insert(child);
-        true
+        self.owed = true;
     }
 
     /// What the user does with a tab of `child`'s.
     pub fn tell(&mut self, child: ChildId, event: DockTabEvent) {
         self.events.push((child, event));
+        self.owed = true;
     }
 
     /// The children whose tabs the instance holds.
@@ -173,8 +175,14 @@ impl ChildDocks {
         own.map_or(0, |joined| joined.tree)
     }
 
+    /// Whether the instance has something to say of what it did.
+    pub fn owes(&self) -> bool {
+        self.owed
+    }
+
     /// What the instance, `instance`, has to say of its children's docks since the last call.
     pub fn take_messages(&mut self, instance: EditorInstanceId) -> Vec<DockMessage> {
+        self.owed = false;
         let mut messages = Vec::new();
         // Each hold goes with the child's tree, and goes again when either changes: a dock heard
         // of is answered, placing it unless the instance said otherwise.

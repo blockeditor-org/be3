@@ -6,8 +6,10 @@ use uuid::Uuid;
 use be_block_content::Root;
 use be_block_content::be_block_model::{Document, FieldRef, List, Model, ObjectId, ReadWhole};
 
-use crate::{ContentProjection, Editor};
+use crate::{ContentExt, ContentProjection, Editor};
 
+/// The content of a block that may be another later, as one a setting or a field names: with none,
+/// and until it arrives, it reads as the default.
 pub struct RelatedContent<C> {
     editor: Editor,
     id: Memo<Option<Uuid>>,
@@ -26,7 +28,8 @@ impl<C> RelatedContent<C>
 where
     C: be_block_content::LiveEdit + Clone + Default,
 {
-    pub(crate) fn new(editor: Editor, id: Memo<Option<Uuid>>) -> Self {
+    /// The content of the block `id` names, as `editor` reads it.
+    pub fn following(editor: Editor, id: Memo<Option<Uuid>>) -> Self {
         Self {
             editor,
             id,
@@ -34,12 +37,9 @@ where
         }
     }
 
-    pub fn id(&self) -> Option<Uuid> {
-        self.id.get_untracked()
-    }
-
-    pub fn projection(&self) -> Option<ContentProjection<C>> {
-        self.id().map(|id| self.editor.content_of::<C>(id))
+    fn projection(&self) -> Option<ContentProjection<C>> {
+        let block = self.id.get_untracked()?;
+        Some(self.editor.content(block).signal())
     }
 
     pub fn read<T>(&self, read: impl FnOnce(&C) -> T) -> Option<T> {
@@ -57,21 +57,27 @@ where
         T: Clone + Default + PartialEq + 'static,
     {
         let project = Rc::new(project);
-        let read = create_signal(T::default());
-        let id = self.id;
-        let editor = self.editor;
-        create_binding(move || {
-            let Some(block) = id.get() else {
-                read.set(T::default());
-                return;
-            };
+        self.each(move |content| {
             let project = Rc::clone(&project);
-            let inner = editor
-                .content_of::<C>(block)
-                .project(move |content| project(content));
-            create_binding(move || read.set(inner.get()));
+            content.project(move |content| project(content))
+        })
+    }
+
+    /// What `read` makes of each block followed in its turn.
+    fn each<T>(&self, read: impl Fn(ContentProjection<C>) -> Memo<T> + 'static) -> ReadSignal<T>
+    where
+        T: Clone + Default + PartialEq + 'static,
+    {
+        let (id, editor) = (self.id, self.editor);
+        let value = create_signal(T::default());
+        create_binding(move || match id.get() {
+            None => value.set(T::default()),
+            Some(block) => {
+                let inner = read(editor.content(block).signal());
+                create_binding(move || value.set(inner.get()));
+            }
         });
-        read.read_only()
+        value.read_only()
     }
 }
 
@@ -93,7 +99,7 @@ where
         let editor = self.editor;
         create_binding(move || match id.get() {
             Some(block) => {
-                let content = editor.content_of::<Document<R>>(block);
+                let content = editor.content::<Document<R>>(block).signal();
                 content.keep_items(owner, field, items);
             }
             None => items.reconcile_owned([]),
@@ -105,17 +111,6 @@ where
     where
         F: ReadWhole + Clone + Default + PartialEq + 'static,
     {
-        let read = create_signal(F::default());
-        let id = self.id;
-        let editor = self.editor;
-        create_binding(move || {
-            let Some(block) = id.get() else {
-                read.set(F::default());
-                return;
-            };
-            let inner = editor.content_of::<Document<R>>(block).field(object, field);
-            create_binding(move || read.set(inner.get()));
-        });
-        read.read_only()
+        self.each(move |content| content.field(object, field))
     }
 }

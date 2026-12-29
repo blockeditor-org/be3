@@ -2,15 +2,15 @@ use be_sdk_api::host_services::guest as host_services;
 use be_sdk_api::{AccountStorage, Failure, PushDevice};
 use be_sdk_api::{PreferenceSourcesWatch, PushDeviceWatch, StorageUsageWatch};
 
-use crate::{Asked, EditorHost, HostPreferenceSources, Live};
+use crate::{Asked, Editor, HostPreferenceSources, Live};
 
 /// What the settings show of the signed-in account and this device.
-#[derive(Clone)]
-pub struct Account(EditorHost);
+#[derive(Clone, Copy)]
+pub struct Account(Editor);
 
 impl Account {
-    pub fn of(host: EditorHost) -> Self {
-        Self(host)
+    pub fn of(editor: Editor) -> Self {
+        Self(editor)
     }
 
     /// What the server keeps for the account, none until it said, or on a host with no server.
@@ -26,11 +26,13 @@ impl Account {
     /// Turns pushes to this device on or off; `push_device` follows it. Call it from a
     /// press, since turning them on asks for the person's permission.
     pub fn set_push_device(&self, on: bool) -> Asked<Result<(), Failure>> {
-        Asked::of(self.0.ask(|| host_services::set_push_device(on)))
+        Asked::of(self.0.host().ask(|| host_services::set_push_device(on)))
     }
 
     /// The system's and the developer's preference layers.
     pub fn preference_sources(&self) -> Live<HostPreferenceSources> {
-        self.0.watched::<PreferenceSourcesWatch>().or_default()
+        self.0
+            .watched::<PreferenceSourcesWatch>()
+            .map(Option::unwrap_or_default)
     }
 }

@@ -1,6 +1,8 @@
 use super::*;
 use crate::root::SettingsProfileRoot;
 use be_sdk_beui::be_block::SettingsProfileContent;
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use be_sdk_beui::{BlockInfo, BlockParent};
 
 #[test]
@@ -22,10 +24,10 @@ fn this_device_can_pick_a_new_settings_profile() {
     settings.snapshot("a_new_settings_profile_is_listed");
 
     let (root, client) = (Uuid::from_u128(0xd0_0001), Uuid::from_u128(0xd0_0002));
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_editable(true);
     host.set_client_id(client);
-    let mut chosen = BeuiTest::<SettingsProfileRoot>::new(OwnedEditor::new(host, profile));
+    let mut chosen = BeuiTest::<SettingsProfileRoot>::new(open(&host, profile));
     chosen.hold(None, SettingsProfileContent::default());
     let store = chosen.store();
     store.add_block(BlockInfo::new(

@@ -1,16 +1,18 @@
 use super::*;
+use be_sdk::testing::{Host, open};
 
 #[test]
 fn a_boundary_waits_for_what_is_read_under_it_until_it_arrives() {
-    let host = EditorHost::default();
+    let host = Host::default();
+    let owner = open(&host, Uuid::nil());
+    let editor = *owner;
     let _root = RootScope::new();
     let (read, held) = (BlockQuery::Roots, BlockQuery::Shared);
-    let (reading, holding) = (host.graph(), host.graph());
     let scope = Scope::new();
     let boundary = scope.run(|| {
         let boundary = Boundary::provide();
-        let count = create_memo(move || reading.blocks(read).get().map_or(0, |list| list.len()));
-        let shared = holding.blocks(held).signal();
+        let count = create_memo(move || editor.blocks(read).get().map_or(0, |list| list.len()));
+        let shared = editor.blocks(held).signal();
         create_binding(move || {
             count.track();
             shared.track();

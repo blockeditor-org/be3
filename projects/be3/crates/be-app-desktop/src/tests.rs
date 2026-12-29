@@ -11,13 +11,15 @@ use be_sdk_beui::be_block_content::BlockMetadata;
 use be_sdk_beui::be_block_content::{Root, VIEW_EDITOR};
 use be_sdk_beui::beui::native::Document;
 use be_sdk_beui::beui::{Key, KeyChord, Modifiers, NodeId, Pos2, Rect, Vec2};
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use be_sdk_beui::{
-    AudioOutput, BlockInfo, BlockParent, ChildContent, ChildId, EditorHost, EndingAnswer,
-    HostDisplay, HostImage, HostProgram, HostWindow, HostWindowId, IncomingNotification,
-    KeyboardLayout, KeyboardLayouts, MediaLevel, MediaLevels, MediaRequest, NotificationInbox,
-    NotificationRequest, NotificationSignal, OwnedEditor, PickableWindow, Picture, PlayerCommand,
-    PowerAction, PowerAvailability, ProgramAction, ProgramCatalog, SessionEnd, WifiLink,
-    WifiNetwork, WifiRequest, WifiSecurity, WifiStatus, WindowKind, WindowOrigin,
+    AudioOutput, BlockInfo, BlockParent, ChildContent, ChildId, EndingAnswer, HostDisplay,
+    HostImage, HostProgram, HostWindow, HostWindowId, IncomingNotification, KeyboardLayout,
+    KeyboardLayouts, MediaLevel, MediaLevels, MediaRequest, NotificationInbox, NotificationRequest,
+    NotificationSignal, PickableWindow, Picture, PlayerCommand, PowerAction, PowerAvailability,
+    ProgramAction, ProgramCatalog, SessionEnd, WifiLink, WifiNetwork, WifiRequest, WifiSecurity,
+    WifiStatus, WindowKind, WindowOrigin,
 };
 use be_sdk_manifest::{DESKTOP_EDITOR, WORKSPACE_EDITOR};
 
@@ -174,7 +176,7 @@ const HEADPHONES: &str = "bluez_output.headphones";
 
 struct Fixture {
     test: BeuiTest<DesktopRoot>,
-    host: EditorHost,
+    host: Host,
     client: Uuid,
     settings: Uuid,
     notified: u64,
@@ -437,11 +439,11 @@ impl Fixture {
     fn unserved(view: EditorViewContent) -> Self {
         let desktop = Uuid::new_v4();
         let client = Uuid::new_v4();
-        let host = EditorHost::default();
+        let host = Host::default();
         host.set_editable(true);
         host.set_client_id(client);
         host.set_view_block(Some(desktop));
-        let editor = OwnedEditor::new(host.clone(), desktop);
+        let editor = open(&host, desktop);
         let mut test = BeuiTest::new(editor);
         test.hold(None, view);
         Self {

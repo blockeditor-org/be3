@@ -1,10 +1,13 @@
+use be_sdk::testing::{Host, open};
 use std::cell::Cell;
 
 use super::*;
 
 #[test]
 fn a_read_in_a_memo_runs_it_again_only_as_the_value_changes() {
-    let host = EditorHost::default();
+    let host = Host::default();
+    let owner = open(&host, Uuid::nil());
+    let editor = *owner;
     let _root = RootScope::new();
     let (named, other) = (Uuid::from_u128(1), Uuid::from_u128(2));
     let listed = |name: &str| {
@@ -13,21 +16,19 @@ fn a_read_in_a_memo_runs_it_again_only_as_the_value_changes() {
         let beside = BlockInfo::new(other, Uuid::from_u128(7), BlockParent::Root);
         host.set_blocks(BlockQuery::Roots, vec![info, beside]);
     };
-    let _followed = host.graph().blocks(BlockQuery::Roots);
+    let _followed = editor.blocks(BlockQuery::Roots);
     let runs = Rc::new(Cell::new((0, 0)));
-    let graph = host.graph();
     let counted = Rc::clone(&runs);
     let name = create_memo(move || {
         let (of_named, of_other) = counted.get();
         counted.set((of_named + 1, of_other));
-        graph.info(named).get().and_then(|info| info.name())
+        editor.info(named).get().and_then(|info| info.name())
     });
-    let graph = host.graph();
     let counted = Rc::clone(&runs);
     let known = create_memo(move || {
         let (of_named, of_other) = counted.get();
         counted.set((of_named, of_other + 1));
-        graph.info(other).get().is_some()
+        editor.info(other).get().is_some()
     });
     assert_eq!((name.get_untracked(), known.get_untracked()), (None, false));
 

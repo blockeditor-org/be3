@@ -15,7 +15,7 @@ projects/be3/guides/type_modules.md). Everything about a block's content crosses
 each block it watches. `replica.frames()` streams host-to-editor frames,
 back-pressured by be-wasm-ops credits; `replica.send(frame)` is answered once
 the host took the frame, and the editor keeps at most a window unanswered (the
-rest wait in `EditorHost`). A frame is an encoded
+rest wait in be-sdk). A frame is an encoded
 `be_sdk_type_guest::editor::ToEditor` or `FromEditor`, relayed unread between
 the instance and the replica.
 
@@ -24,7 +24,7 @@ the instance and the replica.
   are named by ids the instance picks, and an edit names the gesture it was made
   in, or none (projects/be3/guides/blocks/host.md, Undo).
   An instance's first word on a block is `Resend`, whether it follows the content,
-  shows itself or listens (`EditorHost::hear_of`), as the replica answers any
+  shows itself or listens, as the replica answers any
   attached editor with a snapshot: the first to follow the content takes that one
   if it is still on its way, and any later one asks for its own. The host
   attaches the instance at that word, with `editable` from `be_host_stack::access`
@@ -55,7 +55,7 @@ the instance and the replica.
 - `write-content` writes content outright, since it may name a block nothing
   follows (projects/be3/guides/blocks/host.md, "Creating and replacing").
 
-On the app side, `editor.block_content::<C>()` is a `ContentProjection` built
+On the app side, `editor.content::<C>(block).signal()` is a `ContentProjection` built
 on `be_sdk_type_guest::editor::EditorMirror<C>`. `operate` applies to what the
 view sees and queues for the host. A `mine` operation coming back only
 confirms, and only that this device's replica took the edit: it confirms at
@@ -70,20 +70,20 @@ when something they watch was touched (projects/be3/guides/reactive.md). `read` 
 `Err(Pending::Loading)` until the first content and `operate` drops edits made
 before then.
 
-`editor.content_of::<C>(block)` reads and edits another block the same way;
+Another block is read and edited the same way;
 the host opens that block's replica on the first frame, read-only unless the
 account may edit it, and closes it when nothing holds it. An instance holds one
 `LiveContent` per block, since it takes all of the block's updates: every editor
 of the instance (an exporter's `OwnedEditor::reading`, a preview) shares the one
-another holds (`EditorHost::projection`). Block data can name a block of
+another holds. Block data can name a block of
 another type than it is held as: asked for so, it reads as failed (`Pending::Failed`),
 held by no cache, and the projection held goes on taking the block's updates.
-`editor.related_content::<C>(memo)` follows whichever block a memo names (a
+`RelatedContent::<C>::following(editor, memo)` follows whichever block a memo names (a
 database view follows its database and schema). Revision previews and blocks
 still uploading are answered with a host-made `Snapshot` with no session
 state. An exporter reads its source through `OwnedEditor::reading`, an editor
 on a block not its instance's own, and an artifact instance writes what it
-made with `EditorHost::replace_written` (projects/be3/guides/apps/editor.md, "Exporting"). `be_sdk_beui` re-exports `be_block`.
+made with `Surface::replace_written` (projects/be3/guides/apps/editor.md, "Exporting"). `be_sdk_beui` re-exports `be_block`.
 
 ### Reading a range
 
@@ -192,42 +192,53 @@ editor test.
 
 ## State and change callbacks
 
-be-sdk holds app state as plain values and knows no UI framework:
-`LiveContent<C>` (the projection without signals), `BlockGraph`
-(`EditorHost::graph()`: commands and what is known of blocks), and what
-`EditorHost` is told. What the host tells is read as a `Live<T>` (`be-sdk/src/live.rs`):
-`get()` is the value now and `on_change(run)` hears that it changed. Taking one has it
-fetched: one of a block, a query or a search is followed while a `Live` or a callback of it is
-held, any other for the editor's life. A read that may not have arrived answers
-`Ready<T>`. Every callback returns a `Subscription` (unregistered on drop): `Live::on_change`,
-and content's `on_touched`, `on_change`, `on_revision`, `on_lacking`.
+be-sdk holds app state as plain values and knows no UI framework. An app has one object,
+the `Editor` (`be-sdk/src/editor.rs`): a `Copy` name for the editor, which be-sdk keeps until the host
+closes it. Its callbacks and the answers it waits for end with it. What an app asks is a method, whose
+answer, if one comes later, is an `Asked<T>`; what it reads is a `Live<T>`; what happens is a callback,
+`on_...`.
 
-A callback runs once per change, after the whole operation, delivery or answer
-is applied, in registration order. Those of a `Live` wait while
-`EditorHost::defer_changes_unless` says so, until `flush_changes`. Content
-callbacks run inside `pump` and `operate`. A read between frames (`ready`,
-`read`, `take_projected`) adopts the updates waiting and asks for a pump
-(`on_due`) when it took anything a callback announces. A framework adapts these and nothing
-else: be-sdk-beui reads a `Live` tracked (`LiveExt::get`, as any signal) or as a memo (`LiveExt::signal`), so
-beui editors never see callbacks. `get` outside a memo waits at the nearest `Loading` while the
-value has not arrived.
+**A `Live<T>`** (`be-sdk/src/live.rs`) is the value now (`current()`) and a callback that it changed
+(`on_change(run)`). Taking one has it fetched: one of a block, a query or a search is followed while a
+`Live` or a callback of it is held, any other for the editor's life. All of one subject share one
+source, so taking it again opens nothing. A read that may not have arrived answers `Ready<T>`.
 
-The editor state over `EditorHost` is plain too (`be-sdk/src/editor_state.rs`):
-`EditorCore` (content cache, view state, peers, pan and zoom, reported sizes,
-placed children, and how it is shown, each value a `Live` in framework points, which
-`begin_frame` sets; it reads the host only while its `EditorHost::change_flag` is raised),
-`Artifact`, `CreationCore`, `SettingsLayers<R>` and `SettingsChangeLog`.
-be-sdk-beui's `Editor`, `Creation`, `Fitting` and
-`LayeredSettings` wrap them with signals; what needs beui (placing children,
-measuring, popovers, the settings walks, views) stays in be-sdk-beui.
+**A callback** lasts as long as the `Subscription` it returns.
+
+- Set late, it misses nothing: events that come while none is set are kept, and the next one set hears
+  them, in order, before the function that sets it returns. Of a reveal, and of a size its placer gives,
+  only the last between two turns is told.
+- A second one hears only what is told from then on. Each event goes to every callback set, in the
+  order they were set. Once the last goes, events are kept again.
+- It may drop its own subscription or another's: what is dropped isn't called again, not for this event
+  either. One it sets for the same event while it runs hears the next event first.
+- It is called in the editor's turn (`Surface::begin_frame`): as the app takes in what came, just before
+  the editor's frame, or in place of one for an editor that gets none. So a callback never interrupts
+  other code of the app, and what it changes is in the frame that follows. The answer to an `Asked` runs
+  as it comes, also while the editor is hidden.
+
+Content (`LiveContent<C>`, `editor.content(block)`) has `on_touched`, `on_change`, `on_revision` and
+`on_lacking`, which run once per change, after the whole operation, delivery or answer is applied,
+inside `pump` and `operate`. A read between frames (`ready`, `read`, `take_projected`) adopts the
+updates waiting and asks for a pump (`on_due`) when it took anything a callback announces.
+
+A UI framework adds traits on the same `Editor`. be-sdk-beui's: `LiveExt` (`get`, tracked as any signal
+is, and `signal`, a memo), `ContentExt` (`signal`, a `ContentProjection`), `EditorExt` (its frame, what it
+shows at a node, its undo and zoom) and `SettingsExt`. `keep(subscription)` keeps a callback until the
+scope goes. `get` outside a memo waits at the nearest `Loading` while the value has not arrived.
+
+What only some apps are given is an object of its own, made of the editor: `Shell::of(editor)`,
+`Placer`, `Account`, `Agents`, `Desktop` and `Debug`. `Surface::of(editor)` is what a UI
+framework needs (the frame, the children, the docks, the menus, the drags); an app that uses beui never
+names it.
 
 ## How an app opens
 
 An app's entry point names an `App` (`be-sdk/src/app.rs`) for each editor its manifest declares.
 `App::open` is told what an editor opens as, an `Opening` with the object that kind has: the
-`EditorCore` of its block, a `CreationCore`, an `Artifact`, what a picker or a rename was asked.
+`Editor` of its block, a `Creation`, an `Artifact`, what a picker or a rename was asked.
 What it returns is kept until the editor closes, so an app that listens to something returns the subscriptions. An editor nothing shows (a
-host component, an artifact kept made) takes its turns as news comes (`EditorCore::on_turn`).
+host component, an artifact kept made) takes its turns as news comes (`Surface::on_turn`).
 `App::views` makes the one `ViewHandler` that draws the views of all the app's editors, as the first
 is shown; each `ShownView` names its editor. be-sdk-beui's `BeuiApp<A>` is the `App` of a `BeuiRoot`.
 
@@ -256,7 +267,7 @@ changes; listings come from the host's mirror (`be-host-stack/src/app_graph.rs`)
 `owner-offers` lists the blocks offered to the account to own: the host keeps
 the ids `Query::OwnerOffers` answers on the mirror (`Graph::set_owner_offers`),
 which fetches each one's summary while the query is watched.
-On the app side `editor.blocks().blocks(query)`, followed while anything holds or reads that
+On the app side `editor.blocks(query)`, followed while anything holds or reads that
 `Live`; be-sdk's `link.rs` keeps one watch per subject
 the editor asks for and drops a value that is not of its subject.
 
@@ -299,7 +310,7 @@ shows as a badge (`CountBadge`).
 What a block takes on the server is no part of it, as an edit in a block changes its size and
 that of everything above it: the `sizes` subject of the same query says it (`BlockSize`: `own`,
 the block alone, and `tree`, with everything below it; zero where the reader only knows it
-exists), so a listing hears nothing of a key typed below it. `editor.blocks().block_size(query, id)`
+exists), so a listing hears nothing of a key typed below it. `editor.block_size(query, id)`
 follows one block's for as long as it is held or read, and tells of that one alone: read it only while something shows or sorts
 by size, as the files do for a container sorted by size, their Inspect dialog while it is open and
 the Storage page do. A size comes from there, never from walking the children. A list sorted by
@@ -316,7 +327,7 @@ chain meets a link that does not hold (`Graph::deleted_root`; where it cannot
 read a parent's references, not read yet or locked, it takes `BlockSummary::held`, and a chain into an
 invisible block counts as live). Links to it still resolve; places that list
 references mute it or list it last, and pickers never offer it.
-`EditorHost::restore_block` (`block-command::restore`) lists it in its parent
+`Editor::restore_block` (`block-command::restore`) lists it in its parent
 again, or for a detached block puts it back where `DELETED_FROM` metadata says
 (recorded by `be_host_stack::set_parent`), else into the account's Unfiled.
 
@@ -359,7 +370,7 @@ which `Replicas::show_on_opening` sets for a block not open yet), so its first `
 each one a reopened replica sends, already holds it. Editors get
 `ToEditor::Presence { peers, heard }`, `heard` listing the peers whose `Shown` arrived
 (`EditorMirror::heard`), and send `FromEditor::ShowPresence`; `editor.peers`
-joins the replica as showing something does (`EditorHost::hear_of`),
+joins the replica as showing something does,
 so an editor that never reads its content still hears its peers. On the app side: `editor.show(Some(&value))` and
 `editor.peers::<P>()` over a `PresenceKind` (`be_block_content::presence`). The
 framework shows a `UserActive` value with a colour from `pick_free_color`

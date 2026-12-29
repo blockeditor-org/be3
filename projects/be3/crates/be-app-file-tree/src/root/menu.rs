@@ -10,7 +10,7 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::block_menu::{DeleteBlocks, ExportAs, Exporter, MenuBlock, MoveTo};
-use be_sdk_beui::{BlockParent, Editor, LiveExt};
+use be_sdk_beui::{BlockParent, Editor, EditorExt, LiveExt, OpenRequest, SettingsExt};
 use uuid::Uuid;
 
 use super::arrange::{ArrangeItems, Arrangements, Display};
@@ -137,8 +137,7 @@ fn UnfiledMenu(tools: RowTools, zoom_in: Callback<()>) -> Children<MenuItem> {
     });
     let none = move || unused.with(Vec::is_empty);
     let move_unused = move || {
-        let host = editor.host();
-        let delete = |(id, kind)| host.delete_block(id, kind, BlockParent::Unfiled);
+        let delete = |(id, kind)| editor.delete_block(id, kind, BlockParent::Unfiled);
         history.changed(unused.get_untracked().into_iter().map(delete).collect());
     };
     view! {
@@ -171,23 +170,26 @@ fn SectionMenu(
     let unshareable =
         move || !row.with(|row| row.as_ref().is_some_and(|row| row.access.can_manage()));
     // A local account has no server to share through.
-    let offers_share = editor.host().offers_share();
+    let offers_share = editor.offers_share();
     let deletable = move || !row.with(|row| row.as_ref().is_some_and(|row| row.can_delete));
-    let my_files = be_block::my_files(editor.host().organization_id(), editor.host().account_id());
+    let my_files = be_block::my_files(editor.organization_id(), editor.account_id());
     let offers_delete =
         move || !row.with(|row| row.as_ref().is_some_and(|row| row.id == Some(my_files)));
     let delete = move || {
         if let Some(shown) = row.get_untracked()
             && let Some(id) = shown.id
         {
-            let host = editor.host();
-            history.changed(vec![host.delete_block(id, shown.block_type, shown.source)]);
+            history.changed(vec![editor.delete_block(
+                id,
+                shown.block_type,
+                shown.source,
+            )]);
         }
     };
     let leavable = leavable(editor, row);
     let leave = move || {
         if let Some(id) = row.get_untracked().and_then(|row| row.id) {
-            editor.host().leave_block(id);
+            editor.leave_block(id);
         }
     };
     let shown = move || row.get_untracked().and_then(|row| Some((row.id?, row)));
@@ -203,7 +205,7 @@ fn SectionMenu(
     };
     let share = move || {
         if let Some((id, _)) = shown() {
-            editor.host().share_block(id);
+            editor.share(id);
         }
     };
     view! {
@@ -273,7 +275,7 @@ fn BlockMenu(tools: RowTools, rows: Memo<Vec<Row>>, one: Option<One>) -> Childre
         ..
     } = tools;
     let changed = move |changes| history.changed(changes);
-    let my_files = be_block::my_files(editor.host().organization_id(), editor.host().account_id());
+    let my_files = be_block::my_files(editor.organization_id(), editor.account_id());
     let blocks_where = move |stays: fn(&Row, Uuid) -> bool, rows: Memo<Vec<Row>>| {
         create_memo(move || {
             rows.with(|rows| match rows.iter().any(|row| stays(row, my_files)) {
@@ -341,7 +343,7 @@ fn copy(editor: Editor, rows: Memo<Vec<Row>>) {
             .filter_map(|row| Some((row.id?, row.block_type, row.label.clone())))
             .collect()
     });
-    editor.copy_blocks(&copied);
+    editor.copy_references(&copied);
 }
 
 /// A cut is out of the one block that all of `rows` are listed in, which they leave once pasted.
@@ -365,7 +367,7 @@ fn CutRows(editor: Editor, rows: Memo<Vec<Row>>, movable: Memo<Vec<MenuBlock>>) 
         if let Some(Some(holder)) = holder.get_untracked() {
             let cut: Vec<Uuid> =
                 rows.with_untracked(|rows| rows.iter().filter_map(|row| row.id).collect());
-            editor.host().cut_blocks(&cut, holder);
+            editor.cut_blocks(&cut, holder);
         }
     };
     view! {
@@ -385,7 +387,7 @@ fn UnlinkRows(editor: Editor, rows: Memo<Vec<Row>>) -> MenuItem {
     let unlink = move || {
         for row in rows.get_untracked() {
             if let (Some(id), Some(container)) = (row.id, row.container) {
-                editor.host().unlink_block(id, container);
+                editor.unlink_block(id, container);
             }
         }
     };
@@ -404,7 +406,7 @@ fn RestoreRows(editor: Editor, history: History, rows: Memo<Vec<Row>>) -> Dynami
     let restorable = all(rows, |row| row.deleted && row.can_edit);
     let restore = move || {
         let blocks = rows.get_untracked().into_iter().filter_map(|row| row.id);
-        let restored = blocks.map(|block| editor.host().restore_block(block));
+        let restored = blocks.map(|block| editor.restore_block(block));
         history.changed(restored.collect());
     };
     view! {
@@ -472,7 +474,7 @@ fn PasteAndShare(tools: RowTools, row: Memo<Option<Row>>) -> Children<MenuItem> 
     let unshareable =
         move || !row.with(|row| row.as_ref().is_some_and(|row| row.access.can_manage()));
     // A local account has no server to share through.
-    let offers_share = editor.host().offers_share();
+    let offers_share = editor.offers_share();
     let paste = move || {
         // The paste reaches the focus, so the row the menu was opened on takes it.
         if let Some(shown) = row.get_untracked().filter(|shown| shown.can_add) {
@@ -482,7 +484,7 @@ fn PasteAndShare(tools: RowTools, row: Memo<Option<Row>>) -> Children<MenuItem> 
     };
     let share = move || {
         if let Some(id) = row.get_untracked().and_then(|row| row.id) {
-            editor.host().share_block(id);
+            editor.share(id);
         }
     };
     view! {
@@ -531,7 +533,7 @@ fn BlockItems(tools: RowTools, row: Memo<Option<Row>>) -> Children<MenuItem> {
     let leavable = leavable(editor, row);
     let leave = move || {
         if let Some(id) = row.get_untracked().and_then(|row| row.id) {
-            editor.host().leave_block(id);
+            editor.leave_block(id);
         }
     };
     let taggable =
@@ -555,7 +557,7 @@ fn BlockItems(tools: RowTools, row: Memo<Option<Row>>) -> Children<MenuItem> {
                 !row.deleted
                     && row.id.is_some_and(|id| {
                         editor.workspace_of(id).is_some_and(|workspace| {
-                            workspace != id && editor.blocks().access(workspace).get().can_manage()
+                            workspace != id && editor.access(workspace).get().can_manage()
                         })
                     })
             })
@@ -618,9 +620,7 @@ fn BlockSettings(editor: Editor, row: Memo<Option<Row>>, row_test_id: String) ->
         if let Some(id) = shown.get_untracked()
             && let Some(settings) = editor.ensure_settings_block(id)
         {
-            editor
-                .host()
-                .open_block(settings, SettingsContent::CONTENT_TYPE);
+            editor.open(OpenRequest::of(settings, SettingsContent::CONTENT_TYPE));
         }
     };
     view! {
@@ -650,14 +650,13 @@ pub(crate) fn paste_into(tools: RowTools, row: Option<Row>, pasted: ClipItem) {
         return;
     };
     let ids: Vec<Uuid> = blocks.blocks.iter().map(|block| block.id).collect();
-    let host = editor.host();
     let into = BlockParent::Block(folder);
-    let asked = host.paste_blocks(&ids, into, true);
+    let asked = editor.paste_blocks(&ids, into, true);
     let _ = editor.then(asked, move |pasted| {
         let place = |pasted: be_sdk_beui::Pasted| {
             let (block, block_type) = (pasted.block, pasted.block_type);
             let Some(source) = pasted.cut_from.map(BlockParent::Block) else {
-                return Some(host.place_block(block, block_type, into, true));
+                return Some(editor.place_block(block, block_type, into, true));
             };
             if source == into {
                 return None;
@@ -665,8 +664,8 @@ pub(crate) fn paste_into(tools: RowTools, row: Option<Row>, pasted: ClipItem) {
             Some(match pasted.moved {
                 // Out of there, whether or not that lists it still: a canvas lets go of what
                 // is cut from it at once.
-                true => host.place_block(block, block_type, into, false),
-                false => host.move_block(block, block_type, source, folder, true),
+                true => editor.place_block(block, block_type, into, false),
+                false => editor.move_block(block, block_type, source, folder, true),
             })
         };
         history.changed(pasted.into_iter().filter_map(place).collect());

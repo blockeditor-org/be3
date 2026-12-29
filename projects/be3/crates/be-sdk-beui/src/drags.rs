@@ -157,7 +157,7 @@ impl Drags {
         &mut self,
         document: &mut Document,
         instance: EditorInstanceId,
-        surface: &Surface,
+        surface: Surface,
         modifiers: Modifiers,
         window_of: impl Fn(ViewRef) -> Option<(WindowId, f32)>,
     ) {

@@ -5,7 +5,7 @@ use be_type_checklist::ChecklistItem;
 
 #[test]
 fn a_snapshot_carries_where_removed_items_were() {
-    let host = EditorHost::default();
+    let host = Host::default();
     let mut content = ChecklistContent::default();
     let mut removed = ObjectId::ROOT;
     for text in ["milk", "eggs", "bread"] {
