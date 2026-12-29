@@ -55,6 +55,8 @@ struct State {
     files_tab: Cell<Option<TabId>>,
     roots: RefCell<Option<(BlockList, BlockList)>>,
     saved_titles: RefCell<HashMap<TabId, String>>,
+    /// The open tabs as they were last kept in `Recent`, which another device writes too.
+    kept_open: RefCell<Vec<RecentTab>>,
     next_ask: Cell<u64>,
     share_asks: RefCell<Vec<be_sdk_beui::Task>>,
     /// The mode changes the host has not answered yet, a block's last one each.
@@ -181,6 +183,7 @@ impl Workspace {
                 files_tab: Cell::new(None),
                 roots: RefCell::new(None),
                 saved_titles: RefCell::new(HashMap::new()),
+                kept_open: RefCell::new(Vec::new()),
                 next_ask: Cell::new(0),
                 share_asks: RefCell::new(Vec::new()),
                 notify_sets: RefCell::new(HashMap::new()),
@@ -865,12 +868,26 @@ impl Workspace {
             let layout = SavedDockLayout::of(&part);
             (!documents.is_empty()).then_some(RecentTab { documents, layout })
         });
-        let views = open.iter().filter_map(|held| held.view.block()).collect();
-        let (recent, past) = self.recent().with_open(tabs.collect(), &views);
+        let tabs: Vec<RecentTab> = tabs.collect();
+        let wrote = self.state.value().kept_open.replace(tabs.clone());
+        let (recent, past) = self.recent().with_open(tabs, wrote);
         self.editor.view_state().set(Some(recent));
         for held in past.iter().flat_map(|tab| &tab.documents) {
             if let Some(view) = held.view.block() {
                 self.let_go(view, held.block);
+            }
+        }
+        // Another device may have had no room for one that is open here.
+        let Some(session) = self.editor.view_block() else {
+            return;
+        };
+        for held in open {
+            let view = held.view.block().filter(|view| *view != held.block);
+            if let Some(view) = view
+                && let Some(info) = self.blocks().info(view).get()
+                && info.parent == Some(BlockParent::Detached)
+            {
+                self.blocks().set_parent(view, BlockParent::Block(session));
             }
         }
     }
@@ -1415,8 +1432,13 @@ impl Workspace {
             self.views.set(views);
             // Closed as soon as it was opened, it is in no tab shown last.
             let recent = self.recent();
-            let mut kept = recent.tabs().flat_map(|tab| &tab.documents);
-            if !kept.any(|held| held.view.block() == Some(view)) {
+            let inner = self.state.value();
+            let kept = {
+                let wrote = inner.kept_open.borrow();
+                let mut kept = (wrote.iter().chain(recent.tabs())).flat_map(|tab| &tab.documents);
+                kept.any(|held| held.view.block() == Some(view))
+            };
+            if !kept {
                 self.let_go(view, closed.id);
             }
         }
