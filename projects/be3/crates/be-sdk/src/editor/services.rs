@@ -21,7 +21,7 @@ use crate::host::{Pasted, PerformanceReporter, StoredFile, Waker};
 use crate::live::{Live, Subject};
 use crate::network::{Request, Response};
 use crate::state::Subscription;
-use crate::surface::toolkit;
+use crate::toolkit::hooks;
 
 impl Editor {
     /// The account's role in its organization, none until the host said which it is.
@@ -162,14 +162,14 @@ impl Editor {
     }
 
     /// Runs `answered` with the answer to `asked` once it comes, unless the editor closes first, or
-    /// the task is cancelled, or what asked is gone (`Toolkit::scope`).
+    /// the task is cancelled, or what asked is gone (`Hooks::scope`).
     pub fn then<T: 'static>(
         &self,
         asked: impl std::future::Future<Output = Option<T>> + 'static,
         answered: impl FnOnce(T) + 'static,
     ) -> Task {
         let host = self.host();
-        let (scope, told) = ((toolkit().scope)(), host.clone());
+        let (scope, told) = ((hooks().scope)(), host.clone());
         let task = crate::asked::spawn(async move {
             if let Some(answer) = asked.await {
                 let answered = Cell::new(Some((answered, answer)));

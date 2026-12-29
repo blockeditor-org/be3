@@ -1,6 +1,6 @@
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::beui::styled::Root;
-use be_sdk_beui::debug::Debug;
+use be_sdk_beui::debug::StagedFiles;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -270,9 +270,9 @@ struct GameCreation {
 
 impl GameCreation {
     fn new(creation: Creation) -> Self {
-        let debug = Debug::of(creation.editor());
+        let staged = StagedFiles::of(creation.editor());
         let files = create_async_memo(move || {
-            let asked = debug.list_data();
+            let asked = staged.list_data();
             async move {
                 Ok(answer(asked)
                     .await?
@@ -281,11 +281,9 @@ impl GameCreation {
                     .collect())
             }
         });
-        let debug = Debug::of(creation.editor());
         let games = KeyedItems::new(move |file: String| {
-            let debug = debug.clone();
             create_async_memo(move || {
-                let asked = debug.read_data(file.clone());
+                let asked = staged.read_data(file.clone());
                 async move {
                     let data = answer(asked).await?;
                     Game::load(&data)

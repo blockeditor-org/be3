@@ -5,7 +5,7 @@ use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
 use be_lib_window_system::platform::PlatformHandle;
 use be_sdk::Editor;
 use be_sdk::accesskit::TreeUpdate;
-use be_sdk::surface::Surface;
+use be_sdk::toolkit::Toolkit;
 
 /// The editor whose view last took input, by which beui reaches its platform.
 pub(crate) struct HostPlatform(pub(crate) Option<Editor>);
@@ -16,7 +16,7 @@ impl PlatformHandle for HostPlatform {
         let Some(editor) = self.0 else {
             return;
         };
-        let copying = Surface::of(editor).copying();
+        let copying = Toolkit::of(editor).copying();
         clip.rendered(move |items| {
             if !items.is_empty() {
                 copying.copied(items);

@@ -21,7 +21,7 @@ use crate::{
 };
 
 /// An editor of this app: its `App`, and what its manifest says it can do
-/// (`Surface::capabilities`).
+/// (`Toolkit::capabilities`).
 #[derive(Clone, Copy)]
 pub(crate) struct Opener {
     pub(crate) open: fn(crate::Opening) -> Box<dyn std::any::Any>,

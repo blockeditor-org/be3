@@ -3,7 +3,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use be_sdk::placer::Placer;
-use be_sdk::surface::Surface;
+use be_sdk::toolkit::Toolkit;
 use be_sdk::{DialogAnswer, DialogFrame};
 use beui::reactive::*;
 use beui::styled::*;
@@ -46,7 +46,7 @@ pub(crate) fn AppDialog(
     let dismissal = DialogDismissal::new();
     provide_context(dismissal);
     let handled = create_memo(move || dismissal.handled());
-    let surface = Surface::of(editor);
+    let toolkit = Toolkit::of(editor);
     let dismiss = Callback::new(move |()| {
         if !dismissal.dismiss() {
             Placer::of(editor).close(DialogAnswer::Dismissed);
@@ -54,7 +54,7 @@ pub(crate) fn AppDialog(
     });
     create_effect(move || {
         if handled.get() {
-            keep(surface.on_dismiss(move |()| dismiss.call(())));
+            keep(toolkit.on_dismiss(move |()| dismiss.call(())));
         }
     });
     control.set(Some(DialogControl {

@@ -16,18 +16,18 @@ use crate::host::{Host, Identity};
 use crate::live::Subject;
 use crate::{Editor, Live, Module, Subscription};
 
-/// What the editor hears of drags (`Surface::take_drags`).
+/// What the editor hears of drags (`Toolkit::take_drags`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum DragHeard {
     /// Something is dragged over one of its views, or dropped there, which it answers with
     /// `answer_drop` in that frame, if it takes it; none once it left.
     Over(Option<DragOver>),
-    /// What it dragged out of itself (`Surface::drag`) is carried no more: another editor
+    /// What it dragged out of itself (`Toolkit::drag`) is carried no more: another editor
     /// took it, or it was put down.
     Ended { taken: bool },
 }
 
-/// A copy an editor started (`Surface::copying`).
+/// A copy an editor started (`Toolkit::copying`).
 pub struct Copying {
     host: Host,
     copy: u64,
@@ -45,7 +45,7 @@ impl Copying {
 
 /// How a toolkit has be-sdk run what an app sets: be-sdk-beui says so as it opens an editor.
 #[derive(Clone, Copy)]
-pub struct Toolkit {
+pub struct Hooks {
     /// Answers with what runs a callback set now: while what sets it lives, and as nothing that
     /// hears of what the callback reads.
     pub scope: fn() -> Rc<dyn Fn(&dyn Fn())>,
@@ -56,8 +56,8 @@ pub struct Toolkit {
 }
 
 thread_local! {
-    static TOOLKIT: Cell<Toolkit> = const {
-        Cell::new(Toolkit {
+    static HOOKS: Cell<Hooks> = const {
+        Cell::new(Hooks {
             scope: || Rc::new(|run: &dyn Fn()| run()),
             settle: || {},
             ready: || true,
@@ -65,23 +65,23 @@ thread_local! {
     };
 }
 
-impl Toolkit {
+impl Hooks {
     /// Has the app run its callbacks so, those of all its editors.
     pub fn install(self) {
-        TOOLKIT.set(self);
+        HOOKS.set(self);
     }
 }
 
-pub(crate) fn toolkit() -> Toolkit {
-    TOOLKIT.get()
+pub(crate) fn hooks() -> Hooks {
+    HOOKS.get()
 }
 
 /// What draws an editor tells the host of its frame, and hears for it: be-sdk-beui does, and an
 /// app that draws itself.
 #[derive(Clone, Copy)]
-pub struct Surface(pub(crate) Editor);
+pub struct Toolkit(pub(crate) Editor);
 
-impl Surface {
+impl Toolkit {
     pub fn of(editor: Editor) -> Self {
         Self(editor)
     }

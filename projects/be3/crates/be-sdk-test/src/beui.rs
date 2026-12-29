@@ -23,9 +23,9 @@ use be_sdk_app_host::{
 use be_sdk_beui::FromEditor;
 use be_sdk_beui::be_block_content::{EditorViewContent, LiveEdit, Merge};
 use be_sdk_beui::headless::{Adopted, HeadlessApp};
-use be_sdk_beui::surface::Surface;
 use be_sdk_beui::testing::Host;
 use be_sdk_beui::testing::ShownPresence;
+use be_sdk_beui::toolkit::Toolkit;
 use be_sdk_beui::{
     AppEditor, BeuiRoot, ChildMode, ChildPlacement, ChildStatus, Creation, EditorInstanceId,
     Occluder, OwnedEditor, PeerPresence, ViewChange,
@@ -390,7 +390,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             block_type: host.block_type().unwrap_or_default(),
             view_block: editor.view_block(),
             page_origin: editor.page_origin(),
-            host_palette: Surface::of(editor).host_palette(),
+            host_palette: Toolkit::of(editor).host_palette(),
         });
         Self::open(host, open, Some(adopted), Vec::new())
     }
@@ -2589,7 +2589,7 @@ fn roundtrip<T: be_wasm_schema::Encode + for<'any> be_wasm_schema::Decode<'any>>
 }
 
 /// What `A`'s manifest says its editor can do, as be-sdk hands it the editor it opens
-/// (`Surface::capabilities`): its first editor's, which a root several editors share is given
+/// (`Toolkit::capabilities`): its first editor's, which a root several editors share is given
 /// alike.
 fn capabilities<A: AppEditor>() -> be_sdk_descriptors::EditorCapabilities {
     let manifest =

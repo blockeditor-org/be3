@@ -83,7 +83,7 @@ database view follows its database and schema). Revision previews and blocks
 still uploading are answered with a host-made `Snapshot` with no session
 state. An exporter reads its source through `OwnedEditor::reading`, an editor
 on a block not its instance's own, and an artifact instance writes what it
-made with `Surface::replace_written` (projects/be3/guides/apps/editor.md, "Exporting"). `be_sdk_beui` re-exports `be_block`.
+made with `Toolkit::replace_written` (projects/be3/guides/apps/editor.md, "Exporting"). `be_sdk_beui` re-exports `be_block`.
 
 ### Reading a range
 
@@ -212,7 +212,7 @@ source, so taking it again opens nothing. A read that may not have arrived answe
   order they were set. Once the last goes, events are kept again.
 - It may drop its own subscription or another's: what is dropped isn't called again, not for this event
   either. One it sets for the same event while it runs hears the next event first.
-- It is called in the editor's turn (`Surface::begin_frame`): as the app takes in what came, just before
+- It is called in the editor's turn (`Toolkit::begin_frame`): as the app takes in what came, just before
   the editor's frame, or in place of one for an editor that gets none. So a callback never interrupts
   other code of the app, and what it changes is in the frame that follows. The answer to an `Asked` runs
   as it comes, also while the editor is hidden.
@@ -228,7 +228,7 @@ shows at a node, its undo and zoom) and `SettingsExt`. `keep(subscription)` keep
 scope goes. `get` outside a memo waits at the nearest `Loading` while the value has not arrived.
 
 What only some apps are given is an object of its own, made of the editor: `Shell::of(editor)`,
-`Placer`, `Account`, `Agents`, `Desktop` and `Debug`. `Surface::of(editor)` is what a UI
+`Placer`, `Account`, `Agents`, `Desktop` and `StagedFiles`. `Toolkit::of(editor)` is what a UI
 framework needs (the frame, the children, the docks, the menus, the drags); an app that uses beui never
 names it.
 
@@ -238,7 +238,7 @@ An app's entry point names an `App` (`be-sdk/src/app.rs`) for each editor its ma
 `App::open` is told what an editor opens as, an `Opening` with the object that kind has: the
 `Editor` of its block, a `Creation`, an `Artifact`, what a picker or a rename was asked.
 What it returns is kept until the editor closes, so an app that listens to something returns the subscriptions. An editor nothing shows (a
-host component, an artifact kept made) takes its turns as news comes (`Surface::on_turn`).
+host component, an artifact kept made) takes its turns as news comes (`Toolkit::on_turn`).
 `App::views` makes the one `ViewHandler` that draws the views of all the app's editors, as the first
 is shown; each `ShownView` names its editor. be-sdk-beui's `BeuiApp<A>` is the `App` of a `BeuiRoot`.
 

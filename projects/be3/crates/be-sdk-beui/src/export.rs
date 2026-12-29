@@ -15,7 +15,7 @@ use beui::styled::*;
 use uuid::Uuid;
 
 use crate::placer::Placer;
-use crate::surface::Surface;
+use crate::toolkit::Toolkit;
 use crate::{
     Artifact, BlockParent, BlockQuery, Editor, ExportRequest, FileSave, LiveExt, NewBlock,
     OpenRequest, Regenerate, SavedFile, Task,
@@ -395,7 +395,7 @@ fn keep(source: Editor, target: Uuid, made: MadeBytes, last: Option<u64>) {
     let fingerprint = fingerprint(&made.content);
     if last != Some(fingerprint) {
         let content = be_lib_parts::WrittenContent::whole(made.content);
-        Surface::of(source).replace_written(target, made.block_type, content);
+        Toolkit::of(source).replace_written(target, made.block_type, content);
         source.define(
             target,
             be_block_content::ARTIFACT_MADE.definition(Some(&fingerprint)),
@@ -433,7 +433,7 @@ pub(crate) fn ExportDialog(
     exporter: Option<Exporter>,
     request: ExportRequest,
 ) -> NodeId {
-    let source_type = Surface::of(source)
+    let source_type = Toolkit::of(source)
         .block_type()
         .expect("the Export dialog is told its block's type");
     let dismiss = Placer::of(source);

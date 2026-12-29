@@ -26,7 +26,7 @@ use crate::app::PaintTarget;
 use crate::app::{Frame, Opening, ShownView, ViewHandler};
 use crate::editor::OwnedEditor;
 use crate::host::Host;
-use crate::surface::Surface;
+use crate::toolkit::Toolkit;
 use crate::{Artifact, Creation, Editor, Module, ShellRequest};
 use be_sdk_api::{Insets, ViewRef};
 
@@ -324,7 +324,7 @@ impl EditorSession {
         self.host.set_visible(visible);
     }
 
-    pub(crate) fn drag_heard(&self, heard: crate::surface::DragHeard) {
+    pub(crate) fn drag_heard(&self, heard: crate::toolkit::DragHeard) {
         self.host.drag_heard(heard);
     }
 
@@ -581,7 +581,7 @@ impl EditorSession {
     pub fn outbound(&mut self) {
         let instance = self.instance;
         if self.unseen {
-            Surface::of(*self.editor).take_turn();
+            Toolkit::of(*self.editor).take_turn();
             self.host.release_view_state();
         }
         self.link.exchange(instance, &self.host);

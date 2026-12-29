@@ -11,7 +11,7 @@ use crate::asked::{Task, asking};
 use crate::events::{Happened, ShellRequest};
 use crate::live::{Subject, Told};
 use crate::state::{Counted, Subscription};
-use crate::surface::DragHeard;
+use crate::toolkit::DragHeard;
 use be_lib_geometry::{Rect, Vec2};
 use be_sdk_api::DialogAnswer;
 use be_sdk_api::blocks::{BlockSubject, BlockValue, HostingHere, OpenRequest};
@@ -594,7 +594,7 @@ impl Host {
 
     /// What the editor says of itself.
     pub(crate) fn said(&self) -> std::cell::Ref<'_, EditorState> {
-        self.said.borrow_mut().handles_dismiss = self.happened.dismissals.heard();
+        self.said.borrow_mut().handles_dismiss = self.happened.dismissals.has_listener();
         self.said.borrow()
     }
 
@@ -1062,7 +1062,7 @@ impl Host {
     /// since its projection takes all of its updates: none when it is held as another (block
     /// data can name a block of another type). The
     /// instance's own block is not shared here: the editors that show it share their whole
-    /// cache (`Surface::beside`), and one made for another block must not take it over.
+    /// cache (`Toolkit::beside`), and one made for another block must not take it over.
     pub(crate) fn projection<C>(&self, block: Option<Uuid>) -> Option<crate::LiveContent<C>>
     where
         C: be_block_content::LiveEdit + Clone + Default + 'static,
@@ -1410,7 +1410,7 @@ impl Host {
 
     /// Tells the callbacks of what happened (`Happened`), at the end of the editor's turn.
     pub(crate) fn tell_happened(&self) {
-        self.happened.tell(crate::surface::toolkit().settle);
+        self.happened.tell(crate::toolkit::hooks().settle);
         // The host dismisses a dialog that hears no dismissal itself: one it asked of a callback
         // gone by now is answered as it would have.
         if self.happened.dismissals.forget_unheard() {

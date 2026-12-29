@@ -41,8 +41,8 @@ mod screens;
 pub mod session;
 pub mod shell;
 mod state;
-pub mod surface;
 pub mod testing;
+pub mod toolkit;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 mod wire;

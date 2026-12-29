@@ -9,10 +9,10 @@ use uuid::Uuid;
 
 use super::{ChildState, ContentCache, OwnedEditor, PlacedChild, PointScale};
 use crate::live::{Live, Subject};
-use crate::surface::Surface;
+use crate::toolkit::Toolkit;
 
 /// What an editor is told of the frame it is in, and says of it.
-impl Surface {
+impl Toolkit {
     /// The size its content wants (`Editor::set_intrinsic_size`), none until it says one.
     pub fn intrinsic_size(&self) -> Live<Option<Vec2>> {
         let host = self.0.host();
