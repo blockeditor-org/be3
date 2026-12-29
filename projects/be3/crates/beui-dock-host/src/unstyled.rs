@@ -1538,7 +1538,7 @@ impl State {
         };
         self.edit(|state| state.shorten(&way));
         let back = self.state.with_untracked(DockState::back);
-        let slides = back.is_some_and(|back| back.from == tab) && slide.go_back();
+        let slides = back.is_some_and(|back| back.from == tab) && slides_back(slide);
         if !slides {
             self.show(tab);
             if let Some(back) = back {
@@ -1924,6 +1924,12 @@ impl State {
         let state = self.state.get_untracked();
         self.layout_tree(&state, tree, area).splitter(split)
     }
+}
+
+/// Has the page of `slide` go back; whether it slides.
+fn slides_back(slide: BackSlideApi) -> bool {
+    // The first may end the slide of the page before, and is then for the one that led to.
+    slide.go_back() || slide.go_back()
 }
 
 fn sidebar_length(vertical: bool, width: Memo<f32>) -> Prop<Option<f32>> {
@@ -2929,7 +2935,7 @@ fn DockStackPageView(
             offered,
             swipe,
             back: Callback::new(move |()| {
-                slide_api.get().go_back();
+                slides_back(slide_api.get());
             }),
             open_switcher: Callback::new(move |()| {
                 dock.focus_half(leaf);
