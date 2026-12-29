@@ -94,6 +94,7 @@ mod a_click_outside_an_open_color_input_closes_it_and_lands_on_what_was_clicked;
 mod a_clicked_number_input_selects_its_text_until_enter;
 mod a_closed_dock_tab_keeps_its_card_while_others_are_declared;
 mod a_closed_overlay_leaves_its_content_out_of_the_tree;
+mod a_closed_tab_tapped_while_two_show_opens_alone_and_leaves_them_a_tab;
 mod a_closure_child_receives_the_handle_its_slot_hands_over;
 mod a_collapsed_frame_in_a_list_takes_no_space_or_spacing;
 mod a_collapsed_frame_in_a_wrapping_list_neither_breaks_a_line_nor_spaces_one;
@@ -5198,7 +5199,12 @@ fn pages_shown(stack: &Stack) -> (Vec<(u64, Pos2)>, usize, usize) {
         let pages = document.find_test_ids(&format!("content.{id}")).into_iter();
         pages.map(move |page| (id, stack.harness.rect(page).min))
     });
-    let bars = ["dock", "dock.halves.first", "dock.halves.second"];
+    let bars = [
+        "dock",
+        "dock.halves.first",
+        "dock.halves.second",
+        "dock.drop",
+    ];
     let of_bars = |part: &str| {
         let parts = bars.iter().map(|bar| format!("{bar}.{part}"));
         let parts = parts.flat_map(|id| document.find_test_ids(&id));

@@ -1414,10 +1414,6 @@ impl DockState {
     }
 
     pub fn drop_entry(&mut self, entry: Entry, target: DockDrop) {
-        if let DockDrop::Half { side } = target {
-            self.drop_half(entry, side);
-            return;
-        }
         let Some((source, from)) = self.locate(entry) else {
             return;
         };
@@ -1467,7 +1463,7 @@ impl DockState {
                     state.split_with(leaf, side, 0.5, vec![entry], area);
                 });
             }
-            DockDrop::Half { .. } => {}
+            DockDrop::Half { side } => self.drop_half(entry, side),
             DockDrop::Window { pos } => {
                 let window = self
                     .surface_of(source)
@@ -2099,8 +2095,6 @@ impl DockState {
             return false;
         };
         let landing = match target {
-            DockDrop::Half { .. } | DockDrop::Window { .. } => None,
-            DockDrop::Tab { leaf, .. } | DockDrop::Split { leaf, .. } => Some(leaf),
             DockDrop::Group { leaf, onto } => {
                 if onto == entry || !self.entries(leaf).contains(&onto) {
                     return false;
@@ -2120,6 +2114,7 @@ impl DockState {
                 }
                 Some(leaf)
             }
+            _ => target.leaf(),
         };
         let from = self.lock_of(source);
         let within = self.pinned_group_of(source);
