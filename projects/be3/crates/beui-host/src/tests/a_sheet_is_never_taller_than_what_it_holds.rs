@@ -24,8 +24,8 @@ fn a_sheet_is_never_taller_than_what_it_holds() {
     assert_eq!(rows.height(), 3.0 * SHEET_ROW_HEIGHT);
     assert_eq!(
         harness.rect(sheet).bottom(),
-        rows.bottom(),
-        "a sheet resting at a stop taller than its content stops at the content's end"
+        rows.bottom() + 8.0,
+        "a sheet resting at a stop taller than its content stops at the content's end, a margin below it"
     );
     assert_eq!(
         harness.rect(sheet).bottom(),

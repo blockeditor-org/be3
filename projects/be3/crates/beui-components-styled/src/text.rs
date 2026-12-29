@@ -425,7 +425,7 @@ pub fn provide_on_glass(on: impl Fn() -> bool + 'static) {
 
 /// The colour what is written in a role is drawn in where it is built, with `least` contrast where
 /// that is on glass.
-fn use_ink(least: f32) -> impl Fn(TextColor) -> Color + Copy + 'static {
+pub(crate) fn use_ink(least: f32) -> impl Fn(TextColor) -> Color + Copy + 'static {
     let theme = use_theme();
     let on_glass = use_context::<OnGlass>();
     move |role| match role {

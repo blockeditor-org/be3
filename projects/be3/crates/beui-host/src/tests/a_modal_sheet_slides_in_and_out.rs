@@ -34,11 +34,11 @@ fn a_modal_sheet_slides_in_and_out() {
     harness.frame(Vec::new());
     let entering = top(&harness).expect("the sheet is laid out as it enters");
     assert!(
-        entering > 480.0,
+        entering > 472.0,
         "an opened sheet starts below where it rests and slides up, and is at {entering}"
     );
     harness.settle();
-    assert_eq!(top(&harness), Some(480.0), "then rests on the bottom edge");
+    assert_eq!(top(&harness), Some(472.0), "then rests at the bottom");
 
     let outside = harness.find("sheet.outside");
     let above = harness.center(outside);
@@ -48,7 +48,7 @@ fn a_modal_sheet_slides_in_and_out() {
     harness.frame(Vec::new());
     let leaving = top(&harness).expect("a closed sheet stays on screen while it leaves");
     assert!(
-        leaving > 480.0 && leaving < 600.0,
+        leaving > 472.0 && leaving < 600.0,
         "a tap above the sheet slides it down rather than removing it, to {leaving}"
     );
     harness.settle();

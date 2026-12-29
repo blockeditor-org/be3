@@ -1,5 +1,5 @@
 use beui_components_styled::Material;
-use beui_components_styled::material::Pane;
+use beui_components_styled::material::{BEAK, Pane};
 use beui_components_styled::place::{AtPlace, Place, WINDOW_RADIUS};
 use beui_components_unstyled::{Beside, MenuNode};
 use beui_view::types::AboveEmbeds;
@@ -25,7 +25,6 @@ use beui_components_styled::PageEdge;
 use beui_components_styled::Picture;
 use beui_components_styled::backdrop::Backdrop;
 use beui_components_styled::button::{Button, title_row};
-use beui_components_styled::card::BEAK;
 use beui_components_styled::context_menu::MenuFace;
 use beui_components_styled::count_badge::CountBadge;
 use beui_components_styled::sheet::ModalSheet;

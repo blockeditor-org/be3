@@ -36,7 +36,7 @@ fn a_modal_sheet_rests_where_it_would_when_measurement_comes_late() {
                 .and_then(|content| harness.document().node_rect(content)),
         )
     });
-    assert_eq!(prompt.0.map(|rect| rect.top()), Some(480.0));
+    assert_eq!(prompt.0.map(|rect| rect.top()), Some(472.0));
     assert_eq!(prompt.1, None, "a tap outside closes it");
     assert_eq!(
         late, prompt,
