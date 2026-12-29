@@ -46,10 +46,8 @@ fn an_app_whose_screen_only_moves_is_told_with_what_it_hears_next() {
 
         shown_at(300.0, 243.7);
         let mut state = app.state.quietly();
-        state.send_for_frame(vec![AppCall::Input(InputBatch::new(
-            state.run.screens[0].screen,
-            false,
-        ))]);
+        let screen = state.run.screens[0].screen;
+        state.send_for_frame(vec![AppCall::Input(InputBatch::new(screen, false))]);
         drop(state);
         assert_eq!(told(), before + 2, "with input");
         draws(&app, Vec::new());
