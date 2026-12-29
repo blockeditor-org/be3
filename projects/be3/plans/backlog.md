@@ -331,3 +331,15 @@ Done when:
 - someone who hasn't said where they are can't be pressed;
 - a host test has two people in one text and one canvas, one of them out of the other's view, and
   goes to them.
+
+## 96. Floating a tab by finger
+
+- **No drag by finger puts a tab in a window of its own.** With a pointer Alt does while dropping, and
+  a finger has no such key. The way that exists is the tab's menu, "Pop out into a window". No new
+  gesture is wanted for now. Done when: a tablet has a way of dragging a tab into a window that is
+  not hit by mistake, shown in the preview as Alt's is.
+- **A carried tab scrolls the page it is held over.** Near the edge of a beui page in the dock's own
+  document (the demo's; an app scrolls in its own) the page scrolls, and so does the carried page itself
+  where it is previewed. A tab lands only in a row of tabs, so only those should scroll for it: a `Carry`
+  can say only that it `scrolls_nothing`, and `Reorder` makes the tabs'. Done when: neither page has
+  moved after a tab is held at the bottom of one and dropped.

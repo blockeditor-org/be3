@@ -182,11 +182,15 @@ pub enum DockPreviewHandle {
         title: Memo<String>,
         icons: Memo<Vec<Glyph>>,
     },
-    /// The pane that a drop on the place it is over would show it in: its row of tabs, laid out
-    /// where it would be in the pane (`row`), over the empty page.
+    /// The pane that a drop on the place it is over would show it in: its row of tabs and its page.
     Opening {
-        row: NodeId,
+        content: NodeId,
         shape: Memo<DockPlateShape>,
+    },
+    /// The page of one never opened, in the pane that a drop would show it in.
+    Unopened {
+        title: Memo<String>,
+        icons: Memo<Vec<Glyph>>,
     },
 }
 
@@ -353,9 +357,9 @@ struct State {
     on_close: Callback<TabId>,
     /// This dock among the others in the document, for its carries (`DockCarry`).
     id: u64,
-    /// The dock's drop site's `over`, where a carried tab or pane would land, once
-    /// `DockTiles` has made the site (`State::previewed`).
-    over: Signal<Option<ReadSignal<Option<fluid::DockPlace>>>>,
+    /// Where a carried tab or pane would land, once `DockTiles` has made its drop site
+    /// (`State::follow_place`).
+    place_now: Signal<Option<Memo<Option<fluid::DockPlace>>>>,
     /// The place a tab bar parts for a carried tab or pane of this dock, which the rest of
     /// the dock parts for too.
     bar_place: Signal<Option<fluid::DockPlace>>,
@@ -399,6 +403,8 @@ struct State {
     bars: Stored<RefCell<HashMap<LeafId, TabBar>>>,
     /// The panels built now, kept by the dock's `KeepAlive` (`Held::Panel`).
     panels: Signal<HashMap<TabId, NodeId>>,
+    /// How large each panel was last laid out but in a carry of the dock's (`State::note_size`).
+    panel_sizes: Stored<RefCell<HashMap<TabId, Vec2>>>,
     /// How many views show each tab's panel now: panes and the fullscreen view, not the back
     /// preview, which only pictures the page a back gesture goes to.
     showing: Stored<RefCell<HashMap<TabId, usize>>>,
@@ -1067,6 +1073,7 @@ impl State {
             })
         });
         let (panels, remembered, awaiting) = (self.panels, self.remembered, self.awaiting);
+        let sizes = self.panel_sizes;
         on_cleanup(move || {
             if awaiting
                 .try_get()
@@ -1083,6 +1090,7 @@ impl State {
             if remembered.is_alive() {
                 remembered.value().borrow_mut().remove(&tab);
             }
+            sizes.try_with(|sizes| sizes.borrow_mut().remove(&tab));
         });
         panel
     }
@@ -1566,11 +1574,7 @@ impl State {
             pos: self.float_origin(),
         };
         let before = self.state.with_untracked(DockState::windows);
-        self.edit(|state| match dragged {
-            DockDragged::Entry(entry) => state.drop_entry(entry, target),
-            DockDragged::Pane(leaf) => state.drop_leaf(leaf, target),
-            DockDragged::Bar(_) => {}
-        });
+        self.drop_carried(dragged, target);
         let opened: Vec<SurfaceId> = self
             .state
             .with_untracked(DockState::windows)
@@ -1844,39 +1848,17 @@ impl State {
     }
 
     fn move_into_bar(&self, leaf: LeafId, moved: ReorderMove<Entry, DockCarry>) {
-        // A tab moved within its own bar keeps its row, and the focus on it.
-        let moving = match moved.payload.dragged {
-            DockDragged::Entry(entry)
-                if self
-                    .state
-                    .with_untracked(|state| state.locate(entry).map(|(at, _)| at))
-                    != Some(leaf) =>
-            {
-                self.focus_moving_with(entry)
-            }
-            _ => None,
+        let dragged = moved.payload.dragged;
+        let entries = self.state.with_untracked(|state| state.entries(leaf));
+        let index = match dragged {
+            DockDragged::Entry(entry) => bar_index(&entries, entry, moved.after),
+            _ => moved.after.map_or(Some(0), |after| {
+                let at = entries.iter().position(|entry| *entry == after);
+                at.map(|at| at + 1)
+            }),
         };
-        self.edit(|state| {
-            let entries = state.entries(leaf);
-            match moved.payload.dragged {
-                DockDragged::Entry(entry) => {
-                    let index = bar_index(&entries, entry, moved.after).unwrap_or(moved.index);
-                    state.drop_entry(entry, DockDrop::Tab { leaf, index });
-                }
-                DockDragged::Pane(pane) => {
-                    let index = match moved.after {
-                        None => 0,
-                        Some(after) => entries
-                            .iter()
-                            .position(|entry| *entry == after)
-                            .map_or(moved.index, |at| at + 1),
-                    };
-                    state.drop_leaf(pane, DockDrop::Tab { leaf, index });
-                }
-                DockDragged::Bar(_) => {}
-            }
-            self.keyboard_follows_move(state, moving);
-        });
+        let index = index.unwrap_or(moved.index);
+        self.drop_carried(dragged, DockDrop::Tab { leaf, index });
     }
 
     fn splitter_of(&self, tree: Tree, split: SplitId) -> Option<DockSplitter> {
@@ -2312,6 +2294,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         fullscreen_layer: NodeRef::new(),
         fullscreen_window: NodeRef::new(),
         panels: create_signal(HashMap::default()),
+        panel_sizes: store(RefCell::default()),
         showing: store(RefCell::default()),
         hosts,
         shown: kept_shown().unwrap_or_else(|| create_memo(|| true)),
@@ -2320,7 +2303,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         owner: store(owner_scope()),
         on_close,
         id,
-        over: create_signal(None),
+        place_now: create_signal(None),
         bar_place: create_signal(None),
         title,
         group_title,
@@ -2711,10 +2694,7 @@ fn DockStack(dock: State) -> NodeId {
                 .flatten()
                 .filter(|left| Some(*left) != tab);
             let held = left.is_some_and(|left| dock.remember_focus(left));
-            let moved = tab.is_some() && dock.keyboard_after_move.get() == tab;
-            if moved {
-                dock.keyboard_after_move.set(None);
-            }
+            let moved = dock.takes_after_move(tab);
             given.set(tab.filter(|_| held || moved));
             panel.set(tab);
         },
@@ -3266,7 +3246,8 @@ fn DockTiles(dock: State) -> NodeId {
             dock.commit_drop(carry.dragged, place)
         }),
     );
-    dock.over.set(Some(site.over));
+    dock.follow_place(site.over);
+    dock.return_keyboard_after_carry();
     let built = view! {
         <List @node_ref=&tiles spacing=0.0>
             <Dynamic value={move || current.with(DockState::main)}>|surface: SurfaceId| {
@@ -3284,6 +3265,7 @@ fn DockTiles(dock: State) -> NodeId {
                 }
             }</ForEach>
             <DockBarWindows dock />
+            <fluid::DockWindowAfter dock />
         </List>
     };
     built
@@ -3472,7 +3454,7 @@ fn DockTreeCanvas(
     // would leave them, and spring between that and where they were drawn.
     let target = create_memo(move || {
         let after = dock.previewed()?;
-        dock.shape(&after, tree)
+        dock.shape_after(&after, tree)
     });
     let (parting, arrangement) = fluid::parted(dock, shape, target);
     let hoisted = hoisted.get_untracked();
@@ -3913,10 +3895,7 @@ fn DockShownBody(dock: State, shown: Memo<Option<TabId>>) -> NodeId {
                 .flatten()
                 .filter(|left| Some(*left) != tab);
             let held = left.is_some_and(|left| dock.remember_focus(left));
-            let moved = tab.is_some() && dock.keyboard_after_move.get() == tab;
-            if moved {
-                dock.keyboard_after_move.set(None);
-            }
+            let moved = dock.takes_after_move(tab);
             given.set(tab.filter(|_| held || moved));
             panel.set(tab);
         },
@@ -3929,7 +3908,7 @@ fn DockShownBody(dock: State, shown: Memo<Option<TabId>>) -> NodeId {
             <Show value={occupied}>
                 <ListItem grow=1.0>
                     <DockBarred dock holder={BarHolder::Tab(shown)}>
-                        <fluid::DockHeldSize dock>
+                        <fluid::DockHeldSize dock tab={panel}>
                             <DockPanel dock tab={panel} />
                         </fluid::DockHeldSize>
                     </DockBarred>
@@ -4164,12 +4143,12 @@ fn DockTabView(
         focused,
         ..
     } = handle;
-    let title = create_memo(move || match dock.grown(entry) {
-        Some((after, grown)) => dock.entry_title_in(Some(&after), grown),
+    let title = create_memo(move || match dock.becomes(entry) {
+        Some((after, then)) => dock.entry_title_in(Some(&after), then),
         None => dock.entry_title(entry),
     });
-    let icons = create_memo(move || match dock.grown(entry) {
-        Some((after, grown)) => dock.entry_icons_in(Some(&after), grown),
+    let icons = create_memo(move || match dock.becomes(entry) {
+        Some((after, then)) => dock.entry_icons_in(Some(&after), then),
         None => dock.entry_icons(entry),
     });
     let picture = create_memo(move || dock.entry_picture(entry));
@@ -4660,6 +4639,10 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
         let origin = reachable_origin(rect, &grounds, reach());
         Rect::from_min_size(origin, rect.size())
     });
+    let shown = create_memo(move || match dock.window_leaves(surface) {
+        true => 0.0,
+        false => 1.0,
+    });
     let outset = vec2(HANDLE_REACH, HANDLE_REACH);
     let origin = create_memo(move || match hosted.get() {
         true => pos2(HANDLE_REACH, HANDLE_REACH),
@@ -4917,7 +4900,7 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                     <Frame width=outer_width height=outer_height>
                         <Canvas>
                             <CanvasItem x=HANDLE_REACH y=HANDLE_REACH width={width} height={height}>
-                                <Frame @node_ref=&frame width=width height=height>
+                                <Frame @node_ref=&frame width=width height=height opacity={shown}>
                                     <Canvas>
                                         <CanvasItem x=0.0 y=0.0 width={width} height={height}>
                                             <Interactive

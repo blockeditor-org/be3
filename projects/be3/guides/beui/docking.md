@@ -398,7 +398,8 @@ above for each pane laid out now (`zones_in`), chosen in bands along its page's 
 split along its diagonal (`Zone::nearest_edge`), and in its middle, each zone leaving every
 row of tabs to its bar: a pane holding others has a band for each page along its edge (`pages_of`),
 under rows of any depth. So one place alone is under a point wherever the panes are at rest, and a
-tab held still stays at it while they part. A bar's places are read from where its tabs rested (`row_places`), however
+tab held still stays at it while they part. The splitters choose none and keep the place chosen last
+(`Candidate::held_in`). A bar's places are read from where its tabs rested (`row_places`), however
 they are shown since. Each place carries the `DockState` its drop leaves and where the carried
 item rests in it. A surface's places are reached only where it is the topmost of the dock's surfaces
 under the pointer and nothing but the dock's own layers covers it (`open_where`, `State::topmost`),
@@ -422,7 +423,8 @@ the arrow its edge faces (`step_toward`), so Right reaches "right of" a pane, ne
 band. Carried off its bar, its row keeps the focus (hidden and shrunk, not collapsed); dropped
 in another bar or pane, where its row is built again, the pane that shows it gives its panel
 the keyboard (`keyboard_after_move`, which lasts only for the drop's edit), as pressing its tab
-would; so does a pointer's drop of a tab its press focused. Pane grips are not focusable, so a pane
+would. A pointer's drop always gives the dropped tab the keyboard (`drop_carried`), and a page put back
+that had it as it was lifted has it again (`return_keyboard_after_carry`). Pane grips are not focusable, so a pane
 moves only by the pointer.
 
 **Splitters.** A splitter is a carry too (`SplitterCarry`), lifted at a mouse's or pen's press
@@ -443,7 +445,8 @@ for a tab from another pane, `part_for_bar`), each tree canvas lays its panes an
 as the place's state would (`State::previewed`) and springs every rect from where it is drawn
 (`Parting`, as `provide_settle` says): a pane that would close shrinks into its edge away from the
 neighbour taking its room, and a pane that only the drop makes grows out of its edge. A pane's panel
-keeps the size it was laid out at while the dock carries anything (`DockHeldSize`), clipped by
+keeps the size it was last laid out at while the dock carries anything, also one hidden then, unless
+the panes had other sizes since (`DockHeldSize`, `State::note_size`), clipped by
 the pane as it moves, and once dropped has the size it comes to rest at, though the pane has yet to
 spring there (`Springing`). Its bars go with the edge they are at, laid out once for the length they
 have where the pane comes to rest (`rest_growth`), carried or dropped, so they are seen as the drop
@@ -457,12 +460,22 @@ docked tool bars are the pane's and move with it. Nothing is said in
 words but to a screen reader (`place_label`): what the drop would make is drawn from the state after it.
 `DockOpenings` draws each pane only that state has where the canvas lays it out, and `DockJoined` the
 pane over a middle, over the page there: the pane's row of tabs as it would be (`DockRowAfter`, the
-real faces, taking no input) over an empty, tinted page (`DockPreviewHandle::Opening`), as what is
-carried stays in the pane it is still in. Where a page parts inside its tab, the document there gets
-its row too (`State::kept_within`), and a tab that would hold one document more has its title and
-icons as they would be (`State::grown`). Openings lie over the panes, so over the editors placed in
-them (projects/be3/guides/apps/children.md, Drawing order). A pane keeps showing the tab it shows until the
-drop. The carried tab is listed once: under the pointer while it floats or is over a bar, else in
+real faces, taking no input) over the carried page itself (`DockPageAfter`), moved there through its
+`Kept`, at the size it has, clipped, over the page's background. Its bars lie as they would after the
+drop. No tint covers it: the outline says where it lands
+(projects/be3/decisions/a_carried_page_is_seen_where_it_would_land.md). A drop that would make a
+floating window shows that window, following the pointer (`DockWindowAfter`), an overlay over the
+windows that takes no input, as a carried bar has. An opening starts one point long (`SHUT`), so the
+page is never unplaced between two places. A tab never opened has no page yet (`is_built`), as no app
+starts in a carry, and shows its icon and name instead (`DockPreviewHandle::Unopened`). Where a page parts inside its tab, the document there gets
+its row too (`State::kept_within`), and a tab that would hold one document more or fewer has its
+title and icons as they would be (`State::becomes`). Openings lie over the panes, so over the editors placed in
+them (projects/be3/guides/apps/children.md, Drawing order). The pane the page is carried from shows what the drop
+leaves it, the next tab or nothing as it closes (`left_after`, `Page::After`), and a window left empty
+is not drawn (`window_leaves`); with no place chosen it shows the page again. Of a tab of several
+documents that joins another tab, which it does not survive, the document shown there is seen
+(`State::lands`). The place is worked out again as the state changes under a carry held still
+(`State::follow_place`). The carried tab is listed once: under the pointer while it floats or is over a bar, else in
 the opening. Dropped, the panes go on from where they are drawn, those of a tab too, whose tree is only
 then built (`Parting::go_on`).
 A group is a tab holding a dock tree of its own (`Entry::Group`); the tree tidies itself after every

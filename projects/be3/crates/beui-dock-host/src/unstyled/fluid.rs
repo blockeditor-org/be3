@@ -6,6 +6,7 @@
 
 use be_lib_motion::SpringMotion;
 use beui_components_unstyled::{Settle, use_settle};
+use std::cell::OnceCell;
 use std::rc::Rc;
 
 use be_lib_stable_hash::HashMap;
@@ -17,22 +18,22 @@ use beui_view::reactive::*;
 use beui_view::types::pixel_grid::PixelGrid;
 use beui_view::types::window::WindowId;
 use beui_view::types::{
-    CanvasArrangement, CanvasView, Direction, InsetSides, Modifiers, Pos2, Rect, Sides, Vec2, pos2,
+    CanvasArrangement, CanvasView, Direction, InertBelow, InsetSides, LayerLevel, Modifiers,
+    Placement, Pos2, Rect, Sides, Vec2, pos2,
 };
 
 use beui_dock_state::*;
 
 use super::{
     DockBarHandle, DockChromeHandle, DockDragged, DockGripHandle, DockPlateShape,
-    DockPreviewHandle, DockStripHandle, DockTabHandle, EDGE_ZONE, GRAB_OFFSET, OUTER_EDGE,
-    OUTER_EDGE_HELD, Splitters, State, arranged, in_window, leaf_key, lines_focus, middle_target,
-    pane_edges, snapped, split_key, strip_menu,
+    DockPreviewHandle, DockStripHandle, DockTabBody, DockTabHandle, DockTreeView, EDGE_ZONE,
+    GRAB_OFFSET, OUTER_EDGE, OUTER_EDGE_HELD, Splitters, State, arranged, fitted, ground_of,
+    in_window, leaf_key, lines_focus, middle_target, pane_edges, snapped, split_key, strip_menu,
 };
 
 /// A place a carried tab or pane can land in the dock: the drop, the state it leaves, the pane that
-/// would hold the carried item, and where that rests, in its window's points. Two places are the
-/// same place when their drops are: `after` is of the state at the lift, which the preview keeps,
-/// while the commit replays `drop` on the state as it is at the release.
+/// would hold the carried item, and where that rests, in its window's points. The commit replays `drop`
+/// on the state as it is at the release.
 #[derive(Clone)]
 pub(super) struct DockPlace {
     pub(super) drop: DockDrop,
@@ -46,10 +47,31 @@ pub(super) struct DockPlace {
 impl PartialEq for DockPlace {
     fn eq(&self, other: &Self) -> bool {
         self.drop == other.drop
+            && (Rc::ptr_eq(&self.after, &other.after) || self.after == other.after)
     }
 }
 
 impl State {
+    /// Follows the place a carry of the dock's own is over, on a page (`over`) or in a bar. The dock
+    /// may change under a carry held still, a pane under it close, so the place is worked out anew.
+    pub(super) fn follow_place(&self, over: ReadSignal<Option<DockPlace>>) {
+        let dock = *self;
+        let place = create_memo(move || {
+            let dragged = dock.carried()?;
+            let place = over.get().or_else(|| dock.bar_place.get())?;
+            let state = dock.state.get();
+            untrack(|| dock.carried_out(&state, dragged, place.drop))
+        });
+        self.place_now.set(Some(place));
+        // The memo goes with the tiles, which another mode of the dock has none of.
+        on_cleanup(move || {
+            let held = dock.place_now;
+            if held.is_alive() && held.get_untracked() == Some(place) {
+                held.set(None);
+            }
+        });
+    }
+
     /// Where a carried tab or pane can land: for each pane of each surface laid out now, a
     /// split on each edge, grouping in its middle, and the places of a group it hosts, each
     /// chosen by a zone (bands along the edges, the middle) that leaves the pane's tab bar to
@@ -86,6 +108,7 @@ impl State {
                 dragged,
                 origin,
                 node,
+                gaps: Vec::new(),
                 out: &mut candidates,
             };
             // A window of one pane is that pane wherever the pointer is in it, its own bar
@@ -98,13 +121,15 @@ impl State {
                 whole,
                 Sides::ZERO,
             );
+            let gaps = zones.gaps;
             if candidates.is_empty() {
                 continue;
             }
             offering.borrow_mut().push(surface);
             // Before the panes, which a bar at rest is no part of.
             let bars = self.bars_at_rest(&state, dragged, surface, node, origin);
-            let candidates = candidates.into_iter().map(DragSpec::from);
+            let held = |candidate| gaps.iter().copied().fold(candidate, Candidate::held_in);
+            let candidates = candidates.into_iter().map(held).map(DragSpec::from);
             places.push(
                 closest(std::iter::once(bars).chain(candidates))
                     .open_where(move |point| dock.reaches(node, surface, point)),
@@ -222,6 +247,9 @@ impl State {
         };
         let layout = self.layout_tree(zones.state, tree, area);
         let whole = whole.filter(|_| layout.leaves.len() == 1);
+        let local = -zones.origin.to_vec2();
+        let splitters = layout.splitters.iter();
+        (zones.gaps).extend(splitters.map(|splitter| splitter.handle.translate(local)));
         for (leaf, rect) in layout.leaves {
             let (rect, taken) = match whole {
                 Some(whole) => (whole, taken),
@@ -446,13 +474,19 @@ impl State {
         (*place.after != *state).then_some(place)
     }
 
-    /// The place `drop` is for `dragged`, if the state admits it there.
+    /// The place `drop` is for `dragged`, if the state still has both and admits it there.
     fn carried_out(
         &self,
         state: &DockState,
         dragged: DockDragged,
         drop: DockDrop,
     ) -> Option<DockPlace> {
+        if drop
+            .leaf()
+            .is_some_and(|leaf| state.tree_of(leaf).is_none())
+        {
+            return None;
+        }
         let admitted = match dragged {
             DockDragged::Entry(entry) => {
                 !drop
@@ -467,19 +501,10 @@ impl State {
             return None;
         }
         let mut after = state.clone();
-        let moved = match dragged {
-            DockDragged::Entry(entry) => {
-                after.drop_entry(entry, drop);
-                entry
-            }
-            DockDragged::Pane(leaf) => {
-                let shown = state.active_entry(leaf);
-                after.drop_leaf(leaf, drop);
-                shown?
-            }
-            DockDragged::Bar(_) => return None,
-        };
-        let landed = after.locate(moved).map(|(leaf, _)| leaf);
+        drop_in(&mut after, dragged, drop);
+        let landed = shown_in(state, dragged)
+            .and_then(|moved| landed(state, &after, moved))
+            .map(|(leaf, _)| leaf);
         let rest = landed.and_then(|leaf| self.rect_after(&after, leaf, 0));
         Some(DockPlace {
             drop,
@@ -621,9 +646,7 @@ impl State {
 
     /// The place a carry of the dock's own is over, on a page or in a bar; tracked.
     fn place_over(&self) -> Option<DockPlace> {
-        self.carried()?;
-        let over = self.over.get().and_then(|over| over.get());
-        over.or_else(|| self.bar_place.get())
+        self.place_now.get()?.get()
     }
 
     /// The state the dock is drawn as while a carry of its own is over a place: the state
@@ -640,6 +663,115 @@ impl State {
         }
     }
 
+    /// Whether what is carried is the page `leaf` shows; tracked.
+    pub(super) fn carries_page_of(&self, leaf: LeafId) -> bool {
+        let carried = self.carried_entry();
+        carried.is_some() && carried == self.state.with(|state| state.active_entry(leaf))
+    }
+
+    /// What is carried, by what would show it: a tab, or a pane by the tab it shows; tracked.
+    pub(super) fn carried_entry(&self) -> Option<Entry> {
+        let dragged = self.carried()?;
+        self.state.with(|state| shown_in(state, dragged))
+    }
+
+    /// What `place` shows of what is carried in the pane that is to hold it, as the state has it now: all
+    /// of it, or a document of a tab of several that joins another there; tracked.
+    fn lands(&self, place: &DockPlace) -> Option<Entry> {
+        let carried = self.carried_entry()?;
+        let shown = place.after.active_entry(place.landed?)?;
+        let shown = place.after.joined_entry(shown);
+        self.state.with(|state| {
+            let held = std::iter::once(carried).chain(state.documents(carried));
+            held.into_iter()
+                .find(|entry| state.joined_entry(*entry) == shown)
+        })
+    }
+
+    /// What `leaf` shows in place of its own page while a carry of the dock's own is over a place, if
+    /// anything: where it showed what is carried, what the drop leaves it, or nothing as it closes,
+    /// and where its bar takes that, the page of it; tracked.
+    pub(super) fn left_after(&self, leaf: LeafId) -> Option<Option<Entry>> {
+        let place = self.place_over()?;
+        // Shown nowhere else, it stays where it is.
+        let lands = self.lands(&place)?;
+        let after = &place.after;
+        let there = place.landed == Some(leaf);
+        if !self.carries_page_of(leaf) {
+            // Any other pane keeps its page, also in another tab or as the tab it is alone in then. The
+            // rest is shown over it, in an opening of its own (`joined`).
+            let empty = self.state.with(|state| state.entries(leaf).is_empty());
+            let takes = there && !empty && matches!(place.drop, DockDrop::Tab { .. });
+            return takes.then_some(Some(lands));
+        }
+        self.state.with(|state| {
+            let moves = matches!(place.drop, DockDrop::Window { .. })
+                || after.tree_of(leaf) != state.tree_of(leaf);
+            if there {
+                return moves.then_some(None);
+            }
+            // A pane its tab no longer needs is gone, and what it is left with shows in that tab.
+            let shows = |entry: &Entry| {
+                let held = after.locate(*entry).map(|(leaf, _)| leaf);
+                held.and_then(|leaf| after.active_entry(leaf)) == Some(*entry)
+            };
+            let own = state.entries(leaf).into_iter();
+            Some(
+                own.filter(|entry| Some(*entry) != state.active_entry(leaf))
+                    .find(shows),
+            )
+        })
+    }
+
+    /// The window that a drop where the carry is would make, or would move there as all that is in it
+    /// is carried, the pane in it, and where it would be in the dock; tracked.
+    fn window_after(&self) -> Option<(SurfaceId, LeafId, Rect)> {
+        let place = self.place_over()?;
+        let landed = place.landed?;
+        if !matches!(place.drop, DockDrop::Window { .. }) {
+            return None;
+        }
+        let surface = place.after.surface_of(landed)?;
+        let rect = place.after.window_rect(surface)?;
+        let ground = ground_of(rect, &self.grounds());
+        let size = fitted(rect.size(), ground.size());
+        Some((surface, landed, Rect::from_min_size(rect.min, size)))
+    }
+
+    /// Whether `window` would be elsewhere, or no more, were what is carried dropped where it is;
+    /// tracked.
+    pub(super) fn window_leaves(&self, window: SurfaceId) -> bool {
+        let moved = self.window_after().map(|(moved, ..)| moved);
+        moved == Some(window)
+            || self
+                .previewed()
+                .is_some_and(|after| after.window_rect(window).is_none())
+    }
+
+    /// The panes of `tree` in the state `after` a drop. A tab of two documents that one is carried out
+    /// of becomes the other, whose pane then has all the room; tracked.
+    pub(super) fn shape_after(&self, after: &DockState, tree: Tree) -> Option<DockShape> {
+        let shape = self.shape(after, tree);
+        let dragged = self.carried()?;
+        shape.or_else(|| {
+            let Tree::Group(group) = tree else {
+                return None;
+            };
+            self.state.with(|state| {
+                let (holder, _) = state.holder(group)?;
+                let stays = |entry: &Entry| {
+                    let held = after.locate(*entry).map(|(leaf, _)| leaf);
+                    dragged != DockDragged::Entry(*entry) && held == Some(holder)
+                };
+                let leaves = state.tree_leaves(tree).into_iter();
+                leaves
+                    .filter(|leaf| dragged != DockDragged::Pane(*leaf))
+                    .find(|leaf| state.entries(*leaf).iter().any(stays))
+                    .map(DockShape::Leaf)
+            })
+        })
+    }
+
     /// The state last drawn in a part made for a drop: dropped, there is no such state any more, and
     /// the part goes with it.
     fn previewed_last(self) -> Memo<Option<Rc<DockState>>> {
@@ -648,19 +780,36 @@ impl State {
         })
     }
 
-    /// What `entry`, a tab, would be after the drop a carry of the dock's own is over, where it
-    /// would hold what is carried; tracked.
-    pub(super) fn grown(&self, entry: Entry) -> Option<(Rc<DockState>, Entry)> {
+    /// What `entry`, a tab, would be after the drop a carry of the dock's own is over, where it would
+    /// hold more documents or fewer; tracked.
+    pub(super) fn becomes(&self, entry: Entry) -> Option<(Rc<DockState>, Entry)> {
         let place = self.place_over()?;
-        let (tab, grown) = place.grown?;
-        (tab == entry).then_some((place.after, grown))
+        if let Some((_, grown)) = place.grown.filter(|(tab, _)| *tab == entry) {
+            return Some((place.after, grown));
+        }
+        entry.group()?;
+        let after = &place.after;
+        let then = match after.locate(entry) {
+            Some(_) => entry,
+            // Left with one, it is that.
+            None => {
+                let carried = self.carried_entry();
+                self.state.with(|state| {
+                    let (holder, _) = state.locate(entry)?;
+                    let there =
+                        |held: &Entry| after.locate(*held).is_some_and(|(at, _)| at == holder);
+                    let mut documents = state.documents(entry).into_iter();
+                    documents.find(|held| Some(*held) != carried && there(held))
+                })?
+            }
+        };
+        Some((place.after, then))
     }
 
     /// The pane that would show what is carried in the place of `leaf`, or of its page, for a carry
-    /// over the middle of it; tracked.
+    /// over the middle of it, or of its tab; tracked.
     fn joined(&self, leaf: LeafId) -> Option<LeafId> {
-        self.carried()?;
-        let place = self.over.get()?.get()?;
+        let place = self.place_over()?;
         let vacant = || self.state.with(|state| state.entries(leaf).is_empty());
         let at = match place.drop {
             DockDrop::Group { leaf: at, .. } => at == leaf,
@@ -673,8 +822,7 @@ impl State {
     /// The pane that would hold the only document of `leaf`'s tab, for a carry over a place beside
     /// it; tracked.
     pub(super) fn kept_within(&self, leaf: LeafId) -> Option<LeafId> {
-        self.carried()?;
-        let place = self.over.get()?.get()?;
+        let place = self.place_over()?;
         let within = matches!(place.drop, DockDrop::Within { leaf: at, .. } if at == leaf);
         let group = place.after.active_entry(leaf).filter(|_| within)?.group()?;
         let leaves = place.after.tree_leaves(Tree::Group(group)).into_iter();
@@ -684,8 +832,7 @@ impl State {
     /// How `leaf`'s page parts for a carried tab or pane over a place beside the only document its
     /// tab holds; tracked.
     pub(super) fn parted_within(&self, leaf: LeafId) -> Option<DockShape> {
-        self.carried()?;
-        let place = self.over.get()?.get()?;
+        let place = self.place_over()?;
         let DockDrop::Within { leaf: at, side, .. } = place.drop else {
             return None;
         };
@@ -762,24 +909,94 @@ impl State {
         });
     }
 
-    /// Drops `dragged` on `place`.
+    /// Drops `dragged` on `place`, or nowhere, if the state no longer has that.
     pub(super) fn commit_drop(&self, dragged: DockDragged, place: DockPlace) {
-        let moving = match dragged {
+        let state = self.state.get_untracked();
+        if self.carried_out(&state, dragged, place.drop).is_some() {
+            self.drop_carried(dragged, place.drop);
+        }
+    }
+
+    /// Drops `dragged` on `drop`, and gives the tab that shows then the keyboard: the focus on its row
+    /// goes on to its page as that is shown, but for a row that stays, in its own bar.
+    pub(super) fn drop_carried(&self, dragged: DockDragged, drop: DockDrop) {
+        let before = self.state.get_untracked();
+        let shown = shown_in(&before, dragged);
+        let on_row = match dragged {
             DockDragged::Entry(entry) => self.focus_moving_with(entry),
             _ => None,
         };
+        let from = shown.and_then(|entry| before.locate(entry));
+        let own = matches!(drop, DockDrop::Tab { .. }) && drop.leaf() == from.map(|(leaf, _)| leaf);
         self.edit(|state| {
-            match dragged {
-                DockDragged::Entry(entry) => state.drop_entry(entry, place.drop),
-                DockDragged::Pane(leaf) => state.drop_leaf(leaf, place.drop),
-                DockDragged::Bar(_) => {}
+            drop_in(state, dragged, drop);
+            self.keyboard_follows_move(state, on_row.filter(|_| !own));
+        });
+        if on_row.is_some() {
+            return;
+        }
+        let tab = self.state.with_untracked(|state| {
+            let (leaf, entry) = landed(&before, state, shown?)?;
+            (state.active_entry(leaf) == Some(entry)).then(|| state.shown_tab(entry))?
+        });
+        if let Some(tab) = tab {
+            self.give_keyboard(tab);
+        }
+    }
+
+    /// How large `tab`'s panel stays while a carry of the dock's own lasts: as it was last laid out.
+    fn size_kept(&self, tab: TabId) -> Option<Vec2> {
+        self.panel_sizes
+            .with(|sizes| sizes.borrow().get(&tab).copied())
+    }
+
+    /// Notes how large `tab`'s panel is laid out, but in a carry of the dock's own. One that had another
+    /// size has had its room changed (by the window, a splitter, a drop), so what those hidden had
+    /// is forgotten.
+    fn note_size(&self, tab: TabId, size: Vec2) {
+        let mode = self.mode.get_untracked();
+        self.panel_sizes.with(|sizes| {
+            let mut sizes = sizes.borrow_mut();
+            if sizes.insert(tab, size).is_some_and(|before| before != size) {
+                self.state
+                    .with_untracked(|state| sizes.retain(|tab, _| state.is_shown(*tab, mode)));
             }
-            self.keyboard_follows_move(state, moving);
         });
     }
 }
 
-/// The tab of the top row that holds `leaf` `after` the drop, as it is in `state` and after it.
+fn drop_in(state: &mut DockState, dragged: DockDragged, drop: DockDrop) {
+    match dragged {
+        DockDragged::Entry(entry) => state.drop_entry(entry, drop),
+        DockDragged::Pane(leaf) => state.drop_leaf(leaf, drop),
+        DockDragged::Bar(_) => {}
+    }
+}
+
+/// `dragged` by what would show it: a tab, or a pane by the tab it shows.
+fn shown_in(state: &DockState, dragged: DockDragged) -> Option<Entry> {
+    match dragged {
+        DockDragged::Entry(entry) => Some(entry),
+        DockDragged::Pane(leaf) => state.active_entry(leaf),
+        DockDragged::Bar(_) => None,
+    }
+}
+
+/// Where `moved` of the state `before` a drop is `after` it, and what stands for it there. A tab of
+/// several documents that joins another is no more: the first of them the pane shows does.
+fn landed(before: &DockState, after: &DockState, moved: Entry) -> Option<(LeafId, Entry)> {
+    let held = |entry: Entry| Some((after.locate(entry)?.0, entry));
+    held(moved).or_else(|| {
+        let documents = before.documents(moved).into_iter().filter_map(held);
+        let documents: Vec<_> = documents.collect();
+        let shown = |(leaf, entry): &&(LeafId, Entry)| after.active_entry(*leaf) == Some(*entry);
+        let shown = documents.iter().find(shown);
+        shown.or_else(|| documents.first()).copied()
+    })
+}
+
+/// The tab of the top row the drop makes for `leaf` with one that is there now: as it is in `state` and
+/// after the drop.
 fn grown(
     state: &DockState,
     after: &DockState,
@@ -788,12 +1005,10 @@ fn grown(
 ) -> Option<(Entry, Entry)> {
     let group = after.document_group_of(leaf)?;
     let to = Entry::Group(group);
-    let from = match (state.locate(to), drop) {
-        (Some(_), _) => to,
-        (None, DockDrop::Group { onto, .. } | DockDrop::Within { onto, .. }) => onto,
-        _ => return None,
+    let (DockDrop::Group { onto, .. } | DockDrop::Within { onto, .. }) = drop else {
+        return None;
     };
-    Some((from, to))
+    state.locate(to).is_none().then_some((onto, to))
 }
 
 const SIDES: [Side; 4] = [Side::Left, Side::Right, Side::Above, Side::Below];
@@ -804,6 +1019,8 @@ struct Zones<'a> {
     dragged: DockDragged,
     origin: Pos2,
     node: NodeRef,
+    /// The splitters between the panes, which choose no place and keep the one chosen last.
+    gaps: Vec<Rect>,
     out: &'a mut Vec<Candidate<DockPlace>>,
 }
 
@@ -942,19 +1159,23 @@ type Grows = Stored<std::cell::RefCell<Option<(Vec2, HashMap<u64, Vec2>)>>>;
 /// The pane a part of the dock is built in, by which the part knows how far that is from its size
 /// at rest.
 #[derive(Clone, Copy)]
-pub(super) struct Springing {
-    parting: Parting,
-    leaf: LeafId,
-}
+pub(super) struct Springing(Option<(Parting, LeafId)>);
 
 impl Springing {
     pub(super) fn new(parting: Parting, leaf: LeafId) -> Self {
-        Self { parting, leaf }
+        Self(Some((parting, leaf)))
+    }
+
+    /// Of a part laid out as it comes to rest, whatever the panes around it do.
+    fn at_rest() -> Self {
+        Self(None)
     }
 
     /// Whether the pane, or one around it, is on its way; tracked.
     pub(super) fn moves(&self) -> bool {
-        let Parting { moving, within, .. } = self.parting;
+        let Some((Parting { moving, within, .. }, _)) = self.0 else {
+            return false;
+        };
         moving.with(|moving| !moving.is_empty())
             || within.with(|within| within.is_some_and(|within| within.moves()))
     }
@@ -962,7 +1183,8 @@ impl Springing {
     /// How much larger the pane comes to rest than the layout under way draws it, which laid the
     /// pane out before what is in it.
     pub(super) fn grows(&self) -> Vec2 {
-        self.parting.grows(super::leaf_key(self.leaf))
+        self.0
+            .map_or(Vec2::ZERO, |(parting, leaf)| parting.grows(leaf_key(leaf)))
     }
 }
 
@@ -1033,11 +1255,11 @@ impl Parting {
         let mut next = HashMap::<u64, Moving>::default();
         for (key, rect) in laid {
             let edge = grown.as_ref().and_then(|grown| grown.get(&key));
-            let edge = edge.map(|(direction, first)| collapsed(rect, *direction, *first));
+            let edge = edge.map(|(direction, first)| collapsed(rect, *direction, *first, SHUT));
             let seen = drawn
                 .get(&key)
                 .copied()
-                .filter(|drawn| edge.is_none() || drawn.width() > 0.0 && drawn.height() > 0.0);
+                .filter(|drawn| edge.is_none() || drawn.width() > SHUT && drawn.height() > SHUT);
             let Some(from) = seen.or(edge) else {
                 continue;
             };
@@ -1070,14 +1292,14 @@ impl Parting {
     /// drop has now made in it.
     fn go_on(&self, shape: Option<&DockShape>) {
         let around = self.within.with(|within| *within);
-        let (Some(shape), Some(around)) = (shape, around) else {
+        let (Some(shape), Some(Springing(Some((parting, leaf))))) = (shape, around) else {
             return;
         };
-        let (area, mut drawn) = around.parting.drawn.with(|drawn| drawn.borrow().clone());
+        let (area, mut drawn) = parting.drawn.with(|drawn| drawn.borrow().clone());
         let leaves = shape.leaves();
         let made = |leaf: &&LeafId| !drawn.contains_key(&leaf_key(**leaf));
         let kept: Vec<LeafId> = leaves.iter().filter(made).copied().collect();
-        let page = drawn.get(&leaf_key(around.leaf)).copied();
+        let page = drawn.get(&leaf_key(leaf)).copied();
         if let ([kept], Some(page)) = (&*kept, page)
             && leaves.len() > 1
         {
@@ -1228,7 +1450,7 @@ fn targets(
         }
         let shrunk = match gone.get(&key) {
             Some((direction, first)) => {
-                collapsed(snapped(rect, splitters.grid), *direction, *first)
+                collapsed(snapped(rect, splitters.grid), *direction, *first, 0.0)
             }
             None => Rect::from_center_size(rect.center(), Vec2::ZERO),
         };
@@ -1280,15 +1502,19 @@ fn edges(shape: &DockShape, pick: &dyn Fn(LeafId) -> bool) -> HashMap<u64, (Dire
     out
 }
 
-/// `rect` shrunk to nothing along `direction` at its outer edge: the start for the first
+/// How long a pane is as it starts to open. Of no length, it would show nothing of a page carried
+/// there, whose app would be hidden for a frame.
+const SHUT: f32 = 1.0;
+
+/// `rect` shrunk to `length` along `direction` at its outer edge: the start for the first
 /// child of a split, the end for the second.
-fn collapsed(rect: Rect, direction: Direction, first: bool) -> Rect {
+fn collapsed(rect: Rect, direction: Direction, first: bool, length: f32) -> Rect {
     let mut shrunk = rect;
     match (direction, first) {
-        (Direction::Horizontal, true) => shrunk.max.x = rect.min.x,
-        (Direction::Horizontal, false) => shrunk.min.x = rect.max.x,
-        (Direction::Vertical, true) => shrunk.max.y = rect.min.y,
-        (Direction::Vertical, false) => shrunk.min.y = rect.max.y,
+        (Direction::Horizontal, true) => shrunk.max.x = rect.min.x + length,
+        (Direction::Horizontal, false) => shrunk.min.x = rect.max.x - length,
+        (Direction::Vertical, true) => shrunk.max.y = rect.min.y + length,
+        (Direction::Vertical, false) => shrunk.min.y = rect.max.y - length,
     }
     shrunk
 }
@@ -1298,45 +1524,49 @@ fn collapsed(rect: Rect, direction: Direction, first: bool) -> Rect {
 /// moves: resizing a panel each frame would lay out and present every app and program in it again
 /// (projects/be3/guides/apps/runtime.md, Settling).
 #[component]
-pub(super) fn DockHeldSize(dock: State, children: Child) -> NodeId {
+pub(super) fn DockHeldSize(
+    dock: State,
+    /// The tab whose panel it is, which keeps its size wherever the carry shows it. What is none's is
+    /// laid out for each place.
+    tab: Prop<Option<TabId>>,
+    children: Child,
+) -> NodeId {
     let within = use_context::<Springing>();
-    let held = create_signal(None::<Vec2>);
-    let canvas = NodeRef::new();
+    let tab = tab.memo();
     // A carried tool bar only opens and closes bands, so the panels beside them resize then.
     let carrying = create_memo(move || dock.carried().is_some());
-    // A pane that a carry opens had no size as it was lifted.
-    create_effect_on_change(
-        move || carrying.get(),
-        move |&carrying, _| {
-            let size = carrying
-                .then(|| canvas.try_get())
-                .flatten()
-                .and_then(|canvas| measure(canvas).get_untracked())
-                .map(|measured| measured.size());
-            held.set(size);
-        },
-    );
     let arrangement = create_memo(move || {
-        let held = held.get();
+        let (tab, carrying) = (tab.get(), carrying.get());
+        let kept = tab.filter(|_| carrying).and_then(|tab| dock.size_kept(tab));
+        // One the carry reveals keeps the first size it has.
+        let kept = kept.map_or_else(OnceCell::new, OnceCell::from);
         Some(CanvasArrangement::new(move |size| {
             let grows = within.map_or(Vec2::ZERO, |within| within.grows());
-            let size = held.unwrap_or_else(|| match grows == Vec2::ZERO {
-                true => size,
-                false => Vec2::new((size.x + grows.x).round(), (size.y + grows.y).round()),
-            });
+            let size = kept
+                .get()
+                .copied()
+                .unwrap_or_else(|| match grows == Vec2::ZERO {
+                    true => size,
+                    false => Vec2::new((size.x + grows.x).round(), (size.y + grows.y).round()),
+                });
+            match (carrying, tab) {
+                (_, None) => {}
+                (true, Some(_)) => {
+                    kept.get_or_init(|| size);
+                }
+                (false, Some(tab)) => dock.note_size(tab, size),
+            }
             vec![(0, Rect::from_min_size(Pos2::ZERO, size))]
         }))
     });
     // The pane then shows what it has room for of the panel, as a view onto it.
-    let parted = create_memo(move || {
-        held.with(Option::is_some) || within.is_some_and(|within| within.moves())
-    });
+    let parted = create_memo(move || carrying.get() || within.is_some_and(|within| within.moves()));
     let view = create_memo(move || parted.get().then(|| CanvasView::new(Pos2::ZERO, 1.0)));
     // A canvas passes on no insets, so it reaches over them and offers them to the panel itself.
     let covers = create_signal(Sides::ZERO);
     view! {
         <Frame takes_insets={InsetSides::ALL} on_insets={covers}>
-            <Canvas @node_ref=&canvas arrangement view>
+            <Canvas arrangement view>
                 <CanvasItem arranged=0u64 clip={parted}>
                     <Frame padding={covers}>{children}</Frame>
                 </CanvasItem>
@@ -1366,7 +1596,7 @@ pub(super) fn DockOpenings(
             provide_context(Springing::new(parting, leaf));
             view! {
                 <CanvasItem arranged={leaf_key(leaf)} pointer=false>
-                    <DockHeldSize dock>
+                    <DockHeldSize dock tab={None}>
                         <DockOpened dock leaf />
                     </DockHeldSize>
                 </CanvasItem>
@@ -1395,10 +1625,104 @@ pub(super) fn DockJoined(dock: State, leaf: LeafId, whole: bool) -> NodeId {
     }
 }
 
+/// The page of `entry` in the pane `leaf`, where a drop would show it, its panels as large as they
+/// were (`DockHeldSize`). Of one that was never shown, which only the drop starts, its name.
+#[component]
+pub(super) fn DockPageAfter(dock: State, leaf: LeafId, entry: Option<Entry>) -> NodeId {
+    let Some(entry) = entry else {
+        return view! {
+            <Frame />
+        };
+    };
+    if !untrack(|| dock.is_built(entry)) {
+        return dock.preview.call(DockPreviewHandle::Unopened {
+            title: create_memo(move || dock.entry_title(entry)),
+            icons: create_memo(move || dock.entry_icons(entry)),
+        });
+    }
+    // Seen here, though the state has yet to show it.
+    dock.linger(untrack(|| dock.entry_shows(entry)));
+    match entry {
+        Entry::Tab(tab) => {
+            let holder = dock.state.with_untracked(|state| state.locate(entry));
+            view! {
+                <DockTabBody
+                    dock
+                    leaf={holder.map_or(leaf, |(holder, _)| holder)}
+                    shown={create_memo(move || Some(tab))}
+                />
+            }
+        }
+        Entry::Group(group) => view! {
+            <DockTreeView dock tree={Tree::Group(group)} />
+        },
+    }
+}
+
+/// The window a drop where the carry is would make, following the pointer, over the dock's others.
+#[component]
+pub(super) fn DockWindowAfter(dock: State) -> NodeId {
+    let window = create_memo(move || dock.window_after());
+    let leaf = create_memo(move || window.get().map(|(_, leaf, _)| leaf));
+    let rect = create_memo(move || window.get().map(|(.., rect)| rect));
+    let at = create_memo(move || Some(dock.rect.get().min + rect.get()?.min.to_vec2()));
+    let width = create_memo(move || rect.get().map_or(0.0, |rect| rect.width()));
+    let height = create_memo(move || rect.get().map_or(0.0, |rect| rect.height()));
+    view! {
+        <DockCarriedLayer dock at>
+            <Frame width height>
+                <Dynamic
+                    value={leaf}
+                    fallback={|| view! {
+                        <Frame />
+                    }}
+                >|leaf: LeafId|
+                    <DockOpened dock leaf />
+                </Dynamic>
+            </Frame>
+        </DockCarriedLayer>
+    }
+}
+
+/// What a carry shows over the dock's windows with its corner `at`, while it is anywhere, to look at
+/// only.
+#[component]
+pub(super) fn DockCarriedLayer(
+    dock: State,
+    at: Memo<Option<Pos2>>,
+    #[prop(default = LayerLevel::Normal)] level: Prop<LayerLevel>,
+    children: Child,
+) -> NodeId {
+    let anchor = create_memo(move || OverlayAnchor::Point(at.get().unwrap_or(Pos2::ZERO)));
+    let open = create_memo(move || at.with(Option::is_some));
+    let layer = NodeRef::new();
+    let view = view! {
+        <Overlay
+            @node_ref=&layer
+            anchor={anchor}
+            placement={Placement::Over(0)}
+            takes_input=false
+            inert_below=InertBelow::Nothing
+            level={level}
+            contains_focus=false
+            open={open}
+        >
+            {children}
+        </Overlay>
+    };
+    create_effect(move || {
+        if open.get() {
+            untrack(|| dock.raise_window(layer));
+        }
+    });
+    view
+}
+
 /// `leaf` of the state after a drop: its row of tabs, down its side where it has them there, and
-/// room for what is carried, which only the drop puts there.
+/// the page it would show.
 #[component]
 fn DockOpened(dock: State, leaf: LeafId) -> NodeId {
+    provide_context(Springing::at_rest());
     let after = dock.previewed_last();
     let no = create_memo(|| false);
     // Of one carry, whatever makes this pane has its tabs on the same side.
@@ -1416,7 +1740,15 @@ fn DockOpened(dock: State, leaf: LeafId) -> NodeId {
         true => Direction::Horizontal,
         false => Direction::Vertical,
     };
-    let row = view! {
+    // Another place, over before this one is gone, may name another pane `leaf`.
+    let page = create_memo(move |last: Option<&Option<Entry>>| {
+        let place = dock.place_over();
+        match place.filter(|place| place.landed == Some(leaf)) {
+            Some(place) => dock.lands(&place),
+            None => last.copied().flatten(),
+        }
+    });
+    let content = view! {
         <List direction spacing=0.0>
             <ListItem length={width}>
                 <DockRowAfter dock leaf vertical />
@@ -1434,6 +1766,11 @@ fn DockOpened(dock: State, leaf: LeafId) -> NodeId {
                     })}
                 </ListItem>
             })}
+            <ListItem grow=1.0>
+                <Dynamic value={page}>|entry: Option<Entry>|
+                    <DockPageAfter dock leaf entry />
+                </Dynamic>
+            </ListItem>
         </List>
     };
     let shape = create_memo(move || DockPlateShape {
@@ -1443,7 +1780,8 @@ fn DockOpened(dock: State, leaf: LeafId) -> NodeId {
             None => InsetSides::NONE,
         }),
     });
-    dock.preview.call(DockPreviewHandle::Opening { row, shape })
+    dock.preview
+        .call(DockPreviewHandle::Opening { content, shape })
 }
 
 /// The row of tabs of `leaf` of the state after a drop, to look at only.
