@@ -7297,6 +7297,13 @@ impl<H: Host> Replicas<H> {
         });
     }
 
+    /// Whether `block`'s replica left the server's session, as the server refused its edit or its
+    /// join for lost access (`submit_here`), to join again once the outbox was sent (`created`). A
+    /// host that sends none is to let go of the replica: it would go on alone.
+    pub fn joins_once_sent(&self, block: Uuid) -> bool {
+        self.uncreated.contains(&block)
+    }
+
     /// Joins `block`'s session again, as a reconnect does for every replica: what it holds past
     /// its head is sealed first, and the join drops any claim it made (a host that stops hosting
     /// gives the lease up so, projects/be3/guides/blocks/hosted.md, "Who hosts"). Nothing while it is joining, or
@@ -8548,8 +8555,10 @@ impl<H: Host> Replicas<H> {
     /// - `Unanswered` (the connection went before the answer, or before now with the edits sent
     ///   (`Open::went`), or the block's edits were discarded): the opening the next join makes,
     ///   unless the order it joins holds them.
-    /// - `Refused` (this account may not edit the block, sent or not): no one; the replica gives them up.
     /// - None, as its replica opened again since: that opening, which was given its edits.
+    ///
+    /// One refused as this account may not edit the block is numbered here and answered `Kept`
+    /// (`submit_here`).
     ///
     /// One refused for a key this device does not hold yet (a share's grant reached it before the
     /// key, or before the contact that sealed it) is held unanswered and the block taken for
@@ -9849,11 +9858,17 @@ async fn commit<H: Host>(
     publishing: &Publishing,
     sealed: impl FnOnce(),
 ) -> Result<Saved, ClientError> {
-    let before = peer.local_head(block);
+    let (before, on) = (peer.local_head(block), write.expected());
     // A seal that fails (`Contended`, when what it goes on was sealed again at every try) is
     // answered as failed: the replica keeps the edit unsaved and seals again on its retry timer
     // (`seal_failed`).
-    let commit = match peer.seal(block, write).await? {
+    let sealed_as = match (peer.seal(block, write).await, on) {
+        // A replica closing with edits that were discarded lets go of them, rather than wait on a
+        // seal.
+        (Err(ClientError::Discarded(_)), Some(on)) => Sealed::Unchanged(on),
+        (sealed, _) => sealed?,
+    };
+    let commit = match sealed_as {
         Sealed::Unchanged(head) => {
             publishing.learn(peer, head, part);
             return Ok(Saved::Unchanged(head));

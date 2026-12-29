@@ -348,10 +348,17 @@ impl<S: ObjectStore + 'static, C: LiveEdit + Clone + Default> Session<S, C> {
         self.mirror.take_peer_messages()
     }
 
+    /// Whether the server refused this account's edits, which ends the session (`Session::next`):
+    /// going on, its replica would wait on an outbox that is not sent here
+    /// (`Replicas::joins_once_sent`).
+    pub fn lost_access(&self) -> bool {
+        self.replicas.joins_once_sent(self.block)
+    }
+
     pub async fn next(&mut self) -> Woken {
         #[cfg(test)]
         be_lib_test_pause::point(SESSION_PAUSE, self.peer.account().as_u128()).await;
-        if *self.closed.borrow() {
+        if *self.closed.borrow() || self.lost_access() {
             return Woken::Closed;
         }
         let wake_at = self.replicas.modules.wake_at();
@@ -379,7 +386,13 @@ impl<S: ObjectStore + 'static, C: LiveEdit + Clone + Default> Session<S, C> {
     pub async fn handle(&mut self, woken: Woken) -> Result<(), String> {
         let ctx = (&self.peer, &self.shared);
         match woken {
-            Woken::Closed => return Err("the connection to the server closed".to_owned()),
+            Woken::Closed => {
+                let why = match self.lost_access() {
+                    true => "this account may no longer write to the block",
+                    false => "the connection to the server closed",
+                };
+                return Err(why.to_owned());
+            }
             Woken::Event(event) => match *event {
                 Some(Event::KeysChanged) => {
                     self.peer.keys_changed();

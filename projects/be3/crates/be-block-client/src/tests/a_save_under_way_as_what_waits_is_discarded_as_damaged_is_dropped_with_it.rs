@@ -51,7 +51,10 @@ async fn a_save_under_way_as_what_waits_is_discarded_as_damaged_is_dropped_with_
             resume.notify_one();
         }
     );
-    assert!(matches!(sealed, Ok(Sealed::Unchanged(_))), "{sealed:?}");
+    assert!(
+        matches!(sealed, Err(ClientError::Discarded(_))),
+        "{sealed:?}"
+    );
     assert!(laptop.pending_commits(note).is_empty());
     assert_eq!(text(&laptop, note).await, "before");
 
