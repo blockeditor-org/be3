@@ -23,8 +23,27 @@ let
   buildbarn = import ./buildbarn.nix { inherit pkgs actionImage; };
   # The worker's files and actions' directories (worker/), and bb_runner (runner/).
   bbData = "/var/lib/buildbarn";
-  # Where re-storage's binary is copied to; its data is in /var/lib/re-storage.
-  reStorage = "/srv/re-storage";
+
+  # The cache and the front end (projects/monorepo/crates/be-tool-re-storage), from the repository's own source and Cargo.lock.
+  re-storage =
+    let
+      root = ../../../..;
+      crate = "projects/monorepo/crates/be-tool-re-storage";
+      files = pkgs.lib.fileset;
+    in
+    pkgs.rustPlatform.buildRustPackage {
+      pname = "re-storage";
+      version = "0";
+      src = files.toSource {
+        inherit root;
+        fileset = files.unions [ (root + "/Cargo.toml") (root + "/Cargo.lock") (root + "/${crate}") ];
+      };
+      cargoLock.lockFile = root + "/Cargo.lock";
+      # The other crates of the workspace are not in the source.
+      postPatch = ''
+        sed -i '/^members = \[/,/^\]/c members = ["${crate}"]' Cargo.toml
+      '';
+    };
 
   # The tunnel's server end, from the same source clients run (projects/monorepo/guides/build_server.md, Behind a proxy).
   re-relay = pkgs.buildGoModule {
@@ -131,8 +150,6 @@ in
   };
 
   virtualisation.docker.enable = true;
-  # re-storage, built by buck2 for any Linux rather than for NixOS.
-  programs.nix-ld.enable = true;
 
   # Caddy's tokens, each made once and kept on the disk: NL_TUNNEL_TOKEN is clients' BE3_NL_TOKEN, NL_DASH_TOKEN the
   # dashboard's cookie (projects/monorepo/guides/build_server.md). Read one with `ssh root@nl.be3.pfg.pw cat /var/lib/nl-secrets/caddy.env`.
@@ -152,7 +169,6 @@ in
   };
 
   systemd.tmpfiles.rules = [
-    "d ${reStorage} 0755 root root -"
     "d ${bbData}/worker/build 0755 root root -"
     "d ${bbData}/worker/cache 0755 root root -"
     "d ${bbData}/runner 0755 root root -"
@@ -163,19 +179,14 @@ in
   ];
 
   # re-storage (projects/monorepo/crates/be-tool-re-storage), the cache and the front end, which passes executions on to bb-scheduler.
-  # It is not part of the configuration: buck2 builds it for any Linux, it is copied to ${reStorage} (projects/monorepo/guides/
-  # build_server.md, Deploying), and runs through nix-ld.
   systemd.services.re-storage = {
     description = "re-storage: the build server's cache, and the front end that passes executions to bb-scheduler";
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
     wantedBy = [ "multi-user.target" ];
-    # Nothing to run until it has been copied there.
-    unitConfig.ConditionPathExists = "${reStorage}/re-storage";
-    environment.NIX_LD_LIBRARY_PATH = "/run/current-system/sw/share/nix-ld/lib";
     serviceConfig = {
       ExecStart = builtins.concatStringsSep " " [
-        "${reStorage}/re-storage"
+        "${re-storage}/bin/re-storage"
         "--dir /var/lib/re-storage"
         "--listen ${buildbarn.storage}"
         "--scheduler http://${buildbarn.schedulerForClients}"
