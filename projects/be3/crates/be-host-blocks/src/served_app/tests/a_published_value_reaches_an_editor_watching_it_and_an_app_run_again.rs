@@ -37,9 +37,9 @@ fn watch_displays(editor: &mut Editor) -> Rc<RefCell<Vec<Vec<HostDisplay>>>> {
     let telling = Rc::clone(&told);
     let parent = editor.editor();
     editor.app.enter(|| {
-        let watch = with_parent(parent, DisplaysWatch::open);
+        let mut watch = with_parent(parent, DisplaysWatch::open);
         spawn(async move {
-            while let Ok(value) = watch.next().await {
+            while let Some(value) = watch.recv().await {
                 telling.borrow_mut().push(value);
             }
         });

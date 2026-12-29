@@ -1,5 +1,4 @@
-use be_sdk_api::blocks::BlockSubject;
-use be_sdk_api::blocks::guest::BlockWatch;
+use be_sdk_api::blocks::{BlockSubject, guest};
 use be_sdk_api::ops::OpError;
 
 use super::*;
@@ -30,13 +29,9 @@ fn an_editor_opened_anew_ends_what_was_held_of_it() {
 
     let ended = Rc::new(RefCell::new(None));
     let told = Rc::clone(&ended);
-    let watch = holding.under(|| {
-        let watch = Rc::new(BlockWatch::new(BlockSubject::History(Uuid::from_bytes(
-            [7; 16],
-        ))));
-        let waiting = Rc::clone(&watch);
-        spawn(async move { *told.borrow_mut() = Some(waiting.next().await.map(drop)) });
-        watch
+    holding.under(|| {
+        let mut watch = guest::watch(BlockSubject::History(Uuid::from_bytes([7; 16])));
+        spawn(async move { *told.borrow_mut() = Some(next(&mut watch).await) });
     });
     holding.exchange();
     let heard = holding.wire.end();
@@ -46,7 +41,6 @@ fn an_editor_opened_anew_ends_what_was_held_of_it() {
     );
     holding.exchange();
     assert_eq!(*ended.borrow(), Some(Err(OpError::Canceled)));
-    drop(watch);
 
     let held = holding.guest.enter(|| Held::new("editor".to_owned()));
     holding.held = Some(held);

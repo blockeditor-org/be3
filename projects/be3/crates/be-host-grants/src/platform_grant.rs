@@ -11,10 +11,9 @@ use std::sync::{
 };
 
 use be_lib_stable_hash::HashMap;
-use be_sdk_api::{Encoded, Watch};
 use be_sdk_descriptors::extension_of;
 use be_wasm_capabilities_host::{Interface, MakeInterface};
-use be_wasm_ops::{Connection, MethodId, OpError, OpId, Outcome, Started};
+use be_wasm_ops::{Carried, Connection, MethodId, OpError, OpId, Outcome, Started};
 
 use be_host_base::watches::GrantedPart;
 
@@ -136,15 +135,16 @@ fn grant(
             shell: Arc::clone(&shell),
             part,
             watches: HashMap::default(),
-            nexts: HashMap::default(),
         }) as Box<dyn Interface>
     }))
 }
 
-/// Whether the be-host `host` offers any interface of `extension` (`published::offered_by`), as
-/// one of its watches says: every interface a host offers of `be3:desktop` has one.
+/// Whether the be-host `host` offers any interface of `extension` (`published::offered_by`).
 fn offers_any(host: u64, extension: &str) -> bool {
-    be_sdk_api::editor_app::watches().any(|watching| offered(host, extension, watching.interface))
+    be_sdk_api::editor_app::interfaces()
+        .into_iter()
+        .flatten()
+        .any(|method| offered(host, extension, method.interface()))
 }
 
 /// Whether `interface` is one of `extension`'s that the be-host `host` offers.
@@ -163,11 +163,8 @@ struct PlatformInterface {
     /// watches and calls.
     shell: Arc<AtomicBool>,
     part: Arc<Mutex<GrantedPart>>,
-    /// Each watch it opened, by its op: which watch, its answers, and the value it was last set
-    /// to.
-    watches: HashMap<OpId, (MethodId, Watch<Encoded>, Option<Arc<Vec<u8>>>)>,
-    /// Each `next` waiting, by its op, with its watch's.
-    nexts: HashMap<OpId, OpId>,
+    /// Each watch it opened, by its op: which watch, and the value it was last told.
+    watches: HashMap<OpId, (MethodId, Option<Arc<Vec<u8>>>)>,
 }
 
 impl PlatformInterface {
@@ -187,21 +184,14 @@ impl PlatformInterface {
             connection.complete(started.op, Outcome::Err(OpError::Denied));
             return;
         }
-        let mut watch = Watch::default();
-        watch.opened(started.op);
-        let current = self.part().value(open);
+        let mut part = self.part();
         // A watch that starts anew is told only what is published after it opens.
-        let set = match be_sdk_api::starts_anew(open) {
-            true => current,
-            false => {
-                if let Some(value) = &current {
-                    watch.set(connection, value.to_vec());
-                }
-                current
-            }
-        };
-        self.part().open(open);
-        self.watches.insert(started.op, (open, watch, set));
+        let told = be_sdk_api::starts_anew(open)
+            .then(|| part.value(open))
+            .flatten();
+        part.open(open);
+        drop(part);
+        self.watches.insert(started.op, (open, told));
     }
 
     fn part(&self) -> std::sync::MutexGuard<'_, GrantedPart> {
@@ -212,36 +202,19 @@ impl PlatformInterface {
 impl Interface for PlatformInterface {
     fn accepts(&self, started: &Started) -> bool {
         match be_sdk_app_host::published::watching(started.method) {
-            Some(watching) => self.ours(watching.interface),
+            Some(watching) => self.ours(watching.interface()),
             None => be_sdk_app_host::published::interface_of(started)
                 .is_some_and(|interface| self.ours(interface)),
         }
     }
 
     fn serves(&self, op: OpId) -> bool {
-        self.watches.contains_key(&op) || self.nexts.contains_key(&op)
+        self.watches.contains_key(&op)
     }
 
     fn call(&mut self, started: Started, connection: &mut Connection) {
         if let Some(watching) = be_sdk_app_host::published::watching(started.method) {
-            if watching.next == started.method {
-                match started
-                    .parent
-                    .and_then(|parent| Some(parent).zip(self.watches.get_mut(&parent)))
-                {
-                    Some((parent, (_, watch, _))) => {
-                        // A watch holds one `next` waiting, the one before answered `Canceled`
-                        // (`Watch::next_encoded`), so it is told apart alone: `nexts` holds at
-                        // most one per watch, and the watches are at most `MAX_WATCHES`.
-                        watch.next_encoded(connection, started.op);
-                        self.nexts.retain(|_, watch| *watch != parent);
-                        self.nexts.insert(started.op, parent);
-                    }
-                    None => connection.complete(started.op, Outcome::Err(OpError::Canceled)),
-                }
-                return;
-            }
-            self.open(&started, watching.open, connection);
+            self.open(&started, watching.id, connection);
             return;
         }
         let op = started.op;
@@ -265,16 +238,9 @@ impl Interface for PlatformInterface {
     }
 
     fn canceled(&mut self, op: OpId, connection: &mut Connection) {
-        if let Some((open, mut watch, _)) = self.watches.remove(&op) {
-            watch.end(connection);
+        if let Some((open, ..)) = self.watches.remove(&op) {
+            connection.complete(op, Outcome::Err(OpError::Canceled));
             self.part().close(open);
-            self.nexts.retain(|_, watch| *watch != op);
-            return;
-        }
-        if let Some(watch) = self.nexts.remove(&op)
-            && let Some((_, watch, _)) = self.watches.get_mut(&watch)
-        {
-            watch.withdraw(connection, op);
         }
     }
 
@@ -284,12 +250,11 @@ impl Interface for PlatformInterface {
             let ended: Vec<OpId> = self
                 .watches
                 .iter()
-                .filter(|(_, (open, _, _))| crate::published::shell_only(*open))
+                .filter(|(_, (open, _))| crate::published::shell_only(*open))
                 .map(|(op, _)| *op)
                 .collect();
             for op in ended {
-                if let Some((open, mut watch, _)) = self.watches.remove(&op) {
-                    watch.end(connection);
+                if let Some((open, ..)) = self.watches.remove(&op) {
                     connection.complete(op, Outcome::Err(OpError::Denied));
                     self.part().close(open);
                 }
@@ -298,23 +263,19 @@ impl Interface for PlatformInterface {
         }
         let part = Arc::clone(&self.part);
         let part = part.lock().unwrap_or_else(PoisonError::into_inner);
-        for (open, watch, set) in self.watches.values_mut() {
+        for (op, (open, told)) in &mut self.watches {
+            if !connection.ready(*op) {
+                continue;
+            }
             let Some(value) = part.value(*open) else {
                 continue;
             };
-            if set.as_ref().is_some_and(|set| Arc::ptr_eq(set, &value)) {
+            if told.as_ref().is_some_and(|told| Arc::ptr_eq(told, &value)) {
                 continue;
             }
-            watch.set(connection, value.to_vec());
-            *set = Some(value);
+            let _ = connection.yield_item(*op, &Carried::encoded(value.to_vec()));
+            *told = Some(value);
         }
-        // A `next` answered no longer needs telling apart.
-        let watches = &self.watches;
-        self.nexts.retain(|_, watch| {
-            watches
-                .get(watch)
-                .is_some_and(|(_, watch, _)| watch.waiting())
-        });
     }
 
     fn unsettled(&self) -> Option<&'static str> {
@@ -328,9 +289,7 @@ impl Interface for PlatformInterface {
     }
 
     fn revoked(&mut self, connection: &mut Connection) {
-        self.nexts.clear();
-        for (op, (open, mut watch, _)) in std::mem::take(&mut self.watches) {
-            watch.end(connection);
+        for (op, (open, ..)) in std::mem::take(&mut self.watches) {
             connection.complete(op, Outcome::Err(OpError::Denied));
             self.part().close(open);
         }

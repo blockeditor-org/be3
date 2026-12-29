@@ -6,14 +6,17 @@ use super::*;
 #[test]
 fn an_editor_reads_what_happens_around_it_and_answers_what_it_is_asked() {
     let mut editing = Editing::open();
-    assert!(!editing.holding.wire.listens());
+    editing.happens(reveal("first"));
+    assert!(!editing.holding.wire.listens(), "it is busy with the first");
     editing.happens(reveal("before"));
     editing.happens(EditorEvent::Channel(ChannelEvent::Closed));
     editing.happens(EditorEvent::Channel(ChannelEvent::Closed));
     editing.happens(reveal("after"));
     assert!(editing.asks().is_empty());
+    assert_eq!(std::mem::take(&mut editing.took), [vec![reveal("first")]]);
+    assert!(editing.asks().is_empty());
     assert_eq!(
-        editing.took.take(),
+        std::mem::take(&mut editing.took),
         [vec![
             EditorEvent::Channel(ChannelEvent::Closed),
             EditorEvent::Channel(ChannelEvent::Closed),
@@ -29,7 +32,7 @@ fn an_editor_reads_what_happens_around_it_and_answers_what_it_is_asked() {
     editing.happens(EditorEvent::CommitCreation);
     assert!(!editing.holding.wire.listens());
     assert!(editing.answers().is_empty(), "it has yet to answer");
-    assert_eq!(editing.took.take(), [vec![EditorEvent::CommitCreation]]);
+    assert_eq!(editing.took, [vec![EditorEvent::CommitCreation]]);
     assert_eq!(
         editing.creates(Ok(Uuid::from_bytes([9; 16]))),
         [EditorAnswer::Created(Ok(Uuid::from_bytes([9; 16])))]

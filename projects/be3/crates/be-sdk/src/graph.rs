@@ -204,7 +204,7 @@ pub enum GraphCommand {
 
 #[derive(Default)]
 pub(crate) struct GraphState {
-    /// What the editor watches through `block-watch`, but for what it watches as a whole
+    /// What the editor watches through `blocks.watch`, but for what it watches as a whole
     /// (`Host::take_block_subjects`).
     pub(crate) watches: Counted<BlockSubject>,
     results: RefCell<HashMap<BlockQuery, Ready<Vec<BlockInfo>>>>,

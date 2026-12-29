@@ -151,7 +151,7 @@ impl EditorWire {
         }
     }
 
-    /// Tells the editor what happened around it (`editor-events-watch`).
+    /// Tells the editor what happened around it (`shell.editor-events`).
     pub fn event(&mut self, event: EditorEvent) {
         self.events.push(&mut self.connection, event);
     }
@@ -159,12 +159,15 @@ impl EditorWire {
     /// Whether the editor took all that happened around it and waits for more: what is kept
     /// elsewhere until it can hear it (a host channel's news) is taken from there only then.
     pub fn listens(&self) -> bool {
-        self.events.waiting()
+        self.events.waiting(&self.connection)
     }
 
+    /// Answers `op`, which ends it: a watch or a replica is answered only when it is refused.
     pub fn answer(&mut self, op: OpId, outcome: Outcome) {
         self.serving.remove(&op);
         self.sends.remove(&op);
+        self.resources.remove(&op);
+        self.watches.remove(&op);
         self.connection.complete(op, outcome);
     }
 
@@ -177,25 +180,14 @@ impl EditorWire {
         let Some(watching) = crate::published::watching(started.method) else {
             return;
         };
-        let connection = &mut self.connection;
-        if watching.next == started.method {
-            match started
-                .parent
-                .and_then(|watch| self.published.get_mut(&watch))
-            {
-                Some((_, watch)) => watch.next_encoded(connection, started.op),
-                None => connection.complete(started.op, Outcome::Err(OpError::Canceled)),
-            }
-            return;
-        }
-        if let Some(refused) = self.refusal(watching.interface) {
+        if let Some(refused) = self.refusal(watching.interface()) {
             self.connection.complete(started.op, Outcome::Err(refused));
             return;
         }
         let mut watch = Watch::default();
-        watch.opened(started.op);
-        self.published.insert(started.op, (watching.open, watch));
-        heard.push(EditorHeard::Watch(watching.open, started.op));
+        watch.opened(&mut self.connection, started.op);
+        self.published.insert(started.op, (watching.id, watch));
+        heard.push(EditorHeard::Watch(watching.id, started.op));
     }
 
     fn refusal(&self, interface: &str) -> Option<OpError> {
@@ -224,18 +216,11 @@ impl EditorWire {
                 Some(opening) => reply.send(connection, opening),
                 None => self.opens = Some(reply),
             },
-            ShellCall::ChildStatusesWatchNew { resource } => {
-                self.child_statuses.opened(resource.op());
+            ShellCall::ChildStatuses { stream } => {
+                self.child_statuses.opened(connection, stream.op());
             }
-            ShellCall::ChildStatusesWatchNext { reply, .. } => {
-                self.child_statuses.next(connection, reply);
-            }
-            ShellCall::EditorContextWatchNew { resource } => self.context.opened(resource.op()),
-            ShellCall::EditorContextWatchNext { reply, .. } => {
-                self.context.next(connection, reply);
-            }
-            ShellCall::EditorEventsWatchNew { resource } => self.events.opened(resource.op()),
-            ShellCall::EditorEventsWatchNext { reply, .. } => self.events.next(connection, reply),
+            ShellCall::EditorContext { stream } => self.context.opened(connection, stream.op()),
+            ShellCall::EditorEvents { stream } => self.events.opened(connection, stream.op()),
             ShellCall::CreationCommitted { reply, created } => {
                 reply.send(connection, &());
                 self.answered(Ask::Creation, EditorAnswer::Created(created), heard);
@@ -253,9 +238,7 @@ impl EditorWire {
                 );
             }
             // The host that runs the app hears these, on the app's own connection.
-            call @ (ShellCall::Tell { .. }
-            | ShellCall::BlockTypesWatchNew { .. }
-            | ShellCall::BlockTypesWatchNext { .. }) => {
+            call @ (ShellCall::Tell { .. } | ShellCall::BlockTypes { .. }) => {
                 let (op, outcome) = call.refuse(OpError::Unsupported);
                 connection.complete(op, outcome);
             }
@@ -272,7 +255,7 @@ impl EditorWire {
     pub fn waiting(&self) -> Vec<OpId> {
         self.watches
             .iter()
-            .filter(|(_, watch)| watch.waiting())
+            .filter(|(_, watch)| watch.has_room(&self.connection))
             .map(|(op, _)| *op)
             .collect()
     }
@@ -299,31 +282,27 @@ impl EditorWire {
         use blocks::Call as Blocks;
         call.validate()
             .map_err(|error| format!("the app asked for something it may not: {error:?}"))?;
-        let (watch, next) = match call {
-            Blocks::BlockWatchNext { this, reply } => (this.op(), reply.into_op()),
-            Blocks::SearchWatchNext { this, reply } => (this.op(), reply.into_op()),
-            Blocks::ShowRequestsNext { this, reply } => (this.op(), reply.into_op()),
+        match &call {
+            Blocks::ReplicaSend { reply, .. } => {
+                self.sends.insert(reply.op());
+            }
+            Blocks::ReplicaNew { resource, .. } => {
+                self.resources.insert(resource.op());
+            }
+            Blocks::Watch { .. } | Blocks::Search { .. } | Blocks::ShowRequests { .. } => {
+                let mut watch = Watch::default();
+                watch.opened(&mut self.connection, call.op());
+                self.watches.insert(call.op(), watch);
+                self.resources.insert(call.op());
+            }
+            _ => {}
+        }
+        match call {
             Blocks::ReplicaFrames { this, stream } => {
                 self.producers.insert(this.op(), stream);
-                return Ok(());
             }
-            call => {
-                match &call {
-                    Blocks::ReplicaSend { reply, .. } => self.sends.insert(reply.op()),
-                    Blocks::BlockWatchNew { resource, .. } => self.resources.insert(resource.op()),
-                    Blocks::SearchWatchNew { resource, .. } => self.resources.insert(resource.op()),
-                    Blocks::ShowRequestsNew { resource } => self.resources.insert(resource.op()),
-                    Blocks::ReplicaNew { resource, .. } => self.resources.insert(resource.op()),
-                    _ => false,
-                };
-                heard.push(EditorHeard::Blocks(call));
-                return Ok(());
-            }
-        };
-        self.watches
-            .entry(watch)
-            .or_default()
-            .next_encoded(&mut self.connection, next);
+            call => heard.push(EditorHeard::Blocks(call)),
+        }
         Ok(())
     }
 
@@ -338,19 +317,9 @@ impl EditorWire {
             if let Some(producer) = self.producers.remove(&op) {
                 producer.fail(connection, OpError::Canceled);
             }
-            if let Some(mut watch) = self.watches.remove(&op) {
-                watch.end(connection);
-            }
+            self.watches.remove(&op);
             connection.complete(op, Outcome::Err(OpError::Canceled));
             heard.push(EditorHeard::Ended(op));
-            return true;
-        }
-        let withdrawn = self
-            .watches
-            .values_mut()
-            .chain(self.published.values_mut().map(|(_, watch)| watch))
-            .any(|watch| watch.withdraw(connection, op));
-        if withdrawn {
             return true;
         }
         let streamed = self
@@ -405,9 +374,27 @@ impl EditorWire {
                 self.canceled(op, heard);
                 Ok(())
             }
-            Incoming::Completed { .. } | Incoming::Yielded { .. } | Incoming::Credited { .. } => {
+            Incoming::Credited { op } => {
+                self.asked_for_more(op);
                 Ok(())
             }
+            Incoming::Completed { .. } | Incoming::Yielded { .. } => Ok(()),
+        }
+    }
+
+    /// Tells the watch `op`, which took in what it was told before, what came since.
+    fn asked_for_more(&mut self, op: OpId) {
+        let connection = &mut self.connection;
+        if self.child_statuses.is(op) {
+            self.child_statuses.tell(connection);
+        } else if self.context.is(op) {
+            self.context.tell(connection);
+        } else if self.events.is(op) {
+            self.events.next(connection);
+        } else if let Some((_, watch)) = self.published.get_mut(&op) {
+            watch.tell(connection);
+        } else if let Some(watch) = self.watches.get_mut(&op) {
+            watch.tell(connection);
         }
     }
 

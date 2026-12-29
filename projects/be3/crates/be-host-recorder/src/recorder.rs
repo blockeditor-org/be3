@@ -9,7 +9,7 @@ use std::{
 
 use be_sdk_api::{
     Input, InputBatch, ScreenId,
-    host::__args::{HOST_INPUT_NEXT, HOST_LAYOUT, HostLayoutArgs},
+    host::__args::{HOST_INPUT, HOST_LAYOUT, HostLayoutArgs},
 };
 use be_wasm_host::tape::{self, Answer, Call, Called, Loading, Tape, Wake};
 use be_wasm_ops::{Carried, FrameHead, MethodId, OpId, OpKind, Secrecy, secrecy};
@@ -812,15 +812,13 @@ impl Tape for Recording {
             return self.hide();
         }
         if let Some(input) = self.input.filter(|_| self.records()) {
-            let answer = frames
+            let item = frames
                 .iter()
                 .find_map(|frame| match FrameHead::split(frame) {
-                    Ok((FrameHead::Complete { op, error: None }, answer)) if op == input => {
-                        Some(answer)
-                    }
+                    Ok((FrameHead::Yield { op }, item)) if op == input => Some(item),
                     _ => None,
                 });
-            let batches = answer.and_then(be_wasm_ops::decode::<Vec<InputBatch>>);
+            let batches = item.and_then(be_wasm_ops::decode::<Vec<InputBatch>>);
             let mut events = batches.iter().flatten().flat_map(|batch| &batch.events);
             if events.any(|event| is_of_the_person(&event.input)) {
                 self.in_front();
@@ -876,7 +874,7 @@ impl Tape for Recording {
         }
         self.sent = true;
         match FrameHead::split(frame) {
-            Ok((FrameHead::Start { op, method, .. }, _)) if method == HOST_INPUT_NEXT => {
+            Ok((FrameHead::Start { op, method, .. }, _)) if method == HOST_INPUT => {
                 self.input = Some(op);
             }
             Ok((FrameHead::Start { method, .. }, args))
@@ -899,7 +897,7 @@ impl Tape for Recording {
                     Ok(
                         head @ FrameHead::Start {
                             op,
-                            kind: OpKind::Standing,
+                            kind: OpKind::Standing | OpKind::Watched,
                             ..
                         },
                     ) => self.opened.push((op, head.frame(&Carried::default()))),

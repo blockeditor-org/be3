@@ -13,7 +13,7 @@ use be_wasm_schema::{Decode, Encode};
 
 use crate::{
     Carried, Connection, FrameError, Incoming, Method, OpError, OpId, Outcome, STREAM_WINDOW,
-    STREAM_WINDOW_BYTES, Side, decode,
+    Side, decode,
 };
 
 #[derive(Debug, Eq, PartialEq)]
@@ -181,6 +181,13 @@ impl<T: for<'any> Decode<'any>> Stream<T> {
         if self.ended.is_some() {
             return Poll::Ready(None);
         }
+        if crate::gives_back(STREAM_WINDOW, self.taken, self.taken_bytes) {
+            self.caller.credit(
+                self.op,
+                std::mem::take(&mut self.taken),
+                std::mem::take(&mut self.taken_bytes),
+            );
+        }
         match self.caller.poll_op(self.op, context) {
             Poll::Pending => Poll::Pending,
             Poll::Ready(Arrival::Done(outcome)) => {
@@ -194,13 +201,6 @@ impl<T: for<'any> Decode<'any>> Stream<T> {
             Poll::Ready(Arrival::Item(item)) => {
                 self.taken += 1;
                 self.taken_bytes += item.len() as u64;
-                if self.taken >= STREAM_WINDOW / 2 || self.taken_bytes >= STREAM_WINDOW_BYTES / 2 {
-                    self.caller.credit(
-                        self.op,
-                        std::mem::take(&mut self.taken),
-                        std::mem::take(&mut self.taken_bytes),
-                    );
-                }
                 match decode(&item) {
                     Some(item) => Poll::Ready(Some(item)),
                     None => {

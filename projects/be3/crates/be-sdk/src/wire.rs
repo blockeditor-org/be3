@@ -187,11 +187,11 @@ impl Shared {
 
     pub(crate) fn watch_shell(&self) {
         let wire = self.clone();
-        follow::<shell::BlockTypesWatch>(None, move |catalog| {
+        follow(shell::block_types(), move |catalog| {
             wire.screens(move |screens| screens.set_catalog(catalog));
         });
         let wire = self.clone();
-        follow::<debug::DebugTemplatesWatch>(None, move |templates| {
+        follow(debug::debug_templates(), move |templates| {
             wire.screens(move |screens| screens.set_debug_templates(templates));
         });
     }
@@ -199,22 +199,21 @@ impl Shared {
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     pub(crate) fn watch(&self) {
         let wire = self.clone();
-        follow::<host::PreferencesWatch>(None, move |preferences| {
+        follow(host::preferences(), move |preferences| {
             wire.push(Delivery::Preferences(preferences));
         });
         let wire = self.clone();
-        follow::<host::UtcOffsetWatch>(None, move |seconds| {
+        follow(host::utc_offset(), move |seconds| {
             wire.push(Delivery::UtcOffset(seconds))
         });
         let wire = self.clone();
-        follow::<host::FontsWatch>(None, move |fonts| wire.push(Delivery::Fonts(fonts)));
+        follow(host::fonts(), move |fonts| {
+            wire.push(Delivery::Fonts(fonts))
+        });
         let wire = self.clone();
-        spawn(async move {
-            let input = host::Input::new();
-            while let Ok(batches) = input.next().await {
-                for batch in batches {
-                    wire.push(Delivery::Input(batch));
-                }
+        follow(host::input(), move |batches| {
+            for batch in batches {
+                wire.push(Delivery::Input(batch));
             }
         });
     }
@@ -373,27 +372,22 @@ impl Shared {
                 Err(_) => return,
             }
             let wire = self.clone();
-            follow::<shell::ChildStatusesWatch>(Some(instance), move |statuses| {
+            follow(with_parent(under, shell::child_statuses), move |statuses| {
                 wire.call(instance, move |session| {
                     session.set_child_statuses(statuses)
                 });
             });
             let wire = self.clone();
-            follow::<shell::EditorContextWatch>(Some(instance), move |context| {
+            follow(with_parent(under, shell::editor_context), move |context| {
                 wire.call(instance, move |session| session.set_context(context));
             });
-            let events = with_parent(under, shell::EditorEventsWatch::new);
-            let ended = loop {
-                match events.next().await {
-                    Ok(events) => {
-                        for event in events {
-                            self.happened(under, instance, event);
-                        }
-                    }
-                    Err(error) => break error,
+            let mut events = with_parent(under, shell::editor_events);
+            while let Some(events) = events.recv().await {
+                for event in events {
+                    self.happened(under, instance, event);
                 }
-            };
-            if ended != OpError::Canceled {
+            }
+            if events.failed() != Some(OpError::Canceled) {
                 return;
             }
         }
