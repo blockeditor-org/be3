@@ -1,6 +1,6 @@
 use be_block_client::transfer::{SavedBlock, encode};
 use be_block_content::{BlockContent, BlockMetadata};
-use be_type_text::TextContent;
+use be_type_text::{TextBlock, TextContent};
 use be_type_workspace::FolderContent;
 use uuid::Uuid;
 
@@ -27,7 +27,7 @@ fn budgets() -> Vec<u8> {
             &year.to_string(),
         ));
         blocks.push(SavedBlock {
-            content: Some(TextContent::default().encode()),
+            content: Some(TextContent::new(&TextBlock::of("Rent").root()).encode()),
             ..saved(TextContent::CONTENT_TYPE, Some(folder), "Budget")
         });
     }
@@ -63,9 +63,11 @@ fn one_of_a_hundred_files_of_a_name_is_found_by_its_folder_and_another_made_besi
         }
         open_add_to_my_files(&mut host);
         host.wait("#picker.new.import");
+        slide(&mut host, phone);
         host.run(&["upload", &file.to_string_lossy(), "#picker.new.import"]);
-        host.gone("#picker.search");
         host.wait("TreeItem \"Years\"");
+        slide(&mut host, phone);
+        host.gone("#picker.search");
         open_add_to_my_files(&mut host);
         choose_type(&mut host, "Text");
         host.wait("Pane \"Text\"");
@@ -84,26 +86,33 @@ fn one_of_a_hundred_files_of_a_name_is_found_by_its_folder_and_another_made_besi
         ));
         host.click("ListBoxOption \"Budget, My files / Years / 1987\"");
         host.gone("#picker.search");
-        host.wait("Pane \"Budget\"");
+        host.wait("MultilineTextInput value=\"Rent\"");
 
         go_to(&mut host, phone);
         host.wait("Heading \"New in 1987\"");
         host.click("#picker.out");
-        host.wait("Heading \"New in Years\"");
-        host.click("ListBoxOption \"1951\"");
-        host.wait("Heading \"New in 1951\"");
+        host.wait("Heading \"Years\"");
+        host.click("ListBoxOption \"70 more…\"");
+        host.click("ListBoxOption \"1961\"");
+        host.wait("Heading \"New in 1961\"");
         host.wait("ListBoxOption \"Budget\"");
         host.run(&["settle"]);
         host.snapshot(&format!("a_folder_gone_into_in_the_picker_{size}"));
         choose_type(&mut host, "Text");
-        host.wait("Pane \"Text\"");
 
         go_to(&mut host, phone);
-        host.type_text("text 1951");
-        host.wait("ListBoxOption \"Text, My files / Years / 1951\"");
+        host.type_text("text 1961");
+        host.wait("ListBoxOption \"Text, My files / Years / 1961\"");
         host.close();
     }
     let _ = std::fs::remove_file(&file);
+}
+
+/// Lets a phone's sheet slide in or out, which takes time.
+fn slide(host: &mut HostTest, phone: bool) {
+    if phone {
+        host.pause(600);
+    }
 }
 
 /// Asks where to go: by Ctrl+K, or on a phone by Add to this tab in the switcher.

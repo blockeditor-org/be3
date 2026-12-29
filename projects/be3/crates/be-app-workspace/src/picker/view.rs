@@ -340,9 +340,19 @@ fn PickerList(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
             </Frame>
         </SearchResults>
     };
-    if let Some(node) = field.try_get() {
-        node.focus_into();
-    }
+    // Another folder is searched anew, wherever it was gone into from.
+    let folder = create_memo(move || held.with(|held| held.as_ref().map(|held| held.at)));
+    create_effect_on(
+        move || folder.get(),
+        move |folder, _| {
+            // One that is answered is closing.
+            if folder.is_some()
+                && let Some(node) = field.try_get()
+            {
+                node.focus_into();
+            }
+        },
+    );
     built
 }
 

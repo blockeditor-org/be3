@@ -8,7 +8,7 @@ use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::be_block_content::metadata::clip_name;
 use be_sdk_beui::be_sdk_ui::{BlockCatalog, BlockTypes, TemplateEntry};
 use be_sdk_beui::beui::icons::{
-    Glyph, ICON_BLOCKS, ICON_FILE_UP, ICON_FOLDER, ICON_LAYOUT_TEMPLATE,
+    Glyph, ICON_BLOCKS, ICON_ELLIPSIS, ICON_FILE_UP, ICON_FOLDER, ICON_LAYOUT_TEMPLATE,
 };
 use be_sdk_beui::sections::{shared_with_me, workspaces};
 use be_sdk_beui::{
@@ -33,6 +33,15 @@ pub(crate) enum Kind {
 }
 
 impl Kind {
+    /// How many rows it shows until it is asked for whole, so what lies beneath is near and a
+    /// large folder opens as fast as a small one.
+    fn first(self) -> usize {
+        match self {
+            Self::Recent => 5,
+            _ => 30,
+        }
+    }
+
     pub(crate) fn id(self) -> &'static str {
         match self {
             Self::Recent => "recent",
@@ -126,6 +135,9 @@ impl Picker {
             false => 0,
         };
         sections.insert(at, new);
+        for section in &mut sections {
+            listing.cut(section);
+        }
         sections.retain(|section| !section.rows.is_empty() || section.kind == Kind::Folder);
         sections
     }
@@ -205,6 +217,20 @@ impl Listing<'_> {
                 .filter_map(|block| self.row(kind, &block))
                 .collect(),
         }
+    }
+
+    /// Leaves the first of the section's rows, and one that shows them all.
+    fn cut(&self, section: &mut Section) {
+        let (kind, first) = (section.kind, section.kind.first());
+        // Those to make say so themselves (`Listing::new`).
+        if kind == Kind::New || self.held.whole.contains(&kind) || section.rows.len() <= first + 1 {
+            return;
+        }
+        let more = format!("{} more\u{2026}", section.rows.len() - first);
+        section.rows.truncate(first);
+        section
+            .rows
+            .push(Row::new(kind, "every", more, PickAction::Whole(kind)).glyph(Some(ICON_ELLIPSIS), None));
     }
 
     /// What there is with nothing typed: a folder gone into alone, else also what was shown
@@ -355,7 +381,7 @@ impl Listing<'_> {
         let every = every(self.catalog, held);
         let first = common(self.catalog, held);
         // With few kinds, or once asked for, they are all there.
-        let all = held.every_kind || first.is_empty() || first.len() == every.len();
+        let all = held.whole.contains(&Kind::New) || first.is_empty() || first.len() == every.len();
         let mut rows: Vec<Row> = Vec::new();
         if let Some(typed) = &typed {
             let typed = typed.to_lowercase();
@@ -382,7 +408,7 @@ impl Listing<'_> {
                     Kind::New,
                     "every",
                     "More kinds\u{2026}",
-                    PickAction::EveryKind,
+                    PickAction::Whole(Kind::New),
                 )
                 .glyph(Some(ICON_BLOCKS), None),
             );
