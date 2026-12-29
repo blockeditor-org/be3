@@ -2,9 +2,9 @@ use super::*;
 
 /// Edits made to an open block whose edit access was taken away meanwhile are set aside among
 /// the unsent edits, and its replica, rejoined as a viewer's, shows what the server holds. What
-/// is typed on is set aside with them. Discarded, the
-/// unsent edits take the edits this device kept of the block with them, and once its replica
-/// closes nothing keeps the block from being forgotten.
+/// is typed on is set aside with them. Discarded, the unsent edits take the edits this device kept
+/// of the block with them, and once its replica closes nothing keeps the block from being
+/// forgotten.
 #[test]
 fn discarding_the_unsent_edits_of_a_block_demoted_mid_edit_leaves_nothing_of_it_kept() {
     let harness = Harness::relayed();

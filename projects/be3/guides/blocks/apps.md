@@ -143,8 +143,8 @@ server now holds. The replica records every edit made on this device, followed
 or not, and keeps each until the server holds it (`be-sdk-type-guest/src/lacking.rs`):
 - until the host answers the submission holding it as `held` (an edit absorbed
   into another goes with it);
-- numbered offline, or as the server refuses this account's edits (`kept`), until a commit holding it is published to the
-  server;
+- numbered offline, or as the server refuses this account's edits (`kept`), until a
+  commit holding it is published to the server;
 - an edit too large to submit inline goes by its part, so it is followed as the
   others: it waits while its part is put, then until the submission holding it
   is answered (its bytes are not kept past 1 MiB: the editor sees only that
