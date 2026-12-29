@@ -53,8 +53,8 @@ pub(crate) struct MenuRoot {
     /// Whether what it opens is built.
     built: Signal<bool>,
     pub(crate) open: Binding<bool>,
-    /// Whether it is open beside what opened it, rather than as a sheet.
-    dropped: Signal<bool>,
+    /// Whether it is open as a sheet, rather than beside what opened it.
+    raised: Signal<bool>,
     origin: Origin,
     /// What the popup hangs from: the trigger, or what a context menu opens over.
     pub(crate) anchor: NodeRef,
@@ -77,7 +77,7 @@ impl MenuRoot {
             items: items.into_run(),
             built,
             open,
-            dropped: create_signal(false),
+            raised: create_signal(false),
             origin,
             anchor: NodeRef::new(),
             triggered: Placed::new(),
@@ -92,9 +92,9 @@ impl MenuRoot {
     }
 
     pub(crate) fn trigger(&self) -> Trigger {
-        let dropped = self.dropped;
+        let (open, raised) = (self.open, self.raised);
         if let Origin::Over(from) = self.origin {
-            let (open, node) = (self.open, NodeRef::new());
+            let node = NodeRef::new();
             let here = OpenedFrom::Button(node);
             let shown = create_memo(move || open.get() && from.get() == here);
             let toggle = move |now: bool| {
@@ -103,14 +103,14 @@ impl MenuRoot {
             };
             return Trigger {
                 open: Binding::new(shown, toggle),
-                dropped: create_memo(move || shown.get() && dropped.get()),
+                dropped: create_memo(move || shown.get() && !raised.get()),
                 node,
             };
         }
         self.triggered.add();
         Trigger {
-            open: self.open,
-            dropped: create_memo(move || dropped.get()),
+            open,
+            dropped: create_memo(move || open.get() && !raised.get()),
             node: self.anchor,
         }
     }
@@ -198,7 +198,7 @@ pub fn MenuPopup(
         triggered,
         focusing,
         built,
-        dropped,
+        raised,
         ..
     } = root.clone();
     let overlay = overlay.unwrap_or(root.overlay);
@@ -239,7 +239,7 @@ pub fn MenuPopup(
                 policy=LayerPolicy::BlocksAll
                 trigger={trigger.clone()}
                 overlay
-                dropped
+                raised
                 face
             />
         </Show>
