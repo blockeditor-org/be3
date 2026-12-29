@@ -1,7 +1,7 @@
 use be_sdk_beui::beui::canvas::Interactive;
 use beui::Overflow;
 
-use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};
+use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarInset, DockBarSurface};
 use be_sdk_beui::beui::dock::{DockAlign, DockBarPlacement, DockEdge};
 use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking, SplitSize};
 use be_sdk_beui::beui::drag::Carry;
@@ -298,7 +298,9 @@ fn Toolbar(editor: Editor, slides: Slides) -> NodeId {
             <Frame @test_id={"presentation.toolbar.grip"}>
                 <DockBarGrip />
             </Frame>
-            <Text style=TextStyle::CAPTION @test_id={"presentation.position"}>{position}</Text>
+            <DockBarInset last=false>
+                <Text style=TextStyle::CAPTION @test_id={"presentation.position"}>{position}</Text>
+            </DockBarInset>
             <Button
                 @node_ref={&add_button}
                 label="Add slide"

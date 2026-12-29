@@ -49,7 +49,7 @@ pub fn Toolbar(
     // A line of tools in a row is no taller than the row lets its buttons be.
     let around = Placed::here();
     let place = create_memo(move || match around.get() {
-        around @ (Place::Row | Place::Title | Place::Slab(_)) => around,
+        around @ (Place::Row | Place::Title | Place::PageTitle | Place::Slab(_)) => around,
         _ => Place::Bar(direction.get()),
     });
     Placed::Changing(place, !around.never_pieces()).provide();
@@ -74,7 +74,7 @@ pub fn Toolbar(
     // Every tool of an upright bar in pieces goes from one side of it to the other, as wide as the
     // widest of them is.
     let fill = create_memo(move || match place.get() {
-        Place::Slab(Some(Direction::Vertical)) => Align::Stretch,
+        Place::Slab(Direction::Vertical) => Align::Stretch,
         _ => Align::Center,
     });
     view! {

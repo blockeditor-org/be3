@@ -12,10 +12,9 @@ use beui_components_unstyled::{Toggle, ToggleHandle};
 use beui_view::reactive::NodeId;
 use beui_view::types::{Overflow, TextAlign};
 
-use crate::frame::Radius;
 use crate::list::List;
 use crate::place::{Place, Placed};
-use crate::tokens::{Padding, Space, Stroke};
+use crate::tokens::{Padding, Space};
 use beui_view::reactive::*;
 use beui_view::types::{Align, Direction};
 
@@ -121,21 +120,7 @@ fn ToggleButtonFace(handle: ToggleHandle) -> NodeId {
 
     view! {
         <Tooltip label={tooltip}>
-            <Face
-                place
-                material
-                fill
-                border
-                hovered
-                focused
-                width
-                height
-                padding
-                ring_radius=Radius::Md
-                ring_offset=Stroke::Focus
-            >
-                {content}
-            </Face>
+            <Face place material fill border hovered focused width height padding>{content}</Face>
         </Tooltip>
     }
 }

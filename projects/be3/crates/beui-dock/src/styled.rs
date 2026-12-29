@@ -12,7 +12,7 @@ use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::icons::{ICON_GRIP_HORIZONTAL, ICON_GRIP_VERTICAL};
-use beui_view::types::{Direction, FingerClaim, PointerPress};
+use beui_view::types::{Align, Direction, FingerClaim, PointerPress};
 
 use crate::{DockBarControl, use_dock_bar};
 
@@ -39,9 +39,10 @@ const FIELD_END: Space = Space::Lg;
 
 /// The surface of a dock's bar, around a [`Toolbar`] of its `children`: raised and rounded where
 /// it floats over its page, flat in a band beside it. Over the page of a dock that shows one tab at
-/// a time it is made as that dock's own bar is: of pieces, one for each of its buttons, that it cuts to its round ends. What is no button and
-/// stands at its end is in a [`DockBarEnd`]. Offered less than it needs, it lets `.shrink(..)`
-/// children narrow (through `least_length`) before it scrolls.
+/// a time it is made as that dock's own bar is: of pieces, one for each of its buttons, that it cuts to its round ends. What is no button
+/// is in a [`DockBarInset`]. Offered less than it needs, it lets `.shrink(..)`
+/// children narrow (through `least_length`) before it scrolls, with no scroll bar: that would lie over
+/// its tools, the last of which is cut where there is more.
 #[component]
 pub fn DockBarSurface(
     /// What its tools are for.
@@ -62,7 +63,7 @@ pub fn DockBarSurface(
     provide_on_glass(move || pieces.get());
     provide_over_page(move || pieces.get());
     let place = create_memo(move || match pieces.get() {
-        true => Place::Slab(Some(direction.get())),
+        true => Place::Slab(direction.get()),
         false => Place::Page,
     });
     let fill = create_memo(move || match band.get() {
@@ -84,16 +85,13 @@ pub fn DockBarSurface(
         (false, Direction::Horizontal) => Padding::symmetric(BAR_END, Space::Xs),
         (false, Direction::Vertical) => Padding::symmetric(Space::Xs, BAR_END),
     });
-    let spacing = create_memo(move || match pieces.get() {
-        true => Space::None,
-        false => spacing.get(),
-    });
+    let spacing = between_tools(bar, spacing);
     view! {
         <Interactive @node_ref=&surface press_focus=false>
             <Pane material fill border radius corners=CornerSet::ALL clip={pieces}>
                 <PanelList direction={direction} spacing=Space::None>
                     <ListItem shrink=1.0>
-                        <Scroll direction={direction} fit=true>
+                        <Scroll direction={direction} fit=true bar=false>
                             <ListItem shrink=1.0>
                                 <PanelFrame padding={padding}>
                                     <AtPlace place pieces=true>||
@@ -109,11 +107,38 @@ pub fn DockBarSurface(
     }
 }
 
-/// What stands last in a [`DockBarSurface`] and is no button, such as a text or a field: clear of the
-/// curve that bar is cut to where it is in pieces, and of an upright one's sides.
+/// What lies between a bar's tools: nothing where they are pieces of it.
+fn between_tools(bar: Option<DockBarControl>, spacing: Prop<Space>) -> Memo<Space> {
+    create_memo(move || match bar.is_some_and(|bar| bar.over_stacked()) {
+        true => Space::None,
+        false => spacing.get(),
+    })
+}
+
+/// Tools of a [`DockBarSurface`] that come and go together, in a line of their own that goes the way
+/// the bar does. Where its tools are pieces these are too, from one side of it to the other.
 #[component]
-pub fn DockBarEnd(
-    /// Whether it is the last now.
+pub fn DockBarTools(
+    #[prop(default = Space::Xs2)] spacing: Prop<Space>,
+    #[prop(children)] children: Build<Children<ListItem>>,
+) -> NodeId {
+    let bar = use_dock_bar();
+    let direction = create_memo(move || bar.map_or(Direction::Horizontal, |bar| bar.direction()));
+    let align = create_memo(move || match bar.is_some_and(|bar| bar.over_stacked()) {
+        true => Align::Stretch,
+        false => Align::Center,
+    });
+    let spacing = between_tools(bar, spacing);
+    view! {
+        <PanelList direction align spacing>{children.call()}</PanelList>
+    }
+}
+
+/// What is no button in a [`DockBarSurface`], such as a text or a field: clear of the buttons beside it
+/// where they are pieces of that bar, and of an upright one's sides.
+#[component]
+pub fn DockBarInset(
+    /// Whether it stands last now, and so clear of the curve the bar is cut to.
     #[prop(default = true)]
     last: Prop<bool>,
     children: Child,
@@ -124,10 +149,10 @@ pub fn DockBarEnd(
         let Some(bar) = bar.filter(|bar| bar.over_stacked()) else {
             return Padding::ZERO;
         };
-        let end = if last.get() { FIELD_END } else { Space::None };
+        let end = if last.get() { FIELD_END } else { BAR_END };
         match bar.direction() {
-            Direction::Horizontal => Padding::ZERO.right(end),
-            Direction::Vertical => Padding::symmetric(BAR_END, Space::None).bottom(end),
+            Direction::Horizontal => Padding::symmetric(BAR_END, Space::None).right(end),
+            Direction::Vertical => Padding::symmetric(Space::Xs, BAR_END).bottom(end),
         }
     });
     view! {

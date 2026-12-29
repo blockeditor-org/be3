@@ -42,6 +42,7 @@ const BAR_CLEAR: Space = Space::Xs;
 const FADE_BEHIND: Space = Space::Md;
 /// How much of it is hidden there, but on e-paper, where nothing is half hidden.
 const VEIL: f32 = 0.7;
+const BAR: Place = Place::PageTitle;
 const TITLE_PADDING: Space = Space::Md;
 /// The same where the title is at one of the bar's round ends.
 const TITLE_AT_END: Space = Space::Xl;
@@ -71,7 +72,7 @@ const CARD_LINES: Space = Space::Sm;
 pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
     provide_on_glass(|| true);
     provide_over_page(|| true);
-    Place::Slab(None).provide();
+    BAR.provide();
     let DockStackHandle {
         test_prefix,
         page,
@@ -315,7 +316,7 @@ fn DockTitleButton(
                 (false, false) => Material::None,
             });
             view! {
-                <FocusRing focused radius=Radius::Full offset={Stroke::Custom(-Stroke::Focus.px())}>
+                <FocusRing focused radius={BAR.ring_radius()} offset={BAR.ring_offset()}>
                     <Pane
                         material
                         hovered
