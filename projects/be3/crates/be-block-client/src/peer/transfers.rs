@@ -174,7 +174,7 @@ impl<S: ObjectStore> Peer<S> {
 
     async fn download_urls(
         &self,
-        connection: &crate::Connection,
+        connection: &std::sync::Arc<crate::Connection>,
         hashes: &[Hash],
         holder: Option<Uuid>,
     ) -> Result<Vec<Option<String>>, ClientError> {
