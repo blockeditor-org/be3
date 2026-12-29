@@ -167,7 +167,7 @@ pub struct BlockSummary {
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(frozen, closed)]
 pub enum KeyKind {
     Data,
     Scope,

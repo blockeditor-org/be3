@@ -26,7 +26,7 @@ use super::{KnownSigner, ListedBlock, SentLowering};
 use crate::contacts::OwnContact;
 
 #[derive(Clone, Copy, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, grows, mirrors = OrganizationRole)]
+#[schema(frozen, grows, mirrors = OrganizationRole)]
 pub(super) enum KeptRole {
     Administrator,
     Editor,
@@ -34,7 +34,7 @@ pub(super) enum KeptRole {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, grows, mirrors = OrganizationKind)]
+#[schema(frozen, grows, mirrors = OrganizationKind)]
 pub(super) enum KeptOrganizationKind {
     Company,
     Personal,
@@ -42,7 +42,7 @@ pub(super) enum KeptOrganizationKind {
 
 /// The server's own account.
 #[derive(Clone, Copy, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical, mirrors = ServerAccount)]
+#[schema(frozen, gains_critical, mirrors = ServerAccount)]
 pub(super) struct KeptServer {
     account: Uuid,
     public: [u8; 32],
@@ -50,7 +50,7 @@ pub(super) struct KeptServer {
 
 /// An organization the account is a member of (`Table::Workspaces`).
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical, mirrors = Organization)]
+#[schema(frozen, grows, gains_critical, mirrors = Organization)]
 pub(super) struct KeptOrganization {
     id: Uuid,
     name: String,
@@ -63,7 +63,7 @@ pub(super) struct KeptOrganization {
 
 /// An entry of a block's signed log (`Table::LogEntry`).
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical, mirrors = LogEntry)]
+#[schema(frozen, gains_critical, mirrors = LogEntry)]
 pub(super) struct KeptEntry {
     seq: u64,
     id: Uuid,
@@ -81,7 +81,7 @@ pub(super) struct KeptEntry {
 /// the block. A build that finds a field missing has it asked for again. One that a local account
 /// could not do without is critical.
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, drops_unknown = "what a server says of the block next replaces it whole", mirrors = BlockSummary)]
+#[schema(frozen, drops_unknown = "what a server says of the block next replaces it whole", grows, mirrors = BlockSummary)]
 pub(super) struct KeptSummary {
     id: Uuid,
     content_type: Uuid,
@@ -106,7 +106,7 @@ pub(super) struct KeptSummary {
 
 /// The organizations an account is a member of (`Table::Workspaces`).
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, grows, gains_critical)]
 pub(super) struct KeptWorkspaces {
     #[schema(with = Vec<KeptOrganization>)]
     pub(super) organizations: Vec<Organization>,
@@ -114,7 +114,7 @@ pub(super) struct KeptWorkspaces {
 
 /// A key sealed under another, and which of them this device got it as (`Table::Wrap`).
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, grows, gains_critical)]
 pub(super) struct KeptWrapped {
     pub(super) sequence: u64,
     #[schema(with = KeptWrap)]
@@ -123,21 +123,21 @@ pub(super) struct KeptWrapped {
 
 /// The commit in the place of one that was sealed again (`Table::Replaced`).
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub(super) struct KeptReplacement {
     pub(super) by: CommitId,
 }
 
 /// How many redactions of a block's log this device caught up with (`Table::LogRedactions`).
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub(super) struct KeptRedactions {
     pub(super) seen: u64,
 }
 
 /// The keys minted with a block that no server took (`Table::Unmade`).
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub(super) struct KeptUnmade {
     pub(super) keys: Vec<Uuid>,
 }
@@ -145,21 +145,21 @@ pub(super) struct KeptUnmade {
 /// The lowerings this device appended to a log that no log it checked holds yet
 /// (`Table::Awaited`).
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub(super) struct KeptAwaited {
     pub(super) entries: BTreeSet<[u8; 32]>,
 }
 
 /// The lowerings sent to a log whose answer never came (`Table::Unsure`).
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub(super) struct KeptUnsure {
     pub(super) sent: Vec<SentLowering>,
 }
 
 /// The contacts this account verified, by account (`Table::Contacts`).
 #[derive(Clone, Debug, Default, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub(super) struct KeptContacts {
     pub(super) contacts: Vec<(Uuid, OwnContact)>,
     #[schema(unknown)]
@@ -168,14 +168,14 @@ pub(super) struct KeptContacts {
 
 /// The keys an account signs with as this device knows them, oldest first (`Table::Signers`).
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub(super) struct KeptSigners {
     pub(super) known: Vec<KnownSigner>,
 }
 
 /// A block the search indexer let go, with what a catch-up listed of it (`Table::LetGo`).
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub(super) struct KeptLetGo {
     pub(super) listed: Option<ListedBlock>,
 }

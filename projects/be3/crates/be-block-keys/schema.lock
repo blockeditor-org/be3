@@ -3,6 +3,7 @@
 # confirm a frozen member's removal by writing `retired` before its name.
 
 struct AccessEntry
+  frozen from 6
   1 log
   2 outline
   3 record
@@ -10,29 +11,35 @@ struct AccessEntry
   5 signer
 
 struct Administrator
+  frozen from 4
   1 account
   2 identity
   3 administrator
 
 enum Admits
+  frozen from 4
   1 Members
   2 Anyone
   3 One
 
 enum Authority
+  frozen from 4
   1 Log
   2 Organization
   3 Inherited
 
 struct Ban
+  frozen from 3
   1 account
   2 authority
 
 struct Below
+  frozen from 3
   1 block
   2 head
 
 struct CarriedKey
+  frozen from 6
   1 key
   2 label
   3 block
@@ -66,6 +73,7 @@ struct Checked
   24 hidden_lowering
 
 struct ContactCard
+  frozen from 6
   1 account
   2 public
   3 signing
@@ -73,44 +81,53 @@ struct ContactCard
   5 email
 
 struct Frontier
+  frozen from 3
   1 size
   2 nodes
 
 struct Grant
+  frozen from 5
   1 grantee
   2 identity
   3 level
   4 authority
 
 struct Heads
+  frozen from 3
   1 block
   2 organization
 
 struct Invitation
+  frozen from 3
   1 key
   2 open
 
 newtype InviteCode
 
 struct Invited
+  frozen from 3
   1 key
   2 endorsement
 
 struct KeyChange
+  frozen from 3
   1 account
   2 new
 
 enum KeyRole
+  frozen from 4
   1 Data
   2 Scope
   3 Escrow
 
 struct Label
+  frozen from 4
   1 id
   2 kind
   3 epoch
 
 enum Level
+  frozen from 7
   1 None
   2 KnowExists
   3 Join
@@ -119,18 +136,22 @@ enum Level
   6 Manage
 
 struct Link
+  frozen from 3
   1 block
   2 head
 
 enum LogId
+  frozen from 3
   1 Block
   2 Organization
 
 struct LogId#Block
+  frozen from 3
   1 organization
   2 block
 
 struct Member
+  frozen from 6
   1 account
   2 identity
   3 member
@@ -138,6 +159,7 @@ struct Member
   5 invitation
 
 struct NameCard
+  frozen from 5
   1 account
   2 display_name
   3 email
@@ -148,6 +170,7 @@ struct Named
   2 maker
 
 struct Opened
+  frozen from 6
   1 grantee
   2 identity
   3 level
@@ -155,10 +178,12 @@ struct Opened
   5 endorsement
 
 struct Opening
+  frozen from 3
   1 level
   2 authority
 
 struct Outline
+  frozen from 8
   1 previous
   2 lowers
   3 places
@@ -168,6 +193,7 @@ struct Outline
   7 retires_administrator
 
 struct Owner
+  frozen from 3
   1 account
   2 identity
 
@@ -184,25 +210,30 @@ struct PairingMessage#Request
   2 device
 
 struct Parent
+  frozen from 3
   1 placement
   2 authority
 
 enum Placement
+  frozen from 4
   1 Top
   2 Detached
   3 Block
 
 struct Placement#Block
+  frozen from 3
   1 block
   2 root
 
 newtype Places
 
 struct PublicIdentity
+  frozen from 3
   1 public
   2 signing
 
 enum Record
+  frozen from 13
   1 Root
   2 Retirement
   3 Grant
@@ -217,12 +248,15 @@ enum Record
   12 Ban
 
 newtype RecoveryPublic
+  frozen from 1
 
 struct Reduced
+  frozen from 3
   1 outline
   2 digest
 
 struct Retirement
+  frozen from 6
   1 account
   2 old
   3 new
@@ -230,10 +264,12 @@ struct Retirement
   5 administrator
 
 struct Root
+  frozen from 3
   1 creator
   2 identity
 
 struct ShareLink
+  frozen from 6
   1 key
   2 level
   3 admits
@@ -241,12 +277,15 @@ struct ShareLink
   5 authority
 
 struct SignedBytes
+  frozen from 3
   1 bytes
   2 signature
 
 newtype SigningPublic
+  frozen from 1
 
 enum Statement
+  frozen from 9
   1 Access
   2 Name
   3 Escrow
@@ -257,12 +296,14 @@ enum Statement
   8 Opens
 
 struct Statement#Accepts
+  frozen from 5
   1 organization
   2 account
   3 identity
   4 key
 
 struct Statement#Escrow
+  frozen from 8
   1 organization
   2 previous
   3 maker
@@ -272,18 +313,21 @@ struct Statement#Escrow
   7 head
 
 struct Statement#LogEntry
+  frozen from 5
   1 organization
   2 block
   3 id
   4 said
 
 struct Statement#LogHead
+  frozen from 5
   1 organization
   2 block
   3 size
   4 root
 
 struct Statement#Opens
+  frozen from 7
   1 log
   2 previous
   3 grantee
@@ -292,10 +336,12 @@ struct Statement#Opens
   6 level
 
 struct Statement#Retires
+  frozen from 4
   1 log
   2 account
   3 new
 
 enum Step
+  frozen from 3
   1 Entry
   2 Reduced

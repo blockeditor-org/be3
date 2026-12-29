@@ -3,6 +3,7 @@
 # confirm a frozen member's removal by writing `retired` before its name.
 
 enum Access
+  frozen from 7
   1 None
   2 KnowExists
   3 Join
@@ -27,9 +28,11 @@ struct BlockNode
   14 unplaced
 
 enum BlockParent
+  frozen from 4
   1 Detached
   2 Root
   3 Block
 
 struct Unplaced
+  frozen from 2
   1 over

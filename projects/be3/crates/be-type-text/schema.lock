@@ -3,15 +3,19 @@
 # confirm a frozen member's removal by writing `retired` before its name.
 
 struct TextBlock
+  frozen from 4
   1 language
   2 indentation
   3 body
 
 enum TextIndentation
+  frozen from 3
   1 Tabs
   2 Spaces
 
 struct TextIndentation#Spaces
+  frozen from 2
   1 width
 
 newtype TextLanguage
+  frozen from 1

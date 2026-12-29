@@ -407,17 +407,17 @@ fn from_key(
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct RecoveryPublic(pub [u8; 32]);
 
 /// The public half of an account's signing key.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct SigningPublic(pub [u8; 32]);
 
 /// An account's public keys: the identity key keys are sealed to, and the signing key.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub struct PublicIdentity {
     pub public: RecoveryPublic,
     pub signing: SigningPublic,
@@ -565,7 +565,7 @@ impl CardRole {
 /// In be-wasm-schema's format where it is sealed (`seal`) or kept (be-block-client's
 /// `OwnContact`).
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct ContactCard {
     pub account: [u8; 16],
     pub public: RecoveryPublic,
@@ -604,7 +604,7 @@ impl ContactCard {
 /// `dated` only grows, so the server keeps the newest. A new field that narrows what the card says
 /// is `#[schema(critical)]`.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, drops_unknown = "it travels as the bytes that were signed")]
+#[schema(frozen, drops_unknown = "it travels as the bytes that were signed")]
 pub struct NameCard {
     pub account: [u8; 16],
     pub display_name: String,
@@ -791,7 +791,7 @@ impl RecoverySecret {
 
 /// What a contact is told of an account's new keys (`RecoverySecret::seal_key_change`).
 #[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 struct KeyChange {
     account: [u8; 16],
     new: PublicIdentity,
