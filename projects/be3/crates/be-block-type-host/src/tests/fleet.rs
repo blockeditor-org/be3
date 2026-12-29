@@ -135,6 +135,7 @@ pub(super) struct Shown {
     /// Whether it is in the server's session.
     pub(super) joined: bool,
     pub(super) status: String,
+    pub(super) uncombined: bool,
     /// Whether a seal of its waits in the outbox.
     pub(super) seal_waits: bool,
     /// The commits set aside among the unsent edits, as they could not be combined.
@@ -464,9 +465,9 @@ impl Fleet {
         lines.join("\n")
     }
 
-    /// What `device` told its person.
-    pub(super) fn told(&self, device: usize) -> Vec<String> {
-        self.devices[device].held.lock().unwrap().reported.clone()
+    /// Whether `device` says that its edits cannot be combined (`Status::uncombined`).
+    pub(super) fn uncombined(&self, device: usize) -> bool {
+        self.devices[device].shown.lock().unwrap().uncombined
     }
 
     /// How many commits the devices keep set aside among the unsent edits, as they could not be
@@ -821,6 +822,7 @@ impl Process {
                 && self.peer.pending_commits(self.block).is_empty()
                 && self.replicas.settled(self.block),
             joined: self.line.is_some() && !self.replicas.joining() && !self.rejoin,
+            uncombined: status.as_ref().is_some_and(|status| status.uncombined),
             status: format!(
                 "{} head {:?} pending {:?}",
                 status.map_or_else(

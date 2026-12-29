@@ -5383,9 +5383,7 @@ async fn apply(
             let lost =
                 (listed.as_ref()).is_some_and(|unsent| unsent.refused.is_none() || unsent.lost());
             let closed = peer.unread(block).is_some();
-            // What is damaged of a move does not say where that was to go: this device shows it there.
-            let to = (peer.moved(block).map(|(_, to)| to))
-                .or_else(|| peer.known_summary(block).and_then(|summary| summary.parent));
+            let moved = peer.moved(block);
             let (gone, error) = match peer.discard_unsent(block, shown) {
                 Ok(gone) => (gone, None),
                 Err(error) => {
@@ -5439,7 +5437,7 @@ async fn apply(
                     .graph
                     .relist(Listing::Block(*block));
             }
-            if goes_on && let Some(to) = to {
+            if goes_on && let Some((_, to)) = moved {
                 shown_as_refused(peer, shared, block);
                 let back = moved_back(peer, shared, block, to);
                 tasks.outbox.borrow_mut().put_back.extend(back);
