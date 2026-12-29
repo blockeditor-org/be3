@@ -24,7 +24,7 @@ fn a_tab_dragged_over_the_panes_sends_the_apps_nothing_until_it_is_dropped() {
     for at in ["1085,400", "700,700", "275,400", "1085,400"] {
         host.run(&["move", at]);
         host.pause(1000);
-        bars_laid_out(stepping(&mut host), 1, at);
+        bars_laid_out(stepping(&mut host), at);
         host.run(&["frames"]);
     }
 
@@ -32,7 +32,7 @@ fn a_tab_dragged_over_the_panes_sends_the_apps_nothing_until_it_is_dropped() {
     host.run(&["frames"]);
     host.key("Escape");
     host.pause(1000);
-    bars_laid_out(stepping(&mut host), 2, "on the way back");
+    bars_laid_out(stepping(&mut host), "on the way back");
     host.run(&["up"]);
 
     // Put down along its own bar, what is beside it, the canvas shown, makes room for it again.
@@ -42,11 +42,13 @@ fn a_tab_dragged_over_the_panes_sends_the_apps_nothing_until_it_is_dropped() {
     host.run(&["frames"]);
     host.key("Escape");
     host.pause(1000);
-    assert_eq!(
-        stepped(&mut host),
-        Vec::<String>::new(),
-        "nothing as the tabs make room"
-    );
+    // The text has the keyboard again: its caret blinks, and it hears that its tab is back.
+    for (app, steps) in stepping(&mut host) {
+        assert!(
+            app == "be3.text" && steps <= 3,
+            "{app} stepped {steps} times as the tabs make room"
+        );
+    }
     host.run(&["up"]);
     host.run(&["down", "Tab \"Text\""]);
     host.run(&["move", "700,300"]);
@@ -114,14 +116,12 @@ fn stepping(host: &mut HostTest) -> Vec<(String, u64)> {
     apps.filter_map(count).collect()
 }
 
-/// The canvas's tool bars are laid out for where its pane comes to rest, which it hears of `times`:
-/// no app draws for anything else, nor as the panes move.
-fn bars_laid_out(steps: Vec<(String, u64)>, times: u64, at: &str) {
+/// The tool bars of the canvas, and of the text where it would land, are laid out for where their panes
+/// come to rest. Each app hears of it a few times as its bars go from one place to the next, and out of the
+/// window on the way, not in each of the 60 frames the panes move in; no other app draws.
+fn bars_laid_out(steps: Vec<(String, u64)>, at: &str) {
     for (app, steps) in steps.into_iter().filter(|(app, _)| app != "be3.stack") {
-        let told = ["be3.infinite-canvas", "be3.workspace-ui"].contains(&app.as_str());
-        assert!(
-            told && steps <= times,
-            "{app} stepped {steps} times at {at}"
-        );
+        let told = ["be3.infinite-canvas", "be3.text", "be3.workspace-ui"].contains(&app.as_str());
+        assert!(told && steps <= 5, "{app} stepped {steps} times at {at}");
     }
 }

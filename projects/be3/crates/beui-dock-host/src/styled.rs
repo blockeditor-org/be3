@@ -89,7 +89,6 @@ const SPLITTER_REACH: f32 = 3.0;
 /// at any scale, so it is a little less than what the seam is held from.
 const PAPER_SPILL: f32 = 0.75;
 const GROUP_GLYPH: Size = Size::Xs;
-const DROP_OPACITY: f32 = 0.25;
 const AWAY_SPACING: Space = Space::Lg;
 const AWAY_PADDING: Space = Space::Xl3;
 const PREVIEW_OPACITY: f32 = 0.92;
@@ -220,8 +219,11 @@ pub fn DockHost(
                 DockPreviewHandle::Floating { title, icons } => view! {
                     <DockDragPreview title icons />
                 },
-                DockPreviewHandle::Opening { row, shape } => view! {
-                    <DockOpening row shape />
+                DockPreviewHandle::Opening { content, shape } => view! {
+                    <DockOpening content shape />
+                },
+                DockPreviewHandle::Unopened { title, icons } => view! {
+                    <DockUnopened title icons />
                 },
             }}
         />
@@ -1460,15 +1462,14 @@ fn DockBarBandFace(handle: DockBarBandHandle) -> NodeId {
     }
 }
 
-/// The pane a carried tab or pane would be shown in: its row of tabs, over the empty page.
+/// The pane a carried tab or pane would be shown in, over what is there now.
 #[component]
-fn DockOpening(row: NodeId, shape: Memo<DockPlateShape>) -> NodeId {
+fn DockOpening(content: NodeId, shape: Memo<DockPlateShape>) -> NodeId {
     let corners = shape_corners(shape);
     view! {
         <Layers>
             <Frame fill=ColorRole::Background radius=WINDOW_RADIUS corners />
-            <Frame fill=ColorRole::Accent radius=WINDOW_RADIUS corners opacity=DROP_OPACITY />
-            {row}
+            {content}
             <Frame @test_id={"dock.drop"} border={Border::FOCUS} radius=WINDOW_RADIUS corners />
         </Layers>
     }
@@ -1495,6 +1496,21 @@ fn DockDragPreview(title: Prop<String>, icons: Memo<Vec<Glyph>>) -> NodeId {
                     <Text overflow=Overflow::Ellipsis>{title}</Text>
                 </List>
             </Pane>
+        </Frame>
+    }
+}
+
+/// What a tab never opened shows in place of its page while it is carried.
+#[component]
+fn DockUnopened(title: Prop<String>, icons: Memo<Vec<Glyph>>) -> NodeId {
+    view! {
+        <Frame align=Align::Center padding=AWAY_PADDING @test_id="dock.unopened">
+            <List align=Align::Center spacing=AWAY_SPACING>
+                <Show value={move || !icons.with(Vec::is_empty)}>
+                    <TabIcons icons color=TextColor::Muted size=TextSize::Xl3 />
+                </Show>
+                <Text align=TextAlign::Center>{title}</Text>
+            </List>
         </Frame>
     }
 }
