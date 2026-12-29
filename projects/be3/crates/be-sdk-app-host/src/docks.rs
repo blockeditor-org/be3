@@ -9,9 +9,9 @@ use be_lib_stable_hash::{HashMap, HashSet};
 use std::collections::BTreeMap;
 
 use be_sdk_api::{
-    ChildId, DockBarPlacement, DockChild, DockChildEdit, DockChildRequest, DockDeclaration,
-    DockDeclaredChild, DockEdit, DockHold, DockHosted, DockJoined, DockJoinedEdit, DockLeft,
-    DockMessage, DockPlacedBar, DockRefusal, DockRequest, DockTabPath, DockUpdate,
+    ChildId, DockBar, DockBarPlacement, DockChild, DockChildEdit, DockChildRequest,
+    DockDeclaration, DockDeclaredChild, DockEdit, DockHold, DockHosted, DockJoined, DockJoinedEdit,
+    DockLeft, DockMessage, DockPlacedBar, DockRefusal, DockRequest, DockTabPath, DockUpdate,
     EditorInstanceId, HeldTree, MAX_DOCK_NESTING, OwnedTree, ViewId, ViewRef, ViewState,
     dock_prefix, shell_types::DockedTab,
 };
@@ -645,8 +645,12 @@ impl Docks {
 
     /// Whether the instance's view `view` is one of the bars its dock declares.
     pub fn is_bar(&self, instance: EditorInstanceId, view: u64) -> bool {
-        let declared = self.declared.get(&instance);
-        declared.is_some_and(|declared| declared.bar(&DockTabPath::own(view)).is_some())
+        self.bar(instance, view).is_some()
+    }
+
+    /// The bar that is the instance's view `view`, as its dock declares it.
+    pub fn bar(&self, instance: EditorInstanceId, view: u64) -> Option<&DockBar> {
+        self.declared.get(&instance)?.bar(&DockTabPath::own(view))
     }
 
     /// Whether the instance's dock declares its view `view`, as a tab, a dialog, a bar or what an

@@ -14,6 +14,7 @@ beui-dock-state = { path = "../beui-dock-state" }
 beui-view = { path = "../beui-view" }
 beui-reactive = { path = "../beui-reactive" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
+be-lib-ui-types = { path = "../be-lib-ui-types" }
 
 [dev-dependencies]
 beui-core = { path = "../beui-core" }
