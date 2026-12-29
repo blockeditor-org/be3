@@ -1041,6 +1041,7 @@ struct EditorShown
   3 size
   4 hidden
   5 on_canvas
+  6 on_phone
 
 struct EditorState
   1 intrinsic
@@ -1117,7 +1118,7 @@ struct FrameSpec
   3 top_bar
   4 dialog
   5 anchor
-  6 phone
+  6 retired phone
 
 enum HasPopup
   1 Menu
