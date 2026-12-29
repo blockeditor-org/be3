@@ -1022,11 +1022,15 @@ fn press(cx: &Context, press: PointerPress) {
     if !press.touch {
         cx.state.set_caret_handle(false);
     }
-    if let Some(widget) = cx.block_at(press.pos)
-        && cx.on_widget_press.call(widget)
-    {
-        cx.state.set_selecting(false);
-        return;
+    if let Some(widget) = cx.block_at(press.pos) {
+        // A finger may yet scroll: what it is on hears its tap or long press.
+        if press.touch {
+            return;
+        }
+        if cx.on_widget_press.call(widget) {
+            cx.state.set_selecting(false);
+            return;
+        }
     }
     if let Some(line_start) = cx.fold_at(press.pos) {
         let position = cx.state.with_core(|core| core.position(line_start));
@@ -1065,6 +1069,9 @@ fn tap(cx: &Context, press: PointerPress) {
         cx.show_toolbar();
         return;
     }
+    if tap_block(cx, press) {
+        return;
+    }
     if cx.hit(press.pos).is_none() {
         return;
     }
@@ -1077,8 +1084,22 @@ fn tap(cx: &Context, press: PointerPress) {
     }
 }
 
+/// Hands a finger's tap or long press on a block widget to it, and says whether it took it.
+fn tap_block(cx: &Context, press: PointerPress) -> bool {
+    let taken = cx
+        .block_at(press.pos)
+        .is_some_and(|widget| cx.on_widget_press.call(widget));
+    if taken {
+        cx.on_toolbar.call(None);
+    }
+    taken
+}
+
 fn hold(cx: &Context, press: PointerPress) {
     if !press.touch || cx.disabled.get_untracked() || cx.state.grab().is_some() {
+        return;
+    }
+    if tap_block(cx, press) {
         return;
     }
     let inside = cx

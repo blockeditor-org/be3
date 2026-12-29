@@ -845,6 +845,7 @@ mod a_tap_on_a_sliders_track_moves_it_there;
 mod a_tap_on_the_simulated_trackpad_holds_its_press_until_the_double_tap_timer_runs_out;
 mod a_tap_outside_selectable_text_puts_its_toolbar_away;
 mod a_tap_that_has_a_view_focus_its_search_before_it_ends_presses_the_search;
+mod a_tapped_block_widget_keeps_the_caret_where_it_is;
 mod a_tapped_field_opens_the_software_keyboard_and_its_keys_type_into_it;
 mod a_test_id_names_the_copy_that_is_shown;
 mod a_test_id_on_a_choice_option_or_a_menu_item_names_the_row_built_for_it;
@@ -1692,6 +1693,7 @@ pub(crate) fn Area(
     #[prop(default = Vec::new())] remote_cursors: Prop<Vec<unstyled::RemoteTextCursor>>,
     block: Option<RenderFn<usize, NodeId>>,
     selected_widget: Option<RenderFn<usize, NodeId>>,
+    on_widget_press: Callback<usize, bool>,
     on_submit: Callback<()>,
 ) -> NodeId {
     view! {
@@ -1706,6 +1708,7 @@ pub(crate) fn Area(
             remote_cursors
             block
             selected_widget
+            on_widget_press
             on_submit
             geometry={styled::text_area_geometry(
                 styled::TextSize::Base,
