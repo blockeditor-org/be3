@@ -1,6 +1,5 @@
 use be_lib_stable_hash::HashSet;
 
-use be_sdk_beui::Editor;
 use be_sdk_beui::beui::icons::{
     ICON_ARROW_UP, ICON_BOXES, ICON_CHEVRON_DOWN, ICON_CIRCLE_USER_ROUND, ICON_FILE_PLUS_CORNER,
     ICON_REDO_2, ICON_UNDO_2,
@@ -8,6 +7,7 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Key, KeyPhase, NodeId, TextAlign};
+use be_sdk_beui::{Editor, LiveExt};
 use beui::MainPointer;
 use beui::Overflow;
 use uuid::Uuid;
@@ -169,7 +169,7 @@ fn NewButton(adding: Adding) -> NodeId {
     let (here, menu_button) = (NodeRef::new(), NodeRef::new());
     let focus = zoom.focus();
     // A guest makes nothing here (projects/be3/decisions/a_guest_makes_only_its_own_shell.md).
-    let role = editor.watch::<be_sdk_beui::RoleWatch>();
+    let role = editor.host().role().signal();
     let maker = create_memo(move || role.get() != Some(be_sdk_beui::AccountRole::Guest));
     let addable = create_memo(move || {
         focus.with(|focus| {

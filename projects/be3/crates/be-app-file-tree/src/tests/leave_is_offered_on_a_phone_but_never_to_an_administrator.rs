@@ -1,6 +1,5 @@
-use be_sdk_beui::{
-    AccessLevel, AccountRole, BlockCommand, BlockInfo, BlockParent, BlockQuery, RoleWatch,
-};
+use be_sdk_api::RoleWatch;
+use be_sdk_beui::{AccessLevel, AccountRole, BlockCommand, BlockInfo, BlockParent, BlockQuery};
 
 use super::*;
 

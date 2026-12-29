@@ -1,3 +1,4 @@
+use be_sdk_api::WindowsWatch;
 use be_sdk_beui::be_block_content::{EditorView, EditorViewContent, ViewState, ViewStateKind};
 use be_sdk_shell::SavedLayout;
 
@@ -9,7 +10,6 @@ use be_sdk_beui::beui::{NodeId, Rect, Vec2};
 use be_sdk_beui::beui::native::Document;
 use be_sdk_beui::{
     BlockParent, ChildContent, ChildId, EditorHost, HostWindowId, OwnedEditor, Picture,
-    WindowsWatch,
 };
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;

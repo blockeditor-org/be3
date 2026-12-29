@@ -1,5 +1,6 @@
 use super::*;
 
+use crate::desktop::Desktop;
 use be_sdk_api::{HostTrayItem, TrayWatch, WindowsWatch};
 
 #[test]
@@ -7,7 +8,9 @@ fn a_watched_value_wakes_only_the_watchers_of_its_own_watch() {
     let host = EditorHost::default();
     let editor = OwnedEditor::new(host.clone(), Uuid::new_v4());
     let _root = RootScope::new();
-    let (windows, tray) = (editor.watch::<WindowsWatch>(), editor.watch::<TrayWatch>());
+    let desktop = Desktop::of(host.clone());
+    let windows = desktop.windows().or_default().signal();
+    let tray = desktop.tray().or_default().signal();
     let runs = Rc::new(Cell::new(0));
     let counted = create_memo({
         let runs = Rc::clone(&runs);

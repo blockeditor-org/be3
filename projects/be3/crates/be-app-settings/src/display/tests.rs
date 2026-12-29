@@ -1,3 +1,4 @@
+use be_sdk_api::{DesktopBarWatch, DisplaysWatch, PowerWatch, PreferenceSourcesWatch};
 use be_sdk_beui::be_block::display_settings::{DisplayMode, GlassUse, Rotation, ScreenOff};
 use be_sdk_beui::be_block::{
     DisplaySettings, DisplaySettingsContent, Settings, SettingsContent, SettingsProfile,
@@ -8,8 +9,8 @@ use be_sdk_beui::beui::native::Document;
 use be_sdk_beui::beui::native::Shape;
 use be_sdk_beui::beui::{Color32, Key, Modifiers, Vec2};
 use be_sdk_beui::{
-    BlockInfo, BlockParent, DesktopBarWatch, DisplaysWatch, EditorHost, HostDisplay, HostEffects,
-    HostPreferenceSources, OwnedEditor, PowerAvailability, PowerWatch, PreferenceSourcesWatch,
+    BlockInfo, BlockParent, EditorHost, HostDisplay, HostEffects, HostPreferenceSources,
+    OwnedEditor, PowerAvailability,
 };
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;

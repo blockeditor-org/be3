@@ -5,6 +5,7 @@ use be_sdk_beui::beui::icons::{ALL, ICON_SEARCH, named};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Color32, Key, KeyAt, KeyPhase, NodeId, TextAlign};
+use be_sdk_beui::placer::Placer;
 use be_sdk_beui::{BlockQuery, DialogAnswer, Editor, LiveExt};
 use uuid::Uuid;
 
@@ -115,13 +116,13 @@ pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
         }
     });
     let refused = refused.read_only();
-    let host = editor.host();
+    let dialog = Placer::of(editor.host());
     // A sheet answers once it has slid out, as what placed it takes it away then.
     let answered = create_signal(None::<DialogAnswer>);
     let answer = Callback::new(move |answer: DialogAnswer| match sheet {
         // The first answer stays, whatever is pressed while it slides.
         true => answered.update(|first| *first = first.or(Some(answer))),
-        false => host.close_dialog(answer),
+        false => dialog.close(answer),
     });
     let accept = Callback::new(move |()| answer.call(DialogAnswer::Accepted));
     let dismiss = Callback::new(move |()| answer.call(DialogAnswer::Dismissed));
@@ -164,10 +165,10 @@ pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
     }
     match sheet {
         true => {
-            let host = editor.host();
+            let dialog = Placer::of(editor.host());
             on_sheet_gone(move || {
                 if let Some(answer) = answered.get_untracked() {
-                    host.close_dialog(answer);
+                    dialog.close(answer);
                 }
             });
             view! {

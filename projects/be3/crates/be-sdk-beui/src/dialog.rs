@@ -2,6 +2,7 @@ use beui::styled::on_back;
 use std::cell::Cell;
 use std::rc::Rc;
 
+use be_sdk::placer::Placer;
 use be_sdk::{DialogAnswer, DialogFrame, EditorHost};
 use beui::reactive::*;
 use beui::styled::*;
@@ -53,7 +54,7 @@ pub(crate) fn AppDialog(
     create_effect(move || told.handles_dismiss(handled.get()));
     let dismiss = Callback::new(move |()| {
         if !dismissal.dismiss() {
-            host.close_dialog(DialogAnswer::Dismissed);
+            Placer::of(host.clone()).close(DialogAnswer::Dismissed);
         }
     });
     control.set(Some(DialogControl {
@@ -93,7 +94,7 @@ pub(crate) fn SettingsDialog(
     let saved = artifact.saved_settings().signal();
     let unchanged =
         create_memo(move || settings.with(|settings| saved.with(|saved| settings == saved)));
-    let cancel = artifact.editor().host().clone();
+    let cancel = Placer::of(artifact.editor().host().clone());
     let body = content.call();
     view! {
         <DialogBody
@@ -104,7 +105,7 @@ pub(crate) fn SettingsDialog(
                 DialogAction::primary("Apply", move || artifact.apply_settings())
                     .disabled(unchanged),
             ]}
-            on_dismiss={move || cancel.close_dialog(DialogAnswer::Dismissed)}
+            on_dismiss={move || cancel.close(DialogAnswer::Dismissed)}
         >
             {body}
         </DialogBody>

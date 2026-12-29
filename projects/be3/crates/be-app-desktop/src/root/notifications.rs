@@ -3,7 +3,8 @@ mod history;
 mod markup;
 mod toasts;
 
-use be_sdk_beui::desktop;
+use be_sdk_beui::LiveExt;
+use be_sdk_beui::desktop::Desktop;
 use std::cell::{Cell, RefCell};
 use std::hash::{Hash, Hasher};
 use std::time::{Duration, Instant};
@@ -13,7 +14,6 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{
     Editor, NotificationCloseReason, NotificationInbox, NotificationReport, NotificationRequest,
-    NotificationsWatch, ScreenLockedWatch,
 };
 
 use center::{Center, DEFAULT_ACTION, Incoming, Notification};
@@ -75,7 +75,7 @@ pub(crate) struct DesktopNotifications {
     unread: ReadSignal<usize>,
     toasts: ReadSignal<Vec<Toast>>,
     pub(crate) offered: Memo<bool>,
-    locked: Memo<bool>,
+    locked: Memo<Option<bool>>,
     browsing: Signal<bool>,
 }
 
@@ -115,7 +115,8 @@ impl DesktopNotifications {
         });
         let expiry = create_timer(move || shared.try_value().and_then(|shared| shared.tick()));
         shared.with(|shared| shared.expiry.replace(Some(expiry)));
-        let inbox = editor.watch::<NotificationsWatch>();
+        let desktop = Desktop::of(editor.host());
+        let inbox = desktop.notifications().or_default().signal();
         create_effect(move || {
             let inbox = inbox.get();
             if let Some(shared) = shared.try_value() {
@@ -134,8 +135,8 @@ impl DesktopNotifications {
             listed: listed.read_only(),
             unread: unread.read_only(),
             toasts: toasts.read_only(),
-            offered: editor.offered::<NotificationsWatch>(),
-            locked: editor.watch::<ScreenLockedWatch>(),
+            offered: desktop.notifications().is_some().signal(),
+            locked: desktop.screen_locked().signal(),
             browsing,
         }
     }
@@ -152,10 +153,14 @@ impl DesktopNotifications {
         let toasts = self.toasts;
         let locked = self.locked;
         let browsing = self.browsing;
-        create_memo(move || match locked.get() || browsing.get() {
-            true => Vec::new(),
-            false => toasts.get(),
-        })
+        // The host says whether the screen is locked wherever it has notifications. Until then it
+        // may be.
+        create_memo(
+            move || match locked.get() == Some(false) && !browsing.get() {
+                true => toasts.get(),
+                false => Vec::new(),
+            },
+        )
     }
 
     pub(crate) fn browsing(&self) -> Signal<bool> {
@@ -256,13 +261,10 @@ impl Shared {
         let moved = *self.reported.borrow() != kept;
         if received.is_some() || !signals.is_empty() || moved {
             self.reported.replace(kept.clone());
-            self.editor.act(move || {
-                desktop::notifications::guest::report(NotificationReport {
-                    received,
-                    signals,
-                    kept,
-                })
-                .detach()
+            Desktop::of(self.editor.host()).report_notifications(NotificationReport {
+                received,
+                signals,
+                kept,
             });
         }
         wait

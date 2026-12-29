@@ -1,6 +1,7 @@
 use super::*;
+use be_sdk_api::MutesWatch;
 
-use be_sdk_beui::{BlockMute, Failure, MutesWatch, NotifyMode};
+use be_sdk_beui::{BlockMute, Failure, NotifyMode};
 use be_sdk_test::HostCall;
 
 fn choose(fixture: &mut Fixture, words: &str) {

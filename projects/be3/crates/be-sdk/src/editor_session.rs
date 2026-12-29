@@ -580,18 +580,12 @@ impl EditorSession {
             for (group, measurements) in self.host.take_performance() {
                 debug::performance(group, measurements).detach();
             }
-            for (block, access) in self.host.take_simulated_access() {
-                debug::simulate_access(block, access).detach();
-            }
         });
         let mut tell: Vec<ShellMessage> = self.take_told();
         self.report_stopped(&mut tell);
-        flush(instance, &mut tell);
-        for call in self.host.take_acts() {
-            crate::asked::asking(Some(instance), call);
+        if !tell.is_empty() {
+            shell::tell(instance, tell);
         }
-        tell.extend(self.take_told());
-        flush(instance, &mut tell);
         for opening in self.host.take_watch_openings() {
             opening(&self.host, instance);
         }
@@ -1156,13 +1150,6 @@ fn merge_tree(
         held.tree = update.tree;
     }
     held.focus = update.focus;
-}
-
-/// Sends what the editor told the shell, in order.
-fn flush(instance: EditorInstanceId, tell: &mut Vec<ShellMessage>) {
-    if !tell.is_empty() {
-        shell::tell(instance, std::mem::take(tell));
-    }
 }
 
 #[cfg(test)]

@@ -1,5 +1,6 @@
 use super::*;
-use be_sdk_beui::{CapturedChord, CapturedTrigger, InputCapture, InputCaptureWatch, WheelTurn};
+use be_sdk_api::InputCaptureWatch;
+use be_sdk_beui::{CapturedChord, CapturedTrigger, InputCapture, WheelTurn};
 
 #[test]
 fn listening_ends_when_its_picker_closes() {
