@@ -35,7 +35,7 @@ use beui_dock::{
     BarAutoHide, DockBarControl, DockBarDriver, DockBarMove, DockDragStage, DockRequest, bar_menu,
 };
 
-use super::fluid::Springing;
+use super::fluid::{DockCarriedLayer, Springing};
 use super::reveal::DockEdgeBand;
 use super::{
     DockAlign, DockBand, DockBarPlacement, DockDragged, DockEdge, DockMode, DockState, Entry,
@@ -2077,35 +2077,16 @@ pub(super) fn DockBarLifted(dock: State) -> NodeId {
             untrack(|| lifting.drawn.set(None));
         }
     });
-    let anchor = create_memo(move || OverlayAnchor::Point(at.get().unwrap_or(Pos2::ZERO)));
-    let open = create_memo(move || at.with(Option::is_some));
     let level = create_memo(move || {
         let size = lifting.lifted.with(|lift| lift.map(|lift| lift.size));
         let area = Rect::from_min_size(at.get().unwrap_or(Pos2::ZERO), size.unwrap_or(Vec2::ZERO));
         dock.bar_level(area)
     });
-
-    let layer = NodeRef::new();
-    let view = view! {
-        <Overlay
-            @node_ref=&layer
-            anchor={anchor}
-            placement={Placement::Over(0)}
-            takes_input=false
-            inert_below=InertBelow::Nothing
-            level={level}
-            contains_focus=false
-            open={open}
-        >
+    view! {
+        <DockCarriedLayer dock at level>
             <Frame align=Align2::START>{held}</Frame>
-        </Overlay>
-    };
-    create_effect(move || {
-        if open.get() {
-            untrack(|| dock.raise_window(layer));
-        }
-    });
-    view
+        </DockCarriedLayer>
+    }
 }
 
 pub(super) fn shared_key(key: Option<String>, bar: TabId) -> String {
