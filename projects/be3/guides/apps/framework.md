@@ -101,6 +101,14 @@ draws those parts above the view's children and the windows it opens, and backs
 the view with its clear color itself, so a toast or the desktop's volume level
 brings only its own rounded card over a program window, and fades to nothing.
 
+What a view lies on (PROTOCOL.md, `screen-request.effects`) goes through the core as names and bytes: a
+`ShownView` says which effects its host offers under it and what it anchors, and its `Frame` answers with the `EffectSlab`s it left room
+for, in its points. The core scales them to the painting's pixels and sends them with the present, so a frame whose slabs changed
+says it `changed`. A handler of any framework fills them with be-lib-glass-look alone (its `NAME` and a `GlassLook`'s
+`params`) and needs nothing of beui. For beui the platform tells each window its effect (`Windows::set_hosted_effect`)
+and each layer space that of the layers that leave it (`LayerSpace::effect`), and `Report::effects` and `EscapedLayer::slabs` bring back
+`Document::effect_slabs`.
+
 A view knows nothing of monitors; an app that lays out per monitor (the
 desktop's bars) reads `DisplaysWatch`. A panic anywhere in the app stops the
 whole module.
