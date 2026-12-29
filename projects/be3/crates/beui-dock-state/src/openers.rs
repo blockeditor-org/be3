@@ -170,7 +170,8 @@ impl DockState {
         self.back_from(self.stacked_tab()?)
     }
 
-    fn back_from(&self, to: TabId) -> Option<DockStep> {
+    /// `back`, from the page `to`.
+    pub fn back_from(&self, to: TabId) -> Option<DockStep> {
         let shows_with = self.compact_tree_of(to);
         let from = self
             .opened_from(to)
@@ -267,7 +268,7 @@ impl DockState {
     /// Goes back from a page that `closes` as it is left, which its owner sees to, or stays open.
     pub fn go_back(&mut self, closes: bool) -> Option<DockStep> {
         let step = self.back()?;
-        self.show(step.from);
+        self.show_again(step.from);
         if !closes {
             self.forget_opener(step);
         }

@@ -58,6 +58,8 @@ pub struct DockSpec {
     pub outside: Vec<DockOutside>,
     pub unlocked: Vec<DockLock>,
     pub compact: Vec<DockCompact>,
+    /// The tabs whose panes show together (`DockState::together`).
+    pub together: Vec<(String, f32)>,
     pub auto_hidden: Vec<DockBand>,
     /// The pinned group, by its key, that each tab lying out of the one it was declared in may go
     /// back into.
@@ -513,6 +515,7 @@ impl DockState {
         self.invalidate();
         self.groups.clear();
         self.unlocked.clear();
+        self.together.clone_from(&spec.together);
         self.recent.clear();
         self.openers.clear();
         self.surfaces.retain(|surface| surface.id == main);

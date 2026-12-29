@@ -24,10 +24,10 @@ use beui_view::types::{
 use beui_dock_state::*;
 
 use super::{
-    DockBarHandle, DockChromeHandle, DockDragged, DockGripHandle, DockGroupView, DockPlateShape,
-    DockPreviewHandle, DockStripHandle, DockTabBody, DockTabHandle, EDGE_ZONE, GRAB_OFFSET,
-    OUTER_EDGE, OUTER_EDGE_HELD, Splitters, State, arranged, fitted, ground_of, in_window,
-    leaf_key, lines_focus, middle_target, pane_edges, snapped, split_key, strip_menu,
+    DockBarHandle, DockChromeHandle, DockDragged, DockGripHandle, DockGroupView, DockHalfOpened,
+    DockPlateShape, DockPreviewHandle, DockStripHandle, DockTabBody, DockTabHandle, EDGE_ZONE,
+    GRAB_OFFSET, OUTER_EDGE, OUTER_EDGE_HELD, Splitters, State, arranged, fitted, ground_of,
+    in_window, leaf_key, lines_focus, middle_target, pane_edges, snapped, split_key, strip_menu,
 };
 
 /// A place a carried tab or pane can land in the dock: the drop, the state it leaves, the pane that
@@ -393,6 +393,7 @@ impl State {
             }
             DockDrop::Group { leaf, .. } => format!("with {}", named(leaf)),
             DockDrop::Tab { leaf, .. } => format!("in {}", named(leaf)),
+            DockDrop::Half { side } => sides(side).to_owned(),
             DockDrop::Window { .. } => "in a window of its own".to_owned(),
         }
     }
@@ -592,6 +593,25 @@ impl State {
         self.place_now.get()?.get()
     }
 
+    /// The state after the drop on the place a carry of the dock's own is over, and the pane that
+    /// holds what is carried then; tracked.
+    pub(super) fn place_landing(&self) -> Option<(Rc<DockState>, LeafId)> {
+        let place = self.place_over()?;
+        Some((place.after, place.landed?))
+    }
+
+    /// What `leaf`, a pane of the state after a drop, shows of what is carried. Another place, over
+    /// before this pane is gone, may name another pane so.
+    pub(super) fn lands_in(self, leaf: LeafId) -> Memo<Option<Entry>> {
+        create_memo(move |last: Option<&Option<Entry>>| {
+            let place = self.place_over();
+            match place.filter(|place| place.landed == Some(leaf)) {
+                Some(place) => self.lands(&place),
+                None => last.copied().flatten(),
+            }
+        })
+    }
+
     /// The state the dock is drawn as while a carry of its own is over a place: the state
     /// after the drop there; tracked.
     pub(super) fn previewed(&self) -> Option<Rc<DockState>> {
@@ -735,7 +755,7 @@ impl State {
 
     /// The state last drawn in a part made for a drop: dropped, there is no such state any more, and
     /// the part goes with it.
-    fn previewed_last(self) -> Memo<Option<Rc<DockState>>> {
+    pub(super) fn previewed_last(self) -> Memo<Option<Rc<DockState>>> {
         create_memo(move |last: Option<&Option<Rc<DockState>>>| {
             self.previewed().or_else(|| last.cloned().flatten())
         })
@@ -1120,6 +1140,8 @@ pub(super) struct Parting {
     target: Memo<Option<DockShape>>,
     thickness: f32,
     reach: f32,
+    /// What the window covers of the area.
+    covers: ReadSignal<Sides>,
     /// How much larger each item comes to rest than the last layout drew it, for the growth of
     /// the pane around them that it was asked under.
     grows: Grows,
@@ -1168,6 +1190,7 @@ impl Parting {
         shape: Memo<Option<DockShape>>,
         target: Memo<Option<DockShape>>,
         (thickness, reach): (f32, f32),
+        covers: ReadSignal<Sides>,
     ) -> Self {
         let settle = use_settle();
         let moving = create_signal(Rc::new(HashMap::<u64, Moving>::default()));
@@ -1193,11 +1216,49 @@ impl Parting {
             target,
             thickness,
             reach,
+            covers,
             grows: store(std::cell::RefCell::default()),
             within: store(use_context()),
             scale: pixels_per_point(),
             frames,
         }
+    }
+
+    /// Where each pane and splitter lies in `area` (`targets`), those along an edge that is covered
+    /// reaching on beneath it.
+    fn targets(
+        &self,
+        shape: &DockShape,
+        target: Option<&DockShape>,
+        area: Rect,
+    ) -> Vec<(u64, Rect)> {
+        let covers = self.covers.get_untracked();
+        let inner = (-covers).around(area);
+        let mut laid = targets(shape, target, inner, self.splitters());
+        if covers == Sides::ZERO {
+            return laid;
+        }
+        // One shrunk away into an edge goes beneath it whole.
+        let reach = |(min, max): (f32, f32), inner: (f32, f32), outer: (f32, f32)| {
+            let first = min - inner.0 < 0.5;
+            let last = inner.1 - max < 0.5;
+            match (first, last) {
+                (true, false) if max - min < 0.5 => (outer.0, outer.0),
+                (false, true) if max - min < 0.5 => (outer.1, outer.1),
+                _ => (
+                    if first { outer.0 } else { min },
+                    if last { outer.1 } else { max },
+                ),
+            }
+        };
+        for (_, rect) in &mut laid {
+            let x = (rect.min.x, rect.max.x);
+            let y = (rect.min.y, rect.max.y);
+            let x = reach(x, (inner.min.x, inner.max.x), (area.min.x, area.max.x));
+            let y = reach(y, (inner.min.y, inner.max.y), (area.min.y, area.max.y));
+            *rect = Rect::from_min_max(pos2(x.0, y.0), pos2(x.1, y.1));
+        }
+        laid
     }
 
     fn splitters(&self) -> Splitters {
@@ -1224,7 +1285,7 @@ impl Parting {
         if area.width() <= 0.0 && area.height() <= 0.0 {
             return;
         }
-        let laid = targets(shape, target, area, self.splitters());
+        let laid = self.targets(shape, target, area);
         let here = shape.leaves();
         let grown = target.map(|target| edges(target, &|leaf| !here.contains(&leaf)));
         let mut next = HashMap::<u64, Moving>::default();
@@ -1263,6 +1324,22 @@ impl Parting {
         self.moving.set(Rc::default());
     }
 
+    /// The page drawn as the pane `was` is that of `now` from here on.
+    fn goes_on_as(&self, was: LeafId, now: LeafId) {
+        let (was, now) = (leaf_key(was), leaf_key(now));
+        self.drawn.with(|drawn| {
+            let (_, drawn) = &mut *drawn.borrow_mut();
+            if let Some(rect) = drawn.remove(&was) {
+                drawn.insert(now, rect);
+            }
+        });
+        let mut moving = HashMap::clone(&self.moving.get_untracked());
+        if let Some(moved) = moving.remove(&was) {
+            moving.insert(now, moved);
+            self.moving.set(Rc::new(moving));
+        }
+    }
+
     /// Goes on from where a page around it was drawn parted, for the panes of `shape`, which the
     /// drop has now made in it.
     fn go_on(&self, shape: Option<&DockShape>) {
@@ -1293,7 +1370,8 @@ impl Parting {
         moving: &HashMap<u64, Moving>,
         area: Rect,
     ) -> Vec<(u64, Rect)> {
-        let drawn: Vec<(u64, Rect)> = targets(shape, target, area, self.splitters())
+        let drawn: Vec<(u64, Rect)> = self
+            .targets(shape, target, area)
             .into_iter()
             .map(|(key, rect)| match moving.get(&key) {
                 // Past its place a spring still stays in the dock.
@@ -1339,7 +1417,7 @@ impl Parting {
         self.drawn.with(|drawn| {
             let (area, drawn) = &*drawn.borrow();
             let area = Rect::from_min_size(area.min, area.size() + around);
-            targets(&shape, target.as_ref(), area, self.splitters())
+            self.targets(&shape, target.as_ref(), area)
                 .into_iter()
                 .filter_map(|(key, rests)| Some((key, rests.size() - drawn.get(&key)?.size())))
                 .collect()
@@ -1354,11 +1432,35 @@ pub(super) fn parted(
     shape: Memo<Option<DockShape>>,
     target: Memo<Option<DockShape>>,
 ) -> (Parting, Memo<Option<CanvasArrangement>>) {
-    let parting = Parting::new(shape, target, (dock.thickness, dock.reach));
+    let covers = create_signal(Sides::ZERO);
+    parted_beneath(dock, shape, target, covers.read_only())
+}
+
+/// `parted`, where the window `covers` some of the canvas: the panes share the rest of it, and reach
+/// on beneath that.
+pub(super) fn parted_beneath(
+    dock: State,
+    shape: Memo<Option<DockShape>>,
+    target: Memo<Option<DockShape>>,
+    covers: ReadSignal<Sides>,
+) -> (Parting, Memo<Option<CanvasArrangement>>) {
+    let parting = Parting::new(shape, target, (dock.thickness, dock.reach), covers);
     let moves = dock.counts_moving();
     create_effect_on_change(
         move || (shape.get(), target.get()),
-        move |(shape, target), (_, was)| {
+        move |(shape, target), (before, was)| {
+            let stays = before.as_ref().zip(shape.as_ref());
+            let stays = stays.and_then(|(before, shape)| {
+                let (from, to) = dock.stays_through(before, shape)?;
+                let mut before = before.clone();
+                super::halves::put_for(&mut before, from, to);
+                parting.goes_on_as(from, to);
+                Some(before)
+            });
+            if let Some(before) = stays {
+                parting.part(Some(&before), target.as_ref().or(shape.as_ref()));
+                return;
+            }
             // Dropped in a tab, the panes are those of the tree now in it, which goes on from here.
             let made = |leaf: &LeafId| {
                 let here = shape
@@ -1389,6 +1491,7 @@ pub(super) fn parted(
         let shape = shape.get()?;
         let target = target.get();
         let moving = parting.moving();
+        parting.covers.with(|_| ());
         Some(CanvasArrangement::new(move |size| {
             parting.arrange(
                 &shape,
@@ -1706,6 +1809,11 @@ pub(super) fn DockCarriedLayer(
 /// the page it would show.
 #[component]
 fn DockOpened(dock: State, leaf: LeafId) -> NodeId {
+    if dock.mode.get_untracked() == DockMode::Stacked {
+        return view! {
+            <DockHalfOpened dock leaf />
+        };
+    }
     let after = dock.previewed_last();
     let no = create_memo(|| false);
     // Of one carry, whatever makes this pane has its tabs on the same side.
@@ -1723,14 +1831,7 @@ fn DockOpened(dock: State, leaf: LeafId) -> NodeId {
         true => Direction::Horizontal,
         false => Direction::Vertical,
     };
-    // Another place, over before this one is gone, may name another pane `leaf`.
-    let page = create_memo(move |last: Option<&Option<Entry>>| {
-        let place = dock.place_over();
-        match place.filter(|place| place.landed == Some(leaf)) {
-            Some(place) => dock.lands(&place),
-            None => last.copied().flatten(),
-        }
-    });
+    let page = dock.lands_in(leaf);
     let content = view! {
         <List direction spacing=0.0>
             <ListItem length={width}>
