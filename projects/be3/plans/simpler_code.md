@@ -6,7 +6,8 @@ The user agreed to these on a survey of the code, preferring what removes the mo
 a public interface simpler. Each step moves its callers in the same branch, keeps no old name,
 alias or re-export, and changes no behaviour. The parts of the survey that change what the app
 protocol says are steps of projects/be3/plans/a_smaller_app_protocol.md; bars are step 2 of
-projects/be3/plans/a_shared_layout_tree.md.
+projects/be3/plans/a_shared_layout_tree.md, about 1,100 lines for 300 new ones, whose parts 1 and 2 (over half
+of them) come now and whose parts 3 and 4 wait until apps publish their own trees.
 
 The line counts are estimates made by reading.
 

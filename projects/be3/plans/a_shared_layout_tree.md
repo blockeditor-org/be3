@@ -174,8 +174,8 @@ whoever serves the layout interface, never of the host directly, and that a view
       parking in be-sdk-app-host go; `MoveBar`, which starts a drag, stays. Done when the desktop, the workspace and the
       canvas run on it with their host tests passing. Crates: be-sdk-api, be-sdk-app-host, be-sdk-beui*, be-root.
 
-   Parts 1 and 2 remove over half of the lines and change what a person sees. Parts 3 and 4 remove less; what they give is
-   that a bar needs no rule of its own in a join, a restore or an edit, which steps 3 and 4 below build on.
+   Parts 1 and 2 remove over half of the lines and change what a person sees. Parts 3 and 4 wait until apps publish their
+   own trees (step 3): what they give is that a bar needs no rule of its own in a join, a restore or an edit.
 3. **Apps' own trees and foreign tabs.** An app publishes the tree of each tab's body, hears what
    the user changed and saves it; tabs move between trees and change owner, foreign tabs kept as
    opaque ids. Done when a browser-like test app's tabs pop out and dock beside another app's and
