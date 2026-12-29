@@ -47,5 +47,8 @@ fn a_block_made_offline_and_damaged_is_offered_to_discard_once_the_server_is_rea
     wait_until("lists and shows nothing more of it", |held| {
         held.unsent.is_empty() && held.graph.get(block).is_none()
     });
+    wait_until("closed it, and says nothing went wrong", |held| {
+        !held.blocks.contains_key(&block) && !held.graph.fetching() && held.error.is_none()
+    });
     assert!(landing()[0].1.is_empty());
 }
