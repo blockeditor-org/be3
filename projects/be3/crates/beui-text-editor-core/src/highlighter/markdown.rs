@@ -228,6 +228,9 @@ fn list_marker(node: tree_sitter::Node<'_>, source: &[u8]) -> Option<(ListMarker
         let checked = checked == "task_list_marker_checked";
         return Some((ListMarker::Check(checked), task.end_byte()));
     }
+    if let Some(empty) = empty_task(node, source) {
+        return Some(empty);
+    }
     let marker = match bullet {
         true => ListMarker::Bullet,
         false => {
@@ -241,6 +244,21 @@ fn list_marker(node: tree_sitter::Node<'_>, source: &[u8]) -> Option<(ListMarker
         }
     };
     Some((marker, node.end_byte()))
+}
+
+/// The box of the item whose marker is `node` where nothing follows it on its line. GFM has one only
+/// before a paragraph, so the parser reads `- [ ] ` as text in brackets, but it is a task the
+/// person has yet to name.
+fn empty_task(node: tree_sitter::Node<'_>, source: &[u8]) -> Option<(ListMarker, usize)> {
+    let open = skip_spaces(source, node.end_byte(), source.len());
+    let checked = match source.get(open..open + 4)? {
+        b"[ ] " => false,
+        b"[x] " | b"[X] " => true,
+        _ => return None,
+    };
+    let end = skip_spaces(source, open + 4, source.len());
+    matches!(source.get(end), None | Some(b'\r' | b'\n'))
+        .then_some((ListMarker::Check(checked), open + 3))
 }
 
 fn collect_code_blocks(cursor: &mut MarkdownCursor<'_>, blocks: &mut Vec<Range<usize>>) {
