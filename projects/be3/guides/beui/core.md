@@ -595,7 +595,11 @@ them:
   drawn as they are and the colour over them, as a gradient across each faded
   edge (`scene::run`, `scene::lays`). Over anything else only what lies on a
   ramp, and within the damage, goes on an isolated layer, with a
-  destination-in gradient across each faded edge.
+  destination-in gradient across each faded edge. A frame's `clip` records a
+  `Group::Clip`, or with round corners or a turn a `Group::Round`: the renderer
+  clips to its path only the runs it cuts something of (`Rounding::holds`), and a
+  painting keeps it in each primitive's `rounds`. Each shape is cut by itself, so
+  where several overlap on the curve draw an outline over it.
 - **Checking paint.** Tests install beui-devtools' `PaintVerifier` on their
   thread (`beui_core::paint_tools::install_paint_tools`): every frame then
   paints again from scratch and fails when the retained painting differs or

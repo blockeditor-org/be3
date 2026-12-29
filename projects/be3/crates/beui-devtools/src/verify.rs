@@ -7,6 +7,7 @@ use beui_core::fade::Fade;
 use beui_core::frame_output::Moved;
 use beui_core::paint;
 use beui_core::painter::{Shape, placed_shape};
+use beui_core::round::Round;
 use beui_types::NodeId;
 use beui_types::geometry::Region;
 use beui_types::{Pos2, Rect, Vec2};
@@ -143,6 +144,16 @@ impl Walk {
                         let clip = clip.intersect(at.rect(rect));
                         self.parts(display, inner, at, clip, fades, node);
                     }
+                    Group::Round(round) => {
+                        let round = round.scaled(at.scale, at.at);
+                        let clip = clip.intersect(round.bounds());
+                        let mut within = fades.to_vec();
+                        within.push(Masked {
+                            round: Some(round),
+                            ..Masked::NONE
+                        });
+                        self.parts(display, inner, at, clip, &within, node);
+                    }
                     Group::Scroll {
                         viewport,
                         offset,
@@ -160,6 +171,7 @@ impl Walk {
                         within.push(Masked {
                             fade: fade.scaled(at.scale, at.at),
                             opacity,
+                            round: None,
                         });
                         self.parts(display, inner, at, clip, &within, node);
                     }
@@ -323,6 +335,7 @@ impl Compare<'_> {
                 .iter()
                 .map(|mask| Masked {
                     fade: mask.fade.translate(by),
+                    round: mask.round.map(|round| round.translate(by)),
                     ..*mask
                 })
                 .collect();
@@ -373,21 +386,26 @@ impl Compare<'_> {
 struct Masked {
     fade: Fade,
     opacity: f32,
+    round: Option<Round>,
 }
 
 impl Masked {
     const NONE: Self = Self {
         fade: Fade::NONE,
         opacity: 1.0,
+        round: None,
     };
 
     fn is_none(&self) -> bool {
-        self.fade.is_none() && self.opacity >= 1.0
+        self.fade.is_none() && self.opacity >= 1.0 && self.round.is_none()
     }
 
     fn reach(self, other: Self) -> Vec<Rect> {
         match self.opacity == other.opacity {
-            true => self.fade.bands(),
+            true => {
+                let cuts = self.round.into_iter().flat_map(Round::cuts);
+                self.fade.bands().into_iter().chain(cuts).collect()
+            }
             false => vec![Rect::EVERYTHING],
         }
     }

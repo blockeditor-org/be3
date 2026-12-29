@@ -39,7 +39,8 @@ pub struct Primitive {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Round {
     pub rect: [f32; 4],
-    pub radius: f32,
+    /// From its top left corner clockwise.
+    pub radii: [f32; 4],
     pub turn: Turn,
 }
 
@@ -47,7 +48,7 @@ impl Round {
     pub fn scaled(self, scale: f32) -> Self {
         Self {
             rect: self.rect.map(|value| value * scale),
-            radius: self.radius * scale,
+            radii: self.radii.map(|radius| radius * scale),
             turn: self.turn.scaled(scale),
         }
     }
@@ -64,7 +65,7 @@ impl Round {
                 pivot: [self.turn.pivot[0] + by[0], self.turn.pivot[1] + by[1]],
                 angle: self.turn.angle,
             },
-            radius: self.radius,
+            radii: self.radii,
         }
     }
 
@@ -72,7 +73,7 @@ impl Round {
         let (rect, turn) = map.rect(self.rect, self.turn);
         Self {
             rect,
-            radius: self.radius * map.scale,
+            radii: self.radii.map(|radius| radius * map.scale),
             turn,
         }
     }
@@ -764,7 +765,7 @@ impl Painting {
             let (rect, turn) = map.rect([0.0, 0.0, width, height], Turn::NONE);
             Round {
                 rect,
-                radius: placement.corner_radius,
+                radii: [placement.corner_radius; 4],
                 turn,
             }
         });

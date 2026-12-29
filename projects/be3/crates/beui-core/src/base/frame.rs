@@ -58,6 +58,8 @@ pub struct FrameNode {
     /// What the colour variables of what it holds are drawn as.
     palette: Option<Palette>,
     pub fade_edges: Sides,
+    /// Whether it clips what it holds to itself, by its corners.
+    pub clip: bool,
     /// Laid out at no size, drawing nothing, and given no spacing in a list (`Element::collapsed`).
     pub collapsed: bool,
     /// Left out of the accessibility tree, with all it holds.
@@ -141,18 +143,18 @@ impl FrameNode {
             if shows {
                 painter.punch(rect, self.style.radius.least());
             }
-            self.paint_child(doc, painter, rects);
+            self.paint_child(doc, painter, rects, rect);
             self.paint_outline(doc, painter, rect, |outline| outline.over_effect);
             return;
         }
         if !self.style.fill.is_clear() {
             painter.rect_filled(rect, self.style.radius, painter.color(doc, self.style.fill));
         }
-        self.paint_child(doc, painter, rects);
+        self.paint_child(doc, painter, rects, rect);
         self.paint_outline(doc, painter, rect, |_| true);
     }
 
-    fn paint_child(&self, doc: &Document, painter: &Painter, rects: &Rects) {
+    fn paint_child(&self, doc: &Document, painter: &Painter, rects: &Rects, rect: Rect) {
         let Some(child) = self.child else {
             return;
         };
@@ -166,6 +168,14 @@ impl FrameNode {
                 &held
             }
             None => painter,
+        };
+        let cut;
+        let painter = match self.clip {
+            true => {
+                cut = painter.with_round_clip(rect, self.style.radius);
+                &cut
+            }
+            false => painter,
         };
         crate::paint::paint(doc, painter, rects, child);
     }
@@ -317,6 +327,7 @@ impl Default for FrameNode {
             opacity: 1.0,
             palette: None,
             fade_edges: Sides::ZERO,
+            clip: false,
             collapsed: false,
             inert: false,
             surface: false,
@@ -459,7 +470,14 @@ impl Element for FrameNode {
             if self.moves {
                 doc.hold_child(child, content.min);
             }
-            crate::layout::layout(doc, painter, child, content.translate(self.laid_by), out);
+            let content = content.translate(self.laid_by);
+            match self.clip {
+                true => {
+                    let within = painter.with_clip_rect(outer.translate(self.laid_by));
+                    crate::layout::layout(doc, &within, child, content, out);
+                }
+                false => crate::layout::layout(doc, painter, child, content, out),
+            }
         }
     }
 
@@ -636,6 +654,7 @@ impl Element for FrameNode {
                 (self.palette).map_or("none", Palette::name).to_owned(),
             ),
             ("fade edges", sides_label(self.fade_edges)),
+            ("clip", self.clip.to_string()),
         ]
     }
 
@@ -866,6 +885,12 @@ impl Document {
     pub fn set_frame_fade_edges(&mut self, frame: NodeOf<FrameNode>, edges: Sides) {
         if self.arena.get_as::<FrameNode>(frame).fade_edges != edges {
             self.arena.paint_mut_as::<FrameNode>(frame).fade_edges = edges;
+        }
+    }
+
+    pub fn set_frame_clip(&mut self, frame: NodeOf<FrameNode>, clip: bool) {
+        if self.arena.get_as::<FrameNode>(frame).clip != clip {
+            self.arena.get_mut_as::<FrameNode>(frame).clip = clip;
         }
     }
 
