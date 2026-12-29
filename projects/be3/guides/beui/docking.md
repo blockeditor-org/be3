@@ -113,9 +113,7 @@ changes.
 `SavedDockLayout::of(snapshot)`, the nodes of the app protocol's layout tree and its
 `DockArranged`. Saved: what each tab is declared as beside its id in the dock (which differ once a
 tab of a dock joined below has the number), the tree, the
-order tabs were shown, history, what is unlocked, bars (with what `DockArranged` cannot
-say of them, `SavedBarPlace`: a pane of a dock joined below and the bar's slot) and compact
-sizes. Not saved: a
+order tabs were shown, history, what is unlocked, bars and compact sizes. Not saved: a
 switch in progress, fullscreen, window snaps, hidden windows and dock dialogs.
 
 **Documents.** A tab's key names the tab, not what it shows. Lists that open what they name into
