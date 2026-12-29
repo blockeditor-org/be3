@@ -18,7 +18,7 @@ use beui_components_styled::empty_state::{EmptyState, LoadingLate};
 use beui_components_styled::pressable::Pressable;
 use beui_components_styled::sheet::ModalSheet;
 use beui_components_styled::text::{Icon, Text, TextColor, TextStyle, provide_on_glass};
-use beui_components_styled::theme::{ThemeKind, use_theme};
+use beui_components_styled::theme::use_theme;
 use beui_components_styled::tokens::{CornerSet, Padding, Size, Space, Stroke};
 use beui_components_styled::{Grid, List};
 use beui_components_unstyled as unstyled;
@@ -113,16 +113,16 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
         true => 0.0,
         false => named_below.get(),
     });
-    let theme = use_theme().kind;
+    let lined = use_theme().lined;
     let fade_length = BAR_MARGIN.px() + FADE_BEHIND.px();
     let covers = create_signal(Sides::ZERO);
-    let fade = create_memo(move || match theme.get() {
-        ThemeKind::EPaper => Sides::ZERO,
-        _ => Sides::ZERO.bottom(covers.get().top + fade_length),
+    let fade = create_memo(move || match lined.get() {
+        true => Sides::ZERO,
+        false => Sides::ZERO.bottom(covers.get().top + fade_length),
     });
-    let veil = create_memo(move || match theme.get() {
-        ThemeKind::EPaper => 1.0,
-        _ => VEIL,
+    let veil = create_memo(move || match lined.get() {
+        true => 1.0,
+        false => VEIL,
     });
     // Over the page lie what it fades into above the bar, where a phone's clock is too, and the bar,
     // which takes what is pressed between its buttons.

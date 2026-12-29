@@ -114,10 +114,16 @@ pub(crate) fn TextInputFrame(
     let keyboard = use_document_keyboard();
     let focused = create_memo(move || focused.get() && keyboard.get());
     let raised = create_memo(move || !plain.get() || focused.get() || hovered.get());
+    let theme = use_theme();
     let border = create_memo(move || {
-        raised
-            .get()
-            .then(|| Border::new(field_border(disabled.get(), focused.get(), hovered.get())))
+        raised.get().then(|| {
+            Border::new(field_border(
+                &theme,
+                disabled.get(),
+                focused.get(),
+                hovered.get(),
+            ))
+        })
     });
     let fill = create_memo(move || match (raised.get(), disabled.get()) {
         (false, _) => ColorRole::None,
@@ -206,7 +212,7 @@ fn BrowserFieldColors(children: Child) -> NodeId {
             ("color", theme.text),
             ("caret-color", theme.accent),
             ("--beui-placeholder", theme.text_muted),
-            ("--beui-selection", theme.accent_soft),
+            ("--beui-selection", theme.selection),
         ] {
             escape.style(
                 property,

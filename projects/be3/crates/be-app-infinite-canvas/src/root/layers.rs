@@ -84,7 +84,7 @@ fn LayerRow(state: CanvasState, reorder: ReorderHandle<Uuid, Uuid>, id: Uuid) ->
         false => TextColor::Default,
     });
     let fill = create_memo(move || match selected.get() {
-        true => ColorRole::AccentSoft,
+        true => ColorRole::Picked,
         false => ColorRole::None,
     });
     let toggle = move || state.set_hidden(id, !hidden.get_untracked());

@@ -7,9 +7,7 @@ use beui_view::reactive::{
 };
 use beui_view::types::{Align2, Color32, Effect, EffectPart, Sides, ThemeKind};
 
-use crate::frame::{
-    Border, ColorRole, Radius, border_outline, fill_color, focus_outline, over_insets, rounded,
-};
+use crate::frame::{Border, ColorRole, Radius, filled, focus_outline, over_insets, rounded};
 use crate::state_shade::StateShade;
 use crate::text::TextColor;
 use crate::theme::use_theme;
@@ -27,8 +25,10 @@ pub enum Material {
     Bar,
     /// Tabs.
     Chrome,
-    /// The chosen or focused one of them.
+    /// The chosen one of them, or one held down.
     Active,
+    /// One of them that has a notice, or is carried.
+    Marked,
     /// Menus and popovers.
     Panel,
     /// What closes a window.
@@ -61,11 +61,12 @@ fn plus(light: [f32; 3], more: [f32; 3]) -> [f32; 3] {
 }
 
 impl Material {
-    pub const ALL: [Material; 8] = [
+    pub const ALL: [Material; 9] = [
         Material::Plate,
         Material::Bar,
         Material::Chrome,
         Material::Active,
+        Material::Marked,
         Material::Panel,
         Material::Danger,
         Material::Seam,
@@ -79,6 +80,7 @@ impl Material {
             Material::Bar => "bar",
             Material::Chrome => "chrome",
             Material::Active => "active",
+            Material::Marked => "marked",
             Material::Panel => "panel",
             Material::Danger => "danger",
             Material::Seam => "seam",
@@ -91,7 +93,8 @@ impl Material {
         match (self, hovered) {
             (Material::None, _) => ColorRole::None,
             (Material::Plate, _) => ColorRole::Background,
-            (Material::Active, _) => ColorRole::AccentSoft,
+            (Material::Active, _) => ColorRole::Picked,
+            (Material::Marked, _) => ColorRole::AccentSoft,
             (Material::Seam | Material::Cut, _) => ColorRole::Border,
             (Material::Danger, true) => ColorRole::DangerSoft,
             (Material::Chrome | Material::Panel, true) => ColorRole::State(StateShade::Hover),
@@ -138,14 +141,14 @@ impl Material {
         let plate = (self == Material::Plate).then_some(background);
         // `held` counts on these: what is written on a pane is to be readable over any page.
         let stain = match (self, light) {
-            (Material::Active | Material::Bar | Material::Plate, false) => {
+            (Material::Active | Material::Marked | Material::Bar | Material::Plate, false) => {
                 GlassStain::AtMost(0.075)
             }
             (Material::Panel, false) => GlassStain::AtMost(0.085),
             (_, false) => GlassStain::AtMost(0.105),
             (Material::Bar | Material::Plate, true) => GlassStain::None,
             (Material::Panel, true) => GlassStain::AtLeast(0.44),
-            (Material::Active, true) => GlassStain::AtLeast(0.58),
+            (Material::Active | Material::Marked, true) => GlassStain::AtLeast(0.58),
             (_, true) => GlassStain::AtLeast(0.40),
         };
         let grey = |color: [f32; 3]| match oled {
@@ -157,9 +160,9 @@ impl Material {
         let glow = match (self, light, oled) {
             (Material::Danger, _, _) if hovered => [0.40, 0.03, 0.035],
             (Material::Danger, false, _) => [0.14, 0.012, 0.016],
-            (Material::Active, false, true) => [0.032; 3],
-            (Material::Active, false, false) => [0.030, 0.052, 0.110],
-            (Material::Active, true, _) => [0.10; 3],
+            (Material::Active | Material::Marked, false, true) => [0.032; 3],
+            (Material::Active | Material::Marked, false, false) => [0.030, 0.052, 0.110],
+            (Material::Active | Material::Marked, true, _) => [0.10; 3],
             (Material::Chrome | Material::Panel, false, false) => [0.011, 0.016, 0.026],
             _ => NO_LIGHT,
         };
@@ -202,14 +205,14 @@ impl Material {
 /// other that can be read there (`held`), and the colour it has. On e-paper, where nothing is half
 /// drawn, it is muted.
 pub(crate) fn unavailable(disabled: Memo<bool>) -> (Memo<TextColor>, Memo<f32>) {
-    let theme = use_theme().kind;
-    let color = create_memo(move || match (disabled.get(), theme.get()) {
-        (true, ThemeKind::EPaper) => TextColor::Muted,
+    let lined = use_theme().lined;
+    let color = create_memo(move || match (disabled.get(), lined.get()) {
+        (true, true) => TextColor::Muted,
         _ => TextColor::Default,
     });
-    let strength = create_memo(move || match (disabled.get(), theme.get()) {
-        (true, ThemeKind::EPaper) | (false, _) => 1.0,
-        (true, _) => UNAVAILABLE,
+    let strength = create_memo(move || match (disabled.get(), lined.get()) {
+        (true, true) | (false, _) => 1.0,
+        (true, false) => UNAVAILABLE,
     });
     (color, strength)
 }
@@ -325,10 +328,11 @@ pub fn Pane(
 ) -> NodeId {
     let theme = use_theme();
     let over_page = use_context::<OverPage>().is_some();
-    let fill = fill_color(
-        Prop::dynamic(move || material.get().fill(hovered.get())),
-        theme,
-    );
+    let hover = hovered.clone();
+    let made = material.clone();
+    let fill = Prop::dynamic(move || made.get().fill(hover.get()));
+    let around = fill.clone();
+    let (fill, palette, border) = filled(fill, border, theme);
     let effect = Prop::dynamic(move || {
         if solid {
             return None;
@@ -344,8 +348,7 @@ pub fn Pane(
         )?;
         Some(Effect { name: NAME, part })
     });
-    let border = border_outline(border, theme);
-    let outline = focus_outline(focus, Prop::Static(Stroke::None), border, theme);
+    let outline = focus_outline(focus, Prop::Static(Stroke::None), around, border, theme);
     let radius = rounded(radius, corners);
     let width = width.map(Length::px);
     let height = height.map(Length::px);
@@ -361,6 +364,7 @@ pub fn Pane(
                 effect
                 radius
                 outline
+                palette
                 takes_insets
                 on_insets
             >
@@ -377,6 +381,7 @@ pub fn Pane(
                 effect
                 radius
                 outline
+                palette
                 takes_insets
                 on_insets
             />

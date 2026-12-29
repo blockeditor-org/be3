@@ -17,6 +17,7 @@ use beui_components_styled::frame::{ColorRole, Frame, Radius};
 use beui_components_styled::place::{AtPlace, Place};
 use beui_components_styled::scroll::Scroll;
 use beui_components_styled::text::{Icon, Text, TextColor, TextSize};
+use beui_components_styled::theme::{control_border, use_theme};
 use beui_components_styled::tokens::{Padding, Size, Space, Stroke};
 use beui_view::types::{Align, Align2, Direction, Justify};
 
@@ -106,10 +107,12 @@ fn KeyboardBar() -> NodeId {
 
 fn key_fill(pressed: bool, latch: Latch, active: bool, faded: bool, role: Role) -> ColorRole {
     match (pressed, latch, active) {
+        (true, Latch::Locked, _) => ColorRole::State(StateShade::AccentActive),
         (true, _, _) => ColorRole::State(StateShade::Pressed),
         _ if faded => ColorRole::None,
         (_, Latch::Locked, _) => ColorRole::Accent,
-        (_, Latch::Latched, _) | (_, _, true) => ColorRole::AccentSoft,
+        (_, Latch::Latched, _) => ColorRole::AccentSoft,
+        (_, _, true) => ColorRole::Picked,
         _ if role == Role::Normal => ColorRole::Control,
         _ => ColorRole::Surface,
     }
@@ -145,9 +148,16 @@ fn KeyCap(handle: KeyCapHandle) -> NodeId {
         )
     });
     let locked = create_memo(move || latch.get() == Latch::Locked);
+    let line = control_border(&use_theme());
+    let border = create_memo(move || {
+        line.get().map(|line| match latch.get() {
+            Latch::Latched => line.width(Stroke::Focus),
+            _ => line,
+        })
+    });
     view! {
         <Frame padding=GAP>
-            <Frame fill radius=Radius::Sm>
+            <Frame fill border radius=Radius::Sm>
                 <Layers>
                     <Label handle slot=Slot::Center locked align=Align2::CENTER />
                     <Label
@@ -342,7 +352,7 @@ fn EmojiTab(
                 view! {
                     <Frame
                         fill={move || match (selected.get(), button.hovered.get()) {
-                            (true, _) => ColorRole::AccentSoft,
+                            (true, _) => ColorRole::Picked,
                             (false, true) => ColorRole::State(StateShade::Hover),
                             (false, false) => ColorRole::None,
                         }}

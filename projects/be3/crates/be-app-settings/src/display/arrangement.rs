@@ -371,7 +371,7 @@ fn ArrangedTile(
                         width={width}
                         height={height}
                         fill={move || match is_main.get() {
-                            true => ColorRole::AccentSoft,
+                            true => ColorRole::Picked,
                             false => ColorRole::Surface,
                         }}
                         border={Border::DEFAULT}

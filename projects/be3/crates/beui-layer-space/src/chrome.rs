@@ -747,7 +747,7 @@ fn Button(part: Part, rect: Prop<Rect>, hot: Prop<bool>, on: Prop<bool>) -> Canv
     };
     let lit = on.clone();
     let fill = move || match (on.get(), hot.get()) {
-        (true, _) => ColorRole::AccentSoft,
+        (true, _) => ColorRole::Picked,
         (false, true) => ColorRole::State(StateShade::Hover),
         (false, false) => ColorRole::None,
     };

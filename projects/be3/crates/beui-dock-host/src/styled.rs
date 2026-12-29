@@ -360,7 +360,7 @@ fn TabPiece(
     };
     let material = create_memo(
         move || match (dragged.get() || noticed.get(), selected.get()) {
-            (true, _) => Material::Active,
+            (true, _) => Material::Marked,
             (false, true) => Material::Plate,
             (false, false) => Material::Chrome,
         },
@@ -752,7 +752,7 @@ fn DockDialogFace(handle: DockDialogHandle) -> NodeId {
     } = handle;
     let width = create_memo(move || Size::Custom(size.get().x + 2.0 * PLATE_EDGE.px()));
     let material = create_memo(move || match notice.with(Option::is_some) {
-        true => Material::Active,
+        true => Material::Marked,
         false => Material::Bar,
     });
     let height = title_row();

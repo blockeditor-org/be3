@@ -1,4 +1,5 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
+use crate::state_shade::StateShade;
 use beui_view::types::Overflow;
 
 use crate::form::in_form;
@@ -7,7 +8,7 @@ use crate::scroll::Scroll;
 use crate::search_list::SearchField;
 use crate::sheet::AnchoredSheet;
 use crate::text::{Icon, Text, TextColor, use_text_room};
-use crate::theme::{field_border, use_tap_height};
+use crate::theme::{field_border, use_tap_height, use_theme};
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{ChoiceItem, PopupHandle, SelectOptionHandle, SelectTriggerHandle};
@@ -82,8 +83,10 @@ fn TriggerFace(
             placeholder => placeholder,
         })
     });
+    let theme = use_theme();
     let border = create_memo(move || {
         Some(Border::new(field_border(
+            &theme,
             disabled.get(),
             focused.get(),
             hovered.get(),
@@ -199,8 +202,8 @@ fn SelectPanel(popup: PopupHandle) -> NodeId {
 
 fn option_background(highlighted: bool, hovered: bool) -> ColorRole {
     match (highlighted, hovered) {
-        (true, _) => ColorRole::AccentSoft,
-        (false, true) => ColorRole::Surface,
+        (true, _) => ColorRole::Picked,
+        (false, true) => ColorRole::State(StateShade::Hover),
         (false, false) => ColorRole::None,
     }
 }

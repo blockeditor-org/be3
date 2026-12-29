@@ -1,7 +1,6 @@
 use std::hash::Hash;
 
 use super::{OUTLINE_WIDTH, RenameField, highlight, mute, part_id};
-use crate::focus_ring::FocusRing;
 use crate::frame::{Frame, Radius};
 use crate::list::List;
 use crate::scroll::Scroll;
@@ -78,33 +77,32 @@ where
     let picture = create_memo(move || Length::Size(size.get().picture()));
     let leading = leading.call(handle);
     view! {
-        <FocusRing focused={focused} radius=Radius::Md>
-            <unstyled::CollectionEntryArea>
-                <Frame
-                    @test_id={part_id(named, "row")}
-                    padding={Padding::all(TILE_PADDING)}
-                    radius=Radius::Md
-                    fill={fill}
-                    border={border}
-                >
-                    <Frame width height>
-                        <List align=Align::Center justify=Justify::Center spacing=Space::Xs>
-                            <Frame width={picture} height={picture} align=Align2::CENTER>
-                                <List spacing=Space::None>{leading}</List>
+        <unstyled::CollectionEntryArea>
+            <Frame
+                @test_id={part_id(named, "row")}
+                padding={Padding::all(TILE_PADDING)}
+                radius=Radius::Md
+                fill={fill}
+                border={border}
+                focus={focused}
+            >
+                <Frame width height>
+                    <List align=Align::Center justify=Justify::Center spacing=Space::Xs>
+                        <Frame width={picture} height={picture} align=Align2::CENTER>
+                            <List spacing=Space::None>{leading}</List>
+                        </Frame>
+                        <Show value={editing} fallback={move || content.call(handle)}>
+                            <Frame width=Length::FILL>
+                                <RenameField
+                                    @test_id={part_id(named, "rename")}
+                                    height={use_text_room(RENAME_HEIGHT)}
+                                    padding=Space::Xs
+                                />
                             </Frame>
-                            <Show value={editing} fallback={move || content.call(handle)}>
-                                <Frame width=Length::FILL>
-                                    <RenameField
-                                        @test_id={part_id(named, "rename")}
-                                        height={use_text_room(RENAME_HEIGHT)}
-                                        padding=Space::Xs
-                                    />
-                                </Frame>
-                            </Show>
-                        </List>
-                    </Frame>
+                        </Show>
+                    </List>
                 </Frame>
-            </unstyled::CollectionEntryArea>
-        </FocusRing>
+            </Frame>
+        </unstyled::CollectionEntryArea>
     }
 }
