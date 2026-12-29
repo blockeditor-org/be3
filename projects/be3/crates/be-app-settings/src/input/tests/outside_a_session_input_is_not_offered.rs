@@ -1,9 +1,10 @@
 use super::*;
 use be_sdk_beui::beui::Vec2;
+use be_sdk_beui::testing::Host;
 
 #[test]
 fn outside_a_session_input_is_not_offered() {
-    let mut elsewhere = open(EditorHost::default());
+    let mut elsewhere = open(Host::default());
     assert!(
         !elsewhere.shown("input.layout"),
         "only a Linux session takes input settings"

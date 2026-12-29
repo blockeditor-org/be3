@@ -1,6 +1,8 @@
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::be_block_content::EditorView;
-use be_sdk_beui::{BlockInfo, BlockParent, EditorHost, OwnedEditor};
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
+use be_sdk_beui::{BlockInfo, BlockParent};
 use be_sdk_test::BeuiTest;
 use be_type_workspace::WorkspaceContent;
 
@@ -9,9 +11,9 @@ use super::*;
 #[test]
 fn a_workspace_is_shown_with_what_it_holds_already_listed() {
     let tree = Uuid::new_v4();
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_view_block(Some(tree));
-    let mut test = BeuiTest::<FileTreeRoot>::new(OwnedEditor::new(host.clone(), tree));
+    let mut test = BeuiTest::<FileTreeRoot>::new(open(&host, tree));
     let note = |parent: Uuid| {
         BlockInfo::new(
             Uuid::new_v4(),

@@ -16,14 +16,12 @@ use be_root_desk::{Around, Desk};
 use be_sdk_api::ChildDocks;
 use be_sdk_api::shell_types::ActionOf;
 use be_sdk_api::{
-    AnchorSpace, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, ChildTree,
-    DockDeclaration, DockHold, DockMessage, DockNodeId, DockRefusal, DockRequest, DockTabEvent,
-    DockTabPath, DockTreeNode, DockUpdate, EditorInstanceId, HostTransform, Insets, Occluder,
-    TopBar, Vec2 as ViewVec2,
+    AnchorSpace, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, DockMessage,
+    DockTabPath, DockUpdate, EditorInstanceId, HostTransform, Insets, Occluder, TopBar,
+    Vec2 as ViewVec2,
 };
 use be_sdk_beui_dock::{
-    BodyOf, ChildBody, DockBarRoom, HostsChildren, Placed, RunAction, host_child, keyboard_asks,
-    stacked, tab_menu,
+    BodyOf, ChildBody, DockBarRoom, Placed, RunAction, host_child, keyboard_asks, stacked, tab_menu,
 };
 use be_sdk_beui_root::{Canvas, CanvasPart};
 use be_sdk_root::{DockAsk, Hosted, Interceptor, OUTERMOST, Piece, RootBody, WindowAsk};
@@ -70,7 +68,7 @@ pub(super) struct RootDock {
 
 #[derive(Default)]
 struct Held {
-    docks: RefCell<ChildDocks>,
+    docks: Rc<RefCell<ChildDocks>>,
     bodies: RefCell<Vec<Rc<Body>>>,
     /// The id each body is placed under, by what it shows: the same each time that is built, while
     /// the session declares it.
@@ -103,41 +101,6 @@ struct Body {
     focused: Cell<bool>,
     /// How far from each of its edges the dock draws over it, as a stacked dock its bar.
     covered: ReadSignal<Sides>,
-}
-
-impl HostsChildren for Held {
-    fn declared(&self, child: ChildId) -> Option<Rc<DockDeclaration>> {
-        self.docks.borrow().declared(child)
-    }
-
-    fn trees(&self, child: ChildId) -> Vec<ChildTree> {
-        self.docks.borrow().trees(child)
-    }
-
-    fn take_edited(&self, child: ChildId) -> bool {
-        self.docks.borrow_mut().take_edited(child)
-    }
-
-    fn change(
-        &self,
-        tree: u64,
-        put: Vec<DockTreeNode>,
-        gone: Vec<DockNodeId>,
-    ) -> Result<(), DockRefusal> {
-        self.docks.borrow_mut().change(tree, put, gone).map(|_| ())
-    }
-
-    fn take_requests(&self, child: ChildId) -> Vec<DockRequest> {
-        ChildDocks::take_requests(&self.docks, child)
-    }
-
-    fn host(&self, child: ChildId, hold: DockHold) {
-        self.docks.borrow_mut().host(child, hold);
-    }
-
-    fn tell(&self, child: ChildId, event: DockTabEvent) {
-        self.docks.borrow_mut().tell(child, event);
-    }
 }
 
 impl Held {
@@ -785,7 +748,7 @@ fn SessionDock(held: Rc<Held>, heard: Trigger, opened: Signal<HashSet<ChildId>>)
         .expect("a DockHost offers its slot");
     let picking = Rc::clone(&held);
     let run: RunAction = Rc::new(move |of, id| picking.picked.borrow_mut().push((of, id)));
-    let docks: Rc<dyn HostsChildren> = held.clone();
+    let docks = Rc::clone(&held.docks);
     let hosting = Rc::clone(&docks);
     let body = RenderFn::new(move |ChildBody { shown, of, .. }: ChildBody| {
         if of == BodyOf::Tab {

@@ -1,15 +1,14 @@
 use be_lib_stable_hash::HashMap;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use be_block_content::{BlockMetadata, Definition, Entries};
+use be_block_content::{BlockMetadata, Entries};
 use be_lib_ready::{Pending, Ready};
 use be_sdk_api::blocks::BlockSubject;
 use be_sdk_api::{AccessLevel, BlockParent, BlockQuery, BlockSize};
 use uuid::Uuid;
 
-use crate::host::Waker;
 use crate::live::{Live, Subject, Told};
 use crate::state::{Counted, Subscription};
 
@@ -191,7 +190,7 @@ pub enum GraphCommand {
     },
     Define {
         id: Uuid,
-        /// The id `EditorHost::step_changes` takes it back by, if it may.
+        /// The id `Editor::step_changes` takes it back by, if it may.
         change: Option<Uuid>,
         key: Uuid,
         value: Option<Vec<u8>>,
@@ -206,20 +205,20 @@ pub enum GraphCommand {
 #[derive(Default)]
 pub(crate) struct GraphState {
     /// What the editor watches through `block-watch`, but for what it watches as a whole
-    /// (`EditorHost::take_block_subjects`).
+    /// (`Host::take_block_subjects`).
     pub(crate) watches: Counted<BlockSubject>,
     results: RefCell<HashMap<BlockQuery, Ready<Vec<BlockInfo>>>>,
     retired: RefCell<VecDeque<(BlockQuery, Vec<BlockInfo>)>>,
     known: RefCell<HashMap<Uuid, BlockInfo>>,
     commands: RefCell<Vec<GraphCommand>>,
-    /// The sizes the host said of the blocks each query lists, while `BlockGraph::block_size`
+    /// The sizes the host said of the blocks each query lists, while `Editor::block_size`
     /// follows one.
     sizes: RefCell<HashMap<BlockQuery, HashMap<Uuid, BlockSize>>>,
     pub(crate) told: Rc<Told>,
 }
 
 impl GraphState {
-    fn watch(&self, query: BlockQuery) -> Subscription {
+    pub(crate) fn watch(&self, query: BlockQuery) -> Subscription {
         let subject = BlockSubject::Blocks(query);
         if !self.watches.holds(&subject) {
             let mut retired = self.retired.borrow_mut();
@@ -318,13 +317,13 @@ impl GraphState {
         self.told.tell();
     }
 
-    fn failing(&self) -> bool {
+    pub(crate) fn failing(&self) -> bool {
         let results = self.results.borrow();
         let mut results = results.values();
         results.any(|result| matches!(result, Err(Pending::Failed(_))))
     }
 
-    fn result<T>(&self, query: BlockQuery, read: impl FnOnce(&Vec<BlockInfo>) -> T) -> Ready<T> {
+    pub(crate) fn result<T>(&self, query: BlockQuery, read: impl FnOnce(&Vec<BlockInfo>) -> T) -> Ready<T> {
         match self.results.borrow().get(&query) {
             Some(Ok(blocks)) => Ok(read(blocks)),
             Some(Err(why)) => Err(why.clone()),
@@ -334,6 +333,17 @@ impl GraphState {
 
     pub(crate) fn known(&self, id: Uuid) -> Option<BlockInfo> {
         self.known.borrow().get(&id).cloned()
+    }
+
+    pub(crate) fn access(&self, id: Uuid) -> AccessLevel {
+        let known = self.known.borrow();
+        known.get(&id).map_or(AccessLevel::None, |info| info.access)
+    }
+
+    pub(crate) fn size(&self, query: BlockQuery, id: Uuid) -> Ready<Option<BlockSize>> {
+        let sizes = self.sizes.borrow();
+        let sizes = sizes.get(&query).ok_or(Pending::Loading)?;
+        Ok(sizes.get(&id).copied())
     }
 
     /// Asks `command` of the host. What it makes or names is known so at once, so an editor
@@ -395,208 +405,12 @@ fn order(blocks: &Ready<Vec<BlockInfo>>) -> Result<Vec<Uuid>, &Pending> {
     Ok(blocks.iter().map(|block| block.id).collect())
 }
 
-#[derive(Clone)]
-pub struct BlockGraph {
-    pub(crate) graph: Rc<GraphState>,
-    pub(crate) waker: Waker,
-    pub(crate) account: Rc<Cell<Uuid>>,
-}
-
-impl BlockGraph {
-    pub fn account_id(&self) -> Uuid {
-        self.account.get()
-    }
-
-    pub fn create<C: be_block_content::BlockContent>(
-        &self,
-        content: &C,
-        parent: BlockParent,
-    ) -> Uuid {
-        self.create_with(
-            C::CONTENT_TYPE,
-            Some(content.written()),
-            parent,
-            BlockMetadata::default(),
-        )
-    }
-
-    pub fn create_named<C: be_block_content::BlockContent>(
-        &self,
-        content: &C,
-        parent: BlockParent,
-        name: impl Into<String>,
-    ) -> Uuid {
-        self.create_with(
-            C::CONTENT_TYPE,
-            Some(content.written()),
-            parent,
-            BlockMetadata::named(name),
-        )
-    }
-
-    pub fn create_with(
-        &self,
-        block_type: Uuid,
-        content: Option<be_lib_parts::WrittenContent>,
-        parent: BlockParent,
-        metadata: BlockMetadata,
-    ) -> Uuid {
-        self.create_at(Uuid::now_v7(), block_type, content, parent, metadata, false)
-    }
-
-    /// Creates a block with the id given. With `owner_only`, only this account reads it, on any
-    /// of its devices: a settings kind whose type says `KindVisibility::Owner`, made in the
-    /// account's own settings.
-    pub fn create_at(
-        &self,
-        id: Uuid,
-        block_type: Uuid,
-        content: Option<be_lib_parts::WrittenContent>,
-        parent: BlockParent,
-        metadata: BlockMetadata,
-        owner_only: bool,
-    ) -> Uuid {
-        self.graph.push(GraphCommand::Create {
-            id,
-            block_type,
-            parent,
-            defined: metadata.defined,
-            content,
-            owner_only,
-        });
-        self.waker.wake();
-        id
-    }
-
-    /// Makes a block under `parent` of the type that takes `file`, a file the host stored for
-    /// the editor (one dropped on it), named after it and reusing its part: the host's types
-    /// say which type takes it, by its name and first bytes, so the block is known by its type
-    /// only once the host lists it.
-    pub(crate) fn create_of_file(&self, file: &crate::StoredFile, parent: BlockParent) -> Uuid {
-        let id = Uuid::now_v7();
-        self.graph.push(GraphCommand::CreateOfFile {
-            id,
-            parent,
-            name: file.name.clone(),
-            stored: be_sdk_api::ops::encode(&file.stored),
-        });
-        self.waker.wake();
-        id
-    }
-
-    pub fn set_parent(&self, id: Uuid, parent: BlockParent) {
-        self.graph.push(GraphCommand::SetParent { id, parent });
-        self.waker.wake();
-    }
-
-    /// Names the block, or clears its name; refuses a name past
-    /// `be_block_content::metadata::MAX_NAME_BYTES` (a rename shows why), where one taken from
-    /// content is cut to it first (`metadata::clip_name`). Answers the change's id, for
-    /// `EditorHost::step_changes`.
-    pub fn set_name(&self, id: Uuid, name: Option<String>) -> Result<Uuid, String> {
-        use be_block_content::metadata::{MAX_NAME_BYTES, name_too_long};
-        if name
-            .as_ref()
-            .is_some_and(|name| name.len() > MAX_NAME_BYTES)
-        {
-            return Err(name_too_long());
-        }
-        let change = Uuid::now_v7();
-        let named = be_block_content::NAME.definition(name.as_ref());
-        self.define_as(id, Some(change), named);
-        Ok(change)
-    }
-
-    pub fn define(&self, id: Uuid, definition: Definition) {
-        self.define_as(id, None, definition);
-    }
-
-    fn define_as(&self, id: Uuid, change: Option<Uuid>, (key, value): Definition) {
-        self.graph.push(GraphCommand::Define {
-            id,
-            change,
-            key,
-            value,
-        });
-        self.waker.wake();
-    }
-
-    /// The blocks `query` finds.
-    pub fn blocks(&self, query: BlockQuery) -> BlockList {
-        self.listed(
-            query,
-            Subject::Block(BlockSubject::Blocks(query)),
-            Vec::clone,
-        )
-    }
-
-    /// The ids of the blocks `query` finds, in order: it changes as they or their order do, and
-    /// not when only what is known of one does (its name), which `info` tells of that block alone.
-    pub fn block_ids(&self, query: BlockQuery) -> Live<Ready<Vec<Uuid>>> {
-        self.listed(query, Subject::Order(query), |blocks| {
-            blocks.iter().map(|block| block.id).collect()
-        })
-    }
-
-    fn listed<T: 'static>(
-        &self,
-        query: BlockQuery,
-        subject: Subject,
-        read: fn(&Vec<BlockInfo>) -> T,
-    ) -> Live<Ready<T>> {
-        let held = self.graph.watch(query);
-        self.waker.wake();
-        let graph = Rc::clone(&self.graph);
-        Live::awaited(&self.graph.told, subject, move || graph.result(query, read)).held_by(held)
-    }
-
-    /// The size of block `id`, one of those `query` lists, which the host is asked for of all of
-    /// them together: none where it cannot say. It changes with every edit in the block or below
-    /// it: follow it only while something shows or sorts by it.
-    pub fn block_size(&self, query: BlockQuery, id: Uuid) -> Live<Ready<Option<BlockSize>>> {
-        let subject = BlockSubject::Sizes(query);
-        if !self.graph.watches.holds(&subject) {
-            self.waker.wake();
-        }
-        let held = self.graph.watches.hold(subject);
-        let graph = Rc::clone(&self.graph);
-        Live::awaited(&self.graph.told, Subject::Size(query, id), move || {
-            let sizes = graph.sizes.borrow();
-            let sizes = sizes.get(&query).ok_or(Pending::Loading)?;
-            Ok(sizes.get(&id).copied())
-        })
-        .held_by(held)
-    }
-
-    /// What is known of block `id`, from whatever listed it: this asks for nothing.
-    pub fn info(&self, id: Uuid) -> Live<Option<BlockInfo>> {
-        let graph = Rc::clone(&self.graph);
-        Live::new(&self.graph.told, Subject::Info(id), move || graph.known(id))
-    }
-
-    pub fn access(&self, id: Uuid) -> Live<AccessLevel> {
-        let graph = Rc::clone(&self.graph);
-        Live::new(&self.graph.told, Subject::Info(id), move || {
-            let known = graph.known.borrow();
-            known.get(&id).map_or(AccessLevel::None, |info| info.access)
-        })
-    }
-
-    /// Whether the host failed to list something the editor watches, which it asks for again as
-    /// `EditorHost::try_again` says so: read where what failed is shown, so that it offers to try
-    /// again only where that helps.
-    pub fn failing(&self) -> Live<bool> {
-        let graph = Rc::clone(&self.graph);
-        Live::new(&self.graph.told, Subject::Failing, move || graph.failing())
-    }
-}
-
-/// The blocks a query lists (`BlockGraph::blocks`).
+/// The blocks a query lists (`Editor::blocks`).
 pub type BlockList = Live<Ready<Vec<BlockInfo>>>;
 
 /// A full-text search over names and content (projects/be3/guides/blocks/host.md, "Search"): words, `"quoted
 /// phrases"`, the last word a prefix, over everything the account views or within a block's tree.
-/// `EditorHost::search` answers it again whenever an index it read changes.
+/// `Editor::search` answers it again whenever an index it read changes.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct Search {
     pub text: String,

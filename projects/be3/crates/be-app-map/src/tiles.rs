@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 use be_sdk_beui::network::{Request, Response};
-use be_sdk_beui::{EditorHost, Task, Waker};
+use be_sdk_beui::{Editor, Task, Waker};
 pub(crate) use be_worker_map::TileId;
 use be_worker_map::{Job, TILES, TileRaster};
 use serde::Deserialize;
@@ -208,7 +208,7 @@ impl TileWorker {
         }
     }
 
-    pub(crate) fn dispatch(&mut self, host: &EditorHost) {
+    pub(crate) fn dispatch(&mut self, editor: Editor) {
         let tile_source = match &self.lookup {
             Lookup::Read(tile_source) => Some(tile_source.clone()),
             Lookup::Reading(_) => None,
@@ -216,11 +216,11 @@ impl TileWorker {
             Lookup::Unread => {
                 let answer = Rc::clone(&self.lookup_answer);
                 let waker = self.waker.clone();
-                let tile_json = host
+                let tile_json = editor
                     .fetch(Request::get(TILE_JSON))
                     .map(|answer| answer.and_then(Response::success))
                     .and_then(Response::json::<TileJson>);
-                let task = host.then(tile_json, move |result| {
+                let task = editor.then(tile_json, move |result| {
                     let tile_source = result
                         .map_err(|failure| format!("the tile source could not be read: {failure}"))
                         .and_then(TileSource::from_tile_json);
@@ -239,11 +239,11 @@ impl TileWorker {
             };
             let fetched = Rc::clone(&self.fetched);
             let waker = self.waker.clone();
-            let tile = host
+            let tile = editor
                 .fetch(Request::get(tile_source.url(id)))
                 .map(|answer| answer.and_then(Response::success))
                 .and_then(Response::bytes);
-            let task = host.then(tile, move |result| {
+            let task = editor.then(tile, move |result| {
                 fetched
                     .borrow_mut()
                     .push((id, result.map_err(|failure| failure.to_string())));
@@ -262,7 +262,7 @@ impl TileWorker {
             });
             let rasterized = Rc::clone(&self.rasterized);
             let waker = self.waker.clone();
-            host.then(async { Some(tile.await) }, move |tile| {
+            editor.then(async { Some(tile.await) }, move |tile| {
                 rasterized
                     .borrow_mut()
                     .push((id, tile.and_then(|tile| tile)));
@@ -281,7 +281,7 @@ impl TileWorker {
         }
     }
 
-    pub(crate) fn poll(&mut self, host: &EditorHost) -> Vec<TileResult> {
+    pub(crate) fn poll(&mut self, editor: Editor) -> Vec<TileResult> {
         let mut results = Vec::new();
         let answer = self.lookup_answer.borrow_mut().take();
         match answer {
@@ -327,7 +327,7 @@ impl TileWorker {
                 results.push(TileResult { id, result });
             }
         }
-        self.dispatch(host);
+        self.dispatch(editor);
         results
     }
 }

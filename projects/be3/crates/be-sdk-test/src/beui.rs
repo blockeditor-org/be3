@@ -24,9 +24,11 @@ use be_sdk_beui::FromEditor;
 use be_sdk_beui::be_block_content::{EditorViewContent, LiveEdit, Merge};
 use be_sdk_beui::headless::{Adopted, HeadlessApp};
 use be_sdk_beui::surface::Surface;
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::ShownPresence;
 use be_sdk_beui::{
-    AppEditor, BeuiRoot, ChildMode, ChildPlacement, ChildStatus, CreationCore, EditorHost,
-    EditorInstanceId, Occluder, OwnedEditor, PeerPresence, ShownPresence, ViewChange,
+    AppEditor, BeuiRoot, ChildMode, ChildPlacement, ChildStatus, Creation, EditorInstanceId,
+    Occluder, OpenRequest, OwnedEditor, PeerPresence, ViewChange,
 };
 use be_wasm_sandbox_api::held::embed::Call as HeldCall;
 use beui::native::Document;
@@ -106,7 +108,7 @@ pub struct AskedPreview {
 /// own frame too, unless given inside `in_one_frame`; `step` paints a frame with exactly the
 /// events it is given. Whatever the app sends the host is kept for the `take_*` methods;
 /// `clear_calls` drops it. Calls such as `set_view` queue what be-host would send; setting the
-/// same state on the `EditorHost` directly skips the protocol and is overwritten by the
+/// same state on the `Host` directly skips the protocol and is overwritten by the
 /// session on the next frame.
 pub struct BeuiTest<A: BeuiRoot + AppEditor> {
     app: HeadlessApp,
@@ -114,7 +116,7 @@ pub struct BeuiTest<A: BeuiRoot + AppEditor> {
     instance: EditorInstanceId,
     opened: OpeningKind,
     preview: bool,
-    host: EditorHost,
+    host: Host,
     store: ContentStore,
     size: Vec2,
     scale_factor: f32,
@@ -213,11 +215,11 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         Self::on(Adopted::Editor(editor, None))
     }
 
-    /// A test of the editor on `block`, with a default `EditorHost` that may edit.
+    /// A test of the editor on `block`, with a default `Host` that may edit.
     pub fn editing(block: Uuid) -> Self {
-        let host = EditorHost::default();
+        let host = Host::default();
         host.set_editable(true);
-        Self::new(OwnedEditor::new(host, block))
+        Self::new(open(&host, block))
     }
 
     pub fn with_view(
@@ -233,7 +235,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// (`BlockCommand::TellHost`).
     pub fn joined(block: Uuid) -> Self {
         Self::open(
-            EditorHost::default(),
+            Host::default(),
             OpeningKind::Join(be_sdk_api::OpenJoin {
                 block_id: block,
                 block_type: Uuid::nil(),
@@ -246,11 +248,11 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     }
 
     /// A test of the app's host component on `block` (`opening-kind.host`), with an
-    /// `EditorHost` that may edit: never given a screen, it runs on each step as be-host runs
+    /// `Host` that may edit: never given a screen, it runs on each step as be-host runs
     /// it. `hear_member` tells it of its channel's members, and `take_block_commands` reads
     /// what it tells them (`BlockCommand::TellMember`).
     pub fn hosting(block: Uuid) -> Self {
-        let host = EditorHost::default();
+        let host = Host::default();
         host.set_editable(true);
         let open = OpeningKind::Host(be_sdk_api::OpenHost {
             block_id: block,
@@ -265,9 +267,9 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
 
     pub fn creation() -> Self {
         let open = OpeningKind::Creation(OpenCreation {
-            template: CreationCore::MAIN.to_owned(),
+            template: Creation::MAIN.to_owned(),
         });
-        Self::open(EditorHost::default(), open, None, Vec::new())
+        Self::open(Host::default(), open, None, Vec::new())
     }
 
     /// Asks a creation dialog for its block, as the host does once the person accepted it.
@@ -280,13 +282,13 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         }
     }
 
-    pub fn picker(host: EditorHost, request: be_sdk_beui::OpenPicker) -> Self {
+    pub fn picker(host: Host, request: be_sdk_beui::OpenPicker) -> Self {
         Self::open(host, OpeningKind::Picker(request), None, Vec::new())
     }
 
     pub fn picker_beside<B: BeuiRoot + AppEditor>(
         beside: &BeuiTest<B>,
-        host: EditorHost,
+        host: Host,
         request: be_sdk_beui::OpenPicker,
     ) -> Self {
         SHARED_STORE.with(|shared| *shared.borrow_mut() = Some(beside.store.clone()));
@@ -306,7 +308,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
 
     pub fn rename_beside<B: BeuiRoot + AppEditor>(
         beside: &BeuiTest<B>,
-        host: EditorHost,
+        host: Host,
         block: Uuid,
         sheet: Option<u32>,
     ) -> Self {
@@ -324,7 +326,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
 
     /// A test of the Export dialog `request` opens, as the host runs it in the app of the
     /// source's editor. Hold the source's content (`hold(Some(source), ..)`) before it runs.
-    pub fn export(host: EditorHost, request: be_sdk_beui::OpenExport) -> Self {
+    pub fn export(host: Host, request: be_sdk_beui::OpenExport) -> Self {
         let mut test = Self::open(host, OpeningKind::Export(request), None, Vec::new());
         test.app_catalog();
         test
@@ -364,14 +366,14 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// it runs on each step as the stack runs it.
     pub fn keeping(artifact: OpenArtifact, data: Vec<u8>) -> Self {
         let open = OpeningKind::Artifact(artifact);
-        Self::open(EditorHost::default(), open, None, data)
+        Self::open(Host::default(), open, None, data)
     }
 
     /// Opens the root as the dialog of the settings `data` of `artifact`. It has no screen until
     /// `show_settings`: which of its opening and its screens comes first varies.
     pub fn settings(artifact: OpenArtifact, data: Vec<u8>) -> Self {
         let open = OpeningKind::ArtifactSettings(artifact);
-        Self::open(EditorHost::default(), open, None, data)
+        Self::open(Host::default(), open, None, data)
     }
 
     pub fn show_settings(&mut self) {
@@ -381,18 +383,19 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// Opens the root on the block of the editor `adopted` holds.
     fn on(adopted: Adopted) -> Self {
         let (Adopted::Editor(editor, _) | Adopted::Preview(editor)) = &adopted;
-        let host = editor.host();
+        let editor = **editor;
+        let host = be_sdk_beui::testing::host(editor);
         let open = OpeningKind::Block(OpenBlock {
             block_id: editor.block_id(),
             block_type: host.block_type().unwrap_or_default(),
-            view_block: host.view_block(),
-            page_origin: host.page_origin(),
-            host_palette: Surface::of(host.clone()).host_palette(),
+            view_block: editor.view_block(),
+            page_origin: editor.page_origin(),
+            host_palette: Surface::of(editor).host_palette(),
         });
         Self::open(host, open, Some(adopted), Vec::new())
     }
 
-    fn open(host: EditorHost, open: OpeningKind, adopted: Option<Adopted>, data: Vec<u8>) -> Self {
+    fn open(host: Host, open: OpeningKind, adopted: Option<Adopted>, data: Vec<u8>) -> Self {
         beui_core::paint_tools::install_paint_tools(Some(std::rc::Rc::new(
             beui_devtools::PaintVerifier::new(),
         )));
@@ -410,7 +413,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             .unwrap_or_else(|| ContentStore::new(host.organization_id()));
         let instance = store.next_instance();
         app.adopt::<A>(instance, host.clone(), adopted);
-        let blocks = host.graph();
+        let known = host.clone();
         let manifest =
             be_sdk_manifest::manifest_from_json(A::MANIFEST).expect("the app's manifest parses");
         let types = manifest.block_types.iter();
@@ -419,7 +422,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             host.clone(),
             block.filter(|_| !matches!(open, OpeningKind::Join(_))),
             types.map(|declared| declared.content_type()).collect(),
-            move |block| blocks.info(block).current().is_some(),
+            move |block| known.knows(block),
         );
         let (account_id, organization_id, client_id) =
             (host.account_id(), host.organization_id(), host.client_id());
@@ -641,8 +644,13 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         block_of(&self.opened)
     }
 
-    pub fn host(&self) -> &EditorHost {
+    pub fn host(&self) -> &Host {
         &self.host
+    }
+
+    pub fn editor(&self) -> be_sdk_beui::Editor {
+        let editor = self.app.editor(self.instance);
+        editor.expect("the editor is open")
     }
 
     pub fn store(&self) -> ContentStore {
@@ -1279,7 +1287,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         }
     }
 
-    /// The state of an artifact block the editor watches (`EditorHost::artifact`).
+    /// The state of an artifact block the editor watches (`Editor::artifact`).
     pub fn set_artifact(&mut self, block: Uuid, state: Option<be_sdk_api::ArtifactState>) {
         self.link.offer_artifact(block, state);
     }
@@ -1809,7 +1817,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         })
     }
 
-    /// The failures the editor reported for the host to show (`EditorHost::report_failure`),
+    /// The failures the editor reported for the host to show (`Editor::report_failure`),
     /// in the order it reported them.
     pub fn take_reported_failures(&mut self) -> Vec<String> {
         self.take_shell_messages(|call| match call {
@@ -1819,7 +1827,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     }
 
     /// How often the editor had the host try again what it could not list
-    /// (`EditorHost::try_again`).
+    /// (`Editor::try_again`).
     pub fn take_tries_again(&mut self) -> usize {
         self.take_shell_messages(|call| matches!(call, ShellMessage::TryAgain).then_some(()))
             .len()
@@ -1947,7 +1955,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         })
     }
 
-    /// Each Export dialog the editor asked the host for (`EditorHost::export_block_with`): its
+    /// Each Export dialog the editor asked the host for (`Editor::export_block_with`): its
     /// block and what it runs.
     pub fn take_export_requests(&mut self) -> Vec<(Uuid, be_sdk_api::ExportRequest)> {
         self.take_sent_calls(|sent| match sent {
@@ -2084,7 +2092,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.fetches.has_sent()
     }
 
-    /// The requests the editor sent with `EditorHost::fetch` since the last call, each
+    /// The requests the editor sent with `Editor::fetch` since the last call, each
     /// whole as it asked; answer each with `respond` or `fail_fetch`.
     pub fn take_fetches(&mut self) -> Vec<crate::Fetch> {
         self.fetches.take_sent()
@@ -2108,7 +2116,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.answer_fetches();
     }
 
-    /// The links the editor opened with `EditorHost::open_url` since the last call.
+    /// The links the editor opened with `Editor::open_url` since the last call.
     pub fn take_opened_urls(&mut self) -> Vec<String> {
         std::mem::take(&mut self.fetches.opened)
     }
@@ -2581,7 +2589,7 @@ fn roundtrip<T: be_wasm_schema::Encode + for<'any> be_wasm_schema::Decode<'any>>
 }
 
 /// What `A`'s manifest says its editor can do, as be-sdk hands it the editor it opens
-/// (`EditorHost::capabilities`): its first editor's, which a root several editors share is given
+/// (`Surface::capabilities`): its first editor's, which a root several editors share is given
 /// alike.
 fn capabilities<A: AppEditor>() -> be_sdk_descriptors::EditorCapabilities {
     let manifest =

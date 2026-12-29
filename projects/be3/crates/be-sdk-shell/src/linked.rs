@@ -102,7 +102,7 @@ pub(crate) fn LinkedBar(
                                 return;
                             };
                             if let Some(container) = info.container {
-                                workspace.host().unlink_block(info.item.id, container);
+                                workspace.editor().unlink_block(info.item.id, container);
                             }
                         }}
                     />
@@ -171,7 +171,7 @@ pub(crate) fn ReferenceMenu(
                         <Show value={failed}>
                             <MenuItem
                                 label="Try again"
-                                on_click={move || workspace.host().try_again()}
+                                on_click={move || workspace.editor().try_again()}
                             />
                         </Show>
                     }}

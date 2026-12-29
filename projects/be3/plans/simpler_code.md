@@ -12,19 +12,6 @@ The line counts are estimates made by reading.
 
 ## Steps
 
-### 2. One object an app talks to
-
-Today `EditorHost`, `EditorCore` (be-sdk), `Editor` and `Blocks` (be-sdk-beui) overlap.
-`EditorHost` has 231 public functions. Of these, 3 have no caller, 11 have only tests, about 50 are called
-only inside be-sdk, and 25 are queues to drain (`take_...`) beside a signal that says the same.
-
-At the end an app has one `Editor`. What it may ask is a method, what it may read is a `Live<T>` (the
-value now, and a callback when it changes), and what happens is a callback, not a queue. The whole
-interface, what becomes of each function of today and the steps to build it are in
-projects/be3/plans/one_editor.md.
-
-1,000 to 1,500 lines.
-
 ### 7. be-host-stack: one way from a call to the store
 
 A call from the core or an editor goes through a public function (177 of them, many only wrapping a

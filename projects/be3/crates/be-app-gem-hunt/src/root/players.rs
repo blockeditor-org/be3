@@ -1,10 +1,10 @@
 use std::rc::Rc;
 
-use be_sdk_beui::ChannelEvent;
 use be_sdk_beui::Editor;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
+use be_sdk_beui::{ChannelEvent, keep};
 use be_type_gem_hunt::CELLS;
 
 use super::field::{Field, Look};
@@ -17,7 +17,7 @@ pub fn Players(editor: Editor) -> NodeId {
     // Whether a host answered, and the world as it last told it.
     let open = create_signal(false);
     let board = create_signal(None::<Board>);
-    editor.on_channel(move |event| match event {
+    keep(editor.on_channel(move |event| match event {
         ChannelEvent::Open(_) => open.set(true),
         ChannelEvent::Closed => {
             open.set(false);
@@ -28,7 +28,7 @@ pub fn Players(editor: Editor) -> NodeId {
                 board.set(Some(told));
             }
         }
-    });
+    }));
     let looks = create_memo(move || {
         board.with(|board| {
             let playing = open.get() && board.as_ref().is_some_and(|board| !board.over());

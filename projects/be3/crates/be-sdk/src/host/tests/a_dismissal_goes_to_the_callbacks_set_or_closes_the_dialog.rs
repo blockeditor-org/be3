@@ -9,8 +9,9 @@ use crate::surface::Surface;
 
 #[test]
 fn a_dismissal_goes_to_the_callbacks_set_or_closes_the_dialog() {
-    let host = EditorHost::default();
-    let surface = Surface::of(host.clone());
+    let host = Host::default();
+    let owner = crate::testing::open(&host, Uuid::nil());
+    let surface = Surface::of(*owner);
     let heard = Rc::new(Cell::new(0));
     let listen = || {
         let heard = Rc::clone(&heard);

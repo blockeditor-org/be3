@@ -23,7 +23,8 @@ use be_sdk_beui::beui::dock::{DockNode, DockPane, DockWindow, DockWindowOpening,
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Vec2, vec2};
-use be_sdk_beui::{Editor, Loaded};
+use be_sdk_beui::desktop::Desktop;
+use be_sdk_beui::{Editor, EditorExt, Loaded};
 use be_sdk_beui::{HostPanel, HostWindowId};
 use be_sdk_shell::{
     BlockTab, PanelWindow, ProgramWindow, UnshownWindows, WindowDialog, Workspace, WorkspaceDialogs,
@@ -87,7 +88,7 @@ fn DesktopShell(editor: Editor) -> NodeId {
 #[component]
 fn DesktopBody(workspace: Workspace) -> NodeId {
     let surface = NodeRef::new();
-    workspace.editor().content(&surface);
+    workspace.editor().frame(&surface);
     let layout = workspace.layout();
     let program_windows = workspace.program_tabs();
     let windows = DeskWindows::new(workspace);
@@ -98,7 +99,7 @@ fn DesktopBody(workspace: Workspace) -> NodeId {
     let editor = workspace.editor();
     let programs_panel = ProgramsPanel::new(workspace);
     let launches = programs_panel.launches();
-    let keyed = workspace.desktop().media().is_some().signal();
+    let keyed = create_memo(move || Desktop::of(workspace.editor()).media().get().is_some());
     let notifications = DesktopNotifications::new(editor);
     let status = create_memo(move || {
         let bar = ShellBar::STATUS.tab();

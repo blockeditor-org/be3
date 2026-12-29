@@ -1,10 +1,11 @@
 use super::*;
+use be_sdk_beui::testing::Host;
 
 #[test]
 fn the_glass_setting_shows_only_where_it_does_something() {
     assert!(!Harness::new().says("Glass"), "the host draws none");
 
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_watched::<PreferenceSourcesWatch>(&HostPreferenceSources {
         effects: HostEffects::Slow,
         ..Default::default()

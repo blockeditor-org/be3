@@ -1,5 +1,7 @@
 use super::*;
-use be_sdk::EditorHost;
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
+
 use be_sdk_api::shell_types::ShellMessage;
 use be_sdk_api::{ChildId, MenuAction, MenuEntry, ViewState};
 
@@ -7,8 +9,8 @@ use be_sdk_api::{ChildId, MenuAction, MenuEntry, ViewState};
 /// each enabled as its editor says, and a pick of the child's runs there.
 #[test]
 fn a_childs_action_and_its_placers_of_one_name_stay_two() {
-    let host = EditorHost::default();
-    let editor = crate::editor::OwnedEditor::new(host.clone(), Uuid::nil());
+    let host = Host::default();
+    let editor = open(&host, Uuid::nil());
     let _root = RootScope::new();
     let details = ViewState {
         actions: vec![be_sdk::Action {

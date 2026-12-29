@@ -6,7 +6,7 @@ use beui::reactive::*;
 use beui::styled::*;
 use beui::{Color32, NodeId};
 
-use crate::{BlockList, BlockQuery, ChildTarget, Editor, LiveExt};
+use crate::{BlockList, BlockQuery, ChildTarget, Editor, LiveExt, OpenRequest};
 
 #[derive(Clone, Default, PartialEq)]
 pub struct BlockDisplay {
@@ -41,8 +41,6 @@ pub fn watch_block_label(
 ) -> ReadSignal<BlockDisplay> {
     let shown = create_signal(BlockDisplay::default());
     let opened = RefCell::new(None::<(ChildTarget, BlockList)>);
-    let blocks = editor.blocks();
-    let catalog = editor.host();
     create_binding(move || {
         let Some(next) = target.get() else {
             opened.borrow_mut().take();
@@ -51,13 +49,13 @@ pub fn watch_block_label(
         };
         let mut list = opened.borrow_mut();
         if list.as_ref().is_none_or(|(current, _)| *current != next) {
-            *list = Some((next, blocks.blocks(BlockQuery::Block(next.id))));
+            *list = Some((next, editor.blocks(BlockQuery::Block(next.id))));
         }
         let info = list
             .as_ref()
             .and_then(|(_, list)| list.get().ok()?.into_iter().next());
         drop(list);
-        let types = catalog.block_types().get();
+        let types = editor.block_types().get();
         let resolved = info.is_some();
         let label = match &info {
             Some(info) => info.label(types.as_ref()),
@@ -88,7 +86,6 @@ pub fn BlockLink(
 ) -> NodeId {
     let target = block.memo();
     let shown = watch_block_label(editor, target);
-    let host = editor.host();
     let label = move || {
         let name = shown.with(|shown| shown.name.clone());
         match name.is_empty() {
@@ -98,7 +95,7 @@ pub fn BlockLink(
     };
     let open = move || {
         if let Some(target) = target.get_untracked() {
-            host.open_block(target.id, target.block_type);
+            editor.open(OpenRequest::of(target.id, target.block_type));
         }
     };
     view! {

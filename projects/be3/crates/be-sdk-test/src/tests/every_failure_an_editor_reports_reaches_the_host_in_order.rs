@@ -8,9 +8,8 @@ struct FailingRoot;
 impl BeuiRoot for FailingRoot {
     #[component]
     fn View(editor: Editor) -> Root {
-        let host = editor.host();
-        host.report_failure("The first thing failed.");
-        host.report_failure("The second thing failed.");
+        editor.report_failure("The first thing failed.");
+        editor.report_failure("The second thing failed.");
         view! {
             <Root>
                 <Text>"Failing"</Text>

@@ -1,9 +1,11 @@
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use std::cell::RefCell;
 
 use be_sdk_beui::beui::dock::TabId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::{List, Root, Space, Text};
-use be_sdk_beui::{BlockInfo, BlockQuery, Editor};
+use be_sdk_beui::{BlockInfo, BlockQuery, Editor, OpenRequest};
 use be_sdk_shell::Workspace;
 
 use super::*;
@@ -47,9 +49,9 @@ fn file(index: u128, name: &str) -> BlockInfo {
 
 #[test]
 fn renaming_a_tabs_block_wakes_only_that_tabs_title() {
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_editable(true);
-    let owner = OwnedEditor::new(host.clone(), Uuid::from_u128(0x3a_0001));
+    let owner = open(&host, Uuid::from_u128(0x3a_0001));
     let editor = *owner;
     let mut test = BeuiTest::<WorkspaceUiRoot>::with_view(owner, move || {
         view! {

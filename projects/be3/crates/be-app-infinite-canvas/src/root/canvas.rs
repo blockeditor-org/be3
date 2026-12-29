@@ -12,7 +12,7 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{
     KeyPress, NodeId, PointerPress, Pos2, Rect, Vec2, pos2, reactive::Painter,
 };
-use be_sdk_beui::{ChildBlock, ChildMode, ChildState, ChildTarget, LiveExt};
+use be_sdk_beui::{ChildBlock, ChildMode, ChildState, ChildTarget, EditorExt, LiveExt};
 use uuid::Uuid;
 
 use crate::geometry::*;

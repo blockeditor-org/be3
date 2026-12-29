@@ -91,7 +91,7 @@ pub(super) fn KeyPicker(
         }
         .to_owned()
     });
-    let pressable = Desktop::of(editor.host()).remaps().is_some().signal();
+    let pressable = create_memo(move || Desktop::of(editor).remaps().get().is_some());
     let tabs = create_memo(move || match pressable.get() {
         true => vec![Tab::Press, Tab::Mouse, Tab::AllKeys],
         false => vec![Tab::Mouse, Tab::AllKeys],
@@ -126,7 +126,7 @@ pub(super) fn KeyPicker(
     create_effect(move || {
         if capturing.get() {
             capture.set(InputCapture::default());
-            keep(Desktop::of(editor.host()).on_input_captured(move |seen| capture.set(seen)));
+            keep(Desktop::of(editor).on_input_captured(move |seen| capture.set(seen)));
         }
     });
     // A capture ends with what it caught, so listening on past a wheel turn

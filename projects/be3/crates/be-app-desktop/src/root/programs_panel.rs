@@ -7,7 +7,7 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::window_origin;
 use be_sdk_beui::beui::{Key, NodeId, Rect};
-use be_sdk_beui::{Editor, PickAnchor};
+use be_sdk_beui::{Editor, EditorExt, PickAnchor};
 use be_sdk_shell::Workspace;
 use beui::KeyAt;
 use uuid::Uuid;

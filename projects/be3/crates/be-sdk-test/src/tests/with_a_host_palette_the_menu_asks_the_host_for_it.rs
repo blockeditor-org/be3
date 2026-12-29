@@ -1,4 +1,6 @@
 use be_sdk_api::PaletteMode;
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use beui::Vec2;
 use beui::styled::Root;
 use beui::{Key, Modifiers};
@@ -22,10 +24,10 @@ impl BeuiRoot for PaletteRoot {
 
 #[test]
 fn with_a_host_palette_the_menu_asks_the_host_for_it() {
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_editable(true);
     host.set_host_palette(true);
-    let mut test = BeuiTest::<PaletteRoot>::new(OwnedEditor::new(host, Uuid::new_v4()))
+    let mut test = BeuiTest::<PaletteRoot>::new(open(&host, Uuid::new_v4()))
         .with_size(Vec2::new(390.0, 800.0))
         .on_phone();
 

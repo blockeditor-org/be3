@@ -1,4 +1,6 @@
 use super::*;
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use beui::dock::{DockAlign, DockBarPlacement, DockEdge};
 
 /// Its account's settings are out of reach, so its dock opens as it is made. What moves in it is
@@ -16,10 +18,10 @@ fn a_dock_whose_settings_may_open_later_keeps_nothing_until_they_do() {
     let listed = BlockInfo::new(settings, Settings::CONTENT_TYPE, BlockParent::Root);
     let mut away = listed.clone();
     away.out_of_reach = true;
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_editable(true);
     host.set_block_type(STANDALONE_TYPE);
-    let mut test = BeuiTest::<StandaloneRoot>::new(OwnedEditor::new(host, Uuid::new_v4()));
+    let mut test = BeuiTest::<StandaloneRoot>::new(open(&host, Uuid::new_v4()));
     let display = settings_named_here(&mut test, away, kept.clone());
     let layout = STANDALONE_LAYOUTS
         .with(|layouts| layouts.borrow().last().copied())

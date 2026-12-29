@@ -4,7 +4,7 @@ use std::rc::{Rc, Weak};
 
 use be_block::DisplaySettings;
 use be_block_content::SettingsLayer;
-use be_sdk::EditorHost;
+use be_sdk::surface::Surface;
 use be_sdk_api as api;
 use be_wasm_schema::Schema;
 use beui::dock::{DockHostLink, DockKeeper, DockKept, DockRequest, DockState, TabId};
@@ -62,7 +62,6 @@ fn keep_joined(link: &Rc<ProtocolLink>, editor: Editor) {
     });
     keep_layout(
         Rc::downgrade(link),
-        &editor.host(),
         editor,
         move || {
             pushed.track();
@@ -75,7 +74,6 @@ fn keep_joined(link: &Rc<ProtocolLink>, editor: Editor) {
 
 /// Keeps the layout of the editor's dock: `joined`'s where the root hosts it.
 pub(super) fn keeper(
-    host: EditorHost,
     editor: Editor,
     claimed: Signal<bool>,
     joined: Weak<ProtocolLink>,
@@ -98,7 +96,6 @@ pub(super) fn keeper(
         let layout = kept.layout;
         keep_layout(
             Rc::downgrade(&standalone),
-            &host,
             editor,
             move || {
                 layout.track();
@@ -112,12 +109,11 @@ pub(super) fn keeper(
 
 fn keep_layout<T: Kept + 'static>(
     kept: Weak<T>,
-    host: &EditorHost,
     editor: Editor,
     changed: impl Fn() + 'static,
     declared: Memo<bool>,
 ) {
-    let Some(block_type) = host.block_type() else {
+    let Some(block_type) = Surface::of(editor).block_type() else {
         return;
     };
     let setting = DisplaySettings::dock_layout_setting(&dock_layout_key(block_type));

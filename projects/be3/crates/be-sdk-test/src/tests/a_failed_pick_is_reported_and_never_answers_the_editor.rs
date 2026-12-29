@@ -1,3 +1,4 @@
+use be_sdk_beui::EditorExt;
 use std::cell::Cell;
 
 use beui::styled::Root;

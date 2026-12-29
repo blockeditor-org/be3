@@ -2,7 +2,9 @@ use be_sdk_beui::PeerPresence;
 use be_sdk_beui::be_block_content::block_url::block_url;
 use be_sdk_beui::be_block_content::presence::{PresenceColor, PresenceKind};
 use be_sdk_beui::beui::Modifiers;
-use be_sdk_beui::{EditorHost, OwnedEditor};
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
+
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
 use be_sdk_text::SharedCaret;
@@ -235,10 +237,10 @@ fn step_through_wrapped_line(
 }
 
 fn opened(block: Uuid, view: Uuid, text: &str, saved: EditorViewContent) -> BeuiTest<TextRoot> {
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_editable(true);
     host.set_view_block(Some(view));
-    let mut editor = BeuiTest::new(OwnedEditor::new(host, block)).with_top_bar(false);
+    let mut editor = BeuiTest::new(open(&host, block)).with_top_bar(false);
     editor.hold(None, TextBlock::of(text));
     editor.hold(Some(view), saved);
     editor.run();

@@ -9,7 +9,7 @@ use be_sdk_api::{
 };
 
 use crate::{
-    EditorHost, EndingAnswer, HostDisplay, HostTrayItem, HostWindow, HostWindowId, InputCapture,
+    Editor, EndingAnswer, HostDisplay, HostTrayItem, HostWindow, HostWindowId, InputCapture,
     InputReach, KeyboardLayouts, Live, MediaLevels, MediaRequest, NotificationInbox,
     NotificationReport, OpenProgram, PickableWindow, PointerDevice, PowerAction, PowerAvailability,
     ProgramAction, ProgramCatalog, RemapState, Subscription, TrayRequest, WifiRequest, WifiStatus,
@@ -17,12 +17,12 @@ use crate::{
 
 /// The session a desktop runs, where the host has one. What it says of a thing is none until it
 /// does, or where it has no such thing.
-#[derive(Clone)]
-pub struct Desktop(EditorHost);
+#[derive(Clone, Copy)]
+pub struct Desktop(Editor);
 
 impl Desktop {
-    pub fn of(host: EditorHost) -> Self {
-        Self(host)
+    pub fn of(editor: Editor) -> Self {
+        Self(editor)
     }
 
     /// The windows of other programs the host shows, told to the shell alone.
@@ -106,67 +106,91 @@ impl Desktop {
     /// the first chord or until the subscription is dropped: `run` hears what is held, and the
     /// chord. Each call starts anew.
     pub fn on_input_captured(&self, run: impl Fn(InputCapture) + 'static) -> Subscription {
-        self.0.follow_watch::<InputCaptureWatch>(run)
+        self.0.host().follow_watch::<InputCaptureWatch>(run)
     }
 
     /// Runs `run` with the windows and displays there are to `pick`, and again as they change. The
     /// host looks for them until the subscription is dropped.
     pub fn on_pickable_windows(&self, run: impl Fn(Vec<PickableWindow>) + 'static) -> Subscription {
-        self.0.follow_watch::<PickableWindowsWatch>(run)
+        self.0.host().follow_watch::<PickableWindowsWatch>(run)
     }
 
     /// Shows the window or display numbered `id` of those `on_pickable_windows` lists. A window
     /// answers `launch`, so it fills the tab kept under that launch id.
     pub fn pick(&self, id: u64, launch: Option<u64>) {
-        self.0.ask(|| windows::guest::pick(id, launch)).detach();
+        self.0
+            .host()
+            .ask(|| windows::guest::pick(id, launch))
+            .detach();
     }
 
     /// Stops showing a window or display that was picked or launched.
     pub fn unpick(&self, window: HostWindowId) {
-        self.0.ask(|| windows::guest::unpick(window)).detach();
+        self.0
+            .host()
+            .ask(|| windows::guest::unpick(window))
+            .detach();
     }
 
     /// Ends the program of `window`, with all its windows and what it had not saved.
     pub fn end_program(&self, window: HostWindowId) {
-        self.0.ask(|| windows::guest::end_program(window)).detach();
+        self.0
+            .host()
+            .ask(|| windows::guest::end_program(window))
+            .detach();
     }
 
     pub fn request_program(&self, action: ProgramAction) {
-        self.0.ask(|| programs::guest::request(action)).detach();
+        self.0
+            .host()
+            .ask(|| programs::guest::request(action))
+            .detach();
     }
 
     pub fn request_tray(&self, request: TrayRequest) {
-        self.0.ask(|| tray::guest::request(request)).detach();
+        self.0.host().ask(|| tray::guest::request(request)).detach();
     }
 
     pub fn report_notifications(&self, report: NotificationReport) {
-        self.0.ask(|| notifications::guest::report(report)).detach();
+        self.0
+            .host()
+            .ask(|| notifications::guest::report(report))
+            .detach();
     }
 
     pub fn request_media(&self, request: MediaRequest) {
-        self.0.ask(|| media::guest::request(request)).detach();
+        self.0
+            .host()
+            .ask(|| media::guest::request(request))
+            .detach();
     }
 
     pub fn request_power(&self, action: PowerAction) {
-        self.0.ask(|| power::guest::request(action)).detach();
+        self.0.host().ask(|| power::guest::request(action)).detach();
     }
 
     /// Answers whether to go on ending the session (`PowerAvailability::ending`).
     pub fn answer_ending(&self, answer: EndingAnswer) {
-        self.0.ask(|| power::guest::answer_ending(answer)).detach();
+        self.0
+            .host()
+            .ask(|| power::guest::answer_ending(answer))
+            .detach();
     }
 
     pub fn request_wifi(&self, request: WifiRequest) {
-        self.0.ask(|| wifi::guest::request(request)).detach();
+        self.0.host().ask(|| wifi::guest::request(request)).detach();
     }
 
     /// Redraws the whole panel, clearing what earlier frames left on it.
     pub fn refresh_epaper(&self) {
-        self.0.ask(|| epaper::guest::refresh()).detach();
+        self.0.host().ask(|| epaper::guest::refresh()).detach();
     }
 
     /// Makes the keyboard layout at `index` the one keys type in.
     pub fn switch_layout(&self, index: u32) {
-        self.0.ask(|| input::guest::switch_layout(index)).detach();
+        self.0
+            .host()
+            .ask(|| input::guest::switch_layout(index))
+            .detach();
     }
 }

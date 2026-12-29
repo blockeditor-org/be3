@@ -22,7 +22,10 @@ use be_sdk_beui::beui::native::with_document;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::ValueDrag;
 use be_sdk_beui::beui::{PointerId, PointerPress, Pos2, Rect, Thumbhash, Vec2, pos2};
-use be_sdk_beui::{Arrival, BlockFilter, ChildState, Editor, InteractionMode, LiveExt, ResizeMode};
+use be_sdk_beui::{
+    Arrival, BlockFilter, ChildState, ContentExt, Editor, EditorExt, InteractionMode, LiveExt,
+    OpenRequest, ResizeMode, keep,
+};
 use be_sdk_beui::{BlockParent, BlockQuery, DropAction, PickAnchor};
 use be_sdk_beui::{ContentGesture, ContentProjection};
 use be_sdk_database::DatabaseBlockPickRequest;
@@ -677,7 +680,7 @@ pub(crate) struct CanvasState {
 
 impl CanvasState {
     pub(crate) fn new(editor: Editor, preview: bool) -> Self {
-        let content = editor.block_content::<CanvasContent>();
+        let content = editor.content::<CanvasContent>(editor.block_id()).signal();
         let entities = Entities::new(content);
         let profile = create_signal(CanvasProfile::default());
         let read_profile = create_signal(false);
@@ -717,9 +720,7 @@ impl CanvasState {
         let gesture = create_signal(None);
         let focused_editor = create_signal(None);
         let editing_text = create_signal(None);
-        let dependencies = editor
-            .blocks()
-            .blocks(BlockQuery::References(editor.block_id()));
+        let dependencies = editor.blocks(BlockQuery::References(editor.block_id()));
         let references = create_memo(move || dependencies.get());
         let labels = create_memo(move || {
             let catalog = editor.block_types().get();
@@ -732,9 +733,7 @@ impl CanvasState {
         // The blocks made under it are known by their type as soon as the host makes them,
         // before its own content lists them as references: a block made of a dropped file
         // has the type the host's types chose for it.
-        let made = editor
-            .blocks()
-            .blocks(BlockQuery::Children(editor.block_id()));
+        let made = editor.blocks(BlockQuery::Children(editor.block_id()));
         let children = create_memo(move || made.get());
         let types = create_memo(move || {
             let mut types: HashMap<Uuid, Uuid> = children.with(|children| {
@@ -1011,13 +1010,11 @@ impl CanvasState {
     }
 
     pub(crate) fn block_type_of(&self, id: Uuid) -> Option<Uuid> {
-        self.types.get().get(&id).copied().or_else(|| {
-            self.editor
-                .blocks()
-                .info(id)
-                .get()
-                .map(|info| info.block_type)
-        })
+        self.types
+            .get()
+            .get(&id)
+            .copied()
+            .or_else(|| self.editor.info(id).get().map(|info| info.block_type))
     }
 
     pub(crate) fn child_state(&self, entity: Uuid) -> ChildState {
@@ -2339,7 +2336,7 @@ impl CanvasState {
             .map(|entity| entity.id)
             .collect();
         if read.is_empty() {
-            self.editor.host().report_failure(
+            self.editor.report_failure(
                 "This can't be copied: some of it can't be read here, so a copy would lack it.",
             );
         }
@@ -2657,7 +2654,7 @@ impl CanvasState {
                         .filter_map(|entity| entity.block)
                         .collect::<Vec<_>>();
                     if !blocks.is_empty() {
-                        self.editor.host().cut_blocks(&blocks, self.block_id());
+                        self.editor.cut_blocks(&blocks, self.block_id());
                     }
                     self.run(CanvasCommand::Delete);
                 }
@@ -2668,7 +2665,7 @@ impl CanvasState {
 
     /// References to the blocks `entities` show, for `be3/blocks`.
     fn blocks_of(&self, entities: &[CanvasEntity]) -> Blocks {
-        let organization = self.editor.host().organization_id();
+        let organization = self.editor.organization_id();
         Blocks {
             blocks: entities
                 .iter()
@@ -2713,7 +2710,6 @@ impl CanvasState {
             }),
             Err(error) => {
                 self.editor
-                    .host()
                     .report_failure(format!("The canvas objects could not be copied. {error}"));
                 None
             }
@@ -2800,7 +2796,7 @@ impl CanvasState {
                     .flat_map(CanvasEntity::blocks_mut)
                     .collect::<Vec<_>>();
                 if named.len() != items.blocks.len() {
-                    return self.editor.host().report_failure(
+                    return self.editor.report_failure(
                         "The canvas objects could not be pasted. The clip names the wrong number of blocks.",
                     );
                 }
@@ -2824,14 +2820,12 @@ impl CanvasState {
                 }
                 // As a cut and a paste do: the blocks that are the other canvas's come along.
                 if moves {
-                    self.editor.host().cut_blocks(&blocks, canvas);
+                    self.editor.cut_blocks(&blocks, canvas);
                 }
                 let state = *self;
-                let asked = self.editor.host().paste_blocks(
-                    &blocks,
-                    BlockParent::Block(self.block_id()),
-                    false,
-                );
+                let asked =
+                    self.editor
+                        .paste_blocks(&blocks, BlockParent::Block(self.block_id()), false);
                 self.editor.then(asked, move |pasted| {
                     if !state.is_alive() {
                         return;
@@ -2856,7 +2850,6 @@ impl CanvasState {
             Ok(_) => {}
             Err(error) => self
                 .editor
-                .host()
                 .report_failure(format!("The canvas objects could not be pasted. {error}")),
         }
     }
@@ -2871,10 +2864,9 @@ impl CanvasState {
             .collect::<Vec<_>>();
         let state = *self;
         let center = self.paste_center();
-        let asked =
-            self.editor
-                .host()
-                .paste_blocks(&ids, BlockParent::Block(self.block_id()), false);
+        let asked = self
+            .editor
+            .paste_blocks(&ids, BlockParent::Block(self.block_id()), false);
         self.editor.then(asked, move |pasted| {
             if !state.is_alive() {
                 return;
@@ -2910,7 +2902,8 @@ impl CanvasState {
             return Ok(self.rasters_of(entities));
         }
         self.editor
-            .content_of::<CanvasContent>(canvas)
+            .content::<CanvasContent>(canvas)
+            .signal()
             .read(|content| {
                 entities
                     .iter()
@@ -2964,7 +2957,6 @@ impl CanvasState {
     fn place_picked_block(&self, block_id: Uuid, center: Option<CanvasPoint>) {
         let center = center.unwrap_or_else(|| self.viewport_center());
         self.editor
-            .blocks()
             .set_parent(block_id, BlockParent::Block(self.block_id()));
         self.add_direct_editor(block_id, center);
         self.put_down_tool();
@@ -2973,8 +2965,8 @@ impl CanvasState {
     pub(crate) fn open_image_picker(self, center: Option<CanvasPoint>) {
         self.cells.value().pending_image_center.set(center);
         let state = self;
-        let host = self.editor.host();
-        host.then(host.pick_file(image_filter()), move |pick| {
+        let editor = self.editor;
+        editor.then(editor.pick_file(image_filter()), move |pick| {
             if state.is_alive() {
                 state.take_image_pick(pick);
             }
@@ -3368,7 +3360,11 @@ impl CanvasState {
         size: Option<(u32, u32)>,
         center: CanvasPoint,
     ) {
-        self.add_direct_editors(vec![(self.editor.create_child(image), center, size)]);
+        self.add_direct_editors(vec![(
+            self.editor.create(image, self.editor.here()),
+            center,
+            size,
+        )]);
     }
 
     pub(crate) fn toggle_selected_block_mode(&self) {
@@ -3425,7 +3421,7 @@ impl CanvasState {
         let Some(block_type) = self.block_type_of(id) else {
             return;
         };
-        self.editor.host().open_block(id, block_type);
+        self.editor.open(OpenRequest::of(id, block_type));
     }
 
     pub(crate) fn finish_gesture(&self, gesture: Gesture) {
@@ -3622,7 +3618,6 @@ impl CanvasState {
         let access = create_memo(move || {
             let blocks = state
                 .editor
-                .blocks()
                 .blocks(BlockQuery::Block(source.get()?))
                 .signal();
             Some(blocks)
@@ -3634,7 +3629,7 @@ impl CanvasState {
             let taken_from = match access.get().map(|blocks| blocks.get()) {
                 Some(Err(Pending::Loading)) => return,
                 Some(Ok(blocks)) if blocks.iter().any(|block| block.access.can_edit()) => {
-                    let from = state.editor.content_of::<CanvasContent>(paste.canvas);
+                    let from = state.editor.content::<CanvasContent>(paste.canvas).signal();
                     if let Err(Pending::Loading) = from.read(|_| ()) {
                         return;
                     }
@@ -3745,8 +3740,10 @@ impl CanvasState {
             move |_, _| state.read_presence(),
         );
         let state = self;
-        self.editor
-            .on_resized(move |size| state.resize_first_frame(size));
+        keep(
+            self.editor
+                .on_resized(move |size| state.resize_first_frame(size)),
+        );
     }
 
     fn take_image_pick(&self, pick: Result<Option<StoredFile>, String>) {
@@ -3765,7 +3762,6 @@ impl CanvasState {
             Err(error) => {
                 self.cells.value().pending_image_center.set(None);
                 self.editor
-                    .host()
                     .report_failure(format!("The image could not be added. {error}"));
             }
             Ok(None) => self.cells.value().pending_image_center.set(None),
@@ -3812,7 +3808,7 @@ impl CanvasState {
         self.add_direct_editors(
             created
                 .map(|(index, file)| {
-                    let block = self.editor.create_child_of_file(file);
+                    let block = self.editor.create_of_file(file, self.editor.here());
                     // A camera's raw starts as a picture does, and is a file.
                     let image = ImageFile::claims(&file.name, &[]);
                     (block, cascaded(index), file.picture.filter(|_| image))
@@ -3824,14 +3820,13 @@ impl CanvasState {
         if arrival.action() == DropAction::Copy {
             for (index, block) in blocks.iter().enumerate() {
                 let state = *self;
-                let asked = self.editor.host().copy_blocks(block.id, here);
+                let asked = self.editor.copy_blocks(block.id, here);
                 self.editor.then(asked, move |copied| match copied {
                     Ok(Some((copy, _))) if state.is_alive() => {
                         state.add_direct_editor(copy, cascaded(index));
                     }
                     Err(failure) => state
                         .editor
-                        .host()
                         .report_failure(format!("The block could not be copied here. {failure}")),
                     Ok(_) => {}
                 });
@@ -3840,7 +3835,7 @@ impl CanvasState {
         }
         if arrival.action() == DropAction::Move {
             for block in &blocks {
-                self.editor.blocks().set_parent(block.id, here);
+                self.editor.set_parent(block.id, here);
             }
         }
         let placed = blocks.iter().enumerate();

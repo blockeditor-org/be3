@@ -288,7 +288,7 @@ the host's, is rooted in a transparent `Root`; an app dialog in `Surface`, like 
 `Editor` carries everything the instance was given:
 
 - Block content arrives through a `ContentProjection`
-  (`editor.block_content::<C>()`, then `field`, `project`, `operate`). The
+  (`editor.content::<C>(block).signal()`, then `field`, `project`, `operate`). The
   framework pumps every projection once at the top of the frame, and reads
   track, so memos rerun when content changes (projects/be3/guides/reactive.md, Blocks).
 - A request the host answers is an `Asked` future; `editor.then(asked, f)` runs

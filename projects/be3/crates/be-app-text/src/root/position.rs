@@ -6,6 +6,7 @@
 //! Each place is kept as its byte and the text around it, so it follows edits made while the
 //! text was closed (`Place`).
 
+use be_sdk_beui::EditorExt;
 use be_sdk_beui::be_block_content::ViewStateKind;
 use be_wasm_schema::Schema;
 use beui::reactive::*;

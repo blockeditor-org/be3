@@ -7,7 +7,7 @@ use be_sdk_beui::beui::icons::ICON_PANEL_LEFT_OPEN;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{CursorIcon, NodeId, Rect, Vec2, pos2, vec2};
-use be_sdk_beui::{Editor, LiveExt, ZoomBar};
+use be_sdk_beui::{Editor, EditorExt, LiveExt, ZoomBar};
 
 const STAGE: &str = "stage";
 const CARDS_TAB: &str = "cards";
@@ -99,7 +99,7 @@ pub fn PanZoom(editor: Editor) -> NodeId {
     let open = create_signal(true);
     let selected = create_signal(None::<usize>);
     let stage = NodeRef::new();
-    editor.content(&stage);
+    editor.frame(&stage);
     editor.keep_fitted(|| Some(Fit::Area(Rect::from_min_size(pos2(0.0, 0.0), WORLD))));
 
     let chrome = editor.chrome_shown().signal();

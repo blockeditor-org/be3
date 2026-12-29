@@ -43,8 +43,7 @@ What is visible of the world is what `editor.canvas_rect()` shows of it, and
 `editor.placed()` is the part that is clear.
 
 It names its `Canvas` the same way, `editor.name_canvas(&node_ref)`, and
-`editor.canvas()` is the camera in that canvas's own points (be-sdk's
-`EditorCore::canvas`: the host's view less the canvas's corner), which is what
+`editor.canvas()` is the camera in that canvas's own points (the host's view less the canvas's corner), which is what
 the `Canvas` takes. After every layout of the app's document the framework finds
 the canvas again through the node ref (`follow_laid_out` in
 `projects/be3/crates/be-sdk-beui/src/editor.rs`, the document's `on_laid_out`) and, if it
@@ -89,7 +88,7 @@ frame and its chrome drawn; placed on a canvas, `fit()` is a single
 ## Zoom controls
 
 The editor writes none. For an editor whose manifest declares `pan_and_zoom`
-(be-sdk hands it the manifest's `EditorHost::capabilities`), the be-sdk-beui
+(`Surface::capabilities`), the be-sdk-beui
 frame registers `editor.zoom-in`, `editor.zoom-out` (by `unstyled::ZOOM_STEP`,
 the `+` and `-` keys' step), `editor.zoom-reset` and `editor.zoom-fit` (enabled
 once the editor keeps a fit or hands one to `fit_with`), so the palette lists

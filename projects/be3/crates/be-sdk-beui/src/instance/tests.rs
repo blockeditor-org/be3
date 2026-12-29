@@ -6,6 +6,7 @@ use be_sdk_api::{
     Rect, ScreenId, ScreenPlacement, ScreenRequest, TopBar, View, ViewId, ViewPlacement,
     ViewportMetrics,
 };
+use be_sdk_beui::testing::Host;
 use uuid::Uuid;
 
 mod a_child_block_asks_the_host_for_the_frame_it_will_own;
@@ -47,7 +48,7 @@ mod what_a_frame_changes_of_a_dock_goes_with_it_and_asks_for_no_other;
 fn session<A: BeuiRoot>(block_type: Uuid) -> EditorSession {
     let mut session = EditorSession::new(
         EditorInstanceId(0),
-        EditorHost::default(),
+        Host::default(),
         Box::new(BeuiApp::<A>::open),
         Box::new(BeuiApp::<A>::views),
     );

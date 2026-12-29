@@ -33,7 +33,7 @@ fn a_layout_tree_reaches_each_root_that_shows_it_and_comes_back_changed() {
         ..tree(&INNER_TABS)[1].clone()
     };
     let inner = trees[1].joined.tree;
-    assert_eq!(root.change(inner, vec![five.clone()], Vec::new()), Ok(true));
+    assert_eq!(root.change(inner, vec![five.clone()], Vec::new()), Ok(()));
     docks.heard("shell", root.take_messages(ROOT));
     let told = docks.take("inner");
     let [(INNER, DockUpdate::Edit(edit))] = told.as_slice() else {

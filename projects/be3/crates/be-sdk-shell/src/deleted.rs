@@ -50,7 +50,7 @@ pub(crate) fn DeletedBar(
                     disabled={locked}
                     on_click={move || {
                         let root = deleted.with_untracked(|deleted| deleted.root);
-                        let _change = workspace.host().restore_block(root);
+                        let _change = workspace.editor().restore_block(root);
                     }}
                 />
             </NoticeBar>

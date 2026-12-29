@@ -1,5 +1,7 @@
 use be_sdk_beui::be_block_content::{EditorView, EditorViewContent};
-use be_sdk_beui::{EditorHost, OwnedEditor};
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
+
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
 use be_sdk_text::SharedCaret;
@@ -17,10 +19,10 @@ fn opened(
     content: TextContent,
     saved: EditorViewContent,
 ) -> BeuiTest<TextRoot> {
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_editable(true);
     host.set_view_block(Some(view));
-    let mut editor = BeuiTest::new(OwnedEditor::new(host, block));
+    let mut editor = BeuiTest::new(open(&host, block));
     editor.hold(None, content);
     editor.hold(Some(view), saved);
     editor.presence_visible(true);

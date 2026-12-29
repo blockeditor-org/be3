@@ -11,10 +11,11 @@ fn named(id: u128, name: &str) -> BlockInfo {
 
 #[test]
 fn renaming_a_listed_block_tells_its_readers_and_not_the_listings() {
-    let host = EditorHost::new(Waker::new(|| {}));
-    let graph = host.graph();
+    let host = Host::new(Waker::new(|| {}));
+    let owner = crate::testing::open(&host, Uuid::nil());
+    let editor = *owner;
     let query = BlockQuery::References(Uuid::from_u128(1));
-    let ids = graph.block_ids(query);
+    let ids = editor.block_ids(query);
     host.set_blocks(query, vec![named(10, "Notes"), named(11, "Plans")]);
     assert_eq!(
         ids.current(),
@@ -29,8 +30,10 @@ fn renaming_a_listed_block_tells_its_readers_and_not_the_listings() {
         move || counter.set(counter.get() + 1)
     };
     let _order = ids.on_change(count(&reordered));
-    let _notes = graph.info(Uuid::from_u128(10)).on_change(count(&renamed));
-    let _plans = graph.info(Uuid::from_u128(11)).on_change(count(&untouched));
+    let _notes = editor.info(Uuid::from_u128(10)).on_change(count(&renamed));
+    let _plans = editor
+        .info(Uuid::from_u128(11))
+        .on_change(count(&untouched));
 
     host.set_blocks(query, vec![named(10, "Notes!"), named(11, "Plans")]);
     assert_eq!(

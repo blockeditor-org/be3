@@ -11,7 +11,7 @@ mod renaming_a_listed_block_tells_its_readers_and_not_the_listings;
 mod what_the_host_says_is_told_only_to_who_reads_what_changed;
 
 /// What a test says for the replica of the content of a block, and takes of what the editor sent it.
-impl EditorHost {
+impl Host {
     pub(crate) fn set_content_of(&self, block: Uuid, content: HostContent) {
         self.update_content(Some(block), ToEditor::Snapshot(content.snapshot()));
     }
