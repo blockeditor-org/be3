@@ -30,7 +30,7 @@ use be_wasm_root_api::{
 use be_wasm_stack_api::{
     AccountRow, AgentRow, ContactCard, ContactMismatch, ContactRow, CoreCommand, CoreSecret,
     CoreView, CoreWait, HostTask, HostedBlock, HostingStands, InvitationRow, InvitationState,
-    Keeps, MemberRole, MemberRow, NewAccount, OpenableBlock, OpenedIn, OrganizationRow,
+    Keeps, MemberRole, MemberRow, NewAccount, OpenableBlock, OrganizationRow,
     OrganizationsListed, PairingApproval, ProfileRow, Refusal, RoleChange, SavingState,
     SecretCommand, ServerAccount, SetAside, ShareAccess, SharePreview, SyncState, UnsentEdit,
 };
@@ -247,7 +247,7 @@ struct Root {
     panels_made: Rc<Cell<u32>>,
     /// Its command palette, while it is open.
     palette: Rc<RefCell<Option<Palette>>>,
-    /// The action of the palette's row picked in this frame (`settle_palette`).
+    /// The action of the palette's row picked in this frame (`close_palette_when_done`).
     picked: Rc<RefCell<Option<Picked>>>,
     /// What an app's editor drags out of itself, while the root shows it.
     carried: Rc<RefCell<Option<carried::Item>>>,
@@ -2690,11 +2690,11 @@ fn ask_core(command: CoreCommand) {
     });
 }
 
-/// Opens `block` as the editor `from` asked to, or in the session for none.
-fn open_block(from: Option<OpenedIn>, block: OpenableBlock) {
+/// Opens `block` in the session.
+fn open_block(block: OpenableBlock) {
     be_wasm_ops::guest::spawn(async move {
         // A host that cannot hear it has stopped, which the root hears from its frames.
-        let _ = be_sdk_root::stack::reached(|stack| stack.open_block(from, block)).await;
+        let _ = be_sdk_root::stack::reached(|stack| stack.open_block(block)).await;
     });
 }
 
@@ -3007,7 +3007,7 @@ impl frames::exports::Guest for Root {
                 root.toggle_palette();
             }
             root.ask_palette();
-            root.settle_palette();
+            root.name_rows();
             if let Some(back) = root.cycle_asked.take() {
                 root.cycle_focus(back);
             }

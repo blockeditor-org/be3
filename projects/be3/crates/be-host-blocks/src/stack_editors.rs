@@ -75,9 +75,6 @@ pub struct StackEditors {
     reveals: crate::reveals::Reveals,
     /// When, by the frame clock, it is to step though nothing comes (`give_up_later`).
     looks_at: Option<std::time::Duration>,
-    /// What quick open was asked to find since the last step (`find_blocks`) that the search
-    /// index has not answered yet, which the step wants searched.
-    searching: Vec<String>,
     /// What its editors raised since the last step, which the `InstanceHost` of each app it
     /// serves hands it.
     raised: Raised,
@@ -860,22 +857,19 @@ impl be_host_stack::instance::Editors for StackEditors {
 
     fn open_block(
         &mut self,
-        from: Option<(u64, u64)>,
         block: be_wasm_stack_api::OpenableBlock,
         showing: Option<Uuid>,
     ) {
-        // A root that encodes what no host can read opens the block where it opens.
-        let at = be_sdk_api::ops::decode::<be_sdk_api::SearchLocation>(&block.at);
         let request = be_sdk_api::blocks::OpenRequest {
             block_id: block.block,
             block_type: block.block_type,
             via: None,
             editor: None,
-            at,
+            at: None,
             // What the person chose in the palette or a menu, or pressed a notification of.
             keyboard: true,
         };
-        self.show_block(from, request, None, showing);
+        self.show_block(None, request, None, showing);
     }
 
     fn want_listed(&mut self, block: Uuid) {
@@ -1032,56 +1026,6 @@ impl be_host_stack::instance::Editors for StackEditors {
         Some(catalog)
     }
 
-    fn find_blocks(
-        &mut self,
-        text: &str,
-    ) -> Option<Vec<be_wasm_stack_api::OpenableBlock>> {
-        let be_sdk_api::SearchResults { names, hits, .. } =
-            match crate::quick_open::search_ask(text) {
-                Some(ask) => {
-                    let results = be_host_stack::searched(&ask).filter(|found| found.searched);
-                    if results.is_none() {
-                        self.searching.push(text.to_owned());
-                    }
-                    results?
-                }
-                None => be_sdk_api::SearchResults::default(),
-            };
-        let types = be_host_stack::apps::block_types(be_host_stack::apps::apps().manifests());
-        let type_name = |block_type: Uuid| {
-            types
-                .get(&block_type)
-                .map(|descriptor| descriptor.display_name.clone())
-        };
-        let blocks = match text.trim().is_empty() {
-            true => {
-                // The blocks the root shows in an editor, which it lists first.
-                let open: Vec<Uuid> = self
-                    .opened
-                    .values()
-                    .filter_map(|opened| opened.block)
-                    .collect();
-                crate::quick_open::graph_blocks(&open, type_name)
-            }
-            false => names.into_iter().map(crate::quick_open::named).collect(),
-        };
-        let found = crate::quick_open::with_hits(blocks, hits, type_name)
-            .into_iter()
-            .map(|block| be_wasm_stack_api::OpenableBlock {
-                block: block.id,
-                block_type: block.block_type,
-                name: block.name,
-                detail: block.detail,
-                at: block
-                    .at
-                    .as_ref()
-                    .map(be_sdk_api::ops::encode)
-                    .unwrap_or_default(),
-            })
-            .collect();
-        Some(found)
-    }
-
     fn step(&mut self, showing: Option<Uuid>, shell: Option<be_host_stack::instance::Shell>) {
         self.take_arrived();
         self.act_on_raised(showing);
@@ -1101,12 +1045,6 @@ impl be_host_stack::instance::Editors for StackEditors {
         self.step_hosts();
         self.step_artifacts();
         self.reveal_opened();
-        // What quick open waits on the search index for, asked again each step until answered.
-        let searching: Vec<be_host_stack::SearchAsk> = std::mem::take(&mut self.searching)
-            .iter()
-            .filter_map(|text| crate::quick_open::search_ask(text))
-            .collect();
-        be_host_stack::want_searches(be_host_stack::Owner::Root, searching);
         // The stack lists what was asked after, every block an editor it opened shows, those kept
         // hosting, whose access says whether they may be, and those under way, which may move
         // between containers nothing shows.
