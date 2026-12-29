@@ -25,7 +25,13 @@ fn an_app_whose_screen_only_moves_is_told_with_what_it_hears_next() {
         };
         let told = || app.state.borrow().configured;
         let due = || app.state.borrow().run.pacing.needs();
+        let asked = || {
+            let mut state = app.state.quietly();
+            state.pass += 1;
+            state.ask()
+        };
         shown_at(700.0, 243.7);
+        assert_eq!(asked(), Ask::Draw);
         draws(&app, Vec::new());
         let before = told();
         assert!(!due(), "it drew what it was told");
@@ -40,7 +46,7 @@ fn an_app_whose_screen_only_moves_is_told_with_what_it_hears_next() {
             for_another_app: false,
         };
         app.state.quietly().heard(heard);
-        assert_eq!(app.state.quietly().ask(), Ask::Draw);
+        assert_eq!(asked(), Ask::Draw);
         assert_eq!(told(), before + 1, "with the frame it asks for");
         draws(&app, Vec::new());
 
