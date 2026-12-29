@@ -1,6 +1,6 @@
 use super::*;
 
-use be_block_graph::BlockParent;
+use be_block_graph::{Access, BlockParent};
 use be_sdk_api::BlockQuery;
 use be_type_database::database_view::{DatabaseView, DatabaseViewContent};
 use be_type_example_counter::CounterContent;
@@ -100,6 +100,27 @@ fn a_paste_names_where_a_cut_reference_was_cut_from_once() {
         paste(&mut editor, linked, folder),
         None,
         "a copy after the cut forgets it, so the paste links"
+    );
+
+    // What the account may not change neither takes what was cut nor lets it be cut there.
+    let may_only_view = |block| be_host_stack::simulate_access(block, Some(Access::View));
+    cut(&mut editor, &[linked], holder);
+    may_only_view(folder);
+    assert_eq!(paste(&mut editor, linked, folder), None);
+    be_host_stack::forget_simulated_access();
+    assert_eq!(
+        paste(&mut editor, linked, folder),
+        Some(holder),
+        "a paste that was refused left it cut"
+    );
+    cut(&mut editor, &[linked], holder);
+    may_only_view(holder);
+    cut(&mut editor, &[linked], holder);
+    be_host_stack::forget_simulated_access();
+    assert_eq!(
+        paste(&mut editor, linked, folder),
+        None,
+        "a cut that was refused is still the last, so the one before it is over"
     );
 
     be_host_stack::set_parent(linked, BlockParent::Block(holder));

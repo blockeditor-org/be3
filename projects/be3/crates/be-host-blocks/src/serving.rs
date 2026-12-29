@@ -850,7 +850,10 @@ fn editable(block: Uuid) -> bool {
 /// Whether the stack knows what `query` names, or that it is nowhere this account may look, or
 /// could not read it. Until then whoever asks after it wants it (`be_host_stack::want`) and waits.
 pub(crate) fn looked_up(query: be_host_stack::Query) -> bool {
-    be_host_stack::ready(query) || be_host_stack::failure(query).is_some()
+    // Content that is read says what it refers to, whether or not the server's listing came.
+    let read = matches!(query, be_host_stack::Query::References(block)
+        if be_host_stack::node(block).is_some_and(|node| node.references.is_some()));
+    read || be_host_stack::ready(query) || be_host_stack::failure(query).is_some()
 }
 
 /// Whether this account may read `block`.

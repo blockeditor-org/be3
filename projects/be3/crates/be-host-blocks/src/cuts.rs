@@ -30,7 +30,7 @@ pub fn holder(block: Uuid) -> Option<Uuid> {
     (cuts.get(&be_host_base::shell::current())?.get(&block)).copied()
 }
 
-/// Uses up the record of `block`'s cut that `holder` answers from.
+/// Uses up the record of `block`'s cut, answering what it was cut from.
 pub fn take(block: Uuid) -> Option<Uuid> {
     let shell = be_host_base::shell::current();
     let mut cuts = CUTS.lock().unwrap_or_else(PoisonError::into_inner);

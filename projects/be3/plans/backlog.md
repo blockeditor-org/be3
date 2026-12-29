@@ -28,9 +28,10 @@ Fixed items are removed as they land.
   seen. Done when: a paste goes by the cut there was as it was asked for.
 - **`plain_file` may read a block the stack let go of again**: it reads the graph after what held
   the block for it may be gone. Read, not seen, and narrow.
-- **More than 64 blocks cut from a folder nothing shows are not all pasted**: as many transfers may
-  wait for the graph at once (`MAX_UNLISTED`), and those after them are refused, saying so. Read,
-  not seen.
+- **A block cut in the files and pasted on a canvas keeps its link in the folder.** The host gives it
+  the canvas as its parent, and the canvas ignores what it was cut from (`cut_from`; `paste_blocks`
+  in be-app-infinite-canvas' `state.rs`). Read, not seen. Done when: it leaves the folder, and an undo
+  of the paste puts it back there, with a test.
 
 ## 60. Flaky host tests
 
