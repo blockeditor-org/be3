@@ -33,7 +33,7 @@ fn an_effect_stands_for_a_frames_plain_outline_but_not_for_one_over_it() {
     harness
         .context()
         .windows()
-        .set_hosted_effect(Some("ripples"));
+        .set_hosted_effect(crate::WindowId::MAIN, Some("ripples"));
     assert!(!ringed(&harness.frame(Vec::new())));
     over.set(true);
     assert!(ringed(&harness.frame(Vec::new())));

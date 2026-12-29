@@ -996,8 +996,8 @@ impl BeuiSurface {
     /// or none.
     pub fn host_effect(&mut self, effect: Option<&'static str>) {
         let windows = self.runner.context().windows();
-        if windows.hosted_effect() != effect {
-            windows.set_hosted_effect(effect);
+        if windows.hosted_effect(WindowId::MAIN) != effect {
+            windows.set_hosted_effect(WindowId::MAIN, effect);
             self.due = Some(Due::Now);
         }
     }
@@ -1012,7 +1012,12 @@ impl BeuiSurface {
         placed: impl FnOnce(&beui_core::document::Document) -> Vec<NodeId>,
     ) -> Vec<(usize, EffectSlab)> {
         let raster = self.canvas.raster;
-        let Some(effect) = self.runner.context().windows().hosted_effect() else {
+        let Some(effect) = self
+            .runner
+            .context()
+            .windows()
+            .hosted_effect(WindowId::MAIN)
+        else {
             return Vec::new();
         };
         self.read(|document| {
