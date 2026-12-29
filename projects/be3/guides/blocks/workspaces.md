@@ -226,6 +226,7 @@ most: opening a document of a closed tab, in the editor its view was of
 kept (the text app's scroll position and caret) survives going back on a phone
 or a restart. The views of a tab pushed off the end are detached.
 
+Ctrl+Shift+T (`Workspace::reopen_closed`) opens the one closed last, with the keyboard in it.
 The files list them first, 5 of them, all once zoomed into Recent, reading the
 view state of the block their own view is in: on a phone all of them, and
 elsewhere the closed ones, since the tab bar beside the files shows the others
