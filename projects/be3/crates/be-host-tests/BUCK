@@ -63,6 +63,7 @@ APPS = {
     "a_dock_grip_menu_row_loses_its_highlight_when_the_pointer_leaves_the_menu": [],
     "a_document_carried_between_two_openings_and_a_window_is_laid_out_once": ["desktop", "infinite-canvas", "text"],
     "a_document_carried_through_every_place_of_the_dock_stays_open": ["example-pan-zoom", "infinite-canvas", "text"],
+    "a_document_closed_beside_another_in_a_split_leaves_that_its_place": ["text"],
     "a_document_closed_in_a_split_tab_leaves_the_files_opening": ["text"],
     "a_document_of_a_session_shown_again_is_drawn_once": ["desktop", "settings"],
     "a_drag_across_an_empty_map_pans_it": ["map"],

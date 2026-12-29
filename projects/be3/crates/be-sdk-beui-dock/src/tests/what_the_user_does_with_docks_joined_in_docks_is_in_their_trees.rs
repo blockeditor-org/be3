@@ -121,6 +121,9 @@ fn what_the_user_does_with_docks_joined_in_docks_is_in_their_trees() {
         let mut state = DockState::from_spec(&made.spec(None));
         assert_eq!(state.all_tabs().len(), 10, "each tab but the two joined in");
         let mut split = made.split(&state.spec());
+        let all = trees.iter().flat_map(|held| held.tree.nodes());
+        let all = all.filter(|node| matches!(node.kind, api::DockNodeKind::View(_)));
+        let all = all.count();
         for step in 0..25 {
             act(&mut state, &mut random);
             let now = state.spec();
@@ -134,6 +137,9 @@ fn what_the_user_does_with_docks_joined_in_docks_is_in_their_trees() {
                 let changed = held.change(put, gone);
                 assert!(changed.is_ok(), "seed {seed}, step {step}: {changed:?}");
             }
+            let views = trees.iter().flat_map(|held| held.tree.nodes());
+            let views = views.filter(|node| matches!(node.kind, api::DockNodeKind::View(_)));
+            assert_eq!(views.count(), all, "seed {seed}, step {step}");
             let mut again = Trees::new(&trees, &both, &mut paths, &mut names);
             let again = DockState::from_spec(&again.spec(Some(&now))).spec();
             assert_eq!(again.main, now.main, "seed {seed}, step {step}");
