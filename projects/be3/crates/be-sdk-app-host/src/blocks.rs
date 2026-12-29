@@ -2,7 +2,7 @@
 //! holds (`EditorBlocks`), and the dispatcher (`call`, `ended`, `answers`) that answers its calls over a
 //! `BlockStore`. A host keeps its content, its scope and its permissions in its store; the
 //! dispatcher keeps the protocol: which call is which, a watch's latest value and what it was last
-//! answered, and which replica a frame is sent to. The wire holds each watch's `next` and each
+//! answered, and which replica a frame is sent to. The wire holds each watch's stream and each
 //! replica's stream (`crate::editor_wire::EditorWire`).
 
 use std::collections::BTreeMap;

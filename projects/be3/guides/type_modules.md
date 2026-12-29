@@ -94,11 +94,10 @@ from its methods, not `impl Future`.
 Traps:
 - A `Reply` dropped unanswered answers `Unanswered`, so a forgotten answer is
   an error the guest sees rather than an op left open.
-- A resource named `*Watch` with only a constructor and
-  `async fn next(&self) -> T` becomes a latest-value watch
-  (`be_wasm_ops::Watched`), which be-sdk answers as a `Live` (projects/be3/guides/apps/host_services.md,
-  "Watches and host calls").
-  One named `*Watch` that is not a constructor and such a `next` is refused.
+- `fn f() -> Watch<T>` is a stream with room for one item, for a host that merges what came
+  meanwhile into the next (`be_wasm_ops::OpKind::Watched`). One of no arguments has a type that
+  names it (`be_wasm_ops::Watched`), which be-sdk answers as a `Live`
+  (projects/be3/guides/apps/host_services.md, "Watches and host calls").
 - Ids and access levels have one shape everywhere: `be_wasm_ops::ids` holds `Uuid`, `Hash` and
   their named aliases, `be_wasm_ops::access` the levels.
 

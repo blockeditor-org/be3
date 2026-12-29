@@ -20,6 +20,7 @@ fn each_method_is_numbered_by_the_lockfile() {
             (4 << 16 | 3, "be3:interface-test/shelf#pages", Awaited),
             (4 << 16 | 6, "be3:interface-test/shelf#shelve", Awaited),
             (4 << 16 | 8, "be3:interface-test/shelf#restocked", Standing),
+            (4 << 16 | 9, "be3:interface-test/shelf#count", Watched),
             (4 << 16 | 4, "be3:interface-test/shelf#book.new", Standing),
             (4 << 16 | 5, "be3:interface-test/shelf#book.read", Awaited),
             (

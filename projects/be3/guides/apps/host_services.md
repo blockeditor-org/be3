@@ -320,8 +320,7 @@ palette). An editor asks for it with `Editor::open_palette()`
 
 ## Watches and host calls
 
-A watch of the protocol (a `#[resource]` named `*Watch` with a constructor taking nothing and
-`next`) reaches an app as a method of the object it belongs to, which answers a `Live`: `editor.role()`,
+A watch of the protocol (a method answering `Watch<T>`, of no arguments) reaches an app as a method of the object it belongs to, which answers a `Live`: `editor.role()`,
 `Desktop::of(editor).power()`. It is opened by the first call and answered at once, on every change
 and after an app restart. `Desktop`'s are a `Live<Option<T>>`, none until the host answers. Each watch is told of by itself, so one changing wakes no reader of
 another. A watch whose opening starts something on the host (`be_sdk_api::starts_anew`, whose
@@ -454,7 +453,7 @@ hands out), and anyone else by the name its account gave the server, which the
 server could change, so `verified` is false and the editor marks it.
 `verified` never covers a name the server gave. Nothing else of a
 member reaches the app (no email, role or grant; a manager lists those with
-`list-access`). It is a block watch, not a published `*-watch`, because its
+`list-access`). It is a block watch, not a published one, because its
 answer differs per block and per editor; it is scoped to the editor's own
 block so an editor learns only the names of people it already shares a block
 with.
@@ -642,11 +641,11 @@ field). What the app
 only tells the host is a `shell-message` in one `shell.tell`, not a function of
 its own (guest: `Host::tell` queues each in the order the editor made it, and
 `EditorSession::outbound` sends the queue). Every function is an `async fn`, or a plain `fn` where
-nothing is answered; a followed value is a resource whose `next` the host answers with each change.
+nothing is answered; a followed value is a `Watch`.
 
 - App side: exports are served in `projects/be3/crates/be-sdk/src/wire.rs` as `Delivery`s
   the runtime takes in order; imports are called directly under the editor's
-  resource. A value delivered outside a runtime step (a watch's `next`) has to
+  resource. A value delivered outside a runtime step (a watch's item) has to
   wake the session's waker, or nothing asks for a frame while a driven host's
   clock is stopped.
 - Host side: `projects/be3/crates/be-sdk-app-host/src/wire.rs` takes the generated `Call`s;
