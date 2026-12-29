@@ -2497,6 +2497,8 @@ where
             self.rebuild_visible();
         }
         if queued {
+            // The host is told of the content without the layer, which holds these from now on.
+            self.described = true;
             self.edited_since.get_or_insert(self.now);
             self.last_edit = Some(self.now);
             self.flush();
