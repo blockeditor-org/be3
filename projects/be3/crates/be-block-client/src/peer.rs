@@ -42,6 +42,9 @@ pub struct SentSince(u64);
 struct Taken {
     next: u64,
     recent: std::collections::VecDeque<(u64, Uuid, Option<BlockParent>)>,
+    /// The blocks the server never had that were discarded, each numbered with the rest
+    /// (`Peer::discarded_since`).
+    discarded: HashMap<Uuid, u64>,
 }
 
 const TAKEN_KEPT: usize = 256;
@@ -4619,6 +4622,21 @@ impl<S: ObjectStore> Peer<S> {
         if taken.recent.len() > TAKEN_KEPT {
             taken.recent.pop_front();
         }
+    }
+
+    /// All of `block`, which the server never had, was discarded.
+    pub(crate) fn gone(&self, block: Uuid) {
+        let mut taken = self.taken.lock().unwrap();
+        let number = taken.next;
+        taken.next += 1;
+        taken.discarded.insert(block, number);
+    }
+
+    /// Whether `block` was discarded since, and not made again: this device answered for it alone,
+    /// so nothing the server says takes back what it answered before.
+    pub fn discarded_since(&self, block: Uuid, since: SentSince) -> bool {
+        let gone = self.taken.lock().unwrap().discarded.get(&block).copied();
+        gone.is_some_and(|number| number >= since.0) && !self.uncreated(block)
     }
 
     /// A listing the server answered, as this device has it: what a creation or move waiting in
