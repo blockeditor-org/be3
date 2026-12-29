@@ -34,7 +34,9 @@ use beui_types::{Pos2, Rect, Vec2, pos2};
 
 use crate::gestures::{Frames, Gestures};
 use crate::record::Recording;
-use crate::target::{check_enabled, coordinates, hidden, locate, node, place, point, scaled, shown_part};
+use crate::target::{
+    check_enabled, coordinates, hidden, locate, node, place, point, scaled, shown_part,
+};
 use crate::{Inbox, Reply, Request, changes};
 
 /// What a `close` answers once the program closed its window.
