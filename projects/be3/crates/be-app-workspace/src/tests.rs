@@ -21,6 +21,7 @@ use crate::rename::RenameRoot;
 use crate::root::WorkspaceUiRoot;
 
 mod a_kind_of_block_typed_in_the_picker_is_made_by_enter;
+mod what_is_added_to_a_tab_opens_beside_its_document;
 mod what_is_typed_in_the_picker_finds_files_and_names_new_ones;
 mod the_picker_goes_to_what_was_shown_lately_or_through_the_folders;
 mod a_file_chosen_in_the_picker_answers_the_pick;

@@ -1,7 +1,7 @@
 use super::*;
 
 /// The desktop as the PineNote runs it: with no keyboard attached, a field focused as its view
-/// opens (the Apps panel's search, the files' filter, More blocks' search, a text whose tab is
+/// opens (the Apps panel's search, the files' filter, the picker's search, a text whose tab is
 /// shown again) leaves the on-screen keyboard closed, and tapping one opens it, whose keys type
 /// into it, in the E-paper theme.
 #[test]
@@ -31,18 +31,18 @@ fn an_e_paper_tablet_types_on_the_keyboard_a_tapped_field_opens() {
 
     host.run(&["tap", NEW]);
     host.run(&["tap", NEW_IN_MY_FILES]);
-    host.wait("#picker.more");
-    host.run(&["tap", "#picker.more"]);
-    host.wait("SearchInput \"Search block types\" focused");
+    host.wait("#picker.search");
+    host.wait("SearchInput \"Search your files\" focused");
     host.run(&["settle"]);
     host.gone("#keyboard.close");
-    host.run(&["tap", "SearchInput \"Search block types\""]);
+    host.run(&["tap", "SearchInput \"Search your files\""]);
     host.wait("#keyboard.close");
     for key in ["t", "e", "x", "t"] {
         host.run(&["tap", &format!("Button \"{key}\"")]);
     }
     host.run(&["settle"]);
-    host.run(&["tap", "ListBoxOption \"Text\" selected #picker.item."]);
+    let text = kind_of_block(&mut host, "Text");
+    host.run(&["tap", &text]);
     host.gone("#picker.search");
     host.run(&["tap", "#keyboard.close"]);
     host.gone("#keyboard.close");
@@ -51,7 +51,7 @@ fn an_e_paper_tablet_types_on_the_keyboard_a_tapped_field_opens() {
     std::fs::write(&file, PNG).expect("the test writes the image it imports");
     host.run(&["tap", NEW]);
     host.run(&["tap", NEW_IN_MY_FILES]);
-    host.wait("#picker.more");
+    host.wait("#picker.search");
     host.run(&["upload", &file.to_string_lossy(), "\"Import a file…\""]);
     host.wait("TreeItem \"be3-imported");
     host.run(&["settle"]);

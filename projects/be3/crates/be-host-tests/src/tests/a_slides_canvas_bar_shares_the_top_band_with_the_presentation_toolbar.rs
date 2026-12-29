@@ -8,9 +8,7 @@ fn a_slides_canvas_bar_shares_the_top_band_with_the_presentation_toolbar() {
     let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Presentation");
     host.click("#presentation.add");
-    host.wait("#picker.slides");
-    host.click("MenuItem \"Title page\"");
-    host.gone("#picker.slides");
+    choose_type(&mut host, "Title page");
     host.wait("#infinite-canvas.dock");
     host.run(&["settle"]);
     assert_eq!(
