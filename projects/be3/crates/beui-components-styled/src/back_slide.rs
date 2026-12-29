@@ -65,9 +65,6 @@ pub fn BackSlide(
     }
 }
 
-/// How much of a page its glass edge takes: its bevel.
-const EDGE: f32 = 2.0;
-
 /// The edge of a page sliding over another, on the side where that shows `beside` it: where the
 /// theme tells pieces apart by lines a line, and else that of a slab of glass, as high as the page
 /// with what covers the window's edges, where the window's host draws glass. It draws nothing where
@@ -85,7 +82,7 @@ pub fn PageEdge(beside: Beside) -> NodeId {
     );
     let width = create_memo(move || match lined.get() {
         true => Stroke::Hairline.px(),
-        false => EDGE,
+        false => Stroke::Bevel.px(),
     });
     let insets = create_memo(move || match lined.get() {
         true => InsetSides::NONE,
