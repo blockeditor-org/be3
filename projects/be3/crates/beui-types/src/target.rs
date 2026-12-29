@@ -97,6 +97,14 @@ pub fn hidden<'a, L: TreeLine>(target: &str, lines: &'a [L]) -> Option<&'a L> {
     (line.bounds().is_some() && line.shown() != line.bounds()).then_some(line)
 }
 
+/// The line `target` names as a whole: none for a point or an area, one within a node too.
+pub fn named<'a, L: TreeLine>(target: &str, lines: &'a [L]) -> Option<&'a L> {
+    match found(target, lines).ok()? {
+        Found::Line(line) => Some(line),
+        Found::Inside(..) | Found::Area(_) => None,
+    }
+}
+
 pub fn shown_at<L: TreeLine>(target: &str, lines: &[L]) -> Result<Rect, String> {
     match found(target, lines)? {
         Found::Line(line) => {
