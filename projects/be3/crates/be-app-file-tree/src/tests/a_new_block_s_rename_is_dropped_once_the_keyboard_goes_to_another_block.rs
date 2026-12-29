@@ -32,7 +32,8 @@ fn a_new_block_s_rename_is_dropped_once_the_keyboard_goes_to_another_block() {
         block_type: Uuid::from_u128(7),
         linked: false,
         name: None,
-        placed: false,
+        placed: None,
+        at: None,
     })));
     fixture.settle();
     fixture.test.blur();

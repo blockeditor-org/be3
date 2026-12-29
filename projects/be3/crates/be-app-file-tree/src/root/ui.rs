@@ -76,7 +76,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
     let focused_block = editor.focused().signal();
     let focused = create_memo(move || focused_block.with(focused_key));
 
-    // A container has no editor, so opening one (from quick open, a card or its row) reveals
+    // A container has no editor, so opening one (from Ctrl+K, a card or its row) reveals
     // it here, open, rather than in a tab: the shell reports it as the focus.
     let container = create_memo(move || {
         focused_block.with(|focused| {
@@ -1338,10 +1338,9 @@ impl Picker {
         editor.pick_block(
             BlockFilter {
                 name: "Block".to_owned(),
-                block_types: Vec::new(),
                 excluded: excluded.into_iter().collect(),
-                templates: false,
                 place: Some(place),
+                ..BlockFilter::default()
             },
             anchor,
             move |block| picked(block, parent),
@@ -1367,16 +1366,17 @@ fn picker(
     let phone = phone_layout();
     let picked: Picked = std::rc::Rc::new(move |picked, parent| {
         let block_type = picked.block_type;
+        // One made lies where the picker put it, which may be a folder gone into.
+        let into = picked.placed.unwrap_or(BlockParent::Block(parent));
         let container = editor.block_types().get().press(block_type) == Press::Zoom;
         if picked.wants_a_name() && (container || !phone.get_untracked()) {
-            renaming.rename_when_shown(picked.block_id, Some(parent));
+            renaming.rename_when_shown(picked.block_id, into.block());
         }
         // One the picker put there stays, and is taken back by deleting it, while it is there.
-        let into = BlockParent::Block(parent);
         let change = editor.place_block(picked.block_id, block_type, into, picked.linked);
         history.changed(vec![change]);
         editor.open(OpenRequest {
-            via: Some(parent),
+            via: into.block(),
             ..OpenRequest::of(picked.block_id, block_type)
         });
     });

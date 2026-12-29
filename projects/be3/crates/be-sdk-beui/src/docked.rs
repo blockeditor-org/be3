@@ -299,7 +299,10 @@ impl DockedTabs {
             .or_insert_with(beui::WindowId::next)
     }
 
+    /// The tab's window that shows what the editor itself opens, where its dock is joined in
+    /// another: the one that asked, else the one with the keyboard, else the first in sight.
     pub(crate) fn presenting(&self, editor: Editor) -> Option<beui::WindowId> {
+        self.revision.handle().track();
         let asking = self.asking.get();
         let link = self.link.borrow().clone()?;
         let hosted = link.watched.get()?.get()?;
@@ -868,6 +871,7 @@ impl DockHostLink for ProtocolLink {
                 if let Some(tab) = own(event.tab()) {
                     let event = match event {
                         api::DockTabEvent::Close(_) => DockHostEvent::Close(tab),
+                        api::DockTabEvent::Add(_) => DockHostEvent::Add(tab),
                         api::DockTabEvent::Reopen(_) => DockHostEvent::Reopen(tab),
                     };
                     untrack(|| events.call(event));
@@ -888,6 +892,9 @@ impl DockHostLink for ProtocolLink {
         });
         let hosted = self.hosted();
         self.watched.set(Some(hosted));
+        if let Some(tabs) = self.tabs.upgrade() {
+            tabs.bump();
+        }
         let this = Weak::clone(&self.this);
         // Which tabs host a joined dock changes with what is declared.
         let declares = self.declares.handle();
@@ -919,6 +926,7 @@ impl ProtocolLink {
         if self.placings.get() != placed {
             return;
         }
+        self.watched.set(None);
         self.bodies.borrow_mut().take();
         let panels = std::mem::take(&mut *self.panels.borrow_mut());
         drop(panels);

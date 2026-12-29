@@ -47,8 +47,9 @@ impl From<NodeRef> for PickAnchor {
 }
 
 impl PickAnchor {
+    /// Whether the same ask again closes the picker: its button pressed again, or its key.
     pub(crate) fn reopens(self, open: Self) -> bool {
-        matches!(self, Self::Node(_)) && self == open
+        matches!(self, Self::Node(_) | Self::Centre) && self == open
     }
 }
 

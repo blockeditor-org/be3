@@ -112,7 +112,7 @@ pub(crate) fn FrameChrome(
         "editor.palette",
         "Command palette",
         move || match host_palette {
-            true => editor.open_palette(be_sdk_api::PaletteMode::Actions),
+            true => editor.open_palette(),
             false => palette.set(true),
         },
     )
@@ -132,10 +132,7 @@ pub(crate) fn FrameChrome(
             untrack(|| releasing.release());
         }
     });
-    let shown_in = create_memo(move || {
-        palette.track();
-        docked.presenting(editor)
-    });
+    let shown_in = create_memo(move || docked.presenting(editor));
     provide_context(crate::popover::PopoverWindow(shown_in));
     let escaping = exit_writer.clone();
     on_key(

@@ -117,7 +117,7 @@ enum Command
   65 BlockAgent
   66 Sync
   67 Keep
-  68 FindNames
+  68 retired FindNames
   69 RestoreUnsent
   70 DiscardUnsent
 
@@ -200,10 +200,6 @@ struct Command#FileOfContent
   2 content
   3 name
   4 reply
-
-struct Command#FindNames
-  1 text
-  2 reply
 
 struct Command#FromEditor
   1 block
@@ -592,12 +588,6 @@ struct MembersCommand#SetRole
   2 role
   3 reply
 
-struct NamedBlock
-  1 id
-  2 content_type
-  3 name
-  4 folders
-
 struct Newer
   1 count
   2 unit
@@ -709,6 +699,7 @@ enum Refusal
 struct SearchAsk
   1 text
   2 within
+  3 types
 
 enum ShareLinkCommand
   1 List
