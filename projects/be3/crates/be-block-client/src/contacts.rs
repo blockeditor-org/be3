@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use crate::{AccountRecords, ClientError, connection::Connection, peer::account_block::answered};
 
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(frozen)]
+#[schema(unfrozen)]
 pub struct Contact {
     pub account: Uuid,
     /// The name and email on the card this account verified, never the server's row, which
