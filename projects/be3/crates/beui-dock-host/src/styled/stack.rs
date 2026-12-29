@@ -9,8 +9,8 @@ use beui_view::types::{AboveEmbeds, DragGesture, InsetSides, Overflow, Sides, Ve
 
 use crate::styled::{DockMenu, PLATE_REACH};
 use crate::unstyled::{
-    DockCoverHandle, DockMarks, DockStackHandle, DockStackPage, DockSwitcherCardHandle,
-    DockSwitcherHandle,
+    DockCarriedCard, DockCoverHandle, DockMarks, DockStackHandle, DockStackPage,
+    DockSwitcherCardHandle, DockSwitcherHandle,
 };
 use beui_components_styled::action_row::ActionRow;
 use beui_components_styled::button::Button;
@@ -72,6 +72,7 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
     provide_over_page();
     Place::Slab.provide();
     let DockStackHandle {
+        test_prefix,
         page,
         beneath,
         beneath_page,
@@ -136,7 +137,7 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
                             @node_ref=&over
                             fade_edges={fade}
                             inert=true
-                            @test_id={"dock.stack.fade"}
+                            @test_id={named_in(test_prefix, "stack.fade")}
                         >
                             <Frame fill=ColorRole::Background opacity={veil} />
                         </Frame>
@@ -151,7 +152,7 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
                         border={Border::new(ColorRole::Border)}
                         radius=Radius::Full
                         corners=CornerSet::ALL
-                        @test_id={"dock.stack"}
+                        @test_id={named_in(test_prefix, "stack")}
                     >
                         <Frame height={slab_row()}>
                                 <Layers>
@@ -162,6 +163,7 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
                                         view! {
                                             <Frame inert=true>
                                                 <DockStackFace
+                                                    test_prefix
                                                     page
                                                     back
                                                     swipe
@@ -176,9 +178,9 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
                                             </Frame>
                                         }
                                     }</Dynamic>
-                                    <DockStackFace page back swipe open_switcher switching arrow named nudge offered />
+                                    <DockStackFace test_prefix page back swipe open_switcher switching arrow named nudge offered />
                                     <Frame inert=true align={Align2::new(Align::Center, Align::End)}>
-                                        <DockStackMarks marks={page.marks} below={below.read_only()} cover />
+                                        <DockStackMarks test_prefix marks={page.marks} below={below.read_only()} cover />
                                     </Frame>
                                 </Layers>
                         </Frame>
@@ -193,6 +195,11 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
     built
 }
 
+/// The test id of the `part` of a bar.
+fn named_in(test_prefix: Memo<String>, part: &'static str) -> impl Fn() -> String + Copy {
+    move || format!("{}.{part}", test_prefix.get())
+}
+
 /// What `content` builds, in pieces of the bar, the last of them with these of its `corners`.
 #[component]
 fn PieceAt(corners: CornerSet, #[prop(children)] content: Build<NodeId>) -> NodeId {
@@ -204,6 +211,7 @@ fn PieceAt(corners: CornerSet, #[prop(children)] content: Build<NodeId>) -> Node
 /// menu as far as `offered`.
 #[component]
 fn DockStackFace(
+    test_prefix: Memo<String>,
     page: DockStackPage,
     back: Callback<()>,
     swipe: Callback<DragGesture>,
@@ -230,7 +238,7 @@ fn DockStackFace(
                     <PieceAt corners=CornerSet::LEFT>||
                         <Button
                             icon_only=true
-                            @test_id={"dock.back"}
+                            @test_id={named_in(test_prefix, "back")}
                             glyph=ICON_ARROW_LEFT
                             label="Back"
                             on_click={back}
@@ -247,7 +255,7 @@ fn DockStackFace(
                     on_pointer={scroll_drag(Some(Direction::Horizontal), swipe)}
                 >
                     <Frame opacity={named} translate={nudge}>
-                        <DockTitleButton page switching on_click={open_switcher} />
+                        <DockTitleButton test_prefix page switching on_click={open_switcher} />
                     </Frame>
                 </Interactive>
             </ListItem>
@@ -259,7 +267,9 @@ fn DockStackFace(
             <Frame opacity={offered}>
                 <PieceAt corners=CornerSet::RIGHT>||
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
-                        <DockMenu menu tab={title} test_prefix={"dock".to_owned()} />
+                        <Dynamic value={test_prefix}>|test_prefix: String|
+                            <DockMenu menu tab={title} test_prefix />
+                        </Dynamic>
                     </List>
                 </PieceAt>
             </Frame>
@@ -270,6 +280,7 @@ fn DockStackFace(
 /// The page's name, which opens the switcher as it is pressed.
 #[component]
 fn DockTitleButton(
+    test_prefix: Memo<String>,
     page: DockStackPage,
     switching: ReadSignal<bool>,
     on_click: Callback<()>,
@@ -304,7 +315,7 @@ fn DockTitleButton(
     let target = slab_row();
     view! {
         <unstyled::Button
-            @test_id={"dock.switch"}
+            @test_id={named_in(test_prefix, "switch")}
             label={title}
             description={which}
             expanded={switching}
@@ -359,6 +370,7 @@ fn DockTitle(title: Memo<String>, icon: Memo<Option<Glyph>>, noticed: Memo<bool>
 /// Those of two tabs fade into each other.
 #[component]
 fn DockStackMarks(
+    test_prefix: Memo<String>,
     marks: Memo<Option<DockMarks>>,
     below: ReadSignal<Option<DockStackPage>>,
     cover: Memo<f32>,
@@ -391,10 +403,10 @@ fn DockStackMarks(
     view! {
         <Layers>
             <Dynamic value={count(marks)} fallback=()>|count: usize|
-                <DockMarkRow count at opacity={shown} />
+                <DockMarkRow test_prefix count at opacity={shown} />
             </Dynamic>
             <Dynamic value={below} fallback=()>|count: usize|
-                <DockMarkRow count at={beneath} opacity={uncovered} />
+                <DockMarkRow test_prefix count at={beneath} opacity={uncovered} />
             </Dynamic>
         </Layers>
     }
@@ -403,7 +415,12 @@ fn DockStackMarks(
 /// A mark for each of `count` documents, at most `MARKS` of them about the one it is `at`, with a
 /// longer one over that. The marks of more move along under it as it goes among the middle ones.
 #[component]
-fn DockMarkRow(count: usize, at: Memo<f32>, opacity: Memo<f32>) -> NodeId {
+fn DockMarkRow(
+    test_prefix: Memo<String>,
+    count: usize,
+    at: Memo<f32>,
+    opacity: Memo<f32>,
+) -> NodeId {
     let shown = count.min(MARKS);
     let step = |marks: f32| vec2(marks * (MARK.px() + MARK_SPACING.px()), 0.0);
     let first =
@@ -428,7 +445,7 @@ fn DockMarkRow(count: usize, at: Memo<f32>, opacity: Memo<f32>) -> NodeId {
                 <Frame padding={Padding::horizontal(MARK_ENDS)}>
                     <Frame translate={left}>
                         <List
-                            @test_id={"dock.marks"}
+                            @test_id={named_in(test_prefix, "marks")}
                             direction=Direction::Horizontal
                             spacing=MARK_SPACING
                         >
@@ -453,7 +470,9 @@ fn DockMarkRow(count: usize, at: Memo<f32>, opacity: Memo<f32>) -> NodeId {
                     </Frame>
                 </Show>
                 <Frame translate={over} align=Align::Start>
-                    <Frame @test_id={"dock.mark"}>{mark(MARK_SHOWN, ColorRole::Text)}</Frame>
+                    <Frame @test_id={named_in(test_prefix, "mark")}>
+                        {mark(MARK_SHOWN, ColorRole::Text)}
+                    </Frame>
                 </Frame>
             </Layers>
         </Frame>
@@ -599,7 +618,7 @@ fn DockSwitcherCard(handle: DockSwitcherCardHandle) -> NodeId {
         menu,
         pick,
         close,
-        ..
+        carry,
     } = handle;
     let offered = create_memo(move || menu.with(|items| !items.is_empty()));
     let close_id = format!("dock.switcher.close.{id}");
@@ -611,7 +630,7 @@ fn DockSwitcherCard(handle: DockSwitcherCardHandle) -> NodeId {
         };
         Some(Border::new(color).width(CARD_OUTLINE))
     });
-    view! {
+    let card = view! {
         <Frame
             height=CARD_HEIGHT
             radius=Radius::Lg
@@ -663,5 +682,11 @@ fn DockSwitcherCard(handle: DockSwitcherCardHandle) -> NodeId {
                 </List>
             </List>
         </Frame>
+    };
+    match carry {
+        Some(carry) => view! {
+            <DockCarriedCard carry>{card}</DockCarriedCard>
+        },
+        None => card,
     }
 }

@@ -200,9 +200,21 @@ it is on a phone; thresholds are the styled `Docking`'s `NARROW_WIDTH`, `SHORT_H
   (`DockState::standing_in`), so a document reads as itself. The bars `Beside` a tab have no band:
   they float over its page as those `Over` it do, drawn alike (`DockBarControl::floats`), and what
   they take of its edges is offered to the page as insets (`DockBarredOver`). Those `Over` it are not:
-  the page hears of them as `covers`. No tab bars, splitters or
+  the page hears of them as `covers`. No tab bars or
   windows, but the whole state is kept, so widening tiles it again. Locks are ignored while
   stacked.
+  Two panes of a tab may show together (`unstyled/halves.rs`, `DockState::halves`): the one with the
+  focus and the one of that tab shown last before it, one above the other, or side by side where the dock is
+  wider than high, each a page with its own bar, back and swipes. A `DockDrop::Half` makes them: a card held in the switcher
+  and let go on a half, for which the page parts as panes do for a tab, or Put beside in its More. Of the cards of a
+  half's switcher, the tab's own documents show in that half (`put_in_half`), out of a third pane too, which it leaves
+  for that half's; one the other half shows is gone to there, as only carrying it swaps the two; and any other tab, open
+  or closed, is gone to. The test ids of a half's bar start with `dock.halves.first` or `dock.halves.second`.
+  A page's own bars are in its half, and those of the docks around both around the two (`owners_of_both`). The page that stays goes on from where it was drawn as one becomes
+  two and back (`Parting::goes_on_as`). The share of
+  the first is kept by the tab's group (`DockSpec::together`, `DockTabHold::Together`), apart from the split's own size, and pulling
+  the divider to an end only forgets it, as going to the tab from elsewhere does. What covers the window's edges is
+  taken from the room both share, so the on-screen keyboard leaves both in sight.
 - **Gathered** (`DockMode::Compact`): a compact tree with a bare stage pane (an editor's stage,
   `DockState::stage_of`) keeps the stage and gathers every other pane's tabs into one foldable pane
   below or beside it. Its sizes are saved apart from the tiled ones (`DockCompact`), so switching

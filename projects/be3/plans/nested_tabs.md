@@ -66,10 +66,6 @@ were when the dock is wide again. Splitting on a phone always splits inside the 
 - **The order of a tab's documents** is its panes' order, then each row's. It is read from the tree, not kept.
 - **A swipe past the last document** comes to Add, the picker (step 10), which the switcher has beside this tab's
   documents too. Until then the page resists there.
-- **Two at once.** Dropping a card on a half, or Put beside in More, splits the tab and shows its panes together: the
-  two shown last, one above the other, or side by side when the window is wider than high. Each has its bar. Pulling
-  the divider to an end shows one alone and leaves the split in the layout. Going to a tab from the files or the
-  switcher shows one alone too.
 
 Bars float over the page on every device, whether glass is painted or not (glass.md on branch
 claude/sleepy-einstein-3g4v6x, being finished; its step 4 lays the bars out). So nothing here takes the page to
@@ -102,20 +98,17 @@ children (`BlockQuery`), as the files do.
 - **Joined chrome.** The workspace's dock is itself joined into the root's, so groups made by the person lie between two
   pinned ones.
 - **Focus.** A tab goes back to the pane, and the document in it, that had the focus last.
-- **Saved layouts.** What is new is whether a tab's panes show together (step 8).
 
 ## Steps
 
-Step 8 changes the dock crates, as projects/be3/plans/a_shared_layout_tree.md step 2 does: run it in turn with that plan's, never in parallel.
-
-8. **Two at once on a phone.** Done when: touch tests drop a card on each half, upright and on its side, move the
-   divider, and pull it to each end; opened wide, the layout has the same split; the on-screen keyboard leaves the
-   half being typed in visible.
-   Crates: beui-dock-state, beui-dock-host, be-sdk-beui.
 10. **The one picker.** Done when: Ctrl+K, Add, New and every `pick_block` show it, Add from the switcher and by a
     swipe past the last document; host tests at both sizes find one of a hundred blocks named Budget by its folder,
     browse to a folder, and make a document there; `PaletteMode::Blocks` and the pages it replaces are gone;
     `app-gestures` times it against the palette it replaces.
     Crates: be-app-workspace, be-app-file-tree, be-root, be-sdk-root, be-sdk-api, be-sdk-beui, be-sdk-shell.
 
-Later, not part of this plan: opening a page or a folder with what is in it as one tab.
+Later, not part of this plan:
+
+- Opening a page or a folder with what is in it as one tab.
+- While two documents show and the on-screen keyboard is open, only the one typed in shows its tool bar. The dock is
+  told what covers the window's edges, not that it is a keyboard, so the window has to say that first.

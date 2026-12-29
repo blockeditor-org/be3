@@ -14,7 +14,7 @@ use be_lib_stable_hash::{HashMap, HashSet};
 
 use crate::{
     DecodeError, DockEdit, DockLength, DockNodeId, DockNodeKind, DockNodePlace, DockParent,
-    DockTreeNode, DockWindowOpening, MAX_DOCK_NESTING, collection, string,
+    DockTabHold, DockTreeNode, DockWindowOpening, MAX_DOCK_NESTING, collection, string,
 };
 
 /// Why an edit was not carried out. No part of it was.
@@ -356,6 +356,7 @@ impl DockTreeNode {
                         .map_or(Ok(()), |area| string(&area.key))?;
                     length(stack.sidebar)
                 }
+                DockNodeKind::Tab(DockTabHold::Together(share)) => (0.0..=1.0).contains(share),
                 _ => true,
             };
         fine.then_some(()).ok_or(DecodeError::MalformedPayload)
