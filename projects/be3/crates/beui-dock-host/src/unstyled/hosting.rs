@@ -319,10 +319,10 @@ impl DockHostLayout {
         }
     }
 
-    fn close(&self, tab: TabId) {
+    fn tell(&self, event: DockHostEvent) {
         let events = *self.inner().events.borrow();
         if let Some(events) = events {
-            events.call(DockHostEvent::Close(tab));
+            events.call(event);
         }
     }
 
@@ -554,7 +554,8 @@ impl DockHostLayout {
                 size: create_memo(move || described.with(|described| described.size)),
                 modal: read(|described| described.modal),
                 dismiss_on_outside_press: read(|described| described.dismiss_on_outside_press),
-                on_close: closable.then(|| Callback::new(move |()| layout.close(tab))),
+                on_close: closable
+                    .then(|| Callback::new(move |()| layout.tell(DockHostEvent::Close(tab)))),
                 content: BuildFn::new(move || layout.body(tab)),
             };
             (described, parts)
@@ -878,12 +879,20 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
             })
         })
     });
+    let closed = create_memo(move || {
+        declared.with(|declared| {
+            let declared = declared.as_ref();
+            declared.map_or_else(Vec::new, |declared| declared.declaration.closed.clone())
+        })
+    });
     view! {
         <Dock
             config={DockConfig {
+                closed,
                 api,
                 state: Binding::from(layout.state),
-                on_close: Callback::new(move |tab: TabId| layout.close(tab)),
+                on_close: Callback::new(move |tab: TabId| layout.tell(DockHostEvent::Close(tab))),
+                on_reopen: Callback::new(move |tab: TabId| layout.tell(DockHostEvent::Reopen(tab))),
                 title,
                 group_title,
                 group_host,

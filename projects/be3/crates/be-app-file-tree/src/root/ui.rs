@@ -6,7 +6,7 @@ use be_lib_stable_hash::{HashMap, HashSet};
 use beui::Overflow;
 
 use be_sdk_beui::be_block::{WORKSPACE_TYPE, settings::Settings};
-use be_sdk_beui::be_block_content::{BlockMetadata, Root};
+use be_sdk_beui::be_block_content::{BlockMetadata, Root, VIEW_TYPE};
 use be_sdk_beui::be_sdk_ui::{BlockTypes, bytes_label};
 use be_sdk_beui::beui::clipboard::{Blocks, ClipBlock, ClipFormat as _, formats};
 use be_sdk_beui::beui::drag::Carry;
@@ -31,7 +31,7 @@ use super::icons::IconGrid;
 use super::menu::{RowMenu, RowTools, has_menu, paste_into};
 use super::rename::Renaming;
 use super::rows::{
-    Inspection, Row, RowKey, Tree as FileTree, access_hint, access_marker, size_label,
+    Inspection, Row, RowKey, Tree as FileTree, access_hint, access_marker, shell_view, size_label,
 };
 use super::toolbar::{Adding, FilesToolbar};
 use super::zoom::{Zoom, zooms};
@@ -214,6 +214,15 @@ fn FilesPage(tools: RowTools, query: Signal<String>, content_node: NodeRef) -> N
         // An offer of ownership is accepted in the block's share dialog.
         if let RowKey::Offer(id) = key {
             editor.host().share_block(id);
+            return;
+        }
+        if let RowKey::RecentTab(view) = key {
+            if let Some(shell) = untrack(|| shell_view(editor)) {
+                match clicks >= 2 {
+                    true => editor.host().go_to_block(view, VIEW_TYPE, Some(shell)),
+                    false => editor.host().open_block_via(view, VIEW_TYPE, shell),
+                }
+            }
             return;
         }
         if zooms(&row) {
@@ -547,7 +556,9 @@ fn ancestors(key: &RowKey) -> Vec<RowKey> {
         RowKey::Block(path) => (1..path.len())
             .map(|length| RowKey::Block(path[..length].to_vec()))
             .collect(),
-        RowKey::Offered
+        RowKey::Recent
+        | RowKey::RecentTab(_)
+        | RowKey::Offered
         | RowKey::Offer(_)
         | RowKey::Shared
         | RowKey::Orphans
@@ -567,6 +578,8 @@ pub(crate) fn row_test_id(key: &RowKey) -> String {
         RowKey::Block(path) => path
             .last()
             .map_or_else(|| "block".to_owned(), Uuid::to_string),
+        RowKey::Recent => "recent".to_owned(),
+        RowKey::RecentTab(view) => format!("recent.{view}"),
         RowKey::Offered => "offered".to_owned(),
         RowKey::Offer(id) => format!("offer.{id}"),
         RowKey::Shared => "shared".to_owned(),
@@ -1128,7 +1141,9 @@ fn holds(key: &RowKey, id: Uuid) -> bool {
         RowKey::Block(path) => path.contains(&id),
         RowKey::Pinned(path) => path.last() == Some(&id),
         RowKey::Offer(offered) => *offered == id,
-        RowKey::Offered
+        RowKey::Recent
+        | RowKey::RecentTab(_)
+        | RowKey::Offered
         | RowKey::Shared
         | RowKey::Orphans
         | RowKey::System
@@ -1391,7 +1406,9 @@ fn filtered(tree: FileTree, keys: Memo<Vec<RowKey>>, filter: &str) -> Found {
     let mut above: Vec<(usize, &RowKey)> = Vec::new();
     let mut hits = 0;
     let mut first = None;
-    for key in &keys {
+    // The filter is over the files, which the tabs shown last are some of.
+    let recent = |key: &RowKey| matches!(key, RowKey::Recent | RowKey::RecentTab(_));
+    for key in keys.iter().filter(|key| !recent(key)) {
         let Some(row) = tree.find(key) else {
             continue;
         };

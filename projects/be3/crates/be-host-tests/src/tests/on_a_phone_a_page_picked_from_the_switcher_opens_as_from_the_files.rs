@@ -30,7 +30,8 @@ fn on_a_phone_a_page_picked_from_the_switcher_opens_as_from_the_files() {
     }
     let mut from_the_files = Vec::new();
     for name in ["Text", "Canvas"] {
-        host.run(&["tap", &format!("TreeItem \"{name}\"")]);
+        let row = file_row(&mut host, name);
+        host.run(&["tap", &row]);
         host.pause(600);
         host.wait(format!("Pane \"{name}\"").as_str());
         from_the_files.push(typing(&mut host));

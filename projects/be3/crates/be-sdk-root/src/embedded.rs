@@ -1207,7 +1207,7 @@ impl Embedded {
                 DockMessage::Edit(edited) => edited.instance,
                 DockMessage::ChildEdit(edited) => edited.child.instance,
                 DockMessage::Host(host) => host.child.instance,
-                DockMessage::Close(close) => close.child.instance,
+                DockMessage::Event(told) => told.child.instance,
             };
             editors.contains(&editor)
         });

@@ -211,14 +211,37 @@ the desktop and the workspace shell keep their own. The host opens the shell
 on it (creating one named after the device when missing) and reopens the
 shell when it changes; its sessions screen picks profile and session.
 
-A shell keeps its dock layout and recents in the session's view state. Every
-tab, and the file tree, is a view block child of the session that the layout
-references. Closing a tab keeps its view among the session's closed views
-(`ClosedViews` view state, the 20 most recent, `saved::MAX_CLOSED_VIEWS`), and
-opening that block again in the editor the view names (`VIEW_EDITOR`) takes it
-back, so what the editor kept there (the text app's scroll position and caret)
-survives going back on a phone or a restart; a view pushed off the end is
-detached. A tab on a block that is itself a view block uses it as its view.
+A shell keeps its dock layout and the tabs it showed last in the session's view
+state. Every tab, and the file tree, is a view block child of the session that
+the layout references. A tab on a block that is itself a view block uses it as
+its view.
+
+The tabs shown last are the `Recent` view state (be-sdk-beui's `recent.rs`), 50
+at most: the open ones, then the closed, each from the one shown last, with its
+documents, their views and how they lay in the tab (`DockingSnapshot::parts`).
+The shell writes it with its layout, and a closed tab is what was written of it
+while it was open, so nothing is saved as it closes. A view is in one tab at
+most: opening a document of a closed tab, in the editor its view was of
+(`SavedDocument::drawn_by`), takes its view out of there, so what the editor
+kept (the text app's scroll position and caret) survives going back on a phone
+or a restart. The views of a tab pushed off the end are detached.
+
+The files list them first, 5 of them, all once zoomed into Recent, reading the
+view state of the block their own view is in: on a phone all of them, and
+elsewhere the closed ones, since the tab bar beside the files shows the others
+and the files then stay still as tabs are opened and switched between. While a
+pointer is over the files the list waits, so no row moves from under it.
+They ask for one as
+`open_block_via(view, VIEW_TYPE, session)`, and the shell shows it or puts it
+back as it was (`DockingLayout::put_back`). A phone's switcher lists the closed
+ones (`DockClosedTab`). Both list, and the shell opens, a closed tab without
+what is open elsewhere since (`Recent::listed_beside`), listed in a tab shown
+later, or deleted (`documents_there`).
+
+A session two devices show at once is no shared screen: each reads the layout
+as it starts and writes the whole of its own, so the last to write is what the
+next start shows. `Recent` is merged at each write instead, so the tabs open on
+the other device are among this one's closed ones, and open here too.
 
 ## View state
 
@@ -233,7 +256,7 @@ by workspace-ui's type module): the block shown, and a `LatestMap<Uuid, ViewStat
 the editor owns. Each kind of view state is a type implementing `ViewStateKind`
 (`Schema + PartialEq`, `const ID: Uuid`, beside
 `PresenceKind`), kept as its own entry under its id, so two devices writing
-different kinds (the shell's layout and its recents) merge without overwriting
+different kinds (the shell's layout and its recent tabs) merge without overwriting
 each other; don't fold an editor's kinds into one struct. A value names blocks
 through `ViewRef`s, encoded as references (`be_wasm_schema::Reference`), and
 `references()` is `content` plus every one found in the entries: a

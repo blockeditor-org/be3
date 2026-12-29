@@ -17,9 +17,9 @@ use be_sdk_api::ChildDocks;
 use be_sdk_api::shell_types::ActionOf;
 use be_sdk_api::{
     AnchorSpace, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, ChildTree,
-    DockDeclaration, DockHold, DockMessage, DockNodeId, DockRefusal, DockRequest, DockTabPath,
-    DockTreeNode, DockUpdate, EditorInstanceId, HostTransform, Insets, Occluder, TopBar,
-    Vec2 as ViewVec2,
+    DockDeclaration, DockHold, DockMessage, DockNodeId, DockRefusal, DockRequest, DockTabEvent,
+    DockTabPath, DockTreeNode, DockUpdate, EditorInstanceId, HostTransform, Insets, Occluder,
+    TopBar, Vec2 as ViewVec2,
 };
 use be_sdk_beui_dock::{
     BodyOf, ChildBody, DockBarRoom, HostsChildren, Placed, RunAction, host_child, keyboard_asks,
@@ -134,8 +134,8 @@ impl HostsChildren for Held {
         self.docks.borrow_mut().host(child, hold);
     }
 
-    fn close(&self, child: ChildId, tab: DockTabPath) {
-        self.docks.borrow_mut().close(child, tab);
+    fn tell(&self, child: ChildId, event: DockTabEvent) {
+        self.docks.borrow_mut().tell(child, event);
     }
 }
 
@@ -157,6 +157,7 @@ impl Held {
             there.extend(declaration.tabs.iter().map(|tab| &tab.tab));
             there.extend(declaration.dialogs.iter().map(|dialog| &dialog.tab));
             there.extend(declaration.bars.iter().map(|bar| &bar.tab));
+            there.extend(declaration.closed.iter().map(|closed| &closed.tab));
         }
         self.ids.borrow_mut().retain(|path, _| there.contains(path));
     }

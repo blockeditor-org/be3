@@ -6,6 +6,7 @@ use be_sdk_api::{
 
 fn declared() -> DockDeclaration {
     DockDeclaration {
+        closed: Vec::new(),
         bars: vec![DockBar {
             tab: DockTabPath::own(9),
             key: "apps".to_owned(),

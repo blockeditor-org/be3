@@ -96,7 +96,8 @@ pub trait HostsChildren {
     /// `ChildDocks::take_requests`.
     fn take_requests(&self, child: ChildId) -> Vec<api::DockRequest>;
     fn host(&self, child: ChildId, hold: api::DockHold);
-    fn close(&self, child: ChildId, tab: DockTabPath);
+    /// `ChildDocks::tell`.
+    fn tell(&self, child: ChildId, event: api::DockTabEvent);
 }
 
 /// What a body of a child's dock is of.
@@ -323,10 +324,13 @@ pub fn host_child(
         let docks = Rc::clone(&docks);
         let paths = Rc::clone(&paths);
         link.listen(Callback::new(move |event: DockHostEvent| {
-            let DockHostEvent::Close(tab) = event;
-            let path = paths.borrow().path(tab);
-            if let (Some(child), Some(path)) = (child.get_untracked(), path) {
-                docks.close(child, path);
+            let paths = paths.borrow();
+            let event = match event {
+                DockHostEvent::Close(tab) => paths.path(tab).map(api::DockTabEvent::Close),
+                DockHostEvent::Reopen(tab) => paths.path(tab).map(api::DockTabEvent::Reopen),
+            };
+            if let (Some(child), Some(event)) = (child.get_untracked(), event) {
+                docks.tell(child, event);
             }
         }));
     }

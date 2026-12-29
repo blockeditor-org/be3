@@ -24,6 +24,7 @@ fn bar(tab: u64, key: &str, kind: &str) -> DockBar {
 
 fn barred() -> DockDeclaration {
     DockDeclaration {
+        closed: Vec::new(),
         bars: vec![
             bar(7, "a/canvas/tools", "canvas/tools"),
             bar(8, "b/canvas/tools", "canvas/tools"),

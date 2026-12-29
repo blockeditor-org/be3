@@ -1,5 +1,5 @@
 use be_sdk_beui::be_block_content::{EditorView, EditorViewContent, ViewState, ViewStateKind};
-use be_sdk_shell::{ClosedViews, SavedLayout};
+use be_sdk_shell::SavedLayout;
 
 use crate::root::FilesView;
 use be_type_workspace::{FolderContent, WorkspaceContent};
@@ -32,8 +32,11 @@ mod a_block_tab_unlocked_from_its_grip_moves_into_the_sidebar;
 mod a_block_tabs_menu_mutes_its_notifications;
 mod a_block_tabs_menu_previews_its_access_and_comes_back;
 mod a_block_that_has_yet_to_open_has_its_menu;
+mod a_closed_tab_keeps_its_views_until_its_document_is_opened_again;
+mod a_closed_tab_opens_as_it_was_also_after_a_restart;
 mod a_damaged_block_says_so_above_it_and_can_be_deleted;
 mod a_deleted_block_says_so_above_it_and_can_be_restored;
+mod a_deleted_document_leaves_the_closed_tabs;
 mod a_dialog_of_a_programs_dialog_points_at_the_dialog_it_came_from;
 mod a_failed_creation_is_shown_and_dismissing_it_cancels_the_pick;
 mod a_file_with_no_editor_of_its_own_opens_in_the_program_for_its_extension;
@@ -44,6 +47,7 @@ mod a_host_panel_the_host_asks_for_is_placed_in_its_own_window;
 mod a_modal_window_sends_presses_on_its_parent_to_itself;
 mod a_new_file_beside_a_workspace_on_a_phone_goes_to_unfiled;
 mod a_page_a_block_opens_of_itself_is_a_document_of_its_own;
+mod a_page_of_a_block_opens_again_beside_the_block;
 mod a_page_of_changes_to_rows_not_held_is_asked_again_whole;
 mod a_phone_shows_one_file_at_a_time_and_the_dock_bar_goes_back_or_switches;
 mod a_pick_into_unfiled_says_it_makes_the_block_there;
@@ -55,7 +59,6 @@ mod a_profile_keeps_its_tabs_as_view_blocks_and_reopens_them;
 mod a_programs_dialog_opens_at_its_listed_size_before_its_status_is_heard;
 mod a_programs_dialog_that_resizes_itself_still_points_at_its_tab;
 mod a_programs_modal_dialog_points_at_its_tab_and_dims_its_window;
-mod a_reopened_block_gets_back_the_view_it_was_closed_with;
 mod a_reopened_phone_goes_back_through_the_files_in_the_order_they_were_shown;
 mod a_reopened_tab_shows_its_saved_title_before_its_block_is_known;
 mod a_reopened_workspace_with_no_file_open_says_so;
@@ -63,9 +66,9 @@ mod a_revision_saved_behind_another_tab_is_shown_once_it_is_listed;
 mod a_save_adds_one_revision_row_from_what_changed;
 mod a_share_refused_offline_says_why_in_the_dialog;
 mod a_sheet_answers_once_however_it_is_pressed_on_its_way_out;
-mod a_shown_block_is_remembered_in_the_recents;
 mod a_shown_block_is_reported_as_focused;
 mod a_shown_folder_takes_no_tab_and_is_reported_as_focused_in_the_files;
+mod a_tab_closed_as_soon_as_it_opened_leaves_no_view;
 mod a_template_copied_with_no_place_is_made_in_unfiled;
 mod a_template_of_the_workspace_is_copied_into_place;
 mod a_template_without_a_dialog_is_created_and_answers_the_pick;
@@ -104,6 +107,7 @@ mod on_a_desktop_a_touch_opens_the_add_menu_as_a_sheet_and_a_mouse_as_a_dropdown
 mod on_a_phone_a_block_made_after_the_menu_slid_out_takes_the_picker_away;
 mod on_a_phone_a_pull_down_from_the_top_of_the_more_list_closes_its_sheet;
 mod on_a_phone_back_goes_to_what_opened_a_page;
+mod on_a_phone_back_to_the_files_puts_the_whole_tab_in_recent;
 mod on_a_phone_dismissing_a_failed_creation_takes_the_picker_away;
 mod on_a_phone_more_blocks_takes_over_the_menu_sheet_in_place;
 mod on_a_phone_the_menu_and_its_location_page_rise_as_a_sheet;
@@ -443,6 +447,8 @@ fn editor_sized(size: Option<Vec2>) -> (Fixture, Uuid) {
     open_editor(size, None)
 }
 
+const SESSION: Uuid = Uuid::from_u128(0x3a_0001);
+
 fn profiled(layout: Option<ViewState>) -> (Fixture, Uuid) {
     profiled_sized(None, layout)
 }
@@ -459,7 +465,7 @@ fn profiled_sized(size: Option<Vec2>, layout: Option<ViewState>) -> (Fixture, Uu
 }
 
 fn open_editor(size: Option<Vec2>, profile: Option<EditorViewContent>) -> (Fixture, Uuid) {
-    let workspace = Uuid::from_u128(0x3a_0001);
+    let workspace = SESSION;
     let opened = Uuid::from_u128(0x3a_0002);
     let host = EditorHost::default();
     host.set_editable(true);
@@ -505,6 +511,53 @@ fn show(fixture: &mut Fixture, id: Uuid, via: Option<Uuid>) {
         }),
     ));
     fixture.settle();
+}
+
+/// Opens `to` as a link in `from` does.
+fn follow(fixture: &mut Fixture, from: Uuid, to: Uuid) {
+    fixture.host.request(be_sdk_beui::ShellRequest::Show(
+        be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
+            open: be_sdk_beui::OpenRequest {
+                block_id: to,
+                block_type: SHOWN_TYPE,
+                via: None,
+                editor: None,
+                at: None,
+                keyboard: false,
+            },
+            from: Some(from),
+        }),
+    ));
+    fixture.settle();
+    fixture.test.settle();
+}
+
+fn close_tab(fixture: &mut Fixture, tab: &str) {
+    fixture.test.click(format!("dock.tab.{tab}.close"));
+    fixture.settle();
+    fixture.test.settle();
+}
+
+fn kept_recent(fixture: &mut Fixture) -> be_sdk_beui::Recent {
+    let kept = profile(fixture).view_state::<be_sdk_beui::Recent>();
+    kept.expect("the tabs shown last are kept").expect("read")
+}
+
+/// The blocks of each tab shown last.
+fn recent(fixture: &mut Fixture) -> Vec<Vec<Uuid>> {
+    let kept = kept_recent(fixture);
+    let tabs = kept.open.into_iter().chain(kept.closed);
+    tabs.map(|tab| tab.documents.iter().map(|held| held.block).collect())
+        .collect()
+}
+
+fn view_of(fixture: &mut Fixture, block: Uuid) -> Uuid {
+    let kept = kept_recent(fixture);
+    let tabs = kept.open.into_iter().chain(kept.closed);
+    let mut documents = tabs.flat_map(|tab| tab.documents);
+    let held = documents.find(|held| held.block == block);
+    held.and_then(|held| held.view.block())
+        .expect("its view is kept")
 }
 
 fn filter() -> be_sdk_beui::BlockFilter {

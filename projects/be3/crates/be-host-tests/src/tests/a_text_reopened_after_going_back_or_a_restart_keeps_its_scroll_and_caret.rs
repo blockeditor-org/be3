@@ -27,7 +27,8 @@ fn top_line(host: &mut HostTest) -> (String, f32) {
 }
 
 fn reopen(host: &mut HostTest) {
-    host.click("TreeItem \"Line 1\"");
+    let row = file_row(host, "Line 1");
+    host.click(&row);
     host.wait("#text.surface");
     host.gone("#editor.loading");
     host.run(&["settle"]);

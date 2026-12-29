@@ -33,7 +33,8 @@ fn on_a_phone_a_second_back_gesture_begun_on_the_page_beneath_does_not_show_it()
     host.run(&["foreground"]);
     host.run(&["tap", "#dock.back"]);
     let frames = frames_until_gone(&mut host);
-    host.run(&["tap", "TreeItem \"Text\""]);
+    let row = file_row(&mut host, "Text");
+    host.run(&["tap", &row]);
     host.pause(1000);
     assert_eq!(host.place("Pane \"Text\"").0, 0.0, "open after {frames}");
 
@@ -42,7 +43,8 @@ fn on_a_phone_a_second_back_gesture_begun_on_the_page_beneath_does_not_show_it()
     host.pause(16);
     host.run(&["back", "commit"]);
     let frames = frames_until_gone(&mut host);
-    host.run(&["tap", "TreeItem \"Text\""]);
+    let row = file_row(&mut host, "Text");
+    host.run(&["tap", &row]);
     host.pause(1000);
     assert_eq!(host.place("Pane \"Text\"").0, 0.0, "open after {frames}");
 
@@ -52,8 +54,9 @@ fn on_a_phone_a_second_back_gesture_begun_on_the_page_beneath_does_not_show_it()
     host.run(&["back", "commit"]);
     host.pause(16);
     assert!(host.shown("Pane \"Text\""), "the text still slides away");
-    let (x, y, ..) = host.place("TreeItem \"Text\"");
-    host.run(&["touch", "down", &format!("1={},{}", x + 120.0, y + 20.0)]);
+    let row = file_row(&mut host, "Text");
+    let (x, y, ..) = host.place(&row);
+    host.run(&["touch", "down", &format!("1={},{}", x + 80.0, y + 20.0)]);
     host.pause(80);
     host.run(&["touch", "up", "1"]);
     host.pause(1000);

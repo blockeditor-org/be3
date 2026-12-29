@@ -7,12 +7,12 @@ fn messages_about_another_apps_instances_are_ignored() {
     docks.heard("outer", vec![declare(INNER, None)]);
     docks.heard(
         "outer",
-        vec![DockMessage::Close(DockChildClose {
+        vec![DockMessage::Event(DockChildEvent {
             child: DockChild {
                 instance: ROOT,
                 child: OUTER_CHILD,
             },
-            tab: path(&[], 1),
+            event: DockTabEvent::Close(path(&[], 1)),
         })],
     );
     assert!(updates(&mut docks, "shell").is_empty());

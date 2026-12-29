@@ -5,7 +5,8 @@ use be_lib_stable_hash::{HashSet, State};
 use crate::{
     ChildId, DecodeError, DockArranged, DockBar, DockBarPlacement, DockCompact, DockDeclaration,
     DockHold, DockHosted, DockMessage, DockNodeId, DockPicture, DockPlacedBar, DockPlacedWindow,
-    DockRequest, DockTab, DockTabPath, DockUpdate, DockWindowPlace, Rect, collection, string,
+    DockRequest, DockTab, DockTabEvent, DockTabPath, DockUpdate, DockWindowPlace, Rect, collection,
+    string,
 };
 
 mod children;
@@ -169,6 +170,15 @@ impl DockDeclaration {
                 return Err(DecodeError::MalformedPayload);
             }
         }
+        collection(self.closed.len())?;
+        for closed in &self.closed {
+            closed.tab.validate()?;
+            string(&closed.title)?;
+            string(&closed.glyph)?;
+            if declared.contains(&closed.tab) || !bodies.insert(&closed.tab) {
+                return Err(DecodeError::MalformedPayload);
+            }
+        }
         Ok(())
     }
 
@@ -192,6 +202,7 @@ impl DockDeclaration {
             tab.tab.is_own() && tab.side_pane_of.as_ref().is_none_or(DockTabPath::is_own)
         }) && self.focus.as_ref().is_none_or(DockTabPath::is_own)
             && self.groups.iter().all(|group| group.via.is_empty())
+            && self.closed.iter().all(|closed| closed.tab.is_own())
             && (self.dialogs.iter()).all(|dialog| dialog.tab.is_own() && dialog.parent.is_own())
             && bars
                 .into_iter()
@@ -380,7 +391,23 @@ impl DockMessage {
                 DockHold::Hosted(hosted) => hosted.validate(),
                 DockHold::Placing | DockHold::Released => Ok(()),
             },
-            Self::Close(close) => close.tab.validate(),
+            Self::Event(told) => told.event.tab().validate(),
+        }
+    }
+}
+
+impl DockTabEvent {
+    pub fn tab(&self) -> &DockTabPath {
+        match self {
+            Self::Close(tab) | Self::Reopen(tab) => tab,
+        }
+    }
+
+    /// The same of `tab`.
+    pub fn at(&self, tab: DockTabPath) -> Self {
+        match self {
+            Self::Close(_) => Self::Close(tab),
+            Self::Reopen(_) => Self::Reopen(tab),
         }
     }
 }
@@ -389,7 +416,7 @@ impl DockUpdate {
     pub fn validate(&self) -> Result<(), DecodeError> {
         match self {
             Self::Hosted(hosted) => hosted.as_ref().map_or(Ok(()), DockHosted::validate),
-            Self::Close(tab) => tab.validate(),
+            Self::Event(event) => event.tab().validate(),
             Self::Child(child) => child
                 .declaration
                 .as_ref()
@@ -422,7 +449,7 @@ impl DockUpdate {
             Self::Child(child) => updates.retain(
                 |waiting| !matches!(waiting, Self::Child(held) if held.child == child.child),
             ),
-            Self::Close(_)
+            Self::Event(_)
             | Self::ChildRequest(_)
             | Self::Edit(_)
             | Self::Joined(_)

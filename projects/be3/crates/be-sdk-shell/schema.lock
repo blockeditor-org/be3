@@ -2,13 +2,6 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
-struct ClosedView
-  1 block
-  2 editor
-  3 view
-
-newtype ClosedViews
-
 struct ProgramRecord
   1 window
   2 program_id
@@ -26,13 +19,5 @@ struct SavedLayout
 struct SavedProgram
   1 tab
   2 record
-
-struct SavedTab
-  1 tab
-  2 view
-  3 block
-  4 block_type
-  5 editor
-  6 page
 
 newtype SavedTitles

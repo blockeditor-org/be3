@@ -34,6 +34,7 @@ fn empty_dock() -> be_sdk_api::DockDeclaration {
         groups: Vec::new(),
         dialogs: Vec::new(),
         bars: Vec::new(),
+        closed: Vec::new(),
     }
 }
 

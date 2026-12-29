@@ -5,9 +5,9 @@ use std::rc::Rc;
 use be_lib_stable_hash::HashMap;
 
 use crate::{
-    ChildId, DockChild, DockChildClose, DockChildEdit, DockChildHosted, DockChildRequest,
+    ChildId, DockChild, DockChildEdit, DockChildEvent, DockChildHosted, DockChildRequest,
     DockDeclaration, DockDeclaredChild, DockHold, DockJoined, DockJoinedEdit, DockLeft,
-    DockMessage, DockNodeId, DockRefusal, DockRequest, DockTabPath, DockTreeNode, DockUpdate,
+    DockMessage, DockNodeId, DockRefusal, DockRequest, DockTabEvent, DockTreeNode, DockUpdate,
     EditorInstanceId, HeldTree,
 };
 
@@ -23,7 +23,7 @@ pub struct ChildTree {
 /// The docks of the children an instance placed, which it hosts in its own: what each declares and
 /// asks, as the host spliced it (`DockUpdate::Child`, `DockUpdate::ChildRequest`), the layout tree
 /// of each and of those within it, and what the instance says it does with each
-/// (`DockMessage::Host`, `DockMessage::Close`).
+/// (`DockMessage::Host`, `DockMessage::Event`).
 #[derive(Default)]
 pub struct ChildDocks {
     declared: HashMap<ChildId, Rc<DockDeclaration>>,
@@ -36,7 +36,7 @@ pub struct ChildDocks {
     /// The children whose hold or whose own tree changed since `take_messages`, in order.
     unsent: BTreeSet<ChildId>,
     edits: Vec<(ChildId, u64, crate::DockEdit)>,
-    closing: Vec<(ChildId, DockTabPath)>,
+    events: Vec<(ChildId, DockTabEvent)>,
 }
 
 impl ChildDocks {
@@ -70,7 +70,7 @@ impl ChildDocks {
             DockUpdate::ChildRequest(DockChildRequest { child, request }) => {
                 self.requests.push((child, request));
             }
-            DockUpdate::Hosted(_) | DockUpdate::Edit(_) | DockUpdate::Close(_) => {}
+            DockUpdate::Hosted(_) | DockUpdate::Edit(_) | DockUpdate::Event(_) => {}
         }
     }
 
@@ -152,8 +152,9 @@ impl ChildDocks {
         true
     }
 
-    pub fn close(&mut self, child: ChildId, tab: DockTabPath) {
-        self.closing.push((child, tab));
+    /// What the user does with a tab of `child`'s.
+    pub fn tell(&mut self, child: ChildId, event: DockTabEvent) {
+        self.events.push((child, event));
     }
 
     /// The children whose tabs the instance holds.
@@ -204,10 +205,10 @@ impl ChildDocks {
                 edit,
             }));
         }
-        for (child, tab) in self.closing.drain(..) {
-            messages.push(DockMessage::Close(DockChildClose {
+        for (child, event) in self.events.drain(..) {
+            messages.push(DockMessage::Event(DockChildEvent {
                 child: DockChild { instance, child },
-                tab,
+                event,
             }));
         }
         messages

@@ -91,8 +91,8 @@ use switch::DockSwitchView;
 use tab_menu::{AskedTabMenu, TabItems};
 
 use beui_dock::{
-    DockMenus, DockOpenings, DockPaneControl, DockRequest, DockTabControl, DockTabDriver,
-    DockTabMenu, DockTabOpening, dock_menu_items,
+    DockDeclaredClosed, DockMenus, DockOpenings, DockPaneControl, DockRequest, DockTabControl,
+    DockTabDriver, DockTabMenu, DockTabOpening, dock_menu_items,
 };
 use beui_dock_state::*;
 
@@ -325,9 +325,12 @@ pub struct DockSwitcherHandle {
     pub documents: Memo<Vec<Entry>>,
     /// The other tabs, the one shown last first.
     pub tabs: Memo<Vec<Entry>>,
+    /// The tabs closed before that can be opened again.
+    pub closed: Memo<Vec<TabId>>,
     /// The tabs that are always there.
     pub fixed: Memo<Vec<Entry>>,
     pub card: Func<Entry, DockSwitcherCardHandle>,
+    pub closed_card: Func<TabId, DockSwitcherCardHandle>,
 }
 
 pub struct DockSwitcherCardHandle {
@@ -360,6 +363,7 @@ struct State {
     /// carried at once is `carried_bar`'s).
     carried: Memo<Option<DockDragged>>,
     on_close: Callback<TabId>,
+    on_reopen: Callback<TabId>,
     /// This dock among the others in the document, for its carries (`DockCarry`).
     id: u64,
     /// Where a carried tab or pane would land, once `DockTiles` has made its drop site
@@ -376,6 +380,7 @@ struct State {
     unread: Func<TabId, u32>,
     closable: Func<TabId, bool>,
     back_closes: Func<TabId, bool>,
+    closed: Memo<Vec<DockDeclaredClosed>>,
     menu: RenderFn<PopupHandle, NodeId>,
     drag_modifier: Memo<Option<Modifiers>>,
     menus: Signal<DockMenus>,
@@ -2100,6 +2105,7 @@ pub(crate) struct DockConfig {
     pub(crate) api: ComponentRef<DockApi>,
     pub(crate) state: Binding<DockState>,
     pub(crate) on_close: Callback<TabId>,
+    pub(crate) on_reopen: Callback<TabId>,
     pub(crate) title: Func<TabId, String>,
     pub(crate) group_title: Func<GroupId, Option<String>>,
     pub(crate) group_host: Func<GroupId, Option<TabId>>,
@@ -2112,6 +2118,7 @@ pub(crate) struct DockConfig {
     pub(crate) may_hide: Func<TabId, bool>,
     pub(crate) closable: Func<TabId, bool>,
     pub(crate) back_closes: Func<TabId, bool>,
+    pub(crate) closed: Memo<Vec<DockDeclaredClosed>>,
     pub(crate) menu: RenderFn<PopupHandle, NodeId>,
     pub(crate) stack_below: f32,
     pub(crate) short_below: f32,
@@ -2175,6 +2182,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         api,
         state,
         on_close,
+        on_reopen,
         title,
         group_title,
         group_host,
@@ -2187,6 +2195,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         unread,
         closable,
         back_closes,
+        closed,
         menu,
         stack_below,
         short_below,
@@ -2315,6 +2324,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         asked_menu: create_signal(None),
         owner: store(owner_scope()),
         on_close,
+        on_reopen,
         id,
         place_now: create_signal(None),
         bar_place: create_signal(None),
@@ -2326,6 +2336,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         unread,
         closable,
         back_closes,
+        closed,
         menu,
         drag_modifier: create_memo(move || drag_modifier.get()),
         menus,
@@ -3002,7 +3013,9 @@ fn marks_of(state: &DockState, tab: TabId) -> Option<DockMarks> {
 fn page_switched_to(dock: State, tab: TabId) -> DockStackPage {
     let mut after = dock.state.get_untracked();
     after.show(tab);
-    page_once(dock, &after, tab)
+    let state = dock.state;
+    let marks = create_memo(move || state.with(|state| marks_of(state, tab)));
+    page_once(dock, tab, after.back().is_some(), marks)
 }
 
 /// What the bar holds of the page of `tab` once back went there.
@@ -3015,19 +3028,23 @@ fn page_back_at(dock: State, tab: TabId) -> DockStackPage {
             after.close(tab);
         }
     }
-    page_once(dock, &after, tab)
+    let marks = marks_of(&after, tab);
+    let marks = create_memo(move || marks);
+    page_once(dock, tab, after.back().is_some(), marks)
 }
 
-/// What the bar holds of the page of `tab` once the dock is as `after`.
-fn page_once(dock: State, after: &DockState, tab: TabId) -> DockStackPage {
-    let backward = after.back().is_some();
-    let marks = marks_of(after, tab);
+fn page_once(
+    dock: State,
+    tab: TabId,
+    backward: bool,
+    marks: Memo<Option<DockMarks>>,
+) -> DockStackPage {
     stack_page(
         dock,
         create_memo(move || Some(tab)),
         create_memo(|| false),
         create_memo(move || backward),
-        create_memo(move || marks),
+        marks,
     )
 }
 
@@ -3159,7 +3176,30 @@ fn switcher_handle(
         close: Callback::new(move |()| switching.set(false)),
         documents,
         tabs: others(false, DockState::recent_tabs),
+        closed: create_memo(move || {
+            let closed = dock.closed;
+            closed.with(|closed| closed.iter().map(|closed| closed.tab).collect())
+        }),
         fixed: others(true, DockState::all_tabs),
+        closed_card: Func::new(move |tab: TabId| {
+            let held = create_memo(move || {
+                let closed = dock.closed;
+                closed.with(|closed| closed.iter().find(|closed| closed.tab == tab).cloned())
+            });
+            DockSwitcherCardHandle {
+                test_key: format!("closed.{}", tab.value()),
+                title: create_memo(move || held.get().map(|held| held.title).unwrap_or_default()),
+                icon: create_memo(move || held.get()?.icon),
+                current: create_memo(|| false),
+                closable: false,
+                menu: create_memo(Vec::new),
+                pick: Callback::new(move |()| {
+                    switching.set(false);
+                    dock.on_reopen.call(tab);
+                }),
+                close: Callback::new(|()| {}),
+            }
+        }),
         card: Func::new(move |entry: Entry| {
             // What stands for it is the document it shows; picking it shows that one's own tab.
             let document = create_memo(move || {

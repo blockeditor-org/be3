@@ -33,6 +33,9 @@ The look was settled with the user in a mockup, private to them: https://claude.
   same tab, after the one it was opened from. One open in another tab stays there, and back returns.
 - **A new document from the files is a tab of its own.** Ctrl-click, a drop, and Add put it in the tab shown.
 - **One behaviour, no options.**
+- **Beside a tab bar, Recent in the files holds only the closed tabs**; on a phone, which has no tab bar, the open ones
+  come first. The tab bar already shows the open ones, and a list of them moves the files' rows each time a tab is opened or
+  switched to: a double click then lands on another file, and an e-paper display draws the files twice.
 
 ## The design
 
@@ -63,7 +66,6 @@ were when the dock is wide again. Splitting on a phone always splits inside the 
 - **The order of a tab's documents** is its panes' order, then each row's. It is read from the tree, not kept.
 - **A swipe past the last document** comes to Add, the picker (step 10), which the switcher has beside this tab's
   documents too. Until then the page resists there.
-- **The switcher** lists closed tabs after the open ones, newest first (step 7).
 - **Two at once.** Dropping a card on a half, or Put beside in More, splits the tab and shows its panes together: the
   two shown last, one above the other, or side by side when the window is wider than high. Each has its bar. Pulling
   the divider to an end shows one alone and leaves the split in the layout. Going to a tab from the files or the
@@ -78,16 +80,8 @@ end where a bar begins: a page is as large as the window, is told its insets, an
 The arrow shows only for what something opened: the files, a link, the profile menu, More. Who opened a page comes
 from branch b/back-opens, and the page's slide from b/page-opens; this plan adds to them only that:
 
-- Back to the files closes the document it leaves with those that links brought into its tab from it, and step 7
-  puts the whole tab in Recent.
 - One open already that a link goes to has the
   link's document as its way back instead, and none once back went there.
-
-### Recent
-
-One list replaces `Recents` and `ClosedViews`: the 50 tabs shown last, each with its documents, their views and its
-part of the layout tree. Closing a tab keeps it there whole, and opening it puts it back as it was. Open tabs come first.
-A document taken out of a closed tab leaves it.
 
 ### The one picker
 
@@ -108,17 +102,12 @@ children (`BlockQuery`), as the files do.
 - **Joined chrome.** The workspace's dock is itself joined into the root's, so groups made by the person lie between two
   pinned ones.
 - **Focus.** A tab goes back to the pane, and the document in it, that had the focus last.
-- **Saved layouts.** What is new is whether a tab's panes show together (step 8) and Recent (step 7).
+- **Saved layouts.** What is new is whether a tab's panes show together (step 8).
 
 ## Steps
 
 Step 8 changes the dock crates, as projects/be3/plans/a_shared_layout_tree.md step 2 does: run it in turn with that plan's, never in parallel.
 
-7. **Recent holds tabs.** Done when: a tab with a split closed and opened from Recent has the same documents, split,
-   and scroll positions, also after a restart; back to the files on a phone puts it there; the files show Recent at
-   the top at both sizes, and the switcher lists closed tabs after the open ones.
-   projects/be3/guides/blocks/workspaces.md describes it.
-   Crates: be-block, be-sdk-shell, be-app-workspace, be-app-file-tree.
 8. **Two at once on a phone.** Done when: touch tests drop a card on each half, upright and on its side, move the
    divider, and pull it to each end; opened wide, the layout has the same split; the on-screen keyboard leaves the
    half being typed in visible.
@@ -127,7 +116,6 @@ Step 8 changes the dock crates, as projects/be3/plans/a_shared_layout_tree.md st
     swipe past the last document; host tests at both sizes find one of a hundred blocks named Budget by its folder,
     browse to a folder, and make a document there; `PaletteMode::Blocks` and the pages it replaces are gone;
     `app-gestures` times it against the palette it replaces.
-    Depends on: step 7.
     Crates: be-app-workspace, be-app-file-tree, be-root, be-sdk-root, be-sdk-api, be-sdk-beui, be-sdk-shell.
 
 Later, not part of this plan: opening a page or a folder with what is in it as one tab.

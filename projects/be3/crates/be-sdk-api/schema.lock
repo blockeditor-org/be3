@@ -652,14 +652,14 @@ struct DockChild
   1 instance
   2 child
 
-struct DockChildClose
-  1 child
-  2 tab
-
 struct DockChildEdit
   1 child
   2 tree
   3 edit
+
+struct DockChildEvent
+  1 child
+  2 event
 
 struct DockChildHosted
   1 child
@@ -671,6 +671,11 @@ struct DockChildRequest
   1 child
   2 retired owner
   3 request
+
+struct DockClosedTab
+  1 tab
+  2 title
+  3 glyph
 
 struct DockCompact
   1 stage
@@ -691,6 +696,7 @@ struct DockDeclaration
   5 retired root
   6 focus
   7 groups
+  8 closed
 
 struct DockDeclare
   1 retired view
@@ -808,10 +814,11 @@ enum DockMessage
   1 Declare
   2 Request
   3 Host
-  4 Close
+  4 retired Close
   5 retired Pick
   6 Edit
   7 ChildEdit
+  8 Event
 
 enum DockMode
   1 Tiled
@@ -920,6 +927,10 @@ struct DockTab
   16 within
   17 side_pane_of
 
+enum DockTabEvent
+  1 Close
+  2 Reopen
+
 enum DockTabHold
   1 Loose
   2 Locked
@@ -937,13 +948,14 @@ struct DockTreeNode
 
 enum DockUpdate
   1 Hosted
-  2 Close
+  2 retired Close
   3 Child
   4 ChildRequest
   5 Edit
   6 Joined
   7 ChildEdit
   8 Left
+  9 Event
 
 struct DockWindowAt
   1 rect

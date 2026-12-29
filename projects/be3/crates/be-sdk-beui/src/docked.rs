@@ -876,9 +876,13 @@ impl DockHostLink for ProtocolLink {
         let pushed = self.pushed;
         create_effect(move || {
             pushed.track();
-            for tab in untrack(|| host.take_dock_closes()) {
-                if let Some(tab) = own(&tab) {
-                    untrack(|| events.call(DockHostEvent::Close(tab)));
+            for event in untrack(|| host.take_dock_events()) {
+                if let Some(tab) = own(event.tab()) {
+                    let event = match event {
+                        api::DockTabEvent::Close(_) => DockHostEvent::Close(tab),
+                        api::DockTabEvent::Reopen(_) => DockHostEvent::Reopen(tab),
+                    };
+                    untrack(|| events.call(event));
                 }
             }
         });
@@ -966,8 +970,8 @@ impl HostsChildren for EditorDocks {
         self.0.host_child_dock(child, hold);
     }
 
-    fn close(&self, child: ChildId, tab: DockTabPath) {
-        self.0.close_child_dock_tab(child, tab);
+    fn tell(&self, child: ChildId, event: api::DockTabEvent) {
+        self.0.tell_child_dock(child, event);
     }
 }
 

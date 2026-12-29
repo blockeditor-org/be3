@@ -712,10 +712,13 @@ fn choose_type(host: &mut HostTest, label: &str) {
     host.gone("#picker.search");
 }
 
-/// Checks in the list a phone's title opens that no document is open, and closes it.
+/// Checks in the list a phone's title opens that every document is closed, and closes the list.
 fn nothing_open(host: &mut HostTest) {
     host.click("#dock.switch");
-    host.wait("Nothing else is open.");
+    host.wait("Heading \"Closed\"");
+    for open in ["This tab", "Other tabs"] {
+        host.gone(&format!("Heading \"{open}\""));
+    }
     host.run(&["back"]);
     host.pause(600);
     host.gone("#sheet.handle");
@@ -752,15 +755,29 @@ fn notes_and_first_in_a_tab_on_a_phone(host: &mut HostTest, first: &str) {
 }
 
 fn row_menu(host: &mut HostTest, title: &str) -> String {
+    row_part(host, title, "more")
+}
+
+/// The row of `title` among the files, not the one that Recent has for its tab.
+fn file_row(host: &mut HostTest, title: &str) -> String {
+    row_part(host, title, "row")
+}
+
+fn row_part(host: &mut HostTest, title: &str, part: &str) -> String {
     let tree = host.tree();
     let row = format!("TreeItem \"{title}\"");
+    let mut among = false;
     tree.lines()
-        .skip_while(|line| !line.contains(&row))
-        .skip(1)
-        .take_while(|line| !line.contains("TreeItem "))
+        .filter(|line| {
+            if line.contains("TreeItem ") {
+                among = line.contains(&row);
+            }
+            among
+        })
         .flat_map(str::split_whitespace)
-        .find(|word| word.starts_with("#file-tree.") && word.ends_with(".more"))
-        .unwrap_or_else(|| panic!("the file row {title:?} has no menu button in\n{tree}"))
+        .filter(|word| !word.starts_with("#file-tree.recent."))
+        .find(|word| word.starts_with("#file-tree.") && word.ends_with(&format!(".{part}")))
+        .unwrap_or_else(|| panic!("the file row {title:?} has no {part} in\n{tree}"))
         .to_owned()
 }
 

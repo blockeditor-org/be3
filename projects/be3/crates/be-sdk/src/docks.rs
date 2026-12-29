@@ -3,7 +3,7 @@ use std::rc::Rc;
 use be_sdk_api::{
     ChildDocks, ChildId, ChildTree, DockDeclaration, DockDeclare, DockEdit, DockHold, DockHosted,
     DockInstanceEdit, DockInstanceRequest, DockMessage, DockNodeId, DockRefusal, DockRequest,
-    DockTabPath, DockTreeNode, DockUpdate, EditorInstanceId, OwnedTree,
+    DockTabEvent, DockTreeNode, DockUpdate, EditorInstanceId, OwnedTree,
 };
 
 use crate::EditorHost;
@@ -18,7 +18,7 @@ pub(crate) struct Docks {
     edits: Vec<DockEdit>,
     requests: Vec<DockRequest>,
     hosted: Option<DockHosted>,
-    closed: Vec<DockTabPath>,
+    events: Vec<DockTabEvent>,
     /// Something of it, or of its children's, is yet to be sent. The commit of the frame that
     /// changed it carries it.
     owed: bool,
@@ -66,8 +66,8 @@ impl EditorHost {
         self.docks.borrow().hosted.clone()
     }
 
-    pub fn take_dock_closes(&self) -> Vec<DockTabPath> {
-        std::mem::take(&mut self.docks.borrow_mut().closed)
+    pub fn take_dock_events(&self) -> Vec<DockTabEvent> {
+        std::mem::take(&mut self.docks.borrow_mut().events)
     }
 
     pub fn child_dock(&self, child: ChildId) -> Option<Rc<DockDeclaration>> {
@@ -108,8 +108,8 @@ impl EditorHost {
         }
     }
 
-    pub fn close_child_dock_tab(&self, child: ChildId, tab: DockTabPath) {
-        self.child_docks.borrow_mut().close(child, tab);
+    pub fn tell_child_dock(&self, child: ChildId, event: DockTabEvent) {
+        self.child_docks.borrow_mut().tell(child, event);
         self.changed_docks();
     }
 
@@ -121,7 +121,7 @@ impl EditorHost {
         for update in updates {
             match update {
                 DockUpdate::Hosted(hosted) => docks.hosted = hosted,
-                DockUpdate::Close(tab) => docks.closed.push(tab),
+                DockUpdate::Event(event) => docks.events.push(event),
                 DockUpdate::Edit(edit) => {
                     if let Err(why) = docks.tree.hear(&edit) {
                         eprintln!("the root's change of the dock was not made: {why:?}");
