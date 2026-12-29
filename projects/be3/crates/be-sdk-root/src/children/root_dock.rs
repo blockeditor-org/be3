@@ -48,6 +48,10 @@ pub(super) struct RootDock {
     /// turned since that was last asked (`Children::take_turned_bars`).
     drawn: HashMap<ChildId, Direction>,
     turned: Vec<(ChildId, Direction)>,
+    /// How far down each of its bodies the page starts it holds, and those of them that changed
+    /// since that was last asked (`Children::take_page_tops`).
+    page_tops: HashMap<ChildId, f32>,
+    moved_tops: Vec<(ChildId, f32)>,
 }
 
 impl RootDock {
@@ -313,13 +317,33 @@ impl Children {
         opened
     }
 
-    /// How far down each body of the root's dock the joined dock's tab starts that it holds, if it
-    /// holds one, below what the session says of it.
-    pub fn docked_page_tops(&self) -> impl Iterator<Item = (ChildId, f32)> {
-        self.root_dock.bodies.iter().filter_map(|body| {
-            let tops = self.joined_in(body).map(|held| held.placement.rect.min.y);
-            Some((body.body, tops.reduce(f32::min)?))
-        })
+    /// How far down each body of the root's dock the joined dock's tab starts that it holds, below
+    /// what the session says of it, since this was last asked: of those that hold one, where that
+    /// changed.
+    pub fn take_page_tops(&mut self) -> Vec<(ChildId, f32)> {
+        std::mem::take(&mut self.root_dock.moved_tops)
+    }
+
+    /// Notes which of those changed, as a settle, which places the joined docks' bodies, ends.
+    pub(super) fn note_page_tops(&mut self) {
+        let tops: Vec<(ChildId, f32)> = (self.root_dock.bodies.iter())
+            .filter_map(|body| {
+                let tops = self.joined_in(body).map(|held| held.placement.rect.min.y);
+                Some((body.body, tops.reduce(f32::min)?))
+            })
+            .collect();
+        let RootDock {
+            bodies,
+            page_tops,
+            moved_tops,
+            ..
+        } = &mut self.root_dock;
+        page_tops.retain(|body, _| bodies.iter().any(|held| held.body == *body));
+        for (body, top) in tops {
+            if page_tops.insert(body, top) != Some(top) {
+                moved_tops.push((body, top));
+            }
+        }
     }
 
     /// Whether a child the view `view` of `editor` placed is yet to be drawn with its content.

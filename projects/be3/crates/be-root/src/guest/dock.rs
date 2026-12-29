@@ -53,6 +53,9 @@ pub(super) struct RootDock {
     opened: Signal<HashSet<ChildId>>,
     /// Along which direction each bar is drawn, once it is (`Children::take_turned_bars`).
     drawn: Signal<HashMap<ChildId, Direction>>,
+    /// How far down each body the page starts it holds, once it holds one
+    /// (`Children::take_page_tops`).
+    page_tops: Signal<HashMap<ChildId, f32>>,
     /// Where its corner is on the desktop.
     at: Pos2,
     /// What it last had the host watch the pointer and fingers at.
@@ -105,8 +108,6 @@ struct Body {
     focused: Cell<bool>,
     /// How far from each of its edges the dock draws over it, as a stacked dock its bar.
     covered: ReadSignal<Sides>,
-    /// How far down it the page starts it holds (`Children::docked_page_tops`).
-    page_top: Signal<f32>,
 }
 
 impl Held {
@@ -281,37 +282,16 @@ impl RootDock {
         });
     }
 
-    /// Has each body hear how far down it its page starts, in `tops`.
-    fn page_tops(&mut self, tops: impl Iterator<Item = (ChildId, f32)>) {
-        let bodies = self.held.bodies.borrow();
-        let changed: Vec<(Signal<f32>, f32)> = tops
-            .filter_map(|(id, top)| {
-                let body = bodies.iter().find(|body| body.id == id)?;
-                (body.page_top.get_untracked() != top).then_some((body.page_top, top))
-            })
-            .collect();
-        drop(bodies);
-        if !changed.is_empty() {
-            self.surface.enter(|| {
-                for (held, top) in changed {
-                    held.set(top);
-                }
-            });
-        }
-    }
-
-    /// Notes along which direction each of `bars` is drawn now, for as long as the session declares
-    /// it.
-    fn bars_turned(&mut self, bars: Vec<(ChildId, Direction)>) {
-        if bars.is_empty() {
+    /// Has `held` say `told` of the bodies it names, each for as long as the session declares it.
+    fn hear_of<T: 'static>(&mut self, held: Signal<HashMap<ChildId, T>>, told: Vec<(ChildId, T)>) {
+        if told.is_empty() {
             return;
         }
-        let held = self.drawn;
         let ids: HashSet<ChildId> = self.held.ids.borrow().values().copied().collect();
         self.surface.enter(|| {
             held.update(|held| {
-                held.extend(bars);
-                held.retain(|bar, _| ids.contains(bar));
+                held.extend(told);
+                held.retain(|body, _| ids.contains(body));
             });
         });
     }
@@ -615,17 +595,18 @@ impl Root {
                 let input = create_signal(None);
                 let opened = create_signal(HashSet::new());
                 let drawn = create_signal(HashMap::default());
-                making.set(Some((heard, around, input, opened, drawn)));
+                let page_tops = create_signal(HashMap::default());
+                making.set(Some((heard, around, input, opened, drawn, page_tops)));
                 view! {
                     <Root clear_color=ColorRole::None>
-                        <SessionDesk held={desk} heard around input opened drawn />
+                        <SessionDesk held={desk} heard around input opened drawn page_tops />
                     </Root>
                 }
             },
         )?;
         surface.hand_tab_on();
         surface.set_safe_area(covers(shown));
-        let (heard, around, input, opened, drawn) =
+        let (heard, around, input, opened, drawn, page_tops) =
             made.get().ok_or("the root's dock was not built")?;
         Ok(RootDock {
             surface,
@@ -635,6 +616,7 @@ impl Root {
             input,
             opened,
             drawn,
+            page_tops,
             at: whole.min,
             watched: WatchedScreen::default(),
             trapped: None,
@@ -737,8 +719,8 @@ impl Root {
         let turned = !bars.is_empty();
         if let Some(dock) = &mut *self.dock.borrow_mut() {
             dock.opened(children.take_opened_docked());
-            dock.page_tops(children.docked_page_tops());
-            dock.bars_turned(bars);
+            dock.hear_of(dock.page_tops, children.take_page_tops());
+            dock.hear_of(dock.drawn, bars);
         }
         let updates = children.take_dock_updates();
         if updates.is_empty() {
@@ -770,6 +752,7 @@ fn SessionDesk(
     input: Signal<Option<ScreenInputState>>,
     opened: Signal<HashSet<ChildId>>,
     drawn: Signal<HashMap<ChildId, Direction>>,
+    page_tops: Signal<HashMap<ChildId, f32>>,
 ) -> NodeId {
     let (told, watching) = (Rc::clone(&held), Rc::clone(&held));
     let on_works = Callback::new(move |works| *told.works.borrow_mut() = works);
@@ -778,7 +761,7 @@ fn SessionDesk(
     let on_hold = Callback::new(move |holds| holding.holds_back.set(holds));
     view! {
         <Desk around input on_works on_watch on_hold>
-            <SessionDock held heard opened drawn />
+            <SessionDock held heard opened drawn page_tops />
         </Desk>
     }
 }
@@ -790,6 +773,7 @@ fn SessionDock(
     heard: Trigger,
     opened: Signal<HashSet<ChildId>>,
     drawn: Signal<HashMap<ChildId, Direction>>,
+    page_tops: Signal<HashMap<ChildId, f32>>,
 ) -> NodeId {
     let link = use_context::<DockHostSlot>()
         .and_then(|slot| slot.claim())
@@ -815,7 +799,7 @@ fn SessionDock(
         let held = Rc::clone(&held);
         let id = held.id(&path);
         let body = view! {
-            <DockBody held path opened />
+            <DockBody held path opened page_tops />
         };
         match (of, shown) {
             (BodyOf::Bar, Some(shown)) => {
@@ -839,18 +823,23 @@ fn SessionDock(
 
 /// The place of the session's editor's view `path`, which shows through the document.
 #[component]
-fn DockBody(held: Rc<Held>, path: DockTabPath, opened: Signal<HashSet<ChildId>>) -> NodeId {
+fn DockBody(
+    held: Rc<Held>,
+    path: DockTabPath,
+    opened: Signal<HashSet<ChildId>>,
+    page_tops: Signal<HashMap<ChildId, f32>>,
+) -> NodeId {
     let slot = EmbedSlot::new();
+    let id = held.id(&path);
     let tab = use_dock_tab();
     let covered = create_signal(Sides::ZERO);
-    let page_top = create_signal(0.0);
     dock_page_top(create_memo(move || {
-        (page_top.get() - covered.get().top).max(0.0)
+        let top = page_tops.with(|tops| tops.get(&id).copied().unwrap_or(0.0));
+        (top - covered.get().top).max(0.0)
     }));
     let body = Rc::new(Body {
         covered: covered.read_only(),
-        page_top,
-        id: held.id(&path),
+        id,
         path,
         slot,
         tab,
@@ -861,7 +850,6 @@ fn DockBody(held: Rc<Held>, path: DockTabPath, opened: Signal<HashSet<ChildId>>)
         let body = Rc::clone(&body);
         create_effect(move || body.focused.set(tab.focused()));
     }
-    let id = body.id;
     dock_opening(create_memo(move || {
         opened.with(|opened| !opened.contains(&id))
     }));
