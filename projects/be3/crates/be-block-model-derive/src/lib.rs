@@ -148,12 +148,13 @@ fn derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
                     None => quote!(None),
                 };
             let test = format_ident!("schema_frozen_{}", name);
+            // Beside the type: a test within an item of another is never run.
             Some(quote! {
                 #[cfg(test)]
                 #[test]
                 #[allow(non_snake_case)]
                 fn #test() {
-                    s::frozen::check::<#name>(#recorded);
+                    ::be_block_model::schema::be_wasm_schema::frozen::check::<#name>(#recorded);
                 }
             })
         }
@@ -258,8 +259,9 @@ fn derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
                 }
             }
 
-            #frozen_test
         };
+
+        #frozen_test
 
         impl #name {
             #(
