@@ -1,5 +1,5 @@
 use super::*;
-use crate::Pending;
+use be_lib_ready::Pending;
 
 #[test]
 fn an_edit_before_the_content_arrives_is_dropped() {

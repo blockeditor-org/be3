@@ -1516,8 +1516,7 @@ impl crate::root_settings::SettingsGraph for Editor {
         let list = named
             .entry(block)
             .or_insert_with(|| self.blocks().blocks(BlockQuery::Block(block)));
-        list.read()
-            .is_ok_and(|found| found.first().is_none_or(is_gone))
+        list.get().is_ok_and(|found| found.first().is_none_or(is_gone))
     }
 
     fn report(&self, message: &'static str) {

@@ -310,7 +310,7 @@ impl<T: Clone + PartialEq + 'static> Listing<T> {
         let (client, read) = (client.clone(), Rc::new(read));
         Self {
             ids: create_memo(move || {
-                (list.read()).map(|found| found.iter().map(|info| info.id).collect())
+                (list.get()).map(|found| found.iter().map(|info| info.id).collect())
             }),
             reads: KeyedItems::new(move |id| {
                 let (client, read) = (client.clone(), Rc::clone(&read));

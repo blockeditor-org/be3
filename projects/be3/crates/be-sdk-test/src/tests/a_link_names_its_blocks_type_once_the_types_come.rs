@@ -15,9 +15,10 @@ impl BeuiRoot for Labelled {
     #[component]
     fn View(editor: Editor) -> Root {
         let shown = watch_block_label(editor, create_memo(|| Some(SHOWN)));
+        let name = create_memo(move || shown.with(|shown| shown.type_name.clone()));
         view! {
             <Root>
-                <Text @test_id={"type"}>{move || shown.with(|shown| shown.type_name.clone())}</Text>
+                <Text @test_id={"type"}>{name}</Text>
             </Root>
         }
     }
