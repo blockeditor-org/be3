@@ -403,8 +403,8 @@ split along its diagonal (`Zone::nearest_edge`), and in its middle, each zone le
 row of tabs to its bar: a pane holding others has a band for each page along its edge (`pages_of`),
 under rows of any depth. So one place alone is under a point wherever the panes are at rest, and a
 tab held still stays at it while they part. The splitters choose none and keep the place chosen last
-(`Candidate::held_in`). A bar's places lie where its tabs rested (`row_places`, on the `ground` its
-`Reorder` is given), however they are shown since: a pane closing for the preview doesn't take the tab
+(`Candidate::held_in`). A row of tabs is its bar's from end to end, and the bar's places lie where its tabs
+rested (on the `ground` its `Reorder` is given), however they are shown since: a pane closing for the preview doesn't take the tab
 carried over from under the pointer. Each place carries the `DockState` its drop leaves and where the carried
 item rests in it. A surface's places are reached only where it is the topmost of the dock's surfaces
 under the pointer and nothing but the dock's own layers covers it (`open_where`, `State::topmost`),

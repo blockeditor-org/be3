@@ -1155,16 +1155,6 @@ impl State {
             .and_then(window_rect)
     }
 
-    /// The part `leaf`'s surface is drawn in, which stays where it is while its panes part.
-    fn ground_under(&self, leaf: LeafId) -> Option<NodeRef> {
-        let surface = self.state.with_untracked(|state| state.surface_of(leaf))?;
-        self.panes
-            .value()
-            .borrow()
-            .get(&Tree::Surface(surface))
-            .copied()
-    }
-
     fn raise_window(&self, window: NodeRef) {
         self.raise_window_of(window, None);
     }
@@ -4039,7 +4029,7 @@ fn DockTabBar(
             into={Func::new(move |(carry, onto): (DockCarry, Entry)| {
                 dock.bar_takes_into(leaf, carry.dragged, onto)
             })}
-            ground={Func::new(move |()| dock.ground_under(leaf))}
+            ground={Func::new(move |()| dock.ground_of_row(leaf))}
             on_move={move |moved: ReorderMove<Entry, DockCarry>| dock.move_into_bar(leaf, moved)}
             on_into={move |(carry, onto): (DockCarry, Entry)| {
                 if let Some(place) = dock.place_into(leaf, carry.dragged, onto) {

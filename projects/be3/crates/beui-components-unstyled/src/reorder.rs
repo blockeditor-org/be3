@@ -45,7 +45,7 @@ const BESIDE: f32 = 0.25;
 
 /// Where a carried row would go: after another (`None`, first), or into one.
 #[derive(Clone, Debug, PartialEq)]
-pub enum ReorderPlace<K> {
+enum ReorderPlace<K> {
     After(Option<K>),
     Into(K),
 }
@@ -54,7 +54,7 @@ pub enum ReorderPlace<K> {
 /// and last of them without end. The middle half of a row that takes the carried one (`into`) is into
 /// it; the rest is beside the nearer row. Read from where the rows rest, so a row stays the pointer's
 /// target while the others part.
-pub fn row_places<K: Clone + PartialEq>(
+fn row_places<K: Clone + PartialEq>(
     rows: &[(K, (f32, f32))],
     carried: Option<&K>,
     into: impl Fn(&K) -> bool,
@@ -102,7 +102,7 @@ struct State<K: 'static, P: 'static> {
     lifts_on_long_press: bool,
     text: Callback<K, String>,
     into: Option<Func<(P, K), bool>>,
-    ground: Option<Func<(), Option<NodeRef>>>,
+    ground: Option<Func<(), Option<(NodeRef, Rect)>>>,
     on_move: Callback<ReorderMove<K, P>>,
     on_outside: Callback<(P, DragPoint)>,
     /// The row of this list that is carried.
@@ -315,19 +315,18 @@ where
 {
     let direction = state.direction.get_untracked();
     let (list, rows) = rows_in(state.area, state.parting.rows);
+    let space = beui_view::drag::space();
+    let placed = |node: NodeRef| node.try_get().and_then(|node| space.placed(node));
+    let ground = state.ground.and_then(|ground| ground.call(()));
+    let still = ground.and_then(|(ground, list)| {
+        let ((at, scale), (from, _)) = (placed(state.area)?, placed(ground)?);
+        Some((ground, list, (at.min - from.min) / scale))
+    });
+    let (ground, list, moved) = still.unwrap_or((state.area, list, Vec2::ZERO));
     let list = match stays {
         true => list.expand(ANYWHERE),
         false => list,
     };
-    let space = beui_view::drag::space();
-    let placed = |node: NodeRef| node.try_get().and_then(|node| space.placed(node));
-    let ground = state.ground.and_then(|ground| ground.call(()));
-    let still = ground.and_then(|ground| {
-        let ((at, scale), (from, _)) = (placed(state.area)?, placed(ground)?);
-        Some((ground, (at.min - from.min) / scale))
-    });
-    let (ground, moved) = still.unwrap_or((state.area, Vec2::ZERO));
-    let list = list.translate(moved);
     let spans: Vec<_> = (rows.iter())
         .map(|(key, rect)| {
             let rect = rect.translate(moved);
@@ -521,9 +520,9 @@ pub fn Reorder<K, P>(
     text: Callback<K, String>,
     /// Whether what a carry holds can go into a row, let go on its middle (`on_into`).
     into: Option<Func<(P, K), bool>>,
-    /// What stays still where a carry shown in the list moves the list itself: with `into`, its places
-    /// lie on it where they were at the lift.
-    ground: Option<Func<(), Option<NodeRef>>>,
+    /// What stays still where a carry shown in the list moves the list itself, and the stretch of it
+    /// the list takes: with `into`, its places lie there, where they were at the lift.
+    ground: Option<Func<(), Option<(NodeRef, Rect)>>>,
     on_move: Callback<ReorderMove<K, P>>,
     on_into: Callback<(P, K)>,
     /// Heard when a carried row is let go outside every window (a dock floats a tab there).
