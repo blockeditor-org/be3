@@ -10,6 +10,7 @@ mod a_database_without_views_says_so;
 mod a_new_database_starts_with_a_name_field;
 mod a_new_view_of_a_database_in_no_folder_goes_to_unfiled;
 mod on_a_phone_the_schema_is_gathered_beside_the_views;
+mod the_schema_fills_its_pane;
 mod the_schema_sidebar_goes_away_with_the_chrome;
 
 fn editor() -> (BeuiTest<DatabaseRoot>, Editor) {
