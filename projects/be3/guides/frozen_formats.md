@@ -20,7 +20,9 @@ frozen first, and what comes before it, is in projects/be3/plans/freezing_block_
 Everything saved or signed is to use that one format
 (projects/be3/decisions/everything_saved_or_signed_uses_one_format.md, which lists the exceptions).
 Write nothing new any other way. A few things still do:
-projects/be3/plans/unified_serialization.md, steps 16 and 17, moves them. Until its step 16,
+projects/be3/plans/unified_serialization.md, steps 16 and 17, moves them. An agent's credentials (`BE3_AGENT_CREDENTIALS`,
+`AgentCredentials::bundle`) stay JSON: people paste them into other systems' settings, where no update
+of be3 reaches them, so their fields are only ever added, never renamed. Until its step 16,
 `projects/be3/crates/be-wasm-schema-json` reads and writes a `Schema` type as JSON from its descriptor
 for app manifests and a standalone beui program's preferences; give it no new users.
 
@@ -42,7 +44,9 @@ only by adding to it:
   A struct keeps the fields a newer build gave it (`#[schema(unknown)]`), or says why it need not.
   One that is signed, sealed or written again by a build that would drop them is
   `#[schema(gains_critical)]`: such a build then refuses it. One every build has to read, whatever a
-  newer one put in it, is `#[schema(never_critical)]`.
+  newer one put in it, is `#[schema(never_critical)]`. What the device keeps of a block (`KeptSummary`)
+  keeps no unknown field, as a server's next word of the block replaces the rest: a field that a local
+  account needs, whose device alone has it, is `#[schema(critical)]`, or an older build loses it.
 - **What a new field says is checked as it is read**, never taken as checked when it was accepted:
   an older build keeps and passes on a field it does not know, and could not check it.
 - **Keys and sealing.** Never change how an existing key is derived, a nonce
