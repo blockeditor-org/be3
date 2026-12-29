@@ -1,3 +1,7 @@
+use std::cell::Cell;
+use std::rc::Rc;
+use std::time::Duration;
+
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::{
     Glyph, ICON_KEYBOARD, ICON_POWER, ICON_REFRESH_CW, ICON_ROTATE_CW_SQUARE,
@@ -87,6 +91,11 @@ pub(crate) fn StatusButton(
         shown.set(next);
     });
     let power = PowerChoice::new(status.editor);
+    let desktop = Desktop::of(status.editor.host());
+    let refresh = create_timer(move || {
+        desktop.refresh_epaper();
+        None
+    });
     view! {
         <List spacing=Space::None>
             <Button
@@ -119,7 +128,7 @@ pub(crate) fn StatusButton(
                     </List>
                 }}
             >|handle: PopupHandle|
-                <QuickSettings status={status} power={power} page={page} popover={handle} />
+                <QuickSettings status refresh power={power} page={page} popover={handle} />
             </Button>
             <PowerDialog choice={power} />
         </List>
@@ -129,6 +138,7 @@ pub(crate) fn StatusButton(
 #[component]
 fn QuickSettings(
     status: Status,
+    refresh: Timer,
     power: PowerChoice,
     page: Signal<Page>,
     popover: PopupHandle,
@@ -145,7 +155,7 @@ fn QuickSettings(
         <List spacing=SPACING @test_id={"desktop.quick"}>
             <Match value={page}>
                 <Case is={Page::Main}>
-                    <QuickMain status={status} power={power} page={page} close={close} />
+                    <QuickMain status refresh power={power} page={page} close={close} />
                 </Case>
                 <Case is={Page::Wifi}>
                     <WifiPanel editor={editor} status={wifi} on_back={back} />
@@ -176,6 +186,7 @@ fn QuickSettings(
 #[component]
 fn QuickMain(
     status: Status,
+    refresh: Timer,
     power: PowerChoice,
     page: Signal<Page>,
     close: Callback<()>,
@@ -206,9 +217,17 @@ fn QuickMain(
         close.call(());
         toggle_keyboard();
     };
+    // Asked once the frame without this is out: before, the panel would keep its ghost.
+    let refreshing = Rc::new(Cell::new(false));
+    let refreshed = Rc::clone(&refreshing);
+    on_cleanup(move || {
+        if refreshed.get() {
+            refresh.restart(Duration::ZERO);
+        }
+    });
     let refresh = move || {
+        refreshing.set(true);
         close.call(());
-        Desktop::of(editor.host()).refresh_epaper();
     };
     view! {
         <List spacing=SPACING>

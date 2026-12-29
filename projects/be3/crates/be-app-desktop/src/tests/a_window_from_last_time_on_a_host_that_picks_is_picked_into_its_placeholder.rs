@@ -1,4 +1,5 @@
-use be_sdk_beui::{PickableWindow, PickableWindowsWatch, PicksWindowsWatch};
+use be_sdk_api::{PickableWindowsWatch, PicksWindowsWatch};
+use be_sdk_beui::{PickableWindow};
 
 use super::*;
 

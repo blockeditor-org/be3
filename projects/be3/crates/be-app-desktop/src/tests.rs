@@ -1,3 +1,4 @@
+use be_sdk_api::{DisplaysWatch, EpaperWatch, KeyboardLayoutsWatch, MediaWatch, NotificationsWatch, PowerWatch, ProgramsWatch, ScreenLockedWatch, WifiWatch, WindowsWatch};
 use be_sdk_beui::be_block::display_settings::{DisplayMode, Rotation};
 use be_sdk_beui::be_block::{
     DisplaySettings, DisplaySettingsContent, Settings, SettingsContent, SettingsProfile,
@@ -7,16 +8,7 @@ use be_sdk_beui::be_block_content::BlockMetadata;
 use be_sdk_beui::be_block_content::{Root, VIEW_EDITOR};
 use be_sdk_beui::beui::native::Document;
 use be_sdk_beui::beui::{Key, KeyChord, Modifiers, NodeId, Pos2, Rect, Vec2};
-use be_sdk_beui::{
-    AudioOutput, BlockInfo, BlockParent, ChildContent, ChildId, DisplaysWatch, EditorHost,
-    EndingAnswer, EpaperWatch, HostDisplay, HostImage, HostProgram, HostWindow, HostWindowId,
-    IncomingNotification, KeyboardLayout, KeyboardLayouts, KeyboardLayoutsWatch, MediaLevel,
-    MediaLevels, MediaRequest, MediaWatch, NotificationInbox, NotificationRequest,
-    NotificationSignal, NotificationsWatch, OwnedEditor, PickableWindow, Picture, PlayerCommand,
-    PowerAction, PowerAvailability, PowerWatch, ProgramAction, ProgramCatalog, ProgramsWatch,
-    SessionEnd, WifiLink, WifiNetwork, WifiRequest, WifiSecurity, WifiStatus, WifiWatch,
-    WindowKind, WindowOrigin, WindowsWatch,
-};
+use be_sdk_beui::{AudioOutput, BlockInfo, BlockParent, ChildContent, ChildId, EditorHost, EndingAnswer, HostDisplay, HostImage, HostProgram, HostWindow, HostWindowId, IncomingNotification, KeyboardLayout, KeyboardLayouts, MediaLevel, MediaLevels, MediaRequest, NotificationInbox, NotificationRequest, NotificationSignal, OwnedEditor, PickableWindow, Picture, PlayerCommand, PowerAction, PowerAvailability, ProgramAction, ProgramCatalog, SessionEnd, WifiLink, WifiNetwork, WifiRequest, WifiSecurity, WifiStatus, WindowKind, WindowOrigin};
 use be_sdk_manifest::{DESKTOP_EDITOR, WORKSPACE_EDITOR};
 
 use be_sdk_beui::be_block_content::ViewStateKind;
@@ -73,6 +65,7 @@ mod a_programs_window_given_a_parent_later_becomes_its_dialog_and_back;
 mod a_programs_window_shows_its_icon_on_its_chip_and_tab;
 mod a_query_no_program_matches_runs_as_a_command;
 mod a_query_runs_as_a_command_only_once_the_host_names_a_shell;
+mod a_refresh_from_quick_settings_is_asked_once_they_are_gone;
 mod a_restored_desktop_stacks_its_windows_as_they_were_with_the_focused_one_on_top;
 mod a_session_chosen_from_the_apps_panel_opens_in_a_window_and_choosing_it_again_focuses_it;
 mod a_session_opened_on_an_upright_tablet_fills_it_until_the_person_resizes_it;
@@ -105,6 +98,7 @@ mod each_window_from_last_time_has_a_chip_that_shows_opens_or_dismisses_it;
 mod escape_closes_the_apps_panel_and_gives_the_focus_back_to_its_button;
 mod floating_bars_float_over_the_windows_and_toasts_follow_the_status_bar;
 mod new_windows_cascade_inside_the_work_area_and_a_tall_one_shrinks_to_it;
+mod no_toast_shows_until_the_host_says_that_the_screen_is_unlocked;
 mod picking_a_turned_monitor_writes_its_rotation_for_every_device;
 mod picking_a_turned_screen_writes_its_rotation_into_this_devices_display_settings;
 mod power_actions_the_host_cannot_take_say_why;
@@ -423,6 +417,7 @@ impl Fixture {
         fixture
             .test
             .set_watched::<MediaWatch>(&MediaLevels::default());
+        fixture.test.set_watched::<ScreenLockedWatch>(&false);
         fixture
             .test
             .set_watched::<PowerWatch>(&PowerAvailability::default());

@@ -33,8 +33,9 @@ impl Shared {
 pub fn InputRemapsView(editor: Editor) -> NodeId {
     let remapper = editor.block_content::<InputRemapperContent>();
     let read_only = create_memo(move || !editor.editable().get());
-    let device = Desktop::of(editor.host()).remaps().or_default().signal();
-    let offered = create_memo(move || Desktop::of(editor.host()).remaps().get().is_some());
+    let remaps = Desktop::of(editor.host()).remaps();
+    let offered = remaps.is_some().signal();
+    let device = remaps.or_default().signal();
     let stored = remapper.project(|content| {
         content
             .root()

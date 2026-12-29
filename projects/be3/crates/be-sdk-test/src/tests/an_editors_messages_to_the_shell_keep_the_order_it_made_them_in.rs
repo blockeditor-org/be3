@@ -1,4 +1,4 @@
-use be_sdk_beui::dialog::Dialog;
+use be_sdk_beui::placer::Placer;
 use be_sdk_beui::surface::Surface;
 use be_sdk_api::shell_types::ShellMessage;
 use be_sdk_api::{DialogAnswer, ViewChange};
@@ -14,7 +14,7 @@ impl BeuiRoot for OrderRoot {
     #[component]
     fn View(editor: Editor) -> Root {
         let host = editor.host();
-        let dialog = Dialog::of(host.clone());
+        let dialog = Placer::of(host.clone());
         dialog.close(DialogAnswer::Dismissed);
         host.pan_view(Vec2::new(1.0, 0.0));
         dialog.close(DialogAnswer::Accepted);

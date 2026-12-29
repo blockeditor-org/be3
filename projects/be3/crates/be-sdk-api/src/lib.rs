@@ -4679,7 +4679,7 @@ pub mod desktop {
         /// What can be picked: every window and display the host could show and does not yet,
         /// displays first. The host looks for them only while some shell watches this, keeping the
         /// list current; once none does it drops the list and stops whatever kept it, so open it
-        /// with `watch_while`, only while a picker shows. Answered where `picks-windows-watch` is.
+        /// only while a picker shows. Answered where `picks-windows-watch` is.
         #[resource]
         pub trait PickableWindowsWatch {
             #[constructor]
@@ -4774,8 +4774,8 @@ pub mod desktop {
 
         /// While an editor watches this, the session catches key, button and wheel input before
         /// remapping and gives it to the editor instead of to the remapper and programs. Answered
-        /// where `remaps-watch` is; open it with `Editor::watch_while`, since a watch's opening
-        /// starts a capture.
+        /// where `remaps-watch` is; open it only while a chord is waited for, since a
+        /// watch's opening starts a capture.
         ///
         /// Capturing starts when the watch opens and ends at the first chord; a watch opened later
         /// starts a new one and never hears an earlier one's chord. Pointer motion and the primary

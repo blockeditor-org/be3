@@ -14,7 +14,7 @@ use beui::reactive::*;
 use beui::styled::*;
 use uuid::Uuid;
 
-use crate::dialog::Dialog;
+use crate::placer::Placer;
 use crate::{
     Artifact, BlockParent, BlockQuery, Editor, EditorHost, ExportRequest, FileSave, LiveExt,
     Regenerate, SavedFile, Task,
@@ -441,7 +441,7 @@ pub(crate) fn ExportDialog(
     let source_type = host
         .block_type()
         .expect("the Export dialog is told its block's type");
-    let dismiss = Dialog::of(host.clone());
+    let dismiss = Placer::of(host.clone());
     let dismiss_host = host.clone();
     let on_dismiss = move || dismiss.close(crate::DialogAnswer::Dismissed);
     let Some(exporter) = exporter else {
@@ -655,7 +655,7 @@ fn add_artifact(
 /// Closes the Export dialog: what it made has gone where it was sent.
 fn host_done(host: &EditorHost, busy: Signal<bool>) {
     busy.set(false);
-    Dialog::of(host.clone()).close(crate::DialogAnswer::Accepted);
+    Placer::of(host.clone()).close(crate::DialogAnswer::Accepted);
 }
 
 /// `file` as the clipboard holds it: its own media type, and as text too when it is text.

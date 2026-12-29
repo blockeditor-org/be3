@@ -1,5 +1,6 @@
+use be_sdk_api::{PushDeviceWatch};
 use super::*;
-use be_sdk_beui::{PushDevice, PushDeviceWatch};
+use be_sdk_beui::{PushDevice};
 
 #[test]
 fn the_switch_for_pushes_shows_only_where_the_host_can_receive_them_and_asks_the_host() {

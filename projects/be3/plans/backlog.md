@@ -411,3 +411,10 @@ Done when:
   measures too high for its width, so a child that still measures the height it had on the wide page
   would push it past the page. Whether the child does is not known. Done when: a test narrows a text with
   a picture and finds it within its card.
+
+## 101. A link copied before the workspace's address is known
+
+- **The first copy of an editor may put links on the clipboard that have only the part after the `#`.** Found by reading:
+  `Editor::copy_blocks` (projects/be3/crates/be-sdk-beui/src/editor.rs) reads `EditorHost::link_base` at the copy, and the
+  host tells the address only after it is first asked for. be3 still reads such a link as naming the block, a browser doesn't.
+  Done when: a test copies blocks as the first thing an editor does and finds the whole link.

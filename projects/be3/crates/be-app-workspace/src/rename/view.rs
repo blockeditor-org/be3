@@ -1,4 +1,4 @@
-use be_sdk_beui::dialog::Dialog;
+use be_sdk_beui::placer::Placer;
 use be_sdk_beui::be_block_content::metadata::{ICON, ICON_COLOR};
 use be_sdk_beui::be_sdk_ui::BlockTypes;
 use be_sdk_beui::beui::icons::Glyph;
@@ -116,7 +116,7 @@ pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
         }
     });
     let refused = refused.read_only();
-    let dialog = Dialog::of(editor.host());
+    let dialog = Placer::of(editor.host());
     // A sheet answers once it has slid out, as what placed it takes it away then.
     let answered = create_signal(None::<DialogAnswer>);
     let answer = Callback::new(move |answer: DialogAnswer| match sheet {
@@ -165,7 +165,7 @@ pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
     }
     match sheet {
         true => {
-            let dialog = Dialog::of(editor.host());
+            let dialog = Placer::of(editor.host());
             on_sheet_gone(move || {
                 if let Some(answer) = answered.get_untracked() {
                     dialog.close(answer);

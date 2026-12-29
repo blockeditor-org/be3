@@ -393,6 +393,7 @@ impl Platform {
         let Some(lock) = &mut self.screen_lock else {
             // Without its lock the session still ends as it was
             // asked to: its programs' windows closed first (`close_requested`).
+            be_host_base::watches::publish::<be_sdk_api::ScreenLockedWatch>(&false);
             self.power
                 .frame(&mut login_session::Live::of(self.login_session.as_ref()));
             return;
