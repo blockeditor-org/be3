@@ -324,11 +324,8 @@ fn PickerPages(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
             <PickerList picker held field act={acts} />
         </BackSlide>
     };
-    // A sheet only as it opens: a folder gone into by touch would bring the keyboard up over it.
+    // Only as it opens: a folder gone into by touch would bring the keyboard up over it.
     create_effect(move || {
-        if !picker.sheet {
-            page.get();
-        }
         if let Some(node) = field.try_get() {
             node.focus_into();
         }
@@ -497,13 +494,15 @@ fn SectionRows(kind: Kind, sections: Memo<Vec<Section>>, act: Act) -> NodeId {
             <Frame padding={Padding::ZERO.top(Space::Sm)}>
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
                     {(kind == Kind::Folder).then(|| view! {
-                        <Button
-                            icon_only=true
-                            glyph=ICON_ARROW_LEFT
-                            label="Out of this folder"
-                            @test_id="picker.out"
-                            on_click={move || act.call(PickAction::Out)}
-                        />
+                        <Toolbar>
+                            <Button
+                                icon_only=true
+                                glyph=ICON_ARROW_LEFT
+                                label="Out of this folder"
+                                @test_id="picker.out"
+                                on_click={move || act.call(PickAction::Out)}
+                            />
+                        </Toolbar>
                     })}
                     <ListItem grow=1.0>
                         <Text

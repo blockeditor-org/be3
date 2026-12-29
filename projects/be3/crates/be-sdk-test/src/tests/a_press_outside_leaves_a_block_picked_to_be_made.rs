@@ -36,11 +36,11 @@ fn a_press_outside_leaves_a_block_picked_to_be_made() {
         for card in cards {
             test.report_children(|_, status| {
                 status.card = card;
-                status.state.intrinsic = Some(Vec2::new(200.0, 100.0));
+                status.state.intrinsic = Some(be_sdk_api::Vec2::new(200.0, 100.0));
             });
             test.settle();
         }
-        test.click(Pos2::new(5.0, 590.0));
+        test.click(be_sdk_api::Pos2::new(5.0, 590.0));
         test.settle();
         assert_eq!(test.placed_picker().is_some(), stays, "chosen: {chosen}");
     }
