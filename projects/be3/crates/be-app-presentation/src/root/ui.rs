@@ -299,7 +299,7 @@ fn Toolbar(editor: Editor, slides: Slides) -> NodeId {
             <Frame @test_id={"presentation.toolbar.grip"}>
                 <DockBarGrip />
             </Frame>
-            <DockBarInset last=false>
+            <DockBarInset>
                 <Text style=TextStyle::CAPTION @test_id={"presentation.position"}>{position}</Text>
             </DockBarInset>
             <Button
