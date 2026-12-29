@@ -205,7 +205,7 @@ pub fn MenuPopup(
     });
     let trigger = move || button().or_else(|| triggered.any().then_some(root.anchor));
     let placement = placement.unwrap_or_else(|| {
-        use_context::<PopupArea>().map_or(Prop::Static(Placement::Menu), |place| {
+        use_context::<PopupArea>().map_or(Prop::Static(Placement::MENU), |place| {
             place.placement.into_prop()
         })
     });

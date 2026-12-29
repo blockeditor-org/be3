@@ -1992,7 +1992,7 @@ fn CoveringFixture() -> NodeId {
             <List spacing=4.0>
                 {opener("menu", menu)}
                 {opener("below", below)}
-                {placed(Placement::Menu, menu, "Menu")}
+                {placed(Placement::MENU, menu, "Menu")}
                 {placed(Placement::BELOW_START, below, "Below")}
             </List>
         </List>
