@@ -775,6 +775,7 @@ impl Motion {
             return;
         }
         momentum.let_go = None;
+        self.take_snaps(&mut momentum);
         if let Some(position) = self.placed() {
             momentum.coast(&position);
             self.animate(&mut momentum);
