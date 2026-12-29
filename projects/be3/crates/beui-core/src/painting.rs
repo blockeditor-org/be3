@@ -6,7 +6,7 @@ use std::hash::{Hash as _, Hasher as _};
 pub use beui_paint_format::Group as PaintGroup;
 pub use beui_paint_format::{Cap, Join, PathCommand, PathShape, PathStroke, PathStyle};
 pub use beui_paint_format::{
-    Content, Fade, Frame, Glyph, Painting, Pixels, Placement, Primitive, RoundedRect,
+    Content, Fade, Frame, Glyph, Painting, Pixels, Placement, Primitive, Round, RoundedRect,
     ScreenPaintings, TextureKey, Triangle, Turn, Vertex, preview_key, previewed,
 };
 
@@ -67,6 +67,7 @@ pub fn painting(
         punches,
         textures: BTreeMap::new(),
         holes: Vec::new(),
+        rounds: Vec::new(),
     };
     let mut primitives = Vec::new();
     let mut background = background;
@@ -104,7 +105,7 @@ pub fn painting(
 fn punched(items: &[Flat]) -> bool {
     items.iter().any(|item| match item {
         Flat::Shape(shape, _) => matches!(shape, crate::painter::Shape::Punch { .. }),
-        Flat::Group(_, inner) => punched(inner),
+        Flat::Group(_, inner) | Flat::Round(_, inner) => punched(inner),
     })
 }
 
@@ -141,10 +142,12 @@ struct Converting {
     /// The holes punched so far, so a punch inside a group cuts what was painted
     /// beneath the group too, as it erases the window there.
     holes: Vec<[f32; 4]>,
+    /// Those that clip what is converted now, from the outermost. As on screen, what a `Drawing`
+    /// paints isn't clipped by them.
+    rounds: Vec<Round>,
 }
 
 impl Converting {
-    #[allow(clippy::unnecessary_to_owned)] // the copy leaves self.holes free for the loop to punch more
     fn items(&mut self, items: Vec<Flat>, primitives: &mut Vec<Primitive>) -> Result<(), String> {
         let mut quads = Vec::new();
         let mut run = Vec::new();
@@ -156,10 +159,16 @@ impl Converting {
                     let mut grouped = Vec::new();
                     let punched = self.holes.len();
                     self.items(inner, &mut grouped)?;
-                    for hole in self.holes[punched..].to_vec() {
-                        *primitives = cut(std::mem::take(primitives), hole);
+                    for hole in &self.holes[punched..] {
+                        *primitives = cut(std::mem::take(primitives), *hole);
                     }
                     primitives.extend(PaintGroup::primitive(opacity, grouped));
+                }
+                Flat::Round(round, inner) => {
+                    self.shapes(std::mem::take(&mut run), &mut quads, primitives)?;
+                    self.rounds.push(rounding(round, self.pixels_per_point));
+                    self.items(inner, primitives)?;
+                    self.rounds.pop();
                 }
             }
         }
@@ -199,7 +208,7 @@ impl Converting {
                     primitives.push(Primitive {
                         clip,
                         fade,
-                        rounds: Vec::new(),
+                        rounds: self.rounds.clone(),
                         content: Content::Path(placed_path(
                             path, *scale, *offset, *rotation, *color,
                         )),
@@ -348,7 +357,7 @@ impl Converting {
                 primitives.push(Primitive {
                     clip,
                     fade,
-                    rounds: Vec::new(),
+                    rounds: self.rounds.clone(),
                     content,
                 });
             }
@@ -425,6 +434,27 @@ fn placed_path(
         style,
         color: color.to_array(),
         seamed: path.seamed(),
+    }
+}
+
+/// Its rect lies on whole pixels, as the renderer has it.
+fn rounding(round: crate::round::Round, pixels_per_point: f32) -> Round {
+    let crate::round::Round {
+        rect: Rect { min, max },
+        corners,
+        rotation,
+    } = round;
+    Round {
+        rect: [min.x, min.y, max.x, max.y]
+            .map(|value| (value * pixels_per_point).round() / pixels_per_point),
+        radii: corners.to_array(),
+        turn: match rotation.turns() {
+            true => Turn {
+                pivot: [rotation.pivot.x, rotation.pivot.y],
+                angle: rotation.angle,
+            },
+            false => Turn::NONE,
+        },
     }
 }
 
