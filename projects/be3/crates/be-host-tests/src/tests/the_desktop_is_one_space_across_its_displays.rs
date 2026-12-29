@@ -2,7 +2,7 @@ use super::*;
 
 /// The desktop over two displays, driven through each display's own window as its platform would:
 /// a window dragged from one to the other, what the second's shows of the pointer and the
-/// keyboard, a file dropped on it, and a window opened at the pointer there.
+/// keyboard, a file dropped on it, and a toolbar carried to another edge there.
 #[test]
 fn the_desktop_is_one_space_across_its_displays() {
     let mut host = HostTest::start(Options {
@@ -91,7 +91,8 @@ fn the_desktop_is_one_space_across_its_displays() {
     };
     assert!(left < 700.0 && top < 400.0, "at {landed:?}");
 
-    // The second display's toolbar pulled off its edge opens in a window at the pointer.
+    // The second display's toolbar carried up its left edge to the top lies over that display's
+    // corner while it is held, and stays there let go.
     let tree = host.tree();
     let toolbar = tree
         .lines()
@@ -103,10 +104,12 @@ fn the_desktop_is_one_space_across_its_displays() {
     for at in ["40,500", "100,300", "120,60"] {
         host.run(&["move", at, "in", &second]);
     }
+    host.pause(1000);
+    let held = host.place(&toolbar);
+    assert!(held.0 < 30.0 && held.1 < 30.0, "{held:?}");
     host.run(&["up", "in", &second]);
     host.run(&["settle"]);
-    let opened = host.place(&toolbar);
-    assert!(holds(opened, (120.0, 60.0)), "{opened:?}");
+    assert_eq!(host.place(&toolbar), held);
 
     // And a window held from the second back onto the first, now drawn on both.
     host.run(&["down", "300,150", "in", &second]);
