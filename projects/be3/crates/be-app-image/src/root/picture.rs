@@ -75,8 +75,9 @@ pub(crate) fn watch(editor: Editor, block: ContentProjection<ImageContent>) -> M
     // The size the image wants, whichever view shows it: a canvas card shows its preview and
     // takes its first size from this (`Editor::set_intrinsic_size`).
     create_effect(move || {
-        let size = shown.with(|shown| shown.image.as_ref().map(Image::size));
-        editor.set_intrinsic_size(size);
+        if let Some(size) = shown.with(|shown| shown.image.as_ref().map(Image::size)) {
+            editor.set_intrinsic_size(size);
+        }
     });
     create_memo(move || shown.get())
 }

@@ -15,7 +15,7 @@ use beui::styled::*;
 use uuid::Uuid;
 
 use crate::{
-    Artifact, BlockParent, BlockQuery, Editor, EditorHost, FileSave, LiveExt, OpenExport,
+    Artifact, BlockParent, BlockQuery, Editor, EditorHost, ExportRequest, FileSave, LiveExt,
     Regenerate, SavedFile, Task,
 };
 use be_block_content::BlockMetadata;
@@ -428,16 +428,18 @@ enum Destination {
     Workspace,
 }
 
-/// The Export dialog of `open.block_id`, in an instance opened for it
+/// The Export dialog of the block of `source`, in an instance opened for it
 /// (`opening-kind.export`): the exporter's settings, and where to send what it makes.
 #[component]
 pub(crate) fn ExportDialog(
     host: EditorHost,
     source: Editor,
     exporter: Option<Exporter>,
-    open: OpenExport,
+    request: ExportRequest,
 ) -> NodeId {
-    let (source_type, request) = (open.block_type, open.request);
+    let source_type = host
+        .block_type()
+        .expect("the Export dialog is told its block's type");
     let dismiss = host.clone();
     let dismiss_host = host.clone();
     let on_dismiss = move || dismiss.close_dialog(crate::DialogAnswer::Dismissed);

@@ -243,7 +243,7 @@ const ERROR_SIZE: Vec2 = Vec2::new(560.0, 560.0);
 
 #[component]
 fn GameError(editor: Editor, snapshot: ReadSignal<GameSnapshot>) -> NodeId {
-    editor.set_intrinsic_size(Some(ERROR_SIZE));
+    editor.set_intrinsic_size(ERROR_SIZE);
     let error = create_memo(move || snapshot.get().as_error());
     view! {
         <Card>
@@ -310,7 +310,9 @@ fn GamePlay(
     // Said once it is known, never a guess before: a card for the game takes the first size it hears.
     create_effect(move || {
         let size = drawn.with(|layout| layout.size);
-        editor.set_intrinsic_size((size.x > 0.0 && size.y > 0.0).then_some(size));
+        if size.x > 0.0 && size.y > 0.0 {
+            editor.set_intrinsic_size(size);
+        }
     });
     let world = editor.world().signal();
     editor.keep_fitted(|| Some(Fit::World));

@@ -24,20 +24,21 @@ pub struct HuntRoot;
 impl be_sdk_beui::BeuiRoot for HuntRoot {
     #[component]
     fn View(editor: Editor) -> Root {
-        if editor.joined() {
-            view! {
-                <Root>
-                    <players::Players editor={editor} />
-                </Root>
-            }
-        } else {
-            view! {
-                <Root>
-                    <Loaded>
-                        <world::World editor={editor} />
-                    </Loaded>
-                </Root>
-            }
+        view! {
+            <Root>
+                <Loaded>
+                    <world::World editor={editor} />
+                </Loaded>
+            </Root>
+        }
+    }
+
+    #[component]
+    fn Join(editor: Editor) -> Root {
+        view! {
+            <Root>
+                <players::Players editor={editor} />
+            </Root>
         }
     }
 

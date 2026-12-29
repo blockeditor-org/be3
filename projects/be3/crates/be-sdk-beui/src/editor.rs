@@ -202,10 +202,6 @@ impl std::ops::Deref for OwnedEditor {
 }
 
 /// What fits an editor whose content wants `size`.
-fn sized_to(size: Option<Vec2>) -> WindowFit {
-    size.map_or(WindowFit::Content, WindowFit::Size)
-}
-
 /// What `Editor::show_on_displays` was given, equal to itself.
 #[derive(Clone)]
 pub(crate) struct OnDisplays(Rc<RenderFn<u32, NodeId>>);
@@ -691,7 +687,9 @@ impl Editor {
     pub fn fit_to(&self, node: Option<NodeRef>) {
         let fit = match node {
             Some(node) => WindowFit::Node(node),
-            None => sized_to(self.intrinsic_size()),
+            None => self
+                .intrinsic_size()
+                .map_or(WindowFit::Content, WindowFit::Size),
         };
         self.state().fitted.set(fit);
     }
@@ -713,16 +711,17 @@ impl Editor {
             .filter(|size| {
                 size.x.is_finite() && size.y.is_finite() && size.x > 0.0 && size.y > 0.0
             });
-        if measured.is_some() && self.intrinsic_size() != measured {
-            self.set_intrinsic_size(measured);
+        if let Some(size) = measured.filter(|_| self.intrinsic_size() != measured) {
+            self.set_intrinsic_size(size);
         }
     }
 
-    pub fn set_intrinsic_size(&self, size: Option<Vec2>) {
+    /// Says the size its content wants, once a view of it knows one.
+    pub fn set_intrinsic_size(&self, size: Vec2) {
         let state = self.state();
         state.core.set_intrinsic_size(size);
         if !matches!(state.fitted.get_untracked(), WindowFit::Node(_)) {
-            state.fitted.set(sized_to(size));
+            state.fitted.set(WindowFit::Size(size));
         }
     }
 
@@ -1132,12 +1131,6 @@ impl Editor {
         self.core()
             .host()
             .tell_member(self.block_id(), member, payload);
-    }
-
-    /// Whether the editor opened as a Join member of its block (`EditorHost::joined`): it has
-    /// no content, only the block's host channel (`on_channel`, `tell_host`).
-    pub fn joined(&self) -> bool {
-        self.core().host().joined()
     }
 
     /// For a Join member: tells the block's host `payload`, sealed on its channel; lost while

@@ -65,7 +65,7 @@ pub use version_control::{VersionHistory, VersionSteps};
 pub use zoom::{ZoomActions, ZoomBar};
 
 #[beui::reactive::component]
-pub trait BeuiRoot: 'static {
+pub trait BeuiRoot: Sized + 'static {
     /// The editor's view. A host component's root (`host`) is never shown, so it keeps this
     /// empty one.
     #[beui::reactive::component]
@@ -84,6 +84,23 @@ pub trait BeuiRoot: 'static {
             <beui::styled::Frame />
         }
     }
+    /// What a Join member of the block sees (`be_sdk::Opening::Join`), who has none of its content.
+    #[beui::reactive::component]
+    fn Join(editor: Editor) -> beui::styled::Root {
+        Self::View().editor(editor).build()
+    }
+    /// The picker of blocks `open` asks for.
+    #[beui::reactive::component]
+    fn Picker(editor: Editor, open: OpenPicker) -> beui::styled::Root {
+        let _ = open;
+        Self::View().editor(editor).build()
+    }
+    /// The dialog that renames the block `open` names.
+    #[beui::reactive::component]
+    fn Rename(editor: Editor, open: OpenRename) -> beui::styled::Root {
+        let _ = open;
+        Self::View().editor(editor).build()
+    }
     #[beui::reactive::component]
     fn Creation(creation: Creation) -> beui::NodeId {
         let _ = creation;
@@ -91,7 +108,8 @@ pub trait BeuiRoot: 'static {
             <beui::styled::Frame />
         }
     }
-    /// Makes the block, unless its component says how (`CreationCore::on_create`).
+    /// Makes the block. A `Creation` that says how itself (`CreationCore::on_create`) makes it
+    /// instead, and this is not called.
     fn create_block(creation: &Creation) -> Result<uuid::Uuid, String> {
         let _ = creation;
         Err("this editor does not create blocks".to_owned())

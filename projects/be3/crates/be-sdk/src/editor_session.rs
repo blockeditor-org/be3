@@ -354,7 +354,6 @@ impl EditorSession {
             OpeningKind::Join(open) => {
                 host.set_page_origin(open.page_origin);
                 host.set_host_palette(open.host_palette);
-                host.set_joined(true);
                 Opening::Join(editor_of(open.block_id))
             }
             OpeningKind::Creation(open) => {
@@ -363,12 +362,12 @@ impl EditorSession {
                 Opening::Creation(creation)
             }
             OpeningKind::Picker(open) => {
-                host.set_picker(open);
-                Opening::Picker(editor_of(Uuid::nil()))
+                host.asked_by_another_app();
+                Opening::Picker(editor_of(Uuid::nil()), open)
             }
             OpeningKind::Rename(open) => {
-                host.set_renaming(open);
-                Opening::Rename(editor_of(Uuid::nil()))
+                host.asked_by_another_app();
+                Opening::Rename(editor_of(Uuid::nil()), open)
             }
             OpeningKind::Artifact(open) => {
                 let artifact = Artifact::new(host, open, saved);
@@ -381,7 +380,10 @@ impl EditorSession {
                 self.artifact = Some(artifact.clone());
                 Opening::ArtifactSettings(artifact)
             }
-            OpeningKind::Export(open) => Opening::Export(editor_of(open.block_id), open),
+            OpeningKind::Export(open) => {
+                host.set_block_type(open.block_type);
+                Opening::Export(editor_of(open.block_id), open.request)
+            }
         };
         let open = self.open.take().expect("an editor is opened once");
         self.editor = Some(open(opening));

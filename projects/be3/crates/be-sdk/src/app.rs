@@ -10,7 +10,9 @@ use be_sdk_api::{
 };
 use uuid::Uuid;
 
-use crate::{Artifact, CreationCore, EditorCore, EditorHost, Module, OpenExport};
+use crate::{
+    Artifact, CreationCore, EditorCore, EditorHost, ExportRequest, Module, OpenPicker, OpenRename,
+};
 
 /// An editor of an app, or its host component: what the app's entry point names for each its
 /// manifest declares.
@@ -19,7 +21,7 @@ pub trait App: 'static {
     fn open(opening: Opening) -> Box<dyn Any>;
 
     /// What draws the app's views, those of all its editors. Made once, as the first of them is
-    /// shown.
+    /// shown, so every `App` of one app makes the same.
     fn views(module: &Module) -> Box<dyn ViewHandler>;
 }
 
@@ -30,7 +32,7 @@ pub enum Opening {
     /// components"): never shown.
     Host(EditorCore),
     /// A Join member of the editor's block (projects/be3/guides/blocks/hosted.md, "Hosting"): given no
-    /// content, only the block's host channel (`EditorHost::on_channel`).
+    /// content, only the block's host channel (`EditorHost::on_channel`, `EditorHost::tell_host`).
     Join(EditorCore),
     /// The dialog a block is made with.
     Creation(CreationCore),
@@ -39,11 +41,11 @@ pub enum Opening {
     /// The dialog of an artifact's settings, which makes nothing.
     ArtifactSettings(Artifact),
     /// The Export dialog of the editor's block, which it closes with a dialog answer.
-    Export(EditorCore, OpenExport),
-    /// A picker of blocks (`EditorHost::picker`).
-    Picker(EditorCore),
-    /// A dialog that renames a block (`EditorHost::renaming`).
-    Rename(EditorCore),
+    Export(EditorCore, ExportRequest),
+    /// A picker of blocks.
+    Picker(EditorCore, OpenPicker),
+    /// A dialog that renames a block, which is not the editor's own.
+    Rename(EditorCore, OpenRename),
 }
 
 impl Opening {
@@ -55,8 +57,8 @@ impl Opening {
             | Self::Host(editor)
             | Self::Join(editor)
             | Self::Export(editor, _)
-            | Self::Picker(editor)
-            | Self::Rename(editor) => editor,
+            | Self::Picker(editor, _)
+            | Self::Rename(editor, _) => editor,
             Self::Creation(creation) => creation.editor(),
             Self::Artifact(artifact) | Self::ArtifactSettings(artifact) => artifact.editor(),
         }

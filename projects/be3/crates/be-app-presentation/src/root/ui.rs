@@ -203,7 +203,7 @@ fn Stage(
     let report = move |_state: ChildState| {
         let aspect = DEFAULT_RATIO;
         if report_size {
-            editor.set_intrinsic_size(Some(Vec2::new(SLIDE_HEIGHT * aspect, SLIDE_HEIGHT)));
+            editor.set_intrinsic_size(Vec2::new(SLIDE_HEIGHT * aspect, SLIDE_HEIGHT));
         }
     };
 

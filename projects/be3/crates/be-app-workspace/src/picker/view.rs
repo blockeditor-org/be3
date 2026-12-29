@@ -55,7 +55,7 @@ pub fn PickerView(picker: Picker) -> NodeId {
         let shows = create_memo(move || sheets.get() || error.with(Option::is_some));
         create_effect(move || {
             if shows.get() {
-                picker.editor().set_intrinsic_size(Some(SURFACE_SIZE));
+                picker.editor().set_intrinsic_size(SURFACE_SIZE);
             }
         });
         // What placed it takes it away once it has answered and no sheet of it is in sight,
@@ -115,7 +115,7 @@ fn fit(picker: Picker, held: Memo<Option<Pick>>, menu: NodeRef, failure: NodeRef
             Fit::Node(node) => editor.fit_to(Some(node)),
             Fit::Size(size) => {
                 editor.fit_to(None);
-                editor.set_intrinsic_size(Some(size));
+                editor.set_intrinsic_size(size);
             }
         });
     });
