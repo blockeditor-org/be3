@@ -11,6 +11,7 @@ use be_lib_geometry::{Pos2, Rect, Vec2};
 mod bars;
 mod compact;
 mod following;
+mod halves;
 mod hidden;
 mod joined;
 mod names;
@@ -24,6 +25,7 @@ mod switch;
 use bars::Bar;
 pub use bars::{DockAlign, DockBand, DockBarPlacement, DockEdge};
 pub use compact::{COMPACT_SHARE, COMPACT_SIDE, DockCompact, compact_length};
+pub use halves::DockHalves;
 pub use joined::{
     DockMapping, DockOutside, DockOutsidePlace, joined_host, joined_key, joined_prefix,
 };
@@ -159,6 +161,10 @@ pub enum DockDrop {
         onto: Entry,
         side: Side,
     },
+    /// Beside what a dock that shows one tab at a time shows, in the same tab, the two together.
+    Half {
+        side: Side,
+    },
     Window {
         pos: Pos2,
     },
@@ -171,7 +177,7 @@ impl DockDrop {
             | DockDrop::Group { leaf, .. }
             | DockDrop::Split { leaf, .. }
             | DockDrop::Within { leaf, .. } => Some(leaf),
-            DockDrop::Window { .. } => None,
+            DockDrop::Half { .. } | DockDrop::Window { .. } => None,
         }
     }
 }
@@ -557,6 +563,8 @@ pub struct DockState {
     /// The document each tab is a side pane of (`DockSpec::side_panes`).
     side_panes: BTreeMap<TabId, TabId>,
     compact: Vec<DockCompact>,
+    /// The tabs whose panes show together (`DockState::together`).
+    together: Vec<(String, f32)>,
     hidden: Vec<SurfaceId>,
     auto_hidden: Vec<DockBand>,
     /// Parts left empty stay, as whoever shows the dock tidies it (`work_in`).
@@ -593,6 +601,7 @@ impl DockState {
             see_through: Vec::new(),
             side_panes: BTreeMap::new(),
             compact: Vec::new(),
+            together: Vec::new(),
             hidden: Vec::new(),
             auto_hidden: Vec::new(),
             untidied: false,
@@ -986,18 +995,41 @@ impl DockState {
     }
 
     pub fn is_shown(&self, tab: TabId, mode: crate::DockMode) -> bool {
+        self.shows_among(tab, mode, &self.stacked_pages(mode))
+    }
+
+    /// The tabs that show.
+    pub fn shown_tabs(&self, mode: crate::DockMode) -> Vec<TabId> {
+        let pages = self.stacked_pages(mode);
+        let mut tabs = self.all_tabs();
+        tabs.retain(|tab| self.shows_among(*tab, mode, &pages));
+        tabs
+    }
+
+    /// The pages a dock that shows one tab at a time shows, each with the tree it is.
+    fn stacked_pages(&self, mode: crate::DockMode) -> Vec<(TabId, Option<Tree>)> {
+        if mode != DockMode::Stacked {
+            return Vec::new();
+        }
+        let tabs = self.stacked_tabs().into_iter();
+        tabs.map(|tab| (tab, self.compact_tree_of(tab))).collect()
+    }
+
+    fn shows_among(
+        &self,
+        tab: TabId,
+        mode: crate::DockMode,
+        pages: &[(TabId, Option<Tree>)],
+    ) -> bool {
         if self.fullscreen() == Some(tab) {
             return true;
         }
         match mode {
             DockMode::Stacked => {
-                let Some(shown) = self.stacked_tab() else {
-                    return false;
-                };
-                return match self.compact_tree_of(shown) {
-                    Some(tree) => self.compact_shows(tab, Some(tree)),
-                    None => shown == tab,
-                };
+                return pages.iter().any(|(shown, tree)| match tree {
+                    Some(tree) => self.compact_shows(tab, Some(*tree)),
+                    None => *shown == tab,
+                });
             }
             DockMode::Compact => return self.compact_shows(tab, None),
             DockMode::Tiled => {}
@@ -1186,8 +1218,17 @@ impl DockState {
     }
 
     /// Looks through groups, selecting the group in every bar above the tab, shows a hidden window and
-    /// unfolds a gathered pane, so a host can bring back a tab something covered.
+    /// unfolds a gathered pane, so a host can bring back a tab something covered. Of a tab whose
+    /// panes show together, it shows alone, unless it is in one of the two shown now.
     pub fn show(&mut self, tab: TabId) {
+        if !self.in_halves(tab) {
+            self.show_alone(tab);
+        }
+        self.show_again(tab);
+    }
+
+    /// `show`, with the pane that was beside it.
+    pub(crate) fn show_again(&mut self, tab: TabId) {
         let Some(position) = self.find(tab) else {
             return;
         };
@@ -1373,6 +1414,10 @@ impl DockState {
     }
 
     pub fn drop_entry(&mut self, entry: Entry, target: DockDrop) {
+        if let DockDrop::Half { side } = target {
+            self.drop_half(entry, side);
+            return;
+        }
         let Some((source, from)) = self.locate(entry) else {
             return;
         };
@@ -1422,6 +1467,7 @@ impl DockState {
                     state.split_with(leaf, side, 0.5, vec![entry], area);
                 });
             }
+            DockDrop::Half { .. } => {}
             DockDrop::Window { pos } => {
                 let window = self
                     .surface_of(source)
@@ -1500,6 +1546,8 @@ impl DockState {
                 }
                 landed
             }
+            // One document at a time goes beside another.
+            DockDrop::Half { .. } => return,
             DockDrop::Window { pos } => {
                 let window = self
                     .surface_of(leaf)
@@ -1736,6 +1784,7 @@ impl DockState {
     }
 
     fn normalize_once(&mut self) -> bool {
+        self.forget_halves_gone();
         let groups: Vec<GroupId> = self
             .groups
             .iter()
@@ -2016,6 +2065,9 @@ impl DockState {
     /// Whether a drop is allowed under the locks and pinned groups. A refused drop shows no marker and
     /// does nothing, so a drag test that changes nothing has usually been refused here.
     pub fn admits(&self, entry: Entry, target: DockDrop) -> bool {
+        if let DockDrop::Half { side } = target {
+            return self.admits_half(entry, side);
+        }
         if let DockDrop::Tab { leaf, .. }
         | DockDrop::Group { leaf, .. }
         | DockDrop::Within { leaf, .. } = target
@@ -2047,7 +2099,7 @@ impl DockState {
             return false;
         };
         let landing = match target {
-            DockDrop::Window { .. } => None,
+            DockDrop::Half { .. } | DockDrop::Window { .. } => None,
             DockDrop::Tab { leaf, .. } | DockDrop::Split { leaf, .. } => Some(leaf),
             DockDrop::Group { leaf, onto } => {
                 if onto == entry || !self.entries(leaf).contains(&onto) {
@@ -2179,6 +2231,12 @@ impl DockState {
     }
 
     pub fn split_size(&self, split: SplitId) -> SplitSize {
+        if split == SplitId::HALVES {
+            let halves = self.halves();
+            return halves.map_or_else(SplitSize::default, |halves| {
+                SplitSize::Fraction(halves.share)
+            });
+        }
         self.roots()
             .find_map(|root| root.split(split))
             .map_or_else(SplitSize::default, |split| split.size)
@@ -2186,6 +2244,12 @@ impl DockState {
 
     pub fn set_split_size(&mut self, split: SplitId, size: SplitSize) {
         let size = size.clamped();
+        if split == SplitId::HALVES {
+            if let (SplitSize::Fraction(share), Some(_)) = (size, self.halves()) {
+                self.share_halves(Some(share));
+            }
+            return;
+        }
         for root in self
             .surfaces
             .iter_mut()
