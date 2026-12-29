@@ -1,10 +1,10 @@
 use super::*;
 use crate::reactive::*;
 
-/// A fling down through what a sheet holds that reaches the content's top goes on in the
-/// sheet: the speed left over lowers it, rather than the content stopping at its top.
+/// A fling down through what a sheet holds that reaches the content's top pulls the sheet a little
+/// with the speed left over, and it comes back: only a finger still down lowers it.
 #[test]
-fn content_flung_past_a_sheets_top_carries_the_sheet_down_with_it() {
+fn content_flung_past_a_sheets_top_only_nudges_the_sheet() {
     let _root = crate::reactive::RootScope::new();
     let sheet = NodeRef::new();
     let closed = create_signal(0);
@@ -38,14 +38,14 @@ fn content_flung_past_a_sheets_top_carries_the_sheet_down_with_it() {
         lowest = lowest.min(sheet_raised(&harness, sheet));
     }
     assert!(
-        lowest < 500.0,
-        "the fling reaches the content's top and lowers the sheet, to {lowest}"
+        (400.0..535.0).contains(&lowest),
+        "the fling reaches the content's top and pulls the sheet a little, to {lowest}"
     );
     harness.settle();
     assert_eq!(sheet_scrolled(&harness, sheet), 0.0);
-    let rest = sheet_raised(&harness, sheet);
-    assert!(
-        [180.0, 300.0, 540.0].contains(&rest),
-        "and it comes to rest on a stop, at {rest}"
+    assert_eq!(
+        sheet_raised(&harness, sheet),
+        540.0,
+        "and it comes back to its stop"
     );
 }

@@ -277,6 +277,7 @@ APPS = {
     "on_a_phone_a_start_shows_nothing_and_then_the_whole_screen": ["text"],
     "on_a_phone_a_start_that_records_shows_the_strip_with_the_first_screen": ["text"],
     "on_a_phone_a_start_whose_workspace_hangs_shows_a_bar_and_later_the_menu": [],
+    "on_a_phone_a_tap_beside_adding_an_account_steps_back_and_keeps_what_was_typed": [],
     "on_a_phone_an_editor_stacks_over_the_files_with_its_panes_gathered_below_its_stage": ["example-pan-zoom"],
     "on_a_phone_back_from_a_document_with_tabs_of_its_own_closes_it": ["example-beui-gallery"],
     "on_a_phone_back_leaves_each_document_opened_from_the_files": ["text"],

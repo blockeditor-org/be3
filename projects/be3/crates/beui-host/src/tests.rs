@@ -216,6 +216,7 @@ mod a_documents_colours_are_its_own_whichever_document_was_built_or_closed_last;
 mod a_double_tap_on_the_simulated_trackpad_locks_the_left_button_until_the_next_tap;
 mod a_double_tap_shows_a_toolbar_that_copies_the_word_and_a_tap_inside_drops_it;
 mod a_drag_begun_beside_a_control_scrolls_and_presses_nothing;
+mod a_drag_goes_through_a_sheet_and_the_list_in_it_as_through_one_scroll;
 mod a_drag_in_a_collection_that_picks_one_leaves_it_picked;
 mod a_drag_in_a_text_area_selects_and_reaches_nothing_around_it;
 mod a_drag_whose_moves_share_a_frame_with_its_press_and_release_keeps_both_ends;
@@ -292,6 +293,7 @@ mod a_fitted_window_of_its_own_asks_its_host_for_the_size_it_measured;
 mod a_fixed_child_that_shrinks_gives_way_inside_a_shrinking_row;
 mod a_fixed_half_of_a_dock_keeps_its_width_when_the_dock_resizes;
 mod a_flick_takes_a_tall_sheet_to_its_next_stop_however_far_that_is;
+mod a_flick_through_a_list_in_a_sheet_never_takes_the_sheet_from_its_stop;
 mod a_floating_bar_grabbed_stays_floating_until_pulled_into_its_edge;
 mod a_floating_child_pins_itself_over_the_scroll_it_names;
 mod a_floating_overlay_follows_an_anchor_that_only_moves;
@@ -431,10 +433,12 @@ mod a_lifted_item_floats_as_itself_or_as_its_preview;
 mod a_line_just_wide_enough_for_its_words_hangs_its_trailing_space_and_newline;
 mod a_link_reads_as_a_link_with_its_url;
 mod a_link_to_what_a_page_came_from_goes_there_while_the_page_still_slides_in;
+mod a_list_in_a_plain_page_scrolls_before_the_page_both_ways;
 mod a_list_in_a_scroll_lays_out_only_the_rows_near_the_view;
 mod a_list_items_reactive_props_move_a_child_between_fixed_and_growing;
 mod a_list_makes_a_few_rows_ready_once_nothing_goes_on;
 mod a_list_makes_rows_ready_once_it_is_longer_than_its_view;
+mod a_list_pulled_past_its_end_bounces_the_whole_sheet_around_it;
 mod a_list_refuses_another_lists_rows_it_does_not_accept_and_nothing_in_it_moves;
 mod a_list_row_whose_leading_shows_nothing_leaves_no_room_for_it;
 mod a_list_sizes_plain_nodes_handed_to_it_intrinsically;
@@ -570,6 +574,7 @@ mod a_portal_shows_a_subtree_it_does_not_own;
 mod a_press_a_catcher_declines_focuses_the_catcher_beneath;
 mod a_press_and_release_in_one_frame_on_a_submenu_item_selects_it_once;
 mod a_press_below_a_text_areas_last_line_drags_a_selection_up_from_its_end;
+mod a_press_beside_a_sheet_goes_a_step_back_in_it_as_back_does;
 mod a_press_beside_the_owner_of_a_window_that_blocks_it_reaches_what_is_there;
 mod a_press_cancelled_after_the_pointer_left_does_not_wait_for_its_release;
 mod a_press_claimed_by_its_modifiers_goes_to_the_claimant_and_not_the_catcher_beneath;
@@ -1108,7 +1113,7 @@ mod closing_the_on_screen_keyboard_repaints_the_window_it_was_in;
 mod closing_the_tab_that_holds_a_nested_dock_closes_its_tabs_wherever_they_went;
 mod compacting_virtual_rows_clamps_the_scroll_anchor_at_the_end;
 mod component_children_keep_their_owner_when_rendered_later;
-mod content_flung_past_a_sheets_top_carries_the_sheet_down_with_it;
+mod content_flung_past_a_sheets_top_only_nudges_the_sheet;
 mod content_past_the_windows_edge_is_cut_off;
 mod content_that_asks_for_its_tabs_menu_gets_it_there_wherever_it_shows;
 mod content_that_hands_on_its_press_moves_or_resizes_its_floating_window_or_dialog;
@@ -2896,6 +2901,38 @@ pub(crate) fn sheet_of_rows(
                         <Frame height=SHEET_ROW_HEIGHT />
                     </ForEach>
                 </List>
+            </styled::ModalSheet>
+        }
+    })
+}
+
+/// A sheet as a picker is one: a list in a scroll of its own between a field and a button that stay.
+pub(crate) fn sheet_around_a_list(
+    detent: styled::Detent,
+    sheet: NodeRef,
+    closed: Signal<usize>,
+) -> Document {
+    build_node(move || {
+        view! {
+            <styled::ModalSheet
+                @node_ref=&sheet
+                open=true
+                detent
+                on_dismiss={move || closed.update(|closed| *closed += 1)}
+            >
+                <Frame height=500.0>
+                    <List spacing=0.0>
+                        <Frame @test_id="search" height=40.0 />
+                        <ListItem grow=1.0>
+                            <styled::Scroll @test_id="list">
+                                <ForEach value={indices(SHEET_ROWS)}>|_: usize|
+                                    <Frame height=SHEET_ROW_HEIGHT />
+                                </ForEach>
+                            </styled::Scroll>
+                        </ListItem>
+                        <Frame @test_id="cancel" height=40.0 />
+                    </List>
+                </Frame>
             </styled::ModalSheet>
         }
     })
