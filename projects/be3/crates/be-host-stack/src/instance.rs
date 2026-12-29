@@ -738,11 +738,15 @@ impl Stack {
         // Only a core a call opened: opening it, and trying again after it failed, is the
         // calls' (`core`, `ask-core`, `make-secret`, `open-editor`), not every pass's.
         // Entered, as what it does may start a request (listing the organizations, starting
-        // the block stack).
-        if let Some(core) = self.0.core_state.borrow_mut().as_mut() {
-            executor.enter(|| core.step(&mut |id, secret| answer_secret(&self.0, id, secret)));
-            self.0.pages.borrow_mut().extend(core.sign_in_pages());
-        }
+        // the block stack). The core is held only within, as a task polled as `enter` ends may
+        // tell it something (`register-push`).
+        let pages = executor.enter(|| {
+            let mut held = self.0.core_state.borrow_mut();
+            let core = held.as_mut()?;
+            core.step(&mut |id, secret| answer_secret(&self.0, id, secret));
+            Some(core.sign_in_pages())
+        });
+        self.0.pages.borrow_mut().extend(pages.into_iter().flatten());
         // While hurried, what its blocks owe is sealed as each step ends, as be-host seals on
         // each hurried frame: only when something is owed and nothing else waits.
         if self.0.hurried.get() {
