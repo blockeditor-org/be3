@@ -81,8 +81,8 @@ fn client_id(&self) -> Uuid;           // this device
 fn account_id(&self) -> Uuid;
 fn organization_id(&self) -> Uuid;
 fn page_origin(&self) -> String;       // empty but on the web
-fn role(&self) -> Live<Option<Role>>;  // the account's, in its organization
-fn link_base(&self) -> Live<Option<String>>;
+fn role(&self) -> Live<Option<AccountRole>>;  // the account's, in its organization
+fn link_base(&self) -> Live<String>;
 ```
 
 ### Reading and changing a block's content
@@ -241,14 +241,8 @@ projects/be3/plans/a_smaller_app_protocol.md makes a grant.
 let shell = be_sdk::shell::Shell::of(editor);
 ```
 
-| object | what it has | who |
-|---|---|---|
-| `shell::Shell` | `on_request` (show a block, a panel, a history, a dialog), `contacts`, `mutes`, `set_mute`, `set_phone_layout`, `share_links`, `make_share_link`, `revoke_share_link`, `contact_link`, `transfer_ownership`, `accept_ownership`, `simulate_access`, `report_focus`, `watch_artifacts`, `regenerate_artifact`, `unlink_artifact` | the workspace, the desktop |
-| `dialog::Dialog` | `answer_pick`, `show_card`, `commit_child`, `close` | the pickers and dialogs of the workspace app |
-| `account::Account` | `storage_usage`, `push_device`, `set_push_device`, `preference_sources` | the settings |
-| `agents::Agents` | `create`, `rotate_token`, `remove`, `terminal_host_binary`, `terminal_host_build` | boat |
-| `desktop::Desktop` | a `Live<Option<T>>` for each of programs, windows, tray, media, power, displays and the rest, none where the host has no such thing; its calls; `on_input_captured` and `on_pickable_windows`, as the host captures and looks for windows only while someone listens | the desktop, the settings |
-| `debug::Debug` | `list_data`, `read_data` | the deterministic game |
+The six are be-sdk's `shell::Shell`, `dialog::Dialog`, `account::Account`, `agents::Agents`, `desktop::Desktop` and
+`debug::Debug`. They are made of an `EditorHost` until `Editor` takes its place.
 
 ### What a toolkit needs
 
@@ -399,14 +393,10 @@ Not listed: what keeps its name and its place.
 | today | then |
 |---|---|
 | `open_block`, `open_block_with`, `open_block_via`, `open_block_at` | `open(OpenRequest)` |
-| `watched::<W>`, `offers::<W>` | the subject's own method, a `Live<Option<T>>`: `editor.role()`, `Desktop::power()` |
-| `follow_watch` | `Desktop::on_input_captured`, `Desktop::on_pickable_windows` |
-| `act` | a method of `Desktop` for each call |
 | `watch_history` + `history`, `watch_head` + `head`, `watch_search` + `search`, `watch_version` + `version_status` + `version_known`, `watch_members` + `members`, `block_types` + `block_types_known` | one `Live` each |
 | `artifact`, `focused_block`, `hosting`, `offers_share`, `editable`, `presenting`, `chrome_shown`, `placed_content` | the `Live` of that subject |
 | `keep_hosting`, `tell_host`, `tell_member` with a block | without: always its own |
 | `share_block` | `share` |
-| `close_editor(block)` | `close()` for its own; `Shell::close(block)` for another's |
 | `list_revisions` | `revisions` |
 | `graph` | its functions are on `Editor` |
 | `seed_content` | `create_block` with the content, as a block and its first content are made together |
@@ -414,11 +404,6 @@ Not listed: what keeps its name and its place.
 | `performance` | `measure` |
 | `request_frame_in` | `Frame::repaint_after`, which the view answers already |
 | `waker`, `extension`, `block_type`, `capabilities`, `view`, `view_scale`, `pan_view`, `zoom_view`, `show_view`, `keep_fitted`, `fit_view`, `pan_drag_view`, `drag`, `answer_drop`, `accept_drag`, `copying`, `apply_settings`, `leave_frame`, `show_details`, `set_menu`, `frame_anchor`, `run_action_of`, `on_canvas`, `occlude`, `report_content`, `in_view`, `place_child`, `child_status`, `handles_dismiss`, `dismiss_child`, `reopen_child`, `close_child`, `settings_blocks`, `host_palette`, `watch_content`, `show_presence` | `Surface`, for be-sdk-beui |
-| `watch_artifacts`, `unlink_artifact`, `regenerate_artifact`, `simulate_access`, `report_focus`, `share_links`, `make_share_link`, `revoke_share_link`, `contact_link`, `transfer_ownership`, `accept_ownership`, `set_mute`, `set_phone_layout` | `Shell` |
-| `answer_pick`, `show_card`, `commit_child`, `close_dialog` | `Dialog` |
-| `set_push_device` | `Account` |
-| `create_block_agent`, `rotate_agent_token`, `remove_agent`, `terminal_host_binary`, `terminal_host_build` | `Agents` |
-| `list_data`, `read_data` | `Debug` |
 
 **Of `EditorCore` and `BlockGraph`:** both go.
 
@@ -449,15 +434,13 @@ Not listed: what keeps its name and its place.
 | `related_content` | `ContentProjection::following` |
 | `editor.content(&node)` | `editor.frame(&node)` |
 | `focused_block` | `focused` |
-| `watch::<W>`, `offered::<W>` | the subject's `Live` |
-| `watch_while::<W>` | the two callbacks of `Desktop` above, set while they are needed |
 | `canvas_rect`, `content_rect`, `frame_anchor` | `Surface`, but for `canvas_rect`, which the map, the PDF and the game read |
 
 ## Building it
 
 Each lands by itself, callers moved, nothing kept beside it:
 
-1. The six objects only some apps get, and `Surface`, with the callbacks of its events and of `Desktop`'s.
+1. `Surface`, with the callbacks of its events.
 2. `Editor` in be-sdk and be-sdk-beui's as traits on it; `EditorHost`, `EditorCore` and `BlockGraph` go. The
    apps' callers are moved by a script that can be run again.
 

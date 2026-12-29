@@ -14,7 +14,7 @@ pub mod block_tree;
 mod child;
 mod chrome;
 mod content;
-mod dialog;
+mod dialogs;
 mod docked;
 mod drags;
 mod editor;
@@ -41,7 +41,7 @@ pub use beui_frame::phone_layout;
 pub use block_link::{BlockDisplay, BlockLink, block_icon_color, label_glyph, watch_block_label};
 pub use child::{ChildBlock, ChildBlockHandle, ChildDockTab, Subregion};
 pub use chrome::{NARROW_WIDTH, SIDE_PANEL_WIDTH, narrow_chrome};
-pub use content::{ContentProjection, DragHold, Lacking, OwnedContentProjection, Payload};
+pub use content::{ContentProjection, DragHold, Lacking, OwnedContentProjection, Payload, keep};
 pub use docked::SavedDockLayout;
 pub use drags::Arrival;
 pub use editor::{

@@ -10,7 +10,7 @@ use be_sdk_beui::BlockQuery;
 use be_sdk_beui::be_block_content::ViewStateKind;
 use be_sdk_beui::be_block_content::presence::pick_free_color;
 use be_sdk_beui::{BlockGraph, BlockList, LiveExt};
-use be_sdk_beui::{ChildState, ContentProjection, Editor, EditorHost, LinkBaseWatch};
+use be_sdk_beui::{ChildState, ContentProjection, Editor, EditorHost};
 use be_sdk_text::SharedCaret;
 use be_sdk_text::live_text::Synced;
 use beui::Vec2;
@@ -137,7 +137,7 @@ impl State {
         let state = Self {
             editable,
             organization_id: editor.host().organization_id(),
-            link_base: editor.watch::<LinkBaseWatch>(),
+            link_base: editor.host().link_base().signal(),
             peers,
             remote_cursors,
             editor,

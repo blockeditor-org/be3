@@ -1,3 +1,4 @@
+use crate::dialog::Dialog;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -43,11 +44,11 @@ impl CreationCore {
     }
 
     pub fn accept(&self) {
-        self.0.editor.host().close_dialog(DialogAnswer::Accepted);
+        Dialog::of(self.0.editor.host().clone()).close(DialogAnswer::Accepted);
     }
 
     pub fn cancel(&self) {
-        self.0.editor.host().close_dialog(DialogAnswer::Dismissed);
+        Dialog::of(self.0.editor.host().clone()).close(DialogAnswer::Dismissed);
     }
 
     /// Makes the block once the host asks for it, as `make`, which takes the place of any given

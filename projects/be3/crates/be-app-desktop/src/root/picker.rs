@@ -1,12 +1,13 @@
 //! Adding a window or display, where the host shows only what the person picks
-//! (`PicksWindowsWatch`, Windows): the Windows bar's Add button opens a panel listing what can
-//! be picked, which the host lists only while the panel is open (`PickableWindowsWatch`).
+//! (`Desktop::picks_windows`, Windows): the Windows bar's Add button opens a panel listing what can
+//! be picked, which the host lists only while the panel is open (`Desktop::on_pickable_windows`).
 
+use be_sdk_beui::desktop::Desktop;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::ICON_PLUS;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{Editor, HostWindowId, desktop};
+use be_sdk_beui::{Editor, HostWindowId};
 use be_sdk_shell::{PickableList, picks_windows};
 
 const PANEL_WIDTH: Size = Size::Custom(360.0);
@@ -19,7 +20,7 @@ pub(crate) fn picks(editor: Editor) -> Memo<bool> {
 
 /// Stops showing a window or display the host showed because it was picked or launched.
 pub(crate) fn unpick(editor: Editor, window: HostWindowId) {
-    editor.act(move || desktop::windows::guest::unpick(window).detach());
+    Desktop::of(editor.host()).unpick(window);
 }
 
 /// The Add button, for a host that picks (`picks`).
