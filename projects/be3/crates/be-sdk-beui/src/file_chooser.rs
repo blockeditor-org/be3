@@ -4,7 +4,7 @@ use beui::NodeId;
 use beui::reactive::*;
 use beui::styled::*;
 
-use crate::{Creation, Editor, LiveExt, StoredFile};
+use crate::{Creation, CreationDialog, Editor, LiveExt, StoredFile};
 use beui::{Align, Direction};
 
 const SPACING: Space = Space::Md;
@@ -157,24 +157,8 @@ where
     let choose = move || chooser.open();
     let choose_id = format!("{id_prefix}.choose");
     let error_id = format!("{id_prefix}.error");
-    let accepted = create_signal(false);
-    let accepting = creation.clone();
-    let cancelling = creation;
     view! {
-        <DialogBody
-            title
-            id="creation"
-            actions={vec![
-                DialogAction::cancel("Cancel"),
-                DialogAction::primary("Create", move || {
-                    accepted.set(true);
-                    accepting.accept();
-                })
-                .disabled(move || !chosen_file.get())
-                .busy(accepted),
-            ]}
-            on_dismiss={move || cancelling.cancel()}
-        >
+        <CreationDialog creation title ready={chosen_file}>
             <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
                 <Button
                     label="Choose file…"
@@ -191,7 +175,7 @@ where
                     {reason}
                 </Text>
             </Show>
-        </DialogBody>
+        </CreationDialog>
     }
 }
 
