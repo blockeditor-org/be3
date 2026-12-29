@@ -7,7 +7,9 @@ use wasm_bindgen::closure::Closure;
 const START_MARKER: &str = "[";
 const END_MARKER: &str = "]";
 
-type Listener = Closure<dyn FnMut(web_sys::Event)>;
+/// `Fn`, as an event may be sent while its listener runs: a listener that moves the focused node, or the
+/// focus, hears of that before it is done.
+type Listener = Closure<dyn Fn(web_sys::Event)>;
 
 thread_local! {
     static DISPLACED: std::cell::RefCell<Option<web_sys::Element>> = const { std::cell::RefCell::new(None) };
