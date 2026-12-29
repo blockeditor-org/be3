@@ -39,6 +39,7 @@ impl DockState {
             .collect();
         spec.outside = self.outside.clone();
         spec.compact.clone_from(&self.compact);
+        spec.together.clone_from(&self.together);
         spec.auto_hidden.clone_from(&self.auto_hidden);
         spec.unlocked.clone_from(&self.unlocked);
         spec
@@ -114,6 +115,7 @@ impl DockState {
         state.set_bars(&spec.bars);
         state.outside = spec.outside.clone();
         state.compact.clone_from(&spec.compact);
+        state.together.clone_from(&spec.together);
         state.auto_hidden.clone_from(&spec.auto_hidden);
         state.unlocked.clone_from(&spec.unlocked);
         state.focus = spec

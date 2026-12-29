@@ -56,6 +56,7 @@ mod a_canvas_without_a_view_places_its_items_from_its_own_corner;
 mod a_capturing_action_answers_before_the_focused_control;
 mod a_capturing_button_takes_the_press_from_the_row_it_sits_in;
 mod a_capturing_catcher_over_a_forwarding_one_keeps_the_press_from_it;
+mod a_card_dropped_on_a_half_shows_beside_the_page_there_was;
 mod a_caret_handle_at_either_edge_of_a_field_is_drawn_whole_while_its_caret_shows;
 mod a_caret_handle_is_not_drawn_once_its_line_has_scrolled_out;
 mod a_caret_stops_blinking_a_while_after_it_last_moved;
@@ -198,6 +199,7 @@ mod a_docked_pane_lays_its_content_edge_to_edge;
 mod a_document_carried_out_of_a_tab_of_two_leaves_the_other_its_whole_page;
 mod a_document_carried_over_its_own_tab_of_three_panes_is_shown_only_where_it_would_go;
 mod a_document_drawn_on_two_surfaces_tells_each_only_what_changed_of_its_own;
+mod a_document_dropped_on_a_half_of_its_own_tab_leaves_the_other_as_it_showed;
 mod a_document_held_is_not_handed_out_again;
 mod a_document_is_lent_on_and_back_whatever_runs_inside_it;
 mod a_document_swiped_to_before_it_opened_is_named_and_says_that_it_loads_once_it_rests;
@@ -817,6 +819,7 @@ mod a_tab_split_off_in_a_nested_dock_goes_back_onto_the_bar_it_left;
 mod a_tab_split_out_of_a_window_keeps_its_panel_on_screen;
 mod a_tab_that_opens_slowly_takes_no_keyboard_once_another_is_shown;
 mod a_tab_whose_drag_is_cut_short_goes_back_and_one_let_go_has_the_focus;
+mod a_tabs_own_document_picked_in_a_half_shows_there_and_another_tab_is_gone_to;
 mod a_tag_can_take_a_node_ref_and_a_test_id_slot_at_once;
 mod a_taller_window_keeps_the_layout_and_paint_of_what_it_did_not_resize;
 mod a_tap_a_late_frame_brings_whole_is_a_tap_and_a_finger_still_down_then_is_held;
@@ -1425,6 +1428,7 @@ mod text_with_spans_wraps_places_inline_items_and_answers_where_indices_are;
 mod the_arrow_keys_step_a_focused_sheet_handle_between_its_stops;
 mod the_bar_of_a_stacked_dock_is_as_it_was_once_a_back_gesture_is_called_off;
 mod the_bar_of_a_stacked_dock_stays_still_as_its_back_button_slides_the_page_away;
+mod the_bars_of_two_halves_are_in_each_and_those_around_them_around_both;
 mod the_caret_of_a_focused_text_area_blinks_on_a_deadline;
 mod the_caret_of_a_text_input_paints_two_points_wide;
 mod the_caret_steps_evenly_across_a_markdown_checkbox;
@@ -1435,6 +1439,7 @@ mod the_command_palette_runs_the_action_it_is_filtered_to_and_greys_disabled_one
 mod the_component_tree_separates_callers_children_from_body_internals;
 mod the_components_tab_lists_components_instead_of_base_nodes;
 mod the_context_menu_key_opens_the_context_menu_around_the_focused_control;
+mod the_divider_of_two_pages_together_moves_and_at_an_end_shows_one_alone;
 mod the_dock_hands_its_tab_keys_to_a_host_to_take_over_an_embedded_view;
 mod the_dock_switcher_shows_the_recent_tabs_and_a_pick_shows_one;
 mod the_edge_two_rows_share_hovers_only_the_lower_one;
@@ -1516,6 +1521,7 @@ mod turning_off_animations_in_the_inspector_stops_a_scroll_at_its_end;
 mod turning_off_picking_clears_its_highlight;
 mod turning_on_the_screen_reader_reads_what_it_is_on;
 mod two_nodes_on_screen_with_one_test_id_are_an_error;
+mod two_pages_together_share_what_the_keyboard_leaves_of_the_window;
 mod two_rows_tapped_quickly_are_clicked_once_each;
 mod two_splitters_carried_at_once_each_go_back_or_stay_by_their_own_carry;
 mod typing_a_hex_into_a_color_picker_keeps_its_hue_and_opacity;
@@ -3417,6 +3423,7 @@ use crate::unstyled::WindowAnchor;
 use crate::{PreferenceLayer, PreferenceSource};
 use crate::{WindowId, WindowPlacement, WindowRequest};
 use be_lib_glass_look::{GlassLook, GlassSide, NAME};
+use be_lib_window_system::app::SafeArea;
 use beui::WHEEL_LATCH_TIMEOUT;
 use beui::input::{BackEdge, BackGesture};
 
@@ -4778,6 +4785,15 @@ fn numbered(id: u64) -> dock::DockEntry {
     }
 }
 
+/// `numbered`, that the person may close.
+fn closable(id: u64) -> dock::DockEntry {
+    view! {
+        <DockTab id title={format!("Tab {id}")} on_close={|| {}}>
+            <Frame @test_id={format!("content.{id}")} />
+        </DockTab>
+    }
+}
+
 /// Tabs 1 and 2 on the left, 1 shown, and `right`.
 fn docks_beside(right: impl Fn() -> dock::DockNode + 'static) -> Docks {
     let document = build_node(move || {
@@ -5143,3 +5159,57 @@ fn laid_out(harness: &mut Harness, effect: Option<&'static str>) -> Vec<(NodeId,
     }
     nodes
 }
+
+/// Holds the card of `page` in the switcher until it lifts, and lets go of it at `to`.
+fn drop_card(stack: &mut Stack, page: u64, to: Pos2) {
+    let title = stack.title();
+    stack.harness.click(title);
+    stack.harness.settle();
+    let card = stack.harness.find(&format!("dock.switcher.tab.{page}"));
+    let card = stack.harness.center(card);
+    stack.harness.touch(TouchPhase::Start, card);
+    stack.harness.advance(crate::input::LONG_PRESS_DELAY);
+    stack.harness.settle();
+    stack.harness.touch(TouchPhase::Move, to);
+    stack.harness.settle();
+    assert!(
+        stack.harness.document().find_test_id("dock.drop").is_some(),
+        "it shows where it would be"
+    );
+    let before = pages_shown(stack);
+    stack.harness.touch(TouchPhase::End, to);
+    stack.harness.frame(Vec::new());
+    assert_eq!(pages_shown(stack), before, "let go, it is as it showed");
+    stack.harness.settle();
+    assert_eq!(pages_shown(stack), before);
+}
+/// Each page there is and where it starts, which a carry lays out no other size, how many have an
+/// arrow back, and the marks for the documents of all.
+fn pages_shown(stack: &Stack) -> (Vec<(u64, Pos2)>, usize, usize) {
+    let document = stack.harness.document();
+    let pages = [2, 3, 10, 11, 12].into_iter().flat_map(|id| {
+        let pages = document.find_test_ids(&format!("content.{id}")).into_iter();
+        pages.map(move |page| (id, stack.harness.rect(page).min))
+    });
+    let bars = ["dock", "dock.halves.first", "dock.halves.second"];
+    let of_bars = |part: &str| {
+        let parts = bars.iter().map(|bar| format!("{bar}.{part}"));
+        let parts = parts.flat_map(|id| document.find_test_ids(&id));
+        parts.collect::<Vec<_>>()
+    };
+    let marks = of_bars("marks").into_iter();
+    let marks = marks.map(|marks| document.children(marks).len()).sum();
+    (pages.collect(), of_bars("back").len(), marks)
+}
+fn page(stack: &Stack, id: u64) -> Rect {
+    stack
+        .harness
+        .rect(stack.harness.find(&format!("content.{id}")))
+}
+/// A phone's status and home bars.
+const BARS: SafeArea = SafeArea {
+    left: 0.0,
+    top: 47.0,
+    right: 0.0,
+    bottom: 34.0,
+};

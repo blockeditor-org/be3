@@ -38,6 +38,9 @@ fn an_edit_that_would_break_the_tree_is_refused_whole() {
     );
     let why = refused(&mut held, vec![tab("stray", "split")], Vec::new());
     assert_eq!(why, DockRefusal::Misplaced(own("stray")));
+    let mut beyond = tab("beyond", "main");
+    beyond.kind = DockNodeKind::Tab(DockTabHold::Together(1.5));
+    assert!(beyond.validate().is_err(), "two share one room");
     let why = refused(&mut held, vec![fine.clone(), fine], Vec::new());
     assert_eq!(why, DockRefusal::Twice(own("fine")));
 
