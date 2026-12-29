@@ -146,6 +146,11 @@ struct KeepsAll
 struct KeepsSetting
   1 setting
 
+struct Kept
+  frozen from 3
+  1 key
+  2 values
+
 enum KeptRole
   1 Guest
   2 Member
