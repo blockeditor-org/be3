@@ -191,21 +191,21 @@ fn ToolbarActionsFace(
                 }
                 let menu_id = menu_id.clone();
                 view! {
-                <Button
-                    icon_only=true
-                    @test_id={menu_id.clone()}
-                    label="More"
-                    glyph=ICON_ELLIPSIS_VERTICAL
-                    focus_request={inherits_focus}
-                    on_focus_change={move |focused: bool| {
-                        if !focused {
-                            inherits_focus.set(false);
-                        }
-                    }}
-                    menu={view! {
-                        <MenuNodes nodes={overflow} test_prefix={menu_id.clone()} />
-                    }}
-                />
+                    <Button
+                        icon_only=true
+                        @test_id={menu_id.clone()}
+                        label="More"
+                        glyph=ICON_ELLIPSIS_VERTICAL
+                        focus_request={inherits_focus}
+                        on_focus_change={move |focused: bool| {
+                            if !focused {
+                                inherits_focus.set(false);
+                            }
+                        }}
+                        menu={view! {
+                            <MenuNodes nodes={overflow} test_prefix={menu_id.clone()} />
+                        }}
+                    />
                 }
             }</Show>
         </List>

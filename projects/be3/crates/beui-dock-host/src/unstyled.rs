@@ -4893,9 +4893,19 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                 <Root clear_color=Color::TRANSPARENT>
                     <Frame width=outer_width height=outer_height>
                         <Canvas>
-                            <CanvasItem x={HANDLE_REACH - LINE_REACH} y={HANDLE_REACH - LINE_REACH} width={lined_width} height={lined_height}>
+                            <CanvasItem
+                                x={HANDLE_REACH - LINE_REACH}
+                                y={HANDLE_REACH - LINE_REACH}
+                                width={lined_width}
+                                height={lined_height}
+                            >
                                 <Canvas>
-                                    <CanvasItem x=LINE_REACH y=LINE_REACH width={width} height={height}>
+                                    <CanvasItem
+                                        x=LINE_REACH
+                                        y=LINE_REACH
+                                        width={width}
+                                        height={height}
+                                    >
                                         <Frame @node_ref=&frame width=width height=height>
                                             <Interactive
                                                 presses={gesture.presses()}
