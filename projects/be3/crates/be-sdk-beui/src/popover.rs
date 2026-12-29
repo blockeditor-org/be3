@@ -82,6 +82,8 @@ pub(crate) fn ChildPopover(
         }
     });
     let room = create_signal(None::<Vec2>);
+    // Shown, the child's own sheet takes what closes it, and nothing once that slides out.
+    let answers_itself = create_signal(false);
     let child = view! {
         <Subregion
             editor
@@ -103,6 +105,7 @@ pub(crate) fn ChildPopover(
                 if state.said.intrinsic.is_some() {
                     stood.call(());
                 }
+                answers_itself.set(state.said.intrinsic.is_some() && state.error.is_none());
                 on_state.call(state)
             }}
         />
@@ -126,6 +129,7 @@ pub(crate) fn ChildPopover(
                 anchor={OverlayAnchor::Point(Pos2::ZERO)}
                 placement={Placement::Edge(beui::layer::LayerEdge::Bottom)}
                 policy=LayerPolicy::Pass
+                dismissable={move || !answers_itself.get()}
                 open=true
                 on_dismiss={move |why: Dismiss| {
                     if matches!(why, Dismiss::Escape | Dismiss::Back) {
