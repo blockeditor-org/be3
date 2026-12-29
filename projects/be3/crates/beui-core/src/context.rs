@@ -65,6 +65,7 @@ struct Inner {
 
 mod handles;
 
+pub use crate::context_windows::WindowOpening;
 pub use crate::simulation::InputSimulation;
 pub use handles::{
     Accessibility, Actions, Clock, ContextPreferences, Cursor, Drive, Pacing, Requests, Simulation,

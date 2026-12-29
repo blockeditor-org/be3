@@ -383,6 +383,7 @@ impl<A: BeuiRoot> Parts<A> {
     }
 
     fn window_report(view_size: beui::Vec2, document: &Document, window: WindowId) -> Report {
+        let slabs = document.effect_slabs(window, &[]).into_iter();
         Report {
             content: None,
             painted: vec![beui::Rect::from_min_size(beui::Pos2::ZERO, view_size)],
@@ -400,7 +401,7 @@ impl<A: BeuiRoot> Parts<A> {
             fitted: document.fitted_window_size(window),
             shows_through: false,
             loading: false,
-            effects: Vec::new(),
+            effects: slabs.map(|(_, slab)| slab).collect(),
         }
     }
 
@@ -416,27 +417,12 @@ impl<A: BeuiRoot> Parts<A> {
         state(self.editor).fit_intrinsic(document, context);
         self.docked.measure_bars(document, context);
         let fitted = document.fitted_window_size(window);
-        let rect = beui::Rect::from_min_size(beui::Pos2::ZERO, fitted.unwrap_or(view.size));
         let report = Report {
             content: chrome
                 .content()
                 .and_then(|content| document.node_rect(content)),
-            painted: vec![rect],
-            floating: document.overlay_rects(window),
-            floating_painted: document.overlay_painted_rects(window),
-            marks: document.mark_rects(window),
-            marks_painted: document.mark_painted_rects(window),
-            drawing: document.drawing_rects(window),
-            claims: document
-                .press_claims(window)
-                .into_iter()
-                .map(|(modifiers, rect)| be_sdk::Claim { modifiers, rect })
-                .collect(),
-            keeps_focus: document.press_keeps_focus(window),
-            fitted,
             shows_through: shows_through(self.editor),
-            loading: false,
-            effects: Vec::new(),
+            ..Self::window_report(fitted.unwrap_or(view.size), document, window)
         };
         (report, chrome.exit().take())
     }

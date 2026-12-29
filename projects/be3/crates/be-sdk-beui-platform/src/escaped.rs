@@ -2,7 +2,6 @@ use be_sdk::{Anchored, Frame, ShownView};
 use be_sdk_api::accessibility::Color;
 use be_sdk_api::{AnchoredPlacement, Scrim, ViewAnchor, ViewEdge, ViewId};
 use be_sdk_beui_platform_api::anchored_view;
-use beui_core::context::Context;
 use beui_core::frame_output::EscapedOutput;
 use beui_types::Input;
 use beui_types::Pos2;
@@ -26,8 +25,9 @@ pub(crate) fn hosted(offers: &[String]) -> Option<&'static str> {
     offers.iter().any(|name| name == glass).then_some(glass)
 }
 
-pub(crate) fn set_space(context: &Context, window: WindowId, region: &ShownView, ratio: f32) {
-    let space = region.anchor_space.map(|space| LayerSpace {
+/// The space of the layers that leave `region`.
+pub(crate) fn space_of(region: &ShownView, ratio: f32) -> Option<LayerSpace> {
+    region.anchor_space.map(|space| LayerSpace {
         to_host: HostTransform {
             origin: space.to_host.origin,
             scale: space.to_host.scale / ratio,
@@ -41,10 +41,7 @@ pub(crate) fn set_space(context: &Context, window: WindowId, region: &ShownView,
         ),
         covered: region.covered,
         effect: hosted(&region.effects.anchored),
-    });
-    if context.windows().layer_space(window) != space {
-        context.windows().set_layer_space(window, space);
-    }
+    })
 }
 
 pub(crate) fn follow(held: &mut Vec<Shown>, escaped: &[EscapedOutput], window: WindowId) {
