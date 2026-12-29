@@ -419,12 +419,16 @@ enum Edit
   19 TookFrames
   20 TookMemberNews
   21 TookChannelNews
-  22 TryAgain
+  22 retired TryAgain
+  23 AskAgain
 
 struct Edit#Alias
   1 root
   2 block
   3 id
+
+struct Edit#AskAgain
+  1 afresh
 
 struct Edit#Compared
   1 block
