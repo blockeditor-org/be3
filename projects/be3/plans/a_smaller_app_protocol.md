@@ -30,12 +30,12 @@ change that replaces a decision there.
 
 In the order 1, 3, 5, 7, 6, 9. Steps 6 and 9 wait for the tabs, so 5 does not wait for them:
 what they remove later leaves the grants as 5 sorted them. Before the first of them,
-projects/be3/plans/simpler_code.md steps 1 and 2 leave each type of the protocol without a twin in be-sdk, so
+projects/be3/plans/simpler_code.md step 2 leaves each type of the protocol without a twin in be-sdk, so
 a step here has one type to change.
 
 ### 1. One handle per editor
 
-Depends on: projects/be3/plans/simpler_code.md steps 1 and 2.
+Depends on: projects/be3/plans/simpler_code.md step 2.
 
 The handle is the editor's grant, which the app holds
 (projects/be3/crates/be-sdk-api/PROTOCOL.md, An editor's content).

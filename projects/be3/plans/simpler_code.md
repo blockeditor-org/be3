@@ -12,24 +12,6 @@ The line counts are estimates made by reading.
 
 ## Steps
 
-### 1. One id type, one type for each thing
-
-Written, not yet compiled: every id is `uuid::Uuid`, and be-sdk's and be-host-stack's copies of
-be-sdk-api's types are gone but for one, `BlockInfo`:
-
-```rust
-let block: BlockInfo = graph.info(id)?;
-if block.parent == Some(BlockParent::Block(folder)) { host.open_block(block.id, block.block_type); }
-```
-
-be-sdk's `BlockInfo` stays, made from the protocol's at one place (`BlockInfo::decode`). It knows
-what a block's metadata means (its name, its label, what it is an artifact of), and the protocol's
-does not, as the host knows nothing of blocks: a crate that the host links and that names the
-metadata's keys would bend that rule to save one conversion.
-
-Left: compile it, and run what it touches. Depends on: none. Never in parallel with a step that
-rewrites be-sdk-api.
-
 ### 2. One object an app talks to
 
 Today `EditorHost`, `EditorCore` (be-sdk), `Editor` and `Blocks` (be-sdk-beui) overlap.
@@ -60,7 +42,7 @@ let can_undo = editor.history().signal().map(|history| history.can_undo);
 Done when be-app-example-triangle, which has no beui, and be-app-file-tree, which asks the most,
 both read as above, and no app names `EditorHost`, `EditorCore` or `Blocks`.
 
-1,000 to 1,500 lines. Depends on: step 1.
+1,000 to 1,500 lines.
 
 ### 7. be-host-stack: one way from a call to the store
 
