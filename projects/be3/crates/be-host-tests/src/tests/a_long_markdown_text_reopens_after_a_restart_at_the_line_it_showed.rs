@@ -63,7 +63,7 @@ fn a_long_markdown_text_reopens_after_a_restart_at_the_line_it_showed() {
     host.restart();
     host.become_a_phone("390x844");
     host.wait("TreeItem \"Section 1\"");
-    let row = file_row(&mut host, "## Section 1");
+    let row = file_row(&mut host, "Section 1");
     host.click(&row);
     host.wait("#text.surface");
     host.gone("#editor.loading");
