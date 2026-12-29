@@ -382,6 +382,7 @@ mod a_field_takes_a_default_of_its_own;
 mod a_field_travels_as_another_type;
 mod a_frozen_record_reads_back_as_it_was_written;
 mod a_frozen_type_is_checked_against_its_record;
+mod a_generic_type_is_frozen_exactly_when_what_it_is_given_is;
 mod a_header_reads_without_the_bytes_after_it;
 mod a_held_field_reads_as_it_does_in_a_message;
 mod a_kept_value_fails_only_whoever_asks_for_it;
