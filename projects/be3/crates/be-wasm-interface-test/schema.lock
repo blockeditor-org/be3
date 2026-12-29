@@ -72,3 +72,4 @@ interface shelf
   6 shelve
   7 book.open_lock
   8 restocked
+  9 count

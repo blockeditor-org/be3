@@ -82,19 +82,18 @@ command (`version`), `share`, `leave`, `close-editor`, `set-parent` and
 a call of its own. Shapes shared by several
 interfaces are in `types` and `accessibility`, which mirrors AccessKit.
 
-A value the app follows is a resource
-whose `next` answers with the latest value once it changed; a change made while
-the app does not ask is kept, folded into the ones after it, until it does.
-One named `*-watch` with a `constructor()` and `next` and nothing else is a
-latest-value watch, which `#[interface]` implements `be_wasm_ops::Watched` for, so
-an editor follows any of them the same way.
-Input is one of them: batches for one screen that the app has not taken yet
+A value the app follows is a watch: a method that answers `Watch<T>`, a stream with room for one
+item. The host sends the value as it is, and again once it changed; a change made before the app
+asked past the last item is kept at the host, folded into the ones after it, until it does. What has
+a rule by which two changes make one is a watch; what must all arrive (a replica's messages, a
+fetched body) is a `Stream`, whose room is for sixteen.
+Input is a watch: batches for one screen that the app has not taken yet
 merge, whatever the app draws with: a pointer's (the mouse's, a finger's, the pen's) move
 takes the place of the last one it made since anything but a move came, unless the
 screen's window requests ask for every sample; a scroll straight after one in the same unit
 adds to it, a zoom straight after a zoom multiplies it, and modifiers straight after the same
-ones are left out; everything else is kept, all in order. A watch answered
-with a list of events has a merge rule that keeps it bounded: show requests keep
+ones are left out; everything else is kept, all in order. A watch of a list
+of events has a merge rule that keeps it bounded: show requests keep
 each request once, at its latest place, and an editor's events the latest of each
 kind that a later one replaces (`EditorEvent::queue`). What a host channel carried
 is never replaced; it waits in the block stack until the editor took the events
@@ -129,7 +128,7 @@ The app draws the editor once it has the `opening`, and until then answers a `dr
 it shows.
 
 **Reading.** Every call of the interfaces above is made with the `held` as its parent, or a
-resource made under it (a replica's `send`, a watch's `next`): that is how the host knows which
+resource made under it (a replica's `send`): that is how the host knows which
 editor asks. One made anywhere else is refused. The app numbers its ops, those under every
 `held` with the rest, so no two editors' ops are ever the same. The host answers and starts
 nothing: what it has for the editor the app reads from its watches.
@@ -1243,8 +1242,8 @@ Input reaches an app through its `input` watch, which the app pulls,
 while `draw` is pushed, so a draw could otherwise overtake input the host
 sent before it and the frame would show it a frame late, or not, depending on
 timing. The host therefore asks for a draw only once the app has taken all
-the input queued for it: while input waits for the app's next
-`input.next`, the draw waits too, and the frame waits for both.
+the input queued for it: while input waits for room in the app's
+`input`, the draw waits too, and the frame waits for both.
 
 An app paints at most once per host frame. A change that reaches it after
 the host asked it to draw in this frame, such as a resize a later round of

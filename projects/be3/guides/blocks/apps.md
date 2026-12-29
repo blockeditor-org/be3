@@ -258,11 +258,11 @@ scrims stay the framework's.
 
 ## The graph on the app protocol
 
-An app follows what the host knows of blocks with one resource, `blocks.watch`,
-opened on a `block-subject`: the blocks a `BlockQuery` lists, their sizes, a block's undo
+An app follows what the host knows of blocks with one watch, `blocks.watch`,
+of a `block-subject`: the blocks a `BlockQuery` lists, their sizes, a block's undo
 history, the content at its head, an artifact's state, or its own block's
 version status or members (projects/be3/guides/apps/host_services.md, "Naming a block's
-members"). `next` answers the `block-value` of the same name once it
+members"). It is told the `block-value` of the same name, now and once it
 changes; listings come from the host's mirror (`be-host-stack/src/app_graph.rs`).
 `owner-offers` lists the blocks offered to the account to own: the host keeps
 the ids `Query::OwnerOffers` answers on the mirror (`Graph::set_owner_offers`),
