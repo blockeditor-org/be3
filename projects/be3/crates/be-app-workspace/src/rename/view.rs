@@ -4,7 +4,7 @@ use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::icons::{ALL, ICON_SEARCH, named};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{Color32, Key, KeyAt, KeyPhase, NodeId, TextAlign};
+use be_sdk_beui::beui::{Color32, NodeId, TextAlign};
 use be_sdk_beui::placer::Placer;
 use be_sdk_beui::{BlockQuery, DialogAnswer, Editor, LiveExt};
 use uuid::Uuid;
@@ -125,20 +125,6 @@ pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
     });
     let accept = Callback::new(move |()| answer.call(DialogAnswer::Accepted));
     let dismiss = Callback::new(move |()| answer.call(DialogAnswer::Dismissed));
-    on_key(
-        KeyAt::Window,
-        KeyPhase::Capture,
-        KeyReveal::Focus,
-        move |event| {
-            let escaped = event
-                .press()
-                .is_some_and(|press| press.pressed && press.key == Key::Escape);
-            if escaped {
-                dismiss.call(());
-            }
-            escaped
-        },
-    );
     let look = create_memo(move || {
         let types = editor.block_types().get();
         let info = info.with(|info| info());

@@ -113,10 +113,12 @@ pub trait BeuiRoot: 'static {
     }
     /// The dialog that renames the block `open` names.
     #[beui::reactive::component]
-    fn Rename(editor: Editor, open: OpenRename) -> beui::styled::Root {
+    fn Rename(editor: Editor, open: OpenRename) -> beui::NodeId {
         let _ = (editor, open);
         beui::reactive::view! {
-            <Unoffered line="This app has no dialog to rename a block in." />
+            <beui::styled::Page>
+                <beui::styled::Text>"This app has no dialog to rename a block in."</beui::styled::Text>
+            </beui::styled::Page>
         }
     }
     #[beui::reactive::component]
