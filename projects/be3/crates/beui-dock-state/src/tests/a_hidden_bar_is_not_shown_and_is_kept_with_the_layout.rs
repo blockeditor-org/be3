@@ -9,15 +9,13 @@ fn bar(bar: u64, owner: Option<u64>) -> DockSpecBar {
         owner: owner.map(TabId::new),
         placement: BOTTOM,
         hidden: false,
-        pane: None,
-        slot: None,
         home: None,
         display: None,
     }
 }
 
 #[test]
-fn a_hidden_bar_is_not_shown_is_kept_with_the_layout_and_shared_by_its_key() {
+fn a_hidden_bar_is_not_shown_and_is_kept_with_the_layout() {
     let mut state = DockState::default();
     let declared = DockSpec {
         bars: vec![bar(20, None), bar(21, Some(1)), bar(22, Some(2))],
@@ -49,15 +47,7 @@ fn a_hidden_bar_is_not_shown_is_kept_with_the_layout_and_shared_by_its_key() {
 
     state.show(TabId::new(1));
     state.set_bar_hidden(TabId::new(21), true);
-    let key = |bar: TabId| match bar.value() {
-        21 | 22 => "tools".to_owned(),
-        other => format!("#{other}"),
-    };
-    state.share_bar_placement(TabId::new(21), &key);
-    assert!(
-        state.is_bar_hidden(TabId::new(22)),
-        "hiding a bar hides every bar of its key"
-    );
+    assert!(!state.is_bar_hidden(TabId::new(22)), "and it alone is");
     assert!(!state.is_bar_shown(TabId::new(21), DockMode::Tiled));
 
     state.set_bar_hidden(TabId::new(20), false);

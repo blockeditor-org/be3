@@ -49,7 +49,6 @@ enum Hosting {
 struct Parked {
     placement: DockBarPlacement,
     hidden: bool,
-    pane: Option<DockTabPath>,
     display: Option<String>,
 }
 
@@ -948,7 +947,6 @@ impl Docks {
         for bar in &mut declaration.bars {
             if let Some(parked) = self.returning(instance, &bar.tab) {
                 bar.placement = parked.placement;
-                bar.pane = parked.pane;
             }
         }
         let kept: HashMap<String, DockBarPlacement> = declaration
@@ -1186,7 +1184,6 @@ impl Docks {
                 Parked {
                     placement: bar.placement.clone(),
                     hidden: bar.hidden,
-                    pane: bar.pane.clone(),
                     display: bar.display.clone(),
                 },
             );
@@ -1207,7 +1204,6 @@ impl Docks {
                     placement: parked
                         .map_or_else(|| bar.placement.clone(), |held| held.placement.clone()),
                     hidden: parked.is_some_and(|held| held.hidden),
-                    pane: parked.map_or_else(|| bar.pane.clone(), |held| held.pane.clone()),
                     home: bar.display.clone(),
                     display: parked.and_then(|held| held.display.clone()),
                 }

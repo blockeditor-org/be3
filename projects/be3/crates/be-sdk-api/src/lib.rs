@@ -1472,7 +1472,8 @@ pub mod types {
     }
 
     /// A bar popped out into a window of the dock, its top-left corner at
-    /// `origin` in the points of the root's dock, laid out as if along `edge`.
+    /// `origin` from that of the pane that shows its tab, or, for a bar of the
+    /// outermost dock's own, of the dock, laid out as if along `edge`.
     #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockBarWindow {
@@ -1515,35 +1516,30 @@ pub mod types {
     /// A bar of the dock: an entry that belongs to the tab `owner` and shows
     /// while it does, or, with no `owner`, to the declaring dock itself,
     /// showing whichever tab is shown and wrapping the whole dock (a docked
-    /// dock's own bars, which the root gives the tab that hosts it, so they
-    /// wrap its group's first pane), at `placement` (in a declaration the one
+    /// dock's own bars, which the root gives the tab that hosts it), at `placement` (in a declaration the one
     /// it starts at).
     /// Its body is the owner's view `tab`, which is no tab of
     /// the tree, laid out along its placement's edge; `size` is that body's
     /// size as its owner last laid it out, which the root gives it: turned, where it has since put
     /// the bar at an edge that runs the other way than it was laid out for, down the side if `vertical`. `key`
-    /// names it for good, as a tab's does. `kind` says which bars are the
-    /// same bar of different tabs: the declaring editor's block type and the
-    /// bar's own key (`{block type}/{key}`), which the host passes on
-    /// unchanged. The root places every bar of one kind the same way and
-    /// shows the popped-out ones in one window. `pane`, as in
-    /// `dock-placed-bar`, is the pane it starts on. `open` while a menu or panel its owner opened
+    /// names it for good, as a tab's does. `open` while a menu or panel its owner opened
     /// from it shows, which keeps a band that hides out from under it.
     /// `display` is the display a dock's own bar is on until it is moved, by the
-    /// `name` its holder tells (`dock-hosted-area`), `none` for the first.
+    /// `name` its holder tells (`dock-hosted-area`), `none` for the first. `like` is
+    /// the bar of the first display that one of a dock's own on a further display
+    /// starts out placed as.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockBar {
         pub tab: DockTabPath,
         pub key: String,
-        pub kind: String,
         pub owner: Option<DockTabPath>,
         pub placement: DockBarPlacement,
         pub size: be_lib_geometry::Vec2,
         pub vertical: bool,
         pub open: bool,
-        pub pane: Option<DockTabPath>,
         pub display: Option<String>,
+        pub like: Option<DockTabPath>,
     }
 
     /// How the dock a view declares looks, which its holder shows in place
@@ -1585,8 +1581,8 @@ pub mod types {
 
     /// Where a bar of the layout sits now; `owner` as in `dock-bar`.
     /// A `hidden` bar takes no room and is not drawn until it is shown
-    /// again. A bar of a tab hosting a joined dock shows on the pane of
-    /// that dock holding the tab `pane`, else on its first pane. A dock's own
+    /// again. A bar of a tab hosting a joined dock lies around the
+    /// whole of that dock. A dock's own
     /// bar shows on the display `display` it was moved to while that is there,
     /// else on its `home` (`dock-bar.display`), and nowhere while neither is.
     #[derive(Clone, Debug, PartialEq, Schema)]
@@ -1596,7 +1592,6 @@ pub mod types {
         pub owner: Option<DockTabPath>,
         pub placement: DockBarPlacement,
         pub hidden: bool,
-        pub pane: Option<DockTabPath>,
         pub home: Option<String>,
         pub display: Option<String>,
     }

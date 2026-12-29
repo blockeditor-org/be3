@@ -626,8 +626,8 @@ dock that takes the hosting tab's place (where the hosting tab's own bars are
 lent, `DockDeclaration::splice`), the root gives a child's to the tab hosting it,
 and each level hears its own back with no owner again (`DockHosted::own`,
 `own_dock_bars`). Such a bar names the display it is for by its name (`display`,
-none for the first), and one of a kind with a bar of the first display starts
-where that is; the layout says which it was moved to (`dock-placed-bar.home`, `display`). The root gives its body the `size` the owner
+none for the first), and the bar of the first display it starts
+out placed as (`like`); the layout says which it was moved to (`dock-placed-bar.home`, `display`). The root gives its body the `size` the owner
 declares, measured as the owner last laid it out along the bar's edge, keeps
 the band it is in shown while the owner says something it opened from it is
 `open`, and
@@ -638,10 +638,8 @@ grip too: placing it is a `place-bar` request, hiding or showing it a `hide-bar`
 then `drop` or `cancel`; while the pointer is over another view of the owner,
 the owner maps the position it hears there back into the bar's view through
 the views' anchor spaces), which the root carries as a drag of its own, showing
-where the bar would land. A bar's `kind` (`{block type}/{key}`, set by the
-declaring editor and passed on unchanged by the host) says which bars are one
-bar of different tabs: the root places and hides every bar of a kind the same way and
-shows the popped-out ones in one window. What a layout tree does not say, `dock-arranged` does:
+where the bar would land. Each bar popped out has a window of its own, placed from the corner of the pane
+that shows its tab, and a dock's own from the corner of that dock. What a layout tree does not say, `dock-arranged` does:
 the bars' places, how a compact dock is arranged and which bands hide. Each instance hears its own
 (`dock-hosted.arranged`) and asks for one it saved with `arrange`. An
 instance asks for the floating window of one of its tabs to be hidden, snapped

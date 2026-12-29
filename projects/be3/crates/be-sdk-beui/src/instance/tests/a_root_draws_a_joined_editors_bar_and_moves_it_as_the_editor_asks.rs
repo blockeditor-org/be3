@@ -13,7 +13,6 @@ fn barred() -> DockDeclaration {
         bars: vec![DockBar {
             tab: DockTabPath::own(9),
             key: "tools".to_owned(),
-            kind: "canvas/tools".to_owned(),
             owner: Some(DockTabPath::own(5)),
             placement: DockBarPlacement::Over(DockBarEdge {
                 edge: DockEdge::Top,
@@ -22,8 +21,8 @@ fn barred() -> DockDeclaration {
             size: Vec2 { x: 100.0, y: 20.0 },
             vertical: false,
             open: false,
-            pane: None,
             display: None,
+            like: None,
         }],
         ..dock_of(vec![dock_tab(5, "Stage")])
     }

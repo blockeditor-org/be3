@@ -21,7 +21,6 @@ impl HostsChildren for Barred {
             bars: vec![DockBar {
                 tab: DockTabPath::own(5),
                 key: "tools".to_owned(),
-                kind: "tools".to_owned(),
                 owner: None,
                 placement: DockBarPlacement::Beside(DockBarEdge {
                     edge: DockEdge::Bottom,
@@ -30,8 +29,8 @@ impl HostsChildren for Barred {
                 size: beui::vec2(160.0, 32.0),
                 vertical: false,
                 open: self.0.get(),
-                pane: None,
                 display: None,
+                like: None,
             }],
         }))
     }

@@ -115,6 +115,5 @@ fn mapping<'a>(tab: &'a dyn Fn(TabId) -> Option<TabId>) -> DockMapping<'a> {
         tab,
         key: &|key| Some(key.to_owned()),
         group: &|_| None,
-        pane: None,
     }
 }

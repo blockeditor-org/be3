@@ -188,10 +188,15 @@ impl State {
             self.content.call(bar)
         };
         self.bar_panels.value().borrow_mut().insert(bar, panel);
-        let panels = self.bar_panels;
+        let (panels, placements) = (self.bar_panels, self.bar_placements);
         on_cleanup(move || {
             if panels.is_alive() {
                 panels.value().borrow_mut().remove(&bar);
+            }
+            if placements.is_alive() {
+                placements.update(|placements| {
+                    placements.remove(&bar);
+                });
             }
         });
         panel
@@ -199,16 +204,11 @@ impl State {
 
     fn place_bar(&self, bar: TabId, placement: DockBarPlacement) {
         if placement.is_window() {
-            let key = self.window_key(bar);
             self.bar_placements.update(|placements| {
-                placements.remove(&key);
+                placements.remove(&bar);
             });
         }
-        let dock = *self;
-        self.edit(|state| {
-            state.set_bar_placement(bar, placement);
-            dock.share_placement(state, bar);
-        });
+        self.edit(|state| state.set_bar_placement(bar, placement));
     }
 
     /// The level of a bar somewhere in `area` of the dock's window.
@@ -232,39 +232,39 @@ impl State {
     }
 
     fn hide_bar(&self, bar: TabId, hidden: bool) {
-        let dock = *self;
-        self.edit(|state| {
-            state.set_bar_hidden(bar, hidden);
-            dock.share_placement(state, bar);
-        });
+        self.edit(|state| state.set_bar_hidden(bar, hidden));
     }
 
-    /// What the bars that share one window share, which the same bar of another display does not.
-    pub(super) fn window_key(&self, bar: TabId) -> String {
-        let key = shared_key(self.bar_key.call(bar), bar);
-        let home = self
-            .state
-            .with(|state| state.bar_home(bar).map(str::to_owned));
-        match home {
-            Some(home) => format!("{key}@{home}"),
-            None => key,
-        }
+    /// Whether `bar` shows in a window of its own: with its tab, or, one of the dock's own, while the
+    /// display it is on is there.
+    fn has_window(&self, state: &DockState, bar: TabId) -> bool {
+        let popped = state.bar_placement(bar);
+        popped.is_some_and(DockBarPlacement::is_window)
+            && state.is_bar_shown(bar, DockMode::Tiled)
+            && (!state.is_dock_bar(bar) || state.bar_display(bar, &self.names.get()).is_some())
     }
 
-    /// The windows the popped out bars share: none for a bar of a display that is not there.
-    fn bar_windows_of(&self, state: &DockState) -> Vec<(String, Vec<TabId>)> {
-        let mut windows = state.bar_windows(&|bar| self.window_key(bar));
-        for (_, bars) in &mut windows {
-            bars.retain(|bar| {
-                !state.is_dock_bar(*bar) || state.bar_display(*bar, &self.names.get()).is_some()
-            });
-        }
-        windows
+    /// Where the `origin` of `bar`'s window counts from, in the points of the dock: the corner of
+    /// what its tab shows, so that a layout two tabs share puts the window of each at its own.
+    /// None while that is not laid out.
+    fn window_corner(&self, bar: TabId) -> Option<Vec2> {
+        let Some(owner) = self.state.with(|state| state.bar_owner(bar)) else {
+            return Some(Vec2::ZERO);
+        };
+        let (_, pane) = self.page_of(owner)?;
+        let pane = pane.try_get()?;
+        let corner = follow_window_rect(pane)?.min;
+        let corner = window_point(corner, window_of(pane), self.home()).unwrap_or(corner);
+        Some(corner - self.rect.get().min)
     }
 
-    fn share_placement(&self, state: &mut DockState, bar: TabId) {
-        let dock = *self;
-        state.share_bar_placement(bar, &|held| dock.window_key(held));
+    /// `bar` in a window at `origin` of the dock, or as near as one can be grabbed there.
+    fn windowed(&self, bar: TabId, edge: DockEdge, origin: Pos2, size: Vec2) -> DockBarPlacement {
+        untrack(|| {
+            let origin = self.clamped_origin(Rect::from_min_size(origin, size));
+            let origin = origin - self.window_corner(bar).unwrap_or_default();
+            DockBarPlacement::Window { edge, origin }
+        })
     }
 
     fn pop_out_bar(&self, bar: TabId) {
@@ -274,12 +274,11 @@ impl State {
             rect.min - dock.min.to_vec2() + POP_OFFSET
         });
         let size = rect.map_or(WINDOW_SIZE, |rect| rect.size());
-        let origin = untrack(|| self.clamped_origin(Rect::from_min_size(origin, size)));
         let edge = self
             .state
             .with_untracked(|state| state.bar_placement(bar))
             .map_or(DockEdge::Top, DockBarPlacement::edge);
-        self.place_bar(bar, DockBarPlacement::Window { edge, origin });
+        self.place_bar(bar, self.windowed(bar, edge, origin, size));
     }
 
     pub(super) fn ask_bar(&self, request: DockRequest) {
@@ -305,8 +304,7 @@ impl State {
         if !windowed || untrack(|| self.stacks()) || self.bar_window_in_dock(bar) {
             return false;
         }
-        let key = self.window_key(bar);
-        let handle = self.bar_windows.value().borrow().get(&key).copied();
+        let handle = self.bar_windows.value().borrow().get(&bar).copied();
         handle.is_some_and(WindowHandle::begin_move)
     }
 
@@ -434,18 +432,20 @@ impl State {
             DockBarPlacement::Window { origin, .. } if !untrack(|| self.stacks()) => origin,
             _ => return Some(rect),
         };
-        let key = self.window_key(bar);
         let window = self
             .bar_windows
             .value()
             .borrow()
-            .get(&key)
+            .get(&bar)
             .map(|handle| handle.id);
         if let Some(min) = window.and_then(|window| window_point(rect.min, window, self.home())) {
             return Some(Rect::from_min_size(min, rect.size()));
         }
         let dock = self.rect.get_untracked();
-        let origin = untrack(|| self.clamped_origin(Rect::from_min_size(origin, rect.size())));
+        let origin = untrack(|| {
+            let origin = origin + self.window_corner(bar).unwrap_or_default();
+            self.clamped_origin(Rect::from_min_size(origin, rect.size()))
+        });
         Some(Rect::from_min_size(
             dock.min + origin.to_vec2(),
             rect.size(),
@@ -462,12 +462,11 @@ impl State {
         if !self.opens.get_untracked() {
             return true;
         }
-        let key = self.window_key(bar);
         let window = self
             .bar_windows
             .value()
             .borrow()
-            .get(&key)
+            .get(&bar)
             .map(|handle| handle.id);
         window.is_none_or(|window| window_point(Pos2::ZERO, window, self.home()).is_some())
     }
@@ -483,9 +482,7 @@ impl State {
         if state.is_dock_bar(bar) {
             return self.display_areas(untrack(|| self.bar_display(bar))?);
         }
-        let tab = state.bar_tab(bar)?;
-        let (body, pane) = self.pane_areas(tab)?;
-        Some((BarOn::Pane(tab), body, pane))
+        self.tab_areas(state.bar_owner(bar)?)
     }
 
     /// A display and what its bands leave of it.
@@ -495,50 +492,47 @@ impl State {
             .then_some((BarOn::Display(at), body, pane))
     }
 
-    /// The body and pane rects of the pane showing `tab`.
-    fn pane_areas(&self, tab: TabId) -> Option<(Rect, Rect)> {
-        let state = self.state.get_untracked();
-        if !state.is_shown(tab, self.mode.get_untracked()) {
+    /// The body and the pane of the page that the bars of `tab` are around.
+    fn page_of(&self, tab: TabId) -> Option<(NodeRef, NodeRef)> {
+        self.bar_bodies.with(|bodies| {
+            let mut bodies = bodies.iter();
+            let (_, body, pane) =
+                bodies.find(|(owners, ..)| owners.with(|owners| owners.contains(&tab)))?;
+            Some((*body, *pane))
+        })
+    }
+
+    /// What `tab` shows, with its body and pane rects.
+    fn tab_areas(&self, tab: TabId) -> Option<(BarOn, Rect, Rect)> {
+        let mode = self.mode.get_untracked();
+        if !self
+            .state
+            .with_untracked(|state| state.is_page_shown(tab, mode))
+        {
             return None;
         }
-        let bodies = self.bar_bodies.value();
-        let bodies = bodies.borrow();
-        let (_, body, pane) = bodies
-            .iter()
-            .find(|(shown, ..)| shown.get_untracked() == Some(tab))?;
+        let (body, pane) = untrack(|| self.page_of(tab))?;
         let body = body.try_get().and_then(window_rect)?;
-        Some((body, pane.try_get().and_then(window_rect).unwrap_or(body)))
+        let pane = pane.try_get().and_then(window_rect).unwrap_or(body);
+        Some((BarOn::Tab(tab), body, pane))
     }
 
     /// Where a carried `bar` may land, each with its body and pane rects: any display for the
-    /// dock's own bars, else whichever of the panes it may show on (`DockState::bar_panes`) are
-    /// laid out, its own first.
-    fn bar_panes(&self, bar: TabId) -> Vec<(BarOn, Rect, Rect)> {
-        let state = self.state.get_untracked();
-        if state.is_dock_bar(bar) {
-            let displays = self.names.with_untracked(Vec::len).max(1);
-            return (0..displays)
-                .filter_map(|at| self.display_areas(at))
-                .collect();
+    /// dock's own bars, else what its tab shows.
+    fn landings(&self, bar: TabId) -> Vec<(BarOn, Rect, Rect)> {
+        let owner = self.state.with_untracked(|state| state.bar_owner(bar));
+        if let Some(owner) = owner {
+            return self.tab_areas(owner).into_iter().collect();
         }
-        let own = state.bar_tab(bar);
-        own.into_iter()
-            .chain(
-                state
-                    .bar_panes(bar)
-                    .into_iter()
-                    .filter(|tab| Some(*tab) != own),
-            )
-            .filter_map(|tab| {
-                let (body, pane) = self.pane_areas(tab)?;
-                Some((BarOn::Pane(tab), body, pane))
-            })
+        let displays = self.names.with_untracked(Vec::len).max(1);
+        (0..displays)
+            .filter_map(|at| self.display_areas(at))
             .collect()
     }
 
     /// Of the panes a carried `bar` may land on, the first holding `pos`.
     fn pane_at(&self, bar: TabId, pos: Pos2) -> Option<(BarOn, Rect, Rect)> {
-        self.bar_panes(bar)
+        self.landings(bar)
             .into_iter()
             .find(|(_, _, pane)| pane.contains(pos))
     }
@@ -561,7 +555,7 @@ impl State {
     fn stacked_on(&self, bar: TabId, on: BarOn, placement: DockBarPlacement) -> Vec<(TabId, Rect)> {
         let state = self.state.get_untracked();
         let held = match on {
-            BarOn::Pane(tab) => state.pane_bars(tab),
+            BarOn::Tab(tab) => state.bars_of(Some(tab)),
             BarOn::Display(at) => self
                 .names
                 .with_untracked(|displays| state.bars_on(at, displays)),
@@ -596,7 +590,7 @@ impl State {
         let own = self.bar_pane(bar).map(|(on, ..)| on);
         let thickness = lift.size.x.min(lift.size.y);
         let mut bands = Vec::new();
-        for (on, body, pane) in self.bar_panes(bar) {
+        for (on, body, pane) in self.landings(bar) {
             for edge in DockEdge::ALL {
                 let slots = self.band_slots(bar, on, edge, (body, pane), lift.size);
                 let slots: Vec<Candidate<BarPlace>> = slots
@@ -664,7 +658,7 @@ impl State {
     ) -> Vec<(BarPlace, Rect, String)> {
         let (length, thickness) = (size.x.max(size.y), size.x.min(size.y));
         let (body, area) = match on {
-            BarOn::Pane(_) if untrack(|| self.stacks()) => {
+            BarOn::Tab(_) if untrack(|| self.stacks()) => {
                 (body.shrink(self.bar_margin), area.shrink(self.bar_margin))
             }
             _ => (body, area),
@@ -689,7 +683,7 @@ impl State {
             }
         };
         let named = match on {
-            BarOn::Pane(tab) => format!(
+            BarOn::Tab(tab) => format!(
                 "the {} band of {}",
                 edge_name(edge),
                 self.entry_title(Entry::Tab(tab))
@@ -799,9 +793,8 @@ impl State {
         });
         let dock = self.rect.get_untracked();
         let origin = pos - dock.min.to_vec2() - grab;
-        let origin = untrack(|| self.clamped_origin(Rect::from_min_size(origin, size)));
         BarPlace {
-            placement: DockBarPlacement::Window { edge, origin },
+            placement: self.windowed(bar, edge, origin, size),
             slot: 0,
             on: None,
             shown: false,
@@ -821,7 +814,6 @@ impl State {
         self.edit(|state| {
             dock.names
                 .with_untracked(|displays| place.apply(state, bar, displays));
-            dock.share_placement(state, bar);
         });
     }
 
@@ -846,14 +838,9 @@ impl State {
             .with_untracked(|state| state.bar_placement(bar))
             .map_or(DockEdge::Top, DockBarPlacement::edge);
         let origin = pos2(FLOAT_INSET.x, FLOAT_INSET.y);
-        let dock = *self;
-        self.edit(|state| {
-            state.set_bar_placement(bar, DockBarPlacement::Window { edge, origin });
-            dock.share_placement(state, bar);
-        });
-        let key = self.window_key(bar);
+        self.place_bar(bar, DockBarPlacement::Window { edge, origin });
         self.bar_placements.update(|placements| {
-            placements.insert(key, WindowPlacement::AtPointer);
+            placements.insert(bar, WindowPlacement::AtPointer);
         });
     }
 
@@ -867,17 +854,16 @@ impl State {
         let away = self.bars_away;
         let dock = *self;
         create_memo(move || {
-            let on = match holder {
-                BarHolder::Tab(tab) => match tab.get().filter(|_| !away.get()) {
-                    Some(tab) => BarOn::Pane(tab),
-                    None => return Vec::new(),
-                },
-                BarHolder::Display(at) => BarOn::Display(at),
-            };
             let mut bars = dock.shown(|state: &DockState| -> Vec<TabId> {
-                let held = match on {
-                    BarOn::Pane(tab) => state.pane_bars(tab),
-                    BarOn::Display(at) => dock.names.with(|displays| state.bars_on(at, displays)),
+                let held = match holder {
+                    BarHolder::Tabs(_) if away.get() => Vec::new(),
+                    BarHolder::Tabs(owners) => owners.with(|owners| {
+                        let bars = owners.iter().flat_map(|owner| state.bars_of(Some(*owner)));
+                        bars.collect()
+                    }),
+                    BarHolder::Display(at) => {
+                        dock.names.with(|displays| state.bars_on(at, displays))
+                    }
                 };
                 held.into_iter()
                     .filter(|bar| !state.is_bar_hidden(*bar))
@@ -922,11 +908,11 @@ pub(super) struct Lift {
 }
 
 /// Where a bar shows: on a display of the dock's, by its place among them, for the dock's own bars,
-/// else on the pane holding a tab, one of those it may show on (`DockState::bar_panes`).
+/// else around what the tab it belongs to shows.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum BarOn {
     Display(usize),
-    Pane(TabId),
+    Tab(TabId),
 }
 
 /// Where a carried bar would land: its placement, its slot among the bars there, what it would show
@@ -946,9 +932,7 @@ impl BarPlace {
             Some(BarOn::Display(at)) => {
                 state.place_dock_bar(bar, at, displays, self.placement, self.slot);
             }
-            Some(BarOn::Pane(tab)) => {
-                state.place_bar_on(bar, Some(tab), self.placement, self.slot);
-            }
+            Some(BarOn::Tab(_)) => state.place_tab_bar(bar, self.placement, self.slot),
             None => state.set_bar_placement(bar, self.placement),
         }
     }
@@ -1122,19 +1106,19 @@ fn float_align(edge: DockEdge, align: DockAlign) -> Align2 {
 pub(super) fn DockBarred(dock: State, holder: BarHolder, children: Child) -> NodeId {
     let (body, pane) = match holder {
         BarHolder::Display(_) => (dock.dock_body, dock.dock_pane),
-        BarHolder::Tab(_) => (NodeRef::new(), NodeRef::new()),
+        BarHolder::Tabs(_) => (NodeRef::new(), NodeRef::new()),
     };
-    if let BarHolder::Tab(tab) = holder {
+    if let BarHolder::Tabs(owners) = holder {
         let bodies = dock.bar_bodies;
-        bodies.value().borrow_mut().push((tab, body, pane));
+        bodies.update(|bodies| bodies.push((owners, body, pane)));
         on_cleanup(move || {
-            bodies.try_with(|bodies| {
-                bodies.borrow_mut().retain(|(_, held, _)| *held != body);
-            });
+            if bodies.is_alive() {
+                bodies.update(|bodies| bodies.retain(|(_, held, _)| *held != body));
+            }
         });
     }
     // Rebuilt with the dock's tree as it stacks or is tiled again.
-    let over = matches!(holder, BarHolder::Tab(_)) && untrack(|| dock.stacks());
+    let over = matches!(holder, BarHolder::Tabs(_)) && untrack(|| dock.stacks());
     if over {
         return view! {
             <DockBarredOver dock holder pane body>{children}</DockBarredOver>
@@ -1250,7 +1234,7 @@ fn DockBarFloats(dock: State, holder: BarHolder) -> NodeId {
             <DockBarFloat dock holder edge=DockEdge::Right align=DockAlign::Center taken={right} />
             <DockBarFloat dock holder edge=DockEdge::Right align=DockAlign::End taken={right} />
             {match holder {
-                BarHolder::Tab(_) => None,
+                BarHolder::Tabs(_) => None,
                 BarHolder::Display(display) => Some(view! {
                     <Layers>
                         <DockEdgeBand dock display edge=DockEdge::Top />
@@ -1575,7 +1559,10 @@ fn DockBarFloat(
     taken: Signal<Taken>,
 ) -> NodeId {
     let tab = match holder {
-        BarHolder::Tab(tab) => tab,
+        // The page they are over is the innermost one's.
+        BarHolder::Tabs(owners) => {
+            create_memo(move || owners.with(|owners| owners.last().copied()))
+        }
         BarHolder::Display(display) => {
             return view! {
                 <DockBarOverlay dock display edge align taken />
@@ -1791,32 +1778,33 @@ pub(super) fn DockBarWindows(dock: State) -> NodeId {
         dock.state
             .with(|state| state.bar_placement(bar))
             .is_some_and(DockBarPlacement::is_window)
-            .then(|| dock.window_key(bar))
+            .then_some(bar)
     });
-    let keys = create_memo(move || {
+    let bars = create_memo(move |before: Option<&Vec<TabId>>| {
         if away.get() {
             return Vec::new();
         }
-        let mut keys = dock.shown(|state| {
-            dock.bar_windows_of(state)
-                .into_iter()
-                .filter(|(_, bars)| state.followed_bar(bars).is_some())
-                .map(|(key, _)| key)
-                .collect::<Vec<_>>()
+        let mut bars = dock.shown(|state| {
+            let mut bars = state.bars();
+            bars.retain(|bar| dock.has_window(state, *bar));
+            bars
         });
-        if let Some(key) = lifted_from.get()
-            && !keys.contains(&key)
+        // One that shows stays while its page is laid out anew, as its tab moves to another pane.
+        let shows = |bar: &TabId| before.is_some_and(|before| before.contains(bar));
+        bars.retain(|bar| shows(bar) || dock.window_corner(*bar).is_some());
+        if let Some(bar) = lifted_from.get()
+            && !bars.contains(&bar)
         {
-            keys.push(key);
+            bars.push(bar);
         }
-        keys
+        bars
     });
     view! {
         <List spacing=0.0>
-            <ForEach value={keys}>|key: String| {
+            <ForEach value={bars}>|bar: TabId| {
                 let dock = dock;
                 view! {
-                    <DockBarWindow dock key />
+                    <DockBarWindow dock bar />
                 }
             }</ForEach>
         </List>
@@ -1824,65 +1812,31 @@ pub(super) fn DockBarWindows(dock: State) -> NodeId {
 }
 
 #[component]
-fn DockBarWindow(dock: State, key: String) -> NodeId {
+fn DockBarWindow(dock: State, bar: TabId) -> NodeId {
     let state = dock.state;
-    let shared = key.clone();
-    let bars = create_memo(move || {
-        let windows = dock.shown(|state| dock.bar_windows_of(state));
-        windows
-            .into_iter()
-            .find(|(held, _)| *held == shared)
-            .map(|(_, bars)| bars)
-            .unwrap_or_default()
-    });
-    let followed =
-        create_memo(move || bars.with(|bars| dock.shown(|state| state.followed_bar(bars))));
-    let sizes = create_signal(HashMap::<TabId, Vec2>::default());
     let size = create_signal(
-        followed
-            .get_untracked()
-            .and_then(|bar| dock.bar_panel_rect(bar))
+        untrack(|| dock.bar_panel_rect(bar))
             .map(|rect| rect.size())
             .filter(|size| size.x > 0.0 && size.y > 0.0)
             .unwrap_or(WINDOW_SIZE),
     );
-    create_effect(move || {
-        let Some(measured) = followed
-            .get()
-            .and_then(|bar| sizes.with(|sizes| sizes.get(&bar).copied()))
-        else {
-            return;
-        };
-        if measured.x > 0.0 && measured.y > 0.0 {
-            size.set(measured);
-        }
-    });
-    let held = key.clone();
-    let kept = create_memo(move || {
-        state.with(|state| {
-            let windows = dock.bar_windows_of(state);
-            let (_, bars) = windows.iter().find(|(key, _)| *key == held)?;
-            state.followed_bar(bars)
-        })
+    let corner = create_memo(move |before: Option<&Vec2>| {
+        let corner = dock.window_corner(bar);
+        corner.or(before.copied()).unwrap_or_default()
     });
     let origin = create_memo(move || {
-        let placement = followed
-            .get()
-            .or_else(|| kept.get())
-            .and_then(|bar| state.with(|state| state.bar_placement(bar)));
-        let origin = match placement {
+        let origin = match state.with(|state| state.bar_placement(bar)) {
             Some(DockBarPlacement::Window { origin, .. }) => origin,
             _ => pos2(FLOAT_INSET.x, FLOAT_INSET.y),
         };
-        dock.clamped_origin(Rect::from_min_size(origin, size.get()))
+        dock.clamped_origin(Rect::from_min_size(origin + corner.get(), size.get()))
     });
     let at = create_memo(move || dock.rect.get().min + origin.get().to_vec2());
     let level = create_memo(move || dock.bar_level(Rect::from_min_size(at.get(), size.get())));
     let parent = dock.watch_home();
-    let placed = key.clone();
     let placement = create_memo(move || {
         dock.bar_placements
-            .with(|placements| placements.get(&placed).cloned())
+            .with(|placements| placements.get(&bar).cloned())
             .unwrap_or_else(|| WindowPlacement::Over {
                 window: parent.get(),
                 at: at.get(),
@@ -1890,11 +1844,11 @@ fn DockBarWindow(dock: State, key: String) -> NodeId {
     });
     let overlay = NodeRef::new();
     let windows = dock.bar_windows;
-    let forgotten = key.clone();
     on_cleanup(move || {
-        windows.try_with(|windows| windows.borrow_mut().remove(&forgotten));
+        windows.try_with(|windows| windows.borrow_mut().remove(&bar));
     });
-    let reported = key.clone();
+    // While it is carried, the bar is drawn where the carry is.
+    let here = create_memo(move || dock.shown(|state| dock.has_window(state, bar)));
     let view = view! {
         <Window
             @node_ref=&overlay
@@ -1905,12 +1859,9 @@ fn DockBarWindow(dock: State, key: String) -> NodeId {
             placement={placement}
             on_report={move |report: WindowReport| match report {
                 WindowReport::Placed { placement, .. } => dock.bar_placements.update(|placements| {
-                    placements.insert(reported.clone(), WindowPlacement::Host(placement));
+                    placements.insert(bar, WindowPlacement::Host(placement));
                 }),
                 WindowReport::Closed(_) => {
-                    let Some(bar) = followed.get_untracked() else {
-                        return;
-                    };
                     let edge = dock
                         .state
                         .with_untracked(|state| state.bar_placement(bar))
@@ -1920,16 +1871,29 @@ fn DockBarWindow(dock: State, key: String) -> NodeId {
                 _ => {}
             }}
         >|handle: WindowHandle| {
-            windows.value().borrow_mut().insert(key.clone(), handle);
+            windows.value().borrow_mut().insert(bar, handle);
             view! {
                 <Root clear_color=Color::TRANSPARENT>
                     <Canvas>
-                        <ForEach value={bars}>|bar: TabId| {
-                            let dock = dock;
-                            view! {
-                                <SharedBar dock bar followed sizes />
-                            }
-                        }</ForEach>
+                        <CanvasItem x=0.0 y=0.0 width=WINDOW_ROOM height=WINDOW_ROOM clip=false>
+                            <Frame align=Align2::START>
+                                <Layers>
+                                    <Show value={here}>|| {
+                                        let held = dock.kept(Held::Bar(bar), None);
+                                        let measured = measure(held);
+                                        create_effect(move || {
+                                            let measured = measured.get().map(|rect| rect.size());
+                                            let measured = measured
+                                                .filter(|size| size.x > 0.0 && size.y > 0.0);
+                                            if let Some(measured) = measured {
+                                                size.set(measured);
+                                            }
+                                        });
+                                        held
+                                    }</Show>
+                                </Layers>
+                            </Frame>
+                        </CanvasItem>
                     </Canvas>
                 </Root>
             }
@@ -1938,58 +1902,6 @@ fn DockBarWindow(dock: State, key: String) -> NodeId {
     };
     create_effect(move || untrack(|| dock.raise_window(overlay)));
     view
-}
-
-#[component]
-fn SharedBar(
-    dock: State,
-    bar: TabId,
-    followed: Memo<Option<TabId>>,
-    sizes: Signal<HashMap<TabId, Vec2>>,
-) -> CanvasItem {
-    let held = dock.kept(Held::Bar(bar), None);
-    let panel = *dock
-        .bar_panels
-        .value()
-        .borrow()
-        .get(&bar)
-        .expect("a kept bar's panel is built");
-    let measured = measure(panel);
-    create_effect(move || {
-        if let Some(measured) = measured.get() {
-            sizes.update(|sizes| {
-                sizes.insert(bar, measured.size());
-            });
-        }
-    });
-    on_cleanup(move || {
-        if sizes.is_alive() {
-            sizes.update(|sizes| {
-                sizes.remove(&bar);
-            });
-        }
-    });
-    let shown = create_memo(move || followed.get() == Some(bar));
-    let room = create_memo(move || match shown.get() {
-        true => WINDOW_ROOM,
-        false => 0.0,
-    });
-    view! {
-        <CanvasItem
-            x=0.0
-            y=0.0
-            width={room}
-            height={room}
-            clip={move || !shown.get()}
-            pointer={shown}
-        >
-            <Canvas>
-                <CanvasItem x=0.0 y=0.0 width=WINDOW_ROOM height=WINDOW_ROOM clip=false>
-                    <Frame align=Align2::START>{held}</Frame>
-                </CanvasItem>
-            </Canvas>
-        </CanvasItem>
-    }
 }
 
 /// One bar in a run or floating line, gliding from where it was drawn to where its line puts
@@ -2089,14 +2001,10 @@ pub(super) fn DockBarLifted(dock: State) -> NodeId {
     }
 }
 
-pub(super) fn shared_key(key: Option<String>, bar: TabId) -> String {
-    key.unwrap_or_else(|| format!("#{}", bar.value()))
-}
-
 #[derive(Clone, Copy)]
 pub(super) enum BarHolder {
-    /// The bars of the pane that shows a tab.
-    Tab(Memo<Option<TabId>>),
+    /// The bars of the tabs one page shows, each in the place of one of those before it.
+    Tabs(Memo<Vec<TabId>>),
     /// The dock's own bars, on one of its displays, by its place among them.
     Display(usize),
 }

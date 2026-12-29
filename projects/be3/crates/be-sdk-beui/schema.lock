@@ -10,12 +10,6 @@ struct RecentTab
   1 documents
   2 layout
 
-struct SavedBarPlace
-  1 bar
-  2 via
-  3 pane
-  4 slot
-
 struct SavedDock
   1 retired layout
   2 keys
@@ -26,7 +20,7 @@ struct SavedDockLayout
   1 retired layout
   2 recent
   3 retired history
-  4 bars
+  4 retired bars
   5 nodes
   6 arranged
   7 keys

@@ -33,7 +33,6 @@ mod a_root_gives_a_joined_editors_dock_bar_to_the_tab_hosting_it;
 mod a_root_gives_a_tab_two_levels_down_its_owners_menu_block_and_dialog;
 mod a_root_hosts_a_childs_dock_again_after_the_child_withdraws_and_redeclares_it;
 mod a_root_lets_go_of_a_docked_child_whose_tab_names_another_editor;
-mod a_root_places_bars_of_one_kind_together_and_others_apart;
 mod a_root_shows_the_joined_tab_whose_body_the_host_focuses;
 mod a_tab_shown_again_on_a_display_of_its_own_scale_is_laid_out_at_it;
 mod a_visible_editor_shows_its_user_as_active;
@@ -207,7 +206,6 @@ fn hosted_stage(
             owner: owner.map(be_sdk_api::DockTabPath::own),
             placement,
             hidden: false,
-            pane: None,
             home: None,
             display: None,
         });

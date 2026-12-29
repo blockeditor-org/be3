@@ -33,10 +33,8 @@ impl DockState {
                 owner: bar.owner,
                 placement: bar.placement,
                 hidden: bar.hidden,
-                pane: bar.pane.clone(),
                 home: bar.home.clone(),
                 display: bar.display.clone(),
-                slot: bar.slot,
             })
             .collect();
         spec.outside = self.outside.clone();
@@ -137,10 +135,8 @@ impl DockState {
                 owner: bar.owner,
                 placement: bar.placement,
                 hidden: bar.hidden,
-                pane: bar.pane.clone(),
                 home: bar.home.clone(),
                 display: bar.display.clone(),
-                slot: bar.slot,
             })
             .collect();
     }

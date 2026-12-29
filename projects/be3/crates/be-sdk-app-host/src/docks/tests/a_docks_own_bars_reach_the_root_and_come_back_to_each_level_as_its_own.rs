@@ -7,7 +7,6 @@ fn own_bar(tab: u64, key: &str) -> DockBar {
     DockBar {
         tab: path(&[], tab),
         key: key.to_owned(),
-        kind: format!("desktop/{key}"),
         owner: None,
         placement: DockBarPlacement::Beside(DockBarEdge {
             edge: DockEdge::Bottom,
@@ -16,8 +15,8 @@ fn own_bar(tab: u64, key: &str) -> DockBar {
         size: Vec2 { x: 160.0, y: 32.0 },
         vertical: false,
         open: false,
-        pane: None,
         display: None,
+        like: None,
     }
 }
 
@@ -58,7 +57,6 @@ fn a_docks_own_bars_reach_the_root_and_come_back_to_each_level_as_its_own() {
                 align: DockAlign::Center,
             }),
             hidden: false,
-            pane: None,
             home: None,
             display: None,
         },
@@ -70,7 +68,6 @@ fn a_docks_own_bars_reach_the_root_and_come_back_to_each_level_as_its_own() {
                 align: DockAlign::Center,
             }),
             hidden: false,
-            pane: None,
             home: None,
             display: None,
         },
@@ -86,7 +83,6 @@ fn a_docks_own_bars_reach_the_root_and_come_back_to_each_level_as_its_own() {
                 align: DockAlign::Center,
             }),
             hidden: false,
-            pane: None,
             home: None,
             display: None,
         }]
@@ -101,7 +97,6 @@ fn a_docks_own_bars_reach_the_root_and_come_back_to_each_level_as_its_own() {
                 align: DockAlign::Center,
             }),
             hidden: false,
-            pane: None,
             home: None,
             display: None,
         }],

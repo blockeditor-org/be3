@@ -24,10 +24,10 @@ use beui_view::types::{
 use beui_dock_state::*;
 
 use super::{
-    DockBarHandle, DockChromeHandle, DockDragged, DockGripHandle, DockPlateShape,
-    DockPreviewHandle, DockStripHandle, DockTabBody, DockTabHandle, DockTreeView, EDGE_ZONE,
-    GRAB_OFFSET, OUTER_EDGE, OUTER_EDGE_HELD, Splitters, State, arranged, fitted, ground_of,
-    in_window, leaf_key, lines_focus, middle_target, pane_edges, snapped, split_key, strip_menu,
+    DockBarHandle, DockChromeHandle, DockDragged, DockGripHandle, DockGroupView, DockPlateShape,
+    DockPreviewHandle, DockStripHandle, DockTabBody, DockTabHandle, EDGE_ZONE, GRAB_OFFSET,
+    OUTER_EDGE, OUTER_EDGE_HELD, Splitters, State, arranged, fitted, ground_of, in_window,
+    leaf_key, lines_focus, middle_target, pane_edges, snapped, split_key, strip_menu,
 };
 
 /// A place a carried tab or pane can land in the dock: the drop, the state it leaves, the pane that
@@ -1662,7 +1662,7 @@ pub(super) fn DockPageAfter(dock: State, leaf: LeafId, entry: Option<Entry>) -> 
             }
         }
         Entry::Group(group) => view! {
-            <DockTreeView dock tree={Tree::Group(group)} />
+            <DockGroupView dock group />
         },
     }
 }
