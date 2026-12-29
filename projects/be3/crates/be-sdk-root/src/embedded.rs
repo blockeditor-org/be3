@@ -1908,22 +1908,6 @@ impl Embedded {
         let mut anchored: Vec<(&ScreenId, &Hanging)> = state.anchored.iter().collect();
         // In the order they opened: one opened later is drawn over and hangs from the earlier.
         anchored.sort_by_key(|(_, hanging)| hanging.opened);
-        // The view of its editor's that is not anchored that the view on `screen` hangs from.
-        let hung_from = |painted: &ScreenPlacement, hanging: &Hanging| {
-            let mut parent = hanging.parent;
-            for _ in 0..state.anchored.len() {
-                let above = state.anchored.iter().find_map(|(screen, hanging)| {
-                    let shown = state.painted.get(screen)?;
-                    ((shown.instance, shown.view) == (painted.instance, parent))
-                        .then_some(hanging.parent)
-                });
-                match above {
-                    Some(above) => parent = above,
-                    None => break,
-                }
-            }
-            parent
-        };
         anchored
             .into_iter()
             .filter_map(|(screen, hanging)| {
@@ -1935,24 +1919,15 @@ impl Embedded {
                     placement: hung,
                     floating,
                     dims,
+                    laid,
                 } = hanging.places.shown(drawn, raster, now())?;
                 // Within the bounds of the view it hangs from, as that view's space says, and
                 // moved as far as that space moved since the layout that placed it.
-                let owner = hung_from(painted, hanging);
-                let asked =
-                    state.run.screens.iter().find(|request| {
-                        (request.instance, request.view) == (painted.instance, owner)
-                    });
+                let asked = state.hangs_in(*screen);
                 let shift = asked
                     .and_then(|request| {
                         let now = request.anchor_space?;
-                        let laid = state
-                            .spaces
-                            .get(&request.screen)
-                            .and_then(|spaces| spaces.at(state.laid_serial))
-                            .copied()
-                            .flatten();
-                        Some(anchored::anchor_shift(now, laid, request.metrics.raster).0)
+                        Some(anchored::anchor_shift(now, *laid, request.metrics.raster).0)
                     })
                     .map_or(Vec2::ZERO, |shift| anchored::shifted(hung, shift));
                 let mut placement = hung.clone();
@@ -2687,6 +2662,9 @@ struct Hung {
     floating: Vec<Rect>,
     /// What it dims, whose colour is `State::scrims`'.
     dims: Option<Rect>,
+    /// The space of the view it hangs in, with its raster, as that layout had it
+    /// (`State::laid_in_spaces`).
+    laid: Option<(AnchorSpace, f32)>,
 }
 
 impl Hanging {
@@ -2875,6 +2853,48 @@ impl State {
             at = parent.screen;
         }
         false
+    }
+
+    /// The screen the root asks for that the view it anchored on `screen` hangs in, over however
+    /// many views it anchored between them.
+    fn hangs_in(&self, screen: ScreenId) -> Option<&ScreenRequest> {
+        let layout = self.run.layout();
+        let instance = layout.placement(screen)?.instance;
+        let mut hanging = self.anchored.get(&screen)?;
+        // Each step climbs to the view a view hangs from; a cycle cannot climb past every one.
+        for _ in 0..self.anchored.len() {
+            let above = layout.screens.iter().find(|placement| {
+                (placement.instance, placement.view) == (instance, hanging.parent)
+            });
+            match above.and_then(|above| self.anchored.get(&above.screen)) {
+                Some(above) => hanging = above,
+                None => break,
+            }
+        }
+        let mut asked = self.run.screens.iter();
+        asked.find(|request| (request.instance, request.view) == (instance, hanging.parent))
+    }
+
+    /// Has the latest place of each view the app anchored be of the spaces its last layout had, one
+    /// that layout says nothing of included: it is where it was.
+    fn laid_in_spaces(&mut self) {
+        let laid: Vec<_> = self
+            .anchored
+            .keys()
+            .map(|screen| {
+                let spaces = self
+                    .hangs_in(*screen)
+                    .and_then(|asked| self.spaces.get(&asked.screen));
+                let laid = spaces.and_then(|spaces| spaces.at(self.laid_serial));
+                (*screen, laid.copied().flatten())
+            })
+            .collect();
+        for (screen, laid) in laid {
+            let hanging = self.anchored.get_mut(&screen);
+            if let Some(hung) = hanging.and_then(|hanging| hanging.places.latest_mut()) {
+                hung.laid = laid;
+            }
+        }
     }
 
     /// Whether a drag under way in its screen `screen` keeps its finger, as it last said.
@@ -3504,6 +3524,7 @@ impl State {
                                 placement: anchored.clone(),
                                 floating: report.floating.clone(),
                                 dims: report.scrim.map(|scrim| scrim.rect),
+                                laid: hanging.places.latest().and_then(|hung| hung.laid),
                             };
                             if hanging.places.latest() != Some(&place) {
                                 let size = anchored.rect.size();
@@ -3517,6 +3538,7 @@ impl State {
                         None => {}
                     }
                 }
+                self.laid_in_spaces();
                 self.run.pacing.laid_out();
             }
             Heard::Presented(commit) => {
