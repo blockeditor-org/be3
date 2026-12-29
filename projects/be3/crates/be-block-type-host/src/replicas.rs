@@ -3261,8 +3261,12 @@ impl<H: Host> Replicas<H> {
             }
             eprintln!("the edits kept of block {block} do not read: {error}");
             H::tell(peer, shared, block, |named| match kept.edits.len() {
-                1 => format!("A change to {named} kept on this device can't be read, so it was not sent."),
-                count => format!("{count} changes to {named} kept on this device can't be read, so they were not sent."),
+                1 => format!(
+                    "A change to {named} kept on this device can't be read, so it was not sent."
+                ),
+                count => format!(
+                    "{count} changes to {named} kept on this device can't be read, so they were not sent."
+                ),
             });
         }
         // That the account may not view it is the server's to say, not what was kept of it.
@@ -4843,8 +4847,12 @@ impl<H: Host> Replicas<H> {
     pub fn read_set_aside(&self, peer: &Peer<H::Store>, shared: &Arc<Mutex<H>>) {
         for (block, count) in peer.read_set_aside() {
             H::tell(peer, shared, block, |named| match count {
-                1 => format!("A change to {named} that this device could not read before reads now, but was not sent."),
-                count => format!("{count} changes to {named} that this device could not read before read now, but were not sent."),
+                1 => format!(
+                    "A change to {named} that this device could not read before reads now, but was not sent."
+                ),
+                count => format!(
+                    "{count} changes to {named} that this device could not read before read now, but were not sent."
+                ),
             });
         }
     }
@@ -5594,7 +5602,9 @@ impl<H: Host> Replicas<H> {
             .await
         {
             Ok(Ok(merged)) => merged,
-            Ok(Err(be_sdk_type_api::Failure::Unread { misread, .. })) => return Err(unread(misread)),
+            Ok(Err(be_sdk_type_api::Failure::Unread { misread, .. })) => {
+                return Err(unread(misread));
+            }
             _ => return Ok(None),
         };
         let Some(description) = self.describe(ctx, content_type, &merged.bytes).await else {

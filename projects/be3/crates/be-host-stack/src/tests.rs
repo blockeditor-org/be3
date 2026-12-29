@@ -2463,8 +2463,10 @@ impl Sends {
     fn stand(&mut self, block: Uuid, what: &str) {
         let refused = |shared: &Shared| {
             self.sealed.lock().unwrap().len() > self.stood
-                && (shared.kept_back.get(&(block, crate::worker::Kept::NotTaken)))
-                    .is_some_and(|kept| kept.told.contains("does not take"))
+                && (shared
+                    .kept_back
+                    .get(&(block, crate::worker::Kept::NotTaken)))
+                .is_some_and(|kept| kept.told.contains("does not take"))
                 && shared.owing == 0
                 && shared.waiting == 0
                 && !shared.draining

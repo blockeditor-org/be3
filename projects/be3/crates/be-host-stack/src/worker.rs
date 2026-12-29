@@ -3118,11 +3118,10 @@ async fn drain_outbox(
                         shared
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
-                            .sync_error =
-                            Some(format!(
-                                "A change to {named} could not be sent yet: {}.",
-                                crate::why(&why)
-                            ));
+                            .sync_error = Some(format!(
+                            "A change to {named} could not be sent yet: {}.",
+                            crate::why(&why)
+                        ));
                     }
                     _ => {}
                 }
@@ -5670,31 +5669,34 @@ async fn apply(
                         copying.set(copying.get() + 1);
                     }
                     tasks.spawn(async move {
-                    let _hold = hold;
-                    let answer = match made.await {
-                        None => ChildAnswer::Lost,
-                        Some(Changed::Locked(why)) => ChildAnswer::Refused(Refusal::Unread(why)),
-                        Some(Changed::Not) => ChildAnswer::Refused(Refusal::Type),
-                        Some(_) => ChildAnswer::Made,
-                    };
-                    if let Some((.., copying)) = &copy {
-                        copying.set(copying.get() - 1);
-                    }
-                    let Some((source, to, copied, _)) =
-                        copy.filter(|_| answer == ChildAnswer::Made)
-                    else {
-                        return reply.send(answer);
-                    };
-                    let (command, made) = crate::copied_in_place(block, content_type, source, to);
-                    let answer = match made {
-                        true => answer,
-                        false => ChildAnswer::Refused(Refusal::Type),
-                    };
-                    copied.borrow_mut().push(Copied {
-                        command,
-                        reply,
-                        answer,
-                    });
+                        let _hold = hold;
+                        let answer = match made.await {
+                            None => ChildAnswer::Lost,
+                            Some(Changed::Locked(why)) => {
+                                ChildAnswer::Refused(Refusal::Unread(why))
+                            }
+                            Some(Changed::Not) => ChildAnswer::Refused(Refusal::Type),
+                            Some(_) => ChildAnswer::Made,
+                        };
+                        if let Some((.., copying)) = &copy {
+                            copying.set(copying.get() - 1);
+                        }
+                        let Some((source, to, copied, _)) =
+                            copy.filter(|_| answer == ChildAnswer::Made)
+                        else {
+                            return reply.send(answer);
+                        };
+                        let (command, made) =
+                            crate::copied_in_place(block, content_type, source, to);
+                        let answer = match made {
+                            true => answer,
+                            false => ChildAnswer::Refused(Refusal::Type),
+                        };
+                        copied.borrow_mut().push(Copied {
+                            command,
+                            reply,
+                            answer,
+                        });
                     })
                 }
                 None => reply.send(ChildAnswer::Refused(Refusal::Type)),

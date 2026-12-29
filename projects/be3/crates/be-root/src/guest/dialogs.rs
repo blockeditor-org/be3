@@ -584,19 +584,13 @@ pub(super) fn MembersDialog(core: Signal<RootView>, done: Callback<Closed>) -> N
                         ask_core(CoreCommand::SetMemberRole(RoleChange { account, role }));
                     };
                     view! {
-                        <List
-                            direction=Direction::Horizontal
-                            align=Align::Center
-                            spacing=Space::Md
-                        >
+                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                             <ListItem grow=1.0>
                                 <List spacing=Space::Xs2>
                                     <Text>{name}</Text>
                                     <Text style=TextStyle::CAPTION>{detail}</Text>
                                     <Show value={unsigned}>
-                                        <Text
-                                            style={TextStyle::CAPTION.color(TextColor::Warning)}
-                                        >
+                                        <Text style={TextStyle::CAPTION.color(TextColor::Warning)}>
                                             "No invitation signed them in: the server added them. Remove them unless you know why they are here."
                                         </Text>
                                     </Show>
@@ -799,11 +793,7 @@ pub(super) fn ContactsDialog(
                     let name = create_memo(move || contact.with(|it| it.name.clone()));
                     let detail = create_memo(move || contact.with(contact_detail));
                     view! {
-                        <List
-                            direction=Direction::Horizontal
-                            align=Align::Center
-                            spacing=Space::Md
-                        >
+                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                             <ListItem grow=1.0>
                                 <List spacing=Space::Xs2>
                                     <Text>{name}</Text>
@@ -1041,9 +1031,7 @@ pub(super) fn ShareLinkDialog(core: Signal<RootView>, done: Callback<Closed>) ->
                     <DialogMessage @test_id={"host.share-link.offer"} text={offer} />
                 </Dialog>
                 <Show value={opened}>|opened: ReadSignal<String>|
-                    <Text color=TextColor::Muted @test_id={"host.share-link.opened"}>
-                        {opened}
-                    </Text>
+                    <Text color=TextColor::Muted @test_id={"host.share-link.opened"}>{opened}</Text>
                 </Show>
                 <be_root_accounts_ui::ErrorText text={error} />
             </List>
@@ -1312,7 +1300,9 @@ pub(super) fn edit_name(edit: &UnsentEdit) -> String {
 /// Why a block's edits went unsent, and how many never became a commit, in words.
 pub(super) fn edit_detail(edit: &UnsentEdit) -> String {
     let why = match (edit.aside, edit.offerable) {
-        (Some(aside @ SetAside::Refused(_)), _) => format!("The server refused it: {}", aside.why()),
+        (Some(aside @ SetAside::Refused(_)), _) => {
+            format!("The server refused it: {}", aside.why())
+        }
         (Some(SetAside::Entries), true) => {
             "Something written in it could not be sent: open it to send it again".to_owned()
         }
