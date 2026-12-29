@@ -9,10 +9,11 @@ fn a_stacked_dock_asks_for_a_document_to_add_from_its_switcher_and_past_the_last
     let _root = crate::reactive::RootScope::new();
     let layout = DockingLayout::<u64>::new();
     let added = create_signal(Vec::new());
+    let open = create_signal(Vec::new());
     let document = build_node(move || {
         view! {
             <dock_host::styled::DockHost>
-                <dock::Docking layout={layout} focus=11u64>
+                <dock::Docking layout={layout} focus=10u64>
                     <DockPane id="tabs">
                         <DockTab id=1u64 title="Files">
                             <Frame />
@@ -24,14 +25,16 @@ fn a_stacked_dock_asks_for_a_document_to_add_from_its_switcher_and_past_the_last
                         >
                             <Frame />
                         </DockTab>
+                        <ForEach value={open}>|id: u64|
                         <DockTab
-                            id=11u64
+                            id
                             title="Last"
                             opens_in={Some(DockOpensIn::After(dock::DockId::of(&10u64)))}
                             on_add={move || added.update(|added| added.push(11))}
                         >
                             <Frame />
                         </DockTab>
+                        </ForEach>
                     </DockPane>
                 </dock::Docking>
             </dock_host::styled::DockHost>
@@ -51,6 +54,7 @@ fn a_stacked_dock_asks_for_a_document_to_add_from_its_switcher_and_past_the_last
         harness.touch(TouchPhase::End, at);
         harness.settle();
     };
+    open.set(vec![11u64]);
     layout.show(&11);
     harness.settle();
     swipe(&mut harness, -120.0);

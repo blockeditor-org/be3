@@ -1567,7 +1567,6 @@ impl State {
         }
     }
 
-    /// Whether `close_entry` closes every document of the entry.
     /// The document `tab` is of, if another may be added beside it.
     fn adds_beside(&self, tab: TabId) -> Option<TabId> {
         let shown = self
@@ -1577,6 +1576,7 @@ impl State {
         self.adds.call(document).then_some(document)
     }
 
+    /// Whether `close_entry` closes every document of the entry.
     fn entry_closable(&self, entry: Entry) -> bool {
         let closable = |document: &Entry| {
             untrack(|| self.document_tab(*document)).is_some_and(|tab| self.closable.call(tab))

@@ -927,6 +927,7 @@ impl ProtocolLink {
         if self.placings.get() != placed {
             return;
         }
+        self.watched.set(None);
         self.bodies.borrow_mut().take();
         let panels = std::mem::take(&mut *self.panels.borrow_mut());
         drop(panels);

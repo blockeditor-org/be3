@@ -139,8 +139,6 @@ Done when an app that names no grant can reach only the core, and each grant is 
 
 ### 6. One form for each dialog and each close
 
-Depends on: projects/be3/plans/nested_tabs.md, which changes where a tab closes and which picker opens.
-
 The root already places the host's dialogs as children (be-sdk-root's `children.rs`:
 `ChildContent::Picker`, `Rename`, `Export`, `Creation`, `ArtifactSettings`). What is left are the
 duplicates around them:
@@ -180,8 +178,6 @@ Done when a frame is one call from the host, a layout commit and a present commi
 about a screen is said once.
 
 ### 9. Layouts sent by what changed
-
-Depends on: projects/be3/plans/nested_tabs.md, which changes the dock.
 
 Three things that cross the protocol go whole when any part of them changes, and be-sdk finds
 that they did by comparing them with the last (be-sdk's `docks.rs`, `sent`; be-sdk-root's
