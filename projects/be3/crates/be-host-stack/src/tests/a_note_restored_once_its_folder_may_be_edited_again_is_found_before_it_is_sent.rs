@@ -59,6 +59,20 @@ fn a_note_restored_once_its_folder_may_be_edited_again_is_found_before_it_is_sen
     offered(true);
 
     crate::hold_drains(true);
+    // The peer hears a little before the graph that the workspace may be edited again.
+    crate::wait_until("shows that too", |held| {
+        held.graph
+            .get(shared.block)?
+            .access
+            .can_edit()
+            .then_some(())
+    });
+    with_shared_mut(|held| {
+        let mut node = held.graph.get(shared.block).expect("it shows").clone();
+        node.access = Access::View;
+        let changed = node.changed;
+        held.graph.put(node, changed);
+    });
     restore_unsent(note);
     finds("medlars", 1);
     assert_eq!(crate::unsent(), []);
