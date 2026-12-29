@@ -429,6 +429,10 @@ pub fn Sheet(
         if entering.get() && top.get() > 0.0 && position.with(Option::is_some) {
             untrack(|| {
                 entering.set(false);
+                // What took the keyboard in it as it was laid out was scrolled to.
+                if let Some(api) = api() {
+                    api.scroll_to(start.get());
+                }
                 settle_on(Aim::Rest, Some(0.0));
             });
         }

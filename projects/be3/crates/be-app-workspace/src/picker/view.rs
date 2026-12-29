@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use be_sdk_beui::beui::icons::{ICON_ARROW_LEFT, ICON_CHEVRON_RIGHT};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -23,6 +25,7 @@ const CREATION_HEIGHT: f32 = 96.0;
 const CREATION_INSET: Space = Space::Sm;
 /// How many kinds of block to make are beside each other.
 const KINDS_ACROSS: usize = 2;
+const LISTED_WITHIN: Duration = Duration::from_millis(150);
 
 type Act = Callback<PickAction>;
 
@@ -32,7 +35,9 @@ pub fn PickerView(picker: Picker) -> NodeId {
     let act = act_on(picker);
     let error = create_memo(move || held.get().and_then(|held| held.error));
     let failure = NodeRef::new();
-    let surface = picker.surface_open();
+    let listed = opens_listed(picker, held);
+    let opened = picker.surface_open();
+    let surface = create_memo(move || opened.get() && listed.get());
     if !picker.sheet {
         fit(picker, held, surface, failure);
         let placer = Placer::of(picker.editor());
@@ -67,7 +72,11 @@ pub fn PickerView(picker: Picker) -> NodeId {
             {match picker.sheet {
                 true => view! {
                     <ListItem>
-                        <PickerSheet picker held surface error act />
+                        <Layers>
+                            <Show value={listed}>
+                                <PickerSheet picker held surface error act />
+                            </Show>
+                        </Layers>
                     </ListItem>
                 },
                 false => view! {
@@ -79,6 +88,25 @@ pub fn PickerView(picker: Picker) -> NodeId {
         </List>
     };
     view
+}
+
+/// Whether it opens yet: with what it lists, which is mostly known by the next frame, so that a
+/// person sees it once, or without that where it takes longer. A sheet is made only then: it goes on
+/// from the height of the one it was asked in as it is made.
+fn opens_listed(picker: Picker, held: Memo<Option<Pick>>) -> ReadSignal<bool> {
+    let opens = create_signal(false);
+    let waited = create_timer(move || {
+        opens.set(true);
+        None
+    });
+    waited.start(LISTED_WITHIN);
+    create_effect(move || {
+        if !opens.get() && held.with(|held| held.as_ref().is_some_and(|held| picker.listed(held))) {
+            waited.stop();
+            opens.set(true);
+        }
+    });
+    opens.read_only()
 }
 
 fn fit(picker: Picker, held: Memo<Option<Pick>>, surface: Memo<bool>, failure: NodeRef) {
