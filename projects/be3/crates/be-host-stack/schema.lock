@@ -50,7 +50,7 @@ struct Choices
   2 otherwise
 
 enum Command
-  1 Unsent
+  1 retired Unsent
   2 PreviewChild
   3 Revision
   4 Thumbnail
@@ -118,6 +118,8 @@ enum Command
   66 Sync
   67 Keep
   68 FindNames
+  69 RestoreUnsent
+  70 DiscardUnsent
 
 struct Command#AcceptOwnership
   1 block
@@ -174,6 +176,10 @@ struct Command#Define
 struct Command#Detach
   1 block
   2 editor
+
+struct Command#DiscardUnsent
+  1 block
+  2 shown
 
 struct Command#Duplicate
   1 from
@@ -339,10 +345,6 @@ struct Command#TransferOwnership
   1 block
   2 account
   3 reply
-
-struct Command#Unsent
-  1 block
-  2 restore
 
 struct Command#Version
   1 block

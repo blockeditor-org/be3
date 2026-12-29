@@ -53,7 +53,7 @@ async fn a_block_whose_log_can_not_be_judged_takes_nothing_of_it_from_the_server
             }
             let drained = phone.drain(|_| false).await.unwrap();
             assert!(
-                matches!(&drained[..], [Drained::Failed { block, .. }] if *block == chat),
+                matches!(&drained[..], [Drained::Unread { block, .. }] if *block == chat),
                 "{table:?}: {drained:?}"
             );
             phone.write_waiting().unwrap();

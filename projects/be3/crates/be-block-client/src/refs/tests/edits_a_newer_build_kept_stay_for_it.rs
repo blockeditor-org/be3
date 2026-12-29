@@ -32,8 +32,7 @@ fn edits_a_newer_build_kept_stay_for_it() {
         db.backend.write(&scope, vec![newer.clone()]).unwrap();
         let refs = db.scope(scope.clone()).unwrap();
         assert_eq!(refs.unread(block), Some(Misread::Newer), "{table:?}");
-        assert!(!refs.edits_damaged(block) && refs.all_edits_damaged().is_empty());
-        assert!(!refs.let_damaged_edits_go(block, &[]).unwrap());
+        assert!(!refs.edits_damaged(block) && refs.stuck().is_empty());
         assert_eq!(db.backend.load(&scope).unwrap(), [newer]);
     }
 

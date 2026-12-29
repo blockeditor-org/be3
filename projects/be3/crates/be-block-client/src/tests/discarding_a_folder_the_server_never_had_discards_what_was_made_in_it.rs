@@ -17,9 +17,9 @@ async fn discarding_a_folder_the_server_never_had_discards_what_was_made_in_it()
     device.drain(|_| false).await.unwrap();
     assert_eq!(device.unsent().len(), 3);
 
-    assert_eq!(device.discard_unsent(first).unwrap(), [first]);
+    assert_eq!(discard_listed(&device, first), [first]);
     assert_eq!(device.unsent().len(), 2);
-    assert_eq!(device.discard_unsent(folder).unwrap(), [folder, second]);
+    assert_eq!(discard_listed(&device, folder), [folder, second]);
     assert!(device.unsent().is_empty());
     assert!(device.restore_unsent(second).unwrap().is_empty());
 

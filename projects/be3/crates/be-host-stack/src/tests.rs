@@ -28,6 +28,7 @@ mod a_block_its_parent_stops_listing_is_deleted_until_it_is_listed_again;
 mod a_block_just_made_in_a_folder_lists_the_folder_among_its_backrefs;
 mod a_block_left_unsealed_that_did_not_open_is_sealed_as_the_connection_comes_back;
 mod a_block_left_unsealed_that_does_not_open_holds_up_no_other_and_is_sealed_at_a_later_start;
+mod a_block_made_offline_and_damaged_is_offered_to_discard_once_the_server_is_reached;
 mod a_block_made_while_a_listing_is_answered_stays_listed;
 mod a_block_made_while_the_server_is_silent_shows_and_takes_edits_at_once;
 mod a_block_named_before_it_arrives_is_created_with_that_name;
@@ -53,6 +54,7 @@ mod a_block_whose_kept_head_does_not_read_is_told_damaged_alone;
 mod a_block_whose_module_does_not_start_is_found_by_its_name_then_its_text;
 mod a_block_whose_reads_fail_is_let_go_and_read_again_after_a_restart;
 mod a_block_whose_replica_waits_for_its_heads_objects_does_not_export;
+mod a_block_with_a_damaged_change_shows_it_until_it_is_discarded_and_is_edited_on;
 mod a_block_with_a_plain_form_is_read_as_a_named_file;
 mod a_blocks_first_seal_clears_what_it_was_refused_for_though_its_drain_was_heard_first;
 mod a_blocks_members_are_named_by_their_contact_cards_and_others_by_the_server_unverified;
@@ -195,6 +197,7 @@ mod a_redactions_removal_outlasts_an_edit_the_clock_estimate_lags;
 mod a_rejoin_after_a_drain_that_failed_counts_each_edit_once;
 mod a_reply_travels_as_its_number_and_one_dropped_unanswered_drops_what_waits;
 mod a_restore_on_a_peer_keeps_the_state_it_replaced;
+mod a_row_of_unsent_edits_says_why_its_own_block_is_listed;
 mod a_saved_change_is_undone_and_later_edits_stay;
 mod a_seal_made_as_the_connection_dropped_and_merged_with_a_rename_counts_its_edit_once;
 mod a_seal_made_while_a_join_holding_kept_edits_is_held_lands_each_edit_once;
@@ -988,6 +991,42 @@ fn pass_a_quiet_interval() {
         )
         .expect("the server answers the connection's pings");
     clock.advance(Duration::from_millis(be_sdk_type_guest::QUIET_INTERVAL));
+}
+
+/// Discards what is listed as not sent of `block`, for what it is listed for.
+fn discard_listed(block: Uuid) {
+    let mut listed = crate::unsent().into_iter();
+    let listed = listed.find(|unsent| unsent.block == block);
+    crate::discard_unsent(block, listed.and_then(|unsent| unsent.aside));
+}
+
+/// Damages the first operation of `block` that waits in the refs database kept in `directory`,
+/// which makes the block (`creates`) or not: it ends before it says it does.
+fn damage_waiting(directory: &std::path::Path, block: Uuid, creates: bool) {
+    let database = rusqlite::Connection::open(directory.join(crate::REFS_FILE))
+        .expect("the device's database opens");
+    let (key, mut value): (Vec<u8>, Vec<u8>) = database
+        .query_row(
+            "SELECT key, value FROM refs WHERE kind = 8 AND instr(value, ?1) > 0
+                ORDER BY key LIMIT 1",
+            [block.as_bytes()],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .expect("something of it waits in the outbox");
+    // After the block it is of, and whether it makes that where it does, come its field's key, its
+    // length (`0xfd` and two bytes) and the operation, whose own length is what is damaged.
+    let named = value.windows(16).position(|at| at == block.as_bytes());
+    let length = named.expect("it names its block") + 17 + if creates { 2 } else { 0 };
+    let rest = u16::try_from(value.len() - length - 3).expect("the operation is short");
+    assert_eq!(value[length], 0xfd);
+    assert_eq!(value[length + 1..length + 3], rest.to_le_bytes());
+    value[length + 4..].fill(0xff);
+    database
+        .execute(
+            "UPDATE refs SET value = ?1 WHERE kind = 8 AND key = ?2",
+            rusqlite::params![value, key],
+        )
+        .expect("the row is damaged");
 }
 
 /// This device's refs database, as another program looks into it.
