@@ -1316,12 +1316,15 @@ pub mod types {
 
     /// Whether the tabs in a tab's body, or in the dock joined in its place,
     /// stay in it. A `loose` one's come and go, and it goes once it holds one
-    /// alone. A `locked` one's are held in it and no other tab comes in, until
-    /// the user unlocks it.
-    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    /// alone. So do a `together` one's, of which a stacked dock shows the two
+    /// panes shown last, the first with that share of the room. A `locked`
+    /// one's are held in it and no other tab comes in, until the user unlocks
+    /// it.
+    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockTabHold {
         Loose,
+        Together(f32),
         Locked,
         Unlocked,
     }
