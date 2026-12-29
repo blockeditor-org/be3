@@ -48,8 +48,15 @@ const PANEL_FROST: f32 = 0.16;
 /// How much of each colour glass takes from light along its way through, at full strength.
 const TINT: [f32; 3] = [0.70, 0.19, 0.035];
 const TINT_IN_DARK: f32 = 1.34;
-/// Full strength would outline each piece in dark blue over a light plain colour.
-const TINT_IN_LIGHT: f32 = 0.4;
+/// At full strength a light face would be greyer than its page.
+const TINT_IN_LIGHT: f32 = 0.6;
+/// What glass on a light page is told by, as no face is much brighter than that: its cool blue, less
+/// of it where the glass is clear, and an outline where it hangs over the page, since a white edge is
+/// lost there.
+const COOL: [f32; 3] = [0.92, 0.955, 1.0];
+const COOL_AND_CLEAR: [f32; 3] = [0.96, 0.98, 1.0];
+const OUTLINE: [f32; 3] = [0.36, 0.58, 0.86];
+const DANGER_OUTLINE: [f32; 3] = [0.86, 0.36, 0.40];
 /// How much of its edges' colour glass has at the full tint.
 const EDGE_STRENGTH: f32 = 0.65;
 
@@ -120,13 +127,7 @@ impl Material {
             Material::None => None,
             Material::Seam => Some(EffectPart::Gap),
             _ => {
-                let mut look = self.look(kind, hovered, background);
-                look.hang = match (self, over_page) {
-                    // What opens from a page opens over it.
-                    (Material::Panel, _) => GlassHang::Page(PANEL_OVER_PAGE),
-                    (_, true) => GlassHang::Page(BAR_OVER_PAGE),
-                    (_, false) => GlassHang::Behind,
-                };
+                let look = self.look(kind, hovered, background, over_page);
                 Some(EffectPart::Pane {
                     params: look.params().into(),
                     reach,
@@ -136,8 +137,14 @@ impl Material {
     }
 
     /// How a pane of it looks as glass in a theme of `kind` that has glass (`has_glass`), whose
-    /// content has the sRGB `background`.
-    pub fn look(self, kind: ThemeKind, hovered: bool, background: [u8; 3]) -> GlassLook {
+    /// content has the sRGB `background`, where it is a bar `over_page` or not.
+    pub fn look(
+        self,
+        kind: ThemeKind,
+        hovered: bool,
+        background: [u8; 3],
+        over_page: bool,
+    ) -> GlassLook {
         // An OLED display shows black best, so its glass keeps black where nothing is.
         let (light, oled) = (kind == ThemeKind::Light, kind == ThemeKind::OledDark);
         let plate = (self == Material::Plate).then_some(background);
@@ -149,9 +156,9 @@ impl Material {
             (Material::Panel, false) => GlassStain::AtMost(0.085),
             (_, false) => GlassStain::AtMost(0.105),
             (Material::Bar | Material::Plate, true) => GlassStain::None,
-            (Material::Panel, true) => GlassStain::AtLeast(0.44),
-            (Material::Active | Material::Marked, true) => GlassStain::AtLeast(0.58),
-            (_, true) => GlassStain::AtLeast(0.40),
+            (Material::Panel, true) => GlassStain::AtLeast(0.485),
+            (Material::Active | Material::Marked, true) => GlassStain::AtLeast(0.625),
+            (_, true) => GlassStain::AtLeast(0.445),
         };
         let grey = |color: [f32; 3]| match oled {
             true => [luminance(color); 3],
@@ -177,6 +184,12 @@ impl Material {
             Material::Danger => [0.98, 0.18, 0.22],
             _ => grey(GlassLook::CLEAR.edge),
         };
+        let hang = match (self, over_page) {
+            // What opens from a page opens over it.
+            (Material::Panel, _) => GlassHang::Page(PANEL_OVER_PAGE),
+            (_, true) => GlassHang::Page(BAR_OVER_PAGE),
+            (_, false) => GlassHang::Behind,
+        };
         let strength = if light { TINT_IN_LIGHT } else { TINT_IN_DARK };
         let absorption = TINT.map(|taken| taken * strength);
         GlassLook {
@@ -191,12 +204,20 @@ impl Material {
             edge,
             edge_strength: EDGE_STRENGTH * strength,
             absorption: grey(absorption),
-            passes: match self {
-                Material::Danger => [1.0, 0.45, 0.48],
-                _ => [1.0; 3],
+            passes: match (self, light) {
+                (Material::Danger, _) => [1.0, 0.45, 0.48],
+                (Material::Plate, _) | (_, false) => [1.0; 3],
+                (Material::Bar, true) => COOL_AND_CLEAR,
+                (_, true) => COOL,
+            },
+            // Around a window it would be a border.
+            outline: match (self, light, hang) {
+                (_, false, _) | (_, _, GlassHang::Behind) => [1.0; 3],
+                (Material::Danger, true, _) => DANGER_OUTLINE,
+                (_, true, _) => OUTLINE,
             },
             around: background.map(|channel| (f32::from(channel) / 255.0).powf(2.2)),
-            hang: GlassHang::Behind,
+            hang,
             cut: self == Material::Cut,
             only: None,
             reflects: !oled,
@@ -220,7 +241,7 @@ pub(crate) fn page_edge(beside: Beside) -> Prop<Option<Effect>> {
                 Beside::After => GlassSide::Right,
             }),
             hang: GlassHang::Page(0.0),
-            ..Material::Plate.look(kind, false, [red, green, blue])
+            ..Material::Plate.look(kind, false, [red, green, blue], false)
         };
         Some(Effect {
             name: NAME,

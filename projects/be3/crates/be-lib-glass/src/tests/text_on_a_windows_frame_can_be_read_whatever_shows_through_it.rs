@@ -55,9 +55,10 @@ fn text_on_a_windows_frame_can_be_read_whatever_shows_through_it() {
             (Material::Danger, &colors[..1], &[SEEN][..]),
         ];
         for (material, colors, needed) in materials {
-            for hovered in [false, true] {
+            for (hovered, over_page) in [(false, false), (true, false), (false, true), (true, true)]
+            {
                 for behind in COLORS {
-                    let look = material.look(kind, hovered, rgb(theme.background));
+                    let look = material.look(kind, hovered, rgb(theme.background), over_page);
                     let glass = [slab(vec![pane(8.0, 40.0, 240.0, 100.0, look)])];
                     let pixels = bench.drawn(|_, _| [behind[0], behind[1], behind[2], 255], &glass);
                     let [red, green, blue, _] = at(&pixels, 128, 90);
@@ -68,7 +69,7 @@ fn text_on_a_windows_frame_can_be_read_whatever_shows_through_it() {
                         let ratio = contrast(rgb(held(*color, kind, least)), [red, green, blue]);
                         if ratio < least {
                             dim.push(format!(
-                                "{kind:?} {name} on {material:?}, hovered {hovered}, over \
+                                "{kind:?} {name} on {material:?}, hovered {hovered}, over a page {over_page}, over \
                                  {behind:?}: {ratio:.2} of {least} (glass {:.3})",
                                 luminance([red, green, blue]),
                             ));
