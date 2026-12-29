@@ -110,8 +110,8 @@ enum CoreCommand
   44 NewProfile
   45 StopHosting
   46 SwitchOrganization
-  47 ConfirmDiscard
-  48 CancelDiscard
+  47 retired ConfirmDiscard
+  48 retired CancelDiscard
   49 OpenLink
   50 HostBlock
   51 TryAgain

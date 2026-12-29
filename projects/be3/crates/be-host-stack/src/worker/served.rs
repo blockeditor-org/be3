@@ -60,8 +60,7 @@ impl Served {
             let (peer, shared) = (Arc::clone(peer), Arc::clone(shared));
             async move {
                 let (asked, sent) = (command.asked_for(), peer.is_attached());
-                let unanswered =
-                    super::serve_command(&peer, &shared, &served_tasks, command).await;
+                let unanswered = super::serve_command(&peer, &shared, &served_tasks, command).await;
                 if unanswered {
                     super::not_done(&shared, asked, sent);
                 }

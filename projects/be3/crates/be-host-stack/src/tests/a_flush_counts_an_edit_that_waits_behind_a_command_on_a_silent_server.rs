@@ -29,5 +29,9 @@ fn a_flush_counts_an_edit_that_waits_behind_a_command_on_a_silent_server() {
     harness.relay().cut();
     let _ = answered.recv();
     wait_for_count(counter, 3);
-    assert_eq!(lost_now(), 0, "the edit ran once the lane let the counter go");
+    assert_eq!(
+        lost_now(),
+        0,
+        "the edit ran once the lane let the counter go"
+    );
 }

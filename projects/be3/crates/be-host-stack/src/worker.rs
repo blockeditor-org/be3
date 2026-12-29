@@ -4957,25 +4957,23 @@ async fn serve_command(
             account,
             reply,
         } => {
-            let failed = peer.transfer(block, account).await.err().map(|error| {
-                match unreachable(&error) {
-                    true => OFFLINE_SHARING.to_owned(),
-                    false => error.to_string(),
-                }
-            });
+            let failed =
+                peer.transfer(block, account)
+                    .await
+                    .err()
+                    .map(|error| match unreachable(&error) {
+                        true => OFFLINE_SHARING.to_owned(),
+                        false => error.to_string(),
+                    });
             tend(peer, shared).await;
             reply.send(failed.map_or(Ok(()), Err));
             crate::changes::wake();
         }
         Command::AcceptOwnership { block, reply } => {
-            let failed = peer
-                .accept_ownership(block)
-                .await
-                .err()
-                .map(|error| {
-                    unreachable(&error);
-                    acceptance_failed(&error)
-                });
+            let failed = peer.accept_ownership(block).await.err().map(|error| {
+                unreachable(&error);
+                acceptance_failed(&error)
+            });
             tend(peer, shared).await;
             tasks.owner_offers(peer, shared);
             reply.send(failed.map_or(Ok(()), Err));
