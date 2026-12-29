@@ -458,7 +458,6 @@ fn PickerList(picker: Picker, held: Memo<Option<Pick>>, field: NodeRef, act: Act
                             </Scroll>
                         </Dynamic>
                     </ListItem>
-                    // Beneath the rows, which it moves by coming and going nowhere.
                     <Show value={move || !told.with(String::is_empty)}>
                         <Text style=TextStyle::CAPTION @test_id="picker.told">{told}</Text>
                     </Show>

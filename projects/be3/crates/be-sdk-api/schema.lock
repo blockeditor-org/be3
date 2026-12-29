@@ -1572,6 +1572,7 @@ struct NamedBlock
   2 block_type
   3 name
   4 folders
+  5 parent
 
 struct NetworkFetchBodyArgs
 
