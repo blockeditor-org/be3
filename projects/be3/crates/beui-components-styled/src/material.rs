@@ -3,8 +3,8 @@ use beui_components_unstyled::Beside;
 use beui_view::primitives;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::{
-    Child, Get, IntoProp, Memo, Prop, component, create_memo, provide_context, resolve_color,
-    use_context, view,
+    Child, Get, Memo, Prop, component, create_memo, provide_context, resolve_color, use_context,
+    view,
 };
 use beui_view::types::{Align2, Color32, Effect, EffectPart, Sides, ThemeKind};
 
@@ -246,20 +246,6 @@ pub(crate) fn unavailable(disabled: Memo<bool>) -> (Memo<TextColor>, Memo<f32>) 
 
 const UNAVAILABLE: f32 = 0.5;
 
-/// How the corners of a bar are rounded, for the pieces at its ends.
-#[derive(Clone)]
-pub struct BarCorners(pub Radius, pub Memo<CornerSet>);
-
-impl BarCorners {
-    /// Those of what is being built.
-    pub(crate) fn here() -> (Radius, Prop<CornerSet>) {
-        match use_context::<Self>() {
-            Some(Self(radius, corners)) => (radius, corners.into_prop()),
-            None => (Radius::None, Prop::Static(CornerSet::NONE)),
-        }
-    }
-}
-
 /// What the panes built here hang over, where that is not what lies behind their window.
 #[derive(Clone, Copy)]
 struct OverPage(Memo<bool>);
@@ -336,8 +322,8 @@ fn encoded(part: f32, toward: f32) -> u8 {
 /// others, where it meets the pieces beside it, are square. `focus` draws the keyboard focus ring
 /// at its edge. Where it is glass, only that ring still shows of its outline. `fill` shows while it
 /// is made of nothing (`Material::None`).
-/// `clip` and `fill_insets` are the [`Frame`](crate::Frame)'s: a bar that clips needs no `corners` of
-/// the pieces in it.
+/// `clip` and `fill_insets` are the [`Frame`](crate::Frame)'s: a bar that clips cuts
+/// the pieces in it to its corners.
 #[component]
 pub fn Pane(
     material: Prop<Material>,
