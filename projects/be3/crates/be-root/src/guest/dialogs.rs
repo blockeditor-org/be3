@@ -298,22 +298,17 @@ pub(super) fn AboutDialog(version: String, done: Callback<Closed>) -> NodeId {
     }
 }
 
-/// The host's question before discarding the changes not saved to this device yet, for
-/// `reason`: discarding them, or keeping them (Escape, or closing it).
+/// The host's question before it closes though that discards the changes not saved to this device
+/// yet: discarding them, or staying open (Escape, or closing it).
 #[component]
-pub(super) fn DiscardDialog(reason: DiscardReason, done: Callback<Closed>) -> NodeId {
-    let (message, button) = match reason {
-        DiscardReason::SwitchOrganization => (
-            "Switching organizations will discard changes that are not saved on this device yet. Changes waiting to sync are kept.",
-            "Discard and switch",
-        ),
-        DiscardReason::Close => (
-            "Closing be-host will discard changes that are not saved on this device yet. Changes waiting to sync are kept.",
-            "Discard and close",
-        ),
-    };
+pub(super) fn DiscardDialog(done: Callback<Closed>) -> NodeId {
     view! {
-        <ConfirmDialog title={DISCARD_TITLE.to_owned()} message button done={done} />
+        <ConfirmDialog
+            title={DISCARD_TITLE.to_owned()}
+            message="Closing be-host will discard changes that are not saved on this device yet. Changes waiting to sync are kept."
+            button="Discard and close"
+            done={done}
+        />
     }
 }
 

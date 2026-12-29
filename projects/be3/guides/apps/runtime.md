@@ -355,9 +355,9 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   a case per request of a stack's area (restoring or discarding unsent changes;
   opening, forgetting and adding accounts; listing, opening, creating and
   joining organizations; the invitations, members and agents; contacts, share
-  links and leaving a block; switching organization and the discard it waits
-  for (`core-view.switch-discards`), since the stack knows the changes not
-  saved; recovery, unlocking and pairing; sessions and profiles), and
+  links and leaving a block; switching account and organization, which ask
+  nothing: the stack that stops keeps all that was done (projects/be3/guides/blocks/host.md, "Stopping");
+  recovery, unlocking and pairing; sessions and profiles), and
   `host.ask-host(host-command)` takes the host's own (the theme, restarting,
   closing, the inspector; `Root::take_host_commands`). Closing goes through the root: the host asked to close
   (its window's close, a login session's log out) tells the root (`host.close-asked`,
