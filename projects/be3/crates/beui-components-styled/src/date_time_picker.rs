@@ -179,23 +179,17 @@ fn SegmentFace(handle: DateTimePickerSegmentHandle) -> NodeId {
 fn PickerTrigger(handle: ButtonHandle, parts: DateTimeParts) -> NodeId {
     let ButtonHandle {
         hovered,
-        active,
+        held,
         focused,
         disabled,
         tooltip,
         ..
     } = handle;
-    let fill = create_memo(move || {
-        match (
-            disabled.get(),
-            active.get() || handle.is_open(),
-            hovered.get(),
-        ) {
-            (true, _, _) => ColorRole::None,
-            (false, true, _) => ColorRole::State(StateShade::Pressed),
-            (false, false, true) => ColorRole::State(StateShade::Hover),
-            (false, false, false) => ColorRole::None,
-        }
+    let fill = create_memo(move || match (disabled.get(), held.get(), hovered.get()) {
+        (true, _, _) => ColorRole::None,
+        (false, true, _) => ColorRole::State(StateShade::Pressed),
+        (false, false, true) => ColorRole::State(StateShade::Hover),
+        (false, false, false) => ColorRole::None,
     });
     let ink = create_memo(move || match disabled.get() {
         true => TextColor::Muted,
