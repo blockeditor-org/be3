@@ -9,6 +9,8 @@ What is encoded otherwise, and why:
 
 - **Source people write** (an app's `manifest.json`) is text, so it can be edited and compared. It is
   compiled to the format before anything ships or runs it.
+- **An agent's credentials** (`BE3_AGENT_CREDENTIALS`) are JSON, which people paste into other systems'
+  settings. Their fields are only added, never renamed.
 - **Formats others define**: passkeys (webauthn-rs's own record too), sign-in providers, push services, and the files an import or
   export is of (Markdown, CSV, PNG).
 - **Inputs to cryptographic functions**: key derivation labels and inputs, nonces, counters, associated
