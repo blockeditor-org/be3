@@ -108,6 +108,7 @@ pub mod types {
         pub theme: ThemeKind,
         pub motion: Motion,
         pub canvas_touch: CanvasTouch,
+        /// What text is shown at, whoever said so.
         pub text_scale: crate::text_scale::TextScale,
         pub pointer: MainPointer,
     }
@@ -119,8 +120,12 @@ pub mod types {
         pub theme: Option<ThemeKind>,
         pub motion: Option<Motion>,
         pub canvas_touch: Option<CanvasTouch>,
-        pub text_scale: Option<crate::text_scale::TextScale>,
+        /// How much larger than usual the person has their system show text (Android's font size,
+        /// GNOME's large text, Windows' text size).
+        pub system_text: Option<crate::text_scale::TextScale>,
         pub pointer: Option<MainPointer>,
+        /// The size chosen for text, whatever the system and the pointer would have it at.
+        pub chosen_text: Option<crate::text_scale::TextScale>,
     }
 }
 

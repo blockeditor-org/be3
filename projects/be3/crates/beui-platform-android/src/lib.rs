@@ -1430,9 +1430,9 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativePreferences<'local>(
             (false, false) => None,
         },
         motion: reduce_motion.then_some(Motion::Instant),
-        canvas_touch: None,
-        text_scale: Some(TextScale::new(font_scale)),
+        system_text: Some(TextScale::new(font_scale)),
         pointer: Some(MainPointer::Coarse),
+        ..PreferenceLayer::EMPTY
     }));
 }
 
