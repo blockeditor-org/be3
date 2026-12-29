@@ -7,7 +7,7 @@ fn a_module_that_does_not_read_or_holds_nothing_says_so_rather_than_loading() {
     let (test, _editor) = editor(Vec::new());
     assert!(test.shown("game-module.error"));
 
-    let owner = OwnedEditor::new(EditorHost::default(), Uuid::new_v4());
+    let owner = OwnedEditor::new(Editor::default(), Uuid::new_v4());
     let mut test = BeuiTest::<GameModuleRoot>::new(owner);
     test.store().hold_unreadable::<GameModuleContent>(None);
     test.run();

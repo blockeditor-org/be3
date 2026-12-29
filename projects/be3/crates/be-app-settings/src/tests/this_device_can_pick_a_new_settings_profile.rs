@@ -22,7 +22,7 @@ fn this_device_can_pick_a_new_settings_profile() {
     settings.snapshot("a_new_settings_profile_is_listed");
 
     let (root, client) = (Uuid::from_u128(0xd0_0001), Uuid::from_u128(0xd0_0002));
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_editable(true);
     host.set_client_id(client);
     let mut chosen = BeuiTest::<SettingsProfileRoot>::new(OwnedEditor::new(host, profile));

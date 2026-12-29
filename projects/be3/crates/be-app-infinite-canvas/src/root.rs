@@ -10,7 +10,7 @@ use be_sdk_beui::beui::dock::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{Creation, Editor, LiveExt};
+use be_sdk_beui::{Creation, Editor, EditorExt, LiveExt};
 use uuid::Uuid;
 
 pub(crate) mod actions;
@@ -105,7 +105,7 @@ fn CanvasEditor(editor: Editor) -> NodeId {
     report_intrinsic_size(editor, state);
 
     let content = NodeRef::new();
-    editor.content(&content);
+    editor.frame(&content);
     editor.keep_fitted(|| Some(Fit::Centre));
     let chrome = editor.chrome_shown().signal();
     let scope = NodeRef::new();
@@ -191,7 +191,7 @@ fn CanvasPresented(editor: Editor) -> NodeId {
     // Its placer fits it to its place by its size, as it fits the canvas it edits.
     report_intrinsic_size(editor, state);
     let content = NodeRef::new();
-    editor.content(&content);
+    editor.frame(&content);
     editor.keep_fitted(|| Some(Fit::Centre));
     provide_context(canvas_actions(state));
     view! {

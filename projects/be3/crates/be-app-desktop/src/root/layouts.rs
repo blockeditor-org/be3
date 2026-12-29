@@ -16,10 +16,7 @@ pub(crate) struct Layouts {
 
 impl Layouts {
     pub(crate) fn new(editor: Editor) -> Self {
-        let listed = Desktop::of(editor.host())
-            .keyboard_layouts()
-            .or_default()
-            .signal();
+        let listed = Desktop::of(editor).keyboard_layouts().or_default().signal();
         let several = create_memo(move || listed.with(|listed| listed.layouts.len() > 1));
         Self {
             editor,
@@ -29,7 +26,7 @@ impl Layouts {
     }
 
     fn switch(self, index: u32) {
-        Desktop::of(self.editor.host()).switch_layout(index);
+        Desktop::of(self.editor).switch_layout(index);
     }
 
     fn next(self) {

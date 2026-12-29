@@ -13,10 +13,7 @@ const ROW_SPACING: Space = Space::Xs2;
 #[component]
 pub fn BlockDebug(editor: Editor) -> NodeId {
     let head = editor.stored_head(editor.block_id()).signal();
-    let listed = editor
-        .blocks()
-        .blocks(BlockQuery::Block(editor.block_id()))
-        .signal();
+    let listed = editor.blocks(BlockQuery::Block(editor.block_id())).signal();
     let roots = create_memo(move || {
         let types = editor.block_types().get();
         let info =
@@ -49,7 +46,6 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
     });
     // The block's first child, in an editor of its own: a block is never placed inside itself.
     let children = editor
-        .blocks()
         .blocks(BlockQuery::Children(editor.block_id()))
         .signal();
     let target = create_memo(move || {

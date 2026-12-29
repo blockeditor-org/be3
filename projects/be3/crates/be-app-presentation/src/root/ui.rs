@@ -13,7 +13,8 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Color32, Key, KeyPress, NodeId, Vec2};
 use be_sdk_beui::{
-    ChildBlock, ChildBlockHandle, ChildMode, ChildState, Editor, FailedChild, LiveExt, LoadingPane,
+    ChildBlock, ChildBlockHandle, ChildMode, ChildState, Editor, EditorExt, FailedChild, LiveExt,
+    LoadingPane,
 };
 use uuid::Uuid;
 
@@ -47,8 +48,8 @@ pub fn PresentationView(editor: Editor) -> NodeId {
     let editing = create_memo(move || !presenting.get());
     let docked = create_memo(move || editing.get() && chrome.get());
     create_effect(move || match docked.get() {
-        true => editor.content(&docked_stage),
-        false => editor.content(&bare_stage),
+        true => editor.frame(&docked_stage),
+        false => editor.frame(&bare_stage),
     });
     let keys = move |press: KeyPress| presenting.get_untracked() && navigate(slides, press);
     let duplicable = create_memo(move || {

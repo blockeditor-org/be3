@@ -11,7 +11,7 @@ use super::*;
 #[test]
 fn a_tree_whose_view_block_cannot_be_read_still_shows() {
     let (tree, view) = (Uuid::new_v4(), Uuid::new_v4());
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_view_block(Some(view));
     let mut test = BeuiTest::<FileTreeRoot>::new(OwnedEditor::new(host.clone(), tree));
     let mine = BlockInfo::new(

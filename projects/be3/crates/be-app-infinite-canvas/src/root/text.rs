@@ -365,7 +365,7 @@ fn live_text(
             }
             if !editing {
                 if adopted.replace(false) {
-                    document.sync(&content.live(), &editor.host(), state.block_id(), false);
+                    document.sync(&content.live(), false);
                 }
                 let _ = content.read(|content| document.adopt(content));
                 if document.take_external_edit() {
@@ -378,7 +378,7 @@ fn live_text(
             if state.drafts(id) && !document.with_text(Sequence::is_empty) {
                 state.write_draft(id);
             }
-            match document.sync(&content.live(), &editor.host(), state.block_id(), first) {
+            match document.sync(&content.live(), first) {
                 Synced::Waiting => return,
                 Synced::External | Synced::Unchanged => area.sync(),
             }

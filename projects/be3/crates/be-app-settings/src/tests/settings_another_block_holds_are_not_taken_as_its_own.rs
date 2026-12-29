@@ -32,7 +32,7 @@ fn settings_another_block_holds_are_not_taken_as_its_own() {
         stray_hotbar,
         folder_settings,
     ] = std::array::from_fn(|index| Uuid::from_u128(0xd0_0001 + index as u128));
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_editable(true);
     host.set_client_id(Uuid::from_u128(0xd0_0100));
     host.set_block_type(SettingsContent::CONTENT_TYPE);

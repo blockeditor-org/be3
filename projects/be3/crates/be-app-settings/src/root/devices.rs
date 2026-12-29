@@ -11,7 +11,7 @@ use be_sdk_beui::be_block_content::setting::Setting;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{BlockQuery, ContentProjection, Editor, LiveExt};
+use be_sdk_beui::{BlockQuery, ContentExt, ContentProjection, Editor, LiveExt};
 use uuid::Uuid;
 
 use crate::display::modes::{lock_after_label, rate_label, screen_off_label, size_label};
@@ -253,7 +253,8 @@ fn values(editor: Editor, kinds: impl Fn(uuid::Uuid) -> Option<Uuid>) -> Values 
     let display = kinds(DisplaySettingsContent::CONTENT_TYPE)
         .and_then(|block| {
             editor
-                .content_of::<DisplaySettingsContent>(block)
+                .content::<DisplaySettingsContent>(block)
+                .signal()
                 .read(|content| content.root())
                 .ok()
         })
@@ -261,7 +262,8 @@ fn values(editor: Editor, kinds: impl Fn(uuid::Uuid) -> Option<Uuid>) -> Values 
     let input = kinds(InputSettingsContent::CONTENT_TYPE)
         .and_then(|block| {
             editor
-                .content_of::<InputSettingsContent>(block)
+                .content::<InputSettingsContent>(block)
+                .signal()
                 .read(|content| content.root())
                 .ok()
         })
@@ -276,7 +278,6 @@ fn values(editor: Editor, kinds: impl Fn(uuid::Uuid) -> Option<Uuid>) -> Values 
 #[component]
 fn DevicesTable(editor: Editor, settings: ContentProjection<SettingsContent>) -> NodeId {
     let children = editor
-        .blocks()
         .blocks(BlockQuery::Children(editor.block_id()))
         .signal();
     let model = create_memo(move || {
@@ -289,7 +290,8 @@ fn DevicesTable(editor: Editor, settings: ContentProjection<SettingsContent>) ->
             .into_iter()
             .map(|id| {
                 let profile = editor
-                    .content_of::<SettingsProfileContent>(id)
+                    .content::<SettingsProfileContent>(id)
+                    .signal()
                     .read(|content| content.root())
                     .unwrap_or_default();
                 let name = children
@@ -402,7 +404,9 @@ fn DevicesRow(model: Memo<Model>, key: String) -> NodeId {
 
 #[component]
 pub(super) fn DevicesPage(editor: Editor) -> NodeId {
-    let settings = editor.block_content::<SettingsContent>();
+    let settings = editor
+        .content::<SettingsContent>(editor.block_id())
+        .signal();
     view! {
         <Page>
             <Section

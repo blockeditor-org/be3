@@ -89,7 +89,7 @@ pub fn DisplayOptions(data: Data) -> NodeId {
                     <Text style=TextStyle::CAPTION color=TextColor::Muted>{sharing}</Text>
                     <ForEach value={others}>|other: Uuid| {
                         let editor = data.editor();
-                        let found = editor.blocks().blocks(BlockQuery::Block(other)).signal();
+                        let found = editor.blocks(BlockQuery::Block(other)).signal();
                         let name = create_memo(move || {
                             let types = editor.block_types().get();
                             found

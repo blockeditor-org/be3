@@ -8,7 +8,7 @@ use be_sdk_beui::beui::dock::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Vec2};
-use be_sdk_beui::{Editor, LiveExt, Loaded};
+use be_sdk_beui::{Editor, EditorExt, LiveExt, Loaded};
 use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_database::DatabaseValueEditor;
 use be_sdk_ui_database::DatabaseValueChange;
@@ -74,7 +74,7 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
             .unwrap_or_default()
     };
     let content = NodeRef::new();
-    editor.content(&content);
+    editor.frame(&content);
     let layout = DockingLayout::<&'static str>::new();
     create_effect(move || {
         if opened.get().is_some() && layout.mode().get_untracked() == DockMode::Compact {

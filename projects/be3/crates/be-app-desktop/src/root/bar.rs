@@ -14,7 +14,7 @@ use be_sdk_beui::beui::reactive::toggle_keyboard;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Pos2, Rect, Vec2};
-use be_sdk_beui::{HostDisplay, utc_offset};
+use be_sdk_beui::{HostDisplay, SettingsExt, utc_offset};
 use be_sdk_shell::{SHELL_BARS, Workspace};
 
 use super::clock::ClockButton;
@@ -251,7 +251,10 @@ impl Shell {
         windows: DeskWindows,
         layouts: Layouts,
     ) -> Self {
-        let displays = workspace.desktop().displays().or_default().signal();
+        let displays = Desktop::of(workspace.editor())
+            .displays()
+            .or_default()
+            .signal();
         Self {
             workspace,
             notifications,
@@ -373,7 +376,7 @@ pub(crate) fn StatusBar(
 fn StatusItems(shell: Shell, display: u32) -> NodeId {
     let direction = bar_direction();
     let editor = shell.workspace.editor();
-    let desktop = shell.workspace.desktop();
+    let desktop = Desktop::of(shell.workspace.editor());
     let levels = desktop.media().or_default().signal();
     let audible = create_memo(move || levels.with(|levels| levels.output.is_some()));
     let wifi = desktop.wifi().or_default().signal();

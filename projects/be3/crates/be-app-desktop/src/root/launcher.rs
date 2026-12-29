@@ -23,7 +23,7 @@ pub(crate) struct Programs {
 
 impl Programs {
     pub(crate) fn new(editor: Editor) -> Self {
-        let listed = Desktop::of(editor.host()).programs();
+        let listed = Desktop::of(editor).programs();
         let programs = Self {
             editor,
             scale: pixels_per_point(),
@@ -52,7 +52,7 @@ impl Programs {
 
     fn list(&self) {
         let icon_size = (ICON_POINTS * self.scale.get_untracked()).ceil() as u32;
-        Desktop::of(self.editor.host()).request_program(ProgramAction::List { icon_size });
+        Desktop::of(self.editor).request_program(ProgramAction::List { icon_size });
     }
 
     fn choose(&self, key: String) {
@@ -74,7 +74,7 @@ impl Programs {
                 launch: None,
             },
         };
-        Desktop::of(self.editor.host()).request_program(action);
+        Desktop::of(self.editor).request_program(action);
     }
 }
 

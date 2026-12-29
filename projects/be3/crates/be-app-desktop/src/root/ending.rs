@@ -44,7 +44,10 @@ pub(crate) fn said(names: &[String]) -> String {
 }
 
 pub(crate) fn keep_windows_through_ending(workspace: Workspace) {
-    let power = workspace.desktop().power().or_default().signal();
+    let power = Desktop::of(workspace.editor())
+        .power()
+        .or_default()
+        .signal();
     let ending = create_memo(move || power.with(|power| power.ending.is_some()));
     create_effect(move || {
         let ending = ending.get();
@@ -57,7 +60,7 @@ pub(crate) fn keep_windows_through_ending(workspace: Workspace) {
 #[component]
 pub(crate) fn EndingToast(workspace: Workspace, area: Memo<Rect>) -> NodeId {
     let editor = workspace.editor();
-    let power = Desktop::of(editor.host()).power().or_default().signal();
+    let power = Desktop::of(editor).power().or_default().signal();
     let ending = create_memo(move || power.with(|power| power.ending.filter(|_| !power.too_late)));
     let names = create_memo(move || workspace.running_names());
     let toasts = create_memo(move || {
@@ -80,7 +83,7 @@ pub(crate) fn EndingToast(workspace: Workspace, area: Memo<Rect>) -> NodeId {
         })
     });
     let answer = move |answer: EndingAnswer| {
-        Desktop::of(editor.host()).answer_ending(answer);
+        Desktop::of(editor).answer_ending(answer);
     };
     view! {
         <Toasts

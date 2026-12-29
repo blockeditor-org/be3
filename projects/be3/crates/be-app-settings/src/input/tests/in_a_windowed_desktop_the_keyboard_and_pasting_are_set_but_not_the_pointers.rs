@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn in_a_windowed_desktop_the_keyboard_and_pasting_are_set_but_not_the_pointers() {
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_watched::<InputReachWatch>(&InputReach {
         keyboard: true,
         middle_click_paste: true,

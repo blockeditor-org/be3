@@ -66,7 +66,7 @@ fn placed(
 ) -> BeuiTest<DeterministicGameRoot> {
     let module_block = Uuid::new_v4();
     let block = Uuid::new_v4();
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_editable(true);
     host.set_account_id(ACCOUNT);
     let mut harness = BeuiTest::new(OwnedEditor::new(host.clone(), block));

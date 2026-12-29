@@ -374,7 +374,7 @@ fn open_sized(
     size: Option<Vec2>,
 ) -> BeuiTest<CanvasRoot> {
     let block = Uuid::new_v4();
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_editable(true);
     host.set_block_type(
         <CanvasContent as be_sdk_beui::be_block_content::BlockContent>::CONTENT_TYPE,
@@ -677,7 +677,7 @@ fn export_dialog(editor: &mut BeuiTest<CanvasRoot>, name: &str) -> BeuiTest<Canv
     let [(block, request)] = asked.as_slice() else {
         panic!("exporting asks the host for one Export dialog, asked {asked:?}");
     };
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_editable(true);
     let mut dialog = BeuiTest::export(
         host,

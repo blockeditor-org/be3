@@ -64,7 +64,7 @@ fn duplicating_a_slide_puts_a_copy_of_its_block_after_it() {
         let edit = content.root().insert(ObjectId::new(), index, slide);
         content.apply(&edit);
     }
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_editable(true);
     let mut test = Harness::new(OwnedEditor::new(host.clone(), deck));
     test.hold(None, content);

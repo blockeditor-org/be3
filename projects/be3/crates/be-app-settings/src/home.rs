@@ -3,7 +3,7 @@ use be_sdk_beui::beui::icons::ICON_X;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Vec2};
-use be_sdk_beui::{BlockQuery, Editor, LiveExt, Loaded};
+use be_sdk_beui::{BlockQuery, ContentExt, Editor, LiveExt, Loaded};
 use uuid::Uuid;
 
 const INTRINSIC_WIDTH: f32 = 360.0;
@@ -38,7 +38,7 @@ enum Place {
 
 #[component]
 fn HomeView(editor: Editor) -> NodeId {
-    let home = editor.block_content::<HomeContent>();
+    let home = editor.content::<HomeContent>(editor.block_id()).signal();
     let landing = home.project(|home| home.root().landing.map(|landing| landing.0));
     let landing = create_memo(move || landing.get().into_iter().collect::<Vec<_>>());
     let pinned = home.project(|home| home.root().pinned());
@@ -93,7 +93,7 @@ fn HomeView(editor: Editor) -> NodeId {
 
 #[component]
 fn Placed(editor: Editor, block: Uuid, place: Place) -> NodeId {
-    let found = editor.blocks().blocks(BlockQuery::Block(block)).signal();
+    let found = editor.blocks(BlockQuery::Block(block)).signal();
     let name = move || {
         let types = editor.block_types().get();
         found
@@ -106,7 +106,7 @@ fn Placed(editor: Editor, block: Uuid, place: Place) -> NodeId {
             )
     };
     let editable = editor.editable().signal();
-    let home = editor.block_content::<HomeContent>();
+    let home = editor.content::<HomeContent>(editor.block_id()).signal();
     let remove = move || {
         home.operate(match place {
             Place::Landing => Home::set_landing(None),

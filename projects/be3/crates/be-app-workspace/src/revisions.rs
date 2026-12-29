@@ -94,7 +94,6 @@ impl RevisionHistory {
             let block = listed.get()?.id;
             Some((block, editor.history(block).get()?.head))
         });
-        let host = editor.host();
         let state = store(Requests::default());
         let listing = create_async_memo(move || {
             let asked = head.get().map(|(block, _)| {
@@ -104,7 +103,7 @@ impl RevisionHistory {
                     .get()
                     .filter(|(taken, _)| *taken == block)
                     .map(|(_, sequence)| sequence);
-                (block, since, host.list_revisions(block, since))
+                (block, since, editor.revisions(block, since))
             });
             async move {
                 let Some((block, since, asked)) = asked else {
@@ -250,7 +249,7 @@ impl RevisionHistory {
         self.busy.set(true);
         let generation = state.generation.get();
         let block = item.id;
-        let asked = self.editor.host().preview_revision(block, revision.commit);
+        let asked = self.editor.preview_revision(block, revision.commit);
         self.editor.then(asked, move |result| {
             if !self.state.is_alive() || generation != self.state.value().generation.get() {
                 return;
@@ -268,7 +267,6 @@ impl RevisionHistory {
                 }
                 Err(error) => self
                     .editor
-                    .host()
                     .report_failure(format!("The revision could not be shown. {error}")),
             }
         });
@@ -294,7 +292,6 @@ impl RevisionHistory {
         let generation = self.state.value().generation.get();
         let asked = self
             .editor
-            .host()
             .restore_revision(selected.block, selected.commit);
         self.editor.then(asked, move |result| {
             if !self.state.is_alive() || generation != self.state.value().generation.get() {
@@ -308,7 +305,6 @@ impl RevisionHistory {
                 }
                 Err(error) => self
                     .editor
-                    .host()
                     .report_failure(format!("The revision could not be restored. {error}")),
             }
         });

@@ -66,7 +66,7 @@ fn insert(
 impl Harness {
     fn new(editable: bool) -> Self {
         let block = Uuid::from_u128(0x0192_7a3c_5e10_7b2d_9c4e_61f0_a8d3_2b57);
-        let host = EditorHost::default();
+        let host = Editor::default();
         host.set_editable(editable);
         let editor = OwnedEditor::new(host, block);
         let mut harness = Self {

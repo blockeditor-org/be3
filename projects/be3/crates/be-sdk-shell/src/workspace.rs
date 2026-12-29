@@ -18,12 +18,13 @@ use be_sdk_beui::beui::icons::{Glyph, ICON_APP_WINDOW, ICON_MONITOR};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{
-    AccessLevel, AccessListing, BlockFilter, ChildState, Editor, EditorHost, FailedChild, Failure,
-    Focus, HostPanel, HostProgram, HostWindow, HostWindowId, LiveExt, LoadingPane, NotifyMode,
-    PickAnchor, PickedBlock, Press, Recent, RecentTab, SavedDockLayout, SavedDocument, SecretText,
-    ShareLink, ShellDialog, ShellRequest, ShowBlock, ShowRequest, documents_there,
+    AccessLevel, AccessListing, BlockFilter, ChildState, Editor, EditorExt, FailedChild, Failure,
+    Focus, HostPanel, HostProgram, HostWindow, HostWindowId, LiveExt, LoadingPane, NewBlock,
+    NotifyMode, PickAnchor, PickedBlock, Press, Recent, RecentTab, SavedDockLayout, SavedDocument,
+    SecretText, SettingsExt, ShareLink, ShellDialog, ShellRequest, ShowBlock, ShowRequest,
+    documents_there,
 };
-use be_sdk_beui::{BlockGraph, BlockInfo, BlockList, BlockParent, BlockQuery, ChildTarget};
+use be_sdk_beui::{BlockInfo, BlockList, BlockParent, BlockQuery, ChildTarget};
 use uuid::Uuid;
 
 use super::dialogs::OpenDialog;
@@ -120,9 +121,8 @@ impl Workspace {
         let shared =
             create_memo(move || share.with(|share| share.as_ref().map(|share| share.block)));
         let share_listing = {
-            let host = editor.host();
             create_async_memo(move || {
-                let asked = shared.get().map(|block| (block, host.list_access(block)));
+                let asked = shared.get().map(|block| (block, editor.list_access(block)));
                 async move {
                     let Some((block, asked)) = asked else {
                         return Ok(None);
@@ -132,7 +132,7 @@ impl Workspace {
             })
         };
         let share_links_listed = {
-            let shell = Shell::of(editor.host());
+            let shell = Shell::of(editor);
             create_async_memo(move || {
                 let asked = shared.get().map(|block| (block, shell.share_links(block)));
                 async move {
@@ -159,9 +159,9 @@ impl Workspace {
             })
         });
         let panels = create_signal(Vec::new());
-        let entries = Desktop::of(editor.host()).windows().or_default().signal();
+        let entries = Desktop::of(editor).windows().or_default().signal();
         let windows = create_memo(move || entries.with(|entries| listed_windows(entries)));
-        let listing = Desktop::of(editor.host()).programs().or_default().signal();
+        let listing = Desktop::of(editor).programs().or_default().signal();
         let catalog = create_memo(move || listing.with(|listing| listing.programs.clone()));
         let default_editors = editor.effective_settings::<EditorSettings>();
         let closed = documents_there(editor, move || {
@@ -191,7 +191,7 @@ impl Workspace {
             views,
             simulated,
             mutes: {
-                let watched = Shell::of(editor.host()).mutes();
+                let watched = Shell::of(editor).mutes();
                 create_memo(move || {
                     let mutes = watched.get()?;
                     Some(mutes.iter().map(|row| (row.block, row.mode)).collect())
@@ -214,7 +214,7 @@ impl Workspace {
             ready: create_signal(false),
             ending: create_signal(false),
             catalog,
-            launchable: Desktop::of(editor.host()).programs().is_some().signal(),
+            launchable: Desktop::of(editor).programs().is_some().signal(),
             unreadable: create_signal(None),
             panels,
             bar_homes: create_signal(Vec::new()),
@@ -239,10 +239,10 @@ impl Workspace {
         });
         create_effect(move || {
             let shown = move |request| untrack(|| workspace.show_requested(request));
-            be_sdk_beui::keep(workspace.shell().on_request(shown));
+            be_sdk_beui::keep(Shell::of(editor).on_request(shown));
         });
         // An Enter pressed while the members were listed is carried out once they are.
-        let me = workspace.host().account_id();
+        let me = workspace.editor().account_id();
         create_effect_on(
             move || share_members.get(),
             move |listing, _| {
@@ -275,7 +275,7 @@ impl Workspace {
         create_effect(move || {
             workspace.report_focus();
         });
-        let contacts = workspace.shell().contacts().signal();
+        let contacts = Shell::of(workspace.editor()).contacts().signal();
         create_effect_on(
             move || contacts.track(),
             move |_, _| workspace.relist_share(),
@@ -433,32 +433,16 @@ impl Workspace {
         self.open(TabItem::new(id, block_type), None);
     }
 
-    pub fn host(&self) -> EditorHost {
-        self.editor.host()
-    }
-
-    pub fn desktop(&self) -> Desktop {
-        Desktop::of(self.host())
-    }
-
-    pub(crate) fn shell(&self) -> Shell {
-        Shell::of(self.host())
-    }
-
-    pub(crate) fn blocks(&self) -> BlockGraph {
-        self.editor.blocks()
-    }
-
     pub fn info(&self, id: Uuid) -> Option<BlockInfo> {
         let inner = self.state.value();
         let mut handles = inner.handles.borrow_mut();
         let list = handles
             .entry(id)
-            .or_insert_with(|| self.blocks().blocks(BlockQuery::Block(id)));
+            .or_insert_with(|| self.editor.blocks(BlockQuery::Block(id)));
         list.get()
             .ok()
             .and_then(|list| list.into_iter().next())
-            .or_else(|| self.blocks().info(id).get())
+            .or_else(|| self.editor.info(id).get())
     }
 
     pub fn types(&self) -> Rc<BlockCatalog> {
@@ -635,7 +619,7 @@ impl Workspace {
                 let workspace = *self;
                 let listing = self.share_members.get_untracked().ok();
                 let access = share.pending_access(listing.as_ref());
-                let asked = self.shell().contact_link(share.block, access);
+                let asked = Shell::of(self.editor).contact_link(share.block, access);
                 let task = self.editor.then(asked, move |made| {
                     workspace.contact_made(ask, made);
                 });
@@ -652,9 +636,8 @@ impl Workspace {
                 let workspace = *self;
                 let listing = self.share_members.get_untracked().ok();
                 let access = share.link_access(listing.as_ref());
-                let asked = self
-                    .shell()
-                    .make_share_link(share.block, access, share.link_admits);
+                let asked =
+                    Shell::of(self.editor).make_share_link(share.block, access, share.link_admits);
                 let task = self.editor.then(asked, move |made| {
                     workspace.link_made(ask, made.map(|_| ()));
                 });
@@ -670,7 +653,7 @@ impl Workspace {
             {
                 share.error = None;
                 let workspace = *self;
-                let asked = self.shell().revoke_share_link(share.block, &link);
+                let asked = Shell::of(self.editor).revoke_share_link(share.block, &link);
                 share.revoking_now.push(link.clone());
                 // Listed again once it is answered: whom it granted lose their access then.
                 let task = self
@@ -685,7 +668,7 @@ impl Workspace {
             if let Some(account) = share.transferring.take() {
                 share.error = None;
                 let workspace = *self;
-                let asked = self.shell().transfer_ownership(share.block, account);
+                let asked = Shell::of(self.editor).transfer_ownership(share.block, account);
                 // Listed again once it is done: the offer shows only then.
                 let task = self.editor.then(asked, move |set| match set {
                     Ok(()) => workspace.share_listing.refresh(),
@@ -701,10 +684,12 @@ impl Workspace {
             let workspace = *self;
             // An owner withdraws an offer by offering the block to themselves.
             let asked = match action {
-                ShareAction::AcceptOwnership => self.shell().accept_ownership(share.block),
+                ShareAction::AcceptOwnership => {
+                    Shell::of(self.editor).accept_ownership(share.block)
+                }
                 _ => {
-                    let me = self.host().account_id();
-                    self.shell().transfer_ownership(share.block, me)
+                    let me = self.editor.account_id();
+                    Shell::of(self.editor).transfer_ownership(share.block, me)
                 }
             };
             let task = self.editor.then(asked, move |set| match set {
@@ -716,10 +701,10 @@ impl Workspace {
             return;
         }
         let listing = self.share_members.get_untracked().ok();
-        let (grants, mut reload) = share.act(action, listing.as_ref(), self.host().account_id());
+        let (grants, mut reload) = share.act(action, listing.as_ref(), self.editor.account_id());
         for (account, access) in grants {
             let workspace = *self;
-            let asked = self.host().set_access(share.block, account, access);
+            let asked = self.editor.set_access(share.block, account, access);
             let task = self
                 .editor
                 .then(asked, move |set| workspace.access_set(set));
@@ -806,8 +791,8 @@ impl Workspace {
     }
 
     pub(crate) fn my_files(&self) -> Option<Uuid> {
-        let host = self.host();
-        let mine = be_sdk_beui::be_block::my_files(host.organization_id(), host.account_id());
+        let editor = self.editor();
+        let mine = be_sdk_beui::be_block::my_files(editor.organization_id(), editor.account_id());
         self.top()
             .0
             .into_iter()
@@ -820,8 +805,8 @@ impl Workspace {
         let mut held = inner.roots.borrow_mut();
         let (roots, shared) = held.get_or_insert_with(|| {
             (
-                self.blocks().blocks(BlockQuery::Roots),
-                self.blocks().blocks(BlockQuery::Shared),
+                self.editor.blocks(BlockQuery::Roots),
+                self.editor.blocks(BlockQuery::Shared),
             )
         });
         (
@@ -844,12 +829,14 @@ impl Workspace {
 
     pub fn create_view(&self, editor: Uuid, content: Option<Uuid>) -> Option<Uuid> {
         let profile = self.editor.view_block()?;
-        Some(self.blocks().create_with(
-            EditorViewContent::CONTENT_TYPE,
-            Some(EditorView::document(content).written()),
-            BlockParent::Block(profile),
-            BlockMetadata::view(editor, None),
-        ))
+        Some(self.editor.create_block(NewBlock {
+            metadata: BlockMetadata::view(editor, None),
+            ..NewBlock::written(
+                EditorViewContent::CONTENT_TYPE,
+                Some(EditorView::document(content).written()),
+                BlockParent::Block(profile),
+            )
+        }))
     }
 
     /// The tabs shown last, open and closed: none while they are not read yet, or cannot be.
@@ -884,7 +871,7 @@ impl Workspace {
     /// Detaches the view `view` of `block`, which nothing opens again.
     fn let_go(&self, view: Uuid, block: Uuid) {
         if view != block {
-            self.blocks().set_parent(view, BlockParent::Detached);
+            self.editor.set_parent(view, BlockParent::Detached);
         }
     }
 
@@ -899,7 +886,7 @@ impl Workspace {
         let documents = self.tabs.with(|tabs| {
             let tabs = tabs.iter().filter_map(|(tab, item)| {
                 let view = *views.get(tab)?;
-                let named = self.blocks().info(view).get();
+                let named = self.editor.info(view).get();
                 let named = named.and_then(|info| info.metadata.get(&VIEW_EDITOR));
                 Some(SavedDocument {
                     tab: tab.value(),
@@ -1074,7 +1061,7 @@ impl Workspace {
     }
 
     pub fn exit(&self) {
-        self.shell().close(self.editor.block_id());
+        Shell::of(self.editor).close(self.editor.block_id());
     }
 
     fn adopt(&self, restored: Option<saved::Restored>) {
@@ -1217,7 +1204,7 @@ impl Workspace {
             let block_type = inner.block_types.borrow().get(&id).copied()?;
             Some((id, block_type))
         });
-        self.shell().report_focus(Focus {
+        Shell::of(self.editor).report_focus(Focus {
             block_id: focused.map(|(id, _)| id),
             block_type: focused.map_or_else(Uuid::nil, |(_, block_type)| block_type),
             editor: active.and_then(editor),
@@ -1303,7 +1290,7 @@ impl Workspace {
     pub(crate) fn record_reference_types(&self, reference: &BlockInfo) {
         self.record_type(reference.id, reference.block_type);
         if let Some(BlockParent::Block(parent)) = reference.parent
-            && let Some(parent) = self.blocks().info(parent).get()
+            && let Some(parent) = self.editor.info(parent).get()
         {
             self.record_type(parent.id, parent.block_type);
         }
@@ -1443,14 +1430,14 @@ impl Workspace {
             inner.active.set(None);
             self.rerouted();
         }
-        self.shell().close(id);
+        Shell::of(self.editor).close(id);
     }
 
     /// The workspace lays out as on a phone (its dock stacks), and tells the host, which tells
     /// every editor (`EditorShown::on_phone`).
     pub fn set_phone(&self, phone: bool) {
         self.phone.set(phone);
-        let asked = self.shell().set_phone_layout(phone);
+        let asked = Shell::of(self.editor).set_phone_layout(phone);
         self.editor.then(asked, |_| {});
     }
 
@@ -1504,7 +1491,7 @@ impl Workspace {
             mutes.insert(block, (mode, false));
         });
         let workspace = *self;
-        let asked = self.shell().set_mute(block, mode);
+        let asked = Shell::of(self.editor).set_mute(block, mode);
         let task = self.editor.then(asked, move |set| match set {
             Ok(()) => workspace.setting_mutes.update(|mutes| {
                 if let Some((shown, answered)) = mutes.get_mut(&block)
@@ -1517,7 +1504,7 @@ impl Workspace {
                 workspace.setting_mutes.update(|mutes| {
                     mutes.remove(&block);
                 });
-                workspace.host().report_failure(format!(
+                workspace.editor().report_failure(format!(
                     "The notifications setting could not be changed. {failure}"
                 ));
             }
@@ -1533,7 +1520,7 @@ impl Workspace {
         let mut simulated = self.simulated.get_untracked();
         simulated.insert(id, level);
         self.simulated.set(simulated);
-        self.shell().simulate_access(id, level);
+        Shell::of(self.editor).simulate_access(id, level);
     }
 
     pub fn label(&self, id: Uuid, block_type: Uuid) -> BlockLabel {
@@ -1570,7 +1557,7 @@ impl Workspace {
         // organization's blocks have loaded; the host fails a creation committed there
         // before it exists, so this only spares asking first.
         if container.is_none() && self.my_files().is_none() {
-            self.host()
+            self.editor
                 .report_failure("The file could not be made. Your files are still loading.");
             return;
         }
@@ -1594,7 +1581,7 @@ impl Workspace {
                 if !picked.placed
                     && let Some(container) = container
                 {
-                    workspace.host().place_block(
+                    workspace.editor().place_block(
                         picked.block_id,
                         block_type,
                         BlockParent::Block(container),
@@ -1622,7 +1609,7 @@ impl Workspace {
             anchor,
             move |picked: PickedBlock| {
                 if workspace.state.is_alive() {
-                    workspace.host().place_block(
+                    workspace.editor().place_block(
                         picked.block_id,
                         picked.block_type,
                         BlockParent::Block(parent),

@@ -6,7 +6,7 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{BlockQuery, Editor, LiveExt};
+use be_sdk_beui::{BlockQuery, Editor, LiveExt, OpenRequest, SettingsExt};
 use be_sdk_database::tags::{tag_color, tags_of};
 use be_sdk_database::use_choice_colors;
 use uuid::Uuid;
@@ -33,13 +33,13 @@ pub(crate) fn TagsMenu(editor: Editor, row: Memo<Option<Row>>) -> MenuItem {
             .workspace_tags(block)
             .or_else(|| editor.personal_tags());
         if let Some(tags) = tags {
-            editor.host().open_block(tags, TagsContent::CONTENT_TYPE);
+            editor.open(OpenRequest::of(tags, TagsContent::CONTENT_TYPE));
         }
     };
     view! {
         <MenuItem label="Tags" glyph=ICON_TAG @test_id={"file-tree.tags".to_owned()}>
             <ForEach value={keys}>|tag: Uuid| {
-                let found = editor.blocks().blocks(BlockQuery::Block(tag)).signal();
+                let found = editor.blocks(BlockQuery::Block(tag)).signal();
                 let colors = use_choice_colors();
                 let info = create_memo(move || found.get().ok().and_then(|found| found.into_iter().next()));
                 let label = move || {
@@ -54,7 +54,6 @@ pub(crate) fn TagsMenu(editor: Editor, row: Memo<Option<Row>>) -> MenuItem {
                 let on = create_memo(move || {
                     block.is_some_and(|block| {
                         editor
-                            .blocks()
                             .info(block).get()
                             .is_some_and(|info| tags_of(&info.metadata).contains(&tag))
                     })
@@ -107,14 +106,7 @@ pub(crate) fn OpensIn(editor: Editor, row: Memo<Option<Row>>) -> MenuItem {
         keys
     });
     let preferred = create_memo(move || {
-        block.and_then(|(id, _)| {
-            editor
-                .blocks()
-                .info(id)
-                .get()?
-                .metadata
-                .get(&PREFERRED_EDITOR)
-        })
+        block.and_then(|(id, _)| editor.info(id).get()?.metadata.get(&PREFERRED_EDITOR))
     });
     view! {
         <MenuItem label="Opens in" glyph=ICON_APP_WINDOW @test_id={"file-tree.opens-in".to_owned()}>
@@ -142,7 +134,6 @@ pub(crate) fn OpensIn(editor: Editor, row: Memo<Option<Row>>) -> MenuItem {
                             if let Some((id, _)) = block {
                                 let editor_id = (!chosen.is_nil()).then_some(chosen);
                                 editor
-                                    .blocks()
                                     .define(id, PREFERRED_EDITOR.definition(editor_id.as_ref()));
                             }
                         }}

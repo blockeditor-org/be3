@@ -14,10 +14,7 @@ const SECTION_SPACING: Space = Space::Md;
 
 /// Whether the host shows only what the person picks.
 pub fn picks_windows(editor: Editor) -> Memo<bool> {
-    Desktop::of(editor.host())
-        .picks_windows()
-        .or_default()
-        .signal()
+    Desktop::of(editor).picks_windows().or_default().signal()
 }
 
 /// What can be picked, in sections: displays then windows; or, for a tab kept for `program_id`,
@@ -32,7 +29,7 @@ pub fn PickableList(
     on_picked: Callback<()>,
 ) -> NodeId {
     let pickable = create_signal(Vec::new());
-    keep(Desktop::of(editor.host()).on_pickable_windows(move |listed| pickable.set(listed)));
+    keep(Desktop::of(editor).on_pickable_windows(move |listed| pickable.set(listed)));
     let sorted = move |keep: Box<dyn Fn(&PickableWindow) -> bool>| {
         create_memo(move || {
             pickable.with(|listed| {
@@ -100,7 +97,7 @@ pub fn PickableList(
                 glyph
                 @test_id={format!("{}.{id}", row_prefix.get_untracked())}
                 on_click={move || {
-                    Desktop::of(editor.host()).pick(id, launch);
+                    Desktop::of(editor).pick(id, launch);
                     on_picked.call(());
                 }}
             />

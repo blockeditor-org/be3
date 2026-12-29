@@ -235,7 +235,7 @@ fn step_through_wrapped_line(
 }
 
 fn opened(block: Uuid, view: Uuid, text: &str, saved: EditorViewContent) -> BeuiTest<TextRoot> {
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_editable(true);
     host.set_view_block(Some(view));
     let mut editor = BeuiTest::new(OwnedEditor::new(host, block)).with_top_bar(false);

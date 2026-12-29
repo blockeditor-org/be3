@@ -437,7 +437,7 @@ impl Fixture {
     fn unserved(view: EditorViewContent) -> Self {
         let desktop = Uuid::new_v4();
         let client = Uuid::new_v4();
-        let host = EditorHost::default();
+        let host = Editor::default();
         host.set_editable(true);
         host.set_client_id(client);
         host.set_view_block(Some(desktop));

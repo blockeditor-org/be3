@@ -112,7 +112,7 @@ impl Drop for Boat {
 }
 
 fn host(view: Uuid, origin: &str) -> EditorHost {
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_editable(true);
     host.set_view_block(Some(view));
     host.set_page_origin(origin.to_owned());

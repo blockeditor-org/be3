@@ -55,7 +55,7 @@ fn dragging_one_entity_wakes_only_that_entity() {
         })
         .collect();
     let ids: Vec<Uuid> = entities.iter().map(|entity| entity.id).collect();
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_editable(true);
     let owner = OwnedEditor::new(host, Uuid::new_v4());
     let handle = *owner;

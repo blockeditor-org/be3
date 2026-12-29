@@ -17,7 +17,7 @@ fn a_preview_with_no_camera_fits_its_frame() {
         blue: 40,
         alpha: 255,
     };
-    let host = EditorHost::default();
+    let host = Editor::default();
     let editor = OwnedEditor::new(host, Uuid::new_v4());
     let mut preview = BeuiTest::<CanvasRoot>::preview(editor).with_size(Vec2::new(192.0, 108.0));
     preview.hold(

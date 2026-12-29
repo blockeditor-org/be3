@@ -494,7 +494,7 @@ fn viewed_in(
     shape: impl FnOnce(BeuiTest<FileTreeRoot>) -> BeuiTest<FileTreeRoot>,
 ) -> Fixture {
     let tree = Uuid::new_v4();
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_editable(true);
     host.set_view_block(Some(tree));
     let editor = OwnedEditor::new(host.clone(), tree);

@@ -9,8 +9,8 @@ use std::sync::Arc;
 use be_sdk_beui::BlockQuery;
 use be_sdk_beui::be_block_content::ViewStateKind;
 use be_sdk_beui::be_block_content::presence::pick_free_color;
-use be_sdk_beui::{BlockGraph, BlockList, LiveExt};
-use be_sdk_beui::{ChildState, ContentProjection, Editor, EditorHost};
+use be_sdk_beui::{BlockList, ContentExt, EditorExt, LiveExt};
+use be_sdk_beui::{ChildState, ContentProjection, Editor};
 use be_sdk_text::SharedCaret;
 use be_sdk_text::live_text::Synced;
 use beui::Vec2;
@@ -70,7 +70,7 @@ pub(crate) struct State {
 }
 
 pub(crate) struct Inner {
-    pub client: BlockGraph,
+    pub editor: Editor,
     content: ContentProjection<TextContent>,
     adopted: Cell<bool>,
     pub document: Arc<BlockDocument>,
@@ -97,15 +97,14 @@ impl State {
     }
 
     pub fn new(editor: Editor) -> Self {
-        let client = editor.blocks();
         let block_id = editor.block_id();
-        let content = editor.block_content::<TextContent>();
+        let content = editor.content::<TextContent>(editor.block_id()).signal();
         content.record();
         let document = Arc::new(BlockDocument::new(TextBody));
         let text =
             TextAreaState::new(Arc::clone(&document) as Arc<dyn beui_text_editor_core::Document>);
         text.with_core_mut(|core| core.config.inside_atomic_unit = inside_block_url);
-        let dependencies = client.blocks(BlockQuery::References(block_id));
+        let dependencies = editor.blocks(BlockQuery::References(block_id));
         let embeds = create_signal(Vec::new());
         let hex_view = create_signal(false);
         let kept_line_numbers = editor.view_state::<LineNumbers>();
@@ -136,8 +135,8 @@ impl State {
         let editable = create_memo(move || may_edit.get() && !locked.get());
         let state = Self {
             editable,
-            organization_id: editor.host().organization_id(),
-            link_base: editor.host().link_base().signal(),
+            organization_id: editor.organization_id(),
+            link_base: editor.link_base().signal(),
             peers,
             remote_cursors,
             editor,
@@ -152,7 +151,7 @@ impl State {
             loaded: create_signal(false),
             position_restored: create_signal(false),
             inner: store(Inner {
-                client,
+                editor,
                 content,
                 adopted: Cell::new(false),
                 document,
@@ -192,16 +191,10 @@ impl State {
         self.inner.is_alive()
     }
 
-    pub fn host(&self) -> EditorHost {
-        self.editor.host()
-    }
-
     pub fn pump(&self) {
         let inner = self.inner();
         let first = !inner.adopted.get();
-        let synced = inner
-            .document
-            .sync(&inner.content.live(), &self.host(), self.block_id, first);
+        let synced = inner.document.sync(&inner.content.live(), first);
         match synced {
             Synced::Waiting => return,
             Synced::External | Synced::Unchanged => self.text.sync(),
@@ -242,7 +235,7 @@ impl State {
     }
 
     pub fn create_image_block(&self, image: &ImageContent) -> Uuid {
-        self.editor.create_child(image)
+        self.editor.create(image, self.editor.here())
     }
 
     /// Embeds a block where the caret is, which goes behind it. A picture gets a line of its own,

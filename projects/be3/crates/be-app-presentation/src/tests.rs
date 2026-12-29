@@ -42,7 +42,7 @@ fn editor(count: usize) -> (Harness, Editor) {
             .insert(ObjectId::new(), index, Uuid::new_v4());
         content.apply(&edit);
     }
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_editable(true);
     let owner = OwnedEditor::new(host.clone(), block);
     let editor = *owner;

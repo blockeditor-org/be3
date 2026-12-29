@@ -9,7 +9,7 @@ use super::*;
 #[test]
 fn a_workspace_is_shown_with_what_it_holds_already_listed() {
     let tree = Uuid::new_v4();
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_view_block(Some(tree));
     let mut test = BeuiTest::<FileTreeRoot>::new(OwnedEditor::new(host.clone(), tree));
     let note = |parent: Uuid| {

@@ -79,7 +79,7 @@ fn ran(
 }
 
 fn check(sorted: bool, count: u128) {
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_editable(true);
     let owner = OwnedEditor::new(host.clone(), Uuid::new_v4());
     let editor = *owner;

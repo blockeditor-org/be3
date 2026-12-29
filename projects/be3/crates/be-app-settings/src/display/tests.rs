@@ -83,11 +83,11 @@ struct Harness {
 
 impl Harness {
     fn new() -> Self {
-        Self::with_host(EditorHost::default())
+        Self::with_host(Editor::default())
     }
 
     fn in_a_session(displays: Vec<HostDisplay>) -> Self {
-        let host = EditorHost::default();
+        let host = Editor::default();
         host.set_watched::<DisplaysWatch>(&displays);
         host.set_watched::<DesktopBarWatch>(&true);
         host.set_watched::<PowerWatch>(&PowerAvailability::default());
@@ -97,7 +97,7 @@ impl Harness {
     }
 
     fn in_a_window() -> Self {
-        let host = EditorHost::default();
+        let host = Editor::default();
         host.set_watched::<DesktopBarWatch>(&true);
         let mut harness = Self::with_host(host);
         harness.editor.set_size(Vec2::new(800.0, SESSION_HEIGHT));

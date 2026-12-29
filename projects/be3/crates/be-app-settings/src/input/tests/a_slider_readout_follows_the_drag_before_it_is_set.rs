@@ -3,7 +3,7 @@ use be_sdk_beui::beui::{PointerButton, Vec2};
 
 #[test]
 fn a_slider_readout_follows_the_drag_before_it_is_set() {
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_watched::<InputReachWatch>(&InputReach {
         keyboard: true,
         middle_click_paste: true,

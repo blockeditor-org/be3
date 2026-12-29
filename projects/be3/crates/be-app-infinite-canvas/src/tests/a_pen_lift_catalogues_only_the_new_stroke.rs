@@ -56,7 +56,7 @@ fn a_pen_lift_catalogues_only_the_new_stroke() {
         );
         shape
     });
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_editable(true);
     let owner = OwnedEditor::new(host, Uuid::new_v4());
     let handle = *owner;

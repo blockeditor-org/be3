@@ -11,7 +11,7 @@ const TAP: &str = "input.pointer.tap-to-click";
 fn a_pointer_kept_here_stays_on_this_device() {
     let (block, client, here) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
     let (settings, profile) = (Uuid::new_v4(), Uuid::new_v4());
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_watched::<InputDevicesWatch>(&vec![touchpad()]);
     host.set_editable(true);
     host.set_client_id(client);

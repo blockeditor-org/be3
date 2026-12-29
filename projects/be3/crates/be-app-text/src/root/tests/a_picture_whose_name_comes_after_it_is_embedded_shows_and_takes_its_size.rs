@@ -7,7 +7,7 @@ use super::*;
 #[test]
 fn a_picture_whose_name_comes_after_it_is_embedded_shows_and_takes_its_size() {
     let picture = Uuid::from_u128(0x0a);
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_editable(true);
     host.set_organization_id(ORGANIZATION_ID);
     let mut editor: BeuiTest<TextRoot> = BeuiTest::new(OwnedEditor::new(host, BLOCK_ID));

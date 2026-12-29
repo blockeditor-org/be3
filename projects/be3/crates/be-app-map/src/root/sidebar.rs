@@ -3,7 +3,7 @@ use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::{ICON_CIRCLE, ICON_LOCATE_FIXED, ICON_TRASH};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{ChildBlock, ChildMode, ChildTarget};
+use be_sdk_beui::{ChildBlock, ChildMode, ChildTarget, OpenRequest};
 use be_type_map::Map;
 use be_type_map::{MAX_LATITUDE, MapColor, MapPoint};
 use beui::Overflow;
@@ -356,7 +356,7 @@ fn PointDetails(state: MapState, selected: Memo<Option<Uuid>>) -> NodeId {
                     disabled={move || block.with(Option::is_none)}
                     on_click={move || {
                         if let Some(target) = block.get_untracked() {
-                            state.editor().host().open_block(target.id, target.block_type);
+                            state.editor().open(OpenRequest::of(target.id, target.block_type));
                         }
                     }}
                 />

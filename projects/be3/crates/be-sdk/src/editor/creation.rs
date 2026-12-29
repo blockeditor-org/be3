@@ -2,6 +2,8 @@ use crate::placer::Placer;
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use be_block_content::BlockContent;
+use be_sdk_api::BlockParent;
 use uuid::Uuid;
 
 use super::Editor;
@@ -37,6 +39,11 @@ impl Creation {
 
     pub fn template(&self) -> &str {
         &self.0.template
+    }
+
+    /// Makes a block of `content`, nowhere yet: what a maker answers with (`on_create`).
+    pub fn create<C: BlockContent>(&self, content: &C) -> Uuid {
+        self.0.editor.create(content, BlockParent::Detached)
     }
 
     pub fn accept(&self) {

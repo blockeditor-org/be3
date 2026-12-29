@@ -1,6 +1,6 @@
-use be_sdk_beui::LiveExt;
 use be_sdk_beui::beui::CanvasView;
 use be_sdk_beui::beui::canvas::{Bleed, Canvas, CanvasItem, Drawing, Interactive};
+use be_sdk_beui::{EditorExt, LiveExt};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;

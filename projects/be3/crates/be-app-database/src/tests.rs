@@ -1,4 +1,4 @@
-use be_sdk_beui::{Creation, CreationCore, Editor, EditorHost, OwnedEditor};
+use be_sdk_beui::{Creation, Editor, EditorHost, OwnedEditor};
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
 use be_type_database::database::{Database, DatabaseContent};
@@ -16,7 +16,7 @@ mod the_schema_sidebar_goes_away_with_the_chrome;
 fn editor() -> (BeuiTest<DatabaseRoot>, Editor) {
     let schema = Uuid::new_v4();
     let block = Uuid::new_v4();
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_editable(true);
     let owner = OwnedEditor::new(host.clone(), block);
     let editor = *owner;

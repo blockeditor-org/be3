@@ -4,7 +4,7 @@ use beui::NodeId;
 use beui::reactive::*;
 use beui::styled::*;
 
-use crate::{BlockParent, Creation, Editor, LiveExt, StoredFile};
+use crate::{Creation, Editor, LiveExt, StoredFile};
 use beui::{Align, Direction};
 
 const SPACING: Space = Space::Md;
@@ -147,7 +147,7 @@ where
     chooser.on_chosen(move |chooser| chosen_file.set(chooser.is_chosen()));
     creation.on_create(move |creation| {
         let chosen = chooser.take().ok_or("no file was chosen")?;
-        Ok(creation.editor().create(&chosen, BlockParent::Detached))
+        Ok(creation.create(&chosen))
     });
 
     let chosen = chooser.name();

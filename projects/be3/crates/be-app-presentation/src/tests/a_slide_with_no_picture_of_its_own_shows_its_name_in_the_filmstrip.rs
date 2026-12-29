@@ -16,7 +16,7 @@ fn a_slide_with_no_picture_of_its_own_shows_its_name_in_the_filmstrip() {
         let edit = content.root().insert(ObjectId::new(), index, slide);
         content.apply(&edit);
     }
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_editable(true);
     let infos: Vec<BlockInfo> = slides
         .into_iter()

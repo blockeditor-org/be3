@@ -120,7 +120,7 @@ pub(super) fn ProgramDialog(
     current: Callback<usize, Scope>,
     apply: Callback<(Scoping, Scope)>,
 ) -> NodeId {
-    let desktop = Desktop::of(editor.host());
+    let desktop = Desktop::of(editor);
     let open_offered = desktop.open_programs().is_some().signal();
     let installed_offered = desktop.programs().is_some().signal();
     let windows = desktop.open_programs().or_default().signal();

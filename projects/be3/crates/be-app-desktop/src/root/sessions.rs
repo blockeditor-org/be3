@@ -1,10 +1,10 @@
-use be_sdk_beui::BlockParent;
 use be_sdk_beui::be_block::{Settings, SettingsContent};
 use be_sdk_beui::be_block_content::BlockMetadata;
 use be_sdk_beui::be_block_content::EditorViewContent;
 use be_sdk_beui::be_block_content::{BlockContent, VIEW_EDITOR};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::root_settings::RootSettings;
+use be_sdk_beui::{BlockParent, ContentExt, NewBlock};
 use be_sdk_manifest::WORKSPACE_EDITOR;
 use be_sdk_shell::Workspace;
 use uuid::Uuid;
@@ -45,14 +45,17 @@ impl Sessions {
         };
         let editor = self.workspace.editor();
         let count = self.listed.with_untracked(Vec::len);
-        let session = editor.blocks().create_with(
-            EditorViewContent::CONTENT_TYPE,
-            None,
-            BlockParent::Block(settings),
-            BlockMetadata::view(WORKSPACE_EDITOR, Some(format!("Session {}", count + 1))),
-        );
+        let session = editor.create_block(NewBlock {
+            metadata: BlockMetadata::view(WORKSPACE_EDITOR, Some(format!("Session {}", count + 1))),
+            ..NewBlock::written(
+                EditorViewContent::CONTENT_TYPE,
+                None,
+                BlockParent::Block(settings),
+            )
+        });
         editor
-            .content_of::<SettingsContent>(settings)
+            .content::<SettingsContent>(settings)
+            .signal()
             .operate(Settings::list_session(session));
         self.open(session);
     }

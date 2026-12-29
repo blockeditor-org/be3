@@ -5,7 +5,7 @@ use std::{
 };
 
 use be_sdk_beui::{
-    EditorHost, PerformanceReporter, Waker,
+    PerformanceReporter, Waker,
     beui::{Image, Pos2, Vec2},
     frame_time,
 };
@@ -73,7 +73,7 @@ impl RenderClient {
     /// had none.
     pub(crate) fn send(
         &mut self,
-        host: &EditorHost,
+        editor: Editor,
         waker: Waker,
         revision: u64,
         page: usize,
@@ -107,7 +107,7 @@ impl RenderClient {
         });
         let answer = Rc::<RefCell<_>>::default();
         let answered = Rc::clone(&answer);
-        host.then(async { Some(rendered.await) }, move |rendered| {
+        editor.then(async { Some(rendered.await) }, move |rendered| {
             *answered.borrow_mut() = Some(rendered);
             waker.wake();
         });

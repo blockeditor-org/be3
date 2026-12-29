@@ -16,8 +16,8 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{
-    BlockFilter, BlockLink, BlockQuery, ChildTarget, ContentProjection, Editor, KeptEdit,
-    LayeredSettings, LiveExt, PickedFile, utc_offset, watch_block_label,
+    BlockFilter, BlockLink, BlockQuery, ChildTarget, ContentExt, ContentProjection, Editor,
+    EditorExt, KeptEdit, LayeredSettings, LiveExt, PickedFile, utc_offset, watch_block_label,
 };
 use be_type_chat::{ChatContent, ChatEntry, ChatLog, ChatReads, Shown};
 use beui::{Align, Direction, ScrollPosition};
@@ -211,8 +211,8 @@ struct Pending {
 type Attached = Memo<HashMap<Uuid, (Uuid, bool)>>;
 
 fn attached(editor: Editor, block: Uuid) -> Attached {
-    let children = editor.blocks().blocks(BlockQuery::Children(block));
-    let references = editor.blocks().blocks(BlockQuery::References(block));
+    let children = editor.blocks(BlockQuery::Children(block));
+    let references = editor.blocks(BlockQuery::References(block));
     let found = create_signal(HashMap::new());
     create_binding(move || {
         let mut known = HashMap::new();
@@ -291,7 +291,7 @@ fn draft_made(chat: Chat, me: Uuid, composer: Composer, id: Uuid, block_type: Uu
 /// An image pasted into the composer becomes a child of the chat, attached to the draft.
 fn paste_image(editor: Editor, chat: Chat, me: Uuid, composer: Composer, file: PickedFile) {
     let image = be_type_image::ImageFile::from_file(file.name, file.data);
-    let id = editor.create_child(&image);
+    let id = editor.create(&image, editor.here());
     draft_made(
         chat,
         me,
@@ -429,8 +429,8 @@ fn EarlierMessages(chat: Chat, id: String, missing: Memo<Option<Range<u64>>>) ->
 // A view! prop takes its own closure: a reference to the function does not live long enough.
 #[allow(clippy::redundant_closure)]
 pub fn Chat(editor: Editor) -> NodeId {
-    let chat: Chat = editor.block_content::<ChatContent>();
-    let me = editor.blocks().account_id();
+    let chat: Chat = editor.content::<ChatContent>(editor.block_id()).signal();
+    let me = editor.account_id();
     let names = Names::new(editor, me);
     let block = editor.block_id();
     // The log as this editor holds it, folded; and what this device sent that the server has
@@ -947,7 +947,7 @@ fn unread_count(
 ) -> Memo<Option<usize>> {
     let reads = LayeredSettings::<ChatReads>::this_device(editor);
     let (read, ready) = (reads.effective(), reads.ready());
-    let device = editor.host().client_id();
+    let device = editor.client_id();
     let unread = create_memo(move || {
         if !ready.get() {
             return None;

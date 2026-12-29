@@ -94,7 +94,7 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
         if let Some(page) = page.get_untracked() {
             // The page's name is its title, cut to what a name holds.
             let name = be_sdk_beui::be_block_content::metadata::clip_name(&text).to_owned();
-            let _named = data.editor().blocks().set_name(page, Some(name));
+            let _named = data.editor().set_name(page, Some(name));
         }
     };
     let close = move || data.deselect();

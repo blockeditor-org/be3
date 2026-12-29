@@ -6,9 +6,7 @@ use be_sdk_beui::be_block_content::{Edit, ObjectId};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::Root;
 use be_sdk_beui::beui::{Key, PointerButton, Pos2, Vec2};
-use be_sdk_beui::{
-    BeuiRoot, Creation, CreationCore, EditorHost, OwnedEditor, be_sdk_ui::BlockLabel,
-};
+use be_sdk_beui::{BeuiRoot, Creation, EditorHost, OwnedEditor, be_sdk_ui::BlockLabel};
 use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
@@ -221,7 +219,7 @@ fn holding(
     let schema = SCHEMA;
     let database = Uuid::from_u128(0xdb_1002);
     let view = Uuid::from_u128(0xdb_1003);
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_editable(true);
     let owner = OwnedEditor::new(host.clone(), view);
     let data = Rc::new(Cell::new(None::<Data>));

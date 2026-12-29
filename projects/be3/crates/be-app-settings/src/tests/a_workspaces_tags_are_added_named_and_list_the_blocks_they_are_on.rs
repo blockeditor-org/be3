@@ -14,7 +14,7 @@ fn a_workspaces_tags_are_added_named_and_list_the_blocks_they_are_on() {
         Uuid::from_u128(0x12),
         Uuid::from_u128(0x13),
     );
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_block_type(TagsContent::CONTENT_TYPE);
     host.set_editable(true);
     host.set_client_id(Uuid::from_u128(0x14));

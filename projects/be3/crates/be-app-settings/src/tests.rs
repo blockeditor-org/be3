@@ -52,7 +52,7 @@ fn editor_in<R: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor>(
     organization: Uuid,
 ) -> BeuiTest<R> {
     let block = Uuid::from_u128(0x5e77_0001);
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_account_id(account);
     host.set_organization_id(organization);
     host.set_block_type(SettingsContent::CONTENT_TYPE);
@@ -100,7 +100,7 @@ impl SetUp {
     fn new(class: DeviceClass, every_device: DisplaySettings) -> Self {
         let [settings, profile, shared, client] =
             [1, 2, 3, 4].map(|id| Uuid::from_u128(0x5e77_0100 + id));
-        let host = EditorHost::default();
+        let host = Editor::default();
         host.set_editable(true);
         host.set_client_id(client);
         let mut editor = BeuiTest::new(OwnedEditor::new(host, profile));

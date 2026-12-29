@@ -9,7 +9,7 @@ use be_sdk_beui::be_sdk_ui::BlockLabel;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::ValueDrag;
 use be_sdk_beui::beui::{Image, Pos2, Rect, Vec2};
-use be_sdk_beui::{Arrival, BlockFilter, DragHold, Editor, LiveExt, Waker};
+use be_sdk_beui::{Arrival, BlockFilter, ContentExt, DragHold, Editor, EditorExt, LiveExt, Waker};
 use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery};
 use be_type_map::{Map, MapColor, MapContent, MapCoordinate, MapPoint, MapRegion};
 use uuid::Uuid;
@@ -78,7 +78,7 @@ pub(crate) struct MapState {
 
 impl MapState {
     pub(crate) fn new(editor: Editor, preview: bool) -> Self {
-        let block = editor.block_content::<MapContent>();
+        let block = editor.content::<MapContent>(editor.block_id()).signal();
         let points = block.project(|map| map.root().points());
         let preview_region = block.project(|map| map.root().preview_region);
         let displayed_region = block.project(|map| map.root().displayed_region());
@@ -86,7 +86,6 @@ impl MapState {
         let visible_region = create_signal(MapRegion::WORLD);
         let last_error = create_signal(None);
         let references = editor
-            .blocks()
             .blocks(BlockQuery::References(editor.block_id()))
             .signal();
         let labels = create_memo(move || {
@@ -210,7 +209,6 @@ impl MapState {
     fn place_picked(&self, block_id: Uuid, at: Option<MapCoordinate>) {
         let inner = self.inner.value();
         self.editor
-            .blocks()
             .set_parent(block_id, BlockParent::Block(self.block_id()));
         let position = at.unwrap_or_else(|| inner.view_center.get());
         self.add_point(block_id, position);
@@ -402,9 +400,9 @@ impl MapState {
 
     pub(crate) fn watch(self) {
         let inner = self.inner.value();
-        let (waker, woken) = self.editor.woken();
+        let (waker, woken) = self.editor.on_wake(move || self.collect_tiles());
+        keep(woken);
         *inner.waker.borrow_mut() = waker;
-        create_effect_on(move || woken.track(), move |_, _| self.collect_tiles());
         if self.preview {
             return;
         }
@@ -485,7 +483,6 @@ impl MapState {
         };
         for (index, block) in arrival.blocks().into_iter().flatten().enumerate() {
             self.editor
-                .blocks()
                 .set_parent(block.id, BlockParent::Block(self.block_id()));
             self.add_point(block.id, stepped(index));
         }
@@ -509,7 +506,7 @@ impl MapState {
     }
 
     fn import(&self, image: ImageContent, position: MapCoordinate) {
-        let created = self.editor.create_child(&image);
+        let created = self.editor.create(&image, self.editor.here());
         self.add_point(created, position);
     }
 
@@ -568,18 +565,18 @@ impl MapState {
         }
         tiles.insert(id, TileState::Loading);
         drop(tiles);
-        let host = self.editor.host();
+        let editor = self.editor;
         let mut worker = inner.worker.borrow_mut();
         let worker = worker.get_or_insert_with(|| TileWorker::spawn(inner.waker.borrow().clone()));
         worker.request(id);
-        worker.dispatch(&host);
+        worker.dispatch(editor);
     }
 
     fn collect_tiles(&self) {
         let inner = self.inner.value();
-        let host = self.editor.host();
+        let editor = self.editor;
         let results = match inner.worker.borrow_mut().as_mut() {
-            Some(worker) => worker.poll(&host),
+            Some(worker) => worker.poll(editor),
             None => return,
         };
         if results.is_empty() {

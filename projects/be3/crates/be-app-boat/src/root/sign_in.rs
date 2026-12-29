@@ -67,7 +67,7 @@ pub(super) fn SignIn(state: State) -> NodeId {
             organization: organization.get_untracked(),
         };
         let expires = expires.date.days() * DAY;
-        editor.then(api::me(&editor.host(), &account), move |answer| {
+        editor.then(api::me(editor, &account), move |answer| {
             checking.set(false);
             match answer {
                 Ok(login) => {
@@ -92,7 +92,7 @@ pub(super) fn SignIn(state: State) -> NodeId {
         });
     };
     let open_keys = move || {
-        editor.then(editor.host().open_url(API_KEYS), |_| {});
+        editor.then(editor.open_url(API_KEYS), |_| {});
     };
     let replacing = create_memo(move || reconnecting.get() && state.key.with(Option::is_some));
     view! {

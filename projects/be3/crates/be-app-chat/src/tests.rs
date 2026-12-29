@@ -57,7 +57,7 @@ const MINUTE: i64 = 60_000;
 const MORNING: i64 = 1_772_442_000_000;
 
 fn host() -> EditorHost {
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_editable(true);
     host.set_account_id(ME);
     host

@@ -17,7 +17,7 @@ fn opened(
     content: TextContent,
     saved: EditorViewContent,
 ) -> BeuiTest<TextRoot> {
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_editable(true);
     host.set_view_block(Some(view));
     let mut editor = BeuiTest::new(OwnedEditor::new(host, block));

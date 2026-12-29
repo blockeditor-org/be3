@@ -8,7 +8,7 @@ fn a_block_opened_before_the_layout_is_back_is_shown_over_it() {
     let layout = layout.expect("the layout is saved in the profile");
 
     let workspace = Uuid::from_u128(0x3a_0001);
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_editable(true);
     host.set_view_block(Some(workspace));
     let editor = OwnedEditor::new(host.clone(), workspace);

@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn the_demo_is_cleared_to_the_background_of_the_editors_theme() {
-    let host = EditorHost::default();
+    let host = Editor::default();
     let mut test = BeuiTest::<BeuiGalleryRoot>::new(OwnedEditor::new(host, Uuid::new_v4()))
         .with_size(Vec2::new(1000.0, 700.0));
     test.set_preferences(be_sdk_beui::Preferences {

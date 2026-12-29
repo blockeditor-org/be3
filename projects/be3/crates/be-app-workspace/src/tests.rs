@@ -9,7 +9,7 @@ use be_sdk_beui::beui::{NodeId, Rect, Vec2};
 
 use be_sdk_beui::beui::native::Document;
 use be_sdk_beui::{
-    BlockParent, ChildContent, ChildId, EditorHost, HostWindowId, OwnedEditor, Picture,
+    BlockParent, ChildContent, ChildId, EditorHost, HostWindowId, OpenRequest, OwnedEditor, Picture,
 };
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
@@ -467,7 +467,7 @@ fn profiled_sized(size: Option<Vec2>, layout: Option<ViewState>) -> (Fixture, Uu
 fn open_editor(size: Option<Vec2>, profile: Option<EditorViewContent>) -> (Fixture, Uuid) {
     let workspace = SESSION;
     let opened = Uuid::from_u128(0x3a_0002);
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_editable(true);
     host.set_client_id(Uuid::from_u128(0x3a_0003));
     if profile.is_some() {
@@ -616,7 +616,7 @@ fn picking_with(
     parent: be_sdk_beui::BlockParent,
     sheet: Option<u32>,
 ) -> Fixture<PickerRoot> {
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_editable(true);
     host.set_client_id(Uuid::from_u128(0x3a_0003));
     host.set_account_id(beside.host.account_id());
@@ -634,7 +634,7 @@ fn picking_with(
 }
 
 fn renaming(beside: &Fixture, block: Uuid, sheet: Option<u32>) -> Fixture<RenameRoot> {
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_editable(true);
     host.set_client_id(Uuid::from_u128(0x3a_0004));
     host.set_account_id(beside.host.account_id());

@@ -43,7 +43,7 @@ const SHOWN: Uuid = <FolderContent as be_sdk_beui::be_block_content::BlockConten
 
 #[test]
 fn a_listing_reads_again_only_the_block_that_changed() {
-    let host = EditorHost::default();
+    let host = Editor::default();
     let owner = OwnedEditor::new(host.clone(), Uuid::new_v4());
     let editor = *owner;
     let mut test = BeuiTest::<FileTreeRoot>::with_view(owner, move || {

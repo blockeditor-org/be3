@@ -8,7 +8,7 @@ fn a_link_to_a_block_you_cannot_see_reads_no_access_beside_one_you_can() {
     let block = BLOCK_ID;
     let notes = Uuid::from_u128(0x0a);
     let hidden = Uuid::from_u128(0x0b);
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_editable(true);
     host.set_organization_id(ORGANIZATION_ID);
     let mut seen = BlockInfo::new(notes, TextContent::CONTENT_TYPE, BlockParent::Root);

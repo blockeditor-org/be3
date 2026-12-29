@@ -18,7 +18,7 @@ fn a_folder_reopened_from_the_view_is_listed_before_the_files_are_shown() {
     let saved = fixture.test.kept_view(None);
 
     let tree = Uuid::new_v4();
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_view_block(Some(tree));
     let files_host = host.clone();
     let mut reopened = BeuiTest::<FileTreeRoot>::new(OwnedEditor::new(host, tree));

@@ -4,7 +4,7 @@ use super::*;
 fn the_glass_setting_shows_only_where_it_does_something() {
     assert!(!Harness::new().says("Glass"), "the host draws none");
 
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_watched::<PreferenceSourcesWatch>(&HostPreferenceSources {
         effects: HostEffects::Slow,
         ..Default::default()

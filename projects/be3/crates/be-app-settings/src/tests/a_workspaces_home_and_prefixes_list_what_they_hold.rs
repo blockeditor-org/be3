@@ -20,7 +20,7 @@ fn a_workspaces_home_and_prefixes_list_what_they_hold() {
         Uuid::from_u128(0x21),
         Uuid::from_u128(0x22),
     );
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_block_type(PrefixRegistryContent::CONTENT_TYPE);
     host.set_editable(true);
     let mut prefixes = BeuiTest::<PrefixesRoot>::new(OwnedEditor::new(host, kind));
@@ -46,7 +46,7 @@ fn a_workspaces_home_and_prefixes_list_what_they_hold() {
         Uuid::from_u128(0x31),
         Uuid::from_u128(0x32),
     );
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_block_type(HomeContent::CONTENT_TYPE);
     host.set_editable(true);
     let mut shown = BeuiTest::<HomeRoot>::new(OwnedEditor::new(host, home));

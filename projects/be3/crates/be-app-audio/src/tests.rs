@@ -50,7 +50,7 @@ fn editor() -> (BeuiTest<AudioRoot>, Editor) {
 
 fn editor_of(track: be_type_audio::AudioContent) -> (BeuiTest<AudioRoot>, Editor) {
     let block = Uuid::new_v4();
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_editable(true);
     let owner = OwnedEditor::new(host.clone(), block);
     let editor = *owner;

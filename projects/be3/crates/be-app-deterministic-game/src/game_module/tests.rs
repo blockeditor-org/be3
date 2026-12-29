@@ -15,7 +15,7 @@ const ACCOUNT: Uuid = Uuid::from_u128(0x6761_6d65_2d74_6573_742d_6163_636f_756e)
 
 fn editor(module: Vec<u8>) -> (BeuiTest<GameModuleRoot>, Editor) {
     let block = Uuid::new_v4();
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_editable(true);
     host.set_client_id(ACCOUNT);
     let owner = OwnedEditor::new(host.clone(), block);

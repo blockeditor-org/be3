@@ -16,7 +16,7 @@ pub(super) type Settings = LayeredSettings<DisplaySettings>;
 pub fn DisplaySettingsView(editor: Editor, settings: Settings) -> NodeId {
     let read_only = create_memo(move || !editor.editable().get());
     let merged = settings.effective();
-    let desktop = Desktop::of(editor.host());
+    let desktop = Desktop::of(editor);
     let offered = desktop.displays().is_some().signal();
     let displays = desktop.displays().or_default().signal();
     let ids = create_memo(move || {

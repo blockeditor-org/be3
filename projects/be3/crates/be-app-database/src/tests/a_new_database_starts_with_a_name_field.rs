@@ -5,8 +5,8 @@ use be_type_database::database_schema::DatabaseSchemaContent;
 
 #[test]
 fn a_new_database_starts_with_a_name_field() {
-    let host = EditorHost::default();
-    let creation = Creation::new(CreationCore::new(host.clone(), CreationCore::MAIN));
+    let host = Editor::default();
+    let creation = Creation::new(Creation::new(host.clone(), Creation::MAIN));
 
     let id = DatabaseRoot::create_block(&creation).unwrap();
 

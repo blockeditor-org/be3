@@ -24,7 +24,7 @@ mod zooming_stops_the_view_following_its_fit_until_fit_is_pressed;
 
 fn editor() -> (BeuiTest<PanZoomRoot>, Editor) {
     let block = Uuid::new_v4();
-    let host = EditorHost::default();
+    let host = Editor::default();
     host.set_editable(true);
     let owner = OwnedEditor::new(host, block);
     let editor = *owner;

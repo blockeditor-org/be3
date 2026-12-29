@@ -77,7 +77,7 @@ impl PowerChoice {
     pub(crate) fn new(editor: Editor) -> Self {
         Self {
             editor,
-            available: Desktop::of(editor.host()).power().or_default().signal(),
+            available: Desktop::of(editor).power().or_default().signal(),
             confirming: create_signal(PowerAction::LogOut),
             asking: create_signal(false),
         }
@@ -89,7 +89,7 @@ impl PowerChoice {
         }
         match action {
             PowerAction::Lock | PowerAction::Suspend => {
-                Desktop::of(self.editor.host()).request_power(action)
+                Desktop::of(self.editor).request_power(action)
             }
             _ => {
                 self.confirming.set(action);
@@ -151,7 +151,7 @@ pub(crate) fn PowerDialog(choice: PowerChoice) -> NodeId {
     let dismiss = move || asking.set(false);
     let confirm = move || {
         asking.set(false);
-        Desktop::of(editor.host()).request_power(confirming.get_untracked());
+        Desktop::of(editor).request_power(confirming.get_untracked());
     };
     view! {
         <Dialog

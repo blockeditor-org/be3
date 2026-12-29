@@ -219,10 +219,10 @@ impl Account {
 }
 
 async fn send<T: DeserializeOwned>(
-    host: EditorHost,
+    editor: Editor,
     request: Request,
 ) -> Option<Result<T, BoatError>> {
-    let response = match host.fetch(request).await? {
+    let response = match editor.fetch(request).await? {
         Ok(response) => response,
         Err(failure) => return Some(Err(BoatError::Offline(failure.to_string()))),
     };
@@ -244,13 +244,13 @@ async fn send<T: DeserializeOwned>(
 
 /// Whose key it is: `GET /me`, answered with the login and display name.
 pub(crate) fn me(
-    host: &EditorHost,
+    editor: Editor,
     account: &Account,
 ) -> impl Future<Output = Option<Result<String, BoatError>>> + 'static {
     let request = account.request(Request::get(format!("{API}/me")));
-    let host = host.clone();
+    let editor = editor;
     async move {
-        let me: Me = match send(host, request).await? {
+        let me: Me = match send(editor, request).await? {
             Ok(me) => me,
             Err(error) => return Some(Err(error)),
         };
@@ -267,7 +267,7 @@ pub(crate) fn me(
 /// Every sandbox the account shows, through the pages of `GET /sandboxes`, with the block's
 /// filters, and whether more were listed than `PAGES` pages hold.
 pub(crate) fn sandboxes(
-    host: &EditorHost,
+    editor: Editor,
     account: &Account,
     name_prefix: &str,
     label: Option<(&str, &str)>,
@@ -279,7 +279,7 @@ pub(crate) fn sandboxes(
     if let Some((key, value)) = label {
         query.push_str(&format!("&label={}", encoded(&format!("{key}={value}"))));
     }
-    let host = host.clone();
+    let editor = editor;
     let account = account.clone();
     async move {
         let mut listed = Vec::new();
@@ -290,7 +290,7 @@ pub(crate) fn sandboxes(
                 .map(|cursor| format!("&cursor={}", encoded(cursor)))
                 .unwrap_or_default();
             let request = account.request(Request::get(format!("{API}/sandboxes?{query}{after}")));
-            let page: SandboxPage = match send(host.clone(), request).await? {
+            let page: SandboxPage = match send(editor, request).await? {
                 Ok(page) => page,
                 Err(error) => return Some(Err(error)),
             };
@@ -317,7 +317,7 @@ pub(crate) enum Action {
 /// `POST /sandboxes/{id}/resume` or `/stop`. boat answers once it has started either; the
 /// list shows how it goes.
 pub(crate) fn act(
-    host: &EditorHost,
+    editor: Editor,
     account: &Account,
     sandbox: &str,
     action: Action,
@@ -333,8 +333,8 @@ pub(crate) fn act(
         )))
         .header("Content-Type", "application/json")
         .with_body(b"{}".to_vec());
-    let host = host.clone();
-    async move { Some(send::<Ignored>(host, request).await?.map(|_| ())) }
+    let editor = editor;
+    async move { Some(send::<Ignored>(editor, request).await?.map(|_| ())) }
 }
 
 /// What a command run in a sandbox answered.
@@ -375,7 +375,7 @@ impl Ran {
 /// at most `timeout` seconds. boat keeps every command and its output, so no secret goes in
 /// one: secrets go in files (`write_file`).
 pub(crate) fn command(
-    host: &EditorHost,
+    editor: Editor,
     account: &Account,
     sandbox: &str,
     command: &str,
@@ -389,13 +389,13 @@ pub(crate) fn command(
         )))
         .header("Content-Type", "application/json")
         .with_body(body.to_string().into_bytes());
-    let host = host.clone();
-    async move { Some(send::<Ran>(host, request).await?.and_then(Ran::succeeded)) }
+    let editor = editor;
+    async move { Some(send::<Ran>(editor, request).await?.and_then(Ran::succeeded)) }
 }
 
 /// `PUT /sandboxes/{id}/files`: writes `content` to `path`, under `/home/user` or `/tmp`.
 pub(crate) fn write_file(
-    host: &EditorHost,
+    editor: Editor,
     account: &Account,
     sandbox: &str,
     path: &str,
@@ -409,8 +409,8 @@ pub(crate) fn write_file(
         )))
         .header("Content-Type", "application/json")
         .with_body(body.to_string().into_bytes());
-    let host = host.clone();
-    async move { Some(send::<Ignored>(host, request).await?.map(|_| ())) }
+    let editor = editor;
+    async move { Some(send::<Ignored>(editor, request).await?.map(|_| ())) }
 }
 
 #[derive(Deserialize)]
@@ -421,7 +421,7 @@ struct UploadUrl {
 /// Writes `bytes` to `path` however large: `POST /sandboxes/{id}/files/upload-url`, then the
 /// bytes `PUT` to the URL it answers, which takes no key.
 pub(crate) fn upload(
-    host: &EditorHost,
+    editor: Editor,
     account: &Account,
     sandbox: &str,
     path: &str,
@@ -435,9 +435,9 @@ pub(crate) fn upload(
         )))
         .header("Content-Type", "application/json")
         .with_body(body.to_string().into_bytes());
-    let host = host.clone();
+    let editor = editor;
     async move {
-        let upload: UploadUrl = match send(host.clone(), request).await? {
+        let upload: UploadUrl = match send(editor, request).await? {
             Ok(upload) => upload,
             Err(error) => return Some(Err(error)),
         };
@@ -449,7 +449,7 @@ pub(crate) fn upload(
         let put = Request::put(upload.url)
             .header("Content-Type", "application/octet-stream")
             .with_body(bytes);
-        let response = match host.fetch(put).await? {
+        let response = match editor.fetch(put).await? {
             Ok(response) => response,
             Err(failure) => return Some(Err(BoatError::Offline(failure.to_string()))),
         };

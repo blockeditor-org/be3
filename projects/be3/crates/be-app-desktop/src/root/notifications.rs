@@ -115,7 +115,7 @@ impl DesktopNotifications {
         });
         let expiry = create_timer(move || shared.try_value().and_then(|shared| shared.tick()));
         shared.with(|shared| shared.expiry.replace(Some(expiry)));
-        let desktop = Desktop::of(editor.host());
+        let desktop = Desktop::of(editor);
         let inbox = desktop.notifications().or_default().signal();
         create_effect(move || {
             let inbox = inbox.get();
@@ -261,7 +261,7 @@ impl Shared {
         let moved = *self.reported.borrow() != kept;
         if received.is_some() || !signals.is_empty() || moved {
             self.reported.replace(kept.clone());
-            Desktop::of(self.editor.host()).report_notifications(NotificationReport {
+            Desktop::of(self.editor).report_notifications(NotificationReport {
                 received,
                 signals,
                 kept,

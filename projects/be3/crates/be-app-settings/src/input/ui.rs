@@ -25,7 +25,7 @@ type DeviceKey = (String, u32, u32);
 #[component]
 pub fn InputSettingsView(editor: Editor, settings: Settings) -> NodeId {
     let read_only = create_memo(move || !editor.editable().get());
-    let desktop = Desktop::of(editor.host());
+    let desktop = Desktop::of(editor);
     let devices = desktop.pointer_devices().or_default().signal();
     let displays = desktop.displays().or_default().signal();
     let effective = settings.effective();
