@@ -281,7 +281,7 @@ over its windows as layers of the same surface clipped to each
 - **Passive** (default): the editor keeps every click. Promoting it to
   `ChildMode::Active` (a double-click, an Edit button) hands it input; the
   host takes that away on a click outside. Each promotion has the next serial of its
-  placer's, and the child's status names the one taken back (`ChildState::left`), so
+  placer's (be-sdk's `Entered`), and the child's status names the one taken back, so
   the placer can't go on believing that it is inside, whatever order the two hear of
   each other in, and a click on a child taken back promotes it again. An Escape the placer does not
   handle takes back only the frame the child took over, keeping it active and
