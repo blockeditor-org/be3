@@ -65,7 +65,7 @@ fn refused(message: &str) -> ServerError {
     ServerError::Refused(ErrorCode::PermissionDenied, message.into())
 }
 
-fn encode_admits(admits: Admits) -> &'static str {
+pub(crate) fn encode_admits(admits: Admits) -> &'static str {
     match admits {
         Admits::Members => "members",
         Admits::Anyone => "anyone",
@@ -73,7 +73,7 @@ fn encode_admits(admits: Admits) -> &'static str {
     }
 }
 
-fn decode_admits(value: &str) -> Result<Admits, ServerError> {
+pub(crate) fn decode_admits(value: &str) -> Result<Admits, ServerError> {
     match value {
         "members" => Ok(Admits::Members),
         "anyone" => Ok(Admits::Anyone),

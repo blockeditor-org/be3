@@ -30,16 +30,18 @@ checked-in `schema.lock`. The marks say what is frozen; what follows is the same
   block (contacts, link codes, retired keys);
 - the server's SQLite database, passkey rows among it, its objects and backups;
 - `.block` files;
-- on a device, `be-refs.sqlite3` but for what "Not frozen" names of it, and `accounts.sqlite3`, which
+- on a device, `be-refs.sqlite3` but for what "What is not frozen" names of it, and `accounts.sqlite3`, which
   holds the accounts and their identities' secrets. A local account has no server: its heads,
   summaries, keys, objects and logs are in the refs database and nowhere else.
 
-**Not frozen.**
+## What is not frozen
 
 - databases and canvases, which are to be next (projects/be3/plans/freezing_block_types.md), and every
   other block type, terminals, PDFs, audio and video among them: a text keeps its reference to one,
   whose content may not survive an update. Such a block is marked as early in its tab and where it is
   offered, but for what no one picks, such as settings;
+- what an app writes to a block's signed log: `Said::bytes` is that app's own format, so a chat's
+  messages may stop reading, though who wrote each and when still does;
 - what a device or a person has set up: settings, profiles and their display and input settings, an
   organization's policies, sessions and tabs. A frozen workspace's metadata names some of them by a key
   that is frozen (its row prefixes, its tags, its home and its settings), so a later build finds the block,
@@ -78,6 +80,8 @@ A frozen format changes only by adding to it:
   `be_lib_sqlite_schema::Database::prepare` adds them to an existing database on open. A table or
   column dropped, renamed, retyped or split, or a value written another way, needs a step
   (below).
+  The words and numbers be-server writes into columns by hand (an access, a role, a kind) and the
+  table numbers of be-refs.sqlite3 (`Table`) never change: a test in each crate writes them out.
 - **`Schema` types** (commits, manifests, metadata, the refs database's rows, documents and
   their registers). One marked `#[schema(frozen)]` changes only as
   be-wasm-schema says and checks. A frozen type holds only frozen types, so freezing a

@@ -56,7 +56,7 @@ Frozen formats (projects/be3/guides/frozen_formats.md). Every later build must r
   - the encoding (be-wasm-schema) and how a document splits into parts (be-lib-parts)
   - how keys are derived and bytes sealed, signed and hashed (be-block-keys), parts packed and sealed (be-block-store) and a backup sealed (be-server)
   - the ids in `schema.lock`, and those of metadata keys and block types
-  - an enum marked `closed`, what a signature covers (`SignedBytes`, `Reduced`), and the row keys and table numbers of be-block-client's refs.rs
+  - an enum marked `closed`, what a signature covers (`SignedBytes`, `Reduced`), and the row keys and table numbers of be-block-client's refs.rs, and the words in be-server's columns
 - Only gains fields and cases, every other type marked `#[schema(frozen)]`:
   - documents: be-type-text; `Folder`, `Workspace` and `FileHeader` in be-type-workspace; `ImageHeader` in be-type-image
   - be-block-commit, be-block-content's metadata, access logs (be-block-keys, be-block-graph), the account's block (be-block)

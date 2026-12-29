@@ -32,12 +32,12 @@ fn an_unnamed_objects_row_goes_if_damaged_and_stays_if_newer() {
     };
     let valued = |object, value| Row {
         value: Some(value),
-        ..row(Table::Unnamed, &ledger.key(&object), &noted)
+        ..row!(Table::Unnamed, &ledger.key(&object), &noted)
     };
     let stay = vec![
         Row {
             key: row_key(&later),
-            ..row(Table::Unnamed, &ledger.key(&newer), &noted)
+            ..row!(Table::Unnamed, &ledger.key(&newer), &noted)
         },
         valued(newer, vec![0xff]),
     ];
