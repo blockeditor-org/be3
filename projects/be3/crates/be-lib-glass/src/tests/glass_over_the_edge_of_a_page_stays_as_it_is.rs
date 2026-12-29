@@ -11,7 +11,10 @@ fn glass_over_the_edge_of_a_page_stays_as_it_is() {
         };
         let bar = slab(vec![pane(4.0, 10.0, 248.0, 40.0, look)]);
         let alone = bench().drawn(halves, std::slice::from_ref(&bar));
-        let over = bench().drawn(halves, &[slab(vec![page_edge(240.0, GlassSide::Left)]), bar]);
+        let over = bench().drawn(
+            halves,
+            &[slab(vec![page_edge(240.0, GlassSide::Left)]), bar],
+        );
         let far = (240.0 - REACH) as u32 - 8;
         for (x, y) in (0..SIZE.1).flat_map(|y| (0..far).map(move |x| (x, y))) {
             assert_eq!(at(&over, x, y), at(&alone, x, y), "at {x}, {y}");

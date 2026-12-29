@@ -298,6 +298,9 @@ fn stained(c: vec3f, stain: f32) -> vec3f {
 }
 
 struct Traced { color: vec3f, hit: bool };
+// Whether the flat of a plate is there, a little of its bevel's end too: a ray that meets where the two
+// meet would otherwise go either way from pixel to pixel.
+fn inPlate(at: vec2f, piece: u32) -> bool { return within(at, piece) < pieces[piece].shape.x * -0.98; }
 fn trace(dir: vec3f, slab: u32) -> Traced {
   var ro = vec3f(0.0);
   var rd = dir;
@@ -318,7 +321,7 @@ fn trace(dir: vec3f, slab: u32) -> Traced {
     tinted = P.shape.w;
     around = P.around.rgb;
     // A plate keeps its own colour: nothing is reflected over it.
-    if (P.shape.z > 0.5 && abs(n.z) > 0.9999 && within(p.xy, h.piece) < -P.shape.x) {
+    if (P.shape.z > 0.5 && abs(n.z) > 0.9999 && inPlate(p.xy, h.piece)) {
       return Traced(sum + left * P.plate.rgb, true);
     }
     let fr = fresnel(-dot(rd, n));
@@ -356,7 +359,7 @@ fn trace(dir: vec3f, slab: u32) -> Traced {
       let e = ro + rd * ex.x;
       left *= exp(-P.absorption.rgb * (ex.x + 1.35 * (edge + clamp(1.0 - abs(ex.w), 0.0, 1.0))));
       // The front of a plate, seen from inside the glass.
-      if (P.shape.z > 0.5 && ex.w < -0.9999 && within(e.xy, h.piece) < -P.shape.x) {
+      if (P.shape.z > 0.5 && ex.w < -0.9999 && inPlate(e.xy, h.piece)) {
         return Traced(sum + left * P.plate.rgb, true);
       }
       let out = refract(rd, -ex.yzw, IOR);
