@@ -962,11 +962,6 @@ pub(super) fn AddAccountDialog(
         });
     };
     let choose = Callback::new(move |()| selection.set(None));
-    on_back(editing, move |gesture| {
-        if gesture == beui::BackGesture::Invoked {
-            choose.call(());
-        }
-    });
     view! {
         <Dialog
             open=true
@@ -1041,7 +1036,7 @@ pub(super) fn AddAccountDialog(
                     </List>
                 </Show>
                 <Show value={editing}>
-                    <Form on_submit={submit}>
+                    <KeepingForm back={choose} on_submit={submit}>
                         <Show value={local}>
                             <List spacing=Space::Xl>
                                 <Text color=TextColor::Muted>{kept}</Text>
@@ -1086,7 +1081,7 @@ pub(super) fn AddAccountDialog(
                                 "Next, you’ll sign in or create an account in your browser."
                             </Text>
                         </Show>
-                    </Form>
+                    </KeepingForm>
                 </Show>
                 <Show value={waiting}>
                     <List spacing=Space::Xl>
@@ -1163,6 +1158,25 @@ pub(super) fn AddAccountDialog(
                 </Show>
             </List>
         </Dialog>
+    }
+}
+
+/// What an account's place asks, once chosen. Escape, back and a press outside go `back` to the
+/// choice rather than close the dialog. It hears them itself, as what is inside the dialog: the
+/// component the `Dialog` is the root of is beneath it, and hears none.
+#[component]
+fn KeepingForm(
+    back: Callback<()>,
+    on_submit: Callback<()>,
+    #[prop(children)] fields: Build<Children<ListItem>>,
+) -> NodeId {
+    on_back(true, move |gesture| {
+        if gesture == beui::BackGesture::Invoked {
+            back.call(());
+        }
+    });
+    view! {
+        <Form on_submit fields />
     }
 }
 

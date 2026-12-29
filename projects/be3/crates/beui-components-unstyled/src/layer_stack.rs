@@ -465,7 +465,8 @@ pub fn use_layer(spec: LayerSpec, overlay: NodeRef) -> LayerReports {
 /// Within the layer it sits in, the latest enabled handler hears back, Escape, a press outside
 /// and an ask to close before the layer itself, so all of them play the same slide-away. In a
 /// component it belongs to the component's node, and counts only while that is shown; outside
-/// one, to the document's own content.
+/// one, to the document's own content. A component whose root is an overlay (a `Dialog`) sits in
+/// the layer beneath it, so one inside the overlay is what goes a step back in it.
 pub fn on_back<M1>(
     enabled: impl beui_view::reactive::IntoPropValue<Prop<bool>, M1>,
     handler: impl Fn(BackGesture) + 'static,

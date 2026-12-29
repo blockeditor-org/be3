@@ -16,6 +16,17 @@ fn add_an_account(host: &mut HostTest, painted: &str) {
     host.snapshot(&format!(
         "{painted}_asks_a_remote_account_for_server_and_gateway"
     ));
+    // Each goes a step back, to where to keep it, and only from there closes the dialog.
+    for back in [&["key", "Escape"][..], &["back"], &["click", "10,400"]] {
+        host.wait("#account.server");
+        host.run(back);
+        host.wait("#account.local");
+        host.gone("#account.server");
+        host.click("#account.custom");
+    }
+    host.click("#account.cancel");
+    host.gone("Dialog \"Connect to server\"");
+    assert!(!host.tree().contains("#account.local"));
 }
 
 #[test]
