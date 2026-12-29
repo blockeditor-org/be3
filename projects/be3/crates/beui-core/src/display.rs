@@ -8,6 +8,7 @@ use crate::fade::Fade;
 use crate::filter::Filter;
 use crate::node::SpaceId;
 use crate::painter::{Shape, placed_shape};
+use crate::round::Round;
 use beui_types::NodeId;
 use beui_types::{Rect, Vec2};
 
@@ -18,6 +19,9 @@ pub enum Group {
         scale: f32,
     },
     Clip(Rect),
+    /// Clips what it holds to a rect with round corners, or a turned one. What draws itself on the
+    /// GPU (`Shape::Drawing`) it clips to the rect around that.
+    Round(Round),
     Scroll {
         space: SpaceId,
         viewport: Rect,
@@ -48,6 +52,7 @@ impl Group {
         match *self {
             Self::Transform { offset, scale } => scaled(scale).translate(offset),
             Self::Clip(clip) => rect.intersect(clip),
+            Self::Round(round) => rect.intersect(round.bounds()),
             Self::Scroll {
                 viewport,
                 offset,
@@ -91,6 +96,10 @@ impl Group {
                 let held = crate::context::shape_clip(shape);
                 *held = held.intersect(clip);
             }
+            Self::Round(round) => {
+                let held = crate::context::shape_clip(shape);
+                *held = held.intersect(round.bounds());
+            }
             Self::Scroll {
                 viewport,
                 offset,
@@ -106,13 +115,22 @@ impl Group {
         }
     }
 
+    fn place_round(&self, round: Round) -> Round {
+        match *self {
+            Self::Transform { offset, scale } | Self::Scroll { offset, scale, .. } => {
+                round.scaled(scale, offset)
+            }
+            Self::Clip(_) | Self::Round(_) | Self::Mask { .. } | Self::Filter(_) => round,
+        }
+    }
+
     pub fn place_fade(&self, fade: Fade) -> Fade {
         match *self {
             Self::Transform { offset, scale } | Self::Scroll { offset, scale, .. } => {
                 fade.scaled(scale, offset)
             }
             Self::Mask { fade: mask, .. } => mask.within(fade),
-            Self::Clip(_) | Self::Filter(_) => fade,
+            Self::Clip(_) | Self::Round(_) | Self::Filter(_) => fade,
         }
     }
 }
@@ -278,6 +296,13 @@ impl Display {
                         fade,
                         into,
                     ),
+                    Group::Round(round) => {
+                        let round = round.translate(at);
+                        let clip = clip.intersect(round.bounds());
+                        let mut held = Vec::new();
+                        self.flatten_parts(inner, at, clip, fade, &mut held);
+                        push_round(into, round, held);
+                    }
                     Group::Scroll {
                         viewport,
                         offset,
@@ -332,13 +357,18 @@ impl Display {
     ) {
         let mut scaled = Vec::new();
         self.flatten_parts(parts, Vec2::ZERO, Rect::EVERYTHING, Fade::NONE, &mut scaled);
-        Flat::placed(scaled, into, &mut |mut shape, inner| {
-            scale_shape(&mut shape, scale);
-            (
-                placed_shape(&shape, at, clip),
-                fade.within(inner.scaled(scale, at)),
-            )
-        });
+        Flat::placed(
+            scaled,
+            into,
+            &mut |mut shape, inner| {
+                scale_shape(&mut shape, scale);
+                (
+                    placed_shape(&shape, at, clip),
+                    fade.within(inner.scaled(scale, at)),
+                )
+            },
+            &|round| round.scaled(scale, at),
+        );
     }
 
     pub fn same_tree(&self, other: &Self) -> bool {
@@ -347,11 +377,12 @@ impl Display {
 }
 
 /// A window's shapes in paint order, each with the edge fade it is drawn
-/// under, and the groups an opacity composites as one.
+/// under, the groups an opacity composites as one, and what a `Round` clips.
 #[derive(Clone)]
 pub enum Flat {
     Shape(Shape, Fade),
     Group(f32, Vec<Flat>),
+    Round(Round, Vec<Flat>),
 }
 
 impl Flat {
@@ -359,7 +390,7 @@ impl Flat {
         for item in items {
             match item {
                 Self::Shape(shape, _) => into.push(shape),
-                Self::Group(_, inner) => Self::shapes(inner, into),
+                Self::Group(_, inner) | Self::Round(_, inner) => Self::shapes(inner, into),
             }
         }
     }
@@ -368,6 +399,7 @@ impl Flat {
         items: Vec<Flat>,
         into: &mut Vec<Flat>,
         place: &mut impl FnMut(Shape, Fade) -> (Shape, Fade),
+        place_round: &impl Fn(Round) -> Round,
     ) {
         for item in items {
             match item {
@@ -377,8 +409,13 @@ impl Flat {
                 }
                 Self::Group(opacity, inner) => {
                     let mut grouped = Vec::new();
-                    Self::placed(inner, &mut grouped, place);
+                    Self::placed(inner, &mut grouped, place, place_round);
                     push_group(into, opacity, grouped);
+                }
+                Self::Round(round, inner) => {
+                    let mut held = Vec::new();
+                    Self::placed(inner, &mut held, place, place_round);
+                    push_round(into, place_round(round), held);
                 }
             }
         }
@@ -396,6 +433,12 @@ fn push_group(into: &mut Vec<Flat>, opacity: f32, grouped: Vec<Flat>) {
         true => into.extend(grouped),
         false if grouped.is_empty() || opacity <= 0.0 => {}
         false => into.push(Flat::Group(opacity, grouped)),
+    }
+}
+
+fn push_round(into: &mut Vec<Flat>, round: Round, held: Vec<Flat>) {
+    if !held.is_empty() {
+        into.push(Flat::Round(round, held));
     }
 }
 
@@ -530,12 +573,18 @@ impl Layer {
                     layer.flatten_faded(&mut inner);
                 }
                 let mut placed = Vec::new();
-                Flat::placed(inner, &mut placed, &mut |mut shape, fade| {
-                    group.place_shape(&mut shape);
-                    (shape, group.place_fade(fade))
-                });
+                Flat::placed(
+                    inner,
+                    &mut placed,
+                    &mut |mut shape, fade| {
+                        group.place_shape(&mut shape);
+                        (shape, group.place_fade(fade))
+                    },
+                    &|round| group.place_round(round),
+                );
                 match *group {
                     Group::Mask { opacity, .. } => push_group(into, opacity, placed),
+                    Group::Round(round) => push_round(into, round, placed),
                     _ => into.extend(placed),
                 }
             }

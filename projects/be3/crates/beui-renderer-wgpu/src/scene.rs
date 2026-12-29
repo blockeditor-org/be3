@@ -8,13 +8,15 @@ use be_lib_stable_hash::HashMap;
 use beui_core::draw::Turn;
 use beui_types::geometry::Region;
 use beui_types::{Image, ImageId, Vec2};
-use beui_vello::vello_common::kurbo::{Affine, BezPath, PathEl, Rect, Shape, Stroke, flatten};
+use beui_vello::vello_common::kurbo::{
+    Affine, BezPath, PathEl, Point, Rect, Shape, Stroke, flatten,
+};
 use beui_vello::vello_common::paint::{ImageSource, PaintType, TextureRegion, Tint};
 use beui_vello::vello_common::peniko::{BlendMode, Fill};
 use beui_vello::{Canvas, Fade};
 use vello_gpu::{Scene, TextureBindings, TextureId, geometry::RectU16};
 
-use crate::Space;
+use crate::{Rounding, Space};
 
 /// The coverage glyph atlas, the colour glyph atlas, and the first of the images.
 const COVERAGE: TextureId = TextureId(1);
@@ -295,9 +297,8 @@ pub(crate) fn hole(space: &Space, item: &Item, origin: Vec2, size: (u32, u32)) -
     ];
     let [left, top, right, bottom] =
         crate::overlap(shifted(*rect, shift), punchable(space, item, origin, size));
-    let whole = [left, top, right, bottom]
-        .iter()
-        .all(|edge| edge.fract() == 0.0);
+    let area = [left, top, right, bottom];
+    let whole = area.iter().all(|edge| edge.fract() == 0.0) && held(space, area, origin);
     whole.then(|| {
         [
             left as u32,
@@ -311,6 +312,34 @@ pub(crate) fn hole(space: &Space, item: &Item, origin: Vec2, size: (u32, u32)) -
 /// Whether `item` is a punch that needs a layer.
 pub(crate) fn ragged(space: &Space, item: &Item, origin: Vec2, size: (u32, u32)) -> bool {
     matches!(item, Item::Punch { .. }) && hole(space, item, origin, size).is_none()
+}
+
+/// `space`'s rounds in the target's pixels, whose top left lies at the document's pixel `origin`.
+fn rounds(space: &Space, origin: Vec2) -> impl Iterator<Item = Rounding> + '_ {
+    let by = [-origin.x, -origin.y];
+    space.rounds.iter().map(move |round| Rounding {
+        rect: shifted(round.rect, by),
+        turn: match round.turn == Turn::NONE {
+            true => round.turn,
+            false => Turn {
+                pivot: [round.turn.pivot[0] + by[0], round.turn.pivot[1] + by[1]],
+                ..round.turn
+            },
+        },
+        ..*round
+    })
+}
+
+/// Whether none of `space`'s rounds cuts anything off `area`, some of the target's pixels.
+fn held(space: &Space, area: [f32; 4], origin: Vec2) -> bool {
+    area[0] >= area[2] || area[1] >= area[3] || rounds(space, origin).all(|round| round.holds(area))
+}
+
+/// What is within `round`, as a path.
+fn outline(round: &Rounding) -> BezPath {
+    let mut path = beui_vello::rounded_path(beui_vello::rect(round.rect), round.radii);
+    path.apply_affine(turned(Affine::IDENTITY, round.turn));
+    path
 }
 
 /// Whether a punch in `space` erases all of what it covers.
@@ -353,13 +382,18 @@ pub(crate) fn erased(space: &Space, item: &Item, origin: Vec2, size: (u32, u32))
     ));
     let mut path = beui_vello::rounded_path(beui_vello::rect(*rect), [*radius; 4]);
     path.apply_affine(turned(base, *turn));
-    let mut corners = Vec::new();
-    flatten(path, beui_vello::TOLERANCE, |element| match element {
-        PathEl::MoveTo(point) | PathEl::LineTo(point) => corners.push(point),
-        _ => {}
-    });
-    // The shape is convex, so what it holds of a line across it is one span.
-    let span = |y: f64| {
+    let corners = |path: BezPath| {
+        let mut corners = Vec::new();
+        flatten(path, beui_vello::TOLERANCE, |element| match element {
+            PathEl::MoveTo(point) | PathEl::LineTo(point) => corners.push(point),
+            _ => {}
+        });
+        corners
+    };
+    let rounds = rounds(space, origin).map(|round| corners(outline(&round)));
+    let shapes: Vec<Vec<Point>> = [corners(path)].into_iter().chain(rounds).collect();
+    // Each shape is convex, so what it holds of a line across it is one span.
+    let span = |corners: &[Point], y: f64| {
         let (mut left, mut right) = (f64::INFINITY, f64::NEG_INFINITY);
         for (one, other) in corners.iter().zip(corners.iter().cycle().skip(1)) {
             if one.y.min(other.y) > y || one.y.max(other.y) < y {
@@ -375,14 +409,21 @@ pub(crate) fn erased(space: &Space, item: &Item, origin: Vec2, size: (u32, u32))
         (left, right)
     };
     let [left, top, right, bottom] = punchable(space, item, origin, size).map(f64::from);
-    let (first, last) = corners.iter().fold((bottom, top), |(first, last), corner| {
-        (first.min(corner.y), last.max(corner.y))
+    let (first, last) = shapes.iter().fold((top, bottom), |(first, last), corners| {
+        let (least, most) = corners.iter().fold((bottom, top), |(least, most), corner| {
+            (least.min(corner.y), most.max(corner.y))
+        });
+        (first.max(least), last.min(most))
     });
     let mut rects: Vec<[u32; 4]> = Vec::new();
-    for y in first.max(top).ceil() as u32..last.min(bottom).floor().max(0.0) as u32 {
-        let (above, below) = (span(f64::from(y)), span(f64::from(y + 1)));
-        let start = above.0.max(below.0).max(left).ceil();
-        let end = above.1.min(below.1).min(right).floor();
+    for y in first.ceil() as u32..last.floor().max(0.0) as u32 {
+        let lines = shapes
+            .iter()
+            .flat_map(|corners| [y, y + 1].map(|line| span(corners, f64::from(line))));
+        let (start, end) = lines.fold((left, right), |(start, end), (from, to)| {
+            (start.max(from), end.min(to))
+        });
+        let (start, end) = (start.ceil(), end.floor());
         if start >= end {
             continue;
         }
@@ -439,6 +480,14 @@ pub(crate) fn run(
     // Each hole on a layer takes one in each rect.
     let punched = items.iter().any(|item| matches!(item, Item::Punch { .. }));
     let apart = if punched { 1 } else { APART };
+    // Only the rounds that cut some of it, since everything clipped to a path is made strips.
+    let rounds: Vec<Rounding> = rounds(space, Vec2::new(origin[0], origin[1]))
+        .filter(|round| !round.holds(extent))
+        .collect();
+    canvas.set_transform(Affine::IDENTITY);
+    for round in &rounds {
+        canvas.push_clip_path(&outline(round));
+    }
     clipped(canvas, extent, pixels, holes, apart, |canvas, drawn| {
         if !fade.fades() {
             placed(canvas, space, items, shift, textures, bound, drawn);
@@ -459,7 +508,10 @@ pub(crate) fn run(
         // Over one opaque colour the ramps need no layer: the colour drawn over the items fades
         // them.
         let colors = ramps.iter().map(|(_, reached)| beneath(*reached));
-        if !punched && let Some(colors) = colors.collect::<Option<Vec<_>>>() {
+        if !punched
+            && rounds.is_empty()
+            && let Some(colors) = colors.collect::<Option<Vec<_>>>()
+        {
             placed(canvas, space, items, shift, textures, bound, drawn);
             for ((ramp, _), color) in ramps.into_iter().zip(colors) {
                 for part in within(ramp, drawn) {
@@ -493,6 +545,9 @@ pub(crate) fn run(
             canvas.pop_clip();
         }
     });
+    for _ in &rounds {
+        canvas.pop_clip();
+    }
 }
 
 /// Fills `pixels` of the target, but for `holes`, with `color`, straight sRGB.
@@ -605,7 +660,8 @@ pub(crate) fn lays(
         let [left, top, right, bottom] = shown;
         let reach = [left.floor(), top.floor(), right.ceil(), bottom.ceil()];
         let plain = *radii == [0.0; 4] && *stroke == 0.0 && color[3] == 255 && space.opacity >= 1.0;
-        let covers = crate::overlap(shown, area) == area;
+        let covers = crate::overlap(shown, area) == area
+            && held(space, area, Vec2::new(origin[0], origin[1]));
         let laid = Laid {
             color: *color,
             faded: space.widths.iter().any(|width| *width > 0.0),

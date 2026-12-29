@@ -63,6 +63,7 @@ mod a_filter_applied_inside_a_clip_filters_only_what_the_clip_holds;
 mod a_filter_leaves_the_painting_outside_its_region_alone;
 mod a_frame_makes_only_the_pipelines_it_draws_with;
 mod a_frame_paints_its_outline_over_its_fill;
+mod a_frame_that_clips_paints_as_the_painting_does_and_cuts_a_hole_too;
 mod a_gpu_lost_between_frames_wakes_the_window_for_one;
 mod a_gpu_lost_mid_frame_is_reopened_and_paints_again;
 mod a_hole_clears_what_was_drawn_before_it_and_nothing_after;
@@ -136,7 +137,9 @@ use std::cell::RefCell;
 
 use crate::Draw;
 use crate::DrawAt;
+use beui_core::base::embed::EmbedSlot;
 use beui_core::context::Context;
+use beui_core::current::with_document;
 use beui_core::document::Document;
 use beui_core::filter::{ColorVision, Filter};
 use beui_core::painter::Painter;
@@ -147,6 +150,17 @@ use beui_view::primitives::*;
 use beui_view::reactive::*;
 
 const SIZE: u32 = 64;
+
+/// Leaves its rect to what the host shows behind the surface.
+#[component]
+fn Hole() -> NodeId {
+    let state = EmbedSlot::new().0.value();
+    with_document(move |document| {
+        let embed = document.create_embed(state);
+        document.set_embed_punch(embed, true);
+        embed.id()
+    })
+}
 
 thread_local! {
     /// How many layers the renderers of this test's thread have drawn a hole or a fade on.
@@ -453,7 +467,7 @@ impl Target {
             &self.queue,
             output.main(),
             vec2(SIZE as f32, SIZE as f32),
-            1.0,
+            context.pixels_per_point(),
             repaint,
         );
         let load = match (self.cleared, repaint) {

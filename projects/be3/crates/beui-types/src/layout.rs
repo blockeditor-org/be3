@@ -530,6 +530,9 @@ impl Corners {
             .min(self.bottom_left)
     }
 
+    /// Each held to half the shorter side by itself, so that one as round as can be leaves the others
+    /// as they are. be-lib-glass holds them all together, as CSS does: a piece it cuts off a slab's end
+    /// has round corners on one side alone, which must stay as round as the slab's.
     pub fn fitted(self, rect: Rect) -> Self {
         let limit = (rect.width().min(rect.height()) / 2.0).max(0.0);
         Self::new(

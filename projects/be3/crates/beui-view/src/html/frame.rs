@@ -64,6 +64,7 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
         opacity,
         palette,
         fade_edges,
+        clip,
         raised,
         collapsed,
         inert,
@@ -211,6 +212,9 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
             "mask-composite",
             (layers > 1).then(|| "intersect".to_owned()),
         );
+    });
+    bind(clip, move |clip| {
+        set_style(frame, "overflow", clip.then(|| "clip".to_owned()));
     });
     bind(raised, move |raised| {
         set_style(frame, "position", raised.then(|| "relative".to_owned()));
