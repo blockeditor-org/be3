@@ -1,6 +1,6 @@
 # One editor
 
-Depends on: projects/be3/plans/simpler_code.md step 1.
+Depends on: none.
 
 The interface step 2 of projects/be3/plans/simpler_code.md is to build: what an app's author sees of the
 app they write for. It is agreed to; "Building it" says what is left.
@@ -53,7 +53,8 @@ long as the `Subscription` it returns.
   is called in the turn too. The answer to an `Asked` is not held for a turn: it runs as it comes, also
   while the editor is hidden, as now.
 
-With beui, a `Live<T>` is read as any signal is, and a callback lasts as long as the scope that sets it:
+With beui, a `Live<T>` is read as any signal is. A callback lasts as long as the scope that sets it, and runs
+once the effects of what came before its event have run:
 
 ```rust
 let can_undo = editor.history(block).signal();  // a Memo, to hand to a component or a closure
