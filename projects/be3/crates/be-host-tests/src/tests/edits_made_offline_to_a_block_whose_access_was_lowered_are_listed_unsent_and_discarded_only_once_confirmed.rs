@@ -153,7 +153,7 @@ fn edits_made_offline_to_a_block_whose_access_was_lowered_are_listed_unsent_and_
     for row in self::rows(&mut host) {
         host.click(&format!("#unsent.{row}.discard"));
         host.wait(QUESTION);
-        host.click("Button \"Discard\"");
+        host.click("#host.unsent.discard.confirm");
         host.gone(&format!("#unsent.{row}.discard"));
     }
     host.wait("Label value=\"No unsent edits.\"");

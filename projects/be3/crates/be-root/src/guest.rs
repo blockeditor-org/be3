@@ -2007,7 +2007,7 @@ impl Root {
     /// as its host asks to keep display settings. It opens with its scrim, interception of
     /// Escape until it is drawn, and it closes giving Escape to whatever has the focus.
     fn settle_dialog(&self) -> Result<(), String> {
-        let mut closed = self
+        let closed = self
             .dialog
             .borrow()
             .as_ref()
@@ -2026,9 +2026,6 @@ impl Root {
                 .is_some_and(|(_, pending)| pending.get_untracked());
         if holding && asked == Some(Asked::Close) {
             asked = None;
-        }
-        if holding && matches!(closed, Some(Closed::Dismissed)) {
-            closed = None;
         }
         let open_keep = self.dialog.borrow().as_ref().and_then(|dialog| dialog.keep);
         let signs_in = self
@@ -2120,15 +2117,10 @@ impl Root {
         match &closed {
             Some(Closed::Kept(round)) => self.answer_display(*round, true),
             Some(Closed::Reverted(round)) => self.answer_display(*round, false),
-            // Dismissing the question of keeping display settings reverts them.
-            Some(Closed::Dismissed) => {
-                if let Some(round) = open_keep {
-                    self.answer_display(round, false);
-                }
+            Some(Closed::Dismissed | Closed::Confirmed | Closed::Added | Closed::Invite) | None => {
             }
-            Some(Closed::Confirmed | Closed::Added | Closed::Invite) | None => {}
         }
-        // Escape or a press on the scrim closes it, which for the question reverts at once.
+        // Escape before it is drawn closes it, which for the question reverts at once.
         if closed.is_none()
             && asked == Some(Asked::Close)
             && let Some(round) = open_keep
@@ -2307,8 +2299,6 @@ impl Root {
         let core_shown = Rc::clone(&self.core_shown);
         let closing_shown = Rc::clone(&self.closing_shown);
         let guest = self.clone();
-        let presented = Presented::of(&opening);
-        let dismissing = Rc::clone(&closed);
         let mut surface = BeuiSurface::new(
             &beui,
             DIALOG_SURFACE,
@@ -2317,18 +2307,7 @@ impl Root {
             self.redraw.heeds(),
             move || {
                 let done = Callback::new(move |how: Closed| {
-                    *closing.borrow_mut() = Some(how);
-                });
-                // Dismissed by Escape or a press on the scrim: the question of keeping display
-                // settings reverts, as be-host's does, and anything else closes as cancelled.
-                let dismissed = Callback::new(move |()| {
-                    let mut closed = dismissing.borrow_mut();
-                    if closed.is_none() {
-                        *closed = Some(match keep {
-                            Some(round) => Closed::Reverted(round),
-                            None => Closed::Dismissed,
-                        });
-                    }
+                    closing.borrow_mut().get_or_insert(how);
                 });
                 let shown = match opening {
                     Asking::KeepDisplay(asked) => {
@@ -2473,24 +2452,9 @@ impl Root {
                         }
                     }
                 };
-                // A card at its width over beui's scrim, or a sheet in a narrow window, which
-                // Escape and a press on the scrim dismiss. While it shows a secret it cannot show
-                // again (an agent's credentials, an invite or contact link), a stray press on the
-                // scrim leaves it open.
-                let secret = secret_shown.get();
-                let shows_secret =
-                    create_memo(move || secret.is_some_and(|(held, _)| held.with(Option::is_some)));
                 view! {
                     <Root clear_color=ColorRole::None>
-                        <DialogFrame
-                            open=true
-                            kind={presented.kind}
-                            size={presented.size}
-                            dismiss_on_outside_press={move || !shows_secret.get()}
-                            on_dismiss={move || dismissed.call(())}
-                        >
-                            {shown}
-                        </DialogFrame>
+                        {shown}
                     </Root>
                 }
             },
@@ -2510,33 +2474,6 @@ impl Root {
             holds_while_pending,
         });
         Ok(())
-    }
-}
-
-/// How be-host presents each of the root's dialogs: its kind and size.
-#[derive(Clone, Copy)]
-struct Presented {
-    kind: DialogKind,
-    size: DialogSize,
-}
-
-impl Presented {
-    fn of(opening: &Asking) -> Self {
-        let (kind, size) = match opening {
-            Asking::KeepDisplay(_) | Asking::ForgetAccount { .. } | Asking::Host(_) => {
-                (DialogKind::Alert, DialogSize::Small)
-            }
-            Asking::AddAccount { .. } | Asking::Invite | Asking::About => {
-                (DialogKind::Dialog, DialogSize::Small)
-            }
-            Asking::Unsent
-            | Asking::Invitations
-            | Asking::Members
-            | Asking::Agents
-            | Asking::Contacts
-            | Asking::ShareLinks => (DialogKind::Dialog, DialogSize::Large),
-        };
-        Self { kind, size }
     }
 }
 

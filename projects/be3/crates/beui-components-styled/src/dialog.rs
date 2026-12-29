@@ -41,11 +41,22 @@ pub fn Dialog(
     /// Its level (`unstyled::Dialog`'s).
     #[prop(default = LayerLevel::Normal)]
     level: Prop<LayerLevel>,
+    /// Whether a press on the scrim dismisses it (`unstyled::Dialog`'s).
+    #[prop(default = true)]
+    dismiss_on_outside_press: Prop<bool>,
     on_dismiss: Callback<()>,
     #[prop(children)] content: BuildFn<Children<ListItem>>,
 ) -> NodeId {
     view! {
-        <DialogFrame open kind size anchor level on_dismiss={on_dismiss}>
+        <DialogFrame
+            open
+            kind
+            size
+            anchor
+            dismiss_on_outside_press
+            level
+            on_dismiss={on_dismiss}
+        >
             <DialogBody
                 kind
                 title={title.clone()}
