@@ -233,7 +233,7 @@ struct Surface {
     highlighted: Signal<usize>,
     dismissed: Signal<Option<usize>>,
     completion_layer: NodeRef,
-    on_widget_press: Callback<usize, bool>,
+    on_widget_press: Callback<Option<usize>, bool>,
     on_toolbar: Callback<Option<Rect>>,
     on_submit: Callback<()>,
 }
@@ -1011,6 +1011,10 @@ fn press(cx: &Context, press: PointerPress) {
     cx.focused.set(true);
     cx.state.set_touch_mode(press.touch);
     cx.state.end_grab();
+    let block = cx.block_at(press.pos);
+    if block.is_none() {
+        cx.on_widget_press.call(None);
+    }
     if press.touch
         && let Some(handle) = cx.handle_at(press.pos)
         && (press.clicks < WORD_CLICKS || cx.on_handle(press.pos))
@@ -1022,12 +1026,12 @@ fn press(cx: &Context, press: PointerPress) {
     if !press.touch {
         cx.state.set_caret_handle(false);
     }
-    if let Some(widget) = cx.block_at(press.pos) {
+    if block.is_some() {
         // A finger may yet scroll: what it is on hears its tap or long press.
         if press.touch {
             return;
         }
-        if cx.on_widget_press.call(widget) {
+        if cx.on_widget_press.call(block) {
             cx.state.set_selecting(false);
             return;
         }
@@ -1086,9 +1090,8 @@ fn tap(cx: &Context, press: PointerPress) {
 
 /// Hands a finger's tap or long press on a block widget to it, and says whether it took it.
 fn tap_block(cx: &Context, press: PointerPress) -> bool {
-    let taken = cx
-        .block_at(press.pos)
-        .is_some_and(|widget| cx.on_widget_press.call(widget));
+    let block = cx.block_at(press.pos);
+    let taken = block.is_some() && cx.on_widget_press.call(block);
     if taken {
         cx.on_toolbar.call(None);
     }
@@ -1466,7 +1469,9 @@ pub fn TextArea(
     on_content_size: Callback<Vec2>,
     /// The menu of the emoji a `:name` typed into prose may mean, without which it stays as typed.
     emoji_menu: Option<CompletionMenu>,
-    on_widget_press: Callback<usize, bool>,
+    /// Hears the block widget pressed, and says whether it took the press; none as a press lands
+    /// beside them all.
+    on_widget_press: Callback<Option<usize>, bool>,
     on_toolbar: Callback<Option<Rect>>,
     on_submit: Callback<()>,
     on_focus_change: Callback<bool>,

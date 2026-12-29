@@ -32,9 +32,9 @@ fn a_tapped_block_widget_keeps_the_caret_where_it_is() {
                     block={move |_: usize| view! {
                         <Frame @node_ref=&block width=120.0 height=60.0 />
                     }}
-                    on_widget_press={move |_: usize| {
-                        pressed.update(|pressed| *pressed += 1);
-                        true
+                    on_widget_press={move |widget: Option<usize>| {
+                        pressed.update(|pressed| *pressed += u32::from(widget.is_some()));
+                        widget.is_some()
                     }}
                 />
             </Frame>

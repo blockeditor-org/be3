@@ -11,7 +11,7 @@ fn a_child_taking_its_placers_frame_is_asked_for_that_frame_with_its_place_as_co
     if let Some(frame) = placer.frame.as_mut() {
         frame.chrome = FrameChrome::None;
     }
-    let mut card = placed(rect((40.0, 30.0), (140.0, 90.0)), ChildMode::Active(1));
+    let mut card = placed(rect((40.0, 30.0), (140.0, 90.0)), entered(1));
     card.clip = rect((40.0, 30.0), (120.0, 90.0));
     let screen = framing_screen(&placer, &card, EditorInstanceId(9));
     assert_eq!(screen.instance, EditorInstanceId(9));

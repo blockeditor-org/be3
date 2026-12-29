@@ -1696,7 +1696,7 @@ pub(crate) fn Area(
     #[prop(default = Vec::new())] remote_cursors: Prop<Vec<unstyled::RemoteTextCursor>>,
     block: Option<RenderFn<usize, NodeId>>,
     selected_widget: Option<RenderFn<usize, NodeId>>,
-    on_widget_press: Callback<usize, bool>,
+    on_widget_press: Callback<Option<usize>, bool>,
     on_submit: Callback<()>,
 ) -> NodeId {
     view! {

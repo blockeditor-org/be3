@@ -103,8 +103,8 @@ pub use be_sdk_ui;
 pub use clock::{frame_time, instant_at, utc_offset, wall_clock};
 pub use content::{ContentGesture, LiveContent, Objects, Projected};
 pub use editor::{
-    Artifact, ChildState, ChildTarget, Creation, Editor, Fit, NewBlock, OwnedEditor, PlacedChild,
-    PointScale, Regenerate, SubregionContent, fit_content, short_id,
+    Artifact, ChildState, ChildTarget, Creation, Editor, Entered, Fit, NewBlock, OwnedEditor,
+    PlacedChild, PointScale, Regenerate, SubregionContent, fit_content, short_id,
 };
 pub use events::ShellRequest;
 pub use graph::{BlockInfo, BlockList, Search};

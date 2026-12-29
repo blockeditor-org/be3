@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn an_active_child_that_gave_its_frame_back_reads_inactive_to_its_placer() {
     // An active and a live child, both taking their placer's frame.
-    let mut children = placing(vec![up(1, ChildMode::Active(1)), up(2, ChildMode::Live)]);
+    let mut children = placing(vec![up(1, entered(1)), up(2, ChildMode::Live)]);
     children.shown[0].framing = true;
     let active = |children: &Children, index: usize| {
         children.shown[index].active(&children.revoked, &children.frame_revoked)

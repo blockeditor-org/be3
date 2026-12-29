@@ -99,7 +99,7 @@ pub fn TextArea(
     #[prop(default = true)] find: bool,
     block: Option<RenderFn<usize, NodeId>>,
     selected_widget: Option<RenderFn<usize, NodeId>>,
-    on_widget_press: Callback<usize, bool>,
+    on_widget_press: Callback<Option<usize>, bool>,
     on_focus_change: Callback<bool>,
     on_content_size: Callback<Vec2>,
     on_image_paste: Callback<PickedFile>,
@@ -261,7 +261,8 @@ pub fn DocumentMarker(marker: TextMarkerHandle) -> NodeId {
                     />
                 </Interactive>
             };
-            // A finger has all of the marker's column, up to the text: a mouse the box alone.
+            // Where fingers are the main pointer it takes presses in all of the marker's column, up
+            // to the text, else in the box alone.
             let pointer = use_main_pointer();
             let finger = create_memo(move || {
                 Area::when(pointer.get() == MainPointer::Coarse && !disabled.get())

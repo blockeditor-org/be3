@@ -42,20 +42,16 @@ pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
         })
     });
     let child = create_signal(ChildState::default());
-    let focused_embed = state.focused_embed;
-    let focused = create_memo(move || {
-        key.get()
-            .is_some_and(|key| focused_embed.get() == Some(key))
-    });
-    let mode = create_memo(move || match (focused.get(), child.get().interaction) {
-        (true, _) => ChildMode::Active(state.entered.get()),
-        (false, Some(InteractionMode::Preview)) => ChildMode::Preview,
-        (false, _) => ChildMode::Passive,
+    let active = create_memo(move || state.entered.get().mode(key.get()?));
+    let mode = create_memo(move || match (active.get(), child.get().interaction) {
+        (Some(active), _) => active,
+        (None, Some(InteractionMode::Preview)) => ChildMode::Preview,
+        (None, _) => ChildMode::Passive,
     });
     let editable = create_memo(move || {
         available.get()
             && child.get().interaction == Some(InteractionMode::Preview)
-            && !focused.get()
+            && active.get().is_none()
     });
     let icon = create_memo(move || embed.with(|embed| embed.as_ref()?.icon));
     let has_icon = create_memo(move || icon.get().is_some());
@@ -144,6 +140,9 @@ pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
                             on_cleanup(move || {
                                 if state.is_alive() {
                                     state.inner().embed_children.borrow_mut().remove(&held);
+                                    if state.entered.get_untracked().child() == Some(held) {
+                                        state.leave_embed();
+                                    }
                                 }
                             });
                             view! {
@@ -167,10 +166,8 @@ pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
                                                     sizes.insert(key.id, size);
                                                 });
                                             }
-                                            if state.focused_embed.get_untracked() == Some(key)
-                                                && next.left(state.entered.get_untracked())
-                                            {
-                                                state.focused_embed.set(None);
+                                            if state.entered.get_untracked().left(key, &next) {
+                                                state.leave_embed();
                                             }
                                         }}
                                     />

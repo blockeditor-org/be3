@@ -31,6 +31,7 @@ fn a_live_editor_works_in_place_and_a_pan_and_zoom_one_takes_the_frame_when_clic
     };
     live(&mut editor, false);
     live(&mut editor, false);
+    let entered = |serial: u64| ChildMode::Active(serial.try_into().expect("from 1"));
     let mode = |editor: &BeuiTest<CanvasRoot>| {
         let children = editor.children();
         assert_eq!(children.len(), 1, "the canvas places its one editor");
@@ -51,7 +52,7 @@ fn a_live_editor_works_in_place_and_a_pan_and_zoom_one_takes_the_frame_when_clic
 
     assert_eq!(
         mode(&editor),
-        ChildMode::Active(1),
+        entered(1),
         "clicking an editor with a camera hands it the frame"
     );
 
@@ -63,7 +64,7 @@ fn a_live_editor_works_in_place_and_a_pan_and_zoom_one_takes_the_frame_when_clic
     live(&mut editor, true);
     assert_eq!(
         mode(&editor),
-        ChildMode::Active(2),
+        entered(2),
         "the press goes on in the editor it gave the frame to, which takes nothing back"
     );
 
@@ -71,7 +72,7 @@ fn a_live_editor_works_in_place_and_a_pan_and_zoom_one_takes_the_frame_when_clic
     editor.report_children(|_, status| {
         status.interaction = InteractionMode::Live;
         status.capabilities.pan_and_zoom = true;
-        status.taken_back = 2;
+        status.taken_back = 2u64.try_into().ok();
     });
     editor.run();
     assert_eq!(mode(&editor), ChildMode::Passive);

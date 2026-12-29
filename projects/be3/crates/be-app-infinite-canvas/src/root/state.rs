@@ -23,8 +23,8 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::ValueDrag;
 use be_sdk_beui::beui::{PointerId, PointerPress, Pos2, Rect, Thumbhash, Vec2, pos2};
 use be_sdk_beui::{
-    Arrival, BlockFilter, ChildState, Editor, EditorExt, InteractionMode, LiveExt, OpenRequest,
-    ResizeMode, keep,
+    Arrival, BlockFilter, ChildState, Editor, EditorExt, Entered, InteractionMode, LiveExt,
+    OpenRequest, ResizeMode, keep,
 };
 use be_sdk_beui::{BlockParent, BlockQuery, DropAction, PickAnchor};
 use be_sdk_beui::{ContentGesture, ContentProjection};
@@ -667,9 +667,9 @@ pub(crate) struct CanvasState {
     selected: Memo<Rc<Vec<CanvasEntity>>>,
     pub(crate) entered_group: Signal<Option<Uuid>>,
     pub(crate) gesture: Signal<Option<Gesture>>,
-    pub(crate) focused_editor: Signal<Option<Uuid>>,
-    /// How many times an editor was entered (`ChildMode::Active`).
-    pub(crate) entered: Signal<u64>,
+    /// The editor that was entered, by its entity.
+    pub(crate) entered: Signal<Entered<Uuid>>,
+    pub(crate) focused_editor: Memo<Option<Uuid>>,
     pub(crate) editing_text: Signal<Option<Uuid>>,
     labels: Memo<Ready<HashMap<Uuid, BlockLabel>>>,
     types: Memo<HashMap<Uuid, Uuid>>,
@@ -688,16 +688,19 @@ impl CanvasState {
         let entities = Entities::new(content);
         let placed_content = editor.placed_content().signal();
         let in_place = editor.in_place().signal();
-        let shown = create_memo(move |before: Option<&(bool, WorldRect)>| {
+        let drawn = create_memo(move |before: Option<&(bool, Option<WorldRect>)>| {
             let worked_in = in_place.get() && placed_content.get().is_some();
             // It stays while someone works in it there, so its place and what is drawn there do
             // too: from when it is known what the canvas holds.
             match before {
-                Some((true, region)) if worked_in => (true, *region),
-                _ => (content.ready().is_ok(), entities.region()),
+                Some((true, extent)) if worked_in => (true, *extent),
+                _ => (content.ready().is_ok(), entities.extent()),
             }
         });
-        let region = create_memo(move || shown.get().1);
+        let region = create_memo(move || {
+            let frame = entities.first_frame();
+            embedded_region(frame.as_ref().map(entity_bounds), drawn.get().1)
+        });
         let profile = create_signal(CanvasProfile::default());
         let read_profile = create_signal(false);
         create_effect(move || {
@@ -734,8 +737,8 @@ impl CanvasState {
         let selected = entities.among(selection);
         let entered_group = create_signal(None);
         let gesture = create_signal(None);
-        let focused_editor = create_signal(None);
-        let entered = create_signal(0);
+        let entered = create_signal(Entered::default());
+        let focused_editor = create_memo(move || entered.get().child());
         let editing_text = create_signal(None);
         let dependencies = editor.blocks(BlockQuery::References(editor.block_id()));
         let references = create_memo(move || dependencies.get());
@@ -875,8 +878,8 @@ impl CanvasState {
             selected,
             entered_group,
             gesture,
-            focused_editor,
             entered,
+            focused_editor,
             editing_text,
             labels,
             types,
@@ -1045,9 +1048,7 @@ impl CanvasState {
     }
 
     pub(crate) fn report_child(&self, entity: Uuid, state: ChildState) {
-        if self.focused_editor.get_untracked() == Some(entity)
-            && state.left(self.entered.get_untracked())
-        {
+        if self.entered.get_untracked().left(entity, &state) {
             self.focus_editor(None);
         }
         self.cells
@@ -1064,6 +1065,9 @@ impl CanvasState {
         let Some(cells) = self.cells.try_value() else {
             return;
         };
+        if self.focused_editor.get_untracked() == Some(entity) {
+            self.focus_editor(None);
+        }
         if cells.children.borrow_mut().remove(&entity).is_some() {
             self.child_states.update(|held| {
                 held.remove(&entity);
@@ -1773,10 +1777,11 @@ impl CanvasState {
     }
 
     pub(crate) fn focus_editor(&self, entity: Option<Uuid>) {
-        if entity.is_some() {
-            self.entered.update(|entered| *entered += 1);
-        }
-        self.focused_editor.set(entity);
+        let entered = self.entered.get_untracked();
+        self.entered.set(match entity {
+            Some(entity) => entered.enter(entity),
+            None => entered.leave(),
+        });
     }
 
     pub(crate) fn edit_text(&self, entity: Option<Uuid>) {
