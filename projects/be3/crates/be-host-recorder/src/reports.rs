@@ -544,21 +544,17 @@ impl Keeper for Reports {
         self.ask(move |shared| {
             shared.write_out(true);
             shared.drop_zip();
-            let named = lock(&shared.state).recordings.clone();
-            answer(archive::write(
-                &shared.directory,
-                &reports,
-                &named,
-                archive::FULL,
-            ));
+            answer(shared.zip(&reports));
         });
     }
 
-    fn keep(&self, zip: Vec<u8>, answer: Box<dyn FnOnce(Result<PathBuf, String>) + Send>) {
+    fn keep(&self, reports: Vec<u64>, answer: Box<dyn FnOnce(Result<PathBuf, String>) + Send>) {
         self.ask(move |shared| {
             let path = shared.directory.join(ZIP);
-            let kept = shared.write(&path, &zip).map(|()| path);
-            answer(kept.map_err(|why| why.to_string()));
+            answer(shared.zip(&reports).and_then(|zip| {
+                let kept = shared.write(&path, &zip.bytes);
+                kept.map(|()| path).map_err(|why| why.to_string())
+            }));
         });
     }
 
@@ -673,6 +669,12 @@ impl Shared {
             false => self.write(&path, &serde_json::to_vec(&deleted).unwrap_or_default()),
         };
         said("which reports were deleted was not kept", kept);
+    }
+
+    /// One file with all there is of `reports`.
+    fn zip(&self, reports: &[u64]) -> Result<Zip, String> {
+        let named = lock(&self.state).recordings.clone();
+        archive::write(&self.directory, reports, &named, archive::FULL)
     }
 
     /// Deletes the file that could not be saved elsewhere (`Keeper::keep`).
@@ -810,7 +812,7 @@ impl Shared {
                 Ok(kept) => {
                     added += kept;
                     !copied
-                        && guest.kept(*kept, larges) > self.limits.long
+                        && guest.kept(part, *kept, larges) > self.limits.long
                         && guest.leave_out(LeftOut::Long)
                 }
                 Err(why) => {

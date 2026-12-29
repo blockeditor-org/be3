@@ -39,8 +39,8 @@ const PACKED: &str = "recordings.zst";
 /// pictures.
 const WITHOUT: &str = "without-recordings.txt";
 const SMALL_ONES: &str = "small-pictures.txt";
-/// The most bytes one holds as it is written: a phone's host hands it on whole, more than once in
-/// memory and once in Java's, which often has room for 256 MB in all.
+/// The most bytes one holds as it is written: a phone's host hands it on whole, in its own memory
+/// and once in Java's, which often has room for 256 MB in all.
 pub(crate) const FULL: u64 = 100 * 1000 * 1000;
 
 impl Archive {
@@ -177,12 +177,6 @@ pub(crate) fn write(
     if bytes > full {
         return Err("they are too many for one file, so save fewer at once".to_owned());
     }
-    let mut without = by_use(&newest, named);
-    let files: Vec<&[String]> = without.iter().map(|(_, of)| of.files.as_slice()).collect();
-    let recordings = logs::pack(&directory.join(LOGS), &files, full - bytes);
-    let (recordings, held) = recordings.map_err(|why| why.to_string())?;
-    without.retain(|(_, of)| of.files.iter().any(|file| !held.contains(file)));
-
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let packed = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated);
@@ -207,7 +201,11 @@ pub(crate) fn write(
         }
     }
     zip.start_file(PACKED, stored).map_err(told)?;
-    zip.write_all(&recordings).map_err(|why| why.to_string())?;
+    let mut without = by_use(&newest, named);
+    let files: Vec<&[String]> = without.iter().map(|(_, of)| of.files.as_slice()).collect();
+    let held = logs::pack(&directory.join(LOGS), &files, full - bytes, &mut zip);
+    let held = held.map_err(|why| why.to_string())?;
+    without.retain(|(_, of)| of.files.iter().any(|file| !held.contains(file)));
     let guests = without
         .iter()
         .map(|(report, of)| format!("{report} {}", of.guest));

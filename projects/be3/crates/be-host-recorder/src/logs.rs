@@ -6,7 +6,7 @@
 
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io::{BufRead as _, BufReader, ErrorKind, Read as _, Write as _},
+    io::{BufRead as _, BufReader, ErrorKind, Read as _, Write},
     path::Path,
     time::{Duration, SystemTime},
 };
@@ -210,16 +210,18 @@ const REACH: u32 = 26;
 /// What follows the length of one the disk did not hold all of.
 const CUT: &str = " cut";
 
-/// One zstd frame with the files of `guests`, each once and unpacked, and which files are in it. A
-/// guest is left out if it may not fit in what is left of `room` bytes, or of what `packed` reads,
-/// though one after it may. The guests share their libraries, fonts and frames, so together they are
+/// Writes one zstd frame to `into` with the files of `guests`, each once and unpacked, and answers
+/// which files are in it. A guest is left out if it may not fit in what is left of `room` bytes, or
+/// a file of it does not in what `packed` reads, though one after it may. The guests share their libraries, fonts and frames, so together they are
 /// far smaller than their files.
 pub(crate) fn pack<'a>(
     directory: &Path,
     guests: &[&'a [String]],
     room: u64,
-) -> std::io::Result<(Vec<u8>, BTreeSet<&'a String>)> {
-    let mut packed = zstd::stream::write::Encoder::new(Vec::new(), 3)?;
+    into: impl Write,
+) -> std::io::Result<BTreeSet<&'a String>> {
+    let counted = Counted { into, written: 0 };
+    let mut packed = zstd::stream::write::Encoder::new(counted, 3)?;
     packed.long_distance_matching(true)?;
     packed.window_log(REACH)?;
     let mut held = BTreeSet::new();
@@ -230,7 +232,7 @@ pub(crate) fn pack<'a>(
         // What is packed cannot be taken out again, and is no larger than the files are.
         let size = |name: &&String| std::fs::metadata(directory.join(name)).map(|file| file.len());
         let most: u64 = new.iter().flat_map(size).sum();
-        if packed.get_ref().len() as u64 + most > room {
+        if packed.get_ref().written + most > room {
             continue;
         }
         for name in new {
@@ -242,17 +244,37 @@ pub(crate) fn pack<'a>(
             let file = unpack([(name.clone(), file)]);
             let cut = if file.cut.is_some() { CUT } else { "" };
             let about = format!("{name} {}{cut}\n", file.recording.len());
-            unpacked += (about.len() + file.recording.len()) as u64;
-            if unpacked > PACKED {
-                return Ok((packed.finish()?, held));
+            let size = (about.len() + file.recording.len()) as u64;
+            if unpacked + size > PACKED {
+                break;
             }
+            unpacked += size;
             packed.write_all(about.as_bytes())?;
             packed.write_all(&file.recording)?;
             held.insert(name);
         }
         packed.flush()?;
     }
-    Ok((packed.finish()?, held))
+    packed.finish()?;
+    Ok(held)
+}
+
+/// Counts what goes through it.
+struct Counted<W> {
+    into: W,
+    written: u64,
+}
+
+impl<W: Write> Write for Counted<W> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let written = self.into.write(bytes)?;
+        self.written += written as u64;
+        Ok(written)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.into.flush()
+    }
 }
 
 /// The files `pack` packed, unpacked.
