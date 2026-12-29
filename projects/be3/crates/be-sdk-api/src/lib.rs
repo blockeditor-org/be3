@@ -461,8 +461,10 @@ pub mod types {
         Preview,
         /// Promoted by the user: takes input and the frame, until the host
         /// takes it back on a click outside or Escape. Promoting during a press
-        /// over the child replays that press in it.
-        Active,
+        /// over the child replays that press in it. The serial grows with each
+        /// time the user promotes it, from 1: the host takes one back
+        /// (`child-status.taken-back`) and hears a later one as asked anew.
+        Active(u64),
         /// Live from placement and never taken back: the whole of what the
         /// placer shows, such as the slide a presentation edits. Takes the
         /// frame.
@@ -2796,6 +2798,9 @@ pub mod shell_types {
         /// still opening.
         pub available: bool,
         pub active: bool,
+        /// The serial of the `child-mode.active` it is placed in, once the host
+        /// took that back: 0 for none.
+        pub taken_back: u64,
         pub interaction: InteractionMode,
         pub capabilities: EditorCapabilities,
         pub resize: ResizeMode,

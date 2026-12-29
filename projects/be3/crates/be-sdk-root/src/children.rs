@@ -227,12 +227,12 @@ pub struct Children {
     panel_reports: HashMap<(EditorInstanceId, ViewId, ChildId), PanelReport>,
     /// What the stack's instance was told last of each view's children (`stack.show-children`).
     told: HashMap<(EditorInstanceId, ViewId), Vec<ShownChild>>,
-    /// The children placed active that were taken back (`revoke`): they are passive until placed
-    /// other than active.
-    revoked: HashSet<(EditorInstanceId, ViewId, ChildId)>,
+    /// The children placed active that were taken back (`revoke`), and how they were placed then:
+    /// they are passive until placed otherwise, as where they are entered anew.
+    revoked: HashMap<(EditorInstanceId, ViewId, ChildId), ChildMode>,
     /// The children that took their placer's frame and were taken back from it (`revoke`): they
-    /// show in their place until placed other than active or live.
-    frame_revoked: HashSet<(EditorInstanceId, ViewId, ChildId)>,
+    /// show in their place until placed otherwise.
+    frame_revoked: HashMap<(EditorInstanceId, ViewId, ChildId), ChildMode>,
     /// The highest `keyboard-ask` serial of each editor's placements the root acted on.
     asked: HashMap<EditorInstanceId, u64>,
     /// Each editor's latest ask, by the child it names, until the child takes the keyboard or
@@ -1530,11 +1530,11 @@ impl Child {
     /// loading may yet join it: its placer hears of its menu once that is known.
     fn frame_state(
         &self,
-        frame_revoked: &HashSet<(EditorInstanceId, ViewId, ChildId)>,
+        frame_revoked: &HashMap<(EditorInstanceId, ViewId, ChildId), ChildMode>,
         docks: &Docks,
     ) -> Vec<u8> {
-        let owns_frame = matches!(self.placement.mode, ChildMode::Active | ChildMode::Live)
-            && !frame_revoked.contains(&(self.placer, self.view, self.child))
+        let owns_frame = matches!(self.placement.mode, ChildMode::Active(_) | ChildMode::Live)
+            && !frame_revoked.contains_key(&(self.placer, self.view, self.child))
             && self.hosted().is_some_and(|(app, editor)| {
                 let loads = || docks.docked(editor) && app.loading(main_screen(editor));
                 !self.placement.own_frame || !(docks.joined(editor) || loads())
@@ -1555,17 +1555,34 @@ impl Child {
     /// one that gave the frame back (Escape, or the framework's exit) hears it let go.
     fn active(
         &self,
-        revoked: &HashSet<(EditorInstanceId, ViewId, ChildId)>,
-        frame_revoked: &HashSet<(EditorInstanceId, ViewId, ChildId)>,
+        revoked: &HashMap<(EditorInstanceId, ViewId, ChildId), ChildMode>,
+        frame_revoked: &HashMap<(EditorInstanceId, ViewId, ChildId), ChildMode>,
     ) -> bool {
         self.takes_input(revoked)
-            && !(self.placement.mode == ChildMode::Active
-                && frame_revoked.contains(&(self.placer, self.view, self.child)))
+            && !(matches!(self.placement.mode, ChildMode::Active(_))
+                && frame_revoked.contains_key(&(self.placer, self.view, self.child)))
+    }
+
+    /// The serial it is placed active with, once that was taken back, as its placer hears it: 0
+    /// for none.
+    fn taken_back(
+        &self,
+        revoked: &HashMap<(EditorInstanceId, ViewId, ChildId), ChildMode>,
+        frame_revoked: &HashMap<(EditorInstanceId, ViewId, ChildId), ChildMode>,
+    ) -> u64 {
+        match self.placement.mode {
+            ChildMode::Active(entered) if !self.active(revoked, frame_revoked) => entered,
+            _ => 0,
+        }
     }
 
     /// Whether it takes the input where it is placed: placed to, and not taken back (`revoked`).
-    fn takes_input(&self, revoked: &HashSet<(EditorInstanceId, ViewId, ChildId)>) -> bool {
-        takes_input(self.placement.mode) && !revoked.contains(&(self.placer, self.view, self.child))
+    fn takes_input(
+        &self,
+        revoked: &HashMap<(EditorInstanceId, ViewId, ChildId), ChildMode>,
+    ) -> bool {
+        takes_input(self.placement.mode)
+            && !revoked.contains_key(&(self.placer, self.view, self.child))
     }
 }
 
@@ -2094,6 +2111,7 @@ impl Children {
                             window: None,
                             shown_in: None,
                             active: takes_input(placement.mode),
+                            taken_back: 0,
                             error: None,
                             reopens: false,
                             preview: ShownPreview::None,
@@ -2136,6 +2154,7 @@ impl Children {
                             }),
                             shown_in: None,
                             active: takes_input(placement.mode),
+                            taken_back: 0,
                             error: None,
                             reopens: false,
                             preview: ShownPreview::None,
@@ -2164,6 +2183,7 @@ impl Children {
                             window: None,
                             shown_in: None,
                             active: false,
+                            taken_back: 0,
                             error: Some(NOT_SHOWN_YET.to_owned()),
                             reopens: false,
                             preview: ShownPreview::None,
@@ -2383,6 +2403,7 @@ impl Children {
                         editor: editor.0,
                     }),
                     active: child.active(&self.revoked, &self.frame_revoked),
+                    taken_back: child.taken_back(&self.revoked, &self.frame_revoked),
                     error: match &*child.editor.showing.borrow() {
                         Showing::Failed(why) => Some(why.clone()),
                         Showing::Opening | Showing::Label | Showing::Shown { .. } => None,
@@ -2426,6 +2447,7 @@ impl Children {
                     window: None,
                     shown_in,
                     active: true,
+                    taken_back: 0,
                     error: None,
                     reopens: false,
                     preview: ShownPreview::None,
@@ -2849,8 +2871,10 @@ impl Children {
         for (placer, view) in left {
             for child in &self.shown {
                 if (child.placer, child.view) == (placer, view) && could_frame(&child.placement) {
-                    self.frame_revoked
-                        .insert((child.placer, child.view, child.child));
+                    self.frame_revoked.insert(
+                        (child.placer, child.view, child.child),
+                        child.placement.mode,
+                    );
                 }
             }
         }
@@ -2874,25 +2898,20 @@ impl Children {
         child.editor.nested.borrow().owner(inner, rest)
     }
 
-    /// Forgets that a child was taken back once it is no longer placed active: a child taken
-    /// back stays passive only while it is.
-    /// A child taken back from its placer's frame takes it again once placed other than active
-    /// or live first.
+    /// Forgets that a child, or its placer's frame, was taken back once it is no longer placed as
+    /// it was then: other than active or live, or entered anew (`ChildMode::Active`'s serial).
     fn forget_revoked(&mut self) {
         let shown = &self.shown;
-        let placed =
-            |editor: &EditorInstanceId, view: &ViewId, id: &ChildId, modes: &[ChildMode]| {
-                shown.iter().any(|child| {
-                    (child.placer, child.view, child.child) == (*editor, *view, *id)
-                        && child.placed
-                        && modes.contains(&child.placement.mode)
-                })
-            };
-        self.revoked
-            .retain(|(editor, view, id)| placed(editor, view, id, &[ChildMode::Active]));
-        self.frame_revoked.retain(|(editor, view, id)| {
-            placed(editor, view, id, &[ChildMode::Active, ChildMode::Live])
-        });
+        let placed = |editor: &EditorInstanceId, view: &ViewId, id: &ChildId, mode: ChildMode| {
+            shown.iter().any(|child| {
+                (child.placer, child.view, child.child) == (*editor, *view, *id)
+                    && child.placed
+                    && child.placement.mode == mode
+            })
+        };
+        for revoked in [&mut self.revoked, &mut self.frame_revoked] {
+            revoked.retain(|(editor, view, id), mode| placed(editor, view, id, *mode));
+        }
     }
 
     /// Takes the asks the placements just settled carry, `asking`: for each editor, its highest
@@ -2958,8 +2977,8 @@ impl Children {
         }
         let mut frames_back = Vec::new();
         for child in &self.shown {
-            let active =
-                child.placement.mode == ChildMode::Active && child.takes_input(&self.revoked);
+            let active = matches!(child.placement.mode, ChildMode::Active(_))
+                && child.takes_input(&self.revoked);
             if !active && !child.framing {
                 continue;
             }
@@ -2974,7 +2993,15 @@ impl Children {
             let escaped = pressed
                 .iter()
                 .any(|press| press.escape && Some(press.layer) == placer);
-            if outside && active && (self.revoked).insert((child.placer, child.view, child.child)) {
+            if outside
+                && active
+                && (self.revoked)
+                    .insert(
+                        (child.placer, child.view, child.child),
+                        child.placement.mode,
+                    )
+                    .is_none()
+            {
                 changed();
             }
             if (outside || escaped) && child.framing {
@@ -2985,7 +3012,12 @@ impl Children {
             for child in &self.shown {
                 if (child.placer, child.view) == (editor, view)
                     && could_frame(&child.placement)
-                    && (self.frame_revoked).insert((child.placer, child.view, child.child))
+                    && (self.frame_revoked)
+                        .insert(
+                            (child.placer, child.view, child.child),
+                            child.placement.mode,
+                        )
+                        .is_none()
                 {
                     changed();
                 }
@@ -4376,7 +4408,7 @@ fn runs_editor(mode: ChildMode) -> bool {
     matches!(
         mode,
         ChildMode::Passive
-            | ChildMode::Active
+            | ChildMode::Active(_)
             | ChildMode::Live
             | ChildMode::InPlace
             | ChildMode::Preview
@@ -4422,7 +4454,7 @@ fn beneath_covers(
 fn takes_input(mode: ChildMode) -> bool {
     matches!(
         mode,
-        ChildMode::Active | ChildMode::Live | ChildMode::InPlace
+        ChildMode::Active(_) | ChildMode::Live | ChildMode::InPlace
     )
 }
 
@@ -4670,8 +4702,8 @@ fn tab_screen(
 /// What decides which child takes a view's frame over (`framing`).
 struct Framing<'a> {
     /// The children taken back from their placers' frames, and as active children.
-    frame_revoked: &'a HashSet<(EditorInstanceId, ViewId, ChildId)>,
-    revoked: &'a HashSet<(EditorInstanceId, ViewId, ChildId)>,
+    frame_revoked: &'a HashMap<(EditorInstanceId, ViewId, ChildId), ChildMode>,
+    revoked: &'a HashMap<(EditorInstanceId, ViewId, ChildId), ChildMode>,
     /// The view of each editor that holds its content (`content_view`).
     content: &'a dyn Fn(EditorInstanceId) -> ViewId,
     /// Whether a child shows its screen, which draws the frame it takes.
@@ -4681,7 +4713,7 @@ struct Framing<'a> {
 /// Whether a child placed as `placement` would take its placer's frame over: active or live,
 /// with no frame of its own, showing some of its block.
 fn could_frame(placement: &ChildPlacement) -> bool {
-    matches!(placement.mode, ChildMode::Active | ChildMode::Live)
+    matches!(placement.mode, ChildMode::Active(_) | ChildMode::Live)
         && !placement.own_frame
         && placement.rect.is_positive()
         && matches!(placement.content, ChildContent::Block { .. })
@@ -4715,8 +4747,8 @@ fn framing(
             };
             let key = (editor, view, child.child);
             (could_frame(child)
-                && !rules.frame_revoked.contains(&key)
-                && !rules.revoked.contains(&key)
+                && !rules.frame_revoked.contains_key(&key)
+                && !rules.revoked.contains_key(&key)
                 && (rules.shows)(editor, view, child.child))
             .then_some((editor, view, child.child, block_id))
         });

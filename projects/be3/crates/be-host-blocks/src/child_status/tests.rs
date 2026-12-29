@@ -14,6 +14,7 @@ fn shown_in(child: u64, instance: u64, editor: u64) -> ShownChild {
         window: None,
         shown_in: Some(be_wasm_stack_api::OpenedIn { instance, editor }),
         active: true,
+        taken_back: 0,
         error: None,
         reopens: false,
         preview: be_wasm_stack_api::ShownPreview::None,

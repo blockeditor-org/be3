@@ -11,7 +11,7 @@ fn a_press_outside_a_child_taking_the_frame_takes_the_frame_back() {
     let taken = |children: &Children| {
         children
             .frame_revoked
-            .contains(&(EditorInstanceId(1), ViewId::MAIN, ChildId(1)))
+            .contains_key(&(EditorInstanceId(1), ViewId::MAIN, ChildId(1)))
     };
 
     // A press in it, its chrome or its content, keeps the frame.

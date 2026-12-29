@@ -14,7 +14,7 @@ fn taking_the_frame_back_takes_it_from_every_child_of_that_view() {
         assert!(
             children
                 .frame_revoked
-                .contains(&(EditorInstanceId(1), ViewId::MAIN, ChildId(id))),
+                .contains_key(&(EditorInstanceId(1), ViewId::MAIN, ChildId(id))),
             "child {id} is taken back from the frame",
         );
     }

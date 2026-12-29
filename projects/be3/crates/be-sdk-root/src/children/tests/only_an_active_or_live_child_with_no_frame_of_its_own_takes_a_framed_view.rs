@@ -21,7 +21,7 @@ fn only_an_active_or_live_child_with_no_frame_of_its_own_takes_a_framed_view() {
     let mut framed = placed(rect((0.0, 0.0), (300.0, 200.0)), ChildMode::Live);
     framed.own_frame = true;
     let screens = [child_screen(&framed, EditorInstanceId(1), 1.0, 1.0)];
-    let none = HashSet::default();
+    let none = HashMap::default();
     let main = |_| ViewId::MAIN;
     let shows = |_, _, _| true;
     let rules = |frame_revoked, revoked| Framing {
@@ -30,7 +30,7 @@ fn only_an_active_or_live_child_with_no_frame_of_its_own_takes_a_framed_view() {
         content: &main,
         shows: &shows,
     };
-    let mut own_frame = numbered(2, ChildMode::Active);
+    let mut own_frame = numbered(2, ChildMode::Active(1));
     own_frame.own_frame = true;
     let mut empty = numbered(3, ChildMode::Live);
     empty.rect = rect((0.0, 0.0), (0.0, 50.0));
@@ -39,7 +39,7 @@ fn only_an_active_or_live_child_with_no_frame_of_its_own_takes_a_framed_view() {
         own_frame,
         empty,
         numbered(4, ChildMode::InPlace),
-        numbered(5, ChildMode::Active),
+        numbered(5, ChildMode::Active(1)),
         numbered(6, ChildMode::Live),
     ])];
     // The first that may: passive, in place, framed or empty children never take it.
@@ -55,8 +55,11 @@ fn only_an_active_or_live_child_with_no_frame_of_its_own_takes_a_framed_view() {
     );
 
     // One taken back from the frame, or as an active child, leaves it to the next.
-    let mut revoked = HashSet::default();
-    revoked.insert((EditorInstanceId(1), ViewId::MAIN, ChildId(5)));
+    let mut revoked = HashMap::default();
+    revoked.insert(
+        (EditorInstanceId(1), ViewId::MAIN, ChildId(5)),
+        ChildMode::Active(1),
+    );
     let taking = framing(&placed, &screens, &rules(&revoked, &none));
     assert_eq!(taking[0].2, ChildId(6));
     let taking = framing(&placed, &screens, &rules(&none, &revoked));

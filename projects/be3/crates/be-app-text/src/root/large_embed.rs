@@ -48,7 +48,7 @@ pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
             .is_some_and(|key| focused_embed.get() == Some(key))
     });
     let mode = create_memo(move || match (focused.get(), child.get().interaction) {
-        (true, _) => ChildMode::Active,
+        (true, _) => ChildMode::Active(state.entered.get()),
         (false, Some(InteractionMode::Preview)) => ChildMode::Preview,
         (false, _) => ChildMode::Passive,
     });
@@ -113,8 +113,9 @@ pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
                                 label="Edit"
                                 @test_id={format!("text.embed.{widget}.edit")}
                                 on_click={move || {
-                                    state.focused_embed.set(key.get_untracked());
-                                    state.inner().focus_confirmed.set(false);
+                                    if let Some(key) = key.get_untracked() {
+                                        state.enter_embed(key);
+                                    }
                                 }}
                             />
                         </Show>
@@ -166,7 +167,11 @@ pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
                                                     sizes.insert(key.id, size);
                                                 });
                                             }
-                                            confirm_focus(state, key, next.active);
+                                            if state.focused_embed.get_untracked() == Some(key)
+                                                && next.left(state.entered.get_untracked())
+                                            {
+                                                state.focused_embed.set(None);
+                                            }
                                         }}
                                     />
                                 </ListItem>
@@ -179,27 +184,13 @@ pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
     }
 }
 
-fn confirm_focus(state: State, key: FocusedEmbed, active: bool) {
-    if state.focused_embed.get_untracked() != Some(key) {
-        return;
-    }
-    if active {
-        state.inner().focus_confirmed.set(true);
-        return;
-    }
-    if state.inner().focus_confirmed.get() {
-        state.focused_embed.set(None);
-        state.inner().focus_confirmed.set(false);
-    }
-}
-
-pub(crate) fn embed_is_live(state: State, key: FocusedEmbed) -> bool {
+/// Whether the block says it is only previewed where it is embedded: one that has yet to say so is
+/// entered as any other.
+pub(crate) fn embed_previews(state: State, key: FocusedEmbed) -> bool {
     state
         .inner()
         .embed_children
         .borrow()
         .get(&key)
-        .is_some_and(|child| {
-            matches!(child.interaction, Some(interaction) if interaction != InteractionMode::Preview)
-        })
+        .is_some_and(|child| child.interaction == Some(InteractionMode::Preview))
 }

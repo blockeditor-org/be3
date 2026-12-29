@@ -52,6 +52,8 @@ pub(crate) struct State {
     pub text: TextAreaState,
     pub embed_sizes: Signal<HashMap<Uuid, Vec2>>,
     pub focused_embed: Signal<Option<FocusedEmbed>>,
+    /// How many times an embed was entered (`ChildMode::Active`).
+    pub entered: Signal<u64>,
 
     pub embeds: Signal<Vec<ResolvedEmbed>>,
     pub hex_view: Signal<bool>,
@@ -76,7 +78,6 @@ pub(crate) struct Inner {
     pub dependencies: BlockList,
     pub embed_children: RefCell<HashMap<FocusedEmbed, ChildState>>,
     published_cursor: Cell<Option<TextCursor>>,
-    pub focus_confirmed: Cell<bool>,
     /// The view had the keyboard when a text of it last looked: one built anew, back from its bytes,
     /// was not given it.
     pub had_keyboard: Cell<bool>,
@@ -126,6 +127,7 @@ impl State {
             remote
         });
         let focused_embed = create_signal(None);
+        let entered = create_signal(0);
         let embed_sizes = create_signal(HashMap::new());
         let (may_edit, locked) = (
             editor.editable().signal(),
@@ -143,6 +145,7 @@ impl State {
             text,
             embed_sizes,
             focused_embed,
+            entered,
             embeds,
             hex_view,
             line_numbers,
@@ -156,7 +159,6 @@ impl State {
                 dependencies,
                 embed_children: RefCell::new(HashMap::new()),
                 published_cursor: Cell::new(None),
-                focus_confirmed: Cell::new(false),
                 had_keyboard: Cell::new(false),
                 unplaced_caret: Cell::new(0),
                 hex_pending_nibble: Cell::new(None),
@@ -208,6 +210,12 @@ impl State {
         }
     }
 
+    /// Hands the embed `key` the input, asked for anew where the host took it back unheard.
+    pub fn enter_embed(&self, key: FocusedEmbed) {
+        self.entered.update(|entered| *entered += 1);
+        self.focused_embed.set(Some(key));
+    }
+
     pub fn refresh_embeds(&self) {
         let resolved = resolve_embeds(self);
         self.embeds.set(resolved);
@@ -220,7 +228,6 @@ impl State {
         inner.hex_pending_nibble.set(None);
         inner.hex_selection_anchor.set(None);
         self.focused_embed.set(None);
-        inner.focus_confirmed.set(false);
         if next {
             self.text.close_find();
         }

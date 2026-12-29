@@ -34,7 +34,7 @@ fn a_preview_shows_its_editors_preview_view_and_keeps_its_editor_once_promoted()
     );
     assert_eq!(child.shown_preview(), ShownPreview::View);
     assert_eq!(child.picture(), None);
-    assert!(!child.takes_input(&HashSet::default()));
+    assert!(!child.takes_input(&HashMap::default()));
     // Each frame of a preview is a picture of its own, and so is each instance's and screen's.
     let screen = preview_screen_of(EditorInstanceId(3));
     let first = picture_id(1, screen, 1);
@@ -54,7 +54,7 @@ fn a_preview_shows_its_editors_preview_view_and_keeps_its_editor_once_promoted()
     let hidden = placed(place, ChildMode::Hidden);
     assert_eq!(in_view(&hidden, ViewId::PREVIEW).mode, ChildMode::Hidden);
     // A child placed to run its editor is not a preview.
-    let running = wanted(placed(place, ChildMode::Active));
+    let running = wanted(placed(place, ChildMode::Active(1)));
     assert_eq!(
         running.screen(EditorInstanceId(3)),
         main_screen(EditorInstanceId(3))
@@ -66,7 +66,7 @@ fn a_preview_shows_its_editors_preview_view_and_keeps_its_editor_once_promoted()
     let previewed = wanted(placed(place, ChildMode::Preview));
     let promoted = reconcile(
         vec![previewed],
-        vec![wanted(placed(place, ChildMode::Active))],
+        vec![wanted(placed(place, ChildMode::Active(1)))],
         &[],
     );
     assert!(promoted.opened.is_empty());
@@ -81,7 +81,7 @@ fn a_preview_shows_its_editors_preview_view_and_keeps_its_editor_once_promoted()
     *labelled.editor.showing.borrow_mut() = Showing::Label;
     let promoted = reconcile(
         vec![labelled],
-        vec![wanted(placed(place, ChildMode::Active))],
+        vec![wanted(placed(place, ChildMode::Active(1)))],
         &[],
     );
     assert_eq!(promoted.opened, vec![0]);
