@@ -50,7 +50,7 @@ fn a_seal_refused_for_a_long_name_is_saved_once_the_name_is_short_and_holds_no_o
     wait_until("owes the seal again", |shared| sends.due(shared));
     flush_and_send();
     wait_until("told nothing is wrong any more", |shared| {
-        shared.sync_error.is_none() && shared.error.is_none()
+        shared.sync_error.is_none() && shared.kept_back.is_empty()
     });
     assert!(saved(long), "the seal the server takes now was not made");
 }

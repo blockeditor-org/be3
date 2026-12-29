@@ -1,9 +1,12 @@
+use std::collections::btree_map::Entry;
 use std::sync::{Arc, PoisonError};
 
 use std::sync::Mutex;
 
-use be_block_client::ClientError;
+use be_block_client::{ClientError, Peer};
 use be_block_commit::CommitId;
+use be_block_content::Misread;
+use be_block_protocol::ErrorCode;
 use be_block_type_host::Conflict;
 use be_sdk_type_api::{Description, EditorId, Status};
 use be_sdk_type_guest::editor::ToEditor;
@@ -39,9 +42,16 @@ impl be_block_type_host::Host for Shared {
         super::worker::record_sync(shared, error);
     }
 
-    fn report(shared: &Arc<Mutex<Self>>, block: Option<Uuid>, message: String) {
+    fn not_taken(peer: &Peer<Store>, shared: &Arc<Mutex<Self>>, block: Uuid, code: ErrorCode) {
+        super::worker::not_taken(peer, shared, block, Some(code));
+    }
+
+    fn uncombined(peer: &Peer<Store>, shared: &Arc<Mutex<Self>>, block: Uuid, misread: Misread) {
+        super::worker::uncombined(peer, shared, block, misread);
+    }
+
+    fn report(shared: &Arc<Mutex<Self>>, message: String) {
         let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-        held.module_error = block.map(|block| (block, message.clone()));
         held.error = Some(message);
         held.progressed += 1;
     }
@@ -153,11 +163,12 @@ impl be_block_type_host::Host for Shared {
             // of them is refused any more.
             let undone = status.clean && said.is_some_and(|(_, clean)| !clean);
             if (undone || before != status.head && status.head.is_some())
-                && let Some((from, message)) = held.module_error.take()
+                && let Entry::Occupied(kept) = held.kept_back.entry(block)
+                && kept.get().saved_by_replica()
             {
-                match from == block && held.error.as_ref() == Some(&message) {
-                    true => held.error = None,
-                    false => held.module_error = Some((from, message)),
+                let told = kept.remove().told;
+                if held.sync_error.as_ref() == Some(&told) {
+                    held.sync_error = None;
                 }
             }
             // Read first: a write through `Part` copies what a `Seen` handed over shares, and

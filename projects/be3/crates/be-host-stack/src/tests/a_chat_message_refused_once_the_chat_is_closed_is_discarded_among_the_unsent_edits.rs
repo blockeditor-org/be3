@@ -11,9 +11,7 @@ fn a_chat_message_refused_once_the_chat_is_closed_is_discarded_among_the_unsent_
     wait_until("closed the chat", |held| !held.blocks.contains_key(&chat));
     harness.relay().offline(false);
     retry_now();
-    wait_until("told the message was refused", |held| {
-        held.sync_error.is_some()
-    });
+    noticed("among the unsent edits");
     wait_until("heard it may not write there now", |held| {
         held.unsent.iter().all(|unsent| !unsent.may_be_sent())
     });
@@ -36,6 +34,6 @@ fn a_chat_message_refused_once_the_chat_is_closed_is_discarded_among_the_unsent_
     drop(editor);
     close(chat);
     wait_until("lists and tells nothing more", |held| {
-        !held.blocks.contains_key(&chat) && held.unsent.is_empty() && held.sync_error.is_none()
+        !held.blocks.contains_key(&chat) && held.unsent.is_empty()
     });
 }

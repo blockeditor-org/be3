@@ -3256,7 +3256,6 @@ impl<H: Host> Replicas<H> {
             }
             H::report(
                 shared,
-                Some(block),
                 format!(
                     "{} edits this device kept of this block could not be read and were not \
                      sent ({error})",
@@ -4843,7 +4842,6 @@ impl<H: Host> Replicas<H> {
         for (block, count) in peer.read_set_aside() {
             H::report(
                 shared,
-                Some(block),
                 format!(
                     "{count} set-aside edits of this block can now be read; they were not sent"
                 ),
@@ -5465,7 +5463,7 @@ impl<H: Host> Replicas<H> {
             let answer = result.clone().map(|outcome| Publication {
                 saved: match outcome {
                     PublishOutcome::Published(_) | PublishOutcome::Kept(_) => publishing.saved(),
-                    PublishOutcome::Rejected(_) | PublishOutcome::Refused(_) => Vec::new(),
+                    PublishOutcome::Rejected(_) | PublishOutcome::Refused => Vec::new(),
                 },
                 outcome,
             });
@@ -5485,11 +5483,12 @@ impl<H: Host> Replicas<H> {
             return;
         }
         open.publish_error = match &result {
-            Err(why) | Ok(PublishOutcome::Refused(why)) => Some(why.clone()),
+            Err(why) => Some(why.clone()),
+            Ok(PublishOutcome::Refused) => Some("the server refused it".to_owned()),
             Ok(_) => None,
         };
         open.refused_defined = match &result {
-            Ok(PublishOutcome::Refused(_)) => Some(defined),
+            Ok(PublishOutcome::Refused) => Some(defined),
             _ => None,
         };
         if delivered
@@ -8125,7 +8124,7 @@ impl<H: Host> Replicas<H> {
                             .call(module, |connection| read.refuse(connection));
                     }
                     Some(types::Under::Error(message)) => {
-                        H::report(ctx.1, None, format!("a type module: {message}"));
+                        H::report(ctx.1, format!("a type module: {message}"));
                     }
                     Some(types::Under::Answered) | None => {}
                 }
@@ -8147,7 +8146,7 @@ impl<H: Host> Replicas<H> {
                     Some(replica) => self.act(ctx, module, replica, call).await,
                     None => {
                         if let Call::Error { message, .. } = call {
-                            H::report(ctx.1, None, format!("a type module: {message}"));
+                            H::report(ctx.1, format!("a type module: {message}"));
                         }
                         self.refuse(module, op);
                         false
@@ -9327,10 +9326,9 @@ impl<H: Host> Replicas<H> {
                         Some(Err(ClientError::Refused(code, why)))
                             if !kept && peer.never_taken(code) =>
                         {
-                            let why = format!(
-                                "the server does not take this block as it is ({why}). Your edits are kept here, and saved once an edit makes it pass"
-                            );
-                            (Ok(PublishOutcome::Refused(why)), None)
+                            eprintln!("be-host: the server does not take {block} as it is: {why}");
+                            H::not_taken(&peer, &shared, block, code);
+                            (Ok(PublishOutcome::Refused), None)
                         }
                         Some(Err(error)) => (Err(error.to_string()), None),
                     };
@@ -9493,7 +9491,7 @@ impl<H: Host> Replicas<H> {
                 true
             }
             Call::Error { message, .. } => {
-                H::report(shared, Some(block), format!("{block}: {message}"));
+                H::report(shared, format!("{block}: {message}"));
                 false
             }
         }

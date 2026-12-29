@@ -1107,8 +1107,9 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     seal_refused_at: Option<u64>,
     /// The head the merge refused there went into: nor is it made into that one again.
     merge_refused_onto: Option<CommitId>,
-    /// Whether the person was told that seals are refused, since the last one that was taken.
-    told_refused: bool,
+    /// Whether it said that its edits cannot be combined (`UNCOMBINED`), since a seal was last
+    /// taken.
+    told_uncombined: bool,
     /// The bytes of the order since the last seal.
     ordered_bytes: usize,
     restarted_at: Option<CommitId>,
@@ -1696,7 +1697,7 @@ where
             start_over_retry: Retry::default(),
             seal_refused_at: None,
             merge_refused_onto: None,
-            told_refused: false,
+            told_uncombined: false,
             ordered_bytes: 0,
             restarted_at: None,
             lost_edits: opened.lost_edits,
@@ -3928,7 +3929,10 @@ where
         match resume {
             Resume::Empty | Resume::UpToDate | Resume::Publish { .. } => {}
             Resume::Uncombined { theirs } => {
-                self.merge_refused(self.applied, theirs, UNCOMBINED.to_owned());
+                self.merge_refused(self.applied, theirs);
+                if !std::mem::replace(&mut self.told_uncombined, true) {
+                    self.error(UNCOMBINED);
+                }
             }
             // Asked for again as the head was heard of: refused for good, it would be the same.
             Resume::FastForward { to: onto } | Resume::Merge { theirs: onto, .. }
@@ -4037,8 +4041,8 @@ where
             (Some(Wait::Stash { then, .. }), HeadEvent::Stashed { commit, .. }) => {
                 self.stashed(then, commit);
             }
-            (Some(Wait::Publish { then, .. }), HeadEvent::Refused { why, .. }) => {
-                self.refused(then, why);
+            (Some(Wait::Publish { then, .. }), HeadEvent::Refused { .. }) => {
+                self.refused(then);
             }
             (waiting, HeadEvent::Failed { error, .. }) => {
                 let reply = match waiting {
@@ -4101,7 +4105,7 @@ where
                 self.sealing = rest.is_some();
                 self.seal_retry.settled();
                 self.seal_refused_at = None;
-                self.told_refused = false;
+                self.told_uncombined = false;
                 if let Some(kept) = kept {
                     self.keep.retain(|commit| *commit != kept);
                 }
@@ -4133,7 +4137,7 @@ where
             AfterPublish::Merged { value, through, .. } => {
                 self.merge_retry.settled();
                 self.seal_refused_at = None;
-                self.told_refused = false;
+                self.told_uncombined = false;
                 let state = value.session_state();
                 self.run.number += 1;
                 self.merge_kept = (!held).then_some(head);
@@ -4160,10 +4164,9 @@ where
     }
 
     /// The server will never take what was published. The order holds every edit in it, so
-    /// nothing is lost, and the person is told once: a seal, and the merge its rejection asks
-    /// for, is made again when the order holds more, which may make the content one the server
+    /// nothing is lost: a seal, and the merge its rejection asks for, is made again when the order holds more, which may make the content one the server
     /// takes.
-    fn refused(&mut self, then: AfterPublish<C>, why: String) {
+    fn refused(&mut self, then: AfterPublish<C>) {
         match then {
             AfterPublish::Seal {
                 rest,
@@ -4179,25 +4182,17 @@ where
                 }
             }
             AfterPublish::Merged { onto, through, .. } => {
-                return self.merge_refused(through, onto, why);
+                self.merge_refused(through, onto);
             }
         }
-        self.tell_refused(why);
     }
 
     /// No merge into `onto` of the order through `through` is ever made: neither it nor a seal is
     /// tried again until the order goes past that, or another head comes.
-    fn merge_refused(&mut self, through: u64, onto: CommitId, why: String) {
+    fn merge_refused(&mut self, through: u64, onto: CommitId) {
         self.merge_retry.settled();
         self.seal_refused_at = Some(through);
         self.merge_refused_onto = Some(onto);
-        self.tell_refused(why);
-    }
-
-    fn tell_refused(&mut self, why: String) {
-        if !std::mem::replace(&mut self.told_refused, true) {
-            self.error(why);
-        }
     }
 
     /// The server took no head: `behind` when that is not for another head's sake, but as the

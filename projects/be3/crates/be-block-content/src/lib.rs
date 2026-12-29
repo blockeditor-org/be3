@@ -123,16 +123,16 @@ pub fn unopened(misread: Option<Misread>, gone: bool) -> &'static str {
     }
 }
 
-/// What the person is told as what this device made of a block does not combine with what the
-/// server has of it since, as one of the two does not read, as `misread` says: it waits here.
-pub fn uncombined(misread: Misread) -> &'static str {
+/// What the person is told as what this device made of the block called `named` does not combine with
+/// what the server has of it since, as one of the two does not read, as `misread` says: it waits here.
+pub fn uncombined(named: &str, misread: Misread) -> String {
     match misread {
-        Misread::Newer => {
-            "A newer version of be-host changed this too. What you changed stays on this device: update it to send that."
-        }
-        Misread::Damaged => {
-            "This was changed elsewhere too, and one of the two versions is damaged, so they can't be combined. What you changed stays on this device."
-        }
+        Misread::Newer => format!(
+            "A newer version of be-host changed {named} too. What you changed stays on this device: update it to send that."
+        ),
+        Misread::Damaged => format!(
+            "{named} was changed elsewhere too, and one of the two versions is damaged, so they can't be combined. What you changed stays on this device."
+        ),
     }
 }
 

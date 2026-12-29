@@ -426,9 +426,9 @@ pub mod host {
         Published(be_block_commit::CommitId),
         Kept(be_block_commit::CommitId),
         Rejected(Option<be_block_commit::CommitId>),
-        /// The server will never take this content, and says why. Nothing was kept of it: the
-        /// session's order holds every edit in it.
-        Refused(String),
+        /// The server will never take this content, which the host tells the person. Nothing was
+        /// kept of it: the session's order holds every edit in it.
+        Refused,
     }
 
     /// A publish's answer: its outcome, and what each part of `content` was saved as for one

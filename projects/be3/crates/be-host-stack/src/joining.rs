@@ -283,7 +283,9 @@ fn handshake(
                 Err(ClientError::Forged(_)) => return,
                 // No try again reads it before this app is updated, which the person is told.
                 Err(error @ ClientError::Newer(_)) => {
-                    return super::worker::record_sync(&shared, error);
+                    let named = super::worker::named_block(&peer, block);
+                    let what = format!("This device did not join {named}");
+                    return super::worker::not_made_for(what, &error);
                 }
                 Err(_) if tries < JOIN_HOST_TRIES => {
                     tries += 1;

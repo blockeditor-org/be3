@@ -42,6 +42,7 @@ mod a_block_opened_for_a_child_change_closes_once_it_answers;
 mod a_block_opened_on_a_session_journal_older_than_its_head_takes_the_head;
 mod a_block_opens_from_what_this_device_saved_before_its_session_is_joined;
 mod a_block_partly_of_a_newer_version_is_told_of_until_none_of_it_is;
+mod a_block_refused_for_the_quota_says_to_restore_it_once_there_is_room;
 mod a_block_renamed_after_the_server_was_restored_from_a_backup_is_found_by_that_name;
 mod a_block_renamed_in_the_files_is_found_by_its_new_name;
 mod a_block_shared_alone_is_left_out_of_search_as_no_bug;
@@ -51,6 +52,7 @@ mod a_block_the_server_refuses_to_make_leaves_the_files_for_the_unsent_edits;
 mod a_block_waiting_to_be_placed_leaves_a_search_complete_offline;
 mod a_block_whose_first_join_is_refused_for_now_opens_once_it_succeeds;
 mod a_block_whose_kept_head_does_not_read_is_told_damaged_alone;
+mod a_block_whose_move_the_server_refuses_is_listed_where_it_was;
 mod a_block_whose_module_does_not_start_is_found_by_its_name_then_its_text;
 mod a_block_whose_reads_fail_is_let_go_and_read_again_after_a_restart;
 mod a_block_whose_replica_waits_for_its_heads_objects_does_not_export;
@@ -75,7 +77,7 @@ mod a_chat_message_notifies_the_members_away_who_want_it_through_the_server;
 mod a_chat_message_redacted_while_this_device_was_offline_is_not_found_once_it_reconnects;
 mod a_chat_message_refused_as_the_outbox_drains_shows_as_not_sent_in_the_open_chat;
 mod a_chat_message_refused_once_the_chat_is_closed_is_discarded_among_the_unsent_edits;
-mod a_chat_message_refused_once_the_chat_is_closed_is_told_until_it_is_let_go;
+mod a_chat_message_refused_once_the_chat_is_closed_is_told_once_and_kept_for_the_chat;
 mod a_chat_message_sent_offline_into_a_closed_chat_notifies_once_as_the_outbox_drains;
 mod a_chat_message_sent_with_two_editors_open_notifies_once;
 mod a_chat_message_still_sending_shows_as_sending_after_a_restart;
@@ -191,6 +193,7 @@ mod a_picked_file_becomes_a_block_of_the_type_that_claims_it;
 mod a_push_opens_through_the_stack_running_in_its_organization;
 mod a_queued_block_the_mirror_cannot_place_is_dropped_and_counted;
 mod a_queued_block_two_folders_down_is_placed_and_indexed_though_the_mirror_holds_neither;
+mod a_rename_of_a_block_this_account_may_only_view_says_why_it_is_not_made;
 mod a_read_answered_after_a_later_one_stored_is_not_stored;
 mod a_reader_without_edit_keeps_its_thumbnail_on_this_device_alone;
 mod a_recheck_drops_only_the_admission_it_checked;
@@ -360,6 +363,7 @@ mod typing_shows_while_the_server_is_silent_and_stopping_does_not_wait_on_it;
 mod undo_leaves_the_hosts_own_edits_alone;
 mod undo_steps_back_through_what_this_peer_did;
 mod version_history_lists_the_commits_kept_here_with_the_head_here_current;
+mod what_does_not_combine_with_a_damaged_version_is_told_once_and_waits;
 mod what_a_block_that_left_a_tree_became_is_read_again_when_a_read_of_it_fails;
 mod what_a_stop_forgets_is_gone_from_the_disk;
 mod what_is_imported_is_found_by_search;
@@ -2392,6 +2396,20 @@ struct Sends {
     stood: usize,
 }
 
+/// What the notices shown to the person say of what they did, `about` in it.
+fn notices_about(about: &str) -> Vec<String> {
+    let shown = be_host_base::notices::shown().into_iter();
+    shown
+        .filter(|notice| notice.refusal && notice.message.contains(about))
+        .map(|notice| notice.message)
+        .collect()
+}
+
+/// Waits until a notice says something `about` something, and answers what it says.
+fn noticed(about: &str) -> String {
+    crate::wait_until("told the person", |_| notices_about(about).pop())
+}
+
 impl Sends {
     fn of(harness: &Harness, block: Uuid) -> Self {
         let sealed = std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashSet::new()));
@@ -2438,10 +2456,8 @@ impl Sends {
     fn stand(&mut self, block: Uuid, what: &str) {
         let refused = |shared: &Shared| {
             self.sealed.lock().unwrap().len() > self.stood
-                && shared
-                    .module_error
-                    .as_ref()
-                    .is_some_and(|(from, why)| *from == block && why.contains("does not take"))
+                && (shared.kept_back.get(&block))
+                    .is_some_and(|kept| kept.told.contains("does not take"))
                 && shared.owing == 0
                 && shared.waiting == 0
                 && !shared.draining

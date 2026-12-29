@@ -575,6 +575,22 @@ the connection a stopping stack closed.
   stays open in the process, so what waited to be written survives there; a test that must lose it
   opens the file again (be-block-type-host's `fleet`).
 
+What the person is told of what fails (worker.rs) goes one of three ways, in words with no id:
+
+- What they did that was refused or not done is a notice, once (`refused`, `not_made_for`, with the
+  reason of `crate::why`): a move, a name, a new block, a copy, what a seal holds.
+- What this device keeps and cannot send, or not yet, is a state (`Seen::sync_error`,
+  `Status::sync_state`), which the menu shows until nothing waits any more. What is kept back of a
+  block as the server does not take it, or as it does not combine with a damaged version there
+  (`Shared::kept_back`, `keep_back`), is a notice as well when it is first found, and none each time
+  after.
+- What no person caused (a search index, a module, a read that failed) is `Seen::error`, which only
+  the block stack panel shows.
+
+A move changes what both containers list before the server is asked for the block's new place, so a
+refused one has the worker list the block where it was again (`shown_as_refused`,
+`Outbox::put_back`).
+
 `be_host_stack::status()` reports `connected`, `syncing`, `waiting` (outbox
 operations), `unsent`, `conflicts`/`conflicted`, `kept`, `connecting` and
 `unsaved` (blocks with edits not on this device's disk: `Replicas::counts`' third

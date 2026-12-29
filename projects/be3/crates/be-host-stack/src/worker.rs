@@ -1143,11 +1143,8 @@ pub struct Shared {
     #[cfg(test)]
     pub(crate) reach_worked_out: u64,
     pub leaving: bool,
-    pub module_error: Option<(Uuid, String)>,
-    /// Blocks a seal of was taken back from the outbox as the server does not take their content
-    /// (`Drained::TakenBack`), until the server's heads move on, or a replica here holds the
-    /// block's lease: it seals again, and tells what the server says of that (`report`).
-    pub(crate) refused_seals: BTreeMap<Uuid, RefusedSeal>,
+    /// Blocks with edits this device keeps and cannot send as they are, and why.
+    pub(crate) kept_back: BTreeMap<Uuid, KeptBack>,
     /// The head each open block's replica reported last, once it loaded: none while nothing of
     /// the block is saved; and whether a seal held every edit then. The graph's may be ahead of it
     /// (`Graph::drained_head`).
@@ -2345,6 +2342,7 @@ impl Session<'_> {
                 ready.append(&mut after_order);
             }
             ready.append(&mut self.wanted.closed(self.replicas));
+            ready.append(&mut self.tasks.0.outbox.borrow_mut().put_back);
             let mut answers = Vec::new();
             for copied in self.wanted.copied.take() {
                 ready.push(copied.command);
@@ -2637,6 +2635,7 @@ impl Session<'_> {
             || !self.served.is_empty()
             || !self.wanted.after_closing.is_empty()
             || self.wanted.copying()
+            || !self.tasks.0.outbox.borrow().put_back.is_empty()
             || self.replicas.ordering()
     }
 
@@ -3030,10 +3029,16 @@ async fn drain_outbox(
                     }
                     be_block_client::Drained::Refused {
                         block,
+                        code,
                         restored: true,
-                        ..
                     } => {
-                        shown_as_refused(peer, shared, *block);
+                        let (what, back) = shown_as_refused(peer, shared, *block);
+                        outbox.borrow_mut().put_back.extend(back);
+                        if !is_index(peer, *block) {
+                            let named = named_block(peer, *block);
+                            let why = crate::refusal(*code);
+                            refused(format!("The server refused to {what} {named}: {why}."));
+                        }
                     }
                     // Shown among the unsent edits. One the server never made leaves the files,
                     // with what was made in it; one it has stays, without the edit.
@@ -3052,87 +3057,26 @@ async fn drain_outbox(
                     }
                     _ => {}
                 }
-                // What this device made on an edit goes aside with it.
-                let along = match &outcome {
-                    be_block_client::Drained::SetAside { block, .. }
-                        if peer.more_went_aside(*block) =>
-                    {
-                        ", with what was made on it"
-                    }
-                    _ => "",
-                };
                 match outcome {
-                    // Let go of (`let_index_writes_go`), so there is nothing to tell.
-                    be_block_client::Drained::SetAside { block, .. } if is_index(peer, block) => {}
-                    be_block_client::Drained::SetAside {
-                        block,
-                        why: be_block_client::Aside::Refused(code),
-                    } => {
-                        let refused = match peer.refused_creation(block) {
-                            // Named by the block that was refused, not what was made in it.
-                            Some(_) => {
-                                format!("to make {}", named_block(peer, peer.made_in(block)))
-                            }
-                            None => format!("an edit to {}", named_block(peer, block)),
+                    be_block_client::Drained::TakenBack { block, why } => {
+                        let code = match why {
+                            be_block_client::Aside::Refused(code) => Some(code),
+                            _ => None,
                         };
+                        not_taken(peer, shared, block, code);
+                    }
+                    be_block_client::Drained::Refused {
+                        block,
+                        code,
+                        restored: false,
+                    } => {
+                        let named = named_block(peer, block);
                         let why = crate::refusal(code);
                         shared
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
-                            .sync_error = Some(format!(
-                            "The server refused {refused}: {why}. It waits among the unsent edits{along}."
-                        ));
-                    }
-                    be_block_client::Drained::SetAside {
-                        block,
-                        why: be_block_client::Aside::KeyOutdated,
-                    } => {
-                        let named = named_block(peer, block);
-                        shared
-                            .lock()
-                            .unwrap_or_else(PoisonError::into_inner)
-                            .sync_error = Some(format!(
-                            "An edit to {named} was locked offline with a key someone who lost access may hold, so it was not sent. It waits among the unsent edits{along}."
-                        ));
-                    }
-                    be_block_client::Drained::SetAside {
-                        block,
-                        why: be_block_client::Aside::Withheld,
-                    } => {
-                        let named = named_block(peer, block);
-                        shared
-                            .lock()
-                            .unwrap_or_else(PoisonError::into_inner)
-                            .sync_error = Some(format!(
-                            "An edit to {named} could not be locked again, as the server did not show who may see {named} now, so it was not sent. It waits among the unsent edits{along}: restore it later to send it."
-                        ));
-                    }
-                    be_block_client::Drained::TakenBack { block, why } => {
-                        let named = named_block(peer, block);
-                        let because = match why {
-                            be_block_client::Aside::Refused(code) => {
-                                format!(": {}", crate::refusal(code))
-                            }
-                            _ => String::new(),
-                        };
-                        let mut shared = shared.lock().unwrap_or_else(PoisonError::into_inner);
-                        let refused = RefusedSeal {
-                            head: peer.known_remote_head(block),
-                            told: format!(
-                                "The server does not take {named} as it is{because}. Its edits are kept, and saved once an edit makes it pass."
-                            ),
-                        };
-                        shared.refused_seals.insert(block, refused);
-                    }
-                    be_block_client::Drained::Refused { block, code, .. } => {
-                        let named = named_block(peer, block);
-                        record_sync(
-                            shared,
-                            ClientError::Refused(
-                                code,
-                                format!("the server refused a change to {named}"),
-                            ),
-                        )
+                            .sync_error =
+                            Some(format!("A change to {named} could not be sent yet: {why}."));
                     }
                     be_block_client::Drained::Unread { block, why } => {
                         let named = named_block(peer, block);
@@ -3165,7 +3109,7 @@ async fn drain_outbox(
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
                             .sync_error =
-                            Some(format!("a change to {named} could not be sent yet: {why}"));
+                            Some(format!("A change to {named} could not be sent yet: {why}."));
                     }
                     _ => {}
                 }
@@ -3183,20 +3127,20 @@ async fn drain_outbox(
     missed
 }
 
-/// What is unsent changed as the person restored or discarded what `block` lists, or did not for
-/// `error`: the page hears of both.
+/// What is unsent changed as the person restored or discarded what `block` lists, or did not, as
+/// `not` says to them.
 fn unsent_changed(
     peer: &Peer<Store>,
     shared: &Arc<Mutex<Shared>>,
     block: Uuid,
-    error: Option<String>,
+    not: Option<String>,
 ) {
+    if let Some(not) = not {
+        refused(not);
+    }
     let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
     held.reach_dirty.insert(block);
     held.search.look_over_held_back();
-    if error.is_some() {
-        held.error = error;
-    }
     held.unsent_revision = Some(peer.pending().unsent_revision);
     held.unsent = crate::Part::new(peer.unsent());
     crate::changes::stale();
@@ -3207,56 +3151,199 @@ fn unsent_changed(
 
 /// After the server refused a move, a definition or an edit of `block`, the graph shows it as the server
 /// has it again (the summary the drain put back, `Peer::unchanged`), in the listings of both the
-/// place the device showed and the server's.
-fn shown_as_refused(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>, block: Uuid) {
+/// place the device showed and the server's. Answers what it refused to do to it, in a word, and the
+/// changes that put a block that was not moved back where it was: its old container let it go as the
+/// move was made here, and the new one took it.
+fn shown_as_refused(
+    peer: &Peer<Store>,
+    shared: &Arc<Mutex<Shared>>,
+    block: Uuid,
+) -> (&'static str, Vec<Command>) {
     let Some(summary) = peer.known_summary(block) else {
-        return;
+        return ("change", Vec::new());
     };
-    let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    let shown = held.graph.get(block).and_then(|node| node.parent);
     let parent = summary.parent;
-    held.graph.put(node_of(peer, &summary), summary.changed);
+    let node = node_of(peer, &summary);
+    let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+    let shown = held.graph.get(block);
+    let renamed = shown.is_some_and(|shown| shown.metadata.name() != node.metadata.name());
+    let shown = shown.and_then(|node| node.parent);
+    let mut back = Vec::new();
+    if let Some(shown) = shown
+        && Some(shown) != parent
+    {
+        // Listed in each or not as the graph has it, which is not known while it was not read.
+        let change = |container: Option<BlockParent>, listed: bool, change: ChildChange| {
+            let node = held.graph.get(container?.block()?)?;
+            let made = node.refers_to(block) == Some(!listed);
+            (!made).then_some((node.id, node.content_type, change))
+        };
+        back.extend(change(parent, false, ChildChange::Add(block)));
+        back.extend(change(Some(shown), true, ChildChange::Delete(block)));
+    }
+    held.graph.put(node, summary.changed);
     held.graph.relist_around(block, parent);
     if let Some(shown) = shown {
         held.graph.relist(Listing::Children(shown));
     }
+    let what = match (shown.is_some() && shown != parent, renamed) {
+        (true, _) => "move",
+        (false, true) => "rename",
+        (false, false) => "change",
+    };
+    // A reply is asked for under the stack's lock, which comes before this one.
+    drop(held);
+    let back = back
+        .into_iter()
+        .map(|(block, content_type, change)| Command::ChangeChild {
+            block,
+            content_type,
+            change: Change::Child(change),
+            copying: None,
+            reply: crate::replies::expect(|_: ChildAnswer| {}),
+        });
+    (what, back.collect())
+}
+
+/// Tells the person that something they did was refused or not done, as `said`.
+pub(super) fn refused(said: String) {
+    let mut said = said.chars();
+    let first = said.next().into_iter().flat_map(char::to_uppercase);
+    let said = first.chain(said).collect();
+    crate::seen::notice(crate::seen::Notice::Refused(said));
+}
+
+/// Tells the person that `what` they asked for was not done for `error`: `what` says so, short of
+/// why. What a server out of reach did not answer is asked again.
+pub(super) fn not_made_for(what: String, error: &ClientError) {
+    if !error.is_unreachable() {
+        eprintln!("be-host: {what}: {error}");
+        refused(format!("{what}: {}.", crate::why(error)));
+    }
+}
+
+/// Why this device keeps edits of a block that it cannot send (`Shared::kept_back`).
+pub(crate) struct KeptBack {
+    until: Until,
+    pub(crate) told: String,
+}
+
+/// When what is kept back of a block is so no more.
+pub(crate) enum Until {
+    /// The server's head of the block is another than this, or the block's replica here saved
+    /// what it held or took it back (`replicas`' `status`).
+    Moves(Option<CommitId>),
+    /// Nothing waits to be sent.
+    Sent,
+}
+
+impl KeptBack {
+    pub(crate) fn saved_by_replica(&self) -> bool {
+        matches!(self.until, Until::Moves(_))
+    }
+}
+
+/// Edits of `block` are kept back, as `told` says: to the person once, however often it is found
+/// again, and in the menu until they can be sent.
+pub(super) fn keep_back(shared: &Arc<Mutex<Shared>>, block: Uuid, until: Until, told: String) {
+    let kept = KeptBack {
+        until,
+        told: told.clone(),
+    };
+    let before = {
+        let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        held.sync_error = Some(told.clone());
+        held.progressed += 1;
+        held.kept_back.insert(block, kept)
+    };
+    if before.is_none_or(|before| before.told != told) {
+        refused(told);
+    }
+}
+
+/// The server never takes a seal of `block` as its content is, for `code`: told, but of a search
+/// index, which no person edits.
+pub(super) fn not_taken(
+    peer: &Peer<Store>,
+    shared: &Arc<Mutex<Shared>>,
+    block: Uuid,
+    code: Option<be_block_protocol::ErrorCode>,
+) {
+    if is_index(peer, block) {
+        return;
+    }
+    let named = named_block(peer, block);
+    let because = code.map_or_else(String::new, |code| format!(": {}", crate::refusal(code)));
+    let told = format!(
+        "The server does not take {named} as it is{because}. Its edits are kept, and saved once an edit makes it pass."
+    );
+    let until = Until::Moves(peer.known_remote_head(block));
+    keep_back(shared, block, until, told);
+}
+
+/// What waits of `block` does not combine with what the server has of it, as one of the two does
+/// not read, for `misread`.
+pub(super) fn uncombined(
+    peer: &Peer<Store>,
+    shared: &Arc<Mutex<Shared>>,
+    block: Uuid,
+    misread: Misread,
+) {
+    let told = be_block_content::uncombined(&named_block(peer, block), misread);
+    keep_back(shared, block, Until::Sent, told);
 }
 
 /// A block as a message names it: by its name where this device knows one.
-fn named_block(peer: &Peer<Store>, block: Uuid) -> String {
+pub(super) fn named_block(peer: &Peer<Store>, block: Uuid) -> String {
     match peer
         .known_summary(block)
         .and_then(|summary| peer.metadata(&summary).ok())
         .and_then(|metadata| metadata.name())
     {
         Some(name) => format!("“{name}”"),
-        None => format!("block {block}"),
+        None => "a block".to_owned(),
     }
 }
 
-/// What the person is told of what `now` lists set aside that `before` did not, as this account
-/// may no longer write there, whether the drain found that or a summary read beside it; a
-/// refusal is told as the drain hears it.
-fn lost_notice(
+/// What the person is told as `now` lists the first that was set aside among the unsent edits, none
+/// when `before` listed any: the menu shows how many wait there. What is damaged is told as it is
+/// found (`Drained::Unread`), and what an open block's app shows is told by that.
+fn first_aside(
     peer: &Peer<Store>,
+    open: impl Fn(Uuid) -> bool,
     before: &[be_block_client::UnsentBlock],
     now: &[be_block_client::UnsentBlock],
 ) -> Option<String> {
     use be_block_client::{Aside, Unsendable};
-    let lost = now.iter().find(|unsent| {
-        matches!(unsent.refused, None | Some(Unsendable::SetAside(Aside::Misplaced)))
-            && unsent.made_in.is_none()
-            && !is_index(peer, unsent.block)
-            // Lost again, or more of it, unless it may be sent now (`UnsentBlock::since`).
-            && before.iter().all(|held| {
-                held.block != unsent.block
-                    || held.since != unsent.since && !unsent.may_be_sent()
-            })
-    })?;
-    let named = named_block(peer, lost.block);
-    Some(match (lost.refused, peer.uncreated(lost.block)) {
-        (Some(_), _) => format!(
-            "{named} was locked offline under a folder it is not really in, so it was not sent. It waits among the unsent edits."
+    let first = |unsent: &[be_block_client::UnsentBlock]| {
+        let told = unsent.iter().find(|unsent| {
+            unsent.made_in.is_none()
+                && !is_index(peer, unsent.block)
+                && match unsent.refused {
+                    Some(Unsendable::Damaged) => false,
+                    Some(Unsendable::Entries) => !open(unsent.block),
+                    None | Some(Unsendable::SetAside(_)) => true,
+                }
+        });
+        told.map(|told| (told.block, told.refused))
+    };
+    if first(before).is_some() {
+        return None;
+    }
+    let (block, why) = first(now)?;
+    let named = named_block(peer, block);
+    Some(match (why, peer.uncreated(block)) {
+        (Some(why @ Unsendable::SetAside(Aside::Refused(_))), true) => format!(
+            "The server refused to make {named}: {}. It waits among the unsent edits.",
+            crate::aside(why)
+        ),
+        (Some(why @ Unsendable::SetAside(Aside::Refused(_))), false) => format!(
+            "The server refused an edit to {named}: {}. It waits among the unsent edits.",
+            crate::aside(why)
+        ),
+        (Some(why), _) => format!(
+            "{named} was not sent: {}. It waits among the unsent edits.",
+            crate::aside(why)
         ),
         (None, true) => format!(
             "You may no longer make {named} where it is, so it was not sent. It waits among the unsent edits."
@@ -3408,13 +3495,6 @@ fn is_index(peer: &Peer<Store>, block: Uuid) -> bool {
         .is_some_and(|summary| summary.content_type == be_block_graph::SEARCH_INDEX_TYPE)
 }
 
-/// What the server does not take of a block (`Shared::refused_seals`).
-pub(crate) struct RefusedSeal {
-    /// The server's head of the block, without it.
-    head: Option<CommitId>,
-    told: String,
-}
-
 /// Writes what waits to be written `WRITTEN_AFTER` after the first of it, and again as long after
 /// if it could not. Beside the worker's loop, which may wait long for a server gone silent.
 async fn write_as_due(peer: &Peer<Store>, shared: &Mutex<Shared>, clock: &be_block_client::Clock) {
@@ -3456,7 +3536,6 @@ fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
     let_index_writes_go(peer, shared);
     let counts = peer.pending();
     let outbox = peer.outbox_front(crate::seen::WAITING_NAMED);
-    let not_appended = peer.not_appended();
     let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
     held.reach_dirty.extend(expired.keys());
     held.expired.extend(expired);
@@ -3467,39 +3546,18 @@ fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
         .map(|(kind, block)| (kind.to_owned(), block))
         .collect();
     held.recounting = false;
+    let mut first = None;
     if held.unsent_revision != Some(counts.unsent_revision) {
         let unsent = peer.unsent();
         // What waited there as this run started was told as it was set aside.
-        if held.unsent_revision.is_some()
-            && let Some(told) = lost_notice(peer, &held.unsent, &unsent)
-        {
-            held.sync_error = Some(told);
+        if held.unsent_revision.is_some() {
+            let open = |block| held.blocks.contains_key(&block);
+            first = first_aside(peer, open, &held.unsent, &unsent);
         }
         held.unsent_revision = Some(counts.unsent_revision);
         held.unsent = crate::Part::new(unsent);
         changed = true;
     }
-    let mut refused = std::mem::take(&mut held.refused_seals);
-    refused.retain(|block, refused| {
-        !held.holding.contains(block) && peer.known_remote_head(*block) == refused.head
-    });
-    // An open block's app shows what it said that was refused.
-    let not_appended = not_appended
-        .into_iter()
-        .find(|(block, _)| !held.blocks.contains_key(block));
-    let stands = refused
-        .values()
-        .next()
-        .map(|refused| refused.told.clone())
-        .or_else(|| {
-            let (block, kept) = not_appended?;
-            let why = kept.why;
-            let named = named_block(peer, block);
-            Some(format!(
-                "Something written in {named} was not sent: {why}. Open it to send it again, or discard it among the unsent edits."
-            ))
-        });
-    held.refused_seals = refused;
     // What went wrong sending stops being news once the device is connected and in step: nothing
     // waits to be sent and nothing was set aside. What was refused of a block stands.
     let in_step = held.connected
@@ -3509,9 +3567,19 @@ fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
             .unsent
             .iter()
             .all(|unsent| unsent.refused == Some(be_block_client::Unsendable::Entries));
+    held.kept_back.retain(|block, kept| match kept.until {
+        Until::Moves(head) => peer.known_remote_head(*block) == head,
+        Until::Sent => !in_step,
+    });
+    let stands = held.kept_back.values().next();
+    let stands = stands.map(|kept| kept.told.clone());
     if (in_step || held.sync_error.is_none()) && held.sync_error != stands {
         held.sync_error = stands;
         changed = true;
+    }
+    drop(held);
+    if let Some(first) = first {
+        refused(first);
     }
     changed
 }
@@ -4796,7 +4864,7 @@ async fn contact(
         }
         ContactCommand::Remove(account) => match peer.remove_contact(account).await {
             Ok(()) => tasks.sync_contacts(peer, shared).await,
-            Err(error) => record(shared, error),
+            Err(error) => not_made_for("That contact was not removed".to_owned(), &error),
         },
     }
     crate::changes::wake();
@@ -5112,7 +5180,7 @@ async fn apply(
                 held.graph.settle(block)
             };
             if let Err(error) = moved {
-                record(shared, error);
+                not_made_for(format!("{} was not moved", named_block(peer, block)), &error);
             }
             if settled {
                 tasks.refresh(peer, shared, block);
@@ -5180,7 +5248,11 @@ async fn apply(
             tasks.sync(peer, shared);
             let (restored, error) = match restored {
                 Ok(restored) => (restored, None),
-                Err(error) => (Vec::new(), Some(error.to_string())),
+                Err(error) => {
+                    let named = named_block(peer, block);
+                    let why = crate::why(&error);
+                    (Vec::new(), Some(format!("{named} was not restored: {why}.")))
+                }
             };
             // What the topmost lies in may be edited again, by which it was restored, though the
             // graph may have yet to hear so: a search passes over what lies in a workspace that may
@@ -5221,7 +5293,11 @@ async fn apply(
             let moved = peer.moved_from(block).is_some();
             let (gone, error) = match peer.discard_unsent(block, shown) {
                 Ok(gone) => (gone, None),
-                Err(error) => (Vec::new(), Some(error.to_string())),
+                Err(error) => {
+                    let named = named_block(peer, block);
+                    let why = crate::why(&error);
+                    (Vec::new(), Some(format!("{named} was not discarded: {why}.")))
+                }
             };
             let kept = gone.is_empty() && listed.is_some_and(|unsent| unsent.refused == shown);
             let error = error.or_else(|| {
@@ -5246,7 +5322,8 @@ async fn apply(
                     // It was shown until now with what waited damaged, or did not open for edits
                     // that are.
                     replicas.let_go_of_discarded(peer, *gone, true);
-                    shown_as_refused(peer, shared, *gone);
+                    let (_, back) = shown_as_refused(peer, shared, *gone);
+                    tasks.outbox.borrow_mut().put_back.extend(back);
                     if closed && let Some(content_type) = wanted.content_type(*gone) {
                         open_wanted(peer, shared, wanted, replicas, *gone, content_type, true)
                             .await;
@@ -5265,7 +5342,8 @@ async fn apply(
                     .relist(Listing::Block(*block));
             }
             if moved {
-                shown_as_refused(peer, shared, block);
+                let (_, back) = shown_as_refused(peer, shared, block);
+                tasks.outbox.borrow_mut().put_back.extend(back);
             }
             unsent_changed(peer, shared, block, error);
             true
@@ -5634,9 +5712,13 @@ async fn apply(
             content_type,
             metadata,
         } => {
+            let not = |error: ClientError| {
+                let named = named_block(peer, from);
+                not_made_for(format!("{named} was not copied"), &error);
+            };
             if !be_block_type_host::is_known(content_type) || replicas.not_yet(from) {
                 if replicas.not_yet(from) {
-                    record(shared, ClientError::NotYet(from));
+                    not(ClientError::NotYet(from));
                 }
                 shared
                     .lock()
@@ -5649,7 +5731,7 @@ async fn apply(
                 .keep_creation(to, content_type, BlockParent::Detached, &metadata, false)
                 .await;
             if let Err(error) = settled(peer, shared, Some(tasks), to, created).await {
-                record(shared, error);
+                not(error);
                 return false;
             }
             let shown = match replicas.is_open(from) {
@@ -5657,13 +5739,13 @@ async fn apply(
                 false => None,
             };
             if shown.is_none() && replicas.not_yet(from) {
-                record(shared, ClientError::NotYet(from));
+                not(ClientError::NotYet(from));
                 return false;
             }
             let bytes = match shown {
                 Some(bytes) => Some(bytes),
                 None => stored(peer, from).await.unwrap_or_else(|error| {
-                    record(shared, error);
+                    not(error);
                     None
                 }),
             };
@@ -5686,7 +5768,7 @@ async fn apply(
                 )
                 .await
             {
-                record(shared, error);
+                not(error);
             }
             remember_head(peer, shared, to);
             tasks.sync(peer, shared);
@@ -5697,14 +5779,20 @@ async fn apply(
             content_type,
             content,
         } => {
+            let not = |error: ClientError| {
+                let named = named_block(peer, block);
+                not_made_for(format!("{named} was not changed"), &error);
+            };
             if replicas.not_yet(block) {
-                record(shared, ClientError::NotYet(block));
+                not(ClientError::NotYet(block));
                 return false;
             }
             // Written over, what another build reads would be lost.
             if let Some(why) = (replicas.status(block)).and_then(|status| status.unreadable) {
-                shared.lock().unwrap_or_else(PoisonError::into_inner).error = Some(format!(
-                    "a block that cannot be read is not replaced: {why}"
+                eprintln!("be-host: a block that does not read is not replaced: {why}");
+                let named = named_block(peer, block);
+                refused(format!(
+                    "{named} was not changed: this version of be-host does not read what is in it."
                 ));
                 return false;
             }
@@ -5728,7 +5816,7 @@ async fn apply(
                 },
             };
             if let Err(error) = outcome {
-                record(shared, error);
+                not(error);
             }
             remember_head(peer, shared, block);
             false
@@ -5758,19 +5846,24 @@ async fn apply(
                     None => kind.described.derived,
                 };
             }
+            let not = |error: ClientError| {
+                let named = metadata.name();
+                let named = named.map_or("A new block".to_owned(), |name| format!("“{name}”"));
+                not_made_for(format!("{named} was not made"), &error);
+            };
             // Kept here, and sent by the drain with its first content, online as offline.
             let created = peer
                 .keep_creation(block, content_type, parent, &metadata, owner_only)
                 .await;
             if let Err(error) = settled(peer, shared, Some(tasks), block, created).await {
-                record(shared, error);
+                not(error);
                 return false;
             }
             if let Some(content) = content
                 && let Err(error) =
                     publish_written(peer, replicas, shared, block, content_type, content).await
             {
-                record(shared, error);
+                not(error);
             }
             // Made here, its name and first content are an edit of this device's that its root's
             // index has yet to take, as one an open block seals is: until then a search here is
@@ -5785,6 +5878,7 @@ async fn apply(
             true
         }
         Command::Define { block, changes } => {
+            let renames = (changes.iter()).any(|(key, _)| *key == be_block_content::NAME.id);
             let defined = peer
                 .keep_definition(block, |metadata| metadata.define(&changes))
                 .await;
@@ -5796,11 +5890,7 @@ async fn apply(
             // A new name is a commit of the block's that its search index has yet to take, as an
             // edit an open block seals is (`Searching::sealed`), though no session of it is open
             // (a rename in the files).
-            if defined.is_ok()
-                && changes
-                    .iter()
-                    .any(|(key, _)| *key == be_block_content::NAME.id)
-            {
+            if defined.is_ok() && renames {
                 shared
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
@@ -5808,7 +5898,9 @@ async fn apply(
                     .sealed(block);
             }
             if let Err(error) = settled(peer, shared, Some(tasks), block, defined).await {
-                record(shared, error);
+                let named = named_block(peer, block);
+                let what = if renames { "renamed" } else { "changed" };
+                not_made_for(format!("{named} was not {what}"), &error);
             }
             tasks.sync(peer, shared);
             true
@@ -6016,7 +6108,9 @@ async fn imported(
             .unwrap_or_else(PoisonError::into_inner)
             .search
             .sealed(block),
-        Err(error) => record(shared, error),
+        Err(error) => {
+            not_made_for("Some of what was imported was not kept".to_owned(), &error);
+        }
     }
     remember_head(peer, shared, block);
 }
@@ -6547,6 +6641,9 @@ struct Outbox {
     /// Something that may let a missed change through came while a drain was under way: it
     /// drains again if that drain missed.
     signalled: bool,
+    /// The changes that put blocks whose move the server refused back where they were
+    /// (`shown_as_refused`), for the loop to carry out.
+    put_back: Vec<Command>,
 }
 
 impl Tasks {
@@ -7412,7 +7509,7 @@ pub(super) fn record_sync(shared: &Arc<Mutex<Shared>>, error: ClientError) {
     shared
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .sync_error = Some(error.to_string());
+        .sync_error = Some(format!("{}.", crate::why(&error)));
 }
 
 /// Notes that the server refused the account's token as the stack connected, if `error` says so:

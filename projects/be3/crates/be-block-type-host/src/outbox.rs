@@ -140,10 +140,7 @@ impl<H: Host> Replicas<H> {
                     }
                 }
                 Err(error) => match error.misread() {
-                    Some(misread) => {
-                        let told = be_block_content::uncombined(misread).to_owned();
-                        H::report(shared, Some(block), told);
-                    }
+                    Some(misread) => H::uncombined(peer, shared, block, misread),
                     None => H::record(shared, error),
                 },
             }

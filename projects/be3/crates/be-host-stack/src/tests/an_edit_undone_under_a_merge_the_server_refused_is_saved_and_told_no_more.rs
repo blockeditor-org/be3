@@ -27,7 +27,7 @@ fn an_edit_undone_under_a_merge_the_server_refused_is_saved_and_told_no_more() {
     editor.operate(Database::set_prefix("ROW"));
     flush_and_send();
     wait_until("told nothing is wrong any more", |shared| {
-        shared.sync_error.is_none() && shared.error.is_none()
+        shared.sync_error.is_none() && shared.kept_back.is_empty()
     });
     assert_eq!(unsent_commits(block), 0);
 
