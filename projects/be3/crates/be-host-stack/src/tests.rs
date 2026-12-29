@@ -374,6 +374,7 @@ mod what_a_stop_forgets_is_gone_from_the_disk;
 mod what_does_not_combine_with_a_damaged_version_is_told_once_and_waits;
 mod what_is_imported_is_found_by_search;
 mod what_is_refused_as_the_stack_stops_is_told;
+mod what_is_restored_while_another_device_holds_the_lease_counts_once_on_both;
 mod what_is_typed_as_edit_access_is_lost_is_set_aside_and_counts_once_when_restored;
 mod what_is_typed_is_found_through_the_workspaces_search_index;
 mod what_is_typed_while_a_log_waits_for_an_update_survives_a_restart;
@@ -789,17 +790,16 @@ struct Seen {
 
 impl Outside {
     fn counter(harness: &Harness, block: Uuid) -> Self {
-        Self::open(harness, block, true)
+        Self::open(harness.outside_config(), block, true)
     }
 
     fn joining(harness: &Harness, block: Uuid) -> Self {
-        Self::open(harness, block, false)
+        Self::open(harness.outside_config(), block, false)
     }
 
-    fn open(harness: &Harness, block: Uuid, create: bool) -> Self {
+    fn open(config: be_block_client::PeerConfig, block: Uuid, create: bool) -> Self {
         let runtime = runtime();
         let local = tokio::task::LocalSet::new();
-        let config = harness.outside_config();
         let session = local.block_on(&runtime, async move {
             let peer = outside_peer(config).await;
             if create {
@@ -903,7 +903,7 @@ impl Outside {
         self.local.block_on(&self.runtime, session.close());
     }
 
-    fn until(&mut self, _what: &str, ready: impl Fn(&Seen) -> bool) {
+    fn until(&mut self, what: &str, ready: impl Fn(&Seen) -> bool) {
         let Self {
             runtime,
             local,
@@ -920,11 +920,30 @@ impl Outside {
                     return;
                 }
                 let woken = session.next().await;
-                session
-                    .handle(woken)
-                    .await
-                    .expect("the outside peer is still connected");
+                if let Err(error) = session.handle(woken).await {
+                    panic!(
+                        "the outside peer never {what}: {error}; it counted {:?}, with {:?}",
+                        seen.count,
+                        session.status()
+                    );
+                }
             }
+        });
+    }
+}
+
+/// Waits until the server's order holds an edit of `block` that no commit does, as `reader` reads
+/// it: nothing here tells an edit the server ordered from one only this device keeps.
+async fn ordered_by_the_server(
+    reader: &be_block_client::Peer<be_block_store::MemoryStore>,
+    block: Uuid,
+) {
+    let mut ordered = false;
+    while !ordered {
+        let read = reader.read_contents(&[(block, None)]).await;
+        ordered = read.expect("the block reads").into_iter().any(|read| {
+            let journal = read.journal.expect("the journal opens");
+            journal.is_some_and(|journal| !journal.entries.is_empty())
         });
     }
 }

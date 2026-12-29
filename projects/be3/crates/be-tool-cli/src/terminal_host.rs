@@ -183,7 +183,11 @@ impl Host {
                 Ok((peer, block)) => {
                     connected = true;
                     self.report("connected");
-                    self.serve(peer, block, sources(), shutdown.as_mut()).await
+                    let connection = peer.connection();
+                    let ended = self.serve(peer, block, sources(), shutdown.as_mut()).await;
+                    // What is still under way of the session holds it.
+                    connection.close();
+                    ended
                 }
                 Err(error) if !connected => {
                     self.report(&format!("offline {error}"));
@@ -307,7 +311,10 @@ impl Host {
                 session.close().await;
                 Ended::Shutdown
             }
-            Err(error) => Ended::Disconnected(error),
+            Err(error) => match session.lost_access() {
+                true => Ended::Refused(error),
+                false => Ended::Disconnected(error),
+            },
         }
     }
 
