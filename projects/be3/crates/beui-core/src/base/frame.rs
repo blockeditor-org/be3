@@ -764,7 +764,7 @@ impl Document {
     /// its points: what the host draws under it. In no order. An opacity or a turn of what a pane
     /// is in reaches none of it, but one in what shows nothing is not there, nor one in a layer that
     /// escapes the window.
-    pub fn effect_panes(&self, window: WindowId) -> Vec<(NodeId, EffectPane)> {
+    pub(crate) fn effect_panes(&self, window: WindowId) -> Vec<(NodeId, EffectPane)> {
         let Some(hosted) = self.painted_effects.windows.get(&window) else {
             return Vec::new();
         };

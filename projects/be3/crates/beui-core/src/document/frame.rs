@@ -239,7 +239,8 @@ impl Document {
         };
         let hosted_anew = self.painted_effects != effects;
         self.painted_effects = effects;
-        if self.arena.take_everything() || hosted_anew {
+        // What is drawn of a window follows its effect by itself (`PainterState::effect`).
+        if self.arena.take_everything() {
             self.damage.everything();
             self.paint_cache.get_mut().clear();
         }

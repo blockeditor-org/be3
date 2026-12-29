@@ -14,10 +14,9 @@ fn the_bar_of_a_stacked_dock_keeps_its_glass_as_its_switcher_opens_and_closes() 
     stack.open(2, true);
     stack.harness.settle();
     let glass = |stack: &Stack| {
-        let mut panes = stack.harness.document().effect_panes(WindowId::MAIN);
+        let mut panes = panes_in(stack.harness.document(), WindowId::MAIN);
         let bar = stack.harness.rect(stack.harness.find("dock.stack"));
-        panes.retain(|(_, pane)| bar.expand(0.5).contains_rect(pane.rect));
-        panes.sort_by_key(|(node, _)| stack.harness.document().paint_order(*node));
+        panes.retain(|pane| bar.expand(0.5).contains_rect(pane.rect));
         panes
     };
     // No pointer rests on the title once a finger let go of it.

@@ -14,7 +14,7 @@ fn hosting_glass_changes_no_node_or_rect_of_a_dock() {
         let opaque = laid_out(&mut harness, None);
         let glass = laid_out(&mut harness, Some(NAME));
         assert!(
-            !harness.document().effect_panes(WindowId::MAIN).is_empty(),
+            !panes_in(harness.document(), WindowId::MAIN).is_empty(),
             "some of it is glass"
         );
         assert_eq!(opaque, glass);

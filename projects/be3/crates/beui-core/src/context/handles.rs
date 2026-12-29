@@ -436,17 +436,9 @@ impl<'a> Windows<'a> {
     /// for a frame when it changes. It lets the window's escaping overlays out of its rectangle
     /// (`beui_types::LayerSpace`); in the app protocol it is the view's anchor space.
     pub fn set_layer_space(&self, window: WindowId, space: Option<LayerSpace>) {
-        let mut spaces = self.context.inner.windows.layer_spaces.borrow_mut();
-        let held = spaces.get(&window).copied();
-        if held == space {
-            return;
+        if self.context.inner.windows.set_layer_space(window, space) {
+            self.context.request_repaint();
         }
-        match space {
-            Some(space) => spaces.insert(window, space),
-            None => spaces.remove(&window),
-        };
-        drop(spaces);
-        self.context.request_repaint();
     }
 
     /// Asks an escaped layer to close as a press outside it does, with its nested layers.
@@ -574,29 +566,22 @@ impl<'a> Windows<'a> {
         self.context.inner.windows.set_keyboard_in_a_window(own)
     }
 
-    /// The effect the host draws under `window` (`Document::effect_panes`), by name.
+    /// The effect the host draws under `window` (`Document::effect_slabs`), by name.
     pub fn hosted_effect(&self, window: WindowId) -> Option<&'static str> {
-        let effects = self.context.inner.windows.hosted_effects.borrow();
-        effects.get(&window).copied()
+        self.context.inner.windows.effect(window)
     }
 
     /// Says which effect the host draws under `window`. A frame there that is part of any other
     /// paints as if it were part of none. What is drawn under the layers that escape the window is
     /// for its `LayerSpace` to say.
     pub fn set_hosted_effect(&self, window: WindowId, name: Option<&'static str>) {
-        let mut effects = self.context.inner.windows.hosted_effects.borrow_mut();
-        let held = match name {
-            Some(name) => effects.insert(window, name),
-            None => effects.remove(&window),
-        };
-        drop(effects);
-        if held != name {
+        if self.context.inner.windows.set_effect(window, name) {
             self.context.request_repaint();
         }
     }
 
     pub(crate) fn hosted_effects(&self) -> be_lib_stable_hash::HashMap<WindowId, &'static str> {
-        self.context.inner.windows.hosted_effects.borrow().clone()
+        self.context.inner.windows.effects()
     }
 
     /// The layer space a host gave `window`, if any; views read their document's,
@@ -671,13 +656,10 @@ impl<'a> Windows<'a> {
         self.context.inner.windows.placement(window)
     }
 
-    /// Says `window` opens at `size` and `pixels_per_point`, before its platform reports them: it
-    /// is laid out so from its first frame, and a report that repeats them changes nothing.
-    pub fn expect(&self, window: WindowId, size: Vec2, pixels_per_point: f32) {
-        self.context
-            .inner
-            .windows
-            .expect(window, size, pixels_per_point);
+    /// Says what `window` opens with, before its platform reports it: it is laid out and painted
+    /// so from its first frame, and a report that repeats it changes nothing.
+    pub fn expect(&self, window: WindowId, opening: WindowOpening) {
+        self.context.inner.windows.expect(window, opening);
     }
 
     pub(crate) fn forget(&self, window: WindowId) {

@@ -5,6 +5,7 @@ use std::rc::Rc;
 use be_sdk::{Claim, EffectSlab, FrameSpec, ViewId, ViewPlacement, ViewRef};
 use beui::window::{HostPlacement, WindowPlacement};
 use beui::{Rect, Sides, Vec2};
+use beui_core::context::{Context, WindowOpening};
 use uuid::Uuid;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -73,6 +74,7 @@ struct Shared {
     reports: RefCell<HashMap<ViewRef, Report>>,
     floated: RefCell<Vec<(ViewRef, beui::WindowId)>>,
     keyboard: RefCell<Vec<ViewRef>>,
+    openings: RefCell<Option<(Context, HashMap<ViewRef, WindowOpening>)>>,
 }
 
 #[derive(Clone, Default)]
@@ -98,6 +100,21 @@ impl Views {
 
     pub fn placement(&self, id: ViewRef) -> WindowPlacement {
         WindowPlacement::Host(placement_of(id))
+    }
+
+    /// Says what the views that have no window in `context` yet open one with.
+    pub fn set_openings(&self, context: &Context, openings: HashMap<ViewRef, WindowOpening>) {
+        *self.0.openings.borrow_mut() = Some((context.clone(), openings));
+    }
+
+    /// Has `window`, about to open as the view `id`, be laid out and painted from the first as the
+    /// host shows that view. Until then it would be drawn at no size, and solid.
+    pub fn expect(&self, id: ViewRef, window: beui::WindowId) {
+        if let Some((context, openings)) = &*self.0.openings.borrow()
+            && let Some(opening) = openings.get(&id)
+        {
+            context.windows().expect(window, *opening);
+        }
     }
 
     pub fn floated(&self) -> Vec<(ViewRef, beui::WindowId)> {

@@ -17,7 +17,7 @@ use be_sdk::{
 };
 #[cfg(target_arch = "wasm32")]
 use be_sdk::{PaintTarget, SurfaceGpu, SurfaceRect};
-use beui_core::context::Context;
+use beui_core::context::{Context, WindowOpening};
 use beui_core::document::Document;
 use beui_core::frame_output::FrameOutput;
 use beui_core::program::Program;
@@ -254,9 +254,24 @@ impl ModuleRunner {
         );
         let shown = |id: &ViewRef| regions.iter().any(|region| region.id() == *id);
         self.float(regions);
-        for (_, window) in self.windows.extract_if(|id, _| !shown(id)) {
-            (self.runner.context().windows()).set_hosted_effect(window, None);
-        }
+        self.windows.retain(|id, _| shown(id));
+        let unopened = regions
+            .iter()
+            .filter(|region| !self.windows.contains_key(&region.id()));
+        self.views.set_openings(
+            self.runner.context(),
+            unopened
+                .map(|region| {
+                    let opening = WindowOpening {
+                        size: region.rect.size() * ratio,
+                        pixels_per_point: region.scale_factor / ratio,
+                        effect: escaped::hosted(&region.effects.under),
+                        layer_space: escaped::space_of(region, ratio),
+                    };
+                    (region.id(), opening)
+                })
+                .collect(),
+        );
         // A focused view that closed takes the keyboard with it. One given the keyboard before
         // it is first listed keeps it until it is.
         let had_keyboard = !self.focused.is_empty();
@@ -308,7 +323,7 @@ impl ModuleRunner {
             let id = region.id();
             if let Some(window) = self.windows.get(&id).copied() {
                 let context = self.runner.context();
-                escaped::set_space(context, window, region, ratio);
+                (context.windows()).set_layer_space(window, escaped::space_of(region, ratio));
                 let effect = escaped::hosted(&region.effects.under);
                 context.windows().set_hosted_effect(window, effect);
                 let raster = match region.raster.is_finite() && region.raster > 0.0 {
