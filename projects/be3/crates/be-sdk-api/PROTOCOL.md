@@ -637,8 +637,10 @@ grip too: placing it is a `place-bar` request, hiding or showing it a `hide-bar`
 `move-bar` requests with the pointer in the bar body's own points (`move`,
 then `drop` or `cancel`; while the pointer is over another view of the owner,
 the owner maps the position it hears there back into the bar's view through
-the views' anchor spaces), which the root carries as a drag of its own, showing
-where the bar would land. Each bar popped out has a window of its own, placed from the corner of the pane
+the views' anchor spaces), which the root carries as a drag of its own, showing the bar
+as it would lie dropped there: `dock-hosted.carried` names the bar and that place, for the
+owner to lay it out by, until the drag ends or nothing would show it. It is no part of the
+layout, which only the drop changes, so nothing saves it. Each bar popped out has a window of its own, placed from the corner of the pane
 that shows its tab, and a dock's own from the corner of that dock. What a layout tree does not say, `dock-arranged` does:
 the bars' places, how a compact dock is arranged and which bands hide. Each instance hears its own
 (`dock-hosted.arranged`) and asks for one it saved with `arrange`. An
@@ -778,13 +780,16 @@ request may carry an anchor space (`screen-request.anchor-space`): `to-host`, wh
 maps the view's points to host coordinates (the host window's logical points)
 at the camera the request lays it out against, and `bounds`, the rectangle in
 host coordinates where views anchored to it may go: the host window for a
-trusted app, the app's own box for a confined one. A child's bounds
+trusted app, the app's own box for a confined one. `insets` is how far the
+host's screen goes on past each side of `bounds`, under what covers its edges (a
+phone's bars, its keyboard): zero at a side the bounds stop short of. A child's bounds
 never exceed its parent's, and a screen requested without an anchor space
 anchors no views. An anchored view is a screen like any other, which the
 app creates as it creates any view: in the frame that opens it the app
 places it, anchored to a rectangle in its parent's coordinates or attached to
 an edge of the bounds (`view-anchor`), lays it out against the bounds
-(flipping, sliding or shrinking it to fit), numbers its screen from 2^63,
+(flipping, sliding or shrinking it to fit; one attached to an edge against the bounds
+and the insets around them, keeping what it holds clear of those), numbers its screen from 2^63,
 lists that screen in its layout with a surface it configured itself, paints
 it, and commits its report with that frame. The report says how it hangs
 (`frame-report.anchored`: its parent, the view the screen request was for or

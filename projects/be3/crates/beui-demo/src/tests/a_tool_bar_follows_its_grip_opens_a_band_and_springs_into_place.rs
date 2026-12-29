@@ -25,9 +25,7 @@ fn a_tool_bar_follows_its_grip_opens_a_band_and_springs_into_place() {
     test.snapshot("a_tool_bar_carried_by_its_grip");
 
     test.hover(Target::point(pos2(stage.center().x, stage.top() + 6.0)));
-    for _ in 0..4 {
-        test.frame(Vec::new());
-    }
+    test.settle();
     let band = test.rect_of("dock.bar.band.top");
     let tools = test.rect_of("bars.tools");
     assert!(

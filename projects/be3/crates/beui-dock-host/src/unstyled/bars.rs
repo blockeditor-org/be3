@@ -3,9 +3,9 @@
 //! (projects/be3/decisions/beui_drags_are_reachable_places.md): the dock is a drop site whose
 //! places are the slots of every band the bar may dock in, read from the bars' laid-out rects,
 //! and, away from them, wherever it floats: `closest(band slots, sticky)
-//! .when_far(float).thrown()`. The bands draw the chosen place from the site's `over`, the bars
-//! beside it springing aside, and the carried bar is drawn in its own layer that takes no input at
-//! the bars' level. The dock's own bands are `reveal`'s. Each run of floating dock bars is its own
+//! .when_far(float).thrown()`. The band chosen shows the carried bar as it would lie there, the
+//! bars beside it springing aside; away from them all it is drawn under the pointer, in a layer of
+//! its own that takes no input at the bars' level. The dock's own bands are `reveal`'s. Each run of floating dock bars is its own
 //! layer at `LayerLevel::Raised`: floating dock windows pass under it, menus and modals over it.
 
 use be_lib_stable_hash::HashMap;
@@ -354,8 +354,8 @@ impl State {
     /// The carry of `bar`, laid out at `rect` (in the dock's window) and held `grab` from its
     /// top left corner. The item the board carries is a square as long as the bar, centred on
     /// the pointer: a band then chooses by how near the pointer comes across it, whichever way
-    /// the bar lies, and its slot is drawn under the pointer along it (`following`). The dock
-    /// draws the bar itself (`DockBarLifted`).
+    /// the bar lies, and a slot by how near it comes along it (`following`). The dock draws the bar
+    /// itself: in the slot chosen, or under the pointer away from them all (`DockBarLifted`).
     fn lift_carry(&self, bar: TabId, rect: Rect, grab: Vec2, hosted: bool) -> Carry {
         let dock = *self;
         let state = self.state.get_untracked();
@@ -805,6 +805,8 @@ impl State {
     /// Drops a carried bar on `place`.
     pub(super) fn commit_bar(&self, bar: TabId, place: BarPlace) {
         if place.placement.is_window() {
+            // No line takes it over from where it was carried.
+            self.lifting.drawn.set(None);
             self.place_bar(bar, place.placement);
             return;
         }

@@ -68,6 +68,8 @@ fn a_carried_bar_is_shown_as_it_will_be_where_it_would_land() {
         harness.hover(to);
         harness.settle();
         let held = bar(&harness);
+        let shown = layout.bar_placement(&9).expect("it is shown");
+        assert_eq!(shown.edge(), edge, "its layout says where it is shown");
         harness.hover(to + vec2(2.0, 3.0));
         assert_eq!(bar(&harness), held, "{edge:?}: it lies still there");
         harness.pause(Duration::from_millis(200));

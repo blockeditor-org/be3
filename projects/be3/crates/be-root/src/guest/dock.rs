@@ -328,9 +328,8 @@ impl RootDock {
                     .map(|work| work.translate(corner))
                     .or(display.map(DisplayShown::clear))
                     .unwrap_or(rect.translate(corner));
-                let insets = display
-                    .filter(|shown| shown.clear() == bounds)
-                    .map(DisplayShown::covered);
+                let insets =
+                    display.map(|shown| Insets::beside(shown.area(), shown.clear(), bounds));
                 placed.push(RootBody {
                     placement: ChildPlacement {
                         child: body.id,
