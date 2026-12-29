@@ -34,7 +34,7 @@ use beui_types::{Pos2, Rect, Vec2, pos2};
 
 use crate::gestures::{Frames, Gestures};
 use crate::record::Recording;
-use crate::target::{coordinates, hidden, locate, node, place, point, scaled, shown_part};
+use crate::target::{check_enabled, coordinates, hidden, locate, node, place, point, scaled, shown_part};
 use crate::{Inbox, Reply, Request, changes};
 
 /// What a `close` answers once the program closed its window.
@@ -163,7 +163,7 @@ where the platform's input would come from; state is what that place sees). Any 
 with in WINDOW, a number `windows` lists: its targets are then found among that window's nodes and
 its input goes to that window, in its points:
   state                     window, cursor, pointer, fingers, held keys, input method, dialogs
-  click TARGET [right|middle|double]
+  click TARGET [right|middle|double]   fails for a disabled control, unless it is right or middle
   move TARGET               move the pointer onto TARGET (hover)
   down TARGET [BUTTON] / up [TARGET] [BUTTON]   press and let go, for any gesture; BUTTON is
                             right, middle, back, forward or button:CODE (an evdev code,
@@ -1911,6 +1911,12 @@ impl Session {
             .is_some_and(|shown| shown.window.requests.handles_back);
         if command == "back" && self.gestures[gesture].back.is_none() && !goes_back {
             return Err("nothing goes back here: a phone's back leaves the app".to_owned());
+        }
+        if command == "click"
+            && let [target] | [target, _] = arguments
+            && arguments.get(1).is_none_or(|how| how == "double")
+        {
+            check_enabled(target, lines(target))?;
         }
         if let Some(frames) =
             crate::plan::plan(&mut self.gestures[gesture], command, arguments, scale, &at)?

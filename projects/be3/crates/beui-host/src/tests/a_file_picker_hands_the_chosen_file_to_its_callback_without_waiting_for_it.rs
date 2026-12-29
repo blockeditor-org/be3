@@ -29,7 +29,8 @@ fn a_file_picker_hands_the_chosen_file_to_its_callback_without_waiting_for_it() 
 
     harness.drive(&["click", "#choose"]);
     assert_eq!(dialogs(&mut harness), ["file dialog open for Images (png)"]);
-    harness.drive(&["click", "#choose"]);
+    // By its place, as a press by name on a disabled button is refused.
+    harness.drive(&["click", "#choose+4,4"]);
     assert_eq!(
         dialogs(&mut harness).len(),
         1,
