@@ -484,6 +484,15 @@ pub(crate) fn goes_back(enabled: Prop<bool>, handler: impl Fn(BackGesture) -> bo
     listen(enabled, false, handler);
 }
 
+/// `on_back` for a layer's own surface, which follows the gesture: what dismisses the layer is the
+/// layer's to hear, with its reason.
+pub(crate) fn follows_back(enabled: Prop<bool>, handler: impl Fn(BackGesture) + 'static) {
+    listen(enabled, true, move |gesture| {
+        handler(gesture);
+        true
+    });
+}
+
 /// Goes a step back within the layer on back while `enabled`, as a back button does, which says
 /// so with this: a styled `BackButton` for itself. Escape, a press outside and an ask to close pass
 /// it by and close the layer.

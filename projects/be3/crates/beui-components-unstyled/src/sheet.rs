@@ -16,7 +16,7 @@
 
 use crate::layer_policy::LayerPolicy;
 use crate::layer_stack::Overlay;
-use crate::layer_stack::on_back;
+use crate::layer_stack::{dismiss_layer, follows_back};
 use be_lib_motion::Velocity;
 use beui_view::types::layer::LayerEdge;
 use beui_view::types::{Dismiss, OverlayAnchor, Placement, Pos2};
@@ -489,7 +489,7 @@ pub fn Sheet(
                 .map_or(0.0, |tracked| tracked.at(input_time()).y)
         })
     };
-    on_back(open, move |gesture: BackGesture| match gesture {
+    follows_back(open, move |gesture: BackGesture| match gesture {
         BackGesture::Started { .. } => {
             let from = raised.get_untracked();
             backed.set(Some(from));
@@ -751,7 +751,7 @@ struct ModalSheetRoot {
     stops: Stored<Vec<f32>>,
     room: SheetRoom,
     on_dismiss: Callback<()>,
-    on_outside: Callback<()>,
+    overlay: NodeRef,
 }
 
 /// A [`Sheet`] over its whole window. Its face is a `Backdrop` around a [`ModalSheetContent`],
@@ -773,6 +773,7 @@ pub fn ModalSheet(
 ) -> NodeId {
     let outside = on_outside.unwrap_or(on_dismiss);
     let presence = create_signal(0.0_f32);
+    let overlay = NodeRef::new();
     provide_context(ModalSheetRoot {
         open,
         presence,
@@ -780,15 +781,19 @@ pub fn ModalSheet(
         stops: store(stops),
         room,
         on_dismiss,
-        on_outside: outside,
+        overlay,
     });
     view! {
         <Overlay
+            @node_ref=&overlay
             anchor=OverlayAnchor::Point(Pos2::ZERO)
             open={open}
             placement=Placement::Edge(LayerEdge::Bottom)
             policy=LayerPolicy::BlocksAll
-            on_dismiss={move |_: Dismiss| on_dismiss.call(())}
+            on_dismiss={move |reason: Dismiss| match reason {
+                Dismiss::OutsidePress => outside.call(()),
+                _ => on_dismiss.call(()),
+            }}
         >|| {
             if let Some(SheetGone(gone)) = use_context() {
                 // A sheet inside this one is not the popup's.
@@ -811,7 +816,7 @@ pub fn ModalSheetContent(#[prop(children)] face: Render<ScrollHandle, NodeId>) -
         stops,
         room,
         on_dismiss,
-        on_outside,
+        overlay,
     } = use_context().expect("a `ModalSheetContent` is placed in a `ModalSheet`");
     let stops = stops.with(Clone::clone);
     let panel = NodeRef::new();
@@ -833,7 +838,7 @@ pub fn ModalSheetContent(#[prop(children)] face: Render<ScrollHandle, NodeId>) -
     let extent = room.extent;
     let highest = stops.iter().copied().fold(rest, f32::max);
     let press = crate::Press::new()
-        .on_click(on_outside)
+        .on_click(move || dismiss_layer(overlay.get(), Dismiss::OutsidePress))
         .listening(gestures::scroll_drag(
             Some(Direction::Vertical),
             move |gesture: DragGesture| {

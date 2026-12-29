@@ -152,6 +152,8 @@ struct Momentum {
     reached: Option<f32>,
     /// How low a coast goes: a wheel past the last stop scrolls only what lies past it.
     floor: Option<f32>,
+    /// Whether a finger threw it, whose speed goes on into the scrolls around it.
+    thrown: bool,
     /// Whether the stop it settles on was asked for (`ScrollApi::settle_to`) rather than
     /// chosen by a release: that motion takes no press, so what is under it can be pressed.
     asked: bool,
@@ -172,6 +174,7 @@ impl Momentum {
             snap: None,
             reached: None,
             floor: None,
+            thrown: false,
             asked: false,
         }
     }
@@ -210,8 +213,7 @@ impl Momentum {
 
     /// The snap stop nearest where a coast from `offset` at the current velocity would come to
     /// rest, within the scroll's reach. Past the last stop there is none: it coasts freely, and
-    /// one coming back below the last stop chooses there, from the speed it has left (a fling
-    /// through a sheet's content that reaches its top goes on to lower the sheet).
+    /// one coming back to the last stop settles there.
     fn aim(&self, offset: f32, max_offset: f32) -> Option<f32> {
         let carried = Fling::new(self.velocity).map_or(0.0, |fling| fling.distance());
         let landing = offset + carried;
@@ -260,6 +262,7 @@ impl Momentum {
         self.snap = None;
         self.asked = false;
         self.floor = None;
+        self.thrown = false;
         self.autoscroll = 0.0;
     }
 
@@ -271,17 +274,6 @@ impl Momentum {
         self.fling = None;
         self.snap = None;
         self.asked = false;
-    }
-
-    fn drag(&mut self, position: &mut ScrollPosition, delta: f32, pulls: bool) {
-        self.dragged += delta;
-        let raw = position.offset + self.pull - delta;
-        position.offset = raw.clamp(0.0, position.max_offset());
-        self.pull = match pulls {
-            true => raw - position.offset,
-            false => 0.0,
-        };
-        self.velocity = 0.0;
     }
 
     fn release(&mut self, velocity: f32, position: &ScrollPosition) {
@@ -340,15 +332,16 @@ impl Momentum {
         self.velocity = self.fling.map_or(0.0, |fling| fling.velocity());
     }
 
+    /// Moves it on by `elapsed` seconds. A fling that reaches an end leaves how far it went past
+    /// that, with the speed it still has.
     fn animate(
         &mut self,
         position: &mut ScrollPosition,
         elapsed: f32,
-        pulls: bool,
         settle: Settle,
-    ) {
+    ) -> Option<f32> {
         if elapsed <= 0.0 {
-            return;
+            return None;
         }
         if self.autoscroll != 0.0 {
             let raw = position.offset + self.autoscroll * elapsed;
@@ -356,7 +349,7 @@ impl Momentum {
             if raw != position.offset {
                 self.autoscroll = 0.0;
             }
-            return;
+            return None;
         }
         if let Some(stop) = self.snap {
             // Within what it can reach now: content still being measured moves it.
@@ -371,11 +364,11 @@ impl Momentum {
             if distance == 0.0 && self.velocity == 0.0 {
                 self.snap = None;
             }
-            return;
+            return None;
         }
         let Some(fling) = &mut self.fling else {
             self.velocity = 0.0;
-            return;
+            return None;
         };
         let from = position.offset;
         let pulled = std::mem::take(&mut self.pull);
@@ -384,8 +377,8 @@ impl Momentum {
         if fling.done() {
             self.fling = None;
         }
-        // A free coast coming back below the last stop settles on a stop from there, or, held
-        // to its floor (a wheel's), stops at the last.
+        // A free coast coming back to the last stop settles there, dipping below it with the speed
+        // it has left, or, held to its floor (a wheel's), stops.
         if let Some(last) = self
             .snaps
             .last()
@@ -397,13 +390,11 @@ impl Momentum {
             self.fling = None;
             if self.floor.is_some() {
                 self.velocity = 0.0;
-                return;
+                return None;
             }
-            self.snap = self.aim(last, position.max_offset());
-            if self.snap.is_some() {
-                self.reached = self.snap;
-            }
-            return;
+            self.snap = Some(last);
+            self.reached = self.snap;
+            return None;
         }
         position.offset = raw.clamp(0.0, position.max_offset());
         let past = raw - position.offset;
@@ -412,21 +403,15 @@ impl Momentum {
                 self.coast(position);
                 self.reached = self.snap;
             }
-            return;
+            return None;
         }
         if past * pulled > 0.0 && past * self.velocity < 0.0 {
             // Still on its way back in.
             self.pull = past;
-            return;
+            return None;
         }
         self.fling = None;
-        match pulls {
-            true => {
-                self.pull = past;
-                self.let_go();
-            }
-            false => self.velocity = 0.0,
-        }
+        Some(past)
     }
 }
 
@@ -589,10 +574,129 @@ struct Motion {
     overscroll: Placed,
     /// The offset it last drove the scroll to.
     driven: Cell<f32>,
-    /// The scroll it is in, if that goes the same way.
+    /// The scroll it is in.
     outer: Option<Stored<Motion>>,
-    /// How far the drag that holds it moved `outer`, once it did (`share`).
-    lent: Cell<Option<f32>>,
+    /// Whether a finger that began in it drags it, or those around it.
+    dragged: Cell<bool>,
+}
+
+/// How far one of the scrolls that move as one goes before the next takes over.
+#[derive(Clone, Copy)]
+enum Reach {
+    LastStop,
+    End,
+}
+
+/// The scrolls that move as one for a gesture that began in the first: it and those around it that
+/// go its way, up to where an overlay begins.
+struct Joined(Vec<Rc<Motion>>);
+
+impl Joined {
+    fn around(motion: Rc<Motion>) -> Self {
+        let axis = motion.axis();
+        let mut next = motion.outer;
+        let mut joined = vec![motion];
+        while let Some(outer) = next.and_then(|outer| outer.try_value()) {
+            next = outer.outer;
+            if outer.axis() == axis {
+                joined.push(outer);
+            }
+        }
+        Self(joined)
+    }
+
+    /// Who moves for a finger going `forwards`, in turn. Forwards those short of their last stop
+    /// are raised to it first, the outermost before the rest (a sheet, before what it holds); then,
+    /// as always backwards, the innermost goes to its end and those around it after.
+    fn turns(&self, forwards: bool) -> impl Iterator<Item = (&Rc<Motion>, Reach)> {
+        let raised = self.0.iter().rev().filter(move |_| forwards);
+        raised
+            .map(|motion| (motion, Reach::LastStop))
+            .chain(self.0.iter().map(|motion| (motion, Reach::End)))
+    }
+
+    fn first(&self, by: f32) -> Option<&Rc<Motion>> {
+        let forwards = by > 0.0;
+        self.turns(forwards)
+            .find(|(motion, reach)| motion.room(forwards, *reach) > EDGE_SLACK)
+            .map(|(motion, _)| motion)
+    }
+
+    /// The one that shows a pull past the end of them all: the outermost that can move at all.
+    fn outermost(&self) -> Option<&Rc<Motion>> {
+        self.0
+            .iter()
+            .rev()
+            .find(|motion| motion.overscrolls() && motion.can_move())
+    }
+
+    /// Moves them `by` in all, for a finger. What a pull gives back comes before anything moves, and
+    /// what is left once nothing can pulls the outermost.
+    fn drag(&self, by: f32) {
+        let mut left = by;
+        for motion in &self.0 {
+            left -= motion.unpull(left);
+        }
+        for (motion, reach) in self.turns(by > 0.0) {
+            left -= motion.go(left, reach);
+        }
+        self.pull(left);
+    }
+
+    fn pull(&self, by: f32) {
+        if by != 0.0
+            && let Some(motion) = self.outermost()
+        {
+            motion.hold();
+            motion.momentum.borrow_mut().pull += by;
+        }
+    }
+
+    /// Lets go of those that are held at `velocity`: the one to move next that way goes on with it,
+    /// and what is pulled goes back at it.
+    fn lift(&self, velocity: f32, finger: bool) {
+        let next = match finger {
+            true => self.first(velocity).filter(|_| velocity != 0.0),
+            false => self.0.first(),
+        };
+        let pulled = self.0.iter().find(|motion| motion.pulled());
+        let taker = pulled.or(next).filter(|taker| taker.held());
+        for motion in self.0.iter().filter(|motion| motion.held()) {
+            let takes = taker.is_some_and(|taker| Rc::ptr_eq(taker, motion));
+            // What is pulled goes back in only, unless it is also what moves next that way.
+            let stays = takes && !next.is_some_and(|next| Rc::ptr_eq(next, motion));
+            motion.let_go_at(if takes { velocity } else { 0.0 }, stays, finger);
+        }
+        if taker.is_none() && finger {
+            self.hand_on(0, velocity, 0.0);
+        }
+        for motion in &self.0 {
+            motion.report();
+        }
+    }
+
+    /// Hands a fling's `velocity`, `past` an end by as much, to the first from `from` on that can go
+    /// on with it. One at a stop is only nudged, and comes back to that: a finger takes a sheet from
+    /// its stop, and a fling through what it holds does not. Past the end of them all it pulls the
+    /// outermost.
+    fn hand_on(&self, from: usize, velocity: f32, past: f32) {
+        if !animates() || velocity.abs() < MINIMUM_VELOCITY {
+            return;
+        }
+        let forwards = velocity > 0.0;
+        for motion in self.0.iter().skip(from) {
+            if motion.nudge(velocity) {
+                return;
+            }
+            if motion.room(forwards, Reach::End) > EDGE_SLACK {
+                motion.fling_on(velocity, past);
+                return;
+            }
+        }
+        if let Some(motion) = self.outermost() {
+            motion.bounce(velocity, past);
+        }
+    }
 }
 
 impl Motion {
@@ -719,15 +823,156 @@ impl Motion {
         !latched && !gesture.unclaimed && self.chains(along)
     }
 
-    fn wheel(&self, gesture: ScrollGesture) {
+    fn can_move(&self) -> bool {
+        self.placed()
+            .is_some_and(|position| position.max_offset() > EDGE_SLACK)
+    }
+
+    fn last_stop(&self, position: &ScrollPosition) -> Option<f32> {
+        let last = self.snaps.get_untracked().into_iter().reduce(f32::max)?;
+        Some(last.clamp(0.0, position.max_offset()))
+    }
+
+    /// How far it can go `forwards` or back.
+    fn room(&self, forwards: bool, reach: Reach) -> f32 {
+        let Some(position) = self.placed() else {
+            return 0.0;
+        };
+        let end = match reach {
+            _ if !forwards => return position.offset,
+            Reach::LastStop => self.last_stop(&position).unwrap_or(0.0),
+            Reach::End => position.max_offset(),
+        };
+        (end - position.offset).max(0.0)
+    }
+
+    /// Takes hold of it, stopping whatever motion it had.
+    fn hold(&self) {
+        let mut momentum = self.momentum.borrow_mut();
+        if !momentum.held {
+            if let Some(animation) = self.animation.get() {
+                animation.stop();
+            }
+            momentum.grab();
+        }
+    }
+
+    fn held(&self) -> bool {
+        self.momentum.borrow().held
+    }
+
+    fn pulled(&self) -> bool {
+        self.momentum.borrow().pull != 0.0
+    }
+
+    /// Goes as much of `by` as it can, held, and says how much that was.
+    fn go(&self, by: f32, reach: Reach) -> f32 {
+        let part = by.signum() * by.abs().min(self.room(by > 0.0, reach));
+        let Some(position) = self.placed().filter(|_| part != 0.0) else {
+            return 0.0;
+        };
+        self.hold();
+        self.momentum.borrow_mut().dragged += part;
+        self.publish(position.offset + part);
+        part
+    }
+
+    /// Gives back as much of its pull as `by` goes against, and says how much that was.
+    fn unpull(&self, by: f32) -> f32 {
+        let pull = self.momentum.borrow().pull;
+        if pull * by >= 0.0 {
+            return 0.0;
+        }
+        self.hold();
+        let part = by.signum() * by.abs().min(pull.abs());
+        self.momentum.borrow_mut().pull += part;
+        part
+    }
+
+    /// Lets go of it at `velocity`: its pull goes back, and no further if it `stays`.
+    fn let_go_at(&self, velocity: f32, stays: bool, finger: bool) {
+        let Some(position) = self.placed() else {
+            self.momentum.borrow_mut().rest();
+            return;
+        };
+        let mut momentum = self.momentum.borrow_mut();
+        momentum.dragging = false;
+        if stays && momentum.pull != 0.0 && self.overscrolls() {
+            momentum.held = false;
+            momentum.velocity = velocity;
+            momentum.let_go();
+            return;
+        }
+        self.release(&mut momentum, velocity, &position);
+        momentum.thrown = finger;
+        self.animate(&mut momentum);
+    }
+
+    /// At or short of its last stop, moves it at `velocity` and back to where it stands; whether it
+    /// was there.
+    fn nudge(&self, velocity: f32) -> bool {
+        let Some(position) = self.placed() else {
+            return false;
+        };
+        let stands = self
+            .last_stop(&position)
+            .is_some_and(|last| match velocity > 0.0 {
+                true => position.offset < last - SNAP_SLACK,
+                false => position.offset > 0.0 && position.offset <= last + SNAP_SLACK,
+            });
+        if !stands {
+            return false;
+        }
+        let mut momentum = self.momentum.borrow_mut();
+        if !momentum.held && !momentum.runs() {
+            self.take_snaps(&mut momentum);
+            momentum.velocity = 0.0;
+            momentum.snap = momentum.aim(position.offset, position.max_offset());
+            momentum.velocity = velocity;
+            self.animate(&mut momentum);
+        }
+        true
+    }
+
+    fn fling_on(&self, velocity: f32, past: f32) {
+        let Some(position) = self.placed() else {
+            return;
+        };
+        let mut momentum = self.momentum.borrow_mut();
+        if momentum.held {
+            return;
+        }
+        momentum.rest();
+        self.take_snaps(&mut momentum);
+        momentum.velocity = velocity;
+        momentum.fling = Fling::new(velocity);
+        momentum.thrown = true;
+        self.publish((position.offset + past).clamp(0.0, position.max_offset()));
+        self.animate(&mut momentum);
+    }
+
+    /// Pulled past its end by a fling, for its face to bring back.
+    fn bounce(&self, velocity: f32, past: f32) {
+        let mut momentum = self.momentum.borrow_mut();
+        if momentum.held || momentum.runs() {
+            return;
+        }
+        // Pulled at all, or its face would take it to be back.
+        let least = velocity.signum() * BACK_SLACK;
+        momentum.pull += if past.abs() > BACK_SLACK { past } else { least };
+        momentum.velocity = velocity;
+        momentum.let_go();
+    }
+
+    fn wheel(self: &Rc<Self>, gesture: ScrollGesture) {
         self.wheel_moves(gesture);
         self.report();
     }
 
-    fn wheel_moves(&self, gesture: ScrollGesture) {
+    fn wheel_moves(self: &Rc<Self>, gesture: ScrollGesture) {
         let wheel = self.axis().main(gesture.delta);
         let fling = self.axis().main(gesture.fling);
-        let Some(mut position) = self.placed() else {
+        let Some(position) = self.placed() else {
             return;
         };
         let mut momentum = self.momentum.borrow_mut();
@@ -737,18 +982,22 @@ impl Motion {
         if let Some(animation) = self.animation.get() {
             animation.stop();
         }
+        // A touchpad's fingers move only the scroll they are latched to, and what they pull past its
+        // end shows where a finger's does.
         if gesture.held && animates() {
-            if !momentum.held {
-                momentum.grab();
+            drop(momentum);
+            let joined = Joined::around(Rc::clone(self));
+            self.hold();
+            let mut left = -wheel;
+            for motion in &joined.0 {
+                left -= motion.unpull(left);
             }
-            momentum.drag(&mut position, wheel, self.overscrolls());
-            self.publish(position.offset);
+            joined.pull(left - self.go(left, Reach::End));
             return;
         }
         if momentum.held && !momentum.dragging {
-            self.release(&mut momentum, -fling, &position);
-            self.publish(position.offset);
-            self.animate(&mut momentum);
+            drop(momentum);
+            Joined::around(Rc::clone(self)).lift(-fling, false);
             return;
         }
         if wheel == 0.0 && fling == 0.0 {
@@ -795,93 +1044,35 @@ impl Motion {
         }
     }
 
-    fn drag(&self, gesture: DragGesture) {
-        self.drag_moves(self.share(gesture));
-        self.report();
+    fn drag(self: &Rc<Self>, gesture: DragGesture) {
+        let axis = self.axis();
+        let joined = Joined::around(Rc::clone(self));
+        self.hold();
+        self.momentum.borrow_mut().dragging = true;
+        self.dragged.set(true);
+        joined.drag(-axis.main(gesture.delta));
+        if gesture.ended || gesture.cancelled {
+            self.dragged.set(false);
+            // Without motion the velocity still chooses a stop, but carries nothing on.
+            joined.lift(
+                match gesture.ended {
+                    true => -axis.main(gesture.velocity),
+                    false => 0.0,
+                },
+                true,
+            );
+        }
     }
 
-    /// What of `gesture` is its own to take: at its end it hands the drag on to the scroll it is in,
-    /// which goes back to where it was first when the finger turns. The one that moves last goes on
-    /// with the speed it is let go at.
-    fn share(&self, gesture: DragGesture) -> DragGesture {
-        let axis = self.axis();
-        let outer = (self.outer)
-            .and_then(|outer| outer.try_value())
-            .filter(|outer| outer.axis() == axis);
-        let (Some(outer), Some(position)) = (outer, self.placed()) else {
-            return gesture;
-        };
-        if gesture.started {
-            self.lent.set(None);
-        }
-        let along = axis.main(gesture.delta);
-        let lent = self.lent.get();
-        let theirs = match lent {
-            Some(lent) if along * lent > 0.0 => along.signum() * along.abs().min(lent.abs()),
-            _ => {
-                let room = match along > 0.0 {
-                    true => position.offset,
-                    false => position.max_offset() - position.offset,
-                };
-                let past = along.signum() * (along.abs() - room).max(0.0);
-                match lent.is_some() || !outer.chains(past) {
-                    true => past,
-                    false => 0.0,
+    /// Gone while a finger that began in it drags them, it lets go of those around it.
+    fn gone(self: &Rc<Self>) {
+        if self.dragged.take() {
+            for motion in Joined::around(Rc::clone(self)).0.iter().skip(1) {
+                if motion.held() {
+                    motion.let_go_at(0.0, false, true);
+                    motion.report();
                 }
             }
-        };
-        let over = gesture.ended || gesture.cancelled;
-        if theirs == 0.0 && (lent.is_none() || !over) {
-            return gesture;
-        }
-        let moved = lent.unwrap_or(0.0) - theirs;
-        self.lent.set(Some(moved).filter(|_| !over));
-        let still = |mine: bool| match mine {
-            true => gesture.velocity,
-            false => Vec2::ZERO,
-        };
-        let goes_on = moved.abs() > EDGE_SLACK;
-        outer.drag(DragGesture {
-            started: lent.is_none(),
-            delta: axis.axes(theirs, 0.0),
-            velocity: still(goes_on),
-            ..gesture
-        });
-        DragGesture {
-            delta: axis.axes(along - theirs, 0.0),
-            velocity: still(!goes_on),
-            ..gesture
-        }
-    }
-
-    fn drag_moves(&self, gesture: DragGesture) {
-        if gesture.started
-            && let Some(animation) = self.animation.get()
-        {
-            animation.stop();
-        }
-        let Some(mut position) = self.placed() else {
-            return;
-        };
-        let mut momentum = self.momentum.borrow_mut();
-        momentum.dragging = !gesture.ended && !gesture.cancelled;
-        if !momentum.held {
-            momentum.grab();
-        }
-        let dragged = self.axis().main(gesture.delta);
-        if dragged != 0.0 {
-            momentum.drag(&mut position, dragged, self.overscrolls());
-        }
-        if gesture.ended {
-            // Without motion the velocity still chooses a stop, but carries nothing on.
-            let velocity = -self.axis().main(gesture.velocity);
-            self.release(&mut momentum, velocity, &position);
-        } else if gesture.cancelled {
-            self.release(&mut momentum, 0.0, &position);
-        }
-        self.publish(position.offset);
-        if gesture.ended || gesture.cancelled {
-            self.animate(&mut momentum);
         }
     }
 
@@ -1101,7 +1292,7 @@ impl Motion {
         self.go_to(settled);
     }
 
-    fn step(&self, elapsed: f32) -> Option<Duration> {
+    fn step(self: &Rc<Self>, elapsed: f32) -> Option<Duration> {
         let node = self.node.get()?;
         if !node.exists() {
             return None;
@@ -1116,11 +1307,18 @@ impl Motion {
         }
         let mut position = self.placed()?;
         let settles = momentum.snap.is_some();
-        momentum.animate(&mut position, elapsed, self.overscrolls(), self.settle);
+        let past = momentum.animate(&mut position, elapsed, self.settle);
         self.drive(position.offset, !settles);
+        let left = past.map(|past| (past, std::mem::take(&mut momentum.velocity)));
+        let thrown = momentum.thrown;
         let moving = momentum.runs();
         let reached = momentum.reached.take();
         drop(momentum);
+        if let Some((past, velocity)) = left {
+            let joined = Joined::around(Rc::clone(self));
+            let from = if thrown { 1 } else { joined.0.len() };
+            joined.hand_on(from, velocity, past);
+        }
         if let Some(stop) = reached {
             self.on_snap.call(stop);
         }
@@ -1134,10 +1332,14 @@ impl Motion {
 /// them, a [`Scrollbar`](crate::Scrollbar) with its thumb and a [`ScrollMarker`].
 ///
 /// A gesture that starts with the scroll already at its edge that way is turned
-/// down so an enclosing scroll takes it. A finger's drag also goes on from the one to the other as
-/// it reaches the edge; a wheel, and a fling past the end, stay with the scroll they began in, and
-/// neither leaves an overlay for what is under it. Unclaimed input
-/// is taken even at the edge, so the outermost scroll can still be pulled.
+/// down so an enclosing scroll takes it. For a finger the scrolls in one another that go the same
+/// way are one: forwards those short of their last stop are raised to it first, the outermost
+/// before the rest (a sheet, before the list it holds), then the innermost goes to its end and
+/// those around it after; backwards the innermost goes to its start first. Its speed goes on
+/// through them too, but only nudges one that stands at a stop, which comes back to it. A wheel
+/// stays with the scroll it began in. What is left over pulls the outermost that can move at all.
+/// None of it leaves an overlay for what is under it. Unclaimed input is taken even at the edge,
+/// so there is something to pull.
 ///
 /// `fit` makes it as long as its content, up to what it is given; a `Frame` with
 /// a maximum around a scroll does not, since such a frame fills up to its maximum.
@@ -1209,7 +1411,7 @@ pub fn Scroll(
         overscroll: Placed::new(),
         driven: Cell::new(0.0),
         outer,
-        lent: Cell::default(),
+        dragged: Cell::default(),
     });
     api.fill(ScrollApi(motion));
     provide_context(ScrollAround((!browser).then_some(motion)));
@@ -1418,6 +1620,8 @@ fn Scrolling(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> NodeId {
                 .is_some_and(|press| navigates(press.key) && motion.value().key(press))
         },
     );
+    let held = motion.value();
+    on_cleanup(move || held.gone());
     let autoscroll = gestures::autoscroll(move |gesture: AutoscrollGesture| {
         let marking = (!gesture.ended).then_some(gesture.origin);
         origin.set(marking);
@@ -1441,9 +1645,10 @@ fn Scrolling(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> NodeId {
         gestures::chaining_scroll_drag(
             axis,
             move |movement: Vec2| {
-                motion
-                    .value()
-                    .chains(direction.get_untracked().main(movement))
+                let along = direction.get_untracked().main(movement);
+                let motion = motion.value();
+                along != 0.0
+                    && (!motion.can_move() || Joined::around(motion).first(-along).is_none())
             },
             move |gesture: DragGesture| motion.value().drag(gesture),
         ),
