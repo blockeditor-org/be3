@@ -241,14 +241,13 @@ impl MapState {
         if self.preview {
             return None;
         }
-        let view = self.editor.canvas().current()?;
-        let corner = self.editor.canvas_rect().current().min.to_vec2();
+        let view = self.editor.canvas().get()?;
+        let corner = self.editor.canvas_rect().get().min.to_vec2();
         Some(CanvasView::new(view.origin + corner, view.scale))
     }
 
     /// The camera the map's canvas is handed: the anchored one, in the canvas's own points.
     pub(crate) fn camera(&self) -> Option<CanvasView> {
-        self.editor.canvas().get();
         self.anchor.track();
         let corner = self.editor.canvas_rect().get().min.to_vec2();
         self.anchored_camera()
@@ -289,7 +288,6 @@ impl MapState {
 
     /// What of the map its canvas draws, beneath what covers it too.
     pub(crate) fn drawn(&self) -> Rect {
-        self.editor.canvas().get();
         self.anchor.track();
         let canvas = self.editor.canvas_rect().get();
         let screen = match self.host_camera().is_some() && canvas.is_positive() {
@@ -300,7 +298,6 @@ impl MapState {
     }
 
     fn visible(&self) -> Rect {
-        self.editor.canvas().get();
         self.editor.placed().get();
         self.anchor.track();
         let screen = self.screen_rect();

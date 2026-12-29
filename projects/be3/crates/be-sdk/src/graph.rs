@@ -554,8 +554,11 @@ impl BlockGraph {
     /// them together: none where it cannot say. It changes with every edit in the block or below
     /// it: follow it only while something shows or sorts by it.
     pub fn block_size(&self, query: BlockQuery, id: Uuid) -> Live<Ready<Option<BlockSize>>> {
-        let held = self.graph.watches.hold(BlockSubject::Sizes(query));
-        self.waker.wake();
+        let subject = BlockSubject::Sizes(query);
+        if !self.graph.watches.holds(&subject) {
+            self.waker.wake();
+        }
+        let held = self.graph.watches.hold(subject);
         let graph = Rc::clone(&self.graph);
         Live::awaited(&self.graph.told, Subject::Size(query, id), move || {
             let sizes = graph.sizes.borrow();

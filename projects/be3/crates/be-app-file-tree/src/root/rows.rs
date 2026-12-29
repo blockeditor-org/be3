@@ -306,12 +306,10 @@ impl<T: Clone + PartialEq + 'static> Listing<T> {
         query: BlockQuery,
         read: impl Fn(BlockInfo) -> Option<T> + 'static,
     ) -> Self {
-        let list = client.blocks(query);
+        let ids = client.block_ids(query).signal();
         let (client, read) = (client.clone(), Rc::new(read));
         Self {
-            ids: create_memo(move || {
-                (list.get()).map(|found| found.iter().map(|info| info.id).collect())
-            }),
+            ids,
             reads: KeyedItems::new(move |id| {
                 let (client, read) = (client.clone(), Rc::clone(&read));
                 create_memo(move || client.info(id).get().and_then(|info| read(info)))
