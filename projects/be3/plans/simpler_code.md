@@ -32,8 +32,6 @@ A dialog is a `Dialog`. `DialogBody` alone is only for what is shown in a frame 
 the scrim all reach, and only `open` going false closes it; nothing in a dialog handles Escape itself.
 Unlike the other steps this one changes what a person sees, where it says so. What is left:
 
-- beui's `ModalSheet` says `on_dismiss` as the others do, not `on_close`, and `DockDialog` loses
-  `dismiss_on_outside_press`, which nobody sets, with its field in the app protocol. About 45 lines.
 - be-sdk-shell's artifact settings and Export dialogs, the same around another child, become one, and so do the
   bodies of New Game and of a block made from a file, which repeat Cancel, Create and its wait. About 75 lines.
   Depends on: step 2, which changes the same files.
