@@ -5057,8 +5057,16 @@ async fn apply(
                             if closed.contains(block)
                                 && let Some(content_type) = wanted.content_type(*block)
                             {
-                                open_wanted(peer, shared, wanted, replicas, *block, content_type, true)
-                                    .await;
+                                open_wanted(
+                                    peer,
+                                    shared,
+                                    wanted,
+                                    replicas,
+                                    *block,
+                                    content_type,
+                                    true,
+                                )
+                                .await;
                             }
                         } else if lost.contains(block) {
                             replicas.stop_keeping(*block);

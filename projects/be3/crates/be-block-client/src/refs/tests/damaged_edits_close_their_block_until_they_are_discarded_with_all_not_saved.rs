@@ -85,6 +85,9 @@ fn damaged_edits_close_their_block_until_they_are_discarded_with_all_not_saved()
         let mut others = others;
         left.sort_by_key(|row| (row.table.code(), row.key.clone()));
         others.sort_by_key(|row| (row.table.code(), row.key.clone()));
-        assert_eq!(left, others, "{what}: nothing of it, and all of the other's");
+        assert_eq!(
+            left, others,
+            "{what}: nothing of it, and all of the other's"
+        );
     }
 }

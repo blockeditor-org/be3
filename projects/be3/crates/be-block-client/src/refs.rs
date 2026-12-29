@@ -1760,7 +1760,10 @@ impl State {
 
     /// The rows that forget what replaced what of `block`'s commits (`forget_replaced`).
     fn replaced_gone(&self, block: Uuid) -> impl Iterator<Item = Row> + '_ {
-        let replaced = self.replaced.iter().filter(move |(_, (of, _))| *of == block);
+        let replaced = self
+            .replaced
+            .iter()
+            .filter(move |(_, (of, _))| *of == block);
         replaced.map(move |(before, _)| {
             let before = *before;
             gone_row(Table::Replaced, &ReplacedKey { block, before })

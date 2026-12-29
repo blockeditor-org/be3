@@ -45,7 +45,9 @@ async fn damage_to_what_waits_and_to_edits_not_saved_is_listed_once_and_goes_in_
     }
     let listed = |peer: &Peer<MemoryStore>| -> Vec<_> {
         let unsent = peer.unsent().into_iter();
-        unsent.map(|unsent| (unsent.block, unsent.refused)).collect()
+        unsent
+            .map(|unsent| (unsent.block, unsent.refused))
+            .collect()
     };
     file.damage_waiting(note, 1);
     let damaged = rusqlite::Connection::open(&file.0)
@@ -86,9 +88,11 @@ async fn damage_to_what_waits_and_to_edits_not_saved_is_listed_once_and_goes_in_
     assert_eq!(text(&laptop, note).await, "kept");
     assert_eq!(discard_listed(&laptop, note), [note]);
     assert!(laptop.unsent().is_empty());
-    let on = laptop.local_head(note);
-    (laptop.save(note, &TextBlock::of("after"), on).await).unwrap();
     laptop.drain(|_| false).await.unwrap();
+    assert_eq!(text(&owner, note).await, "kept");
+    let on = laptop.local_head(note);
+    let saved = laptop.save(note, &TextBlock::of("after"), on).await;
+    assert!(matches!(saved, Ok(Saved::Published(_))), "{saved:?}");
     assert_eq!(text(&owner, note).await, "after");
     harness.stop().await;
 }

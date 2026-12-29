@@ -10,7 +10,12 @@ async fn what_is_damaged_of_a_file_set_aside_goes_without_the_file_or_what_is_in
     let file = RefsFile::new();
     let store = MemoryStore::new();
     let quota = crate::Aside::Refused(ErrorCode::OverQuota);
-    let team = workspace(&harness.device(&owner, &file.open(), &store).await, "Team").await;
+    let team = {
+        let laptop = harness.device(&owner, &file.open(), &store).await;
+        let team = workspace(&laptop, "Team").await;
+        laptop.write_waiting().unwrap();
+        team
+    };
     let (folder, inside) = {
         let offline = harness.offline(&owner, &file.open(), &store);
         let folder = note_offline(&offline, "folder", team).await;

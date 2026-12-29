@@ -1459,8 +1459,10 @@ impl<S: ObjectStore> Peer<S> {
         root: Option<be_block_keys::EntryHash>,
     ) -> Result<bool, ClientError> {
         match self.served_log(block).await {
-            Ok(steps) => Ok((steps.first())
-                .is_some_and(|first| root.is_none_or(|root| first.hash() == root))),
+            Ok(steps) => {
+                Ok((steps.first())
+                    .is_some_and(|first| root.is_none_or(|root| first.hash() == root)))
+            }
             // Deliberately someone else's: this account may read the log of any block it made,
             // so one it may not read is not one it made.
             Err(ClientError::Refused(code, _)) if lost_access(code) => Ok(false),

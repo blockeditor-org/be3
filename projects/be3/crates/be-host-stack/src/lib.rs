@@ -2054,40 +2054,40 @@ fn unsent_rows(
     listed: &[be_block_client::UnsentBlock],
     named: impl Fn(Uuid) -> Option<String>,
 ) -> Vec<UnsentEdit> {
-        let mut rows: Vec<UnsentEdit> = Vec::new();
-        for unsent in listed {
-            let block = unsent_row(unsent);
-            let own = unsent.block == block;
-            let made_in = usize::from(unsent.made_in.is_some() && unsent.belongs_to.is_none());
-            match rows.iter_mut().find(|row| row.block == block) {
-                Some(row) => {
-                    row.offerable &= unsent.may_be_sent();
-                    row.kept_edits += unsent.kept_edits;
-                    row.entries += unsent.entries;
-                    row.made_in += made_in;
-                    if own {
-                        row.name = row.name.take().or_else(|| unsent.name.clone());
-                        // Discarding the row asks for what its own block is listed for.
-                        row.aside = unsent.refused;
-                    }
+    let mut rows: Vec<UnsentEdit> = Vec::new();
+    for unsent in listed {
+        let block = unsent_row(unsent);
+        let own = unsent.block == block;
+        let made_in = usize::from(unsent.made_in.is_some() && unsent.belongs_to.is_none());
+        match rows.iter_mut().find(|row| row.block == block) {
+            Some(row) => {
+                row.offerable &= unsent.may_be_sent();
+                row.kept_edits += unsent.kept_edits;
+                row.entries += unsent.entries;
+                row.made_in += made_in;
+                if own {
+                    row.name = row.name.take().or_else(|| unsent.name.clone());
+                    // Discarding the row asks for what its own block is listed for.
+                    row.aside = unsent.refused;
                 }
-                None => rows.push(UnsentEdit {
-                    block,
-                    name: named(block).or_else(|| own.then(|| unsent.name.clone()).flatten()),
-                    offerable: unsent.may_be_sent(),
-                    refused: None,
-                    // What was made in the row's block goes with it, whatever it is listed for.
-                    aside: unsent.refused.filter(|_| unsent.made_in.is_none()),
-                    kept_edits: unsent.kept_edits,
-                    entries: unsent.entries,
-                    made_in,
-                }),
             }
+            None => rows.push(UnsentEdit {
+                block,
+                name: named(block).or_else(|| own.then(|| unsent.name.clone()).flatten()),
+                offerable: unsent.may_be_sent(),
+                refused: None,
+                // What was made in the row's block goes with it, whatever it is listed for.
+                aside: unsent.refused.filter(|_| unsent.made_in.is_none()),
+                kept_edits: unsent.kept_edits,
+                entries: unsent.entries,
+                made_in,
+            }),
         }
-        for row in &mut rows {
-            row.refused = row.aside.map(aside);
-        }
-        rows
+    }
+    for row in &mut rows {
+        row.refused = row.aside.map(aside);
+    }
+    rows
 }
 
 /// Sends the edits set aside under `block`'s row (`unsent`) again.

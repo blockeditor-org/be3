@@ -2394,8 +2394,9 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// `scope_key_under` for a creation, which is never refused offline: where the logs cannot
-    /// be read, the scope the kept summary names is taken, and the creation is marked to be
-    /// checked so before it is sent (`Creation::unchecked`, `Peer::send_creation`). Answers the
+    /// be read, as offline, or as the server has none where a creation that waits does not read,
+    /// the scope the kept summary names is taken, and the creation is marked to be checked so
+    /// before it is sent (`Creation::unchecked`, `Peer::send_creation`). Answers the
     /// key and whether that is so.
     pub(crate) async fn scope_key_making(&self, parent: Uuid) -> Result<(Uuid, bool), ClientError> {
         let summary = self.summary(parent).await?;
@@ -2403,6 +2404,7 @@ impl<S: ObjectStore> Peer<S> {
         let scope = scope_of(&summary)?;
         let unchecked = match self.signed_below(parent, scope).await {
             Err(error) if error.is_unreachable() => true,
+            Err(error) if error.is_lost_access() && self.uncreated(parent) => true,
             checked => {
                 checked?;
                 false

@@ -13,7 +13,9 @@ async fn a_damaged_creation_the_server_took_unheard_is_settled_not_discarded() {
     let store = MemoryStore::new();
     let team = {
         let laptop = harness.device(&owner, &file.open(), &store).await;
-        workspace(&laptop, "Team").await
+        let team = workspace(&laptop, "Team").await;
+        laptop.write_waiting().unwrap();
+        team
     };
     let note = {
         let offline = harness.offline(&owner, &file.open(), &store);

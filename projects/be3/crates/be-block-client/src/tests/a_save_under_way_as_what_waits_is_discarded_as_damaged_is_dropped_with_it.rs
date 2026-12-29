@@ -36,7 +36,10 @@ async fn a_save_under_way_as_what_waits_is_discarded_as_damaged_is_dropped_with_
     let encoded = TextBlock::of("away, and since").encode();
     let on = laptop.local_head(note);
     let (sealed, ()) = tokio::join!(
-        laptop.seal(note, Write::encoded(TextContent::CONTENT_TYPE, &encoded, on)),
+        laptop.seal(
+            note,
+            Write::encoded(TextContent::CONTENT_TYPE, &encoded, on)
+        ),
         async {
             paused.notified().await;
             assert_eq!(discard_listed(&laptop, note), [note]);
