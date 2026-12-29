@@ -732,6 +732,8 @@ struct Frame<'a> {
     slots: HashMap<[u32; 16], u32>,
     /// The rounds its spaces are clipped to, none of them first.
     rounds: Vec<Rc<[Rounding]>>,
+    /// Where in `rounds` one is, by those around it and itself.
+    rounded: HashMap<(u32, [u32; 12]), u32>,
     drawings: Vec<(Drawing, DrawAt)>,
     opacities: Vec<f32>,
 }
@@ -742,13 +744,18 @@ impl Spaces for Frame<'_> {
     }
 
     fn rounded(&mut self, around: u32, round: Rounding) -> u32 {
-        let around = self.rounds[around as usize].iter().copied();
-        let rounds: Rc<[Rounding]> = around.chain([round]).collect();
-        let held = self.rounds.iter().position(|held| *held == rounds);
-        held.unwrap_or_else(|| {
+        let mut key = [0; 12];
+        let Turn { pivot, cos, sin } = round.turn;
+        let values = [round.rect, round.radii, [pivot[0], pivot[1], cos, sin]];
+        for (slot, value) in key.iter_mut().zip(values.as_flattened()) {
+            *slot = value.to_bits();
+        }
+        *self.rounded.entry((around, key)).or_insert_with(|| {
+            let around = self.rounds[around as usize].iter().copied();
+            let rounds = around.chain([round]).collect();
             self.rounds.push(rounds);
-            self.rounds.len() - 1
-        }) as u32
+            self.rounds.len() as u32 - 1
+        })
     }
 }
 
@@ -1101,6 +1108,7 @@ impl Renderer {
             spaces: Vec::new(),
             slots: HashMap::default(),
             rounds: vec![Rc::from([])],
+            rounded: HashMap::default(),
             drawings: Vec::new(),
             opacities: Vec::new(),
         };

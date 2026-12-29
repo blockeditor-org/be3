@@ -8,7 +8,7 @@ use crate::context_menu::MenuFace;
 use crate::focus_ring::FocusRing;
 use crate::list::List;
 use crate::material::{BarCorners, Material, Pane, unavailable};
-use crate::place::{FIELD_INSET, Place, Placed, TOOL_GAP};
+use crate::place::{FIELD_INSET, Place, Placed, TOOL_GAP, WINDOW_RADIUS};
 use crate::progress::{INLINE_PROGRESS_WIDTH, Progress};
 use crate::text::{ICON_SCALE, Icon, Text, TextColor, TextSize, use_text_room};
 use crate::theme::use_tap_room;
@@ -36,6 +36,10 @@ const FILLED_IN_BAR: Space = Space::Lg;
 const MIN_HIT: Size = Size::Custom(24.0);
 /// How long along a bar of tools in pieces one of them is: a bar holds as many as any other.
 const TOOL_PIECE: Size = Size::Custom(Size::Toolbar.px() + TOOL_GAP.px());
+
+/// How far within a tool in pieces its focus ring is: one at the bar's end is narrower than the bar's
+/// curve is wide, so the ring's own curve would go past it any further out.
+const TOOL_RING_OFFSET: Stroke = Stroke::Custom(-Stroke::Focus.px() - 3.0);
 
 /// How a button measures at each place.
 impl Place {
@@ -113,7 +117,8 @@ impl Place {
         match self {
             Place::Row => Stroke::Hairline,
             // Inside its piece of the bar.
-            Place::Title | Place::Slab(_) => Stroke::Custom(-Stroke::Focus.px()),
+            Place::Title | Place::Slab(None) => Stroke::Custom(-Stroke::Focus.px()),
+            Place::Slab(Some(_)) => TOOL_RING_OFFSET,
             _ => Stroke::Focus,
         }
     }
@@ -551,7 +556,6 @@ pub(crate) fn Face(
             fill
             border
             hovered
-            focus={move || focused.get() && place.get().in_pieces()}
             width
             height
             align={place.look(Place::align)}
@@ -562,18 +566,19 @@ pub(crate) fn Face(
             {children}
         </Pane>
     };
-    // The ring lies in the piece where the bar never stops being in them.
-    if untrack(|| matches!(place.get(), Place::Title | Place::Slab(None))) {
-        return pane;
-    }
+    // A ring in a piece may be at any end of the bar, so it is as round as one there.
+    let (outside_radius, outside) = (ring_radius.memo(), ring_offset.memo());
+    let ring_radius = create_memo(move || match place.get() {
+        Place::Title => WINDOW_RADIUS,
+        Place::Slab(_) => Radius::Full,
+        _ => outside_radius.get(),
+    });
+    let ring_offset = create_memo(move || match place.get() {
+        place if place.in_pieces() => place.focus_ring_offset(),
+        _ => outside.get(),
+    });
     view! {
-        <FocusRing
-            focused={move || focused.get() && !place.get().in_pieces()}
-            radius={ring_radius}
-            offset={ring_offset}
-        >
-            {pane}
-        </FocusRing>
+        <FocusRing focused radius={ring_radius} offset={ring_offset}>{pane}</FocusRing>
     }
 }
 

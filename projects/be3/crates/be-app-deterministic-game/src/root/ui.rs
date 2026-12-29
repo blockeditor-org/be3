@@ -411,12 +411,22 @@ fn ActionBar(panel: Panel) -> NodeId {
             <Frame @test_id={"game.actions.grip"}>
                 <DockBarGrip />
             </Frame>
-            <DockBarEnd last={controls.with(Vec::is_empty)}>
+            <DockBarEnd last={move || controls.with(Vec::is_empty)}>
                 <SeatPicker game seat />
             </DockBarEnd>
             <Controls game controls editable direction />
         </DockBarSurface>
     }
+}
+
+/// How the buttons of a list of a bar's own lie across the bar: where they are pieces of it, from
+/// side to side.
+fn across_bar() -> Memo<Align> {
+    let bar = use_dock_bar();
+    create_memo(move || match bar.is_some_and(|bar| bar.over_stacked()) {
+        true => Align::Stretch,
+        false => Align::Center,
+    })
 }
 
 #[component]
@@ -469,7 +479,7 @@ fn Controls(
     direction: Memo<Direction>,
 ) -> NodeId {
     view! {
-        <List direction={direction} align=Align::Center spacing=Space::Sm>
+        <List direction={direction} align={across_bar()} spacing=Space::Sm>
             <ForEach value={controls}>|action: Action|
                 <ControlButton game action editable={editable} />
             </ForEach>
@@ -491,7 +501,7 @@ fn ControlButton(game: Stored<Rc<dyn GameModel>>, action: Action, editable: Memo
     let confirm = format!("Confirm: {label}");
     let effect = action.effect;
     view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
+        <List spacing=Space::None>
             <Show
                 value={confirming}
                 fallback={move || view! {
@@ -589,7 +599,7 @@ fn ChoiceButtons(play: Play) -> NodeId {
     view! {
         <List
             direction={move || bar.map_or(Direction::Vertical, |bar| bar.direction())}
-            align=Align::Center
+            align={across_bar()}
             spacing=Space::Sm
         >
             <ForEach value={choices}>|action: Action| {
