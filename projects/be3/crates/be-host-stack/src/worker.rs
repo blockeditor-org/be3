@@ -6924,6 +6924,7 @@ async fn list(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, wanted: Vec<
                 continue;
             }
         };
+        let summaries = not_let_go(peer, listing, summaries);
         if let Err(error) = peer.learn(&summaries).await {
             record(shared, error);
         }
@@ -7011,9 +7012,23 @@ fn not_made(why: be_block_client::Aside) -> String {
     format!("The server refused to make this: {why}. It waits among the unsent edits.")
 }
 
+/// `summaries`, which answered `listing` a while ago, without that of a block this device let go of
+/// since. One made here and discarded answered from this device alone (`Peer::summary`), so nothing
+/// the server says would take it out again.
+fn not_let_go(
+    peer: &Peer<Store>,
+    listing: Listing,
+    mut summaries: Vec<BlockSummary>,
+) -> Vec<BlockSummary> {
+    if let Listing::Block(block) = listing {
+        summaries.retain(|_| peer.known_summary(block).is_some());
+    }
+    summaries
+}
+
 /// What `answers` hold for the graph: each listing with the summaries that answered it, and the
 /// sequence they were read at.
-fn listed_nodes(
+pub(super) fn listed_nodes(
     peer: &Arc<Peer<Store>>,
     answers: Vec<(Listing, Vec<BlockSummary>, u64)>,
     since: be_block_client::SentSince,
@@ -7025,7 +7040,7 @@ fn listed_nodes(
         // on).
         let summaries = match listing.served() {
             Some(served) => peer.with_outbox(served, summaries, since),
-            None => summaries,
+            None => not_let_go(peer, listing, summaries),
         };
         // A block the server refused to make left the files (`Graph::forget` when it was set
         // aside), though its summary still answers from this device (`Peer::summary`), as do
