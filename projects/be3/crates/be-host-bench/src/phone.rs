@@ -106,6 +106,23 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
     host.gesture("bring it back", &["foreground"], None)?;
     host.run(&["focus"])?;
 
+    // A canvas of the note's own, under where the note was pressed.
+    host.run(&["tap", &long])?;
+    host.wait(TEXT)?;
+    host.run(&["tap", "195,300"])?;
+    host.run(&["tap", "#text.insert-block"])?;
+    host.run(&["tap", &format!("MenuItem \"{CANVAS}\"")])?;
+    let embedded = format!("Pane \"{CANVAS}\"");
+    host.within(LONG, &["wait", &embedded])?;
+    host.run(BACK)?;
+    host.run(&["tap", &long])?;
+    host.within(LONG, &["wait", &embedded])?;
+    host.run(STILL)?;
+    let name = "scroll a note with a canvas";
+    host.twice(name, &UP, None, &[DOWN, DOWN, STILL])?;
+    host.run(BACK)?;
+    host.wait(&short)?;
+
     server.reachable(false)?;
     host.within(LONG, &["offline"])?;
     let other = row(2);
