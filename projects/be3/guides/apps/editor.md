@@ -171,11 +171,10 @@ then sets the parent, adds the reference and opens it in the same runtime.
 `create_block` waits on nothing.
 
 A template whose block cannot exist until the user chooses something sets
-`"dialog": true` and writes `BeuiRoot::Creation`: a styled `DialogBody` with
-its title, content, Cancel and a Create that calls `creation.accept()`;
-`on_dismiss` calls `creation.cancel()` and also receives Escape, Back and a
-press outside (projects/be3/decisions/app_dialogs_are_drawn_by_the_app_with_dialog_body.md).
-It says what to make with `creation.on_create(..)`. `content_file_creation::<C>`
+`"dialog": true` and writes `BeuiRoot::Creation`: a `CreationDialog` with its
+title, whether it is `ready`, and what is chosen in it. It has the Cancel and Create, and
+Escape, Back and a press outside cancel it too (projects/be3/decisions/app_dialogs_are_drawn_by_the_app_with_dialog_body.md).
+It says what to make with `creation.on_create(..)`. `ContentFileCreation::<C>`
 is the whole dialog for a block made from a picked file. "Import a file…"
 makes a block with no editor at all, by the type module that claims the file
 (projects/be3/guides/blocks/host.md, Exporting and importing).
