@@ -27,8 +27,10 @@ fn a_phrase_hit_marks_and_opens_at_its_words_in_a_row() {
         Search {
             text: typed.to_owned(),
             within: None,
+            types: Vec::new(),
         },
         SearchResults {
+            searched: true,
             hits: vec![SearchHit {
                 block_id: trip,
                 key: String::new(),
@@ -36,6 +38,7 @@ fn a_phrase_hit_marks_and_opens_at_its_words_in_a_row() {
                 snippet: snippet.to_owned(),
             }],
             complete: true,
+            ..SearchResults::default()
         },
     );
     fixture.settle();

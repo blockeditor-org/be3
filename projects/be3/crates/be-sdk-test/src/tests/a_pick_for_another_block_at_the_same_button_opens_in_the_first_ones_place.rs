@@ -18,10 +18,8 @@ impl BeuiRoot for Adding {
             editor.pick_block(
                 be_sdk_beui::BlockFilter {
                     name: "Block".to_owned(),
-                    block_types: Vec::new(),
                     excluded: vec![parent],
-                    templates: false,
-                    place: None,
+                    ..be_sdk_beui::BlockFilter::default()
                 },
                 button,
                 |_| {},

@@ -105,8 +105,11 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
     std::fs::write(&file, large_and_small(ITEMS, &author)).map_err(|error| error.to_string())?;
     host.click("#file-tree.new")?;
     host.click("MenuItem \"New in My files…\"")?;
-    host.wait("#picker.import")?;
-    host.within(LONG, &["upload", &file.to_string_lossy(), "#picker.import"])?;
+    host.wait("#picker.new.import")?;
+    host.within(
+        LONG,
+        &["upload", &file.to_string_lossy(), "#picker.new.import"],
+    )?;
     host.within(LONG, &["wait", &format!("TreeItem \"{FOLDER}\"")])?;
     host.within(LONG, &["hurry", "on"])?;
     host.within(LONG, &["settle"])?;

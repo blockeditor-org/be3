@@ -12,6 +12,7 @@ fn pictured(title: &str, picture: &Image) -> DockDeclaration {
         notice: Some("Press Escape".to_owned()),
         may_fullscreen: true,
         may_hide: true,
+        adds: true,
         ..declared(5, title)
     };
     declaration(main, vec![tab])

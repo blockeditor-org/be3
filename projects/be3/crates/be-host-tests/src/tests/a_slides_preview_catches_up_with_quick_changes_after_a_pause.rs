@@ -7,9 +7,7 @@ fn a_slides_preview_catches_up_with_quick_changes_after_a_pause() {
     let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Presentation");
     host.click("#presentation.add");
-    host.wait("#picker.slides");
-    host.click("MenuItem \"Blank page\"");
-    host.gone("#picker.slides");
+    choose_type(&mut host, "Blank page");
     host.wait("Slide 1 of 1");
     host.wait("#infinite-canvas.canvas");
     let stage = host.place("#infinite-canvas.canvas");

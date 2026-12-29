@@ -3,7 +3,7 @@ use be_type_workspace::FolderContent;
 
 use super::*;
 
-/// A folder has no editor (projects/be3/guides/blocks/workspaces.md): shown from quick open or a card, it
+/// A folder has no editor (projects/be3/guides/blocks/workspaces.md): shown from Ctrl+K or a card, it
 /// opens no tab, and is reported as the focus, which the files reveal, until a block's tab is
 /// shown again.
 #[test]

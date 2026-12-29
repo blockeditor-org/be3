@@ -28,7 +28,9 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Align2;
 use beui_view::types::Track;
-use beui_view::types::icons::{Glyph, ICON_ARROW_LEFT, ICON_ELLIPSIS_VERTICAL, ICON_X};
+use beui_view::types::icons::{
+    Glyph, ICON_ARROW_LEFT, ICON_ELLIPSIS_VERTICAL, ICON_FILE_PLUS_CORNER, ICON_X,
+};
 use beui_view::types::{Align, Direction, TextAlign};
 
 /// What the bar leaves around it, over the page.
@@ -639,6 +641,8 @@ pub(crate) fn DockSwitcher(handle: DockSwitcherHandle) -> NodeId {
         open,
         close,
         documents,
+        adds,
+        add,
         tabs,
         closed,
         fixed,
@@ -658,6 +662,16 @@ pub(crate) fn DockSwitcher(handle: DockSwitcherHandle) -> NodeId {
                     </Frame>
                 </Show>
                 <DockSwitcherCards title="This tab" entries={documents} card />
+                <Show value={adds}>
+                    <Frame padding=SHEET_PADDING>
+                        <ActionRow
+                            @test_id={"dock.switcher.add"}
+                            label="Add to this tab"
+                            glyph={Some(ICON_FILE_PLUS_CORNER)}
+                            on_click={add}
+                        />
+                    </Frame>
+                </Show>
                 <DockSwitcherCards title="Other tabs" entries={tabs} card />
                 <DockSwitcherCards title="Closed" entries={closed} card={closed_card} />
                 <Show value={rowed}>

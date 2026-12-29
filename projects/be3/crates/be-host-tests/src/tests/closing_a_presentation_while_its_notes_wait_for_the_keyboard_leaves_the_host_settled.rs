@@ -5,9 +5,7 @@ fn closing_a_presentation_while_its_notes_wait_for_the_keyboard_leaves_the_host_
     let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Presentation");
     host.click("#presentation.add");
-    host.wait("#picker.slides");
-    host.click("MenuItem \"Title page\"");
-    host.gone("#picker.slides");
+    choose_type(&mut host, "Title page");
     host.wait("#infinite-canvas.dock");
     host.run(&["--no-settle", "click", "#presentation.notes.add"]);
     host.run(&["--no-settle", "type", "Thank"]);

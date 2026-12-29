@@ -87,7 +87,12 @@ pub fn SearchList(
 pub fn SearchResults<K>(
     query: Signal<String>,
     results: Prop<Vec<K>>,
+    #[prop(default = create_signal(None))] highlighted: Signal<Option<K>>,
     label: Prop<String>,
+    /// Whether the `results` are still those of the text before: until what is typed is answered,
+    /// Enter chooses none.
+    #[prop(default = false)]
+    pending: Prop<bool>,
     /// What a screen reader is told of what is found, as it changes; else how many `results`.
     said: Option<Prop<String>>,
     /// Told what Enter chooses as it changes: nothing while the field is without the keyboard.
@@ -99,7 +104,6 @@ where
     K: Clone + Eq + Hash + 'static,
 {
     let search_accessibility = search_node(label);
-    let highlighted = create_signal(None);
     let typing = create_signal(false);
     create_effect(move || {
         let chosen = match typing.get() {
@@ -115,6 +119,7 @@ where
             on_focus_change={typing}
             rank={move |_: String| results.get()}
             search_accessibility
+            pending
             said
             on_select
         >|_: Memo<Vec<K>>| {

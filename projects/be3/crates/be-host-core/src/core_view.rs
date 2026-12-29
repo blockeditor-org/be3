@@ -122,8 +122,6 @@ impl StackState {
                 block,
                 block_type: SettingsContent::CONTENT_TYPE,
                 name: "Settings".to_owned(),
-                detail: String::new(),
-                at: Vec::new(),
             }),
             unsent: be_host_stack::unsent()
                 .into_iter()
