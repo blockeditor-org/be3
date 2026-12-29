@@ -759,6 +759,17 @@ impl Server {
         }
     }
 
+    /// The surfaces of each instance show what it presented with the frames the guest was sent
+    /// (be-wasm-host's `Instance::show_heard`), which it was stepped with now.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn show_heard(&mut self) {
+        for served in self.instances.values_mut() {
+            if let Ok(instance) = &mut served.instance {
+                instance.show_heard();
+            }
+        }
+    }
+
     /// The name (`config.name`) of the instance the guest spawned with the op `instance`, while it
     /// runs: none for one that could not start or stopped, or one the guest let go of.
     pub fn name_of(&self, instance: OpId) -> Option<&str> {
@@ -1651,6 +1662,11 @@ impl Server {
                 Err(failure) => Err(failure.clone()),
                 Ok(_) => continue,
             };
+            if served.received.is_empty()
+                && let Ok(instance) = &mut served.instance
+            {
+                instance.handed_on();
+            }
             if let Some((_, next)) = served.next.take() {
                 let (op, outcome) = next(&answer);
                 connection.complete(op, outcome);
