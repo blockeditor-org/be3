@@ -269,7 +269,7 @@ impl EditorSession {
             .view_frame
             .filter(|_| held.view_frame != shown.view_frame)
         {
-            self.host.set_view(frame.view, frame.scale);
+            self.host.set_view(frame);
         }
         if held.presenting != shown.presenting {
             self.host.set_presenting(shown.presenting);
@@ -957,11 +957,7 @@ impl EditorSession {
                     description: None,
                     anchored: state.anchored,
                     scrim: frame.scrim,
-                    laid_view: self
-                        .host
-                        .view()
-                        .zip(self.host.view_scale())
-                        .map(|(view, scale)| be_sdk_api::ViewFrame { view, scale }),
+                    laid_view: self.host.view_frame(),
                     backdrop: frame.backdrop,
                 })
             });

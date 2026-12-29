@@ -11,6 +11,7 @@ fn a_pan_with_an_anchored_views_change_shows_both_in_one_frame() {
         rig.requests[0].shown.view_frame = Some(be_sdk_api::ViewFrame {
             view: Rect::from_min_size(pos2(x, 0.0), vec2(100.0, 80.0)),
             scale: 1.0,
+            placed: false,
         });
     };
     pan(&mut rig, 0.0);
