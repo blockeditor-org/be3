@@ -2839,7 +2839,9 @@ fn DockStackPageView(
     });
     let cover = create_memo(move || moving.get().map_or(1.0, |moving| moving.cover));
     let whole_from = create_signal(0.0);
-    // At rest the menu comes by itself.
+    // At rest the menu comes by itself, on a page that slid in without it. One whose dock starts
+    // with it is not on its way: its window may wait for all of it before it shows any.
+    let slid_in = StoredCell::new(false);
     let came = create_signal(1.0);
     let ease = dock.curves.ease;
     let coming = create_animation(
@@ -2859,11 +2861,12 @@ fn DockStackPageView(
                 (false, true) if !covered => {}
                 _ => whole_from.set(0.0),
             }
-            if whole && !slides {
+            if whole && !slides && slid_in.get() {
                 came.set(0.0);
                 coming.stop();
                 coming.start();
             }
+            slid_in.set(covered && (slides || slid_in.get()));
         },
     );
     let offered = create_memo(move || {
