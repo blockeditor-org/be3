@@ -59,6 +59,7 @@ fn a_docked_editors_popover_is_an_anchored_view_of_its_tab() {
             scale: be_sdk_api::Vec2::new(1.0, 1.0),
         },
         bounds: Rect::from_min_max(be_sdk_api::Pos2::ZERO, be_sdk_api::Pos2::new(1200.0, 800.0)),
+        insets: Default::default(),
     };
     let place = |session: &mut EditorSession, shown: &[(View, u64)]| {
         let (placements, requests): (Vec<_>, Vec<_>) = shown

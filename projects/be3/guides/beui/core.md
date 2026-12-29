@@ -333,7 +333,9 @@ takes insets at the window's edge reaches under it: a page's scroll, whose conte
 the bars and scrolls beneath them, and a backdrop. Its popups and dialogs stay clear, while a
 dialog's scrim covers the whole window. The HTML core's root offers none, as the browser keeps the
 page clear itself. An app's view is offered what its placer draws over it (`screen-request.insets`,
-a phone's bar) the same way.
+a phone's bar) the same way. An overlay held to an edge offers what it holds the same insets, those
+of its window or, where it leaves an app's view, of the host's screen (`anchor-space.insets`): a
+sheet's surface runs on under a phone's gesture bar, and its foot keeps what it holds clear.
 
 A scroll that took insets tells its `Offset` (`insets`), and its `ScrollPosition` says how much of
 its viewport they cover (`covered`). What is left is what counts as shown (`clear()`): what a

@@ -721,6 +721,7 @@ mod a_sheet_on_its_way_out_lets_a_tap_through_to_what_it_lands_on;
 mod a_sheet_opened_as_another_closes_takes_its_place_without_sliding;
 mod a_sheet_opened_from_inside_a_scroll_is_pulled_past_its_end_apart_from_it;
 mod a_sheet_pulled_past_its_top_stretches_and_springs_back;
+mod a_sheet_reaches_under_what_covers_its_windows_foot;
 mod a_sheet_rises_as_it_opens_on_a_spring;
 mod a_sheet_that_grows_as_it_rises_rises_as_fast;
 mod a_shift_tapped_on_the_software_keyboard_lasts_one_key_however_late_the_frame;
@@ -4050,6 +4051,7 @@ pub(crate) const LAYER_SPACE: crate::LayerSpace = crate::LayerSpace {
         scale: Vec2::splat(1.0),
     },
     bounds: Rect::from_min_max(pos2(0.0, 0.0), pos2(1000.0, 700.0)),
+    insets: Sides::ZERO,
     covered: false,
 };
 

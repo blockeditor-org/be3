@@ -31,6 +31,7 @@ fn a_press_elsewhere_ends_the_root_docks_ask_for_the_keyboard() {
                 space: AnchorSpace {
                     to_host: HostTransform::IDENTITY,
                     bounds: whole,
+                    insets: Default::default(),
                 },
                 opened: true,
                 inert: false,

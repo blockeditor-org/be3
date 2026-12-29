@@ -9,6 +9,7 @@ fn anchored_views_and_their_children_round_trip() {
             scale: Vec2::new(1.0, 1.0),
         },
         bounds: Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0)),
+        insets: Default::default(),
     });
     round_trips(&vec![request]);
 

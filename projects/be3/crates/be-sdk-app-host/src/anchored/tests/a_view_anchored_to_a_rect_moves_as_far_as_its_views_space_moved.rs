@@ -11,6 +11,7 @@ fn space(x: f32, y: f32) -> AnchorSpace {
             scale: vec2(2.0, 2.0),
         },
         bounds: Rect::from_min_max(pos2(0.0, 0.0), pos2(800.0, 600.0)),
+        insets: Default::default(),
     }
 }
 

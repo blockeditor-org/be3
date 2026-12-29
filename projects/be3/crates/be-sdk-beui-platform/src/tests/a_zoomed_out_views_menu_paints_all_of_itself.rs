@@ -28,6 +28,7 @@ fn a_zoomed_out_views_menu_paints_all_of_itself() {
             scale: Vec2::splat(0.5),
         },
         bounds: Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0)),
+        insets: Default::default(),
     });
     one(&mut surface, &shown);
     one(&mut surface, &shown);

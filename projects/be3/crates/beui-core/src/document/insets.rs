@@ -58,6 +58,10 @@ impl Document {
         }
     }
 
+    pub(crate) fn offered_insets(&self) -> Sides {
+        self.insets.offered
+    }
+
     /// `rect`, what the document lays its root out in, and what its window keeps clear beside it.
     pub(crate) fn with_insets(&self, rect: Rect) -> Rect {
         self.insets.offered.around(rect)

@@ -33,6 +33,7 @@ fn an_anchored_view_left_empty_keeps_a_finite_place() {
             scale: Vec2::splat(1.0),
         },
         bounds: Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0)),
+        insets: Default::default(),
     });
     for _ in 0..3 {
         one(&mut surface, &shown);

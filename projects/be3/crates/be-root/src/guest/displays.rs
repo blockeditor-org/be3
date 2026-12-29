@@ -4,6 +4,7 @@
 
 use be_lib_geometry::{Pos2, Rect, pos2, vec2};
 use be_lib_ui_types::window::{HostPlacement, WindowId, WindowPlacement};
+use be_sdk_api::Insets;
 use be_sdk_root::{DisplayWindow, OpenedWindows};
 use be_wasm_root_api::FrameRequest;
 
@@ -44,6 +45,11 @@ impl DisplayShown {
     /// What of that is clear of what covers the window's edges: where the session shows.
     pub(super) fn clear(&self) -> Rect {
         self.size.clear().translate(self.at.to_vec2())
+    }
+
+    /// What covers the window's edges, around what is clear.
+    pub(super) fn covered(&self) -> Insets {
+        Insets::between(self.area(), self.clear())
     }
 }
 

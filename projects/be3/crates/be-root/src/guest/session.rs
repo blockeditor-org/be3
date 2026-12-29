@@ -1082,6 +1082,7 @@ fn screen(editor: EditorInstanceId, shown: &DisplayShown, windows: bool) -> Scre
                 scale: ViewVec2 { x: 1.0, y: 1.0 },
             },
             bounds: clear,
+            insets: shown.covered(),
         }),
         fit: false,
         // A session that hosts windows is told where its view is among them, as be-host tells
