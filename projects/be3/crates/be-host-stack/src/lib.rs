@@ -1315,18 +1315,30 @@ pub fn replace_with_copy(
     ))
 }
 
-/// Makes the copy `replace_with_copy` put in `block`, once its type did: whether it was made. One
-/// that cannot be (the source left the graph meanwhile) gives the container its source back.
-pub(crate) fn copied_in_place(block: Uuid, content_type: Uuid, source: Uuid, copy: Uuid) -> bool {
-    if duplicate(source, copy).is_some() {
-        return true;
+/// The command that makes the copy `replace_with_copy` put in `block`, once its type did, and
+/// whether it can be made: one that cannot (the source left the graph meanwhile) gives the container
+/// its source back. For the worker that heard the type to carry out itself, as its stack may have
+/// stopped since, and another account's may run in its place.
+pub(crate) fn copied_in_place(
+    block: Uuid,
+    content_type: Uuid,
+    source: Uuid,
+    copy: Uuid,
+) -> (Command, bool) {
+    if let Some(copying) = copying(source, copy) {
+        return (copying, true);
     }
-    let back = be_block_content::ChildChange::Replace {
-        old: copy,
-        new: source,
+    let back = Command::ChangeChild {
+        block,
+        content_type,
+        change: Change::Child(be_block_content::ChildChange::Replace {
+            old: copy,
+            new: source,
+        }),
+        copying: None,
+        reply: replies::expect(|_: ChildAnswer| {}),
     };
-    send_child_change(block, content_type, Change::Child(back), None);
-    false
+    (back, false)
 }
 
 pub fn version(block: Uuid, command: be_sdk_api::VersionCommand) {
@@ -1748,6 +1760,13 @@ fn step_history(block: Uuid, redo: bool) -> Stepped {
 /// `to`, so it can name the copy before making it (`replace_with_copy` asks the container
 /// first).
 pub fn duplicate(from: Uuid, to: Uuid) -> Option<Uuid> {
+    let content_type = node(from)?.content_type;
+    send(copying(from, to)?);
+    Some(content_type)
+}
+
+/// Shows a copy of `from` as `to` (`duplicate`), and the command that makes it.
+fn copying(from: Uuid, to: Uuid) -> Option<Command> {
     let source = node(from)?;
     if !is_known(source.content_type) {
         return None;
@@ -1778,13 +1797,12 @@ pub fn duplicate(from: Uuid, to: Uuid) -> Option<Uuid> {
         entry: None,
         unread: 0,
     })]);
-    send(Command::Duplicate {
+    Some(Command::Duplicate {
         from,
         to,
         content_type: source.content_type,
         metadata,
-    });
-    Some(source.content_type)
+    })
 }
 
 /// Writes the next chunk of a file dropped on an editor of `block`, which `writer` numbers,

@@ -352,14 +352,6 @@ Done when:
   tab 2 carried over their tab). Done when: held still, the preview comes to rest, and what is
   dropped is what it shows.
 
-## 98. A copy put in place as the stack stops
-
-- **A container may name a copy that is never made.** Putting a copy in place
-  (`replace_with_copy`) changes the container first and asks for the copy once its type answered
-  (`copied_in_place`), of a stack that may have stopped meanwhile, as another account or
-  organization is chosen. Found by reading. Done when: the worker makes the copy itself once the
-  type answered, before it ends, with a test.
-
 ## 99. Work an editor nobody sees does
 
 - **No editor hears that it is hidden.** `Editor::visible` is there to stop such work by, and

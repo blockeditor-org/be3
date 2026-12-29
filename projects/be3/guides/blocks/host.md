@@ -566,7 +566,9 @@ the connection a stopping stack closed.
   (`worker::cut_off`), so what the server was asked fails. The worker takes in every command sent
   before, goes offline for good (`Session::leave_the_server`) and carries out what still waits its
   turn (`Session::waits`), in order, before it keeps the open blocks: nothing a person did is lost,
-  nor waits for the server. A command under way in the lane fails or finishes. What only the server
+  nor waits for the server. A command under way in the lane fails or finishes. A copy put in a child's
+  place (`replace_with_copy`) is made by the worker that heard the container take it, which waits for
+  that answer before it ends (`Wanted::copying`). What only the server
   can do is refused, and a notice says so (`not_done`), as nobody hears the reply; so is a version or
   a restore that waits for the server to order an edit, which no seal here would hold. Tests stop as a
   crash would with `crash`: the worker ends without keeping the open blocks. The refs database

@@ -28,10 +28,9 @@ fn a_copy_whose_source_is_gone_puts_the_source_back() {
         false,
     );
 
-    assert!(
-        !crate::copied_in_place(notes, TextContent::CONTENT_TYPE, missing, copy),
-        "a source that is not in the graph gives no copy"
-    );
+    let (back, made) = crate::copied_in_place(notes, TextContent::CONTENT_TYPE, missing, copy);
+    assert!(!made, "a source that is not in the graph gives no copy");
+    crate::send(back);
     assert!(node(copy).is_none(), "and no copy is made");
     let source = missing.to_string();
     wait_until("the text names the source again", |shared| {
