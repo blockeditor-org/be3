@@ -3296,13 +3296,16 @@ pub(super) fn not_taken(
 }
 
 /// What waits of `block` does not combine with what the server has of it, as one of the two does
-/// not read, for `misread`.
+/// not read, for `misread`: told, but of a search index, which is made anew.
 pub(super) fn uncombined(
     peer: &Peer<Store>,
     shared: &Arc<Mutex<Shared>>,
     block: Uuid,
     misread: Misread,
 ) {
+    if is_index(peer, block) {
+        return;
+    }
     let told = be_block_content::uncombined(&named_block(peer, block), misread);
     keep_back(shared, block, Until::Sent, told);
 }
@@ -3561,7 +3564,9 @@ fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
         .collect();
     held.recounting = false;
     let mut first = None;
-    if held.unsent_revision != Some(counts.unsent_revision) {
+    // Listed once the drain that sets edits aside has put their blocks back as the server has them,
+    // whose names the notice says.
+    if !held.draining && held.unsent_revision != Some(counts.unsent_revision) {
         let unsent = peer.unsent();
         // What waited there as this run started was told as it was set aside.
         if held.unsent_revision.is_some() {
