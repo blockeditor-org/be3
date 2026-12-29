@@ -149,7 +149,6 @@ pub(super) fn HostMenu(
     let sync_label = create_memo(move || sync.with(sync_label).to_owned());
     let sync_detail = create_memo(move || sync.with(sync_detail));
     let sync_glyph = create_memo(move || sync.with(sync_glyph));
-    let unsaved = create_memo(move || saving.with(|saving| saving.unsaved));
     let unsent = create_memo(move || core.with(|view| view.stack.unsent.len()));
     let has_unsent = create_memo(move || unsent.get() > 0);
     let unsent_detail = create_memo(move || match unsent.get() {
@@ -304,7 +303,6 @@ pub(super) fn HostMenu(
             label="Manage accounts"
             glyph=ICON_USER_COG
             detail={signed_in_as}
-            disabled={unsaved}
             on_click={move || command(CoreCommand::SwitchAccount)}
         />
         <MenuItem
