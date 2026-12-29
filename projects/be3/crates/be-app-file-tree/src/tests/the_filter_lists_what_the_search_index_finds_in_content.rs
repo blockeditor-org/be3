@@ -40,8 +40,10 @@ fn the_filter_lists_what_the_search_index_finds_in_content() {
         Search {
             text: "launch".to_owned(),
             within: None,
+            types: Vec::new(),
         },
         SearchResults {
+            searched: true,
             hits: vec![
                 SearchHit {
                     block_id: plan,
@@ -57,6 +59,7 @@ fn the_filter_lists_what_the_search_index_finds_in_content() {
                 },
             ],
             complete: true,
+            ..SearchResults::default()
         },
     );
     fixture.settle();

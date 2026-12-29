@@ -57,7 +57,8 @@ fn zoomed_into_a_folder_new_adds_straight_into_it() {
         block_type: Uuid::from_u128(7),
         linked: false,
         name: None,
-        placed: false,
+        placed: None,
+        at: None,
     })));
     fixture.settle();
     let mut untitled = BlockInfo::new(made, Uuid::from_u128(7), BlockParent::Block(folder));

@@ -359,3 +359,12 @@ Done when:
   `EditorExt::copy_references` (projects/be3/crates/be-sdk-beui/src/editor.rs) reads `Editor::link_base` at the copy, and the
   host tells the address only after it is first asked for. be3 still reads such a link as naming the block, a browser doesn't.
   Done when: a test copies blocks as the first thing an editor does and finds the whole link.
+
+## 103. Tabs of several documents
+
+- **A page or a folder opens as a document of its own only.** Done when: it can be opened with what is in it as one tab.
+- **While two documents show on a phone and the on-screen keyboard is open, both keep their tool bars.** The dock is told
+  what covers the window's edges, not that it is a keyboard, so the window has to say that first. Done when: only the
+  one typed in shows its tool bar, with a test.
+- **A document in a window of the desktop's own (be-app-desktop) has no History**: `RevisionHistory` and the bar over a
+  previewed revision are be-app-workspace's. Done when: its menu has it and it opens beside the document.

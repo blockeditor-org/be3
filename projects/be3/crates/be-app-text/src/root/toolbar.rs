@@ -366,10 +366,7 @@ fn pick_block(state: State) {
     state.editor.pick_block(
         BlockFilter {
             name: "Insert".to_owned(),
-            block_types: Vec::new(),
-            excluded: Vec::new(),
-            templates: false,
-            place: None,
+            ..BlockFilter::default()
         },
         anchor,
         move |block| {

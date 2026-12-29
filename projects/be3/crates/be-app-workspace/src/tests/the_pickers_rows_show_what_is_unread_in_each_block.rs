@@ -1,4 +1,7 @@
+use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::{BlockInfo, BlockParent};
+use be_type_chat::ChatContent;
+use be_type_workspace::WorkspaceContent;
 
 use super::*;
 
@@ -7,28 +10,32 @@ use super::*;
 #[test]
 fn the_pickers_rows_show_what_is_unread_in_each_block() {
     let (mut fixture, _) = editor();
+    let mut types = catalog();
+    let mut chat = types.types[2].clone();
+    chat.block_type = ChatContent::CONTENT_TYPE;
+    chat.display_name = "Chat".to_owned();
+    types.types.push(chat);
+    fixture.test.catalog(types);
     let space = Uuid::new_v4();
     let lunch = unread_chat(&mut fixture, BlockParent::Block(space), "Lunch", 2);
     let notes = Uuid::new_v4();
-    let mut workspace = BlockInfo::new(space, Uuid::new_v4(), BlockParent::Root);
-    workspace.set_name("Team space");
-    workspace.references = vec![lunch, notes];
-    fixture.test.store().add_block(workspace);
+    let mut team = BlockInfo::new(space, WorkspaceContent::CONTENT_TYPE, BlockParent::Root);
+    team.set_name("Team space");
+    team.references = vec![lunch, notes];
+    fixture.test.store().add_block(team);
     let mut read = BlockInfo::new(notes, SHOWN_TYPE, BlockParent::Block(space));
     read.set_intrinsic_name("Notes".to_owned());
     fixture.test.store().add_block(read);
 
-    let mut fixture = picking(&fixture, filter(), BlockParent::Root);
-    fixture.settle();
-    fixture.test.click("picker.link-existing");
+    let mut fixture = picking(&fixture, filter(), BlockParent::Block(space));
     fixture.settle();
 
     assert!(
-        fixture.test.shown(&format!("picker.{lunch}.unread")),
+        fixture.test.shown(&format!("picker.folder.{lunch}.unread")),
         "the unread block's row carries a badge"
     );
     assert!(
-        !fixture.test.shown(&format!("picker.{notes}.unread")),
+        !fixture.test.shown(&format!("picker.folder.{notes}.unread")),
         "a block with nothing unread carries none"
     );
     fixture

@@ -1,0 +1,51 @@
+use be_sdk_beui::beui::{Key, Modifiers};
+use be_sdk_beui::{BlockParent, ChildContent, Search, SearchResults};
+
+use super::*;
+
+#[test]
+fn a_kind_of_block_typed_in_the_picker_is_made_by_enter() {
+    let (mut fixture, _) = editor();
+    let mut types = catalog();
+    let note = types.templates[0].clone();
+    types.templates.extend(
+        ["Sheet", "Sketch"].map(|name| be_sdk_beui::TemplateDescriptor {
+            template: name.to_lowercase(),
+            name: name.to_owned(),
+            category: be_sdk_beui::TemplateCategory::Regular,
+            ..note.clone()
+        }),
+    );
+    fixture.test.catalog(types);
+    let mut fixture = picking(&fixture, filter(), BlockParent::Root);
+    fixture.settle();
+    fixture.host.set_search(
+        Search {
+            text: "s".to_owned(),
+            within: None,
+            types: Vec::new(),
+        },
+        SearchResults {
+            searched: true,
+            ..SearchResults::default()
+        },
+    );
+    fixture.test.type_text("s");
+    fixture.settle();
+    fixture.test.key(Key::ArrowDown, Modifiers::NONE);
+    fixture.settle();
+    fixture.test.key(Key::Enter, Modifiers::NONE);
+    fixture.settle();
+    fixture.settle();
+
+    assert!(
+        fixture.test.children().iter().any(|placement| {
+            placement.content
+                == ChildContent::Creation {
+                    editor: TEMPLATE_EDITOR,
+                    template: "sketch".to_owned(),
+                }
+        }),
+        "the arrows leave the keyboard in the field, and Enter makes the highlighted kind"
+    );
+}

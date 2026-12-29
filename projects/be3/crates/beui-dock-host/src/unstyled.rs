@@ -328,6 +328,10 @@ pub struct DockSwitcherHandle {
     pub close: Callback<()>,
     /// The documents of the tab shown, in its order.
     pub documents: Memo<Vec<Entry>>,
+    /// Whether another may be added to them.
+    pub adds: Memo<bool>,
+    /// Asks for one to add.
+    pub add: Callback<()>,
     /// The other tabs, the one shown last first.
     pub tabs: Memo<Vec<Entry>>,
     /// The tabs closed before that can be opened again.
@@ -370,6 +374,7 @@ struct State {
     /// carried at once is `carried_bar`'s).
     carried: Memo<Option<DockDragged>>,
     on_close: Callback<TabId>,
+    on_add: Callback<TabId>,
     on_reopen: Callback<TabId>,
     /// This dock among the others in the document, for its carries (`DockCarry`).
     id: u64,
@@ -386,6 +391,7 @@ struct State {
     picture: Func<TabId, Option<Image>>,
     unread: Func<TabId, u32>,
     closable: Func<TabId, bool>,
+    adds: Func<TabId, bool>,
     back_closes: Func<TabId, bool>,
     closed: Memo<Vec<DockDeclaredClosed>>,
     menu: RenderFn<PopupHandle, NodeId>,
@@ -1563,6 +1569,15 @@ impl State {
         }
     }
 
+    /// The document `tab` is of, if another may be added beside it.
+    fn adds_beside(&self, tab: TabId) -> Option<TabId> {
+        let shown = self
+            .state
+            .with(|state| state.documents_of(Entry::Tab(tab)).shown());
+        let document = self.document_tab(shown)?;
+        self.adds.call(document).then_some(document)
+    }
+
     /// Whether `close_entry` closes every document of the entry.
     fn entry_closable(&self, entry: Entry) -> bool {
         let closable = |document: &Entry| {
@@ -2124,6 +2139,7 @@ pub(crate) struct DockConfig {
     pub(crate) api: ComponentRef<DockApi>,
     pub(crate) state: Binding<DockState>,
     pub(crate) on_close: Callback<TabId>,
+    pub(crate) on_add: Callback<TabId>,
     pub(crate) on_reopen: Callback<TabId>,
     pub(crate) title: Func<TabId, String>,
     pub(crate) group_title: Func<GroupId, Option<String>>,
@@ -2136,6 +2152,7 @@ pub(crate) struct DockConfig {
     pub(crate) may_fullscreen: Func<TabId, bool>,
     pub(crate) may_hide: Func<TabId, bool>,
     pub(crate) closable: Func<TabId, bool>,
+    pub(crate) adds: Func<TabId, bool>,
     pub(crate) back_closes: Func<TabId, bool>,
     pub(crate) closed: Memo<Vec<DockDeclaredClosed>>,
     pub(crate) menu: RenderFn<PopupHandle, NodeId>,
@@ -2202,6 +2219,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         api,
         state,
         on_close,
+        on_add,
         on_reopen,
         title,
         group_title,
@@ -2214,6 +2232,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         may_hide,
         unread,
         closable,
+        adds,
         back_closes,
         closed,
         menu,
@@ -2344,6 +2363,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         asked_menu: create_signal(None),
         owner: store(owner_scope()),
         on_close,
+        on_add,
         on_reopen,
         id,
         place_now: create_signal(None),
@@ -2355,6 +2375,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         picture,
         unread,
         closable,
+        adds,
         back_closes,
         closed,
         menu,
@@ -2803,6 +2824,7 @@ fn DockStackPageView(
         let tab = stacked.get_untracked()?;
         state.with_untracked(|state| document_beside(state, (tab, side)))
     };
+    let adds_beside = move || untrack(|| dock.adds_beside(stacked.get()?));
     // The page a swipe leaves and the side it goes to, whose document may give its tab for the dock
     // it joins with on the way.
     let swiping = create_signal(None::<(TabId, Beside)>);
@@ -2821,7 +2843,7 @@ fn DockStackPageView(
     let swipe = Callback::new(move |gesture: DragGesture| {
         if gesture.started {
             let alone = [Beside::Before, Beside::After].map(beside_of) == [None, None];
-            if alone {
+            if alone && adds_beside().is_none() {
                 swiped_from.set(None);
                 return;
             }
@@ -2978,6 +3000,12 @@ fn DockStackPageView(
                             |to: TabId| <PageBeside dock leaf tab=to />
                         </Dynamic>
                     </Layers>
+                }
+            }}
+            on_past={move |side: Beside| {
+                if let Some(beside) = adds_beside().filter(|_| side == Beside::After) {
+                    dock.focus_half(leaf);
+                    dock.on_add.call(beside);
                 }
             }}
             on_beside={move |_: Beside| {
@@ -3283,6 +3311,14 @@ fn switcher_handle(
         open: switching.read_only(),
         close: Callback::new(move |()| switching.set(false)),
         documents,
+        adds: create_memo(move || shown.get().and_then(|tab| dock.adds_beside(tab)).is_some()),
+        add: Callback::new(move |()| {
+            switching.set(false);
+            let beside = untrack(|| shown.get().and_then(|tab| dock.adds_beside(tab)));
+            if let Some(beside) = beside {
+                dock.on_add.call(beside);
+            }
+        }),
         tabs: others(false, DockState::recent_tabs),
         closed: create_memo(move || {
             let closed = dock.closed;

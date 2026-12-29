@@ -212,6 +212,7 @@ mod a_seal_the_connection_loses_is_kept_and_published_after_reconnect;
 mod a_seal_the_server_refuses_as_the_outbox_drains_is_told_until_the_edit_is_undone;
 mod a_seal_the_server_refuses_of_a_closed_block_stays_told_until_the_block_moves_on;
 mod a_seal_whose_publish_was_lost_trims_the_journal_when_the_outbox_drains_it;
+mod a_search_answers_the_names_there_are_and_again_as_one_changes;
 mod a_search_finds_what_another_device_indexes_while_this_one_is_online;
 mod a_search_index_is_tried_again_when_the_reason_it_failed_has_passed;
 mod a_search_index_made_before_the_server_has_its_root_is_made_again_without_an_error;
@@ -2371,8 +2372,13 @@ fn is_listed(entry: Uuid) {
 /// Waits until the table of names finds these for `text`, each block's name after those of its
 /// folders.
 fn finds(text: &str, paths: &[&str]) {
+    let ask = SearchAsk {
+        text: text.to_owned(),
+        within: None,
+        types: Vec::new(),
+    };
     crate::wait_until(&format!("found {paths:?} for {text}"), |shared| {
-        let mut found: Vec<String> = crate::names::found(shared, text)
+        let mut found: Vec<String> = crate::names::found(shared, &ask)
             .into_iter()
             .map(|block| [block.folders, vec![block.name]].concat().join("/"))
             .collect();
