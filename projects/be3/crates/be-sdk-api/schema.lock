@@ -616,6 +616,7 @@ struct DockBar
   7 pane
   8 open
   9 display
+  10 vertical
 
 struct DockBarEdge
   1 edge

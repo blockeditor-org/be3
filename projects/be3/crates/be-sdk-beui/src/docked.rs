@@ -276,12 +276,16 @@ impl DockedTabs {
                     link.panels.borrow().get(&tab)?.bar
                 })
                 .and_then(|bar| document.measure_node(context, bar, beui::Vec2::splat(BAR_ROOM)));
-                let sized = bodies.with_untracked(|bodies| bodies.get(&tab).map(|bar| bar.size));
-                if let Some(size) = measured
-                    && sized != Some(size)
-                {
+                let Some((size, direction)) = measured.zip(link.bar_direction(tab)) else {
+                    continue;
+                };
+                let known = bodies.with_untracked(|bodies| bodies.get(&tab).copied());
+                if known.map(|bar| (bar.size, bar.direction)) != Some((size, direction)) {
                     beui::native::with_reactive_scope(document, || {
-                        bodies.update(|bodies| bodies.entry(tab).or_default().size = size);
+                        bodies.update(|bodies| {
+                            let bar = bodies.entry(tab).or_default();
+                            (bar.size, bar.direction) = (size, direction);
+                        });
                     });
                 }
             }
@@ -732,6 +736,20 @@ impl ProtocolLink {
         {
             shown.set(None);
         }
+    }
+
+    /// The direction `bar` is laid out along: that of the edge the host has it at, or it declared.
+    fn bar_direction(&self, bar: TabId) -> Option<beui::Direction> {
+        let hosted = self.watched.get().and_then(|hosted| {
+            hosted.with_untracked(|hosted| hosted.as_ref()?.state.bar_placement(bar))
+        });
+        let declared = || {
+            let declared = self.declared.borrow();
+            Some(declared.as_ref()?.bar(bar)?.placement)
+        };
+        hosted
+            .or_else(declared)
+            .map(|placement| placement.direction())
     }
 
     /// The tabs that stay this dock's while the host holds `held`: those, the ones that still have
