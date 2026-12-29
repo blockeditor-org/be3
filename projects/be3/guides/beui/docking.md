@@ -208,7 +208,10 @@ it is on a phone; thresholds are the styled `Docking`'s `NARROW_WIDTH`, `SHORT_H
   Two panes of a tab may show together (`unstyled/halves.rs`, `DockState::halves`): the one with the
   focus and the one of that tab shown last before it, one above the other, or side by side where the dock is
   wider than high, each a page with its own bar, back and swipes. A `DockDrop::Half` makes them: a card held in the switcher
-  and let go on a half, for which the page parts as panes do for a tab, or Put beside in its More. The share of
+  and let go on a half, for which the page parts as panes do for a tab, or Put beside in its More. A card
+  picked in a half's switcher shows in that half, and one the other half shows changes places with it (`put_in_half`);
+  what can be in no tab (the files) shows alone. The page that stays goes on from where it was drawn as one becomes
+  two and back (`Parting::goes_on_as`). The share of
   the first is kept by the tab's group (`DockSpec::together`, `DockTabHold::Together`), apart from the split's own size, and pulling
   the divider to an end only forgets it, as going to the tab from elsewhere does. What covers the window's edges is
   taken from the room both share, so the on-screen keyboard leaves both in sight.

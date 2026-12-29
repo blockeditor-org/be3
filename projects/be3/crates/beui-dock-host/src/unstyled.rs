@@ -3294,7 +3294,14 @@ fn switcher_handle(
                     closing_switcher(items, switching)
                 }),
                 pick: Callback::new(move |()| {
+                    // A mouse that carries it lets go over it.
+                    if dock.carried.with_untracked(Option::is_some) {
+                        return;
+                    }
                     switching.set(false);
+                    if dock.put_in_half(untrack(shown)) {
+                        return;
+                    }
                     if let Some(tab) = tab.get_untracked() {
                         dock.edit(|state| {
                             state.show(tab);
