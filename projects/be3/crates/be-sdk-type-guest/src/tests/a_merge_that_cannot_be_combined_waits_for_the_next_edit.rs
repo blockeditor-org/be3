@@ -1,8 +1,8 @@
 use super::*;
 
 /// The host cannot tell which edits both sides of a merge count, and asked again it would answer
-/// the same: the holder says so in its status, and neither seals nor asks on a timer. The next edit has it
-/// ask again.
+/// the same: the holder says so in its status, and neither seals nor asks on a timer. The next edit
+/// has it ask again.
 #[test]
 fn a_merge_that_cannot_be_combined_waits_for_the_next_edit() {
     let mut sim = Sim::<ChecklistContent>::new(1, checklist_module);

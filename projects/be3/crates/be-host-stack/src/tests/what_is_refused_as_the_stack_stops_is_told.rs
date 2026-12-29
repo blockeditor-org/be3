@@ -1,7 +1,7 @@
 use super::*;
 
-/// The stack is stopped with changes it has yet to carry out, which it cannot make: the page takes no
-/// update of it any more, and the person hears of them all the same.
+/// The stack is stopped with a change to carry out that it cannot make: the page takes no update of
+/// it any more, and the person hears of it all the same.
 #[test]
 fn what_is_refused_as_the_stack_stops_is_told() {
     let harness = Harness::relayed();
