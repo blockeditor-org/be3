@@ -3758,9 +3758,30 @@ pub mod blocks {
         pub matches: Vec<(u32, u32)>,
     }
 
+    /// A block found by its name or those of the blocks it lies in
+    /// (projects/be3/guides/blocks/host.md, "The table of names").
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct NamedBlock {
+        pub block_id: BlockId,
+        pub block_type: BlockTypeId,
+        /// Its own name, else its type's.
+        pub name: String,
+        /// The names of the blocks it lies in, the outermost first.
+        pub folders: Vec<String>,
+    }
+
     #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct SearchResults {
+        /// The blocks whose names match, the best first and 50 at most, which are answered at once;
+        /// none for a search within a block.
+        pub names: Vec<NamedBlock>,
+        /// Whether more names may yet come: this device has still to learn of all the blocks the
+        /// account may view, or some of them do not open yet.
+        pub listing: bool,
+        /// Whether `hits` were searched for: until they are, only `names` are answered.
+        pub searched: bool,
         /// The best first.
         pub hits: Vec<SearchHit>,
         /// Every edit this device made is indexed.
@@ -3769,11 +3790,12 @@ pub mod blocks {
 
     /// Full-text search over names and content, of everything the account views in the
     /// open organization or of `within`'s tree: words, `"quoted phrases"`, the last word
-    /// a prefix. `next` answers again whenever an index it read changes.
+    /// a prefix. The names found are of blocks of `types` alone, unless it names none. `next`
+    /// answers again whenever a name or an index it read changes.
     #[resource]
     pub trait SearchWatch {
         #[constructor]
-        fn new(text: String, within: Option<BlockId>);
+        fn new(text: String, within: Option<BlockId>, types: Vec<BlockTypeId>);
         async fn next(&self) -> SearchResults;
     }
 
@@ -5581,7 +5603,7 @@ pub use be_wasm_ops::access::AccessLevel;
 pub use be_wasm_password::{HoldsSecrets, SecretText};
 pub use blocks::{
     ArtifactAction, ArtifactState, BlockCommand, BlockInfo, BlockMember, BlockMetadata, BlockQuery,
-    BlockSize, ConflictSide, ReplicaFrame, SearchHit, SearchLocation, SearchResults, StoredHead,
+    BlockSize, ConflictSide, NamedBlock, ReplicaFrame, SearchHit, SearchLocation, SearchResults, StoredHead,
     Unreadable, VersionBranch, VersionChange, VersionChangeKind, VersionCommand, VersionCommit,
     VersionOperation, VersionStatus,
 };

@@ -281,13 +281,13 @@ pub trait BlockStore {
     /// `instance` opened the watch `op` of `subject`, which is in its `EditorBlocks` already.
     fn watch_opened(&mut self, instance: EditorInstanceId, op: OpId, subject: Subject) -> bool;
 
-    /// `instance` opened the search watch `op`, of `text` within `within` or everywhere.
+    /// `instance` opened the search watch `op`, of a text within a block or everywhere, and of the
+    /// names of blocks of some types or of any.
     fn search_opened(
         &mut self,
         instance: EditorInstanceId,
         op: OpId,
-        _text: String,
-        _within: Option<Uuid>,
+        _asked: (String, Option<Uuid>, Vec<Uuid>),
     ) -> bool {
         self.watch_opened(instance, op, Subject::Search(op))
     }
@@ -485,11 +485,12 @@ pub fn call(store: &mut impl BlockStore, instance: EditorInstanceId, mut call: C
             resource,
             text,
             within,
+            types,
         } => {
             let op = resource.op();
             changed(
                 watch(store, instance, op, Subject::Search(op))
-                    .is_some_and(|op| store.search_opened(instance, op, text, within)),
+                    .is_some_and(|op| store.search_opened(instance, op, (text, within, types))),
             )
         }
         Call::ShowRequestsNew { resource } => changed(
