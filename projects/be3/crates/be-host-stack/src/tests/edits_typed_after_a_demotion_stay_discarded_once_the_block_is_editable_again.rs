@@ -92,7 +92,8 @@ fn edits_typed_after_a_demotion_stay_discarded_once_the_block_is_editable_again(
         |held| {
             counted(held, block) == Some(9)
                 || set_aside(held) != before
-                || held.sync_error.is_some()
+                || (held.error.as_ref())
+                    .is_some_and(|error| error.contains("an edit was not sent"))
         },
     );
     // Discarded before anything seals it: the replica holds it as the discard closes it.
