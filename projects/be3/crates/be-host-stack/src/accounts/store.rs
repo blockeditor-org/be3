@@ -36,6 +36,18 @@ impl ServerLocation {
             Self::Remote(url) => url,
         }
     }
+
+    /// The one `key` is of, none where it is neither `local` nor the address of a server.
+    fn of_key(key: String) -> Option<Self> {
+        if key == "local" {
+            return Some(Self::Local);
+        }
+        let (scheme, host) = key.split_once("://")?;
+        let known = ["http", "https", "ws", "wss"]
+            .iter()
+            .any(|known| scheme.eq_ignore_ascii_case(known));
+        (known && !host.is_empty()).then_some(Self::Remote(key))
+    }
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -77,7 +89,6 @@ const DATABASE: Database = Database {
 const SCHEMA: &str = "
     CREATE TABLE saved_accounts (
         server_key        TEXT NOT NULL,
-        server_url        TEXT,
         account_id        TEXT NOT NULL,
         email             TEXT NOT NULL,
         display_name      TEXT NOT NULL,
@@ -468,31 +479,26 @@ impl AccountKeeper {
 
     fn accounts(&self) -> Result<Vec<SavedAccount>, HostStateError> {
         let mut statement = self.connection.prepare(
-            "SELECT server_key, server_url, account_id, email, display_name, token, last_organization_id,
+            "SELECT server_key, account_id, email, display_name, token, last_organization_id,
                     authorization
              FROM saved_accounts ORDER BY display_name COLLATE NOCASE, account_id",
         )?;
         let accounts = statement
             .query_map([], |row| {
-                let server_key = row.get::<_, String>(0)?;
-                let server_url = row.get::<_, Option<String>>(1)?;
-                let account_id = parse_uuid(row.get::<_, String>(2)?)?;
+                let server = parse_server(row.get(0)?)?;
+                let account_id = parse_uuid(row.get::<_, String>(1)?)?;
                 let last_organization_id = row
-                    .get::<_, Option<String>>(6)?
+                    .get::<_, Option<String>>(5)?
                     .map(parse_uuid)
                     .transpose()?;
                 Ok(SavedAccount {
-                    server: if server_key == "local" {
-                        ServerLocation::Local
-                    } else {
-                        ServerLocation::Remote(server_url.unwrap_or(server_key))
-                    },
+                    server,
                     id: account_id,
-                    email: row.get(3)?,
-                    name: row.get(4)?,
-                    token: row.get(5)?,
+                    email: row.get(2)?,
+                    name: row.get(3)?,
+                    token: row.get(4)?,
                     last_organization_id,
-                    authorization: row.get(7)?,
+                    authorization: row.get(6)?,
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -551,17 +557,12 @@ impl AccountKeeper {
     pub fn keep(&self, write: &AccountWrite) -> Result<(), HostStateError> {
         match write {
             AccountWrite::SaveAccount(saved) => {
-                let server_url = match &saved.server {
-                    ServerLocation::Local => None,
-                    ServerLocation::Remote(url) => Some(url.as_str()),
-                };
                 self.connection.execute(
                     "INSERT INTO saved_accounts
-                     (server_key, server_url, account_id, email, display_name, token, last_organization_id,
+                     (server_key, account_id, email, display_name, token, last_organization_id,
                       authorization)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
                      ON CONFLICT(server_key, account_id) DO UPDATE SET
-                        server_url = excluded.server_url,
                         email = excluded.email,
                         display_name = excluded.display_name,
                         token = excluded.token,
@@ -569,7 +570,6 @@ impl AccountKeeper {
                         authorization = excluded.authorization",
                     params![
                         saved.server.key(),
-                        server_url,
                         saved.id.to_string(),
                         &saved.email,
                         &saved.name,
@@ -673,6 +673,15 @@ impl AccountKeeper {
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;
+
+fn parse_server(key: String) -> Result<ServerLocation, rusqlite::Error> {
+    let length = key.len();
+    ServerLocation::of_key(key).ok_or_else(|| {
+        // Not what it is: this goes to the log.
+        let why = "an account's server is neither this device nor an address";
+        rusqlite::Error::FromSqlConversionFailure(length, rusqlite::types::Type::Text, why.into())
+    })
+}
 
 fn parse_uuid(value: String) -> Result<Uuid, rusqlite::Error> {
     Uuid::parse_str(&value).map_err(|error| {
