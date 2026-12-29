@@ -1,6 +1,7 @@
 use be_lib_geometry::{Pos2, Rect, Vec2, pos2};
 
 use crate::color::Color32;
+use crate::layout::Sides;
 use crate::window::WindowId;
 
 /// What an open layer makes inert beneath it: a mechanism a core keeps for the layer. Which one
@@ -378,6 +379,9 @@ impl Default for HostTransform {
 pub struct LayerSpace {
     pub to_host: HostTransform,
     pub bounds: Rect,
+    /// How far the host's screen goes on past each side of `bounds`, beneath what covers its
+    /// edges: a layer held to an edge reaches over it, and is offered it as insets.
+    pub insets: Sides,
     /// The host draws over the window (the dock it declares, hosted there), so every overlay
     /// leaves it, not only one that may go past its edges.
     pub covered: bool,
@@ -386,6 +390,14 @@ pub struct LayerSpace {
 impl LayerSpace {
     pub fn area(self) -> Rect {
         self.to_host.inverse_rect(self.bounds)
+    }
+
+    /// Where a layer placed as `placement` may draw, in host coordinates.
+    pub fn reach(self, placement: Placement) -> Rect {
+        match placement {
+            Placement::Edge(_) => self.insets.around(self.bounds),
+            _ => self.bounds,
+        }
     }
 }
 

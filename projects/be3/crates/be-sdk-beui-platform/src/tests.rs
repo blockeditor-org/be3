@@ -109,6 +109,7 @@ fn anchored_shown(owner: &ShownView, anchored: &be_sdk::Anchored) -> ShownView {
                 scale: Vec2::splat(1.0),
             },
             bounds: space.bounds,
+            insets: space.insets,
         }),
         ..owner.clone()
     }

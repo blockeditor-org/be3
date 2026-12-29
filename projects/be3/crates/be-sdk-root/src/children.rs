@@ -4532,7 +4532,7 @@ fn placed_space(
                 y: to_host.scale.y * zoom,
             },
         },
-        bounds: space.bounds,
+        ..space
     })
 }
 
@@ -4873,6 +4873,7 @@ fn presented_screen(editor: EditorInstanceId) -> Option<ScreenRequest> {
                 scale: ViewVec2 { x: 1.0, y: 1.0 },
             },
             bounds: Rect::from_min_size(at, metrics.logical),
+            insets: Default::default(),
         }),
         fit: false,
         origin: None,

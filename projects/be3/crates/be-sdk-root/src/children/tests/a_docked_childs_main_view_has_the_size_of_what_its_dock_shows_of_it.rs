@@ -27,6 +27,7 @@ fn a_docked_childs_main_view_has_the_size_of_what_its_dock_shows_of_it() {
                     ..HostTransform::IDENTITY
                 },
                 bounds,
+                insets: Default::default(),
             }),
             stands,
         });

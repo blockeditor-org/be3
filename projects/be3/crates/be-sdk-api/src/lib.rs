@@ -349,11 +349,15 @@ pub mod types {
     /// `bounds`, in host coordinates, is where its anchored views may go: the
     /// host window for a trusted app, the app's own box for a confined
     /// one, and never more than the bounds of the view that placed this one.
+    /// `insets` is how far the screen goes on past each side of them, beneath
+    /// what covers its edges (a phone's gesture bar): a view held to an edge
+    /// reaches over them too, and keeps what it holds clear.
     #[derive(Clone, Copy, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct AnchorSpace {
         pub to_host: HostTransform,
         pub bounds: be_lib_geometry::Rect,
+        pub insets: Insets,
     }
 
     #[derive(Clone, Copy, Debug, PartialEq, Schema)]

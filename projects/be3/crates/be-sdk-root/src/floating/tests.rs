@@ -71,6 +71,7 @@ fn main_screen(windows: bool) -> ScreenRequest {
                 scale: vec2(1.0, 1.0),
             },
             bounds: Rect::from_min_max(pos2(0.0, 0.0), pos2(800.0, 600.0)),
+            insets: Default::default(),
         }),
         fit: false,
         origin: None,

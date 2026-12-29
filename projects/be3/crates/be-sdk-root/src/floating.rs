@@ -98,6 +98,7 @@ impl Floating {
                     scale: vec2(1.0, 1.0),
                 },
                 bounds: self.bounds,
+                insets: Default::default(),
             }),
             fit: false,
             // Where it is among its opener's windows, as be-host tells a window it floats: in the

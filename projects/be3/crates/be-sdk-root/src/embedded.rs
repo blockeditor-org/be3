@@ -1920,9 +1920,6 @@ impl Embedded {
                     state.run.screens.iter().find(|request| {
                         (request.instance, request.view) == (painted.instance, owner)
                     });
-                let bounds = asked
-                    .and_then(|request| request.anchor_space)
-                    .map(|space| space.bounds);
                 let shift = asked
                     .and_then(|request| {
                         let now = request.anchor_space?;
@@ -1962,15 +1959,17 @@ impl Embedded {
                     windows: false,
                     host_place: None,
                     docked: false,
-                    anchor_space: bounds.map(|bounds| AnchorSpace {
-                        to_host: HostTransform {
-                            origin: ViewPos2 {
-                                x: placement.rect.min.x,
-                                y: placement.rect.min.y,
+                    anchor_space: asked.and_then(|request| request.anchor_space).map(|space| {
+                        AnchorSpace {
+                            to_host: HostTransform {
+                                origin: ViewPos2 {
+                                    x: placement.rect.min.x,
+                                    y: placement.rect.min.y,
+                                },
+                                scale: ViewVec2 { x: 1.0, y: 1.0 },
                             },
-                            scale: ViewVec2 { x: 1.0, y: 1.0 },
-                        },
-                        bounds,
+                            ..space
+                        }
                     }),
                     fit: false,
                     origin: None,

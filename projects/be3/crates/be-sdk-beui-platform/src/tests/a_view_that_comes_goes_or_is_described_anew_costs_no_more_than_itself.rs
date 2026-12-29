@@ -42,6 +42,7 @@ fn a_view_that_comes_goes_or_is_described_anew_costs_no_more_than_itself() {
             scale: Vec2::splat(1.0),
         },
         bounds: Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0)),
+        insets: Default::default(),
     });
     assert!(sent(&one(&mut surface, &main)) > ROWS);
     one(&mut surface, &main);

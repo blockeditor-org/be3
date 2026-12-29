@@ -4,6 +4,7 @@ use std::rc::Rc;
 use crate::painter::{Painter, Zoom};
 use beui_types::Color;
 use beui_types::Corners;
+use beui_types::Sides;
 use beui_types::layer::LayerSpace;
 use beui_types::{Pos2, Rect, Vec2, pos2, vec2};
 
@@ -547,7 +548,9 @@ impl Element for OverlayNode {
             let space = doc.escape_space(self.placement, window);
             let covered = match (self.placement, space) {
                 // One held to an edge of all its host shows covers all of that.
-                (Placement::Edge(_), Some(space)) => space.area(),
+                (Placement::Edge(_), Some(space)) => {
+                    space.to_host.inverse_rect(space.reach(self.placement))
+                }
                 _ if window.is_main() => doc.with_insets(viewport),
                 _ => viewport,
             };
@@ -570,6 +573,19 @@ impl Element for OverlayNode {
         children.extend(self.content);
         children.push(self.beak.id());
         children
+    }
+
+    /// One held to an edge offers what it holds the insets of what it is held to the edge of.
+    fn pass_insets(&self, doc: &Document, _offered: Sides, offer: &mut dyn FnMut(NodeId, Sides)) {
+        let (Placement::Edge(_), Some(content)) = (self.placement, self.content) else {
+            return;
+        };
+        let insets = match self.escaped {
+            Some((space, _, _)) => space.insets,
+            None if self.window.is_none() && self.shown_in.is_none() => doc.offered_insets(),
+            None => Sides::ZERO,
+        };
+        offer(content, insets);
     }
 
     fn remove_child(&mut self, child: NodeId) {

@@ -32,6 +32,7 @@ fn a_dock_run_again_with_its_bodies_where_they_were_settles_nothing() {
                         scale: be_sdk_api::Vec2 { x: 1.0, y: 1.0 },
                     },
                     bounds: rect((0.0, 0.0), (400.0, 300.0)),
+                    insets: Default::default(),
                 },
                 opened: true,
                 inert: false,

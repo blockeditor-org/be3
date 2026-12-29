@@ -54,6 +54,7 @@ fn spaced(region: &ShownView) -> ShownView {
                 scale: Vec2::splat(1.0),
             },
             bounds: Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0)),
+            insets: Default::default(),
         }),
         ..region.clone()
     }

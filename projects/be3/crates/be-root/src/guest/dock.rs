@@ -328,6 +328,9 @@ impl RootDock {
                     .map(|work| work.translate(corner))
                     .or(display.map(DisplayShown::clear))
                     .unwrap_or(rect.translate(corner));
+                let insets = display
+                    .filter(|shown| shown.clear() == bounds)
+                    .map(DisplayShown::covered);
                 placed.push(RootBody {
                     placement: ChildPlacement {
                         child: body.id,
@@ -364,6 +367,7 @@ impl RootDock {
                             scale: ViewVec2 { x: 1.0, y: 1.0 },
                         },
                         bounds,
+                        insets: insets.unwrap_or_default(),
                     },
                 });
             }

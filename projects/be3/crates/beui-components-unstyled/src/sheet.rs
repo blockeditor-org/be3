@@ -37,8 +37,8 @@ use beui_view::types::Direction;
 use beui_view::types::Extent;
 use beui_view::types::ScrollPosition;
 use beui_view::types::{
-    BackGesture, CursorIcon, DragGesture, PointerInput, PointerPress, PointerStage, Vec2, pos2,
-    vec2,
+    BackGesture, CursorIcon, DragGesture, InsetSides, PointerInput, PointerPress, PointerStage,
+    Sides, Vec2, pos2, vec2,
 };
 use beui_view::types::{Key, KeyPress};
 
@@ -62,6 +62,7 @@ struct SheetRoot {
     drag: Callback<DragGesture>,
     grip_taken: Callback<bool>,
     grip: Signal<f32>,
+    foot: Memo<f32>,
     panel: NodeRef,
     close: Callback<()>,
 }
@@ -259,6 +260,9 @@ pub fn Sheet(
     /// Told the height its grip takes.
     #[prop(default = create_signal(0.0))]
     grip: Signal<f32>,
+    /// How much of its foot covers what the screen's edge has over it: what it holds ends above.
+    #[prop(default = 0.0)]
+    foot: Prop<f32>,
     /// Filled with its panel.
     #[prop(default = NodeRef::new())]
     panel: NodeRef,
@@ -615,6 +619,7 @@ pub fn Sheet(
         drag,
         grip_taken,
         grip,
+        foot: foot.memo(),
         panel,
         close,
     });
@@ -679,20 +684,23 @@ pub fn SheetPanel(children: Child) -> NodeId {
 /// What a sheet holds, under its [`SheetGrip`].
 #[component]
 pub fn SheetContent(children: Child) -> NodeId {
-    let kept = SheetRoot::of("SheetContent").kept;
+    let SheetRoot { kept, foot, .. } = SheetRoot::of("SheetContent");
     view! {
-        <Offset fit=true offset={kept}>{children}</Offset>
+        <Frame padding={move || Sides::ZERO.bottom(foot.get())}>
+            <Offset fit=true offset={kept}>{children}</Offset>
+        </Frame>
     }
 }
 
-/// The room a sheet has for what it holds: the screen it rises over, less its grip, both as they
-/// were last laid out. Until it is, the screen is its viewport, so what it holds has its height
-/// in the sheet's first layout.
+/// The room a sheet has for what it holds: the screen it rises over, less its grip and what covers
+/// the screen's edge at its foot, as they were last laid out. Until it is, the screen is its
+/// viewport, so what it holds has its height in the sheet's first layout.
 #[derive(Clone, Copy)]
 pub struct SheetRoom {
     viewport: Memo<Vec2>,
     extent: Signal<f32>,
     grip: Signal<f32>,
+    foot: Signal<f32>,
 }
 
 impl SheetRoom {
@@ -701,6 +709,7 @@ impl SheetRoom {
             viewport: use_viewport_size(),
             extent: create_signal(0.0),
             grip: create_signal(0.0),
+            foot: create_signal(0.0),
         }
     }
 
@@ -710,7 +719,7 @@ impl SheetRoom {
             0.0 => self.viewport.get().y,
             extent => extent,
         };
-        (stop * extent - self.grip.get()).max(0.0)
+        (stop * extent - self.grip.get() - self.foot.get()).max(0.0)
     }
 }
 
@@ -863,6 +872,7 @@ pub fn ModalSheetContent(#[prop(children)] face: Render<ScrollHandle, NodeId>) -
                     on_presence={presence}
                     on_gone={move || gone.set(true)}
                     grip={room.grip}
+                    foot={room.foot}
                     panel
                     stands
                     on_dismiss={on_dismiss}
@@ -878,7 +888,15 @@ pub fn ModalSheetContent(#[prop(children)] face: Render<ScrollHandle, NodeId>) -
             extent.set(measured.height());
         }
     });
-    built
+    let foot = room.foot;
+    view! {
+        <Frame
+            takes_insets={InsetSides::NONE.bottom(true)}
+            on_insets={move |taken: Sides| foot.set(taken.bottom)}
+        >
+            {built}
+        </Frame>
+    }
 }
 
 /// The sheet's handle: focused (by Tab, never by a press, so a drag on a phone keeps the field
