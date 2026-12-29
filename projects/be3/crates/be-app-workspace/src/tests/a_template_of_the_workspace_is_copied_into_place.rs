@@ -41,12 +41,10 @@ fn a_template_of_the_workspace_is_copied_into_place() {
     let mut fixture = picking(&fixture, filter(), BlockParent::Block(workspace));
     fixture.settle();
     fixture.test.take_requests();
-    fixture.test.click("picker.templates");
-    fixture.settle();
     fixture
         .test
         .snapshot("a_template_of_the_workspace_is_copied_into_place");
-    fixture.test.click(format!("picker.template.{template}"));
+    fixture.test.click(format!("picker.new.{template}"));
     fixture.settle();
 
     let copies: Vec<_> = fixture
@@ -85,6 +83,7 @@ fn a_template_of_the_workspace_is_copied_into_place() {
             linked: false,
             name: None,
             placed: false,
+            at: None,
         }))],
         "the copy answers the pick"
     );

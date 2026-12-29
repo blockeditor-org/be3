@@ -855,9 +855,7 @@ fn RelationOptions(
             BlockFilter {
                 name: "Linked database".to_owned(),
                 block_types: vec![DatabaseContent::CONTENT_TYPE],
-                excluded: Vec::new(),
-                templates: false,
-                place: None,
+                ..BlockFilter::default()
             },
             button,
             move |picked| {

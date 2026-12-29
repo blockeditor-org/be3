@@ -12,18 +12,19 @@ use be_sdk_beui::{
 };
 use uuid::Uuid;
 
-use super::model::{
-    Graph, Pick, PickAction, PickError, PickOutcome, PickTree, Tree, TreeRow, made_here,
-};
+use super::model::{Pick, PickAction, PickError, PickOutcome, made_here};
+use super::rows::goes_in;
 use be_type_workspace::FolderContent;
 
+/// How far up a block's folder is looked for.
+const DEEPEST: usize = 64;
+
 struct State {
-    handles: RefCell<HashMap<Uuid, BlockList>>,
-    roots: RefCell<Option<(BlockList, BlockList)>>,
-    trees: RefCell<HashMap<PickTree, HashMap<BlockQuery, BlockList>>>,
+    /// What it reads of the blocks, each held while it is open.
+    lists: RefCell<HashMap<BlockQuery, BlockList>>,
     next_ask: Cell<u64>,
-    /// Whether the menu has opened: its first place's name was known.
-    named: Cell<bool>,
+    /// Whether it has opened: the folder it opens in was known.
+    opened: Cell<bool>,
 }
 
 #[derive(Clone, Copy)]
@@ -31,6 +32,8 @@ pub struct Picker {
     state: Stored<State>,
     editor: Editor,
     held: Signal<Option<Pick>>,
+    /// What is typed into its field.
+    pub(crate) query: Signal<String>,
     pub(crate) sheet: bool,
 }
 
@@ -42,14 +45,13 @@ impl Picker {
         let sheet = request.sheet.is_some();
         Self {
             state: store(State {
-                handles: RefCell::new(HashMap::new()),
-                roots: RefCell::new(None),
-                trees: RefCell::new(HashMap::new()),
+                lists: RefCell::new(HashMap::new()),
                 next_ask: Cell::new(0),
-                named: Cell::new(false),
+                opened: Cell::new(false),
             }),
             editor,
             held: create_signal(Some(Pick::new(request))),
+            query: create_signal(String::new()),
             sheet,
         }
     }
@@ -71,27 +73,76 @@ impl Picker {
         create_memo(move || held.get())
     }
 
-    /// Whether the menu shows: once the place it adds to has a name to show, so it opens drawn
-    /// whole.
-    pub(crate) fn menu_open(&self) -> Memo<bool> {
+    /// Whether its list or the dialog of what it makes shows: once the folder it opens in is
+    /// known, so it opens drawn whole.
+    pub(crate) fn surface_open(&self) -> Memo<bool> {
         let picker = *self;
         create_memo(move || {
             let held = picker.held.get();
-            held.is_some_and(|held| held.menu_open() && picker.named(held.place))
+            held.is_some_and(|held| held.surface_open() && picker.opened(&held))
         })
     }
 
-    fn named(&self, place: Option<BlockParent>) -> bool {
+    fn opened(&self, held: &Pick) -> bool {
         let state = self.state.value();
-        if let Some(id) = place.and_then(BlockParent::block)
-            && !state.named.get()
-        {
-            let answered = !matches!(self.watched(id), Err(Pending::Loading))
-                || self.editor.blocks().info(id).get().is_some();
-            state.named.set(answered);
-            return state.named.get();
+        if !state.opened.get() {
+            state.opened.set(self.folder(held).is_some());
         }
-        true
+        state.opened.get()
+    }
+
+    /// What is typed, if anything is.
+    pub(crate) fn typed(&self) -> Option<String> {
+        let typed = self.query.with(|query| query.trim().to_owned());
+        (!typed.is_empty()).then_some(typed)
+    }
+
+    /// The folder the pick is in, none within at the top; none while that is not known.
+    pub(crate) fn folder(&self, held: &Pick) -> Option<Option<Uuid>> {
+        if let Some(at) = held.at {
+            return Some(at);
+        }
+        match held.place {
+            Some(BlockParent::Block(place)) => self.known(place).then_some(Some(place)),
+            Some(_) => Some(None),
+            None => self.folder_from(held.parent.block()),
+        }
+    }
+
+    /// The folder that `folder` lies in, none for one at the top.
+    fn out_of(&self, folder: Uuid) -> Option<Uuid> {
+        let above = self.info(folder)?.parent.and_then(BlockParent::block);
+        self.folder_from(above).flatten()
+    }
+
+    /// The first folder from `block` up, itself one or not.
+    fn folder_from(&self, block: Option<Uuid>) -> Option<Option<Uuid>> {
+        let types = self.types();
+        let mut at = block;
+        for _ in 0..DEEPEST {
+            let Some(id) = at else { break };
+            if !self.known(id) {
+                return None;
+            }
+            let Some(info) = self.info(id) else { break };
+            if goes_in(&types, info.block_type) {
+                return Some(Some(id));
+            }
+            at = info.parent.and_then(BlockParent::block);
+        }
+        Some(None)
+    }
+
+    /// The block `parent` names and those it lies in, as far as they are known.
+    pub(crate) fn above(&self, parent: BlockParent) -> Vec<Uuid> {
+        let mut above = Vec::new();
+        let mut at = parent.block();
+        while let Some(id) = at.filter(|id| !above.contains(id)) {
+            above.push(id);
+            let info = self.info(id);
+            at = info.and_then(|info| info.parent).and_then(BlockParent::block);
+        }
+        above
     }
 
     pub(crate) fn types(&self) -> Rc<BlockCatalog> {
@@ -99,36 +150,44 @@ impl Picker {
     }
 
     pub(crate) fn info(&self, id: Uuid) -> Option<BlockInfo> {
-        self.watched(id)
+        self.watched(BlockQuery::Block(id))
             .ok()
             .and_then(|list| list.into_iter().next())
             .or_else(|| self.editor.blocks().info(id).get())
     }
 
-    fn watched(&self, id: Uuid) -> Ready<Vec<BlockInfo>> {
+    /// Whether the host has said what the block is, or that it cannot.
+    fn known(&self, id: Uuid) -> bool {
+        !matches!(
+            self.watched(BlockQuery::Block(id)),
+            Err(Pending::Loading)
+        ) || self.editor.blocks().info(id).get().is_some()
+    }
+
+    fn watched(&self, query: BlockQuery) -> Ready<Vec<BlockInfo>> {
         let blocks = self.editor.blocks();
         let inner = self.state.value();
-        let mut handles = inner.handles.borrow_mut();
-        let list = handles
-            .entry(id)
-            .or_insert_with(|| blocks.blocks(BlockQuery::Block(id)));
+        let mut lists = inner.lists.borrow_mut();
+        let list = lists.entry(query).or_insert_with(|| blocks.blocks(query));
         list.get()
     }
 
-    fn top(&self) -> (Vec<BlockInfo>, Vec<BlockInfo>) {
-        let blocks = self.editor.blocks();
-        let inner = self.state.value();
-        let mut held = inner.roots.borrow_mut();
-        let (roots, shared) = held.get_or_insert_with(|| {
-            (
-                blocks.blocks(BlockQuery::Roots),
-                blocks.blocks(BlockQuery::Shared),
-            )
-        });
-        (
-            roots.get().unwrap_or_default(),
-            shared.get().unwrap_or_default(),
-        )
+    /// What is in the folder, in its order.
+    pub(crate) fn children(&self, folder: Uuid) -> Vec<BlockInfo> {
+        let children = self.watched(BlockQuery::Children(folder));
+        let mut children = children.unwrap_or_default();
+        let order = self.info(folder).map(|info| info.references);
+        let order = order.unwrap_or_default();
+        let at: HashMap<Uuid, usize> = order.into_iter().zip(0..).collect();
+        children.sort_by_key(|child| at.get(&child.id).copied().unwrap_or(usize::MAX));
+        children
+    }
+
+    /// The blocks at the top, and those shared with the account.
+    pub(crate) fn top(&self) -> (Vec<BlockInfo>, Vec<BlockInfo>) {
+        [BlockQuery::Roots, BlockQuery::Shared]
+            .map(|query| self.watched(query).unwrap_or_default())
+            .into()
     }
 
     fn my_files(&self) -> Option<Uuid> {
@@ -150,65 +209,12 @@ impl Picker {
             .with(|home| home.value().templates())
     }
 
-    fn graph(&self, tree: PickTree) -> Graph {
-        let (roots, shared) = self.top();
-        let inner = self.state.value();
-        let trees = inner.trees.borrow();
-        let lists = trees.get(&tree);
-        let mut blocks: HashMap<Uuid, BlockInfo> = HashMap::new();
-        for block in lists
-            .into_iter()
-            .flat_map(HashMap::values)
-            .flat_map(|list| list.get().unwrap_or_default())
-            .chain(roots.iter().cloned())
-            .chain(shared.iter().cloned())
-        {
-            blocks.insert(block.id, block);
+    /// Goes out of the folder it is in, to the one that lies in, else to the top.
+    pub(crate) fn go_out(&self) {
+        let folder = untrack(|| self.pick().and_then(|held| self.folder(&held).flatten()));
+        if let Some(folder) = folder {
+            self.act(PickAction::Into(untrack(|| self.out_of(folder))));
         }
-        let listed = lists
-            .into_iter()
-            .flat_map(HashMap::iter)
-            .filter_map(|(query, list)| match query {
-                BlockQuery::Children(id) if list.get().is_ok() => Some(*id),
-                _ => None,
-            })
-            .collect();
-        Graph {
-            organization: self.host().organization_id(),
-            account: self.host().account_id(),
-            roots,
-            shared,
-            blocks,
-            listed,
-        }
-    }
-
-    fn hold(&self, tree: PickTree, wants: &[BlockQuery]) -> bool {
-        let blocks = self.editor.blocks();
-        let inner = self.state.value();
-        let mut trees = inner.trees.borrow_mut();
-        let lists = trees.entry(tree).or_default();
-        let before = lists.len();
-        lists.retain(|query, _| wants.contains(query));
-        let mut changed = lists.len() != before;
-        for query in wants {
-            if !lists.contains_key(query) {
-                lists.insert(*query, blocks.blocks(*query));
-                changed = true;
-            }
-        }
-        changed
-    }
-
-    pub(crate) fn tree(&self, tree: PickTree, rows: impl Fn(&Graph) -> Tree) -> Vec<TreeRow> {
-        let mut built = rows(&self.graph(tree));
-        for _ in 0..8 {
-            if !self.hold(tree, &built.wants) {
-                break;
-            }
-            built = rows(&self.graph(tree));
-        }
-        built.rows
     }
 
     fn ask_number(&self) -> u64 {
@@ -221,17 +227,30 @@ impl Picker {
         let Some(mut held) = self.held.get_untracked() else {
             return;
         };
-        if let PickAction::Import | PickAction::CopyTemplate(_) = action {
+        if let PickAction::Into(_) = action {
+            self.query.set(String::new());
+        }
+        if let PickAction::Import | PickAction::CopyTemplate(..) = action {
             if held.importing.is_none() {
                 let ask = self.ask_number();
                 let picker = *self;
                 let parent = held.import_parent();
-                // A file brings its name; a copy of a template is new, and asks for one.
+                // A file brings its name; a copy of a template is new, and asks for one unless it
+                // was typed.
                 let asked = match action {
-                    PickAction::CopyTemplate(template) => {
+                    PickAction::CopyTemplate(template, name) => {
                         let copied = self.host().copy_blocks(template, parent);
-                        copied.map(|copied| {
-                            copied.map(|copied| copied.map(|(block, kind)| unnamed(block, kind)))
+                        let blocks = self.editor.blocks();
+                        copied.map(move |copied| {
+                            copied.map(|copied| {
+                                copied.map(|(block, kind)| {
+                                    if name.is_some() {
+                                        // Cut to what a name may be as it was typed.
+                                        blocks.set_name(block, name.clone()).ok();
+                                    }
+                                    made(block, kind, name)
+                                })
+                            })
                         })
                     }
                     _ => self.host().import_blocks(parent),
@@ -248,21 +267,23 @@ impl Picker {
             }
             return;
         }
-        if let PickAction::Make(_) = action
+        if let PickAction::Make(..) = action
             && let Some(error) = self.out_of_reach(&held)
         {
             held.error = Some(error);
             return self.resolve(PickOutcome::Open(Box::new(held)));
         }
         // A folder is made here, empty, where an import would land, and answered as one is.
-        if let PickAction::Make(template) = &action
+        if let PickAction::Make(template, name) = &action
             && made_here(template)
         {
-            let made = self
-                .editor
-                .blocks()
-                .create(&FolderContent::default(), held.import_parent());
-            return self.resolve(held.imported(Ok(Some(unnamed(made, template.block_type)))));
+            let (blocks, empty) = (self.editor.blocks(), FolderContent::default());
+            let folder = match name {
+                Some(name) => blocks.create_named(&empty, held.import_parent(), name),
+                None => blocks.create(&empty, held.import_parent()),
+            };
+            let folder = made(folder, template.block_type, name.clone());
+            return self.resolve(held.imported(Ok(Some(folder))));
         }
         match held.act(action) {
             PickOutcome::Open(mut held) => {
@@ -303,7 +324,7 @@ impl Picker {
             && !creating.sent
         {
             creating.sent = true;
-            self.host().commit_child(child, parent, None);
+            self.host().commit_child(child, parent, creating.name.clone());
         }
     }
 
@@ -349,7 +370,7 @@ impl Picker {
             }
             PickOutcome::Answered(answer, into) => {
                 self.held.set(None);
-                self.state.value().trees.borrow_mut().clear();
+                self.state.value().lists.borrow_mut().clear();
                 if let (Ok(Some(_)), Some((block, block_type, container))) = (&answer, into) {
                     self.host().place_block(
                         block,
@@ -364,10 +385,10 @@ impl Picker {
     }
 }
 
-fn unnamed(block: Uuid, block_type: Uuid) -> ImportedBlock {
+fn made(block: Uuid, block_type: Uuid, name: Option<String>) -> ImportedBlock {
     ImportedBlock {
         block_id: block,
         block_type,
-        name: None,
+        name,
     }
 }
