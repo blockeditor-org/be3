@@ -297,6 +297,9 @@ pub mod types {
         /// Only things said in it (a chat's messages) could not be sent: its
         /// editor sends them again, restoring does not.
         Entries,
+        /// Some of them are damaged on this device, so neither those nor what was changed since
+        /// can be sent: the block does not open until the person discards them.
+        Damaged,
     }
 
     /// A block whose changes made on this device could not be sent, which

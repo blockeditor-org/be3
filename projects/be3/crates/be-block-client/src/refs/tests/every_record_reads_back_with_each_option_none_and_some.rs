@@ -179,7 +179,7 @@ fn every_record_reads_back_with_each_option_none_and_some() {
             root: [13; 32],
             frontier: some.then_some(frontier),
         });
-        reads_back(&be_block_protocol::LogEntry {
+        let entry = be_block_protocol::LogEntry {
             seq: 3,
             id: Uuid::new_v4(),
             author: Uuid::new_v4(),
@@ -187,10 +187,9 @@ fn every_record_reads_back_with_each_option_none_and_some() {
             payload_hash: Hash::of(b"payload"),
             signature: vec![14; 64],
             payload: some.then(|| vec![15]),
-        });
-        // The table's row holds a block's set-aside edits, a list.
-        reads_back(&vec![SetAside {
-            id: Uuid::new_v4(),
+        };
+        reads_back(&kept_rows::KeptEntry::to(&entry).unwrap());
+        reads_back(&SetAside {
             count: 2,
             kept: some.then(|| OpenEdits {
                 origin: 1,
@@ -203,7 +202,7 @@ fn every_record_reads_back_with_each_option_none_and_some() {
                 edits: std::collections::BTreeMap::from([(1, vec![5])]),
                 carried: vec![vec![6]],
             }),
-        }]);
+        });
         reads_back(&Unsent {
             head: some.then_some(commit(b"head")),
             since: 9,
@@ -310,6 +309,6 @@ fn every_record_reads_back_with_each_option_none_and_some() {
             summary.key = Some(Uuid::new_v4());
             summary.scope = Some(Uuid::new_v4());
         }
-        reads_back(&summary);
+        reads_back(&kept_rows::KeptSummary::to(&summary).unwrap());
     }
 }

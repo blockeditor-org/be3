@@ -77,7 +77,8 @@ impl StackState {
         if let Some(failed) = failed {
             return Some(Opening::Failed(failed));
         }
-        if let Some(detail) = self.never_comes(settings).filter(|_| status.connected) {
+        if let Some(detail) = self.never_comes(settings).filter(|_| status.connected || status.local)
+        {
             return Some(Opening::Failed(OpeningFailure {
                 why: NotOpened::Other,
                 detail,
@@ -95,8 +96,8 @@ impl StackState {
         }))
     }
 
-    /// Why the session waits for what a connected server does not give: the blocks at the root it
-    /// refused to list, or the `settings` or the session, as the settings name it or this device
+    /// Why the session waits for what a connected server, or a local account's device, does not give: the blocks at the root it
+    /// refused to list or cannot all read, or the `settings` or the session, as the settings name it or this device
     /// made it.
     fn never_comes(&self, settings: Option<Uuid>) -> Option<String> {
         let made = settings.into_iter().chain(self.awaited);
@@ -372,5 +373,6 @@ fn set_aside(aside: be_block_client::Aside) -> SetAside {
         be_block_client::Aside::Misplaced => SetAside::Misplaced,
         be_block_client::Aside::Uncombined => SetAside::Uncombined,
         be_block_client::Aside::Entries => SetAside::Entries,
+        be_block_client::Aside::Damaged => SetAside::Damaged,
     }
 }

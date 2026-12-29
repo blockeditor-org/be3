@@ -312,6 +312,9 @@ pub fn aside(why: be_block_client::Aside) -> &'static str {
             "it could not be combined with others' changes without counting some edits twice. Restoring it may not help: if this device still cannot tell which edits those are, it is set aside again"
         }
         be_block_client::Aside::Entries => "what was said in it could not be sent",
+        be_block_client::Aside::Damaged => {
+            "a change to it is damaged on this device, so neither that nor what was changed since can be sent"
+        }
     }
 }
 

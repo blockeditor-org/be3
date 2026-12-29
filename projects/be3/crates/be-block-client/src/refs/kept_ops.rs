@@ -5,14 +5,16 @@
 //! **What growing one means.** A build passes over the fields it does not know, and writes the entry
 //! again without them (`Pending`, as it is sealed again). So a new field that changes what is sent is
 //! `#[schema(critical)]`, and an older build then holds the entry back; one that does not is
-//! optional. A new case of an enum here holds its entry back too.
+//! optional. A new case of an enum here holds its entry back too. What mirrors a type of the
+//! protocol's gains only critical fields: written again from that type, which has no place for one a
+//! newer build gave it, it would lose it.
 
 use std::sync::LazyLock;
 
 use be_block_content::Announcement;
 use be_block_protocol::{ErrorCode, KeyKind, KeyRow, KeySet, WrappedBy, WrappedKey};
 use be_lib_parts::Hash;
-use be_wasm_schema::{Descriptor, Error, Kept, UnknownVariant, Via};
+use be_wasm_schema::{Descriptor, Encode, Error, Kept, UnknownVariant, Via};
 use uuid::Uuid;
 
 use super::{
@@ -83,33 +85,60 @@ impl Via<Op> for Waits {
     }
 }
 
+/// A value kept in the types this build has for it, which are not frozen: a build that has others
+/// goes without it, and what is made of that is said where it is read back.
+#[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+pub(super) struct OfBuild {
+    /// None of nothing kept.
+    kept: Option<Built>,
+}
+
+#[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen)]
+struct Built {
+    /// The types `value` was written as (`types_of`).
+    of: Hash,
+    value: Vec<u8>,
+}
+
+impl OfBuild {
+    fn of<T: Encode>(types: Hash, value: &T) -> Result<Self, Error> {
+        let value = be_wasm_schema::encode(value)?;
+        Ok(Self {
+            kept: Some(Built { of: types, value }),
+        })
+    }
+
+    /// What was kept in `types`, if any was.
+    fn kept_as(&self, types: Hash) -> Option<&[u8]> {
+        let kept = self.kept.as_ref().filter(|kept| kept.of == types)?;
+        Some(&kept.value)
+    }
+}
+
+/// Names a type by all it is made of.
+pub(super) fn types_of<T: Encode>() -> Hash {
+    Hash::of(Descriptor::of::<T>().to_string().as_bytes())
+}
+
+pub(super) static JOURNALS: LazyLock<Hash> = LazyLock::new(types_of::<InJournals>);
+
+static SENT: LazyLock<Hash> = LazyLock::new(types_of::<be_block_protocol::Op>);
+
 /// What a publish says of its block's journal, let go of by a build that writes journals another
 /// way: the commit says itself what it counts of them (`Commit::ordered`), so sent without this it
 /// counts nothing twice. The server's journal is then trimmed by a later seal, and a merge that
 /// needs the entries is not made (`Aside::Uncombined`). It is then not known to be in the server's
 /// journal either (`InJournals::journaled`), so refused for good it is set aside.
-#[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
-pub(super) struct OfJournals {
-    /// The types `value` was written as (`JOURNALS`).
-    of: Hash,
-    value: Vec<u8>,
-}
-
-pub(super) static JOURNALS: LazyLock<Hash> =
-    LazyLock::new(|| Hash::of(Descriptor::of::<InJournals>().to_string().as_bytes()));
-
-impl Via<InJournals> for OfJournals {
+impl Via<InJournals> for OfBuild {
     fn to(value: &InJournals) -> Result<Self, Error> {
-        Ok(Self {
-            of: *JOURNALS,
-            value: be_wasm_schema::encode(value)?,
-        })
+        Self::of(*JOURNALS, value)
     }
 
     fn into_value(self) -> Result<InJournals, Error> {
-        if self.of == *JOURNALS {
-            return be_wasm_schema::decode(&self.value);
+        if let Some(value) = self.kept_as(*JOURNALS) {
+            return be_wasm_schema::decode(value);
         }
         eprintln!(
             "be-block-client: a waiting commit goes without what another build kept of its journal"
@@ -118,36 +147,49 @@ impl Via<InJournals> for OfJournals {
     }
 }
 
-/// The keys a creation makes, and what each is sealed under.
-#[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
-pub(super) struct KeptKeys {
-    keys: Vec<KeptKey>,
-    wrapped: Vec<KeptWrap>,
+/// The operation a `SentLowering` was sent as, none for a build that would send it as another.
+impl Via<Option<be_block_protocol::Op>> for OfBuild {
+    fn to(op: &Option<be_block_protocol::Op>) -> Result<Self, Error> {
+        match op {
+            Some(op) => Self::of(*SENT, op),
+            None => Ok(Self { kept: None }),
+        }
+    }
+
+    fn into_value(self) -> Result<Option<be_block_protocol::Op>, Error> {
+        self.kept_as(*SENT)
+            .map(be_wasm_schema::decode)
+            .transpose()
+    }
 }
 
+/// The keys a creation makes, and what each is sealed under.
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
-struct KeptKey {
+#[schema(unfrozen, gains_critical, mirrors = KeySet)]
+pub(super) struct KeptKeys {
+    #[schema(with = Vec<KeptKey>)]
+    keys: Vec<KeyRow>,
+    #[schema(with = Vec<KeptWrap>)]
+    wrapped: Vec<WrappedKey>,
+}
+
+/// A key of a block: a row of `Table::Key`.
+#[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
+#[schema(unfrozen, gains_critical, mirrors = KeyRow)]
+pub(super) struct KeptKey {
     id: Uuid,
     block: Uuid,
-    kind: KeptKeyKind,
+    kind: KeyKind,
     epoch: u64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, grows)]
-enum KeptKeyKind {
-    Data,
-    Scope,
-    Escrow,
-}
-
+/// A key sealed under another: a row of `Table::Wrap`.
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
-struct KeptWrap {
+#[schema(unfrozen, gains_critical, mirrors = WrappedKey)]
+pub(super) struct KeptWrap {
     key: Uuid,
-    under: KeptUnder,
+    #[schema(with = KeptUnder)]
+    wrapped_by: WrappedBy,
     sealed_by: Option<[u8; 32]>,
     sealed_to: Option<[u8; 32]>,
     sender: Uuid,
@@ -155,124 +197,20 @@ struct KeptWrap {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, grows)]
-enum KeptUnder {
+#[schema(unfrozen, grows, mirrors = WrappedBy)]
+pub(super) enum KeptUnder {
     Key(Uuid),
     Account(Uuid),
 }
 
-impl Via<KeySet> for KeptKeys {
-    fn to(set: &KeySet) -> Result<Self, Error> {
-        // Taken apart whole, so a field added to one of them is kept too, or said not to be.
-        let KeySet { keys, wrapped } = set.clone();
-        let keys = keys.into_iter().map(|row| {
-            let KeyRow {
-                id,
-                block,
-                kind,
-                epoch,
-            } = row;
-            KeptKey {
-                id,
-                block,
-                kind: match kind {
-                    KeyKind::Data => KeptKeyKind::Data,
-                    KeyKind::Scope => KeptKeyKind::Scope,
-                    KeyKind::Escrow => KeptKeyKind::Escrow,
-                },
-                epoch,
-            }
-        });
-        let wrapped = wrapped.into_iter().map(|wrap| {
-            let WrappedKey {
-                key,
-                wrapped_by,
-                sealed_by,
-                sealed_to,
-                sender,
-                sealed,
-            } = wrap;
-            KeptWrap {
-                key,
-                under: match wrapped_by {
-                    WrappedBy::Key(key) => KeptUnder::Key(key),
-                    WrappedBy::Account(account) => KeptUnder::Account(account),
-                },
-                sealed_by,
-                sealed_to,
-                sender,
-                sealed,
-            }
-        });
-        Ok(Self {
-            keys: keys.collect(),
-            wrapped: wrapped.collect(),
-        })
-    }
-
-    fn into_value(self) -> Result<KeySet, Error> {
-        let keys = self.keys.into_iter().map(|key| KeyRow {
-            id: key.id,
-            block: key.block,
-            kind: match key.kind {
-                KeptKeyKind::Data => KeyKind::Data,
-                KeptKeyKind::Scope => KeyKind::Scope,
-                KeptKeyKind::Escrow => KeyKind::Escrow,
-            },
-            epoch: key.epoch,
-        });
-        let wrapped = self.wrapped.into_iter().map(|wrap| WrappedKey {
-            key: wrap.key,
-            wrapped_by: match wrap.under {
-                KeptUnder::Key(key) => WrappedBy::Key(key),
-                KeptUnder::Account(account) => WrappedBy::Account(account),
-            },
-            sealed_by: wrap.sealed_by,
-            sealed_to: wrap.sealed_to,
-            sender: wrap.sender,
-            sealed: wrap.sealed,
-        });
-        Ok(KeySet {
-            keys: keys.collect(),
-            wrapped: wrapped.collect(),
-        })
-    }
-}
-
 /// What an app has an entry announce (`be_block_content::Announcement`).
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, gains_critical, mirrors = Announcement)]
 pub(super) struct KeptAnnouncement {
     key: String,
     text: String,
     several: String,
     mentions: Vec<Uuid>,
-}
-
-impl Via<Announcement> for KeptAnnouncement {
-    fn to(announcement: &Announcement) -> Result<Self, Error> {
-        let Announcement {
-            key,
-            text,
-            several,
-            mentions,
-        } = announcement.clone();
-        Ok(Self {
-            key,
-            text,
-            several,
-            mentions,
-        })
-    }
-
-    fn into_value(self) -> Result<Announcement, Error> {
-        Ok(Announcement {
-            key: self.key,
-            text: self.text,
-            several: self.several,
-            mentions: self.mentions,
-        })
-    }
 }
 
 /// Why something was set aside. A reason only a newer build knows is one the server did not say.

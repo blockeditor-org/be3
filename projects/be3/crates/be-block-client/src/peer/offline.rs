@@ -577,7 +577,10 @@ impl<S: ObjectStore> Peer<S> {
         let mut stopped = HashSet::new();
         for (sequence, op) in self.refs.outbox() {
             let block = op.block();
-            if stopped.contains(&block) || !self.refs.holds(sequence) {
+            if stopped.contains(&block)
+                || !self.refs.holds(sequence)
+                || self.refs.unread(block).is_some()
+            {
                 continue;
             }
             let outcome = match op {
@@ -855,6 +858,10 @@ impl<S: ObjectStore> Peer<S> {
         let mut stopped = HashSet::new();
         let mut logs = HashSet::new();
         let mut merged: HashMap<Uuid, HashSet<CommitId>> = HashMap::new();
+        let unreadable = |block| Drained::Failed {
+            block,
+            why: "this version of the app cannot read it".to_owned(),
+        };
         for sequence in self.refs.outbox_sequences() {
             // As it stands now: a commit sealed again (`reseal`) keeps its place.
             let Some(op) = self.refs.op(sequence) else {
@@ -866,6 +873,12 @@ impl<S: ObjectStore> Peer<S> {
             if let Op::Append(_) | Op::Unsealed(_) = op {
                 // All of a block's that wait go at once.
                 if skip(block) || logs.contains(&block) {
+                    continue;
+                }
+                if self.refs.unread(block).is_some() {
+                    if stopped.insert(block) {
+                        outcomes.push(unreadable(block));
+                    }
                     continue;
                 }
                 if self.refs.creating(block) || self.refs.holds_log_back(block) {
@@ -892,14 +905,11 @@ impl<S: ObjectStore> Peer<S> {
             // made before what waits of it reads: that may move it from where others would see it.
             let unread = match &op {
                 Op::Create(_) => self.refs.holds_unread(block),
-                op => matches!(op, Op::Unread(_)),
+                op => matches!(op, Op::Unread(_)) || self.refs.unread(block).is_some(),
             };
             if unread {
                 stopped.insert(block);
-                outcomes.push(Drained::Failed {
-                    block,
-                    why: "this version of the app cannot read it".to_owned(),
-                });
+                outcomes.push(unreadable(block));
                 continue;
             }
             // Made in or moved to a block whose creation did not go yet: it waits for that.
@@ -1891,6 +1901,16 @@ impl<S: ObjectStore> Peer<S> {
                 }),
             }
         }
+        for block in self.refs.all_edits_damaged() {
+            let refused = Some(crate::refs::Aside::Damaged);
+            match listed.iter_mut().find(|unsent| unsent.block == block) {
+                Some(unsent) => unsent.refused = refused,
+                None => listed.push(UnsentBlock {
+                    refused,
+                    ..self.unsent_block(block)
+                }),
+            }
+        }
         listed
     }
 
@@ -1963,8 +1983,20 @@ impl<S: ObjectStore> Peer<S> {
 
     /// Discards all that was not sent of `block`, as the person says: what was set aside of it
     /// and made in it (`discard_set_aside`) and the entries of its log that were refused
-    /// (`refused_entries`). The blocks anything was discarded of.
+    /// (`refused_entries`); and of its edits that no commit holds yet the damaged ones, with those
+    /// that stand on them (`let_damaged_edits_go`). The blocks anything was discarded of.
     pub fn discard_unsent(&self, block: Uuid) -> Result<Vec<Uuid>, ClientError> {
+        let edits = self.let_damaged_edits_go(block)?;
+        let mut discarded = self.discard_refused(block)?;
+        if edits && !discarded.contains(&block) {
+            discarded.push(block);
+        }
+        Ok(discarded)
+    }
+
+    /// What was set aside of `block` and the entries of its log that were refused
+    /// (`discard_unsent`).
+    fn discard_refused(&self, block: Uuid) -> Result<Vec<Uuid>, ClientError> {
         let entries = self.refs.let_all_refused_go(block)?;
         let mut discarded = self.discard_set_aside(block)?;
         if entries && !discarded.contains(&block) {
@@ -1989,7 +2021,7 @@ impl<S: ObjectStore> Peer<S> {
         match self.access_again(block) {
             None => Ok(Vec::new()),
             Some(access) if access.can_view() => self.discard_set_aside(block),
-            Some(_) => self.discard_unsent(block),
+            Some(_) => self.discard_refused(block),
         }
     }
 

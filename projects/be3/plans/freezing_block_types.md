@@ -21,7 +21,7 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
 - commits, manifests, block metadata, and the envelopes of sealed bytes;
 - what a key is made from: the recovery phrase, derivation labels and inputs, associated data and
   what is hashed, each held by a test of recorded values, as no type describes them; a backup's sealing
-  has none, and is held by the snapshot of step 5;
+  has none, and is held by the snapshot of step 3;
 - access logs, signed logs, key rows and the keys in them, escrow, mailbox letters, and the account
   block (contacts, link codes, retired keys);
 - the server's SQLite database, passkey rows among it, its objects and backups;
@@ -43,10 +43,11 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
   (projects/be3/decisions/a_journal_is_tagged_by_its_formats.md;
   projects/be3/plans/deferred/unsealed_edits_survive_an_update.md);
 - thumbnails and search indexes, which are made again, and in the refs database the listings
-  (`Listing`, `ListingEntry`, `ListedThrough`), the access logs checked so far (`Logs`, `LogPlace`) and
-  local thumbnails;
+  (`Listing`, `ListingEntry`, `ListedThrough`), the access logs checked so far (`Logs`, `LogPlace`),
+  local thumbnails, the names shown of contacts (`ContactNames`, `NameCards`) and what is still to be
+  announced (`Announcement`). `LogRedactions` and `LetGo` are frozen;
 - the app protocol, the server's protocol and presence. Builds refuse each other unless their build
-  ids match. So nothing saved holds a type of theirs: it has a form of its own (step 1), but for what
+  ids match. So nothing saved holds a type of theirs: it has a form of its own, but for what
   is itself signed or sealed (`EscrowKey`), which is frozen where it is.
 
 ## What the history shows
@@ -61,58 +62,34 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
 
 ## Steps
 
-1. **The refs database holds forms of its own.** The outbox does already (`refs/kept_ops.rs`). These rows
-   hold the server's protocol: `Session` (the role and kind, the server's account), `Workspaces`
-   (`Organization`), `Key` (`KeyRow`), `Wrap` (`WrappedKey`, and `WrappedBy` in its key), `LogEntry`,
-   `Summary` (`BlockSummary`), and `Unsure` (the operations that lower someone's access whose answer never
-   came). The last keeps the signed records, by which any later build sees whether they landed, beside
-   the operation as this build writes it: a build that writes it another way cannot send it again, and
-   says that it did not go through.
-
-   A row that does not read costs no more than what it is of (`State::load`):
-   - **Asked for again**, so it goes, alone, and that is logged: `Key`, `Wrap`, `LogEntry` and
-     `Workspaces` where the account has a server; `Head`, `Remote` and `Held` there too, unless the block
-     has something this device alone holds; and anywhere what costs a check or a notification made
-     again, `LogRedactions`, `LetGo`, `ContactNames`, `NameCards` and `Announcement`, beside the
-     tables under "Not frozen" and a server's summaries.
-   - **Its block does not open**, and says whether it is damaged or a newer build's; the row stays as it
-     is and nothing is written over it, what waits of the block is held back, and nothing is sealed
-     under it before its log was read: `Head`, `Remote`, `Held`, `LogEntry` and `Summary` where nothing
-     else has them, `Unsent`, `Unmade`, `NotAppended`, `LogHead`, `LogForks`, `Awaited` and `Unsure`. A
-     local account's `Key` or `Wrap` closes the blocks it would open.
-   - **The scope does not open**, as nothing in it can be judged without: `Session` (what this account
-     pinned of the organization), `Contacts` and `Signers` (whom it trusts by which key), `Replaced`
-     (which commit stands for which), what `Waits` says of an entry of the outbox, `Awaited` and `Unsure`
-     of the organization's own log, a key of any row, and a table a build does not know.
-2. **Edits that do not read cost those edits alone.** A row under "journals" above that does not read
-   takes its block's unsealed edits with it as the block opens, and the person is told, as they are of
-   edits that read and no longer open.
-3. **What holds it.** `refs::row` asserts that what it writes is frozen, but for the tables under "Not
+1. **What holds it.** `refs::row` asserts that what it writes is frozen, but for the tables under "Not
    frozen", and `MetaKey::new` does (it takes freezing `Thumbhash`, `Artifact`, `DeletedFrom`,
-   `BlockRef` and `TagColor`). The snapshot of step 5 has a second device, of a local account. A test
+   `BlockRef` and `TagColor`). The snapshot of step 3 has a second device, of a local account. A test
    beside be-host-stack's store records `accounts.sqlite3`'s `CREATE` statements with a row of each
    table, and finds the accounts and secrets in it as this build opens it. `host.sqlite3` needs none:
    it holds settings.
-   Depends on: steps 1 and 2, and for the asserts the marking of step 5.
+   Depends on: for the asserts, the marking of step 3.
 
-4. **The warning.** A block of an unfrozen type shows a standing badge that it may not survive an
+2. **The warning.** A block of an unfrozen type shows a standing badge that it may not survive an
    update, and so does its entry in the add menu; the host knows which types are frozen
    (`kind.frozen`).
-5. **Freeze storage, text, `Folder`, `Workspace`, images and files together**, with a whole-server
+3. **Freeze storage, text, `Folder`, `Workspace`, images and files together**, with a whole-server
    snapshot and a `.block` fixture in be-tool-frozen, both from the same build. A text's language is blank for Markdown, which
    it means for good. About 80 structs of be-block-keys and be-block-client say nothing yet of the
    fields they do not know. One that is signed, and that an older build must not act on without reading
    it whole (a role, access, a key), is `#[schema(gains_critical)]`; any other keeps them
    (`#[schema(unknown)]`), as the headers, contacts, pins, artifacts and commits do. `drops_unknown` is
-   for the few that need neither, and says why in a sentence. Update
+   for the few that need neither, and says why in a sentence, as a kept summary does (`KeptSummary`):
+   what a server says anew replaces it whole, and a field kept beside that would be of an earlier
+   state of the block. Update
    projects/be3/guides/frozen_formats.md, and AGENTS.md: a plain list, written by hand, of what is
    frozen, in place of "no format is frozen yet" (the user approves that edit).
    `KeyKind` is frozen closed: a key of a kind a build does not know has no label it could be
    opened by, and wherever one kind is told from the rest an unknown one would pass for the rest.
    How a saved part is named never gains a kind
    (projects/be3/decisions/the_kinds_of_a_saved_part_are_closed.md).
-   Depends on: steps 1, 2 and 4.
-6. **The database types, tidied and frozen**, with a new snapshot. A relation has three stored forms
+   Depends on: steps 1 and 2.
+4. **The database types, tidied and frozen**, with a new snapshot. A relation has three stored forms
    (`DatabaseValue::Relation`, `DatabaseValue::Links` and the `links` map); keep one that a canvas's
    components, which hold values and no such map, can hold too. A `RowRef` and a relation
    field name their database by a `BlockRef`, so it is a reference of the block. The other blocks a stored type names
@@ -122,11 +99,24 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
    operation's `checkout`). What an edit writes back whole keeps the fields it does not know:
    `DatabaseNumberOptions`, `DatabaseBlockOptions`, `DatabaseRelationOptions`, `DatabaseViewSort`,
    `RowRef`, `RowLink` and `DatabaseColor`.
-   Depends on: step 5.
-7. **Freeze the canvas**, with a new snapshot. What an edit writes back whole keeps the fields it
+   Depends on: step 3.
+5. **Freeze the canvas**, with a new snapshot. What an edit writes back whole keeps the fields it
    does not know, though it is then no longer `Copy`: `CanvasStyle`, `CanvasTextStyle`, `CanvasGrid`,
    `CanvasTransform`, `CanvasPoint`, `CanvasPathPoint`, `CanvasBinding` and `CanvasPointsFrame`.
-    Depends on: step 6.
+   Depends on: step 4.
+
+Right after the freeze:
+
+6. **A block whose damaged row the server cannot make good can be started over.** A damaged `Unsure`,
+   `Awaited`, `Replaced`, `LogHead` or `LogForks` row of a block a server has keeps it closed at every start
+   (`Table::unread`). The page offers to go on without it, only for a damaged row, never for a newer
+   build's. `LogHead` and `LogForks` are never fetched again in silence, as they guard against a
+   server that rewrites its log: the page says that this device can no longer tell whether what it
+   saw of the log before was changed. `Logs` and `LogPlace` guard the access logs the same way, and are
+   dropped and checked again from nothing where they do not read, which lets a server show an older
+   log than this device had checked: keep the length and root of each apart, frozen, so that only a
+   log that goes on from there is taken.
+   Depends on: step 3.
 
 ## When another type is frozen
 

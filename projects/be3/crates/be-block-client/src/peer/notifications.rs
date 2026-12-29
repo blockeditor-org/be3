@@ -127,6 +127,12 @@ impl<S: ObjectStore> Peer<S> {
         })
     }
 
+    /// How many announcements this device was still to send are damaged, so are never sent: said
+    /// once, as they go with that.
+    pub fn take_unsent_notices(&self) -> Result<usize, ClientError> {
+        Ok(self.refs.take_unsent_notices()?)
+    }
+
     /// Sends what every log entry the server now holds announces, once: one notification per block,
     /// the text of one alone or, for several (a drained outbox), the newest's `several` with
     /// `{count}` replaced by how many, mentioning everyone they mention. While the server cannot

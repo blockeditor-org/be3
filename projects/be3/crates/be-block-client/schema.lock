@@ -188,16 +188,20 @@ struct KeptEdit#Frame
   1 editor
   2 bytes
 
+struct KeptEntry
+  1 seq
+  2 id
+  3 author
+  4 arrival
+  5 payload_hash
+  6 signature
+  7 payload
+
 struct KeptKey
   1 id
   2 block
   3 kind
   4 epoch
-
-enum KeptKeyKind
-  1 Data
-  2 Scope
-  3 Escrow
 
 struct KeptKeys
   1 keys
@@ -241,6 +245,17 @@ enum KeptOp
   6 Append
   7 Unsealed
 
+struct KeptOrganization
+  1 id
+  2 name
+  3 kind
+  4 role
+  5 escrows
+
+enum KeptOrganizationKind
+  1 Company
+  2 Personal
+
 struct KeptPlace
   1 hash
   2 step
@@ -249,6 +264,15 @@ struct KeptPlace
   5 retired
   6 below
 
+enum KeptRole
+  1 Administrator
+  2 Editor
+  3 Guest
+
+struct KeptServer
+  1 account
+  2 public
+
 struct KeptShare
   1 code
   2 organization
@@ -256,17 +280,30 @@ struct KeptShare
   4 root
   5 made
 
+struct KeptSummary
+  1 id
+  2 content_type
+  3 access
+  4 author
+  5 parent
+  6 head
+  7 metadata
+  8 version
+  9 key
+  10 scope
+  11 changed
+  12 entry
+  13 held
+  14 unplaced
+  15 opens_inside
+  16 sets_access
+  17 size
+  18 tree_size
+  19 owner_only
+
 enum KeptUnder
   1 Key
   2 Account
-
-struct KeptWrap
-  1 key
-  2 under
-  3 sealed_by
-  4 sealed_to
-  5 sender
-  6 sealed
 
 struct KnownSigner
   1 key
@@ -345,10 +382,6 @@ struct ObjectKey
   1 block
   2 object
 
-struct OfJournals
-  1 of
-  2 value
-
 struct OpenEdits
   1 origin
   2 retired given_up
@@ -412,6 +445,10 @@ enum Relayed
   1 Module
   2 LogHead
 
+struct ReplacedKey
+  1 block
+  2 before
+
 struct Said
   1 salt
   2 bytes
@@ -425,6 +462,10 @@ struct SavedBlock
   6 content
   7 log
 
+struct SentLowering
+  1 records
+  2 op
+
 struct Session
   1 role
   2 kind
@@ -433,11 +474,6 @@ struct Session
   5 server
   6 server_offset
   7 database
-
-struct SetAside
-  1 id
-  2 count
-  3 kept
 
 struct SharedHead
   1 size
