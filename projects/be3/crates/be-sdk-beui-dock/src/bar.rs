@@ -7,7 +7,6 @@ use beui::styled::OverlaysWithin;
 use beui::{Direction, NodeId};
 
 use crate::HostsChildren;
-use crate::convert::direction_from_api;
 
 /// What a dock says of the body it built for one of its bars.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -52,7 +51,10 @@ pub fn DockBarRoom(
             .map(|bar| bar.size)
             .filter(|size| size.x > 0.0 && size.y > 0.0)
             .unwrap_or(EMPTY_BAR);
-        let direction = bar.as_ref().map(|bar| direction_from_api(bar.direction));
+        let direction = bar.as_ref().map(|bar| match bar.vertical {
+            true => Direction::Vertical,
+            false => Direction::Horizontal,
+        });
         (size, direction, bar.is_some_and(|bar| bar.open))
     });
     // Where the dock shows it, which is not always the edge the child declared it at.

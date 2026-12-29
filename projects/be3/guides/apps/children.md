@@ -435,7 +435,7 @@ nothing but its `Docking`.
   it measured, squeezed along its run where the band is shorter (a phone's),
   so its surface scrolls instead of being cut off, and turned where the
   root has put it along the other direction until the editor has laid it out for
-  that (`DockBar::direction`).
+  that (`DockBar::vertical`).
 - A joined frame shows no main view of its own, so its dock tab views carry
   `FrameSpec::phone` too: on a phone it lays out, and opens Rename as a sheet,
   as an editor on its own does.

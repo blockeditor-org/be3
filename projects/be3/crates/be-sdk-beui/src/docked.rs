@@ -747,7 +747,9 @@ impl ProtocolLink {
             let declared = self.declared.borrow();
             Some(declared.as_ref()?.bar(bar)?.placement)
         };
-        hosted.or_else(declared).map(|placement| placement.direction())
+        hosted
+            .or_else(declared)
+            .map(|placement| placement.direction())
     }
 
     /// The tabs that stay this dock's while the host holds `held`: those, the ones that still have

@@ -16,7 +16,7 @@ fn bar(tab: u64, owner: u64, placement: DockBarPlacement) -> DockBar {
         owner: Some(path(&[], owner)),
         placement,
         size: Vec2 { x: 160.0, y: 32.0 },
-        direction: be_sdk_api::DockDirection::Horizontal,
+        vertical: false,
         open: false,
         pane: None,
         display: None,

@@ -14,7 +14,7 @@ fn own_bar(tab: u64, key: &str) -> DockBar {
             align: DockAlign::Center,
         }),
         size: Vec2 { x: 160.0, y: 32.0 },
-        direction: be_sdk_api::DockDirection::Horizontal,
+        vertical: false,
         open: false,
         pane: None,
         display: None,
