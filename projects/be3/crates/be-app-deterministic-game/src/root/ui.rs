@@ -2,9 +2,9 @@ use std::rc::Rc;
 
 use be_sdk_beui::Fit;
 use be_sdk_beui::beui::canvas::Interactive;
-use be_sdk_beui::beui::dock::styled::{DockBarEnd, DockBarGrip, DockBarSurface};
+use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarInset, DockBarSurface, DockBarTools};
 use be_sdk_beui::beui::dock::{DockAlign, DockBarPlacement, DockEdge};
-use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking, use_dock_bar};
+use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking};
 use be_sdk_beui::beui::icons::{ICON_CHECK, ICON_FLAG, ICON_X};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -21,7 +21,7 @@ pub(crate) mod moves;
 mod play;
 mod skin;
 
-use beui::{Align, Direction};
+use beui::{Align, Align2, Direction};
 use board::Stage;
 use layout::Layout;
 use moves::MoveTable;
@@ -404,29 +404,17 @@ fn ActionBar(panel: Panel) -> NodeId {
         editable,
         ..
     } = panel;
-    let bar = use_dock_bar();
-    let direction = create_memo(move || bar.map_or(Direction::Horizontal, |bar| bar.direction()));
     view! {
         <DockBarSurface label="Game" spacing=Space::Sm @test_id={"game.actions"}>||
             <Frame @test_id={"game.actions.grip"}>
                 <DockBarGrip />
             </Frame>
-            <DockBarEnd last={move || controls.with(Vec::is_empty)}>
+            <DockBarInset last={move || controls.with(Vec::is_empty)}>
                 <SeatPicker game seat />
-            </DockBarEnd>
-            <Controls game controls editable direction />
+            </DockBarInset>
+            <Controls game controls editable />
         </DockBarSurface>
     }
-}
-
-/// How the buttons of a list of a bar's own lie across the bar: where they are pieces of it, from
-/// side to side.
-fn across_bar() -> Memo<Align> {
-    let bar = use_dock_bar();
-    create_memo(move || match bar.is_some_and(|bar| bar.over_stacked()) {
-        true => Align::Stretch,
-        false => Align::Center,
-    })
 }
 
 #[component]
@@ -476,14 +464,13 @@ fn Controls(
     game: Stored<Rc<dyn GameModel>>,
     controls: Memo<Vec<Action>>,
     editable: Memo<bool>,
-    direction: Memo<Direction>,
 ) -> NodeId {
     view! {
-        <List direction={direction} align={across_bar()} spacing=Space::Sm>
+        <DockBarTools spacing=Space::Sm>||
             <ForEach value={controls}>|action: Action|
                 <ControlButton game action editable={editable} />
             </ForEach>
-        </List>
+        </DockBarTools>
     }
 }
 
@@ -516,8 +503,13 @@ fn ControlButton(game: Stored<Rc<dyn GameModel>>, action: Action, editable: Memo
                 }}
             >|| {
                 let confirm = confirm.clone(); let effect = effect.clone(); let question = question.clone(); view! {
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-                        <Text style=TextStyle::CAPTION>{question}</Text>
+                    <DockBarTools spacing=Space::Xs>||
+                        <Frame
+                            padding={Padding::symmetric(Space::Sm, Space::Xs2)}
+                            align={Align2::CENTER}
+                        >
+                            <Text style=TextStyle::CAPTION>{question}</Text>
+                        </Frame>
                         <Button
                             icon_only=true
                             glyph=ICON_CHECK
@@ -533,7 +525,7 @@ fn ControlButton(game: Stored<Rc<dyn GameModel>>, action: Action, editable: Memo
                             @test_id={format!("game.control.{index}.cancel")}
                             on_click={move || confirming.set(false)}
                         />
-                    </List>
+                    </DockBarTools>
                 }
             }</Show>
         </List>
@@ -595,13 +587,8 @@ fn Banner(anchor: NodeRef, table: Memo<Table>) -> NodeId {
 fn ChoiceButtons(play: Play) -> NodeId {
     let choices = play.choices;
     let cancel = move || play.cancel();
-    let bar = use_dock_bar();
     view! {
-        <List
-            direction={move || bar.map_or(Direction::Vertical, |bar| bar.direction())}
-            align={across_bar()}
-            spacing=Space::Sm
-        >
+        <DockBarTools spacing=Space::Sm>||
             <ForEach value={choices}>|action: Action| {
                 let index = action.index;
                 view! {
@@ -614,7 +601,7 @@ fn ChoiceButtons(play: Play) -> NodeId {
                 }
             }</ForEach>
             <Button label="Cancel" @test_id={"game.choice.cancel"} on_click={cancel} />
-        </List>
+        </DockBarTools>
     }
 }
 

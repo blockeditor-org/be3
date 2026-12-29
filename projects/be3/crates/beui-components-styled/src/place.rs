@@ -21,9 +21,12 @@ pub enum Place {
     Row,
     /// A title bar, whose pieces its buttons fill.
     Title,
-    /// A phone's bar: as a title bar, with what is in it as large as on a page. A bar of tools says
-    /// which way it goes: each is as long along it as one in any other bar.
-    Slab(Option<Direction>),
+    /// The bar of a phone's page, with its title: in pieces as a title bar is, each as large as a
+    /// control on a page, since they are what is pressed most.
+    PageTitle,
+    /// A bar of tools over a phone's page, going this way: as `PageTitle`, but each piece is only as
+    /// long along it as a tool in any other bar.
+    Slab(Direction),
     /// Beside fields, or in a setting: as tall as on a page.
     Line,
     /// In a field, inside its border.
@@ -75,7 +78,7 @@ impl Placed {
         let control = use_text_room(Size::Control);
         create_memo(move || match self.get() {
             Place::Title => title.get(),
-            Place::Slab(_) => slab.get(),
+            Place::PageTitle | Place::Slab(_) => slab.get(),
             Place::Field => Size::Custom(control.get().px() - 2.0 * FIELD_INSET.px()),
             _ => control.get(),
         })
@@ -87,6 +90,11 @@ impl Placed {
             Placed::Fixed(place) => !place.in_pieces(),
             Placed::Changing(_, pieces) => !pieces,
         }
+    }
+
+    /// Whether it is in no upright bar, whatever changes.
+    pub(crate) fn never_upright(self) -> bool {
+        matches!(self, Placed::Fixed(place) if !place.upright())
     }
 
     /// Says so of what the component holds.
@@ -107,7 +115,15 @@ impl Place {
 
     /// Whether its buttons are pieces of the bar they are in, from one side of it to the other.
     pub fn in_pieces(self) -> bool {
-        matches!(self, Place::Title | Place::Slab(_))
+        matches!(self, Place::Title | Place::PageTitle | Place::Slab(_))
+    }
+
+    /// Whether it is a bar of tools that stands upright, no wider than one of them.
+    pub(crate) fn upright(self) -> bool {
+        matches!(
+            self,
+            Place::Bar(Direction::Vertical) | Place::Slab(Direction::Vertical)
+        )
     }
 
     pub(crate) fn plain(self) -> bool {

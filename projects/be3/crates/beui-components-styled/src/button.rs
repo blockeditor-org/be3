@@ -34,24 +34,23 @@ const GLYPH_SPACING: Space = Space::Sm;
 /// Beside the label of a filled button in a bar, whose sides show.
 const FILLED_IN_BAR: Space = Space::Lg;
 const MIN_HIT: Size = Size::Custom(24.0);
-/// How long along a bar of tools in pieces one of them is: a bar holds as many as any other.
+/// How long along a phone's bar of tools one of them is: a bar holds as many as any other.
 const TOOL_PIECE: Size = Size::Custom(Size::Toolbar.px() + TOOL_GAP.px());
 
-/// How far within a tool in pieces its focus ring is: one at the bar's end is narrower than the bar's
-/// curve is wide, so the ring's own curve would go past it any further out.
-const TOOL_RING_OFFSET: Stroke = Stroke::Custom(-Stroke::Focus.px() - 3.0);
+/// How far within a piece of a phone's bar its focus ring starts. A piece is narrower than the bar's
+/// round end is wide, so further out the ring's own, tighter curve would cross that of the end.
+const CLEAR_OF_ROUND_END: f32 = 3.0;
 
 /// How a button measures at each place.
 impl Place {
     pub(crate) fn padding(self, icon_only: bool) -> Padding {
         let (horizontal, vertical) = match (self, icon_only) {
             (Place::Row, true) => (Space::Xs2, Space::Xs2),
-            (Place::Title | Place::Slab(_), true) => (Space::Xs2, Space::None),
+            (Place::Title | Place::PageTitle | Place::Slab(_), true) => (Space::Xs2, Space::None),
             (Place::Title, false) => (Space::Sm, Space::None),
-            (Place::Slab(None), false) => (Space::Lg, Space::None),
             (Place::Row, false) => (Space::Sm, Space::Xs2),
             (Place::Bar(_), true) => (Space::Xs, Space::Xs),
-            (Place::Bar(_) | Place::Slab(Some(_)), false) => (Space::Md, Space::None),
+            (Place::Bar(_) | Place::PageTitle | Place::Slab(_), false) => (Space::Md, Space::None),
             (_, true) => (Space::Md, Space::Md),
             (_, false) => (Space::Xl, Space::Md),
         };
@@ -61,9 +60,9 @@ impl Place {
     /// `row` is how high the controls of the line are there (`Placed::row`).
     pub(crate) fn width(self, icon_only: bool, row: Size) -> Length {
         match (self, icon_only) {
-            (Place::Slab(Some(Direction::Vertical)), _) => Length::AtLeast(row),
+            (Place::Slab(Direction::Vertical), _) => Length::AtLeast(row),
             (_, false) => Length::INTRINSIC,
-            (Place::Slab(Some(Direction::Horizontal)), true) => Length::AtLeast(TOOL_PIECE),
+            (Place::Slab(Direction::Horizontal), true) => Length::AtLeast(TOOL_PIECE),
             (Place::Bar(Direction::Horizontal), true) => Length::AtLeast(Size::Toolbar),
             (Place::Row, true) => Length::AtLeast(MIN_HIT),
             (_, true) => Length::AtLeast(row),
@@ -72,7 +71,7 @@ impl Place {
 
     pub(crate) fn height(self, icon_only: bool, row: Size) -> Length {
         match (self, icon_only) {
-            (Place::Slab(Some(Direction::Vertical)), _) => Length::AtLeast(TOOL_PIECE),
+            (Place::Slab(Direction::Vertical), _) => Length::AtLeast(TOOL_PIECE),
             (Place::Bar(Direction::Vertical), true) => Length::AtLeast(Size::Toolbar),
             (Place::Row, _) => Length::AtLeast(MIN_HIT),
             _ => Length::AtLeast(row),
@@ -81,7 +80,9 @@ impl Place {
 
     pub(crate) fn align(self) -> Align2 {
         match self {
-            Place::Bar(_) | Place::Title | Place::Slab(_) | Place::Field => Align2::CENTER,
+            Place::Bar(_) | Place::Title | Place::PageTitle | Place::Slab(_) | Place::Field => {
+                Align2::CENTER
+            }
             _ => Align2::STRETCH,
         }
     }
@@ -89,7 +90,7 @@ impl Place {
     pub(crate) fn radius(self) -> Radius {
         match self {
             Place::Bar(_) => Radius::Tab,
-            Place::Title | Place::Slab(_) => Radius::None,
+            Place::Title | Place::PageTitle | Place::Slab(_) => Radius::None,
             Place::Field => Radius::Sm,
             _ => Radius::Md,
         }
@@ -107,18 +108,31 @@ impl Place {
     /// above and below both.
     fn split_padding(self) -> (Space, Space, Space) {
         match self {
-            Place::Row | Place::Title | Place::Slab(None) => (Space::Xs, Space::Xs2, Space::None),
+            Place::Row | Place::Title => (Space::Xs, Space::Xs2, Space::None),
             Place::Page | Place::Line | Place::Field => (Space::Lg, Space::Xs, Space::Sm),
-            Place::Bar(_) | Place::Slab(Some(_)) => (Space::Sm, Space::Xs2, Space::None),
+            Place::Bar(_) | Place::PageTitle | Place::Slab(_) => {
+                (Space::Sm, Space::Xs2, Space::None)
+            }
         }
     }
 
-    pub(crate) fn focus_ring_offset(self) -> Stroke {
+    /// A ring in a piece may be at any end of the bar, so it is as round as one there.
+    pub fn ring_radius(self) -> Radius {
+        match self {
+            Place::Title => WINDOW_RADIUS,
+            Place::PageTitle | Place::Slab(_) => Radius::Full,
+            _ => self.radius(),
+        }
+    }
+
+    pub fn ring_offset(self) -> Stroke {
         match self {
             Place::Row => Stroke::Hairline,
             // Inside its piece of the bar.
-            Place::Title | Place::Slab(None) => Stroke::Custom(-Stroke::Focus.px()),
-            Place::Slab(Some(_)) => TOOL_RING_OFFSET,
+            Place::Title => Stroke::Custom(-Stroke::Focus.px()),
+            Place::PageTitle | Place::Slab(_) => {
+                Stroke::Custom(-Stroke::Focus.px() - CLEAR_OF_ROUND_END)
+            }
             _ => Stroke::Focus,
         }
     }
@@ -460,21 +474,7 @@ pub fn ButtonFace(
         />
     };
     let face = view! {
-        <Face
-            place
-            material
-            fill
-            border
-            hovered
-            focused
-            width
-            height
-            padding
-            ring_radius={place.look(Place::radius)}
-            ring_offset={place.look(Place::focus_ring_offset)}
-        >
-            {content}
-        </Face>
+        <Face place material fill border hovered focused width height padding>{content}</Face>
     };
     view! {
         <Tooltip label={tooltip}>
@@ -519,10 +519,12 @@ pub(crate) fn Face(
     width: Memo<Length>,
     height: Memo<Length>,
     padding: Memo<Padding>,
-    ring_radius: Prop<Radius>,
-    ring_offset: Prop<Stroke>,
     children: Child,
 ) -> NodeId {
+    let (ring_radius, ring_offset) = (
+        place.look(Place::ring_radius),
+        place.look(Place::ring_offset),
+    );
     if place.never_pieces() {
         return view! {
             <FocusRing focused radius={ring_radius} offset={ring_offset}>
@@ -556,17 +558,6 @@ pub(crate) fn Face(
             {children}
         </Pane>
     };
-    // A ring in a piece may be at any end of the bar, so it is as round as one there.
-    let (outside_radius, outside) = (ring_radius.memo(), ring_offset.memo());
-    let ring_radius = create_memo(move || match place.get() {
-        Place::Title => WINDOW_RADIUS,
-        Place::Slab(_) => Radius::Full,
-        _ => outside_radius.get(),
-    });
-    let ring_offset = create_memo(move || match place.get() {
-        place if place.in_pieces() => place.focus_ring_offset(),
-        _ => outside.get(),
-    });
     view! {
         <FocusRing focused radius={ring_radius} offset={ring_offset}>{pane}</FocusRing>
     }
