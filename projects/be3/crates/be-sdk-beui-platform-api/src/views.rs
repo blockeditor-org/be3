@@ -2,7 +2,7 @@ use be_lib_stable_hash::HashMap;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use be_sdk::{Claim, FrameSpec, ViewId, ViewPlacement, ViewRef};
+use be_sdk::{Claim, EffectSlab, FrameSpec, ViewId, ViewPlacement, ViewRef};
 use beui::window::{HostPlacement, WindowPlacement};
 use beui::{Rect, Sides, Vec2};
 use uuid::Uuid;
@@ -62,6 +62,8 @@ pub struct Report {
     /// What the view shows still waits for something (its content, a child's picture), so a
     /// picture of it now would show a placeholder (`presented-frame.loading`).
     pub loading: bool,
+    /// The slabs of the effect the host draws under the view's window, in its points.
+    pub effects: Vec<EffectSlab>,
 }
 
 #[derive(Default)]

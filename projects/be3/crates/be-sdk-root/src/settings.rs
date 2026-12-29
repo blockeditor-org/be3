@@ -119,14 +119,21 @@ pub fn preferences(device: HostDevice) -> Preferences {
         .resolve()
 }
 
-/// Whether window frames, bars and menus are drawn as glass, where the theme has glass: if the host
+/// The effect window frames, bars and menus are drawn as, where the theme has it: glass, if the host
 /// draws it, and the person's setting has it here.
-pub fn glass() -> bool {
-    SESSION.with_borrow(|held| match (held.settings.glass, held.device.effects) {
+pub fn effect() -> Option<&'static str> {
+    let glass = SESSION.with_borrow(|held| match (held.settings.glass, held.device.effects) {
         (GlassUse::Off, _) | (_, HostEffects::None) => false,
         (GlassUse::Automatic, effects) => effects == HostEffects::Drawn,
         (GlassUse::On, _) => true,
-    })
+    });
+    glass.then_some(be_lib_glass_look::NAME)
+}
+
+/// The host draws effects under its windows as `effects` says.
+#[cfg(test)]
+pub(crate) fn hosts(effects: HostEffects) {
+    SESSION.with_borrow_mut(|held| held.device.effects = effects);
 }
 
 /// The preferences the person chose.

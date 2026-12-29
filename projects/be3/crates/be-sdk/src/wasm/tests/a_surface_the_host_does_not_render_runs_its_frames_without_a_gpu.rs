@@ -109,6 +109,7 @@ fn a_surface_the_host_does_not_render_runs_its_frames_without_a_gpu() {
             fit: false,
             shown: be_sdk_api::EditorShown::default(),
             insets: Default::default(),
+            effects: Default::default(),
         }]),
         Delivery::Configure(1),
     ] {
