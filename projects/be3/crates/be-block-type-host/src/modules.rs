@@ -281,7 +281,7 @@ fn unknown(content_type: Uuid) -> String {
 fn failed(content_type: Uuid, failure: Failure) -> String {
     match failure {
         Failure::UnknownType => unknown(content_type),
-        Failure::Malformed(error) => error,
+        Failure::Malformed(error) | Failure::Unread { why: error, .. } => error,
     }
 }
 
