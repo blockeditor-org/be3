@@ -61,9 +61,10 @@ impl<S: ObjectStore> Peer<S> {
                 missing.push(*hash);
             }
         }
-        let connection = self.connection();
         for batch in missing.chunks(MAX_OBJECT_URLS) {
-            let urls = self.download_urls(batch, holder).await?;
+            // One a reconnect made since the last batch, if any.
+            let connection = self.connection();
+            let urls = self.download_urls(&connection, batch, holder).await?;
             let (dial, connection) = (self.dial.as_ref(), &connection);
             let mut downloads =
                 // Owned hashes, so the stream's future is sent between threads whatever lifetimes
@@ -72,7 +73,7 @@ impl<S: ObjectStore> Peer<S> {
                     |(hash, url)| async move {
                         match url {
                             Some(url) => connection
-                                .unless_let_go(download(hash, &url, dial))
+                                .while_open(download(hash, &url, dial))
                                 .await
                                 .map(|bytes| (hash, bytes)),
                             None => Ok((hash, None)),
@@ -103,8 +104,8 @@ impl<S: ObjectStore> Peer<S> {
     /// as not found otherwise, which is `MissingObject`.
     pub(super) async fn upload(&self, hashes: &[Hash]) -> Result<(), ClientError> {
         let store = self.commits.vault().store();
-        let connection = self.connection();
         for batch in hashes.chunks(MAX_OBJECT_URLS) {
+            let connection = self.connection();
             let lengths = batch
                 .iter()
                 .map(|hash| {
@@ -122,7 +123,7 @@ impl<S: ObjectStore> Peer<S> {
                 Vec<Option<be_block_protocol::UploadUrl>>,
                 _,
             >(
-                &self.connection(),
+                &connection,
                 Some(self.organization),
                 be_block_protocol::Op::ReserveUploads(lengths),
             ))
@@ -161,7 +162,7 @@ impl<S: ObjectStore> Peer<S> {
                         let put = http::put(&url.url, &headers, bytes, dial).await;
                         put.map_err(transfer_failed)
                     };
-                    connection.unless_let_go(put).await
+                    connection.while_open(put).await
                 }))
                 .buffer_unordered(TRANSFERS);
             while let Some(sent) = uploads.next().await {
@@ -173,11 +174,12 @@ impl<S: ObjectStore> Peer<S> {
 
     async fn download_urls(
         &self,
+        connection: &crate::Connection,
         hashes: &[Hash],
         holder: Option<Uuid>,
     ) -> Result<Vec<Option<String>>, ClientError> {
         let urls = crate::ask(be_block_protocol::read::<Vec<Option<String>>, _>(
-            &self.connection(),
+            connection,
             Some(self.organization),
             be_block_protocol::Query::DownloadUrls {
                 objects: hashes.to_vec(),
