@@ -876,20 +876,18 @@ impl Root {
     /// (`Children::keyboard`), with the layers just drawn, `drawn`: what the layers it moved
     /// from and to hear. Beneath a dialog or the lock screen they get it once that goes.
     pub(super) fn keyboard_into_children(&self, drawn: &[LayerId]) -> Vec<Delivery> {
-        let (trapped, opened) = match &mut *self.dock.borrow_mut() {
-            Some(dock) => dock.traps_keyboard(),
-            None => (false, false),
-        };
+        let focused = self.embedding.borrow().keyed(None);
+        let over = self.with_children(|children| {
+            let mut dock = self.dock.borrow_mut();
+            dock.as_mut()?.keyboard_over_bodies(focused, children)
+        });
         let mut heard = Vec::new();
-        if opened {
-            heard = self.embedding.borrow_mut().focus(None, Some(DOCK_LAYER));
+        if let Some(into) = over.flatten() {
+            heard = self.embedding.borrow_mut().focus(None, Some(into));
         }
         let focused = self.embedding.borrow().keyed(None);
         let moved = self
             .with_session(|hosted, children| {
-                if trapped {
-                    children.focus_docked(None);
-                }
                 children.keyboard(
                     &|editor| hosted.app.traps_keyboard(editor),
                     focused,

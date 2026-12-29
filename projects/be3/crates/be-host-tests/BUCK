@@ -154,6 +154,7 @@ APPS = {
     "a_tab_keeps_its_view_through_a_resize": ["example-pan-zoom"],
     "a_tab_of_two_documents_is_back_after_a_restart": ["checklist", "infinite-canvas", "text"],
     "a_tab_switched_to_shows_its_last_picture_until_its_app_draws_it": ["infinite-canvas", "text"],
+    "a_tabs_menu_gives_the_keyboard_back_to_what_had_it_as_it_closes": ["text"],
     "a_text_beside_the_one_with_the_caret_takes_it_though_never_clicked": ["text"],
     "a_text_in_a_session_keeps_its_tabs_close_and_its_row_shows_it": ["desktop", "infinite-canvas", "text"],
     "a_text_in_space_takes_the_words_typed_through_its_panel": ["text"],
