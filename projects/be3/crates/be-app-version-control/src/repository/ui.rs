@@ -10,6 +10,8 @@ use be_sdk_beui::{
 use beui::Overflow;
 use beui::{Align, Direction};
 
+use crate::NAME_LEAST;
+
 #[component]
 pub fn RepositoryView(editor: Editor) -> NodeId {
     let content = editor.block_content::<RepositoryContent>();
@@ -107,7 +109,7 @@ pub fn RepositoryView(editor: Editor) -> NodeId {
                         @test_id={"repository.upstream"}
                     />
                 </Show>
-                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md wrap=true>
                     <Button
                         label="Copy this history"
                         disabled={blocked}
@@ -148,9 +150,10 @@ fn BranchRow(editor: Editor, blocked: Memo<bool>, name: String, head: String) ->
             direction=Direction::Horizontal
             align=Align::Center
             spacing=Space::Md
+            wrap=true
             @test_id=branch_test_id
         >
-            <ListItem grow=1.0>
+            <ListItem grow=1.0 min=NAME_LEAST>
                 <Text overflow=Overflow::Ellipsis>{name}</Text>
             </ListItem>
             <Text style=TextStyle::CAPTION>{head}</Text>
