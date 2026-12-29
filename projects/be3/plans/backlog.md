@@ -359,3 +359,9 @@ Done when:
   `EditorExt::copy_references` (projects/be3/crates/be-sdk-beui/src/editor.rs) reads `Editor::link_base` at the copy, and the
   host tells the address only after it is first asked for. be3 still reads such a link as naming the block, a browser doesn't.
   Done when: a test copies blocks as the first thing an editor does and finds the whole link.
+
+## 103. Map, image and PDF shown in another block
+
+- **Whether they show the whole of what they told the size of, and stay in place while worked in, is not
+  checked.** A canvas did neither until it went by `Editor::in_place` (projects/be3/guides/pan_and_zoom.md). Not seen in
+  these. Done when: a test of each places it with `BeuiTest::place_in`, at rest and taking the frame.
