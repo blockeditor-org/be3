@@ -40,9 +40,8 @@ fn a_host_component_reaches_only_its_own_block_and_asks_no_one() {
         },
     );
     let mut host = Editor::open_as(&app, role);
-    let mut refuses = |block: Uuid, command: BlockCommand| {
-        host.denied(|| blocks::act(block.into_bytes(), command))
-    };
+    let mut refuses =
+        |block: Uuid, command: BlockCommand| host.denied(|| blocks::act(block, command));
 
     assert!(!refuses(own, BlockCommand::Undo), "its own block");
     assert!(!refuses(below, BlockCommand::Undo), "a block below it");
@@ -56,15 +55,19 @@ fn a_host_component_reaches_only_its_own_block_and_asks_no_one() {
         "a fork, placed where the service picks"
     );
     assert_eq!(
-        host.create(Uuid::now_v7(), BlockLocation::Root, Vec::new()),
+        host.create(
+            Uuid::now_v7(),
+            be_sdk_api::BlockParent::Root,
+            Default::default()
+        ),
         Some(Err(OpError::Denied)),
         "a block made at the root"
     );
     assert_eq!(
         host.create(
             Uuid::now_v7(),
-            BlockLocation::Block(own.into_bytes()),
-            Vec::new()
+            be_sdk_api::BlockParent::Block(own),
+            Default::default()
         ),
         Some(Ok(())),
         "a block made in its own"
@@ -75,11 +78,11 @@ fn a_host_component_reaches_only_its_own_block_and_asks_no_one() {
         "a file picked by a person"
     );
     assert!(
-        host.denied(|| services::list_access(own.into_bytes())),
+        host.denied(|| services::list_access(own)),
         "who has its block, though its app may share"
     );
     assert!(
-        host.denied(|| services::create_block_agent(own.into_bytes(), "helper".to_owned())),
+        host.denied(|| services::create_block_agent(own, "helper".to_owned())),
         "an agent for its block, though its app may make them"
     );
 }

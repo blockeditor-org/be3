@@ -9,6 +9,7 @@ use be_wasm_stack_api::{
     AgentCredentials, CoreCommand, CoreSecret, HostTask, NewAccount, PairingApproval,
     SecretCommand, ServerAccount, stack::__args::StackAskCoreArgs,
 };
+use uuid::Uuid;
 
 use super::*;
 
@@ -43,11 +44,11 @@ fn every_secret_on_a_protocol_marks_the_frame_that_carries_it() {
             server: "https://example.com".to_owned(),
             gateway: None,
             token: password(),
-            account: [0; 16],
-            organization: [0; 16],
+            account: Uuid::nil(),
+            organization: Uuid::nil(),
             identity: password(),
-            block: [0; 16],
-            block_type: [0; 16],
+            block: Uuid::nil(),
+            block_type: Uuid::nil(),
         }),
         CoreCommand::OpenContactLink(password()),
         CoreCommand::OpenShareLink(password()),
@@ -98,7 +99,7 @@ fn every_secret_on_a_protocol_marks_the_frame_that_carries_it() {
         access: be_sdk_api::AccessLevel::View,
         admits: LinkAdmits::One,
         url,
-        maker: [0; 16],
+        maker: Uuid::nil(),
         maker_name: String::new(),
         opened_by: None,
     };
@@ -111,7 +112,7 @@ fn every_secret_on_a_protocol_marks_the_frame_that_carries_it() {
     ])));
     assert!(!marked(Carried::of(&vec![link(SecretText::default())])));
     assert!(marked(Carried::of(&BlockAgent {
-        agent: [0; 16],
+        agent: Uuid::nil(),
         credentials: text(),
     })));
     let connect = |password| WifiRequest::Connect {

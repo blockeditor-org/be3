@@ -1,7 +1,7 @@
 use be_sdk_beui::be_block::{Home, HomeContent, Settings, SettingsContent, WORKSPACE_TYPE};
 use be_sdk_beui::be_block_content::be_block_model::BlockRef;
 use be_sdk_beui::be_block_content::{BlockContent, SETTINGS};
-use be_sdk_beui::{BlockInfo, BlockLocation, ImportedBlock, PickedBlock};
+use be_sdk_beui::{BlockInfo, BlockParent, ImportedBlock, PickedBlock};
 use be_sdk_test::HostCall;
 
 use super::*;
@@ -38,11 +38,7 @@ fn a_template_of_the_workspace_is_copied_into_place() {
     fixture.test.hold(Some(home), kept);
     fixture.settle();
 
-    let mut fixture = picking(
-        &fixture,
-        filter(),
-        BlockLocation::Block(workspace.into_bytes()),
-    );
+    let mut fixture = picking(&fixture, filter(), BlockParent::Block(workspace));
     fixture.settle();
     fixture.test.take_requests();
     fixture.test.click("picker.templates");
@@ -62,7 +58,7 @@ fn a_template_of_the_workspace_is_copied_into_place() {
                 reply,
                 source,
                 parent,
-            } => Some((reply, Uuid::from_bytes(source), parent)),
+            } => Some((reply, source, parent)),
             _ => None,
         })
         .collect();
@@ -70,13 +66,13 @@ fn a_template_of_the_workspace_is_copied_into_place() {
         panic!("choosing a template asks the host to copy it, asked {copies:?}")
     });
     assert_eq!(source, template);
-    assert_eq!(parent, BlockLocation::Block(workspace.into_bytes()));
+    assert_eq!(parent, BlockParent::Block(workspace));
     let copy = Uuid::from_u128(0x7e_0005);
     fixture.test.answer(
         request,
         Ok(Some(ImportedBlock {
-            block_id: copy.into_bytes(),
-            block_type: SHOWN_TYPE.into_bytes(),
+            block_id: copy,
+            block_type: SHOWN_TYPE,
             name: None,
         })),
     );
@@ -84,8 +80,8 @@ fn a_template_of_the_workspace_is_copied_into_place() {
     assert_eq!(
         fixture.test.take_picked(),
         vec![Ok(Some(PickedBlock {
-            block_id: copy.into_bytes(),
-            block_type: SHOWN_TYPE.into_bytes(),
+            block_id: copy,
+            block_type: SHOWN_TYPE,
             linked: false,
             name: None,
             placed: false,

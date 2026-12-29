@@ -55,7 +55,7 @@ pub(crate) struct CameraSpec {
     pub editor: EditorInstanceId,
     /// The block it shows, whose camera is remembered while the root runs, so the block reopens
     /// where the person left it, as be-host remembers it.
-    pub block: Option<[u8; 16]>,
+    pub block: Option<uuid::Uuid>,
     /// The layers of the children its views place, any number of levels deep: the gestures over
     /// them move this camera.
     pub covers: Vec<LayerId>,
@@ -550,7 +550,7 @@ impl Held {
 pub(crate) struct Cameras {
     cameras: Vec<Camera>,
     /// Where each block's camera looked when it last moved or was let go of.
-    remembered: HashMap<[u8; 16], Viewport>,
+    remembered: HashMap<uuid::Uuid, Viewport>,
     /// What editors asked of a camera not kept yet.
     held: HashMap<(u64, EditorInstanceId), Held>,
     /// The placed editors whose last move a camera took, with the view each had laid out with

@@ -52,7 +52,7 @@ pub(crate) struct HitKey {
 impl HitKey {
     pub(crate) fn of(hit: &SearchHit) -> Self {
         Self {
-            block: hit.block,
+            block: hit.block_id,
             key: hit.key.clone(),
         }
     }
@@ -65,16 +65,19 @@ pub(crate) fn open_hit(editor: Editor, hits: Memo<Vec<SearchHit>>, key: &HitKey)
     let (Some(hit), Some(info)) = (hit, info) else {
         return;
     };
-    match hit.matches.first() {
+    let matched = hit.matched().next();
+    match matched {
         Some(range) => editor.host().go_to_block_at(
-            hit.block,
+            hit.block_id,
             info.block_type,
             be_sdk_beui::SearchLocation {
-                text: hit.snippet[range.clone()].to_owned(),
+                text: hit.snippet[range].to_owned(),
                 key: hit.key,
             },
         ),
-        None => editor.host().go_to_block(hit.block, info.block_type, None),
+        None => editor
+            .host()
+            .go_to_block(hit.block_id, info.block_type, None),
     }
 }
 
@@ -123,7 +126,8 @@ fn HitRow(editor: Editor, hits: Memo<Vec<SearchHit>>, key: HitKey) -> NodeId {
     // The snippet around its first match, which is marked as the tree marks a name's.
     let parts = create_memo(move || {
         let hit = hit.get();
-        match hit.matches.first() {
+        let matched = hit.matched().next();
+        match matched {
             Some(range) => (
                 hit.snippet[..range.start].to_owned(),
                 hit.snippet[range.clone()].to_owned(),

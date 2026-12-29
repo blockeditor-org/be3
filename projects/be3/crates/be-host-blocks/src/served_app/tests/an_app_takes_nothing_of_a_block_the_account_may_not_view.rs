@@ -13,13 +13,12 @@ fn an_app_takes_nothing_of_a_block_the_account_may_not_view() {
     let ((hidden, _), (own, _)) = (saved_counter(), saved_counter());
     be_host_stack::simulate_access(hidden, Some(Access::KnowExists));
     let mut editor = Editor::open(own, CounterContent::CONTENT_TYPE);
-    let id = hidden.into_bytes();
 
-    let copied = editor.ask(|| services::copy_blocks(id, BlockLocation::Block(own.into_bytes())));
+    let copied = editor.ask(|| services::copy_blocks(hidden, BlockParent::Block(own)));
     assert_eq!(copied.take(), Some(Ok(Err(Failure::Denied))));
-    let read = editor.ask(|| services::read_plain_file(id));
+    let read = editor.ask(|| services::read_plain_file(hidden));
     assert_eq!(read.take(), Some(Ok(Err(Failure::Denied))));
-    let exported = editor.ask(|| services::export_block(id));
+    let exported = editor.ask(|| services::export_block(hidden));
     assert_eq!(
         exported.take(),
         Some(Ok(FileSave::Failed(

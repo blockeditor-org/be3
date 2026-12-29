@@ -1,5 +1,5 @@
 use be_sdk_beui::be_block_content::BlockContent;
-use be_sdk_beui::{BlockCommand, BlockInfo, BlockLocation, ImportedBlock, PickedBlock};
+use be_sdk_beui::{BlockCommand, BlockInfo, BlockParent, ImportedBlock, PickedBlock};
 use be_sdk_test::HostCall;
 use be_type_workspace::FolderContent;
 
@@ -13,12 +13,8 @@ fn an_import_keeps_the_location_it_started_with() {
     info.set_name("Trips".to_owned());
     fixture.test.store().add_block(info);
     let mut placing = filter();
-    placing.place = Some(BlockLocation::Root);
-    let mut fixture = picking(
-        &fixture,
-        placing,
-        BlockLocation::Block(Uuid::new_v4().into_bytes()),
-    );
+    placing.place = Some(BlockParent::Root);
+    let mut fixture = picking(&fixture, placing, BlockParent::Block(Uuid::new_v4()));
     fixture.settle();
     fixture.test.take_requests();
 
@@ -35,7 +31,7 @@ fn an_import_keeps_the_location_it_started_with() {
         .expect("choosing a file asks the host to import one");
     assert_eq!(
         place,
-        BlockLocation::Root,
+        BlockParent::Root,
         "the import goes to the location chosen"
     );
 
@@ -48,8 +44,8 @@ fn an_import_keeps_the_location_it_started_with() {
     fixture.test.answer(
         request,
         Ok(Some(ImportedBlock {
-            block_id: imported.into_bytes(),
-            block_type: SHOWN_TYPE.into_bytes(),
+            block_id: imported,
+            block_type: SHOWN_TYPE,
             name: Some("Notes".to_owned()),
         })),
     );
@@ -58,8 +54,8 @@ fn an_import_keeps_the_location_it_started_with() {
     assert_eq!(
         fixture.test.take_picked(),
         vec![Ok(Some(PickedBlock {
-            block_id: imported.into_bytes(),
-            block_type: SHOWN_TYPE.into_bytes(),
+            block_id: imported,
+            block_type: SHOWN_TYPE,
             linked: false,
             name: Some("Notes".to_owned()),
             placed: true,

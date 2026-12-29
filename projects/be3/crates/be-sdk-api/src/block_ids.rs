@@ -1,8 +1,9 @@
 use crate::{
-    ArtifactState, BlockCommand, BlockInfo, BlockLocation, BlockQuery, BlockSize, ChildContent,
+    ArtifactState, BlockCommand, BlockInfo, BlockParent, BlockQuery, BlockSize, ChildContent,
     ChildPlacements, EditorContext, EditorInstanceId, EditorState, Focus, LayoutCommit, Opening,
     OpeningKind, SearchResults, VersionCommand, blocks::OpenRequest,
 };
+use uuid::Uuid;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BlockIdRole {
@@ -10,7 +11,7 @@ pub enum BlockIdRole {
     Created,
 }
 
-type Visit<'a> = dyn FnMut(EditorInstanceId, BlockIdRole, &mut [u8; 16]) + 'a;
+type Visit<'a> = dyn FnMut(EditorInstanceId, BlockIdRole, &mut Uuid) + 'a;
 
 impl LayoutCommit {
     pub fn visit_block_ids(&mut self, visit: &mut Visit<'_>) {
@@ -51,8 +52,7 @@ impl ChildPlacements {
                 }
                 ChildContent::Picker { filter, parent, .. } => {
                     let instance = self.instance;
-                    let mut existing =
-                        |id: &mut [u8; 16]| visit(instance, BlockIdRole::Existing, id);
+                    let mut existing = |id: &mut Uuid| visit(instance, BlockIdRole::Existing, id);
                     filter.excluded.iter_mut().for_each(&mut existing);
                     if let Some(place) = &mut filter.place {
                         location(place, &mut existing);
@@ -67,7 +67,7 @@ impl ChildPlacements {
 impl Opening {
     pub fn visit_block_ids(&mut self, visit: &mut Visit<'_>) {
         let instance = self.instance;
-        let mut existing = |id: &mut [u8; 16]| visit(instance, BlockIdRole::Existing, id);
+        let mut existing = |id: &mut Uuid| visit(instance, BlockIdRole::Existing, id);
         self.context.visit_block_ids(&mut existing);
         (self.settings.iter_mut()).for_each(|(block, _)| existing(block));
         match &mut self.kind {
@@ -96,7 +96,7 @@ impl Opening {
 }
 
 impl EditorContext {
-    pub fn visit_block_ids(&mut self, visit: &mut impl FnMut(&mut [u8; 16])) {
+    pub fn visit_block_ids(&mut self, visit: &mut impl FnMut(&mut Uuid)) {
         self.focus
             .iter_mut()
             .for_each(|focus| focused(focus, visit));
@@ -104,26 +104,26 @@ impl EditorContext {
 }
 
 impl EditorState {
-    pub fn visit_block_ids(&mut self, visit: &mut impl FnMut(&mut [u8; 16])) {
+    pub fn visit_block_ids(&mut self, visit: &mut impl FnMut(&mut Uuid)) {
         self.focus
             .iter_mut()
             .for_each(|focus| focused(focus, visit));
     }
 }
 
-fn focused(focus: &mut Focus, visit: &mut impl FnMut(&mut [u8; 16])) {
+fn focused(focus: &mut Focus, visit: &mut impl FnMut(&mut Uuid)) {
     focus.block_id.iter_mut().for_each(&mut *visit);
     focus.via.iter_mut().for_each(visit);
 }
 
-fn location(location: &mut BlockLocation, visit: &mut impl FnMut(&mut [u8; 16])) {
-    if let BlockLocation::Block(block_id) = location {
+fn location(location: &mut BlockParent, visit: &mut impl FnMut(&mut Uuid)) {
+    if let BlockParent::Block(block_id) = location {
         visit(block_id);
     }
 }
 
 impl crate::host_services::embed::Call {
-    pub fn visit_block_ids(&mut self, visit: &mut impl FnMut(&mut [u8; 16])) {
+    pub fn visit_block_ids(&mut self, visit: &mut impl FnMut(&mut Uuid)) {
         match self {
             Self::ListRevisions { block, .. }
             | Self::RevisionPreviewNew { block, .. }
@@ -170,9 +170,9 @@ impl crate::host_services::embed::Call {
     }
 }
 
-type Ids<'a> = dyn FnMut(BlockIdRole, &mut [u8; 16]) + 'a;
+type Ids<'a> = dyn FnMut(BlockIdRole, &mut Uuid) + 'a;
 
-impl BlockLocation {
+impl BlockParent {
     pub fn visit_block_ids(&mut self, visit: &mut Ids<'_>) {
         if let Self::Block(block_id) = self {
             visit(BlockIdRole::Existing, block_id);
@@ -238,6 +238,17 @@ impl crate::AccessListing {
 }
 
 impl OpenRequest {
+    pub fn of(block_id: Uuid, block_type: Uuid) -> Self {
+        Self {
+            block_id,
+            block_type,
+            via: None,
+            editor: None,
+            at: None,
+            keyboard: false,
+        }
+    }
+
     pub fn visit_block_ids(&mut self, visit: &mut Ids<'_>) {
         visit(BlockIdRole::Existing, &mut self.block_id);
         if let Some(via) = &mut self.via {
@@ -304,7 +315,7 @@ impl BlockCommand {
     /// (`Call::may_be_made_by_a_host`): never to leave or share it, close an editor, regenerate
     /// artifacts, or reach anything the command finds or places itself.
     fn may_be_made_by_a_host(&self) -> bool {
-        let block = |location: &BlockLocation| matches!(location, BlockLocation::Block(_));
+        let block = |location: &BlockParent| matches!(location, BlockParent::Block(_));
         match self {
             Self::Undo
             | Self::Redo
@@ -413,7 +424,7 @@ impl crate::blocks::embed::Call {
     /// components"); the block ids it names are checked against that reach apart. Every variant
     /// is decided here, with no wildcard, so a new one is refused until someone decides.
     pub fn may_be_made_by_a_host(&self) -> bool {
-        let block = |location: &BlockLocation| matches!(location, BlockLocation::Block(_));
+        let block = |location: &BlockParent| matches!(location, BlockParent::Block(_));
         match self {
             Self::CreateBlock { parent, .. } | Self::CreateBlockOfFile { parent, .. } => {
                 block(parent)

@@ -4,105 +4,14 @@ use std::collections::{BTreeSet, VecDeque};
 use std::rc::Rc;
 
 use be_block_content::{BlockMetadata, Definition, Entries};
-use be_sdk_api::{AccessLevel, BlockLocation};
+use be_sdk_api::blocks::BlockSubject;
+use be_sdk_api::{AccessLevel, BlockParent, BlockQuery, BlockSize};
 use uuid::Uuid;
 
 use crate::host::Waker;
-use crate::link::Subject;
 use crate::state::{Callbacks, Counted, Subscription, Unready};
 
 const RETIRED: usize = 64;
-
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub enum BlockParent {
-    Detached,
-    Root,
-    Block(Uuid),
-    /// The account's Unfiled, for a block made without a place the person chose. The host
-    /// resolves it to the account's own, and a block in it reads back as `Unfiled`, so an
-    /// editor never learns its id.
-    Unfiled,
-}
-
-impl BlockParent {
-    pub const fn block(self) -> Option<Uuid> {
-        match self {
-            Self::Block(id) => Some(id),
-            Self::Detached | Self::Root | Self::Unfiled => None,
-        }
-    }
-
-    pub fn encode(self) -> BlockLocation {
-        match self {
-            Self::Root => BlockLocation::Root,
-            Self::Detached => BlockLocation::Detached,
-            Self::Block(id) => BlockLocation::Block(id.into_bytes()),
-            Self::Unfiled => BlockLocation::Unfiled,
-        }
-    }
-
-    pub fn decode(location: BlockLocation) -> Self {
-        match location {
-            BlockLocation::Root => Self::Root,
-            BlockLocation::Detached => Self::Detached,
-            BlockLocation::Block(id) => Self::Block(Uuid::from_bytes(id)),
-            BlockLocation::Unfiled => Self::Unfiled,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum BlockQuery {
-    Roots,
-    Detached,
-    Shared,
-    /// What is in the account's Unfiled, whose id an editor never learns.
-    Unfiled,
-    Children(Uuid),
-    References(Uuid),
-    Backrefs(Uuid),
-    Parents(Uuid),
-    Block(Uuid),
-    OpenSettings(Uuid),
-    /// The blocks offered to this account to own, not yet accepted or withdrawn.
-    OwnerOffers,
-}
-
-impl BlockQuery {
-    pub fn encode(self) -> be_sdk_api::BlockQuery {
-        use be_sdk_api::BlockQuery as Wire;
-        match self {
-            Self::Roots => Wire::Roots,
-            Self::Detached => Wire::Detached,
-            Self::Shared => Wire::Shared,
-            Self::Unfiled => Wire::Unfiled,
-            Self::Children(id) => Wire::Children(id.into_bytes()),
-            Self::References(id) => Wire::References(id.into_bytes()),
-            Self::Backrefs(id) => Wire::Backrefs(id.into_bytes()),
-            Self::Parents(id) => Wire::Parents(id.into_bytes()),
-            Self::Block(id) => Wire::Block(id.into_bytes()),
-            Self::OpenSettings(id) => Wire::OpenSettings(id.into_bytes()),
-            Self::OwnerOffers => Wire::OwnerOffers,
-        }
-    }
-
-    pub fn decode(query: be_sdk_api::BlockQuery) -> Self {
-        use be_sdk_api::BlockQuery as Wire;
-        match query {
-            Wire::Roots => Self::Roots,
-            Wire::Detached => Self::Detached,
-            Wire::Shared => Self::Shared,
-            Wire::Unfiled => Self::Unfiled,
-            Wire::Children(id) => Self::Children(Uuid::from_bytes(id)),
-            Wire::References(id) => Self::References(Uuid::from_bytes(id)),
-            Wire::Backrefs(id) => Self::Backrefs(Uuid::from_bytes(id)),
-            Wire::Parents(id) => Self::Parents(Uuid::from_bytes(id)),
-            Wire::Block(id) => Self::Block(Uuid::from_bytes(id)),
-            Wire::OpenSettings(id) => Self::OpenSettings(Uuid::from_bytes(id)),
-            Wire::OwnerOffers => Self::OwnerOffers,
-        }
-    }
-}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct BlockInfo {
@@ -124,25 +33,6 @@ pub struct BlockInfo {
     /// How many things in the block's content this account has not read, for a type that
     /// counts them (a chat's new messages): what a row shows as a badge. Zero otherwise.
     pub unread: u32,
-}
-
-/// What a block takes on the server: known only while a `SizesWatch` follows it, as it changes
-/// with every edit in the block or below it.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct BlockSize {
-    /// Bytes the server keeps for this block alone, history included.
-    pub own: u64,
-    /// `own` plus each child's `tree`, as the server counts them.
-    pub tree: u64,
-}
-
-impl From<be_sdk_api::BlockSize> for BlockSize {
-    fn from(size: be_sdk_api::BlockSize) -> Self {
-        Self {
-            own: size.own,
-            tree: size.tree,
-        }
-    }
 }
 
 impl BlockInfo {
@@ -232,15 +122,15 @@ impl BlockInfo {
 
     pub fn encode(&self) -> be_sdk_api::BlockInfo {
         be_sdk_api::BlockInfo {
-            block_id: self.id.into_bytes(),
-            block_type: self.block_type.into_bytes(),
-            author: self.author.map(Uuid::into_bytes),
-            parent: self.parent.map(BlockParent::encode),
-            references: self.references.iter().map(|id| id.into_bytes()).collect(),
+            block_id: self.id,
+            block_type: self.block_type,
+            author: self.author,
+            parent: self.parent,
+            references: self.references.clone(),
             access: self.access,
             metadata: be_sdk_api::BlockMetadata {
-                defined: wire_entries(&self.metadata.defined),
-                derived: wire_entries(&self.metadata.derived),
+                defined: self.metadata.defined.clone(),
+                derived: self.metadata.derived.clone(),
             },
             locked: self.locked,
             deleted: self.deleted,
@@ -253,15 +143,15 @@ impl BlockInfo {
 
     pub fn decode(info: be_sdk_api::BlockInfo) -> Self {
         Self {
-            id: Uuid::from_bytes(info.block_id),
-            block_type: Uuid::from_bytes(info.block_type),
-            author: info.author.map(Uuid::from_bytes),
-            parent: info.parent.map(BlockParent::decode),
-            references: info.references.into_iter().map(Uuid::from_bytes).collect(),
+            id: info.block_id,
+            block_type: info.block_type,
+            author: info.author,
+            parent: info.parent,
+            references: info.references,
             access: info.access,
             metadata: BlockMetadata {
-                defined: entries_of(info.metadata.defined),
-                derived: entries_of(info.metadata.derived),
+                defined: info.metadata.defined,
+                derived: info.metadata.derived,
             },
             locked: info.locked,
             deleted: info.deleted,
@@ -271,20 +161,6 @@ impl BlockInfo {
             unread: info.unread,
         }
     }
-}
-
-pub fn wire_entries(entries: &Entries) -> be_sdk_api::MetadataEntries {
-    entries
-        .iter()
-        .map(|(key, value)| (key.into_bytes(), value.clone()))
-        .collect()
-}
-
-pub fn entries_of(entries: be_sdk_api::MetadataEntries) -> Entries {
-    entries
-        .into_iter()
-        .map(|(key, value)| (Uuid::from_bytes(key), value))
-        .collect()
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -329,7 +205,7 @@ pub enum GraphCommand {
 pub(crate) struct GraphState {
     /// What the editor watches through `block-watch`, but for what it watches as a whole
     /// (`EditorHost::take_block_subjects`).
-    pub(crate) watches: Counted<Subject>,
+    pub(crate) watches: Counted<BlockSubject>,
     results: RefCell<HashMap<BlockQuery, Result<Vec<BlockInfo>, Unready>>>,
     retired: RefCell<VecDeque<(BlockQuery, Vec<BlockInfo>)>>,
     known: RefCell<HashMap<Uuid, BlockInfo>>,
@@ -398,7 +274,7 @@ impl GraphState {
     }
 
     fn watch(&self, query: BlockQuery) -> Subscription {
-        let subject = Subject::Blocks(query);
+        let subject = BlockSubject::Blocks(query);
         if !self.watches.holds(&subject) {
             let mut retired = self.retired.borrow_mut();
             if let Some(at) = retired.iter().position(|(held, _)| *held == query)
@@ -415,7 +291,7 @@ impl GraphState {
     pub(crate) fn let_go(&self) {
         let mut retired = self.retired.borrow_mut();
         self.results.borrow_mut().retain(|query, blocks| {
-            let held = self.watches.holds(&Subject::Blocks(*query));
+            let held = self.watches.holds(&BlockSubject::Blocks(*query));
             if !held && let Ok(blocks) = blocks {
                 retired.push_back((*query, std::mem::take(blocks)));
             }
@@ -424,12 +300,16 @@ impl GraphState {
         while retired.len() > RETIRED {
             retired.pop_front();
         }
-        let watched = |query: &BlockQuery| self.watches.holds(&Subject::Sizes(*query));
+        let watched = |query: &BlockQuery| self.watches.holds(&BlockSubject::Sizes(*query));
         self.sizes.borrow_mut().retain(|query, _| watched(query));
     }
 
-    pub(crate) fn set_sizes(&self, query: BlockQuery, sizes: HashMap<Uuid, BlockSize>) {
-        self.watches.heard(&Subject::Sizes(query));
+    pub(crate) fn set_sizes(&self, query: BlockQuery, sizes: Vec<BlockSize>) {
+        let sizes: HashMap<_, _> = sizes
+            .into_iter()
+            .map(|size| (size.block_id, size))
+            .collect();
+        self.watches.heard(&BlockSubject::Sizes(query));
         let was = self.sizes.borrow_mut().insert(query, sizes);
         let (said, mut changed) = (self.sizes.borrow(), self.changed_sizes.borrow_mut());
         match was {
@@ -459,7 +339,7 @@ impl GraphState {
     }
 
     pub(crate) fn set_result(&self, query: BlockQuery, blocks: Vec<BlockInfo>) {
-        self.watches.heard(&Subject::Blocks(query));
+        self.watches.heard(&BlockSubject::Blocks(query));
         let reordered = match self.results.borrow().get(&query) {
             Some(Ok(was)) => {
                 was.len() != blocks.len()
@@ -496,7 +376,7 @@ impl GraphState {
     }
 
     fn set_unready(&self, query: BlockQuery, why: Unready) {
-        self.watches.heard(&Subject::Blocks(query));
+        self.watches.heard(&BlockSubject::Blocks(query));
         self.results.borrow_mut().insert(query, Err(why));
         self.changed_queries.borrow_mut().insert(query);
         self.changed_orders.borrow_mut().insert(query);
@@ -730,7 +610,7 @@ impl BlockGraph {
 
     /// Follows the sizes of the blocks `query` lists, until dropped.
     pub fn watch_sizes(&self, query: BlockQuery) -> SizesWatch {
-        let held = self.graph.watches.hold(Subject::Sizes(query));
+        let held = self.graph.watches.hold(BlockSubject::Sizes(query));
         self.waker.wake();
         SizesWatch {
             _held: held,
@@ -747,78 +627,6 @@ impl BlockGraph {
 pub struct Search {
     pub text: String,
     pub within: Option<Uuid>,
-}
-
-/// A document a search found.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct SearchHit {
-    pub block: Uuid,
-    /// The document within the block; empty for a block that is one document.
-    pub key: String,
-    /// The stretch of its text around the first match, or its start when only the block's
-    /// name matched.
-    pub snippet: String,
-    /// The matched words, as byte ranges of `snippet`.
-    pub matches: Vec<std::ops::Range<usize>>,
-}
-
-/// A search's answer, the best hit first.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct SearchResults {
-    pub hits: Vec<SearchHit>,
-    /// Every edit this device made is indexed.
-    pub complete: bool,
-}
-
-impl SearchResults {
-    pub fn encode(&self) -> be_sdk_api::SearchResults {
-        be_sdk_api::SearchResults {
-            hits: self
-                .hits
-                .iter()
-                .map(|hit| be_sdk_api::SearchHit {
-                    block_id: hit.block.into_bytes(),
-                    key: hit.key.clone(),
-                    snippet: hit.snippet.clone(),
-                    matches: hit
-                        .matches
-                        .iter()
-                        .map(|range| (range.start as u32, range.end as u32))
-                        .collect(),
-                })
-                .collect(),
-            complete: self.complete,
-        }
-    }
-
-    /// Drops match ranges that are not inside their snippet on character boundaries.
-    pub fn decode(results: be_sdk_api::SearchResults) -> Self {
-        Self {
-            hits: results
-                .hits
-                .into_iter()
-                .map(|hit| {
-                    let matches = hit
-                        .matches
-                        .into_iter()
-                        .map(|(start, end)| start as usize..end as usize)
-                        .filter(|range| {
-                            range.start <= range.end
-                                && hit.snippet.is_char_boundary(range.start)
-                                && hit.snippet.is_char_boundary(range.end)
-                        })
-                        .collect();
-                    SearchHit {
-                        block: Uuid::from_bytes(hit.block_id),
-                        key: hit.key,
-                        snippet: hit.snippet,
-                        matches,
-                    }
-                })
-                .collect(),
-            complete: results.complete,
-        }
-    }
 }
 
 pub struct BlockWatch {

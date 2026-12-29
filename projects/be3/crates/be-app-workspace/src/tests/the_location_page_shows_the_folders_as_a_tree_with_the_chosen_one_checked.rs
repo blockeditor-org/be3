@@ -1,4 +1,4 @@
-use be_sdk_beui::BlockLocation;
+use be_sdk_beui::BlockParent;
 
 use super::*;
 
@@ -8,8 +8,8 @@ fn the_location_page_shows_the_folders_as_a_tree_with_the_chosen_one_checked() {
     fixture.test.catalog(catalog());
     let places = places(&mut fixture);
     let mut placing = filter();
-    placing.place = Some(BlockLocation::Block(places.q4.into_bytes()));
-    let mut fixture = picking(&fixture, placing, BlockLocation::Detached);
+    placing.place = Some(BlockParent::Block(places.q4));
+    let mut fixture = picking(&fixture, placing, BlockParent::Detached);
     fixture.settle();
 
     fixture.test.click("picker.location");

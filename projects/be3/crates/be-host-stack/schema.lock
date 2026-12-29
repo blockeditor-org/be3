@@ -704,16 +704,6 @@ struct SearchAsk
   1 text
   2 within
 
-struct SearchHit
-  1 block
-  2 key
-  3 snippet
-  4 matches
-
-struct Searched
-  1 hits
-  2 complete
-
 enum ShareLinkCommand
   1 List
   2 Make

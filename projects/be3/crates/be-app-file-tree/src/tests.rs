@@ -134,14 +134,18 @@ impl Fixture {
             .iter_mut()
             .filter_map(|(_, command)| change_of(command))
         {
-            *change = [0; 16];
+            *change = Uuid::nil();
         }
         asked
     }
 
     /// The host says what the blocks `container` lists take, each with nothing inside.
     fn sizes<const N: usize>(&mut self, container: Uuid, sizes: [(Uuid, u64); N]) {
-        let sizes = sizes.map(|(id, own)| (id, be_sdk_beui::BlockSize { own, tree: own }));
+        let sizes = sizes.map(|(block_id, own)| be_sdk_beui::BlockSize {
+            block_id,
+            own,
+            tree: own,
+        });
         self.host
             .set_sizes(be_sdk_beui::BlockQuery::References(container), sizes);
         self.settle();
@@ -268,7 +272,7 @@ impl Fixture {
 }
 
 /// The id `command` goes by, for one an editor takes back.
-fn change_of(command: &mut BlockCommand) -> Option<&mut [u8; 16]> {
+fn change_of(command: &mut BlockCommand) -> Option<&mut Uuid> {
     match command {
         BlockCommand::Delete { change, .. }
         | BlockCommand::Move { change, .. }
@@ -284,7 +288,7 @@ type Reply = be_sdk_test::Reply<be_sdk_beui::Stepped>;
 
 /// The one step of its changes asked of the host since the last, if any: which it takes back
 /// (`true`) or makes again.
-fn step_asked(fixture: &mut Fixture) -> Option<(Vec<[u8; 16]>, bool, Reply)> {
+fn step_asked(fixture: &mut Fixture) -> Option<(Vec<Uuid>, bool, Reply)> {
     let steps = fixture.test.take_requests_where(|call| match call {
         HostCall::StepChanges {
             reply,
@@ -337,19 +341,16 @@ fn paste_into_folder(fixture: &mut Fixture, folder: Uuid, block: Uuid, cut_from:
         .unwrap_or_else(|asked: Vec<_>| panic!("the paste asks the host once, asked {asked:?}"));
     assert_eq!(
         (blocks, parent),
-        (
-            vec![block.into_bytes()],
-            be_sdk_beui::BlockParent::Block(folder).encode()
-        ),
+        (vec![block], be_sdk_beui::BlockParent::Block(folder)),
         "the clip goes into the folder the menu was opened on"
     );
     fixture.test.answer(
         reply,
         Ok(vec![be_sdk_beui::PastedBlock {
-            block_id: block.into_bytes(),
-            block_type: PLAIN.into_bytes(),
+            block_id: block,
+            block_type: PLAIN,
             moved: false,
-            cut_from: cut_from.map(Uuid::into_bytes),
+            cut_from,
         }]),
     );
     fixture.settle();
@@ -402,7 +403,7 @@ fn containers(fixture: &mut Fixture, children: be_sdk_beui::ChildOperations) {
     use be_sdk_beui::be_block_content::BlockContent;
     use be_sdk_beui::{BlockTypeDescriptor, Catalog, Press};
     let holding = |block_type: Uuid, name: &str| BlockTypeDescriptor {
-        block_type: block_type.into_bytes(),
+        block_type,
         display_name: name.to_owned(),
         color: None,
         icon_codepoint: String::new(),
@@ -584,7 +585,7 @@ fn click_with(fixture: &mut Fixture, block: Uuid, held: Modifiers) {
 }
 
 /// The ids of the changes asked of the host since the last.
-fn changes(fixture: &mut Fixture) -> Vec<[u8; 16]> {
+fn changes(fixture: &mut Fixture) -> Vec<Uuid> {
     let mut asked = fixture.test.take_block_commands();
     let ids = (asked.iter_mut()).filter_map(|(_, command)| change_of(command).copied());
     ids.collect()
@@ -596,7 +597,7 @@ fn press(fixture: &mut Fixture, key: Key, modifiers: Modifiers) {
 }
 
 /// The step `key` asks for, which the host answers with `stepped`.
-fn step(fixture: &mut Fixture, key: Key, stepped: Stepped) -> Option<(Vec<[u8; 16]>, bool)> {
+fn step(fixture: &mut Fixture, key: Key, stepped: Stepped) -> Option<(Vec<Uuid>, bool)> {
     press(fixture, key, Modifiers::CTRL);
     let (changes, undone, reply) = step_asked(fixture)?;
     answer_step(fixture, reply, stepped);
@@ -604,7 +605,7 @@ fn step(fixture: &mut Fixture, key: Key, stepped: Stepped) -> Option<(Vec<[u8; 1
 }
 
 /// Files dragged, deleted and renamed, each an act: what the first two asked for.
-fn acts(fixture: &mut Fixture) -> [Vec<[u8; 16]>; 2] {
+fn acts(fixture: &mut Fixture) -> [Vec<Uuid>; 2] {
     fixture.test.set_chrome(true);
     containers_hold_blocks(fixture);
     let folder = folder_of(fixture, 4, "Folder", Vec::new());

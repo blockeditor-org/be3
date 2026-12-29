@@ -49,7 +49,7 @@ fn an_app_run_again_is_sent_its_content_and_blocks_again() {
     );
     let run = || {
         let mut editor = Editor::open(block, CounterContent::CONTENT_TYPE);
-        let listing = editor.watch(BlockSubject::Blocks(BlockQuery::Block(block.into_bytes())));
+        let listing = editor.watch(BlockSubject::Blocks(BlockQuery::Block(block)));
         editor.to_replica(block, CounterContent::CONTENT_TYPE, &FromEditor::Resend);
         editor.until("the content and the listing", |editor| {
             !listing.borrow().is_empty()

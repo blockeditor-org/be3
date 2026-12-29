@@ -52,7 +52,7 @@ impl Hosting {
     /// Starts be-root to do `task`, the directories it grants what it spawns kept under
     /// `data_dir`, with the root and the apps read as `crate::release::serve` said.
     pub fn start(task: &HostTask, data_dir: &std::path::Path) -> Result<Self, String> {
-        hosted_by_an_app(Uuid::from_bytes(task.block_type))?;
+        hosted_by_an_app(task.block_type)?;
         let root = be_host_root::start_root(
             be_host_root::BE_ROOT,
             be_host_root::RootStart {
@@ -201,7 +201,7 @@ fn hosted_by_an_app(block_type: Uuid) -> Result<(), String> {
         .manifests()
         .iter()
         .flat_map(|manifest| &manifest.hosts)
-        .any(|host| Uuid::from_bytes(host.edits) == block_type);
+        .any(|host| host.edits == block_type);
     match hosted {
         true => Ok(()),
         false => Err(format!(

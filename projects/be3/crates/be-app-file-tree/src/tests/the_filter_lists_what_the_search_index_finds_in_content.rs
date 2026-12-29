@@ -44,15 +44,15 @@ fn the_filter_lists_what_the_search_index_finds_in_content() {
         SearchResults {
             hits: vec![
                 SearchHit {
-                    block: plan,
+                    block_id: plan,
                     key: String::new(),
-                    matches: vec![3..9],
+                    matches: vec![(3, 9)],
                     snippet,
                 },
                 SearchHit {
-                    block: notes,
+                    block_id: notes,
                     key: String::new(),
-                    matches: vec![13..19],
+                    matches: vec![(13, 19)],
                     snippet: "Rehearse the launch demo twice.".to_owned(),
                 },
             ],

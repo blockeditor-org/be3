@@ -1234,9 +1234,7 @@ fn start_versioning(text: &str) -> Versioned {
     );
     version(
         repository,
-        be_sdk_api::VersionCommand::Adopt {
-            block_id: folder.into_bytes(),
-        },
+        be_sdk_api::VersionCommand::Adopt { block_id: folder },
     );
     wait_until("versioned the folder", |shared| {
         settled(shared, repository)

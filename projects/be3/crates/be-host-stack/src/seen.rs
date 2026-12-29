@@ -35,7 +35,7 @@ use std::sync::Mutex;
 use uuid::Uuid;
 
 use crate::{
-    Content, Graph, Node, Owner, Query, SearchAsk, Searched,
+    Content, Graph, Node, Owner, Query, SearchAsk,
     conflicts::Comparison,
     revisions::Preview,
     version::VersionState,
@@ -225,7 +225,7 @@ pub struct Seen {
     pub unsent: Part<Vec<be_block_client::UnsentBlock>>,
     pub comparison: Option<Comparison>,
     /// The answers to the searches the page wants, as of `searched_at` (`Searching::shown`).
-    pub searched: Part<HashMap<SearchAsk, Searched>>,
+    pub searched: Part<HashMap<SearchAsk, be_sdk_api::SearchResults>>,
     /// Whether every edit this device queued for its search indexes is indexed.
     pub search_indexed: bool,
     /// Why the search is busy, as the worker's `busy` says.

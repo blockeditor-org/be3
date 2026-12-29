@@ -1,4 +1,4 @@
-use be_sdk_beui::{BlockLocation, CreationProgress, PickedBlock};
+use be_sdk_beui::{BlockParent, CreationProgress, PickedBlock};
 
 use super::*;
 
@@ -12,9 +12,9 @@ fn a_presentation_offers_its_slide_templates_first() {
         ("blank", "Blank page", "\u{e167}"),
     ] {
         slides.templates.push(be_sdk_beui::TemplateDescriptor {
-            editor: TEMPLATE_EDITOR.into_bytes(),
+            editor: TEMPLATE_EDITOR,
             template: template.to_owned(),
-            block_type: TEMPLATE_TYPE.into_bytes(),
+            block_type: TEMPLATE_TYPE,
             name: name.to_owned(),
             icon_codepoint: icon.to_owned(),
             category: be_sdk_beui::TemplateCategory::Template,
@@ -26,7 +26,7 @@ fn a_presentation_offers_its_slide_templates_first() {
     asked.name = "Slide".to_owned();
     asked.templates = true;
     let deck = Uuid::new_v4();
-    let mut fixture = picking(&fixture, asked, BlockLocation::Block(deck.into_bytes()));
+    let mut fixture = picking(&fixture, asked, BlockParent::Block(deck));
     fixture.settle();
 
     assert!(
@@ -55,15 +55,12 @@ fn a_presentation_offers_its_slide_templates_first() {
     fixture.settle();
     fixture.settle();
     let created = Uuid::new_v4();
-    report_creation(
-        &mut fixture,
-        CreationProgress::Created(created.into_bytes()),
-    );
+    report_creation(&mut fixture, CreationProgress::Created(created));
     assert_eq!(
         fixture.test.take_picked(),
         vec![Ok(Some(PickedBlock {
-            block_id: created.into_bytes(),
-            block_type: TEMPLATE_TYPE.into_bytes(),
+            block_id: created,
+            block_type: TEMPLATE_TYPE,
             linked: false,
             name: None,
             placed: false,

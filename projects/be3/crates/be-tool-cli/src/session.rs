@@ -273,11 +273,11 @@ pub async fn host_task(
         server: settings.server.clone(),
         gateway: settings.authorization.clone().map(Password::from),
         token: Password::from(token.0),
-        account: account.into_bytes(),
-        organization: organization.into_bytes(),
+        account,
+        organization,
         identity: Password::new(identity.to_bytes().to_vec()),
-        block: block.into_bytes(),
-        block_type: block_type.into_bytes(),
+        block,
+        block_type,
     };
     Ok((task, data_dir))
 }

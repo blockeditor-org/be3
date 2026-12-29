@@ -22,10 +22,10 @@ fn paste_on_a_folder_moves_a_cut_link_out_of_where_it_was() {
         vec![(
             link.id,
             BlockCommand::Move {
-                change: [0; 16],
-                block_type: PLAIN.into_bytes(),
-                source: BlockParent::Block(MY_FILES).encode(),
-                destination: folder.into_bytes(),
+                change: Uuid::nil(),
+                block_type: PLAIN,
+                source: BlockParent::Block(MY_FILES),
+                destination: folder,
                 is_reference: true,
             }
         )],
@@ -48,9 +48,9 @@ fn paste_on_a_folder_moves_a_cut_link_out_of_where_it_was() {
         vec![(
             link.id,
             BlockCommand::Place {
-                change: [0; 16],
-                block_type: PLAIN.into_bytes(),
-                parent: BlockParent::Block(folder).encode(),
+                change: Uuid::nil(),
+                block_type: PLAIN,
+                parent: BlockParent::Block(folder),
                 linked: true,
             }
         )],

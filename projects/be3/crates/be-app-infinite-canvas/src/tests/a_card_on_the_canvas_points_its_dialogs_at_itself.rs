@@ -25,7 +25,7 @@ fn a_card_on_the_canvas_points_its_dialogs_at_itself() {
     let card = editor
         .children()
         .iter()
-        .find(|child| child.content.block_id() == Some(counter.into_bytes()))
+        .find(|child| child.content.block_id() == Some(counter))
         .cloned()
         .expect("the card is placed");
     assert_eq!(

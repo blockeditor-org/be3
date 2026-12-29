@@ -58,10 +58,10 @@ impl ViewHandler for CountedViews {
 fn opening(instance: EditorInstanceId) -> Opening {
     Opening {
         instance,
-        editor: [6; 16],
-        account_id: [3; 16],
-        organization_id: [4; 16],
-        client_id: [5; 16],
+        editor: Uuid::from_bytes([6; 16]),
+        account_id: Uuid::from_bytes([3; 16]),
+        organization_id: Uuid::from_bytes([4; 16]),
+        client_id: Uuid::from_bytes([5; 16]),
         settings: Vec::new(),
         offers_share: true,
         context: be_sdk_api::EditorContext {
@@ -69,8 +69,8 @@ fn opening(instance: EditorInstanceId) -> Opening {
             ..Default::default()
         },
         kind: OpeningKind::Block(OpenBlock {
-            block_id: [instance.0 as u8; 16],
-            block_type: [2; 16],
+            block_id: Uuid::from_bytes([instance.0 as u8; 16]),
+            block_type: Uuid::from_bytes([2; 16]),
             view_block: None,
             page_origin: String::new(),
             host_palette: false,

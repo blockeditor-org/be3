@@ -11,8 +11,8 @@ fn the_store_refuses_a_call_before_it_is_dispatched() {
         INSTANCE,
         Call::Act {
             reply: reply(4),
-            block: Uuid::from_u128(1).into_bytes(),
-            command: BlockCommand::SetParent(BlockLocation::Root),
+            block: Uuid::from_u128(1),
+            command: BlockCommand::SetParent(BlockParent::Root),
         },
     );
     assert_eq!(

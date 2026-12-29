@@ -1,6 +1,6 @@
 use super::*;
 use be_sdk_beui::be_block_content::{ARTIFACT, BlockContent};
-use be_sdk_beui::{Artifact, Artifacts, DialogAnswer, SavedFile};
+use be_sdk_beui::{Artifacts, DialogAnswer, OpenArtifact, SavedFile};
 use be_sdk_test::HostCall;
 use be_type_image::ImageContent;
 
@@ -69,7 +69,7 @@ fn a_png_exported_to_the_workspace_follows_the_canvas() {
     let open = |open: fn(Artifacts, Vec<u8>) -> BeuiTest<CanvasRoot>| {
         let artifacts = Artifacts::new(
             EditorHost::default(),
-            Artifact {
+            OpenArtifact {
                 block_id: image.id,
                 block_type: ImageContent::CONTENT_TYPE,
                 source: canvas,

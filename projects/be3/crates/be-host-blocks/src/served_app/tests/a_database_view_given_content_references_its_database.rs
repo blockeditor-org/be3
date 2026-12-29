@@ -25,8 +25,8 @@ fn a_database_view_given_content_references_its_database() {
     let mut editor = Editor::open(view, DatabaseViewContent::CONTENT_TYPE);
     let written = editor.ask(|| {
         blocks::write_content(
-            view.into_bytes(),
-            DatabaseViewContent::CONTENT_TYPE.into_bytes(),
+            view,
+            DatabaseViewContent::CONTENT_TYPE,
             DatabaseViewContent::new(&DatabaseView::of(database)).written(),
         )
     });

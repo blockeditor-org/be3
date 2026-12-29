@@ -31,7 +31,7 @@ fn a_member_is_admitted_hears_its_host_and_goes_when_revoked() {
 
     let joined = MemberEvent::Joined(JoinedMember {
         member,
-        account: player.account().into_bytes(),
+        account: player.account(),
         level: be_sdk_api::AccessLevel::Join,
     });
     let heard = queued_until("heard the player join", block, |events| events.len() >= 2);

@@ -29,12 +29,12 @@ fn the_share_dialog_says_where_each_persons_access_comes_from() {
             HostCall::ListAccess {
                 reply,
                 block: asked,
-            } if asked == block.into_bytes() => Some(reply),
+            } if asked == block => Some(reply),
             _ => None,
         })
         .expect("opening the share dialog asks who can open the block");
     let person = |name: &str, effective: AccessLevel, source: Uuid| AccessGrant {
-        account: Uuid::from_u128(0x5a_0100 + u128::from(name.as_bytes()[0])).into_bytes(),
+        account: Uuid::from_u128(0x5a_0100 + u128::from(name.as_bytes()[0])),
         email: format!("{}@example.org", name.to_lowercase()),
         display_name: name.to_owned(),
         administrator: false,
@@ -42,7 +42,7 @@ fn the_share_dialog_says_where_each_persons_access_comes_from() {
         granted: None,
         inherited: effective,
         effective,
-        source: Some(source.into_bytes()),
+        source: Some(source),
         waiting: false,
         through_link: false,
         guest: false,
@@ -52,7 +52,7 @@ fn the_share_dialog_says_where_each_persons_access_comes_from() {
         Ok(AccessListing {
             grants: vec![
                 AccessGrant {
-                    account: me.into_bytes(),
+                    account: me,
                     ..person("Me", AccessLevel::Manage, team)
                 },
                 person("Ada", AccessLevel::Edit, team),

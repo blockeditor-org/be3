@@ -16,7 +16,7 @@ fn a_terminal_of_a_sandbox_no_longer_listed_can_be_removed() {
         HostCall::RemoveAgent { reply, agent } => Ok((reply, agent)),
         call => Err(call),
     });
-    assert_eq!(removed, agent.into_bytes());
+    assert_eq!(removed, agent);
     boat.test.answer(reply, Ok(()));
     boat.test.run();
     assert!(

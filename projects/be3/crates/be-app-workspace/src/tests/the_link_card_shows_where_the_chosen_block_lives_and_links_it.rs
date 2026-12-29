@@ -1,4 +1,4 @@
-use be_sdk_beui::{BlockLocation, PickedBlock};
+use be_sdk_beui::{BlockParent, PickedBlock};
 
 use super::*;
 
@@ -10,7 +10,7 @@ fn the_link_card_shows_where_the_chosen_block_lives_and_links_it() {
     let (notes, other) = (Uuid::new_v4(), Uuid::new_v4());
     show(&mut fixture, other, None);
     show(&mut fixture, notes, None);
-    let mut fixture = picking(&fixture, filter(), BlockLocation::Block(notes.into_bytes()));
+    let mut fixture = picking(&fixture, filter(), BlockParent::Block(notes));
     fixture.settle();
     fixture.test.click("picker.link-existing");
     fixture.settle();
@@ -32,8 +32,8 @@ fn the_link_card_shows_where_the_chosen_block_lives_and_links_it() {
     assert_eq!(
         fixture.test.take_picked(),
         vec![Ok(Some(PickedBlock {
-            block_id: places.minutes.into_bytes(),
-            block_type: SHOWN_TYPE.into_bytes(),
+            block_id: places.minutes,
+            block_type: SHOWN_TYPE,
             linked: true,
             name: Some("Minutes".to_owned()),
             placed: false,

@@ -1,4 +1,5 @@
 use super::*;
+use uuid::Uuid;
 
 mod a_frame_with_no_app_to_wait_for_asks_the_host_nothing;
 mod a_list_that_changes_after_its_frame_wants_another_until_that_reconciles_it;
@@ -62,8 +63,8 @@ fn editor(key: u64) -> HeadlessEditor {
         app: "be3.counter".to_owned(),
         module: "counter.wasm".to_owned(),
         role: be_wasm_stack_api::HeadlessRole::Host {
-            block: [key as u8; 16],
-            host: [9; 16],
+            block: Uuid::from_bytes([key as u8; 16]),
+            host: uuid::Uuid::from_bytes([9; 16]),
         },
     }
 }

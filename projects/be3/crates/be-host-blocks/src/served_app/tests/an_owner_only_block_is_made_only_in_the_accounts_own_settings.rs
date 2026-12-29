@@ -46,22 +46,25 @@ fn an_owner_only_block_is_made_only_in_the_accounts_own_settings() {
     }
 
     let mut editor = Editor::open(folder, CounterContent::CONTENT_TYPE);
-    let mut make = |parent: BlockLocation| {
+    let mut make = |parent: be_sdk_api::BlockParent| {
         editor
             .ask(|| {
                 blocks::create_block(
-                    Uuid::now_v7().into_bytes(),
-                    CounterContent::CONTENT_TYPE.into_bytes(),
+                    Uuid::now_v7(),
+                    CounterContent::CONTENT_TYPE,
                     parent,
-                    Vec::new(),
+                    Default::default(),
                     None,
                     true,
                 )
             })
             .take()
     };
-    let within = |block: Uuid| BlockLocation::Block(block.into_bytes());
-    assert_eq!(make(BlockLocation::Root), Some(Err(OpError::Denied)));
+    let within = |block: Uuid| be_sdk_api::BlockParent::Block(block);
+    assert_eq!(
+        make(be_sdk_api::BlockParent::Root),
+        Some(Err(OpError::Denied))
+    );
     assert_eq!(make(within(folder)), Some(Err(OpError::Denied)));
     assert_eq!(make(within(hers)), Some(Err(OpError::Denied)));
     assert_eq!(make(within(own)), Some(Ok(())));

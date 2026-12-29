@@ -2,10 +2,9 @@ use std::collections::BTreeSet;
 
 use be_sdk_api::BlockCommand;
 use be_sdk_api::EditorInstanceId;
-use be_sdk_api::blocks::BlockHistory;
-use be_sdk_api::blocks::BlockValue;
 use be_sdk_api::blocks::OpenRequest;
 use be_sdk_api::blocks::embed::Call;
+use be_sdk_api::blocks::{BlockHistory, BlockSubject, BlockValue};
 use be_sdk_api::ops::OpError;
 use be_sdk_api::ops::OpId;
 use be_sdk_app_host::{
@@ -32,7 +31,7 @@ pub(crate) struct Link {
     held: EditorBlocks,
     /// The latest value the test set of each subject it sets, which a watch opened later starts
     /// with.
-    values: Vec<(Subject, BlockValue)>,
+    values: Vec<(BlockSubject, BlockValue)>,
     pub(crate) sent: Vec<Sent>,
 }
 
@@ -76,7 +75,6 @@ impl BlockStore for Linked<'_> {
         match command {
             BlockCommand::SetParent(parent) => self.store.set_parent(block, parent),
             BlockCommand::Define { key, value, .. } => {
-                let key = Uuid::from_bytes(key);
                 self.store.define(block, key, value.clone());
                 self.link.sent.push(Sent::Define(block, key, value));
             }
@@ -91,8 +89,8 @@ impl BlockStore for Linked<'_> {
     fn create_block(&mut self, _: EditorInstanceId, created: Created) -> Result<bool, OpError> {
         let author = self.author.ok_or(OpError::Denied)?;
         self.store.create_block(
-            created.block.into_bytes(),
-            created.block_type.into_bytes(),
+            created.block,
+            created.block_type,
             created.parent,
             created.defined,
             created.content,
@@ -112,13 +110,13 @@ impl BlockStore for Linked<'_> {
     ) -> Result<bool, OpError> {
         let author = self.author.ok_or(OpError::Denied)?;
         self.store.create_block(
-            created.block.into_bytes(),
-            Uuid::nil().into_bytes(),
+            created.block,
+            Uuid::nil(),
             created.parent,
             be_sdk_beui::be_block_content::BlockMetadata::named(&created.name)
                 .defined
                 .iter()
-                .map(|(key, value)| (key.into_bytes(), value.clone()))
+                .map(|(key, value)| (*key, value.clone()))
                 .collect(),
             None,
             false,
@@ -162,11 +160,14 @@ impl BlockStore for Linked<'_> {
     }
 
     fn watch_opened(&mut self, _: EditorInstanceId, _: OpId, subject: Subject) -> bool {
+        let Subject::Block(subject) = subject else {
+            return true;
+        };
         if let Some((_, value)) = self.link.values.iter().find(|(set, _)| *set == subject) {
             self.link.held.offer(subject, value);
-        } else if let Subject::History(_) = subject {
+        } else if let BlockSubject::History(_) = subject {
             // The host answers for any block, one with nothing to undo too.
-            let nothing = BlockValue::History(history(Default::default()));
+            let nothing = BlockValue::History(BlockHistory::default());
             self.link.held.offer(subject, &nothing);
         }
         true
@@ -197,29 +198,26 @@ impl Link {
             self.instance,
             subjects()
                 .filter_map(|subject| match subject {
-                    Subject::Head(block) => Some(block),
+                    BlockSubject::Head(block) => Some(block),
                     _ => None,
                 })
                 .collect::<BTreeSet<_>>(),
         );
-        let queries = |of: fn(Subject) -> Option<be_sdk_api::BlockQuery>| -> Vec<_> {
-            let queries: BTreeSet<_> = subjects()
-                .filter_map(of)
-                .map(be_sdk_beui::BlockQuery::decode)
-                .collect();
+        let queries = |of: fn(BlockSubject) -> Option<be_sdk_api::BlockQuery>| -> Vec<_> {
+            let queries: BTreeSet<_> = subjects().filter_map(of).collect();
             queries.into_iter().collect()
         };
         store.watch_queries(
             self.instance,
             queries(|subject| match subject {
-                Subject::Blocks(query) => Some(query),
+                BlockSubject::Blocks(query) => Some(query),
                 _ => None,
             }),
         );
         store.watch_sizes(
             self.instance,
             queries(|subject| match subject {
-                Subject::Sizes(query) => Some(query),
+                BlockSubject::Sizes(query) => Some(query),
                 _ => None,
             }),
         );
@@ -247,26 +245,26 @@ impl Link {
         blocks::ended(&mut self.linked(store, None), op);
     }
 
-    pub(crate) fn offer_history(&mut self, block: Uuid, history: &BlockHistory) {
-        self.set(Subject::History(block), BlockValue::History(*history));
+    pub(crate) fn offer_history(&mut self, block: Uuid, history: BlockHistory) {
+        self.set(BlockSubject::History(block), BlockValue::History(history));
     }
 
     pub(crate) fn offer_artifact(&mut self, block: Uuid, state: Option<be_sdk_api::ArtifactState>) {
-        self.set(Subject::Artifact(block), BlockValue::Artifact(state));
+        self.set(BlockSubject::Artifact(block), BlockValue::Artifact(state));
     }
 
     pub(crate) fn offer_version(&mut self, status: &be_sdk_api::VersionStatus) {
-        self.set(Subject::Version, BlockValue::Version(status.clone()));
+        self.set(BlockSubject::Version, BlockValue::Version(status.clone()));
     }
 
     pub(crate) fn offer_members(
         &mut self,
         members: Result<Vec<be_sdk_api::BlockMember>, be_sdk_api::Failure>,
     ) {
-        self.set(Subject::Members, BlockValue::Members(members));
+        self.set(BlockSubject::Members, BlockValue::Members(members));
     }
 
-    fn set(&mut self, subject: Subject, value: BlockValue) {
+    fn set(&mut self, subject: BlockSubject, value: BlockValue) {
         self.held.offer(subject, &value);
         self.values.retain(|(set, _)| *set != subject);
         self.values.push((subject, value));
@@ -274,7 +272,7 @@ impl Link {
 
     /// Each watch the editor holds open, by its op, with what it watches.
     #[cfg(test)]
-    pub(crate) fn watching(&self) -> Vec<(OpId, Subject)> {
+    pub(crate) fn watching(&self) -> Vec<(OpId, BlockSubject)> {
         self.held.watches().collect()
     }
 
@@ -288,35 +286,21 @@ impl Link {
         });
         for (block, head) in outgoing.heads {
             self.held.offer(
-                Subject::Head(block),
+                BlockSubject::Head(block),
                 &BlockValue::Head(head.map_err(be_sdk_api::Failure::Failed)),
             );
         }
         for (query, listed) in outgoing.listings {
-            self.held.offer(
-                Subject::Blocks(query.encode()),
-                &BlockValue::Blocks(Ok(listed)),
-            );
+            self.held
+                .offer(BlockSubject::Blocks(query), &BlockValue::Blocks(Ok(listed)));
         }
         for (query, sizes) in outgoing.sizes {
-            self.held.offer(
-                Subject::Sizes(query.encode()),
-                &BlockValue::Sizes(Ok(sizes)),
-            );
+            self.held
+                .offer(BlockSubject::Sizes(query), &BlockValue::Sizes(Ok(sizes)));
         }
         let waiting = wire.waiting();
         for (op, value) in blocks::answers(&mut self.linked(store, None), &waiting) {
             wire.answer_watch(op, value);
         }
-    }
-}
-
-pub(crate) fn history(history: be_sdk_beui::BlockHistory) -> BlockHistory {
-    BlockHistory {
-        head: history.head,
-        can_undo: history.can_undo,
-        can_redo: history.can_redo,
-        restarted_at: history.restarted_at,
-        lost_edits: history.lost_edits,
     }
 }

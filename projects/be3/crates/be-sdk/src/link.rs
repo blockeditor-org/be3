@@ -7,11 +7,8 @@ use std::{
 
 use be_sdk_api::BlockCommand;
 use be_sdk_api::EditorInstanceId;
-use be_sdk_api::blocks::BlockSubject;
-use be_sdk_api::blocks::BlockValue;
-use be_sdk_api::blocks::OpenRequest as WireOpen;
 use be_sdk_api::blocks::guest as blocks;
-use be_sdk_api::blocks::{ShowBlock, ShowRequest};
+use be_sdk_api::blocks::{BlockSubject, BlockValue, ShowRequest};
 use be_sdk_api::ops::Window;
 use be_sdk_api::ops::guest::Pending;
 use be_sdk_api::ops::guest::spawn;
@@ -19,10 +16,7 @@ use be_sdk_api::{HoldsSecrets, ReplicaFrame};
 use be_sdk_type_guest::editor::{FromEditor, ToEditor};
 use uuid::Uuid;
 
-use crate::{
-    BlockQuery, EditorHost, GraphCommand,
-    host::{ArtifactState, BlockHistory, BlockMember, OpenRequest, StoredHead},
-};
+use crate::{EditorHost, GraphCommand};
 
 struct Held {
     content_type: Uuid,
@@ -37,95 +31,39 @@ pub(crate) struct Link {
     instance: Option<EditorInstanceId>,
     own: Option<(Uuid, Uuid)>,
     replicas: HashMap<Uuid, Held>,
-    watches: BTreeMap<Subject, Rc<blocks::BlockWatch>>,
+    watches: BTreeMap<BlockSubject, Rc<blocks::BlockWatch>>,
     searches: BTreeMap<crate::Search, Rc<blocks::SearchWatch>>,
     shows: Option<Rc<blocks::ShowRequests>>,
     /// Whether its editor closes, so what is left goes now, however far past the window.
     closing: bool,
 }
 
-/// What one `block-watch` follows (`block-subject`).
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(crate) enum Subject {
-    Blocks(BlockQuery),
-    Sizes(BlockQuery),
-    History(Uuid),
-    Head(Uuid),
-    Artifact(Uuid),
-    Version,
-    Members,
-}
-
-impl Subject {
-    fn encode(self) -> BlockSubject {
-        match self {
-            Self::Blocks(query) => BlockSubject::Blocks(query.encode()),
-            Self::Sizes(query) => BlockSubject::Sizes(query.encode()),
-            Self::History(block) => BlockSubject::History(block.into_bytes()),
-            Self::Head(block) => BlockSubject::Head(block.into_bytes()),
-            Self::Artifact(block) => BlockSubject::Artifact(block.into_bytes()),
-            Self::Version => BlockSubject::Version,
-            Self::Members => BlockSubject::Members,
+/// Hands `value`, what a watch of `subject` answered, to the editor's host.
+fn deliver(host: &EditorHost, subject: BlockSubject, value: BlockValue) {
+    match (subject, value) {
+        (BlockSubject::Blocks(query), BlockValue::Blocks(Ok(listed))) => {
+            let listed = listed.into_iter().map(crate::BlockInfo::decode);
+            host.set_blocks(query, listed.collect());
         }
-    }
-
-    /// Hands `value` to the editor's host, when it is a value of this subject.
-    fn deliver(self, host: &EditorHost, value: BlockValue) {
-        match (self, value) {
-            (Self::Blocks(query), BlockValue::Blocks(Ok(listed))) => host.set_blocks(
-                query,
-                listed.into_iter().map(crate::BlockInfo::decode).collect(),
-            ),
-            (Self::Blocks(query), BlockValue::Blocks(Err(error))) => {
-                host.fail_blocks(query, error.to_string());
-            }
-            (Self::Blocks(query), BlockValue::Waiting) => host.await_blocks(query),
-            (Self::Sizes(query), BlockValue::Sizes(sizes)) => host.set_sizes(
-                query,
-                sizes
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|size| (Uuid::from_bytes(size.block_id), size.into())),
-            ),
-            (Self::History(block), BlockValue::History(history)) => host.set_history(
-                block,
-                BlockHistory {
-                    head: history.head,
-                    can_undo: history.can_undo,
-                    can_redo: history.can_redo,
-                    restarted_at: history.restarted_at,
-                    lost_edits: history.lost_edits,
-                },
-            ),
-            (Self::Head(block), BlockValue::Head(head)) => host.set_head(
-                block,
-                head.map(|head| {
-                    head.map(|head| StoredHead {
-                        commit: head.commit,
-                        content_type: Uuid::from_bytes(head.content_type),
-                        bytes: head.bytes,
-                    })
-                }),
-            ),
-            (Self::Artifact(block), BlockValue::Artifact(state)) => host.set_artifact(
-                block,
-                state.map(|state| ArtifactState {
-                    block_id: block,
-                    source_type: Uuid::from_bytes(state.source_type),
-                    source: Uuid::from_bytes(state.source),
-                    summary: state.summary,
-                    error: state.error,
-                    regenerating: state.regenerating,
-                }),
-            ),
-            (Self::Version, BlockValue::Version(status)) => host.set_version_status(status),
-            (Self::Members, BlockValue::Members(members)) => host.set_members(
-                members.map(|members| members.into_iter().map(BlockMember::decode).collect()),
-            ),
-            (subject, value) => {
-                if cfg!(debug_assertions) {
-                    panic!("the host answered a watch of {subject:?} with {value:?}");
-                }
+        (BlockSubject::Blocks(query), BlockValue::Blocks(Err(error))) => {
+            host.fail_blocks(query, error.to_string());
+        }
+        (BlockSubject::Blocks(query), BlockValue::Waiting) => host.await_blocks(query),
+        (BlockSubject::Sizes(query), BlockValue::Sizes(sizes)) => {
+            host.set_sizes(query, sizes.unwrap_or_default());
+        }
+        (BlockSubject::History(block), BlockValue::History(history)) => {
+            host.set_history(block, history);
+        }
+        (BlockSubject::Head(block), BlockValue::Head(head)) => host.set_head(block, head),
+        (BlockSubject::Artifact(block), BlockValue::Artifact(state)) => {
+            host.set_artifact(block, state);
+        }
+        (BlockSubject::Version, BlockValue::Version(status)) => host.set_version_status(status),
+        (BlockSubject::Members, BlockValue::Members(members)) => host.set_members(members),
+        (subject, value) => {
+            if cfg!(debug_assertions) {
+                panic!("the host answered a watch of {subject:?} with {value:?}");
             }
         }
     }
@@ -191,14 +129,13 @@ impl Link {
         self.watch(host);
         self.send_frames(host);
         for replaced in host.take_replaced_content() {
-            let (block, content_type) = (
-                replaced.block.into_bytes(),
-                replaced.content_type.into_bytes(),
-            );
-            self.under(|| blocks::write_content(block, content_type, replaced.content).detach());
+            self.under(|| {
+                blocks::write_content(replaced.block, replaced.content_type, replaced.content)
+                    .detach()
+            });
         }
         for open in host.take_opens() {
-            self.under(|| blocks::open_block(request_of(open)).detach());
+            self.under(|| blocks::open_block(open).detach());
         }
     }
 
@@ -218,14 +155,14 @@ impl Link {
         if let Some(wanted) = host.take_block_subjects() {
             let parent = self.instance;
             reconcile(&mut self.watches, &wanted, |subject| {
-                let watch = Rc::new(under(parent, || blocks::BlockWatch::new(subject.encode())));
+                let watch = Rc::new(under(parent, || blocks::BlockWatch::new(subject)));
                 let host = host.clone();
                 follow(
                     host.waker(),
                     &watch,
                     blocks::BlockWatch::next,
                     move |value| {
-                        subject.deliver(&host, value);
+                        deliver(&host, subject, value);
                     },
                 );
                 watch
@@ -239,10 +176,7 @@ impl Link {
                     continue;
                 }
                 let watch = Rc::new(under(parent, || {
-                    blocks::SearchWatch::new(
-                        search.text.clone(),
-                        search.within.map(Uuid::into_bytes),
-                    )
+                    blocks::SearchWatch::new(search.text.clone(), search.within)
                 }));
                 let (host, asked) = (host.clone(), search.clone());
                 follow(
@@ -250,7 +184,7 @@ impl Link {
                     &watch,
                     blocks::SearchWatch::next,
                     move |results| {
-                        host.set_search(asked.clone(), crate::SearchResults::decode(results));
+                        host.set_search(asked.clone(), results);
                     },
                 );
                 self.searches.insert(search, watch);
@@ -266,23 +200,9 @@ impl Link {
                 move |requests| {
                     for request in requests {
                         match request {
-                            ShowRequest::Block(ShowBlock { open, from }) => {
-                                host.show_block(crate::ShowRequest {
-                                    block_id: Uuid::from_bytes(open.block_id),
-                                    block_type: Uuid::from_bytes(open.block_type),
-                                    via: open.via.map(Uuid::from_bytes),
-                                    editor: open.editor.map(Uuid::from_bytes),
-                                    from: from.map(Uuid::from_bytes),
-                                    keyboard: open.keyboard,
-                                })
-                            }
+                            ShowRequest::Block(show) => host.show_block(show),
                             ShowRequest::Panel(panel) => host.show_panel(panel),
-                            ShowRequest::History(history) => {
-                                host.history_requested(crate::HistoryRequest {
-                                    block_id: Uuid::from_bytes(history.block_id),
-                                    commit: history.commit,
-                                });
-                            }
+                            ShowRequest::History(history) => host.history_requested(history),
                         }
                     }
                 },
@@ -300,9 +220,7 @@ impl Link {
             return;
         }
         let parent = self.instance;
-        let replica = under(parent, || {
-            blocks::Replica::new(block.into_bytes(), content_type.into_bytes())
-        });
+        let replica = under(parent, || blocks::Replica::new(block, content_type));
         let mut frames = replica.frames();
         let secrets = Rc::new(Cell::new(HoldsSecrets(false)));
         let heard = Rc::clone(&secrets);
@@ -394,14 +312,7 @@ pub(crate) fn send_graph(instance: Option<EditorInstanceId>, host: &EditorHost) 
                 content,
                 owner_only,
             } => under(instance, || {
-                blocks::create_block(
-                    id.into_bytes(),
-                    block_type.into_bytes(),
-                    parent.encode(),
-                    crate::graph::wire_entries(&defined),
-                    content,
-                    owner_only,
-                )
+                blocks::create_block(id, block_type, parent, defined, content, owner_only)
             }),
             GraphCommand::CreateOfFile {
                 id,
@@ -409,10 +320,10 @@ pub(crate) fn send_graph(instance: Option<EditorInstanceId>, host: &EditorHost) 
                 name,
                 stored,
             } => under(instance, || {
-                blocks::create_block_of_file(id.into_bytes(), parent.encode(), name, stored)
+                blocks::create_block_of_file(id, parent, name, stored)
             }),
             GraphCommand::SetParent { id, parent } => {
-                act(instance, id, BlockCommand::SetParent(parent.encode()));
+                act(instance, id, BlockCommand::SetParent(parent));
                 continue;
             }
             GraphCommand::Define {
@@ -421,9 +332,8 @@ pub(crate) fn send_graph(instance: Option<EditorInstanceId>, host: &EditorHost) 
                 key,
                 value,
             } => {
-                let (change, key) = (change.map(Uuid::into_bytes), key.into_bytes());
                 let defined = under(instance, || {
-                    blocks::act(id.into_bytes(), BlockCommand::Define { change, key, value })
+                    blocks::act(id, BlockCommand::Define { change, key, value })
                 });
                 let host = host.clone();
                 spawn(async move {
@@ -447,24 +357,11 @@ pub(crate) fn send_graph(instance: Option<EditorInstanceId>, host: &EditorHost) 
 }
 
 fn act(instance: Option<EditorInstanceId>, block: Uuid, command: BlockCommand) {
-    under(instance, || {
-        blocks::act(block.into_bytes(), command).detach()
-    });
+    under(instance, || blocks::act(block, command).detach());
 }
 
 fn under<R>(instance: Option<EditorInstanceId>, run: impl FnOnce() -> R) -> R {
     crate::asked::asking(instance, run)
-}
-
-fn request_of(open: OpenRequest) -> WireOpen {
-    WireOpen {
-        block_id: open.block_id.into_bytes(),
-        block_type: open.block_type.into_bytes(),
-        via: open.via.map(Uuid::into_bytes),
-        editor: open.editor.map(Uuid::into_bytes),
-        at: open.at,
-        keyboard: open.keyboard,
-    }
 }
 
 #[cfg(test)]

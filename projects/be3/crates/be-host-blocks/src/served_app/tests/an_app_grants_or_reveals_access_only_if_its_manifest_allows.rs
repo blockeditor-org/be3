@@ -16,21 +16,21 @@ fn an_app_grants_or_reveals_access_only_if_its_manifest_allows() {
     let made = Uuid::now_v7();
     let mut editor = Editor::open(own, CounterContent::CONTENT_TYPE);
     assert_eq!(
-        editor.create(made, BlockLocation::Root, Vec::new()),
+        editor.create(made, BlockParent::Root, Default::default()),
         Some(Ok(()))
     );
     // One the host refuses to make, under a block it cannot edit, is not the app's to open.
     let refused = Uuid::now_v7();
-    let unknown = BlockLocation::Block(Uuid::new_v4().into_bytes());
+    let unknown = BlockParent::Block(Uuid::new_v4());
     assert_eq!(
-        editor.create(refused, unknown, Vec::new()),
+        editor.create(refused, unknown, Default::default()),
         Some(Err(OpError::Denied))
     );
 
     let someone = Uuid::new_v4();
     let anyone = be_block_graph::ANYONE_INSIDE;
     let set = |editor: &mut Editor, block: Uuid, account: Uuid, access| {
-        editor.denied(|| services::set_access(block.into_bytes(), account.into_bytes(), access))
+        editor.denied(|| services::set_access(block, account, access))
     };
     for (block, account, access) in [
         (own, someone, AccessLevel::Edit),
@@ -48,16 +48,15 @@ fn an_app_grants_or_reveals_access_only_if_its_manifest_allows() {
             "gave {account} {access:?} of {block}, of its own {own} and the {made} it made"
         );
     }
-    let id = own.into_bytes();
     let view = AccessLevel::View;
     let members = be_sdk_api::LinkAdmits::Members;
-    assert!(editor.denied(|| services::list_access(id)));
-    assert!(editor.denied(|| services::transfer_ownership(id, someone.into_bytes())));
-    assert!(editor.denied(|| services::accept_ownership(id)));
-    assert!(editor.denied(|| services::list_share_links(id)));
-    assert!(editor.denied(|| services::make_share_link(id, view, members)));
-    assert!(editor.denied(|| services::revoke_share_link(id, "link".to_owned())));
-    assert!(editor.denied(|| services::make_contact_link(id, view)));
+    assert!(editor.denied(|| services::list_access(own)));
+    assert!(editor.denied(|| services::transfer_ownership(own, someone)));
+    assert!(editor.denied(|| services::accept_ownership(own)));
+    assert!(editor.denied(|| services::list_share_links(own)));
+    assert!(editor.denied(|| services::make_share_link(own, view, members)));
+    assert!(editor.denied(|| services::revoke_share_link(own, "link".to_owned())));
+    assert!(editor.denied(|| services::make_contact_link(own, view)));
 
     assert!(
         !set(&mut editor, made, anyone, AccessLevel::View),

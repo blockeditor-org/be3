@@ -75,7 +75,7 @@ impl AppCatalog {
 /// editor that edits nothing, a block viewed through itself (a session's).
 pub fn edits(edits: Edits, block: EditorBlock) -> bool {
     match edits {
-        Edits::Type(edited) => Uuid::from_bytes(edited) == block.block_type,
+        Edits::Type(edited) => edited == block.block_type,
         Edits::Any => true,
         Edits::Nothing => block.view_block == Some(block.id),
     }
@@ -93,7 +93,7 @@ pub fn editor_app(
             manifest
                 .editors
                 .iter()
-                .map(move |editor| (manifest, Uuid::from_bytes(editor.id), editor.edits))
+                .map(move |editor| (manifest, editor.id, editor.edits))
         }),
         block,
         named,
@@ -116,7 +116,7 @@ pub fn choose<'a>(
         .or_else(|| {
             editors
                 .clone()
-                .find(|(_, _, kind)| *kind == Edits::Type(block.block_type.into_bytes()))
+                .find(|(_, _, kind)| *kind == Edits::Type(block.block_type))
         })?;
     Some((Arc::clone(chosen.0), chosen.1))
 }
@@ -129,11 +129,11 @@ pub fn to_spawn(
     hosts_windows: bool,
 ) -> be_wasm_stack_api::EditorApp {
     use be_wasm_stack_api::PanMode;
-    let manifest = app.editor(editor.into_bytes());
+    let manifest = app.editor(editor);
     be_wasm_stack_api::EditorApp {
         app: app.identity.id.clone(),
         module: app.entry_point.clone(),
-        editor: editor.into_bytes(),
+        editor,
         name: app.identity.name.clone(),
         preview: manifest
             .is_some_and(|editor| editor.views.contains(&be_sdk_api::ParentView::Preview)),

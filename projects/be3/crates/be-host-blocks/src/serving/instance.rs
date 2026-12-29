@@ -186,9 +186,7 @@ impl Serving {
         }
         match answer {
             EditorAnswer::Created(created) => {
-                let created = created
-                    .map(Uuid::from_bytes)
-                    .map_err(|failure| failure.to_string());
+                let created = created.map_err(|failure| failure.to_string());
                 host.emit(&self.app_id, instance, ServedEvent::Created(created));
             }
             EditorAnswer::Regenerated(outcome) => {
@@ -213,7 +211,7 @@ impl Serving {
         if !self.blocks.contains_key(&instance) {
             return Vec::new();
         }
-        let block = self.local(instance, block.into_bytes());
+        let block = self.local(instance, block);
         vec![Outbound::Event(
             instance,
             EditorEvent::ShowDialog(DialogRequest { block, dialog }),
@@ -301,7 +299,7 @@ impl Serving {
                     AccessLevel::Edit => Some(Access::Edit),
                     AccessLevel::Manage => None,
                 };
-                be_host_stack::simulate_access(Uuid::from_bytes(block), access);
+                be_host_stack::simulate_access(block, access);
                 true
             }
             call @ (DebugCall::DebugTemplatesWatchNew { .. }

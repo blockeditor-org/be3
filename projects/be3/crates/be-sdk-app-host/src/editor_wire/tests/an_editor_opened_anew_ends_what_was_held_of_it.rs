@@ -31,7 +31,9 @@ fn an_editor_opened_anew_ends_what_was_held_of_it() {
     let ended = Rc::new(RefCell::new(None));
     let told = Rc::clone(&ended);
     let watch = holding.under(|| {
-        let watch = Rc::new(BlockWatch::new(BlockSubject::History([7; 16])));
+        let watch = Rc::new(BlockWatch::new(BlockSubject::History(Uuid::from_bytes(
+            [7; 16],
+        ))));
         let waiting = Rc::clone(&watch);
         spawn(async move { *told.borrow_mut() = Some(waiting.next().await.map(drop)) });
         watch

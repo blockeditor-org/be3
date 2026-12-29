@@ -29,22 +29,16 @@ fn the_menu_of_one_of_several_selected_rows_acts_on_them_all() {
             }
             _ => None,
         });
-    assert_eq!(
-        cut,
-        Some((
-            vec![first.id.into_bytes(), second.id.into_bytes()],
-            folder.id.into_bytes()
-        ))
-    );
+    assert_eq!(cut, Some((vec![first.id, second.id], folder.id)));
 
     fixture.choose(first.id, "Delete");
     let deleted = |block: Uuid| {
         (
             block,
             BlockCommand::Delete {
-                change: [0; 16],
-                block_type: PLAIN.into_bytes(),
-                source: BlockParent::Block(folder.id).encode(),
+                change: Uuid::nil(),
+                block_type: PLAIN,
+                source: BlockParent::Block(folder.id),
             },
         )
     };

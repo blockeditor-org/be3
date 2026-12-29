@@ -13,8 +13,8 @@ fn opening_the_remaps_makes_them_with_the_remapper_and_opens_them() {
         types: Vec::new(),
         templates: Vec::new(),
         editors: vec![EditorDescriptor {
-            editor: *remapper.as_bytes(),
-            edits: be_sdk_beui::Edits::Type(*InputRemapper::CONTENT_TYPE.as_bytes()),
+            editor: remapper,
+            edits: be_sdk_beui::Edits::Type(InputRemapper::CONTENT_TYPE),
             name: "Input Remaps".to_owned(),
             icon_codepoint: String::new(),
             extensions: Vec::new(),

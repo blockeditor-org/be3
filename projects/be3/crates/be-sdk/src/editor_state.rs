@@ -107,32 +107,30 @@ impl SubregionContent {
     pub fn wire(&self) -> ChildContent {
         match self {
             Self::Block(target) => ChildContent::Block {
-                block_id: target.id.into_bytes(),
-                block_type: target.block_type.into_bytes(),
-                view_block: target.view_block.map(Uuid::into_bytes),
-                editor: target.editor.map(Uuid::into_bytes),
+                block_id: target.id,
+                block_type: target.block_type,
+                view_block: target.view_block,
+                editor: target.editor,
             },
             Self::Host(panel) => ChildContent::Host(*panel),
             Self::Window(window) => ChildContent::Window(*window),
             Self::Creation { editor, template } => ChildContent::Creation {
-                editor: editor.into_bytes(),
+                editor: *editor,
                 template: template.clone(),
             },
-            Self::ArtifactSettings { block } => ChildContent::ArtifactSettings {
-                block_id: block.into_bytes(),
-            },
+            Self::ArtifactSettings { block } => ChildContent::ArtifactSettings { block_id: *block },
             Self::Picker { filter, parent } => ChildContent::Picker {
                 filter: filter.clone(),
-                parent: parent.encode(),
+                parent: *parent,
             },
             Self::DockTab(tab) => ChildContent::DockTab(tab.clone()),
-            Self::Rename(block) => ChildContent::Rename(block.into_bytes()),
+            Self::Rename(block) => ChildContent::Rename(*block),
             Self::Export {
                 block,
                 exporter,
                 settings,
             } => ChildContent::Export {
-                block_id: block.into_bytes(),
+                block_id: *block,
                 request: be_sdk_api::ExportRequest {
                     exporter: exporter.clone(),
                     settings: settings.clone(),

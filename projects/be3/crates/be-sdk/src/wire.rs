@@ -404,7 +404,6 @@ impl Shared {
     fn happened(&self, editor: OpId, instance: EditorInstanceId, event: EditorEvent) {
         match event {
             EditorEvent::ShowDialog(DialogRequest { block, dialog }) => {
-                let block = uuid::Uuid::from_bytes(block);
                 self.call(instance, move |session| session.show_dialog(block, dialog));
             }
             EditorEvent::Reveal(at) => {

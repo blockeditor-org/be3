@@ -74,7 +74,7 @@ fn a_childs_tab_moved_in_its_tree_keeps_the_body_the_root_placed() {
             tree: 1,
             owner: Vec::new(),
             tab: 0,
-            block: DOCKED_CHILD.into_bytes(),
+            block: DOCKED_CHILD,
         }),
     ];
     edit(&mut session, nodes, first);

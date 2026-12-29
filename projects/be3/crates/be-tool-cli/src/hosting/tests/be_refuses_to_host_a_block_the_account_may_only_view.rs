@@ -25,7 +25,7 @@ fn be_refuses_to_host_a_block_the_account_may_only_view() {
     let phrase = be_block_keys::RecoveryPhrase::parse(&credentials.phrase).expect("a phrase");
     let task = HostTask {
         token: Password::from(credentials.token.clone()),
-        account: agent.into_bytes(),
+        account: agent,
         identity: Password::new(phrase.secret().to_bytes().to_vec()),
         ..device.task(block, CounterContent::CONTENT_TYPE)
     };

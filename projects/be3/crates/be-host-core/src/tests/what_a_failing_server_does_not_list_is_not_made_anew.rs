@@ -16,8 +16,8 @@ fn what_a_failing_server_does_not_list_is_not_made_anew() {
     be_host_stack::stop_and_wait();
     drop(core);
     let kept = be_wasm_stack_api::Keeps::Organization(be_wasm_stack_api::KeptOrganization {
-        account: harness.account().into_bytes(),
-        organization: harness.organization().into_bytes(),
+        account: harness.account(),
+        organization: harness.organization(),
     });
     let config = be_host_stack::Config {
         server_url: url,

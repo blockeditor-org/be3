@@ -38,13 +38,16 @@ fn a_workspace_opens_on_its_landing_page() {
     fixture.test.hold(Some(home), kept);
     fixture.settle();
 
-    fixture.host.show_block(be_sdk_beui::ShowRequest {
-        block_id: workspace,
-        block_type: WORKSPACE_TYPE,
-        via: None,
-        editor: None,
+    fixture.host.show_block(be_sdk_beui::ShowBlock {
+        open: be_sdk_beui::OpenRequest {
+            block_id: workspace,
+            block_type: WORKSPACE_TYPE,
+            via: None,
+            editor: None,
+            at: None,
+            keyboard: false,
+        },
         from: None,
-        keyboard: false,
     });
     fixture.settle();
     let shown: Vec<Uuid> = fixture
@@ -52,7 +55,7 @@ fn a_workspace_opens_on_its_landing_page() {
         .children()
         .iter()
         .filter_map(|placement| match placement.content {
-            ChildContent::Block { block_id, .. } => Some(Uuid::from_bytes(block_id)),
+            ChildContent::Block { block_id, .. } => Some(block_id),
             _ => None,
         })
         .collect();

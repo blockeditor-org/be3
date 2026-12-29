@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use super::{
     Content,
-    worker::{PeerMessage, Presence, Shared, Store},
+    worker::{Shared, Store},
 };
 
 pub use be_block_type_host::HOST_EDITOR;
@@ -260,20 +260,7 @@ fn to_editor(shared: &Arc<Mutex<Shared>>, block: Uuid, editor: EditorId, bytes: 
                 held.presence_revision += 1;
                 held.progressed += 1;
                 let revision = held.presence_revision;
-                held.presence.insert(
-                    block,
-                    (
-                        revision,
-                        peers
-                            .into_iter()
-                            .map(|peer| Presence {
-                                client: peer.client,
-                                kind: peer.kind,
-                                value: peer.value,
-                            })
-                            .collect(),
-                    ),
-                );
+                held.presence.insert(block, (revision, peers));
                 held.touch(block);
             }
             Some(ToEditor::PeerMessages(messages)) => {
@@ -281,14 +268,7 @@ fn to_editor(shared: &Arc<Mutex<Shared>>, block: Uuid, editor: EditorId, bytes: 
                     held.peer_message_count += 1;
                     let sequence = held.peer_message_count;
                     let queue = held.peer_messages.entry(block).or_default();
-                    queue.push_back((
-                        sequence,
-                        PeerMessage {
-                            from: message.from,
-                            channel: message.channel,
-                            payload: message.payload,
-                        },
-                    ));
+                    queue.push_back((sequence, message));
                     if queue.len() > super::worker::PEER_MESSAGE_LIMIT {
                         queue.pop_front();
                     }

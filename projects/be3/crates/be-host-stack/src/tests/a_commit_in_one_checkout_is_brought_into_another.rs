@@ -23,7 +23,7 @@ fn a_commit_in_one_checkout_is_brought_into_another() {
     wait_until("listed the edit as a change", |shared| {
         version_status(shared, versioned.checkout).is_some_and(|status| {
             status.changes.len() == 1
-                && status.changes[0].block_id == versioned.note.into_bytes()
+                && status.changes[0].block_id == versioned.note
                 && status.changes[0].kind == VersionChangeKind::Modified
         })
     });

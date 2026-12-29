@@ -50,10 +50,10 @@ fn tiles_in_large_icons_take_drops_as_rows_do() {
         vec![(
             todo.id,
             BlockCommand::Move {
-                change: [0; 16],
-                block_type: PLAIN.into_bytes(),
-                source: BlockParent::Block(outer).encode(),
-                destination: inbox.id.into_bytes(),
+                change: Uuid::nil(),
+                block_type: PLAIN,
+                source: BlockParent::Block(outer),
+                destination: inbox.id,
                 is_reference: false,
             }
         )],
@@ -95,10 +95,10 @@ fn tiles_in_large_icons_take_drops_as_rows_do() {
         vec![(
             todo.id,
             BlockCommand::Reorder {
-                change: [0; 16],
-                from: Some(Uuid::from_u128(7).into_bytes()),
-                parent: outer.into_bytes(),
-                after: Some(inbox.id.into_bytes()),
+                change: Uuid::nil(),
+                from: Some(Uuid::from_u128(7)),
+                parent: outer,
+                after: Some(inbox.id),
             }
         )],
         "the drop asks the folder to put Todo after Inbox, and nothing else"
@@ -132,9 +132,9 @@ fn tiles_in_large_icons_take_drops_as_rows_do() {
         vec![(
             carried,
             BlockCommand::Place {
-                change: [0; 16],
-                block_type: PLAIN.into_bytes(),
-                parent: BlockParent::Block(inbox.id).encode(),
+                change: Uuid::nil(),
+                block_type: PLAIN,
+                parent: BlockParent::Block(inbox.id),
                 linked: false,
             }
         )],

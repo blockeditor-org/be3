@@ -1,5 +1,5 @@
 use be_sdk_beui::be_block_content::BlockContent;
-use be_sdk_beui::{BlockInfo, BlockLocation, PickedBlock};
+use be_sdk_beui::{BlockInfo, BlockParent, PickedBlock};
 use be_type_workspace::FolderContent;
 
 use super::*;
@@ -14,8 +14,8 @@ fn a_folder_picked_is_made_empty_in_its_place_by_no_editor() {
     let info = BlockInfo::new(trips, FolderContent::CONTENT_TYPE, BlockParent::Root);
     fixture.test.store().add_block(info);
     let mut placing = filter();
-    placing.place = Some(BlockLocation::Block(trips.into_bytes()));
-    let mut fixture = picking(&fixture, placing, BlockLocation::Detached);
+    placing.place = Some(BlockParent::Block(trips));
+    let mut fixture = picking(&fixture, placing, BlockParent::Detached);
     fixture.settle();
 
     fixture
@@ -42,8 +42,8 @@ fn a_folder_picked_is_made_empty_in_its_place_by_no_editor() {
     assert_eq!(
         fixture.test.take_picked(),
         vec![Ok(Some(PickedBlock {
-            block_id: made.into_bytes(),
-            block_type: FolderContent::CONTENT_TYPE.into_bytes(),
+            block_id: *made,
+            block_type: FolderContent::CONTENT_TYPE,
             linked: false,
             name: None,
             placed: true,

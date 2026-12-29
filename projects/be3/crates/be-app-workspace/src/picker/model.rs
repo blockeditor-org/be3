@@ -9,7 +9,7 @@ use be_sdk_beui::block_tree::{BlockTree, Listed, TreeBlock, TreeEntry};
 use be_sdk_beui::sections::{is_workspace, shared_with_me, workspaces};
 use be_sdk_beui::{
     BlockFilter, BlockInfo, BlockParent, BlockPick, BlockQuery, ChildId, CreationProgress, Failure,
-    ImportedBlock, PickedBlock, PickerRequest, label_glyph,
+    ImportedBlock, OpenPicker, PickedBlock, label_glyph,
 };
 use be_type_workspace::FolderContent;
 use uuid::Uuid;
@@ -108,15 +108,11 @@ pub(crate) enum PickOutcome {
 }
 
 impl Pick {
-    pub(crate) fn new(request: PickerRequest) -> Self {
-        let place = request
-            .filter
-            .place
-            .map(BlockParent::decode)
-            .and_then(|place| match place {
-                BlockParent::Detached => None,
-                place => Some(place),
-            });
+    pub(crate) fn new(request: OpenPicker) -> Self {
+        let place = request.filter.place.and_then(|place| match place {
+            BlockParent::Detached => None,
+            place => Some(place),
+        });
         Self {
             stage: Stage::Menu,
             filter: request.filter,
@@ -148,17 +144,11 @@ impl Pick {
     }
 
     pub(crate) fn allowed(&self, block_type: Uuid) -> bool {
-        self.filter.block_types.is_empty()
-            || self.filter.block_types.contains(&block_type.into_bytes())
+        self.filter.block_types.is_empty() || self.filter.block_types.contains(&block_type)
     }
 
     pub(crate) fn excluded(&self) -> HashSet<Uuid> {
-        self.filter
-            .excluded
-            .iter()
-            .copied()
-            .map(Uuid::from_bytes)
-            .collect()
+        self.filter.excluded.iter().copied().collect()
     }
 
     pub(crate) fn created_parent(&self) -> BlockParent {
@@ -213,8 +203,8 @@ impl Pick {
             PickAction::Link(id, block_type, name) => {
                 return PickOutcome::Answered(
                     Ok(Some(PickedBlock {
-                        block_id: id.into_bytes(),
-                        block_type: block_type.into_bytes(),
+                        block_id: id,
+                        block_type,
                         linked: true,
                         name: Some(name),
                         placed: false,
@@ -252,7 +242,7 @@ impl Pick {
         match progress {
             CreationProgress::Created(block) => {
                 let block_type = creating.template.block_type;
-                self.made(Uuid::from_bytes(*block), block_type, None)
+                self.made(*block, block_type, None)
             }
             CreationProgress::Failed(error) => {
                 self.creating = None;
@@ -271,9 +261,9 @@ impl Pick {
     ) -> PickOutcome {
         self.importing = None;
         match imported {
-            Ok(Some(imported)) if self.allowed(Uuid::from_bytes(imported.block_type)) => {
-                let block = Uuid::from_bytes(imported.block_id);
-                let block_type = Uuid::from_bytes(imported.block_type);
+            Ok(Some(imported)) if self.allowed(imported.block_type) => {
+                let block = imported.block_id;
+                let block_type = imported.block_type;
                 self.made(block, block_type, imported.name)
             }
             Ok(Some(_)) => {
@@ -296,8 +286,8 @@ impl Pick {
         };
         PickOutcome::Answered(
             Ok(Some(PickedBlock {
-                block_id: block.into_bytes(),
-                block_type: block_type.into_bytes(),
+                block_id: block,
+                block_type,
                 linked: false,
                 name,
                 placed: self.place.is_some(),

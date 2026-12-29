@@ -1,10 +1,11 @@
 use crate::blocks::{OpenRequest, ShowBlock, ShowRequest};
+use uuid::Uuid;
 
 fn shown(block: u8) -> ShowRequest {
     ShowRequest::Block(ShowBlock {
         open: OpenRequest {
-            block_id: [block; 16],
-            block_type: [0; 16],
+            block_id: Uuid::from_bytes([block; 16]),
+            block_type: Uuid::nil(),
             via: None,
             editor: None,
             at: None,

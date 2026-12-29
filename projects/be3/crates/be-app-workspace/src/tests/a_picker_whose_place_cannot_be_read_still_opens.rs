@@ -1,4 +1,4 @@
-use be_sdk_beui::{BlockLocation, BlockQuery};
+use be_sdk_beui::{BlockParent, BlockQuery};
 
 use super::*;
 
@@ -7,7 +7,7 @@ fn a_picker_whose_place_cannot_be_read_still_opens() {
     let (mut fixture, _) = editor();
     fixture.test.catalog(catalog());
     let place = Uuid::from_u128(0x0b46);
-    let within = BlockLocation::Block(place.into_bytes());
+    let within = BlockParent::Block(place);
     let mut placing = filter();
     placing.place = Some(within);
     let mut fixture = picking(&fixture, placing, within);

@@ -2,13 +2,12 @@
 
 use be_host_stack::Device;
 use be_lib_stable_hash::HashMap;
-use be_sdk_api::blocks::ChannelEvent;
+use be_sdk_api::blocks::{BlockSubject, ChannelEvent};
 use be_sdk_api::shell_types::EditorEvent;
 use be_sdk_api::{
     EditorContext, EditorInstanceId, OpenArtifact, OpenBlock, OpenCreation, OpenExport, OpenHost,
     OpenJoin, OpenRename, Opening, OpeningKind,
 };
-use be_sdk_app_host::blocks::Subject;
 use be_sdk_app_host::calls::{EditorCall, Outbound};
 use uuid::Uuid;
 
@@ -80,14 +79,12 @@ impl Serving {
         let told = blocks.state.context.replace(context.clone());
         if fresh {
             blocks.state.opened = true;
-            let account_id = account.into_bytes();
-            let organization_id = organization.into_bytes();
             let (editor, kind) = match blocks.role.clone() {
                 InstanceRole::Editor(editor, block) if blocks.joined => (
                     editor,
                     OpeningKind::Join(OpenJoin {
-                        block_id: block.id.into_bytes(),
-                        block_type: block.block_type.into_bytes(),
+                        block_id: block.id,
+                        block_type: block.block_type,
                         page_origin: host.page_origin(),
                         host_palette: host.host_draws_palette(),
                     }),
@@ -95,9 +92,9 @@ impl Serving {
                 InstanceRole::Editor(editor, block) => (
                     editor,
                     OpeningKind::Block(OpenBlock {
-                        block_id: block.id.into_bytes(),
-                        block_type: block.block_type.into_bytes(),
-                        view_block: block.view_block.map(Uuid::into_bytes),
+                        block_id: block.id,
+                        block_type: block.block_type,
+                        view_block: block.view_block,
                         page_origin: host.page_origin(),
                         host_palette: host.host_draws_palette(),
                     }),
@@ -105,8 +102,8 @@ impl Serving {
                 InstanceRole::Host(editor, block) => (
                     editor,
                     OpeningKind::Host(OpenHost {
-                        block_id: block.id.into_bytes(),
-                        block_type: block.block_type.into_bytes(),
+                        block_id: block.id,
+                        block_type: block.block_type,
                     }),
                 ),
                 InstanceRole::Picker(editor) => {
@@ -115,7 +112,7 @@ impl Serving {
                 InstanceRole::Rename(editor, block, sheet) => (
                     editor,
                     OpeningKind::Rename(OpenRename {
-                        block_id: block.into_bytes(),
+                        block_id: block,
                         sheet,
                     }),
                 ),
@@ -140,8 +137,8 @@ impl Serving {
                 InstanceRole::Export(editor, block) => (
                     editor,
                     OpeningKind::Export(OpenExport {
-                        block_id: block.id.into_bytes(),
-                        block_type: block.block_type.into_bytes(),
+                        block_id: block.id,
+                        block_type: block.block_type,
                         // Asked before it is placed (`AppPicker::export`), and forgotten
                         // only as it closes.
                         request: host
@@ -152,13 +149,11 @@ impl Serving {
             };
             out.push(Outbound::Open(Box::new(Opening {
                 instance,
-                editor: editor.into_bytes(),
-                account_id,
-                organization_id,
-                client_id: device.client.into_bytes(),
-                settings: (device.settings.iter())
-                    .map(|(block, block_type)| (block.into_bytes(), block_type.into_bytes()))
-                    .collect(),
+                editor,
+                account_id: account,
+                organization_id: organization,
+                client_id: device.client,
+                settings: device.settings.clone(),
                 offers_share: !be_host_stack::is_local(),
                 kind,
                 context,
@@ -240,7 +235,9 @@ impl Serving {
                 },
             );
             for (block, head) in heads {
-                blocks.held.offer(Subject::Head(block), &head_value(head));
+                blocks
+                    .held
+                    .offer(BlockSubject::Head(block), &head_value(head));
             }
         }
         if stale || graph_moved {
@@ -260,9 +257,9 @@ impl Serving {
 /// The artifact `block` as an editor opens on it: made from `source` by the exporter `exporter`.
 fn open_artifact(block: EditorBlock, source: Uuid, exporter: &str) -> OpenArtifact {
     OpenArtifact {
-        block_id: block.id.into_bytes(),
-        block_type: block.block_type.into_bytes(),
-        source: source.into_bytes(),
+        block_id: block.id,
+        block_type: block.block_type,
+        source,
         exporter: exporter.to_owned(),
     }
 }

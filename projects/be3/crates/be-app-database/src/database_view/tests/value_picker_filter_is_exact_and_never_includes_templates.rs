@@ -14,7 +14,7 @@ fn value_picker_filter_is_exact_and_never_includes_templates() {
         },
     );
     assert_eq!(filtered.name, "Related");
-    assert_eq!(filtered.block_types, vec![block_type.into_bytes()]);
+    assert_eq!(filtered.block_types, vec![block_type]);
     assert!(!filtered.templates);
 
     let unrestricted = value_block_filter(

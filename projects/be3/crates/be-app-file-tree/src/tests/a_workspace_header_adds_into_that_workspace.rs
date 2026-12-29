@@ -34,12 +34,12 @@ fn a_workspace_header_adds_into_that_workspace() {
         unreachable!("placed_picker finds a picker")
     };
     assert!(
-        filter.excluded.contains(&files.into_bytes()),
+        filter.excluded.contains(&files),
         "a workspace is not offered as a block to add to itself"
     );
     assert_eq!(
         filter.place,
-        Some(BlockParent::Block(files).encode()),
+        Some(BlockParent::Block(files)),
         "the picker makes what it creates or imports in the workspace itself"
     );
     let row = fixture.test.rect_of(&format!("file-tree.{files}.row"));
@@ -51,8 +51,8 @@ fn a_workspace_header_adds_into_that_workspace() {
     let picked = Uuid::from_u128(11);
     let text_type = Uuid::from_u128(7);
     fixture.test.answer_picker(Ok(Some(PickedBlock {
-        block_id: picked.into_bytes(),
-        block_type: text_type.into_bytes(),
+        block_id: picked,
+        block_type: text_type,
         linked: false,
         name: None,
         placed: false,
@@ -65,7 +65,7 @@ fn a_workspace_header_adds_into_that_workspace() {
     let placed = fixture.asked();
     assert!(
         placed.iter().any(|(id, command)| *id == picked
-            && matches!(command, BlockCommand::Place { parent, .. } if *parent == BlockParent::Block(files).encode())),
+            && matches!(command, BlockCommand::Place { parent, .. } if *parent == BlockParent::Block(files))),
         "the picked block is placed in the workspace whose header was pressed: {placed:?}"
     );
 }

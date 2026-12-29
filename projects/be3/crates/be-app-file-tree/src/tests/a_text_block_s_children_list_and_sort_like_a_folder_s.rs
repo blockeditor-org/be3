@@ -16,7 +16,7 @@ fn a_text_block_s_children_list_and_sort_like_a_folder_s() {
     };
     let kind = |block_type: Uuid, name: &str, children: ChildOperations, press: Press| {
         BlockTypeDescriptor {
-            block_type: block_type.into_bytes(),
+            block_type,
             display_name: name.to_owned(),
             color: None,
             icon_codepoint: String::new(),

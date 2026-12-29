@@ -31,11 +31,11 @@ fn an_editor_reads_what_happens_around_it_and_answers_what_it_is_asked() {
     assert!(editing.answers().is_empty(), "it has yet to answer");
     assert_eq!(editing.took.take(), [vec![EditorEvent::CommitCreation]]);
     assert_eq!(
-        editing.creates(Ok([9; 16])),
-        [EditorAnswer::Created(Ok([9; 16]))]
+        editing.creates(Ok(Uuid::from_bytes([9; 16]))),
+        [EditorAnswer::Created(Ok(Uuid::from_bytes([9; 16])))]
     );
     assert!(
-        editing.creates(Ok([9; 16])).is_empty(),
+        editing.creates(Ok(Uuid::from_bytes([9; 16]))).is_empty(),
         "it was asked for one block"
     );
     assert!(editing.asks().is_empty(), "it answered what it was asked");

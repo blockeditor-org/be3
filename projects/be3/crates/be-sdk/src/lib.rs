@@ -42,9 +42,11 @@ pub use app::{Anchored, App, Claim, Frame, Instance, ShownView, ViewHandler, fit
 pub use app::{PaintTarget, SurfaceGpu, surface_gpu};
 pub use asked::{Asked, Task};
 pub use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
-pub use be_sdk_api::SearchLocation;
 pub use be_sdk_api::accesskit;
-pub use be_sdk_api::blocks::{ChannelEvent, HostingHere, JoinedMember, MemberEvent, MemberSaid};
+pub use be_sdk_api::blocks::{
+    BlockHistory, ChannelEvent, HistoryRequest, HostingHere, JoinedMember, MemberEvent, MemberSaid,
+    OpenRequest, ShowBlock,
+};
 /// The clipboard's formats and items, which a view names the formats it takes a paste in with
 /// (`WindowRequests::pastes`).
 pub use be_sdk_api::clipboard;
@@ -52,33 +54,34 @@ pub use be_sdk_api::desktop;
 pub use be_sdk_api::shell_types::{ActionOf, DockedTab};
 pub use be_sdk_api::{
     AccessGrant, AccessLevel, AccessListing, AccountRole, AccountStorage, Action, ArtifactAction,
-    AudioOutput, BlockAgent, BlockCommand, BlockFilter, BlockLocation, BlockMute, BlockPick,
-    BlockTypeDescriptor, CapturedChord, CapturedTrigger, Catalog, ChildContent, ChildId,
-    ChildLayer, ChildMode, ChildOperations, ChildPlacement, ChildPreview, ChildStatus,
-    ConflictSide, ContactsWatch, CreationProgress, CursorIcon, Description, DesktopBarWatch,
-    DialogAnswer, DialogFrame, DisplayMode, DisplaysWatch, DropAction, EditorCapabilities,
-    EditorDescriptor, EditorInstanceId, EditorState, Edits, EndingAnswer, EpaperWatch,
-    ExportRequest, ExporterDescriptor, Failure, FileSave, FrameChrome, FrameSpec, HostContact,
-    HostDisplay, HostImage, HostNotificationAction, HostPanel, HostProgram, HostTrayItem,
-    HostWindow, HostWindowId, ImeArea, ImportedBlock, IncomingNotification, Input, InputCapture,
-    InputCaptureWatch, InputDevicesWatch, InputReach, InputReachWatch, InteractionMode, Key,
-    KeyChord, KeyboardLayout, KeyboardLayouts, KeyboardLayoutsWatch, LinkAdmits, LinkBaseWatch,
-    MediaLevel, MediaLevels, MediaRequest, MediaWatch, MenuAction, MenuEntry, MenuPin, MenuSubmenu,
-    Modifiers, MutesWatch, NotificationCloseReason, NotificationInbox, NotificationReport,
-    NotificationRequest, NotificationSignal, NotificationUrgency, NotificationsWatch, NotifyMode,
-    Occluder, OfferedLevel, OpenProgram, OpenProgramsWatch, PastedBlock, PenPhase, PickableWindow,
-    PickableWindowsWatch, PickedBlock, PicksWindowsWatch, Picture, PlayerCommand, PointerButton,
-    PointerDevice, Pointing, PowerAction, PowerAvailability, PowerWatch, Press, PreviewImage,
-    ProgramAction, ProgramCatalog, ProgramsWatch, PushDevice, PushDeviceWatch, RemapState,
-    RemapsWatch, ResizeMode, Revision, RevisionsPage, RoleWatch, Rotation, ScreenLockedWatch,
-    ScreenPlacement, ScrollDelta, SecretText, SessionEnd, ShareLink, ShellDialog, Stepped, Stopped,
-    StorageUsageWatch, SurfaceRect, TemplateCategory, TemplateDescriptor, TerminalHostBe,
-    TerminalHostDownload, TerminalHostFile, TerminalHostSource, TimedInput, TopBar, TouchPhase,
-    TrayClick, TrayMenuEntry, TrayMenuItem, TrayRequest, TrayStatus, TrayToggle, TrayWatch,
-    Unreadable, VersionBranch, VersionChange, VersionChangeKind, VersionCommand, VersionCommit,
-    VersionOperation, VersionStatus, ViewChange, ViewState, Watched, WheelTurn, WifiLink,
-    WifiNetwork, WifiRequest, WifiSecurity, WifiStatus, WifiWatch, WindowKind, WindowOrigin,
-    WindowRequests, WindowsWatch,
+    ArtifactState, AudioOutput, BlockAgent, BlockCommand, BlockFilter, BlockMember, BlockMute,
+    BlockParent, BlockPick, BlockQuery, BlockSize, BlockTypeDescriptor, CapturedChord,
+    CapturedTrigger, Catalog, ChildContent, ChildId, ChildLayer, ChildMode, ChildOperations,
+    ChildPlacement, ChildPreview, ChildStatus, ConflictSide, ContactsWatch, CreationProgress,
+    CursorIcon, Description, DesktopBarWatch, DialogAnswer, DialogFrame, DisplayMode,
+    DisplaysWatch, DropAction, EditorCapabilities, EditorDescriptor, EditorInstanceId, EditorState,
+    Edits, EndingAnswer, EpaperWatch, ExportRequest, ExporterDescriptor, Failure, FileSave, Focus,
+    FrameChrome, FrameSpec, HostContact, HostDisplay, HostImage, HostNotificationAction, HostPanel,
+    HostProgram, HostTrayItem, HostWindow, HostWindowId, ImeArea, ImportedBlock,
+    IncomingNotification, Input, InputCapture, InputCaptureWatch, InputDevicesWatch, InputReach,
+    InputReachWatch, InteractionMode, Key, KeyChord, KeyboardLayout, KeyboardLayouts,
+    KeyboardLayoutsWatch, LinkAdmits, LinkBaseWatch, MediaLevel, MediaLevels, MediaRequest,
+    MediaWatch, MenuAction, MenuEntry, MenuPin, MenuSubmenu, Modifiers, MutesWatch,
+    NotificationCloseReason, NotificationInbox, NotificationReport, NotificationRequest,
+    NotificationSignal, NotificationUrgency, NotificationsWatch, NotifyMode, Occluder,
+    OfferedLevel, OpenArtifact, OpenExport, OpenPicker, OpenProgram, OpenProgramsWatch, OpenRename,
+    PastedBlock, PenPhase, PickableWindow, PickableWindowsWatch, PickedBlock, PicksWindowsWatch,
+    Picture, PlayerCommand, PointerButton, PointerDevice, Pointing, PowerAction, PowerAvailability,
+    PowerWatch, Press, PreviewImage, ProgramAction, ProgramCatalog, ProgramsWatch, PushDevice,
+    PushDeviceWatch, RemapState, RemapsWatch, ResizeMode, Revision, RevisionsPage, RoleWatch,
+    Rotation, ScreenLockedWatch, ScreenPlacement, ScrollDelta, SecretText, SessionEnd, ShareLink,
+    ShellDialog, Stepped, Stopped, StorageUsageWatch, StoredHead, SurfaceRect, TemplateCategory,
+    TemplateDescriptor, TerminalHostBe, TerminalHostDownload, TerminalHostFile, TerminalHostSource,
+    TimedInput, TopBar, TouchPhase, TrayClick, TrayMenuEntry, TrayMenuItem, TrayRequest,
+    TrayStatus, TrayToggle, TrayWatch, Unreadable, VersionBranch, VersionChange, VersionChangeKind,
+    VersionCommand, VersionCommit, VersionOperation, VersionStatus, ViewChange, ViewState, Watched,
+    WheelTurn, WifiLink, WifiNetwork, WifiRequest, WifiSecurity, WifiStatus, WifiWatch, WindowKind,
+    WindowOrigin, WindowRequests, WindowsWatch,
 };
 pub use be_sdk_api::{
     AnchorSpace, AnchoredPlacement, HostTransform, HostView, PaletteMode, ParentView, View,
@@ -88,7 +91,10 @@ pub use be_sdk_api::{
     HostEffects, HostPreferenceSources, Motion, PreferenceLayer, PreferenceSourcesWatch,
     Preferences, ThemeKind,
 };
-pub use be_sdk_type_guest::editor::{EditorOperation, FromEditor, LackingEdit, ToEditor};
+pub use be_sdk_api::{SearchHit, SearchLocation, SearchResults};
+pub use be_sdk_type_guest::editor::{
+    EditorOperation, FromEditor, LackingEdit, PeerMessage, PeerPresence, ToEditor,
+};
 pub use be_sdk_ui;
 pub use clock::{frame_time, instant_at, utc_offset, wall_clock};
 pub use content::{ContentGesture, LiveContent, Objects, Projected};
@@ -96,16 +102,11 @@ pub use editor_state::{
     ArtifactsCore, ChildState, ChildTarget, ContentCache, CreationCore, EditorCore, Fit,
     PlacedChild, PointScale, ShownEditor, SubregionContent, fit_content, short_id,
 };
-pub use graph::{
-    BlockGraph, BlockInfo, BlockParent, BlockQuery, BlockSize, BlockWatch, GraphCommand, Search,
-    SearchHit, SearchResults, SizesWatch,
-};
+pub use graph::{BlockGraph, BlockInfo, BlockWatch, GraphCommand, Search, SizesWatch};
 pub use host::{
-    Artifact, ArtifactState, BlockHistory, BlockMember, DragHeard, EditorHost, ExportDialogRequest,
-    FileFilter, FocusedBlock, HeadRead, HistoryRequest, HostContent, OpenRequest, Pasted,
-    PeerMessage, PeerPresence, PerformanceMeasurementGuard, PerformanceReporter, PickerRequest,
-    Pushed, RenameRequest, ReplacedContent, RevisionPreview, SavedFile, SentToPeers, ShowRequest,
-    ShownPresence, StoredFile, StoredHead, Waker,
+    DragHeard, EditorHost, FileFilter, HeadRead, HostContent, Pasted, PerformanceMeasurementGuard,
+    PerformanceReporter, Pushed, ReplacedContent, RevisionPreview, SavedFile, SentToPeers,
+    ShownPresence, StoredFile, Waker,
 };
 pub use layered_settings::{
     KeptEdit, SettingsAnswer, SettingsChangeLog, SettingsLayers, SettingsTarget, Unwritten,
@@ -178,7 +179,7 @@ pub mod __private {
                             .map(|host| (host.id, crate::EditorCapabilities::default()))
                     })
                     .expect("every entry names a declared editor or host component");
-                (uuid::Uuid::from_bytes(id), (entry.open, capabilities))
+                (id, (entry.open, capabilities))
             })
             .collect();
         let identity = manifest.identity;

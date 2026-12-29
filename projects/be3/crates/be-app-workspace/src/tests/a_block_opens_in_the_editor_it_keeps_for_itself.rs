@@ -11,8 +11,8 @@ fn a_block_opens_in_the_editor_it_keeps_for_itself() {
     let (mut fixture, opened) = editor();
     let mut catalog = catalog();
     let edits = |editor: Uuid, name: &str| be_sdk_beui::EditorDescriptor {
-        editor: editor.into_bytes(),
-        edits: be_sdk_beui::Edits::Type(SHOWN_TYPE.into_bytes()),
+        editor,
+        edits: be_sdk_beui::Edits::Type(SHOWN_TYPE),
         name: name.to_owned(),
         icon_codepoint: String::new(),
         extensions: Vec::new(),
@@ -31,7 +31,7 @@ fn a_block_opens_in_the_editor_it_keeps_for_itself() {
         .children()
         .iter()
         .filter_map(|placement| match placement.content {
-            ChildContent::Block { editor, .. } => Some(editor.map(Uuid::from_bytes)),
+            ChildContent::Block { editor, .. } => Some(editor),
             _ => None,
         })
         .collect();

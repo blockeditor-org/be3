@@ -49,7 +49,7 @@ pub fn accepting(
             .editors
             .iter()
             .find(|editor| editor.accepts.contains(&request))?;
-        Some((Arc::clone(app), Uuid::from_bytes(editor.id)))
+        Some((Arc::clone(app), editor.id))
     })
 }
 
@@ -65,9 +65,9 @@ pub fn exporting(
         let editor = app
             .editors
             .iter()
-            .find(|editor| editor.edits == Edits::Type(block_type.into_bytes()))?;
+            .find(|editor| editor.edits == Edits::Type(block_type))?;
         editor.exporter(exporter)?;
-        Some((Arc::clone(app), Uuid::from_bytes(editor.id)))
+        Some((Arc::clone(app), editor.id))
     })
 }
 
@@ -92,10 +92,12 @@ pub fn dialog_editor(
         ChildContent::Rename(block) => {
             let (app, editor) =
                 accepting(manifests, ShellRequest::Rename).ok_or("no app renames blocks")?;
-            Ok((app, editor, Dialog::Rename(Uuid::from_bytes(block), sheet)))
+            Ok((app, editor, Dialog::Rename(block, sheet)))
         }
-        ChildContent::Export { block_id, request } => {
-            let block = Uuid::from_bytes(block_id);
+        ChildContent::Export {
+            block_id: block,
+            request,
+        } => {
             let node = be_host_stack::node(block).ok_or("no block of that id is listed")?;
             let (app, editor) = exporting(manifests, node.content_type, &request.exporter)
                 .ok_or("the block's editor has no such exporter")?;
@@ -106,8 +108,7 @@ pub fn dialog_editor(
             };
             Ok((app, editor, Dialog::Export(opened, request)))
         }
-        ChildContent::ArtifactSettings { block_id } => {
-            let block = Uuid::from_bytes(block_id);
+        ChildContent::ArtifactSettings { block_id: block } => {
             let artifact =
                 crate::artifacts::artifact_of(block).ok_or("the block is no artifact")?;
             let node = be_host_stack::node(block).ok_or("no block of that id is listed")?;

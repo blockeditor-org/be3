@@ -7,8 +7,8 @@ fn a_page_a_block_opens_of_itself_is_a_document_of_its_own() {
     let editor = Uuid::from_u128(0x9a6e);
     let mut catalog = catalog();
     catalog.editors.push(be_sdk_beui::EditorDescriptor {
-        editor: editor.into_bytes(),
-        edits: be_sdk_beui::Edits::Type(SHOWN_TYPE.into_bytes()),
+        editor,
+        edits: be_sdk_beui::Edits::Type(SHOWN_TYPE),
         name: "Storage".to_owned(),
         icon_codepoint: "\u{e0ed}".to_owned(),
         extensions: Vec::new(),
@@ -16,13 +16,16 @@ fn a_page_a_block_opens_of_itself_is_a_document_of_its_own() {
     });
     fixture.test.catalog(catalog);
     let page = |fixture: &mut Fixture, from: Option<Uuid>, editor: Option<Uuid>| {
-        fixture.host.show_block(be_sdk_beui::ShowRequest {
-            block_id: block,
-            block_type: SHOWN_TYPE,
-            via: None,
-            editor,
+        fixture.host.show_block(be_sdk_beui::ShowBlock {
+            open: be_sdk_beui::OpenRequest {
+                block_id: block,
+                block_type: SHOWN_TYPE,
+                via: None,
+                editor,
+                at: None,
+                keyboard: false,
+            },
             from,
-            keyboard: false,
         });
         fixture.settle();
         fixture.test.settle();
@@ -46,13 +49,16 @@ fn a_page_a_block_opens_of_itself_is_a_document_of_its_own() {
     let mut info = be_sdk_beui::BlockInfo::new(linked, SHOWN_TYPE, BlockParent::Root);
     info.set_name("Profile");
     fixture.test.store().add_block(info);
-    fixture.host.show_block(be_sdk_beui::ShowRequest {
-        block_id: linked,
-        block_type: SHOWN_TYPE,
-        via: None,
-        editor: None,
+    fixture.host.show_block(be_sdk_beui::ShowBlock {
+        open: be_sdk_beui::OpenRequest {
+            block_id: linked,
+            block_type: SHOWN_TYPE,
+            via: None,
+            editor: None,
+            at: None,
+            keyboard: false,
+        },
         from: Some(block),
-        keyboard: false,
     });
     fixture.settle();
     fixture.test.settle();

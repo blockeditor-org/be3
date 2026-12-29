@@ -1,6 +1,7 @@
 use super::*;
 use be_sdk_api::dock_prefix;
 use beui::dock::DockMode;
+use uuid::Uuid;
 
 /// What the root hosts of a child's dock names the group the child's own child took the place of a
 /// tab with, so the host can split it back into each instance's tabs.
@@ -23,7 +24,7 @@ fn a_group_in_place_of_a_tab_crosses_to_the_host_and_back_as_that_tab() {
         child_tree(2, &[nested], 5, &stage),
     ];
     let mut both = looks(&session);
-    let prefix = dock_prefix("Document", [2; 16]);
+    let prefix = dock_prefix("Document", Uuid::from_bytes([2; 16]));
     assert!(both.splice(5, nested, &prefix, &looks(&stage), None));
 
     let mut paths = Paths::default();

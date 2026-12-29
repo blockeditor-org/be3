@@ -62,9 +62,9 @@ fn own(editor: &BeuiTest<impl BeuiRoot + be_sdk_beui::AppEditor>) -> Uuid {
 fn history() -> Vec<VersionCommit> {
     vec![VersionCommit {
         id: [7; 32],
-        change: [3; 16],
+        change: Uuid::from_bytes([3; 16]),
         parents: Vec::new(),
-        author: [1; 16],
+        author: Uuid::from_bytes([1; 16]),
         time: 1_000,
         message: "Started keeping versions".into(),
         conflicted: false,
@@ -74,9 +74,9 @@ fn history() -> Vec<VersionCommit> {
 fn working() -> VersionCommit {
     VersionCommit {
         id: [9; 32],
-        change: [0xab; 16],
+        change: Uuid::from_bytes([0xab; 16]),
         parents: vec![[7; 32]],
-        author: [1; 16],
+        author: Uuid::from_bytes([1; 16]),
         time: 2_000,
         message: String::new(),
         conflicted: false,

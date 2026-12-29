@@ -10,7 +10,7 @@ use crate::rich::{
     Change, Expand, Formats, MarkSet, Name, Scope, VOID, Value, line_end, line_start,
 };
 use crate::schema::{Break, Line, Plain, Schema, Selected};
-use be_lib_ui_types::clipboard::Uuid;
+use uuid::Uuid;
 
 pub struct Transform<'a> {
     edit: &'a mut dyn DocumentEdit,

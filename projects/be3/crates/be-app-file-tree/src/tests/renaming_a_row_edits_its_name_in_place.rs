@@ -13,7 +13,7 @@ fn renaming_a_row_edits_its_name_in_place() {
     let kind = Uuid::from_u128(1);
     fixture.test.catalog(Catalog {
         types: vec![BlockTypeDescriptor {
-            block_type: kind.into_bytes(),
+            block_type: kind,
             display_name: "Note".to_owned(),
             color: None,
             icon_codepoint: ICON_FILE_TEXT.as_str().to_owned(),

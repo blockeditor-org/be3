@@ -16,7 +16,7 @@ fn listing(fixture: &mut Fixture, block: Uuid) -> Option<(Listing, Option<u64>)>
                 reply,
                 block: asked,
                 since,
-            } if asked == block.into_bytes() => Some((reply, since)),
+            } if asked == block => Some((reply, since)),
             _ => None,
         })
 }

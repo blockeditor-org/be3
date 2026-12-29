@@ -4,8 +4,8 @@ use crate::{
     DockTabPath,
 };
 
-pub fn dock_prefix(host_key: &str, block: [u8; 16]) -> String {
-    format!("{host_key}/{}", uuid::Uuid::from_bytes(block).simple())
+pub fn dock_prefix(host_key: &str, block: uuid::Uuid) -> String {
+    format!("{host_key}/{}", block.simple())
 }
 
 fn prefixed(prefix: &str, key: &str) -> String {

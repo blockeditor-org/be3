@@ -116,8 +116,8 @@ impl StackState {
         CoreView {
             generation: 0,
             settings: settings.map(|block| OpenableBlock {
-                block: block.into_bytes(),
-                block_type: SettingsContent::CONTENT_TYPE.into_bytes(),
+                block,
+                block_type: SettingsContent::CONTENT_TYPE,
                 name: "Settings".to_owned(),
                 detail: String::new(),
                 at: Vec::new(),
@@ -125,7 +125,7 @@ impl StackState {
             unsent: be_host_stack::unsent()
                 .into_iter()
                 .map(|unsent| UnsentEdit {
-                    block: unsent.block.into_bytes(),
+                    block: unsent.block,
                     name: unsent.name,
                     offerable: unsent.offerable,
                     aside: unsent.aside.map(set_aside),
@@ -151,7 +151,7 @@ impl StackState {
                         self.organizations
                             .iter()
                             .map(|organization| OrganizationRow {
-                                id: organization.id.into_bytes(),
+                                id: organization.id,
                                 name: organization.name.clone(),
                             })
                             .collect(),
@@ -177,7 +177,7 @@ impl StackState {
                     .agents
                     .iter()
                     .map(|agent| AgentRow {
-                        account: agent.account.into_bytes(),
+                        account: agent.account,
                         name: agent.name.clone(),
                     })
                     .collect(),
@@ -193,7 +193,7 @@ impl StackState {
             leaving: self.leaving.map(|block| {
                 let (name, within) = named_block(block);
                 Leaving {
-                    block: block.into_bytes(),
+                    block,
                     name,
                     within,
                     busy: self.leave_answers.is_some(),
@@ -258,32 +258,32 @@ impl StackState {
                     .sessions(self.client, true)
                     .into_iter()
                     .map(|session| SessionRow {
-                        id: session.id.into_bytes(),
+                        id: session.id,
                         name: session.name,
-                        session_type: session.editor.into_bytes(),
+                        session_type: session.editor,
                         current: session.current,
                     })
                     .collect(),
                 session_kinds: crate::root_settings::SESSION_TYPES
                     .iter()
                     .map(|(id, name)| SessionKind {
-                        id: id.into_bytes(),
+                        id: *id,
                         name: (*name).to_owned(),
                     })
                     .collect(),
-                session_type: self.root_settings.shell().into_bytes(),
+                session_type: self.root_settings.shell(),
                 profiles: self
                     .root_settings
                     .profiles(self.client)
                     .into_iter()
                     .map(|profile| ProfileRow {
-                        id: profile.id.into_bytes(),
+                        id: profile.id,
                         name: profile.name,
                         current: profile.current,
                     })
                     .collect(),
             },
-            showing: self.showing.map(Uuid::into_bytes),
+            showing: self.showing,
             // Kept by whoever runs the host components (the stack's instance's editors), not
             // this state, as is whether it is connected.
             hosting: Vec::new(),

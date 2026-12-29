@@ -1,5 +1,5 @@
 use be_sdk_beui::be_block_content::BlockContent;
-use be_sdk_beui::{BlockInfo, BlockLocation};
+use be_sdk_beui::{BlockInfo, BlockParent};
 use be_sdk_test::HostCall;
 use be_type_workspace::FolderContent;
 
@@ -13,8 +13,8 @@ fn an_import_into_a_folder_is_made_inside_it() {
     info.set_name("Trips".to_owned());
     fixture.test.store().add_block(info);
     let mut placing = filter();
-    placing.place = Some(BlockLocation::Block(folder.into_bytes()));
-    let mut fixture = picking(&fixture, placing, BlockLocation::Detached);
+    placing.place = Some(BlockParent::Block(folder));
+    let mut fixture = picking(&fixture, placing, BlockParent::Detached);
     fixture.settle();
     fixture.test.take_requests();
 
@@ -31,7 +31,7 @@ fn an_import_into_a_folder_is_made_inside_it() {
         .expect("choosing a file asks the host to import one");
     assert_eq!(
         place,
-        BlockLocation::Block(folder.into_bytes()),
+        BlockParent::Block(folder),
         "the copy is made in the folder, so it never has to move there"
     );
 }

@@ -15,11 +15,7 @@ fn a_block_an_app_makes_names_the_app_and_the_app_cannot_say_otherwise() {
     let mut claimed = be_block_content::BlockMetadata::default();
     claimed.insert(&CREATED_BY, &"someone.else".to_owned());
 
-    let asked = editor.create(
-        made,
-        BlockLocation::Root,
-        be_host_stack::app_graph::wire_entries(&claimed.defined),
-    );
+    let asked = editor.create(made, BlockParent::Root, claimed.defined.clone());
     assert_eq!(asked, Some(Ok(())));
     be_host_stack::flush_and_send();
     let created_by = || be_host_stack::node(made).and_then(|node| node.metadata.get(&CREATED_BY));
@@ -27,10 +23,10 @@ fn a_block_an_app_makes_names_the_app_and_the_app_cannot_say_otherwise() {
 
     let value = claimed.defined.get(&CREATED_BY.id).cloned();
     assert!(editor.denied(|| blocks::act(
-        made.into_bytes(),
+        made,
         be_sdk_api::BlockCommand::Define {
             change: None,
-            key: CREATED_BY.id.into_bytes(),
+            key: CREATED_BY.id,
             value,
         },
     )));

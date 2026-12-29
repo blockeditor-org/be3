@@ -1,4 +1,4 @@
-use be_sdk_beui::BlockLocation;
+use be_sdk_beui::BlockParent;
 use be_sdk_test::HostCall;
 
 use super::*;
@@ -6,7 +6,7 @@ use super::*;
 #[test]
 fn an_import_with_no_place_is_made_in_unfiled() {
     let (fixture, _) = editor();
-    let mut fixture = picking(&fixture, filter(), BlockLocation::Unfiled);
+    let mut fixture = picking(&fixture, filter(), BlockParent::Unfiled);
     fixture.settle();
     fixture.test.take_requests();
 
@@ -23,7 +23,7 @@ fn an_import_with_no_place_is_made_in_unfiled() {
         .expect("choosing a file asks the host to import one");
     assert_eq!(
         place,
-        BlockLocation::Unfiled,
+        BlockParent::Unfiled,
         "a file imported with no place chosen goes to Unfiled"
     );
 }

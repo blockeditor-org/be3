@@ -5,7 +5,6 @@
 use be_lib_stable_hash::HashMap;
 use be_sdk_api::{DialogAnswer, EditorInstanceId, EditorState, shell_types::ShellMessage};
 use be_sdk_app_host::calls::BlockIds;
-use uuid::Uuid;
 
 use super::{InstanceBlocks, InstanceRole, Serving, ServingHost, roles_changed};
 
@@ -75,12 +74,10 @@ impl Serving {
                 let Some(scope) = scope else {
                     return;
                 };
-                let block = Uuid::from_bytes(*id);
-                let translated = match inward {
-                    true => graph.to_real(scope, block, role),
-                    false => graph.to_local(scope, block),
+                *id = match inward {
+                    true => graph.to_real(scope, *id, role),
+                    false => graph.to_local(scope, *id),
                 };
-                *id = translated.into_bytes();
             });
         });
     }

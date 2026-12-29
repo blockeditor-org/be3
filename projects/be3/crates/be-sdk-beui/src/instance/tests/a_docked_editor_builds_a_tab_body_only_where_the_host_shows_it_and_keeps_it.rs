@@ -19,7 +19,7 @@ fn a_docked_editor_builds_a_tab_body_only_where_the_host_shows_it_and_keeps_it()
     let [child] = placed.as_slice() else {
         panic!("tab 1's body should place its child block, not {placed:?}");
     };
-    assert_eq!(child.content.block_id(), Some(DOCKED_CHILD.into_bytes()));
+    assert_eq!(child.content.block_id(), Some(DOCKED_CHILD));
     assert_eq!(child.docks, Some(1));
     assert_eq!(BODIES.with(std::cell::Cell::get), 1);
 

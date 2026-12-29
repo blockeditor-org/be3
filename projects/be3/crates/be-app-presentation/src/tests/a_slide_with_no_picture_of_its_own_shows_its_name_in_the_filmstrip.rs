@@ -30,7 +30,7 @@ fn a_slide_with_no_picture_of_its_own_shows_its_name_in_the_filmstrip() {
     let mut test = Harness::new(OwnedEditor::new(host.clone(), block));
     test.hold(None, content);
     test.block_types(vec![BlockTypeDescriptor {
-        block_type: CANVAS.into_bytes(),
+        block_type: CANVAS,
         display_name: "Canvas".to_owned(),
         color: None,
         icon_codepoint: ICON_SHAPES.as_str().to_owned(),

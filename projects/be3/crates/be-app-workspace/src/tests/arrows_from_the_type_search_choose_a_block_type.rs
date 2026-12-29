@@ -1,5 +1,5 @@
 use be_sdk_beui::beui::{Key, Modifiers};
-use be_sdk_beui::{BlockLocation, ChildContent};
+use be_sdk_beui::{BlockParent, ChildContent};
 
 use super::*;
 
@@ -17,7 +17,7 @@ fn arrows_from_the_type_search_choose_a_block_type() {
         }),
     );
     fixture.test.catalog(types);
-    let mut fixture = picking(&fixture, filter(), BlockLocation::Root);
+    let mut fixture = picking(&fixture, filter(), BlockParent::Root);
     fixture.test.click("picker.more");
     fixture.settle();
     assert!(fixture.says("All blocks"));
@@ -40,7 +40,7 @@ fn arrows_from_the_type_search_choose_a_block_type() {
         fixture.test.children().iter().any(|placement| {
             placement.content
                 == ChildContent::Creation {
-                    editor: TEMPLATE_EDITOR.into_bytes(),
+                    editor: TEMPLATE_EDITOR,
                     template: "sketch".to_owned(),
                 }
         }),

@@ -1,4 +1,4 @@
-use be_sdk_beui::{BlockLocation, CreationProgress, DialogAnswer};
+use be_sdk_beui::{BlockParent, CreationProgress, DialogAnswer};
 
 use super::*;
 
@@ -8,7 +8,7 @@ use super::*;
 fn on_a_phone_a_block_made_after_the_menu_slid_out_takes_the_picker_away() {
     let (mut fixture, _) = editor_sized(Some(Vec2::new(390.0, 844.0)));
     fixture.test.catalog(catalog());
-    let mut fixture = picking_with(&fixture, filter(), BlockLocation::Root, Some(0));
+    let mut fixture = picking_with(&fixture, filter(), BlockParent::Root, Some(0));
     fixture.test.settle();
     fixture
         .test
@@ -21,10 +21,7 @@ fn on_a_phone_a_block_made_after_the_menu_slid_out_takes_the_picker_away() {
     );
 
     let created = Uuid::new_v4();
-    report_creation(
-        &mut fixture,
-        CreationProgress::Created(created.into_bytes()),
-    );
+    report_creation(&mut fixture, CreationProgress::Created(created));
     fixture.test.settle();
     assert_eq!(fixture.test.take_picked().len(), 1);
     assert_eq!(

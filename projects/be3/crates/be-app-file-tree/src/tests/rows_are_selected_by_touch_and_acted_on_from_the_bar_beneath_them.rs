@@ -51,9 +51,9 @@ fn rows_are_selected_by_touch_and_acted_on_from_the_bar_beneath_them() {
     fixture.click_item("Delete");
     let deleted = |block: Uuid| {
         let command = BlockCommand::Delete {
-            change: [0; 16],
-            block_type: PLAIN.into_bytes(),
-            source: BlockParent::Block(MY_FILES).encode(),
+            change: Uuid::nil(),
+            block_type: PLAIN,
+            source: BlockParent::Block(MY_FILES),
         };
         (block, command)
     };

@@ -141,7 +141,7 @@ impl StackEditors {
         shell: Option<be_host_stack::instance::Shell>,
     ) -> Option<Result<Chosen, String>> {
         if let Shown::Block(shown) = shown {
-            let block = Uuid::from_bytes(shown.block);
+            let block = shown.block;
             self.asked.push(block);
             if unlisted_yet(block) {
                 return None;
@@ -201,7 +201,7 @@ fn opening(
         .ok_or("the root named a dialog the stack cannot read")?;
     if let be_sdk_api::ChildContent::Creation { editor, template } = content {
         let (app, target) = templates
-            .find(Uuid::from_bytes(editor), &template)
+            .find(editor, &template)
             .ok_or("no app makes blocks from that template")?;
         return Ok((app, target.editor, Opening::Creation(target)));
     }
@@ -258,11 +258,10 @@ impl StackEditors {
         let link = way
             .take(placers.len() + 1)
             .find(|key| placers.get(key) == Some(&(instance, editor)))
-            .and_then(|key| self.opened.get(&key)?.block)
-            .map(Uuid::into_bytes);
+            .and_then(|key| self.opened.get(&key)?.block);
         // Where it is opened at (a search hit), which its editor is told once it opens.
         self.reveals.opened(
-            Uuid::from_bytes(request.block_id),
+            request.block_id,
             request.at.clone(),
             be_host_base::host::now(),
         );
@@ -345,9 +344,7 @@ impl StackEditors {
                     child,
                     crate::child_status::ChildFacts {
                         shown,
-                        will_show: will_show
-                            .as_ref()
-                            .and_then(|(app, id, _)| app.editor(id.into_bytes())),
+                        will_show: will_show.as_ref().and_then(|(app, id, _)| app.editor(*id)),
                         creation,
                         by_shell,
                         desktop,
@@ -395,8 +392,7 @@ impl StackEditors {
             let inner = placed.within(within).into_iter().find_map(|child| {
                 let shows = self.opened.get(&child)?.block?;
                 let says = said(child)?.focus.as_ref()?;
-                (shows.into_bytes() == block && says.block_id.is_some())
-                    .then(|| (child, says.clone()))
+                (shows == block && says.block_id.is_some()).then(|| (child, says.clone()))
             });
             placer = inner.as_ref().map(|(child, _)| *child);
             focus = inner.map(|(_, says)| says).or(focus);
@@ -545,7 +541,7 @@ impl StackEditors {
                     Asked::PickFile(filter) => Some(match block {
                         Some(block) => {
                             let filter = be_sdk_api::ops::encode(&filter);
-                            services::pick_file(instance, app, block.into_bytes(), filter).await
+                            services::pick_file(instance, app, block, filter).await
                         }
                         None => Ok(be_sdk_api::ops::encode::<be_sdk_api::StoredPick>(&Err(
                             "a file is picked for an editor placed in a block".to_owned(),
@@ -966,7 +962,7 @@ impl be_host_stack::instance::Editors for StackEditors {
                     })
                     .unwrap_or_else(|| "Untitled".to_owned());
                 be_wasm_stack_api::HostedBlock {
-                    block: kept.block.into_bytes(),
+                    block: kept.block,
                     name,
                     stands: kept.stands,
                 }
@@ -1077,8 +1073,8 @@ impl be_host_stack::instance::Editors for StackEditors {
         let found = crate::quick_open::with_hits(blocks, hits, type_name)
             .into_iter()
             .map(|block| be_wasm_stack_api::OpenableBlock {
-                block: block.id.into_bytes(),
-                block_type: block.block_type.into_bytes(),
+                block: block.id,
+                block_type: block.block_type,
                 name: block.name,
                 detail: block.detail,
                 at: block
@@ -1288,7 +1284,7 @@ fn editor_of(
     shown: &ShownBlock,
     shell: Option<be_host_stack::instance::Shell>,
 ) -> Result<(Arc<AppManifest>, Uuid, EditorBlock), String> {
-    let block = Uuid::from_bytes(shown.block);
+    let block = shown.block;
     let node = be_host_stack::node(block).ok_or("no block of that id is listed")?;
     // A block this account may only join opens its editor as a Join member, with no content
     // (projects/be3/guides/blocks/hosted.md).
@@ -1301,15 +1297,12 @@ fn editor_of(
     let opened = EditorBlock {
         id: block,
         block_type: node.content_type,
-        view_block: shown
-            .view_block
-            .map(Uuid::from_bytes)
-            .or(shell.map(|_| block)),
+        view_block: shown.view_block.or(shell.map(|_| block)),
     };
     let (app, editor) = crate::apps::editor_app(
         &be_host_stack::apps::manifests(),
         opened,
-        shown.editor.map(Uuid::from_bytes).or(shell),
+        shown.editor.or(shell),
     )
     .ok_or("no app edits the block's type")?;
     Ok((app, editor, opened))
@@ -1493,9 +1486,9 @@ impl crate::transfers::TransferHost for Acting<'_> {
         self.editors.show_block(
             from,
             be_sdk_api::blocks::OpenRequest {
-                block_id: copy.into_bytes(),
-                block_type: block_type.into_bytes(),
-                via: Some(container.into_bytes()),
+                block_id: copy,
+                block_type,
+                via: Some(container),
                 editor: None,
                 at: None,
                 keyboard: false,

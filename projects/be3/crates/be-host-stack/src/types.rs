@@ -54,7 +54,7 @@ fn type_modules() -> impl Iterator<Item = (String, String, Vec<Uuid>)> {
         let declared = manifest
             .block_types
             .iter()
-            .map(|block_type| Uuid::from_bytes(block_type.content_type()))
+            .map(|block_type| block_type.content_type())
             .collect();
         Some((manifest.identity.id.clone(), module, declared))
     })

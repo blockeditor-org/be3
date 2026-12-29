@@ -5,6 +5,7 @@ use super::*;
 use crate::Kept;
 use crate::embedded::tests::{asked_frames, draws, holds_docked, needs_frame, running};
 use crate::visits::{Visits, visits};
+use uuid::Uuid;
 
 mod a_block_placed_in_several_places_gets_an_editor_in_each;
 mod a_child_a_dock_keeps_unplaced_costs_a_frame_nothing;
@@ -85,8 +86,8 @@ fn placed(rect: Rect, mode: ChildMode) -> ChildPlacement {
     ChildPlacement {
         child: ChildId(7),
         content: ChildContent::Block {
-            block_id: [1; 16],
-            block_type: [2; 16],
+            block_id: Uuid::from_bytes([1; 16]),
+            block_type: Uuid::from_bytes([2; 16]),
             view_block: None,
             editor: None,
         },
@@ -144,7 +145,7 @@ fn up(id: u64, mode: ChildMode) -> Child {
     let mut placement = placed(rect((0.0, 0.0), (100.0, 100.0)), mode);
     placement.child = ChildId(id);
     if let ChildContent::Block { block_id, .. } = &mut placement.content {
-        *block_id = [id as u8; 16];
+        *block_id = Uuid::from_bytes([id as u8; 16]);
     }
     let mut child = wanted(placement);
     child.layer = Some(LayerId(200 + id));
@@ -262,7 +263,7 @@ fn looked_at(count: u64, place: Place) -> Visits {
                 child.own_frame = true;
                 child.docks = docked.then_some(3);
                 if let ChildContent::Block { block_id, .. } = &mut child.content {
-                    *block_id = [at as u8 + 1; 16];
+                    *block_id = Uuid::from_bytes([at as u8 + 1; 16]);
                 }
                 child
             });
@@ -291,7 +292,7 @@ fn looked_at(count: u64, place: Place) -> Visits {
                     preview: true,
                     pan_and_zoom: false,
                     pan: be_wasm_stack_api::PanMode::TwoFinger,
-                    shows: [0; 16],
+                    shows: Uuid::nil(),
                     hosts_windows: false,
                 },
                 embedded: true,
@@ -320,7 +321,7 @@ fn looked_at(count: u64, place: Place) -> Visits {
             children.settle(
                 &parent,
                 EditorInstanceId(1),
-                &[[9; 16]],
+                &[Uuid::from_bytes([9; 16])],
                 &mut embedding,
                 &spawning,
                 now,
@@ -374,7 +375,7 @@ fn looked_at(count: u64, place: Place) -> Visits {
             let mut others = placements();
             for child in &mut others[0].children {
                 if let ChildContent::Block { editor, .. } = &mut child.content {
-                    *editor = Some([3; 16]);
+                    *editor = Some(Uuid::from_bytes([3; 16]));
                 }
             }
             draws(&parent, others);
@@ -411,13 +412,13 @@ fn queued(id: u64) -> Child {
     let mut placement = placed(rect((0.0, 0.0), (100.0, 100.0)), ChildMode::Preview);
     placement.child = ChildId(id);
     if let ChildContent::Block { block_id, .. } = &mut placement.content {
-        *block_id = [id as u8; 16];
+        *block_id = Uuid::from_bytes([id as u8; 16]);
     }
     let child = wanted(placement);
     let app = be_wasm_stack_api::EditorApp {
         app: "be3.canvas".to_owned(),
         module: "canvas.wasm".to_owned(),
-        editor: [4; 16],
+        editor: Uuid::from_bytes([4; 16]),
         name: "Canvas".to_owned(),
         preview: true,
         pan_and_zoom: false,

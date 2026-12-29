@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use be_block_content::BlockContent as _;
-use be_sdk_api::BlockLocation;
+use be_sdk_api::BlockParent;
 use be_sdk_api::blocks::guest::{self as blocks, BlockWatch, Replica};
 use be_sdk_api::blocks::{BlockSubject, BlockValue};
 use be_sdk_api::host_services::guest as services;
@@ -117,10 +117,7 @@ fn checked_out(local: Uuid) -> (Uuid, Uuid, Uuid) {
 
 /// The accounts of `members`, in order.
 fn accounts(members: Vec<be_sdk_api::BlockMember>) -> Vec<Uuid> {
-    let mut accounts: Vec<Uuid> = members
-        .into_iter()
-        .map(|member| Uuid::from_bytes(member.account))
-        .collect();
+    let mut accounts: Vec<Uuid> = members.into_iter().map(|member| member.account).collect();
     accounts.sort();
     accounts
 }
@@ -338,9 +335,7 @@ impl Editor {
         let into = Rc::clone(&sent);
         let editor = self.editor();
         let replica = self.app.enter(|| {
-            let replica = Rc::new(with_parent(editor, || {
-                Replica::new(block.into_bytes(), content_type.into_bytes())
-            }));
+            let replica = Rc::new(with_parent(editor, || Replica::new(block, content_type)));
             let mut frames = replica.frames();
             spawn(async move {
                 while let Some(frame) = frames.recv().await {
@@ -415,13 +410,13 @@ impl Editor {
     fn create(
         &mut self,
         block: Uuid,
-        parent: BlockLocation,
+        parent: BlockParent,
         defined: be_sdk_api::MetadataEntries,
     ) -> Option<Result<(), OpError>> {
         let made = self.ask(|| {
             blocks::create_block(
-                block.into_bytes(),
-                be_type_example_counter::CounterContent::CONTENT_TYPE.into_bytes(),
+                block,
+                be_type_example_counter::CounterContent::CONTENT_TYPE,
                 parent,
                 defined,
                 None,
@@ -434,11 +429,9 @@ impl Editor {
     /// The editor opens a preview of `block` as it was at `commit`.
     fn preview(&mut self, block: Uuid, commit: [u8; 32]) -> services::RevisionPreview {
         let editor = self.editor();
-        let preview = self.app.enter(|| {
-            with_parent(editor, || {
-                services::RevisionPreview::new(block.into_bytes(), commit)
-            })
-        });
+        let preview = self
+            .app
+            .enter(|| with_parent(editor, || services::RevisionPreview::new(block, commit)));
         self.step();
         preview
     }
@@ -448,7 +441,7 @@ impl Editor {
         let opened = self.ask(|| preview.opened());
         self.until("the preview opened", |_| opened.borrow().is_some());
         let opened = opened.take().expect("just checked");
-        Uuid::from_bytes(opened.expect("the host answers").expect("it opens"))
+        opened.expect("the host answers").expect("it opens")
     }
 
     /// The editor lets go of `held`, a resource of its host's.

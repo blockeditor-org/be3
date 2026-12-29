@@ -269,12 +269,6 @@ struct BlockInfo
   15 retired damaged
   16 unreadable
 
-enum BlockLocation
-  1 Root
-  2 Detached
-  3 Block
-  4 Unfiled
-
 struct BlockMember
   1 account
   2 name
@@ -287,6 +281,12 @@ struct BlockMetadata
 struct BlockMute
   1 block
   2 mode
+
+enum BlockParent
+  1 Root
+  2 Detached
+  3 Block
+  4 Unfiled
 
 enum BlockQuery
   1 Roots

@@ -17,49 +17,45 @@ fn an_editor_at_view_changes_no_block() {
     be_host_stack::simulate_access(viewed, Some(Access::View));
     let parent = |block: Uuid| be_host_stack::node(block).and_then(|node| node.parent);
     let before = parent(viewed);
-    let id = viewed.into_bytes();
-    let inside = || BlockLocation::Block(id);
+    let inside = || BlockParent::Block(viewed);
     let mut editor = Editor::open(viewed, counter);
 
     let content = CounterContent::default().written();
-    assert!(editor.denied(|| blocks::write_content(id, counter.into_bytes(), content)));
+    assert!(editor.denied(|| blocks::write_content(viewed, counter, content)));
     let define = BlockCommand::Define {
         change: None,
-        key: Uuid::from_u128(5).into_bytes(),
+        key: Uuid::from_u128(5),
         value: Some(b"mine".to_vec()),
     };
     let finish = BlockCommand::Version(VersionCommand::Finish {
         description: "mine".to_owned(),
     });
-    let leave = BlockCommand::SetParent(BlockLocation::Block(mine.into_bytes()));
+    let leave = BlockCommand::SetParent(BlockParent::Block(mine));
     for command in [define, finish, leave] {
         let shown = format!("{command:?}");
-        assert!(editor.denied(|| blocks::act(id, command)), "{shown}");
+        assert!(editor.denied(|| blocks::act(viewed, command)), "{shown}");
     }
     let enter = BlockCommand::SetParent(inside());
     assert!(
-        editor.denied(|| blocks::act(mine.into_bytes(), enter)),
+        editor.denied(|| blocks::act(mine, enter)),
         "moved a block into it"
     );
-    let adopt = BlockCommand::Version(VersionCommand::Adopt { block_id: id });
+    let adopt = BlockCommand::Version(VersionCommand::Adopt { block_id: viewed });
     let mut own = Editor::open(mine, counter);
-    assert!(
-        own.denied(|| blocks::act(mine.into_bytes(), adopt)),
-        "adopted it"
-    );
+    assert!(own.denied(|| blocks::act(mine, adopt)), "adopted it");
 
     assert_eq!(
-        editor.create(Uuid::now_v7(), inside(), Vec::new()),
+        editor.create(Uuid::now_v7(), inside(), Default::default()),
         Some(Err(OpError::Denied)),
         "made a block in it"
     );
     assert!(editor.denied(|| blocks::create_block_of_file(
-        Uuid::now_v7().into_bytes(),
+        Uuid::now_v7(),
         inside(),
         "notes.txt".to_owned(),
         Vec::new(),
     )));
-    let copied = editor.ask(|| services::copy_blocks(mine.into_bytes(), inside()));
+    let copied = editor.ask(|| services::copy_blocks(mine, inside()));
     assert_eq!(
         copied.take(),
         Some(Ok(Err(Failure::Denied))),

@@ -1,4 +1,4 @@
-use be_sdk_beui::{BlockLocation, ImportedBlock, PickedBlock};
+use be_sdk_beui::{BlockParent, ImportedBlock, PickedBlock};
 use be_sdk_test::HostCall;
 
 use super::*;
@@ -7,11 +7,7 @@ use super::*;
 fn importing_a_block_file_in_the_picker_answers_the_pick() {
     let (fixture, _) = editor();
     let parent = Uuid::new_v4();
-    let mut fixture = picking(
-        &fixture,
-        filter(),
-        BlockLocation::Block(parent.into_bytes()),
-    );
+    let mut fixture = picking(&fixture, filter(), BlockParent::Block(parent));
     fixture.settle();
     fixture.test.take_requests();
 
@@ -32,7 +28,7 @@ fn importing_a_block_file_in_the_picker_answers_the_pick() {
     });
     assert_eq!(
         place,
-        BlockLocation::Block(parent.into_bytes()),
+        BlockParent::Block(parent),
         "the import lands where a created block would"
     );
     assert!(fixture.says("Importing…"), "the picker waits for the file");
@@ -60,8 +56,8 @@ fn importing_a_block_file_in_the_picker_answers_the_pick() {
     fixture.test.answer(
         request,
         Ok(Some(ImportedBlock {
-            block_id: imported.into_bytes(),
-            block_type: SHOWN_TYPE.into_bytes(),
+            block_id: imported,
+            block_type: SHOWN_TYPE,
             name: Some("Notes".to_owned()),
         })),
     );
@@ -70,8 +66,8 @@ fn importing_a_block_file_in_the_picker_answers_the_pick() {
     assert_eq!(
         fixture.test.take_picked(),
         vec![Ok(Some(PickedBlock {
-            block_id: imported.into_bytes(),
-            block_type: SHOWN_TYPE.into_bytes(),
+            block_id: imported,
+            block_type: SHOWN_TYPE,
             linked: false,
             name: Some("Notes".to_owned()),
             placed: false,

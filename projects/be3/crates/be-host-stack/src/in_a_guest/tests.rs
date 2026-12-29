@@ -12,6 +12,7 @@ use be_wasm_host::{
     sandbox::{self, Config, Grants, Instance, Source},
 };
 use be_wasm_sandbox_host::{Holds, Host, Modules};
+use uuid::Uuid;
 
 mod a_block_an_editor_opens_goes_to_the_nearest_editor_that_shows_blocks;
 mod a_block_placed_as_it_is_made_opens_once_the_stack_took_it;
@@ -52,8 +53,7 @@ const COUNTER_APP: &str = r#"{"id":"be3.counter","name":"Counter","version":"0.1
 const INSTANCE: u64 = 7;
 
 /// The counter's editor, as its manifest names it.
-const COUNTER_EDITOR: [u8; 16] =
-    *uuid::Uuid::from_u128(0x1c13640d_d444_4406_b19b_3fa0c75a073a).as_bytes();
+const COUNTER_EDITOR: Uuid = Uuid::from_u128(0x1c13640d_d444_4406_b19b_3fa0c75a073a);
 
 /// An app that holds an editor of the stack's by its grant, as the root has the sandbox hand it
 /// over (`Grant::Sibling`): what the two say of the editor crosses the pipe between them alone.
@@ -320,10 +320,10 @@ impl Served {
     }
 
     /// Opens `block`'s editor in the root's instance `INSTANCE`, by a grant named "editor".
-    fn open(&mut self, block: uuid::Uuid) -> (be_wasm_stack_api::OpenedEditor, App) {
+    fn open(&mut self, block: Uuid) -> (be_wasm_stack_api::OpenedEditor, App) {
         let app = self.grant("editor");
         let shown = be_wasm_stack_api::Shown::Block(be_wasm_stack_api::ShownBlock {
-            block: block.into_bytes(),
+            block,
             editor: None,
             view_block: None,
         });

@@ -289,7 +289,7 @@ impl EditorSession {
         }
         if held.focus != context.focus {
             self.host
-                .set_focused_block(crate::host::FocusedBlock::decode(context.focus));
+                .set_focused_block(context.focus.unwrap_or_default());
         }
         if held.hosting != context.hosting {
             self.host.set_hosting(context.hosting);
@@ -411,17 +411,17 @@ impl EditorSession {
         self.hosting
     }
 
-    pub(crate) fn connect_picker(&mut self, picker: crate::host::PickerRequest) {
+    pub(crate) fn connect_picker(&mut self, picker: crate::OpenPicker) {
         self.host.set_picker(picker);
         self.editor.connect(Uuid::nil());
     }
 
-    pub(crate) fn connect_rename(&mut self, rename: crate::host::RenameRequest) {
+    pub(crate) fn connect_rename(&mut self, rename: crate::OpenRename) {
         self.host.set_renaming(rename);
         self.editor.connect(Uuid::nil());
     }
 
-    pub(crate) fn connect_export(&mut self, export: crate::host::ExportDialogRequest) {
+    pub(crate) fn connect_export(&mut self, export: crate::OpenExport) {
         self.editor.connect_export(export);
     }
 
@@ -429,13 +429,13 @@ impl EditorSession {
         self.editor.connect_creation(template);
     }
 
-    pub(crate) fn connect_artifact(&mut self, artifact: crate::Artifact) {
+    pub(crate) fn connect_artifact(&mut self, artifact: crate::OpenArtifact) {
         self.editor
             .connect_artifact(artifact, &self.context.artifact);
         self.hold_artifact();
     }
 
-    pub(crate) fn connect_artifact_settings(&mut self, artifact: crate::Artifact) {
+    pub(crate) fn connect_artifact_settings(&mut self, artifact: crate::OpenArtifact) {
         self.editor.connect_artifact_settings(artifact);
         self.hold_artifact();
     }
@@ -463,11 +463,8 @@ impl EditorSession {
         self.editor.regenerate_artifact(data);
     }
 
-    pub(crate) fn commit_creation(&mut self) -> Result<[u8; 16], Failure> {
-        self.editor
-            .create_block()
-            .map(Uuid::into_bytes)
-            .map_err(Failure::Failed)
+    pub(crate) fn commit_creation(&mut self) -> Result<Uuid, Failure> {
+        self.editor.create_block().map_err(Failure::Failed)
     }
 
     pub fn place(&mut self, placements: &[ScreenPlacement], requests: &[ScreenRequest]) {
@@ -652,7 +649,7 @@ impl EditorSession {
                 debug::performance(group, measurements).detach();
             }
             for (block, access) in self.host.take_simulated_access() {
-                debug::simulate_access(block.into_bytes(), access).detach();
+                debug::simulate_access(block, access).detach();
             }
         });
         let mut tell: Vec<ShellMessage> = self.take_told();

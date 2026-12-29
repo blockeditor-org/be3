@@ -293,7 +293,7 @@ impl ServingHost for InstanceHost {
             Some(crate::dialogs::Dialog::Picker(picker)) => picker.clone(),
             _ => be_sdk_api::OpenPicker {
                 filter: Default::default(),
-                parent: be_sdk_api::BlockLocation::Root,
+                parent: be_sdk_api::BlockParent::Root,
                 sheet: None,
             },
         }
@@ -419,11 +419,11 @@ impl Headless {
                 module: headless.app.entry_point.clone(),
                 role: match &headless.kind {
                     Kind::Host { host, block } => be_wasm_stack_api::HeadlessRole::Host {
-                        block: block.id.into_bytes(),
-                        host: host.into_bytes(),
+                        block: block.id,
+                        host: *host,
                     },
                     Kind::Exporter(exporter) => be_wasm_stack_api::HeadlessRole::Exporter {
-                        block: exporter.block.id.into_bytes(),
+                        block: exporter.block.id,
                     },
                 },
             })

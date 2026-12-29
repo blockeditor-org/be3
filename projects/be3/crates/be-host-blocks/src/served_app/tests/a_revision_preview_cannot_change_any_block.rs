@@ -31,23 +31,22 @@ fn a_revision_preview_cannot_change_any_block() {
             "it shows the revision: {sent:?}"
         );
         for target in [block, child, shown] {
-            let id = target.into_bytes();
             editor.to_replica(target, counter, &FromEditor::Resend);
             editor.to_replica(target, counter, &add());
             let content = CounterContent::default().written();
-            assert!(editor.denied(|| blocks::write_content(id, counter.into_bytes(), content)));
+            assert!(editor.denied(|| blocks::write_content(target, counter, content)));
             for command in [BlockCommand::Undo, BlockCommand::Share, BlockCommand::Leave] {
-                assert!(editor.denied(|| blocks::act(id, command)));
+                assert!(editor.denied(|| blocks::act(target, command)));
             }
-            assert!(editor.denied(|| services::restore_revision(id, head)));
+            assert!(editor.denied(|| services::restore_revision(target, head)));
         }
         assert_eq!(
-            editor.create(Uuid::now_v7(), BlockLocation::Root, Vec::new()),
+            editor.create(Uuid::now_v7(), BlockParent::Root, Default::default()),
             Some(Err(OpError::Denied))
         );
         assert!(editor.denied(|| blocks::create_block_of_file(
-            Uuid::now_v7().into_bytes(),
-            BlockLocation::Root,
+            Uuid::now_v7(),
+            BlockParent::Root,
             "notes.txt".to_owned(),
             Vec::new(),
         )));

@@ -79,20 +79,20 @@ fn holds(frame: &[u8]) -> bool {
 }
 
 thread_local! {
-    static PICKER: std::cell::RefCell<Option<be_sdk_beui::PickerRequest>> =
+    static PICKER: std::cell::RefCell<Option<be_sdk_beui::OpenPicker>> =
         const { std::cell::RefCell::new(None) };
     static SHARED_STORE: std::cell::RefCell<Option<ContentStore>> =
         const { std::cell::RefCell::new(None) };
 }
 
-const ADOPTED_EDITOR: [u8; 16] = [0; 16];
+const ADOPTED_EDITOR: Uuid = Uuid::nil();
 const SCREEN: ScreenId = ScreenId(1);
 
 /// A revision preview an editor asked for (`BeuiTest::take_revision_previews`).
 pub struct AskedPreview {
-    pub block: [u8; 16],
+    pub block: Uuid,
     pub commit: [u8; 32],
-    pub reply: Reply<Result<[u8; 16], be_sdk_api::Failure>>,
+    pub reply: Reply<Result<Uuid, be_sdk_api::Failure>>,
 }
 
 /// Runs an editor headless through the app's own session (`be_sdk::headless`), acting as
@@ -181,11 +181,11 @@ pub struct BeuiTest<A: BeuiRoot + AppEditor> {
     closed: bool,
     requests: Vec<(Option<OpId>, Call)>,
     /// Each revision preview the editor holds, by its op, with its block and commit.
-    revision_previews: BTreeMap<OpId, ([u8; 16], [u8; 32])>,
+    revision_previews: BTreeMap<OpId, (Uuid, [u8; 32])>,
     /// Each preview's `opened` the test has not answered yet.
     // Each preview's `opened` with its reply, by op, as the comment above says.
     #[allow(clippy::type_complexity)]
-    preview_asks: Vec<(OpId, Reply<Result<[u8; 16], be_sdk_api::Failure>>)>,
+    preview_asks: Vec<(OpId, Reply<Result<Uuid, be_sdk_api::Failure>>)>,
     /// The commits of the previews the editor dropped.
     closed_previews: Vec<[u8; 32]>,
     answers: Vec<EditorAnswer>,
@@ -220,7 +220,7 @@ enum Kind {
 
 thread_local! {
     /// What an Export dialog test opens on (`BeuiTest::export`).
-    static EXPORT: std::cell::RefCell<Option<be_sdk_beui::ExportDialogRequest>> =
+    static EXPORT: std::cell::RefCell<Option<be_sdk_beui::OpenExport>> =
         const { std::cell::RefCell::new(None) };
 }
 
@@ -282,7 +282,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         Self::open(Kind::Creation, Adopted::Creation(creation), Vec::new())
     }
 
-    pub fn picker(host: EditorHost, request: be_sdk_beui::PickerRequest) -> Self {
+    pub fn picker(host: EditorHost, request: be_sdk_beui::OpenPicker) -> Self {
         PICKER.with(|picker| *picker.borrow_mut() = Some(request));
         let editor = OwnedEditor::new(host, Uuid::nil());
         Self::open(Kind::Picker, Adopted::Editor(editor, None), Vec::new())
@@ -291,7 +291,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     pub fn picker_beside<B: BeuiRoot + AppEditor>(
         beside: &BeuiTest<B>,
         host: EditorHost,
-        request: be_sdk_beui::PickerRequest,
+        request: be_sdk_beui::OpenPicker,
     ) -> Self {
         SHARED_STORE.with(|shared| *shared.borrow_mut() = Some(beside.store.clone()));
         let mut test = Self::picker(host, request);
@@ -329,7 +329,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
 
     /// A test of the Export dialog `request` opens, as the host runs it in the app of the
     /// source's editor. Hold the source's content (`hold(Some(source), ..)`) before it runs.
-    pub fn export(host: EditorHost, request: be_sdk_beui::ExportDialogRequest) -> Self {
+    pub fn export(host: EditorHost, request: be_sdk_beui::OpenExport) -> Self {
         EXPORT.with(|export| *export.borrow_mut() = Some(request));
         let editor = OwnedEditor::new(host, Uuid::nil());
         let mut test = Self::open(Kind::Export, Adopted::Editor(editor, None), Vec::new());
@@ -428,58 +428,48 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 Kind::Frame(block) | Kind::Preview(block) | Kind::Host(block) => Some(block),
                 _ => None,
             },
-            types
-                .map(|declared| Uuid::from_bytes(declared.content_type()))
-                .collect(),
+            types.map(|declared| declared.content_type()).collect(),
             move |block| blocks.info(block).is_some(),
         );
         let block_type = host.block_type().unwrap_or_default();
-        let (account_id, organization_id, client_id) = (
-            host.account_id().into_bytes(),
-            host.organization_id().into_bytes(),
-            host.client_id().into_bytes(),
-        );
+        let (account_id, organization_id, client_id) =
+            (host.account_id(), host.organization_id(), host.client_id());
         let opening_kind = match kind {
             Kind::Frame(block) | Kind::Preview(block) => OpeningKind::Block(OpenBlock {
-                block_id: block.into_bytes(),
-                block_type: block_type.into_bytes(),
-                view_block: host.view_block().map(Uuid::into_bytes),
+                block_id: block,
+                block_type,
+                view_block: host.view_block(),
                 page_origin: host.page_origin(),
                 host_palette: host.host_palette(),
             }),
             Kind::Join(block) => OpeningKind::Join(be_sdk_api::OpenJoin {
-                block_id: block.into_bytes(),
-                block_type: block_type.into_bytes(),
+                block_id: block,
+                block_type,
                 page_origin: host.page_origin(),
                 host_palette: host.host_palette(),
             }),
             Kind::Host(block) => OpeningKind::Host(be_sdk_api::OpenHost {
-                block_id: block.into_bytes(),
-                block_type: block_type.into_bytes(),
+                block_id: block,
+                block_type,
             }),
             Kind::Creation => OpeningKind::Creation(OpenCreation {
                 template: template.clone(),
             }),
-            Kind::Picker => {
-                let request = PICKER
+            Kind::Picker => OpeningKind::Picker(
+                PICKER
                     .with(|picker| picker.borrow_mut().take())
-                    .expect("a picker test names what it picks");
-                OpeningKind::Picker(be_sdk_api::OpenPicker {
-                    filter: request.filter,
-                    parent: request.parent.encode(),
-                    sheet: request.sheet,
-                })
-            }
+                    .expect("a picker test names what it picks"),
+            ),
             Kind::Rename(block, sheet) => OpeningKind::Rename(be_sdk_api::OpenRename {
-                block_id: block.into_bytes(),
+                block_id: block,
                 sheet,
             }),
             Kind::Artifact | Kind::Settings => {
                 let (block, source, exporter) = artifact.clone().unwrap_or_default();
                 let open = OpenArtifact {
-                    block_id: block.into_bytes(),
-                    block_type: block_type.into_bytes(),
-                    source: source.into_bytes(),
+                    block_id: block,
+                    block_type,
+                    source,
                     exporter,
                 };
                 match kind {
@@ -487,19 +477,11 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                     _ => OpeningKind::Artifact(open),
                 }
             }
-            Kind::Export => {
-                let request = EXPORT
+            Kind::Export => OpeningKind::Export(
+                EXPORT
                     .with(|export| export.borrow_mut().take())
-                    .expect("an export test names what it exports");
-                OpeningKind::Export(be_sdk_api::OpenExport {
-                    block_id: request.source.into_bytes(),
-                    block_type: request.source_type.into_bytes(),
-                    request: be_sdk_api::ExportRequest {
-                        exporter: request.exporter,
-                        settings: request.settings,
-                    },
-                })
-            }
+                    .expect("an export test names what it exports"),
+            ),
         };
         let context = EditorContext {
             editable: host.editable()
@@ -1369,8 +1351,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         states: impl IntoIterator<Item = (Uuid, be_sdk_beui::BlockHistory)>,
     ) {
         for (block, history) in states {
-            self.link
-                .offer_history(block, &crate::link::history(history));
+            self.link.offer_history(block, history);
         }
     }
 
@@ -1383,7 +1364,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     #[cfg(test)]
     pub(crate) fn block_watches(
         &self,
-    ) -> Vec<(be_sdk_api::ops::OpId, be_sdk_app_host::blocks::Subject)> {
+    ) -> Vec<(be_sdk_api::ops::OpId, be_sdk_api::blocks::BlockSubject)> {
         self.link.watching()
     }
 
@@ -1398,14 +1379,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     pub fn set_members(&mut self, members: Vec<be_sdk_beui::BlockMember>) {
         self.block_id()
             .expect("the members are of the editor's own block");
-        self.link.offer_members(Ok(members
-            .into_iter()
-            .map(|member| be_sdk_api::BlockMember {
-                account: member.account.into_bytes(),
-                name: member.name,
-                verified: member.verified,
-            })
-            .collect()));
+        self.link.offer_members(Ok(members));
     }
 
     pub fn set_peers(&mut self, block: Option<Uuid>, peers: Vec<PeerPresence>) {
@@ -1838,9 +1812,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                         content,
                         name,
                     } => {
-                        let file = self
-                            .store
-                            .file_of(Uuid::from_bytes(block_type), content, &name);
+                        let file = self.store.file_of(block_type, content, &name);
                         let (op, outcome) = reply.answer(&file);
                         self.editor_wire.answer(op, outcome);
                     }
@@ -2020,7 +1992,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
 
     pub fn show_dialog(&mut self, block: Uuid, dialog: be_sdk_api::ShellDialog) {
         self.tell(vec![EditorEvent::ShowDialog(DialogRequest {
-            block: block.into_bytes(),
+            block,
             dialog,
         })]);
     }
@@ -2081,7 +2053,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 account,
                 access,
                 ..
-            } => Ok((Uuid::from_bytes(block), Uuid::from_bytes(account), access)),
+            } => Ok((block, account, access)),
             call => Err(call),
         })
     }
@@ -2090,9 +2062,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// the account offered it, in order.
     pub fn take_ownership_transfers(&mut self) -> Vec<(Uuid, Uuid)> {
         self.take_requests_where(|call| match call {
-            Call::TransferOwnership { block, account, .. } => {
-                Ok((Uuid::from_bytes(block), Uuid::from_bytes(account)))
-            }
+            Call::TransferOwnership { block, account, .. } => Ok((block, account)),
             call => Err(call),
         })
     }
@@ -2101,7 +2071,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// order.
     pub fn take_ownership_acceptances(&mut self) -> Vec<Uuid> {
         self.take_requests_where(|call| match call {
-            Call::AcceptOwnership { block, .. } => Ok(Uuid::from_bytes(block)),
+            Call::AcceptOwnership { block, .. } => Ok(block),
             call => Err(call),
         })
     }
@@ -2131,7 +2101,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
 
     pub fn take_child_commits(
         &mut self,
-    ) -> Vec<(ChildId, be_sdk_api::BlockLocation, Option<String>)> {
+    ) -> Vec<(ChildId, be_sdk_api::BlockParent, Option<String>)> {
         self.take_shell_messages(|call| match call {
             ShellMessage::CommitChild(ChildCreation {
                 child,
@@ -2261,14 +2231,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
 
     pub fn take_opens(&mut self) -> Vec<be_sdk_beui::OpenRequest> {
         self.take_sent_calls(|sent| match sent {
-            Sent::Open(open) => Some(be_sdk_beui::OpenRequest {
-                block_id: Uuid::from_bytes(open.block_id),
-                block_type: Uuid::from_bytes(open.block_type),
-                via: open.via.map(Uuid::from_bytes),
-                editor: open.editor.map(Uuid::from_bytes),
-                at: open.at.clone(),
-                keyboard: open.keyboard,
-            }),
+            Sent::Open(open) => Some(open.clone()),
             _ => None,
         })
     }

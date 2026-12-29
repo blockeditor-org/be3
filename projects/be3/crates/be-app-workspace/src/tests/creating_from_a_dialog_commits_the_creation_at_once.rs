@@ -1,4 +1,4 @@
-use be_sdk_beui::{BlockLocation, CreationProgress, DialogAnswer};
+use be_sdk_beui::{BlockParent, CreationProgress, DialogAnswer};
 
 use super::*;
 
@@ -9,11 +9,7 @@ fn creating_from_a_dialog_commits_the_creation_at_once() {
     dialog.templates[0].dialog = true;
     fixture.test.catalog(dialog);
     let parent = Uuid::new_v4();
-    let mut fixture = picking(
-        &fixture,
-        filter(),
-        BlockLocation::Block(parent.into_bytes()),
-    );
+    let mut fixture = picking(&fixture, filter(), BlockParent::Block(parent));
     fixture.settle();
     fixture
         .test
@@ -34,7 +30,7 @@ fn creating_from_a_dialog_commits_the_creation_at_once() {
             .into_iter()
             .map(|(_, parent, name)| (parent, name))
             .collect::<Vec<_>>(),
-        vec![(BlockLocation::Block(parent.into_bytes()), None)],
+        vec![(BlockParent::Block(parent), None)],
         "the dialog accepting itself commits the creation without waiting for its status to change"
     );
 }

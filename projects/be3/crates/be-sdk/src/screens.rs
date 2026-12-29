@@ -717,16 +717,12 @@ impl Screens {
             kind,
             context,
         } = opening;
-        let session = self.open(instance, Uuid::from_bytes(editor));
+        let session = self.open(instance, editor);
         session.set_block_types(block_types);
-        session.set_client_id(Uuid::from_bytes(client_id));
-        session.set_settings_blocks(
-            (settings.into_iter())
-                .map(|(block, block_type)| (Uuid::from_bytes(block), Uuid::from_bytes(block_type)))
-                .collect(),
-        );
-        session.set_account_id(Uuid::from_bytes(account_id));
-        session.set_organization_id(Uuid::from_bytes(organization_id));
+        session.set_client_id(client_id);
+        session.set_settings_blocks(settings.into());
+        session.set_account_id(account_id);
+        session.set_organization_id(organization_id);
         session.set_offers_share(offers_share);
         // Whether others see it is for an editor connected.
         session.set_context(EditorContext {
@@ -735,52 +731,31 @@ impl Screens {
         });
         match kind {
             OpeningKind::Block(open) => {
-                session.set_view_block(open.view_block.map(Uuid::from_bytes));
+                session.set_view_block(open.view_block);
                 session.set_page_origin(open.page_origin);
                 session.set_host_palette(open.host_palette);
-                session.connect(
-                    Uuid::from_bytes(open.block_id),
-                    Uuid::from_bytes(open.block_type),
-                );
+                session.connect(open.block_id, open.block_type);
             }
             // A host component: the same session on its block, which the host never gives a
             // screen, so it lays out and paints nothing.
             OpeningKind::Host(open) => {
-                session.connect_host(
-                    Uuid::from_bytes(open.block_id),
-                    Uuid::from_bytes(open.block_type),
-                );
+                session.connect_host(open.block_id, open.block_type);
             }
             // A Join member: an editor on its block that is given no content, only the block's
             // host channel.
             OpeningKind::Join(open) => {
                 session.set_page_origin(open.page_origin);
                 session.set_host_palette(open.host_palette);
-                session.connect_join(
-                    Uuid::from_bytes(open.block_id),
-                    Uuid::from_bytes(open.block_type),
-                );
+                session.connect_join(open.block_id, open.block_type);
             }
             OpeningKind::Creation(open) => session.connect_creation(open.template),
-            OpeningKind::Picker(open) => session.connect_picker(crate::host::PickerRequest {
-                filter: open.filter,
-                parent: crate::graph::BlockParent::decode(open.parent),
-                sheet: open.sheet,
-            }),
-            OpeningKind::Rename(open) => session.connect_rename(crate::host::RenameRequest {
-                block: Uuid::from_bytes(open.block_id),
-                sheet: open.sheet,
-            }),
-            OpeningKind::Artifact(open) => session.connect_artifact(artifact(open)),
+            OpeningKind::Picker(open) => session.connect_picker(open),
+            OpeningKind::Rename(open) => session.connect_rename(open),
+            OpeningKind::Artifact(open) => session.connect_artifact(open),
             OpeningKind::ArtifactSettings(open) => {
-                session.connect_artifact_settings(artifact(open));
+                session.connect_artifact_settings(open);
             }
-            OpeningKind::Export(open) => session.connect_export(crate::host::ExportDialogRequest {
-                source: Uuid::from_bytes(open.block_id),
-                source_type: Uuid::from_bytes(open.block_type),
-                exporter: open.request.exporter,
-                settings: open.request.settings,
-            }),
+            OpeningKind::Export(open) => session.connect_export(open),
         }
         session.set_context(context);
     }
@@ -944,7 +919,7 @@ impl Screens {
 fn catalog(catalog: &Catalog, debug: &[DebugTemplate]) -> BlockCatalog {
     BlockCatalog::new(catalog.types.iter().map(|descriptor| {
         (
-            Uuid::from_bytes(descriptor.block_type),
+            descriptor.block_type,
             BlockTypeEntry {
                 display_name: descriptor.display_name.clone(),
                 color: descriptor.color,
@@ -962,9 +937,9 @@ fn catalog(catalog: &Catalog, debug: &[DebugTemplate]) -> BlockCatalog {
                 .iter()
                 .find(|kind| kind.block_type == template.block_type)
                 .and_then(|kind| kind.color),
-            editor: Uuid::from_bytes(template.editor),
+            editor: template.editor,
             template: template.template.clone(),
-            block_type: Uuid::from_bytes(template.block_type),
+            block_type: template.block_type,
             name: template.name.clone(),
             icon: Glyph::from_codepoint(&template.icon_codepoint),
             category: match template.category {
@@ -983,7 +958,7 @@ fn catalog(catalog: &Catalog, debug: &[DebugTemplate]) -> BlockCatalog {
     }))
     .with_editors(catalog.editors.iter().map(|editor| {
         EditorEntry {
-            editor: Uuid::from_bytes(editor.editor),
+            editor: editor.editor,
             edits: editor.edits,
             name: editor.name.clone(),
             icon: Glyph::from_codepoint(&editor.icon_codepoint),
@@ -1124,16 +1099,6 @@ static NEXT_SURFACE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32
 
 pub(crate) fn new_surface() -> u32 {
     NEXT_SURFACE.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-}
-
-/// The artifact `open` names.
-fn artifact(open: be_sdk_api::OpenArtifact) -> crate::Artifact {
-    crate::Artifact {
-        block_id: Uuid::from_bytes(open.block_id),
-        block_type: Uuid::from_bytes(open.block_type),
-        source: Uuid::from_bytes(open.source),
-        exporter: open.exporter,
-    }
 }
 
 #[cfg(test)]

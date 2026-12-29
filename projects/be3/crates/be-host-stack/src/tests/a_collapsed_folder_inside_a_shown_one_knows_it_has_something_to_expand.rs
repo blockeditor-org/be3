@@ -66,7 +66,7 @@ fn a_collapsed_folder_inside_a_shown_one_knows_it_has_something_to_expand() {
     });
     assert_eq!(
         expandable(inner),
-        Some(vec![note.into_bytes()]),
+        Some(vec![note]),
         "the collapsed folder lists what it holds, so its row expands"
     );
     assert_eq!(

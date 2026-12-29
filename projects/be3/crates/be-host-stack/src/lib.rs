@@ -61,7 +61,7 @@ pub use be_block_protocol::AccountName;
 pub use changes::{ChangeWatch, Changes};
 pub use graph::{Graph, Node, Owner, Query, Scope};
 pub use names::NamedBlock;
-pub use search::{SearchAsk, SearchHit, Searched};
+pub use search::SearchAsk;
 pub use seen::{EVENTS_KEPT, Frame, Part, Seen};
 pub use worker::{
     History, OFFLINE_LEAVING, OFFLINE_PAIRING, OFFLINE_SHARING, PairingRequest, SharePreview,
@@ -111,11 +111,9 @@ pub fn start_over(config: &Config, keeps: be_wasm_stack_api::Keeps) -> Result<()
         false => config.socket_url(),
     };
     match (refs(config), keeps) {
-        (Ok(refs), Keeps::Organization(kept)) => refs.forget(
-            &server,
-            Uuid::from_bytes(kept.account),
-            Uuid::from_bytes(kept.organization),
-        ),
+        (Ok(refs), Keeps::Organization(kept)) => {
+            refs.forget(&server, kept.account, kept.organization)
+        }
         (Err(error), _) if error.is_newer() || matches!(error, StoreError::Io(_)) => Err(error),
         (Err(_), Keeps::Organizations) => Ok(be_lib_sqlite_schema::delete(
             &config.data_dir.join(REFS_FILE),
@@ -2835,7 +2833,7 @@ pub fn find_names(text: String, reply: impl FnOnce(Vec<NamedBlock>) + Send + 'st
     });
 }
 
-pub fn searched(search: &SearchAsk) -> Option<Searched> {
+pub fn searched(search: &SearchAsk) -> Option<be_sdk_api::SearchResults> {
     with_seen(|seen| {
         let mut shown = seen.searched.get(search)?.clone();
         shown.complete &= seen.search_indexed;

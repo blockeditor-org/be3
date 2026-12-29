@@ -15,7 +15,7 @@ fn icon_and_color_asks_the_host_from_the_row_and_the_row_shows_what_is_chosen() 
     let block = Uuid::from_u128(5);
     fixture.test.catalog(Catalog {
         types: vec![BlockTypeDescriptor {
-            block_type: kind.into_bytes(),
+            block_type: kind,
             display_name: "Note".to_owned(),
             color: Some([65, 145, 210]),
             icon_codepoint: ICON_FILE_TEXT.as_str().to_owned(),
@@ -39,7 +39,7 @@ fn icon_and_color_asks_the_host_from_the_row_and_the_row_shows_what_is_chosen() 
     fixture.settle();
     let form = fixture
         .test
-        .placed(|content| *content == ChildContent::Rename(block.into_bytes()))
+        .placed(|content| *content == ChildContent::Rename(block))
         .expect("choosing Icon and color places the form renaming the row's block");
     assert!(form.rect.width() > 0.0, "in a card hung from the row");
     fixture

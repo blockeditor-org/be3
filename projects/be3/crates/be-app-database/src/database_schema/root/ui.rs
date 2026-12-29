@@ -832,7 +832,7 @@ fn RelationOptions(
         editor.pick_block(
             BlockFilter {
                 name: "Linked database".to_owned(),
-                block_types: vec![DatabaseContent::CONTENT_TYPE.into_bytes()],
+                block_types: vec![DatabaseContent::CONTENT_TYPE],
                 excluded: Vec::new(),
                 templates: false,
                 place: None,
@@ -842,7 +842,7 @@ fn RelationOptions(
                 schema.operate(DatabaseSchema::set_relation_options(
                     id,
                     DatabaseRelationOptions {
-                        database: Some(picked.id()),
+                        database: Some(picked.block_id),
                         ..current.clone()
                     },
                 ));

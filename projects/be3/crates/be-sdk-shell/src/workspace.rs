@@ -17,9 +17,9 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{
     AccessLevel, AccessListing, BlockFilter, ChildState, ContactsWatch, Editor, EditorHost,
-    FailedChild, Failure, FocusedBlock, HostPanel, HostProgram, HostWindow, HostWindowId,
-    LoadingPane, MutesWatch, NotifyMode, PickAnchor, PickedBlock, Press, ProgramsWatch, Pushed,
-    SecretText, ShareLink, ShellDialog, WindowsWatch,
+    FailedChild, Failure, Focus, HostPanel, HostProgram, HostWindow, HostWindowId, LoadingPane,
+    MutesWatch, NotifyMode, PickAnchor, PickedBlock, Press, ProgramsWatch, Pushed, SecretText,
+    ShareLink, ShellDialog, ShowBlock, WindowsWatch,
 };
 use be_sdk_beui::{BlockInfo, BlockList, BlockParent, BlockQuery, Blocks, ChildTarget};
 use uuid::Uuid;
@@ -185,12 +185,9 @@ impl Workspace {
                 let watched = editor.watch::<MutesWatch>();
                 create_memo(move || {
                     watched.with(|mutes| {
-                        mutes.as_ref().map(|mutes| {
-                            mutes
-                                .iter()
-                                .map(|row| (Uuid::from_bytes(row.block), row.mode))
-                                .collect()
-                        })
+                        mutes
+                            .as_ref()
+                            .map(|mutes| mutes.iter().map(|row| (row.block, row.mode)).collect())
                     })
                 })
             },
@@ -493,7 +490,11 @@ impl Workspace {
             self.open(TabItem::new(request.block_id, block_type), None);
             self.history_request.set(Some(request));
         }
-        for request in self.host().take_show_requests() {
+        for ShowBlock {
+            open: request,
+            from,
+        } in self.host().take_show_requests()
+        {
             let landing = request.block_type == WORKSPACE_TYPE && request.editor.is_none();
             self.landing_for.set(landing.then_some(request.block_id));
             // Only a shell with files to show it in reveals a container there (the desktop has
@@ -506,16 +507,12 @@ impl Workspace {
                 self.reveal(request.block_id, request.block_type, request.via);
                 continue;
             }
-            let own = request.from == Some(request.block_id);
+            let own = from == Some(request.block_id);
             let tab = self.open(
                 TabItem::new(request.block_id, request.block_type)
                     .edited_with(request.editor)
                     .page(own && request.editor.is_some())
-                    .after(
-                        request
-                            .from
-                            .and_then(|from| untrack(|| self.tab_meant(from))),
-                    ),
+                    .after(from.and_then(|from| untrack(|| self.tab_meant(from)))),
                 request.via,
             );
             if request.keyboard {
@@ -1106,7 +1103,7 @@ impl Workspace {
         if let Some((id, block_type)) = focused {
             untrack(|| self.remember(id, block_type));
         }
-        self.host().report_focus(FocusedBlock {
+        self.host().report_focus(Focus {
             block_id: focused.map(|(id, _)| id),
             block_type: focused.map_or_else(Uuid::nil, |(_, block_type)| block_type),
             editor: active.and_then(editor),
@@ -1483,7 +1480,7 @@ impl Workspace {
             return;
         }
         let parent = container.map_or(BlockParent::Unfiled, BlockParent::Block);
-        let excluded = container.map(Uuid::into_bytes).into_iter().collect();
+        let excluded = container.into_iter().collect();
         let workspace = *self;
         self.editor.pick_block(
             BlockFilter {
@@ -1491,27 +1488,27 @@ impl Workspace {
                 block_types: Vec::new(),
                 excluded,
                 templates: false,
-                place: Some(parent.encode()),
+                place: Some(parent),
             },
             PickAnchor::Centre,
             move |picked: PickedBlock| {
                 if !workspace.state.is_alive() {
                     return;
                 }
-                let block_type = Uuid::from_bytes(picked.block_type);
+                let block_type = picked.block_type;
                 if !picked.placed
                     && let Some(container) = container
                 {
                     workspace.host().place_block(
-                        picked.id(),
+                        picked.block_id,
                         block_type,
                         BlockParent::Block(container),
                         picked.linked,
                     );
                 }
-                workspace.open(TabItem::new(picked.id(), block_type), container);
+                workspace.open(TabItem::new(picked.block_id, block_type), container);
                 if picked.wants_a_name() {
-                    workspace.open_rename(picked.id(), PickAnchor::Centre);
+                    workspace.open_rename(picked.block_id, PickAnchor::Centre);
                 }
             },
         );
@@ -1523,7 +1520,7 @@ impl Workspace {
             BlockFilter {
                 name: "Block".to_owned(),
                 block_types: Vec::new(),
-                excluded: vec![parent.into_bytes()],
+                excluded: vec![parent],
                 templates: false,
                 place: None,
             },
@@ -1531,8 +1528,8 @@ impl Workspace {
             move |picked: PickedBlock| {
                 if workspace.state.is_alive() {
                     workspace.host().place_block(
-                        picked.id(),
-                        Uuid::from_bytes(picked.block_type),
+                        picked.block_id,
+                        picked.block_type,
                         BlockParent::Block(parent),
                         picked.linked,
                     );

@@ -38,18 +38,12 @@ fn pasting_blocks_places_those_the_host_allows_as_editors() {
     let [(reply, asked)]: [_; 1] = asked
         .try_into()
         .unwrap_or_else(|asked: Vec<_>| panic!("the paste asks the host once, asked {asked:?}"));
-    assert_eq!(
-        asked,
-        [
-            Uuid::from_u128(1).into_bytes(),
-            Uuid::from_u128(2).into_bytes()
-        ]
-    );
+    assert_eq!(asked, [Uuid::from_u128(1), Uuid::from_u128(2)]);
     editor.answer(
         reply,
         Ok(vec![be_sdk_beui::PastedBlock {
-            block_id: Uuid::from_u128(2).into_bytes(),
-            block_type: Uuid::from_u128(77).into_bytes(),
+            block_id: Uuid::from_u128(2),
+            block_type: Uuid::from_u128(77),
             moved: false,
             cut_from: None,
         }]),

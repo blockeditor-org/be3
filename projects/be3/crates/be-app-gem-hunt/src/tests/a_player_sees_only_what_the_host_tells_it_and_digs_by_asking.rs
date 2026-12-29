@@ -11,7 +11,7 @@ fn a_player_sees_only_what_the_host_tells_it_and_digs_by_asking() {
     );
 
     let host = Uuid::new_v4();
-    test.hear_channel(ChannelEvent::Open(host.into_bytes()));
+    test.hear_channel(ChannelEvent::Open(host));
     assert_eq!(shown(&test, "hunt.status"), "\"Joining the hunt.\"");
 
     let board = Board::of(

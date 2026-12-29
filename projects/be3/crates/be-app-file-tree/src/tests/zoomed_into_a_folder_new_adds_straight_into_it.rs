@@ -50,11 +50,11 @@ fn zoomed_into_a_folder_new_adds_straight_into_it() {
     let ChildContent::Picker { filter, .. } = picker.content else {
         unreachable!("placed_picker finds a picker")
     };
-    assert_eq!(filter.place, Some(BlockParent::Block(folder).encode()));
+    assert_eq!(filter.place, Some(BlockParent::Block(folder)));
     let made = Uuid::from_u128(11);
     fixture.test.answer_picker(Ok(Some(PickedBlock {
-        block_id: made.into_bytes(),
-        block_type: Uuid::from_u128(7).into_bytes(),
+        block_id: made,
+        block_type: Uuid::from_u128(7),
         linked: false,
         name: None,
         placed: false,

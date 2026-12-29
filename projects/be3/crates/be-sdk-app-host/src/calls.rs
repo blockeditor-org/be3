@@ -2,7 +2,7 @@
 //! `AppCall` and `Heard`; on an editor's (`EditorWire`), `Outbound` and `EditorHeard`; and
 //! visiting the block ids that cross the protocol (`BlockIds`).
 use be_sdk_api::BlockIdRole;
-use be_sdk_api::BlockLocation;
+use be_sdk_api::BlockParent;
 use be_sdk_api::Catalog;
 use be_sdk_api::ChildStatus;
 use be_sdk_api::EditorContext;
@@ -80,7 +80,7 @@ pub enum EditorCall {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum EditorAnswer {
-    Created(Result<[u8; 16], Failure>),
+    Created(Result<Uuid, Failure>),
     Regenerated(Result<(), Failure>),
 }
 
@@ -155,7 +155,7 @@ pub enum EditorHeard {
     Withdrawn(be_sdk_api::ops::OpId),
 }
 
-pub type Visit<'a> = dyn FnMut(EditorInstanceId, BlockIdRole, &mut [u8; 16]) + 'a;
+pub type Visit<'a> = dyn FnMut(EditorInstanceId, BlockIdRole, &mut Uuid) + 'a;
 
 pub trait BlockIds {
     fn visit_block_ids(&mut self, visit: &mut Visit<'_>);
@@ -171,9 +171,7 @@ impl BlockIds for LayoutCommit {
 /// `refs` whatever its format: copied, dragged, rendered or pasted.
 pub fn visit_refs(instance: EditorInstanceId, refs: &mut [Uuid], visit: &mut Visit<'_>) {
     for block in refs {
-        let mut id = block.into_bytes();
-        visit(instance, BlockIdRole::Existing, &mut id);
-        *block = Uuid::from_bytes(id);
+        visit(instance, BlockIdRole::Existing, block);
     }
 }
 
@@ -226,7 +224,7 @@ impl BlockIds for (EditorInstanceId, Vec<ShellMessage>) {
         for message in messages {
             match message {
                 ShellMessage::CommitChild(ChildCreation {
-                    parent: BlockLocation::Block(block_id),
+                    parent: BlockParent::Block(block_id),
                     ..
                 })
                 | ShellMessage::Picked(Ok(Some(PickedBlock { block_id, .. }))) => {

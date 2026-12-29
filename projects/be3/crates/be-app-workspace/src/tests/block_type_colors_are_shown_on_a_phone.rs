@@ -1,4 +1,4 @@
-use be_sdk_beui::BlockLocation;
+use be_sdk_beui::BlockParent;
 
 use super::*;
 
@@ -9,11 +9,11 @@ fn block_type_colors_are_shown_on_a_phone() {
     types
         .types
         .iter_mut()
-        .find(|entry| entry.block_type == TEMPLATE_TYPE.into_bytes())
+        .find(|entry| entry.block_type == TEMPLATE_TYPE)
         .unwrap()
         .color = Some([203, 91, 125]);
     fixture.test.catalog(types);
-    let mut fixture = picking_with(&fixture, filter(), BlockLocation::Root, Some(0));
+    let mut fixture = picking_with(&fixture, filter(), BlockParent::Root, Some(0));
     fixture.test.settle();
     fixture
         .test

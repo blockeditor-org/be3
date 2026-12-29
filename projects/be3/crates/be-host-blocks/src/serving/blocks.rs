@@ -1,11 +1,8 @@
 use be_sdk_api::BlockCommand;
 use be_sdk_api::BlockIdRole;
 use be_sdk_api::ReplicaFrame;
-use be_sdk_api::blocks::BlockHistory;
-use be_sdk_api::blocks::BlockValue;
-use be_sdk_api::blocks::OpenRequest;
-use be_sdk_api::blocks::ShowRequest;
 use be_sdk_api::blocks::embed::Call;
+use be_sdk_api::blocks::{BlockHistory, BlockSubject, BlockValue, OpenRequest, ShowRequest};
 use be_sdk_api::ops::OpError;
 use be_sdk_api::ops::OpId;
 use be_sdk_app_host::blocks::{
@@ -20,7 +17,7 @@ use super::{
     editable,
 };
 
-pub type Translate<'a> = dyn FnMut(BlockIdRole, &mut [u8; 16]) + 'a;
+pub type Translate<'a> = dyn FnMut(BlockIdRole, &mut Uuid) + 'a;
 
 impl InstanceBlocks {
     fn artifact_blocks(&self) -> Vec<Uuid> {
@@ -28,7 +25,7 @@ impl InstanceBlocks {
             .held
             .watching()
             .filter_map(|watched| match watched {
-                Subject::Artifact(block) => Some(block),
+                BlockSubject::Artifact(block) => Some(block),
                 _ => None,
             })
             .collect();
@@ -74,12 +71,10 @@ impl Serving {
         };
         be_host_stack::with_graph(|graph| {
             visit(&mut |role, id| {
-                let block = Uuid::from_bytes(*id);
-                let translated = match inward {
-                    true => graph.to_real(scope, block, role),
-                    false => graph.to_local(scope, block),
+                *id = match inward {
+                    true => graph.to_real(scope, *id, role),
+                    false => graph.to_local(scope, *id),
                 };
-                *id = translated.into_bytes();
             });
         });
     }
@@ -159,7 +154,7 @@ impl Serving {
             ShowRequest::queue(
                 &mut entry.shows,
                 ShowRequest::History(be_sdk_api::blocks::HistoryRequest {
-                    block_id: block.into_bytes(),
+                    block_id: block,
                     commit,
                 }),
             );
@@ -197,16 +192,13 @@ impl Serving {
             return;
         };
         for block in entry.artifact_blocks() {
-            let mut state = states
-                .iter()
-                .find(|state| state.block_id == block.into_bytes())
-                .cloned();
+            let mut state = states.iter().find(|state| state.block_id == block).cloned();
             if let Some(state) = &mut state {
                 Self::translated(scope, false, |visit| state.visit_block_ids(visit));
             }
             entry
                 .held
-                .offer(Subject::Artifact(block), &BlockValue::Artifact(state));
+                .offer(BlockSubject::Artifact(block), &BlockValue::Artifact(state));
         }
     }
 }
@@ -251,7 +243,7 @@ impl<H: ServingHost> Store<'_, H> {
                 Ok(true)
             }
             BlockCommand::Define { change, key, value } => {
-                let key = definable(Uuid::from_bytes(key))?;
+                let key = definable(key)?;
                 if let Some(change) = change {
                     let defined = Redefinition {
                         block,
@@ -263,7 +255,7 @@ impl<H: ServingHost> Store<'_, H> {
                     self.host.emit(
                         &self.serving.app_id,
                         instance,
-                        ServedEvent::Changes(Changes::Defined(Uuid::from_bytes(change), defined)),
+                        ServedEvent::Changes(Changes::Defined(change, defined)),
                     );
                 }
                 be_host_stack::define(block, vec![(key, value)]);
@@ -339,10 +331,9 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
             // below it, and shows nothing (projects/be3/guides/apps/host_services.md, "Host components").
             let mut outside = !call.may_be_made_by_a_host();
             call.visit_block_ids(&mut |role, id| {
-                let block = Uuid::from_bytes(*id);
                 outside |= role == BlockIdRole::Existing
-                    && block != own
-                    && !be_host_stack::with_graph(|graph| graph.is_within(block, own))
+                    && *id != own
+                    && !be_host_stack::with_graph(|graph| graph.is_within(*id, own))
                         .unwrap_or(false);
             });
             if outside {
@@ -356,7 +347,7 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
         editable(block)
     }
 
-    fn may_place_in(&self, _: EditorInstanceId, parent: be_sdk_api::BlockLocation) -> bool {
+    fn may_place_in(&self, _: EditorInstanceId, parent: be_sdk_api::BlockParent) -> bool {
         be_host_stack::app_graph::parent_of(parent)
             .is_some_and(|parent| parent.block().is_none_or(editable))
     }
@@ -399,7 +390,7 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
             block,
             block_type,
             parent,
-            defined,
+            mut defined,
             content,
             owner_only,
         } = created;
@@ -409,7 +400,6 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
         if owner_only && !own_settings(parent) {
             return Err(OpError::Denied);
         }
-        let mut defined = be_host_stack::app_graph::entries_of(defined);
         defined.remove(&be_block_content::LOCAL_ID.id);
         let mut metadata = be_block_content::BlockMetadata {
             defined,
@@ -573,16 +563,18 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
         };
         self.serving.owners.insert(op, instance);
         match subject {
-            Subject::Blocks(_) | Subject::Sizes(_) => entry.blocks_due = true,
+            Subject::Block(BlockSubject::Blocks(_) | BlockSubject::Sizes(_)) => {
+                entry.blocks_due = true
+            }
             Subject::Search(_) => entry.searches_due = true,
-            Subject::Head(block) => entry.heads.watch(block),
-            Subject::Artifact(_) => self.host.emit(
+            Subject::Block(BlockSubject::Head(block)) => entry.heads.watch(block),
+            Subject::Block(BlockSubject::Artifact(_)) => self.host.emit(
                 &self.serving.app_id,
                 instance,
                 ServedEvent::ArtifactWatch(entry.artifact_blocks()),
             ),
-            Subject::Version => entry.version_sent = None,
-            Subject::History(_) | Subject::Members | Subject::Shows => {}
+            Subject::Block(BlockSubject::Version) => entry.version_sent = None,
+            Subject::Block(BlockSubject::History(_) | BlockSubject::Members) | Subject::Shows => {}
         }
         entry.stale = true;
         true
@@ -608,16 +600,16 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
             return;
         };
         match subject {
-            Subject::Head(block) => {
+            Subject::Block(BlockSubject::Head(block)) => {
                 if !entry
                     .held
                     .watching()
-                    .any(|watched| watched == Subject::Head(block))
+                    .any(|watched| watched == BlockSubject::Head(block))
                 {
                     entry.heads.unwatch(block);
                 }
             }
-            Subject::Artifact(_) => self.host.emit(
+            Subject::Block(BlockSubject::Artifact(_)) => self.host.emit(
                 &self.serving.app_id,
                 instance,
                 ServedEvent::ArtifactWatch(entry.artifact_blocks()),
@@ -625,11 +617,13 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
             Subject::Search(op) => {
                 entry.searches.remove(&op);
             }
-            Subject::Blocks(_)
-            | Subject::Sizes(_)
-            | Subject::History(_)
-            | Subject::Version
-            | Subject::Members
+            Subject::Block(
+                BlockSubject::Blocks(_)
+                | BlockSubject::Sizes(_)
+                | BlockSubject::History(_)
+                | BlockSubject::Version
+                | BlockSubject::Members,
+            )
             | Subject::Shows => {}
         }
     }

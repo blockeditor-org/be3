@@ -9,20 +9,23 @@ fn shown_editors(fixture: &Fixture) -> Vec<Option<Uuid>> {
         .children()
         .iter()
         .filter_map(|placement| match placement.content {
-            ChildContent::Block { editor, .. } => Some(editor.map(Uuid::from_bytes)),
+            ChildContent::Block { editor, .. } => Some(editor),
             _ => None,
         })
         .collect()
 }
 
 fn with_editor(fixture: &mut Fixture, id: Uuid, editor: Uuid) {
-    fixture.host.show_block(be_sdk_beui::ShowRequest {
-        block_id: id,
-        block_type: SHOWN_TYPE,
-        via: None,
-        editor: Some(editor),
+    fixture.host.show_block(be_sdk_beui::ShowBlock {
+        open: be_sdk_beui::OpenRequest {
+            block_id: id,
+            block_type: SHOWN_TYPE,
+            via: None,
+            editor: Some(editor),
+            at: None,
+            keyboard: false,
+        },
         from: None,
-        keyboard: false,
     });
     fixture.settle();
 }
@@ -33,15 +36,15 @@ fn showing_a_block_with_another_editor_switches_its_tab() {
     let mut catalog = catalog();
     catalog.editors = vec![
         be_sdk_beui::EditorDescriptor {
-            editor: BUILT_IN.into_bytes(),
-            edits: be_sdk_beui::Edits::Type(SHOWN_TYPE.into_bytes()),
+            editor: BUILT_IN,
+            edits: be_sdk_beui::Edits::Type(SHOWN_TYPE),
             name: "Shown".to_owned(),
             icon_codepoint: String::new(),
             extensions: Vec::new(),
             exporters: Vec::new(),
         },
         be_sdk_beui::EditorDescriptor {
-            editor: DEBUG.into_bytes(),
+            editor: DEBUG,
             edits: be_sdk_beui::Edits::Any,
             name: "Debug view".to_owned(),
             icon_codepoint: String::new(),

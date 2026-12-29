@@ -11,7 +11,7 @@ fn exporting_a_block_as_its_own_file_reads_it_from_the_host_and_saves_it() {
     let text = Uuid::from_u128(0x7465_7874);
     fixture.test.catalog(Catalog {
         types: vec![BlockTypeDescriptor {
-            block_type: text.into_bytes(),
+            block_type: text,
             display_name: "Text".to_owned(),
             color: None,
             icon_codepoint: String::new(),
@@ -36,7 +36,7 @@ fn exporting_a_block_as_its_own_file_reads_it_from_the_host_and_saves_it() {
         .take_requests()
         .into_iter()
         .filter_map(|call| match call {
-            HostCall::ReadPlainFile { reply, block } => Some((reply, Uuid::from_bytes(block))),
+            HostCall::ReadPlainFile { reply, block } => Some((reply, block)),
             _ => None,
         })
         .collect();

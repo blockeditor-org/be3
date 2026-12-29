@@ -31,9 +31,9 @@ fn a_block_carried_in_from_elsewhere_drops_into_a_folder_row() {
         vec![(
             carried,
             BlockCommand::Place {
-                change: [0; 16],
-                block_type: PLAIN.into_bytes(),
-                parent: BlockParent::Block(listed.id).encode(),
+                change: Uuid::nil(),
+                block_type: PLAIN,
+                parent: BlockParent::Block(listed.id),
                 linked: false,
             }
         )],
@@ -48,9 +48,9 @@ fn a_block_carried_in_from_elsewhere_drops_into_a_folder_row() {
         vec![(
             notes.id,
             BlockCommand::Place {
-                change: [0; 16],
-                block_type: PLAIN.into_bytes(),
-                parent: BlockParent::Block(listed.id).encode(),
+                change: Uuid::nil(),
+                block_type: PLAIN,
+                parent: BlockParent::Block(listed.id),
                 linked: true,
             }
         )],
@@ -64,9 +64,9 @@ fn a_block_carried_in_from_elsewhere_drops_into_a_folder_row() {
         vec![(
             notes.id,
             BlockCommand::Place {
-                change: [0; 16],
-                block_type: PLAIN.into_bytes(),
-                parent: BlockParent::Block(listed.id).encode(),
+                change: Uuid::nil(),
+                block_type: PLAIN,
+                parent: BlockParent::Block(listed.id),
                 linked: false,
             }
         )],
