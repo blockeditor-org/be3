@@ -19,6 +19,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/beui-components-styled:beui-components-styled",
                 "//projects/be3/crates/beui-components-unstyled:beui-components-unstyled",
                 "//projects/be3/crates/beui-dock-state:beui-dock-state",
@@ -39,6 +40,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/beui-components-styled:beui-components-styled",
                 "//projects/be3/crates/beui-components-unstyled:beui-components-unstyled",
                 "//projects/be3/crates/beui-dock-state:beui-dock-state",
@@ -59,6 +61,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/beui-components-styled:beui-components-styled",
                 "//projects/be3/crates/beui-components-unstyled:beui-components-unstyled",
                 "//projects/be3/crates/beui-dock-state:beui-dock-state",
@@ -79,6 +82,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/beui-components-styled:beui-components-styled",
                 "//projects/be3/crates/beui-components-unstyled:beui-components-unstyled",
                 "//projects/be3/crates/beui-dock-state:beui-dock-state",
@@ -99,6 +103,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/beui-components-styled:beui-components-styled",
                 "//projects/be3/crates/beui-components-unstyled:beui-components-unstyled",
                 "//projects/be3/crates/beui-dock-state:beui-dock-state",
@@ -119,6 +124,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/beui-components-styled:beui-components-styled",
                 "//projects/be3/crates/beui-components-unstyled:beui-components-unstyled",
                 "//projects/be3/crates/beui-dock-state:beui-dock-state",
@@ -139,6 +145,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/beui-components-styled:beui-components-styled",
                 "//projects/be3/crates/beui-components-unstyled:beui-components-unstyled",
                 "//projects/be3/crates/beui-dock-state:beui-dock-state",
@@ -157,6 +164,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/beui-components-styled:beui-components-styled",
                 "//projects/be3/crates/beui-components-unstyled:beui-components-unstyled",
                 "//projects/be3/crates/beui-dock-state:beui-dock-state",
@@ -175,6 +183,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/beui-components-styled:beui-components-styled",
                 "//projects/be3/crates/beui-components-unstyled:beui-components-unstyled",
                 "//projects/be3/crates/beui-dock-state:beui-dock-state",
@@ -193,6 +202,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/beui-components-styled:beui-components-styled",
                 "//projects/be3/crates/beui-components-unstyled:beui-components-unstyled",
                 "//projects/be3/crates/beui-dock-state:beui-dock-state",
@@ -213,6 +223,7 @@ write_package_value("rust.crate", {
             "deps": [
                 "//projects/be3/crates/be-lib-motion:be-lib-motion",
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
                 "//projects/be3/crates/beui-components-styled:beui-components-styled",
                 "//projects/be3/crates/beui-components-unstyled:beui-components-unstyled",
                 "//projects/be3/crates/beui-dock-state:beui-dock-state",

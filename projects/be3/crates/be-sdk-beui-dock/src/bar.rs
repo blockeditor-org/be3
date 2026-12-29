@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use be_sdk_api::{ChildDocks, ChildId, DockTabPath};
-use beui::dock::{DockBarPlacement, use_dock_bar};
+use beui::dock::{BarDrawn, use_dock_bar};
 use beui::reactive::*;
 use beui::styled::OverlaysWithin;
 use beui::{Direction, NodeId};
@@ -17,6 +17,14 @@ pub struct BarBody {
     pub open: bool,
 }
 
+impl BarBody {
+    /// Whether a view of `view` points is one for it.
+    pub fn is_for(&self, view: beui::Vec2) -> bool {
+        let vertical = self.direction == Direction::Vertical;
+        be_sdk_api::is_for_bar(view, self.size, vertical)
+    }
+}
+
 impl Default for BarBody {
     fn default() -> Self {
         Self {
@@ -27,16 +35,20 @@ impl Default for BarBody {
     }
 }
 
-const EMPTY_BAR: beui::Vec2 = beui::vec2(1.0, 1.0);
+type Fitted = Option<(Option<Direction>, beui::Vec2)>;
 
-/// The room the bar `shown` of a child's dock takes, around `body`: the size it measured, turned while
-/// the dock shows it along the other direction and it has yet to be laid out for that.
+/// The room the bar `shown` of a child's dock takes, around `body`: the size it measured, none until
+/// it did, turned while the dock shows it along the other direction and it has yet to be laid out for
+/// that. Laid out for where it goes already while it still shows where it was
+/// (`BarDrawn::Along`), it keeps the room it had there. The dock hears how the body is `drawn`,
+/// where that is known.
 #[component]
 pub fn DockBarRoom(
     docks: Rc<RefCell<ChildDocks>>,
     heard: Trigger,
     shown: (ChildId, DockTabPath),
     body: NodeId,
+    drawn: Option<Memo<Option<Direction>>>,
 ) -> NodeId {
     let (child, path) = shown;
     // The bar's size as it measured, the direction it did along, and whether something opened from it
@@ -48,8 +60,7 @@ pub fn DockBarRoom(
         let size = bar
             .as_ref()
             .map(|bar| bar.size)
-            .filter(|size| size.x > 0.0 && size.y > 0.0)
-            .unwrap_or(EMPTY_BAR);
+            .filter(|size| size.x > 0.0 && size.y > 0.0);
         let direction = bar.as_ref().map(|bar| match bar.vertical {
             true => Direction::Vertical,
             false => Direction::Horizontal,
@@ -59,18 +70,37 @@ pub fn DockBarRoom(
     // Where the dock shows it, which is not always the edge the child declared it at.
     let control = use_dock_bar();
     let placement = create_memo(move || Some(control.as_ref()?.placement()));
-    let size = create_memo(move || {
-        let (size, measured, _) = declared.get();
-        let along = placement.get().map(DockBarPlacement::direction);
-        match along.is_some() && measured.is_some() && along != measured {
-            true => beui::vec2(size.y, size.x),
-            false => size,
+    let direction = create_memo(move || Some(control.as_ref()?.direction()));
+    let measured = create_memo(move || declared.get().0.is_some());
+    create_effect(move || {
+        let drawn = match measured.get() {
+            true => drawn.and_then(|drawn| drawn.get()).map(BarDrawn::Along),
+            false => Some(BarDrawn::Unmeasured),
+        };
+        if let Some(control) = control {
+            untrack(|| control.body_drawn(drawn));
         }
     });
+    // Its room, and the last that it was laid out for, with the direction that lay along.
+    let room = create_memo(move |last: Option<&(beui::Vec2, Fitted)>| {
+        let (size, measured, _) = declared.get();
+        let size = size.unwrap_or(beui::Vec2::ZERO);
+        let along = direction.get();
+        if along.is_none() || measured.is_none() || along == measured {
+            return (size, Some((along, size)));
+        }
+        let fitted = last.and_then(|(_, fitted)| *fitted);
+        let before = fitted.filter(|(before, _)| *before == along);
+        let turned = beui::vec2(size.y, size.x);
+        (before.map_or(turned, |(_, size)| size), fitted)
+    });
+    let size = create_memo(move || room.get().0);
     // Along which of its sides the edge it is at runs, if it is at one.
     let along = create_memo(move || {
-        let placement = placement.get().filter(|placement| !placement.is_window());
-        placement.map(DockBarPlacement::direction)
+        let docked = placement
+            .get()
+            .is_some_and(|placement| !placement.is_window());
+        direction.get().filter(|_| docked)
     });
     if let Some(within) = use_context::<OverlaysWithin>() {
         within.follow(create_memo(move || declared.get().2));

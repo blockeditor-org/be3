@@ -6,7 +6,8 @@
 //! settle (`Children::hear_root_dock`).
 
 use super::*;
-use be_sdk_api::{DockMessage, Occluder};
+use be_lib_geometry::{Direction, Vec2};
+use be_sdk_api::{DockBar, DockMessage, Occluder, is_for_bar};
 
 /// The child the session's editor is to the root's dock.
 pub use be_sdk_app_host::docks::OUTERMOST;
@@ -43,6 +44,10 @@ pub(super) struct RootDock {
     pub(super) said: Vec<DockMessage>,
     pub(super) updates: Vec<DockUpdate>,
     pub(super) asks: Vec<DockAsk>,
+    /// Along which direction each bar among its bodies is drawn, once it is, and those of them that
+    /// turned since that was last asked (`Children::take_turned_bars`).
+    drawn: HashMap<ChildId, Direction>,
+    turned: Vec<(ChildId, Direction)>,
 }
 
 impl RootDock {
@@ -98,7 +103,78 @@ impl RootDock {
     }
 }
 
+/// `ask`, for a `bar` that its owner laid out along the other direction than its place lies along,
+/// as large as that made it: so it is drawn for where it goes before the dock puts it there
+/// (`Children::note_bars`).
+fn turned(ask: &TabAsk, bar: Option<&DockBar>) -> TabAsk {
+    let mut ask = ask.clone();
+    let rect = &mut ask.placement.rect;
+    if let Some(bar) = bar.filter(|bar| bar.measured())
+        && bar.vertical == (rect.width() > rect.height())
+    {
+        *rect = Rect::from_min_size(rect.min, bar.size);
+    }
+    ask
+}
+
 impl Children {
+    /// Along which direction each bar among the bodies of the root's dock is drawn, now that it is
+    /// as its owner last laid it out, since this was last asked: those that turned, or were drawn
+    /// first.
+    pub fn take_turned_bars(&mut self) -> Vec<(ChildId, Direction)> {
+        std::mem::take(&mut self.root_dock.turned)
+    }
+
+    /// Notes which bars turned (`take_turned_bars`), as a settle ends: a picture of another size
+    /// or a bar declared otherwise has one follow.
+    pub(super) fn note_bars(&mut self) {
+        let turned: Vec<(ChildId, Direction)> = self.drawn_bars().collect();
+        let RootDock {
+            bodies,
+            drawn,
+            turned: told,
+            ..
+        } = &mut self.root_dock;
+        drawn.retain(|bar, _| bodies.iter().any(|body| body.body == *bar));
+        for (bar, along) in turned {
+            if drawn.insert(bar, along) != Some(along) {
+                told.push((bar, along));
+            }
+        }
+    }
+
+    /// The bars among the bodies of the root's dock that are drawn as their owner last laid them
+    /// out, each with the direction it lies along.
+    fn drawn_bars(&self) -> impl Iterator<Item = (ChildId, Direction)> {
+        self.root_dock.bodies.iter().filter_map(|body| {
+            let (app, editor) = self.root_dock.session.as_ref()?;
+            let bar = self
+                .docks
+                .bar(*editor, body.tab)
+                .filter(|bar| bar.measured())?;
+            let turned = |drawn: Vec2| is_for_bar(drawn, bar.size, bar.vertical);
+            let drawn = app
+                .drawn_as_asked(self.root_dock.screen(body)?)
+                .is_some_and(turned)
+                && self
+                    .joined_in(body)
+                    .all(|held| self.body_drawn(held).is_some_and(turned));
+            let along = match bar.vertical {
+                true => Direction::Vertical,
+                false => Direction::Horizontal,
+            };
+            drawn.then_some((body.body, along))
+        })
+    }
+
+    /// How large the body of a joined dock's tab is drawn, once it is so as it was last asked for.
+    fn body_drawn(&self, body: &TabAsk) -> Option<Vec2> {
+        let owner = self.owner(body.editor, &body.via)?;
+        let tabs = owner.tabs.borrow();
+        let tab = tabs.iter().find(|tab| tab.tab == body.tab)?;
+        owner.hosted()?.0.drawn_as_asked(tab.screen)
+    }
+
     /// Places `bodies`, bottom first with `occluders` over them, in the root's dock, for the
     /// session `hosted`. Answers the screens to ask its editor for besides its views, which open
     /// windows where those do.
@@ -167,10 +243,11 @@ impl Children {
                 root.opening.push(ask.body);
             }
             let screen = tab_screen_of(&mut root.tabs, &mut root.given, editor, ask.tab);
-            app.note_bar(screen, self.docks.is_bar(editor, ask.tab));
+            let bar = self.docks.bar(editor, ask.tab);
+            app.note_bar(screen, bar.is_some());
             screens.push(ScreenRequest {
                 windows: hosted.hosts_windows,
-                ..tab_screen(screen, editor, &ask, false)
+                ..tab_screen(screen, editor, &turned(&ask, bar), false)
             });
             root.bodies.push(ask);
         }
