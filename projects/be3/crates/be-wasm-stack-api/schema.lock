@@ -409,6 +409,8 @@ enum Refusal
   3 Policy
   4 NotPermitted
   5 Unexplained
+  6 TooLarge
+  7 InItself
 
 struct RoleChange
   1 account

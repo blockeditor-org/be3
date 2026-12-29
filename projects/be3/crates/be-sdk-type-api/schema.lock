@@ -51,6 +51,11 @@ enum Endpoint
 enum Failure
   1 UnknownType
   2 Malformed
+  3 Unread
+
+struct Failure#Unread
+  1 why
+  2 misread
 
 struct FileChange
   1 name
@@ -429,6 +434,7 @@ struct Status
   17 positions
   18 misread
   19 gone
+  20 uncombined
 
 struct Submission
   1 origin
