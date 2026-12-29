@@ -89,7 +89,7 @@ pub struct MenuRowHandle {
     pub toggle: Callback<()>,
     pub pointed: ReadSignal<bool>,
     /// Whether it is pressed, or its page slides over it.
-    pub active: Memo<bool>,
+    pub active: Prop<bool>,
     pub focused: ReadSignal<bool>,
 }
 
@@ -400,8 +400,6 @@ struct MenuContentRoot {
     page: Signal<Option<usize>>,
     /// What the page open slides on, where pages do.
     slide: StoredCell<Option<ComponentRef<BackSlideApi>>>,
-    /// The list of the page open.
-    page_list: StoredCell<Option<Stored<Self>>>,
     parent: MenuParent,
     title: Option<Memo<String>>,
     title_test_id: Stored<Prop<String>>,
@@ -418,23 +416,16 @@ impl MenuContentRoot {
         use_context::<Self>().unwrap_or_else(|| panic!("a `{part}` is placed in a `MenuContent`"))
     }
 
-    /// Shows the list again in place of the page of the item at `index`, unless another is opened
-    /// already: from the list, as that page slid off it.
-    fn leave_page(self, index: usize) {
-        if self.page.get_untracked() == Some(index) {
-            self.page.set(None);
-            set_focus(self, Focus::Row(index));
-        }
+    fn slide(self) -> Option<BackSlideApi> {
+        self.slide.get()?.try_get()
     }
 
-    /// Brings back the page open, which may be sliding out, and the keyboard to it.
-    fn stay_on_page(self) {
-        if let Some(slide) = self.slide.get().and_then(|slide| slide.try_get()) {
-            slide.stay();
+    /// Goes back to what this list was opened from. A page that still slides off it has left.
+    fn leave(self) {
+        if let Some(slide) = self.slide() {
+            slide.end();
         }
-        if let Some(list) = self.page_list.get().and_then(|list| list.try_value()) {
-            set_focus(*list, first_focus(*list, true));
-        }
+        self.parent.leave();
     }
 }
 
@@ -516,7 +507,6 @@ pub fn MenuContent(
         roving,
         page,
         slide: StoredCell::new(None),
-        page_list: StoredCell::new(None),
         parent,
         title,
         title_test_id: store(title_test_id.unwrap_or(Prop::Static(String::new()))),
@@ -532,9 +522,6 @@ pub fn MenuContent(
         intent: store(RefCell::default()),
         typeahead: store(RefCell::default()),
     };
-    if titled && let Some(around) = use_context::<MenuContentRoot>() {
-        around.page_list.set(Some(store(state)));
-    }
     provide_context(state);
     let timer = create_timer(move || {
         settle_intent(state);
@@ -542,9 +529,19 @@ pub fn MenuContent(
     });
     state.intent.value().borrow_mut().timer = Some(timer);
     api.fill(MenuContentApi(state));
-    let active_focus = active.map(move |active| match active {
-        false => Focus::Away,
-        true => first_focus(state, focus_first || focus_visible()),
+    // Where the keyboard was in a page that began to leave, which it has again if the page stays.
+    let was_at = StoredCell::new(None::<Focus>);
+    if titled {
+        create_effect(move || {
+            if let Some(at) = roving.focused().filter(|at| *at != Focus::Back) {
+                was_at.set(Some(at));
+            }
+        });
+    }
+    let active_focus = active.map(move |active| match (active, was_at.get()) {
+        (false, _) => Focus::Away,
+        (true, Some(at)) => at,
+        (true, None) => first_focus(state, focus_first || focus_visible()),
     });
     create_effect(move || {
         let focus_now = active_focus.get();
@@ -591,10 +588,13 @@ pub fn MenuContent(
                             fallback={move || content.call()}
                         >|index: ReadSignal<usize>| {
                             let index = index.get_untracked();
-                            let leave = Callback::new(move |()| state.leave_page(index));
+                            let leave = Callback::new(move |()| {
+                                state.page.set(None);
+                                set_focus(state, Focus::Row(index));
+                            });
                             steps_back(true, leave);
                             view! {
-                                <MenuPage state index leave content />
+                                <MenuPage state index stays=true leave content />
                             }
                         }</Show>
                     </List>
@@ -662,6 +662,12 @@ fn SlidingPages(
             </List>
         }
     });
+    // A page that went without sliding, as the menu closed, gave nothing back.
+    create_effect(move || {
+        if state.page.with(Option::is_none) {
+            list_past.set(0.0);
+        }
+    });
     view! {
         <Frame height clip={move || moves.with(Option::is_some)}>
             <List spacing=0.0>
@@ -675,8 +681,13 @@ fn SlidingPages(
                         let arriving = StoredCell::new(true);
                         let api = ComponentRef::<BackSlideApi>::new();
                         state.slide.set(Some(api));
-                        let leave = Callback::new(move |()| {
-                            api.get().go_back();
+                        let stays = create_signal(true);
+                        // The way back taken again as the page leaves is the list's own.
+                        let leave = Callback::new(move |()| match api.get().end() {
+                            true => state.leave(),
+                            false => {
+                                api.get().go_back();
+                            }
                         });
                         on_cleanup(move || {
                             moves.set(None);
@@ -691,7 +702,7 @@ fn SlidingPages(
                             arriving.set(false);
                         });
                         let page = BuildFn::new(move || view! {
-                            <MenuPage state index leave content slide={slide} />
+                            <MenuPage state index stays leave content slide={slide} />
                         });
                         slide.call(MenuPages {
                             api,
@@ -703,11 +714,24 @@ fn SlidingPages(
                                     </Frame>
                                 </List>
                             },
-                            on_back: Callback::new(move |()| state.leave_page(index)),
+                            on_back: Callback::new(move |()| {
+                                // Unless another was opened from the list as this one slid off it.
+                                if state.page.get_untracked() == Some(index) {
+                                    state.page.set(None);
+                                }
+                            }),
                             on_slide: Callback::new(move |moving: Option<PageMove>| {
                                 let shown = state.page.get_untracked();
                                 if shown.is_some_and(|shown| shown != index) {
                                     return;
+                                }
+                                // The keyboard goes with what the person goes to.
+                                if moving.is_some() {
+                                    let leaving = api.try_get().is_some_and(|api| api.leaving());
+                                    if leaving && stays.get_untracked() {
+                                        set_focus(state, Focus::Row(index));
+                                    }
+                                    stays.set(!leaving);
                                 }
                                 let moved = moves.with_untracked(Option::is_some);
                                 match (moved, moving.is_some()) {
@@ -740,11 +764,13 @@ fn Measured(height: Signal<f32>, content: BuildFn<NodeId>) -> NodeId {
     node
 }
 
-/// Item `index`'s children, until the way back is taken, which asks `leave`.
+/// Item `index`'s children, until the way back is taken, which asks `leave`. The keyboard is in them
+/// while the page `stays`.
 #[component]
 fn MenuPage(
     state: MenuContentRoot,
     index: usize,
+    stays: Prop<bool>,
     leave: Callback<()>,
     content: BuildFn<NodeId>,
     slide: Option<RenderFn<MenuPages, NodeId>>,
@@ -757,7 +783,7 @@ fn MenuPage(
     };
     let level = Level {
         items: item.children.clone(),
-        active: Prop::Static(true),
+        active: stays,
         focus_first: true,
         title: Some((item.spoken(), title_test_id)),
         parent: MenuParent(Some(leave)),
@@ -794,14 +820,14 @@ fn MenuBackRow(
     title: Memo<String>,
     face: RenderFn<MenuRowHandle, NodeId>,
 ) -> NodeId {
-    let leave = Callback::new(move |()| state.parent.leave());
+    let leave = Callback::new(move |()| state.leave());
     let pointed = Pointed::default();
     let watched = pointed.clone();
     let entry = move |handle: CompositeEntryHandle| {
         watched.watch(state, Focus::Back, handle.pointed);
         face.call(MenuRowHandle {
             pointed: handle.pointed,
-            active: create_memo(move || handle.active.get()),
+            active: handle.active.into_prop(),
             focused: handle.focused,
             mark: create_memo(|| MenuMark::Back),
             ..quiet_handle(MenuRowKind::Back, title.into_prop())
@@ -852,7 +878,7 @@ fn quiet_handle(kind: MenuRowKind, label: Prop<String>) -> MenuRowHandle {
         expanded: Prop::Static(None),
         toggle: Callback::default(),
         pointed: quiet(),
-        active: create_memo(|| false),
+        active: Prop::Static(false),
         focused: quiet(),
     }
 }
@@ -892,7 +918,7 @@ fn item_handle(
         expanded: item.expanded.into_prop(),
         toggle: Callback::new(move |()| toggled.toggle()),
         pointed: handle.pointed,
-        active: create_memo(move || handle.active.get()),
+        active: handle.active.into_prop(),
         focused: handle.focused,
     }
 }
@@ -1065,7 +1091,7 @@ fn MenuRow(state: MenuContentRoot, index: usize, face: RenderFn<MenuRowHandle, N
             _ => MenuRowKind::Row,
         };
         face.call(MenuRowHandle {
-            active: create_memo(move || handle.active.get() || state.page.get() == Some(index)),
+            active: Prop::dynamic(move || handle.active.get() || state.page.get() == Some(index)),
             has_submenu: has_children.into_prop(),
             ..item_handle(kind, &shown, &handle, state.glyphs.into_prop())
         })
@@ -1148,7 +1174,7 @@ fn choose(state: MenuContentRoot, item: &MenuItem) {
     }
     item.on_click.call(());
     if item.then == MenuThen::Back {
-        state.parent.leave();
+        state.leave();
     }
 }
 
@@ -1324,7 +1350,11 @@ fn open_submenu(state: MenuContentRoot, index: usize) -> bool {
         (true, true) => {
             set_focus(state, Focus::Away);
             match state.page.get_untracked() == Some(index) {
-                true => state.stay_on_page(),
+                true => {
+                    if let Some(slide) = state.slide() {
+                        slide.stay();
+                    }
+                }
                 false => state.page.set(Some(index)),
             }
         }
@@ -1672,7 +1702,7 @@ fn left(state: MenuContentRoot, at: Focus, stops: &Stops) -> Option<Focus> {
             return Some(Focus::Row(parent));
         }
     }
-    state.parent.leave();
+    state.leave();
     None
 }
 
@@ -1717,7 +1747,7 @@ fn key(state: MenuContentRoot, at: Focus, press: KeyPress) -> bool {
         Key::ArrowRight => right(state, at, &stops),
         Key::ArrowLeft => left(state, at, &stops),
         _ => {
-            state.parent.leave();
+            state.leave();
             None
         }
     };

@@ -207,6 +207,11 @@ impl Screen {
         self.foot + share * self.clear()
     }
 
+    /// What such a sheet shows at once under its grip, `grip` high.
+    fn room(self, share: f32, grip: f32) -> f32 {
+        (share * self.clear() - grip).max(0.0)
+    }
+
     /// The share of what is clear a sheet standing `raised` high takes.
     fn share(self, raised: f32) -> f32 {
         ((raised - self.foot) / self.clear()).max(0.0)
@@ -348,6 +353,8 @@ pub fn Sheet(
     let kept = create_signal(0.0_f32);
     let gripped = create_signal(false);
     let moving_aside = StoredCell::new(false);
+    // How far the scroll went as a page gave `kept`, until the sheet is laid out around that page.
+    let given = StoredCell::new(None::<f32>);
     let api = move || scroll.try_get();
     let laid_out = move || position.with_untracked(Option::is_some) && top.get_untracked() > 0.0;
     // Settles on `to` from `thrown`, the speed a gesture let it go at, or else from the speed
@@ -425,6 +432,7 @@ pub fn Sheet(
         leaving.set(false);
         stands.set(false);
         kept.set(0.0);
+        given.set(None);
         match take_offer() {
             // The offer is its own, made as it set out: it rises back from where it is.
             _ if turned_back => return settle_on(Aim::Rest, None),
@@ -600,18 +608,30 @@ pub fn Sheet(
             settle_on(to, None);
         }
     });
-    // Taking the grip moves the scroll past its top into `kept`, so the grip lowers the sheet
-    // at once rather than first scrolling what it holds back.
-    let grip_taken = Callback::new(move |taken: bool| {
-        gripped.set(taken);
-        let past = raised.get_untracked() - top.get_untracked();
-        if taken
-            && past > SETTLED
+    // Moves the scroll past the sheet's top into `kept`. A drag that has hold of it goes on from there.
+    let set_aside = move || {
+        let top = top.get_untracked();
+        let past = raised.get_untracked() - top;
+        if past > SETTLED
             && let Some(api) = api()
         {
             kept.update(|kept| *kept += past);
             moving_aside.set(true);
-            api.scroll_to(top.get_untracked());
+            match api.held() {
+                true => api.shift(-past),
+                false => {
+                    aim.set(placed.with_untracked(|placed| placed.aim_at(top)));
+                    aimed.set(top);
+                    api.scroll_to(top);
+                }
+            }
+        }
+    };
+    // So the grip lowers the sheet at once rather than first scrolling what it holds back.
+    let grip_taken = Callback::new(move |taken: bool| {
+        gripped.set(taken);
+        if taken {
+            set_aside();
         }
     });
     // What was kept becomes the scroll again, looking just as it did, once the sheet is back
@@ -632,12 +652,13 @@ pub fn Sheet(
                 || (raised >= top - SETTLED
                     && !gripped.get()
                     && !api().is_some_and(|api| api.animating())));
-        // A page that just came back is yet to be laid out as long as it was.
-        let fits = position
-            .get()
-            .is_some_and(|position| position.max_offset() + SETTLED >= top + kept.get());
-        if back && fits {
+        let most = position.get().map_or(0.0, |position| position.max_offset());
+        let laid_out = given.get().is_none_or(|before| {
+            (most - before).abs() > SETTLED || most + SETTLED >= top + kept.get()
+        });
+        if back && laid_out {
             untrack(|| {
+                given.set(None);
                 let by = kept.get();
                 kept.set(0.0);
                 if let Some(api) = api() {
@@ -648,28 +669,24 @@ pub fn Sheet(
     });
     let highest = shares.iter().copied().fold(0.0, f32::max);
     let pages = SheetPages {
-        room: create_memo(move || {
-            let screen = screen.get();
-            (screen.at(highest) - screen.foot - grip.get()).max(0.0)
-        }),
+        room: create_memo(move || screen.get().room(highest, grip.get())),
         take: Func::new(move |()| {
             untrack(|| {
-                let top = top.get();
-                let past = (raised.get() - top).max(0.0);
-                let taken = past + kept.get();
+                set_aside();
+                given.set(None);
+                let taken = kept.get();
                 kept.set(0.0);
-                if past > SETTLED
-                    && let Some(api) = api()
-                {
-                    moving_aside.set(true);
-                    aim.set(placed.with(|placed| placed.aim_at(top)));
-                    aimed.set(top);
-                    api.scroll_to(top);
-                }
                 taken
             })
         }),
-        give: Callback::new(move |past: f32| kept.set(past)),
+        give: Callback::new(move |past: f32| {
+            untrack(|| {
+                if past > 0.0 {
+                    given.set(position.get().map(|position| position.max_offset()));
+                    kept.update(|kept| *kept += past);
+                }
+            })
+        }),
     };
     let drag = Callback::new(move |gesture: DragGesture| {
         if let Some(api) = api() {
@@ -795,7 +812,8 @@ impl SheetRoom {
             0.0 => self.viewport.get().y,
             extent => extent,
         };
-        (stop * (extent - self.foot.get()) - self.grip.get()).max(0.0)
+        let foot = self.foot.get();
+        Screen { extent, foot }.room(stop, self.grip.get())
     }
 }
 
