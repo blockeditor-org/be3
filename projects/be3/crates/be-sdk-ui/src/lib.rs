@@ -194,11 +194,15 @@ impl BlockCatalog {
             .is_some_and(|entry| entry.plain_file)
     }
 
-    /// Whether `block_type` is one whose format may still change (`BlockTypeDescriptor::frozen`).
-    pub fn unfrozen(&self, block_type: Uuid) -> bool {
+    /// Whether `block_type` is one a person makes blocks of whose format may still change
+    /// (`BlockTypeDescriptor::frozen`). One no template makes, such as settings, is not theirs to
+    /// choose.
+    pub fn early(&self, block_type: Uuid) -> bool {
+        let made = |template: &TemplateEntry| template.block_type == block_type;
         self.types
             .get(&block_type)
             .is_some_and(|entry| !entry.frozen)
+            && self.templates.iter().any(made)
     }
 
     pub fn editor(&self, editor: Uuid) -> Option<&EditorEntry> {

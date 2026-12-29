@@ -39,7 +39,7 @@ checked-in `schema.lock`. The marks say what is frozen; what follows is the same
 - databases and canvases, which are to be next (projects/be3/plans/freezing_block_types.md), and every
   other block type, terminals, PDFs, audio and video among them: a text keeps its reference to one,
   whose content may not survive an update. Such a block is marked as early in its tab and where it is
-  offered;
+  offered, but for what no one picks, such as settings;
 - what a device or a person has set up: settings, profiles and their display and input settings, an
   organization's policies, sessions and tabs. Freezing them takes more than marking them: the values
   an edit writes back whole keep the fields they do not know (`SavedDocument`, `Arrangement`,
@@ -80,7 +80,7 @@ A frozen format changes only by adding to it:
   their registers). One marked `#[schema(frozen)]` changes only as
   be-wasm-schema says and checks. A frozen type holds only frozen types, so freezing a
   document's root freezes all it holds. A block type's manifest says `frozen` too, or its tabs and
-  the add menu mark it as early (`be_sdk_beui::early_badge`); a be-tool-cli test holds it to the type.
+  the add menu mark it as early (`be_sdk_beui::early_badge`), where a template makes the type; a be-tool-cli test holds it to the type.
   An enum frozen `#[schema(closed)]` never gains a
   variant; one that may is `#[schema(grows)]`
   (projects/be3/guides/blocks/content_types.md, "The stored form").
@@ -145,7 +145,8 @@ data").
 ## The tests
 
 - **A `Schema` type.** `#[schema(frozen)]` adds the test itself: it checks the type against
-  its descriptor and golden bytes recorded in the crate's `schema.frozen`. A document's record
+  its descriptor and golden bytes recorded in the crate's `schema.frozen`, and that `schema.lock`
+  says from which id on it is frozen: a field added since must read where it is missing. A document's record
   holds what each field reads as until it is set, as a field equal to that is not saved: changing it
   would change every old document that never set it.
 - **The tables of a database.** A change of `schema` that a database already out there does not
