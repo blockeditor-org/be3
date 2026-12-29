@@ -10,6 +10,7 @@ use crate::scene;
 use crate::snapshots::{SNAPSHOTS, Snapshot};
 
 mod a_snapshot_made_now_serves_what_it_held;
+mod every_kept_block_file_still_uploads_with_all_it_holds;
 mod every_snapshot_of_a_servers_data_still_serves_what_it_held;
 
 pub(crate) fn sources() -> be_tool_cli::tracker::Sources {
