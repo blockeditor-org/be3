@@ -1,22 +1,21 @@
 use beui_reactive::{Get, ReadSignal, Set, Signal};
-use beui_types::{Color, Color32, ColorDefinitions, ColorScheme};
+use beui_types::{Color, Color32, ColorDefinitions, ColorScheme, ColorSheet, ColorVar};
 
 use crate::css::literal_color;
 
 thread_local! {
-    static DEFINED: Signal<ColorDefinitions> = crate::global_signal(ColorDefinitions::default());
+    static DEFINED: Signal<ColorSheet> = crate::global_signal(ColorSheet::default());
 }
 
-fn defined() -> Signal<ColorDefinitions> {
+fn defined() -> Signal<ColorSheet> {
     DEFINED.with(|defined| *defined)
 }
 
-pub fn set_definitions(definitions: ColorDefinitions) {
-    let defined = defined();
-    defined.set(definitions);
+pub fn set(colors: ColorSheet) {
+    defined().set(colors);
 }
 
-pub fn definitions() -> ReadSignal<ColorDefinitions> {
+pub fn sheet() -> ReadSignal<ColorSheet> {
     defined().read_only()
 }
 
@@ -25,10 +24,45 @@ pub fn resolve(color: Color) -> Color32 {
         return color;
     }
     let scheme = crate::page::color_scheme();
-    defined().with(|definitions| color.resolve_in(definitions, scheme))
+    defined().with(|colors| colors.resolve(color, None, scheme))
 }
 
-pub fn stylesheet(definitions: &ColorDefinitions) -> String {
+/// The attribute that names the palette of what a frame holds.
+pub const PALETTE: &str = "data-palette";
+
+/// What the colour variables are: on the page, in what a frame that names a palette holds, and in
+/// a layer, which is a page of its own wherever it is opened from.
+pub fn stylesheet(colors: &ColorSheet) -> String {
+    let document = colors.document();
+    let mut palettes: Vec<_> = colors.palettes().collect();
+    palettes.sort_by_key(|(palette, _)| palette.css_name());
+    let mut differing: Vec<ColorVar> = palettes
+        .iter()
+        .flat_map(|(_, definitions)| definitions.keys().copied())
+        .collect();
+    differing.sort_by_key(|var| var.css_name());
+    differing.dedup();
+    let within = |definitions: &ColorDefinitions| -> ColorDefinitions {
+        differing
+            .iter()
+            .filter_map(|var| {
+                let colors = definitions.get(var).or_else(|| document.get(var))?;
+                Some((*var, *colors))
+            })
+            .collect()
+    };
+    let mut out = rules("", document);
+    if !palettes.is_empty() {
+        out.push_str(&rules(" dialog", &within(document)));
+    }
+    for (palette, definitions) in palettes {
+        let held = format!(" [{PALETTE}={}] > *", palette.css_name());
+        out.push_str(&rules(&held, &within(definitions)));
+    }
+    out
+}
+
+fn rules(held: &str, definitions: &ColorDefinitions) -> String {
     let mut sorted: Vec<_> = definitions.iter().collect();
     sorted.sort_by_key(|(var, _)| var.css_name());
     debug_assert!(
@@ -38,7 +72,7 @@ pub fn stylesheet(definitions: &ColorDefinitions) -> String {
         "two colour variables hash to the same CSS name"
     );
     let block = |selector: &str, scheme: ColorScheme| {
-        let mut out = format!("{selector} {{");
+        let mut out = format!("{selector}{held} {{");
         for (var, colors) in &sorted {
             out.push_str(&format!(
                 " --{}: {};",
@@ -57,3 +91,6 @@ pub fn stylesheet(definitions: &ColorDefinitions) -> String {
         block(".beui-root[data-scheme=dark]", ColorScheme::Dark),
     )
 }
+
+#[cfg(test)]
+mod tests;
