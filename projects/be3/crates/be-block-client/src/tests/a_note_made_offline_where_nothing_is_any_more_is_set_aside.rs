@@ -24,7 +24,7 @@ async fn a_note_made_offline_where_nothing_is_any_more_is_set_aside() {
         let unsent = device.unsent();
         assert_eq!(unsent.len(), 1);
         assert_eq!(unsent[0].access, Some(Access::None));
-        assert_eq!(device.expire_unsent(note).unwrap(), [note]);
+        assert_eq!(device.expire_unsent(&unsent[0]).unwrap(), [(note, true)]);
         assert!(device.known_summary(away.team).is_none(), "nothing of it");
 
         away.harness.stop().await;

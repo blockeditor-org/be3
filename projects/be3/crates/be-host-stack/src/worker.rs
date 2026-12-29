@@ -144,9 +144,12 @@ impl be_wasm_schema::Via<Instant> for Ahead {
 #[derive(be_wasm_schema::Schema)]
 #[schema(unfrozen, closed)]
 pub(super) enum Command {
-    Unsent {
+    RestoreUnsent(Uuid),
+    /// Discards what of `block` was not sent for `shown`, which the person was shown
+    /// (`Peer::discard_unsent`).
+    DiscardUnsent {
         block: Uuid,
-        restore: bool,
+        shown: Option<be_block_client::Unsendable>,
     },
     PreviewChild {
         alias: Uuid,
@@ -522,7 +525,8 @@ impl Command {
     /// What the command is, for a busy reason that names the work the block store is stuck on.
     fn name(&self) -> &'static str {
         match self {
-            Command::Unsent { .. } => "unsent",
+            Command::RestoreUnsent(_) => "restore unsent",
+            Command::DiscardUnsent { .. } => "discard unsent",
             Command::PreviewChild { .. } => "preview child",
             Command::Revision { .. } => "revision",
             Command::Thumbnail { .. } => "thumbnail",
@@ -782,7 +786,8 @@ impl Command {
             Command::Export { .. }
             | Command::ReadStored { .. }
             | Command::OfStoredFile { .. }
-            | Command::Unsent { .. }
+            | Command::RestoreUnsent(_)
+            | Command::DiscardUnsent { .. }
             | Command::Import(_)
             | Command::FileOfContent { .. }
             | Command::Flush(_)
@@ -1132,8 +1137,8 @@ pub struct Shared {
     pub holding: std::collections::HashSet<Uuid>,
     /// Blocks whose local edits were discarded with their unsent edits as the grace period
     /// passed (`expire_unsent`): their open replicas close at the next pass
-    /// (`Replicas::stop_keeping`).
-    pub discarded: Vec<Uuid>,
+    /// (`Replicas::stop_keeping`), for good where all of the block went, as the server never had it.
+    pub discarded: BTreeMap<Uuid, bool>,
     pub wall: Wall,
     pub search: super::search::Searching,
     pub(crate) names: super::names::Names,
@@ -2379,8 +2384,11 @@ impl Session<'_> {
                     .unwrap_or_else(PoisonError::into_inner)
                     .discarded,
             );
-            for block in discarded {
-                self.replicas.stop_keeping(block);
+            for (block, whole) in discarded {
+                match whole {
+                    true => (self.replicas).let_go_of_discarded(peer, block, false),
+                    false => self.replicas.stop_keeping(block),
+                }
                 set_marked(shared, block, peer.discarded(block));
             }
             self.close_changed();
@@ -3056,6 +3064,21 @@ async fn drain_outbox(
                             ),
                         )
                     }
+                    be_block_client::Drained::Unread { block, why } => {
+                        let named = named_block(peer, block);
+                        let told = match why {
+                            Misread::Newer => format!(
+                                "A newer version of be-host changed {named} on this device. Update it to send what was changed."
+                            ),
+                            Misread::Damaged => format!(
+                                "What this device keeps of {named} is damaged, so what was changed in it is not sent. What can be discarded of it is among the unsent edits."
+                            ),
+                        };
+                        shared
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .sync_error = Some(told);
+                    }
                     be_block_client::Drained::Failed { block, why } => {
                         let named = named_block(peer, block);
                         shared
@@ -3222,21 +3245,21 @@ pub(crate) fn reach_may_change(shared: &Arc<Mutex<Shared>>, block: Uuid) {
 }
 
 /// Lets go of what was not sent and is too old to keep (`Peer::expire_unsent`), and of its
-/// blocks' cached content: answers the blocks let go of (`Shared::reach_dirty`).
-pub(super) fn expire_unsent(peer: &Peer<Store>, now: i64) -> Vec<Uuid> {
+/// blocks' cached content: answers the blocks let go of (`Shared::discarded`).
+pub(super) fn expire_unsent(peer: &Peer<Store>, now: i64) -> BTreeMap<Uuid, bool> {
     let company = peer.kind() == be_block_protocol::OrganizationKind::Company;
     let choice = crate::offline_choice::choice(Uuid::nil());
-    let mut expired = expired_unsent(&peer.unsent(), company, &choice, now);
-    for block in expired.clone() {
-        // What was made in it goes with it.
-        expired.extend(peer.expire_unsent(block).unwrap_or_default());
-    }
-    expired.sort();
-    expired.dedup();
-    for block in &expired {
+    let listed = peer.unsent();
+    let expired = expired_unsent(&listed, company, &choice, now);
+    // What was made in one goes with it.
+    let gone: BTreeMap<Uuid, bool> = (listed.iter())
+        .filter(|unsent| expired.contains(&unsent.block))
+        .flat_map(|unsent| peer.expire_unsent(unsent).unwrap_or_default())
+        .collect();
+    for block in gone.keys() {
         let _ = peer.forget_cached(*block);
     }
-    expired
+    gone
 }
 
 /// Lets go of what was set aside of each search index: it is made from the blocks, so it is no
@@ -3259,7 +3282,7 @@ fn let_index_writes_go(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) {
             continue;
         }
         let made = peer.uncreated(index);
-        if let Err(error) = peer.discard_derived(index) {
+        if let Err(error) = peer.discard_derived(index, unsent.refused) {
             eprintln!("be-host: could not let go of what a search index was refused: {error}");
         }
         let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
@@ -3333,8 +3356,8 @@ fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
     let outbox = peer.outbox_front(crate::seen::WAITING_NAMED);
     let not_appended = peer.not_appended();
     let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    held.discarded.extend(expired.iter().copied());
-    held.reach_dirty.extend(expired);
+    held.reach_dirty.extend(expired.keys());
+    held.discarded.extend(expired);
     let mut changed = held.waiting != counts.operations || held.recounting;
     held.waiting = counts.operations;
     held.progress.outbox = outbox
@@ -4670,12 +4693,16 @@ pub(super) fn set_unreadable(shared: &Arc<Mutex<Shared>>, block: Uuid, status: O
     let unread = status.and_then(|status| Some((status, status.unreadable.as_ref()?)));
     let changed = match unread {
         Some((status, why)) => {
+            // The rest of it is well, so it is not to be deleted for that.
+            let unsent = (held.peer.as_ref()).is_some_and(|peer| peer.edits_damaged(block));
+            let told = match status.gone && status.head.is_none() {
+                _ if unsent => be_block_content::CHANGES_DAMAGED,
+                true => be_block_content::NOWHERE,
+                false => unopened(status.misread, status.gone),
+            };
             let now = Unopened {
-                told: match status.gone && status.head.is_none() {
-                    true => be_block_content::NOWHERE.to_owned(),
-                    false => unopened(status.misread, status.gone).to_owned(),
-                },
-                damaged: status.misread == Some(Misread::Damaged),
+                told: told.to_owned(),
+                damaged: status.misread == Some(Misread::Damaged) && !unsent,
                 gone: status.gone,
             };
             let changed = held.unreadable.insert(block, now.clone()) != Some(now);
@@ -4992,45 +5019,53 @@ async fn apply(
             super::revisions::load_child(peer, shared, alias, source, content_type).await;
             true
         }
-        Command::Unsent { block, restore } => {
-            let (done, restored) = match restore {
-                true => match peer.restore_unsent(block) {
-                    Ok(restored) => (Ok(!restored.is_empty()), restored),
-                    Err(error) => (Err(error), Vec::new()),
-                },
-                false => {
+        command @ (Command::RestoreUnsent(block) | Command::DiscardUnsent { block, .. }) => {
+            let (done, restored) = match command {
+                Command::DiscardUnsent { shown, .. } => {
                     let listed = peer.unsent();
-                    let damaged = |block: &Uuid| {
-                        listed.iter().any(|unsent| {
-                            unsent.block == *block
-                                && unsent.refused == Some(be_block_client::Unsendable::Damaged)
-                        })
-                    };
                     let lost: Vec<Uuid> = listed
                         .iter()
                         .filter(|unsent| unsent.refused.is_none() || unsent.lost())
                         .map(|unsent| unsent.block)
                         .collect();
+                    let closed: Vec<Uuid> = listed
+                        .iter()
+                        .map(|unsent| unsent.block)
+                        .filter(|block| peer.unread(*block).is_some())
+                        .collect();
+                    let damaged = shown == Some(be_block_client::Unsendable::Damaged);
                     let moved = peer.moved_from(block).is_some();
-                    let (discarded, gone) = match peer.discard_unsent(block) {
+                    let (discarded, gone) = match peer.discard_unsent(block, shown) {
                         Ok(gone) => (Ok(!gone.is_empty()), gone),
                         Err(error) => (Err(error), Vec::new()),
                     };
-                    for block in &gone {
-                        if lost.contains(block) {
-                            replicas.stop_keeping(*block);
+                    for (block, whole) in &gone {
+                        if *whole || lost.contains(block) {
                             let _ = peer.forget_cached(*block);
                         }
-                        // It did not open for what is let go of.
-                        if damaged(block)
-                            && let Some(content_type) = wanted.content_type(*block)
-                        {
-                            open_wanted(peer, shared, wanted, replicas, *block, content_type, true)
-                                .await;
+                        if *whole {
+                            // It was never made, and is not to be.
+                            replicas.let_go_of_discarded(peer, *block, false);
+                            (shared.lock().unwrap_or_else(PoisonError::into_inner))
+                                .graph
+                                .forget(*block);
+                        } else if damaged {
+                            // It was shown until now with what waited damaged, or did not open for
+                            // edits that are.
+                            replicas.let_go_of_discarded(peer, *block, true);
+                            shown_as_refused(peer, shared, *block);
+                            if closed.contains(block)
+                                && let Some(content_type) = wanted.content_type(*block)
+                            {
+                                open_wanted(peer, shared, wanted, replicas, *block, content_type, true)
+                                    .await;
+                            }
+                        } else if lost.contains(block) {
+                            replicas.stop_keeping(*block);
                         }
                     }
-                    for block in
-                        std::iter::once(&block).chain(gone.iter().filter(|gone| **gone != block))
+                    let gone = gone.iter().map(|(block, _)| block);
+                    for block in std::iter::once(&block).chain(gone.filter(|gone| **gone != block))
                     {
                         replicas.not_appended((peer, shared), *block);
                         set_marked(shared, *block, peer.discarded(*block));
@@ -5044,10 +5079,15 @@ async fn apply(
                     }
                     (discarded, Vec::new())
                 }
+                _ => {
+                    let restored = peer.restore_unsent(block);
+                    tasks.sync(peer, shared);
+                    match restored {
+                        Ok(restored) => (Ok(!restored.is_empty()), restored),
+                        Err(error) => (Err(error), Vec::new()),
+                    }
+                }
             };
-            if restore {
-                tasks.sync(peer, shared);
-            }
             let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
             held.reach_dirty.insert(block);
             held.search.look_over_held_back();

@@ -1,9 +1,9 @@
 use super::*;
 
-/// Damaged edits that no commit holds yet close their block and stay, until the person lets go of
-/// them: then those that stand on them go too, and the others stay.
+/// Damaged edits that no commit holds yet close their block and stay, until the person discards them:
+/// then every edit of the block that no commit holds goes, and nothing of another block.
 #[test]
-fn damaged_edits_close_their_block_until_they_are_let_go_with_what_stands_on_them() {
+fn damaged_edits_close_their_block_until_they_are_discarded_with_all_not_saved() {
     let db = RefsDb::memory();
     let (block, other) = (Uuid::new_v4(), Uuid::new_v4());
     let rows = |block: Uuid| {
@@ -32,18 +32,15 @@ fn damaged_edits_close_their_block_until_they_are_let_go_with_what_stands_on_the
         rows.extend(edits.chain(entries));
         rows
     };
-    // What is damaged, and what then stays of the open edits, of what they were carried onto (the
-    // first standing for one of them, the second for three), and of the journal.
     let cases = [
-        (Table::OpenEdits, None, None, Some(3)),
-        (Table::OpenEdit, Some(1), Some((0, 0)), Some(3)),
-        (Table::OpenEdit, Some(2), Some((1, 1)), Some(3)),
-        (Table::OpenEdit, Some(3), Some((1, 1)), Some(3)),
-        (Table::JournalBase, None, None, None),
-        (Table::JournalEntry, Some(1), None, Some(0)),
-        (Table::JournalEntry, Some(3), None, Some(2)),
+        (Table::OpenEdits, None),
+        (Table::OpenEdit, Some(1)),
+        (Table::OpenEdit, Some(3)),
+        (Table::JournalBase, None),
+        (Table::JournalEntry, Some(1)),
+        (Table::JournalEntry, Some(3)),
     ];
-    for (table, at, open, journal) in cases {
+    for (table, at) in cases {
         let what = format!("{table:?} {at:?}");
         let scope = Scope {
             server: "server".to_owned(),
@@ -74,34 +71,20 @@ fn damaged_edits_close_their_block_until_they_are_let_go_with_what_stands_on_the
         }
 
         let refs = db.scope(scope.clone()).unwrap();
-        assert!(!refs.let_damaged_edits_go(other, &[1, 3]).unwrap());
-        assert!(refs.let_damaged_edits_go(block, &[1, 3]).unwrap());
-        assert!(!refs.let_damaged_edits_go(block, &[1, 3]).unwrap());
+        let damaged = Some(Unsendable::Damaged);
+        assert!(refs.goes(other, damaged).is_empty());
+        refs.discard(&refs.goes(block, damaged), &[]).unwrap();
+        assert!(refs.goes(block, damaged).is_empty());
         assert_eq!(refs.unread(block), None, "{what}");
         drop(refs);
 
         let refs = db.scope(scope.clone()).unwrap();
         assert_eq!(refs.unread(block), None, "{what}");
-        let left = refs.open_edits(block);
-        let left = left.map(|kept| (kept.edits.len(), kept.carried.len()));
-        assert_eq!(left, open, "{what}");
-        {
-            let state = refs.state.lock().unwrap();
-            let left = state.journals.get(&block);
-            let numbers = |journal: &Journaled| {
-                assert_eq!(
-                    journal.head.order.sequence,
-                    journal.entries.len() as u64,
-                    "{what}: the next is numbered after what is left"
-                );
-                journal.entries.len()
-            };
-            assert_eq!(left.map(numbers), journal, "{what}");
-        }
-        let left = db.backend.load(&scope).unwrap();
-        assert!(
-            others.iter().all(|row| left.contains(row)),
-            "{what}: another block's stay"
-        );
+        assert_eq!(refs.unsealed_here(), [other], "{what}");
+        let mut left = db.backend.load(&scope).unwrap();
+        let mut others = others;
+        left.sort_by_key(|row| (row.table.code(), row.key.clone()));
+        others.sort_by_key(|row| (row.table.code(), row.key.clone()));
+        assert_eq!(left, others, "{what}: nothing of it, and all of the other's");
     }
 }

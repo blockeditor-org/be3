@@ -67,7 +67,7 @@ async fn damaged_edits_are_let_go_of_apart_from_what_was_set_aside() {
             refused(&offline, edited),
             Some((Some(crate::Unsendable::Damaged), 1))
         );
-        assert_eq!(offline.discard_unsent(edited).unwrap(), [edited]);
+        assert_eq!(discard_listed(&offline, edited), [edited]);
         assert_eq!(offline.unread(edited), None);
         assert_eq!(refused(&offline, edited), set_aside);
         offline.write_waiting().unwrap();
@@ -77,7 +77,7 @@ async fn damaged_edits_are_let_go_of_apart_from_what_was_set_aside() {
         assert_eq!(refused(&offline, edited), set_aside);
         assert_eq!(offline.unread(headless), Some(Misread::Damaged));
         assert!(offline.restore_unsent(headless).unwrap().is_empty());
-        assert!(offline.discard_unsent(headless).unwrap().is_empty());
+        assert!(discard_listed(&offline, headless).is_empty());
         assert_eq!(refused(&offline, headless), set_aside);
         assert_eq!(offline.pending().operations, 0);
         offline.write_waiting().unwrap();

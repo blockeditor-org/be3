@@ -20,7 +20,7 @@ async fn a_note_moved_out_of_an_unsent_folder_is_made_where_it_is_now() {
         .set_parent(note, BlockParent::Block(mine))
         .await
         .expect("it moves on this device");
-    assert_eq!(device.discard_unsent(folder).unwrap(), [folder]);
+    assert_eq!(discard_listed(&device, folder), [folder]);
     assert_eq!(device.restore_unsent(note).unwrap(), [note]);
     let drained = device.drain(|_| false).await.unwrap();
     assert!(

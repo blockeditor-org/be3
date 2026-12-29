@@ -64,6 +64,6 @@ fn a_folder_made_offline_where_access_was_lost_is_told_once_and_discarded_with_i
         "told again"
     );
 
-    crate::discard_unsent(folder);
+    discard_listed(folder);
     wait_until("discarded all of it", |held| held.unsent.is_empty());
 }

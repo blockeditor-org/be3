@@ -73,7 +73,7 @@ fn offline_a_read_or_a_discard_works_out_its_blocks_reach_again_and_no_others() 
         after_read - before
     );
 
-    discard_unsent(block);
+    discard_listed(block);
     wait_until("worked out the discarded block's reach", |shared| {
         shared.pending() == 0 && shared.reach_worked_out > after_read
     });

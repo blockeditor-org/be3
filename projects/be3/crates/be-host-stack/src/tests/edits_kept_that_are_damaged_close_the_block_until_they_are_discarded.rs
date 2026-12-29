@@ -46,8 +46,15 @@ fn edits_kept_that_are_damaged_close_the_block_until_they_are_discarded() {
     let closed = || {
         wait_until("told the block is damaged", |shared| {
             let told = shared.unreadable.get(&block);
-            told.is_some_and(|told| told.damaged && !told.gone)
+            told.is_some_and(|told| told.told == be_block_content::CHANGES_DAMAGED)
         });
+        let query = be_sdk_api::BlockQuery::Block(block);
+        let info = crate::app_graph::answer(query);
+        assert_eq!(
+            info.first().and_then(|info| info.unreadable),
+            None,
+            "its own page does not offer to delete it"
+        );
         wait_until("lists it among the unsent edits", |shared| {
             let mut unsent = shared.unsent.iter();
             unsent.any(|unsent| {
@@ -66,7 +73,7 @@ fn edits_kept_that_are_damaged_close_the_block_until_they_are_discarded() {
     start(local());
     open(block, CounterContent::CONTENT_TYPE);
     closed();
-    crate::discard_unsent(block);
+    discard_listed(block);
     wait_for_count(block, 2);
     wait_until("says nothing of it any more", |shared| {
         shared.unsent.is_empty() && !shared.unreadable.contains_key(&block)

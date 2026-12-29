@@ -49,7 +49,7 @@ async fn what_waits_in_a_folder_someone_else_made_goes_there_and_outlives_what_w
     device
         .move_to_unsent(waiting, Some(crate::Aside::KeyOutdated))
         .unwrap();
-    assert_eq!(device.discard_unsent(folder).unwrap(), [folder]);
+    assert_eq!(discard_listed(&device, folder), [folder]);
     assert_eq!(
         device
             .unsent()

@@ -37,7 +37,7 @@ async fn a_renewal_covers_a_block_set_aside_as_someone_elses() {
     assert_eq!(text(&reader, note).await, "theirs");
 
     // Let go of, what was made here takes none of their keys with it.
-    assert_eq!(device.discard_unsent(note).unwrap(), [note]);
+    assert_eq!(discard_listed(&device, note), [note]);
     let head = away.owner.summary(note).await.unwrap().head;
     let saved = device
         .save(note, &TextBlock::of("theirs, and ours"), head)
