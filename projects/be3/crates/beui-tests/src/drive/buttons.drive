@@ -10,7 +10,7 @@ key Enter
 wait 'value="Clicked 2"'
 key space
 wait 'value="Clicked 3"'
-click '#buttons.off'
+click '#buttons.off+8,8'
 wait 'value="Clicked 3"'
 click 'Button "Pin"'
 wait 'value="Pinned true"'
