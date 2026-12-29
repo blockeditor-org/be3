@@ -12,6 +12,7 @@ be-block-content = { path = "../be-block-content" }
 be-block-model = { path = "../be-block-model" }
 be-sdk-type-guest = { path = "../be-sdk-type-guest" }
 be-wasm-schema = { path = "../be-wasm-schema" }
+comrak.workspace = true
 uuid = { workspace = true, features = ["default"] }
 
 [dev-dependencies]

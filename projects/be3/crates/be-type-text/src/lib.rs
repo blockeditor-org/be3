@@ -1,3 +1,4 @@
+mod name;
 mod text;
 
 pub use text::{TextBlock, TextContent, TextIndentation, TextLanguage};
