@@ -200,13 +200,16 @@ pub struct Embedding {
 
 /// An anchored view that asks for the keyboard, as be-host gives it: to the child placed in it,
 /// once that shows, else to the screen of the view it hangs from, which hands its keys on to
-/// the views it anchored; that screen takes it back once the view closes.
+/// the views it anchored; the layer that had it before, else that screen, takes it back once the
+/// view closes.
 struct Keyed {
     instance: u64,
     screen: be_sdk_api::ScreenId,
     window: Option<u64>,
     /// The layer showing the view it hangs from.
     owner: Option<LayerId>,
+    /// The layer that had the keyboard as it opened, which a chord may have opened it from.
+    before: Option<LayerId>,
     /// Whether it was given yet: only once, so one drawn again after a frame without it does
     /// not take it again.
     given: bool,
@@ -1072,8 +1075,8 @@ impl Embedding {
     }
 
     /// Gives the keyboard as the anchored views that ask for it open and close: to the child placed in one, once it shows, else to
-    /// the screen of the view it hangs from, which keeps it; once one closes, that screen takes
-    /// it back if nothing has it. Answers what the root's own surfaces hear of it.
+    /// the screen of the view it hangs from, which keeps it; once one closes, the layer that had
+    /// it before, else that screen, takes it back if nothing has it. Answers what the root's own surfaces hear of it.
     fn key_anchored(&mut self) -> Vec<Delivery> {
         let mut told = Vec::new();
         for keyed in std::mem::take(&mut self.keyed) {
@@ -1086,10 +1089,11 @@ impl Embedding {
                 self.keyed.push(keyed);
                 continue;
             }
-            if let Some(owner) = keyed.owner
-                && self.windows.keyed_with(keyed.window, owner).is_none()
+            let shown = |before: &LayerId| self.windows.layer(keyed.window, *before).is_some();
+            if let Some(back) = keyed.before.filter(shown).or(keyed.owner)
+                && self.windows.keyed_with(keyed.window, back).is_none()
             {
-                told.extend(self.windows.give_back(keyed.window, owner));
+                told.extend(self.windows.give_back(keyed.window, back));
             }
         }
         let mut giving = Vec::new();
@@ -1113,6 +1117,7 @@ impl Embedding {
                             screen: view.screen,
                             window,
                             owner,
+                            before: self.windows.keyed_with(window, view.layer.id),
                             given: false,
                         });
                         self.keyed.len() - 1

@@ -63,6 +63,8 @@ pub(crate) fn ChildPopover(
         PickAnchor::Node(node) => node.try_get().map(window_of),
         PickAnchor::Centre | PickAnchor::Rect(_) | PickAnchor::Point(_) => None,
     }
+    // An editor whose dock is joined in another is in sight only in its tabs.
+    .or_else(|| use_context::<PopoverWindow>()?.0.get_untracked())
     .or_else(|| editor.content_window());
     let room = create_signal(None::<Vec2>);
     let child = view! {

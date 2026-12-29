@@ -82,7 +82,7 @@ fn a_template_of_the_workspace_is_copied_into_place() {
             block_type: SHOWN_TYPE,
             linked: false,
             name: None,
-            placed: false,
+            placed: None,
             at: None,
         }))],
         "the copy answers the pick"

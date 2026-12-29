@@ -70,7 +70,7 @@ fn importing_a_block_file_in_the_picker_answers_the_pick() {
             block_type: SHOWN_TYPE,
             linked: false,
             name: Some("Notes".to_owned()),
-            placed: false,
+            placed: None,
             at: None,
         }))]
     );
