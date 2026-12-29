@@ -24,11 +24,9 @@ pub struct DockOpener {
 pub enum DockGoingBack {
     /// It was open before, and stays open.
     Stays,
-    /// It was opened from there, and closes, unless both are documents of one tab.
+    /// It was opened from there, and closes, unless both are documents of one tab: then it stays in
+    /// that, still opened from there, and closes with the page it was opened from.
     Closes,
-    /// Back went from it already, and left it in that tab: it leads there no more, and closes with
-    /// the page it was opened from.
-    Went,
 }
 
 impl DockState {
@@ -143,7 +141,6 @@ impl DockState {
     fn opened_from(&self, tab: TabId) -> impl Iterator<Item = TabId> + '_ {
         let pages = self.pages_of(tab).into_iter();
         let openers = pages.filter_map(|page| self.openers.get(&page));
-        let openers = openers.filter(|opener| opener.going_back != DockGoingBack::Went);
         let openers = openers.map(|opener| self.shown_of(opener.from));
         openers.filter(|opener| self.contains(*opener))
     }
@@ -216,7 +213,8 @@ impl DockState {
     }
 
     /// The page `step` went back from stays open: whoever switches to it again was not led there by
-    /// what opened it. One left in the tab of the page that opened it still closes with that one.
+    /// what opened it. One left in the tab of the page that opened it is still one of the pages that
+    /// one opened, and leads back there.
     pub fn forget_opener(&mut self, step: DockStep) {
         let together = self.tab_of(step.from) == self.tab_of(step.to);
         for page in self.pages_of(step.to) {
@@ -224,16 +222,7 @@ impl DockState {
             let Some(opener) = opener.filter(|_| self.opened_by(page, step)) else {
                 continue;
             };
-            if together && opener.going_back != DockGoingBack::Stays {
-                let going_back = DockGoingBack::Went;
-                (self.openers).insert(
-                    page,
-                    DockOpener {
-                        going_back,
-                        ..opener
-                    },
-                );
-            } else {
+            if !together || opener.going_back == DockGoingBack::Stays {
                 self.openers.remove(&page);
             }
         }
@@ -310,12 +299,8 @@ impl DockState {
             if held.from != page {
                 return Some((opened, held));
             }
-            let DockOpener { from, going_back } = opener?;
-            let going_back = match going_back {
-                DockGoingBack::Went => going_back,
-                _ => held.going_back,
-            };
-            Some((opened, DockOpener { from, going_back }))
+            let from = opener?.from;
+            Some((opened, DockOpener { from, ..held }))
         });
         self.openers = handed.collect();
     }

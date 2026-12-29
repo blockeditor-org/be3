@@ -337,7 +337,6 @@ fn arranged_to_api(spec: &DockSpec, path: PathOf<'_>) -> api::DockArranged {
                     going_back: match opener.going_back {
                         DockGoingBack::Stays => api::DockGoingBack::Stays,
                         DockGoingBack::Closes => api::DockGoingBack::Closes,
-                        DockGoingBack::Went => api::DockGoingBack::Went,
                     },
                 })
             })
@@ -392,7 +391,6 @@ fn arrange_from_api(arranged: &api::DockArranged, tab: TabOf<'_>, spec: DockSpec
                 let going_back = match opener.going_back {
                     api::DockGoingBack::Stays => DockGoingBack::Stays,
                     api::DockGoingBack::Closes => DockGoingBack::Closes,
-                    api::DockGoingBack::Went => DockGoingBack::Went,
                 };
                 Some((page, DockOpener { from, going_back }))
             })
