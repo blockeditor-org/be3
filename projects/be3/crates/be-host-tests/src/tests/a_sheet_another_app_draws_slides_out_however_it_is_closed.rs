@@ -71,7 +71,7 @@ fn a_sheet_another_app_draws_slides_out_however_it_is_closed() {
         host.run(&["tap", NEW]);
         host.wait_still("#sheet.handle");
         host.run(&["tap", NEW_IN_MY_FILES]);
-        slides_out(&mut host, "#picker.more", close);
+        slides_out(&mut host, "#picker.search", close);
     }
 
     for close in [

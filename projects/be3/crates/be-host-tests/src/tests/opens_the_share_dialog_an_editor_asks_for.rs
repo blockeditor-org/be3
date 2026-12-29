@@ -11,8 +11,7 @@ fn opens_the_share_dialog_an_editor_asks_for() {
     host.run(&["settle"]);
     host.click(NEW);
     host.click(NEW_IN_MY_FILES);
-    host.click("#picker.more");
-    host.click("ListBoxOption \"Chat\" #picker.item.");
+    choose_type(&mut host, "Chat");
     host.wait("TextInput \"Name\" value=\"Chat\"");
     host.key("Enter");
     host.wait("TreeItem \"Chat\"");
@@ -35,14 +34,14 @@ fn opens_the_share_dialog_an_editor_asks_for() {
     host.wait("TextInput \"Add contacts\" value=\"Ada\" focused");
     host.run(&["settle"]);
     host.snapshot("be_root_opens_the_share_dialog_an_editor_asks_for");
-    // Quick open stays shut beneath the dialog, which would be over what it opened.
+    // The picker of where to go stays shut beneath the dialog, which would be over what it opened.
     host.key("ctrl+k");
     host.run(&["settle"]);
-    assert_eq!(host.count("#root.palette.search"), 0);
+    assert_eq!(host.count("#picker.search"), 0);
     host.wait("TextInput \"Add contacts\" value=\"Ada\" focused");
     host.key("Escape");
     host.gone("#share.query");
     host.key("ctrl+k");
-    host.wait("#root.palette.search");
+    host.wait("#picker.search");
     host.close();
 }
