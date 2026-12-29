@@ -235,7 +235,8 @@ pub(super) async fn list(peer: &Arc<Peer<Store>>, block: Uuid) -> Result<Vec<Rev
 /// head where it is. Listed only from the server, it would show a commit before them as current
 /// until something else listed it again. The current one is the head here (`local`) while this
 /// device keeps commits, else the server's: a head here with nothing kept can only lag the
-/// server's, when another device published since. Newest first.
+/// server's, when another device published since. Newest first, as `server` is; `kept` is as they
+/// were made, the oldest first.
 pub(crate) fn listed(
     server: &[be_block_protocol::HistoryEntry],
     kept: &[(CommitId, i64)],
@@ -257,19 +258,18 @@ pub(crate) fn listed(
     for (commit, time) in kept {
         let id = *commit.hash().as_bytes();
         if !revisions.iter().any(|revision| revision.commit == id) {
-            revisions.push(Revision {
-                commit: id,
-                time: *time,
-                current: is_current(*commit, false),
-            });
+            // Ahead of what shares its time, as it was made after it.
+            let newer = revisions.partition_point(|revision| revision.time > *time);
+            revisions.insert(
+                newer,
+                Revision {
+                    commit: id,
+                    time: *time,
+                    current: is_current(*commit, false),
+                },
+            );
         }
     }
-    revisions.sort_by(|a, b| {
-        b.time
-            .cmp(&a.time)
-            .then_with(|| b.current.cmp(&a.current))
-            .then_with(|| b.commit.cmp(&a.commit))
-    });
     revisions
 }
 

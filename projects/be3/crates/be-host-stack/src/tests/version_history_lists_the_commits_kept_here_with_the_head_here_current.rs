@@ -21,7 +21,7 @@ fn entry(n: u8, time: i64, head: bool) -> HistoryEntry {
 /// where it is: the history lists it, current, rather than the server's head before it.
 #[test]
 fn version_history_lists_the_commits_kept_here_with_the_head_here_current() {
-    let server = [entry(1, 1_000, false), entry(2, 2_000, true)];
+    let server = [entry(2, 2_000, true), entry(1, 1_000, false)];
     let current = |listed: &[be_sdk_api::Revision]| -> Vec<(u8, bool)> {
         listed
             .iter()
@@ -34,11 +34,19 @@ fn version_history_lists_the_commits_kept_here_with_the_head_here_current() {
     let shown = listed(&server, &[(commit(3), 2_000)], Some(commit(3)));
     assert_eq!(current(&shown), [(3, true), (2, false), (1, false)]);
 
+    // More than one, made one after the other, the last of them in the same millisecond.
+    let kept = [(commit(9), 2_000), (commit(5), 3_000), (commit(4), 3_000)];
+    let shown = listed(&server, &kept, Some(commit(4)));
+    assert_eq!(
+        current(&shown),
+        [(4, true), (5, false), (9, false), (2, false), (1, false)]
+    );
+
     // Sent meanwhile: the server lists it too, once.
     let server = [
-        entry(1, 1_000, false),
-        entry(2, 2_000, false),
         entry(3, 2_000, true),
+        entry(2, 2_000, false),
+        entry(1, 1_000, false),
     ];
     let shown = listed(&server, &[(commit(3), 2_000)], Some(commit(3)));
     assert_eq!(current(&shown), [(3, true), (2, false), (1, false)]);

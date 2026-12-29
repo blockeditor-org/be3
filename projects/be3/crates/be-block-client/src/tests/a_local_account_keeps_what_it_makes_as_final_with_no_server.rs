@@ -109,7 +109,7 @@ async fn a_local_account_keeps_what_it_makes_as_final_with_no_server() {
         .iter()
         .map(|entry| entry.commit)
         .collect();
-    assert_eq!(history, [one, two]);
+    assert_eq!(history, [two, one]);
     assert!(
         again.children(BlockParent::Root).await.unwrap().len() >= 2,
         "what was made is listed after a restart"
