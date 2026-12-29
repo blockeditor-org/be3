@@ -482,7 +482,7 @@ hosts together. The root's `BeuiRoot::host(editor)` runs once it is attached,
 in a reactive scope kept while it runs, and is where the component does its
 work (it needs no `View`, whose default is empty, since it is never shown):
 be-app-example-counter's `CounterHost` adds one to its block once the content
-arrives. With no frames, the guest takes in
+arrives, and one each time someone who joined asks (`root/joined.rs`). With no frames, the guest takes in
 what changed each time the instance is woken instead (`EditorCore::on_turn`, which
 be-sdk-beui runs as `begin_frame` inside that scope, so the effects woken
 then run as it ends). The host opens it with `opening-kind.host` (block, type,
@@ -596,7 +596,7 @@ as the other kind, so a participant that falls to Join handshakes as a member.
 One that comes while the channel is open hears it open
 (`be_host_stack::channel_host`), and the host is asked for the block's state for it:
 the component hears `joined` of the member again (projects/be3/guides/blocks/hosted.md).
-In be-sdk-beui, `Editor::joined`, `Editor::on_channel` and `Editor::tell_host`.
+In be-sdk-beui, `Editor::on_channel` and `Editor::tell_host`.
 
 ## Workers
 

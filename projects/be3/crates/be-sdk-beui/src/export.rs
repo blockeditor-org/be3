@@ -432,11 +432,11 @@ enum Destination {
 /// (`opening-kind.export`): the exporter's settings, and where to send what it makes.
 #[component]
 pub(crate) fn ExportDialog(
-    host: EditorHost,
     source: Editor,
     exporter: Option<Exporter>,
     request: ExportRequest,
 ) -> NodeId {
+    let host = source.host();
     let source_type = host
         .block_type()
         .expect("the Export dialog is told its block's type");
