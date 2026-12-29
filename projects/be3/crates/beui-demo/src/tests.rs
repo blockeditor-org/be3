@@ -2,13 +2,14 @@ use be_sdk_test::DocumentTest;
 use be_sdk_test::prelude::*;
 use beui::datetime::Date;
 use beui::native::Document;
-use beui::{Input, NodeId, Pos2, Vec2, pos2};
+use beui::{Input, NodeId, Pos2, Vec2, pos2, vec2};
 use beui_host::native::build;
 
 use super::*;
 use crate::{DemoRoot, LoneRoot, PAGES, Page};
 use std::time::Duration;
 
+mod a_back_swipe_carries_a_menu_page_out_of_its_sheet_or_lets_it_back;
 mod a_back_swipe_let_go_fast_carries_the_page_off_at_its_speed;
 mod a_banner_says_what_failed_until_it_is_dismissed;
 mod a_bar_carried_into_a_band_moves_the_bars_beside_its_slot_aside;
@@ -58,6 +59,9 @@ mod a_long_press_on_the_code_of_a_sample_shows_its_selection_toolbar;
 mod a_long_sheet_fades_its_content_and_bounces_as_a_panel;
 mod a_menu_and_a_card_escape_the_frame_given_a_layer_space;
 mod a_menu_grid_ticks_the_layout_last_picked;
+mod a_menu_page_halfway_into_a_sheet_lies_over_the_dimmed_menu;
+mod a_menu_page_in_a_sheet_is_there_at_once_with_motion_reduced;
+mod a_menu_page_in_a_sheet_slides_in_and_out_and_the_sheets_height_goes_along;
 mod a_menu_page_opens_in_place_of_the_menu_and_its_tree_follows_the_arrow_keys;
 mod a_menu_page_opens_in_place_of_the_menu_in_a_sheet;
 mod a_menu_widens_to_show_a_long_label_and_its_shortcut;
@@ -397,6 +401,31 @@ fn reveal(test: &mut DocumentTest, test_id: &str) {
         test.scroll(page, Vec2::new(0.0, REVEAL_STEP));
     }
     panic!("the page never showed {test_id}");
+}
+
+fn tap_on(test: &mut DocumentTest, test_id: &str) {
+    let pos = test.rect_of(test_id).center();
+    for phase in [beui::TouchPhase::Start, beui::TouchPhase::End] {
+        test.frame(vec![Input::Touch {
+            id: beui::TouchId {
+                device: 1,
+                finger: 1,
+            },
+            phase,
+            pos,
+            force: None,
+        }]);
+    }
+    test.frame(Vec::new());
+}
+
+/// The demo's "New" menu, one of whose rows opens a page, in the sheet a finger opens it in.
+fn menu_in_a_sheet() -> DocumentTest {
+    let mut test = alone(vec2(390.0, 844.0), Page::Menus);
+    reveal(&mut test, "demo.new");
+    tap_on(&mut test, "demo.new");
+    test.settle();
+    test
 }
 
 fn press_key(test: &mut DocumentTest, key: beui::Key) {
