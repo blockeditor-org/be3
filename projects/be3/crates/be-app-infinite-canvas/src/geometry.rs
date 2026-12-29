@@ -249,8 +249,7 @@ pub(crate) fn entity_kind_label(entity: &CanvasEntity) -> &'static str {
     }
 }
 
-/// The size an empty canvas asks for where it is placed: what it holds has no size yet. The
-/// same as be-host's `DEFAULT_EDITOR_SIZE` for an editor that tells none.
+/// The size an empty canvas asks for where it is placed: what it holds has no size yet.
 const EMPTY_SIZE: CanvasPoint = CanvasPoint::new(420.0, 240.0);
 
 pub(crate) fn embedded_region(frame: Option<WorldRect>, extent: Option<WorldRect>) -> WorldRect {

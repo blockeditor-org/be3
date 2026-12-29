@@ -769,10 +769,10 @@ impl ProtocolLink {
     }
 
     /// Drops the panels of the tabs the host let go of, now that it holds `held`, and of those no
-    /// longer declared. Its bars' go once the host lets go of the dock, which shows them itself from
-    /// then on: a panel shows a bar lent to the host only from when it is built. A tab declared that the host has yet to say it holds keeps its panel, whose
-    /// body may show first, and so does one whose body hosts a joined dock, which the host holds
-    /// the tabs of in its place.
+    /// longer declared. Its bars' go as the host lets go of the dock, which then shows them itself:
+    /// a panel shows a bar lent to the host only from when it is built. A tab the host has yet to
+    /// say it holds keeps its panel, whose body may show first, and so does one whose body hosts a
+    /// joined dock.
     fn keep(&self, held: Option<Vec<TabId>>) {
         let before = self.held.replace(held.clone());
         let let_go = before.is_some() && held.is_none();
