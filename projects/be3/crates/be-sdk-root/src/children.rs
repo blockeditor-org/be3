@@ -1991,6 +1991,7 @@ impl Children {
             editor.let_go_closed(&docks);
         }
         self.docks = docks;
+        self.note_bars();
         let _ = sweep_apps(embedding);
     }
 

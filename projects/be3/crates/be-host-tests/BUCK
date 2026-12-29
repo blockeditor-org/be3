@@ -207,6 +207,7 @@ APPS = {
     "a_text_typed_just_before_the_window_closes_is_kept": ["text"],
     "a_tile_shows_an_edit_made_since_its_picture_was_drawn": ["infinite-canvas"],
     "a_tool_bar_carried_over_an_open_editor_is_drawn_above_it": ["infinite-canvas", "text"],
+    "a_tool_bar_carried_to_another_edge_turns_with_its_picture": ["infinite-canvas"],
     "a_tool_bar_popped_out_in_one_canvas_is_popped_out_in_another_once_saved": ["infinite-canvas"],
     "a_tooltip_from_the_files_reaches_past_them": [],
     "a_triangle_that_keeps_stopping_leaves_the_one_beside_it_running": ["example-triangle"],

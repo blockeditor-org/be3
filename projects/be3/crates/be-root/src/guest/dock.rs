@@ -31,7 +31,7 @@ use beui::dock::{
 };
 use beui::dock_host::styled::DockDisplay;
 use beui::native::{Embed, EmbedSlot};
-use beui::{Sides, WindowId};
+use beui::{Direction, Sides, WindowId};
 
 use super::*;
 use crate::{DOCK_LAYER, DOCK_SURFACE, dock_surface};
@@ -47,6 +47,8 @@ pub(super) struct RootDock {
     input: Signal<Option<ScreenInputState>>,
     /// The bodies that opened (`Children::take_opened_docked`) since they were first shown.
     opened: Signal<HashSet<ChildId>>,
+    /// Along which direction each bar is drawn, once it is (`Children::take_turned_bars`).
+    drawn: Signal<HashMap<ChildId, Direction>>,
     /// Where its corner is on the desktop.
     at: Pos2,
     /// What it last had the host watch the pointer and fingers at.
@@ -292,6 +294,22 @@ impl RootDock {
                 }
             });
         }
+    }
+
+    /// Notes along which direction each of `bars` is drawn now, for as long as the session declares
+    /// it.
+    fn bars_turned(&mut self, bars: Vec<(ChildId, Direction)>) {
+        if bars.is_empty() {
+            return;
+        }
+        let held = self.drawn;
+        let ids: HashSet<ChildId> = self.held.ids.borrow().values().copied().collect();
+        self.surface.enter(|| {
+            held.update(|held| {
+                held.extend(bars);
+                held.retain(|bar, _| ids.contains(bar));
+            });
+        });
     }
 
     /// Whether the session's editor declares a dock.
@@ -591,17 +609,19 @@ impl Root {
                 let around = create_signal(around);
                 let input = create_signal(None);
                 let opened = create_signal(HashSet::new());
-                making.set(Some((heard, around, input, opened)));
+                let drawn = create_signal(HashMap::default());
+                making.set(Some((heard, around, input, opened, drawn)));
                 view! {
                     <Root clear_color=ColorRole::None>
-                        <SessionDesk held={desk} heard around input opened />
+                        <SessionDesk held={desk} heard around input opened drawn />
                     </Root>
                 }
             },
         )?;
         surface.hand_tab_on();
         surface.set_safe_area(covers(shown));
-        let (heard, around, input, opened) = made.get().ok_or("the root's dock was not built")?;
+        let (heard, around, input, opened, drawn) =
+            made.get().ok_or("the root's dock was not built")?;
         Ok(RootDock {
             surface,
             held,
@@ -609,6 +629,7 @@ impl Root {
             around,
             input,
             opened,
+            drawn,
             at: whole.min,
             watched: WatchedScreen::default(),
             trapped: None,
@@ -707,13 +728,16 @@ impl Root {
         children: &mut be_sdk_root::Children,
         shown: &[DisplayShown],
     ) -> bool {
+        let bars = children.take_turned_bars();
+        let turned = !bars.is_empty();
         if let Some(dock) = &mut *self.dock.borrow_mut() {
             dock.opened(children.take_opened_docked());
             dock.page_tops(children.docked_page_tops());
+            dock.bars_turned(bars);
         }
         let updates = children.take_dock_updates();
         if updates.is_empty() {
-            return false;
+            return turned;
         }
         let mut dock = self.dock.borrow_mut();
         if dock.is_none()
@@ -740,6 +764,7 @@ fn SessionDesk(
     around: Signal<Around>,
     input: Signal<Option<ScreenInputState>>,
     opened: Signal<HashSet<ChildId>>,
+    drawn: Signal<HashMap<ChildId, Direction>>,
 ) -> NodeId {
     let (told, watching) = (Rc::clone(&held), Rc::clone(&held));
     let on_works = Callback::new(move |works| *told.works.borrow_mut() = works);
@@ -748,14 +773,19 @@ fn SessionDesk(
     let on_hold = Callback::new(move |holds| holding.holds_back.set(holds));
     view! {
         <Desk around input on_works on_watch on_hold>
-            <SessionDock held heard opened />
+            <SessionDock held heard opened drawn />
         </Desk>
     }
 }
 
 /// The dock the session's editor declares, in place of a `Docking`.
 #[component]
-fn SessionDock(held: Rc<Held>, heard: Trigger, opened: Signal<HashSet<ChildId>>) -> NodeId {
+fn SessionDock(
+    held: Rc<Held>,
+    heard: Trigger,
+    opened: Signal<HashSet<ChildId>>,
+    drawn: Signal<HashMap<ChildId, Direction>>,
+) -> NodeId {
     let link = use_context::<DockHostSlot>()
         .and_then(|slot| slot.claim())
         .expect("a DockHost offers its slot");
@@ -778,14 +808,16 @@ fn SessionDock(held: Rc<Held>, heard: Trigger, opened: Signal<HashSet<ChildId>>)
             };
         };
         let held = Rc::clone(&held);
+        let id = held.id(&path);
         let body = view! {
             <DockBody held path opened />
         };
         match (of, shown) {
             (BodyOf::Bar, Some(shown)) => {
                 let docks = Rc::clone(&docks);
+                let drawn = create_memo(move || drawn.with(|drawn| drawn.get(&id).copied()));
                 view! {
-                    <DockBarRoom docks heard shown body />
+                    <DockBarRoom docks heard shown body drawn={Some(drawn)} />
                 }
             }
             _ => body,

@@ -459,6 +459,7 @@ impl DockHostLayout {
         let lingering = self.lingering.get();
         let carried = self.carried_bar.get();
         let carried = carried.or_else(|| above.as_ref()?.carried);
+        let unturned = above.as_ref().map(|above| above.unturned.clone());
         self.state.with(|state| {
             let mut shared = state.clone();
             if let Some(above) = &above {
@@ -494,6 +495,7 @@ impl DockHostLayout {
                 pointed,
                 called: called.map(|tab| (tab, calls)),
                 carried,
+                unturned: unturned.unwrap_or_default(),
                 state: shared,
             }
         })
