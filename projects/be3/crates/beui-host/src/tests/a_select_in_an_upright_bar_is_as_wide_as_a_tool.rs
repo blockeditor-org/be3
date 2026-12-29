@@ -1,5 +1,6 @@
 use super::*;
 use crate::dock::{DockAlign, DockBar, DockBarPlacement, DockEdge};
+use crate::unstyled::TOOLTIP_DELAY;
 use dock::styled::{DockBarGrip, DockBarInset, DockBarSurface};
 
 /// Its value is cut short there, and it still says the whole of it. In a lying bar it is a field.
@@ -62,6 +63,17 @@ fn a_select_in_an_upright_bar_is_as_wide_as_a_tool() {
             }
         }
         assert_eq!(select.height(), 40.0);
+        harness.hover(select.center());
+        harness.advance(TOOLTIP_DELAY);
+        harness.settle();
+        let shown = !harness.document().find_test_ids("tooltip").is_empty();
+        assert_eq!(shown, upright, "a value cut short is in its tooltip");
+        if shown {
+            assert_eq!(
+                harness.label("tooltip"),
+                "Playing as: Somebody with a long name"
+            );
+        }
         harness.click(select.center());
         harness.settle();
         harness.find("select.list");

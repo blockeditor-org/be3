@@ -13,6 +13,8 @@ use beui_view::reactive::*;
 use beui_view::types::Key;
 
 pub struct SelectTriggerHandle {
+    /// What is chosen with it.
+    pub title: Memo<String>,
     pub label: Memo<Option<String>>,
     pub hovered: ReadSignal<bool>,
     pub active: ReadSignal<bool>,
@@ -199,6 +201,7 @@ pub fn SelectTrigger(#[prop(children)] face: Render<SelectTriggerHandle, NodeId>
             on_step={move |key: Key| root.step(key)}
         >|handle: ComboBoxTriggerHandle| {
             face.call(SelectTriggerHandle {
+                title: root.title,
                 label,
                 hovered: handle.hovered,
                 active: handle.active,

@@ -1,7 +1,7 @@
 use be_sdk_beui::Fit;
 use be_sdk_beui::beui::CanvasView;
 use be_sdk_beui::beui::canvas::{Bleed, Canvas, CanvasItem, Interactive};
-use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};
+use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarInset, DockBarSurface};
 use be_sdk_beui::beui::dock::{DockAlign, DockBarPlacement, DockEdge};
 use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking};
 use be_sdk_beui::beui::icons::{ICON_ARROW_LEFT, ICON_ARROW_RIGHT};
@@ -197,7 +197,9 @@ fn PdfToolbar(controls: Controls) -> NodeId {
                 @test_id={"pdf.previous"}
                 on_click={move || back.call(())}
             />
-            <Text style=TextStyle::CAPTION @test_id={"pdf.position"}>{page_label}</Text>
+            <DockBarInset>
+                <Text style=TextStyle::CAPTION @test_id={"pdf.position"}>{page_label}</Text>
+            </DockBarInset>
             <Button
                 icon_only=true
                 glyph=ICON_ARROW_RIGHT
