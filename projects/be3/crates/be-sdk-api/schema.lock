@@ -716,7 +716,7 @@ struct DockDialog
   4 glyph
   5 size
   6 modal
-  7 dismiss_on_outside_press
+  7 retired dismiss_on_outside_press
   8 closable
   9 notice
 

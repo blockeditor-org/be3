@@ -10,7 +10,7 @@ fn a_pull_that_scrolls_a_sheet_back_goes_on_to_lower_it_and_a_flick_carries_it_o
         let open = create_signal(true);
         view! {
             <Root>
-                <ModalSheet open detent=Detent::Full on_close={move || open.set(false)}>
+                <ModalSheet open detent=Detent::Full on_dismiss={move || open.set(false)}>
                     <List spacing=Space::None>
                         <ForEach value={(1..=60).collect::<Vec<usize>>()}>|row: usize|
                             <ActionRow label={format!("Row {row}")} />

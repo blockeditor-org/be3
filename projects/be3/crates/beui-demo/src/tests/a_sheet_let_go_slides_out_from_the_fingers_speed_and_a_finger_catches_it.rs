@@ -28,7 +28,7 @@ fn a_sheet_let_go_slides_out_from_the_fingers_speed_and_a_finger_catches_it() {
     let document = build(move || {
         view! {
             <Root>
-                <ModalSheet open detent=Detent::Middle on_close={move || open.set(false)}>
+                <ModalSheet open detent=Detent::Middle on_dismiss={move || open.set(false)}>
                     <List spacing=Space::None>
                         <ForEach
                             value={move || match open.get() {

@@ -37,7 +37,7 @@ pub(crate) fn DetailsSheet(workspace: Workspace, sheet: Signal<PhoneSheet>) -> N
         <ModalSheet
             open
             detent=Detent::Middle
-            on_close={move || sheet.set(PhoneSheet::Closed)}
+            on_dismiss={move || sheet.set(PhoneSheet::Closed)}
         >
             <List spacing=Space::None>
                 <Dynamic

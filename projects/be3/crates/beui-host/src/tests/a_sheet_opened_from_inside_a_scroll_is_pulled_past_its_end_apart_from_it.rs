@@ -14,7 +14,7 @@ fn a_sheet_opened_from_inside_a_scroll_is_pulled_past_its_end_apart_from_it() {
         view! {
             <Scroll @node_ref=&page>
                 <List spacing=0.0>
-                    <ModalSheet open=true detent=Detent::Fit on_close={|| ()}>
+                    <ModalSheet open=true detent=Detent::Fit on_dismiss={|| ()}>
                         <Frame height=120.0 />
                     </ModalSheet>
                     <Frame height=2000.0 />

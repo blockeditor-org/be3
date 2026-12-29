@@ -2880,7 +2880,7 @@ pub(crate) fn sheet_of_rows(
                 @node_ref=&sheet
                 open=true
                 detent
-                on_close={move || closed.update(|closed| *closed += 1)}
+                on_dismiss={move || closed.update(|closed| *closed += 1)}
             >
                 <List @test_id="rows" spacing=0.0>
                     <ForEach value={indices(SHEET_ROWS)}>|_: usize|

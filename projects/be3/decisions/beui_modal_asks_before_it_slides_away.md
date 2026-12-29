@@ -12,4 +12,4 @@ Modals used to slide away in a `BackSlide` (`ModalMotion::Slides`), following a 
 
 ## Later: a sheet let go by a finger asks once it is out of sight
 
-A sheet swiped down slides out first and asks `on_close` then, so a finger can catch it on its way. Asked as the finger lifted, it was its owner's to take away at once, and one that another app draws vanished under the finger. An owner that keeps it open has it rise again. Escape, back and a press on the scrim still ask at once.
+A sheet swiped down slides out first and asks `on_dismiss` then, so a finger can catch it on its way. Asked as the finger lifted, it was its owner's to take away at once, and one that another app draws vanished under the finger. An owner that keeps it open has it rise again. Escape, back and a press on the scrim still ask at once.

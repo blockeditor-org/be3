@@ -1460,7 +1460,6 @@ pub mod types {
         pub glyph: String,
         pub size: be_lib_geometry::Vec2,
         pub modal: bool,
-        pub dismiss_on_outside_press: bool,
         pub closable: bool,
     }
 
