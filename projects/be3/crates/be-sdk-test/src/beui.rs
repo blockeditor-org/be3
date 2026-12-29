@@ -23,6 +23,7 @@ use be_sdk_app_host::{
 use be_sdk_beui::FromEditor;
 use be_sdk_beui::be_block_content::{EditorViewContent, LiveEdit, Merge};
 use be_sdk_beui::headless::{Adopted, HeadlessApp};
+use be_sdk_beui::surface::Surface;
 use be_sdk_beui::{
     AppEditor, BeuiRoot, ChildMode, ChildPlacement, ChildStatus, CreationCore, EditorHost,
     EditorInstanceId, Occluder, OwnedEditor, PeerPresence, ShownPresence, ViewChange,
@@ -386,7 +387,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             block_type: host.block_type().unwrap_or_default(),
             view_block: host.view_block(),
             page_origin: host.page_origin(),
-            host_palette: host.host_palette(),
+            host_palette: Surface::of(host.clone()).host_palette(),
         });
         Self::open(host, open, Some(adopted), Vec::new())
     }
