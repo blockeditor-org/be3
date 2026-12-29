@@ -105,7 +105,7 @@ The unstyled area takes no colour and no look: `TextAreaGeometry` (font size, ca
 
 - `text` draws a row's text from a `TextRowHandle`: a base `Text` holding a `TextRuns`, whose `run` turns each `TextLeafHandle` into a `Span` (so every run stays in the line's one `Text`) and whose `item` draws what stands in the flow (a marker, a widget). A leaf says what a run is (`Lettering`, a `TextTone`), never its colour. The row also lists its selections (`TextSelection`), carets (`RowCaret`) and invisible characters (`TextInvisible`) for the face to draw.
 - `line` wraps a line described by a `TextLineHandle` (quote bars, code block backgrounds, a table's grid, indent), keyed by the line description (`LineLook`) markdown and rich text both give, as in Slate.
-- A `TextInlineHandle::Marker` is a list marker or a void (`MarkerKind`), drawn in a `MarkerColumn`.
+- A `TextInlineHandle::Marker` is a list marker or a void (`MarkerKind`), drawn in a `MarkerColumn`. Under a coarse pointer a task's whole column is its checkbox's, up to the text.
 - `on_widget_press` hears a press on a block widget (`TextWidget::block`): a mouse's as it lands, a finger's once it taps or is held still, since until then it may scroll. One that takes the press leaves the caret where it was.
 - `gutter` draws a line's number and, in a `TextFold`, its folding arrow.
 
