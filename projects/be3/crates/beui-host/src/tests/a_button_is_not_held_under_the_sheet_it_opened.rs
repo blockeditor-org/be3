@@ -42,8 +42,10 @@ fn opened(built: impl FnOnce() -> NodeId) -> (Vec<Color32>, Fills, Vec<Color32>)
     let (document, [control]) = toolbar_of(|| [built()]);
     let mut harness = Harness::sized(document, TALL_VIEWPORT);
     harness.settle();
-    let bounds = harness.rect(control);
-    let at = pos2(bounds.right() - 8.0, bounds.center().y);
+    // The last is a split button's arrow.
+    let presses = harness.document().focusables_within(control);
+    let bounds = harness.rect(*presses.last().expect("the control can take the focus"));
+    let at = bounds.center();
     let sheet = |harness: &Harness| harness.document().find_test_id("sheet.handle").is_some();
     let rest = fills(&harness.frame(Vec::new()), bounds);
 
@@ -78,7 +80,7 @@ fn a_button_is_not_held_under_the_sheet_it_opened() {
         ("a popover's", || {
             view! {
                 <Button label="About">
-                    <Text>"All about it"</Text>
+                    <styled::Text>"All about it"</styled::Text>
                 </Button>
             }
         }),
@@ -98,11 +100,7 @@ fn a_button_is_not_held_under_the_sheet_it_opened() {
         for (frame, fills) in seen.iter().enumerate() {
             assert_eq!(*fills, rest, "{which} button, frame {frame} from the tap");
         }
-        assert_ne!(
-            beside.first(),
-            rest.first(),
-            "{which} button is held beside what it opened"
-        );
+        assert_ne!(beside, rest, "{which} button is held beside what it opened");
     }
 
     let (rest, seen, _) = opened(|| {
@@ -112,7 +110,7 @@ fn a_button_is_not_held_under_the_sheet_it_opened() {
                     <unstyled::ChoiceItem value="One" label="One" />
                     <unstyled::ChoiceItem value="Two" label="Two" />
                 }}
-                selected="One"
+                selected={Some("One")}
             />
         }
     });

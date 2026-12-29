@@ -1336,14 +1336,13 @@ fn PieceButton(
                 opens
                 on_click
             >|handle: unstyled::ButtonHandle| {
-                let open = handle.clone();
-                let unstyled::ButtonHandle { hovered, active, focused, glyph, tooltip, .. } = handle;
+                let unstyled::ButtonHandle { hovered, held, focused, glyph, tooltip, .. } = handle;
                 view! {
                     <Tooltip label={tooltip}>
                         <Pane
                             material
                             solid
-                            hovered={move || hovered.get() || active.get() || open.is_open()}
+                            hovered={move || hovered.get() || held.get()}
                             focus={focused}
                             width={move || Length::AtLeast(row.get())}
                             height
