@@ -53,6 +53,7 @@ mod a_block_whose_kept_head_does_not_read_is_told_damaged_alone;
 mod a_block_whose_module_does_not_start_is_found_by_its_name_then_its_text;
 mod a_block_whose_reads_fail_is_let_go_and_read_again_after_a_restart;
 mod a_block_whose_replica_waits_for_its_heads_objects_does_not_export;
+mod a_block_with_a_damaged_change_shows_it_until_it_is_discarded_and_is_edited_on;
 mod a_block_with_a_plain_form_is_read_as_a_named_file;
 mod a_blocks_first_seal_clears_what_it_was_refused_for_though_its_drain_was_heard_first;
 mod a_blocks_members_are_named_by_their_contact_cards_and_others_by_the_server_unverified;
@@ -101,6 +102,7 @@ mod a_copy_put_in_a_childs_place_in_a_text_made_offline_is_taken;
 mod a_copy_put_in_a_childs_place_is_made_before_the_answer;
 mod a_copy_whose_source_is_gone_puts_the_source_back;
 mod a_counter_lives_in_the_new_stack_and_survives_a_reconnect;
+mod a_block_made_offline_and_damaged_is_offered_to_discard_once_the_server_is_reached;
 mod a_damaged_block_a_local_account_holds_is_reset_at_the_start;
 mod a_damaged_search_index_is_made_again_and_one_a_newer_build_saved_is_left_alone;
 mod a_data_directory_another_process_holds_is_refused;
@@ -988,6 +990,35 @@ fn pass_a_quiet_interval() {
         )
         .expect("the server answers the connection's pings");
     clock.advance(Duration::from_millis(be_sdk_type_guest::QUIET_INTERVAL));
+}
+
+/// Damages the first operation of `block` that waits in the refs database kept in `directory`,
+/// which makes the block (`creates`) or not: it ends before it says it does.
+fn damage_waiting(directory: &std::path::Path, block: Uuid, creates: bool) {
+    let database = rusqlite::Connection::open(directory.join(crate::REFS_FILE))
+        .expect("the device's database opens");
+    let (key, mut value): (Vec<u8>, Vec<u8>) = database
+        .query_row(
+            "SELECT key, value FROM refs WHERE kind = 8 AND instr(value, ?1) > 0
+                ORDER BY key LIMIT 1",
+            [block.as_bytes()],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .expect("something of it waits in the outbox");
+    // After the block it is of, and whether it makes that where it does, come its field's key, its
+    // length (`0xfd` and two bytes) and the operation, whose own length is what is damaged.
+    let named = value.windows(16).position(|at| at == block.as_bytes());
+    let length = named.expect("it names its block") + 17 + if creates { 2 } else { 0 };
+    let rest = u16::try_from(value.len() - length - 3).expect("the operation is short");
+    assert_eq!(value[length], 0xfd);
+    assert_eq!(value[length + 1..length + 3], rest.to_le_bytes());
+    value[length + 4..].fill(0xff);
+    database
+        .execute(
+            "UPDATE refs SET value = ?1 WHERE kind = 8 AND key = ?2",
+            rusqlite::params![value, key],
+        )
+        .expect("the row is damaged");
 }
 
 /// This device's refs database, as another program looks into it.

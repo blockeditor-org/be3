@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
     sync::{Arc, Mutex},
 };
 
@@ -404,6 +404,12 @@ pub enum Drained {
         block: Uuid,
         /// Why, for the person: what the read or write that failed answered.
         why: String,
+    },
+    /// Something kept of the block does not read, so nothing of it is sent by this build. What
+    /// waits of it that is damaged is let go of as the person says (`Unsendable::Damaged`).
+    Unread {
+        block: Uuid,
+        why: Misread,
     },
 }
 
@@ -1994,6 +2000,24 @@ impl<S: ObjectStore> Peer<S> {
         })
     }
 
+    /// Whether `block` does not open for damage to its edits not sent yet alone, which the person
+    /// may discard (`discard_unsent`).
+    pub fn edits_damaged(&self, block: Uuid) -> bool {
+        self.refs.edits_damaged(block)
+    }
+
+    /// The blocks nothing more is sent of as something not sent of them is damaged
+    /// (`Drained::Unread`), each with whether the person may discard it by now
+    /// (`Unsendable::Damaged`): not one whose creation waits, before the server said that it does
+    /// not have it.
+    pub fn waits_damaged(&self) -> BTreeMap<Uuid, bool> {
+        let damaged = self.refs.damaged().into_iter();
+        damaged
+            .map(|block| (block, !self.refs.stuck_with(block).is_empty()))
+            .chain(self.refs.all_edits_damaged().into_iter().map(|block| (block, true)))
+            .collect()
+    }
+
     /// Whether this device holds the key `block` is sealed with now, its keys asked for again
     /// when it does not: what `sealing_key` finds, read only, never rotating. A server that
     /// cannot be reached for the block's summary or keys fails as that, not as false.
@@ -2795,6 +2819,12 @@ impl<S: ObjectStore> Peer<S> {
         }
     }
 
+    /// No replica holds what was discarded of `block` as damaged any more (`discard_unsent`), so it
+    /// may be edited on.
+    pub fn may_edit_again(&self, block: Uuid) -> Result<(), ClientError> {
+        Ok(self.refs.may_edit_again(block)?)
+    }
+
     /// Every block `discarded` answers for, as the refs database keeps them across restarts.
     pub fn all_discarded(&self) -> Vec<Uuid> {
         self.refs.all_discarded()
@@ -2820,7 +2850,7 @@ impl<S: ObjectStore> Peer<S> {
             .join_session(self.organization, block, tag)
             .await?;
         if may_edit {
-            self.refs.may_edit_again(block)?;
+            self.refs.joined_to_edit(block)?;
         }
         Ok((client, state, journal))
     }
@@ -5044,6 +5074,7 @@ impl<S: ObjectStore> Peer<S> {
                 None => Err(ClientError::Discarded(block)),
             };
         }
+        let discards = self.refs.discards(block);
         // A write on a commit sealed again since (`reseal`) goes on the one in its place.
         write.expected = write.expected.map(|expected| self.refs.replaced(expected));
         if let Some((_, ours)) = &mut write.merging {
@@ -5169,7 +5200,10 @@ impl<S: ObjectStore> Peer<S> {
             if tries == 0 {
                 self.paused_before_queue().await;
             }
-            let pushed = self.refs.push_publish(pending)?;
+            let pushed = match self.refs.discards(block) == discards {
+                true => self.refs.push_publish(pending)?,
+                false => crate::refs::Pushed::Dropped,
+            };
             match pushed {
                 crate::refs::Pushed::Queued(_) => break id,
                 // Discarded while it was sealed: as if the discard had come first.

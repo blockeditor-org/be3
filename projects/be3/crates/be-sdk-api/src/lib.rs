@@ -3239,6 +3239,9 @@ pub mod blocks {
     pub enum Unreadable {
         /// All of it is damaged, so its editors show nothing until its head moves.
         Damaged,
+        /// Only what this device changed in it and had yet to send is damaged, so its editors show
+        /// nothing until the person discards that (`block-command.discard-unsent`).
+        Unsent,
         /// Part of what its head names is nowhere to be found any more, so its editors show nothing
         /// until its head moves.
         Gone,
@@ -3352,6 +3355,9 @@ pub mod blocks {
         /// window (`shell-dialog.export`).
         Export(ExportRequest),
         Leave,
+        /// Discards what this device changed in the block and cannot send, for good: whoever sends
+        /// this asked the person.
+        DiscardUnsent,
         CloseEditor,
         SetParent(BlockParent),
         /// Defines the block's metadata under `key`. By `change`, if it is named, `step-changes`

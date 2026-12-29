@@ -1,17 +1,19 @@
-use be_sdk_beui::be_block_content::{Misread, partly_unread, unread};
+use be_sdk_beui::be_block_content::{Misread, change_damaged, partly_unread, unread};
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::ICON_TRIANGLE_ALERT;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{BlockInfo, PickAnchor, Unreadable};
 
+use super::dialogs::OpenDialog;
 use super::menu::{BlockAction, apply, permissions};
 use super::notice::NoticeBar;
 use super::panel::TabInfo;
 use super::workspace::Workspace;
 
 /// Says a block's content does not all read (`BlockInfo::unreadable`), above its editor, and
-/// offers to delete one that is damaged whole or gone, which can be undone.
+/// offers to delete one that is damaged whole or gone, which can be undone, or to discard what is
+/// damaged where that is only what was changed here and not sent.
 #[component]
 pub(crate) fn UnreadableBar(
     workspace: Workspace,
@@ -34,6 +36,25 @@ pub(crate) fn UnreadableBar(
                     caption="It can't be read."
                 >
                     <DeleteButton workspace info />
+                </NoticeBar>
+            </Case>
+            <Case is={Some(Unreadable::Unsent)}>
+                <NoticeBar
+                    @test_id={"workspace.damaged-unsent"}
+                    glyph=ICON_TRIANGLE_ALERT
+                    title="Damaged changes"
+                    caption={change_damaged("this")}
+                >
+                    <Button
+                        @test_id={"workspace.unreadable.discard"}
+                        label="Discard"
+                        on_click={move || {
+                            let block = info.with_untracked(|info| info.as_ref().map(|info| info.item.id));
+                            if let Some(block) = block {
+                                workspace.open_dialog(OpenDialog::DiscardUnsent(block));
+                            }
+                        }}
+                    />
                 </NoticeBar>
             </Case>
             <Case is={Some(Unreadable::Gone)}>
