@@ -31,7 +31,7 @@ fn a_pane_in_what_shows_nothing_is_not_drawn() {
     let mut shown = |at: f32| {
         opacity.set(at);
         harness.frame(Vec::new());
-        harness.document().effect_panes(WindowId::MAIN).len()
+        panes_in(harness.document(), WindowId::MAIN).len()
     };
     assert_eq!([0.5, 0.0, 1.0].map(&mut shown), [1, 0, 1]);
 }

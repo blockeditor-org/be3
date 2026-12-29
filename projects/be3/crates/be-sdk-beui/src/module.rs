@@ -223,11 +223,6 @@ impl beui::native::Program for ModuleProgram {
             let report = shown
                 .toolkit()
                 .in_view(view.view(), || shown.after(view, context, document, window));
-            let slabs = document.effect_slabs(window, &[]).into_iter();
-            let report = Report {
-                effects: slabs.map(|(_, slab)| slab).collect(),
-                ..report
-            };
             views.report(view.id, report);
         }
         for (id, window) in views.floated() {
@@ -312,18 +307,8 @@ fn ViewWindow(
             beui::native::try_with_document(|document| document.forget_window(window));
         }
     });
-    let opened = requested.with_untracked(|requested| {
-        let opened = requested.iter().find(|view| view.id == id);
-        opened.map(|view| (view.size, view.pixels_per_point()))
-    });
-    if let Some((size, scale)) = opened {
-        beui::native::try_with_document(|document| {
-            if let Some(context) = document.context() {
-                context.windows().expect(window, size, scale);
-            }
-        });
-    }
-    let initial = opened.map_or(beui::Vec2::ZERO, |(size, _)| size);
+    views.expect(id, window);
+    let initial = views.view(id).map_or(beui::Vec2::ZERO, |view| view.size);
     let size = create_memo(move || {
         requested.with(|requested| {
             requested

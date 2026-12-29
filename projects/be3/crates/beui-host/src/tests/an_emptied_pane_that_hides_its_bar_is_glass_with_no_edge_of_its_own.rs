@@ -30,8 +30,8 @@ fn an_emptied_pane_that_hides_its_bar_is_glass_with_no_edge_of_its_own() {
     harness.frame(Vec::new());
     harness.frame(Vec::new());
 
-    let panes = harness.document().effect_panes(WindowId::MAIN);
-    let [(.., desk)] = panes.as_slice() else {
+    let panes = panes_in(harness.document(), WindowId::MAIN);
+    let [desk] = panes.as_slice() else {
         panic!("the desk is the only glass: {panes:?}");
     };
     let whole = Rect::from_min_size(Pos2::ZERO, WIDE_VIEWPORT);

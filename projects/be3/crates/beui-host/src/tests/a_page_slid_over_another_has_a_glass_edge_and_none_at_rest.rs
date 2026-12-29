@@ -41,7 +41,7 @@ fn a_page_slid_over_another_has_a_glass_edge_and_none_at_rest() {
             .windows()
             .set_hosted_effect(crate::WindowId::MAIN, Some(NAME));
         harness.settle();
-        let panes = |harness: &Harness| harness.document().effect_panes(WindowId::MAIN);
+        let panes = |harness: &Harness| panes_in(harness.document(), WindowId::MAIN);
         assert_eq!(panes(&harness), [], "at rest");
         harness.frame(vec![
             Input::Back(BackGesture::Started {
@@ -54,7 +54,7 @@ fn a_page_slid_over_another_has_a_glass_edge_and_none_at_rest() {
             assert_eq!(shown, []);
             continue;
         }
-        let [(_, edge)] = &shown[..] else {
+        let [edge] = &shown[..] else {
             panic!("one edge: {shown:?}");
         };
         let look = GlassLook::of(&edge.params).expect("it is glass");

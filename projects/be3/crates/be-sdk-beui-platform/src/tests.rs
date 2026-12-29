@@ -2,7 +2,8 @@ use be_sdk::testing::{Host, host, open};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use be_sdk::{EditorInstanceId, FrameSpec, Input, Module};
+use be_lib_glass_look::NAME;
+use be_sdk::{AnchorSpace, EditorInstanceId, FrameSpec, HostTransform, Input, Module, ViewEffects};
 use be_sdk_beui_platform_api::Report;
 use beui::Event;
 use beui::NodeId;
@@ -30,6 +31,7 @@ mod a_scroll_reaches_the_painter_as_a_move;
 mod a_sheet_open_before_its_view_has_an_anchor_space_moves_into_an_anchored_view;
 mod a_trackpad_scroll_held_past_the_start_stretches_and_springs_back_when_lifted;
 mod a_view_and_its_menu_lie_on_the_effect_each_is_offered;
+mod a_view_and_its_menu_lie_on_their_effect_from_the_first;
 mod a_view_describes_itself_and_does_what_a_screen_reader_asks;
 mod a_view_drawn_at_a_finer_raster_paints_its_text_sharper_without_laying_it_out;
 mod a_view_drawn_at_a_new_size_wakes_its_app_for_no_other_frame;
@@ -279,8 +281,10 @@ fn Shown(
                 .map_or(Vec2::ZERO, |view| view.size)
         })
     });
+    let window = WindowId::next();
+    views.expect(id, window);
     view! {
-        <Window size={size} placement={views.placement(id)}>|window: WindowHandle| {
+        <Window id={Some(window)} size={size} placement={views.placement(id)}>|window: WindowHandle| {
             if let Some(reported) = &reported {
                 reported.borrow_mut().push((id, window.id));
             }
@@ -319,4 +323,34 @@ fn watched() -> (Windowed, Rc<std::cell::RefCell<Vec<Event>>>) {
         context.input(|input| seen.borrow_mut().extend(input.events.iter().cloned()));
     });
     (program, events)
+}
+
+/// A view its host draws glass `under`, and under what it `anchored`.
+fn offered(under: bool, anchored: bool) -> ShownView {
+    let name = |offered: bool| offered.then(|| NAME.to_owned()).into_iter().collect();
+    ShownView {
+        // The view is shown at half its size, as a page zoomed out is.
+        anchor_space: Some(AnchorSpace {
+            to_host: HostTransform {
+                origin: pos2(200.0, 100.0),
+                scale: Vec2::splat(0.5),
+            },
+            bounds: Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0)),
+            insets: Default::default(),
+        }),
+        effects: ViewEffects {
+            under: name(under),
+            anchored: name(anchored),
+        },
+        ..whole(100.0, 60.0)
+    }
+}
+
+/// The one pane the view lies on.
+fn pane(frame: &Frame) -> Rect {
+    let [slab] = frame.effects.as_slice() else {
+        panic!("it lies on one slab: {:?}", frame.effects);
+    };
+    assert_eq!(slab.effect, NAME);
+    slab.panes.first().expect("a slab has a pane").rect
 }
