@@ -18,7 +18,7 @@ mod volume;
 mod wifi;
 mod windows;
 
-use be_sdk_beui::MediaWatch;
+use be_sdk_beui::LiveExt;
 use be_sdk_beui::beui::dock::{DockNode, DockPane, DockWindow, DockWindowOpening, Docking, TabId};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -98,7 +98,7 @@ fn DesktopBody(workspace: Workspace) -> NodeId {
     let editor = workspace.editor();
     let programs_panel = ProgramsPanel::new(workspace);
     let launches = programs_panel.launches();
-    let keyed = editor.offered::<MediaWatch>();
+    let keyed = workspace.desktop().media().is_some().signal();
     let notifications = DesktopNotifications::new(editor);
     let status = create_memo(move || {
         let bar = ShellBar::STATUS.tab();

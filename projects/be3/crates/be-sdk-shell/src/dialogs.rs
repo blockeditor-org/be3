@@ -1,4 +1,5 @@
 use be_lib_window_system::clip::Clip;
+use be_sdk_beui::LiveExt;
 use be_sdk_beui::be_block::OrganizationPolicies;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::dock::TabId;
@@ -109,7 +110,7 @@ fn UnlinkDialog(workspace: Workspace) -> NodeId {
             actions={vec![
                 DialogAction::destructive("Unlink", move || {
                     if let Some(block) = block.get_untracked() {
-                        workspace.host().unlink_artifact(block);
+                        workspace.shell().unlink_artifact(block);
                     }
                     workspace.close_dialog();
                 }),
@@ -206,7 +207,7 @@ fn ArtifactSettingsDialog(workspace: Workspace) -> NodeId {
         }
     });
     let dismiss = move || match child.get_untracked() {
-        Some(child) => workspace.host().dismiss_child(child),
+        Some(child) => workspace.shell().dismiss_child(child),
         None => workspace.close_dialog(),
     };
     let editor = workspace.editor();
@@ -261,7 +262,7 @@ fn ExportDialog(workspace: Workspace) -> NodeId {
         }
     });
     let dismiss = move || match child.get_untracked() {
-        Some(child) => workspace.host().dismiss_child(child),
+        Some(child) => workspace.shell().dismiss_child(child),
         None => workspace.close_dialog(),
     };
     let editor = workspace.editor();
@@ -461,7 +462,7 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
     });
     // An invitation is offered only where the server would make its share link, which it
     // refuses a guest.
-    let role = workspace.editor().watch::<be_sdk_beui::RoleWatch>();
+    let role = workspace.host().role();
     let invites = create_memo(move || {
         let outside = policy.with(OrganizationPolicies::shares_outside);
         let guest = role.get() == Some(be_sdk_beui::AccountRole::Guest);

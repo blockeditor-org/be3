@@ -465,8 +465,8 @@ own document (`drawn_child_takes_asked_keyboard`), and a root moves the keyboard
 into the surface it draws the panel in.
 
 Program windows are placed the same way. On Linux the host is a Wayland
-compositor (projects/be3/guides/desktop/wayland.md); `editor.watch::<WindowsWatch>()` lists
-its windows, answered only to the shell; any app may watch `OpenProgramsWatch`, the programs
+compositor (projects/be3/guides/desktop/wayland.md); `Desktop::windows` lists
+its windows, answered only to the shell; any app may read `Desktop::open_programs`, the programs
 with windows open, without the windows. be-sdk-shell's `Workspace` gives each
 top window a program tab holding `SubregionContent::Window(id)`, and a window
 with a parent a `DockDialog` hanging from its tab. The rest (title, icon,

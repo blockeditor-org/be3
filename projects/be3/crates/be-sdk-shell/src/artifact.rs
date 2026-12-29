@@ -201,7 +201,7 @@ fn block_command(
         };
         match command {
             Command::Settings => workspace.open_dialog(OpenDialog::ArtifactSettings(id)),
-            Command::Regenerate => workspace.host().regenerate_artifact(id),
+            Command::Regenerate => workspace.shell().regenerate_artifact(id),
             Command::Unlink => workspace.open_dialog(OpenDialog::Unlink(id)),
         }
     }

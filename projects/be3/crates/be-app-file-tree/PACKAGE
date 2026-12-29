@@ -27,6 +27,7 @@ write_package_value("rust.crate", {
             "examples": {},
             "features": [],
             "test_deps": [
+                "//projects/be3/crates/be-sdk-api:be-sdk-api",
                 "//projects/be3/crates/be-sdk-test:be-sdk-test",
                 "//projects/be3/crates/be-type-chat:be-type-chat",
                 "//projects/be3/crates/be-type-workspace:be-type-workspace",

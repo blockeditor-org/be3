@@ -66,7 +66,7 @@ A compositor in another language could implement it from its description alone.
   `published.rs`). Screen input, which walls the pointer and takes touches, is the root's alone, on
   its own interface with the host.
 - The desktop app shows a control only while the host offers what backs it
-  (`editor.offered::<W>()`), so an unsupported interface simply hides its controls. Settings does
+  (what `be_sdk::desktop::Desktop` answers of it is some), so an unsupported interface simply hides its controls. Settings does
   the same at a finer grain: `InputReachWatch` says where keymap, key repeat and middle-click paste
   take effect, `InputDevicesWatch` gates pointer settings and remaps, `DesktopBarWatch` the bar's
   buttons.

@@ -1,6 +1,7 @@
 use super::*;
 
 use crate::HostCall;
+use be_sdk_beui::agents::Agents;
 use be_sdk_beui::{BlockAgent, Failure, SecretText};
 
 struct AgentRoot;
@@ -10,22 +11,22 @@ impl BeuiRoot for AgentRoot {
     #[component]
     fn View(editor: Editor) -> Root {
         let status = create_signal("asking".to_owned());
-        let host = editor.host();
+        let agents = Agents::of(editor.host());
         editor.then(
-            host.create_block_agent(editor.block_id(), "boat VM"),
+            agents.create(editor.block_id(), "boat VM"),
             move |made: Result<BlockAgent, Failure>| match made {
                 Err(failure) => status.set(failure.to_string()),
                 Ok(made) => {
                     let agent = made.agent;
                     status.set(format!("made {}", made.credentials.0));
                     editor.then(
-                        editor.host().rotate_agent_token(agent),
+                        Agents::of(editor.host()).rotate_token(agent),
                         move |rotated: Result<SecretText, Failure>| match rotated {
                             Err(failure) => status.set(failure.to_string()),
                             Ok(token) => {
                                 status.set(format!("rotated {}", token.0));
                                 editor.then(
-                                    editor.host().remove_agent(agent),
+                                    Agents::of(editor.host()).remove(agent),
                                     move |removed: Result<(), Failure>| {
                                         status.set(match removed {
                                             Ok(()) => "removed".to_owned(),

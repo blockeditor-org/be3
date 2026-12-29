@@ -1,8 +1,7 @@
+use be_sdk_api::TrayWatch;
 use be_sdk_beui::beui::accesskit::{Role, Toggled};
 use be_sdk_beui::beui::{PointerButton, Vec2};
-use be_sdk_beui::{
-    HostTrayItem, TrayClick, TrayMenuItem, TrayRequest, TrayStatus, TrayToggle, TrayWatch,
-};
+use be_sdk_beui::{HostTrayItem, TrayClick, TrayMenuItem, TrayRequest, TrayStatus, TrayToggle};
 
 use super::*;
 

@@ -25,8 +25,8 @@ use be_sdk_beui::block_tree::{BlockTree, Listed, TreeBlock, TreeEntry, TreeNode,
 use be_sdk_beui::sections::{is_system, own_system, workspaces};
 use be_sdk_beui::{
     AccessLevel, AccountRole, Arrival, BlockGraph, BlockInfo, BlockParent, BlockQuery, BlockSize,
-    ChildOperations, Editor, LiveExt, Press, Recent, RoleWatch, SavedDocument, blocks_there,
-    documents_there, label_glyph, phone_layout,
+    ChildOperations, Editor, LiveExt, Press, Recent, SavedDocument, blocks_there, documents_there,
+    label_glyph, phone_layout,
 };
 use be_sdk_database::tags::{ShownTag, tags_of};
 use uuid::Uuid;
@@ -685,7 +685,7 @@ impl Tree {
         });
         // A guest keeps nothing of its own here but its settings: Shared with me is all its
         // files pane shows (projects/be3/decisions/a_guest_makes_only_its_own_shell.md).
-        let role = editor.watch::<RoleWatch>();
+        let role = editor.host().role().signal();
         let my_files = my_files(host.organization_id(), host.account_id());
 
         let recent = recent_tabs(editor, pointed);

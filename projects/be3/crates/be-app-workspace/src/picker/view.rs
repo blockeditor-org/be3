@@ -9,6 +9,7 @@ use beui::styled::on_back;
 
 use be_sdk_beui::be_sdk_ui::TemplateEntry;
 use be_sdk_beui::beui::{BackGesture, Key, KeyAt, KeyPhase, NodeId, TextAlign, Vec2};
+use be_sdk_beui::shell::Shell;
 use be_sdk_beui::{
     BlockParent, ChildMode, ChildState, DialogAnswer, Subregion, SubregionContent,
     block_icon_color, label_glyph,
@@ -46,8 +47,8 @@ pub fn PickerView(picker: Picker) -> NodeId {
         create_memo(move || held.with(|held| held.as_ref().is_some_and(Pick::surface_open)));
     if !picker.sheet {
         fit(picker, held, menu, failure);
-        let host = picker.host();
-        create_effect(move || host.show_card(surface.get() || error.with(Option::is_some)));
+        let placer = picker.placer();
+        create_effect(move || placer.show_card(surface.get() || error.with(Option::is_some)));
     } else {
         // As a sheet it fits itself, and says a size only as it shows.
         let menu_open = picker.menu_open();
@@ -67,10 +68,10 @@ pub fn PickerView(picker: Picker) -> NodeId {
             }
         });
         on_sheet_gone(move || sheeted.set(sheets.get_untracked()));
-        let host = picker.host();
+        let placer = picker.placer();
         create_effect(move || {
             if held.with(Option::is_none) && !sheeted.get() {
-                host.close_dialog(DialogAnswer::Dismissed);
+                placer.close(DialogAnswer::Dismissed);
             }
         });
     }
@@ -143,7 +144,7 @@ fn close_surface(picker: Picker) {
     match creating {
         Some(Creating {
             child: Some(child), ..
-        }) => picker.host().dismiss_child(child),
+        }) => Shell::of(picker.host()).dismiss_child(child),
         Some(_) => picker.act(PickAction::CancelCreation),
         None => picker.act(PickAction::Close),
     }

@@ -1,5 +1,6 @@
 use super::*;
-use be_sdk_beui::{CapturedChord, CapturedTrigger, InputCapture, InputCaptureWatch, WheelTurn};
+use be_sdk_api::InputCaptureWatch;
+use be_sdk_beui::{CapturedChord, CapturedTrigger, InputCapture, WheelTurn};
 
 #[test]
 fn a_chord_pressed_while_the_picker_listens_is_what_is_pressed() {

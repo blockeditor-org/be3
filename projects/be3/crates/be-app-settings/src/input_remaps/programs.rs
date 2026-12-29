@@ -3,14 +3,13 @@
 //! can't name.
 
 use be_lib_remap::rules::exe_name;
+use be_sdk_beui::LiveExt;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::{Glyph, ICON_APP_WINDOW, ICON_LAYOUT_GRID, ICON_SEARCH};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::desktop;
-use be_sdk_beui::{
-    Editor, HostProgram, OpenProgram, OpenProgramsWatch, ProgramAction, ProgramsWatch,
-};
+use be_sdk_beui::desktop::Desktop;
+use be_sdk_beui::{Editor, HostProgram, OpenProgram, ProgramAction};
 use beui::TextAlign;
 
 const SPACING: Space = Space::Lg;
@@ -121,10 +120,11 @@ pub(super) fn ProgramDialog(
     current: Callback<usize, Scope>,
     apply: Callback<(Scoping, Scope)>,
 ) -> NodeId {
-    let open_offered = editor.offered::<OpenProgramsWatch>();
-    let installed_offered = editor.offered::<ProgramsWatch>();
-    let windows = editor.watch::<OpenProgramsWatch>();
-    let catalog = editor.watch::<ProgramsWatch>();
+    let desktop = Desktop::of(editor.host());
+    let open_offered = desktop.open_programs().is_some().signal();
+    let installed_offered = desktop.programs().is_some().signal();
+    let windows = desktop.open_programs().or_default().signal();
+    let catalog = desktop.programs().or_default().signal();
     let listing = create_memo(move || open_offered.get() || installed_offered.get());
     let open = create_memo(move || scoping.get().is_some());
     let query = create_signal(String::new());
@@ -151,11 +151,8 @@ pub(super) fn ProgramDialog(
             program.set(scope.program_id);
             title.set(scope.title);
             if installed_offered.get() {
-                editor.act(move || {
-                    desktop::programs::guest::request(ProgramAction::List {
-                        icon_size: ICON_SIZE,
-                    })
-                    .detach()
+                desktop.request_program(ProgramAction::List {
+                    icon_size: ICON_SIZE,
                 });
             }
         });

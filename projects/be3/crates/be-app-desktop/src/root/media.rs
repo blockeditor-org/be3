@@ -1,4 +1,5 @@
 use super::osd::{Level, LevelOsd};
+use be_sdk_beui::LiveExt;
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::icons::{
     ICON_MIC, ICON_MIC_OFF, ICON_PLAY, ICON_SKIP_BACK, ICON_SKIP_FORWARD, ICON_SQUARE, ICON_SUN,
@@ -7,8 +8,8 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::Frame;
 use be_sdk_beui::beui::{Key, NodeId, Rect};
-use be_sdk_beui::desktop;
-use be_sdk_beui::{Editor, MediaLevel, MediaLevels, MediaRequest, MediaWatch, PlayerCommand};
+use be_sdk_beui::desktop::Desktop;
+use be_sdk_beui::{Editor, MediaLevel, MediaLevels, MediaRequest, PlayerCommand};
 use beui::KeyAt;
 use beui::styled::{Action, Chord};
 
@@ -191,7 +192,7 @@ pub(crate) struct Osd {
 
 impl Osd {
     pub(crate) fn new(editor: Editor) -> Self {
-        let levels = editor.watch::<MediaWatch>();
+        let levels = Desktop::of(editor.host()).media().or_default().signal();
         let shown = create_signal(Shown::Volume);
         let level = create_memo(move || osd_level(shown.get(), levels.get()));
         Self {
@@ -212,7 +213,7 @@ pub(super) fn MediaKeys(editor: Editor, osd: Osd) -> NodeId {
     for (key, media_key) in BINDINGS {
         Action::new(media_key.id(), media_key.label(), move || {
             let (request, showing) = media_key.request();
-            editor.act(move || desktop::media::guest::request(request).detach());
+            Desktop::of(editor.host()).request_media(request);
             if let Some(showing) = showing {
                 osd.show(showing);
             }

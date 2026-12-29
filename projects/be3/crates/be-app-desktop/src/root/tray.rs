@@ -1,14 +1,14 @@
+use be_sdk_beui::LiveExt;
 use be_sdk_beui::beui::icons::ICON_BLOCKS;
 use be_sdk_beui::beui::native::last_pointer;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Image, NodeId, Pos2, ScrollGesture, window_origin};
-use be_sdk_beui::desktop;
+use be_sdk_beui::desktop::Desktop;
 use beui::{Align, Direction};
 
 use be_sdk_beui::{
     Editor, HostImage, HostTrayItem, TrayClick, TrayMenuEntry, TrayRequest, TrayStatus, TrayToggle,
-    TrayWatch,
 };
 
 const TRAY_SPACING: Space = Space::Xs2;
@@ -55,7 +55,7 @@ pub(crate) fn TrayItems(
     editor: Editor,
     #[prop(default = Direction::Horizontal)] direction: Prop<Direction>,
 ) -> NodeId {
-    let listed = editor.watch::<TrayWatch>();
+    let listed = Desktop::of(editor.host()).tray().or_default().signal();
     let keys = create_memo(move || {
         listed.with(|items| {
             items
@@ -105,7 +105,7 @@ fn TrayButton(editor: Editor, listed: Memo<Vec<HostTrayItem>>, id: String) -> No
         let (editor, id) = (editor, id.clone());
         move |request: fn(TrayClick) -> TrayRequest| {
             let request = request(pointed(&id));
-            editor.act(move || desktop::tray::guest::request(request).detach())
+            Desktop::of(editor.host()).request_tray(request)
         }
     };
     let (click, middle, own_menu) = (request.clone(), request.clone(), request);
@@ -115,7 +115,7 @@ fn TrayButton(editor: Editor, listed: Memo<Vec<HostTrayItem>>, id: String) -> No
             item: chosen_id.clone(),
             entry,
         };
-        editor.act(move || desktop::tray::guest::request(request).detach());
+        Desktop::of(editor.host()).request_tray(request);
     });
     let prefix = format!("desktop.tray.{id}");
     let shown = create_signal(false);
@@ -138,7 +138,7 @@ fn TrayButton(editor: Editor, listed: Memo<Vec<HostTrayItem>>, id: String) -> No
                     true => TrayRequest::MenuOpened(pointed(&opened_id)),
                     false => TrayRequest::MenuClosed(opened_id.clone()),
                 };
-                editor.act(move || desktop::tray::guest::request(request).detach())
+                Desktop::of(editor.host()).request_tray(request)
             });
         }
     });
@@ -159,7 +159,7 @@ fn TrayButton(editor: Editor, listed: Memo<Vec<HostTrayItem>>, id: String) -> No
                 delta,
                 horizontal,
             };
-            editor.act(move || desktop::tray::guest::request(request).detach());
+            Desktop::of(editor.host()).request_tray(request);
         }
     };
     view! {

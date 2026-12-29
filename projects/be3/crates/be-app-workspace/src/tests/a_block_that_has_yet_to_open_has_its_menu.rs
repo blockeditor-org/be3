@@ -1,6 +1,5 @@
 use super::*;
-
-use be_sdk_beui::MutesWatch;
+use be_sdk_api::MutesWatch;
 
 /// A block may never open, such as one whose key this account waits for: its tab still has the
 /// block's own entries.

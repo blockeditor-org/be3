@@ -18,6 +18,7 @@ uuid = { workspace = true, features = ["default", "v4"] }
 [dev-dependencies]
 be-type-chat = { path = "../be-type-chat" }
 be-type-workspace = { path = "../be-type-workspace" }
+be-sdk-api = { path = "../be-sdk-api" }
 be-sdk-test = { path = "../be-sdk-test" }
 
 [lints]
