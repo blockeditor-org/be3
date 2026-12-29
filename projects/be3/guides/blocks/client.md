@@ -854,12 +854,12 @@ sends it. `Peer::write` does both.
   the app's update. A damaged one nothing ever sends: `Peer::unsent` lists its block
   (`Unsendable::Damaged`) though all of it stays in the outbox and shows as it is.
   `Refs::goes` alone says what a discard takes, given what the person was shown: for damage that, what
-  was changed since and every edit no commit holds; and where the making of the block waits too or was
-  set aside, the block itself and what was made in it (`Goes::whole`). `Refs::discard` takes it in one
+  was changed since and every edit no commit holds; and where the making of the block is what is
+  damaged or was set aside, the block itself and what was made in it (`Goes::whole`). `Refs::discard` takes it in one
   write, before memory changes. What a replica still holds of it must not come back: nothing of the
   block is kept or sealed until the host says that it is gone (`Peer::replica_gone`,
   `Replicas::let_go_of_discarded`), and a seal begun before is dropped as it ends (`Refs::discards`).
-  A block whose making waits is listed only once the drain asked the server for it
+  A block whose making is damaged is listed only once the drain asked the server for it
   (`Peer::drain_unread`), which may have taken it, its answer lost: then the making is settled, and
   nothing goes. A local account takes a damaged creation as final, as it does any. How a form may grow
   is in kept_ops.rs. `BlockParent`, `Access` and `Unplaced` are be-block-graph's own, used by all that

@@ -2404,13 +2404,30 @@ impl<S: ObjectStore> Peer<S> {
         let scope = scope_of(&summary)?;
         let unchecked = match self.signed_below(parent, scope).await {
             Err(error) if error.is_unreachable() => true,
-            Err(error) if error.is_lost_access() && self.uncreated(parent) => true,
+            Err(error) if error.is_lost_access() && self.made_in_unread(parent) => true,
             checked => {
                 checked?;
                 false
             }
         };
         Ok((self.scope_key(scope).await?, unchecked))
+    }
+
+    /// Whether the creation of `block`, or of one it waits to be made in, waits and does not read:
+    /// the server has no log of that one, nor does this device say where it lies.
+    fn made_in_unread(&self, block: Uuid) -> bool {
+        let mut at = Some(block);
+        for _ in 0..be_block_keys::MAX_ANCESTRY {
+            let Some(block) = at.filter(|block| self.refs.creating(*block)) else {
+                return false;
+            };
+            if self.refs.creation_placement(block).is_none() {
+                return true;
+            }
+            let summary = self.refs.summary(block);
+            at = summary.and_then(|summary| summary.parent?.block());
+        }
+        false
     }
 
     /// A new block's data key and the rows it makes, and whether the scope it is wrapped under
@@ -2815,7 +2832,8 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.replica_gone(block);
     }
 
-    /// Every block `discarded` answers for, as the refs database keeps them across restarts.
+    /// Every block whose local edits were discarded as access to it was lost, and that the server has
+    /// not said since that this account may edit, as the refs database keeps them across restarts.
     pub fn all_discarded(&self) -> Vec<Uuid> {
         self.refs.all_discarded()
     }
