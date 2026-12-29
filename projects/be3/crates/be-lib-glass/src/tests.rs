@@ -192,6 +192,7 @@ const EVERYWHERE: Rect = Rect {
 mod a_bar_cut_within_its_round_ends_keeps_its_outline;
 mod a_faded_slab_lets_what_it_lies_on_through;
 mod a_frosted_edge_is_as_frosted_as_the_face_beside_it;
+mod a_light_themes_glass_is_told_from_its_page_on_every_side;
 mod a_pane_is_cut_by_the_pieces_that_lie_across_it;
 mod a_part_drawn_alone_is_as_it_is_in_the_whole;
 mod a_piece_far_from_another_looks_as_it_does_without_it;

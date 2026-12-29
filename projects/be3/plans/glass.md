@@ -70,8 +70,9 @@ tilt, which leans the eye with the device, is not part of this plan.
 
 ### What the materials lack
 
-- In a light theme the absorption is at 0.4 of its full strength (`TINT_IN_LIGHT`), since the full one outlines every
-  piece in dark blue over a plain colour. Over a picture it is to be the full 1.34: the materials hold both, and the
+- In a light theme the absorption is at 0.6 of its full strength (`TINT_IN_LIGHT`), since the full one makes a face greyer than a plain
+  page. What tells such glass from its page is a cool blue and an outline (`COOL`, `OUTLINE`), as a face cannot be much brighter than a page
+  that is nearly white. Over a picture the absorption is to be the full 1.34 with no outline: the materials hold both, and the
   window says whether there is a picture behind.
 - A field, tile or button lying on a `Panel` is to be filled with `ColorRole::OnPanel`, which is see-through so the
   colour behind the panel reaches it too: white at 8% in dark themes and 42% in light ones, hovered 17% and 63%, and the

@@ -48,8 +48,14 @@ const PANEL_FROST: f32 = 0.16;
 /// How much of each colour glass takes from light along its way through, at full strength.
 const TINT: [f32; 3] = [0.70, 0.19, 0.035];
 const TINT_IN_DARK: f32 = 1.34;
-/// Full strength would outline each piece in dark blue over a light plain colour.
-const TINT_IN_LIGHT: f32 = 0.4;
+/// At full strength a light face would be greyer than its page.
+const TINT_IN_LIGHT: f32 = 0.6;
+/// What glass on a light page is told by, as no face is much brighter than that: its cool blue, less
+/// of it where the glass is clear, and an outline, since a white edge is lost there.
+const COOL: [f32; 3] = [0.92, 0.955, 1.0];
+const COOL_AND_CLEAR: [f32; 3] = [0.96, 0.98, 1.0];
+const OUTLINE: [f32; 3] = [0.36, 0.58, 0.86];
+const DANGER_OUTLINE: [f32; 3] = [0.86, 0.36, 0.40];
 /// How much of its edges' colour glass has at the full tint.
 const EDGE_STRENGTH: f32 = 0.65;
 
@@ -148,9 +154,9 @@ impl Material {
             (Material::Panel, false) => GlassStain::AtMost(0.085),
             (_, false) => GlassStain::AtMost(0.105),
             (Material::Bar | Material::Plate, true) => GlassStain::None,
-            (Material::Panel, true) => GlassStain::AtLeast(0.44),
-            (Material::Active | Material::Marked, true) => GlassStain::AtLeast(0.58),
-            (_, true) => GlassStain::AtLeast(0.40),
+            (Material::Panel, true) => GlassStain::AtLeast(0.485),
+            (Material::Active | Material::Marked, true) => GlassStain::AtLeast(0.625),
+            (_, true) => GlassStain::AtLeast(0.445),
         };
         let grey = |color: [f32; 3]| match oled {
             true => [luminance(color); 3],
@@ -190,9 +196,16 @@ impl Material {
             edge,
             edge_strength: EDGE_STRENGTH * strength,
             absorption: grey(absorption),
-            passes: match self {
-                Material::Danger => [1.0, 0.45, 0.48],
-                _ => [1.0; 3],
+            passes: match (self, light) {
+                (Material::Danger, _) => [1.0, 0.45, 0.48],
+                (Material::Plate, _) | (_, false) => [1.0; 3],
+                (Material::Bar, true) => COOL_AND_CLEAR,
+                (_, true) => COOL,
+            },
+            outline: match (self, light) {
+                (_, false) => [1.0; 3],
+                (Material::Danger, true) => DANGER_OUTLINE,
+                (_, true) => OUTLINE,
             },
             around: background.map(|channel| (f32::from(channel) / 255.0).powf(2.2)),
             hang: GlassHang::Behind,
