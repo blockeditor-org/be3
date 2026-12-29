@@ -130,7 +130,7 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
     };
 
     let grows = has_schema_word(&input.attrs, "grows");
-    let parameters = input.generics.type_params().map(|param| &param.ident);
+    let parameters: Vec<_> = input.generics.type_params().map(|param| &param.ident).collect();
     let mut checks = Checks {
         frozen,
         grows,
@@ -482,7 +482,7 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
     Ok(quote! {
         impl #encode_impl #s::Encode for #ty #encode_where {
             const WIRE: #s::Wire = #wire;
-            const FROZEN: bool = #frozen;
+            const FROZEN: bool = #frozen #(&& <#parameters as #s::Encode>::FROZEN)*;
             const GROWS: bool = #grows #(|| <#parameters as #s::Encode>::GROWS)*;
             const SCHEMA_CHECKS: () = { #(#holds_checks)* };
             fn encode(&self, __w: &mut #s::Writer) -> ::std::result::Result<(), #s::Error> {
@@ -626,8 +626,13 @@ impl Checks {
         let message = format!(
             "{of} is frozen, so everything it holds is too, and {shown} is not: mark it #[schema(frozen)]"
         );
-        self.holds
-            .push(quote!(assert!(<#ty as ::be_wasm_schema::Encode>::FROZEN, #message);));
+        self.holds.push(quote! {
+            assert!(
+                <#ty as ::be_wasm_schema::Encode>::FROZEN
+                    || !<Self as ::be_wasm_schema::Encode>::FROZEN,
+                #message
+            );
+        });
         if !self.grows {
             let message = format!(
                 "{of} holds {shown}, which may gain variants this build refuses, and is refused with it: mark its type #[schema(grows)] too, if whatever holds that keeps a value it cannot read (a model's register or map entry, signed bytes) or makes it again"
