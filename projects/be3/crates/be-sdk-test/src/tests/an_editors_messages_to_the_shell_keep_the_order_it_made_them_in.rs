@@ -13,16 +13,15 @@ struct OrderRoot;
 impl BeuiRoot for OrderRoot {
     #[component]
     fn View(editor: Editor) -> Root {
-        let host = editor.host();
-        let dialog = Placer::of(host.clone());
+        let dialog = Placer::of(editor);
         dialog.close(DialogAnswer::Dismissed);
-        host.pan_view(Vec2::new(1.0, 0.0));
+        editor.pan(Vec2::new(1.0, 0.0));
         dialog.close(DialogAnswer::Accepted);
-        host.fit_view();
+        Surface::of(editor).fit_view();
         dialog.close(DialogAnswer::Dismissed);
-        host.request_paste();
-        Surface::of(host.clone()).leave_frame();
-        host.request_paste();
+        editor.request_paste();
+        Surface::of(editor).leave_frame();
+        editor.request_paste();
         view! {
             <Root>
                 <Text>"Order"</Text>

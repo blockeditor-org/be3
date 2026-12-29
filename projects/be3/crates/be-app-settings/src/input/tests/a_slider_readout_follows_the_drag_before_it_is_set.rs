@@ -1,9 +1,10 @@
 use super::*;
 use be_sdk_beui::beui::{PointerButton, Vec2};
+use be_sdk_beui::testing::Host;
 
 #[test]
 fn a_slider_readout_follows_the_drag_before_it_is_set() {
-    let host = Editor::default();
+    let host = Host::default();
     host.set_watched::<InputReachWatch>(&InputReach {
         keyboard: true,
         middle_click_paste: true,

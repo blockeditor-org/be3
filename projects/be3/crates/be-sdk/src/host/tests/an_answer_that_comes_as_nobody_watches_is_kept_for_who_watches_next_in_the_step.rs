@@ -4,7 +4,7 @@ use super::*;
 use crate::{BlockHistory, BlockQuery, BlockSize, Search, SearchResults};
 
 /// Hands `host` an answer for each kind of watch that is counted.
-fn answer(host: &EditorHost, block: Uuid, query: BlockQuery, search: &Search) {
+fn answer(host: &Host, block: Uuid, query: BlockQuery, search: &Search) {
     host.set_blocks(query, Vec::new());
     let size = BlockSize {
         block_id: block,
@@ -24,7 +24,9 @@ fn answer(host: &EditorHost, block: Uuid, query: BlockQuery, search: &Search) {
 /// who watches next.
 #[test]
 fn an_answer_that_comes_as_nobody_watches_is_kept_for_who_watches_next_in_the_step() {
-    let host = EditorHost::default();
+    let host = Host::default();
+    let owner = crate::testing::open(&host, Uuid::nil());
+    let editor = *owner;
     let block = Uuid::new_v4();
     let query = BlockQuery::Children(block);
     let search = Search {
@@ -37,11 +39,11 @@ fn an_answer_that_comes_as_nobody_watches_is_kept_for_who_watches_next_in_the_st
     };
     let watch = || {
         (
-            host.graph().blocks(query),
-            host.graph().block_size(query, block),
-            host.history(block),
-            host.stored_head(block),
-            host.search(search.clone()),
+            editor.blocks(query),
+            editor.block_size(query, block),
+            editor.history(block),
+            editor.stored_head(block),
+            editor.search(search.clone()),
         )
     };
 

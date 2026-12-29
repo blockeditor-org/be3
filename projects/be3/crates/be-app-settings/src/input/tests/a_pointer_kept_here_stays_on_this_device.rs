@@ -3,6 +3,8 @@ use be_block_input::InputSettings;
 use be_sdk_beui::be_block::{Settings, SettingsContent, SettingsProfile, SettingsProfileContent};
 use be_sdk_beui::be_block_content::Root;
 use be_sdk_beui::beui::Vec2;
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use be_sdk_beui::{BlockInfo, BlockParent};
 
 const TAP: &str = "input.pointer.tap-to-click";
@@ -11,11 +13,11 @@ const TAP: &str = "input.pointer.tap-to-click";
 fn a_pointer_kept_here_stays_on_this_device() {
     let (block, client, here) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
     let (settings, profile) = (Uuid::new_v4(), Uuid::new_v4());
-    let host = Editor::default();
+    let host = Host::default();
     host.set_watched::<InputDevicesWatch>(&vec![touchpad()]);
     host.set_editable(true);
     host.set_client_id(client);
-    let mut editor = BeuiTest::<InputSettingsRoot>::new(OwnedEditor::new(host, block));
+    let mut editor = BeuiTest::<InputSettingsRoot>::new(open(&host, block));
     editor.hold(None, InputSettingsContent::default());
     editor.set_size(Vec2::new(800.0, 1200.0));
     let store = editor.store();

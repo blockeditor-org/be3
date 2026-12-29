@@ -1,5 +1,7 @@
 use super::*;
 use be_sdk_beui::beui::Modifiers;
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery, ImportedBlock};
 use be_sdk_test::HostCall;
 use be_type_presentation::Presentation;
@@ -64,9 +66,9 @@ fn duplicating_a_slide_puts_a_copy_of_its_block_after_it() {
         let edit = content.root().insert(ObjectId::new(), index, slide);
         content.apply(&edit);
     }
-    let host = Editor::default();
+    let host = Host::default();
     host.set_editable(true);
-    let mut test = Harness::new(OwnedEditor::new(host.clone(), deck));
+    let mut test = Harness::new(open(&host, deck));
     test.hold(None, content);
     let info = |id: Uuid, block_type: Uuid, name: &str| {
         let mut info = BlockInfo::new(id, block_type, BlockParent::Block(deck));

@@ -1,14 +1,15 @@
 //! Editor tests, answering `fetch` with JSON recorded from boat.dev's API (`tests/fixtures`,
 //! with made-up names, ids and addresses). No test reaches boat.
 
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use std::time::Duration;
 
 use be_sdk_beui::be_block_content::EditorView;
 use be_sdk_beui::be_block_content::Root;
 use be_sdk_beui::network::ResponseHead;
 use be_sdk_beui::{
-    BlockAgent, EditorHost, Failure, OwnedEditor, TerminalHostBe, TerminalHostDownload,
-    TerminalHostFile, TerminalHostSource,
+    BlockAgent, Failure, TerminalHostBe, TerminalHostDownload, TerminalHostFile, TerminalHostSource,
 };
 use be_sdk_test::prelude::*;
 use be_sdk_test::{BeuiTest, Fetch, HostCall};
@@ -111,8 +112,8 @@ impl Drop for Boat {
     }
 }
 
-fn host(view: Uuid, origin: &str) -> EditorHost {
-    let host = Editor::default();
+fn host(view: Uuid, origin: &str) -> Host {
+    let host = Host::default();
     host.set_editable(true);
     host.set_view_block(Some(view));
     host.set_page_origin(origin.to_owned());
@@ -129,7 +130,7 @@ impl Boat {
     fn opened_at(origin: &str) -> Self {
         let block = Uuid::new_v4();
         let view = Uuid::new_v4();
-        let mut test = BeuiTest::new(OwnedEditor::new(host(view, origin), block));
+        let mut test = BeuiTest::new(open(&host(view, origin), block));
         test.store().register(be_type_boat::registrations());
         test.store().register(be_type_terminal::registrations());
         test.hold(None, BoatContent::default());
@@ -148,10 +149,7 @@ impl Boat {
     /// The same block and view opened again, as by the viewer on another day.
     fn reopened(&mut self) -> Self {
         self.test.kept_view(Some(self.view));
-        let mut test = BeuiTest::new_beside(
-            &self.test,
-            OwnedEditor::new(host(self.view, ""), self.block),
-        );
+        let mut test = BeuiTest::new_beside(&self.test, open(&host(self.view, ""), self.block));
         test.presence_visible(true);
         test.run();
         Self {

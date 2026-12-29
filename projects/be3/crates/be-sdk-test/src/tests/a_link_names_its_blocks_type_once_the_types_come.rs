@@ -1,4 +1,6 @@
 use super::*;
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use be_sdk_beui::{BlockTypeDescriptor, Press, watch_block_label};
 
 const SHOWN: ChildTarget = ChildTarget {
@@ -26,7 +28,7 @@ impl BeuiRoot for Labelled {
 
 #[test]
 fn a_link_names_its_blocks_type_once_the_types_come() {
-    let owner = OwnedEditor::new(EditorHost::default(), Uuid::new_v4());
+    let owner = open(&Host::default(), Uuid::new_v4());
     let mut test = BeuiTest::<Labelled>::new(owner);
     let block = BlockInfo::new(SHOWN.id, SHOWN.block_type, BlockParent::Root);
     test.store().add_block(block);

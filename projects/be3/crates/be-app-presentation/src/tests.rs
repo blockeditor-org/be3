@@ -1,6 +1,8 @@
+use be_sdk_beui::Editor;
 use be_sdk_beui::be_block_content::ObjectId;
 use be_sdk_beui::beui::Key;
-use be_sdk_beui::{Editor, EditorHost, OwnedEditor};
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
 use be_type_presentation::PresentationContent;
@@ -42,9 +44,9 @@ fn editor(count: usize) -> (Harness, Editor) {
             .insert(ObjectId::new(), index, Uuid::new_v4());
         content.apply(&edit);
     }
-    let host = Editor::default();
+    let host = Host::default();
     host.set_editable(true);
-    let owner = OwnedEditor::new(host.clone(), block);
+    let owner = open(&host, block);
     let editor = *owner;
     let mut test = BeuiTest::new(owner);
     test.hold(None, content);

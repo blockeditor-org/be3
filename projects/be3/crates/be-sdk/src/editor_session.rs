@@ -345,16 +345,11 @@ impl EditorSession {
         self.set_context(context);
         let host = self.host.clone();
         self.editor = match &kind {
-            OpeningKind::Block(open) => OwnedEditor::open(host.clone(), open.block_id),
-            OpeningKind::Host(open) => OwnedEditor::open(host.clone(), open.block_id),
-            OpeningKind::Join(open) => OwnedEditor::open(host.clone(), open.block_id),
             OpeningKind::Export(open) => OwnedEditor::reading(host.clone(), open.block_id),
             OpeningKind::Artifact(open) | OpeningKind::ArtifactSettings(open) => {
                 OwnedEditor::reading(host.clone(), open.source)
             }
-            OpeningKind::Creation(_) | OpeningKind::Picker(_) | OpeningKind::Rename(_) => {
-                OwnedEditor::open(host.clone(), Uuid::nil())
-            }
+            _ => OwnedEditor::open(host.clone(), own.map_or(Uuid::nil(), |(block, _)| block)),
         };
         let editor = *self.editor;
         self.unseen = matches!(kind, OpeningKind::Host(_) | OpeningKind::Artifact(_));
@@ -1083,7 +1078,7 @@ impl EditorSession {
         &self.host
     }
 
-    pub(crate) fn editor(&self) -> Editor {
+    pub fn editor(&self) -> Editor {
         *self.editor
     }
 }

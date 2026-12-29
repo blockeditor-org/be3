@@ -1,7 +1,7 @@
 use be_sdk::be_block_content::BlockContent;
+use be_sdk::testing::{GraphCommand, Host, open};
 use be_sdk::{
-    App, Creation, EditorHost, EditorInstanceId, FrameSpec, GraphCommand, Module, Opening, Rect,
-    ShownView, View, pos2, vec2,
+    App, Creation, EditorInstanceId, FrameSpec, Module, Opening, Rect, ShownView, View, pos2, vec2,
 };
 use be_type_example_triangle::TriangleContent;
 
@@ -11,8 +11,10 @@ mod a_triangle_asks_to_be_painted_until_it_has_been;
 mod creating_a_triangle_makes_a_block_with_no_state;
 
 fn region() -> ShownView {
-    let editor = Editor::default();
-    editor.set_instance(EditorInstanceId(1));
+    let host = Host::default();
+    host.set_instance(EditorInstanceId(1));
+    // The view names it for as long as the test runs.
+    let editor = **Box::leak(Box::new(open(&host, uuid::Uuid::nil())));
     ShownView {
         editor,
         view: View::MAIN,

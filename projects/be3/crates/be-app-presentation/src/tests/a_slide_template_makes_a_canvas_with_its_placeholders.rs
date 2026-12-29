@@ -1,13 +1,15 @@
 use super::*;
 use be_sdk_beui::be_block_content::BlockContent;
-use be_sdk_beui::{BeuiRoot, Creation, GraphCommand};
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::{self, GraphCommand};
+use be_sdk_beui::{BeuiRoot, Creation};
 use be_type_infinite_canvas::CanvasContent;
 use be_type_infinite_canvas::CanvasShape;
 
 #[test]
 fn a_slide_template_makes_a_canvas_with_its_placeholders() {
-    let host = Editor::default();
-    let creation = Creation::new(Creation::new(host.clone(), "title-slide"));
+    let host = Host::default();
+    let (creation, _open) = testing::creation(&host, "title-slide");
 
     let id = PresentationRoot::create_block(&creation).unwrap();
 
@@ -45,6 +47,6 @@ fn a_slide_template_makes_a_canvas_with_its_placeholders() {
         "placeholders are areas that keep their box, not texts that fit their content"
     );
 
-    let unknown = Creation::new(Creation::new(host, "no-such-slide"));
+    let (unknown, _open) = testing::creation(&host, "no-such-slide");
     assert!(PresentationRoot::create_block(&unknown).is_err());
 }

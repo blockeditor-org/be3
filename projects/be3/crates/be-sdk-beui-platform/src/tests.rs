@@ -1,3 +1,4 @@
+use be_sdk_beui::testing::Host;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -54,7 +55,7 @@ mod what_is_typed_just_before_the_keyboard_goes_is_still_typed;
 const INSTANCE: EditorInstanceId = EditorInstanceId(1);
 
 fn region(size: Vec2, visible: Vec2, pixels: [u32; 2]) -> ShownView {
-    let editor = EditorHost::default();
+    let editor = Host::default();
     editor.set_instance(INSTANCE);
     ShownView {
         editor,

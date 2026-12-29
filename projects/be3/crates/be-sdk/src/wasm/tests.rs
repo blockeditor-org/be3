@@ -63,11 +63,12 @@ use be_sdk_api::{
 use uuid::Uuid;
 
 use crate::editor_session::EditorSession;
+use crate::host::Host;
 use crate::screens::Screens;
 use crate::surface::Surface;
 use crate::wasm::Surfaces;
 use crate::wire::Delivery;
-use crate::{Anchored, EditorHost, Frame, ShownView, ViewHandler};
+use crate::{Anchored, Frame, ShownView, ViewHandler};
 
 const INSTANCE: EditorInstanceId = EditorInstanceId(1);
 const SCREEN: ScreenId = ScreenId(1);
@@ -89,11 +90,9 @@ struct Shared {
 }
 
 /// The session of an editor on `host` that opens the views `shared` holds.
-fn layered(host: EditorHost, shared: Rc<Shared>) -> EditorSession {
-    let shown = host.clone();
+fn layered(host: Host, shared: Rc<Shared>) -> EditorSession {
     let views = move |_: &crate::Module| -> Box<dyn ViewHandler> {
         Box::new(AnchoringViews {
-            host: shown.clone(),
             shared: Rc::clone(&shared),
         })
     };
@@ -101,7 +100,6 @@ fn layered(host: EditorHost, shared: Rc<Shared>) -> EditorSession {
 }
 
 struct AnchoringViews {
-    host: EditorHost,
     shared: Rc<Shared>,
 }
 
@@ -126,9 +124,9 @@ impl ViewHandler for AnchoringViews {
                     .spaces
                     .push(region.anchor_space);
                 if let Some(layer) = *self.shared.child_in.borrow() {
-                    Surface::of(self.host.clone()).in_view(View::anchored(layer), || {
+                    Surface::of(region.editor).in_view(View::anchored(layer), || {
                         let rect = Rect::from_min_size(pos2(230.0, 140.0), vec2(30.0, 20.0));
-                        Surface::of(self.host.clone()).place_child(
+                        Surface::of(region.editor).place_child(
                             ChildPlacement {
                                 child: ChildId(0),
                                 content: ChildContent::Rename(Uuid::from_bytes([9; 16])),
@@ -280,7 +278,7 @@ impl Rig {
         };
         let mut screens = Screens::new(Vec::new(), crate::Waker::default());
         screens.deliver(accepted(spec));
-        let host = EditorHost::new(crate::Waker::default());
+        let host = Host::new(crate::Waker::default());
         let shared = Rc::new(Shared::default());
         screens.adopt(INSTANCE, layered(host, Rc::clone(&shared)));
         let requests = vec![ScreenRequest {

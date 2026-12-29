@@ -1,5 +1,7 @@
 use super::*;
 use be_sdk_beui::beui::styled::Root;
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -55,9 +57,9 @@ fn dragging_one_entity_wakes_only_that_entity() {
         })
         .collect();
     let ids: Vec<Uuid> = entities.iter().map(|entity| entity.id).collect();
-    let host = Editor::default();
+    let host = Host::default();
     host.set_editable(true);
-    let owner = OwnedEditor::new(host, Uuid::new_v4());
+    let owner = open(&host, Uuid::new_v4());
     let handle = *owner;
     let watched = ids.clone();
     let mut editor = BeuiTest::<CanvasRoot>::with_view(owner, move || {

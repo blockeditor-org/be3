@@ -3,7 +3,8 @@ use be_wasm_schema::Schema;
 use std::time::Duration;
 
 use super::*;
-use crate::HostContent;
+use crate::host::HostContent;
+use crate::surface::Surface;
 
 mod how_an_editor_is_shown_is_told_once_all_of_it_is_set_and_to_no_other_editor;
 mod view_state_is_sent_once_it_is_still_and_every_few_seconds_at_least;
@@ -27,7 +28,7 @@ impl ViewStateKind for Caret {
 
 /// An editor with a view block it keeps where it is scrolled to in.
 struct Fixture {
-    editor: EditorCore,
+    editor: OwnedEditor,
     view: Uuid,
     /// What the host heard of the view block.
     heard: EditorViewContent,
@@ -36,10 +37,10 @@ struct Fixture {
 impl Fixture {
     fn new() -> Self {
         crate::clock::restart();
-        let host = EditorHost::default();
+        let host = Host::default();
         let view = Uuid::from_u128(7);
         host.set_view_block(Some(view));
-        let editor = EditorCore::new(host.clone(), Uuid::from_u128(8));
+        let editor = crate::testing::open(&host, Uuid::from_u128(8));
         let _ = editor.view_content().map(|view| view.pump());
         let heard = EditorView::document(None);
         host.set_content_of(view, HostContent::of(&heard));
@@ -54,7 +55,7 @@ impl Fixture {
     /// next is asked for.
     fn frame(&mut self, after: Duration, scrolled: Option<u32>) -> Option<Duration> {
         crate::clock::step(after);
-        self.editor.begin_frame(|| {});
+        Surface::of(*self.editor).begin_frame();
         if let Some(scrolled) = scrolled {
             self.editor.set_view_state(Some(&Scrolled(scrolled)));
         }

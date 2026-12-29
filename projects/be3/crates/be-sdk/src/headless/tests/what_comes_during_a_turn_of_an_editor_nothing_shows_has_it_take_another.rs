@@ -6,8 +6,9 @@ use be_sdk_api::{
 };
 use uuid::Uuid;
 
-use crate::EditorHost;
 use crate::headless::HeadlessApp;
+use crate::host::Host;
+use crate::surface::Surface;
 
 const INSTANCE: EditorInstanceId = EditorInstanceId(1);
 
@@ -25,8 +26,8 @@ fn what_comes_during_a_turn_of_an_editor_nothing_shows_has_it_take_another() {
     let turns = Rc::new(Cell::new(0));
     let taken = Rc::clone(&turns);
     let open = move |opening: crate::Opening| -> Box<dyn std::any::Any> {
-        let waker = opening.editor().host().waker();
-        opening.editor().on_turn(move || {
+        let waker = opening.editor().waker();
+        Surface::of(opening.editor()).on_turn(move || {
             taken.set(taken.get() + 1);
             if taken.get() == 1 {
                 waker.wake();
@@ -35,7 +36,7 @@ fn what_comes_during_a_turn_of_an_editor_nothing_shows_has_it_take_another() {
         Box::new(())
     };
     let views = Box::new(|_: &crate::Module| panic!("nothing shows it"));
-    app.adopt(INSTANCE, EditorHost::default(), Box::new(open), views);
+    app.adopt(INSTANCE, Host::default(), Box::new(open), views);
     app.open(Opening {
         instance: INSTANCE,
         editor: Uuid::from_u128(1),

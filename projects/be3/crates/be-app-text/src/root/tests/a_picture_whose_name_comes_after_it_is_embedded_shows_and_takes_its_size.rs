@@ -1,4 +1,6 @@
 use be_sdk_beui::be_block_content::BlockContent;
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery};
 use be_type_image::ImageContent;
 
@@ -7,10 +9,10 @@ use super::*;
 #[test]
 fn a_picture_whose_name_comes_after_it_is_embedded_shows_and_takes_its_size() {
     let picture = Uuid::from_u128(0x0a);
-    let host = Editor::default();
+    let host = Host::default();
     host.set_editable(true);
     host.set_organization_id(ORGANIZATION_ID);
-    let mut editor: BeuiTest<TextRoot> = BeuiTest::new(OwnedEditor::new(host, BLOCK_ID));
+    let mut editor: BeuiTest<TextRoot> = BeuiTest::new(open(&host, BLOCK_ID));
     let url = block_url("https://example.com/", ORGANIZATION_ID, picture);
     editor.hold(None, TextBlock::of(&format!("![Image]({url})\n")));
     editor.run();

@@ -1,7 +1,9 @@
 use be_sdk_beui::be_block_content::BlockContent;
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 
 use be_sdk_beui::beui::{Pos2, Vec2};
-use be_sdk_beui::{EditorHost, OwnedEditor};
+
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
 use be_type_deterministic_game::{
@@ -66,10 +68,10 @@ fn placed(
 ) -> BeuiTest<DeterministicGameRoot> {
     let module_block = Uuid::new_v4();
     let block = Uuid::new_v4();
-    let host = Editor::default();
+    let host = Host::default();
     host.set_editable(true);
     host.set_account_id(ACCOUNT);
-    let mut harness = BeuiTest::new(OwnedEditor::new(host.clone(), block));
+    let mut harness = BeuiTest::new(open(&host, block));
     if in_viewport {
         harness = harness.in_viewport();
     }

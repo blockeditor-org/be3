@@ -1,3 +1,5 @@
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use std::cell::Cell;
 
 use be_sdk_beui::beui::NodeId;
@@ -17,7 +19,7 @@ thread_local! {
 /// The names of what My files lists, each counted as it is read from its block.
 #[component]
 fn CountedListing(editor: Editor) -> NodeId {
-    let listing = Listing::watch(&editor.blocks(), BlockQuery::References(MY_FILES), |info| {
+    let listing = Listing::watch(editor, BlockQuery::References(MY_FILES), |info| {
         READ.set(READ.get() + 1);
         info.name()
     });
@@ -43,8 +45,8 @@ const SHOWN: Uuid = <FolderContent as be_sdk_beui::be_block_content::BlockConten
 
 #[test]
 fn a_listing_reads_again_only_the_block_that_changed() {
-    let host = Editor::default();
-    let owner = OwnedEditor::new(host.clone(), Uuid::new_v4());
+    let host = Host::default();
+    let owner = open(&host, Uuid::new_v4());
     let editor = *owner;
     let mut test = BeuiTest::<FileTreeRoot>::with_view(owner, move || {
         view! {

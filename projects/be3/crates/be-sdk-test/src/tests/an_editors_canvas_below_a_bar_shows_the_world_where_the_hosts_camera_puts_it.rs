@@ -1,4 +1,6 @@
-use be_sdk_beui::LiveExt;
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
+use be_sdk_beui::{EditorExt, LiveExt};
 use beui::canvas::{Canvas, CanvasItem};
 use beui::styled::Root;
 use beui::{Align, CanvasView, Rect, Vec2, pos2};
@@ -26,7 +28,7 @@ impl BeuiRoot for BarredRoot {
 #[component]
 fn Barred(editor: Editor) -> NodeId {
     let (content, canvas) = (NodeRef::new(), NodeRef::new());
-    editor.content(&content);
+    editor.frame(&content);
     editor.name_canvas(&canvas);
     let view: Memo<Option<CanvasView>> = editor.canvas().signal();
     view! {
@@ -45,8 +47,7 @@ fn Barred(editor: Editor) -> NodeId {
 
 #[test]
 fn an_editors_canvas_below_a_bar_shows_the_world_where_the_hosts_camera_puts_it() {
-    let mut test: BeuiTest<BarredRoot> =
-        BeuiTest::new(OwnedEditor::new(EditorHost::default(), Uuid::new_v4()));
+    let mut test: BeuiTest<BarredRoot> = BeuiTest::new(open(&Host::default(), Uuid::new_v4()));
     test.set_view(
         Rect::from_min_size(pos2(100.0, 80.0), Vec2::new(400.0, 300.0)),
         2.0,

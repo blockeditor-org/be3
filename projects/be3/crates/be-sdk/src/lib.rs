@@ -107,7 +107,7 @@ pub use editor::{
     PointScale, Regenerate, SubregionContent, fit_content, short_id,
 };
 pub use events::ShellRequest;
-pub use graph::{BlockInfo, BlockList, GraphCommand, Search};
+pub use graph::{BlockInfo, BlockList, Search};
 pub use host::{
     FileFilter, HeadRead, Pasted, PerformanceMeasurementGuard, PerformanceReporter,
     RevisionPreview, SavedFile, StoredFile, Waker,

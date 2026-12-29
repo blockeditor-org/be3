@@ -1,5 +1,7 @@
 use super::*;
 use be_sdk_beui::beui::styled::Root;
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use std::cell::Cell;
 
 use be_sdk_beui::Loaded;
@@ -56,9 +58,9 @@ fn a_pen_lift_catalogues_only_the_new_stroke() {
         );
         shape
     });
-    let host = Editor::default();
+    let host = Host::default();
     host.set_editable(true);
-    let owner = OwnedEditor::new(host, Uuid::new_v4());
+    let owner = open(&host, Uuid::new_v4());
     let handle = *owner;
     let mut editor = BeuiTest::<CanvasRoot>::with_view(owner, move || {
         view! {

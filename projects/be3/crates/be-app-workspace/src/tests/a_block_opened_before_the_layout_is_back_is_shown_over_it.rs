@@ -1,4 +1,6 @@
 use super::*;
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 
 #[test]
 fn a_block_opened_before_the_layout_is_back_is_shown_over_it() {
@@ -8,10 +10,10 @@ fn a_block_opened_before_the_layout_is_back_is_shown_over_it() {
     let layout = layout.expect("the layout is saved in the profile");
 
     let workspace = Uuid::from_u128(0x3a_0001);
-    let host = Editor::default();
+    let host = Host::default();
     host.set_editable(true);
     host.set_view_block(Some(workspace));
-    let editor = OwnedEditor::new(host.clone(), workspace);
+    let editor = open(&host, workspace);
     let mut fixture = Fixture::<WorkspaceUiRoot>::new(BeuiTest::new(editor), host);
     let linked = Uuid::from_u128(0x3a_0009);
     show(&mut fixture, linked, None);

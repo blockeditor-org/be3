@@ -6,7 +6,8 @@ use be_sdk_api::{
 use uuid::Uuid;
 
 use crate::headless::HeadlessApp;
-use crate::{EditorHost, Frame, ShownView, ViewHandler, Waker};
+use crate::host::Host;
+use crate::{Frame, ShownView, ViewHandler, Waker};
 
 const INSTANCE: EditorInstanceId = EditorInstanceId(1);
 const SCREEN: ScreenId = ScreenId(1);
@@ -86,7 +87,7 @@ fn a_frame_carries_the_serial_of_the_host_state_it_was_laid_out_against() {
     .unwrap();
     app.adopt(
         INSTANCE,
-        EditorHost::new(Waker::default()),
+        Host::new(Waker::default()),
         Box::new(|_| Box::new(())),
         Box::new(|_| Box::new(StillViews)),
     );

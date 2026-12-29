@@ -5,10 +5,12 @@ use be_sdk_beui::be_block::{
 };
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::beui::{Key, Modifiers, Vec2};
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use be_sdk_beui::{BlockInfo, BlockParent};
 
 use be_sdk_beui::be_block::SettingsContent;
-use be_sdk_beui::{EditorHost, OwnedEditor};
+
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
 use uuid::Uuid;
@@ -52,13 +54,13 @@ fn editor_in<R: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor>(
     organization: Uuid,
 ) -> BeuiTest<R> {
     let block = Uuid::from_u128(0x5e77_0001);
-    let host = Editor::default();
+    let host = Host::default();
     host.set_account_id(account);
     host.set_organization_id(organization);
     host.set_block_type(SettingsContent::CONTENT_TYPE);
     host.set_editable(true);
     host.set_client_id(Uuid::from_u128(0x5e77_0002));
-    let editor = OwnedEditor::new(host.clone(), block);
+    let editor = open(&host, block);
     let mut editor = BeuiTest::new(editor);
     editor.store().add_block(be_sdk_beui::BlockInfo::new(
         block,
@@ -100,10 +102,10 @@ impl SetUp {
     fn new(class: DeviceClass, every_device: DisplaySettings) -> Self {
         let [settings, profile, shared, client] =
             [1, 2, 3, 4].map(|id| Uuid::from_u128(0x5e77_0100 + id));
-        let host = Editor::default();
+        let host = Host::default();
         host.set_editable(true);
         host.set_client_id(client);
-        let mut editor = BeuiTest::new(OwnedEditor::new(host, profile));
+        let mut editor = BeuiTest::new(open(&host, profile));
         editor.set_size(Vec2::new(720.0, 640.0));
         let store = editor.store();
         store.add_block(BlockInfo::new(

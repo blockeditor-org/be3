@@ -1,5 +1,7 @@
 use be_sdk_beui::beui::{Rect, Vec2, pos2};
-use be_sdk_beui::{Editor, EditorHost, OwnedEditor, ViewChange};
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
+use be_sdk_beui::{Editor, ViewChange};
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
 use uuid::Uuid;
@@ -24,9 +26,9 @@ mod zooming_stops_the_view_following_its_fit_until_fit_is_pressed;
 
 fn editor() -> (BeuiTest<PanZoomRoot>, Editor) {
     let block = Uuid::new_v4();
-    let host = Editor::default();
+    let host = Host::default();
     host.set_editable(true);
-    let owner = OwnedEditor::new(host, block);
+    let owner = open(&host, block);
     let editor = *owner;
     (BeuiTest::new(owner), editor)
 }

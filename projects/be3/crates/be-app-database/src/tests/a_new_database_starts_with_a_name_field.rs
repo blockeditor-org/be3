@@ -1,12 +1,14 @@
 use super::*;
 use be_sdk_beui::be_block_content::BlockContent;
-use be_sdk_beui::{BeuiRoot, BlockParent, GraphCommand};
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::{GraphCommand, creation};
+use be_sdk_beui::{BeuiRoot, BlockParent};
 use be_type_database::database_schema::DatabaseSchemaContent;
 
 #[test]
 fn a_new_database_starts_with_a_name_field() {
-    let host = Editor::default();
-    let creation = Creation::new(Creation::new(host.clone(), Creation::MAIN));
+    let host = Host::default();
+    let (creation, _open) = creation(&host, Creation::MAIN);
 
     let id = DatabaseRoot::create_block(&creation).unwrap();
 

@@ -1,8 +1,9 @@
 use be_sdk_beui::be_block_content::{BlockContent, LogItem, Signer};
 use be_sdk_beui::beui::vec2;
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use be_sdk_beui::{
-    BlockCommand, BlockInfo, BlockParent, BlockTypeDescriptor, ChildOperations, EditorHost,
-    OwnedEditor, PickedBlock, Press,
+    BlockCommand, BlockInfo, BlockParent, BlockTypeDescriptor, ChildOperations, PickedBlock, Press,
 };
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
@@ -56,8 +57,8 @@ const MINUTE: i64 = 60_000;
 /// 09:00 UTC on the day the test wall clock is pinned to, 41 minutes before it.
 const MORNING: i64 = 1_772_442_000_000;
 
-fn host() -> EditorHost {
-    let host = Editor::default();
+fn host() -> Host {
+    let host = Host::default();
     host.set_editable(true);
     host.set_account_id(ME);
     host
@@ -86,7 +87,7 @@ impl Harness {
     /// what each member appends as `signers` says, and a contact's key for anyone else.
     fn trusting(messages: &[(Uuid, &str)], signers: &[(Uuid, Signer)]) -> Self {
         let mut harness = Self {
-            editor: BeuiTest::new(OwnedEditor::new(host(), CHAT)),
+            editor: BeuiTest::new(open(&host(), CHAT)),
         };
         let store = harness.editor.store();
         store.register(be_type_chat::registrations());
@@ -108,7 +109,7 @@ impl Harness {
     /// back: the block's replica is the one this editor followed.
     fn reopened(&self) -> Self {
         let mut harness = Self {
-            editor: BeuiTest::new_beside(&self.editor, OwnedEditor::new(host(), CHAT)),
+            editor: BeuiTest::new_beside(&self.editor, open(&host(), CHAT)),
         };
         harness.editor.set_size(vec2(480.0, 560.0));
         harness.editor.presence_visible(true);

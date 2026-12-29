@@ -1,4 +1,6 @@
 use be_sdk_api::InputCaptureWatch;
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use beui::styled::Root;
 
 use be_sdk_beui::desktop::Desktop;
@@ -27,7 +29,7 @@ fn Capture(editor: Editor) -> NodeId {
     create_effect(move || {
         if open.get() {
             capture.set(InputCapture::default());
-            keep(Desktop::of(editor.host()).on_input_captured(move |seen| capture.set(seen)));
+            keep(Desktop::of(editor).on_input_captured(move |seen| capture.set(seen)));
         }
     });
     let text = create_memo(move || {
@@ -47,8 +49,7 @@ fn Capture(editor: Editor) -> NodeId {
 
 #[test]
 fn an_input_capture_starts_anew_each_time_it_is_listened_for() {
-    let mut test: BeuiTest<CaptureRoot> =
-        BeuiTest::new(OwnedEditor::new(EditorHost::default(), Uuid::new_v4()));
+    let mut test: BeuiTest<CaptureRoot> = BeuiTest::new(open(&Host::default(), Uuid::new_v4()));
     test.run();
     assert!(!test.watches::<InputCaptureWatch>(), "closed until asked");
 

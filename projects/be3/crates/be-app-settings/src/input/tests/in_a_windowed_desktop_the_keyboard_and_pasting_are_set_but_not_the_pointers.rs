@@ -1,8 +1,9 @@
 use super::*;
+use be_sdk_beui::testing::Host;
 
 #[test]
 fn in_a_windowed_desktop_the_keyboard_and_pasting_are_set_but_not_the_pointers() {
-    let host = Editor::default();
+    let host = Host::default();
     host.set_watched::<InputReachWatch>(&InputReach {
         keyboard: true,
         middle_click_paste: true,

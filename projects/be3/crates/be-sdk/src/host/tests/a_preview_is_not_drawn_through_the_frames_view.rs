@@ -3,8 +3,9 @@ use crate::surface::Surface;
 
 #[test]
 fn a_preview_is_not_drawn_through_the_frames_view() {
-    let host = EditorHost::default();
-    let surface = Surface::of(host.clone());
+    let host = Host::default();
+    let owner = crate::testing::open(&host, Uuid::nil());
+    let surface = Surface::of(*owner);
     host.set_view(
         be_lib_geometry::Rect::from_min_size(
             be_lib_geometry::pos2(30.0, 20.0),

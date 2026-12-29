@@ -1,6 +1,8 @@
 use super::*;
 use be_sdk_api::{DockAlign, DockBarEdge, DockEdge};
 use be_sdk_beui::LiveExt;
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use beui::dock::{DockBar, DockBarPlacement as Placement, DockEdge as Edge};
 use beui::dock::{DockPane, DockTab, Docking, DockingLayout};
 
@@ -77,11 +79,10 @@ fn a_joined_dock_built_again_comes_back_in_the_layout_this_device_kept() {
         align: DockAlign::Center,
     });
     for moved in [beside, over(DockEdge::Top)] {
-        let host = EditorHost::default();
+        let host = Host::default();
         host.set_editable(true);
         host.set_block_type(REBUILT_TYPE);
-        let mut test =
-            BeuiTest::<RebuiltRoot>::new(OwnedEditor::new(host.clone(), Uuid::new_v4())).docked();
+        let mut test = BeuiTest::<RebuiltRoot>::new(open(&host, Uuid::new_v4())).docked();
         let display = settings_here(&mut test, DisplaySettingsContent::default());
         let declared = declarations(&test.take_dock_messages());
         let (stage, bar) = declared

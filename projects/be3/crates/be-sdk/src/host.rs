@@ -83,7 +83,7 @@ pub struct SentToPeers {
     pub payload: Vec<u8>,
 }
 
-/// A revision preview the host opened (`Host::preview_revision`): a read-only block
+/// A revision preview the host opened (`Editor::preview_revision`): a read-only block
 /// showing a block as it was at a commit. Dropping it closes the preview.
 pub struct RevisionPreview {
     pub block: Uuid,
@@ -92,7 +92,7 @@ pub struct RevisionPreview {
 
 pub type HeadRead = Result<Option<StoredHead>, Failure>;
 
-/// A block a paste of `be3/blocks` placed (`Host::paste_blocks`).
+/// A block a paste of `be3/blocks` placed (`Editor::paste_blocks`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pasted {
     pub block: Uuid,
@@ -106,7 +106,7 @@ pub struct Pasted {
 }
 
 /// A file dropped on the editor from outside its host's window or picked for it
-/// (`Host::pick_file`), which the host stored, `size` bytes, as a part of the block the editor
+/// (`Editor::pick_file`), which the host stored, `size` bytes, as a part of the block the editor
 /// edits: the editor makes a block of it by that part (`Blob::stored`), which leaves its bytes
 /// where they are, resealed for the new block as it is written. The part stays held while the
 /// editor's block is open. `picture` is how many pixels wide and high it is, for a picture.
@@ -708,7 +708,7 @@ impl Host {
     /// Asks the host to act on a block (`blocks.act`), after everything the editor asked of
     /// the graph before, which goes in the same queue.
     pub(crate) fn command(&self, block_id: Uuid, command: BlockCommand) {
-        self.graph.push(crate::GraphCommand::Act {
+        self.graph.push(crate::graph::GraphCommand::Act {
             id: block_id,
             command,
         });
@@ -1489,7 +1489,12 @@ impl Host {
         self.graph.refused(block_id);
     }
 
-    pub fn take_graph_commands(&self) -> Vec<crate::GraphCommand> {
+    /// Whether anything listed the block (`Editor::info`).
+    pub fn knows(&self, block: Uuid) -> bool {
+        self.graph.known(block).is_some()
+    }
+
+    pub fn take_graph_commands(&self) -> Vec<crate::graph::GraphCommand> {
         self.graph.take_commands()
     }
 

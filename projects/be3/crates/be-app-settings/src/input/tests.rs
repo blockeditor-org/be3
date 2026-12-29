@@ -2,10 +2,8 @@ use be_block_input::InputSettingsContent;
 use be_block_input::input_settings::{InputDevice, PointerSettings, PointerSpeed};
 use be_sdk_api::{DisplaysWatch, InputDevicesWatch, InputReachWatch};
 use be_sdk_beui::beui::{Key, Modifiers};
-use be_sdk_beui::{
-    DisplayMode, EditorHost, HostDisplay, InputReach, OwnedEditor, PointerDevice, Pointing,
-    Rotation,
-};
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::{DisplayMode, HostDisplay, InputReach, PointerDevice, Pointing, Rotation};
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
 use uuid::Uuid;
@@ -26,7 +24,7 @@ mod resetting_a_layout_returns_it_to_the_default;
 mod typing_a_layout_stores_it;
 
 fn editor(devices: Vec<PointerDevice>) -> BeuiTest<InputSettingsRoot> {
-    let host = Editor::default();
+    let host = Host::default();
     host.set_watched::<InputDevicesWatch>(&devices);
     host.set_watched::<InputReachWatch>(&InputReach {
         keyboard: true,
@@ -35,9 +33,9 @@ fn editor(devices: Vec<PointerDevice>) -> BeuiTest<InputSettingsRoot> {
     open(host)
 }
 
-fn open(host: EditorHost) -> BeuiTest<InputSettingsRoot> {
+fn open(host: Host) -> BeuiTest<InputSettingsRoot> {
     host.set_editable(true);
-    let mut editor = BeuiTest::new(OwnedEditor::new(host, Uuid::new_v4()));
+    let mut editor = BeuiTest::new(open(&host, Uuid::new_v4()));
     editor.hold(None, InputSettingsContent::default());
     editor.run();
     editor

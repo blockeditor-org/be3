@@ -1,9 +1,11 @@
 use super::*;
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::creation;
 
 #[test]
 fn creating_a_beui_demo_makes_a_block_with_no_state() {
-    let host = Editor::default();
-    let creation = Creation::new(Creation::new(host.clone(), Creation::MAIN));
+    let host = Host::default();
+    let (creation, _open) = creation(&host, Creation::MAIN);
 
     let created = <BeuiGalleryRoot as be_sdk_beui::BeuiRoot>::create_block(&creation)
         .expect("a beui demo can always be made");

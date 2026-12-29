@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::future::Future;
 
-use be_sdk_beui::EditorHost;
+use be_sdk_beui::Editor;
 use be_sdk_beui::network::Request;
 use be_wasm_schema::Schema;
 use serde::Deserialize;
