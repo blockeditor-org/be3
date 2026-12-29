@@ -2,6 +2,7 @@ use beui::canvas::{Canvas, CanvasItem};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use be_sdk::surface::Surface;
 use be_sdk_api::blocks::HostingHere;
 use be_sdk_api::{MenuAction, MenuEntry, MenuPin, MenuSubmenu, ViewState};
 use beui::NodeId;
@@ -17,9 +18,10 @@ use beui::{Key, KeyAt, KeyPhase, Pos2, Rect, Vec2, pos2};
 
 use crate::chrome::ChromeRoot;
 use crate::docked::DockedTabs;
+use crate::editor::state;
 use crate::keep;
 use crate::picking::Pickers;
-use crate::{BlockHistory, BlockInfo, BlockList, BlockQuery, Editor, LiveExt};
+use crate::{BlockHistory, BlockInfo, BlockList, BlockQuery, Editor, EditorExt, LiveExt};
 
 const PALETTE: Chord = Chord::ctrl(Key::P).shift();
 
@@ -105,14 +107,12 @@ pub(crate) fn FrameChrome(
     let placed = editor.placed_content();
     beui::dock::provide_dock_shows_through(create_memo(move || placed.get().is_some()));
     let palette = create_signal(false);
-    let host = editor.host();
-    let host_palette = editor.surface().host_palette();
-    let asking = host.clone();
+    let host_palette = Surface::of(editor).host_palette();
     let opener = Action::new(
         "editor.palette",
         "Command palette",
         move || match host_palette {
-            true => asking.open_palette(be_sdk_api::PaletteMode::Actions),
+            true => editor.open_palette(be_sdk_api::PaletteMode::Actions),
             false => palette.set(true),
         },
     )
@@ -134,7 +134,7 @@ pub(crate) fn FrameChrome(
     });
     let shown_in = create_memo(move || {
         palette.track();
-        docked.presenting(&host)
+        docked.presenting(editor)
     });
     provide_context(crate::popover::PopoverWindow(shown_in));
     let escaping = exit_writer.clone();
@@ -154,7 +154,7 @@ pub(crate) fn FrameChrome(
     );
     let root: Rc<Cell<Option<beui::styled::Root>>> = Rc::default();
     let rooted = Rc::clone(&root);
-    let notices = editor.notices();
+    let notices = state(editor).notices;
     let area = NodeRef::new();
     let block = editor.block_id();
     let frame = view! {
@@ -193,7 +193,7 @@ pub(crate) fn FrameChrome(
                     notices.update(|shown| shown.retain(|toast| toast.id != id));
                     if key == VERSION_HISTORY {
                         let history = editor.history(block).current();
-                        editor.host().show_history(block, history.and_then(|it| it.restarted_at));
+                        editor.show_history(block, history.and_then(|it| it.restarted_at));
                     }
                 }}
             />
@@ -202,12 +202,10 @@ pub(crate) fn FrameChrome(
     // The one that hears picks, so that each reaches the menu it was made in. Set once the frame's
     // menu is there, as it hears those kept until now.
     keep(
-        editor
-            .surface()
-            .on_menu_pick(move |(view, id)| match view.is_main() {
-                true => run_menu_pick(&picked, &id),
-                false => picking.pick(TabId::new(view.0), &id),
-            }),
+        Surface::of(editor).on_menu_pick(move |(view, id)| match view.is_main() {
+            true => run_menu_pick(&picked, &id),
+            false => picking.pick(TabId::new(view.0), &id),
+        }),
     );
     root.take()
         .expect("view() builds its root synchronously")
@@ -303,7 +301,6 @@ impl Watched {
         let mut list = self.list.borrow_mut();
         let list = list.get_or_insert_with(|| {
             self.editor
-                .blocks()
                 .blocks(BlockQuery::Block(self.editor.block_id()))
         });
         list.get().ok()?.into_iter().next()
@@ -326,7 +323,7 @@ impl Watched {
     fn read(&self) -> BarState {
         let editable = self.editor.editable().get() && self.can_edit();
         // An editor's own history says itself what it can step.
-        let steps = editable || self.editor.own_history().is_some();
+        let steps = editable || state(self.editor).own_history.get().is_some();
         let history = self.history();
         BarState {
             can_undo: steps && history.can_undo,
@@ -338,7 +335,7 @@ impl Watched {
     }
 
     fn history(&self) -> BlockHistory {
-        match self.editor.own_history() {
+        match state(self.editor).own_history.get() {
             Some(own) => BlockHistory {
                 can_undo: own.can_undo.get(),
                 can_redo: own.can_redo.get(),
@@ -367,8 +364,8 @@ impl Watched {
     }
 
     fn try_step(&self, redo: bool) -> bool {
-        let editable = self.editor.host().editable() && self.can_edit();
-        if !editable && self.editor.own_history().is_none() {
+        let editable = self.editor.editable().current() && self.can_edit();
+        if !editable && state(self.editor).own_history.get().is_none() {
             return false;
         }
         let history = self.history();
@@ -396,13 +393,13 @@ impl Watched {
     }
 
     fn step(&self, redo: bool) {
-        if let Some(own) = self.editor.own_history() {
+        if let Some(own) = state(self.editor).own_history.get() {
             return own.step.call(redo);
         }
         let id = self.editor.block_id();
         match redo {
-            true => self.editor.host().redo(id),
-            false => self.editor.host().undo(id),
+            true => self.editor.redo(id),
+            false => self.editor.undo(id),
         }
     }
 }
@@ -440,8 +437,8 @@ struct ContentActions {
 /// open editor (`ExporterOf::initial`).
 fn export_actions(editor: Editor, live: Memo<bool>) -> Vec<Action> {
     let id = editor.block_id();
-    editor
-        .exporters()
+    let exporters = Rc::clone(&state(editor).exporters.borrow());
+    exporters
         .iter()
         .map(|exporter| {
             let name = exporter.name();
@@ -449,7 +446,7 @@ fn export_actions(editor: Editor, live: Memo<bool>) -> Vec<Action> {
             // one of the type's own editor, so an editor that is not it offers none.
             let listed = create_memo(move || {
                 let types = editor.block_types().get();
-                editor.host().block_type().and_then(|block_type| {
+                Surface::of(editor).block_type().and_then(|block_type| {
                     types
                         .exporters(block_type)
                         .iter()
@@ -465,7 +462,7 @@ fn export_actions(editor: Editor, live: Memo<bool>) -> Vec<Action> {
             let exporter = exporter.clone();
             Action::new(format!("editor.export.{name}"), label, move || {
                 let settings = exporter.initial(editor);
-                editor.host().export_block_with(id, name, settings);
+                editor.export_block_with(id, name, settings);
             })
             .glyph(ICON_DOWNLOAD)
             .enabled(offered)
@@ -503,8 +500,7 @@ fn frame_actions(
         });
         keep_hosting.set(action);
     });
-    let zoom = editor
-        .host()
+    let zoom = Surface::of(editor)
         .capabilities()
         .pan_and_zoom
         .then(|| crate::zoom::register(editor, live));
@@ -534,20 +530,18 @@ fn frame_actions(
         .enabled(can(|state| state.can_rename))
         .register(),
         // A local account has no server to share through, so it is offered no Share.
-        share: editor.host().offers_share().then(|| {
-            Action::new("editor.share", "Share", move || {
-                editor.host().share_block(id)
-            })
-            .glyph(ICON_SHARE_2)
-            .pin(Pin::Label)
-            .enabled(can(|state| state.can_share))
-            .register()
+        share: editor.offers_share().then(|| {
+            Action::new("editor.share", "Share", move || editor.share(id))
+                .glyph(ICON_SHARE_2)
+                .pin(Pin::Label)
+                .enabled(can(|state| state.can_share))
+                .register()
         }),
     });
     FrameActions {
         content,
         details: Action::new("editor.details", "File details", move || {
-            editor.surface().show_details()
+            Surface::of(editor).show_details()
         })
         .glyph(ICON_INFO)
         .register(),
@@ -661,7 +655,7 @@ pub(crate) fn FrameMenu(
         }
         tidy_menu(listed)
     });
-    let surface = editor.surface();
+    let surface = Surface::of(editor);
     create_effect(move || {
         let menu = menu.get();
         let said = published_menu(&menu);

@@ -16,8 +16,8 @@ pub mod debug;
 pub mod desktop;
 mod docks;
 pub mod driver;
+mod editor;
 pub mod editor_session;
-mod editor_state;
 mod events;
 pub mod fonts;
 mod graph;
@@ -42,6 +42,7 @@ pub mod session;
 pub mod shell;
 mod state;
 pub mod surface;
+pub mod testing;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 mod wire;
@@ -101,16 +102,15 @@ pub use be_sdk_type_guest::editor::{
 pub use be_sdk_ui;
 pub use clock::{frame_time, instant_at, utc_offset, wall_clock};
 pub use content::{ContentGesture, LiveContent, Objects, Projected};
-pub use editor_state::{
-    Artifact, ChildState, ChildTarget, ContentCache, CreationCore, EditorCore, Fit, PlacedChild,
+pub use editor::{
+    Artifact, ChildState, ChildTarget, Creation, Editor, Fit, NewBlock, OwnedEditor, PlacedChild,
     PointScale, Regenerate, SubregionContent, fit_content, short_id,
 };
 pub use events::ShellRequest;
-pub use graph::{BlockGraph, BlockInfo, BlockList, GraphCommand, Search};
+pub use graph::{BlockInfo, BlockList, GraphCommand, Search};
 pub use host::{
-    EditorHost, FileFilter, HeadRead, HostContent, Pasted, PerformanceMeasurementGuard,
-    PerformanceReporter, ReplacedContent, RevisionPreview, SavedFile, SentToPeers, ShownPresence,
-    StoredFile, Waker,
+    FileFilter, HeadRead, Pasted, PerformanceMeasurementGuard, PerformanceReporter,
+    RevisionPreview, SavedFile, StoredFile, Waker,
 };
 pub use layered_settings::{
     KeptEdit, SettingsAnswer, SettingsChangeLog, SettingsLayers, SettingsTarget, Unwritten,

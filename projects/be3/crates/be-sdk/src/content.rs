@@ -9,7 +9,8 @@ use be_block_content::{BlockMove, LiveEdit, ObjectId, Root, Touched};
 use be_lib_ready::{Pending, Ready};
 use be_sdk_type_guest::editor::{EditorMirror, FromEditor, Gesture, LackingEdit, ToEditor};
 
-use crate::EditorHost;
+use crate::Editor;
+use crate::host::Host;
 use crate::state::{Callbacks, Subscription};
 
 type Run<C> = dyn Fn(&C, &[Touched]);
@@ -29,7 +30,7 @@ const READ_PIECE: u64 = 1 << 20;
 pub struct ContentGesture(u64);
 
 struct Projection<C: LiveEdit> {
-    host: EditorHost,
+    host: Host,
     block: Option<uuid::Uuid>,
     mirror: RefCell<EditorMirror<C>>,
     told: Cell<bool>,
@@ -60,11 +61,12 @@ impl<C: LiveEdit> Drop for Projection<C> {
     }
 }
 
-pub struct LiveContent<C: LiveEdit>(Rc<Projection<C>>);
+/// The content of a block, as an editor reads and edits it (`Editor::content`).
+pub struct LiveContent<C: LiveEdit>(Rc<Projection<C>>, Editor);
 
 impl<C: LiveEdit> Clone for LiveContent<C> {
     fn clone(&self) -> Self {
-        Self(Rc::clone(&self.0))
+        Self(Rc::clone(&self.0), self.1)
     }
 }
 
@@ -77,7 +79,7 @@ impl<C: LiveEdit> PartialEq for LiveContent<C> {
 impl<C: LiveEdit> Eq for LiveContent<C> {}
 
 impl<C: LiveEdit + 'static> LiveContent<C> {
-    /// The projection, held weakly whatever its content type (`EditorHost::projection`).
+    /// The projection, held weakly whatever its content type (`Host::projection`).
     pub(crate) fn hold(&self) -> std::rc::Weak<dyn std::any::Any> {
         let any: Rc<dyn std::any::Any> = self.0.clone();
         Rc::downgrade(&any)
@@ -87,12 +89,12 @@ impl<C: LiveEdit + 'static> LiveContent<C> {
     /// of another content type.
     pub(crate) fn upgrade(held: &std::rc::Weak<dyn std::any::Any>) -> Option<Result<Self, ()>> {
         let any = held.upgrade()?;
-        Some(any.downcast::<Projection<C>>().map(Self).map_err(|_| ()))
+        Some(any.downcast::<Projection<C>>().map(|held| Self(held, Editor::CLOSED)).map_err(|_| ()))
     }
 }
 
 impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
-    pub(crate) fn new(host: EditorHost, block: Option<uuid::Uuid>) -> Self {
+    pub(crate) fn new(host: Host, block: Option<uuid::Uuid>) -> Self {
         host.follow(block);
         let live = Self(Rc::new(Projection {
             host,
@@ -110,16 +112,26 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
             due: RefCell::new(Vec::new()),
             reads: RefCell::new(HashMap::default()),
             refused: Cell::new(false),
-        }));
+        }), Editor::CLOSED);
         let held = Rc::downgrade(&live.0);
         live.0.host.take_answers(
             block,
             Rc::new(move || {
                 held.upgrade()
-                    .is_none_or(|held| Self(held).adopts_a_change())
+                    .is_none_or(|held| Self(held, Editor::CLOSED).adopts_a_change())
             }),
         );
         live
+    }
+
+    /// It, as `editor` asked for it.
+    pub(crate) fn asked_by(&self, editor: Editor) -> Self {
+        Self(Rc::clone(&self.0), editor)
+    }
+
+    /// The editor that asked for it.
+    pub fn editor(&self) -> Editor {
+        self.1
     }
 
     /// Takes in what arrived, and says whether any of it is for a frame to tell of.
@@ -172,7 +184,7 @@ impl<C: LiveEdit + Clone + Default + 'static> LiveContent<C> {
     /// A projection of `block` that never loads, failing with `reason`, on a host of its own:
     /// it takes none of the block's updates and sends nothing.
     pub(crate) fn refused(block: Option<uuid::Uuid>, reason: String) -> Self {
-        let live = Self::new(EditorHost::default(), block);
+        let live = Self::new(Host::default(), block);
         live.0.refused.set(true);
         let _ = live
             .0

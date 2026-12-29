@@ -1,7 +1,8 @@
 use be_lib_geometry::{Pos2, Rect, Vec2};
 use be_sdk_api::FitArea;
 
-use super::EditorCore;
+use super::Editor;
+use crate::surface::Surface;
 
 /// How far off the middle counts as in it, in points.
 const CENTRED: f32 = 0.25;
@@ -13,7 +14,7 @@ pub enum Fit {
     Area(Rect),
 }
 
-impl EditorCore {
+impl Editor {
     /// Shows `world` as large as `room` holds it, in its middle, no larger than `max_scale`:
     /// whether that moves the camera.
     pub fn fit(&self, world: Rect, room: Rect, max_scale: f32) -> bool {
@@ -32,7 +33,9 @@ impl EditorCore {
         }
         moves
     }
+}
 
+impl Surface {
     pub fn fit_area(&self, fit: Fit) -> FitArea {
         match fit {
             Fit::World => FitArea::World,
@@ -42,7 +45,8 @@ impl EditorCore {
     }
 
     pub fn fit_now(&self, fit: Option<Fit>) {
-        let shown = &self.0.shown;
+        let state = self.0.state();
+        let shown = &state.shown;
         if shown.chrome.get() && shown.placed_content.get().is_none() {
             self.fit_view();
             return;
@@ -57,6 +61,6 @@ impl EditorCore {
             }
             Fit::Area(rect) => rect,
         };
-        self.fit(world, shown.placed.get(), f32::INFINITY);
+        self.0.fit(world, shown.placed.get(), f32::INFINITY);
     }
 }

@@ -2,32 +2,30 @@ use beui::dock::DockTabControl;
 use beui::styled::MenuNode;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
-use be_block_content::presence::{ChannelKind, PresenceKind};
 use be_block_content::{EditorViewContent, ViewState};
-use be_sdk::surface::Surface;
+use be_sdk::surface::{Surface, Toolkit};
 use be_sdk_api::{
     BlockPick, ChildId, ChildLayer, ChildMode, ChildPlacement, DialogFrame, Insets, TopBar,
 };
-use be_sdk_ui::BlockCatalog;
 use beui::TextScale;
 use beui::native::Document;
 use beui::native::EmbedSlot;
 use beui::native::WindowFit;
 use beui::native::try_with_document;
 use beui::reactive::*;
-use beui::{CanvasView, Rect, Vec2};
+use beui::{Rect, Vec2};
 use uuid::Uuid;
 
-use crate::content::keep;
+use crate::content::ContentExt;
+use crate::fitting::Fitting;
+use crate::live::LiveExt;
+use crate::zoom::{Fitter, ZoomActions};
 use crate::{
-    BlockFilter, BlockGraph, BlockInfo, BlockList, BlockParent, BlockQuery, ChildState,
-    ContentProjection, CreationCore, EditorCore, EditorHost, OwnedContentProjection, PickedBlock,
-    PlacedChild, SubregionContent, Task, Waker,
+    BlockFilter, BlockInfo, BlockList, BlockParent, BlockQuery, ChildState, ContentProjection,
+    Editor, Fit, NewBlock, OwnedEditor, PickedBlock, PlacedChild, SubregionContent,
 };
-use crate::{BlockHistory, Focus, Live, LiveExt};
-use be_sdk_api::FitArea;
 use be_sdk_beui_dock::{Placed, stacked};
 
 struct ChildRecord {
@@ -55,31 +53,23 @@ struct ChildRecord {
     insets: ReadSignal<beui::Sides>,
 }
 
-/// `run`, which hears of what it hears untracked, whatever set it.
-fn heard<T: 'static>(run: impl Fn(T) + 'static) -> impl Fn(T) + 'static {
-    move |event| untrack(|| run(event))
-}
-
-fn then<T: 'static>(
-    host: &EditorHost,
-    asked: impl std::future::Future<Output = Option<T>> + 'static,
-    answered: impl FnOnce(T) + 'static,
-) -> Task {
-    let owner = owner_scope();
-    host.then(asked, move |answer| {
-        if owner.as_ref().is_none_or(ScopeContext::is_alive) {
-            answered(answer);
-        }
-    })
-}
-
-pub(crate) fn defer_graph_changes(host: &EditorHost) {
-    host.defer_changes_unless(|| beui::native::try_with_document(|_| ()).is_some());
-}
-
-/// Runs async memos (`create_async_memo`) on be-sdk's executor. An answer arrives with a
-/// message from the host, which the editor draws a frame for.
-pub(crate) fn run_async_memos() {
+/// Has be-sdk run what an app sets as beui does: callbacks until the scope that set them goes, and
+/// async memos (`create_async_memo`) on be-sdk's executor. An answer arrives with a message from
+/// the host, which the editor draws a frame for.
+pub(crate) fn install() {
+    Toolkit {
+        scope: || {
+            let owner = owner_scope();
+            Rc::new(move |run: &dyn Fn()| {
+                if owner.as_ref().is_none_or(ScopeContext::is_alive) {
+                    untrack(run);
+                }
+            })
+        },
+        settle: flush,
+        ready: || try_with_document(|_| ()).is_some(),
+    }
+    .install();
     spawn_with(|future| {
         be_sdk_api::ops::guest::spawn(future);
         Ok(())
@@ -88,205 +78,95 @@ pub(crate) fn run_async_memos() {
 
 #[derive(Default)]
 pub(crate) struct Contents {
-    projections: RefCell<be_lib_stable_hash::HashMap<Option<Uuid>, Box<dyn std::any::Any>>>,
+    pub(crate) projections:
+        RefCell<be_lib_stable_hash::HashMap<Option<Uuid>, Box<dyn std::any::Any>>>,
     /// What each view block read keeps of each kind (`ViewStateHandle::get`), by both.
     view_states:
         RefCell<be_lib_stable_hash::HashMap<(Option<Uuid>, Uuid), Memo<Option<ViewState>>>>,
     /// Where its projections are made, on their first read: the editor and its preview share
     /// them, and they outlive the view that first read each.
-    shared: SharedScope,
+    pub(crate) shared: SharedScope,
 }
 
-#[derive(Clone, Copy)]
-pub struct Editor(Stored<EditorState>);
-
-/// What an editor's own undo can do, for one whose undo is not its block's history
-/// (`Editor::keep_history`). `step` is given whether it steps forward (redo).
-#[derive(Clone, Copy)]
-pub struct OwnHistory {
-    pub can_undo: Memo<bool>,
-    pub can_redo: Memo<bool>,
-    pub step: Callback<bool>,
-}
-
-impl PartialEq for OwnHistory {
-    fn eq(&self, other: &Self) -> bool {
-        self.can_undo == other.can_undo && self.can_redo == other.can_redo
-    }
-}
-
-pub struct OwnedEditor {
-    editor: Editor,
-    _state: OwnedStored<EditorState>,
-}
-
-impl OwnedEditor {
-    pub fn new(host: EditorHost, block: Uuid) -> Self {
-        Self::of(EditorCore::new(host, block))
+/// What beui adds to an editor: its frame, what it shows at a node, and what it copies.
+pub trait EditorExt: Copy + Into<Editor> {
+    /// The `K` kept in the editor's view block, which outlives the editor: where it was
+    /// scrolled, what was open. Read it with `get` and write it on every change with `set`.
+    fn view_state<K: be_block_content::ViewStateKind>(&self) -> ViewStateHandle<K> {
+        ViewStateHandle::new((*self).into())
     }
 
-    pub(crate) fn of(core: EditorCore) -> Self {
-        Self::sharing(core, Rc::default())
+    /// Names the node the editor's content is in. The framework reports its rect every
+    /// layout, and the host pans, zooms and reads wheel gestures against it, so a wheel over
+    /// a sidebar is not a wheel over the content. A move of the content reaches `placed()` in
+    /// the layout that made it.
+    fn frame(&self, node: &NodeRef) {
+        let state = state(*self);
+        state.content.replace(Some((*node, document_zone())));
+        state.follow_nodes();
     }
 
-    /// Another of its block, for a view with children of its own: they share the content they
-    /// read.
-    pub(crate) fn beside(&self) -> Self {
-        let state = self.editor.state();
-        Self::sharing(state.core.beside(), Rc::clone(&state.contents))
+    /// Names the `Canvas` the editor draws its world on. `canvas()` is the camera in that
+    /// node's own points, which is what the `Canvas` takes: the framework follows where the
+    /// node is laid out, so a canvas beside a sidebar or below a bar gets the view that puts
+    /// the world where the host's camera shows it. A move of the canvas is answered in the
+    /// layout that made it, before anything is painted or pressed.
+    fn name_canvas(&self, node: &NodeRef) {
+        let state = state(*self);
+        state.canvas.replace(Some((*node, document_zone())));
+        state.follow_nodes();
     }
 
-    /// An editor reading `block`, which is not the instance's own: its `block_content` is the
-    /// block's content as `content_of` reads another's. An exporter reads its source so in an
-    /// instance opened for the export or the artifact it makes (`crate::export`).
-    pub(crate) fn reading(core: EditorCore) -> Self {
-        let owned = Self::of(core);
-        owned.editor.state().reads_another.set(true);
-        owned
-    }
-
-    fn sharing(core: EditorCore, contents: Rc<Contents>) -> Self {
-        defer_graph_changes(core.host());
-        run_async_memos();
-        let owner = RootScope::new();
-        let frame_children = create_signal(Vec::<(u64, Memo<Vec<MenuNode>>)>::new());
-        let picking = create_signal(None::<crate::picking::Picking>);
-        let popped = create_signal(None::<crate::popover::Popped>);
-        let on_displays = create_signal(None);
-        let fitted = create_signal(WindowFit::Content);
-        let zoom = create_signal(None);
-        let fit = create_signal(None);
-        let notices = create_signal(Vec::new());
-        let own_history = create_signal(None);
-        let state = OwnedStored::new(EditorState {
-            _scope: owner.into_scope(),
-            shared: SharedScope::new(),
-            surface: Surface::of(core.host().clone()),
-            core,
-            roots: RefCell::new(None),
-            named: RefCell::default(),
-            settings: RefCell::default(),
-            content: RefCell::new(None),
-            canvas: RefCell::new(None),
-            contents,
-            children: RefCell::new(Vec::new()),
-            next_child: Cell::new(0),
-            keyboard_asks: Cell::new(0),
-            picking,
-            popped,
-            next_pick: Cell::new(0),
-            picker_size: Cell::new(None),
-            fitted,
-            frame_children,
-            zoom,
-            fit,
-            notices,
-            own_history,
-            reads_another: Cell::new(false),
-            on_displays,
-            exporters: RefCell::new(Rc::from([])),
+    /// Keeps what `fit` says in view, whatever room there is, until the person moves the camera,
+    /// and has the frame's `editor.zoom-fit` fit it.
+    fn keep_fitted(&self, fit: impl Fn() -> Option<Fit> + 'static) -> Fitting {
+        let (editor, surface) = ((*self).into(), Surface::of((*self).into()));
+        let fit = create_memo(fit);
+        let world = editor.world();
+        let area = create_memo(move || {
+            world.get();
+            fit.get().map(|fit| surface.fit_area(fit))
         });
-        Self {
-            editor: Editor(state.handle()),
-            _state: state,
+        create_effect(move || {
+            let area = area.get();
+            untrack(|| surface.keep_fitted(area));
+        });
+        let fitting = Fitting { surface, fit };
+        self.fit_with(move || fitting.fit());
+        fitting
+    }
+
+    /// What `editor.zoom-fit` does here, for an editor whose "fit" is its own (the canvas's
+    /// fit-all). One that keeps an area fitted (`keep_fitted`) needs none.
+    fn fit_with(&self, fit: impl Fn() + 'static) {
+        state(*self).fit.set(Some(Fitter(Rc::new(fit))));
+    }
+
+    /// The frame's zoom actions, while the manifest declares `pan_and_zoom`.
+    fn zoom_actions(&self) -> ReadSignal<Option<ZoomActions>> {
+        state(*self).zoom.read_only()
+    }
+
+    /// Has its view sized to `node` where it is placed to fit its content, or, with none, to the
+    /// size it wants or else its content.
+    fn fit_to(&self, node: Option<NodeRef>) {
+        state(*self).fitted.set(node);
+    }
+
+    /// Whether one of this editor's views has the keyboard: the host gave it to that view, not
+    /// another of the app's. False while the editor is not shown in an app's beui program.
+    fn has_keyboard(&self) -> Memo<bool> {
+        let surface = Surface::of((*self).into());
+        match (crate::module::Module::of(surface), surface.instance()) {
+            (Some(module), Some(instance)) => module.has_keyboard(instance),
+            _ => create_memo(|| false),
         }
-    }
-
-    pub fn editor(&self) -> Editor {
-        self.editor
-    }
-}
-
-impl std::ops::Deref for OwnedEditor {
-    type Target = Editor;
-
-    fn deref(&self) -> &Editor {
-        &self.editor
-    }
-}
-
-/// What `Editor::show_on_displays` was given, equal to itself.
-#[derive(Clone)]
-pub(crate) struct OnDisplays(Rc<RenderFn<u32, NodeId>>);
-
-impl OnDisplays {
-    pub(crate) fn on(&self, display: u32) -> NodeId {
-        self.0.call(display)
-    }
-}
-
-impl PartialEq for OnDisplays {
-    fn eq(&self, other: &Self) -> bool {
-        Rc::ptr_eq(&self.0, &other.0)
-    }
-}
-
-struct EditorState {
-    _scope: Scope,
-    /// Where what its views read in common is made, on the first read (the settings it
-    /// watches), so it outlives the view that first read it.
-    shared: SharedScope,
-    core: EditorCore,
-    surface: Surface,
-    roots: RefCell<Option<BlockList>>,
-    /// The blocks the account's settings name, as asked for (`SettingsGraph::gone`).
-    named: RefCell<BTreeMap<Uuid, BlockList>>,
-    settings: RefCell<settings::SettingsCache>,
-    content: RefCell<Option<(NodeRef, u64)>>,
-    canvas: RefCell<Option<(NodeRef, u64)>>,
-    contents: Rc<Contents>,
-    children: RefCell<Vec<(u64, Rc<ChildRecord>)>>,
-    next_child: Cell<u64>,
-    /// The serial of the latest ask that one of its children take the keyboard
-    /// (`keyboard-ask`).
-    keyboard_asks: Cell<u64>,
-    picking: Signal<Option<crate::picking::Picking>>,
-    popped: Signal<Option<crate::popover::Popped>>,
-    next_pick: Cell<u64>,
-    picker_size: Cell<Option<Vec2>>,
-    /// What its view is sized to where it is placed to fit its content.
-    fitted: Signal<WindowFit>,
-    frame_children: Signal<Vec<(u64, Memo<Vec<MenuNode>>)>>,
-    /// The frame's zoom actions, while the manifest declares `pan_and_zoom` (`zoom.rs`).
-    pub(crate) zoom: Signal<Option<crate::zoom::ZoomActions>>,
-    /// What "fit" does here: what the editor keeps fitted (`keep_fitted`), or its own
-    /// (`fit_with`).
-    pub(crate) fit: Signal<Option<crate::zoom::Fitter>>,
-    /// The toasts the frame shows over the editor (`notify`).
-    notices: Signal<Vec<beui::styled::Toast>>,
-    /// What the frame's undo steps, for an editor that keeps its own (`keep_history`).
-    own_history: Signal<Option<OwnHistory>>,
-    /// The block is not the instance's own (`OwnedEditor::reading`).
-    reads_another: Cell<bool>,
-    /// What it shows on the displays its main view is not on (`show_on_displays`).
-    on_displays: Signal<Option<OnDisplays>>,
-    /// What the editor exports its block as (`BeuiRoot::exporters`).
-    exporters: RefCell<Rc<[crate::Exporter]>>,
-}
-
-impl Editor {
-    pub(crate) fn zoom_state(
-        &self,
-    ) -> (
-        Signal<Option<crate::zoom::ZoomActions>>,
-        Signal<Option<crate::zoom::Fitter>>,
-    ) {
-        let state = self.state();
-        (state.zoom, state.fit)
-    }
-
-    fn state(&self) -> Rc<EditorState> {
-        self.0.value()
-    }
-
-    pub fn core(&self) -> EditorCore {
-        self.state().core.clone()
     }
 
     /// Shows `toast` over the editor, in place of one with its id: a change the editor refused
     /// (a name too long), something done that needs saying.
-    pub fn notify(&self, toast: beui::styled::Toast) {
-        self.state().notices.update(|notices| {
+    fn notify(&self, toast: beui::styled::Toast) {
+        state(*self).notices.update(|notices| {
             notices.retain(|shown| shown.id != toast.id);
             notices.push(toast);
         });
@@ -294,250 +174,89 @@ impl Editor {
 
     /// Has the frame's Undo and Redo, their keys and gestures step `history` rather than the
     /// block's own.
-    pub fn keep_history(&self, history: OwnHistory) {
-        self.state().own_history.set(Some(history));
+    fn keep_history(&self, history: OwnHistory) {
+        state(*self).own_history.set(Some(history));
     }
 
-    pub(crate) fn own_history(&self) -> Option<OwnHistory> {
-        self.state().own_history.get()
+    /// Shows `content` on each display but the first, which the editor's view is on, for as long
+    /// as the scope this is called in lasts: a transparent view over the whole of the display,
+    /// given its number, which goes over the windows there.
+    fn show_on_displays(&self, content: RenderFn<u32, NodeId>) {
+        let shown = state(*self).on_displays;
+        shown.set(Some(OnDisplays(Rc::new(content))));
+        on_cleanup(move || shown.set(None));
     }
 
-    pub(crate) fn notices(&self) -> Signal<Vec<beui::styled::Toast>> {
-        self.state().notices
-    }
-
-    pub fn host(&self) -> EditorHost {
-        self.state().core.host().clone()
-    }
-
-    pub fn blocks(&self) -> BlockGraph {
-        self.state().core.host().graph()
-    }
-
-    pub fn block_id(&self) -> Uuid {
-        self.state().core.block_id()
-    }
-
-    /// Whether this viewer may change the block. The host cannot grey out an app's surface,
-    /// so this is the only thing keeping a reader from editing: guard every gesture that
-    /// would write the block with it, and don't write back derived values (a decoded size)
-    /// on a reader's behalf.
-    pub fn editable(&self) -> Live<bool> {
-        self.state().core.editable()
-    }
-
-    /// The editor's own content, which reads as loading until it arrives.
-    pub fn block_content<C>(&self) -> ContentProjection<C>
-    where
-        C: be_block_content::LiveEdit + Clone + Default,
-    {
-        let block = match self.state().reads_another.get() {
-            true => Some(self.block_id()),
-            false => None,
+    /// Asks the person for a block with the host's picker, anchored at `anchor`. `picked` hears
+    /// the block they chose; nothing, when they cancel. A pick that failed (the picker did not
+    /// open, the host did not make the block) is reported to the host
+    /// (`Editor::report_failure`), so the editor has nothing to show for it.
+    fn pick_block(
+        &self,
+        filter: BlockFilter,
+        anchor: impl Into<crate::PickAnchor>,
+        picked: impl FnOnce(PickedBlock) + 'static,
+    ) {
+        let editor: Editor = (*self).into();
+        let state = state(editor);
+        let anchor = anchor.into();
+        let mut filter = filter;
+        let parent = match editor.block_id() {
+            own if own.is_nil() => BlockParent::Unfiled,
+            own => {
+                if !filter.excluded.contains(&own) {
+                    filter.excluded.push(own);
+                }
+                BlockParent::Block(own)
+            }
         };
-        let projection = self.projection_of(block);
-        // Read where it is asked for: an editor shows its own content, so a `Loaded` it is
-        // asked for under holds until the content arrives, however the editor reads it later
-        // (in an effect, a callback, a painting).
-        if untrack(|| projection.ready()) == Err(Pending::Loading) {
-            crate::loading::hold_picture_while(move || projection.ready().is_err());
+        if let Some(open) = state.picking.get_untracked() {
+            state.finish_pick(open.serial(), Ok(None));
+            if anchor.reopens(open.anchor()) && open.asks_for(&filter) {
+                return;
+            }
         }
-        projection
+        let serial = state.next_pick.get() + 1;
+        state.next_pick.set(serial);
+        let touch =
+            beui::native::try_with_document(|document| document.input().touched()).unwrap_or(false);
+        state.picking.set(Some(crate::picking::Picking::new(
+            serial,
+            filter,
+            parent,
+            anchor,
+            touch,
+            Box::new(picked),
+        )));
     }
 
-    /// The content of `block`, which reads as loading until it arrives. A block this viewer
-    /// cannot view (deleted elsewhere, or no longer shared) never arrives: its projection
-    /// settles with the empty content once the graph says so.
-    pub fn content_of<C>(&self, block: Uuid) -> ContentProjection<C>
-    where
-        C: be_block_content::LiveEdit + Clone + Default,
-    {
-        if block == self.block_id() {
-            return self.block_content();
-        }
-        self.projection_of(Some(block))
-    }
-
-    pub fn view_block(&self) -> Option<Uuid> {
-        self.state().core.host().view_block()
-    }
-
-    /// What the editor exports its block as (`BeuiRoot::exporters`; projects/be3/guides/apps/editor.md,
-    /// "Exporting").
-    pub fn exporters(&self) -> Rc<[crate::Exporter]> {
-        Rc::clone(&self.state().exporters.borrow())
-    }
-
-    pub(crate) fn set_exporters(&self, exporters: Rc<[crate::Exporter]>) {
-        *self.state().exporters.borrow_mut() = exporters;
-    }
-
-    /// The `K` kept in the editor's view block, which outlives the editor: where it was
-    /// scrolled, what was open. Read it with `get` and write it on every change with `set`.
-    pub fn view_state<K: be_block_content::ViewStateKind>(&self) -> ViewStateHandle<K> {
-        ViewStateHandle::new(*self)
-    }
-
-    pub fn related_content<C>(&self, block: Memo<Option<Uuid>>) -> crate::RelatedContent<C>
-    where
-        C: be_block_content::LiveEdit + Clone + Default,
-    {
-        crate::RelatedContent::new(*self, block)
-    }
-
-    pub fn replace_content<C: be_block_content::BlockContent>(&self, block: Uuid, content: &C) {
-        self.state().core.host().replace_content(block, content);
-    }
-
-    pub fn create_child<C: be_block_content::BlockContent>(&self, content: &C) -> Uuid {
-        self.state().core.create_child(content)
-    }
-
-    /// A child block of the type that takes `file`, a file the host stored for this editor
-    /// (one dropped on it), which the host's types decide.
-    pub fn create_child_of_file(&self, file: &be_sdk::StoredFile) -> Uuid {
-        self.state().core.create_child_of_file(file)
-    }
-
-    /// The head stored for `block`.
-    pub fn stored_head(&self, block: Uuid) -> Live<Ready<crate::HeadRead>> {
-        self.state().core.host().stored_head(block)
-    }
-
-    /// The results of a full-text search (`EditorHost::search`).
-    pub fn search(&self, search: be_sdk::Search) -> Live<Option<be_sdk::SearchResults>> {
-        self.state().core.host().search(search)
-    }
-
-    pub(crate) fn projection_of<C>(&self, block: Option<Uuid>) -> ContentProjection<C>
-    where
-        C: be_block_content::LiveEdit + Clone + Default,
-    {
-        let state = self.state();
-        let cached = state
-            .contents
-            .projections
-            .borrow()
-            .get(&block)
-            .and_then(|held| held.downcast_ref::<OwnedContentProjection<C>>())
-            .map(OwnedContentProjection::handle);
-        if let Some(source) = cached {
-            return source;
-        }
-        let owned = state.contents.shared.run(|| match block {
-            // A reading editor's block is not its instance's own, so it is held as another's.
-            Some(block) => OwnedContentProjection::unless_unviewable(
-                match state.reads_another.get() {
-                    true => state.core.watched_content::<C>(block),
-                    false => state.core.content_of::<C>(block),
-                },
-                state.core.host().graph().blocks(BlockQuery::Block(block)),
-            ),
-            None => OwnedContentProjection::from(state.core.content::<C>(None)),
-        });
-        let source = owned.handle();
-        state
-            .contents
-            .projections
-            .borrow_mut()
-            .insert(block, Box::new(owned));
-        source
-    }
-
-    /// What `view`, the content of a view block, keeps of the kind `kind`: its own signal, so what moves on every frame of a scroll wakes no reader of another kind.
-    fn kept_in(
-        &self,
-        view: &ContentProjection<EditorViewContent>,
-        kind: Uuid,
-    ) -> Memo<Option<ViewState>> {
-        let state = self.state();
-        let key = (view.block(), kind);
-        let kept = state.contents.view_states.borrow().get(&key).copied();
-        kept.unwrap_or_else(|| {
-            let kept = state
-                .contents
-                .shared
-                .run(|| view.project(move |view| view.root().stored(kind).cloned()));
-            state.contents.view_states.borrow_mut().insert(key, kept);
-            kept
-        })
-    }
-
-    pub(crate) fn surface(&self) -> Surface {
-        self.state().surface.clone()
-    }
-
-    /// Notified as the docks change (`Surface::dock_changes`).
-    pub(crate) fn dock_changes(&self) -> Trigger {
-        crate::live::changes(&self.state().surface.dock_changes())
-    }
-
-    pub fn then<T: 'static>(
-        &self,
-        asked: impl std::future::Future<Output = Option<T>> + 'static,
-        answered: impl FnOnce(T) + 'static,
-    ) -> Task {
-        then(self.state().core.host(), asked, answered)
-    }
-
-    /// A waker, and a trigger notified in the frame that follows a wake of it, and in no other.
-    pub fn woken(&self) -> (Waker, Trigger) {
-        let woken = create_trigger();
-        let (waker, wakes) = self.state().core.woken(move || woken.notify());
-        keep(wakes);
-        (waker, woken)
-    }
-
-    /// The undo history of `block`, none until the host answers.
-    pub fn history(&self, block: Uuid) -> Live<Option<BlockHistory>> {
-        self.state().core.host().history(block)
-    }
-
-    /// The state of an artifact block, none until the host answers, or where it knows of none.
-    pub fn artifact(&self, block: Uuid) -> Live<Option<be_sdk_api::ArtifactState>> {
-        self.state().core.host().artifact(block)
-    }
-
-    /// Where the block stands against its repository.
-    pub fn version_status(&self) -> Live<Ready<be_sdk::VersionStatus>> {
-        self.state().core.host().version_status()
-    }
-
-    /// The accounts that may view the editor's own block (`EditorHost::members`).
-    pub fn members(&self) -> Live<Ready<Vec<be_sdk::BlockMember>>> {
-        self.state().core.host().members()
-    }
-
-    pub fn version(&self, command: be_sdk::VersionCommand) {
-        self.state().core.version(command);
-    }
-
-    /// Whether one of this editor's views has the keyboard: the host gave it to that view, not
-    /// another of the app's. False while the editor is not shown in an app's beui program.
-    pub fn has_keyboard(&self) -> Memo<bool> {
-        let host = self.host();
-        match (crate::module::Module::of(&host), host.instance()) {
-            (Some(module), Some(instance)) => module.has_keyboard(instance),
-            _ => create_memo(|| false),
+    fn cancel_pick(&self) {
+        let state = state(*self);
+        if let Some(open) = state.picking.get_untracked() {
+            state.finish_pick(open.serial(), Ok(None));
         }
     }
 
-    /// Where the person is, in any app.
-    pub fn focused(&self) -> Live<Focus> {
-        self.state().core.host().focused()
+    fn rename_block(&self, block: Uuid, anchor: impl Into<crate::PickAnchor>) {
+        state(*self).pop(crate::popover::Asked::Rename(block), anchor.into());
+    }
+
+    fn show_host_menu(&self, anchor: impl Into<crate::PickAnchor>) {
+        state(*self).pop(crate::popover::Asked::HostMenu, anchor.into());
     }
 
     /// Copies references to blocks, each `(id, type, title)`: `be3/blocks`,
-    /// and as plain text each title and its link, which needs `EditorHost::link_base`
+    /// and as plain text each title and its link, which needs `Editor::link_base`
     /// read before. The copy replaces the clip, so the
     /// host forgets any cut: call `cut_blocks` after it, not before.
-    pub fn copy_blocks(&self, blocks: &[(Uuid, Uuid, String)]) {
+    fn copy_references(&self, blocks: &[(Uuid, Uuid, String)]) {
+        let editor: Editor = (*self).into();
         if blocks.is_empty() {
             return;
         }
-        self.host().cut_blocks(&[], Uuid::nil());
-        let organization = self.host().organization_id();
-        let base = self.host().link_base().current();
+        editor.cut_blocks(&[], Uuid::nil());
+        let organization = editor.organization_id();
+        let base = editor.link_base().current();
         let clip = beui::clipboard::Blocks {
             blocks: blocks
                 .iter()
@@ -568,61 +287,154 @@ impl Editor {
                 .with(beui::ClipItem::text(text)),
         );
     }
+}
 
-    /// The host's camera in the points of the canvas `name_canvas` named: hand it to that
-    /// `Canvas`. A point the pointer gives, in the frame's points, is in the canvas's once the
-    /// canvas's corner is taken off it.
-    pub fn canvas(&self) -> Live<Option<CanvasView>> {
-        self.state().core.canvas()
+impl EditorExt for Editor {}
+
+/// What an editor's own undo can do, for one whose undo is not its block's history
+/// (`EditorExt::keep_history`). `step` is given whether it steps forward (redo).
+#[derive(Clone, Copy)]
+pub struct OwnHistory {
+    pub can_undo: Memo<bool>,
+    pub can_redo: Memo<bool>,
+    pub step: Callback<bool>,
+}
+
+impl PartialEq for OwnHistory {
+    fn eq(&self, other: &Self) -> bool {
+        self.can_undo == other.can_undo && self.can_redo == other.can_redo
+    }
+}
+
+/// What `EditorExt::show_on_displays` was given, equal to itself.
+#[derive(Clone)]
+pub(crate) struct OnDisplays(Rc<RenderFn<u32, NodeId>>);
+
+impl OnDisplays {
+    pub(crate) fn on(&self, display: u32) -> NodeId {
+        self.0.call(display)
+    }
+}
+
+impl PartialEq for OnDisplays {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+/// What be-sdk-beui keeps of an editor until it closes (`state`).
+pub(crate) struct EditorState {
+    editor: Editor,
+    pub(crate) surface: Surface,
+    _scope: Scope,
+    /// Where what its views read in common is made, on the first read (the settings it
+    /// watches), so it outlives the view that first read it.
+    shared: SharedScope,
+    roots: RefCell<Option<BlockList>>,
+    /// The blocks the account's settings name, as asked for (`SettingsGraph::gone`).
+    named: RefCell<BTreeMap<Uuid, BlockList>>,
+    settings: RefCell<settings::SettingsCache>,
+    content: RefCell<Option<(NodeRef, u64)>>,
+    canvas: RefCell<Option<(NodeRef, u64)>>,
+    pub(crate) contents: Rc<Contents>,
+    children: RefCell<Vec<(u64, Rc<ChildRecord>)>>,
+    next_child: Cell<u64>,
+    /// The serial of the latest ask that one of its children take the keyboard
+    /// (`keyboard-ask`).
+    keyboard_asks: Cell<u64>,
+    pub(crate) picking: Signal<Option<crate::picking::Picking>>,
+    pub(crate) popped: Signal<Option<crate::popover::Popped>>,
+    next_pick: Cell<u64>,
+    pub(crate) picker_size: Cell<Option<Vec2>>,
+    /// The node its view is sized to where it is placed to fit its content (`fit_to`).
+    fitted: Signal<Option<NodeRef>>,
+    frame_children: Signal<Vec<(u64, Memo<Vec<MenuNode>>)>>,
+    /// The frame's zoom actions, while the manifest declares `pan_and_zoom` (`zoom.rs`).
+    pub(crate) zoom: Signal<Option<crate::zoom::ZoomActions>>,
+    /// What "fit" does here: what the editor keeps fitted (`keep_fitted`), or its own
+    /// (`fit_with`).
+    pub(crate) fit: Signal<Option<crate::zoom::Fitter>>,
+    /// The toasts the frame shows over the editor (`notify`).
+    pub(crate) notices: Signal<Vec<beui::styled::Toast>>,
+    /// What the frame's undo steps, for an editor that keeps its own (`keep_history`).
+    pub(crate) own_history: Signal<Option<OwnHistory>>,
+    /// What it shows on the displays its main view is not on (`show_on_displays`).
+    pub(crate) on_displays: Signal<Option<OnDisplays>>,
+    /// What the editor exports its block as (`BeuiRoot::exporters`).
+    pub(crate) exporters: RefCell<Rc<[crate::Exporter]>>,
+}
+
+/// What be-sdk-beui keeps of `editor`, made as it is first asked for.
+pub(crate) fn state(editor: impl Into<Editor>) -> Rc<EditorState> {
+    let editor = editor.into();
+    Surface::of(editor).kept(|| EditorState::new(editor, Rc::default()))
+}
+
+/// Another editor of the block of `editor`, for a view with children of its own: they share the
+/// content they read.
+pub(crate) fn beside(editor: Editor) -> OwnedEditor {
+    let owned = Surface::of(editor).beside();
+    let contents = Rc::clone(&state(editor).contents);
+    Surface::of(*owned).kept(|| EditorState::new(*owned, contents));
+    owned
+}
+
+impl EditorState {
+    fn new(editor: Editor, contents: Rc<Contents>) -> Self {
+        install();
+        let owner = RootScope::new();
+        Self {
+            editor,
+            surface: Surface::of(editor),
+            shared: SharedScope::new(),
+            roots: RefCell::default(),
+            named: RefCell::default(),
+            settings: RefCell::default(),
+            content: RefCell::default(),
+            canvas: RefCell::default(),
+            contents,
+            children: RefCell::default(),
+            next_child: Cell::default(),
+            keyboard_asks: Cell::default(),
+            picking: create_signal(None),
+            popped: create_signal(None),
+            next_pick: Cell::default(),
+            picker_size: Cell::default(),
+            fitted: create_signal(None),
+            frame_children: create_signal(Vec::new()),
+            zoom: create_signal(None),
+            fit: create_signal(None),
+            notices: create_signal(Vec::new()),
+            own_history: create_signal(None),
+            on_displays: create_signal(None),
+            exporters: RefCell::new(Rc::from([])),
+            _scope: owner.into_scope(),
+        }
     }
 
-    /// Where the named canvas is laid out, in the frame's points: the corner to take off a
-    /// point the pointer gives to have it in `canvas()`'s points. It changes in the layout
-    /// that moved the canvas, together with `canvas()`, so the two never disagree for a
-    /// frame. It is `Rect::ZERO` until the canvas is first laid out.
-    pub fn canvas_rect(&self) -> Live<Rect> {
-        self.state().core.canvas_rect()
-    }
-
-    pub fn world(&self) -> Live<Option<Vec2>> {
-        self.state().core.world()
-    }
-
-    pub fn scale(&self) -> Live<f32> {
-        self.state().core.scale()
-    }
-
-    /// Whether the host shows this instance's chrome this frame. It is false for a block
-    /// edited inside a canvas, a slide in a deck, or while a child has taken the frame; hide
-    /// sidebars and bars when it reads false.
-    pub fn chrome_shown(&self) -> Live<bool> {
-        self.state().core.chrome_shown()
-    }
-
-    /// For a child that took its parent's frame: the rect it was placed at. Content outside
-    /// it is where the parent's world shows, and a press there gives the frame back, so a
-    /// child drawing a world of its own clips it here.
-    pub fn placed_content(&self) -> Live<Option<Rect>> {
-        self.state().core.placed_content()
-    }
-
-    pub fn frame_anchor(&self) -> Live<Option<Rect>> {
-        self.state().core.frame_anchor()
-    }
-
-    pub fn presenting(&self) -> Live<bool> {
-        self.state().core.presenting()
-    }
-
-    /// Whether the shell lays out as on a phone (`EditorCore::on_phone`).
-    pub fn on_phone(&self) -> Live<bool> {
-        self.state().core.on_phone()
+    /// What `view`, the content of a view block, keeps of the kind `kind`: its own signal, so what
+    /// moves on every frame of a scroll wakes no reader of another kind.
+    pub(crate) fn kept_in(
+        &self,
+        view: &ContentProjection<EditorViewContent>,
+        kind: Uuid,
+    ) -> Memo<Option<ViewState>> {
+        let key = (view.block(), kind);
+        let kept = self.contents.view_states.borrow().get(&key).copied();
+        kept.unwrap_or_else(|| {
+            let kept = self
+                .contents
+                .shared
+                .run(|| view.project(move |view| view.root().stored(kind).cloned()));
+            self.contents.view_states.borrow_mut().insert(key, kept);
+            kept
+        })
     }
 
     /// The text size it is shown at: the person's, or the usual one where it lies on a canvas,
     /// which everyone sees the same amount of.
     pub(crate) fn text_scale(&self) -> ReadSignal<TextScale> {
-        let on_canvas = self.state().core.on_canvas();
+        let on_canvas = self.editor.on_canvas();
         let person = use_text_scale();
         create_linked_signal(move || match on_canvas.get() {
             true => TextScale::default(),
@@ -631,36 +443,18 @@ impl Editor {
         .read_only()
     }
 
-    /// Asks for the whole window with no chrome. The host decides and may take it away
-    /// (Escape, another instance on screen), so read `presenting()` instead of remembering
-    /// the request.
-    pub fn present(&self, presenting: bool) {
-        self.state().core.host().present(presenting);
-    }
-
-    pub fn block_types(&self) -> Live<Rc<BlockCatalog>> {
-        self.state().core.host().block_types()
-    }
-
-    pub fn fit_to(&self, node: Option<NodeRef>) {
-        let fit = match node {
-            Some(node) => WindowFit::Node(node),
-            None => self
-                .intrinsic_size()
-                .map_or(WindowFit::Content, WindowFit::Size),
-        };
-        self.state().fitted.set(fit);
-    }
-
+    /// What its view is sized to where it is placed to fit its content, tracked.
     pub(crate) fn fitted(&self) -> WindowFit {
-        self.state().fitted.get()
+        match self.fitted.get() {
+            Some(node) => WindowFit::Node(node),
+            None => {
+                (self.surface.intrinsic_size().get()).map_or(WindowFit::Content, WindowFit::Size)
+            }
+        }
     }
 
     pub(crate) fn fit_intrinsic(&self, document: &mut Document, context: &beui::native::Context) {
-        let WindowFit::Node(node) = self.state().fitted.get_untracked() else {
-            return;
-        };
-        let Some(node) = node.try_get() else {
+        let Some(node) = self.fitted.get_untracked().and_then(|node| node.try_get()) else {
             return;
         };
         let node = document.content_of_overlay(node).unwrap_or(node);
@@ -669,77 +463,14 @@ impl Editor {
             .filter(|size| {
                 size.x.is_finite() && size.y.is_finite() && size.x > 0.0 && size.y > 0.0
             });
-        if let Some(size) = measured.filter(|_| self.intrinsic_size() != measured) {
-            self.set_intrinsic_size(size);
+        if let Some(size) = measured.filter(|_| self.surface.intrinsic_size().current() != measured)
+        {
+            self.editor.set_intrinsic_size(size);
         }
     }
 
-    /// Says the size its content wants, once a view of it knows one.
-    pub fn set_intrinsic_size(&self, size: Vec2) {
-        let state = self.state();
-        state.core.set_intrinsic_size(size);
-        if !matches!(state.fitted.get_untracked(), WindowFit::Node(_)) {
-            state.fitted.set(WindowFit::Size(size));
-        }
-    }
-
-    pub fn intrinsic_size(&self) -> Option<Vec2> {
-        self.state().core.intrinsic_size()
-    }
-
-    /// Asks the person for a block with the host's picker, anchored at `anchor`. `picked` hears
-    /// the block they chose; nothing, when they cancel. A pick that failed (the picker did not
-    /// open, the host did not make the block) is reported to the host
-    /// (`EditorHost::report_failure`), so the editor has nothing to show for it.
-    pub fn pick_block(
-        &self,
-        filter: BlockFilter,
-        anchor: impl Into<crate::PickAnchor>,
-        picked: impl FnOnce(PickedBlock) + 'static,
-    ) {
-        let state = self.state();
-        let anchor = anchor.into();
-        let mut filter = filter;
-        let parent = match self.block_id() {
-            own if own.is_nil() => BlockParent::Unfiled,
-            own => {
-                if !filter.excluded.contains(&own) {
-                    filter.excluded.push(own);
-                }
-                BlockParent::Block(own)
-            }
-        };
-        if let Some(open) = state.picking.get_untracked() {
-            self.finish_pick(open.serial(), Ok(None));
-            if anchor.reopens(open.anchor()) && open.asks_for(&filter) {
-                return;
-            }
-        }
-        let serial = state.next_pick.get() + 1;
-        state.next_pick.set(serial);
-        let touch =
-            beui::native::try_with_document(|document| document.input().touched()).unwrap_or(false);
-        state.picking.set(Some(crate::picking::Picking::new(
-            serial,
-            filter,
-            parent,
-            anchor,
-            touch,
-            Box::new(picked),
-        )));
-    }
-
-    pub fn rename_block(&self, block: Uuid, anchor: impl Into<crate::PickAnchor>) {
-        self.pop(crate::popover::Asked::Rename(block), anchor.into());
-    }
-
-    pub fn show_host_menu(&self, anchor: impl Into<crate::PickAnchor>) {
-        self.pop(crate::popover::Asked::HostMenu, anchor.into());
-    }
-
-    fn pop(&self, asked: crate::popover::Asked, anchor: crate::PickAnchor) {
-        let state = self.state();
-        if let Some(open) = state
+    pub(crate) fn pop(&self, asked: crate::popover::Asked, anchor: crate::PickAnchor) {
+        if let Some(open) = self
             .popped
             .get_untracked()
             .filter(|open| open.asked == asked && anchor.reopens(open.anchor))
@@ -747,11 +478,11 @@ impl Editor {
             self.close_popped(open.serial);
             return;
         }
-        let serial = state.next_pick.get() + 1;
-        state.next_pick.set(serial);
+        let serial = self.next_pick.get() + 1;
+        self.next_pick.set(serial);
         let touch =
             beui::native::try_with_document(|document| document.input().touched()).unwrap_or(false);
-        state.popped.set(Some(crate::popover::Popped {
+        self.popped.set(Some(crate::popover::Popped {
             serial,
             asked,
             anchor,
@@ -759,31 +490,22 @@ impl Editor {
         }));
     }
 
-    pub(crate) fn popped(&self) -> ReadSignal<Option<crate::popover::Popped>> {
-        self.state().popped.read_only()
-    }
-
     pub(crate) fn close_popped(&self, serial: u64) {
-        let popped = self.state().popped;
-        if popped.with_untracked(|popped| popped.is_some_and(|popped| popped.serial == serial)) {
-            popped.set(None);
+        let open = |popped: &Option<crate::popover::Popped>| {
+            popped.is_some_and(|popped| popped.serial == serial)
+        };
+        if self.popped.with_untracked(open) {
+            self.popped.set(None);
         }
     }
 
     pub(crate) fn frame_child_menu(&self) -> Option<Memo<Vec<MenuNode>>> {
-        self.state()
-            .frame_children
+        self.frame_children
             .with(|held| held.last().map(|(_, menu)| *menu))
     }
 
     pub(crate) fn hold_frame_child_menu(&self, key: u64, menu: Option<Memo<Vec<MenuNode>>>) {
-        let Some(state) = self.0.try_value() else {
-            return;
-        };
-        let held = state.frame_children;
-        if !held.is_alive() {
-            return;
-        }
+        let held = self.frame_children;
         let present = held.with_untracked(|held| held.iter().any(|(at, _)| *at == key));
         match menu {
             Some(menu) if !present => held.update(|held| held.push((key, menu))),
@@ -794,7 +516,6 @@ impl Editor {
 
     pub(crate) fn content_window(&self) -> Option<beui::WindowId> {
         let node = self
-            .state()
             .content
             .borrow()
             .as_ref()
@@ -808,35 +529,16 @@ impl Editor {
             })
     }
 
-    pub(crate) fn picker_size(&self) -> Option<Vec2> {
-        self.state().picker_size.get()
-    }
-
-    pub(crate) fn remember_picker_size(&self, size: Vec2) {
-        self.state().picker_size.set(Some(size));
-    }
-
-    pub fn cancel_pick(&self) {
-        if let Some(open) = self.state().picking.get_untracked() {
-            self.finish_pick(open.serial(), Ok(None));
-        }
-    }
-
-    pub(crate) fn picking(&self) -> ReadSignal<Option<crate::picking::Picking>> {
-        self.state().picking.read_only()
-    }
-
     pub(crate) fn finish_pick(&self, serial: u64, answer: BlockPick) {
-        let state = self.state();
-        let Some(picking) = state
+        let Some(picking) = self
             .picking
             .get_untracked()
             .filter(|picking| picking.serial() == serial)
         else {
             return;
         };
-        state.picking.set(None);
-        picking.answer(self, answer);
+        self.picking.set(None);
+        picking.answer(self.editor, answer);
     }
 
     pub(crate) fn register_child(
@@ -863,33 +565,32 @@ impl Editor {
         tab: Option<DockTabControl>,
         insets: ReadSignal<beui::Sides>,
     ) -> ReadSignal<ChildState> {
-        let editor_state = self.state();
-        let state = create_signal(ChildState::default());
+        let shown_as = create_signal(ChildState::default());
         // Each time the count of asks grows above the highest it reached, the child carries the
         // editor's next serial; a count that falls asks nothing.
         let ask = create_signal(0_u64);
         let counted = StoredCell::new(0_u64);
-        let editor = self.0;
+        // None once the editor closed, which may be what takes the child away.
+        let editor = Rc::downgrade(&state(self.editor));
+        let asking = Weak::clone(&editor);
         create_effect(move || {
             let asks = keyboard.get();
             if asks <= counted.get() {
                 return;
             }
             counted.set(asks);
-            let serial = editor
-                .try_with(|editor| {
-                    let serial = editor.keyboard_asks.get() + 1;
-                    editor.keyboard_asks.set(serial);
-                    serial
-                })
-                .unwrap_or_default();
+            let Some(editor) = asking.upgrade() else {
+                return;
+            };
+            let serial = editor.keyboard_asks.get() + 1;
+            editor.keyboard_asks.set(serial);
             untrack(|| ask.set(serial));
             // An ask changes nothing drawn: a frame carries it to the host in its layout commit.
             try_with_document(|document| document.request_repaint_after(std::time::Duration::ZERO));
         });
-        let placed = editor_state.core.add_child(
+        let placed = self.surface.add_child(
             move |now: &ChildState| {
-                state.set(now.clone());
+                shown_as.set(now.clone());
                 report.call(now.clone());
             },
             move || details.call(()),
@@ -901,9 +602,9 @@ impl Editor {
             let content = showing.get();
             untrack(|| shown.show(content.as_ref()));
         });
-        let key = editor_state.next_child.get();
-        editor_state.next_child.set(key + 1);
-        editor_state.children.borrow_mut().push((
+        let key = self.next_child.get();
+        self.next_child.set(key + 1);
+        self.children.borrow_mut().push((
             key,
             Rc::new(ChildRecord {
                 slot,
@@ -929,221 +630,17 @@ impl Editor {
             }),
         ));
         on_cleanup(move || {
-            editor.try_with(|editor| {
-                editor
-                    .children
-                    .borrow_mut()
-                    .retain(|(other, _)| *other != key);
-            });
-        });
-        state.read_only()
-    }
-
-    fn records(&self) -> Vec<Rc<ChildRecord>> {
-        self.state()
-            .children
-            .borrow()
-            .iter()
-            .map(|(_, record)| Rc::clone(record))
-            .collect()
-    }
-
-    /// Names the node the editor's content is in. The framework reports its rect every
-    /// layout, and the host pans, zooms and reads wheel gestures against it, so a wheel over
-    /// a sidebar is not a wheel over the content. A move of the content reaches `placed()` in
-    /// the layout that made it.
-    pub fn content(&self, node: &NodeRef) {
-        *self.state().content.borrow_mut() = Some((*node, document_zone()));
-        self.follow_nodes();
-    }
-
-    /// Shows `content` on each display but the first, which the editor's view is on, for as long
-    /// as the scope this is called in lasts: a transparent view over the whole of the display,
-    /// given its number, which goes over the windows there.
-    pub fn show_on_displays(&self, content: RenderFn<u32, NodeId>) {
-        let shown = self.state().on_displays;
-        shown.set(Some(OnDisplays(Rc::new(content))));
-        on_cleanup(move || shown.set(None));
-    }
-
-    pub(crate) fn shown_on_displays(&self) -> ReadSignal<Option<OnDisplays>> {
-        self.state().on_displays.read_only()
-    }
-
-    /// Names the `Canvas` the editor draws its world on. `canvas()` is the camera in that
-    /// node's own points, which is what the `Canvas` takes: the framework follows where the
-    /// node is laid out, so a canvas beside a sidebar or below a bar gets the view that puts
-    /// the world where the host's camera shows it. A move of the canvas is answered in the
-    /// layout that made it, before anything is painted or pressed.
-    pub fn name_canvas(&self, node: &NodeRef) {
-        *self.state().canvas.borrow_mut() = Some((*node, document_zone()));
-        self.follow_nodes();
-    }
-
-    fn follow_nodes(&self) {
-        FOLLOWED.with_borrow_mut(|named| {
-            named.retain(|editor| editor.0.is_alive());
-            // A component that mounts again names its nodes again: listed once.
-            if !named.iter().any(|editor| editor.0 == self.0) {
-                named.push(*self);
+            if let Some(editor) = editor.upgrade() {
+                let mut children = editor.children.borrow_mut();
+                children.retain(|(other, _)| *other != key);
             }
         });
+        shown_as.read_only()
     }
 
-    /// Where the node `named` is laid out in `document`: one a rebuild replaced is found through
-    /// the node ref again.
-    fn laid_out(
-        named: &RefCell<Option<(NodeRef, u64)>>,
-        document: &Document,
-    ) -> Option<(NodeId, Rect)> {
+    pub(crate) fn end_frame(&self, document: &Document, window: beui::WindowId) {
         let zone = document.zone();
-        let node = named
-            .borrow()
-            .as_ref()
-            .filter(|(_, owner)| *owner == 0 || *owner == zone)
-            .and_then(|(node, _)| node.try_get())?;
-        Some((node, document.node_rect(node)?))
-    }
-
-    /// Reads where the content of this editor is laid out in `document`.
-    fn follow_content(&self) {
-        let state = self.state();
-        let laid = beui::native::with_document(|document| Self::laid_out(&state.content, document));
-        if let Some((_, rect)) = laid {
-            state.core.place_content(rect);
-        }
-    }
-
-    /// Reads where the named canvas of this editor is laid out in its document.
-    fn follow_canvas(&self) {
-        let state = self.state();
-        let content = self.content_window();
-        let laid = beui::native::with_document(|document| {
-            // A canvas in a popup or a floated window is not laid out where the editor's
-            // frame is: its rect is not the camera's corner.
-            Self::laid_out(&state.canvas, document).filter(|(node, _)| {
-                content.is_none_or(|window| document.window_of(*node) == window)
-            })
-        });
-        if let Some((_, rect)) = laid {
-            state.core.place_canvas(rect);
-        }
-    }
-
-    pub fn content_rect(&self) -> Rect {
-        self.state().core.content_rect()
-    }
-
-    pub fn placed(&self) -> Live<Rect> {
-        self.state().core.placed()
-    }
-
-    pub fn pixels_per_point(&self) -> Live<f32> {
-        self.state().core.pixels_per_point()
-    }
-
-    pub fn show<P: PresenceKind>(&self, value: Option<&P>) {
-        self.state().core.show(value);
-    }
-
-    /// What each other device that shows this block shares there of kind `P`, by the device.
-    pub fn peers<P: PresenceKind + 'static>(&self) -> Live<Vec<(u64, P)>> {
-        self.state().core.host().peers()
-    }
-
-    pub fn send_to_peers<M: ChannelKind>(&self, to: Option<u64>, message: &M) {
-        self.state().core.send_to_peers(to, message);
-    }
-
-    /// Runs `run` with the place in its block the editor is opened at, while the scope lives. Like
-    /// every `on_…`, it is `EditorHost`'s of the same name.
-    pub fn on_reveal(&self, run: impl Fn(be_sdk_api::SearchLocation) + 'static) {
-        keep(self.state().core.host().on_reveal(heard(run)));
-    }
-
-    /// Runs `run` with the size a person gives the editor where it is embedded: only the last
-    /// between two turns.
-    pub fn on_resized(&self, run: impl Fn(Vec2) + 'static) {
-        keep(self.state().core.host().on_resized(heard(run)));
-    }
-
-    /// For a host component: runs `run` with each member of the block's host channel that comes,
-    /// speaks or goes.
-    pub fn on_member(&self, run: impl Fn(be_sdk_api::blocks::MemberEvent) + 'static) {
-        keep(self.state().core.host().on_member(heard(run)));
-    }
-
-    /// For a Join member: runs `run` with each change of the block's host channel.
-    pub fn on_channel(&self, run: impl Fn(be_sdk_api::blocks::ChannelEvent) + 'static) {
-        keep(self.state().core.host().on_channel(heard(run)));
-    }
-
-    /// For a host component: tells `member` of the block's host channel `payload`, sealed on
-    /// its channel; nothing when it is no member the component heard join.
-    pub fn tell_member(&self, member: u64, payload: Vec<u8>) {
-        self.core()
-            .host()
-            .tell_member(self.block_id(), member, payload);
-    }
-
-    /// For a Join member: tells the block's host `payload`, sealed on its channel; lost while
-    /// the channel is not open, and refused when empty.
-    pub fn tell_host(&self, payload: Vec<u8>) {
-        self.core().host().tell_host(self.block_id(), payload);
-    }
-
-    /// Whether this device hosts the block (projects/be3/guides/blocks/hosted.md, "Hosting"): runs its host
-    /// component, and keeps hosting it after its editors here close (`keep_hosting`).
-    pub fn hosting(&self) -> Live<be_sdk_api::blocks::HostingHere> {
-        self.state().core.host().hosting()
-    }
-
-    /// Keeps this device hosting the block after its last editor here closes, or no longer.
-    pub fn keep_hosting(&self, keep: bool) {
-        self.core().host().keep_hosting(self.block_id(), keep);
-    }
-
-    pub fn visible(&self) -> Live<bool> {
-        self.state().core.visible()
-    }
-
-    pub fn pan(&self, delta: Vec2) {
-        self.state().core.pan(delta);
-    }
-
-    pub fn zoom(&self, factor: f32) {
-        self.state().core.zoom(factor);
-    }
-
-    /// Zooms to `scale`, what is in the middle of the content staying there.
-    pub fn zoom_to(&self, scale: f32) {
-        self.state().core.zoom_to(scale);
-    }
-
-    pub(crate) fn keep_fitted_area(&self, area: Option<FitArea>) {
-        self.state().core.keep_fitted(area);
-    }
-
-    /// With `capabilities.pan: OneFinger`, call this when a press landed on nothing of the
-    /// editor's own: the host cancels the pointer in the editor and pans the view with it
-    /// until it lifts, with no round trip per move.
-    pub fn pan_drag(&self) {
-        self.state().core.pan_drag();
-    }
-
-    pub fn reveal(&self, target: Rect) {
-        self.state().core.reveal(target);
-    }
-
-    pub fn begin_frame(&self) {
-        let state = self.state();
-        state.core.begin_frame(flush);
-    }
-
-    pub fn end_frame(&self, document: &Document, window: beui::WindowId) {
-        let state = self.state();
-        let zone = document.zone();
-        let records = self
+        let records = editor
             .records()
             .into_iter()
             .filter(|record| record.zone == 0 || record.zone == zone)
@@ -1153,55 +650,33 @@ impl Editor {
             match placed {
                 Placed::Child(record) => {
                     if record.placed.place(self.place_child(document, &record)) {
-                        state.core.host().waker().wake();
+                        self.editor.waker().wake();
                     }
                 }
-                Placed::Cover(rect) => state.core.occlude(rect),
+                Placed::Cover(rect) => self.surface.occlude(rect),
             }
         }
-        if let Some((node, rect)) = Self::laid_out(&state.content, document)
+        if let Some((node, rect)) = laid_out(&self.content, document)
             && document.window_of(node) == window
         {
-            state.core.report_content(rect);
+            self.surface.report_content(rect);
         }
     }
-}
 
-thread_local! {
-    /// The editors that named their content or a canvas (`Editor::content`,
-    /// `Editor::name_canvas`), which `follow_laid_out` keeps where those are laid out.
-    static FOLLOWED: RefCell<Vec<Editor>> = const { RefCell::new(Vec::new()) };
-}
-
-/// After each layout of an app's document: hands every editor whose content or named canvas moved
-/// its new place, and the camera in the canvas's new points, which the document lays out again
-/// before it paints.
-pub(crate) fn follow_laid_out() {
-    let named: Vec<Editor> = FOLLOWED.with_borrow_mut(|named| {
-        named.retain(|editor| editor.0.is_alive());
-        named.clone()
-    });
-    if named.is_empty() {
-        return;
+    fn records(&self) -> Vec<Rc<ChildRecord>> {
+        self.children
+            .borrow()
+            .iter()
+            .map(|(_, record)| Rc::clone(record))
+            .collect()
     }
-    for editor in &named {
-        editor.follow_canvas();
-        editor.follow_content();
-    }
-}
 
-fn document_zone() -> u64 {
-    beui::native::try_with_document(|document| document.zone()).unwrap_or(0)
-}
-
-impl Editor {
     fn place_child(&self, document: &Document, record: &ChildRecord) -> Option<ChildId> {
-        let state = self.state();
         let node = record.slot.node()?;
         let rect = document.node_rect(node)?;
         let placement = record.slot.placement()?;
         let content = record.content.get_untracked()?;
-        let unscale = state.core.ratio().recip();
+        let unscale = self.surface.ratio().recip();
         let shown = document
             .window_rect(document.window_of(node))
             .unwrap_or_else(|| document.viewport_rect());
@@ -1217,14 +692,14 @@ impl Editor {
             Some(tab) if untrack(|| tab.fullscreen()) => None,
             Some(tab) => match tab.handle() {
                 Some(handle) => document.node_rect(handle).map(to_placed),
-                None => state.core.host().frame_anchor(),
+                None => self.editor.frame_anchor(),
             },
         };
         let clear = record.insets.get_untracked().inside(rect);
         let placed = || {
             let intrinsic = record.intrinsic.get_untracked();
             let fit = record.fit.get_untracked();
-            state.surface.place_child(
+            self.surface.place_child(
                 ChildPlacement {
                     child: ChildId(0),
                     content: content.wire(),
@@ -1259,88 +734,97 @@ impl Editor {
             )
         };
         Some(match escaped {
-            Some((id, _)) => state.surface.in_view(
+            Some((id, _)) => self.surface.in_view(
                 be_sdk_api::View::anchored(be_sdk_beui_platform_api::anchored_view(id)),
                 placed,
             ),
             None => placed(),
         })
     }
-}
 
-#[derive(Clone)]
-pub struct Creation(Rc<CreationSignals>);
-
-struct CreationSignals {
-    core: CreationCore,
-    children: OwnedEditor,
-}
-
-impl Creation {
-    pub fn new(core: CreationCore) -> Self {
-        Self(Rc::new(CreationSignals {
-            children: OwnedEditor::of(core.editor().clone()),
-            core,
-        }))
-    }
-
-    /// Has `make` make the block, unless its component says how (`CreationCore::on_create`).
-    pub(crate) fn makes(&self, make: fn(&Self) -> Result<Uuid, String>) {
-        let creation = Rc::downgrade(&self.0);
-        self.on_create(move |_| match creation.upgrade() {
-            Some(creation) => make(&Self(creation)),
-            None => Err("the dialog has closed".to_owned()),
+    fn follow_nodes(&self) {
+        FOLLOWED.with_borrow_mut(|named| {
+            named.retain(|editor| Surface::of(*editor).is_open());
+            // A component that mounts again names its nodes again: listed once.
+            if !named.contains(&self.editor) {
+                named.push(self.editor);
+            }
         });
     }
 
-    pub fn blocks(&self) -> BlockGraph {
-        self.0.children.blocks()
+    /// Reads where the content of this editor is laid out in `document`.
+    pub(crate) fn follow_content(&self) {
+        let laid = beui::native::with_document(|document| laid_out(&self.content, document));
+        if let Some((_, rect)) = laid {
+            self.surface.place_content(rect);
+        }
     }
 
-    /// The host of the creation's editor, which picks its files (`FileChooser`).
-    pub fn host(&self) -> EditorHost {
-        self.0.children.host()
-    }
-
-    pub fn then<T: 'static>(
-        &self,
-        asked: impl std::future::Future<Output = Option<T>> + 'static,
-        answered: impl FnOnce(T) + 'static,
-    ) -> Task {
-        then(self.0.core.editor().host(), asked, answered)
-    }
-
-    pub fn pick_block(
-        &self,
-        filter: BlockFilter,
-        anchor: impl Into<crate::PickAnchor>,
-        picked: impl FnOnce(PickedBlock) + 'static,
-    ) {
-        self.0.children.pick_block(filter, anchor, picked);
-    }
-
-    pub(crate) fn children(&self) -> Editor {
-        *self.0.children
+    /// Reads where the named canvas of this editor is laid out in its document.
+    pub(crate) fn follow_canvas(&self) {
+        let content = self.content_window();
+        let laid = beui::native::with_document(|document| {
+            // A canvas in a popup or a floated window is not laid out where the editor's
+            // frame is: its rect is not the camera's corner.
+            laid_out(&self.canvas, document).filter(|(node, _)| {
+                content.is_none_or(|window| document.window_of(*node) == window)
+            })
+        });
+        if let Some((_, rect)) = laid {
+            self.surface.place_canvas(rect);
+        }
     }
 }
 
-impl std::ops::Deref for Creation {
-    type Target = CreationCore;
+thread_local! {
+    /// The editors that named their content or a canvas (`EditorExt::frame`,
+    /// `EditorExt::name_canvas`), which `follow_laid_out` keeps where those are laid out.
+    static FOLLOWED: RefCell<Vec<Editor>> = const { RefCell::new(Vec::new()) };
+}
 
-    fn deref(&self) -> &CreationCore {
-        &self.0.core
+/// After each layout of an app's document: hands every editor whose content or named canvas moved
+/// its new place, and the camera in the canvas's new points, which the document lays out again
+/// before it paints.
+pub(crate) fn follow_laid_out() {
+    let named: Vec<Editor> = FOLLOWED.with_borrow_mut(|named| {
+        named.retain(|editor| Surface::of(*editor).is_open());
+        named.clone()
+    });
+    for editor in named {
+        let editor = state(editor);
+        editor.follow_canvas();
+        editor.follow_content();
     }
+}
+
+fn document_zone() -> u64 {
+    beui::native::try_with_document(|document| document.zone()).unwrap_or(0)
+}
+
+/// Where the node `named` is laid out in `document`: one a rebuild replaced is found through
+/// the node ref again.
+fn laid_out(
+    named: &RefCell<Option<(NodeRef, u64)>>,
+    document: &Document,
+) -> Option<(NodeId, Rect)> {
+    let zone = document.zone();
+    let node = named
+        .borrow()
+        .as_ref()
+        .filter(|(_, owner)| *owner == 0 || *owner == zone)
+        .and_then(|(node, _)| node.try_get())?;
+    Some((node, document.node_rect(node)?))
 }
 
 fn is_gone(info: &BlockInfo) -> bool {
     info.unreadable == Some(be_sdk::Unreadable::Gone)
 }
 
-impl crate::root_settings::SettingsGraph for Editor {
+/// The account's settings, as the editor reads them.
+impl crate::root_settings::SettingsGraph for EditorState {
     fn roots(&self) -> Option<Vec<(Uuid, Uuid, Uuid)>> {
-        let state = self.state();
-        let mut roots = state.roots.borrow_mut();
-        let list = roots.get_or_insert_with(|| self.blocks().blocks(BlockQuery::Roots));
+        let mut roots = self.roots.borrow_mut();
+        let list = roots.get_or_insert_with(|| self.editor.blocks(BlockQuery::Roots));
         list.get().ok().map(|list| {
             list.into_iter()
                 .filter_map(|info| Some((info.id, info.block_type, info.author?)))
@@ -1349,38 +833,42 @@ impl crate::root_settings::SettingsGraph for Editor {
     }
 
     fn account(&self) -> Uuid {
-        self.state().core.host().account_id()
+        self.editor.account_id()
     }
 
     fn settings(&self, block: Uuid) -> Option<be_block::Settings> {
-        self.content_of::<be_block::SettingsContent>(block)
+        self.editor
+            .content::<be_block::SettingsContent>(block)
+            .signal()
             .read(|settings| settings.root())
             .ok()
     }
 
     fn unopened(&self, block: Uuid) -> Option<be_block::root_settings::Unopened> {
         use be_block::root_settings::Unopened;
-        let info = self.blocks().info(block).get();
+        let info = self.editor.info(block).get();
         if info.as_ref().is_some_and(is_gone) {
             return Some(Unopened::ForGood);
         }
-        let content = self.content_of::<be_block::SettingsContent>(block);
+        let content = self
+            .editor
+            .content::<be_block::SettingsContent>(block)
+            .signal();
         let failed = matches!(content.ready(), Err(Pending::Failed(_)));
         (failed || info.is_some_and(|info| info.out_of_reach)).then_some(Unopened::ForNow)
     }
 
     fn gone(&self, block: Uuid) -> bool {
-        let state = self.state();
-        let mut named = state.named.borrow_mut();
+        let mut named = self.named.borrow_mut();
         let list = named
             .entry(block)
-            .or_insert_with(|| self.blocks().blocks(BlockQuery::Block(block)));
+            .or_insert_with(|| self.editor.blocks(BlockQuery::Block(block)));
         list.get()
             .is_ok_and(|found| found.first().is_none_or(is_gone))
     }
 
     fn report(&self, message: &'static str) {
-        self.host().report_failure(message);
+        self.editor.report_failure(message);
     }
 
     fn create(
@@ -1397,29 +885,32 @@ impl crate::root_settings::SettingsGraph for Editor {
             be_block_graph::BlockParent::Root => BlockParent::Root,
             be_block_graph::BlockParent::Block(parent) => BlockParent::Block(parent),
         };
-        self.blocks().create_at(
-            block,
-            block_type,
-            Some(content),
-            parent,
-            be_block_content::BlockMetadata::default(),
+        self.editor.create_block(NewBlock {
+            id: block,
             owner_only,
-        )
+            ..NewBlock::written(block_type, Some(content), parent)
+        })
     }
 
     fn settings_profile(&self, block: Uuid) -> Option<be_block::SettingsProfile> {
-        self.content_of::<be_block::SettingsProfileContent>(block)
+        self.editor
+            .content::<be_block::SettingsProfileContent>(block)
+            .signal()
             .read(|profile| profile.root())
             .ok()
     }
 
     fn edit_settings(&self, block: Uuid, edit: be_block_content::Edit) {
-        self.content_of::<be_block::SettingsContent>(block)
+        self.editor
+            .content::<be_block::SettingsContent>(block)
+            .signal()
             .operate(edit);
     }
 
     fn edit_settings_profile(&self, block: Uuid, edit: be_block_content::Edit) {
-        self.content_of::<be_block::SettingsProfileContent>(block)
+        self.editor
+            .content::<be_block::SettingsProfileContent>(block)
+            .signal()
             .operate(edit);
     }
 }
@@ -1430,10 +921,10 @@ pub(crate) fn node_anchor(node: &NodeRef) -> Option<Rect> {
 }
 
 mod settings;
-mod tags;
 mod view_state;
 
-pub use settings::{KindsAbove, OrganizationLayers, SetKind};
+pub(crate) use settings::hold_settings;
+pub use settings::{KindsAbove, OrganizationLayers, SetKind, SettingsExt};
 pub use view_state::ViewStateHandle;
 
 #[cfg(test)]

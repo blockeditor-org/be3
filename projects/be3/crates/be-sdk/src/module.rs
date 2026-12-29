@@ -7,7 +7,8 @@ use std::sync::{Arc, Mutex};
 use be_sdk_api::EditorInstanceId;
 
 use crate::editor_session::Views;
-use crate::{EditorHost, Frame, ViewHandler, Waker};
+use crate::host::Host;
+use crate::{Frame, ViewHandler, Waker};
 
 #[derive(Default)]
 pub(crate) struct ModuleState {
@@ -75,9 +76,9 @@ impl Module {
         waker
     }
 
-    pub(crate) fn enter(&self, instance: EditorInstanceId, host: &EditorHost) {
+    pub(crate) fn enter(&self, instance: EditorInstanceId, host: &Host) {
         host.join_module(self);
-        self.wakers().insert(instance, host.waker());
+        self.wakers().insert(instance, host.waker.clone());
     }
 
     pub(crate) fn leave(&self, instance: EditorInstanceId) {

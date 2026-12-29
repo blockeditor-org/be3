@@ -3,8 +3,8 @@ use std::rc::Rc;
 
 use be_lib_geometry::{CanvasView, Rect, Vec2};
 
-use super::EditorCore;
-use crate::EditorHost;
+use super::Editor;
+use crate::host::Host;
 use crate::live::{Live, Subject, Told};
 
 /// Which value of how an editor is shown.
@@ -79,7 +79,7 @@ impl<T: Copy + PartialEq + 'static> Shown<T> {
 }
 
 impl ShownEditor {
-    pub(super) fn of(host: &EditorHost) -> Self {
+    pub(super) fn of(host: &Host) -> Self {
         let told = &Rc::<Told>::default();
         Self {
             chrome: Shown::new(told, ShownValue::Chrome, true),
@@ -108,77 +108,77 @@ impl ShownEditor {
 
 /// How the editor is shown. What is placed or laid out is in the frame's points, and changes in the
 /// layout that moved it; the rest changes in the editor's turn.
-impl EditorCore {
+impl Editor {
     pub fn editable(&self) -> Live<bool> {
-        self.0.shown.editable.live()
+        self.state().shown.editable.live()
     }
 
     /// Whether the person sees it now, for what is shared of who looks at it.
     pub fn visible(&self) -> Live<bool> {
-        self.0.shown.visible.live()
+        self.state().shown.visible.live()
     }
 
-    /// Whether it has the whole window with no chrome (`EditorHost::present`).
+    /// Whether it has the whole window with no chrome (`present`).
     pub fn presenting(&self) -> Live<bool> {
-        self.0.shown.presenting.live()
+        self.state().shown.presenting.live()
     }
 
     /// Whether the host shows this instance's chrome this frame. It is false for a block
     /// edited inside a canvas, a slide in a deck, or while a child has taken the frame; hide
     /// sidebars and bars when it reads false.
     pub fn chrome_shown(&self) -> Live<bool> {
-        self.0.shown.chrome.live()
+        self.state().shown.chrome.live()
     }
 
     /// Whether it lies on a canvas, which everyone sees the same amount of.
     pub fn on_canvas(&self) -> Live<bool> {
-        self.0.shown.on_canvas.live()
+        self.state().shown.on_canvas.live()
     }
 
     /// Whether the shell lays out as on a phone.
     pub fn on_phone(&self) -> Live<bool> {
-        self.0.shown.on_phone.live()
+        self.state().shown.on_phone.live()
     }
 
     /// Where the editor's content is laid out.
     pub fn placed(&self) -> Live<Rect> {
-        self.0.shown.placed.live()
+        self.state().shown.placed.live()
     }
 
     /// For a child that took its parent's frame: the rect it was placed at. Content outside
     /// it is where the parent's world shows, and a press there gives the frame back, so a
     /// child drawing a world of its own clips it here.
     pub fn placed_content(&self) -> Live<Option<Rect>> {
-        self.0.shown.placed_content.live()
+        self.state().shown.placed_content.live()
     }
 
     pub fn frame_anchor(&self) -> Live<Option<Rect>> {
-        self.0.shown.frame_anchor.live()
+        self.state().shown.frame_anchor.live()
     }
 
     pub fn pixels_per_point(&self) -> Live<f32> {
-        self.0.shown.pixels_per_point.live()
+        self.state().shown.pixels_per_point.live()
     }
 
     /// The host's camera in the points of the editor's canvas (`place_canvas`). Until the canvas is
     /// first laid out it is taken to be at the frame's corner.
     pub fn canvas(&self) -> Live<Option<CanvasView>> {
-        self.0.shown.canvas.live()
+        self.state().shown.canvas.live()
     }
 
     /// Where the editor's canvas is laid out: the corner to take off a point the pointer gives to
     /// have it in `canvas()`'s points. The two change together, so they never disagree for a
     /// frame. It is `Rect::ZERO` until the canvas is first laid out.
     pub fn canvas_rect(&self) -> Live<Rect> {
-        self.0.shown.canvas_rect.live()
+        self.state().shown.canvas_rect.live()
     }
 
     /// The size of the world the host's camera shows, none without one.
     pub fn world(&self) -> Live<Option<Vec2>> {
-        self.0.shown.world.live()
+        self.state().shown.world.live()
     }
 
     pub fn scale(&self) -> Live<f32> {
-        self.0.shown.scale.live()
+        self.state().shown.scale.live()
     }
 }
