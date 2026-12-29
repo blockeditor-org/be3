@@ -745,7 +745,7 @@ async fn check_local(snapshot: &Snapshot, unpacked: &Unpacked) {
     let [first, last] = scene::LOCAL_NOTE;
     assert_eq!(text(&peer, snapshot.local_note).await, last, "{name}");
     let history = peer.history(note).await.unwrap();
-    let oldest = history.first().expect("it was saved").commit;
+    let oldest = history.last().expect("it was saved").commit;
     let oldest: TextContent = peer.open_commit(note, oldest).await.unwrap();
     assert_eq!(TextBlock::text(&oldest), first, "{name}");
 

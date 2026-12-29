@@ -301,7 +301,8 @@ impl<S: ObjectStore> Peer<S> {
             return Ok(held.entries.clone());
         }
         // Each commit after its parents (a walk that puts a commit down once every parent it
-        // holds is down), then oldest first, which keeps that order where two share a time.
+        // holds is down), then by time, which keeps that order where two share one, and listed
+        // from the newest.
         let mut added = Vec::new();
         // A commit missing here is looked for again by the next walk: it may be fetched since.
         let mut missing = HashSet::new();
@@ -377,6 +378,7 @@ impl<S: ObjectStore> Peer<S> {
             );
         }
         entries.sort_by_key(|entry| entry.time);
+        entries.reverse();
         // Only what is listed stops a later walk: a commit left out here (the head moved off
         // it) is walked again should the head move back.
         held.done = entries.iter().map(|entry| entry.commit).collect();
