@@ -1,6 +1,7 @@
 use super::*;
 
 use be_block_graph::BlockParent;
+use be_sdk_api::BlockQuery;
 use be_type_database::database_view::{DatabaseView, DatabaseViewContent};
 use be_type_example_counter::CounterContent;
 
@@ -51,6 +52,8 @@ fn a_paste_names_where_a_cut_reference_was_cut_from_once() {
         shared.graph.get(holder).map(|_| ())
     });
     let mut editor = Editor::open(holder, DatabaseViewContent::CONTENT_TYPE);
+    // It shows what it cuts, so the stack keeps it.
+    editor.watch(BlockSubject::Blocks(BlockQuery::Block(linked)));
     let written = editor.ask(|| {
         blocks::write_content(
             holder,

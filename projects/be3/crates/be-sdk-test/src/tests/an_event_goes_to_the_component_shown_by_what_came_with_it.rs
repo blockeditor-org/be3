@@ -34,7 +34,9 @@ fn Hearing(editor: Editor, name: &'static str) -> NodeId {
         times.update(|times| *times += 1);
         HEARD.with_borrow_mut(|heard| heard.push((name, times.get_untracked())));
     });
-    view! { <Frame /> }
+    view! {
+        <Frame />
+    }
 }
 
 #[test]
