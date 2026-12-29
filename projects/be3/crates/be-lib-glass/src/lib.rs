@@ -692,9 +692,9 @@ impl Glass {
                 let look = &pane.look;
                 let least = pane.rect.width().min(pane.rect.height()).max(0.0) / 2.0;
                 // From the top left clockwise to by rows.
-                let [top_left, top_right, bottom_right, bottom_left] = pane
-                    .radii
-                    .map(|radius| radius.max(PIECE_RADIUS).min(least) * unit);
+                let size = [pane.rect.width(), pane.rect.height()];
+                let [top_left, top_right, bottom_right, bottom_left] = fitted(size, pane.radii)
+                    .map(|radius| radius.max(PIECE_RADIUS.min(least)) * unit);
                 let frosted = look.frost.min(SCATTER * unit);
                 frost = frost.max(frosted);
                 let [red, green, blue] = look.glow;
@@ -996,6 +996,22 @@ impl Glass {
             }
         }
     }
+}
+
+/// Each corner's radius (top left, top right, bottom right, bottom left) as a rect that is `size`
+/// large has it: all smaller by as much as the two along any side need to fit on it, as in CSS. So
+/// a corner beside a square one may be as large as the side.
+fn fitted(size: [f32; 2], radii: [f32; 4]) -> [f32; 4] {
+    let radii = radii.map(|radius| radius.max(0.0));
+    let [width, height] = size.map(|length| length.max(0.0));
+    let least = [width, height, width, height]
+        .into_iter()
+        .enumerate()
+        .map(|(side, length)| (length, radii[side] + radii[(side + 1) % 4]))
+        .filter(|(length, both)| both > length)
+        .map(|(length, both)| length / both)
+        .fold(1.0, f32::min);
+    radii.map(|radius| radius * least)
 }
 
 #[cfg(test)]
