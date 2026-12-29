@@ -41,6 +41,7 @@ fn at(x: f32) -> ViewFrame {
     ViewFrame {
         view: Rect::from_min_size(pos2(x, 0.0), vec2(100.0, 100.0)),
         scale: 1.0,
+        placed: false,
     }
 }
 

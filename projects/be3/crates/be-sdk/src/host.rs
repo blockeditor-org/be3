@@ -20,7 +20,8 @@ use be_sdk_api::shell_types::ShellMessage;
 use be_sdk_api::{
     BlockCommand, ChildContent, ChildId, ChildPlacement, ChildStatus, EditorInstanceId,
     EditorState, Failure, Focus, HostPanel, HostView, HostWindowId, Occluder, ParentView,
-    PerformanceMeasurement, StoredHead, ViewChange, ViewId, ViewPlacement, ViewState, Watched,
+    PerformanceMeasurement, StoredHead, ViewChange, ViewFrame, ViewId, ViewPlacement, ViewState,
+    Watched,
 };
 pub use be_sdk_api::{BlockFilter, FileFilter, SavedFile};
 use be_sdk_type_guest::editor::{FromEditor, PeerPresence, Snapshot, ToEditor};
@@ -343,12 +344,6 @@ impl Children {
     }
 }
 
-#[derive(Clone, Copy)]
-pub(crate) struct View {
-    rect: Rect,
-    scale: f32,
-}
-
 pub(crate) type Opening = Box<dyn FnOnce(&Host, EditorInstanceId)>;
 
 #[derive(Default)]
@@ -442,7 +437,7 @@ pub struct Fields {
     /// What the account's settings on this device are read from (`opening.settings`).
     pub(crate) settings_blocks: RefCell<Rc<[(Uuid, Uuid)]>>,
     pub(crate) view_block: Cell<Option<Uuid>>,
-    pub(crate) view: Cell<Option<View>>,
+    pub(crate) view: Cell<Option<ViewFrame>>,
     pub(crate) host_palette: Cell<bool>,
     pub(crate) performance: Arc<Mutex<Vec<PerformanceRecord>>>,
     pub(crate) showing: Cell<Option<be_sdk_api::View>>,
@@ -1189,14 +1184,14 @@ impl Host {
     }
 
     pub(crate) fn view(&self) -> Option<Rect> {
-        self.framed_view().map(|view| view.rect)
+        self.view_frame().map(|frame| frame.view)
     }
 
     pub(crate) fn view_scale(&self) -> Option<f32> {
-        self.framed_view().map(|view| view.scale)
+        self.view_frame().map(|frame| frame.scale)
     }
 
-    fn framed_view(&self) -> Option<View> {
+    pub(crate) fn view_frame(&self) -> Option<ViewFrame> {
         let shown = self.showing.get().map(|shown| shown.placement);
         matches!(
             shown,
@@ -1490,8 +1485,8 @@ impl Host {
         self.changed();
     }
 
-    pub fn set_view(&self, view: Rect, scale: f32) {
-        self.view.set(Some(View { rect: view, scale }));
+    pub fn set_view(&self, frame: ViewFrame) {
+        self.view.set(Some(frame));
         self.changed();
     }
 

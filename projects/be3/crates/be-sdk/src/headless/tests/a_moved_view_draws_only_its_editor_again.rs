@@ -99,6 +99,7 @@ fn panned(x: f32) -> Option<ViewFrame> {
     Some(ViewFrame {
         view: Rect::from_min_size(pos2(x, 0.0), vec2(100.0, 100.0)),
         scale: 1.0,
+        placed: false,
     })
 }
 

@@ -2668,6 +2668,7 @@ struct ViewEnd
 struct ViewFrame
   1 view
   2 scale
+  3 placed
 
 newtype ViewId
 

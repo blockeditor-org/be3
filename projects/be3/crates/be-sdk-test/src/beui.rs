@@ -633,8 +633,8 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
 
     /// Hands the editor the part of its world the host's camera shows, with its screen asked
     /// for again: what goes to it next, held for the frame it comes with.
-    fn reframed(&mut self, view: Rect, scale: f32) -> Inbound {
-        self.shown.view_frame = Some(be_sdk_api::ViewFrame { view, scale });
+    fn reframed(&mut self, view: be_sdk_api::ViewFrame) -> Inbound {
+        self.shown.view_frame = Some(view);
         let screens = self.screens();
         self.wire.send([AppCall::Screens(screens)]);
         Inbound::Frames(self.outbound())
@@ -910,7 +910,27 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         if let Some(viewport) = &mut self.viewport {
             viewport.show(view, scale, band, rect.min);
         }
-        let reframed = self.reframed(view, scale);
+        let reframed = self.reframed(camera_view(view, scale));
+        self.inbox.push(reframed);
+    }
+
+    /// Shows the editor at `place` of its placer's frame, at the scale the size it told fits there,
+    /// taking that frame or not (`taking`), as a root does a child with no frame of its own.
+    pub fn place_in(&mut self, place: Rect, taking: bool) {
+        self.frame = Some(be_sdk_api::FrameSpec {
+            chrome: match taking {
+                true => FrameChrome::Drawn,
+                false => FrameChrome::None,
+            },
+            content: taking.then_some(place),
+            ..Default::default()
+        });
+        let told = self.intrinsic_size().unwrap_or(place.size());
+        let reframed = self.reframed(be_sdk_api::ViewFrame {
+            view: place,
+            scale: (place.width() / told.x).min(place.height() / told.y),
+            placed: true,
+        });
         self.inbox.push(reframed);
     }
 
@@ -1441,7 +1461,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             .as_mut()
             .and_then(|viewport| viewport.place(band, rect.min, intrinsic))
         {
-            inbox.push(self.reframed(view, scale));
+            inbox.push(self.reframed(camera_view(view, scale)));
         }
         self.clock += FRAME_INTERVAL;
         if !events.is_empty() {
@@ -1523,7 +1543,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             viewport.place(band, rect.min, intrinsic)
         });
         if let Some((view, scale)) = placed {
-            let framed = self.reframed(view, scale);
+            let framed = self.reframed(camera_view(view, scale));
             self.inbox.push(framed);
         }
     }
@@ -2799,5 +2819,14 @@ fn available_status(
         rung: 0,
         unresponsive: false,
         notice: None,
+    }
+}
+
+/// The part of its world an editor is told its host's camera shows.
+fn camera_view(view: Rect, scale: f32) -> be_sdk_api::ViewFrame {
+    be_sdk_api::ViewFrame {
+        view,
+        scale,
+        placed: false,
     }
 }
