@@ -1972,11 +1972,6 @@ impl Session<'_> {
                         #[cfg(not(target_arch = "wasm32"))]
                         reconnecting_at(shared, None);
                     }
-                    shared
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .graph
-                        .ask_again(false);
                     false
                 }
                 Woken::Disconnected => {
