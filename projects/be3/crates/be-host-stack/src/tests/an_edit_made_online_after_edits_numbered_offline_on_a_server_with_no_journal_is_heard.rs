@@ -14,7 +14,7 @@ fn an_edit_made_online_after_edits_numbered_offline_on_a_server_with_no_journal_
     make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     wait_for_count(block, 0);
-    assert_eq!(flush(), 0);
+    assert_eq!(lost_now(), 0);
     close(block);
     wait_until("the block's replica let go of its session", |shared| {
         !shared.joined.contains(&block)
@@ -32,7 +32,7 @@ fn an_edit_made_online_after_edits_numbered_offline_on_a_server_with_no_journal_
 
     add(block, 3);
     wait_for_count(block, 5);
-    assert_eq!(flush(), 0, "the edit made online is numbered and kept");
+    assert_eq!(lost_now(), 0, "the edit made online is numbered and kept");
     // Its number came after those the replica held, so nothing was taken for one heard already
     // (which only a restart of the order would give again).
     assert_eq!(

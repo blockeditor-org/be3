@@ -95,9 +95,6 @@ pub(super) struct Inbox {
     pub(super) nudged: super::nudge::Nudged,
     /// Where the worker hands over each `Seen` it publishes for the page (`seen::Handover`).
     pub(super) handover: Arc<crate::seen::Handover>,
-    /// Ends when the page stops the stack (`crate::stop`), which drops its sender: the worker
-    /// then closes its connection, so whatever it waits on from the server fails at once.
-    pub(super) stopped: tokio::sync::oneshot::Receiver<()>,
 }
 
 type AccessReply = Reply<Result<AccessList, String>>;
@@ -655,6 +652,29 @@ impl Command {
         }
     }
 
+    /// What a person asked the server to do with it, if they did, as `not_done` says it: what of,
+    /// and what done.
+    fn asked_for(&self) -> Option<(&'static str, &'static str)> {
+        match self {
+            Command::SetAccess { .. }
+            | Command::Ban { .. }
+            | Command::ShareLink {
+                change: ShareLinkCommand::Make { .. } | ShareLinkCommand::Revoke { .. },
+                ..
+            } => Some(("Sharing", "changed")),
+            Command::TransferOwnership { .. } | Command::AcceptOwnership { .. } => {
+                Some(("Ownership", "changed"))
+            }
+            Command::Leave { .. } => Some(("The block", "left")),
+            Command::ApprovePairing { .. } => Some(("The device", "added")),
+            Command::Invitations(InvitationsCommand::Create(_)) => Some(("The invitation", "made")),
+            Command::Invitations(InvitationsCommand::Revoke { .. }) => {
+                Some(("The invitation", "revoked"))
+            }
+            _ => None,
+        }
+    }
+
     /// Whether the command reaches only the blocks it names (`needs`), so it may run while the
     /// lane holds others (`Served`). The rest, which may reach a whole tree (a version command,
     /// an import), wait for the lane to be empty.
@@ -1092,6 +1112,8 @@ pub struct Shared {
     /// (`version::HeldWrite`).
     #[cfg(test)]
     pub before_write: Option<super::version::HeldWrite>,
+    /// The stack stopped (`cut_off`), though its worker may have work left.
+    pub stopping: bool,
     /// Set by `crash`: the worker ends at its next pass without keeping what open replicas
     /// hold. Each start makes a fresh `Shared`, so the next stack starts with it unset.
     #[cfg(not(target_arch = "wasm32"))]
@@ -1409,7 +1431,6 @@ pub(super) async fn serve<S: Fn() -> Result<Store, String>>(
         mut commands,
         mut nudged,
         handover,
-        stopped,
     }: Inbox,
     shared: Arc<Mutex<Shared>>,
     changed: Arc<Condvar>,
@@ -1421,19 +1442,6 @@ pub(super) async fn serve<S: Fn() -> Result<Store, String>>(
         .counting
         .set_all(reads);
     let _worker = crate::seen::Worker::enter(&shared, &handover);
-    let closing = Arc::clone(&shared);
-    // Not one of `Tasks`': it only waits for the stack to stop, and asks the server nothing.
-    platform::spawn_local(async move {
-        let _ = stopped.await;
-        let connection = closing
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .connection
-            .take();
-        if let Some(connection) = connection {
-            connection.close();
-        }
-    });
     let mut replicas = Replicas::new(Modules::with_kinds_changed(
         types::sources().await,
         config.clock.clone(),
@@ -1510,16 +1518,26 @@ pub(super) async fn serve<S: Fn() -> Result<Store, String>>(
         let writes = std::pin::pin!(write_as_due(&peer, &shared, &config.clock));
         select(run, writes).await;
     }
+    // Whatever else still holds the connection, the stack that made it is done with it.
+    cut_off(&shared);
     let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
     held.peer = None;
     held.set_connected(false);
-    // Whatever else still holds the connection, the stack that made it is done with it.
-    let connection = held.connection.take();
     drop(held);
+    changed.notify_all();
+}
+
+/// Closes the stack's connection as it stops, so whatever its worker waits on from the server
+/// fails at once, and has it make none more (`Line::down`).
+pub(super) fn cut_off(shared: &Mutex<Shared>) {
+    let connection = {
+        let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        held.stopping = true;
+        held.connection.take()
+    };
     if let Some(connection) = connection {
         connection.close();
     }
-    changed.notify_all();
 }
 
 /// Notes the moment the stack next tries the server, for a test's wait to move a manual clock to
@@ -1719,10 +1737,14 @@ impl Line {
                 let link = crate::link::signed_in(&url, &token, &clock).await?;
                 #[cfg(not(target_arch = "wasm32"))]
                 reconnecting_at(&shared, None);
-                shared
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .connection = Some(Arc::clone(&link.connection));
+                {
+                    let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                    // Left open: it is the account's, and the next stack may share it.
+                    if held.stopping {
+                        return Err(ClientError::Disconnected("the stack stopped".into()));
+                    }
+                    held.connection = Some(Arc::clone(&link.connection));
+                }
                 let open = link.open_organization().await;
                 peer.attach(link.connection, token).await?;
                 Ok(open)
@@ -1969,6 +1991,8 @@ impl Session<'_> {
             let mut moved = match woken {
                 Woken::Stopped => {
                     stopping = true;
+                    // First, as what is left to carry out may take longer than the app has.
+                    self.write_now();
                     self.leave_the_server();
                     true
                 }
@@ -2572,26 +2596,18 @@ impl Session<'_> {
         wrote
     }
 
-    /// Has what still waits its turn as the stack stops carried out as with no connection, in the
-    /// order sent, so this device keeps it: behind the lane, whose command under way is left as if
-    /// its answer were lost, for the device to attach, or for the server to order an edit.
+    /// Goes offline for good as the stack stops: what the server was asked fails (`cut_off`), and
+    /// what still waits its turn is carried out as with no connection, in the order sent, so this
+    /// device keeps it.
     fn leave_the_server(&mut self) {
-        if !self.config.is_local() {
-            let connection = self
-                .shared
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .connection
-                .take();
-            if let Some(connection) = connection {
-                connection.close();
-            }
-            self.depart(0);
-            self.line = Line::None;
-            self.peer.detach();
+        if self.config.is_local() {
+            return;
         }
-        self.served.leave();
-        self.uploads.leave();
+        if std::mem::replace(&mut self.line, Line::None).is_up() {
+            self.replicas.disconnected();
+        }
+        shared_offline(self.shared);
+        self.peer.detach();
     }
 
     /// Whether anything sent before the stack stopped is still to be carried out, or an import to
@@ -3767,6 +3783,7 @@ async fn wait(
             .await
             {
                 Some(command) => Woken::Command(command),
+                // Every command sent before was taken in.
                 None => Woken::Stopped,
             },
         }
@@ -3776,11 +3793,8 @@ async fn wait(
             true => std::future::pending().await,
             false => match nudged.changed().await {
                 Ok(()) => Woken::Nudged,
-                // Once every command sent before was taken in, which are looked at first.
-                Err(_) => {
-                    saves_released().await;
-                    Woken::Stopped
-                }
+                // The commands' end says that the stack stopped.
+                Err(_) => std::future::pending().await,
             },
         }
     });
@@ -3879,12 +3893,33 @@ fn attaching(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
             .is_some()
 }
 
+/// Tells the person that what they `asked` of the server (`Command::asked_for`) was not done, or
+/// may not have been once `sent`, if the stack stopped: whoever waited for the answer is gone. It
+/// goes past the stack's handover, which nobody reads any more.
+fn not_done(shared: &Mutex<Shared>, asked: Option<(&str, &str)>, sent: bool) {
+    let stopping = shared
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .stopping;
+    let Some((what, done)) = asked.filter(|_| stopping) else {
+        return;
+    };
+    let how = match sent {
+        true => "may not have been",
+        false => "was not",
+    };
+    be_host_base::notices::refuse(format!(
+        "{what} {how} {done}: the server had not answered when you switched."
+    ));
+}
+
 /// Answers a command that asks the server (`Command::needs_connection`) that there is none, and
 /// hands any other back.
 fn refuse_offline(command: Command, shared: &Arc<Mutex<Shared>>) -> Option<Command> {
     if !command.needs_connection() {
         return Some(command);
     }
+    not_done(shared, command.asked_for(), false);
     match command {
         Command::Push(PushCommand::Key(reply)) => reply.send(Err(NEEDS_CONNECTION.to_owned())),
         Command::Push(
@@ -4006,6 +4041,7 @@ impl Ran<'_> {
             return false;
         };
         let sealed_owed = matches!(command, Command::SealOwed);
+        let asked = command.asked_for();
         let outbox = match &command {
             // An export reads a whole tree from the server.
             Command::Export { .. } => Some(None),
@@ -4028,7 +4064,9 @@ impl Ran<'_> {
                 false
             }
             Command::ShareLink { block, change } => {
-                share_link(self.peer, self.shared, self.config, block, change).await;
+                if share_link(self.peer, self.shared, self.config, block, change).await {
+                    not_done(self.shared, asked, true);
+                }
                 crate::changes::wake();
                 false
             }
@@ -4041,7 +4079,9 @@ impl Ran<'_> {
                 false
             }
             Command::Invitations(command) => {
-                invitations(self.peer, self.config, command).await;
+                if invitations(self.peer, self.config, command).await {
+                    not_done(self.shared, asked, true);
+                }
                 crate::changes::wake();
                 false
             }
@@ -4312,13 +4352,14 @@ async fn members(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, command: 
 
 /// Lists, makes or revokes the share links on `block`; a link is answered as the address to
 /// send (`invite_link::share_link`).
+/// Carries out `change`, answering whether the server never said how it went.
 async fn share_link(
     peer: &Arc<Peer<Store>>,
     shared: &Arc<Mutex<Shared>>,
     config: &Config,
     block: Uuid,
     change: ShareLinkCommand,
-) {
+) -> bool {
     let base = crate::accounts::link_base(&config.server_url);
     let url = |code: &be_block_keys::InviteCode| crate::invite_link::share_link(&base, code);
     match change {
@@ -4329,7 +4370,7 @@ async fn share_link(
                     .map(|(row, code)| (row, code.map(|code| url(&code)).unwrap_or_default()))
                     .collect()
             });
-            reply.send(listed.map_err(|error| error.to_string()));
+            answer(reply, listed)
         }
         ShareLinkCommand::Make {
             access,
@@ -4338,10 +4379,7 @@ async fn share_link(
         } => {
             let made = peer.make_share_link(block, access, admits).await;
             tend(peer, shared).await;
-            reply.send(
-                made.map(|code| url(&code))
-                    .map_err(|error| error.to_string()),
-            );
+            answer(reply, made.map(|code| url(&code)))
         }
         ShareLinkCommand::Revoke { link, reply } => {
             let revoked = async {
@@ -4353,30 +4391,33 @@ async fn share_link(
             }
             .await;
             tend(peer, shared).await;
-            reply.send(revoked.map_err(|error| error.to_string()));
+            answer(reply, revoked)
         }
     }
 }
 
-async fn invitations(peer: &Peer<Store>, config: &Config, command: InvitationsCommand) {
+/// Answers `reply` with what the server did, and whether it never said.
+fn answer<T: be_wasm_schema::Encode>(
+    reply: Reply<Result<T, String>>,
+    done: Result<T, ClientError>,
+) -> bool {
+    let unanswered = done.as_ref().is_err_and(ClientError::is_unreachable);
+    reply.send(done.map_err(|error| error.to_string()));
+    unanswered
+}
+
+/// Carries out `command`, answering whether the server never said how it went.
+async fn invitations(peer: &Peer<Store>, config: &Config, command: InvitationsCommand) -> bool {
     match command {
-        InvitationsCommand::Create(reply) => reply.send(
-            invite(peer, config)
-                .await
-                .map_err(|error| error.to_string()),
-        ),
-        InvitationsCommand::List(reply) => reply.send(
-            list_invitations(peer, config)
-                .await
-                .map_err(|error| error.to_string()),
-        ),
+        InvitationsCommand::Create(reply) => answer(reply, invite(peer, config).await),
+        InvitationsCommand::List(reply) => answer(reply, list_invitations(peer, config).await),
         InvitationsCommand::Revoke { link, reply } => {
             let revoked = peer.revoke_invitation(link).await;
             let listed = match revoked {
                 Ok(()) => list_invitations(peer, config).await,
                 Err(error) => Err(error),
             };
-            reply.send(listed.map_err(|error| error.to_string()))
+            answer(reply, listed)
         }
     }
 }
@@ -4833,16 +4874,22 @@ pub(super) fn set_busy(
 }
 
 /// Carries out a command that needs only the server (`Command::served`): in the lane of commands
-/// beside the loop (`Served`), or in the loop while the device is not attached.
+/// beside the loop (`Served`), or in the loop while the device is not attached. Whether the server
+/// never said how what a person asked for (`Command::asked_for`) went.
 async fn serve_command(
     peer: &Arc<Peer<Store>>,
     shared: &Arc<Mutex<Shared>>,
     tasks: &Tasks,
     command: Command,
-) {
+) -> bool {
     if let Some(block) = command.subject() {
         tasks.sent(peer, shared, Some(block)).await;
     }
+    let mut unanswered = false;
+    let mut unreachable = |error: &ClientError| {
+        unanswered = error.is_unreachable();
+        unanswered
+    };
     match command {
         Command::SetAccess {
             block,
@@ -4872,7 +4919,7 @@ async fn serve_command(
             let failed = granted
                 .as_ref()
                 .err()
-                .map(|error| match error.is_unreachable() {
+                .map(|error| match unreachable(error) {
                     true => OFFLINE_SHARING.to_owned(),
                     false => error.to_string(),
                 });
@@ -4892,7 +4939,7 @@ async fn serve_command(
                 peer.ban(block, account)
                     .await
                     .err()
-                    .map(|error| match error.is_unreachable() {
+                    .map(|error| match unreachable(&error) {
                         true => OFFLINE_SHARING.to_owned(),
                         false => error.to_string(),
                     });
@@ -4906,7 +4953,7 @@ async fn serve_command(
             reply,
         } => {
             let failed = peer.transfer(block, account).await.err().map(|error| {
-                match error.is_unreachable() {
+                match unreachable(&error) {
                     true => OFFLINE_SHARING.to_owned(),
                     false => error.to_string(),
                 }
@@ -4920,7 +4967,10 @@ async fn serve_command(
                 .accept_ownership(block)
                 .await
                 .err()
-                .map(|error| acceptance_failed(&error));
+                .map(|error| {
+                    unreachable(&error);
+                    acceptance_failed(&error)
+                });
             tend(peer, shared).await;
             tasks.owner_offers(peer, shared);
             reply.send(failed.map_or(Ok(()), Err));
@@ -4958,7 +5008,7 @@ async fn serve_command(
         Command::Leave { block, reply } => {
             let left = peer.leave(block).await;
             tasks.refresh(peer, shared, block);
-            reply.send(left.map_err(|error| match error.is_unreachable() {
+            reply.send(left.map_err(|error| match unreachable(&error) {
                 true => OFFLINE_LEAVING.to_owned(),
                 false => error.to_string(),
             }));
@@ -4966,7 +5016,7 @@ async fn serve_command(
         }
         Command::ApprovePairing { from, code, reply } => {
             let approved = approve_pairing(peer, shared, from, &code).await;
-            reply.send(approved.map_err(|error| match error.is_unreachable() {
+            reply.send(approved.map_err(|error| match unreachable(&error) {
                 true => OFFLINE_PAIRING.to_owned(),
                 false => error.to_string(),
             }));
@@ -4982,6 +5032,7 @@ async fn serve_command(
         }
         _ => {}
     }
+    unanswered
 }
 
 async fn apply(
