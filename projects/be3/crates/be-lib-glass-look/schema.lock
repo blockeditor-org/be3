@@ -2,6 +2,10 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
+enum GlassHang
+  1 Behind
+  2 Page
+
 struct GlassLook
   1 plate
   2 stain
@@ -10,6 +14,11 @@ struct GlassLook
   5 edge
   6 absorption
   7 reflects
+  8 edge_strength
+  9 passes
+  10 around
+  11 hang
+  12 cut
 
 enum GlassStain
   1 None
