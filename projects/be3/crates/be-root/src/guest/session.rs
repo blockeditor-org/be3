@@ -667,7 +667,7 @@ impl Root {
         for (view, layer) in views {
             let id = layer.id;
             let backdrop = hosted.app.backdrop(view.screen);
-            children.layers(&view, layer, backdrop, &mut layers, &mut escaping);
+            children.layers(&view, hosted.app.lying(layer), backdrop, &mut layers, &mut escaping);
             if let Some(layer) = layers.iter().find(|layer| layer.id == id) {
                 overlays.extend(hosted.app.overlay_layers(view.screen, layer));
             }
@@ -685,7 +685,7 @@ impl Root {
         // places, the last raised on top.
         for (request, layer) in hosted.app.window_layers() {
             let backdrop = hosted.app.backdrop(request.screen);
-            children.layers(&request, layer, backdrop, &mut layers, &mut escaping);
+            children.layers(&request, hosted.app.lying(layer), backdrop, &mut layers, &mut escaping);
         }
         // And those its children's editors opened, over them.
         children.window_layers(&mut layers, &mut escaping);
@@ -1091,6 +1091,7 @@ fn screen(editor: EditorInstanceId, shown: &DisplayShown, windows: bool) -> Scre
         origin: windows.then_some(clear.min),
         shown: be_sdk_api::EditorShown::default(),
         insets: Default::default(),
+        effects: Default::default(),
     }
 }
 

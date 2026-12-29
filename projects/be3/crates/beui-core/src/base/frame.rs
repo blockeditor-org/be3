@@ -15,7 +15,7 @@ use beui_types::{Rect, Vec2, vec2};
 
 use beui_types::insets::FrameInsets;
 use beui_types::{Align2, Extent, InsetSides, Outline, Sides};
-use beui_types::{Effect, EffectPane, EffectPart, HostTransform, WindowId};
+use beui_types::{Effect, EffectPane, EffectPart, WindowId};
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct FrameStyle {
@@ -768,7 +768,7 @@ impl Document {
         let Some(hosted) = self.painted_effects.windows.get(&window) else {
             return Vec::new();
         };
-        self.panes_where(hosted, HostTransform::IDENTITY, |node| {
+        self.panes_where(hosted, |node| {
             let escaped = |overlay| self.escapes.paint_window(overlay).is_some();
             self.window_of(node) == window
                 && self
@@ -777,15 +777,13 @@ impl Document {
         })
     }
 
-    /// `effect_panes` of the layer of `overlay`, which escapes its window to where `to_host` takes
-    /// it, in host coordinates.
+    /// `effect_panes` of the layer of `overlay`, which escapes its window.
     pub(crate) fn escaped_panes(
         &self,
         hosted: &str,
         overlay: NodeOf<OverlayNode>,
-        to_host: HostTransform,
     ) -> Vec<(NodeId, EffectPane)> {
-        self.panes_where(hosted, to_host, |node| {
+        self.panes_where(hosted, |node| {
             self.shows_in(node) == Some(Some(overlay))
         })
     }
@@ -793,7 +791,6 @@ impl Document {
     fn panes_where(
         &self,
         hosted: &str,
-        to_host: HostTransform,
         shows: impl Fn(NodeId) -> bool,
     ) -> Vec<(NodeId, EffectPane)> {
         let panes = self.effect_panes.iter().filter_map(|frame| {
@@ -810,7 +807,7 @@ impl Document {
             let EffectPart::Pane { params, reach } = &effect.part else {
                 return None;
             };
-            let (rect, shown) = (to_host.rect(self.node_rect(node)?), to_host.rect(shown));
+            let rect = self.node_rect(node)?;
             let palette = self.paint_cache.borrow().palette(node.id());
             let pane = frame.pane(self, params, *reach, rect, shown, palette);
             Some((node.id(), pane))

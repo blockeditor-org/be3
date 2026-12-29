@@ -167,8 +167,10 @@ impl Children {
                 root.opening.push(ask.body);
             }
             let screen = tab_screen_of(&mut root.tabs, &mut root.given, editor, ask.tab);
-            app.note_bar(screen, self.docks.is_bar(editor, ask.tab));
+            let bar = self.docks.is_bar(editor, ask.tab);
+            app.note_bar(screen, bar);
             screens.push(ScreenRequest {
+                effects: bar_effects(bar),
                 windows: hosted.hosts_windows,
                 ..tab_screen(screen, editor, &ask, false)
             });

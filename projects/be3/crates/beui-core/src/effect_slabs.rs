@@ -86,9 +86,11 @@ impl Document {
         let Some(effect) = self.painted_effects.escaped.get(&window) else {
             return Vec::new();
         };
-        let panes = self.escaped_panes(effect, overlay, to_host);
-        let slabs = self.slabs_of(effect, panes, &[]).into_iter();
-        slabs.map(|(_, slab)| slab).collect()
+        let slabs = self.slabs_of(effect, self.escaped_panes(effect, overlay), &[]);
+        let slabs = slabs.into_iter();
+        slabs
+            .map(|(_, slab)| slab.scaled(to_host.scale.x).translated(to_host.origin.to_vec2()))
+            .collect()
     }
 
     fn slabs_of(

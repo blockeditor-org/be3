@@ -15,6 +15,7 @@ beui-host = { path = "../beui-host" }
 be-sdk-beui-platform-api = { path = "../be-sdk-beui-platform-api" }
 be-sdk = { path = "../be-sdk" }
 be-sdk-api = { path = "../be-sdk-api" }
+be-lib-glass-look = { path = "../be-lib-glass-look" }
 be-lib-stable-hash = { path = "../be-lib-stable-hash" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]

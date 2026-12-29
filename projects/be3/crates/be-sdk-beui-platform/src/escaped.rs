@@ -1,4 +1,4 @@
-use be_sdk::{Anchored, Frame};
+use be_sdk::{Anchored, Frame, ShownView};
 use be_sdk_api::accessibility::Color;
 use be_sdk_api::{AnchoredPlacement, Scrim, ViewAnchor, ViewEdge, ViewId};
 use be_sdk_beui_platform_api::anchored_view;
@@ -20,14 +20,19 @@ pub(crate) struct Shown {
     pub(crate) changed: bool,
 }
 
+/// The effect of those its host `offers` that beui's materials are made of.
+pub(crate) fn hosted(offers: &[String]) -> Option<&'static str> {
+    let glass = be_lib_glass_look::NAME;
+    offers.iter().any(|name| name == glass).then_some(glass)
+}
+
 pub(crate) fn set_space(
     context: &Context,
     window: WindowId,
-    space: Option<be_sdk_api::AnchorSpace>,
-    covered: bool,
+    region: &ShownView,
     ratio: f32,
 ) {
-    let space = space.map(|space| LayerSpace {
+    let space = region.anchor_space.map(|space| LayerSpace {
         to_host: HostTransform {
             origin: space.to_host.origin,
             scale: space.to_host.scale / ratio,
@@ -39,7 +44,8 @@ pub(crate) fn set_space(
             space.insets.right,
             space.insets.bottom,
         ),
-        covered,
+        covered: region.covered,
+        effect: hosted(&region.effects.anchored),
     });
     if context.windows().layer_space(window) != space {
         context.windows().set_layer_space(window, space);
@@ -113,6 +119,9 @@ pub(crate) fn framed(shown: &mut Shown, description: Option<be_sdk::Description>
         painted: own(&layer.painted),
         floating: own(&layer.floating),
         description,
+        effects: (layer.slabs.iter().cloned())
+            .map(|slab| slab.translated(-from))
+            .collect(),
         scrim: layer.scrim.map(|scrim| {
             let [red, green, blue, alpha] = scrim.color.to_array();
             Scrim {

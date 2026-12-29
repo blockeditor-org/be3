@@ -77,10 +77,12 @@ mod at_most_renders_at_once_thumbnails_are_drawn_at_a_time;
 mod children_stack_in_the_order_they_were_placed_whatever_they_show;
 mod each_placer_above_a_child_hears_the_keyboard_went_into_it;
 mod every_editor_hears_that_the_shell_lays_out_as_on_a_phone;
+mod glass_is_offered_under_bars_and_what_hangs_over_a_page_and_no_other_view;
 mod only_an_active_or_live_child_with_no_frame_of_its_own_takes_a_framed_view;
 mod taking_the_frame_back_takes_it_from_every_child_of_that_view;
 mod the_last_picture_of_an_app_shown_late_shows_once_it_came;
 mod trying_a_thing_again_places_it_anew_wherever_it_is_placed;
+mod what_a_view_and_its_popover_lie_on_is_listed_right_under_each;
 mod what_a_window_asks_as_it_opens_waits_until_it_is_placed;
 mod what_an_app_stopped_on_runs_alone_until_it_stopped_too_often;
 mod what_was_given_up_on_is_forgotten_in_time_once_no_place_shows_it;
@@ -199,6 +201,7 @@ pub(crate) fn screen() -> ScreenRequest {
         fit: false,
         shown: be_sdk_api::EditorShown::default(),
         insets: Default::default(),
+        effects: Default::default(),
     }
 }
 
@@ -338,7 +341,7 @@ fn looked_at(count: u64, place: Place) -> Visits {
             let layers = kept.get(|| {
                 let mut layers = Vec::new();
                 if let Some(layer) = parent.layer(main.screen, Pos2::ZERO) {
-                    children.layers(&main, layer, None, &mut layers, &mut Escaping::default());
+                    children.layers(&main, (layer, Vec::new()), None, &mut layers, &mut Escaping::default());
                 }
                 layers
             });
