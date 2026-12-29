@@ -215,7 +215,7 @@ impl Workspace {
             ready: create_signal(false),
             ending: create_signal(false),
             catalog,
-            launchable: create_memo(move || Desktop::of(editor.host()).programs().get().is_some()),
+            launchable: Desktop::of(editor.host()).programs().is_some().signal(),
             unreadable: create_signal(None),
             panels,
             bar_homes: create_signal(Vec::new()),
@@ -276,9 +276,9 @@ impl Workspace {
         create_effect(move || {
             workspace.report_focus();
         });
-        let contacts = workspace.shell().contacts();
+        let contacts = workspace.shell().contacts().signal();
         create_effect_on(
-            move || drop(contacts.get()),
+            move || contacts.track(),
             move |_, _| workspace.relist_share(),
         );
         let artifacts = KeyedItems::new(move |id| {
@@ -436,6 +436,10 @@ impl Workspace {
 
     pub fn host(&self) -> EditorHost {
         self.editor.host()
+    }
+
+    pub fn desktop(&self) -> Desktop {
+        Desktop::of(self.host())
     }
 
     pub(crate) fn shell(&self) -> Shell {

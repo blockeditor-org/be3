@@ -121,9 +121,9 @@ pub(super) fn ProgramDialog(
     current: Callback<usize, Scope>,
     apply: Callback<(Scoping, Scope)>,
 ) -> NodeId {
-    let open_offered = create_memo(move || Desktop::of(editor.host()).open_programs().get().is_some());
-    let installed_offered = create_memo(move || Desktop::of(editor.host()).programs().get().is_some());
     let desktop = Desktop::of(editor.host());
+    let open_offered = desktop.open_programs().is_some().signal();
+    let installed_offered = desktop.programs().is_some().signal();
     let windows = desktop.open_programs().or_default().signal();
     let catalog = desktop.programs().or_default().signal();
     let listing = create_memo(move || open_offered.get() || installed_offered.get());
@@ -152,7 +152,7 @@ pub(super) fn ProgramDialog(
             program.set(scope.program_id);
             title.set(scope.title);
             if installed_offered.get() {
-                Desktop::of(editor.host()).request_program(ProgramAction::List {
+                desktop.request_program(ProgramAction::List {
                         icon_size: ICON_SIZE,
                     });
             }

@@ -1,10 +1,9 @@
+use be_sdk_api::{DesktopBarWatch, DisplaysWatch, EpaperWatch, InputCaptureWatch, InputDevicesWatch, InputReachWatch, KeyboardLayoutsWatch, MediaWatch, NotificationsWatch, OpenProgramsWatch, PickableWindowsWatch, PicksWindowsWatch, PowerWatch, ProgramsWatch, RemapsWatch, ScreenLockedWatch, TrayWatch, WifiWatch, WindowsWatch};
 use be_sdk_api::desktop::{
     epaper, input, media, notifications, power, programs, tray, wifi, windows,
 };
 
-use crate::{
-    DesktopBarWatch, DisplaysWatch, EditorHost, EndingAnswer, EpaperWatch, HostDisplay, HostTrayItem, HostWindow, HostWindowId, InputCapture, InputCaptureWatch, InputDevicesWatch, InputReach, InputReachWatch, KeyboardLayouts, KeyboardLayoutsWatch, Live, MediaLevels, MediaRequest, MediaWatch, NotificationInbox, NotificationReport, NotificationsWatch, OpenProgram, OpenProgramsWatch, PickableWindow, PickableWindowsWatch, PicksWindowsWatch, PointerDevice, PowerAction, PowerAvailability, PowerWatch, ProgramAction, ProgramCatalog, ProgramsWatch, RemapState, RemapsWatch, ScreenLockedWatch, Subscription, TrayRequest, TrayWatch, WifiRequest, WifiStatus, WifiWatch, WindowsWatch,
-};
+use crate::{EditorHost, EndingAnswer, HostDisplay, HostTrayItem, HostWindow, HostWindowId, InputCapture, InputReach, KeyboardLayouts, Live, MediaLevels, MediaRequest, NotificationInbox, NotificationReport, OpenProgram, PickableWindow, PointerDevice, PowerAction, PowerAvailability, ProgramAction, ProgramCatalog, RemapState, Subscription, TrayRequest, WifiRequest, WifiStatus};
 
 /// The session a desktop runs, where the host has one. What it says of a thing is none until it
 /// does, or where it has no such thing.

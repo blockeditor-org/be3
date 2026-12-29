@@ -23,13 +23,14 @@ pub(crate) struct Programs {
 
 impl Programs {
     pub(crate) fn new(editor: Editor) -> Self {
+        let listed = Desktop::of(editor.host()).programs();
         let programs = Self {
             editor,
             scale: pixels_per_point(),
             query: create_signal(String::new()),
             highlighted: create_signal(None),
-            catalog: Desktop::of(editor.host()).programs().or_default().signal(),
-            offered: create_memo(move || Desktop::of(editor.host()).programs().get().is_some()),
+            offered: listed.is_some().signal(),
+            catalog: listed.or_default().signal(),
         };
         // Listed before the panel first opens, which then shows them in its first frame.
         create_effect(move || {

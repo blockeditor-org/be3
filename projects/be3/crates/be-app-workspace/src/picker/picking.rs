@@ -2,7 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use be_sdk_beui::dialog::Dialog;
+use be_sdk_beui::placer::Placer;
 use be_sdk_beui::be_block::Home;
 use be_sdk_beui::be_sdk_ui::BlockCatalog;
 use be_sdk_beui::beui::reactive::*;
@@ -64,7 +64,7 @@ impl Picker {
     }
 
     pub(crate) fn dialog(&self) -> Dialog {
-        Dialog::of(self.host())
+        Placer::of(self.host())
     }
 
     pub(crate) fn pick(&self) -> Option<Pick> {

@@ -78,7 +78,7 @@ impl DeskWindows {
                 .chain(tabs.get().into_iter().map(ChipKey::Block))
                 .collect()
         });
-        let watched = Desktop::of(workspace.editor().host()).displays().or_default().signal();
+        let watched = workspace.desktop().displays().or_default().signal();
         let displays = create_memo(move || {
             watched.with(|displays| displays.iter().map(|shown| shown.rect).collect())
         });

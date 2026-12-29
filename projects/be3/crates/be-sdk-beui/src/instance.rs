@@ -18,7 +18,7 @@ use beui::reactive::{NodeId, RenderFn, Scope};
 use beui::styled::WindowHandle;
 
 use crate::beui_frame::{BeuiFrame, FrameBar, FrameChrome};
-use crate::dialogs::{AppDialog, DialogControl, SettingsDialog};
+use crate::dialog::{AppDialog, DialogControl, SettingsDialog};
 use crate::docked::{DockedTabBody, DockedTabs};
 use crate::export::{ExportDialog, ExporterSettings, keep_made, missing, named};
 use crate::headless::Adopted;
