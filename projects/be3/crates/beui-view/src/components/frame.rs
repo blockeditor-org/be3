@@ -42,6 +42,10 @@ use crate::types::Vec2;
 /// it shows in place of the fill and of an outline that is not `over_effect`, which the frame has
 /// elsewhere. It never changes the layout.
 ///
+/// `clip` cuts off what it holds outside its box, by the box's round corners: the outline goes over
+/// it. A press outside the box reaches nothing it holds; one on what a corner cuts off may. A custom
+/// `Drawing` that draws on the GPU is cut by the rect alone.
+///
 /// `padding` is offered to what the frame holds as insets. A frame that `takes_insets` reaches
 /// out over those it is offered, to the edge they were cut from, on the sides it names, and
 /// `on_insets` hears by how much, before anything is painted by it: a signal its own content's
@@ -61,6 +65,7 @@ pub fn Frame(
     #[prop(default = 0.0)] rotate: Prop<f32>,
     #[prop(default = 1.0)] opacity: Prop<f32>,
     #[prop(default = Sides::ZERO)] fade_edges: Prop<Sides>,
+    #[prop(default = false)] clip: Prop<bool>,
     #[prop(default = false)] raised: Prop<bool>,
     #[prop(default = false)] collapsed: Prop<bool>,
     #[prop(default = false)] inert: Prop<bool>,
@@ -89,6 +94,7 @@ pub fn Frame(
         rotate,
         opacity,
         fade_edges,
+        clip,
         raised,
         collapsed,
         inert,
@@ -119,6 +125,7 @@ pub(crate) struct FrameProps {
     pub(crate) rotate: Prop<f32>,
     pub(crate) opacity: Prop<f32>,
     pub(crate) fade_edges: Prop<Sides>,
+    pub(crate) clip: Prop<bool>,
     pub(crate) raised: Prop<bool>,
     pub(crate) collapsed: Prop<bool>,
     pub(crate) inert: Prop<bool>,

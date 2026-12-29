@@ -55,6 +55,8 @@ pub struct FrameNode {
     pub rotate: f32,
     pub opacity: f32,
     pub fade_edges: Sides,
+    /// Whether it clips what it holds to itself, by its corners.
+    pub clip: bool,
     /// Laid out at no size, drawing nothing, and given no spacing in a list (`Element::collapsed`).
     pub collapsed: bool,
     /// Left out of the accessibility tree, with all it holds.
@@ -138,9 +140,7 @@ impl FrameNode {
             if shows {
                 painter.punch(rect, self.style.radius.least());
             }
-            if let Some(child) = self.child {
-                crate::paint::paint(doc, painter, rects, child);
-            }
+            self.paint_child(doc, painter, rects, rect);
             self.paint_outline(doc, painter, rect, |outline| outline.over_effect);
             return;
         }
@@ -151,10 +151,21 @@ impl FrameNode {
                 doc.preferences().resolve_color(self.style.fill),
             );
         }
-        if let Some(child) = self.child {
-            crate::paint::paint(doc, painter, rects, child);
-        }
+        self.paint_child(doc, painter, rects, rect);
         self.paint_outline(doc, painter, rect, |_| true);
+    }
+
+    fn paint_child(&self, doc: &Document, painter: &Painter, rects: &Rects, rect: Rect) {
+        let Some(child) = self.child else {
+            return;
+        };
+        match self.clip {
+            true => {
+                let within = painter.with_round_clip(rect, self.style.radius);
+                crate::paint::paint(doc, &within, rects, child);
+            }
+            false => crate::paint::paint(doc, painter, rects, child),
+        }
     }
 
     fn paint_outline(
@@ -302,6 +313,7 @@ impl Default for FrameNode {
             rotate: 0.0,
             opacity: 1.0,
             fade_edges: Sides::ZERO,
+            clip: false,
             collapsed: false,
             inert: false,
             surface: false,
@@ -444,7 +456,14 @@ impl Element for FrameNode {
             if self.moves {
                 doc.hold_child(child, content.min);
             }
-            crate::layout::layout(doc, painter, child, content.translate(self.laid_by), out);
+            let content = content.translate(self.laid_by);
+            match self.clip {
+                true => {
+                    let within = painter.with_clip_rect(outer.translate(self.laid_by));
+                    crate::layout::layout(doc, &within, child, content, out);
+                }
+                false => crate::layout::layout(doc, painter, child, content, out),
+            }
         }
     }
 
@@ -617,6 +636,7 @@ impl Element for FrameNode {
             ("rotate", self.rotate.to_string()),
             ("opacity", self.opacity.to_string()),
             ("fade edges", sides_label(self.fade_edges)),
+            ("clip", self.clip.to_string()),
         ]
     }
 
@@ -840,6 +860,12 @@ impl Document {
     pub fn set_frame_fade_edges(&mut self, frame: NodeOf<FrameNode>, edges: Sides) {
         if self.arena.get_as::<FrameNode>(frame).fade_edges != edges {
             self.arena.paint_mut_as::<FrameNode>(frame).fade_edges = edges;
+        }
+    }
+
+    pub fn set_frame_clip(&mut self, frame: NodeOf<FrameNode>, clip: bool) {
+        if self.arena.get_as::<FrameNode>(frame).clip != clip {
+            self.arena.get_mut_as::<FrameNode>(frame).clip = clip;
         }
     }
 

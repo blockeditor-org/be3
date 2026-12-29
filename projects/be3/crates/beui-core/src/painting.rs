@@ -6,7 +6,7 @@ use std::hash::{Hash as _, Hasher as _};
 pub use beui_paint_format::Group as PaintGroup;
 pub use beui_paint_format::{Cap, Join, PathCommand, PathShape, PathStroke, PathStyle};
 pub use beui_paint_format::{
-    Content, Fade, Frame, Glyph, Painting, Pixels, Placement, Primitive, RoundedRect,
+    Content, Fade, Frame, Glyph, Painting, Pixels, Placement, Primitive, Round, RoundedRect,
     ScreenPaintings, TextureKey, Triangle, Turn, Vertex, preview_key, previewed,
 };
 
@@ -104,7 +104,7 @@ pub fn painting(
 fn punched(items: &[Flat]) -> bool {
     items.iter().any(|item| match item {
         Flat::Shape(shape, _) => matches!(shape, crate::painter::Shape::Punch { .. }),
-        Flat::Group(_, inner) => punched(inner),
+        Flat::Group(_, inner) | Flat::Round(_, inner) => punched(inner),
     })
 }
 
@@ -144,7 +144,6 @@ struct Converting {
 }
 
 impl Converting {
-    #[allow(clippy::unnecessary_to_owned)] // the copy leaves self.holes free for the loop to punch more
     fn items(&mut self, items: Vec<Flat>, primitives: &mut Vec<Primitive>) -> Result<(), String> {
         let mut quads = Vec::new();
         let mut run = Vec::new();
@@ -153,17 +152,36 @@ impl Converting {
                 Flat::Shape(shape, fade) => run.push((shape, fade)),
                 Flat::Group(opacity, inner) => {
                     self.shapes(std::mem::take(&mut run), &mut quads, primitives)?;
-                    let mut grouped = Vec::new();
-                    let punched = self.holes.len();
-                    self.items(inner, &mut grouped)?;
-                    for hole in self.holes[punched..].to_vec() {
-                        *primitives = cut(std::mem::take(primitives), hole);
-                    }
+                    let grouped = self.held(inner, primitives)?;
                     primitives.extend(PaintGroup::primitive(opacity, grouped));
+                }
+                Flat::Round(round, inner) => {
+                    self.shapes(std::mem::take(&mut run), &mut quads, primitives)?;
+                    let round = rounding(round);
+                    let held = self.held(inner, primitives)?;
+                    primitives.extend(held.into_iter().map(|mut primitive| {
+                        primitive.rounds.insert(0, round);
+                        primitive
+                    }));
                 }
             }
         }
         self.shapes(run, &mut quads, primitives)
+    }
+
+    /// What `items` paint, whose punches cut what `beneath` paints too.
+    fn held(
+        &mut self,
+        items: Vec<Flat>,
+        beneath: &mut Vec<Primitive>,
+    ) -> Result<Vec<Primitive>, String> {
+        let mut held = Vec::new();
+        let punched = self.holes.len();
+        self.items(items, &mut held)?;
+        for hole in self.holes[punched..].to_vec() {
+            *beneath = cut(std::mem::take(beneath), hole);
+        }
+        Ok(held)
     }
 
     fn shapes(
@@ -425,6 +443,25 @@ fn placed_path(
         style,
         color: color.to_array(),
         seamed: path.seamed(),
+    }
+}
+
+fn rounding(round: crate::round::Round) -> Round {
+    let crate::round::Round {
+        rect: Rect { min, max },
+        corners,
+        rotation,
+    } = round;
+    Round {
+        rect: [min.x, min.y, max.x, max.y],
+        radii: corners.to_array(),
+        turn: match rotation.turns() {
+            true => Turn {
+                pivot: [rotation.pivot.x, rotation.pivot.y],
+                angle: rotation.angle,
+            },
+            false => Turn::NONE,
+        },
     }
 }
 

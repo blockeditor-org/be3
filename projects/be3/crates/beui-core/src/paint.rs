@@ -1069,6 +1069,15 @@ impl Fixed {
                     Group::Clip(rect) => {
                         self.parts(display, inner, at, clip.intersect(rect.translate(at)))
                     }
+                    Group::Round(round) => {
+                        let round = round.translate(at);
+                        for cut in round.cuts() {
+                            self.both(cut.intersect(clip));
+                        }
+                        self.faded += 1;
+                        self.parts(display, inner, at, clip.intersect(round.bounds()));
+                        self.faded -= 1;
+                    }
                     Group::Transform { offset, scale: 1.0 } => {
                         self.parts(display, inner, at + offset, clip)
                     }

@@ -400,6 +400,7 @@ pub fn Frame(
     #[prop(default = 0.0)] rotate: Prop<f32>,
     #[prop(default = 1.0)] opacity: Prop<f32>,
     #[prop(default = Sides::ZERO)] fade_edges: Prop<Sides>,
+    #[prop(default = false)] clip: Prop<bool>,
     #[prop(default = false)] inert: Prop<bool>,
     #[prop(default = false)] fill_insets: bool,
     children: Option<Child>,
@@ -426,6 +427,7 @@ pub fn Frame(
                 rotate
                 opacity
                 fade_edges
+                clip
                 inert
                 takes_insets
                 on_insets
@@ -447,6 +449,7 @@ pub fn Frame(
                 rotate
                 opacity
                 fade_edges
+                clip
                 inert
                 takes_insets
                 on_insets
