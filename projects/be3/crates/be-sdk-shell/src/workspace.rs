@@ -1730,6 +1730,7 @@ pub fn BlockTab(
             may_hide
             opens_in
             on_close={move || workspace.close(tab)}
+            on_add={move || workspace.go_to(Some(tab))}
         >
             <BlockPanel
                 workspace={workspace}
