@@ -1,7 +1,7 @@
 #[derive(
     Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, be_wasm_schema::Schema,
 )]
-#[schema(unfrozen, closed)]
+#[schema(frozen, closed)]
 pub enum Access {
     #[default]
     None,

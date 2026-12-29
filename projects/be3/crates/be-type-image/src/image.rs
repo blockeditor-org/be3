@@ -7,7 +7,7 @@ use be_block_content::{BlockMetadata, THUMBHASH, Thumbhash};
 use be_sdk_type_guest::BlobFile;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct ImageHeader {
     pub source_name: String,
     /// By the name until it was measured, then what the bytes are.

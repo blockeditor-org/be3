@@ -5,7 +5,7 @@ use be_wasm_schema::{Schema, Unknown, UnknownVariant};
 use uuid::Uuid;
 
 #[derive(Clone, Copy, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct CommitId(Hash);
 
 impl CommitId {
@@ -35,7 +35,7 @@ impl fmt::Display for CommitId {
 }
 
 #[derive(Clone, Copy, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct ChangeId(Uuid);
 
 impl ChangeId {
@@ -75,7 +75,7 @@ impl fmt::Debug for ChangeId {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub enum CommitKind {
     Autosave,
     Bookmark(String),
@@ -96,7 +96,7 @@ impl CommitKind {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct Commit {
     pub parents: Vec<CommitId>,
     pub manifest: Manifest,
@@ -128,7 +128,7 @@ pub struct Commit {
 /// A head of a block's signed log (`Commit::log_through`): its size and Merkle root, and the
 /// author's signature over them (`Statement::LogHead`).
 #[derive(Clone, Debug, PartialEq, Eq, Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub struct LogThrough {
     pub size: u64,
     pub root: [u8; 32],
@@ -137,7 +137,7 @@ pub struct LogThrough {
 
 /// Where in its session a seal stands (`Commit::sealed_through`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub struct SealedThrough {
     /// The run of the order that `sequence` counts in.
     pub run: Run,
@@ -153,7 +153,7 @@ pub struct SealedThrough {
 /// longer read) has a name of its own, and holds none of them. A later run of the same order
 /// holds everything numbered in the earlier ones, and what no number says: a head merged in.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub struct Run {
     pub order: u64,
     pub number: u64,
@@ -176,7 +176,7 @@ impl Run {
 /// devices may start one order from different commits, as a head written beside the session
 /// moves the block's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub struct Ordered {
     pub run: Run,
     pub sequence: u64,

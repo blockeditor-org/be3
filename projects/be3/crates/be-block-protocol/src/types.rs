@@ -167,7 +167,7 @@ pub struct BlockSummary {
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(frozen, closed)]
 pub enum KeyKind {
     Data,
     Scope,
@@ -225,7 +225,7 @@ pub struct SealedKey {
 
 /// A key change sealed for one contact, after an account took a new recovery phrase.
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct KeyChange {
     pub contact: AccountId,
     pub sealed: Vec<u8>,

@@ -25,7 +25,7 @@ use super::{
 /// older build must respect gets a row for its block, not a field here. What a newer build says
 /// here is kept with an operation that does not read, and gone from one this build writes again.
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, never_critical)]
+#[schema(frozen, never_critical)]
 pub struct Waits {
     pub block: Uuid,
     /// Whether it makes the block, which the server then does not have.
@@ -36,7 +36,7 @@ pub struct Waits {
 }
 
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, grows)]
+#[schema(frozen, grows)]
 enum KeptOp {
     Create(Creation),
     Publish(Pending),
@@ -90,14 +90,14 @@ impl Via<Op> for Waits {
 /// A value kept in the types this build has for it, which are not frozen: a build that has others
 /// goes without it, and what is made of that is said where it is read back.
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, drops_unknown = "only a build of the same types reads what it holds")]
+#[schema(frozen, drops_unknown = "only a build of the same types reads what it holds")]
 pub(super) struct OfBuild {
     /// None of nothing kept.
     kept: Option<Built>,
 }
 
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, drops_unknown = "only a build of the same types reads it")]
+#[schema(frozen, drops_unknown = "only a build of the same types reads it")]
 struct Built {
     /// The types `value` was written as (`types_of`).
     of: Hash,
@@ -165,7 +165,7 @@ impl Via<Option<be_block_protocol::Op>> for OfBuild {
 
 /// The keys a creation makes, and what each is sealed under.
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical, mirrors = KeySet)]
+#[schema(frozen, gains_critical, mirrors = KeySet)]
 pub(super) struct KeptKeys {
     #[schema(with = Vec<KeptKey>)]
     keys: Vec<KeyRow>,
@@ -175,7 +175,7 @@ pub(super) struct KeptKeys {
 
 /// A key of a block: a row of `Table::Key`.
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical, mirrors = KeyRow)]
+#[schema(frozen, gains_critical, mirrors = KeyRow)]
 pub(super) struct KeptKey {
     id: Uuid,
     block: Uuid,
@@ -185,7 +185,7 @@ pub(super) struct KeptKey {
 
 /// A key sealed under another: a row of `Table::Wrap`.
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical, mirrors = WrappedKey)]
+#[schema(frozen, gains_critical, mirrors = WrappedKey)]
 pub(super) struct KeptWrap {
     key: Uuid,
     #[schema(with = KeptUnder)]
@@ -197,7 +197,7 @@ pub(super) struct KeptWrap {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, grows, mirrors = WrappedBy)]
+#[schema(frozen, grows, mirrors = WrappedBy)]
 pub(super) enum KeptUnder {
     Key(Uuid),
     Account(Uuid),
@@ -205,7 +205,7 @@ pub(super) enum KeptUnder {
 
 /// What an app has an entry announce (`be_block_content::Announcement`).
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical, mirrors = Announcement)]
+#[schema(frozen, gains_critical, mirrors = Announcement)]
 pub(super) struct KeptAnnouncement {
     key: String,
     text: String,
@@ -215,7 +215,7 @@ pub(super) struct KeptAnnouncement {
 
 /// Why something was set aside. A reason only a newer build knows is one the server did not say.
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub(super) struct KeptAside(Kept<Aside>);
 
 impl Via<Aside> for KeptAside {
@@ -230,7 +230,7 @@ impl Via<Aside> for KeptAside {
 
 /// What a refusal said, as far as what is made of it here goes: any other code is `Unsaid`.
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub(super) enum KeptCode {
     Unsaid,
     AlreadyExists,

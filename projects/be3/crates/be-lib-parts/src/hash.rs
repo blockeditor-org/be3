@@ -3,7 +3,7 @@ use std::fmt;
 use sha2::{Digest, Sha256};
 
 #[derive(Clone, Copy, Eq, Hash, Ord, PartialEq, PartialOrd, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct Hash([u8; 32]);
 
 impl Hash {

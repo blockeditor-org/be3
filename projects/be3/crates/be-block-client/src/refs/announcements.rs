@@ -25,7 +25,7 @@ pub(crate) struct Waiting {
 
 /// An announcement as this device keeps it: its text sealed with the block's key.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub(crate) struct Made {
     pub(crate) key: String,
     pub(crate) sealed: Vec<u8>,

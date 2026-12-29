@@ -71,7 +71,7 @@ pub const LOG_SALT_BYTES: usize = 32;
 
 /// What an entry's payload seals.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, closed)]
+#[schema(frozen, closed)]
 pub(crate) enum Payload {
     /// What its author said.
     Said(Said),
@@ -89,7 +89,7 @@ impl Payload {
 /// whoever verifies it, so it keeps its shape for good: a variant for each way to write one, so what
 /// an importer signs never reads as something it said.
 #[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen, closed)]
+#[schema(frozen, closed)]
 enum Authored {
     /// `bytes` as the app `app` wrote them, which verify as no other app's, behind the salt.
     Said {
@@ -111,7 +111,7 @@ impl Authored {
 /// what its author signed commits to (`Said::hash`) so the signature tells nothing of a guessed
 /// payload to whoever lacks the block's key, even once the entry is redacted.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub struct Said {
     pub salt: [u8; LOG_SALT_BYTES],
     /// The payload as the app wrote it.
@@ -146,7 +146,7 @@ impl Said {
 /// An entry an import brings in: as it was written, with its place in the new block's log and the
 /// length of the history it is part of, which its importer signs with it.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, drops_unknown = "its importer signs the bytes it is sealed as, which travel as they were written")]
+#[schema(frozen, drops_unknown = "its importer signs the bytes it is sealed as, which travel as they were written")]
 pub(crate) struct ImportedEntry {
     pub place: u64,
     pub count: u64,
@@ -164,7 +164,7 @@ impl ImportedEntry {
 /// with what its author signed, so it verifies against the block it was written in
 /// (`Peer::verify_exported`) wherever the file goes.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct ExportedEntry {
     /// The organization and the block it was written in, which its signature binds.
     pub organization: Uuid,
