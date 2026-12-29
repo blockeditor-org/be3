@@ -7,27 +7,21 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::asked::{Asked, Task, asking};
+use crate::asked::{Task, asking};
 use crate::events::{Happened, ShellRequest};
-use crate::live::{Live, Subject, Told};
-use crate::network::{Request, Response};
+use crate::live::{Subject, Told};
 use crate::state::{Counted, Subscription};
 use crate::surface::DragHeard;
 use be_block_content::presence::PresenceKind;
 use be_lib_geometry::{Rect, Vec2};
-use be_lib_ready::{Pending, Ready};
 use be_sdk_api::DialogAnswer;
-use be_sdk_api::blocks::{BlockHistory, BlockSubject, BlockValue, HostingHere, OpenRequest};
+use be_sdk_api::blocks::{BlockSubject, BlockValue, HostingHere, OpenRequest};
 use be_sdk_api::host_services::guest as host_services;
-use be_sdk_api::network::guest as network;
-use be_sdk_api::ops::OpError;
 use be_sdk_api::shell_types::ShellMessage;
 use be_sdk_api::{
-    AccessLevel, AccessListing, AccountRole, ArtifactState, BlockCommand, BlockMember, BlockParent,
-    ChildContent, ChildId, ChildPlacement, ChildStatus, EditorInstanceId, EditorState, Failure,
-    FileSave, FitArea, Focus, HostPanel, HostView, HostWindowId, ImportedBlock, LinkBaseWatch,
-    Occluder, ParentView, PerformanceMeasurement, RevisionsPage, RoleWatch, Stepped, StoredHead,
-    ViewChange, ViewId, ViewPlacement, ViewState, ViewTarget, Watched,
+    BlockCommand, ChildContent, ChildId, ChildPlacement, ChildStatus, EditorInstanceId, EditorState, Failure,
+    Focus, HostPanel, HostView, HostWindowId, Occluder, ParentView, PerformanceMeasurement, StoredHead,
+    ViewChange, ViewId, ViewPlacement, ViewState, Watched,
 };
 pub use be_sdk_api::{BlockFilter, FileFilter, SavedFile};
 use be_sdk_type_guest::editor::{FromEditor, PeerPresence, Snapshot, ToEditor};
@@ -524,7 +518,7 @@ impl Host {
 
     /// What the app's manifest says this editor can do (`editors.<name>.capabilities`), such as
     /// whether the host gives it a camera (`pan_and_zoom`).
-    pub fn capabilities(&self) -> crate::EditorCapabilities {
+    pub(crate) fn capabilities(&self) -> crate::EditorCapabilities {
         *self.capabilities.borrow()
     }
 
@@ -1061,7 +1055,7 @@ impl Host {
         !self.heard_content.get() && self.followed.borrow().contains_key(&None)
     }
 
-    pub fn watch_content(&self, block: Uuid, content_type: Uuid) {
+    pub(crate) fn watch_content(&self, block: Uuid, content_type: Uuid) {
         self.watched_content
             .borrow_mut()
             .insert(block, content_type);
@@ -1108,7 +1102,7 @@ impl Host {
 
     /// Replaces `block`'s content with `content`, written content of `content_type`, as
     /// `replace_content` does with content it writes.
-    pub fn replace_written(
+    pub(crate) fn replace_written(
         &self,
         block: Uuid,
         content_type: Uuid,
@@ -1144,7 +1138,7 @@ impl Host {
         self.waker.wake();
     }
 
-    pub fn send_to_peers(
+    pub(crate) fn send_to_peers(
         &self,
         block: Option<Uuid>,
         to: Option<u64>,
@@ -1216,28 +1210,9 @@ impl Host {
         .flatten()
     }
 
-    pub fn pan_view(&self, delta: Vec2) {
-        self.tell(ShellMessage::ChangeView(ViewChange::Pan(delta)));
-    }
-
-    pub fn zoom_view(&self, factor: f32) {
-        self.tell(ShellMessage::ChangeView(ViewChange::Zoom(factor)));
-    }
-
-    pub(crate) fn show_view(&self, target: ViewTarget) {
-        self.tell(ShellMessage::ChangeView(ViewChange::Show(target)));
-    }
-
-    pub(crate) fn keep_fitted(&self, area: Option<FitArea>) {
-        self.tell(ShellMessage::ChangeView(ViewChange::KeepFitted(area)));
-    }
-
-    pub fn fit_view(&self) {
-        self.tell(ShellMessage::ChangeView(ViewChange::Fit));
-    }
-
-    pub(crate) fn pan_drag_view(&self) {
-        self.tell(ShellMessage::ChangeView(ViewChange::PanDrag));
+    /// Asks its host to move the camera.
+    pub(crate) fn change_view(&self, change: ViewChange) {
+        self.tell(ShellMessage::ChangeView(change));
     }
 
     pub(crate) fn shown_view(&self) -> Option<ViewId> {
@@ -1301,7 +1276,7 @@ impl Host {
         }
     }
 
-    pub fn set_chrome_shown(&self, chrome: bool) {
+    pub(crate) fn set_chrome_shown(&self, chrome: bool) {
         if self.chrome.replace(Some(chrome)) != Some(chrome) {
             self.changed();
         }
@@ -1332,7 +1307,7 @@ impl Host {
         self.menus_changed.take()
     }
 
-    pub fn frame_anchor(&self) -> Option<Rect> {
+    pub(crate) fn frame_anchor(&self) -> Option<Rect> {
         self.frame_anchor.get()
     }
 

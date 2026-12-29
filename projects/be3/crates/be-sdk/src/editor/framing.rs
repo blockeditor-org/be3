@@ -4,7 +4,7 @@ use std::sync::atomic::Ordering;
 
 use be_lib_geometry::{Rect, Vec2};
 use be_lib_stable_hash::HashSet;
-use be_sdk_api::FitArea;
+use be_sdk_api::{FitArea, ViewChange};
 use uuid::Uuid;
 
 use super::{ChildState, ContentCache, OwnedEditor, PlacedChild, PointScale};
@@ -75,11 +75,7 @@ impl Surface {
     }
 
     pub fn keep_fitted(&self, area: Option<FitArea>) {
-        self.0.host().keep_fitted(area);
-    }
-
-    pub(crate) fn fit_view(&self) {
-        self.0.host().fit_view();
+        self.0.host().change_view(ViewChange::KeepFitted(area));
     }
 
     /// For a toolkit: `take`, which calls `begin_frame`, takes the turns of an editor nothing shows

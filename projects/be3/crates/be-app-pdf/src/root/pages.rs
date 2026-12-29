@@ -2,7 +2,7 @@ use std::cell::RefCell;
 
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::{Image, Rect, Vec2};
-use be_sdk_beui::{ContentProjection, Payload, PerformanceReporter, Waker};
+use be_sdk_beui::{ContentProjection, Editor, Payload, PerformanceReporter, Waker};
 
 use crate::pane::Pane;
 

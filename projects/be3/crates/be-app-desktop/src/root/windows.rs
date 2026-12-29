@@ -8,6 +8,7 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Align, Direction, Extent, NodeId, Rect};
+use be_sdk_beui::desktop::Desktop;
 use be_sdk_shell::{END_PROGRAM, Workspace};
 
 use super::picker::PickButton;

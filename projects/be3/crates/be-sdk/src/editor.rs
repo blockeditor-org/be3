@@ -1,14 +1,14 @@
-use be_lib_stable_hash::{HashMap, HashSet};
+use be_lib_stable_hash::HashMap;
 use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 
 use be_block_content::presence::{ChannelKind, PresenceKind};
 use be_block_content::{EditorViewContent, ViewStateKind};
 use be_lib_geometry::{CanvasView, Pos2, Rect, Vec2};
-use be_sdk_api::{ChildContent, FitArea, HostPanel, HostWindowId, ViewTarget};
+use be_sdk_api::{ChildContent, HostPanel, HostWindowId, ViewChange, ViewTarget};
 use uuid::Uuid;
 
 use crate::state::Subscription;
@@ -499,12 +499,13 @@ impl Editor {
     }
 
     pub fn pan(&self, delta: Vec2) {
-        self.host().pan_view(delta / self.ratio());
+        let change = ViewChange::Pan(delta / self.ratio());
+        self.host().change_view(change);
     }
 
     /// Zooms by `factor` from where the camera looks, or goes to: a step of zooming in or out.
     pub fn zoom(&self, factor: f32) {
-        self.host().zoom_view(factor);
+        self.host().change_view(ViewChange::Zoom(factor));
     }
 
     /// Zooms to `scale`, what is in the middle of the content staying there.
@@ -519,15 +520,15 @@ impl Editor {
     /// scale the camera has or goes to.
     pub(crate) fn show_at(&self, at: Pos2, world: Pos2, scale: Option<f32>) {
         let ratio = self.ratio();
-        self.host().show_view(ViewTarget {
+        self.host().change_view(ViewChange::Show(ViewTarget {
             world: Pos2::new(world.x / ratio, world.y / ratio),
             at: Pos2::new(at.x / ratio, at.y / ratio),
             scale,
-        });
+        }));
     }
 
     pub fn pan_drag(&self) {
-        self.host().pan_drag_view();
+        self.host().change_view(ViewChange::PanDrag);
     }
 
     pub fn reveal(&self, target: Rect) {

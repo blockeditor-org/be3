@@ -1,5 +1,5 @@
 use be_lib_geometry::{Pos2, Rect, Vec2};
-use be_sdk_api::FitArea;
+use be_sdk_api::{FitArea, ViewChange};
 
 use super::Editor;
 use crate::surface::Surface;
@@ -48,7 +48,7 @@ impl Surface {
         let state = self.0.state();
         let shown = &state.shown;
         if shown.chrome.get() && shown.placed_content.get().is_none() {
-            self.fit_view();
+            state.host.change_view(ViewChange::Fit);
             return;
         }
         let (Some(fit), Some(world)) = (fit, shown.world.get()) else {

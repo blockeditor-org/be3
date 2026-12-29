@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 
-use be_sdk_beui::be_block_content::BlockMetadata;
 use be_sdk_beui::be_block_content::ObjectId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::{

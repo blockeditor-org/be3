@@ -1,4 +1,3 @@
-use be_sdk_beui::testing::Host;
 use std::collections::{BTreeMap, VecDeque};
 
 use be_sdk_api::Failure;

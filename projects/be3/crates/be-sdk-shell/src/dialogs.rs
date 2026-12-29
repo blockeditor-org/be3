@@ -13,6 +13,7 @@ use be_sdk_beui::{
     AccessLevel, AccessListing, ChildId, ChildMode, ChildState, ExportRequest, LinkAdmits,
     SettingsExt, ShareLink, Subregion, SubregionContent,
 };
+use be_sdk_beui::shell::Shell;
 use uuid::Uuid;
 
 use super::program::END_PROGRAM;

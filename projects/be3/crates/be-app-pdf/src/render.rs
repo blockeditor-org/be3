@@ -5,7 +5,7 @@ use std::{
 };
 
 use be_sdk_beui::{
-    PerformanceReporter, Waker,
+    Editor, PerformanceReporter, Waker,
     beui::{Image, Pos2, Vec2},
     frame_time,
 };

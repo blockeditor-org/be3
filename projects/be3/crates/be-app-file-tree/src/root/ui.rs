@@ -6,7 +6,7 @@ use be_lib_stable_hash::{HashMap, HashSet};
 use beui::Overflow;
 
 use be_sdk_beui::be_block::{WORKSPACE_TYPE, settings::Settings};
-use be_sdk_beui::be_block_content::{BlockMetadata, Root, VIEW_TYPE};
+use be_sdk_beui::be_block_content::{Root, VIEW_TYPE};
 use be_sdk_beui::be_sdk_ui::{BlockTypes, bytes_label};
 use be_sdk_beui::beui::clipboard::{Blocks, ClipBlock, ClipFormat as _, formats};
 use be_sdk_beui::beui::drag::Carry;

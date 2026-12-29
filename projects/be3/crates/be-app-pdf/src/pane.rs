@@ -1,7 +1,7 @@
 use std::time::Instant;
 
 use be_sdk_beui::{
-    PerformanceReporter, Waker,
+    Editor, PerformanceReporter, Waker,
     beui::{Image, Pos2, Rect, Vec2},
 };
 

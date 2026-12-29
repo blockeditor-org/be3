@@ -14,6 +14,7 @@ use be_sdk_beui::beui::reactive::toggle_keyboard;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Pos2, Rect, Vec2};
+use be_sdk_beui::desktop::Desktop;
 use be_sdk_beui::{HostDisplay, SettingsExt, utc_offset};
 use be_sdk_shell::{SHELL_BARS, Workspace};
 

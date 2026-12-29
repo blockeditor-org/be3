@@ -2,7 +2,7 @@ use super::*;
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::testing::Host;
 use be_sdk_beui::testing::{self, GraphCommand};
-use be_sdk_beui::{BeuiRoot, Creation};
+use be_sdk_beui::BeuiRoot;
 use be_type_infinite_canvas::CanvasContent;
 use be_type_infinite_canvas::CanvasShape;
 

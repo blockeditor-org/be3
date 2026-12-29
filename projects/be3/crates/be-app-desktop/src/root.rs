@@ -23,6 +23,7 @@ use be_sdk_beui::beui::dock::{DockNode, DockPane, DockWindow, DockWindowOpening,
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Vec2, vec2};
+use be_sdk_beui::desktop::Desktop;
 use be_sdk_beui::{Editor, EditorExt, Loaded};
 use be_sdk_beui::{HostPanel, HostWindowId};
 use be_sdk_shell::{

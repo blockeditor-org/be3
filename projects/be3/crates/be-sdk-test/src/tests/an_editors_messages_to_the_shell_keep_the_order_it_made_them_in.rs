@@ -17,7 +17,7 @@ impl BeuiRoot for OrderRoot {
         dialog.close(DialogAnswer::Dismissed);
         editor.pan(Vec2::new(1.0, 0.0));
         dialog.close(DialogAnswer::Accepted);
-        Surface::of(editor).fit_view();
+        Surface::of(editor).fit_now(None);
         dialog.close(DialogAnswer::Dismissed);
         editor.request_paste();
         Surface::of(editor).leave_frame();
