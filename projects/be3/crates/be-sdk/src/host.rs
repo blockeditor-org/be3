@@ -671,8 +671,8 @@ impl EditorHost {
         self.changed();
     }
 
-    /// Runs `run` with the size a person gave the editor where it is embedded: the last of those
-    /// given between two turns.
+    /// Runs `run` with the size a person gave the editor where it is embedded: only the last
+    /// between two turns.
     pub fn on_resized(&self, run: impl Fn(Vec2) + 'static) -> Subscription {
         self.happened.resizes.on(run)
     }
@@ -2588,8 +2588,8 @@ impl EditorHost {
     }
 
     /// Tells the callbacks of what happened (`Happened`), at the end of the editor's turn.
-    pub(crate) fn tell_happened(&self) {
-        self.happened.tell();
+    pub(crate) fn tell_happened(&self, settle: fn()) {
+        self.happened.tell(settle);
     }
 
     pub fn defer_changes_unless(&self, ready: impl Fn() -> bool + 'static) {

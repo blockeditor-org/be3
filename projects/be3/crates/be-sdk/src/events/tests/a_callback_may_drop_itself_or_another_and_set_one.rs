@@ -22,7 +22,7 @@ fn a_callback_may_drop_itself_or_another_and_set_one() {
 
     events.came(1);
     events.came(2);
-    events.tell();
+    events.tell(|| {});
     assert_eq!(
         heard.take(),
         [('a', 1), ('c', 2)],

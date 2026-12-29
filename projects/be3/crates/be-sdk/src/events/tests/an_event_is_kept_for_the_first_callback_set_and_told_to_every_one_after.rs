@@ -4,7 +4,7 @@ use super::*;
 fn an_event_is_kept_for_the_first_callback_set_and_told_to_every_one_after() {
     let (events, heard) = (Events::default(), Heard::default());
     events.came(1);
-    events.tell();
+    events.tell(|| {});
     events.came(2);
 
     let first = events.on(note(&heard, 'a'));
@@ -14,12 +14,12 @@ fn an_event_is_kept_for_the_first_callback_set_and_told_to_every_one_after() {
 
     events.came(3);
     assert_eq!(heard.take(), [], "told in the editor's turn");
-    events.tell();
+    events.tell(|| {});
     assert_eq!(heard.take(), [('a', 3), ('b', 3)]);
 
     drop((first, second));
     events.came(4);
-    events.tell();
+    events.tell(|| {});
     let _third = events.on(note(&heard, 'c'));
     assert_eq!(
         heard.take(),

@@ -31,7 +31,7 @@ fn an_app_asked_to_put_away_answers_once_its_editors_sent_what_they_held() {
     let editor = EditorCore::new(editor_host.clone(), Uuid::from_u128(8));
     let _ = editor.view_content().map(|view| view.pump());
     editor_host.set_content_of(view, HostContent::of(&EditorView::document(None)));
-    editor.begin_frame();
+    editor.begin_frame(|| {});
     editor.set_view_state(Some(&Stood(1)));
     editor_host.settle_view_state();
     editor.set_view_state(Some(&Stood(2)));

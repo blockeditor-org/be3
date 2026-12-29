@@ -541,7 +541,7 @@ impl EditorCore {
         }
     }
 
-    pub fn begin_frame(&self) {
+    pub fn begin_frame(&self, settle: fn()) {
         let inner = &self.0;
         let ratio = self.ratio();
         let rescaled = inner.seen_ratio.replace(Some(ratio)) != Some(ratio);
@@ -585,7 +585,7 @@ impl EditorCore {
             inner.children.follow(host);
         }
         if pushed {
-            host.tell_happened();
+            host.tell_happened(settle);
         }
     }
 

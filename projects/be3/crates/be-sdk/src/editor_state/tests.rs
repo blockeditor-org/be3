@@ -54,7 +54,7 @@ impl Fixture {
     /// next is asked for.
     fn frame(&mut self, after: Duration, scrolled: Option<u32>) -> Option<Duration> {
         crate::clock::step(after);
-        self.editor.begin_frame();
+        self.editor.begin_frame(|| {});
         if let Some(scrolled) = scrolled {
             self.editor.set_view_state(Some(&Scrolled(scrolled)));
         }
