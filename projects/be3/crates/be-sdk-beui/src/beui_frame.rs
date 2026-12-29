@@ -132,10 +132,7 @@ pub(crate) fn FrameChrome(
             untrack(|| releasing.release());
         }
     });
-    let shown_in = create_memo(move || {
-        palette.track();
-        docked.presenting(&host)
-    });
+    let shown_in = create_memo(move || docked.presenting(&host));
     provide_context(crate::popover::PopoverWindow(shown_in));
     let escaping = exit_writer.clone();
     on_key(

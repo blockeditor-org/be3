@@ -33,7 +33,7 @@ fn a_file_chosen_in_the_picker_answers_the_pick() {
             block_type: SHOWN_TYPE,
             linked: true,
             name: Some("Budget".to_owned()),
-            placed: false,
+            placed: None,
             at: None,
         }))]
     );

@@ -26,7 +26,10 @@ fn budgets() -> Vec<u8> {
             Some(0),
             &year.to_string(),
         ));
-        blocks.push(saved(TextContent::CONTENT_TYPE, Some(folder), "Budget"));
+        blocks.push(SavedBlock {
+            content: Some(TextContent::default().encode()),
+            ..saved(TextContent::CONTENT_TYPE, Some(folder), "Budget")
+        });
     }
     for folder in 0..blocks.len() {
         if blocks[folder].block_type != FolderContent::CONTENT_TYPE {

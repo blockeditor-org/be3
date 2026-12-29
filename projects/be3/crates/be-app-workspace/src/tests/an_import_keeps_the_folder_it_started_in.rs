@@ -57,7 +57,7 @@ fn an_import_keeps_the_folder_it_started_in() {
             block_type: SHOWN_TYPE,
             linked: false,
             name: Some("Notes".to_owned()),
-            placed: true,
+            placed: Some(BlockParent::Root),
             at: None,
         }))]
     );

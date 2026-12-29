@@ -45,7 +45,7 @@ fn child_statuses_round_trip() {
                 block_type: Uuid::from_bytes([8; 16]),
                 linked: true,
                 name: Some("Notes".to_owned()),
-                placed: false,
+                placed: None,
                 at: None,
             }))),
             title: None,

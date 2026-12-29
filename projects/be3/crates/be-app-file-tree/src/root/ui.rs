@@ -1361,15 +1361,19 @@ fn picker(
     let phone = phone_layout();
     let picked: Picked = std::rc::Rc::new(move |picked, parent| {
         let block_type = picked.block_type;
+        // One made lies where the picker put it, which may be a folder gone into.
+        let into = picked.placed.unwrap_or(BlockParent::Block(parent));
         let container = editor.block_types().get().press(block_type) == Press::Zoom;
         if picked.wants_a_name() && (container || !phone.get_untracked()) {
-            renaming.rename_when_shown(picked.block_id, Some(parent));
+            renaming.rename_when_shown(picked.block_id, into.block());
         }
         // One the picker put there stays, and is taken back by deleting it, while it is there.
-        let into = BlockParent::Block(parent);
         let change = host.place_block(picked.block_id, block_type, into, picked.linked);
         history.changed(vec![change]);
-        host.open_block_via(picked.block_id, block_type, parent);
+        match into.block() {
+            Some(folder) => host.open_block_via(picked.block_id, block_type, folder),
+            None => host.open_block(picked.block_id, block_type),
+        }
     });
     Picker {
         inner: store(PickerInner { picked, collection }),
