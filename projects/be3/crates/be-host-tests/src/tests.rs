@@ -252,6 +252,7 @@ mod files_dragged_off_a_panel_in_space_are_no_longer_over_its_window;
 mod files_dropped_on_a_program_are_the_programs;
 mod fit_on_an_active_child_fits_its_content_in_its_view;
 mod floats_a_window_the_desktop_opens;
+mod glass_lies_under_a_menu_an_app_opens;
 mod going_back_from_the_add_pickers_location_page_draws_the_menu_and_its_card_in_the_same_frame;
 mod going_back_from_the_add_pickers_location_page_grows_the_menu_again;
 mod hands_a_canvas_frame_to_the_editor_on_it;
@@ -326,6 +327,7 @@ mod on_a_phone_back_from_more_blocks_goes_to_the_menu_as_its_back_button_does;
 mod on_a_phone_back_leaves_each_document_opened_from_the_files;
 mod on_a_phone_every_kind_of_page_runs_on_beneath_the_bar;
 mod on_a_phone_find_in_a_text_opens_the_keyboard;
+mod on_a_phone_glass_lies_under_the_docks_bar_and_a_texts;
 mod on_a_phone_no_app_steps_as_a_page_slides_back;
 mod on_a_phone_on_its_side_a_bar_is_clear_of_the_cutout_and_the_page_beneath_it;
 mod on_a_phone_pages_run_on_beneath_the_bar;
@@ -814,6 +816,16 @@ fn open_settings(host: &mut HostTest) {
     host.click("#file-tree.host-menu");
     host.click("#host.menu.settings");
     host.wait("#settings.display");
+}
+
+/// Has the host draw glass, which it leaves out by itself where software draws it.
+fn turn_glass_on(host: &mut HostTest) {
+    open_settings(host);
+    host.click("#settings.display");
+    host.run(&["find", "#display.glass", "reveal"]);
+    host.click("#display.glass");
+    host.click("ListBoxOption \"On\"");
+    host.wait("Glass now applies on your devices");
 }
 
 fn open_the_desktops_settings(host: &mut HostTest) {
