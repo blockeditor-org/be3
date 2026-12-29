@@ -481,10 +481,10 @@ of the page over it (`DockHeldSize`, `State::size_held`); in or over a tab of se
 laid out for each place instead. It is clipped by the pane as it moves, and once dropped has the size it comes
 to rest at, though the pane has yet to spring there (`Springing`). Its bars go with the edge they are at, laid
 out once for the length they have where the pane comes to rest (`rest_growth`), carried or dropped, so they
-are seen as the drop leaves them; what they cover of the panel is as it was until all is at rest. The root
-holds back where the screens in it are meanwhile (`DockHostLayout::carries`, `Embedding::place_carried`), a
-tab gliding home, a gap closing in a bar and a stacked page that slides counted with the panes (`moving`). So
-no app or program in it lays out or draws a panel until the drop commits, and once then, and a bar once for
+are seen as the drop leaves them; what they cover of the panel is as it was until all is at rest: a
+tab gliding home, a gap closing in a bar and a stacked page that slides count with the panes (`moving`). An
+app whose screens only move meanwhile is not stepped for it (projects/be3/guides/apps/children.md, Under a
+root). So no app or program in it lays out or draws a panel until the drop commits, and once then, and a bar once for
 each place; a panel dropped into another pane moves there through its `Kept`, built once, and an app in it is
 placed at its new size once, never unplaced on the way (a window resized mid-carry resizes its panels only
 then too); its docked tool bars are the pane's and move with it. Nothing is said in words but to a screen

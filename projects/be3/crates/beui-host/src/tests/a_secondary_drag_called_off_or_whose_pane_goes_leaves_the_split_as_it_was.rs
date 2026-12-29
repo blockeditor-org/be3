@@ -49,13 +49,11 @@ fn a_secondary_drag_called_off_or_whose_pane_goes_leaves_the_split_as_it_was() {
         harness.frame(vec![Input::PointerMoved(from + vec2(60.0, 0.0))]);
         harness.frame(Vec::new());
         assert_eq!(width(harness), was + 60.0);
-        assert!(host.carries());
     };
 
     drag(&mut harness);
     harness.frame(vec![Input::PointersCancelled]);
     harness.settle();
-    assert!(!host.carries(), "called off");
     assert_eq!(width(&harness), was);
 
     drag(&mut harness);
@@ -66,6 +64,5 @@ fn a_secondary_drag_called_off_or_whose_pane_goes_leaves_the_split_as_it_was() {
     state.remove(second);
     host.restore(state);
     harness.settle();
-    assert!(!host.carries(), "gone with its pane");
     assert_eq!(width(&harness), was);
 }

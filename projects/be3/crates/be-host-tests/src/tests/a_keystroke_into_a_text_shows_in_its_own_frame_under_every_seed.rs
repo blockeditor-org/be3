@@ -33,8 +33,8 @@ fn a_keystroke_into_a_text_shows_in_its_own_frame_under_every_seed() {
     assert_eq!(
         counts,
         // The first has the store begin to time how long it stays unsaved, a step of its own that
-        // the frame waits for while the clock is stopped.
-        [(1, PASSES + 1, 0), (1, PASSES, 0), (1, PASSES, 0)],
+        // the frame waits for while the clock is stopped, and that outlasts the apps' drawing.
+        [(1, PASSES + 2, 0), (1, PASSES, 0), (1, PASSES, 0)],
         "frames for each keystroke until settled, the root's passes in them, and how late it shows"
     );
     host.wait("Notes!?!");
