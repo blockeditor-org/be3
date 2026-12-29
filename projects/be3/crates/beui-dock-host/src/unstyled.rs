@@ -2189,9 +2189,6 @@ pub(crate) struct DockConfig {
     pub(crate) displays: Signal<Vec<DockDisplay>>,
     pub(crate) works: Signal<HashMap<usize, Rect>>,
     pub(crate) areas: Memo<Vec<DockArea>>,
-    pub(crate) dragged_window: Signal<Option<(SurfaceId, Rect)>>,
-    pub(crate) dragged_splits: Signal<Vec<(SplitId, SplitSize)>>,
-    pub(crate) moving: Signal<usize>,
     pub(crate) holding_page: Signal<bool>,
     pub(crate) lingering: Signal<Vec<TabId>>,
     pub(crate) bar_band: Option<RenderFn<DockBarBandHandle, NodeId>>,
@@ -2267,9 +2264,6 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         displays,
         works,
         areas,
-        dragged_window,
-        dragged_splits,
-        moving,
         holding_page,
         lingering,
         bars_away,
@@ -2278,6 +2272,7 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         tab_key,
     } = config;
     let dock_rect = dock_rect_held.read_only();
+    let moving = create_signal(0);
     let outer = create_signal(Vec2::ZERO);
     let mode = create_memo(move || {
         let size = outer.get();
@@ -2415,8 +2410,8 @@ pub(crate) fn Dock(config: DockConfig) -> NodeId {
         bar_band: bar_band
             .unwrap_or_else(|| RenderFn::new(|handle: DockBarBandHandle| handle.body)),
         lifting: Lifting::new(state, names, carried_bar, shown_bar),
-        dragged_window,
-        dragged_splits,
+        dragged_window: create_signal(None),
+        dragged_splits: create_signal(Vec::new()),
         moving,
         holding_page,
         lingering,
