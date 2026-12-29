@@ -816,6 +816,7 @@ sends it. `Peer::write` does both.
   `Peer::history` answers offline with the history the device holds, walked
   from the server's head as last heard (`history_held`): it can hold commits
   the server has since pruned, where online it lists only what the server keeps.
+  It is newest first either way.
   Sharing, access, members, invites, agents, contacts and pairing need the
   server.
 - **A local account** (`Peer::local`; projects/be3/guides/hosting.md, Local accounts and the default server) has no server:

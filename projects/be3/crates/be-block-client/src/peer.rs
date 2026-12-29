@@ -5659,7 +5659,8 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// The block's history the server keeps, or offline the part of it this device holds
-    /// (`history_held`). Listed again, it asks only for what changed since the last listing.
+    /// (`history_held`), newest first either way. Listed again, it asks only for what changed
+    /// since the last listing.
     pub async fn history(&self, block: Uuid) -> Result<Vec<HistoryEntry>, ClientError> {
         let since = self
             .listed_histories

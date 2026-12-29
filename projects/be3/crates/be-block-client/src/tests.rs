@@ -179,6 +179,7 @@ mod a_head_another_account_made_up_leaves_the_log_writable;
 mod a_held_history_lists_a_commit_fetched_after_a_listing_missed_it;
 mod a_held_history_lists_again_what_a_head_moved_away_from_and_back_to;
 mod a_held_history_lists_both_sides_of_a_merge;
+mod a_history_is_listed_newest_first_online_and_offline;
 mod a_history_listed_again_as_commits_arrive_is_the_whole_history;
 mod a_history_listed_as_it_thins_matches_one_listed_whole;
 mod a_history_listing_lets_go_of_the_least_recently_listed_alone;
@@ -792,13 +793,14 @@ async fn listed(peer: &Peer<MemoryStore>, block: Uuid) -> Vec<(be_block_commit::
         .collect()
 }
 
-/// `commits`, oldest first, with `head` marked: a history as `listed` lists it.
+/// `commits`, oldest first, as `listed` lists them: newest first, with `head` marked.
 fn marked(
     commits: &[be_block_commit::CommitId],
     head: be_block_commit::CommitId,
 ) -> Vec<(be_block_commit::CommitId, bool)> {
     commits
         .iter()
+        .rev()
         .map(|commit| (*commit, *commit == head))
         .collect()
 }
