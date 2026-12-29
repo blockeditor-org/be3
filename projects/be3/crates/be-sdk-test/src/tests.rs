@@ -190,6 +190,11 @@ fn settings_named_here<A: BeuiRoot + AppEditor>(
         SettingsProfile::CONTENT_TYPE,
         BlockParent::Block(settings),
     ));
+    store.add_block(BlockInfo::new(
+        held,
+        DisplaySettings::CONTENT_TYPE,
+        BlockParent::Block(profile),
+    ));
     let mut own = SettingsContent::default();
     own.apply(&Settings::add_profile(client, profile));
     store.hold(Some(settings), own);
