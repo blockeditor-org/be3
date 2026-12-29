@@ -30,7 +30,13 @@ fn the_bar_of_a_stacked_dock_keeps_its_glass_as_its_switcher_opens_and_closes() 
         assert_eq!(glass(&stack), still, "opening, {frame} frames on");
         stack.harness.frame(Vec::new());
     }
-    let sheets = |stack: &Stack| stack.harness.document().find_test_ids("sheet.outside").len();
+    let sheets = |stack: &Stack| {
+        stack
+            .harness
+            .document()
+            .find_test_ids("sheet.outside")
+            .len()
+    };
     assert_eq!(sheets(&stack), 1, "the switcher is open");
     let outside = stack.harness.rect(stack.harness.find("sheet.outside"));
     stack.harness.touch(TouchPhase::Start, outside.center());

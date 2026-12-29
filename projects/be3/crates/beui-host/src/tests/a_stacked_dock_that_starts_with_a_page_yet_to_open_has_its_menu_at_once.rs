@@ -37,7 +37,8 @@ fn a_stacked_dock_that_starts_with_a_page_yet_to_open_has_its_menu_at_once() {
     harness.settle();
     let cuts = |harness: &Harness| -> Vec<Rect> {
         let panes = harness.document().effect_panes(WindowId::MAIN);
-        let cut = |pane: &beui::EffectPane| GlassLook::of(&pane.params).is_some_and(|look| look.cut);
+        let cut =
+            |pane: &beui::EffectPane| GlassLook::of(&pane.params).is_some_and(|look| look.cut);
         let panes = panes.into_iter().filter(|(_, pane)| cut(pane));
         panes.map(|(_, pane)| pane.rect).collect()
     };

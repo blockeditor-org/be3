@@ -72,7 +72,10 @@ fn on_a_phone_a_document_slides_in_and_shows_its_body_and_tools_at_once() {
         let tree = host.tree();
         assert_eq!(left(&tree, "#dock.stack"), Some(8.0), "{tree}");
         let back = left(&tree, "#dock.back");
-        assert!(back.is_none_or(|back| back <= 8.0), "it goes with the page: {tree}");
+        assert!(
+            back.is_none_or(|back| back <= 8.0),
+            "it goes with the page: {tree}"
+        );
     }
     host.pause(600);
     host.wait("TreeItem \"A line of the text.\"");
