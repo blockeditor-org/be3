@@ -63,10 +63,10 @@ fn frosted() -> GlassLook {
     }
 }
 
-/// The left edge, at `left`, of a page as high as the picture.
-fn page_edge(left: f32) -> GlassPane {
+/// The edge on `side` of a page as high as the picture, 2 wide from `left`.
+fn page_edge(left: f32, side: GlassSide) -> GlassPane {
     let look = GlassLook {
-        only: Some(GlassSide::Left),
+        only: Some(side),
         hang: GlassHang::Page(0.0),
         ..plate()
     };
