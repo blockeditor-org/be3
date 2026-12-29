@@ -130,7 +130,7 @@ pub struct Document {
     /// The effect its window's host draws, as it last painted for.
     pub(crate) painted_effect: Option<&'static str>,
     reports: Vec<Box<dyn FnOnce()>>,
-    invalidated: Vec<NodeId>,
+    pub(crate) invalidated: Vec<NodeId>,
     interaction_done: Option<Rc<dyn Fn()>>,
     laid_out: Option<Rc<dyn Fn()>>,
     laid_out_again: bool,
