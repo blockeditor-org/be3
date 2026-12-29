@@ -50,7 +50,7 @@ fn a_window_is_larger_than_its_page_by_its_title_bar_at_any_text_size_and_pointe
             PreferenceSource::System,
             PreferenceLayer {
                 pointer: Some(pointer),
-                text_scale: Some(TextScale::new(scale)),
+                system_text: Some(TextScale::new(scale)),
                 ..PreferenceLayer::EMPTY
             },
         );

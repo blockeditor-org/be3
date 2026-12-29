@@ -44,7 +44,7 @@ fn a_headings_marks_are_never_cut_at_the_edge_and_hang_beside_the_text_with_room
         harness.context().preferences().set_layer(
             PreferenceSource::System,
             PreferenceLayer {
-                text_scale: Some(TextScale::new(scale)),
+                system_text: Some(TextScale::new(scale)),
                 ..PreferenceLayer::EMPTY
             },
         );

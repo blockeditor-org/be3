@@ -12,7 +12,9 @@ use crate::material::{Material, Pane, unavailable};
 use crate::row::{RowFace, RowSize, RowTrailing};
 use crate::scroll::Scroll;
 use crate::sheet::AnchoredSheet;
-use crate::text::{Icon, Text, TextColor, TextSize, Weight, provide_on_glass, use_text_room};
+use crate::text::{
+    Icon, Text, TextColor, TextSize, Weight, provide_on_glass, use_icon_size, use_mark_size,
+};
 use crate::theme::{use_tap_height, use_tap_room};
 use crate::tokens::{CornerSet, Length, Padding, Size, Space, Stroke};
 use beui_components_unstyled as unstyled;
@@ -413,7 +415,7 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
 
 #[component]
 fn GlyphSlot(glyph: Prop<Option<Glyph>>, color: Prop<TextColor>) -> NodeId {
-    let width = use_text_room(Size::Custom(TextSize::Base.icon_px()));
+    let width = use_icon_size(TextSize::Base);
     view! {
         <Frame width>
             <Text align=TextAlign::Center>
@@ -449,6 +451,7 @@ pub(crate) fn MenuTreeLead(
     chevron: Size,
 ) -> DynamicSegment<ListItem> {
     let indent = indent.px();
+    let chevron = use_mark_size(chevron);
     let expanded = expanded.memo();
     let glyph = create_memo(move || match expanded.get() {
         Some(true) => Some(ICON_CHEVRON_DOWN),

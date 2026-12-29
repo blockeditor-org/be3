@@ -14,6 +14,8 @@ fn enabling_touch_emulation_in_the_inspector_does_not_paint_a_pointer() {
     assert!(harness.touch_emulation());
 
     let output = harness.frame(vec![]);
+    let laid_out_for = harness.context().preferences().current().pointer;
+    assert_eq!(laid_out_for, crate::MainPointer::Coarse);
     assert!(!output.main().shapes().iter().any(|shape| matches!(
         shape,
         crate::painter::Shape::Rect {

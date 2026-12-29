@@ -569,12 +569,13 @@ fn TypeScale() -> NodeId {
 #[sample]
 #[component]
 fn TextSizes() -> NodeId {
+    let scale = use_text_scale();
     view! {
         <List spacing=SECTION_SPACING>
             <ForEach value={TextSize::ALL.to_vec()}>|size: TextSize|
                 <Text size>
                     <Icon glyph=ICON_TYPE />
-                    {format!("{} {}", size.name(), size.px())}
+                    {move || format!("{} {}", size.name(), size.at(scale.get()))}
                 </Text>
             </ForEach>
         </List>
