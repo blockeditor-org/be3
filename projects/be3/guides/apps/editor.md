@@ -287,14 +287,9 @@ session is locked, a dialog is open or onboarding shows. A containing app
 takes a chord ahead of what it contains with a window capture action
 (projects/be3/guides/beui_keyboard.md).
 
-`open-palette(instance, blocks)` is quick open: the workspace's Ctrl+K (whatever
-in it has the focus but a terminal) asks for it, and the palette lists the
-blocks the stack's instance finds for what is typed (`stack.find-blocks`,
-be-host-blocks' `quick_open`: the blocks an editor shows whose names or
-folders match, of all the account may view, then the search index's hits, or
-with nothing typed the graph's blocks, open ones first;
-projects/be3/guides/blocks/host.md, "The table of names" and "Search"), and opens the one chosen as that editor asked to (`stack.open-block`). The workspace's other commands (Settings, Show files, New file) are its
-own actions, and the tab keys and Split right, Split down and Close tab are
+The workspace's Ctrl+K, whatever in it has the focus but a terminal, is an action of its own:
+it opens the block picker to go to a file (projects/be3/guides/apps/host_services.md, Picking a block). Its other commands (Settings, Show files, New file) are
+actions too, and the tab keys and Split right, Split down and Close tab are
 beui-dock-host's (projects/be3/guides/beui/docking.md).
 
 ## Accessibility

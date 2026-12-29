@@ -285,7 +285,13 @@ copy (`copy_blocks`), Ctrl+Shift for a reference.
 for one to be dragged in. The SDK places a picker child
 (`SubregionContent::Picker`) in an anchored view
 (`projects/be3/crates/be-sdk-beui/src/popover.rs`, `ChildPopover`); the host runs it in the
-editor that accepts `pick` (`be-app-workspace/src/picker.rs`). After a touch
+editor that accepts `pick` (`be-app-workspace/src/picker.rs`). It is one list under one search
+field. With nothing typed it holds what is in the folder it opened at, each folder there to go
+into, every workspace, and what may be made in the folder shown. Typing finds names and the
+names of the folders over them (`SearchWatch`, projects/be3/guides/blocks/host.md, Search), then
+what says it, then what may be made of that name. A `BlockFilter` says which types answer and
+where it opens; one with `recent` goes to a block instead of putting one somewhere, and lists
+those first (`Workspace::go_to`: Ctrl+K, and Add in a stacked dock's switcher). After a touch
 or on a phone the view sits on the bottom edge and the picker draws itself as
 a sheet. Asked for from a sheet that is closing (a menu's row), that one stands where it is, and
 shuts out what it covers, until the picker reports a size, which it does as its own sheet shows; the
@@ -308,9 +314,8 @@ by be-host). The frame menu's Rename anchors at `Editor::frame_anchor`.
 
 When `open-block.host-palette` is set the host draws the command palette from
 the actions every instance describes (projects/be3/guides/apps/editor.md, Actions and the
-palette). An editor asks for it with `EditorHost::open_palette(PaletteMode)`
-(`shell-message.open-palette`): `actions` for the instance's actions and its
-ancestors', `blocks` for blocks to open.
+palette). An editor asks for it with `EditorHost::open_palette()`
+(`shell-message.open-palette`), and it lists the instance's actions and its ancestors'.
 
 ## Watches and host calls
 

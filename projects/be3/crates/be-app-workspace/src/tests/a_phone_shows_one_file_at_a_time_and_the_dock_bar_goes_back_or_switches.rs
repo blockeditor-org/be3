@@ -165,12 +165,12 @@ fn a_phone_shows_one_file_at_a_time_and_the_dock_bar_goes_back_or_switches() {
         "the dock bar's menu is the block's own, and picking from it reaches the block"
     );
 
-    let quick_open = KeyChord::new(Key::K, Modifiers::CTRL);
-    assert!(fixture.test.intercepted_keys().contains(&quick_open));
+    let go_to = KeyChord::new(Key::K, Modifiers::CTRL);
+    assert!(fixture.test.intercepted_keys().contains(&go_to));
     details(&mut fixture, second);
     assert!(
-        !fixture.test.intercepted_keys().contains(&quick_open),
-        "quick open stays shut under a sheet"
+        !fixture.test.intercepted_keys().contains(&go_to),
+        "the picker stays shut under a sheet"
     );
     assert!(fixture.test.shown("workspace.details.rename"));
     fixture.test.settle();
