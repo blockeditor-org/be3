@@ -1618,18 +1618,20 @@ impl Device {
         (workspace, index)
     }
 
-    /// Saves `bytes` as what `index` holds, and publishes it.
+    /// Publishes `bytes` as what `block` holds, again where another device saved it meanwhile.
     fn overwrite(&self, block: Uuid, content_type: Uuid, bytes: Vec<u8>) {
+        use be_block_client::Saved;
         let peer = std::sync::Arc::clone(&self.peer.borrow());
         self.runtime.block_on(async {
-            let head = peer.remote_head(block).await.expect("the server answers");
-            let write = be_block_client::Write::encoded(content_type, bytes, head);
-            peer.seal(block, write)
-                .await
-                .expect("the other device writes");
-            peer.drain(|_| false)
-                .await
-                .expect("the other device publishes it");
+            loop {
+                let head = peer.remote_head(block).await.expect("the server answers");
+                let write = be_block_client::Write::encoded(content_type, bytes.clone(), head);
+                match peer.write(block, write).await {
+                    Ok(Saved::Published(_)) => return,
+                    Ok(Saved::Rejected { .. }) => {}
+                    saved => panic!("the other device did not write it: {saved:?}"),
+                }
+            }
         });
     }
 

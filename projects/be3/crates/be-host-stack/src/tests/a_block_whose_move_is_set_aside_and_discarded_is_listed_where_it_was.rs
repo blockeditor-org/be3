@@ -9,21 +9,24 @@ use super::*;
 fn a_block_whose_move_is_set_aside_and_discarded_is_listed_where_it_was() {
     let harness = Harness::relayed();
     let shared = SharedWorkspace::new(&harness, false);
-    let make = |content_type, parent, name| {
-        let block = Uuid::new_v4();
-        let metadata = be_block_content::BlockMetadata::named(name);
-        create(block, content_type, parent, metadata, None, false);
-        block
-    };
     let theirs = BlockParent::Block(shared.block);
-    let orchard = make(FolderContent::CONTENT_TYPE, theirs, "Orchard");
-    let mine = make(WorkspaceContent::CONTENT_TYPE, BlockParent::Root, "Mine");
+    let orchard = shared
+        .runtime
+        .block_on(shared.peer.create::<FolderContent>(theirs))
+        .expect("the sharer makes a folder");
+    let mine = Uuid::new_v4();
+    make(mine, WorkspaceContent::CONTENT_TYPE);
     ask_for(vec![
         Query::Block(shared.block),
         Query::Block(orchard),
         Query::Block(mine),
     ]);
     flush_and_send();
+    wait_until("knew the folder", |held| {
+        held.graph
+            .get(orchard)
+            .is_some_and(|node| node.access.can_edit())
+    });
 
     harness.relay().offline(true);
     wait_until("noticed the server was gone", |held| !held.connected);
