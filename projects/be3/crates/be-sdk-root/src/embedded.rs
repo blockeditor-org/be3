@@ -2976,6 +2976,10 @@ impl State {
         let only_moved = only_moved(&self.run.screens, &screens);
         self.run.screens = screens;
         self.show_left_out();
+        if !only_moved {
+            // The screens a Running Apps panel lists changed.
+            apps_changed();
+        }
         if !only_moved || !self.anchored.is_empty() {
             self.send_screens();
         }
@@ -3019,8 +3023,6 @@ impl State {
         }
         self.spaces
             .retain(|screen, _| screens.iter().any(|asked| asked.screen == *screen));
-        // The screens a Running Apps panel lists changed.
-        apps_changed();
         [AppCall::Screens(screens), AppCall::Configure(serial)]
     }
 
@@ -4628,13 +4630,15 @@ fn keep_size(before: &ScreenRequest, now: &mut ScreenRequest) {
 }
 
 /// Whether `now` asks for the screens `before` did, but for where they are and where what each
-/// hangs its frame menu from is.
+/// hangs its frame menu from is: in the same window, no larger than it was.
 fn only_moved(before: &[ScreenRequest], now: &[ScreenRequest]) -> bool {
     let mut both = before.iter().zip(now);
     before.len() == now.len()
         && both.all(|(before, now)| {
             let mut now = now.clone();
-            now.anchor_space = before.anchor_space;
+            if let (Some(before), Some(now)) = (&before.anchor_space, &mut now.anchor_space) {
+                now.to_host.origin = before.to_host.origin;
+            }
             if let (Some(before), Some(now)) = (&before.frame, &mut now.frame) {
                 now.anchor = before.anchor;
             }
