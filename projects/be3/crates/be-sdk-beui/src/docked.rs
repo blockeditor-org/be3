@@ -48,6 +48,8 @@ pub(crate) struct DockedTabs {
     windows: RefCell<HashMap<u64, beui::WindowId>>,
     /// Whether the host holds the dock (`heard_hosted`).
     held: Cell<bool>,
+    /// The size the host last showed each view of the dock's at.
+    sizes: RefCell<HashMap<TabId, beui::Vec2>>,
 }
 
 impl Default for DockedTabs {
@@ -62,6 +64,7 @@ impl Default for DockedTabs {
             asking: OwnedSignal::new(None),
             windows: RefCell::default(),
             held: Cell::new(false),
+            sizes: RefCell::default(),
         }
     }
 }
@@ -164,6 +167,8 @@ impl DockedTabs {
             empties: RefCell::default(),
             asking: self.asking.handle(),
             bar_bodies: OwnedSignal::new(HashMap::default()),
+            unturned: OwnedSignal::new(Vec::new()),
+            former: RefCell::default(),
             declares: OwnedTrigger::new(),
             declaring: OwnedSignal::new(false),
             saving: saved::Saving::default(),
@@ -245,7 +250,7 @@ impl DockedTabs {
     /// Measures each bar as long as it would be with room for all of it: what the dock hosting this
     /// one gives it where it has that room, known from the frame that declares the bar. A bar given
     /// less is laid out in what it has (`BarPanel`), so its layout does not say. One of an editor
-    /// that shows its dock itself and only lends its bars is measured once it is asked for.
+    /// that shows its dock itself and only lends its bars is measured once the host holds it.
     pub(crate) fn measure_bars(
         &self,
         document: &mut beui::native::Document,
@@ -254,8 +259,11 @@ impl DockedTabs {
         let link = self.link.borrow().clone();
         if let Some(link) = link {
             let bodies = link.bar_bodies.handle();
+            // One still laid out as it was is measured as it will be.
+            let unturned = link.unturned.get_untracked();
+            link.leave_turned(document, Vec::new());
             for tab in link.bars() {
-                if !link.docked && !link.panels.borrow().contains_key(&tab) {
+                if !link.docked && !link.lends(tab) {
                     continue;
                 }
                 let measured = beui::native::with_reactive_scope(document, || {
@@ -276,7 +284,46 @@ impl DockedTabs {
                     });
                 }
             }
+            link.leave_turned(document, unturned);
         }
+    }
+
+    /// The host shows the view `tab` at `size`.
+    pub(crate) fn shows(&self, tab: u64, size: beui::Vec2) {
+        self.sizes.borrow_mut().insert(TabId::new(tab), size);
+    }
+
+    /// Lays out each bar along the direction its place has, but one whose view the host gives the
+    /// shape it had along the other: that it still shows, so it is drawn as it was until the host,
+    /// told how large it is turned (`measure_bars`), turns the view.
+    pub(crate) fn turn_bars(&self, document: &mut beui::native::Document) {
+        let Some(link) = self.link.borrow().clone() else {
+            return;
+        };
+        let bodies = link.bar_bodies.get_untracked();
+        let sizes = self.sizes.borrow();
+        let mut former = link.former.borrow_mut();
+        former.retain(|tab, _| bodies.contains_key(tab));
+        let mut unturned = Vec::new();
+        for (tab, body) in &bodies {
+            let shown = |bar: &BarBody| sizes.get(tab).is_some_and(|view| bar.is_for(*view));
+            match link.bar_direction(*tab) {
+                Some(along) if along != body.direction => {
+                    former.insert(*tab, *body);
+                }
+                _ if shown(body) => {
+                    former.remove(tab);
+                }
+                _ => {}
+            }
+            if let Some(former) = former.get(tab).filter(|former| shown(former)) {
+                unturned.push((*tab, former.direction));
+            } else {
+                former.remove(tab);
+            }
+        }
+        drop(former);
+        link.leave_turned(document, unturned);
     }
 
     fn leave(&self, tab: TabId, window: WindowHandle) {
@@ -331,6 +378,9 @@ impl DockedTabs {
     /// (`Document::forget_window`): a tab's window keeps its id, and the focus it had, only
     /// while the tab is in the dock.
     fn forget_windows(&self, gone: impl Fn(u64) -> bool) {
+        let mut sizes = self.sizes.borrow_mut();
+        sizes.retain(|tab, _| !gone(tab.value()));
+        drop(sizes);
         let forgotten: Vec<beui::WindowId> = {
             let mut windows = self.windows.borrow_mut();
             let tabs: Vec<u64> = windows.keys().copied().filter(|tab| gone(*tab)).collect();
@@ -399,6 +449,10 @@ struct ProtocolLink {
     empties: RefCell<HashMap<String, u64>>,
     asking: Signal<Option<TabId>>,
     bar_bodies: OwnedSignal<HashMap<TabId, BarBody>>,
+    /// The bars laid out along another direction than their place has (`DockHosted::unturned`).
+    unturned: OwnedSignal<Vec<(TabId, beui::Direction)>>,
+    /// How each of those was measured along that.
+    former: RefCell<HashMap<TabId, BarBody>>,
     declares: OwnedTrigger,
     declaring: OwnedSignal<bool>,
     saving: saved::Saving,
@@ -727,6 +781,26 @@ impl ProtocolLink {
         }
     }
 
+    fn leave_turned(
+        &self,
+        document: &mut beui::native::Document,
+        unturned: Vec<(TabId, beui::Direction)>,
+    ) {
+        if self.unturned.with_untracked(|held| *held != unturned) {
+            beui::native::with_reactive_scope(document, || self.unturned.set(unturned));
+        }
+    }
+
+    /// Whether the host holds `bar`, which it shows.
+    fn lends(&self, bar: TabId) -> bool {
+        self.watched.get().is_some_and(|hosted| {
+            hosted.with_untracked(|hosted| {
+                let held = |hosted: &DockHosted| hosted.state.bar_placement(bar).is_some();
+                hosted.as_ref().is_some_and(held)
+            })
+        })
+    }
+
     /// The direction `bar` is laid out along: that of the edge the host has it at, or it declared.
     fn bar_direction(&self, bar: TabId) -> Option<beui::Direction> {
         let hosted = self
@@ -841,10 +915,15 @@ impl DockHostLink for ProtocolLink {
         let link = Weak::clone(&self.this);
         let pushed = self.pushed;
         let edited = self.edited.handle();
+        let unturned = self.unturned.handle();
         create_memo(move || {
             pushed.track();
             edited.track();
-            link.upgrade()?.shown()
+            let shown = link.upgrade()?.shown()?;
+            Some(DockHosted {
+                unturned: unturned.get(),
+                ..shown
+            })
         })
     }
 

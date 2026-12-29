@@ -6275,6 +6275,28 @@ impl ChildPlacements {
     }
 }
 
+impl DockBar {
+    /// Whether its body was measured (`size`).
+    pub fn measured(&self) -> bool {
+        self.size.x > 0.0 && self.size.y > 0.0
+    }
+}
+
+/// Whether a view of `view` points is one for a bar that is `size` laid out down a side
+/// (`vertical`) or across: as thick as it, and no longer.
+pub fn is_for_bar(
+    view: be_lib_geometry::Vec2,
+    size: be_lib_geometry::Vec2,
+    vertical: bool,
+) -> bool {
+    const SLACK: f32 = 1.0;
+    let ((across, along), (thick, long)) = match vertical {
+        true => ((view.x, view.y), (size.x, size.y)),
+        false => ((view.y, view.x), (size.y, size.x)),
+    };
+    (across - thick).abs() <= SLACK && along <= long + SLACK
+}
+
 pub fn is_published(interface: &str) -> bool {
     interface == RoleWatch::INTERFACE
         || interface == ContactsWatch::INTERFACE

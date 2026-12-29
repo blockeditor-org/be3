@@ -70,6 +70,7 @@ use std::{
 
 use crate::camera::{CameraSpec, PlacedPanner};
 use crate::changes::{Marked, Standing, changed};
+use crate::held::{self, Places};
 #[cfg(test)]
 use crate::visits;
 use be_lib_geometry::{Pos2, Rect, pos2};
@@ -472,11 +473,52 @@ struct Editor {
     /// for its main view still.
     main: RefCell<Option<ScreenRequest>>,
     preview: RefCell<Option<ScreenRequest>>,
+    /// The places its main view was asked for.
+    places: RefCell<Places<Place>>,
     /// Where its preview's picture comes from: its editor, or its block's kept thumbnail
     /// (`thumbnails`).
     thumbnail: Marked<thumbnails::Thumb>,
     /// The heads its thumbnail was asked for at.
     heads: RefCell<thumbnails::Heads>,
+}
+
+/// Where a child shows its main view.
+#[derive(Clone, Debug, PartialEq)]
+struct Place {
+    placement: ChildPlacement,
+    /// The zoom it is drawn at there (`placed_zoom`).
+    zoom: f32,
+    /// The size of its placer's view, while it takes that frame over.
+    frame: Option<be_lib_geometry::Vec2>,
+}
+
+impl Place {
+    /// Whether it lies over its placer, which draws nothing for it there: only then can it be
+    /// elsewhere than its placer's picture has it.
+    fn over(&self) -> bool {
+        self.frame.is_some() || self.placement.layer == ChildLayer::Above
+    }
+
+    /// From its view's points to its placer's, and what of its placer's it may show: the whole of
+    /// its placer's view while it takes the frame, else its place, laid out at its zoom and turned
+    /// by its rotation about its middle, within its clip.
+    fn shows(&self) -> (Affine, Rect) {
+        if let Some(frame) = self.frame {
+            return (Affine::IDENTITY, Rect::from_min_size(Pos2::ZERO, frame));
+        }
+        let scale = be_lib_geometry::vec2(self.zoom, self.zoom);
+        let to_placer = placed_transform(&self.placement, scale);
+        let size = self.placement.rect.size() / self.zoom.max(f32::EPSILON);
+        let swept = to_placer.bounds(Rect::from_min_size(Pos2::ZERO, size));
+        (to_placer, self.placement.clip.intersect(swept))
+    }
+
+    fn opacity(&self) -> f32 {
+        match self.frame {
+            Some(_) => 1.0,
+            None => self.placement.opacity.clamp(0.0, 1.0),
+        }
+    }
 }
 
 /// What one place asked of the editor it shows in a settle.
@@ -550,6 +592,7 @@ impl Editor {
             tab_asks: RefCell::new(Vec::new()),
             main: RefCell::new(None),
             preview: RefCell::new(None),
+            places: RefCell::default(),
             thumbnail: Marked::new(thumbnails::Thumb::Live),
             heads: RefCell::default(),
         })
@@ -852,6 +895,21 @@ impl Editor {
             app.set_view(editor, view, false);
         }
         app.show_editor(editor, screens);
+        match main_place.zip(main.as_ref()) {
+            Some((ask, main)) => {
+                let points = |size: ViewVec2| be_lib_geometry::vec2(size.x, size.y);
+                let frame = (ask.framing.as_ref()).map(|placer| points(placer.metrics.logical));
+                let zoom = placed_zoom(&ask.placement, self.pans()).filter(|_| frame.is_none());
+                let place = Place {
+                    placement: ask.placement.clone(),
+                    zoom: zoom.map_or(1.0, |(_, zoom)| zoom),
+                    frame,
+                };
+                let size = points(main.metrics.logical);
+                self.places.borrow_mut().place(place, size, crate::now());
+            }
+            None => self.places.borrow_mut().clear(),
+        }
         *self.main.borrow_mut() = main;
         *self.preview.borrow_mut() = preview;
     }
@@ -1263,9 +1321,10 @@ pub fn let_go_of_apps(embedding: &mut Embedding) {
     }
 }
 
-/// When a preview being drawn has had its turn and gives it up, on the frame clock (`Children::settle`).
-pub fn renders_next() -> Option<Duration> {
-    thumbnails::next()
+/// When the root next gives up on something it waits for an app to draw, on the frame clock
+/// (`Children::settle`): a preview, which has had its turn, or a picture for a new place (`held`).
+pub fn gives_up_next() -> Option<Duration> {
+    thumbnails::next().into_iter().chain(held::next()).min()
 }
 
 /// Stops the apps the root runs that held no editor for a while, as be-host's runtime stopped
@@ -1425,6 +1484,20 @@ impl Child {
             true => self.editor.preview.borrow().clone(),
             false => self.editor.main.borrow().clone(),
         }
+    }
+
+    /// Where `drawn`, the picture its app last drew of it, shows: over its placer, at the place
+    /// that was drawn for (`Places::shown`), else where its placer has it.
+    fn place(&self, drawn: Option<&Layer>) -> Option<Place> {
+        let places = self.editor.places.borrow();
+        let latest = places.latest()?;
+        let shown = drawn.and_then(|drawn| {
+            let points = drawn.transform.across().length();
+            let size = be_lib_geometry::vec2(drawn.size.0 as f32, drawn.size.1 as f32) * points;
+            places.shown(size, 1.0 / points.max(f32::EPSILON), crate::now())
+        });
+        let shown = shown.filter(|shown| shown.over() || latest.over());
+        Some(shown.unwrap_or(latest).clone())
     }
 
     /// The size it is laid out at and the zoom it is drawn at (`placed_zoom`), when it shows its
@@ -1814,6 +1887,7 @@ impl Children {
     ) {
         windows::watch(&spawning.wake);
         thumbnails::due(now);
+        held::due(now);
         if self.settled.stands(&(parent.instance(), editor)) {
             return;
         }
@@ -3835,7 +3909,6 @@ impl Children {
                 }
                 continue;
             }
-            let placement = &child.placement;
             let stacked = stacked(child.child);
             // Its place shows the backdrop its app clears its view to, not what lies under it,
             // until its app draws there: under its surface in the room it grew into, or alone
@@ -3846,6 +3919,11 @@ impl Children {
                 .map(|color| [color.red, color.green, color.blue, color.alpha]);
             let drawn = app.layer(child.screen(editor), pos2(0.0, 0.0));
             let waiting = drawn.is_none();
+            let Some(place) = child.place(drawn.as_ref()) else {
+                continue;
+            };
+            let placement = &place.placement;
+            let framing = place.frame.is_some();
             // A dialog comes over what is there, which shows until its app draws it.
             if waiting && matches!(child.shown, Shown::Dialog(_)) {
                 continue;
@@ -3875,43 +3953,13 @@ impl Children {
             }) else {
                 continue;
             };
-            let framing = child.framing;
-            // From its view's points to its placer's, and what of its placer's it may show: the
-            // whole of its placer's view while it takes the frame, else its place, laid out at
-            // its zoom and turned by its rotation about its middle, within its clip.
-            let (to_placer, clip, opacity) = match framing {
-                true => (
-                    Affine::IDENTITY,
-                    Rect::from_min_max(
-                        pos2(0.0, 0.0),
-                        pos2(screen.metrics.logical.x, screen.metrics.logical.y),
-                    ),
-                    1.0,
-                ),
-                false => {
-                    let zoom = child.zoom().map_or(1.0, |(_, zoom)| zoom);
-                    let scale = be_lib_geometry::vec2(zoom, zoom);
-                    let to_placer = placed_transform(placement, scale);
-                    let swept = to_placer.bounds(Rect::from_min_size(
-                        pos2(0.0, 0.0),
-                        be_lib_geometry::vec2(
-                            placement.rect.width() / scale.x.max(f32::EPSILON),
-                            placement.rect.height() / scale.y.max(f32::EPSILON),
-                        ),
-                    ));
-                    (
-                        to_placer,
-                        placement.clip.intersect(swept),
-                        placement.opacity,
-                    )
-                }
-            };
+            let (to_placer, clip) = place.shows();
             shown_child.transform = shown_child.transform.then(&to_placer).then(&to_window);
             let Some(from_window) = shown_child.transform.inverse() else {
                 continue;
             };
             let clip = to_window.bounds(clip).intersect(shown);
-            let place = from_window.bounds(clip);
+            let area = from_window.bounds(clip);
             // Its surface is cleared to its backdrop where its app drew, but under its overlays: the
             // fill is needed only there, and where its place reaches past that, the room it grew
             // into.
@@ -3919,16 +3967,16 @@ impl Children {
                 pos2(0.0, 0.0),
                 pos2(shown_child.size.0 as f32, shown_child.size.1 as f32),
             );
-            let grown = !waiting && !drew.expand(0.5).contains_rect(place);
+            let grown = !waiting && !drew.expand(0.5).contains_rect(area);
             if grown || !waiting && app.has_overlays(child.screen(editor)) {
                 shown_child.fill = backdrop;
             }
             shown_child.clip = match shown_child.fill.is_some() {
                 // Its fill shows over all its place, its surface within what it drew.
-                true => place,
-                false => shown_child.clip.intersect(place),
+                true => area,
+                false => shown_child.clip.intersect(area),
             };
-            shown_child.opacity = stack.layer.opacity * opacity.clamp(0.0, 1.0);
+            shown_child.opacity = stack.layer.opacity * place.opacity();
             // One its app has not drawn yet shows its fill alone, taking no input: presses there
             // reach its placer, as before it was placed.
             if !waiting {
@@ -3945,6 +3993,8 @@ impl Children {
             }
             let active = child.takes_input(&self.revoked);
             shown_child.input.hit = match (framing, active) {
+                // It gave the frame back, so its placer takes the presses.
+                (true, _) if !child.framing => Area::Nowhere,
                 (true, _) => framing_hit(
                     shown_child.size,
                     stack.pixels,

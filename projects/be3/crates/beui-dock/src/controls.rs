@@ -349,6 +349,17 @@ pub fn dock_opening(opens: Memo<bool>) {
     });
 }
 
+/// How the body of a bar that another draws than the dock's own document (an app) is drawn, which
+/// may come later than what the dock asks of it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum BarDrawn {
+    /// Its size is not known yet: it takes no room and shows nothing.
+    Unmeasured,
+    /// As it lies along this direction: put where it lies along the other, it goes there once it is
+    /// drawn so.
+    Along(Direction),
+}
+
 pub trait DockBarDriver {
     fn placement(&self, bar: TabId) -> Option<DockBarPlacement>;
     /// Whether the page `bar` belongs to runs on beneath a bar beside it (`DockBarControl::over_stacked`).
@@ -360,6 +371,8 @@ pub trait DockBarDriver {
     fn moving(&self, bar: TabId) -> bool;
     fn place(&self, bar: TabId, placement: DockBarPlacement);
     fn pop_out(&self, bar: TabId);
+    /// `bar`'s body, which another draws, is `drawn` so now, or as the dock asks of it (none).
+    fn body_drawn(&self, bar: TabId, drawn: Option<BarDrawn>);
     /// What the grip's `Interactive` lifts once a press on it (`down`, where it went down)
     /// passes the threshold, or a key lifts it: `None` when its window moves itself instead.
     fn carry(&self, bar: TabId, down: PointerPress) -> Option<beui_view::drag::Carry>;
@@ -535,6 +548,14 @@ impl DockBarControl {
         placement.unwrap_or(self.declared)
     }
 
+    /// Says how its body is drawn now, where the dock's own document does not draw it; none, as at
+    /// first, for as the dock asks of it.
+    pub fn body_drawn(&self, drawn: Option<BarDrawn>) {
+        if let Some(driver) = self.driver() {
+            driver.body_drawn(self.bar, drawn);
+        }
+    }
+
     /// Whether it floats over its page, as one beside its tab does too where the dock shows one tab
     /// at a time.
     pub fn floats(&self) -> bool {
@@ -604,8 +625,16 @@ impl DockBarControl {
         }
     }
 
+    /// The direction it is laid out along: its place's, but for a while as that turns
+    /// (`DockHosted::unturned`).
     pub fn direction(&self) -> Direction {
-        self.placement().direction()
+        let hosted = match self.backing() {
+            Backed::Local(_) => None,
+            Backed::Hosted { hosted, .. } => {
+                hosted.with(|hosted| hosted.as_ref()?.bar_direction(self.bar))
+            }
+        };
+        hosted.unwrap_or_else(|| self.placement().direction())
     }
 
     pub fn menu(&self) -> Memo<Vec<MenuNode>> {
