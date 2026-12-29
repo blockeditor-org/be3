@@ -4,8 +4,8 @@ use be_type_workspace::FolderContent;
 use super::*;
 
 /// What a person did to blocks a command on a silent server holds waits behind that command. The
-/// stack stops meanwhile, as another account or organization is chosen: all of it is on the device
-/// after, in the order it was done, with the server silent still.
+/// stack stops meanwhile, as another account or organization is chosen: the next one, on the same
+/// device, has all of it, in the order it was done.
 #[test]
 fn what_waits_behind_a_silent_server_as_the_stack_stops_is_kept_in_order() {
     let harness = Harness::relayed().on_manual_clock();
