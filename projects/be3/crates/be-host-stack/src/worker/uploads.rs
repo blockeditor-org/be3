@@ -90,21 +90,21 @@ impl Uploads {
                         .queue_import(
                             &blocks,
                             |block, imported| {
-                                let _ = failed.send((block, imported));
+                                let _ = failed.send((block, imported, false));
                             },
                             async || pace.pause().await,
                         )
                         .await;
                     queue.borrow_mut().kept(&blocks);
                     peer.upload_import(queued, move |block, imported| {
-                        let _ = sender.send((block, imported));
+                        let _ = sender.send((block, imported, true));
                     })
                     .await;
                 }
             };
             let settling = async {
-                while let Some((block, imported)) = receiver.recv().await {
-                    super::imported(&peer, &shared, block, imported).await;
+                while let Some((block, imported, kept)) = receiver.recv().await {
+                    super::imported(&peer, &shared, block, imported, kept).await;
                     queue.borrow_mut().finish(block);
                     crate::changes::wake();
                 }

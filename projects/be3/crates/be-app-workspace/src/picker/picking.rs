@@ -98,10 +98,14 @@ impl Picker {
         }
     }
 
-    /// The folder that `folder` lies in, none for one at the top.
-    fn out_of(&self, folder: Uuid) -> Option<Uuid> {
-        let above = self.info(folder)?.parent.and_then(BlockParent::block);
-        self.folder_from(above).flatten()
+    /// The folder that `folder` lies in, none within for one at the top; none while that is not
+    /// known.
+    fn out_of(&self, folder: Uuid) -> Option<Option<Uuid>> {
+        if !self.known(folder) {
+            return None;
+        }
+        let info = self.info(folder);
+        self.folder_from(info.and_then(|info| info.parent?.block()))
     }
 
     /// The first folder from `block` up, itself one or not.
@@ -198,10 +202,9 @@ impl Picker {
     }
 
     /// The folder over the one `held` shows, none within for the top; none where it shows no
-    /// folder.
+    /// folder, or that is not known yet.
     pub(crate) fn above_shown(&self, held: &Pick) -> Option<Option<Uuid>> {
-        let folder = self.folder(held).flatten()?;
-        Some(self.out_of(folder))
+        self.out_of(self.folder(held).flatten()?)
     }
 
     /// Whether going out of the folder shown leads to the page before, as back does.
@@ -254,11 +257,16 @@ impl Picker {
         held.page
             .found
             .clone_from(&self.state.value().found.borrow());
-        if let PickAction::Import | PickAction::CopyTemplate(..) | PickAction::Make(..) = action
-            && held.filter.recent.is_some()
-            && let Some(folder) = untrack(|| self.folder(&held))
-        {
-            held.page.place = Some(folder.map_or(BlockParent::Unfiled, BlockParent::Block));
+        if let PickAction::Import | PickAction::CopyTemplate(..) | PickAction::Make(..) = action {
+            if held.filter.recent.is_some()
+                && let Some(folder) = untrack(|| self.folder(&held))
+            {
+                held.page.place = Some(folder.map_or(BlockParent::Unfiled, BlockParent::Block));
+            }
+            if let Some(error) = self.out_of_reach(&held) {
+                held.error = Some(error);
+                return self.resolve(PickOutcome::Open(Box::new(held)));
+            }
         }
         if let PickAction::Import | PickAction::CopyTemplate(..) = action {
             if held.importing.is_none() {
@@ -299,12 +307,6 @@ impl Picker {
                 self.resolve(PickOutcome::Open(Box::new(held)));
             }
             return;
-        }
-        if let PickAction::Make(..) = action
-            && let Some(error) = self.out_of_reach(&held)
-        {
-            held.error = Some(error);
-            return self.resolve(PickOutcome::Open(Box::new(held)));
         }
         // A folder is made here, empty, where an import would land, and answered as one is.
         if let PickAction::Make(template, name) = &action

@@ -26,6 +26,7 @@ fn what_is_typed_in_the_picker_finds_files_and_names_new_ones() {
             block_id: places.budget,
             block_type: SHOWN_TYPE,
             name: "Budget".to_owned(),
+            parent: Some(BlockParent::Block(places.work)),
             folders: vec!["Team space".to_owned(), "Work".to_owned()],
         }],
         listing: true,
@@ -64,9 +65,12 @@ fn what_is_typed_in_the_picker_finds_files_and_names_new_ones() {
             .contains("still being listed"),
         "it says that more may be found"
     );
+    let named = format!("picker.named.{}", places.budget);
+    let row = fixture.test.rect_of(&named);
     fixture.host.set_search(search("budget"), all);
     fixture.settle();
     assert!(!fixture.test.shown("picker.told"));
+    assert_eq!(fixture.test.rect_of(&named), row, "the rows stay in place");
     fixture
         .test
         .snapshot("what_is_typed_in_the_picker_finds_files_and_names_new_ones");

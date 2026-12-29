@@ -3784,6 +3784,7 @@ pub mod blocks {
         pub block_type: BlockTypeId,
         /// Its own name, else its type's.
         pub name: String,
+        pub parent: Option<BlockParent>,
         /// The names of the blocks it lies in, the outermost first.
         pub folders: Vec<String>,
     }

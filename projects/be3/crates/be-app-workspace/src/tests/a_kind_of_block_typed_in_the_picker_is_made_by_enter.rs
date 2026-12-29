@@ -1,8 +1,9 @@
 use be_sdk_beui::beui::{Key, Modifiers};
-use be_sdk_beui::{BlockParent, ChildContent, Search, SearchResults};
+use be_sdk_beui::{BlockParent, ChildContent, NamedBlock, Search, SearchResults};
 
 use super::*;
 
+/// Adding to an editor mostly makes something, and a file with no name is called what its kind is.
 #[test]
 fn a_kind_of_block_typed_in_the_picker_is_made_by_enter() {
     let (mut fixture, _) = editor();
@@ -26,7 +27,13 @@ fn a_kind_of_block_typed_in_the_picker_is_made_by_enter() {
             types: Vec::new(),
         },
         SearchResults {
-            searched: true,
+            names: vec![NamedBlock {
+                block_id: Uuid::new_v4(),
+                block_type: SHOWN_TYPE,
+                name: "Sheet".to_owned(),
+                parent: Some(BlockParent::Root),
+                folders: Vec::new(),
+            }],
             ..SearchResults::default()
         },
     );
@@ -46,6 +53,7 @@ fn a_kind_of_block_typed_in_the_picker_is_made_by_enter() {
                     template: "sketch".to_owned(),
                 }
         }),
-        "the arrows leave the keyboard in the field, and Enter makes the highlighted kind"
+        "the arrows leave the keyboard in the field, and Enter makes the highlighted kind, which \
+         is before a file so named, with more still searched for"
     );
 }

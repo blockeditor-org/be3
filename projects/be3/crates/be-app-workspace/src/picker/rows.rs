@@ -96,6 +96,14 @@ impl Row {
         self
     }
 
+    /// Whether it makes a block with the name typed.
+    pub(crate) fn makes_named(&self) -> bool {
+        matches!(
+            self.does,
+            PickAction::Make(_, Some(_)) | PickAction::CopyTemplate(_, Some(_))
+        )
+    }
+
     pub(crate) fn goes_in(&self) -> bool {
         matches!(self.does, PickAction::Into(_))
     }
@@ -137,11 +145,14 @@ impl Picker {
             (Some(typed), Some(found)) => listing.found(&typed, found),
             _ => listing.browsed(folder),
         };
-        let at = match held.filter.recent.is_some() || self.typed().is_some() {
-            true => sections.len(),
-            false => 0,
-        };
         if let Some(new) = listing.new(folder) {
+            // A pick to put something in the block that asked mostly makes it: a kind called what
+            // is typed goes before a file so named.
+            let first = new.rows.first().is_some_and(|row| !row.makes_named());
+            let at = match held.filter.recent.is_none() && first {
+                true => 0,
+                false => sections.len(),
+            };
             sections.insert(at, new);
         }
         sections.retain(|section| !section.rows.is_empty() || section.kind == Kind::Folder);
@@ -166,18 +177,19 @@ impl Listing<'_> {
     /// Whether `block` answers the pick: to go to, any the account may see; to put in the block
     /// that asked, none that is there or holds it.
     fn answers(&self, block: &BlockInfo) -> bool {
-        let seen = !block.deleted && block.access.can_view();
-        let goes_to = self.held.filter.recent.is_some();
-        seen && (goes_to
-            || (self.held.allowed(block.block_type)
-                && self.puts(block.id)
-                && block.parent.is_some_and(|parent| {
-                    parent != BlockParent::Detached && Some(parent) != self.held.filter.place
-                })))
+        !block.deleted
+            && block.access.can_view()
+            && self.takes(block.id, block.block_type, block.parent)
     }
 
-    fn puts(&self, block: Uuid) -> bool {
-        !self.held.filter.excluded.contains(&block) && !self.above.contains(&block)
+    fn takes(&self, block: Uuid, block_type: Uuid, parent: Option<BlockParent>) -> bool {
+        self.held.filter.recent.is_some()
+            || (self.held.allowed(block_type)
+                && !self.held.filter.excluded.contains(&block)
+                && !self.above.contains(&block)
+                && parent.is_some_and(|parent| {
+                    parent != BlockParent::Detached && Some(parent) != self.held.filter.place
+                }))
     }
 
     fn chosen(&self, kind: Kind, id: impl ToString, block: &BlockInfo) -> Row {
@@ -303,9 +315,9 @@ impl Listing<'_> {
 
     /// What was found for what is typed: the blocks so named, then those that say it.
     fn found(&self, typed: &str, found: &SearchResults) -> Vec<Section> {
-        let goes_to = self.held.filter.recent.is_some();
         let named = found.names.iter().filter(|block| {
-            goes_in(self.catalog, block.block_type) || goes_to || self.puts(block.block_id)
+            goes_in(self.catalog, block.block_type)
+                || self.takes(block.block_id, block.block_type, block.parent)
         });
         let named = self.first(Kind::Named, named, |block| {
             let does = match goes_in(self.catalog, block.block_type) {

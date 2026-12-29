@@ -87,6 +87,7 @@ pub fn SearchList(
 pub fn SearchResults<K>(
     query: Signal<String>,
     results: Prop<Vec<K>>,
+    #[prop(default = create_signal(None))] highlighted: Signal<Option<K>>,
     label: Prop<String>,
     /// Whether the `results` are still those of the text before: until what is typed is answered,
     /// Enter chooses none.
@@ -103,7 +104,6 @@ where
     K: Clone + Eq + Hash + 'static,
 {
     let search_accessibility = search_node(label);
-    let highlighted = create_signal(None);
     let typing = create_signal(false);
     create_effect(move || {
         let chosen = match typing.get() {

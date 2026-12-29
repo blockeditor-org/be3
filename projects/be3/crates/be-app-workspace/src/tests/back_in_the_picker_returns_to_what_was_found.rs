@@ -28,6 +28,7 @@ fn back_in_the_picker_returns_to_what_was_found() {
                 block_id: places.q4,
                 block_type: FolderContent::CONTENT_TYPE,
                 name: "Q4".to_owned(),
+                parent: Some(BlockParent::Block(places.work)),
                 folders: vec!["Team space".to_owned(), "Work".to_owned()],
             }],
             searched: true,

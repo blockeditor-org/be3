@@ -33,8 +33,8 @@ pub(crate) fn content_hits(
     // Those of the letters before stay until the new ones come: nothing goes from under a person
     // who types on, to come back a frame later.
     let hits = create_memo(move |before: Option<&Vec<SearchHit>>| match results.get() {
-        Some(results) => results.hits,
-        None => (before.filter(|_| search.with(Option::is_some)).cloned()).unwrap_or_default(),
+        Some(results) if results.searched || !results.hits.is_empty() => results.hits,
+        _ => (before.filter(|_| search.with(Option::is_some)).cloned()).unwrap_or_default(),
     });
     let pending = create_memo(move || {
         let searched = |found: &Option<SearchResults>| found.as_ref().is_some_and(|it| it.searched);

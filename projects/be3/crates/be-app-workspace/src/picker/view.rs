@@ -1,4 +1,4 @@
-use be_sdk_beui::beui::icons::ICON_CHEVRON_RIGHT;
+use be_sdk_beui::beui::icons::{ICON_ARROW_LEFT, ICON_CHEVRON_RIGHT};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{
@@ -378,9 +378,14 @@ fn PickerList(picker: Picker, held: Memo<Option<Pick>>, field: NodeRef, act: Act
     });
     let results = create_memo(move || {
         sections.with(|sections| {
-            let sections = sections.iter();
-            let sections = sections.filter(|it| it.kind != Kind::New || !finding.get());
-            let rows = sections.flat_map(|section| &section.rows);
+            // A kind called what is typed that goes before the files is what Enter makes at once.
+            let first = sections.first().map(|section| section.kind);
+            let rows = sections.iter().flat_map(|section| &section.rows);
+            let rows = rows.filter(|row| {
+                row.key.0 != Kind::New
+                    || !finding.get()
+                    || (first == Some(Kind::New) && !row.makes_named())
+            });
             rows.map(|row| row.key.clone()).collect::<Vec<_>>()
         })
     });
@@ -391,20 +396,38 @@ fn PickerList(picker: Picker, held: Memo<Option<Pick>>, field: NodeRef, act: Act
         true => "Searching\u{2026}".to_owned(),
         false => found.with(|found| found.as_ref().map(told).unwrap_or_default()),
     });
-    let said = move || match told.with(String::is_empty) {
-        true => match results.with(Vec::len) {
+    let count = create_memo(move || {
+        sections.with(|sections| {
+            let found = sections.iter().filter(|it| it.kind != Kind::New);
+            let rows = found.flat_map(|section| &section.rows);
+            rows.filter(|row| !matches!(row.does, PickAction::More(_)))
+                .count()
+        })
+    });
+    let said = move || match (search.with(Option::is_some), told.with(String::is_empty)) {
+        (false, _) => String::new(),
+        (true, false) => told.get(),
+        (true, true) => match count.get() {
             1 => "1 result".to_owned(),
             count => format!("{count} results"),
         },
-        false => told.get(),
     };
+    let highlighted = create_signal(None);
     let choose = move |key: RowKey| {
         let does = sections.with_untracked(|sections| {
             let mut rows = sections.iter().flat_map(|section| &section.rows);
             rows.find(|row| row.key == key).map(|row| row.does.clone())
         });
-        if let Some(does) = does {
-            act.call(does.named(picker.typed()));
+        let Some(does) = does else { return };
+        let before = match does {
+            PickAction::More(_) => results.get_untracked(),
+            _ => Vec::new(),
+        };
+        act.call(does.named(picker.typed()));
+        if !before.is_empty() {
+            // On to the first of the rows that came.
+            let rows = results.get_untracked();
+            highlighted.set(rows.into_iter().find(|row| !before.contains(row)));
         }
     };
     view! {
@@ -412,6 +435,7 @@ fn PickerList(picker: Picker, held: Memo<Option<Pick>>, field: NodeRef, act: Act
             query={picker.query}
             results
             label="Search your files"
+            highlighted
             pending
             said={said}
             on_select={choose}
@@ -423,9 +447,6 @@ fn PickerList(picker: Picker, held: Memo<Option<Pick>>, field: NodeRef, act: Act
                         @test_id="picker.search"
                         placeholder="Search your files"
                     />
-                    <Show value={move || !told.with(String::is_empty)}>
-                        <Text style=TextStyle::CAPTION @test_id="picker.told">{told}</Text>
-                    </Show>
                     <ListItem grow=1.0>
                         <Dynamic value={page}>|_: Option<usize>|
                             <Scroll>
@@ -437,6 +458,10 @@ fn PickerList(picker: Picker, held: Memo<Option<Pick>>, field: NodeRef, act: Act
                             </Scroll>
                         </Dynamic>
                     </ListItem>
+                    // Beneath the rows, which it moves by coming and going nowhere.
+                    <Show value={move || !told.with(String::is_empty)}>
+                        <Text style=TextStyle::CAPTION @test_id="picker.told">{told}</Text>
+                    </Show>
                 </List>
             </Frame>
         </SearchResults>
@@ -473,9 +498,10 @@ fn SectionRows(kind: Kind, sections: Memo<Vec<Section>>, act: Act) -> NodeId {
             <Frame padding={Padding::ZERO.top(Space::Sm)}>
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
                     {(kind == Kind::Folder).then(|| view! {
-                        <BackButton
+                        <Button
+                            icon_only=true
+                            glyph=ICON_ARROW_LEFT
                             label="Out of this folder"
-                            takes_back=false
                             @test_id="picker.out"
                             on_click={move || act.call(PickAction::Out)}
                         />

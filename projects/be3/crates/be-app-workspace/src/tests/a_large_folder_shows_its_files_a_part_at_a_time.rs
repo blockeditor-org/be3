@@ -53,4 +53,13 @@ fn a_large_folder_shows_its_files_a_part_at_a_time() {
         fixture.settle();
         assert_eq!(ends_at(&fixture, last), more);
     }
+    fixture.test.key(Key::Enter, Modifiers::NONE);
+    fixture.settle();
+    let picked = fixture.test.take_picked().pop();
+    let picked = picked.and_then(|picked| picked.ok().flatten());
+    assert_eq!(
+        picked.map(|picked| picked.block_id),
+        Some(Uuid::from_u128(0x0c00 + 230)),
+        "the keyboard goes on with the first that came"
+    );
 }

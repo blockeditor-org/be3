@@ -350,6 +350,7 @@ impl Names {
                 block_id: block,
                 block_type: row.content_type,
                 name: self.name(row),
+                parent: row.parent,
                 folders: self.folders(row),
             })
             .collect()
