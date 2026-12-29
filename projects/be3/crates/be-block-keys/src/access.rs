@@ -28,13 +28,9 @@ pub type EntryHash = [u8; 32];
 
 /// A record in an access log. One a build does not know stops it at that entry, as the record may
 /// be the one that removes somebody (`KeyError::Newer`), and so does a level, a placement or
-/// another choice in it that the build does not know: so must a field a record gains that limits
-/// what it gives (`#[schema(critical)]`).
-///
-/// A device goes on from the logs it kept as checked (`Checked::resume`) without reading their
-/// entries again, so a field a newer build starts to act on, of entries an older one skipped it
-/// in, is not acted on until the log is checked from its root: such a build must check its kept
-/// logs again.
+/// another choice in it that the build does not know. So does any field that it or its entry gains
+/// (`#[schema(gains_critical)]`), as a field may limit what a record gives: an entry that does not
+/// use the field stops nobody, as one at its default is not written.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen, grows)]
 pub enum Record {
@@ -80,7 +76,7 @@ pub enum Record {
 /// `account` barred from joining the block's host, by a signer whose Edit or above on it comes
 /// from `authority`.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, grows)]
+#[schema(unfrozen, gains_critical, grows)]
 pub struct Ban {
     pub account: [u8; 16],
     pub authority: Authority,
@@ -102,9 +98,8 @@ impl Record {
 
 /// Whoever views a block inside may read this kind of settings (`Level::View`), or no longer
 /// (`Level::None`), and where the signer's right to say so comes from.
-/// A new field that narrows what it gives is `#[schema(critical)]` (`Record`).
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, grows)]
+#[schema(unfrozen, gains_critical, grows)]
 pub struct Opening {
     pub level: Level,
     pub authority: Authority,
@@ -113,7 +108,7 @@ pub struct Opening {
 /// The block's new owner, with the keys the owner signing verified for them, which a device
 /// seals to as to a grantee's.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, gains_critical)]
 pub struct Owner {
     pub account: [u8; 16],
     pub identity: PublicIdentity,
@@ -138,9 +133,8 @@ pub enum Admits {
 /// (`InviteCode::share_key`), signs the grant of whoever opens it, at `level` at most, while it
 /// is `open`. Made and revoked by a member with Manage, as `authority` says; revoking it lowers
 /// everyone granted through it.
-/// A new field that narrows what it gives is `#[schema(critical)]` (`Record`).
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, grows)]
+#[schema(unfrozen, gains_critical, grows)]
 pub struct ShareLink {
     pub key: SigningPublic,
     pub level: Level,
@@ -153,7 +147,7 @@ pub struct ShareLink {
 /// endorse the record (`Entry::opened`): the server never holds the code, so it grants no one,
 /// nor can a holder of the code grant keys it does not hold.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, grows)]
+#[schema(unfrozen, gains_critical, grows)]
 pub struct Opened {
     pub grantee: [u8; 16],
     pub identity: PublicIdentity,
@@ -182,7 +176,7 @@ pub enum Placement {
 /// The block placed where `placement` says, by a signer whose Edit or above on it comes from
 /// `authority`, as of where it lay before.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, grows)]
+#[schema(unfrozen, gains_critical, grows)]
 pub struct Parent {
     pub placement: Placement,
     pub authority: Authority,
@@ -207,9 +201,8 @@ pub enum Level {
 
 /// `grantee`'s access, with the keys the granter verified for them, which a device seals to,
 /// and where the granter's own right to grant it comes from.
-/// A new field that narrows what it gives is `#[schema(critical)]` (`Record`).
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, grows)]
+#[schema(unfrozen, gains_critical, grows)]
 pub struct Grant {
     pub grantee: [u8; 16],
     pub identity: PublicIdentity,
@@ -247,7 +240,7 @@ impl Authority {
 
 /// A block on an `Authority::Inherited` chain, as of an entry of its log.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, gains_critical)]
 pub struct Link {
     pub block: [u8; 16],
     pub head: EntryHash,
@@ -260,7 +253,7 @@ pub struct Link {
 /// log before the entry checks only at or before that head (`answer`), so a server colluding with
 /// a revoked manager, or with whoever stole a retired key, cannot place one below after it.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, gains_critical)]
 pub struct Below {
     pub block: [u8; 16],
     pub head: EntryHash,
@@ -269,7 +262,7 @@ pub struct Below {
 /// Whether `account`, with the keys the administrator signing verified, administers the
 /// organization.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, gains_critical)]
 pub struct Administrator {
     pub account: [u8; 16],
     pub identity: PublicIdentity,
@@ -286,7 +279,7 @@ pub struct Administrator {
 /// record: the server never holds the invitation's code, so it cannot sign anyone in, nor can a
 /// holder of the code sign in keys it does not hold; and no administrator need be online.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, gains_critical)]
 pub struct Member {
     pub account: [u8; 16],
     /// The keys signed in; none for a sign-out, which names no keys.
@@ -301,7 +294,7 @@ pub struct Member {
 /// and the person's own signing key's endorsement of the record, so the keys it names are ones
 /// the accepter holds (`Statement::Accepts`).
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, gains_critical)]
 pub struct Invited {
     pub key: SigningPublic,
     pub endorsement: SignedBytes,
@@ -312,9 +305,8 @@ pub struct Invited {
 /// accepts it, as an editor. Its signer must still administer the organization then; one used,
 /// ended or never opened signs no one. Expiry is the server's alone: no device can check the time
 /// a server keeps.
-/// A new field that narrows what it gives is `#[schema(critical)]` (`Record`).
 #[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, gains_critical)]
 pub struct Invitation {
     pub key: SigningPublic,
     pub open: bool,
@@ -355,7 +347,7 @@ pub struct Named {
 /// a retirement it cannot see may have retired a key that signs on the organization's
 /// authority.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, gains_critical)]
 pub struct Retirement {
     pub account: [u8; 16],
     pub old: SigningPublic,
@@ -412,16 +404,15 @@ impl LogId {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, gains_critical)]
 pub struct Root {
     pub creator: [u8; 16],
     pub identity: PublicIdentity,
 }
 
-/// What an entry of an access log says, signed. A new field that narrows what an entry gives is
-/// `#[schema(critical)]` (`Record`).
+/// What an entry of an access log says, signed.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, grows)]
+#[schema(unfrozen, gains_critical, grows)]
 pub struct AccessEntry {
     pub log: LogId,
     #[schema(with = Vec<u8>)]
@@ -435,10 +426,9 @@ pub struct AccessEntry {
 
 /// What an entry says of itself to a reader served it reduced (`Reduced`,
 /// projects/be3/guides/blocks/keys.md, "Who is served what"), which hides whom it is about: its signer
-/// writes it, and any that its record gives the lie to makes the log refused. A new field that
-/// narrows what a reader takes from the entry is `#[schema(critical)]` (`Record`).
+/// writes it, and any that its record gives the lie to makes the log refused.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, gains_critical)]
 pub struct Outline {
     pub previous: Option<EntryHash>,
     /// Whether it lowered anyone's access (a revocation, a downgrade, a closing; a demotion, or
@@ -757,7 +747,7 @@ impl Entry {
 /// It never gains a field: a build that skipped it would hash other bytes. What more is said of an
 /// entry is a field of `Outline`, which is kept as it was written.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, gains_critical)]
 pub struct Reduced {
     #[schema(with = Vec<u8>)]
     pub outline: AsWritten<Outline>,
@@ -979,7 +969,7 @@ pub fn proof_path(
 /// holds no pinned root (it reached the block only through escrow, say) sends none, and the key
 /// pins nothing.
 #[derive(Clone, Copy, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, grows)]
+#[schema(unfrozen, gains_critical, grows)]
 pub struct CarriedKey {
     pub key: [u8; 32],
     pub label: Label,
@@ -1003,7 +993,7 @@ impl std::fmt::Debug for CarriedKey {
 
 /// Which key row a carried key is: its id, kind and epoch, as its maker made it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, grows)]
+#[schema(unfrozen, gains_critical, grows)]
 pub struct Label {
     pub id: [u8; 16],
     pub kind: KeyRole,
@@ -1026,7 +1016,7 @@ pub enum KeyRole {
 /// meanwhile. Each is none where its maker held no such log, and an epoch naming none is sealed by
 /// that log to no one.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, gains_critical)]
 pub struct Heads {
     /// The log of the scope it is a key of: the block's own for a scope key, the scope's it is
     /// wrapped under for a data key; none for an escrow key.

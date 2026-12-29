@@ -94,7 +94,10 @@ pub(crate) const KEPT_HEADS: usize = 512;
 /// the head, the account's signature over it, and when a device shared it, in milliseconds,
 /// which orders what goes past `KEPT_HEADS` and which a device shares first.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(
+    unfrozen,
+    drops_unknown = "it is written once, and replaced or removed whole"
+)]
 pub(crate) struct SharedHead {
     pub(crate) size: u64,
     pub(crate) root: [u8; 32],

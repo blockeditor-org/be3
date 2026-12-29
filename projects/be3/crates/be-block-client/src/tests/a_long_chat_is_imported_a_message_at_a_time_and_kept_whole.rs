@@ -20,6 +20,7 @@ async fn a_long_chat_is_imported_a_message_at_a_time_and_kept_whole() {
         arrival: 0,
         said: None,
         signature: Vec::new(),
+        rest: be_wasm_schema::Unknown::default(),
     });
     let chat = SavedBlock {
         id: Uuid::now_v7(),

@@ -72,13 +72,7 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
    (`kind.frozen`).
 3. **Freeze storage, text, `Folder`, `Workspace`, images and files together**, with a whole-server
    snapshot and a `.block` fixture in be-tool-frozen, both from the same build. A text's language is blank for Markdown, which
-   it means for good. About 80 structs of be-block-keys and be-block-client say nothing yet of the
-   fields they do not know. One that is signed, and that an older build must not act on without reading
-   it whole (a role, access, a key), is `#[schema(gains_critical)]`; any other keeps them
-   (`#[schema(unknown)]`), as the headers, contacts, pins, artifacts and commits do. `drops_unknown` is
-   for the few that need neither, and says why in a sentence, as a kept summary does (`KeptSummary`):
-   what a server says anew replaces it whole, and a field kept beside that would be of an earlier
-   state of the block. Update
+   it means for good. Update
    projects/be3/guides/frozen_formats.md, and AGENTS.md: a plain list, written by hand, of what is
    frozen, in place of "no format is frozen yet" (the user approves that edit).
    `KeyKind` is frozen closed: a key of a kind a build does not know has no label it could be
