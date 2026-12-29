@@ -3841,6 +3841,7 @@ dependencies = [
  "be-block-model",
  "be-sdk-type-guest",
  "be-wasm-schema",
+ "comrak",
  "pollster",
  "uuid",
 ]
