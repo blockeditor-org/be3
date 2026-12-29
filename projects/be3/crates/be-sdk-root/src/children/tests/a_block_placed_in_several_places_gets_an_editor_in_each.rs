@@ -36,7 +36,7 @@ fn a_block_placed_in_several_places_gets_an_editor_in_each() {
         first
             .kept
             .iter()
-            .all(|child| child.takes_input(&HashSet::default())
+            .all(|child| child.takes_input(&HashMap::default())
                 == (child.placement.mode == ChildMode::Live))
     );
 

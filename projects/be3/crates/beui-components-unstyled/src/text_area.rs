@@ -1,4 +1,5 @@
 use crate::actions::action_scope;
+mod across;
 mod actions;
 mod completion;
 mod cursors;
@@ -45,6 +46,7 @@ use beui_view::types::{CursorIcon, ImeEvent, ImeText, Key, KeyPhase, KeyPress, P
 use beui_view::types::{Pos2, Rect, Vec2};
 use beui_view::types::{handle_center, handle_reached, on_handle, toolbar_anchor};
 
+use across::{Across, across};
 use beui_text_editor_core::TextFragment;
 use completion::{Completions, Query, query};
 use cursors::{TextCursors, Told};
@@ -737,7 +739,6 @@ impl Surface {
             return;
         };
         let room = self.room();
-        let width = self.text_size().x;
         let mut shift = self.shift.get_untracked();
         if x < shift {
             shift = x;
@@ -745,7 +746,21 @@ impl Surface {
         if x > shift + room {
             shift = x - room;
         }
-        self.shift.set(shift.clamp(0.0, (width - room).max(0.0)));
+        self.shift_to(shift);
+    }
+
+    /// Scrolls a one-line field's text to `shift`, or as near as there is text.
+    fn shift_to(&self, shift: f32) {
+        self.shift.set(shift.clamp(0.0, self.most_shift()));
+    }
+
+    /// How far a one-line field's text scrolls: what of it does not fit.
+    fn most_shift(&self) -> f32 {
+        // Empty, it shows its placeholder, which stays where it is.
+        match (self.state).with_snapshot(|snapshot| snapshot.bytes.is_empty()) {
+            true => 0.0,
+            false => (self.text_size().x - self.room()).max(0.0),
+        }
     }
 
     fn text_size(&self) -> Vec2 {
@@ -1007,11 +1022,15 @@ fn press(cx: &Context, press: PointerPress) {
     if !press.touch {
         cx.state.set_caret_handle(false);
     }
-    if let Some(widget) = cx.block_at(press.pos)
-        && cx.on_widget_press.call(widget)
-    {
-        cx.state.set_selecting(false);
-        return;
+    if let Some(widget) = cx.block_at(press.pos) {
+        // A finger may yet scroll: what it is on hears its tap or long press.
+        if press.touch {
+            return;
+        }
+        if cx.on_widget_press.call(widget) {
+            cx.state.set_selecting(false);
+            return;
+        }
     }
     if let Some(line_start) = cx.fold_at(press.pos) {
         let position = cx.state.with_core(|core| core.position(line_start));
@@ -1050,6 +1069,9 @@ fn tap(cx: &Context, press: PointerPress) {
         cx.show_toolbar();
         return;
     }
+    if tap_block(cx, press) {
+        return;
+    }
     if cx.hit(press.pos).is_none() {
         return;
     }
@@ -1062,8 +1084,22 @@ fn tap(cx: &Context, press: PointerPress) {
     }
 }
 
+/// Hands a finger's tap or long press on a block widget to it, and says whether it took it.
+fn tap_block(cx: &Context, press: PointerPress) -> bool {
+    let taken = cx
+        .block_at(press.pos)
+        .is_some_and(|widget| cx.on_widget_press.call(widget));
+    if taken {
+        cx.on_toolbar.call(None);
+    }
+    taken
+}
+
 fn hold(cx: &Context, press: PointerPress) {
     if !press.touch || cx.disabled.get_untracked() || cx.state.grab().is_some() {
+        return;
+    }
+    if tap_block(cx, press) {
         return;
     }
     let inside = cx
@@ -1713,18 +1749,10 @@ pub fn TextArea(
     if single_line {
         let content = state.content();
         create_effect(move || {
-            let width = text_extent.get().x;
+            text_extent.track();
             view_width.track();
             content.track();
-            let empty = state.with_snapshot(|snapshot| snapshot.bytes.is_empty());
-            let room = untrack(|| cx.room());
-            let most = match empty {
-                true => 0.0,
-                false => (width - room).max(0.0),
-            };
-            if shift.get_untracked() > most {
-                shift.set(most);
-            }
+            untrack(|| cx.shift_to(shift.get()));
         });
     }
 
@@ -1970,8 +1998,13 @@ fn Editing(field: Field) -> NodeId {
     let single_line = cx.single_line;
     let disabled = cx.disabled;
     let locked = cx.locked;
+    let Across { pointer, coast } = across(cx);
     let press = crate::Press::new()
-        .on_press(move |event: PointerPress| press(&cx, event))
+        .on_press(move |event: PointerPress| {
+            coast.stop();
+            press(&cx, event);
+        })
+        .listening(pointer)
         .on_click_at(move |event: PointerPress| tap(&cx, event))
         .on_secondary_press(move |event: PointerPress| {
             hold(&cx, event);
@@ -2057,8 +2090,8 @@ fn FieldFrame(size: Signal<Vec2>, children: Child) -> NodeId {
 }
 
 /// The area's own cursor. A checkbox marker's hook draws its own control, which shows its
-/// pointing hand and takes its clicks over exactly its rect; the rest of the marker's column is
-/// text, so it is not treated as part of the checkbox here.
+/// pointing hand and takes a mouse's clicks over exactly its rect; the rest of the marker's column
+/// is text to a mouse, so it is not treated as part of the checkbox here.
 fn hover_cursor(cx: &Context, pos: Pos2) -> CursorIcon {
     match cx.fold_at(pos).is_some() {
         true => CursorIcon::PointingHand,

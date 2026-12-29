@@ -210,21 +210,11 @@ fn CanvasPreview(editor: Editor) -> NodeId {
     }
 }
 
-/// The size an empty canvas asks for where it is placed: what it holds has no size yet. The
-/// same as be-host's `DEFAULT_EDITOR_SIZE` for an editor that tells none.
-const EMPTY_SIZE: Vec2 = Vec2::new(420.0, 240.0);
-
 /// Tells the size of what the canvas holds, which a placer fits its card to and zooms its
-/// camera over; an empty canvas tells `EMPTY_SIZE` instead.
+/// camera over.
 fn report_intrinsic_size(editor: Editor, state: CanvasState) {
     create_effect(move || {
-        let size = match state.entities.shows_anything() {
-            true => {
-                let region = state.entities.region().size();
-                Vec2::new(region.x.max(MIN_SIZE), region.y.max(MIN_SIZE))
-            }
-            false => EMPTY_SIZE,
-        };
-        editor.set_intrinsic_size(size);
+        let size = state.region.get().size();
+        editor.set_intrinsic_size(Vec2::new(size.x.max(MIN_SIZE), size.y.max(MIN_SIZE)));
     });
 }

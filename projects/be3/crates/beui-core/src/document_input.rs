@@ -6,6 +6,7 @@ use beui_reactive::Get;
 use beui_types::{Key, KeyChord, Modifiers, NodeId, Pos2};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
+use std::time::Instant;
 
 use crate::document::Acted;
 
@@ -28,6 +29,9 @@ pub struct DocumentInput {
     pub(crate) screen_pointer: Option<Pos2>,
     pub(crate) last_pointer: Option<beui_types::PointerSample>,
     pub(crate) acted: Acted,
+    /// The frame, by its clock, that last took a press or its release: what moves the focus in it
+    /// does so for a person.
+    pub(crate) pressed_in: Option<Instant>,
     pub(crate) focus_dirty: bool,
     pub(crate) focus_wanted: Option<NodeId>,
     /// A root to move the focus into once it has focusables, as of a layout pass, and which of
@@ -148,6 +152,7 @@ impl DocumentInput {
             screen_pointer: None,
             last_pointer: None,
             acted: Acted::Nothing,
+            pressed_in: None,
             focus_dirty: false,
             focus_wanted: None,
             focus_into: None,

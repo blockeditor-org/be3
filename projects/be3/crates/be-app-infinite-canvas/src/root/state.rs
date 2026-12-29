@@ -645,6 +645,8 @@ pub(crate) struct CanvasState {
     pub(crate) pointer: Signal<Option<Pointing>>,
     caret: Signal<Option<CanvasCaret>>,
     pub(crate) entities: Entities,
+    /// The part of the canvas shown where another editor places it, which asks for that size.
+    pub(crate) region: Memo<WorldRect>,
     /// The tool the person chose, None until they do and once one is put down that was chosen
     /// with nothing before it.
     chosen: Signal<Option<Tool>>,
@@ -666,6 +668,8 @@ pub(crate) struct CanvasState {
     pub(crate) entered_group: Signal<Option<Uuid>>,
     pub(crate) gesture: Signal<Option<Gesture>>,
     pub(crate) focused_editor: Signal<Option<Uuid>>,
+    /// How many times an editor was entered (`ChildMode::Active`).
+    pub(crate) entered: Signal<u64>,
     pub(crate) editing_text: Signal<Option<Uuid>>,
     labels: Memo<Ready<HashMap<Uuid, BlockLabel>>>,
     types: Memo<HashMap<Uuid, Uuid>>,
@@ -682,6 +686,16 @@ impl CanvasState {
     pub(crate) fn new(editor: Editor, preview: bool) -> Self {
         let content = editor.content_signal::<CanvasContent>(editor.block_id());
         let entities = Entities::new(content);
+        let placed_content = editor.placed_content().signal();
+        let in_place = editor.in_place().signal();
+        let region = create_memo(move |before: Option<&WorldRect>| {
+            // It stays while someone works in it there, so its place and what is drawn there do
+            // too.
+            before
+                .copied()
+                .filter(|_| in_place.get() && placed_content.get().is_some())
+                .unwrap_or_else(|| entities.region())
+        });
         let profile = create_signal(CanvasProfile::default());
         let read_profile = create_signal(false);
         create_effect(move || {
@@ -719,6 +733,7 @@ impl CanvasState {
         let entered_group = create_signal(None);
         let gesture = create_signal(None);
         let focused_editor = create_signal(None);
+        let entered = create_signal(0);
         let editing_text = create_signal(None);
         let dependencies = editor.blocks(BlockQuery::References(editor.block_id()));
         let references = create_memo(move || dependencies.get());
@@ -843,6 +858,7 @@ impl CanvasState {
             pointer,
             caret,
             entities,
+            region,
             chosen,
             pen_near: create_signal(false),
             tool,
@@ -858,6 +874,7 @@ impl CanvasState {
             entered_group,
             gesture,
             focused_editor,
+            entered,
             editing_text,
             labels,
             types,
@@ -960,7 +977,7 @@ impl CanvasState {
     }
 
     pub(crate) fn framed(&self) -> Option<WorldRect> {
-        self.preview.then(|| self.entities.region())
+        (self.preview || self.editor.in_place().current()).then(|| self.region.get())
     }
 
     /// The camera's scale, which sizes what is drawn or reached at a constant size on screen:
@@ -1026,14 +1043,9 @@ impl CanvasState {
     }
 
     pub(crate) fn report_child(&self, entity: Uuid, state: ChildState) {
-        let released = self
-            .cells
-            .value()
-            .children
-            .borrow()
-            .get(&entity)
-            .is_some_and(|held| held.active && !state.active);
-        if released && self.focused_editor.get_untracked() == Some(entity) {
+        if self.focused_editor.get_untracked() == Some(entity)
+            && state.left(self.entered.get_untracked())
+        {
             self.focus_editor(None);
         }
         self.cells
@@ -1759,6 +1771,9 @@ impl CanvasState {
     }
 
     pub(crate) fn focus_editor(&self, entity: Option<Uuid>) {
+        if entity.is_some() {
+            self.entered.update(|entered| *entered += 1);
+        }
         self.focused_editor.set(entity);
     }
 
@@ -3607,6 +3622,19 @@ impl CanvasState {
 impl CanvasState {
     pub(crate) fn watch(self) {
         let state = self;
+        // Left where another editor places it, it shows what it holds and nothing to change it by.
+        let (in_place, placed) = (
+            self.editor.in_place().signal(),
+            self.editor.placed_content().signal(),
+        );
+        create_effect_on_change(
+            move || in_place.get() && placed.get().is_some(),
+            move |&worked_in, _| {
+                if !worked_in {
+                    state.clear_selection();
+                }
+            },
+        );
         let pasting = self.cells.value().pasting;
         // Whether the canvas a drop takes items out of can be changed: they are copied from one
         // that cannot.

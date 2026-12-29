@@ -24,6 +24,8 @@ use beui_components_unstyled::{
 use beui_view::primitives::{self, Interactive, Layers};
 use beui_view::reactive::NodeId;
 use beui_view::types::Align;
+use beui_view::types::Area;
+use beui_view::types::MainPointer;
 use beui_view::types::PickedFile;
 use beui_view::types::{Rect, TextScale, Vec2};
 
@@ -248,7 +250,7 @@ pub fn DocumentMarker(marker: TextMarkerHandle) -> NodeId {
                 ..
             } = marker;
             let size = create_memo(move || TextSize::Custom(font.get().size));
-            view! {
+            let content = view! {
                 <Interactive capture_presses=true press_focus=false>
                     <Checkbox
                         @test_id={format!("text.checkbox.{line}")}
@@ -258,7 +260,25 @@ pub fn DocumentMarker(marker: TextMarkerHandle) -> NodeId {
                         tab_stop=false
                     />
                 </Interactive>
-            }
+            };
+            // A finger has all of the marker's column, up to the text: a mouse the box alone.
+            let pointer = use_main_pointer();
+            let finger = create_memo(move || {
+                Area::when(pointer.get() == MainPointer::Coarse && !disabled.get())
+            });
+            let press =
+                unstyled::Press::new().on_click(move || checked.set(!checked.get_untracked()));
+            return view! {
+                <Interactive
+                    hit_area={finger}
+                    capture_presses={finger}
+                    press_focus=false
+                    presses={press.presses()}
+                    on_pointer={press.on_pointer()}
+                >
+                    <MarkerColumn marker content />
+                </Interactive>
+            };
         }
         MarkerKind::Void(_) => {
             let gap = marker.gap();

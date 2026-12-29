@@ -51,7 +51,7 @@ fn a_live_editor_works_in_place_and_a_pan_and_zoom_one_takes_the_frame_when_clic
 
     assert_eq!(
         mode(&editor),
-        ChildMode::Active,
+        ChildMode::Active(1),
         "clicking an editor with a camera hands it the frame"
     );
 
@@ -63,7 +63,16 @@ fn a_live_editor_works_in_place_and_a_pan_and_zoom_one_takes_the_frame_when_clic
     live(&mut editor, true);
     assert_eq!(
         mode(&editor),
-        ChildMode::Active,
+        ChildMode::Active(2),
         "the press goes on in the editor it gave the frame to, which takes nothing back"
     );
+
+    // The host takes it back, though it never said that it is active.
+    editor.report_children(|_, status| {
+        status.interaction = InteractionMode::Live;
+        status.capabilities.pan_and_zoom = true;
+        status.taken_back = 2;
+    });
+    editor.run();
+    assert_eq!(mode(&editor), ChildMode::Passive);
 }

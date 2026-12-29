@@ -403,8 +403,8 @@ struct ProtocolLink {
     declaring: OwnedSignal<bool>,
     saving: saved::Saving,
     menued: RefCell<Vec<ViewId>>,
-    /// The tabs the host last said it holds.
-    held: RefCell<Vec<TabId>>,
+    /// The tabs the host last said it holds, none while it does not host the dock.
+    held: RefCell<Option<Vec<TabId>>>,
     keys: RefCell<TabKeys>,
     /// What was last worked into the tree, and the tree then.
     worked: RefCell<Option<(DockSpec, Vec<DockTreeNode>)>>,
@@ -755,11 +755,14 @@ impl ProtocolLink {
     }
 
     /// Drops the panels of the tabs the host let go of, now that it holds `held`, and of those no
-    /// longer declared. A tab declared that the host has yet to say it holds keeps its panel, whose
+    /// longer declared. Its bars' go once the host lets go of the dock, which shows them itself from
+    /// then on: a panel shows a bar lent to the host only from when it is built. A tab declared that the host has yet to say it holds keeps its panel, whose
     /// body may show first, and so does one whose body hosts a joined dock, which the host holds
     /// the tabs of in its place.
-    fn keep(&self, held: &[TabId]) {
-        let before = self.held.replace(held.to_vec());
+    fn keep(&self, held: Option<Vec<TabId>>) {
+        let before = self.held.replace(held.clone());
+        let let_go = before.is_some() && held.is_none();
+        let (before, held) = (before.unwrap_or_default(), held.unwrap_or_default());
         let hosts = match self.bodies.borrow().as_ref() {
             Some(bodies) => bodies.hosts.get_untracked(),
             None => Vec::new(),
@@ -769,7 +772,11 @@ impl ProtocolLink {
             panels
                 .keys()
                 .filter(|tab| !held.contains(tab) && !hosts.contains(tab))
-                .filter(|tab| before.contains(tab) || !self.declares(**tab))
+                .filter(|tab| {
+                    before.contains(tab)
+                        || !self.declares(**tab)
+                        || (let_go && self.declares_bar(**tab))
+                })
                 .copied()
                 .collect()
         };
@@ -895,7 +902,7 @@ impl DockHostLink for ProtocolLink {
             declares.track();
             let held = hosted.with(|hosted| hosted.as_ref().map(|hosted| hosted.tabs.clone()));
             if let Some(link) = this.upgrade() {
-                untrack(|| link.keep(held.as_deref().unwrap_or_default()));
+                untrack(|| link.keep(held.clone()));
                 if let Some(docked) = link.tabs.upgrade() {
                     let kept = held.as_deref().map(|held| link.kept_tabs(held));
                     docked.heard_hosted(kept);

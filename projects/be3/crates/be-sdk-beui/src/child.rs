@@ -306,7 +306,7 @@ fn SubregionView(
     let menu = create_memo(move || nodes.get());
     let framing = create_memo(move || {
         state.with(|state| state.active && !state.frame.menu.is_empty())
-            && matches!(mode.get(), ChildMode::Active | ChildMode::Live)
+            && matches!(mode.get(), ChildMode::Active(_) | ChildMode::Live)
             && !own_frame.get()
     });
     let key = framing_key();
@@ -393,7 +393,7 @@ fn tab_keyboard_asks(
     mode: Memo<ChildMode>,
 ) -> Memo<u64> {
     let interactive = create_memo(move || {
-        matches!(mode.get(), ChildMode::Active | ChildMode::Live)
+        matches!(mode.get(), ChildMode::Active(_) | ChildMode::Live)
             && placed.with(|placed| {
                 matches!(
                     placed,

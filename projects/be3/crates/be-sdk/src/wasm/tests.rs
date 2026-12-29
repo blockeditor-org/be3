@@ -135,7 +135,7 @@ impl ViewHandler for AnchoringViews {
                             top_bar: TopBar::Hidden,
                             corner_radius: 0.0,
                             layer: ChildLayer::Above,
-                            mode: ChildMode::Active,
+                            mode: ChildMode::Active(1),
                             intrinsic: None,
                             fit: None,
                             rotation: 0.0,

@@ -287,11 +287,15 @@ fn FilesPage(tools: RowTools, query: Signal<String>, content_node: NodeRef) -> N
     let found = create_memo(move || filter.with(|filter| filtered(tree, keys, filter)));
     let shown_keys = create_memo(move || found.get().keys);
     let (content, looking) = content_hits(editor, filter);
-    let count = create_memo(move || {
+    let count = create_memo(move |before: Option<&String>| {
+        if !filtering.get() {
+            return String::new();
+        }
         let hits = found.with(|found| found.hits);
         let in_content = content.with(Vec::len);
         match (hits, in_content) {
-            (0, 0) if looking.get() => String::new(),
+            // What it said of the letters before stays until it is known.
+            (0, 0) if looking.get() => before.cloned().unwrap_or_default(),
             (0, 0) => format!("Nothing matches \u{201c}{}\u{201d}", query.get().trim()),
             (0, 1) => "1 match in content".to_owned(),
             (0, in_content) => format!("{in_content} matches in content"),
