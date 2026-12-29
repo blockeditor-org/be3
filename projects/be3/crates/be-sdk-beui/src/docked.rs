@@ -28,7 +28,7 @@ use beui::styled::OverlaysWithin;
 use beui::styled::WindowHandle;
 
 use crate::child::{ChildDockTab, run_actions};
-use crate::{Editor, Subregion, keep};
+use crate::{Editor, Subregion};
 
 mod saved;
 
@@ -153,7 +153,7 @@ impl DockedTabs {
     ) -> Rc<ProtocolLink> {
         let link = Rc::new_cyclic(|this| ProtocolLink {
             this: Weak::clone(this),
-            surface: Surface::of(host.clone()),
+            surface: editor.surface(),
             host,
             docked,
             pushed: editor.dock_changes(),
@@ -200,16 +200,6 @@ impl DockedTabs {
                 }
             },
         );
-        if docked {
-            let picking = Rc::downgrade(self);
-            keep(link.surface.on_menu_pick(move |(view, id)| {
-                let tab = TabId::new(view.0);
-                let link = picking.upgrade().and_then(|tabs| tabs.link_of(tab));
-                if let Some(link) = link.filter(|_| !view.is_main()) {
-                    untrack(|| link.pick(tab, &id));
-                }
-            }));
-        }
         let pushed = link.pushed;
         // What the root changed may have undone a change made here before it was heard: the dock is
         // worked into the tree again.
@@ -243,6 +233,13 @@ impl DockedTabs {
     fn link_of(&self, tab: TabId) -> Option<Rc<ProtocolLink>> {
         let link = self.link.borrow();
         link.as_ref().filter(|link| link.has(tab)).cloned()
+    }
+
+    /// Runs what was picked in the menu of `tab`, while the dock has it.
+    pub(crate) fn pick(&self, tab: TabId, id: &str) {
+        if let Some(link) = self.link_of(tab) {
+            untrack(|| link.pick(tab, id));
+        }
     }
 
     fn panel(&self, tab: TabId, window: Option<WindowHandle>) -> Option<NodeId> {
@@ -976,7 +973,7 @@ pub(crate) fn bridge_child_dock(
     state: ReadSignal<crate::ChildState>,
     docked_tab: Option<RenderFn<ChildDockTab, NodeId>>,
 ) {
-    let surface = Surface::of(editor.host());
+    let surface = editor.surface();
     let pushed = editor.dock_changes();
     // The child placed last: one no longer placed stays in the dock that hosts it.
     let child = create_signal(None::<ChildId>);

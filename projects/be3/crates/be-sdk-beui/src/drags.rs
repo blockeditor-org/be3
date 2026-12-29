@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use crate::module::Shown;
 use be_sdk::surface::{DragHeard, Surface};
-use be_sdk::{DropAction, EditorHost, EditorInstanceId, StoredFile, ViewRef};
+use be_sdk::{DropAction, EditorInstanceId, StoredFile, ViewRef};
 use be_sdk_api::ClipItem;
 use be_sdk_api::clipboard::{Blocks, ClipBlock, ClipFormat, StoredFiles};
 use be_sdk_api::shell_types::{DragOver, DragPointer, DragStart};
@@ -91,13 +91,13 @@ impl Drags {
     pub(crate) fn of(
         document: &mut Document,
         views: Views,
-        view_in: impl Fn(WindowId) -> Option<(ViewRef, EditorHost)> + 'static,
+        view_in: impl Fn(WindowId) -> Option<(ViewRef, Surface)> + 'static,
     ) -> Self {
         let left = Rc::new(Cell::new(None));
         let leaves = Rc::clone(&left);
         beui::native::with_reactive_scope(document, || {
             drag_board().on_leave(move |leaving: Leaving| {
-                let Some((view, host)) = view_in(leaving.lifted.window) else {
+                let Some((view, surface)) = view_in(leaving.lifted.window) else {
                     return false;
                 };
                 let over = view_in(leaving.at.window).and_then(|(over, _)| views.view(over));
@@ -116,7 +116,7 @@ impl Drags {
                     PointerId::Touch(finger) => DragPointer::Touch(finger),
                     PointerId::Keyboard | PointerId::Relayed | PointerId::Arriving => return false,
                 };
-                Surface::of(host).drag(Some(DragStart {
+                surface.drag(Some(DragStart {
                     view: view.view,
                     pointer,
                     items: leaving.clip.items.clone(),
@@ -151,17 +151,16 @@ impl Drags {
         });
     }
 
-    /// Moves the carries as `host` said they were, in the view its `window_of` shows with its
-    /// points to one of the host's, and answers what was dropped.
+    /// Moves the carries as the host of `surface` said they were, in the view its `window_of` shows
+    /// with its points to one of the host's, and answers what was dropped.
     pub(crate) fn hear(
         &mut self,
         document: &mut Document,
         instance: EditorInstanceId,
-        host: &EditorHost,
+        surface: &Surface,
         modifiers: Modifiers,
         window_of: impl Fn(ViewRef) -> Option<(WindowId, f32)>,
     ) {
-        let surface = Surface::of(host.clone());
         for heard in surface.take_drags() {
             beui::native::with_reactive_scope(document, || match heard {
                 DragHeard::Over(Some(over)) => {
@@ -270,7 +269,7 @@ impl Drags {
                     .is_some_and(|frame| frame.chosen.is_some())
             };
             for (instance, shown) in editors {
-                let surface = Surface::of(shown.host().clone());
+                let surface = shown.surface();
                 let left = self.left.get().filter(|(from, _)| from == instance);
                 let arrived = self.arrived.as_ref().filter(|(at, ..)| at == instance);
                 surface.accept_drag(

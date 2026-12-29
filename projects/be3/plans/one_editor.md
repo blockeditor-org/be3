@@ -364,7 +364,7 @@ picked or the picker is closed. If the editor is hidden meanwhile the row is tak
 
 Not listed: what keeps its name and its place.
 
-**Goes, as nothing calls it but tests or nothing at all:** `reads`, `watch_revision`, `on_watched`,
+**Goes, as nothing calls it but tests or nothing at all:** `watch_revision`, `on_watched`,
 `push_content_operations_of`,
 `request_content_resend` (inside be-sdk only), `EditorCore::snapshots`.
 
@@ -381,6 +381,11 @@ Not listed: what keeps its name and its place.
 `change_flag`, `revision`, `on_pushed`, `on_watched_of`, `watch_revision_of`, `defer_changes_unless`,
 `begin_frame`, `end_frame`, `on_pumped`, `on_shown`, `pump`, `exporters`.
 
+About 45 of the 124 functions `EditorHost` still has are for no app. Of those above, the setters and `request` (about 21)
+and the queues (9) go to `testing`. `defer_changes_unless`, `join_module`, `module`, `instance` and `watch_content` go to
+`Surface` where be-sdk-beui calls them, else become `pub(crate)`, as do `waker`, `frame_anchor`, `replace_written`,
+`capabilities` and `block_type` below.
+
 **Of `EditorHost`:**
 
 | today | then |
@@ -396,7 +401,7 @@ Not listed: what keeps its name and its place.
 | `replace_written`, `replace_content` | `replace_content`; the written form is `Surface`'s |
 | `performance` | `measure` |
 | `request_frame_in` | `Frame::repaint_after`, which the view answers already |
-| `waker`, `block_type`, `capabilities`, `frame_anchor`, `replace_written` | `Surface`, for be-sdk-beui |
+| `waker`, `block_type`, `capabilities`, `frame_anchor`, `replace_written` | `Surface`, or `pub(crate)` |
 
 **Of `EditorCore` and `BlockGraph`:** both go.
 
