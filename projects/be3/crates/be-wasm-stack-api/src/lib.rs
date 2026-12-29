@@ -297,8 +297,8 @@ pub mod types {
         /// Only things said in it (a chat's messages) could not be sent: its
         /// editor sends them again, restoring does not.
         Entries,
-        /// Some of them are damaged on this device, so neither those nor what stands on them can be
-        /// sent: the block does not open until the person discards them.
+        /// Some of them are damaged on this device, so neither those nor what was changed since
+        /// can be sent, until the person discards them.
         Damaged,
     }
 
@@ -321,9 +321,12 @@ pub mod types {
         /// How many things said in it (a chat's messages) could not be sent,
         /// which discarding lets go of too; a host with more says as many as fit.
         pub entries: u32,
-        /// How many blocks made in it were not sent either, which go with it when it is
-        /// restored or discarded; a host with more says as many as fit.
-        pub made_in: u32,
+        /// The names of the blocks made in it that were not sent either, where they have one, which go
+        /// with it when it is restored or discarded.
+        pub made_in: Vec<Option<String>>,
+        /// Whether discarding them deletes the block, which the server never had, with those made in
+        /// it.
+        pub whole: bool,
     }
 
     /// What the block stack waits for the person to do before it opens an
@@ -1175,8 +1178,12 @@ pub mod types {
         /// Send a block's unsent changes again.
         RestoreUnsent(BlockId),
         /// Drop a block's unsent changes for good, which the root asks the
-        /// person to confirm first.
-        DiscardUnsent(BlockId),
+        /// person to confirm first: those listed for `aside` (`unsent-edit.aside`), and none if they
+        /// are listed for something else by now.
+        DiscardUnsent {
+            block: BlockId,
+            aside: Option<SetAside>,
+        },
         /// Try again now what `opening` says it tries again by itself. What it does not, an
         /// instance started in its place does.
         TryAgain,

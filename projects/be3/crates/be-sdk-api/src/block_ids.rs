@@ -301,6 +301,7 @@ impl BlockCommand {
             | Self::Share
             | Self::Export(_)
             | Self::Leave
+            | Self::DiscardUnsent
             | Self::CloseEditor
             | Self::Define { .. }
             | Self::TellMember(_)
@@ -328,9 +329,10 @@ impl BlockCommand {
             Self::Delete { source, .. } | Self::Move { source, .. } => block(source),
             Self::SetParent(parent) | Self::Place { parent, .. } => block(parent),
             Self::Version(command) => command.may_be_made_by_a_host(),
-            // An account-wide membership change, a person's dialog or editor, artifacts made
-            // where the service places them, and a Join member's side of the channel.
+            // An account-wide membership change, a person's own discard, dialog or editor, artifacts
+            // made where the service places them, and a Join member's side of the channel.
             Self::Leave
+            | Self::DiscardUnsent
             | Self::Share
             | Self::Export(_)
             | Self::CloseEditor

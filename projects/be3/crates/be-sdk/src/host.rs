@@ -1177,6 +1177,11 @@ impl EditorHost {
         self.command(block_id, BlockCommand::Leave);
     }
 
+    /// Discards what this device changed in `block_id` and cannot send, as the person was asked.
+    pub fn discard_unsent(&self, block_id: Uuid) {
+        self.command(block_id, BlockCommand::DiscardUnsent);
+    }
+
     pub fn unlink_block(&self, block_id: Uuid, container: Uuid) {
         self.command(block_id, BlockCommand::Unlink { container });
     }

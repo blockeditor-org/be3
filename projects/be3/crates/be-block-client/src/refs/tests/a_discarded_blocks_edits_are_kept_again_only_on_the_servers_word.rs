@@ -15,7 +15,7 @@ fn a_discarded_blocks_edits_are_kept_again_only_on_the_servers_word() {
     };
     let refs = RefsDb::open(&path).unwrap().scope(scope.clone()).unwrap();
     let block = Uuid::new_v4();
-    refs.drop_local_edits(block).unwrap();
+    drop_local_edits(&refs, block);
 
     let editable = BlockSummary::no_access(block, Uuid::new_v4(), be_block_graph::Access::Edit);
     refs.note(std::slice::from_ref(&editable)).unwrap();

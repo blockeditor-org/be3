@@ -1,5 +1,15 @@
 use super::*;
 
+/// Discards the local edits of `block`, which this account lost access to.
+fn drop_local_edits(refs: &Refs, block: Uuid) {
+    let goes = Goes {
+        block,
+        edits: Some(Until::MayEdit),
+        ..Goes::default()
+    };
+    refs.discard(&[goes], &[]).unwrap();
+}
+
 mod a_block_this_account_lost_is_forgotten_once_what_was_set_aside_is_discarded;
 mod a_change_of_how_edits_are_kept_raises_their_form;
 mod a_damaged_notice_is_told_of_once;

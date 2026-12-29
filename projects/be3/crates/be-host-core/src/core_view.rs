@@ -134,7 +134,8 @@ impl StackState {
                     aside: unsent.aside.map(set_aside),
                     kept_edits: u32::try_from(unsent.kept_edits).unwrap_or(u32::MAX),
                     entries: u32::try_from(unsent.entries).unwrap_or(u32::MAX),
-                    made_in: u32::try_from(unsent.made_in).unwrap_or(u32::MAX),
+                    made_in: unsent.made_in,
+                    whole: unsent.whole,
                 })
                 .collect(),
             waits_for,
@@ -360,7 +361,7 @@ fn sentence(text: &str) -> String {
 }
 
 /// Why a block's changes were set aside, as the root words it.
-fn set_aside(why: be_block_client::Unsendable) -> SetAside {
+pub(crate) fn set_aside(why: be_block_client::Unsendable) -> SetAside {
     use be_block_protocol::ErrorCode;
     let aside = match why {
         be_block_client::Unsendable::SetAside(aside) => aside,

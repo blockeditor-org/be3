@@ -25,6 +25,7 @@ fn an_organizations_unsent_edits_are_discarded_once_the_grace_period_passes() {
         entries: 0,
         name: None,
         made_in: None,
+        whole: false,
         belongs_to: None,
     };
     let refused = |block, access, why| UnsentBlock {
