@@ -6,7 +6,8 @@ use be_type_text::{TextBlock, TextContent};
 use be_type_workspace::FolderContent;
 
 /// An import goes on over many steps, and with the server gone nothing it makes is waited for
-/// but this device's keeping it: a stop meanwhile waits for that, or the rest would be lost.
+/// but this device's keeping it: a stop meanwhile waits for that, or the rest would be lost. Nothing
+/// is told as lost.
 #[test]
 fn an_import_a_stop_comes_in_the_middle_of_offline_is_kept_whole() {
     const NOTES: usize = 1_000;
@@ -31,6 +32,7 @@ fn an_import_a_stop_comes_in_the_middle_of_offline_is_kept_whole() {
     // At once: a flush first could be answered after the import.
     stop_now();
     platform::wait_for_stopped();
+    assert_eq!(notices_about("imported"), Vec::<String>::new());
 
     tree.connect();
     ask_for(vec![Query::Block(folder), Query::Children(folder)]);

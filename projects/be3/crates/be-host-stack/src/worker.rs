@@ -6234,11 +6234,13 @@ async fn described(
     })
 }
 
+/// `block` was imported, or not: with it `kept` on this device, its outbox sends it once it can.
 async fn imported(
     peer: &Arc<Peer<Store>>,
     shared: &Arc<Mutex<Shared>>,
     block: Uuid,
     imported: be_block_client::peer::Imported,
+    kept: bool,
 ) {
     match settled(peer, shared, None, block, imported).await {
         // Made here, as `create`'s blocks are: its root's index has yet to take it.
@@ -6247,6 +6249,7 @@ async fn imported(
             .unwrap_or_else(PoisonError::into_inner)
             .search
             .sealed(block),
+        Err(ClientError::Disconnected(_)) if kept => {}
         Err(error) => {
             not_made_for("Some of what was imported was not kept".to_owned(), &error);
         }
