@@ -190,14 +190,15 @@ fn cut(all: &[GlassPane], at: usize) -> Vec<GlassPane> {
         .collect();
     let whole = (0..all.len()).find(|whole| is_piece(all, at, *whole));
     let outline = whole.map_or(pane, |whole| &all[whole]);
-    let round = outline.fitted().into_iter().fold(0.0, f32::max);
+    let round = [outline.fitted(), pane.fitted()].concat();
+    let round = round.into_iter().fold(0.0, f32::max);
     let left = pane.rect.subtract(&holes).into_iter();
     left.map(|rect| {
         let (own, of) = (pane.corners_at(rect), outline.corners_at(rect));
         let (rect, cut) = outline.within_curves(rect);
         GlassPane {
             rect,
-            // No larger than the outline has them, to leave room for those of a cut beside them.
+            // No larger than there is room for, to leave some for those of a cut beside them.
             radii: std::array::from_fn(|at| own[at].max(of[at]).min(round).max(cut[at])),
             look: pane.look,
         }

@@ -79,7 +79,15 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
         open_switcher,
         switching,
     } = handle;
-    let cover = create_memo(move || moving.get().map_or(1.0, |moving| moving.cover));
+    let lined = use_theme().lined;
+    // On e-paper, where nothing is half drawn, the bar is of one page and then, from the middle, of
+    // the other.
+    let stepped = move |there: f32| match lined.get() {
+        true => f32::from(u8::from(there >= 0.5)),
+        false => there,
+    };
+    let cover = create_memo(move || stepped(moving.get().map_or(1.0, |moving| moving.cover)));
+    let offered = create_memo(move || stepped(offered.get()));
     let uncovered = create_memo(move || 1.0 - cover.get());
     let below = create_signal(None::<DockStackPage>);
     // What the bar holds of the two pages goes with them all the way: it is cut where the pieces
@@ -90,8 +98,7 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
     });
     let left = lefts.between(cover, uncovered);
     let right = rights.between(offered, uncovered);
-    let titles = create_memo(|| false);
-    let (named, named_below) = (taking_place(cover, titles), taking_place(uncovered, titles));
+    let (named, named_below) = (taking_place(cover), taking_place(uncovered));
     let same_left = lefts.alike();
     // A title goes the way the pages do, or where the piece before it is another's size, with that.
     let nudged = move |named: Memo<f32>, own: Signal<Vec2>, side: f32| {
@@ -106,9 +113,7 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
     };
     let title = nudged(named, lefts.page, 1.0);
     let title_below = nudged(named_below, lefts.below, -1.0);
-    // An arrow that both pages have stays as it is, and menus as wide as each other fade into each
-    // other. What only one has fades with its title.
-    let same_right = rights.alike();
+    // An arrow that both pages have stays as it is. All else fades as the titles do.
     let arrow = move |kept: f32, named: Memo<f32>| {
         create_memo(move || match same_left.get() {
             true => kept,
@@ -119,23 +124,26 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
         size: lefts.page,
         there: arrow(1.0, named),
         moved: create_memo(move || vec2(left.get() - lefts.page.get().x, 0.0)),
+        cuts: create_memo(|| true),
     };
     let back_below = BarEnd {
         size: lefts.below,
         there: arrow(0.0, named_below),
         moved: create_memo(move || vec2(left.get() - lefts.below.get().x, 0.0)),
+        cuts: create_memo(move || !page.backward.get()),
     };
     let menu_there = BarEnd {
         size: rights.page,
-        there: taking_place(offered, same_right),
+        there: taking_place(offered),
         moved: create_memo(move || vec2(rights.page.get().x - right.get(), 0.0)),
+        cuts: create_memo(|| true),
     };
     let menu_below = BarEnd {
         size: rights.below,
-        there: taking_place(uncovered, same_right),
+        there: taking_place(uncovered),
         moved: create_memo(move || vec2(rights.below.get().x - right.get(), 0.0)),
+        cuts: create_memo(move || page.menu.with(Vec::is_empty)),
     };
-    let lined = use_theme().lined;
     let fade_length = BAR_MARGIN.px() + FADE_BEHIND.px();
     let covers = create_signal(Sides::ZERO);
     let fade = create_memo(move || match lined.get() {
@@ -216,8 +224,6 @@ pub(crate) fn DockStackBar(handle: DockStackHandle) -> NodeId {
                                         nudge={title}
                                         end={menu_there}
                                     />
-                                    <DockStackCut at={left} side=Align::Start />
-                                    <DockStackCut at={right} side=Align::End />
                                     <Frame inert=true align={Align2::new(Align::Center, Align::End)}>
                                         <DockStackMarks test_prefix marks={page.marks} below={below.read_only()} cover />
                                     </Frame>
@@ -240,18 +246,9 @@ fn named_in(test_prefix: Memo<String>, part: &'static str) -> impl Fn() -> Strin
 }
 
 /// How much is drawn of something that is there as far as `shown` says and takes the place of
-/// something else: in the second half, once that is gone, or where they are `alike` all along. On
-/// e-paper, where nothing is half drawn, it is there whole from the middle.
-fn taking_place(shown: Memo<f32>, alike: Memo<bool>) -> Memo<f32> {
-    let lined = use_theme().lined;
-    create_memo(move || {
-        let shown = shown.get();
-        match (lined.get(), alike.get()) {
-            (true, _) => f32::from(u8::from(shown > 0.5)),
-            (false, true) => shown,
-            (false, false) => (2.0 * shown - 1.0).clamp(0.0, 1.0),
-        }
-    })
+/// something else: in the second half, once that is gone.
+fn taking_place(shown: Memo<f32>) -> Memo<f32> {
+    create_memo(move || (2.0 * shown.get() - 1.0).clamp(0.0, 1.0))
 }
 
 /// How large what the bar holds at one of its ends is, of the page shown and of the one below.
@@ -265,7 +262,14 @@ impl BarEnds {
     /// How far from the bar's end its piece there ends, with the page shown there as far as `page`
     /// says and the one below as far as `below`.
     fn between(self, page: Memo<f32>, below: Memo<f32>) -> Memo<f32> {
-        create_memo(move || self.page.get().x * page.get() + self.below.get().x * below.get())
+        create_memo(move || {
+            let [own, other] = [self.page, self.below].map(|size| size.get().x);
+            // As it is where nothing changes, with no rounding.
+            match own == other && page.get() + below.get() == 1.0 {
+                true => own,
+                false => own * page.get() + other * below.get(),
+            }
+        })
     }
 
     fn alike(self) -> Memo<bool> {
@@ -280,8 +284,10 @@ struct BarEnd {
     size: Signal<Vec2>,
     /// How much of it is there.
     there: Memo<f32>,
-    /// How far it is from where it is at rest.
+    /// How far it is from where it is at rest, the line beside it too.
     moved: Memo<Vec2>,
+    /// Whether that line is drawn, which one of two pages does.
+    cuts: Memo<bool>,
 }
 
 /// What the bar holds of one page: back, its name as far as `named`, and its menu.
@@ -304,15 +310,9 @@ fn DockStackFace(
         menu,
         ..
     } = page;
-    // Where the bar is cut at rest (`DockStackCut`).
-    let line = || {
-        view! {
-            <Frame width={Size::Custom(Stroke::Hairline.px())} />
-        }
-    };
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
-            <DockStackEnd end={start}>
+            <DockStackEnd end={start} side=Align::Start holds={backward}>
                 <Show value={backward}>
                     <Button
                         icon_only=true
@@ -321,7 +321,6 @@ fn DockStackFace(
                         label="Back"
                         on_click={back}
                     />
-                    {line()}
                 </Show>
             </DockStackEnd>
             <ListItem grow=1.0>
@@ -338,8 +337,11 @@ fn DockStackFace(
                     </Frame>
                 </Interactive>
             </ListItem>
-            <DockStackEnd end>
-                <Show value={move || menu.with(|menu| !menu.is_empty())}>{line()}</Show>
+            <DockStackEnd
+                end
+                side=Align::End
+                holds={create_memo(move || menu.with(|menu| !menu.is_empty()))}
+            >
                 <Dynamic value={test_prefix}>|test_prefix: String|
                     <DockMenu menu tab={title} test_prefix />
                 </Dynamic>
@@ -348,42 +350,56 @@ fn DockStackFace(
     }
 }
 
+/// What the bar holds of a page at the end on its `side`, if it `holds` anything there, and the line
+/// that cuts the bar beside it.
 #[component]
-fn DockStackEnd(end: BarEnd, children: Children<ListItem>) -> NodeId {
-    let BarEnd { size, there, moved } = end;
-    let held = view! {
-        <Frame opacity={there} translate={moved}>
+fn DockStackEnd(
+    end: BarEnd,
+    side: Align,
+    holds: Memo<bool>,
+    children: Children<ListItem>,
+) -> NodeId {
+    let BarEnd {
+        size,
+        there,
+        moved,
+        cuts,
+    } = end;
+    let line = view! {
+        <Show value={holds}>
+            <Frame width={Size::Custom(Stroke::Hairline.px())}>
+                <Show value={cuts}>
+                    <Separator direction=Direction::Vertical />
+                </Show>
+            </Frame>
+        </Show>
+    };
+    let piece = view! {
+        <Frame opacity={there}>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
                 {children}
             </List>
         </Frame>
     };
+    let row = match side {
+        Align::End => view! {
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
+                {line}
+                {piece}
+            </List>
+        },
+        _ => view! {
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
+                {piece}
+                {line}
+            </List>
+        },
+    };
+    let held = view! {
+        <Frame translate={moved}>{row}</Frame>
+    };
     report_size(held, size);
     held
-}
-
-/// The line that cuts the bar where the piece on its `side` ends, `at` from there: none where that
-/// has no piece.
-#[component]
-fn DockStackCut(at: Memo<f32>, side: Align) -> NodeId {
-    let line = Stroke::Hairline.px();
-    let along = create_memo(move || match side {
-        Align::End => line - at.get(),
-        _ => at.get() - line,
-    });
-    view! {
-        <Layers>
-            <Show value={move || at.get() > line}>
-                <Frame
-                    inert=true
-                    align={Align2::new(side, Align::Center)}
-                    translate={move || vec2(along.get(), 0.0)}
-                >
-                    <Separator direction=Direction::Vertical />
-                </Frame>
-            </Show>
-        </Layers>
-    }
 }
 
 /// The page's name, which opens the switcher as it is pressed.
