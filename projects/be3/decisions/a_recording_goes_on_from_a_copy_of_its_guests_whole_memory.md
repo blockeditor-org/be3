@@ -2,13 +2,20 @@
 
 A recorded guest's log grows from its start. Past 8 MB on the disk its linear memory is copied, once
 it rested for 2 s, and the log goes on from there (projects/be3/guides/apps/runtime.md, Recording a
-guest). Nothing but the memory changes after linking, so a guest linked again with the copy goes on
+guest). The guest's own thread makes the copy, as a step ends that it is woken for, on every platform
+alike. Nothing but the memory changes after linking, so a guest linked again with the copy goes on
 as it was.
 
 Rejected:
 
 - **A copy every half minute**, whatever the log: a guest's memory is 20 to 42 MB, which costs more
   than the log it replaces.
+- **A copy on the recorder's thread, beside the guest**: the guest waits for nothing, but a memory may
+  be read from another thread only where V8's trap handler keeps it in place, which it never does on
+  Android, so phones made no copy and lost their longest recordings at 32 MB. It took atomic reads of
+  the whole memory and a second way for guests that never rest. A copy on the guest's thread takes
+  2 ms for 20 to 30 MB on a Linux VM and 9 to 13 ms the first time, when its pages are new (42 MB: 6
+  and 19 ms), some minutes apart, at a moment nothing moves.
 - **Fork**: V8's threads do not survive it.
 - **Tracking written pages with the kernel**: each platform has its own way, and it clashes with V8's
   trap handler.

@@ -8,7 +8,7 @@ pub(super) const COUNTS: &str = "
     (i64.store (i32.const 8) (i64.load (i32.const 0x20000)))
     (call $send)";
 
-/// Copied while it rests or, where it never does, as a step of it ends.
+/// Copied once it rested or, where it never does, once it must be.
 #[test]
 fn a_copy_of_a_guests_memory_takes_the_place_of_what_came_before() {
     let rarely = Limits {
