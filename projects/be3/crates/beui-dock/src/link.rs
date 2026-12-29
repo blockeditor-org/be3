@@ -288,6 +288,8 @@ pub struct DockBodies {
     pub scope: ScopeContext,
     pub body: RenderFn<TabId, NodeId>,
     pub empty: RenderFn<String, Option<NodeId>>,
+    /// The panel of a bar whose dock shows it itself and lends it to the host, once that built it.
+    pub lent: RenderFn<TabId, Option<NodeId>>,
     pub hosts: Memo<Vec<TabId>>,
 }
 

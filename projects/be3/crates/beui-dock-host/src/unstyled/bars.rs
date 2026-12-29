@@ -493,9 +493,13 @@ impl State {
         window.is_none_or(|window| window_point(Pos2::ZERO, window, self.home()).is_some())
     }
 
+    /// `bar`'s panel, once it is built.
+    pub(super) fn bar_panel(&self, bar: TabId) -> Option<NodeId> {
+        self.bar_panels.try_value()?.borrow().get(&bar).copied()
+    }
+
     fn bar_panel_rect(&self, bar: TabId) -> Option<Rect> {
-        let panel = *self.bar_panels.value().borrow().get(&bar)?;
-        window_rect(panel)
+        window_rect(self.bar_panel(bar)?)
     }
 
     /// Where `bar` shows, with its body and pane rects.

@@ -998,16 +998,18 @@ fn join_bars(layout: DockHostLayout, link: Rc<dyn DockHostLink>) {
         }
         untrack(|| declaring.declare(declaration));
     });
+    let dock = move || layout.inner().dock.get().and_then(|dock| dock.try_get());
     if let Some(scope) = owner_scope() {
         link.place(DockBodies {
             scope,
             // One panel per bar: the dock's own, shown here while the host holds it.
             body: RenderFn::new(move |bar: TabId| {
-                let dock = layout.inner().dock.get().and_then(|dock| dock.try_get());
-                dock.and_then(|dock| dock.0.lent_bar(bar))
+                dock()
+                    .and_then(|dock| dock.0.lent_bar(bar))
                     .unwrap_or_else(|| layout.body(bar))
             }),
             empty: RenderFn::new(|_: String| None),
+            lent: RenderFn::new(move |bar: TabId| dock()?.0.bar_panel(bar)),
             hosts: create_memo(Vec::new),
         });
     }
