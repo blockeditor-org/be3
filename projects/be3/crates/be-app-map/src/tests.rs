@@ -1,4 +1,4 @@
-use be_sdk_beui::beui::Vec2;
+use be_sdk_beui::beui::{Key, Modifiers, Vec2};
 use be_sdk_beui::network::ResponseHead;
 use be_sdk_beui::worker::Work;
 use be_sdk_test::prelude::*;
@@ -26,6 +26,16 @@ mod the_sidebar_captures_the_preview_region;
 mod the_whole_world_button_redraws_in_the_run_it_is_clicked;
 mod tiles_from_the_tile_source_are_drawn;
 mod zooming_in_draws_deeper_tiles_over_the_shallower_ones;
+
+/// What the mark in the map's bar says when it is pressed.
+fn error_shown(editor: &mut BeuiTest<MapRoot>) -> String {
+    editor.click("map.error");
+    editor.settle();
+    let error = editor.label("map.error.reason");
+    editor.key(Key::Escape, Modifiers::NONE);
+    editor.settle();
+    error
+}
 
 fn editor() -> BeuiTest<MapRoot> {
     sized(BeuiTest::editing(Uuid::new_v4()))

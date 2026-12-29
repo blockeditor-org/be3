@@ -36,7 +36,7 @@ fn a_tile_the_rasterizer_fails_on_fails_alone() {
     let drawn = served.iter().filter(|id| tile_drawn(&editor, id)).count();
     assert_eq!(drawn, 15, "only the tile the rasterizer stopped on fails");
     assert_eq!(
-        editor.label("map.error"),
+        error_shown(&mut editor),
         "the rasterizer could not draw this tile",
         "the map says why"
     );
