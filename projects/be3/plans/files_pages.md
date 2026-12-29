@@ -44,6 +44,9 @@ the shell or the manifest says who may.
   Then `tab_meant` no longer has to guess for a link.
 - **Again.** `Over` looks for its page only among those of its own tab, and goes back to it if it lies beneath. So a
   folder can be open in the Files tab and in a tab of its own at once, and so can a settings page.
+- **What lies beneath, asked for by name.** Opening a document that has pages over it goes back to it and closes them, as a
+  pick in the path does: Settings in the root's menu leads to Settings, also while its tab shows Display. The same goes
+  for whatever names the files. Picking the tab itself shows it as it was left.
 - **From elsewhere.** What is in no tab of the shell (the root's menus, a side pane) has nothing to lie over: `Over`
   opens as `Tab` does.
 
@@ -111,8 +114,7 @@ that says how many more there are and unfolds them in place. This changes what a
   the settings of a workspace or of a block above. Each says `Over`, and nothing else is written for it.
 - **A document, as today:** a tag's block, the remapper's program, a pinned block.
 - **The first page of a tab:** Settings from the root's menu and palette, and a folder's or a workspace's settings from
-  its menu, as also Tags opened from the files. Opened again while its tab is there, that comes forward as it was left.
-  Nothing lies beneath it, so a pane shows no Back. On a phone, Back leads to what it was opened from, as from every
+  its menu, as also Tags opened from the files. Nothing lies beneath it, so a pane shows no Back. On a phone, Back leads to what it was opened from, as from every
   document.
 - **The list marks no row any more** as the page shown beside it: a page covers its list. `page_shown`, `kind_shown`,
   every `shown` handed down for them and `Focus::editor`, which nothing else reads, go with the two paintings. The rest
@@ -160,7 +162,8 @@ that says how many more there are and unfolds them in place. This changes what a
 3. **The settings' pages.** The requests say `Over` or `Tab`, rows and buttons get Open in new tab, and the marks go.
    Nothing in the dock, the shell or the host changes but `Focus::editor` going. Done when: host tests at both sizes go
    Settings, Devices, a profile, back by Back and by the path; one opens Storage in a tab of its own; one opens a
-   folder's settings from its menu and Tags over them; one opens a tag's block, as a document.
+   folder's settings from its menu and Tags over them; one opens a tag's block, as a document;
+   one chooses Settings in the root's menu while Display lies over them.
    `on_a_phone_short_swipes_…` swipes between documents instead, and `a_settings_page_of_the_same_block_…` says what
    holds now. Depends on: step 2. Crates: be-app-settings, be-sdk-api, be-sdk, be-sdk-shell, be-host-tests.
 4. **Carrying between two pages of the files.** What is carried in from another files page lands only on a row that is a
