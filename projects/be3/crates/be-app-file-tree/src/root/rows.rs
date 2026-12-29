@@ -24,7 +24,7 @@ use be_sdk_beui::beui::styled::carrying;
 use be_sdk_beui::block_tree::{BlockTree, Listed, TreeBlock, TreeEntry, TreeNode, TreeNote};
 use be_sdk_beui::sections::{is_system, own_system, workspaces};
 use be_sdk_beui::{
-    AccessLevel, AccountRole, Arrival, BlockGraph, BlockInfo, BlockList, BlockParent, BlockQuery,
+    AccessLevel, AccountRole, Arrival, BlockGraph, BlockInfo, BlockParent, BlockQuery,
     BlockSize, ChildOperations, Editor, LiveExt, Press, RoleWatch, label_glyph,
 };
 use be_sdk_database::tags::{ShownTag, tags_of};
@@ -296,7 +296,7 @@ const GRACE: Duration = Duration::from_millis(300);
 /// answers None for): a reader of the listing runs again only when one of those answers, or the
 /// blocks' order, changes.
 pub(crate) struct Listing<T: 'static> {
-    list: BlockList,
+    ids: Memo<Ready<Vec<Uuid>>>,
     reads: KeyedItems<Uuid, Memo<Option<T>>>,
 }
 
@@ -309,7 +309,9 @@ impl<T: Clone + PartialEq + 'static> Listing<T> {
         let list = client.blocks(query);
         let (client, read) = (client.clone(), Rc::new(read));
         Self {
-            list,
+            ids: create_memo(move || {
+                (list.read()).map(|found| found.iter().map(|info| info.id).collect())
+            }),
             reads: KeyedItems::new(move |id| {
                 let (client, read) = (client.clone(), Rc::clone(&read));
                 create_memo(move || client.info(id).read().and_then(|info| read(info)))
@@ -318,7 +320,7 @@ impl<T: Clone + PartialEq + 'static> Listing<T> {
     }
 
     pub(crate) fn read(&self) -> Ready<Vec<T>> {
-        let reads = self.reads.map(self.list.ids()?);
+        let reads = self.reads.map(self.ids.get()?);
         Ok(reads.items().iter().filter_map(|read| read.get()).collect())
     }
 }

@@ -6,7 +6,7 @@ use be_sdk_beui::be_block_content::{BlockContent, Edit};
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{BlockQuery, ContentProjection, Editor};
+use be_sdk_beui::{BlockQuery, ContentProjection, Editor, LiveExt};
 use beui::{Direction, Extent, Justify};
 use uuid::Uuid;
 

@@ -1515,7 +1515,7 @@ impl crate::root_settings::SettingsGraph for Editor {
         let mut named = state.named.borrow_mut();
         let list = named
             .entry(block)
-            .or_insert_with(|| self.blocks().watch(BlockQuery::Block(block)));
+            .or_insert_with(|| self.blocks().blocks(BlockQuery::Block(block)));
         list.read()
             .is_ok_and(|found| found.first().is_none_or(is_gone))
     }

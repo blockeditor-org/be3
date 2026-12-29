@@ -457,7 +457,7 @@ pub struct EditorHost {
     focused: Rc<RefCell<Focus>>,
     /// What the host answered of each subject watched, but for blocks and their sizes, which the
     /// graph has.
-    answers: Rc<RefCell<HashMap<BlockSubject, BlockValue>>>,
+    answered: Rc<RefCell<HashMap<BlockSubject, BlockValue>>>,
     searches: Rc<RefCell<HashMap<crate::Search, crate::SearchResults>>>,
     watched_searches: Rc<Counted<crate::Search>>,
     simulated_access: Rc<RefCell<Vec<(Uuid, AccessLevel)>>>,
@@ -559,7 +559,7 @@ impl EditorHost {
         *self.capabilities.borrow_mut() = capabilities;
     }
 
-    fn told(&self) -> &Rc<Told> {
+    pub(crate) fn told(&self) -> &Rc<Told> {
         &self.graph.told
     }
 
@@ -990,9 +990,9 @@ impl EditorHost {
         subject: BlockSubject,
         read: fn(&BlockValue) -> Option<T>,
     ) -> Live<Option<T>> {
-        let answers = Rc::clone(&self.answers);
+        let answered = Rc::clone(&self.answered);
         Live::new(self.told(), Subject::Block(subject), move || {
-            answers.borrow().get(&subject).and_then(read)
+            answered.borrow().get(&subject).and_then(read)
         })
         .held_by(self.graph.watches.hold(subject))
     }
@@ -1002,19 +1002,19 @@ impl EditorHost {
         subject: BlockSubject,
         read: fn(&BlockValue) -> Ready<T>,
     ) -> Live<Ready<T>> {
-        let answers = Rc::clone(&self.answers);
+        let answered = Rc::clone(&self.answered);
         Live::awaited(self.told(), Subject::Block(subject), move || {
-            answers
+            answered
                 .borrow()
                 .get(&subject)
                 .map_or(Err(Pending::Loading), read)
         })
     }
 
-    /// Keeps what the host answered of `subject`, one of those `answers` has.
+    /// Keeps what the host answered of `subject`, one of those `answered` has.
     pub(crate) fn answer(&self, subject: BlockSubject, value: BlockValue) {
         self.graph.watches.heard(&subject);
-        self.answers.borrow_mut().insert(subject, value);
+        self.answered.borrow_mut().insert(subject, value);
         self.told().changed(Subject::Block(subject));
     }
 
@@ -1283,7 +1283,7 @@ impl EditorHost {
             return None;
         }
         self.graph.let_go();
-        self.answers
+        self.answered
             .borrow_mut()
             .retain(|subject, _| watches.holds(subject));
         Some(watches.keys().into_iter().collect())

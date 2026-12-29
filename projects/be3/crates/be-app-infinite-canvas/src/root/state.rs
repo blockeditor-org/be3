@@ -670,7 +670,7 @@ pub(crate) struct CanvasState {
     pub(crate) child_states: Signal<HashMap<Uuid, ChildState>>,
     pub(crate) presence: Signal<Presence>,
     peer_carets: Memo<Vec<(CanvasCaret, PresenceColor)>>,
-    peers: ReadSignal<Vec<(u64, CanvasCursor)>>,
+    peers: Memo<Vec<(u64, CanvasCursor)>>,
     own_stroke: Memo<Option<Uuid>>,
     strokes: Memo<Vec<Uuid>>,
 }
