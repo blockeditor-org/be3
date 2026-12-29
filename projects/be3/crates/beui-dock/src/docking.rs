@@ -25,8 +25,6 @@ use crate::link::{
     DockHostSlot, DockHosted, DockJoin, DockKeeper, DockKept, DockRequest, DockWindowPlace, Joined,
     Registry, use_dock_join,
 };
-use beui_components_styled::material::provide_over_page;
-
 use crate::styled::DockPanel;
 use beui_components_unstyled::DialogLayout;
 
@@ -1787,8 +1785,6 @@ pub fn Docking(
         if let Some((content, panel)) =
             found.with_untracked(|found| Some((found.content(tab)?, found.panel(tab))))
         {
-            // What opens from a phone's page hangs over that page.
-            provide_over_page(move || layout.mode.get() == DockMode::Stacked);
             return match panel {
                 true => view! {
                     <DockPanel content />

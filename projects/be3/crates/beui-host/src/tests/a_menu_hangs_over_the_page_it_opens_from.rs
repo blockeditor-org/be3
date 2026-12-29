@@ -3,11 +3,11 @@ use crate::dock::{DockPane, DockTab};
 use be_lib_glass_look::{GlassHang, GlassLook, NAME};
 
 /// Glass that hangs over a page blurs its words more, or they would show through what is written
-/// on it. A window's own panes hang over what lies behind that window.
+/// on it.
 #[test]
-fn a_menu_of_a_stacked_docks_page_hangs_over_that_page() {
+fn a_menu_hangs_over_the_page_it_opens_from() {
     let _root = crate::reactive::RootScope::new();
-    for (viewport, over_page) in [(VIEWPORT, true), (WIDE_VIEWPORT, false)] {
+    for viewport in [VIEWPORT, WIDE_VIEWPORT] {
         let layout = DockingLayout::<u64>::new();
         let document = build_node(move || {
             view! {
@@ -43,7 +43,7 @@ fn a_menu_of_a_stacked_docks_page_hangs_over_that_page() {
         assert!(!menu.is_empty(), "the menu is glass");
         for pane in menu {
             let look = GlassLook::of(&pane.params).expect("it is a pane of glass");
-            assert_eq!(matches!(look.hang, GlassHang::Page(_)), over_page);
+            assert!(matches!(look.hang, GlassHang::Page(_)));
         }
     }
 }
