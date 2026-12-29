@@ -1,5 +1,5 @@
-use be_sdk::surface::Surface;
 use be_sdk::testing::{Host, open};
+use be_sdk::toolkit::Toolkit;
 use std::cell::Cell;
 
 use super::*;
@@ -17,7 +17,7 @@ fn a_read_in_a_memo_runs_it_again_only_as_the_value_changes() {
         info.set_name(name);
         let beside = BlockInfo::new(other, Uuid::from_u128(7), BlockParent::Root);
         host.set_blocks(BlockQuery::Roots, vec![info, beside]);
-        Surface::of(editor).begin_frame();
+        Toolkit::of(editor).begin_frame();
     };
     let _followed = editor.blocks(BlockQuery::Roots);
     let runs = Rc::new(Cell::new((0, 0)));

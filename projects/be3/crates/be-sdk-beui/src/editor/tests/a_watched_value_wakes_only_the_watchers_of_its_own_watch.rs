@@ -22,12 +22,12 @@ fn a_watched_value_wakes_only_the_watchers_of_its_own_watch() {
         }
     });
     host.set_watched::<TrayWatch>(&vec![HostTrayItem::default()]);
-    Surface::of(*editor).begin_frame();
+    Toolkit::of(*editor).begin_frame();
     assert_eq!(counted.get_untracked(), 1);
     let before = runs.get();
 
     host.set_watched::<WindowsWatch>(&Vec::new());
-    Surface::of(*editor).begin_frame();
+    Toolkit::of(*editor).begin_frame();
     assert!(windows.get_untracked().is_empty());
     assert_eq!(counted.get_untracked(), 1);
     assert_eq!(
@@ -37,11 +37,11 @@ fn a_watched_value_wakes_only_the_watchers_of_its_own_watch() {
     );
 
     host.set_watched::<TrayWatch>(&vec![HostTrayItem::default()]);
-    Surface::of(*editor).begin_frame();
+    Toolkit::of(*editor).begin_frame();
     assert_eq!(runs.get(), before, "the same tray again changes nothing");
 
     host.set_watched::<TrayWatch>(&Vec::new());
-    Surface::of(*editor).begin_frame();
+    Toolkit::of(*editor).begin_frame();
     assert_eq!(counted.get_untracked(), 0);
     assert_eq!(
         runs.get(),

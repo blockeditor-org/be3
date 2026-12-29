@@ -11,7 +11,7 @@ use uuid::Uuid;
 use crate::editor::ShownValue;
 use crate::graph::Search;
 use crate::state::{Callbacks, ChangeFlags, Subscription};
-use crate::surface::toolkit;
+use crate::toolkit::hooks;
 
 /// What a `Live` tells of: those of one subject are told together.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -185,7 +185,7 @@ impl Told {
 
     /// Tells what was noted, now or in the editor's next turn.
     pub(crate) fn tell(&self) {
-        match (toolkit().ready)() {
+        match (hooks().ready)() {
             true => self.flush(),
             false => self.raise(),
         }

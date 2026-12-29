@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::rc::{Rc, Weak};
 
 use be_block_content::{EditorViewContent, ViewState};
-use be_sdk::surface::{Surface, Toolkit};
+use be_sdk::toolkit::{Hooks, Toolkit};
 use be_sdk_api::{
     BlockPick, ChildId, ChildLayer, ChildMode, ChildPlacement, DialogFrame, Insets, TopBar,
 };
@@ -57,7 +57,7 @@ struct ChildRecord {
 /// async memos (`create_async_memo`) on be-sdk's executor. An answer arrives with a message from
 /// the host, which the editor draws a frame for.
 pub(crate) fn install() {
-    Toolkit {
+    Hooks {
         scope: || {
             let owner = owner_scope();
             Rc::new(move |run: &dyn Fn()| {
@@ -120,18 +120,18 @@ pub trait EditorExt: Copy + Into<Editor> {
     /// Keeps what `fit` says in view, whatever room there is, until the person moves the camera,
     /// and has the frame's `editor.zoom-fit` fit it.
     fn keep_fitted(&self, fit: impl Fn() -> Option<Fit> + 'static) -> Fitting {
-        let (editor, surface) = ((*self).into(), Surface::of((*self).into()));
+        let (editor, toolkit) = ((*self).into(), Toolkit::of((*self).into()));
         let fit = create_memo(fit);
         let world = editor.world();
         let area = create_memo(move || {
             world.get();
-            fit.get().map(|fit| surface.fit_area(fit))
+            fit.get().map(|fit| toolkit.fit_area(fit))
         });
         create_effect(move || {
             let area = area.get();
-            untrack(|| surface.keep_fitted(area));
+            untrack(|| toolkit.keep_fitted(area));
         });
-        let fitting = Fitting { surface, fit };
+        let fitting = Fitting { toolkit, fit };
         self.fit_with(move || fitting.fit());
         fitting
     }
@@ -156,8 +156,8 @@ pub trait EditorExt: Copy + Into<Editor> {
     /// Whether one of this editor's views has the keyboard: the host gave it to that view, not
     /// another of the app's. False while the editor is not shown in an app's beui program.
     fn has_keyboard(&self) -> Memo<bool> {
-        let surface = Surface::of((*self).into());
-        match (crate::module::Module::of(surface), surface.instance()) {
+        let toolkit = Toolkit::of((*self).into());
+        match (crate::module::Module::of(toolkit), toolkit.instance()) {
             (Some(module), Some(instance)) => module.has_keyboard(instance),
             _ => create_memo(|| false),
         }
@@ -325,7 +325,7 @@ impl PartialEq for OnDisplays {
 /// What be-sdk-beui keeps of an editor until it closes (`state`).
 pub(crate) struct EditorState {
     editor: Editor,
-    pub(crate) surface: Surface,
+    pub(crate) toolkit: Toolkit,
     _scope: Scope,
     /// Where what its views read in common is made, on the first read (the settings it
     /// watches), so it outlives the view that first read it.
@@ -367,15 +367,15 @@ pub(crate) struct EditorState {
 /// What be-sdk-beui keeps of `editor`, made as it is first asked for.
 pub(crate) fn state(editor: impl Into<Editor>) -> Rc<EditorState> {
     let editor = editor.into();
-    Surface::of(editor).kept(|| EditorState::new(editor, Rc::default()))
+    Toolkit::of(editor).kept(|| EditorState::new(editor, Rc::default()))
 }
 
 /// Another editor of the block of `editor`, for a view with children of its own: they share the
 /// content they read.
 pub(crate) fn beside(editor: Editor) -> OwnedEditor {
-    let owned = Surface::of(editor).beside();
+    let owned = Toolkit::of(editor).beside();
     let contents = Rc::clone(&state(editor).contents);
-    Surface::of(*owned).kept(|| EditorState::new(*owned, contents));
+    Toolkit::of(*owned).kept(|| EditorState::new(*owned, contents));
     owned
 }
 
@@ -385,7 +385,7 @@ impl EditorState {
         let owner = RootScope::new();
         Self {
             editor,
-            surface: Surface::of(editor),
+            toolkit: Toolkit::of(editor),
             shared: SharedScope::new(),
             roots: RefCell::default(),
             named: RefCell::default(),
@@ -448,7 +448,7 @@ impl EditorState {
         match self.fitted.get() {
             Some(node) => WindowFit::Node(node),
             None => {
-                (self.surface.intrinsic_size().get()).map_or(WindowFit::Content, WindowFit::Size)
+                (self.toolkit.intrinsic_size().get()).map_or(WindowFit::Content, WindowFit::Size)
             }
         }
     }
@@ -463,7 +463,7 @@ impl EditorState {
             .filter(|size| {
                 size.x.is_finite() && size.y.is_finite() && size.x > 0.0 && size.y > 0.0
             });
-        if let Some(size) = measured.filter(|_| self.surface.intrinsic_size().current() != measured)
+        if let Some(size) = measured.filter(|_| self.toolkit.intrinsic_size().current() != measured)
         {
             self.editor.set_intrinsic_size(size);
         }
@@ -588,7 +588,7 @@ impl EditorState {
             // An ask changes nothing drawn: a frame carries it to the host in its layout commit.
             try_with_document(|document| document.request_repaint_after(std::time::Duration::ZERO));
         });
-        let placed = self.surface.add_child(
+        let placed = self.toolkit.add_child(
             move |now: &ChildState| {
                 shown_as.set(now.clone());
                 report.call(now.clone());
@@ -653,13 +653,13 @@ impl EditorState {
                         self.editor.waker().wake();
                     }
                 }
-                Placed::Cover(rect) => self.surface.occlude(rect),
+                Placed::Cover(rect) => self.toolkit.occlude(rect),
             }
         }
         if let Some((node, rect)) = laid_out(&self.content, document)
             && document.window_of(node) == window
         {
-            self.surface.report_content(rect);
+            self.toolkit.report_content(rect);
         }
     }
 
@@ -676,7 +676,7 @@ impl EditorState {
         let rect = document.node_rect(node)?;
         let placement = record.slot.placement()?;
         let content = record.content.get_untracked()?;
-        let unscale = self.surface.ratio().recip();
+        let unscale = self.toolkit.ratio().recip();
         let shown = document
             .window_rect(document.window_of(node))
             .unwrap_or_else(|| document.viewport_rect());
@@ -703,8 +703,8 @@ impl EditorState {
             let intrinsic = record.intrinsic.get_untracked();
             let fit = record.fit.get_untracked();
             let content = content.wire();
-            let child = self.surface.next_child(&content, record.dock_tab);
-            self.surface.place_child(ChildPlacement {
+            let child = self.toolkit.next_child(&content, record.dock_tab);
+            self.toolkit.place_child(ChildPlacement {
                 child,
                 content,
                 rect: to_placed(rect),
@@ -737,7 +737,7 @@ impl EditorState {
             child
         };
         Some(match escaped {
-            Some((id, _)) => self.surface.in_view(
+            Some((id, _)) => self.toolkit.in_view(
                 be_sdk_api::View::anchored(be_sdk_beui_platform_api::anchored_view(id)),
                 placed,
             ),
@@ -747,7 +747,7 @@ impl EditorState {
 
     fn follow_nodes(&self) {
         FOLLOWED.with_borrow_mut(|named| {
-            named.retain(|editor| Surface::of(*editor).is_open());
+            named.retain(|editor| Toolkit::of(*editor).is_open());
             // A component that mounts again names its nodes again: listed once.
             if !named.contains(&self.editor) {
                 named.push(self.editor);
@@ -759,7 +759,7 @@ impl EditorState {
     pub(crate) fn follow_content(&self) {
         let laid = beui::native::with_document(|document| laid_out(&self.content, document));
         if let Some((_, rect)) = laid {
-            self.surface.place_content(rect);
+            self.toolkit.place_content(rect);
         }
     }
 
@@ -774,7 +774,7 @@ impl EditorState {
             })
         });
         if let Some((_, rect)) = laid {
-            self.surface.place_canvas(rect);
+            self.toolkit.place_canvas(rect);
         }
     }
 }
@@ -790,7 +790,7 @@ thread_local! {
 /// before it paints.
 pub(crate) fn follow_laid_out() {
     let named: Vec<Editor> = FOLLOWED.with_borrow_mut(|named| {
-        named.retain(|editor| Surface::of(*editor).is_open());
+        named.retain(|editor| Toolkit::of(*editor).is_open());
         named.clone()
     });
     for editor in named {

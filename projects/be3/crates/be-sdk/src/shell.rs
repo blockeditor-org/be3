@@ -154,7 +154,7 @@ impl Shell {
     }
 
     /// Closes the editor of `block_id`.
-    pub fn close(&self, block_id: Uuid) {
+    pub fn close_editor(&self, block_id: Uuid) {
         self.0.host().command(block_id, BlockCommand::CloseEditor);
     }
 

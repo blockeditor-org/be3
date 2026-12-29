@@ -1083,7 +1083,7 @@ impl Workspace {
     }
 
     pub fn exit(&self) {
-        Shell::of(self.editor).close(self.editor.block_id());
+        Shell::of(self.editor).close_editor(self.editor.block_id());
     }
 
     fn adopt(&self, restored: Option<saved::Restored>) {
@@ -1457,7 +1457,7 @@ impl Workspace {
             inner.active.set(None);
             self.rerouted();
         }
-        Shell::of(self.editor).close(id);
+        Shell::of(self.editor).close_editor(id);
     }
 
     /// The workspace lays out as on a phone (its dock stacks), and tells the host, which tells

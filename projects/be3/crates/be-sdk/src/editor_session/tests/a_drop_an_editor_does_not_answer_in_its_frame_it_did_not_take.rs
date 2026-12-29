@@ -1,5 +1,5 @@
 use super::*;
-use crate::surface::DragHeard;
+use crate::toolkit::DragHeard;
 use be_sdk_api::shell_types::DragOver;
 
 /// An editor that knows nothing of drags takes no drop, and its host hears so with the frame,
@@ -8,7 +8,7 @@ use be_sdk_api::shell_types::DragOver;
 fn a_drop_an_editor_does_not_answer_in_its_frame_it_did_not_take() {
     let host = Host::default();
     let mut session = plain(&host);
-    let surface = Surface::of(session.editor());
+    let surface = Toolkit::of(session.editor());
     let mut answers = |dropped: bool, answer: Option<Rect>| {
         session.drag_heard(DragHeard::Over(Some(DragOver {
             view: ViewId::MAIN,

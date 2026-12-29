@@ -88,7 +88,7 @@ frame and its chrome drawn; placed on a canvas, `fit()` is a single
 ## Zoom controls
 
 The editor writes none. For an editor whose manifest declares `pan_and_zoom`
-(`Surface::capabilities`), the be-sdk-beui
+(`Toolkit::capabilities`), the be-sdk-beui
 frame registers `editor.zoom-in`, `editor.zoom-out` (by `unstyled::ZOOM_STEP`,
 the `+` and `-` keys' step), `editor.zoom-reset` and `editor.zoom-fit` (enabled
 once the editor keeps a fit or hands one to `fit_with`), so the palette lists

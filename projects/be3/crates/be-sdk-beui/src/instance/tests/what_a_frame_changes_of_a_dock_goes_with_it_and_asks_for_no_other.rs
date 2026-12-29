@@ -10,7 +10,7 @@ fn what_a_frame_changes_of_a_dock_goes_with_it_and_asks_for_no_other() {
     dock_messages(&mut session);
 
     let asked = DockRequest::Show(DockTabPath::own(1));
-    Surface::of(session.editor()).request_dock(asked.clone());
+    Toolkit::of(session.editor()).request_dock(asked.clone());
     let frames = session.frame(&[ViewId::MAIN]);
     assert_eq!(frames[0].repaint_after, None);
     let sent = dock_messages(&mut session);

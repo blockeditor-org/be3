@@ -8,7 +8,7 @@ fn a_dock_declared_while_opening_is_sent_once_the_content_arrives() {
     let host = Host::default();
     let mut session = plain(&host);
     host.follow(None);
-    Surface::of(session.editor()).declare_dock(Some(empty_dock()));
+    Toolkit::of(session.editor()).declare_dock(Some(empty_dock()));
     assert!(!session.owes_report());
     assert_eq!(docks_said(&mut session), 0);
 

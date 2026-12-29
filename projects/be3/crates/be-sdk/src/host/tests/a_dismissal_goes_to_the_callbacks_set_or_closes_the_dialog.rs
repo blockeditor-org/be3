@@ -5,13 +5,13 @@ use be_sdk_api::DialogAnswer;
 use be_sdk_api::shell_types::ShellMessage;
 
 use super::*;
-use crate::surface::Surface;
+use crate::toolkit::Toolkit;
 
 #[test]
 fn a_dismissal_goes_to_the_callbacks_set_or_closes_the_dialog() {
     let host = Host::default();
     let owner = crate::testing::open(&host, Uuid::nil());
-    let surface = Surface::of(*owner);
+    let surface = Toolkit::of(*owner);
     let heard = Rc::new(Cell::new(0));
     let listen = || {
         let heard = Rc::clone(&heard);

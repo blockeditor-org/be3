@@ -6,7 +6,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 use crate::LiveExt;
-use be_sdk::surface::Surface;
+use be_sdk::toolkit::Toolkit;
 use be_sdk::{ViewId, ViewRef};
 use be_sdk_api as api;
 use be_sdk_api::{ChildId, DockTabPath, DockTreeNode, ViewState};
@@ -150,9 +150,9 @@ impl DockedTabs {
     ) -> Rc<ProtocolLink> {
         let link = Rc::new_cyclic(|this| ProtocolLink {
             this: Weak::clone(this),
-            surface: Surface::of(editor),
+            toolkit: Toolkit::of(editor),
             docked,
-            pushed: crate::live::changes(&Surface::of(editor).dock_changes()),
+            pushed: crate::live::changes(&Toolkit::of(editor).dock_changes()),
             tabs: Rc::downgrade(self),
             bodies: RefCell::default(),
             placings: Cell::new(0),
@@ -214,7 +214,7 @@ impl DockedTabs {
             };
             if let Some(link) = held.upgrade() {
                 for view in link.menued.take() {
-                    link.surface.set_menu(view, ViewState::default());
+                    link.toolkit.set_menu(view, ViewState::default());
                 }
                 tabs.link
                     .borrow_mut()
@@ -307,9 +307,9 @@ impl DockedTabs {
             .or(hosted.focused)
             .filter(|tab| hosted.visible.contains(tab))
             .or_else(|| hosted.visible.first().copied())?;
-        let surface = Surface::of(editor);
-        crate::module::Module::of(surface)?.window(ViewRef {
-            instance: surface.instance()?,
+        let toolkit = Toolkit::of(editor);
+        crate::module::Module::of(toolkit)?.window(ViewRef {
+            instance: toolkit.instance()?,
             view: ViewId(tab.value()),
         })
     }
@@ -385,7 +385,7 @@ struct Panel {
 
 struct ProtocolLink {
     this: Weak<ProtocolLink>,
-    surface: Surface,
+    toolkit: Toolkit,
     docked: bool,
     pushed: Trigger,
     tabs: Weak<DockedTabs>,
@@ -481,7 +481,7 @@ impl ProtocolLink {
         let Some(declaration) = declared.as_ref() else {
             return;
         };
-        let held = self.surface.dock_nodes();
+        let held = self.toolkit.dock_nodes();
         let restoring = self.restoring.take();
         let worked = self.worked.take();
         let same = |(spec, nodes): &(DockSpec, Vec<DockTreeNode>)| {
@@ -525,7 +525,7 @@ impl ProtocolLink {
         let was = self.keys.borrow();
         let edit = |anew| {
             let (put, gone) = own_edit(&held, &was, &keys, &state, anew, &empty, &opens);
-            self.surface.edit_dock(put, gone)
+            self.toolkit.edit_dock(put, gone)
         };
         // One refused would be refused from then on, as the next is made of the same tree.
         let changed = edit(anew).or_else(|why| {
@@ -535,11 +535,11 @@ impl ProtocolLink {
         drop(was);
         self.keys.replace(keys);
         self.worked
-            .replace(Some((declaration.spec.clone(), self.surface.dock_nodes())));
+            .replace(Some((declaration.spec.clone(), self.toolkit.dock_nodes())));
         drop(declared);
         if anew {
             let arranged = own_arranged(&state);
-            self.surface
+            self.toolkit
                 .request_dock(api::DockRequest::Arrange(arranged));
         }
         match changed {
@@ -551,8 +551,8 @@ impl ProtocolLink {
 
     /// The dock as its tree and the root have it.
     fn shown(&self) -> Option<DockHosted> {
-        let hosted = self.surface.dock_hosted()?;
-        let state = own_state(&self.surface.dock_nodes(), &self.keys.borrow());
+        let hosted = self.toolkit.dock_hosted()?;
+        let state = own_state(&self.toolkit.dock_nodes(), &self.keys.borrow());
         Some(hosted_from_api(&hosted, &state))
     }
 
@@ -606,14 +606,14 @@ impl ProtocolLink {
             false => Vec::new(),
         };
         for view in &views {
-            self.surface.set_menu(*view, menu(TabId::new(view.0)));
+            self.toolkit.set_menu(*view, menu(TabId::new(view.0)));
         }
         for gone in self.menued.replace(views.clone()) {
             if !views.contains(&gone) {
-                self.surface.set_menu(gone, ViewState::default());
+                self.toolkit.set_menu(gone, ViewState::default());
             }
         }
-        self.surface.declare_dock(Some(declared));
+        self.toolkit.declare_dock(Some(declared));
     }
 
     fn bump(&self) {
@@ -855,16 +855,16 @@ impl DockHostLink for ProtocolLink {
             return;
         }
         if let Some(request) = request_to_api(&request) {
-            self.surface.request_dock(request);
+            self.toolkit.request_dock(request);
         }
     }
 
     fn listen(&self, events: Callback<DockHostEvent>) {
-        let surface = self.surface;
+        let toolkit = self.toolkit;
         let pushed = self.pushed;
         create_effect(move || {
             pushed.track();
-            for event in untrack(|| surface.take_dock_events()) {
+            for event in untrack(|| toolkit.take_dock_events()) {
                 if let Some(tab) = own(event.tab()) {
                     let event = match event {
                         api::DockTabEvent::Close(_) => DockHostEvent::Close(tab),
@@ -907,7 +907,7 @@ impl DockHostLink for ProtocolLink {
 
     fn withdraw(&self) {
         self.declared.borrow_mut().take();
-        self.surface.declare_dock(None);
+        self.toolkit.declare_dock(None);
         if self.declaring.get_untracked() {
             self.declaring.set(false);
         }
@@ -933,9 +933,9 @@ pub(crate) fn bridge_child_dock(
     state: ReadSignal<crate::ChildState>,
     docked_tab: Option<RenderFn<ChildDockTab, NodeId>>,
 ) {
-    let surface = Surface::of(editor);
-    let pushed = crate::live::changes(&surface.dock_changes());
-    let docks = surface.child_docks();
+    let toolkit = Toolkit::of(editor);
+    let pushed = crate::live::changes(&toolkit.dock_changes());
+    let docks = toolkit.child_docks();
     let holding = Rc::clone(&docks);
     let release = Callback::new(move |child: ChildId| {
         holding.borrow_mut().host(child, api::DockHold::Released);

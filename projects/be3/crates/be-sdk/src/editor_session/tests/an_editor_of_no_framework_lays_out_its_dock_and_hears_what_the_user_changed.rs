@@ -19,7 +19,7 @@ fn node(id: &str, parent: Option<&str>, place: DockNodePlace, kind: DockNodeKind
 
 /// An editor whose documents are the tabs of its dock, which it lays out with be-sdk alone.
 struct Documents {
-    surface: Surface,
+    surface: Toolkit,
     open: Vec<u64>,
 }
 
@@ -113,7 +113,7 @@ fn an_editor_of_no_framework_lays_out_its_dock_and_hears_what_the_user_changed()
     let host = Host::default();
     let mut session = plain(&host);
     let mut editor = Documents {
-        surface: Surface::of(session.editor()),
+        surface: Toolkit::of(session.editor()),
         open: Vec::new(),
     };
     let mut root = HeldTree::default();
