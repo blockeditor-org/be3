@@ -570,7 +570,8 @@ the connection a stopping stack closed.
   place (`replace_with_copy`) is made by the worker that heard the container take it, which waits for
   that answer before it ends (`Wanted::copying`). What only the server
   can do is refused, and a notice says so (`not_done`), as nobody hears the reply; so is a version or
-  a restore that waits for the server to order an edit, which no seal here would hold. Tests stop as a
+  a restore that waits for the server to order an edit, which no seal here would hold. A notice told
+  once the page takes no more updates is shown past the handover (`Handover::put`). Tests stop as a
   crash would with `crash`: the worker ends without keeping the open blocks. The refs database
   stays open in the process, so what waited to be written survives there; a test that must lose it
   opens the file again (be-block-type-host's `fleet`).
@@ -578,18 +579,20 @@ the connection a stopping stack closed.
 What the person is told of what fails (worker.rs) goes one of three ways, in words with no id:
 
 - What they did that was refused or not done is a notice, once (`refused`, `not_made_for`, with the
-  reason of `crate::why`): a move, a name, a new block, a copy, what a seal holds.
+  reason of `crate::why`): a move, a name, a new block, a copy, what a seal holds. So is what became
+  of edits that could not be read (`Host::tell`).
 - What this device keeps and cannot send, or not yet, is a state (`Seen::sync_error`,
   `Status::sync_state`), which the menu shows until nothing waits any more. What is kept back of a
-  block as the server does not take it, or as it does not combine with a damaged version there
-  (`Shared::kept_back`, `keep_back`), is a notice as well when it is first found, and none each time
-  after.
+  block (`Shared::kept_back`, `keep_back`), for each reason there is (`Kept`), is a notice as well
+  when it is first found, and none each time after.
 - What no person caused (a search index, a module, a read that failed) is `Seen::error`, which only
   the block stack panel shows.
 
 A move changes what both containers list before the server is asked for the block's new place, so a
-refused one has the worker list the block where it was again (`moved_back`,
-`Outbox::put_back`).
+refused one, or one discarded among the unsent, has the worker list the block where it was again
+(`moved_back`, `Outbox::put_back`), and tell the person where a container does not take that. That is
+in memory alone: a crash before a container's edit is kept leaves both lists as the move made them,
+and so does a move that is itself damaged on the device and discarded.
 
 `be_host_stack::status()` reports `connected`, `syncing`, `waiting` (outbox
 operations), `unsent`, `conflicts`/`conflicted`, `kept`, `connecting` and
