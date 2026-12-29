@@ -3185,7 +3185,7 @@ fn shown_as_refused(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>, block: Uuid
 ///
 /// Nothing on the device keeps them: ended between the drain that let go of the move and a
 /// container's edit, the device leaves the block in its place and both lists as they were.
-fn moved_back(
+pub(crate) fn moved_back(
     peer: &Peer<Store>,
     shared: &Arc<Mutex<Shared>>,
     block: Uuid,
