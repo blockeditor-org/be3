@@ -130,5 +130,8 @@ async fn execute_goes_to_the_scheduler_with_the_request_metadata() {
     assert_eq!(received, answer);
     assert_eq!(*metadata.lock().expect("metadata"), vec![sent]);
     // The client now believes the result's output held, so it counts as used when the scheduler answered.
-    assert_eq!(store.state().window_bytes.iter().sum::<u64>(), output.size);
+    assert_eq!(
+        store.state().window_bytes.iter().sum::<u64>(),
+        crate::index::BLOCK
+    );
 }

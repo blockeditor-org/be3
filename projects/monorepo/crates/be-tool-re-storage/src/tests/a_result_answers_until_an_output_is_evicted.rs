@@ -1,12 +1,12 @@
 use super::*;
-use crate::index::Tier;
+use crate::index::{BLOCK, Tier};
 
 #[tokio::test]
 async fn a_result_answers_until_an_output_is_evicted() {
     let dir = TempDir::new();
     let clock = TestClock::new(1000);
-    // Room for a little over two outputs of 100 bytes and the actions' small blobs.
-    let store = open(dir.path(), &clock, 500, 0);
+    // Room for three outputs and the three actions' Actions and Commands, each a block of the disk.
+    let store = open(dir.path(), &clock, 9 * BLOCK, 0);
     let channel = serve(store.clone(), None).await;
     // Three versions of one output: the Commands differ only in the content hash in their output path.
     let mut actions = Vec::new();
@@ -51,7 +51,7 @@ async fn a_result_answers_until_an_output_is_evicted() {
             .digest,
         Some(actions[0].1.digest())
     );
-    assert_eq!(store.state().bytes[Tier::Replaced as usize], 100);
+    assert_eq!(store.state().bytes[Tier::Replaced as usize], BLOCK);
 
     // Past the size, the replaced version goes first, and its result with it; the current ones stay.
     clock.set(2000);

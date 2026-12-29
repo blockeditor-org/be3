@@ -17,7 +17,7 @@
 //! window does it drop one of those, again the first tier's least recently used, and counts it. Dropping a blob drops
 //! every result that names it, so a result is held exactly while its outputs are.
 //!
-//! Sizes are what a blob takes on disk, compressed or not ([`Stored`]): what `max_bytes` bounds.
+//! Sizes are what a blob takes on disk, compressed or not and in whole blocks ([`Stored`]): what `max_bytes` bounds.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -53,18 +53,27 @@ impl Tier {
 /// How a blob is kept on disk.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Stored {
-    /// The size of its file.
+    /// What its file takes on the disk.
     pub bytes: u64,
     /// Whether the file is compressed (zstd).
     pub compressed: bool,
 }
 
+/// The disk's block size: a file takes whole blocks, so the many blobs of a few hundred bytes (directories, Commands)
+/// take far more of the disk than their sizes add up to.
+pub const BLOCK: u64 = 4096;
+
 impl Stored {
     /// A blob kept as it is.
     pub fn raw(key: &Key) -> Stored {
+        Stored::file(key.size, false)
+    }
+
+    /// A blob whose file has `length` bytes.
+    pub fn file(length: u64, compressed: bool) -> Stored {
         Stored {
-            bytes: key.size,
-            compressed: false,
+            bytes: length.next_multiple_of(BLOCK),
+            compressed,
         }
     }
 }

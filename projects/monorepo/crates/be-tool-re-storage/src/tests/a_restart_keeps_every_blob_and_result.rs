@@ -1,5 +1,5 @@
 use super::*;
-use crate::index::Tier;
+use crate::index::{BLOCK, Tier};
 
 #[tokio::test]
 async fn a_restart_keeps_every_blob_and_result() {
@@ -19,7 +19,7 @@ async fn a_restart_keeps_every_blob_and_result() {
         result.output_files[0].path = "buck-out/v2/art/root/third-party/rust/liba.rlib".to_owned();
         let build = super::action(&store, &["rustc"]).await;
         store.put_result(build, &result).await.expect("stored");
-        assert_eq!(store.state().bytes[Tier::Stable as usize], library.size);
+        assert_eq!(store.state().bytes[Tier::Stable as usize], BLOCK);
         // Given to a client later than it was stored.
         clock.set(5000);
         store.get_result(&action).await.expect("held");

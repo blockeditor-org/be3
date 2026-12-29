@@ -409,10 +409,7 @@ impl Store {
                     .await
                     .map_err(|error| Status::internal(error.to_string()))?
                     .map_err(internal)?;
-            let stored = Stored {
-                bytes: data.len() as u64,
-                compressed: true,
-            };
+            let stored = Stored::file(data.len() as u64, true);
             tokio::fs::write(&temp, data).await.map_err(internal)?;
             stored
         } else {
@@ -830,17 +827,14 @@ impl Upload {
             }
             Out::Compressed(encoder) => {
                 let encoder = encoder.ok_or_else(|| Status::internal("an earlier part failed"))?;
-                let bytes = tokio::task::spawn_blocking(move || -> io::Result<u64> {
+                let length = tokio::task::spawn_blocking(move || -> io::Result<u64> {
                     let file = encoder.finish()?;
                     file.metadata().map(|metadata| metadata.len())
                 })
                 .await
                 .map_err(|error| Status::internal(error.to_string()))?
                 .map_err(internal)?;
-                Stored {
-                    bytes,
-                    compressed: true,
-                }
+                Stored::file(length, true)
             }
         };
         let arrived = Key {
@@ -939,10 +933,7 @@ fn scan(directory: &Path) -> io::Result<HashMap<Key, (Time, Stored)>> {
                         .ok()
                         .and_then(|modified| modified.duration_since(UNIX_EPOCH).ok())
                         .map_or(0, |since| since.as_secs());
-                    let stored = Stored {
-                        bytes: metadata.len(),
-                        compressed,
-                    };
+                    let stored = Stored::file(metadata.len(), compressed);
                     found.insert(key, (written, stored));
                 }
                 _ => {

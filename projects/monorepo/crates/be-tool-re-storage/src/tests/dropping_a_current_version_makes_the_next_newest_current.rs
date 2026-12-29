@@ -1,5 +1,5 @@
 use super::*;
-use crate::index::{Index, Stored, Tier};
+use crate::index::{BLOCK, Index, Stored, Tier};
 
 #[test]
 fn dropping_a_current_version_makes_the_next_newest_current() {
@@ -36,5 +36,5 @@ fn dropping_a_current_version_makes_the_next_newest_current() {
     assert_eq!(index.tier(&shared), Some(Tier::Current));
     index.remove_result(&named(111, 1));
     assert_eq!(index.tier(&shared), Some(Tier::Unnamed));
-    assert_eq!(index.bytes(Tier::Unnamed), 10);
+    assert_eq!(index.bytes(Tier::Unnamed), BLOCK);
 }
