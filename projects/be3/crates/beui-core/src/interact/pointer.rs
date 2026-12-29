@@ -986,7 +986,10 @@ fn middle(
 }
 
 fn moved(doc: &mut Document, frame: &Frame, event: PointerEvent) {
-    doc.input.acted = Acted::Pointer(event.pos + doc.pointers.shift);
+    // One at rest over what came beneath it is nothing the person did.
+    if !event.rested {
+        doc.input.acted = Acted::Pointer(event.pos + doc.pointers.shift);
+    }
     let pointer = forward::pointer(event.pointer);
     let found = match doc.forward.router.pressing(pointer) {
         true => None,
