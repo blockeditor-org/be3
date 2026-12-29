@@ -133,8 +133,12 @@ pub(crate) fn FrameChrome(
             untrack(|| releasing.release());
         }
     });
+    let seen = Rc::clone(&docked);
     let shown_in = create_memo(move || docked.presenting(editor));
-    provide_context(crate::popover::PopoverWindow(shown_in));
+    provide_context(crate::popover::PopoverWindow {
+        shown_in,
+        in_sight: create_memo(move || seen.in_sight(editor)),
+    });
     let escaping = exit_writer.clone();
     on_key(
         KeyAt::Window,
