@@ -454,6 +454,7 @@ impl Catch {
             Input::Paste(pasted) => Forwarded::Input(Event::Paste(pasted)),
             Input::Ime(ime) => Forwarded::Input(Event::Ime(ime)),
             Input::PointerMotion(delta) => Forwarded::Input(Event::PointerMotion(delta)),
+            Input::FocusVisible(visible) => Forwarded::Input(Event::FocusVisible(visible)),
             Input::PointerUnlocked => Forwarded::Input(Event::PointerUnlocked),
             // A key the host took for itself while this had the keyboard: the catcher hears its
             // press was taken, as beui tells one (`Replay::intercepted` goes the other way).

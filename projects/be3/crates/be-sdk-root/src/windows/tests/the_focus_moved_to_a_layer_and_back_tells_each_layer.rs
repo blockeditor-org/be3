@@ -26,7 +26,11 @@ fn the_focus_moved_to_a_layer_and_back_tells_each_layer() {
     assert_eq!(had, Some(SCREEN), "the press focused the screen");
     assert_eq!(
         told(windows.focus(None, Some(DIALOG))),
-        vec![(SCREEN, Input::Focus(false)), (DIALOG, Input::Focus(true))],
+        vec![
+            (SCREEN, Input::Focus(false)),
+            (DIALOG, Input::Focus(true)),
+            (DIALOG, Input::FocusVisible(false)),
+        ],
         "a dialog that opens takes the focus from the screen"
     );
     assert_eq!(windows.focused(None).map(|layer| layer.id), Some(DIALOG));
@@ -36,6 +40,7 @@ fn the_focus_moved_to_a_layer_and_back_tells_each_layer() {
             (DIALOG, Input::Focus(false)),
             (SCREEN, Input::Focus(true)),
             (SCREEN, Input::Modifiers(Modifiers::default())),
+            (SCREEN, Input::FocusVisible(false)),
         ],
         "closing, it gives the focus back to the screen that had it, which forgot the modifiers \
          it heard as it lost it"

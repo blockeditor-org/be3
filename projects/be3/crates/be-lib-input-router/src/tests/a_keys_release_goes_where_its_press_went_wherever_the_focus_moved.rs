@@ -23,6 +23,10 @@ fn a_keys_release_goes_where_its_press_went_wherever_the_focus_moved() {
                 target: CANVAS,
                 input: Input::Focus(true),
             },
+            Routed::Input {
+                target: CANVAS,
+                input: Input::FocusVisible(true),
+            },
         ]
     );
     assert_eq!(
