@@ -1238,6 +1238,14 @@ impl DockState {
         self.focus(shown.map_or(leaf, |shown| shown.leaf));
     }
 
+    /// Focuses what `leaf` shows, as `focus_entry`: a pane showing a joined dock is none a page is in.
+    fn focus_shown(&mut self, leaf: LeafId) {
+        match self.active_entry(leaf) {
+            Some(entry) => self.focus_entry(leaf, entry),
+            None => self.focus(leaf),
+        }
+    }
+
     pub fn push_to_focused(&mut self, tab: TabId) {
         let leaf = self
             .focus
@@ -1274,7 +1282,7 @@ impl DockState {
         let mut added = self.new_leaf(entries);
         added.area = area;
         let id = self.split_off(leaf, side, SplitSize::Fraction(share), added, None)?;
-        self.focus(id);
+        self.focus_shown(id);
         Some(id)
     }
 
@@ -1379,7 +1387,7 @@ impl DockState {
                 target.entries.remove(from);
                 target.entries.insert(index, entry);
                 target.active = index;
-                self.focus(leaf);
+                self.focus_shown(leaf);
             }
             DockDrop::Tab { leaf, index } => {
                 self.take(entry);
@@ -1510,7 +1518,7 @@ impl DockState {
                 .position(|entry| *entry == shown)
         {
             self.set_active_index(landed, index);
-            self.focus(landed);
+            self.focus_shown(landed);
         }
         self.normalize();
         self.settle_focus();
@@ -1601,7 +1609,7 @@ impl DockState {
         };
         self.set_active_index(holder, index);
         self.dissolve(group);
-        self.focus(holder);
+        self.focus_shown(holder);
         self.normalize();
         self.settle_focus();
     }
@@ -1622,13 +1630,13 @@ impl DockState {
             Some(group) => {
                 let inner = self.last_leaf(group)?;
                 let landed = self.insert_entries(inner, usize::MAX, entries, shown)?;
-                self.focus(landed);
+                self.focus_shown(landed);
                 Some(landed)
             }
             None => {
                 let inner = self.hold(onto)?;
                 self.insert_entries(inner, usize::MAX, entries, shown)?;
-                self.focus(inner);
+                self.focus_shown(inner);
                 Some(inner)
             }
         }
