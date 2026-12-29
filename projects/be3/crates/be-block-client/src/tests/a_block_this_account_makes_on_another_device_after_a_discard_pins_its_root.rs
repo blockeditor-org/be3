@@ -36,7 +36,7 @@ async fn a_block_this_account_makes_on_another_device_after_a_discard_pins_its_r
         }),
         "{drained:?}"
     );
-    assert_eq!(laptop.discard_unsent(block).unwrap(), [block]);
+    assert_eq!(discard_listed(&laptop, block), [block]);
 
     let phone = harness.second(&account).await;
     phone

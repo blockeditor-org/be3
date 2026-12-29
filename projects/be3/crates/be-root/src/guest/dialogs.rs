@@ -64,12 +64,17 @@ pub(super) fn UnsentDialog(core: Signal<RootView>, done: Callback<Closed>) -> No
     });
     let asks = create_memo(move || asked.with(Option::is_some));
     let question = create_memo(move || {
-        let unsent = asked.with(|edit| edit.as_ref().map(discarded).unwrap_or_default());
-        format!("Discard {unsent}? This is kept only on this device, and cannot be brought back.")
+        let name = asked.with(|edit| edit.as_ref().map(edit_name).unwrap_or_default());
+        format!(
+            "Discard what was changed in {name} and not sent? A file that was never sent is deleted, with what was made in it. This is kept only on this device, and can't be brought back."
+        )
     });
     let discard = move || {
         if let Some(edit) = asked.get() {
-            ask_core(CoreCommand::DiscardUnsent(edit.block));
+            ask_core(CoreCommand::DiscardUnsent {
+                block: edit.block,
+                aside: edit.aside,
+            });
         }
         discarding.set(None);
     };
@@ -102,7 +107,7 @@ pub(super) fn UnsentDialog(core: Signal<RootView>, done: Callback<Closed>) -> No
                     >
                         <List spacing=Space::Md>
                             <Text style=TextStyle::CAPTION>
-                                "These edits were made on this device but could not be sent: you can no longer edit these blocks, the server refused them, or it did not show who may see them now. They stay here until you restore or discard them. Restore sends them again: an edit waiting on the server sends once the server shows who may see its block."
+                                "These edits were made on this device but could not be sent: you can no longer edit these blocks, the server refused them, it did not show who may see them now, or a change is damaged. They stay here until you restore or discard them. Restore sends them again: an edit waiting on the server sends once the server shows who may see its block."
                             </Text>
                             <ForEach
                                 value={edits}
@@ -1403,7 +1408,7 @@ pub(super) fn edit_detail(edit: &UnsentEdit) -> String {
             "Something written in it could not be sent, and you cannot write in it now".to_owned()
         }
         (Some(SetAside::Damaged), _) => {
-            "Some of what was changed in it is damaged on this device, so not all of that can be sent: discard that to go on".to_owned()
+            "A change to it is damaged on this device, so neither that nor what was changed since can be sent: discard it to go on".to_owned()
         }
         (None, true) => "You can edit it again".to_owned(),
         (None, false) => "You cannot edit it now".to_owned(),
@@ -1427,20 +1432,4 @@ pub(super) fn edit_detail(edit: &UnsentEdit) -> String {
 fn restorable(edit: &UnsentEdit) -> bool {
     let sends = !matches!(edit.aside, Some(SetAside::Entries | SetAside::Damaged));
     edit.offerable && sends
-}
-
-/// What discarding `edit` lets go of, in words.
-fn discarded(edit: &UnsentEdit) -> String {
-    let name = edit_name(edit);
-    match edit.made_in {
-        0 => {}
-        1 => return format!("{name} and the file made in it"),
-        files => return format!("{name} and the {files} files made in it"),
-    }
-    match (&edit.aside, edit.entries) {
-        (Some(SetAside::Entries), _) => format!("what was written in {name} but not sent"),
-        (Some(SetAside::Damaged), _) => format!("the damaged edits to {name}"),
-        (_, 0) => format!("the edits to {name}"),
-        _ => format!("the edits to {name}, and what was written in it but not sent"),
-    }
 }

@@ -48,6 +48,8 @@ fn more_set_aside_onto_an_unsent_block_moves_its_revision() {
         "what is set aside of it changed"
     );
 
-    refs.discard_unsent(block).unwrap().expect("set aside");
+    let goes = refs.goes(block, None);
+    assert_eq!(goes.len(), 1, "set aside");
+    refs.discard(&goes, &[]).unwrap();
     assert_ne!(refs.counts().unsent_revision, more.unsent_revision);
 }

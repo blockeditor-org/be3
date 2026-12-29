@@ -1,5 +1,15 @@
 use super::*;
 
+/// Discards the local edits of `block`, which this account lost access to.
+fn drop_local_edits(refs: &Refs, block: Uuid) {
+    let goes = Goes {
+        block,
+        edits: Some(Until::MayEdit),
+        ..Goes::default()
+    };
+    refs.discard(&[goes], &[]).unwrap();
+}
+
 mod a_block_this_account_lost_is_forgotten_once_what_was_set_aside_is_discarded;
 mod a_change_of_how_edits_are_kept_raises_their_form;
 mod a_damaged_notice_is_told_of_once;
@@ -20,7 +30,7 @@ mod a_sent_lowering_another_build_kept_is_known_by_its_records;
 mod an_edit_set_aside_or_restored_leaves_the_head_on_what_was_made_since;
 mod an_unnamed_objects_row_goes_if_damaged_and_stays_if_newer;
 mod an_unsent_block_made_editable_again_moves_its_revision;
-mod damaged_edits_close_their_block_until_they_are_let_go_with_what_stands_on_them;
+mod damaged_edits_close_their_block_until_they_are_discarded_with_all_not_saved;
 mod discarding_puts_the_head_back_on_the_servers;
 mod edits_a_newer_build_kept_stay_for_it;
 mod edits_are_not_set_aside_over_damaged_ones;

@@ -75,7 +75,7 @@ fn a_discarded_block_opened_before_a_join_says_it_may_be_edited_is_read_only() {
             .iter()
             .any(|unsent| unsent.block == block && unsent.refused.is_none())
     });
-    crate::discard_unsent(block);
+    discard_listed(block);
     wait_until("discarded the unsent edits and closed the block", |held| {
         !held.unsent.iter().any(|unsent| unsent.block == block) && !held.blocks.contains_key(&block)
     });

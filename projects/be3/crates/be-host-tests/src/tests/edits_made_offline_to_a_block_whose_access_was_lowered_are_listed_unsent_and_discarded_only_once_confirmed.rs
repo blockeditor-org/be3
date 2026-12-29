@@ -119,6 +119,13 @@ fn edits_made_offline_to_a_block_whose_access_was_lowered_are_listed_unsent_and_
     host.gone(QUESTION);
     host.wait(&format!("#unsent.{}.discard", rows[0]));
 
+    // Nor does Enter discard: it keeps them.
+    host.click(&format!("#unsent.{}.discard", rows[0]));
+    host.wait(QUESTION);
+    host.key("Enter");
+    host.gone(QUESTION);
+    host.wait(&format!("#unsent.{}.discard", rows[0]));
+
     // Restore sends a row's edits again, what its block holds with them, which the server
     // takes now: none is left, and Ada sees them.
     for row in &rows {

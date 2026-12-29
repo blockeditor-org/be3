@@ -61,7 +61,9 @@ fn a_block_this_account_lost_is_forgotten_once_what_was_set_aside_is_discarded()
     let gone: HashSet<Uuid> = [block].into();
     assert_eq!(refs.forget(&gone).unwrap(), 0, "kept for what it holds");
 
-    assert!(refs.discard_unsent(block).unwrap().is_some(), "set aside");
+    let goes = refs.goes(block, None);
+    assert_eq!(goes.len(), 1, "set aside");
+    refs.discard(&goes, &[]).unwrap();
     assert!(refs.discarded(block), "its local edits went with them");
     assert!(
         refs.keep_open_edits(block, OpenEdits::default(), Vec::new(), Vec::new(), true)

@@ -9,7 +9,7 @@
 
 use std::sync::LazyLock;
 
-use be_block_content::Announcement;
+use be_block_content::{Announcement, Misread};
 use be_block_protocol::{ErrorCode, KeyKind, KeyRow, KeySet, WrappedBy, WrappedKey};
 use be_lib_parts::Hash;
 use be_wasm_schema::{Descriptor, Encode, Error, Kept, Unknown, UnknownVariant, Via};
@@ -33,6 +33,13 @@ pub struct Waits {
     op: Kept<KeptOp>,
     #[schema(unknown)]
     rest: Unknown,
+}
+
+impl Waits {
+    /// Why this build can not read what waits, where it can not.
+    pub(super) fn misread(&self) -> Option<Misread> {
+        self.op.get().err().map(|error| Misread::of(&error))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
