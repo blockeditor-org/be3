@@ -330,7 +330,7 @@ fn KeyNotice(state: State) -> DynamicSegment<ListItem> {
 /// The block's filters, kept in its content once a field is left or submitted.
 #[component]
 fn Filters(state: State) -> NodeId {
-    let read_only = state.editor.read_only();
+    let read_only = state.read_only;
     let prefix = create_memo(move || state.filters.with(|filters| filters.name_prefix.clone()));
     let label = create_memo(move || state.filters.with(|filters| filters.label.clone()));
     let prefix_draft = create_linked_signal(move || prefix.get());

@@ -293,7 +293,7 @@ impl ViewData {
             }
         });
 
-        let read_only = editor.read_only();
+        let read_only = create_memo(move || !editor.editable().get());
         let reorderable = create_memo(move || !read_only.get() && sort.get().is_none());
 
         Self {

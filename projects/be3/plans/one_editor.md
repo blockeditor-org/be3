@@ -199,6 +199,7 @@ fn visible(&self) -> Live<bool>;             // shown to the person now
 fn presenting(&self) -> Live<bool>;
 fn present(&self, presenting: bool);
 fn chrome_shown(&self) -> Live<bool>;        // the host asks for its bars
+fn on_phone(&self) -> Live<bool>;            // the shell lays out as on a phone
 fn placed(&self) -> Live<Rect>;
 fn placed_content(&self) -> Live<Option<Rect>>;
 fn pixels_per_point(&self) -> Live<f32>;

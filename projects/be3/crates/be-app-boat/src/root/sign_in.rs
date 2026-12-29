@@ -1,6 +1,7 @@
 //! The sign-in page: how to make a boat.dev key, and the fields to paste it and its expiry
 //! into, checked with `GET /me` before it is kept.
 
+use be_sdk_beui::LiveExt;
 use be_sdk_beui::beui::datetime::{DateTime, Time};
 use be_sdk_beui::beui::icons::ICON_EXTERNAL_LINK;
 use be_sdk_beui::beui::reactive::*;
@@ -18,7 +19,7 @@ use crate::time::DAY;
 #[allow(clippy::redundant_closure)]
 pub(super) fn SignIn(state: State) -> NodeId {
     let editor = state.editor;
-    let read_only = editor.read_only();
+    let read_only = create_memo(move || !editor.editable().get());
     let organization =
         create_memo(move || state.filters.with(|filters| filters.organization.clone()));
     let organization_draft = create_linked_signal(move || organization.get());

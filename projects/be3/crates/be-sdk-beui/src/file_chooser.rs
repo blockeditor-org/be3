@@ -4,7 +4,7 @@ use beui::NodeId;
 use beui::reactive::*;
 use beui::styled::*;
 
-use crate::{Creation, Editor, EditorHost, StoredFile};
+use crate::{Creation, Editor, EditorHost, LiveExt, StoredFile};
 use beui::{Align, Direction};
 
 const SPACING: Space = Space::Md;
@@ -222,7 +222,6 @@ where
             }
         }
     });
-    let read_only = editor.read_only();
     let busy = chooser.busy();
     let failure = chooser.error();
     let replace_id = format!("{id_prefix}.replace");
@@ -231,7 +230,7 @@ where
         <List spacing=SPACING>
             <Button
                 label
-                disabled={move || read_only.get() || busy.get()}
+                disabled={move || !editor.editable().get() || busy.get()}
                 @test_id={replace_id}
                 on_click={move || chooser.open()}
             />

@@ -179,7 +179,7 @@ impl State {
             terminal_status: create_signal(BTreeMap::new()),
             connecting: create_signal(BTreeMap::new()),
             lacking: create_signal(false),
-            read_only: editor.read_only(),
+            read_only: create_memo(move || !editor.editable().get()),
             fetched,
             reading: store(RefCell::new(None)),
             settings,

@@ -81,7 +81,7 @@ pub fn SchemaView(editor: Editor) -> NodeId {
     let keys = create_memo(move || {
         rows.with(|rows| rows.iter().map(|field| field.id).collect::<Vec<Uuid>>())
     });
-    let read_only = editor.read_only();
+    let read_only = create_memo(move || !editor.editable().get());
 
     create_effect(move || {
         let (lines, count) = rows.with(|rows| {

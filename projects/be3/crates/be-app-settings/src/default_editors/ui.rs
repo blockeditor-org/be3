@@ -104,7 +104,7 @@ fn DefaultEditor(
     let selected = create_memo(move || Some(chosen.get()));
     let custom = unlisted(chosen, move |id| ids.with(|ids| ids.contains(id)));
     let name = create_memo(move || choices.with(|choices| choices.name.clone()));
-    let read_only = editor.read_only();
+    let read_only = create_memo(move || !editor.editable().get());
     view! {
         <LayeredSettingsRow
             setting={row}
