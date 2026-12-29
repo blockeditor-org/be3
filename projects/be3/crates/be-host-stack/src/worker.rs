@@ -5157,6 +5157,19 @@ async fn apply(
                 Ok(restored) => (restored, None),
                 Err(error) => (Vec::new(), Some(error.to_string())),
             };
+            // What the topmost lies in may be edited again, by which it was restored, though the
+            // graph may have yet to hear so: a search passes over what lies in a workspace that may
+            // only be viewed.
+            let mut above = restored.first().copied();
+            for _ in 0..be_block_keys::MAX_ANCESTRY {
+                above = above
+                    .and_then(|below| peer.known_summary(below)?.parent?.block());
+                let Some(summary) = above.and_then(|above| peer.known_summary(above)) else {
+                    break;
+                };
+                let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                held.graph.put(node_of(peer, &summary), summary.changed);
+            }
             for block in &restored {
                 // Set aside, it left the graph (`Drained::SetAside`): it is back.
                 if peer.creating(*block)
