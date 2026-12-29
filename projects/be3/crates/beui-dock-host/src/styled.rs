@@ -1030,7 +1030,8 @@ fn DockSideBar(
     }
 }
 
-/// The menu of `tab`, a piece of its row.
+/// The menu of `tab`, a piece of its row. Where a seam is a line none parts them, as a page's own tools
+/// join those its tab came with a frame later, and the line would be drawn twice.
 #[component]
 fn DockTools(
     menu: Memo<Vec<MenuNode>>,
@@ -1045,13 +1046,14 @@ fn DockTools(
     let label = tools_label(tab);
     let corners = corners.memo();
     let room = room.memo();
+    let lined = use_theme().lined;
     let height = rest_height(direction);
     provide_context(BarCorners(WINDOW_RADIUS, corners));
     view! {
         <Show value={move || menu.with(|menu| !menu.is_empty())}>|| {
             let (label, test_prefix) = (label.clone(), test_prefix.clone());
             view! {
-                <ListItem>
+                <ListItem gap={move || lined.get().then_some(0.0)}>
                     <Pane
                         material=Material::Chrome
                         height
