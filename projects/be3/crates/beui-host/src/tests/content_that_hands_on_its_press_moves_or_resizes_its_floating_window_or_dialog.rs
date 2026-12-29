@@ -63,11 +63,22 @@ fn content_that_hands_on_its_press_moves_or_resizes_its_floating_window_or_dialo
         let state = harness.document().api::<DockApi>(dock).state();
         state.window_rect(state.windows()[0]).expect("it is open")
     };
+    let carry = |harness: &mut Harness, id: u64, edge: Option<WindowEdge>| {
+        let control = controls.value().borrow()[&id].clone();
+        with_installed(harness.document_mut(), || control.carry_window(edge));
+    };
     // The program `id` hands on its press for `edge`, which then moves by `by`.
     let hand = |harness: &mut Harness, id: u64, edge: Option<WindowEdge>, by: Vec2| {
-        controls.value().borrow()[&id].carry_window(edge);
+        carry(harness, id, edge);
         let from = harness.rect(harness.find(&format!("program.{id}"))).min + vec2(10.0, 100.0);
-        drag_with(harness, from, from + by, Modifiers::NONE);
+        let button = |pos, pressed| Input::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+        };
+        harness.frame(vec![button(from, true)]);
+        harness.frame(vec![Input::PointerMoved(from + by)]);
+        harness.frame(vec![button(from + by, false)]);
         harness.frame(Vec::new());
     };
 
@@ -100,4 +111,22 @@ fn content_that_hands_on_its_press_moves_or_resizes_its_floating_window_or_dialo
     assert_eq!(pressed.get_untracked(), 1, "and is the program's");
     hand(&mut harness, 1, None, vec2(30.0, 0.0));
     assert_eq!(pressed.get_untracked(), 2, "as is one on a docked tab");
+
+    // What it handed on landed elsewhere.
+    carry(&mut harness, 2, None);
+    let docked = harness.rect(harness.find("program.1")).min + vec2(10.0, 100.0);
+    drag_with(
+        &mut harness,
+        docked,
+        docked + vec2(30.0, 0.0),
+        Modifiers::NONE,
+    );
+    let from = harness.rect(harness.find("program.2")).min + vec2(10.0, 100.0);
+    drag_with(&mut harness, from, from + vec2(9.0, 9.0), Modifiers::NONE);
+    assert_eq!(
+        window(&mut harness),
+        resized,
+        "so its next press moves nothing"
+    );
+    assert_eq!(pressed.get_untracked(), 4, "and is the program's");
 }
