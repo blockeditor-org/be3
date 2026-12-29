@@ -296,8 +296,9 @@ impl Executor {
         self.inner.called.replace(false)
     }
 
-    /// Runs `run` with this executor current and settles what it started. Frames the work sent
-    /// go out with the next `step`, which the waker (`set_waker`) asks for.
+    /// Runs `run` with this executor current, then polls every task that is ready, whoever woke
+    /// it: a caller holds no borrow over this that a task may take, only one within `run`. Frames
+    /// the work sent go out with the next `step`, which the waker (`set_waker`) asks for.
     pub fn enter<R>(&self, run: impl FnOnce() -> R) -> R {
         let _entered = Entered::enter(&self.inner);
         let result = run();
