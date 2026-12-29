@@ -735,7 +735,10 @@ a fixed list's empty slot while the row's preview floats, a page beneath the one
 
 **Running and server rendering.** `beui::html::run(element_id, build)` starts a
 program; `render_to_string` on the host and `hydrate` in the browser serve a
-page that shows before any script runs. projects/be3/crates/be-server-portal-ui is the worked
+page that shows before any script runs. The server knows nothing of the browser's
+preferences, so a style that goes by the main pointer (text size, what is tall enough to
+tap) is sent for a mouse and for a finger, under media queries; hydrating gives each
+element the style its view has in this browser. projects/be3/crates/be-server-portal-ui is the worked
 example (projects/be3/guides/running/web.md); a program whose `main` is
 `beui_host_window::main!` runs on this core as it does natively, as beui-demo's
 `:web-html` does (projects/be3/guides/beui/programs.md).
@@ -759,7 +762,7 @@ a control-flow fill moves nodes only between its two anchor comments
 element already in the page puts its anchors there at once, which re-places the
 element's children: O(children), so open slots while building, not per frame.
 Hydration walks tree and page in serialization order and trusts the server's
-attributes; a mismatch warns in debug builds and builds that node fresh, never
+attributes but the style; a mismatch warns in debug builds and builds that node fresh, never
 panics. A text field typed into before the page hydrated gets an `input` event
 once its handlers are attached, so its signal holds what was typed. Handlers
 are `Callback<beui_html::Event>`, whose methods compile on both backends; the
