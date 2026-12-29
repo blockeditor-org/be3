@@ -13,7 +13,7 @@ use std::sync::{
 use be_lib_stable_hash::HashMap;
 use be_sdk_descriptors::extension_of;
 use be_wasm_capabilities_host::{Interface, MakeInterface};
-use be_wasm_ops::{Connection, MethodId, OpError, OpId, Outcome, Started};
+use be_wasm_ops::{Carried, Connection, MethodId, OpError, OpId, Outcome, Started};
 
 use be_host_base::watches::GrantedPart;
 
