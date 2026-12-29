@@ -341,6 +341,15 @@ impl Served {
         }
     }
 
+    /// What it presented is heard of once the guest was sent every frame of it (`Presents`).
+    fn hand_on(&mut self) {
+        if self.received.is_empty()
+            && let Ok(instance) = &mut self.instance
+        {
+            instance.handed_on();
+        }
+    }
+
     /// What its `started` is answered now: once it started, or why it could not.
     fn started(&self) -> Option<Result<(), String>> {
         match &self.instance {
@@ -755,6 +764,17 @@ impl Server {
         for (op, served) in &mut self.instances {
             if let Ok(instance) = &mut served.instance {
                 instance.retain(|surface| keeps(*op, surface));
+            }
+        }
+    }
+
+    /// The surfaces of each instance show what it presented with the frames the guest was sent
+    /// (be-wasm-host's `Instance::show_heard`), which it was stepped with now.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn show_heard(&mut self) {
+        for served in self.instances.values_mut() {
+            if let Ok(instance) = &mut served.instance {
+                instance.show_heard();
             }
         }
     }
@@ -1636,6 +1656,8 @@ impl Server {
                     Err(failure) => served.instance = Err(failure),
                 }
             }
+            // A step that presents may send no frame: nothing is waited for then.
+            served.hand_on();
             if served.started.is_some()
                 && let Some(started) = served.started()
                 && let Some((_, answer)) = served.started.take()
@@ -1651,6 +1673,7 @@ impl Server {
                 Err(failure) => Err(failure.clone()),
                 Ok(_) => continue,
             };
+            served.hand_on();
             if let Some((_, next)) = served.next.take() {
                 let (op, outcome) = next(&answer);
                 connection.complete(op, outcome);
