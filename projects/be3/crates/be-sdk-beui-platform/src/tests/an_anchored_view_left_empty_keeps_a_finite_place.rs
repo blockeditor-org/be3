@@ -10,25 +10,22 @@ const ORIGIN: Pos2 = Pos2::new(200.0, 100.0);
 fn an_anchored_view_left_empty_keeps_a_finite_place() {
     let _root = RootScope::new();
     let filled = create_signal(true);
-    let mut surface = launched(
-        &EditorHost::default(),
-        Windowed::new(move |_| {
-            view! {
-                <beui::canvas::Overlay
-                    anchor={OverlayAnchor::Point(pos2(30.0, 20.0))}
-                    placement={Placement::Over(0)}
-                    policy=LayerPolicy::Pass
-                    open=true
-                >
-                    <styled::Layers>
-                        <Show value={filled}>||
-                            <styled::Button label="Row" on_click={|| {}} />
-                        </Show>
-                    </styled::Layers>
-                </beui::canvas::Overlay>
-            }
-        }),
-    );
+    let mut surface = launched(Windowed::new(move |_| {
+        view! {
+            <beui::canvas::Overlay
+                anchor={OverlayAnchor::Point(pos2(30.0, 20.0))}
+                placement={Placement::Over(0)}
+                policy=LayerPolicy::Pass
+                open=true
+            >
+                <styled::Layers>
+                    <Show value={filled}>||
+                        <styled::Button label="Row" on_click={|| {}} />
+                    </Show>
+                </styled::Layers>
+            </beui::canvas::Overlay>
+        }
+    }));
     let mut shown = whole(100.0, 60.0);
     shown.anchor_space = Some(AnchorSpace {
         to_host: HostTransform {

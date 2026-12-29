@@ -7,7 +7,7 @@ use beui::reactive::*;
 use beui::styled::*;
 use beui::{BackGesture, Key, KeyAt, KeyPhase, NodeId};
 
-use crate::Artifacts;
+use crate::{Artifact, LiveExt};
 
 #[derive(Clone, Copy)]
 pub(crate) struct DialogControl {
@@ -86,15 +86,14 @@ pub(crate) fn AppDialog(
 
 #[component]
 pub(crate) fn SettingsDialog(
-    artifacts: Artifacts,
+    artifact: Artifact,
     #[prop(children)] content: Build<NodeId>,
 ) -> NodeId {
-    let settings = artifacts.settings();
-    let saved = artifacts.saved_settings();
+    let settings = artifact.settings().signal();
+    let saved = artifact.saved_settings().signal();
     let unchanged =
         create_memo(move || settings.with(|settings| saved.with(|saved| settings == saved)));
-    let cancel = artifacts.host().clone();
-    let apply = artifacts.clone();
+    let cancel = artifact.editor().host().clone();
     let body = content.call();
     view! {
         <DialogBody
@@ -102,7 +101,7 @@ pub(crate) fn SettingsDialog(
             id="artifact-settings"
             actions={vec![
                 DialogAction::cancel("Cancel"),
-                DialogAction::primary("Apply", move || apply.apply_settings())
+                DialogAction::primary("Apply", move || artifact.apply_settings())
                     .disabled(unchanged),
             ]}
             on_dismiss={move || cancel.close_dialog(DialogAnswer::Dismissed)}

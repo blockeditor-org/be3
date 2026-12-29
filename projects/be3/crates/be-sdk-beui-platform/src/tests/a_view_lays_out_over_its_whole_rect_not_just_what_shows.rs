@@ -6,7 +6,6 @@ fn a_view_lays_out_over_its_whole_rect_not_just_what_shows() {
     let laid = NodeRef::new();
     let document = Rc::default();
     let mut surface = launched(
-        &EditorHost::default(),
         Windowed::new(move |_| {
             view! {
                 <styled::Frame @node_ref=&laid />

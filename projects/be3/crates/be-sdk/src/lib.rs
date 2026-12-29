@@ -39,7 +39,7 @@ mod state;
 mod wasm;
 mod wire;
 
-pub use app::{Anchored, App, Claim, Frame, Instance, ShownView, ViewHandler, fitted_pixels};
+pub use app::{Anchored, App, Claim, Frame, Opening, ShownView, ViewHandler, fitted_pixels};
 #[cfg(target_arch = "wasm32")]
 pub use app::{PaintTarget, SurfaceGpu, surface_gpu};
 pub use asked::{Asked, Task};
@@ -101,8 +101,8 @@ pub use be_sdk_ui;
 pub use clock::{frame_time, instant_at, utc_offset, wall_clock};
 pub use content::{ContentGesture, LiveContent, Objects, Projected};
 pub use editor_state::{
-    ArtifactsCore, ChildState, ChildTarget, ContentCache, CreationCore, EditorCore, Fit,
-    PlacedChild, PointScale, SubregionContent, fit_content, short_id,
+    Artifact, ChildState, ChildTarget, ContentCache, CreationCore, EditorCore, Fit, PlacedChild,
+    PointScale, Regenerate, SubregionContent, fit_content, short_id,
 };
 pub use events::ShellRequest;
 pub use graph::{BlockGraph, BlockInfo, BlockList, GraphCommand, Search};
@@ -134,7 +134,8 @@ pub mod __private {
     #[cfg(target_arch = "wasm32")]
     pub struct EditorEntry {
         name: &'static str,
-        open: crate::editor_session::Open,
+        open: fn(crate::Opening) -> Box<dyn std::any::Any>,
+        views: fn(&crate::Module) -> Box<dyn crate::ViewHandler>,
     }
 
     #[cfg(target_arch = "wasm32")]
@@ -142,6 +143,7 @@ pub mod __private {
         EditorEntry {
             name,
             open: P::open,
+            views: P::views,
         }
     }
 
@@ -183,7 +185,12 @@ pub mod __private {
                             .map(|host| (host.id, crate::EditorCapabilities::default()))
                     })
                     .expect("every entry names a declared editor or host component");
-                (id, (entry.open, capabilities))
+                let opener = crate::screens::Opener {
+                    open: entry.open,
+                    views: entry.views,
+                    capabilities,
+                };
+                (id, opener)
             })
             .collect();
         let identity = manifest.identity;

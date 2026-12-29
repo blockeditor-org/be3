@@ -7,14 +7,11 @@ fn a_keyboard_toggle_reaches_the_host_once_from_the_view_it_was_asked_in() {
     let _root = RootScope::new();
     let asked = Rc::new(Cell::new(false));
     let asking = Rc::clone(&asked);
-    let mut surface = launched(
-        &EditorHost::default(),
-        Windowed::empty().hooked(move |context| {
-            if asking.replace(false) {
-                context.software_keyboard().toggle();
-            }
-        }),
-    );
+    let mut surface = launched(Windowed::empty().hooked(move |context| {
+        if asking.replace(false) {
+            context.software_keyboard().toggle();
+        }
+    }));
     let frame = whole(40.0, 30.0);
     let mut preview = whole(20.0, 10.0);
     preview.view = be_sdk::View::PREVIEW;

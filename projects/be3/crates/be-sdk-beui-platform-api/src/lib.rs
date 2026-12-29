@@ -2,7 +2,7 @@ mod views;
 
 use std::error::Error;
 
-use be_sdk::{EditorHost, ViewHandler, ViewRef};
+use be_sdk::{Module, ViewHandler, ViewRef};
 use beui::WindowId;
 use beui::styled::Root;
 use beui_core::context::Context;
@@ -13,7 +13,12 @@ use beui_core::program::Program;
 pub use views::{Report, View, Views, anchored_layer, anchored_view, window_view};
 
 pub trait AppRuntime {
-    fn launch(&self, host: &EditorHost, program: Box<dyn Program>) -> Result<(), Box<dyn Error>>;
+    /// What draws the views of the app `module`, running `program`.
+    fn launch(
+        &self,
+        module: &Module,
+        program: Box<dyn Program>,
+    ) -> Result<Box<dyn ViewHandler>, Box<dyn Error>>;
 
     fn build(&self, root: Box<dyn FnOnce() -> Root>) -> Document;
 

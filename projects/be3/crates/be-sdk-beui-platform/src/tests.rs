@@ -13,8 +13,6 @@ use beui::styled::{Window, WindowHandle};
 use beui::{Pos2, pos2};
 use beui_core::document::Document;
 
-use std::any::Any;
-
 use super::*;
 use beui_host::native::build;
 
@@ -56,8 +54,10 @@ mod what_is_typed_just_before_the_keyboard_goes_is_still_typed;
 const INSTANCE: EditorInstanceId = EditorInstanceId(1);
 
 fn region(size: Vec2, visible: Vec2, pixels: [u32; 2]) -> ShownView {
+    let editor = EditorHost::default();
+    editor.set_instance(INSTANCE);
     ShownView {
-        instance: INSTANCE,
+        editor,
         view: be_sdk::View::MAIN,
         block: None,
         rect: Rect::from_min_size(Pos2::ZERO, size),
@@ -274,16 +274,9 @@ fn Shown(
     }
 }
 
-fn launched(host: &EditorHost, program: impl Program + 'static) -> Box<Driver<ModuleRunner>> {
-    let module = Module::default();
-    host.join_module(&module);
-    launch(host, beui_host::native::context(), Box::new(program)).expect("an app's program starts");
-    let handler: Box<dyn Any> = module
-        .take_handler()
-        .expect("the platform registers its handler with the module");
-    handler
-        .downcast()
-        .expect("the app platform's handler drives a ModuleRunner")
+fn launched(program: impl Program + 'static) -> Driver<ModuleRunner> {
+    let context = beui_host::native::context();
+    launch(&Module::default(), context, Box::new(program)).expect("an app's program starts")
 }
 
 fn preview() -> ShownView {

@@ -1,7 +1,7 @@
 use be_sdk_beui::be_block_content::BlockContent;
 
 use be_sdk_beui::beui::{Pos2, Vec2};
-use be_sdk_beui::{Creation, EditorHost, OwnedEditor};
+use be_sdk_beui::{EditorHost, OwnedEditor};
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
 use be_type_deterministic_game::{
@@ -95,8 +95,7 @@ fn placed(
 }
 
 fn creation_editor() -> BeuiTest<DeterministicGameRoot> {
-    let host = EditorHost::default();
-    BeuiTest::creation(Creation::new(host))
+    BeuiTest::creation()
 }
 
 fn moves(harness: &BeuiTest<DeterministicGameRoot>) -> Vec<GameAction> {

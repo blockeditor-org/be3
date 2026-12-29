@@ -12,9 +12,9 @@ use be_lib_window_system::window::WindowState;
 use be_sdk::accesskit::{ActionRequest, Affine, TreeUpdate};
 #[cfg(target_arch = "wasm32")]
 use be_sdk::driver::Damage;
-use be_sdk::driver::{Driver, HostServices, Ran, Regions, Surface, Surfaces};
+use be_sdk::driver::{Driver, Ran, Regions, Surface, Surfaces};
 use be_sdk::{
-    Claim, Description, EditorHost, Frame, HostView, Input, ShownView, Stopped, TimedInput,
+    Claim, Description, EditorHost, Frame, HostView, Input, Module, ShownView, Stopped, TimedInput,
     ViewHandler, ViewId, ViewPlacement, ViewRef,
 };
 #[cfg(target_arch = "wasm32")]
@@ -41,9 +41,12 @@ use surface::{ModuleRenderer, Painter, note};
 struct Runtime;
 
 impl AppRuntime for Runtime {
-    fn launch(&self, host: &EditorHost, program: Box<dyn Program>) -> Result<(), Box<dyn Error>> {
-        let context = fonts::context();
-        launch(host, context, program)
+    fn launch(
+        &self,
+        module: &Module,
+        program: Box<dyn Program>,
+    ) -> Result<Box<dyn ViewHandler>, Box<dyn Error>> {
+        Ok(Box::new(launch(module, fonts::context(), program)?))
     }
 
     fn build(&self, root: Box<dyn FnOnce() -> Root>) -> Document {
@@ -71,10 +74,10 @@ fn __be3_beui_app_runtime() -> &'static dyn AppRuntime {
 
 /// Runs `program` as the app: beui's runner, stepped by the host's calls.
 fn launch(
-    host: &EditorHost,
+    module: &Module,
     context: Context,
     program: Box<dyn Program>,
-) -> Result<(), Box<dyn Error>> {
+) -> Result<Driver<ModuleRunner>, Box<dyn Error>> {
     let views = Views::default();
     let mut runner = Runner::new(context, program);
     // An app's async memos run on be-sdk's executor, which its host calls answer on,
@@ -88,9 +91,7 @@ fn launch(
         .windows()
         .set_window_hosting(WindowHosting::Placed);
     runner.context().windows().set_shows_main(false);
-    let waker = host
-        .module()
-        .map_or_else(|| host.waker(), |module| module.waker());
+    let waker = module.waker();
     let loaded = Loaded {
         renderer: Box::new(ModuleRenderer),
         fonts: None,
@@ -128,8 +129,7 @@ fn launch(
     // (`Input::Focus` below): a view opened beside the focused one, or in a window
     // behind, does not have it.
     handler.runner.push(Incoming::logical(Input::Focus(false)));
-    host.handle_views(Box::new(Driver::new(host.clone(), handler)));
-    Ok(())
+    Ok(Driver::new(handler))
 }
 
 struct ModuleRunner {
@@ -975,13 +975,7 @@ impl ModuleRunner {
 impl Regions for ModuleRunner {
     type Painter = Painter;
 
-    fn input(
-        &mut self,
-        _services: &mut HostServices,
-        region: &ShownView,
-        event: &TimedInput,
-        over: Option<ViewRef>,
-    ) {
+    fn input(&mut self, region: &ShownView, event: &TimedInput, over: Option<ViewRef>) {
         let id = region.id();
         let window = self.windows.get(&id).copied();
         if let Input::Focus(focused) = event.input {
@@ -1071,7 +1065,7 @@ impl Regions for ModuleRunner {
 
     fn frame(
         &mut self,
-        services: &mut HostServices,
+        used: Option<&EditorHost>,
         active: Option<ViewRef>,
         regions: &[ShownView],
     ) -> Result<Ran, Option<Stopped>> {
@@ -1098,7 +1092,7 @@ impl Regions for ModuleRunner {
         self.describe_views(regions);
         let Some(frame) = self
             .runner
-            .frame(&mut HostPlatform(services), SafeArea::default())
+            .frame(&mut HostPlatform(used), SafeArea::default())
         else {
             return Err(self.stopped());
         };

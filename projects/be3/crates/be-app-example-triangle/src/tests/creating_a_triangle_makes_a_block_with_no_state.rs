@@ -3,9 +3,10 @@ use super::*;
 #[test]
 fn creating_a_triangle_makes_a_block_with_no_state() {
     let host = EditorHost::default();
-    let mut triangle = Triangle::new(host.clone());
+    let creation = CreationCore::new(host.clone(), CreationCore::MAIN);
+    let _opened = Triangle::open(Opening::Creation(creation.clone()));
 
-    let created = triangle
+    let created = creation
         .create_block()
         .expect("a triangle can always be made");
 

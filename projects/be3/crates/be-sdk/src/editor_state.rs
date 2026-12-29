@@ -14,7 +14,7 @@ use uuid::Uuid;
 use crate::state::Subscription;
 use crate::{BlockFilter, BlockGraph, BlockParent, EditorHost, LiveContent, Waker};
 
-mod artifacts;
+mod artifact;
 mod children;
 mod creation;
 mod fitting;
@@ -22,7 +22,7 @@ mod shown;
 #[cfg(test)]
 mod tests;
 
-pub use artifacts::ArtifactsCore;
+pub use artifact::{Artifact, Regenerate};
 pub use children::{ChildState, PlacedChild};
 pub use creation::CreationCore;
 pub use fitting::Fit;
@@ -188,7 +188,8 @@ struct Inner {
     scale: Rc<Cell<PointScale>>,
     contents: Rc<ContentCache>,
     content_rect: Cell<Rect>,
-    intrinsic: Cell<Option<Vec2>>,
+    /// How a toolkit takes a turn while no view of the editor does (`on_turn`).
+    turn: RefCell<Option<Pump>>,
     pushed: Rc<Cell<bool>>,
     seen_ratio: Cell<Option<f32>>,
     shown: shown::ShownEditor,
@@ -199,10 +200,17 @@ struct Inner {
 
 impl EditorCore {
     pub fn new(host: EditorHost, block: Uuid) -> Self {
-        Self::scaled(host, block, Rc::default(), Rc::default())
+        Self::reading(host, block, Rc::default(), Rc::default())
     }
 
-    pub fn scaled(
+    /// Another editor of its block for a view with children of its own: they share the content
+    /// they read and the scale they are shown at.
+    pub fn beside(&self) -> Self {
+        let (scale, contents) = (Rc::clone(&self.0.scale), Rc::clone(&self.0.contents));
+        Self::reading(self.0.host.clone(), self.0.block, scale, contents)
+    }
+
+    fn reading(
         host: EditorHost,
         block: Uuid,
         scale: Rc<Cell<PointScale>>,
@@ -216,7 +224,7 @@ impl EditorCore {
             scale,
             contents,
             content_rect: Cell::new(Rect::ZERO),
-            intrinsic: Cell::new(None),
+            turn: RefCell::new(None),
             pushed,
             seen_ratio: Cell::new(None),
             children: children::Children::default(),
@@ -405,19 +413,16 @@ impl EditorCore {
     }
 
     pub fn set_intrinsic_size(&self, size: Option<Vec2>) {
-        self.0.intrinsic.set(size);
+        self.0.host.say(|said| said.intrinsic = size);
     }
 
     pub fn intrinsic_size(&self) -> Option<Vec2> {
-        self.0.intrinsic.get()
+        self.0.host.said().intrinsic
     }
 
-    pub fn report_resize(&self, size: Vec2) {
-        self.0.host.resized(size);
-    }
-
-    pub fn report_visible(&self, visible: bool) {
-        self.0.shown.visible.set(visible);
+    /// Sets what it is laid out at, which the editors beside it share.
+    pub fn set_scale(&self, scale: PointScale) {
+        self.0.scale.set(scale);
     }
 
     pub fn content_rect(&self) -> Rect {
@@ -541,6 +546,21 @@ impl EditorCore {
         }
     }
 
+    /// For a toolkit: `take`, which calls `begin_frame`, takes the turns of an editor nothing shows
+    /// (`Opening::Host`, `Opening::Artifact`), which no frame does. It is kept for as long as this
+    /// is, so it holds none of it.
+    pub fn on_turn(&self, take: impl Fn() + 'static) {
+        *self.0.turn.borrow_mut() = Some(Rc::new(take));
+    }
+
+    pub(crate) fn take_turn(&self) {
+        let take = self.0.turn.borrow().clone();
+        match take {
+            Some(take) => take(),
+            None => self.begin_frame(|| {}),
+        }
+    }
+
     pub fn begin_frame(&self, settle: fn()) {
         let inner = &self.0;
         let ratio = self.ratio();
@@ -573,6 +593,7 @@ impl EditorCore {
             shown.presenting.set(host.presenting());
             shown.on_canvas.set(host.on_canvas());
             shown.on_phone.set(host.on_phone());
+            shown.visible.set(host.visible());
             let scale = self.view_scale();
             let world = |rect: Rect| rect.size() / scale.max(f32::EPSILON);
             shown.canvas.set(self.canvas_view());

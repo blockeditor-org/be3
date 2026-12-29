@@ -36,14 +36,8 @@ fn an_app_asked_to_put_away_answers_once_its_editors_sent_what_they_held() {
     editor_host.settle_view_state();
     editor.set_view_state(Some(&Stood(2)));
     assert!(editor_host.holds_view_state());
-    let layered = Layered {
-        host: editor_host.clone(),
-        shared: Rc::default(),
-    };
-    screens.adopt(
-        INSTANCE,
-        EditorSession::adopt(INSTANCE, Box::new(layered), editor_host.clone()),
-    );
+    let session = layered(editor_host.clone(), Rc::default());
+    screens.adopt(INSTANCE, session);
 
     let wire = crate::wire::Shared::default();
     let executor = wire.executor();

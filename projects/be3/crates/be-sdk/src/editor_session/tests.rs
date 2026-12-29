@@ -6,10 +6,14 @@ mod a_drop_an_editor_does_not_answer_in_its_frame_it_did_not_take;
 mod an_editor_of_no_framework_lays_out_its_dock_and_hears_what_the_user_changed;
 mod an_editor_says_how_it_is_once_opened_then_only_what_changed;
 
-struct Plain;
-
-impl Instance for Plain {
-    fn connect(&mut self, _block_id: Uuid) {}
+/// The session of an editor that does nothing.
+fn plain(host: &EditorHost) -> EditorSession {
+    EditorSession::new(
+        EditorInstanceId(1),
+        host.clone(),
+        Box::new(|_| Box::new(())),
+        Box::new(|_| panic!("it shows no view")),
+    )
 }
 
 /// A commit nothing is in yet.

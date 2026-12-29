@@ -3,19 +3,16 @@ use super::*;
 #[test]
 fn a_window_the_program_opens_is_painted_in_the_frame_that_opens_it() {
     let _root = RootScope::new();
-    let mut surface = launched(
-        &EditorHost::default(),
-        Windowed::new(|id| match id.view.is_main() {
-            true => view! {
-                <Window size={vec2(200.0, 100.0)}>|_window: WindowHandle|
-                    <styled::Frame fill=styled::ColorRole::Accent />
-                </Window>
-            },
-            false => view! {
-                <styled::Frame />
-            },
-        }),
-    );
+    let mut surface = launched(Windowed::new(|id| match id.view.is_main() {
+        true => view! {
+            <Window size={vec2(200.0, 100.0)}>|_window: WindowHandle|
+                <styled::Frame fill=styled::ColorRole::Accent />
+            </Window>
+        },
+        false => view! {
+            <styled::Frame />
+        },
+    }));
     let mut frame = whole(400.0, 300.0);
     frame.windows = true;
     let opened = one(&mut surface, &frame)

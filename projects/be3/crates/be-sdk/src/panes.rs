@@ -111,7 +111,7 @@ impl Panes {
         }
         let frames = screens.frame(&layout.screens);
         for (placement, frame) in &frames {
-            let Some(session) = screens.session(placement.instance) else {
+            let Some(session) = screens.get(placement.instance) else {
                 continue;
             };
             let hidden = session.hidden();
@@ -179,7 +179,7 @@ impl Panes {
         painting: Vec<ScreenPlacement>,
     ) -> Result<(), String> {
         for placement in painting {
-            let Some(session) = screens.session(placement.instance) else {
+            let Some(session) = screens.get(placement.instance) else {
                 continue;
             };
             let (texture, behind) = be_wasm_gpu_guest::acquire_surface_texture(placement.surface)?;
@@ -220,9 +220,9 @@ impl Panes {
     }
 }
 
-fn hidden(screens: &mut Screens, instance: EditorInstanceId) -> bool {
+fn hidden(screens: &Screens, instance: EditorInstanceId) -> bool {
     screens
-        .session(instance)
+        .get(instance)
         .is_some_and(|session| session.hidden())
 }
 

@@ -4,8 +4,8 @@ use super::*;
 /// report.
 #[test]
 fn a_dock_changed_outside_a_frame_is_owed_until_it_is_reported() {
-    let host = EditorHost::new(Waker::default());
-    let mut session = EditorSession::adopt(EditorInstanceId(1), Box::new(Plain), host.clone());
+    let host = EditorHost::default();
+    let mut session = plain(&host);
     session.report_states(&mut commit());
     assert!(!session.owes_report());
 
