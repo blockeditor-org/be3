@@ -62,6 +62,7 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
         translate,
         rotate,
         opacity,
+        palette,
         fade_edges,
         raised,
         collapsed,
@@ -189,6 +190,17 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
             (opacity < 1.0).then(|| css::number(opacity.max(0.0))),
         );
     });
+    if !matches!(palette, Prop::Static(None)) {
+        let colors = beui_core_html::colors::sheet();
+        bind(palette, move |palette| {
+            let palette = palette.filter(|palette| colors.with(|colors| colors.has(*palette)));
+            set_attribute(
+                frame,
+                beui_core_html::colors::PALETTE,
+                palette.map(|palette| palette.css_name()),
+            );
+        });
+    }
     bind(fade_edges, move |fade| {
         let mask = css::fade(fade);
         let layers = mask

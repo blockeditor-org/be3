@@ -40,8 +40,8 @@ pub use be_lib_ui_types::{
 pub use action::{ActionGroup, ActionInfo};
 pub use animation::{Easing, Fling, tween};
 pub use color::{
-    Color, Color32, ColorDefinitions, ColorScheme, ColorSource, ColorVar, Hsva, Oklch,
-    SchemeColors, format_hex, parse_hex,
+    Color, Color32, ColorDefinitions, ColorScheme, ColorSheet, ColorSource, ColorVar, Hsva, Oklch,
+    Palette, SchemeColors, format_hex, parse_hex,
 };
 pub use drag::DragPoint;
 pub use effect::{Effect, EffectPane, EffectPart, EffectSlab};
