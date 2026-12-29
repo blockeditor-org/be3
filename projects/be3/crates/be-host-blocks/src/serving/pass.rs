@@ -26,6 +26,7 @@ impl Serving {
         let graph_moved = changes.graph;
         if graph_moved {
             self.settle_openings();
+            self.settle_pastes();
         }
         let contacts_moved = changes.contacts;
         // What each joined block's host channel did, taken once in this pass for every editor
@@ -49,7 +50,9 @@ impl Serving {
                     blocks.joined.then_some(block.id),
                 );
             }
-            be_host_stack::want(be_host_stack::Owner::Editor(instance.0), blocks.wants());
+            let mut wants = blocks.wants();
+            wants.extend(self.pasting(instance));
+            be_host_stack::want(be_host_stack::Owner::Editor(instance.0), wants);
             be_host_stack::want_searches(
                 be_host_stack::Owner::Editor(instance.0),
                 blocks.search_asks(),

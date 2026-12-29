@@ -265,8 +265,9 @@ changed; `editor.copy_blocks` forgets every cut, so a cut is a copy followed by
 `cut_blocks`. The canvas then removes its references as a delete does; the files
 pane leaves a cut link where it is. A paste of `be3/blocks` goes through
 `host().paste_blocks(blocks, parent)`, which answers with the blocks the
-editor may view (`Pasted`), and the first paste of each uses up its record, so
-later ones add references. A block cut from its parent moves to `parent`
+editor may view (`Pasted`), once the stack has read those nothing shows (one copied on another
+device, say); the paste fails whole if one could not be read. The first paste of each uses up its
+record, so later ones add references. A block cut from its parent moves to `parent`
 (`moved`), unless the editor says it `moves` what was cut itself, as the files
 pane does to be able to take it back (`place_block`, projects/be3/guides/blocks/host.md, "Undo"):
 then `cut_from` names that parent. For any other cut block the answer names the holder (`cut_from`)

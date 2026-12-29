@@ -132,6 +132,7 @@ mod a_joined_editor_that_fell_behind_or_came_late_is_sent_the_hosts_state;
 mod a_listing_the_host_could_not_load_reaches_the_app_as_failed;
 mod a_move_an_editor_in_a_checkout_begins_names_the_real_blocks;
 mod a_paste_names_where_a_cut_reference_was_cut_from_once;
+mod a_paste_takes_a_block_nothing_shows;
 mod a_publish_after_a_revoke_lands_on_an_open_block;
 mod a_published_value_reaches_an_editor_watching_it_and_an_app_run_again;
 mod a_revision_preview_cannot_change_any_block;
@@ -396,6 +397,23 @@ impl Editor {
         });
         self.step();
         answer
+    }
+
+    /// The editor pastes `blocks` into `folder`, moving what was cut itself if it `moves`: what
+    /// the host answers, once the stack knows them.
+    fn paste(
+        &mut self,
+        blocks: &[Uuid],
+        folder: Uuid,
+        moves: bool,
+    ) -> Vec<be_sdk_api::PastedBlock> {
+        let parent = be_sdk_api::BlockParent::Block(folder);
+        let pasted = self.ask(|| services::paste_blocks(blocks.to_vec(), parent, moves));
+        self.until("the paste is answered", |_| pasted.borrow().is_some());
+        let pasted = pasted.take().expect("it was answered");
+        pasted
+            .expect("the host answers it")
+            .expect("the paste is allowed")
     }
 
     /// Whether the host refuses the editor `call` at once.
