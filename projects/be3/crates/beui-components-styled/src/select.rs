@@ -1,4 +1,5 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
+use crate::state_shade::StateShade;
 use beui_view::types::Overflow;
 
 use crate::form::in_form;

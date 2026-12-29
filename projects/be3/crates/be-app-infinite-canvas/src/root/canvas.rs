@@ -31,7 +31,7 @@ use super::text::{EntityText, text_region, writes};
 use crate::freehand::LiveStroke;
 use crate::raster::PixelTool;
 use beui::clipboard::formats;
-use beui::{ClipItem, Sides};
+use beui::{ClipItem, Color32, Sides};
 
 const ITEM_MARGIN: f32 = 2.0;
 

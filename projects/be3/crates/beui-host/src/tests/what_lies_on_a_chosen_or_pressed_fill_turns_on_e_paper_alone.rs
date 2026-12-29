@@ -1,7 +1,7 @@
 use super::*;
 use crate::reactive::*;
-use crate::styled::Frame;
-use crate::styled::*;
+use beui_components_styled::state_shade::StateShade;
+use crate::styled::{ColorRole, Frame, List, Size, Space, Theme, ThemeProvider};
 
 const FILL: f32 = 60.0;
 const INK: f32 = 11.0;
@@ -15,7 +15,7 @@ fn drawn(theme: Theme, fills: &[ColorRole]) -> Vec<(Color32, bool, Color32)> {
         [view! {
             <ThemeProvider theme>
                 <Frame width={Size::Custom(FILL)} fill={fill}>
-                    <List align=Align::Start>
+                    <List align=Align::Start spacing=Space::None>
                         <Frame
                             width={Size::Custom(INK)}
                             height={Size::Custom(INK)}

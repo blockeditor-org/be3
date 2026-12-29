@@ -16,7 +16,7 @@ fn the_switch_between_tabs_names_the_document_of_an_editor_that_joined() {
                         </DockTab>
                         <DockTab id=2u64 title="Notes">
                             <dock::Docking layout={DockingLayout::<u64>::new()}>
-                                <DockPane id="inner">
+                                <DockPane id="inner" locked=true bare=true>
                                     <DockTab id=10u64 title="Page">
                                         <Frame @test_id="content.10" />
                                     </DockTab>

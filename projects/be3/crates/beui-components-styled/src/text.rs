@@ -8,7 +8,7 @@ use beui_view::types::{FontFamily, FontId, Overflow, TextAlign};
 use beui_view::types::{TextCaret, TextMark, TextScale};
 
 use crate::frame::ColorRole;
-use crate::material::held;
+use crate::material::{has_glass, held};
 use crate::theme::{ThemeStore, use_theme};
 use crate::tokens::{Size, Space};
 use beui_view::types::SpanBackground;
@@ -159,6 +159,8 @@ impl TextColor {
             TextColor::None => Color::TRANSPARENT,
             TextColor::Default => theme.text.get(),
             TextColor::Muted => theme.text_muted.get(),
+            // A border as strong as text would have it read as what can be used.
+            TextColor::Faint if theme.lined.get() => theme.text_muted.get(),
             TextColor::Faint => theme.border.get(),
             TextColor::Accent => theme.accent.get(),
             TextColor::OnAccent => theme.on_accent.get(),
@@ -430,7 +432,7 @@ fn use_ink() -> impl Fn(TextColor) -> Color + Copy + 'static {
     move |role| match role {
         // Faint is for what need not be read.
         TextColor::None | TextColor::Faint => role.resolve(&theme),
-        role if on_glass => {
+        role if on_glass && has_glass(theme.kind.get()) => {
             Color::literal(held(resolve_color(role.resolve(&theme)), theme.kind.get()))
         }
         role => role.resolve(&theme),

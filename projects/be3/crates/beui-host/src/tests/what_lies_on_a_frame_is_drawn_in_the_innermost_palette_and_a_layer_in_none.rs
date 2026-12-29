@@ -35,10 +35,10 @@ fn what_lies_on_a_frame_is_drawn_in_the_innermost_palette_and_a_layer_in_none() 
         };
         [view! {
             <primitives::Frame palette={outer} fill=GROUND>
-                <primitives::List>
+                <primitives::List spacing=0.0>
                     {piece(11.0, INK)}
                     <primitives::Frame palette={inner} fill=GROUND width={Extent::px(40.0)}>
-                        <primitives::List>
+                        <primitives::List spacing=0.0>
                             {piece(12.0, INK)}
                             {piece(13.0, GROUND)}
                         </primitives::List>
