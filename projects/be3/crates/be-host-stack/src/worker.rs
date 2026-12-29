@@ -2774,7 +2774,7 @@ impl Session<'_> {
     async fn arrive(&mut self, open: Opened) {
         let (peer, shared) = (self.peer, self.shared);
         self.line = Line::up(peer, open);
-        {
+        let stopping = {
             let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
             // A reread cut off with the connection it ran on never ended (`Tasks::relearn_locked`).
             held.relearning = None;
@@ -2794,6 +2794,12 @@ impl Session<'_> {
             {
                 held.reconnect = None;
             }
+            held.stopping
+        };
+        // Stopped as it connected, before there was a connection to close: nothing below is to wait
+        // for the server.
+        if stopping {
+            cut_off(shared);
         }
         if peer.holds_unsent_notices() {
             {
@@ -3909,7 +3915,7 @@ fn not_done(shared: &Mutex<Shared>, asked: Option<(&str, &str)>, sent: bool) {
         false => "was not",
     };
     be_host_base::notices::refuse(format!(
-        "{what} {how} {done}: the server had not answered when you switched."
+        "{what} {how} {done}: the server did not answer in time."
     ));
 }
 
@@ -4351,8 +4357,7 @@ async fn members(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, command: 
 }
 
 /// Lists, makes or revokes the share links on `block`; a link is answered as the address to
-/// send (`invite_link::share_link`).
-/// Carries out `change`, answering whether the server never said how it went.
+/// send (`invite_link::share_link`). Whether the server never said how it went.
 async fn share_link(
     peer: &Arc<Peer<Store>>,
     shared: &Arc<Mutex<Shared>>,
