@@ -21,7 +21,7 @@ fn paste_by(editor: &mut Editor, block: Uuid, folder: Uuid, moves: bool) -> Opti
         .paste(&[block], folder, moves)
         .try_into()
         .expect("the block is answered");
-    assert!(!pasted.moved, "a reference is not moved by the host");
+    assert_eq!(pasted.moved, moves, "only a cut block itself is moved");
     pasted.cut_from
 }
 

@@ -266,12 +266,12 @@ changed; `editor.copy_blocks` forgets every cut, so a cut is a copy followed by
 pane leaves a cut link where it is. A paste of `be3/blocks` goes through
 `host().paste_blocks(blocks, parent)`, which answers with the blocks the
 editor may view (`Pasted`), once the stack has read those nothing shows (one copied on another
-device, say); the paste fails whole if one could not be read. The first paste of each uses up its
-record, so later ones add references. A block cut from its parent moves to `parent`
-(`moved`), unless the editor says it `moves` what was cut itself, as the files
-pane does to be able to take it back (`place_block`, projects/be3/guides/blocks/host.md, "Undo"):
-then `cut_from` names that parent. For any other cut block the answer names the holder (`cut_from`)
-while it still lists the reference, is not deleted and may be changed; the
+device, say) and what they were cut from; the paste fails whole if a block could not be read. The
+first paste of each uses up its record, so later ones add references. A block cut from its parent
+moves to `parent` (`moved`): the host moves it, unless the editor says it `moves` it itself, as the
+files pane does to be able to take it back (`place_block`, projects/be3/guides/blocks/host.md,
+"Undo"). `cut_from` names what a block or a link was cut from: of a link, only
+while that still lists it, is not deleted and may be changed; the
 files pane moves the link out of it (`move_block` with `is_reference`), and
 links every block answered without one (`place_block`).
 A drag over an editor carries the same clip with a `DropAction`

@@ -129,11 +129,11 @@ pub type HeadRead = Result<Option<StoredHead>, Failure>;
 pub struct Pasted {
     pub block: Uuid,
     pub block_type: Uuid,
-    /// The paste moved the block here from the parent it was cut from.
+    /// The block itself was cut, from its parent, and moves here: the host moved it, unless the
+    /// editor said it `moves` it.
     pub moved: bool,
-    /// The block a reference to it was cut from, still holding it, which
-    /// the editor moves it out of rather than adding another reference, or,
-    /// for an editor that moves what was cut itself, its parent.
+    /// What it was cut from: the parent it moves from, or a block still holding the reference,
+    /// which the editor moves out of there rather than adding another.
     pub cut_from: Option<Uuid>,
 }
 
@@ -1955,9 +1955,8 @@ impl EditorHost {
     /// Pastes `be3/blocks` into `parent`: the blocks the editor may view, or
     /// none when the paste failed, which is reported to the host
     /// (`report_failure`). The first paste after a cut moves a block cut from
-    /// its parent here (`moved`), or names where a reference to it was cut
-    /// from (`cut_from`); otherwise the editor adds a reference. An editor that `moves` what
-    /// was cut itself is told where from either way.
+    /// its parent here (`moved`), which an editor that `moves` it does itself, and names where the
+    /// block or a reference to it was cut from (`cut_from`); otherwise the editor adds a reference.
     pub fn paste_blocks(
         &self,
         blocks: &[Uuid],
