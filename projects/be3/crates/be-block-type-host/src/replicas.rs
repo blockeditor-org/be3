@@ -488,11 +488,6 @@ fn access_lost<S: be_block_store::ObjectStore>(
 fn failed_submission(error: &ClientError, sent: bool) -> be_sdk_type_api::host::Submitted {
     let why = error.to_string();
     match error {
-        // This account may not edit the block: sent again it would be refused again. The server's
-        // refusal and a local `OpError::Denied` both arrive as this (`ClientError::from`).
-        ClientError::Refused(ErrorCode::PermissionDenied, _) => {
-            be_sdk_type_api::host::Submitted::Refused(why)
-        }
         // This device keeps none of the block's edits until a join says the account may edit it
         // again, which opens the replica again.
         ClientError::Discarded(_) => be_sdk_type_api::host::Submitted::Unanswered(why),
@@ -510,6 +505,13 @@ const FOLLOW_CONTENDED: u32 = 3;
 
 /// How many of a log's newest entries are read where this device kept none of it (`follow_log`).
 const LOG_NEWEST: u32 = 100;
+
+/// Whether a submission failed as this account may not edit the block: sent again it would be
+/// refused again. The server's refusal and a local `OpError::Denied` both arrive as this
+/// (`ClientError::from`).
+fn denied(error: &ClientError) -> bool {
+    matches!(error, ClientError::Refused(ErrorCode::PermissionDenied, _))
+}
 
 const PUBLISHING: u8 = 0;
 const RELEASED: u8 = 1;
@@ -580,10 +582,12 @@ struct Unanswered {
 
 /// A submission refused for a key this device does not hold yet (`ClientError::Locked`): its
 /// replica keeps waiting for the answer, and it is submitted again once keys arrive (`unlock`).
+/// One refused as this account may not edit the block is numbered here instead
+/// (`Replicas::submit_here`).
 /// A replica opened again since gives its edits again itself, so one held for an earlier
 /// opening is dropped: its reply answers `Unanswered`, which the reopened replica ignores as from
 /// an earlier opening (its epoch).
-struct Refused {
+pub struct Refused {
     replica: ReplicaId,
     module: usize,
     generation: u64,
@@ -940,6 +944,8 @@ pub enum Io {
         answer: Box<Answered>,
         published: Option<CommitId>,
     },
+    /// The server refused a submission as this account may not edit the block.
+    Denied(Refused),
     /// What the head this device is on makes of the server's, for a replica that asked
     /// (`Replicas::resume_later`).
     Resumed {
@@ -2881,6 +2887,12 @@ impl<H: Host> Replicas<H> {
                         let _ = self
                             .early_opened(ctx, block, content_type, joins_later, arrivals, early)
                             .await;
+                    }
+                    Io::Denied(refused) => {
+                        if let Some(open) = self.open.get_mut(&refused.replica) {
+                            open.submitting = open.submitting.saturating_sub(1);
+                        }
+                        self.submit_here(ctx, refused).await;
                     }
                     io => self.answered(ctx, io),
                 }
@@ -7227,8 +7239,8 @@ impl<H: Host> Replicas<H> {
                 joined,
             } => self.rejoined((peer, shared), replica, block, rejoin, *joined),
             Io::Claimed { claimed } => self.claimed(shared, claimed),
-            // Opened in the next drain, which awaits it (`early_opened`).
-            io @ Io::EarlyOpened { .. } => self.pending.push(io),
+            // Taken in the next drain, which awaits them (`early_opened`, `submit_here`).
+            io @ (Io::EarlyOpened { .. } | Io::Denied(_)) => self.pending.push(io),
         }
     }
 
@@ -8638,19 +8650,40 @@ impl<H: Host> Replicas<H> {
                     });
                 }
                 let (shared, io) = (Arc::clone(shared), self.io.clone());
-                self.answer_later(replica, module, async move {
+                let generation = self.modules.generation(module);
+                let epoch = self.open.get(&replica).map_or(0, |open| open.epoch);
+                H::spawn(async move {
                     let answered = match answer.await {
-                        Ok(()) => be_sdk_type_api::host::Submitted::Held,
+                        Ok(()) => Ok(be_sdk_type_api::host::Submitted::Held),
+                        Err(error) if denied(&error) => Err(error),
                         Err(error) => {
                             let answered = failed_submission(&error, true);
                             if !unreachable(&error) {
                                 H::record_sync(&shared, error);
                             }
-                            answered
+                            Ok(answered)
                         }
                     };
                     let _ = io.send(Io::Relayed);
-                    (Answered::Submit(reply, answered), None)
+                    let _ = io.send(match answered {
+                        Ok(answered) => Io::Answer {
+                            replica,
+                            module,
+                            generation,
+                            epoch,
+                            answer: Box::new(Answered::Submit(reply, answered)),
+                            published: None,
+                        },
+                        Err(_) => Io::Denied(Refused {
+                            replica,
+                            module,
+                            generation,
+                            epoch,
+                            reply,
+                            submission,
+                        }),
+                    });
+                    H::wake();
                 });
             }
             // Numbered in this device's own order: the replica hears it at once.
@@ -8664,6 +8697,21 @@ impl<H: Host> Replicas<H> {
                 self.modules.call(module, |connection| {
                     reply.send(connection, &be_sdk_type_api::host::Submitted::Kept)
                 });
+            }
+            Err(error) if online && denied(&error) => {
+                let Some(epoch) = self.open.get(&replica).map(|open| open.epoch) else {
+                    return;
+                };
+                let generation = self.modules.generation(module);
+                let refused = Refused {
+                    replica,
+                    module,
+                    generation,
+                    epoch,
+                    reply,
+                    submission,
+                };
+                Box::pin(self.submit_here((peer, shared), refused)).await;
             }
             Err(ClientError::Locked(_)) => {
                 let Some(epoch) = self.open.get(&replica).map(|open| open.epoch) else {
@@ -8692,6 +8740,49 @@ impl<H: Host> Replicas<H> {
                     .call(module, |connection| reply.send(connection, &unsent));
             }
         }
+    }
+
+    /// Numbers in this device's own order what the server refuses as this account may not edit
+    /// the block, as it numbers what is typed offline: its replica goes on in a made-up session
+    /// and seals it, the drain sets that seal aside among the unsent edits, and the replica joins
+    /// again on the server's order (`created`).
+    async fn submit_here(&mut self, (peer, shared): Ctx<'_, H>, refused: Refused) {
+        let Refused {
+            replica,
+            module,
+            generation,
+            epoch,
+            reply,
+            submission,
+        } = refused;
+        if self.modules.generation(module) != generation {
+            return;
+        }
+        let Some(open) = self
+            .open
+            .get_mut(&replica)
+            .filter(|open| open.epoch == epoch)
+        else {
+            return;
+        };
+        // The server's word is that its order lacks it (`Open::went`).
+        if let Some(submitted) = be_sdk_type_guest::wire::Submitted::decode(&submission.payload) {
+            let before = submitted.first.saturating_sub(1);
+            open.submitted_through = open.submitted_through.min(before);
+            open.edits_changed = true;
+        }
+        let (block, joining) = (open.block, open.joining);
+        if !open.made_up {
+            self.make_up_session(replica);
+            // A join on its way has the seal made first (`rejoined`).
+            if !joining {
+                self.leave(shared, peer, block);
+                self.uncreated.insert(block);
+            }
+        }
+        self.submit((peer, shared), module, replica, reply, submission)
+            .await;
+        self.seal_later(block, false);
     }
 
     /// Submits again what was refused for a missing key (`Refused`), once keys arrived. One
