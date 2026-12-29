@@ -36,7 +36,7 @@ use beui::native::{Embed, EmbedSlot};
 use beui::{Sides, WindowId};
 
 use super::*;
-use crate::{DOCK_SURFACE, dock_surface};
+use crate::{DOCK_LAYER, DOCK_SURFACE, dock_surface};
 
 /// The document drawing the root's dock.
 pub(super) struct RootDock {
@@ -53,8 +53,9 @@ pub(super) struct RootDock {
     at: Pos2,
     /// What it last had the host watch the pointer and fingers at.
     watched: WatchedScreen,
-    /// Whether something of it kept the keyboard when last asked (`traps_keyboard`).
-    trapped: bool,
+    /// While something of it keeps the keyboard, the layer that had it before
+    /// (`keyboard_over_bodies`).
+    trapped: Option<Option<LayerId>>,
     /// What each window shows of its surface.
     pieces: Vec<Piece>,
     /// The screens its bodies ask for as its last frame placed them, and the session's app and
@@ -407,15 +408,39 @@ impl RootDock {
         })
     }
 
-    /// Whether something it opened over its bodies keeps the keyboard (a tab's menu), and
-    /// whether it opened since this was last asked: the press that opened it left the keyboard
-    /// where it was.
-    pub(super) fn traps_keyboard(&mut self) -> (bool, bool) {
-        let traps = self
-            .surface
-            .read(|document| document.layers().takes_keyboard());
-        let trapped = std::mem::replace(&mut self.trapped, traps);
-        (traps, traps && !trapped)
+    /// Where the keyboard, now in `focused`, goes if something the dock opened over its bodies (a tab's
+    /// menu) opened or closed since this was last asked. The press that opened it left the keyboard
+    /// where it was, and as it closes that gets it back, unless a tab in another body is the dock's
+    /// focused one by then (what a row of the menu did put it there), whose body `children` are asked to
+    /// give it. Neither gets it if the keyboard went elsewhere, or something of the dock's own has it.
+    pub(super) fn keyboard_over_bodies(
+        &mut self,
+        focused: Option<LayerId>,
+        children: &mut be_sdk_root::Children,
+    ) -> Option<LayerId> {
+        let (traps, holds) = self.surface.read(|document| {
+            let traps = document.layers().takes_keyboard();
+            (traps, document.input().focused().is_some())
+        });
+        if traps {
+            children.focus_docked(None);
+            let opened = self.trapped.is_none();
+            self.trapped.get_or_insert(focused);
+            return opened.then_some(DOCK_LAYER);
+        }
+        let before = self.trapped.take()?;
+        if focused != Some(DOCK_LAYER) || holds {
+            return None;
+        }
+        let bodies = self.held.bodies.borrow();
+        let shown = bodies.iter().find(|body| body.focused.get());
+        let shown = shown.map(|body| body.id);
+        let within = before.and_then(|before| children.docked_into(before));
+        if shown.is_some() && shown != within {
+            children.focus_docked(shown);
+            return None;
+        }
+        before
     }
 
     /// Does with the window showing `body` what `act` does with its tab.
@@ -603,7 +628,7 @@ impl Root {
             opened,
             at: whole.min,
             watched: WatchedScreen::default(),
-            trapped: false,
+            trapped: None,
             pieces: Vec::new(),
             asks: None,
             slabs: Vec::new(),
