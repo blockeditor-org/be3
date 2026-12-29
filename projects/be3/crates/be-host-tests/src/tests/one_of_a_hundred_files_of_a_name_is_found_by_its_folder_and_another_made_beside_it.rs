@@ -86,7 +86,7 @@ fn one_of_a_hundred_files_of_a_name_is_found_by_its_folder_and_another_made_besi
         ));
         host.click("ListBoxOption \"Budget, My files / Years / 1987\"");
         host.gone("#picker.search");
-        host.wait("MultilineTextInput value=\"Rent\"");
+        host.wait("MultilineTextInput value=\"Rent\" focused");
 
         go_to(&mut host, phone);
         host.wait("Heading \"New in 1987\"");

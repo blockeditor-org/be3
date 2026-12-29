@@ -3109,7 +3109,7 @@ impl Children {
             None => {}
         }
         if let Some(layer) = self.handing
-            && self.hand_on(layer) != HandOn::Waits
+            && self.hand_on(layer, traps) != HandOn::Waits
         {
             self.handing = None;
         }
@@ -3242,14 +3242,24 @@ impl Children {
 
     /// Makes the editor whose view `layer` shows, at whichever level that is, ask that the child
     /// filling that view take the keyboard (`filling`), as its own ask would: not while an ask
-    /// of the editor's own waits, which wins.
-    fn hand_on(&mut self, layer: LayerId) -> HandOn {
+    /// of the editor's own waits, which wins, and not yet while a popover of its is there, as a
+    /// picker's sheet still on its way out once what was picked opened.
+    fn hand_on(
+        &mut self,
+        layer: LayerId,
+        traps: &dyn Fn(EditorInstanceId) -> bool,
+    ) -> HandOn {
         let Some(&(_, editor, view)) = self.placers.iter().find(|(placer, ..)| *placer == layer)
         else {
             return self
                 .shown
                 .iter()
-                .map(|child| child.editor.nested.borrow_mut().hand_on(layer))
+                .map(|child| {
+                    let app = child.hosted().map(|(app, _)| app);
+                    let traps =
+                        |editor| app.as_ref().is_some_and(|app| app.traps_keyboard(editor));
+                    child.editor.nested.borrow_mut().hand_on(layer, &traps)
+                })
                 .find(|handed| *handed != HandOn::Elsewhere)
                 .unwrap_or(HandOn::Elsewhere);
         };
@@ -3257,6 +3267,7 @@ impl Children {
             return HandOn::Ends;
         }
         match self.filling(layer) {
+            Some(_) if traps(editor) => HandOn::Waits,
             Some((editor, child)) => {
                 self.asks.push(Ask {
                     editor,

@@ -9,7 +9,10 @@ use crate::editor::state;
 use crate::{ChildState, Editor, PickAnchor, Subregion, SubregionContent};
 
 #[derive(Clone, Copy)]
-pub(crate) struct PopoverWindow(pub(crate) Memo<Option<beui::WindowId>>);
+pub(crate) struct PopoverWindow {
+    pub(crate) shown_in: Memo<Option<beui::WindowId>>,
+    pub(crate) in_sight: Memo<Vec<beui::WindowId>>,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Face {
@@ -36,15 +39,6 @@ pub(crate) fn ChildPopover(
     on_state: Callback<ChildState>,
     on_dismiss: Callback<()>,
 ) -> NodeId {
-    // Nobody sees it once its page is out of sight, as when what was picked in it opens over
-    // that on a phone. The page hears nothing of its children then, not that this one is done, and
-    // would show it open again as it comes back.
-    let paused = paused();
-    create_effect(move || {
-        if paused.is_some_and(|paused| paused.get()) {
-            on_dismiss.call(());
-        }
-    });
     // The sheet it was asked in stands until its own shows in that one's place.
     let standing = StoredCell::new(match shown {
         Shown::Sheet => stand_sheet(),
@@ -66,12 +60,27 @@ pub(crate) fn ChildPopover(
     };
     // An editor whose dock is joined in another is in sight only in its tabs, and what it opens
     // itself is centred over them all.
+    let tabs = use_context::<PopoverWindow>();
     let tab = match asked_in {
         Some(_) => None,
-        None => use_context::<PopoverWindow>().and_then(|tab| tab.0.get_untracked()),
+        None => tabs.and_then(|tabs| tabs.shown_in.get_untracked()),
     };
     let over_all = tab.is_some();
     let window = asked_in.or(tab).or_else(|| state(editor).content_window());
+    // Nobody sees it once its page is out of sight, as when what was picked in it opens over
+    // that on a phone. The page hears nothing of its children then, not that this one is done, and
+    // would show it open again as it comes back, keeping the keyboard to itself meanwhile.
+    let paused = paused();
+    let in_sight = move || {
+        tabs.zip(window)
+            .is_some_and(|(tabs, window)| tabs.in_sight.with(|seen| seen.contains(&window)))
+    };
+    let in_tab = untrack(in_sight);
+    create_effect(move || {
+        if (in_tab && !in_sight()) || paused.is_some_and(|paused| paused.get()) {
+            on_dismiss.call(());
+        }
+    });
     let room = create_signal(None::<Vec2>);
     let child = view! {
         <Subregion
