@@ -438,9 +438,12 @@ nothing but its `Docking`.
   frame to a card as it does alone.
 - A joined editor's tool bar (`DockBar`) shows in the root's band at the size
   it measured, squeezed along its run where the band is shorter (a phone's),
-  so its surface scrolls instead of being cut off, and turned where the
-  root has put it along the other direction until the editor has laid it out for
-  that (`DockBar::vertical`).
+  so its surface scrolls instead of being cut off; one not measured yet takes no
+  room. Put where it lies the other way, it turns with its picture: the editor measures it
+  along its new edge at once (`DockedTabs::measure_bars`) but lays it out so only once its view
+  has that size (`DockHosted::unturned`), and the root's dock hears of each body how it is
+  drawn now (`DockBarControl::body_drawn`), so until it is drawn turned the bar
+  shows where and as it did, for `LATE_PICTURE` at most.
 - A child keeps its child id while its body moves between views, and one
   placed in a dock tab's body, with a dock of its own or not, stays open while
   its placer holds the tab (`DockHold`), hidden or shown, and while the placer

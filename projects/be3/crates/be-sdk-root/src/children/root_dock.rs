@@ -6,7 +6,8 @@
 //! settle (`Children::hear_root_dock`).
 
 use super::*;
-use be_sdk_api::{DockMessage, Occluder};
+use be_lib_geometry::Vec2;
+use be_sdk_api::{DockBar, DockMessage, Occluder, is_for_bar};
 
 /// The child the session's editor is to the root's dock.
 pub use be_sdk_app_host::docks::OUTERMOST;
@@ -98,7 +99,49 @@ impl RootDock {
     }
 }
 
+/// `ask`, for a `bar` that its owner laid out along the other direction than its place lies along,
+/// as large as that made it: so it is drawn for where it goes before the dock puts it there
+/// (`Children::docked_bars`).
+fn turned(ask: &TabAsk, bar: Option<&DockBar>) -> TabAsk {
+    let mut ask = ask.clone();
+    let rect = &mut ask.placement.rect;
+    if let Some(bar) = bar.filter(|bar| bar.measured())
+        && bar.vertical == (rect.width() > rect.height())
+    {
+        *rect = Rect::from_min_size(rect.min, bar.size);
+    }
+    ask
+}
+
 impl Children {
+    /// The bars among the bodies of the root's dock that are drawn as their owner last laid them
+    /// out, each with whether that is down a side.
+    pub fn docked_bars(&self) -> impl Iterator<Item = (ChildId, bool)> {
+        self.root_dock.bodies.iter().filter_map(|body| {
+            let (app, editor) = self.root_dock.session.as_ref()?;
+            let bar = self
+                .docks
+                .bar(*editor, body.tab)
+                .filter(|bar| bar.measured())?;
+            let turned = |drawn: Vec2| is_for_bar(drawn, bar.size, bar.vertical);
+            let drawn = app
+                .drawn_as_asked(self.root_dock.screen(body)?)
+                .is_some_and(turned)
+                && self
+                    .joined_in(body)
+                    .all(|held| self.body_drawn(held).is_some_and(turned));
+            drawn.then_some((body.body, bar.vertical))
+        })
+    }
+
+    /// How large the body of a joined dock's tab is drawn, once it is so as it was last asked for.
+    fn body_drawn(&self, body: &TabAsk) -> Option<Vec2> {
+        let owner = self.owner(body.editor, &body.via)?;
+        let tabs = owner.tabs.borrow();
+        let tab = tabs.iter().find(|tab| tab.tab == body.tab)?;
+        owner.hosted()?.0.drawn_as_asked(tab.screen)
+    }
+
     /// Places `bodies`, bottom first with `occluders` over them, in the root's dock, for the
     /// session `hosted`. Answers the screens to ask its editor for besides its views, which open
     /// windows where those do.
@@ -167,10 +210,11 @@ impl Children {
                 root.opening.push(ask.body);
             }
             let screen = tab_screen_of(&mut root.tabs, &mut root.given, editor, ask.tab);
-            app.note_bar(screen, self.docks.is_bar(editor, ask.tab));
+            let bar = self.docks.bar(editor, ask.tab);
+            app.note_bar(screen, bar.is_some());
             screens.push(ScreenRequest {
                 windows: hosted.hosts_windows,
-                ..tab_screen(screen, editor, &ask, false)
+                ..tab_screen(screen, editor, &turned(&ask, bar), false)
             });
             root.bodies.push(ask);
         }
