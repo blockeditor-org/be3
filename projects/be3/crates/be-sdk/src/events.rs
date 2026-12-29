@@ -124,6 +124,17 @@ impl<T: Clone + 'static> Events<T> {
         }
     }
 
+    /// Whether a callback is set.
+    pub(crate) fn heard(&self) -> bool {
+        !self.0.borrow().heard.is_empty()
+    }
+
+    /// Drops what waits, while no callback is set. Whether anything did.
+    pub(crate) fn forget_unheard(&self) -> bool {
+        let mut queue = self.0.borrow_mut();
+        queue.heard.is_empty() && !std::mem::take(&mut queue.waiting).is_empty()
+    }
+
     fn waits(&self) -> bool {
         let queue = self.0.borrow();
         !queue.heard.is_empty() && !queue.waiting.is_empty()

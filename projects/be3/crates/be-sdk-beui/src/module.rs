@@ -12,7 +12,7 @@ use beui::reactive::*;
 use beui::styled::*;
 
 pub(crate) trait Shown {
-    fn host(&self) -> &EditorHost;
+    fn surface(&self) -> &Surface;
 
     fn docked_key(&self, docked: bool) -> bool;
 
@@ -45,11 +45,11 @@ struct Registry {
 }
 
 impl Registry {
-    /// The view shown in `window`, with its editor's host.
-    fn view_in(&self, window: WindowId) -> Option<(ViewRef, EditorHost)> {
+    /// The view shown in `window`, with its editor's surface.
+    fn view_in(&self, window: WindowId) -> Option<(ViewRef, Surface)> {
         let windows = self.windows.borrow();
         let (view, _) = windows.iter().find(|(_, shown)| **shown == window)?;
-        Some((*view, self.shown(view.instance)?.host().clone()))
+        Some((*view, self.shown(view.instance)?.surface().clone()))
     }
 
     fn shown(&self, instance: EditorInstanceId) -> Option<Rc<dyn Shown>> {
@@ -200,7 +200,7 @@ impl beui::native::Program for ModuleProgram {
         drags.let_go_of_closed(document, |instance| module.shown(instance).is_some());
         for (instance, shown) in &editors {
             let modifiers = context.input(|input| input.modifiers);
-            drags.hear(document, *instance, shown.host(), modifiers, |view| {
+            drags.hear(document, *instance, shown.surface(), modifiers, |view| {
                 let ratio = shown_views.iter().find(|shown| shown.id == view)?.ratio;
                 Some((module.window(view)?, ratio))
             });
@@ -208,7 +208,7 @@ impl beui::native::Program for ModuleProgram {
         for view in &shown_views {
             if let Some(shown) = module.shown(view.id.instance) {
                 shown
-                    .host()
+                    .surface()
                     .in_view(view.view(), || shown.before(view, document));
             }
         }
@@ -221,7 +221,7 @@ impl beui::native::Program for ModuleProgram {
                 continue;
             };
             let report = shown
-                .host()
+                .surface()
                 .in_view(view.view(), || shown.after(view, context, document, window));
             views.report(view.id, report);
         }
@@ -230,7 +230,7 @@ impl beui::native::Program for ModuleProgram {
                 continue;
             };
             let size = context.windows().size(window).unwrap_or_default();
-            let report = Surface::of(shown.host().clone()).in_view(be_sdk::View::window(id.view), || {
+            let report = shown.surface().in_view(be_sdk::View::window(id.view), || {
                 shown.floated(document, window, size)
             });
             views.report(id, report);

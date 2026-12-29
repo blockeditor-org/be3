@@ -139,6 +139,7 @@ impl<A: BeuiRoot> BeuiApp<A> {
         let instance = host.instance().expect("an editor is an instance");
         let parts = Parts::<A> {
             host,
+            surface: editor.surface(),
             editor,
             _owned: owned,
             shows,
@@ -194,6 +195,7 @@ fn run(owned: OwnedEditor, work: impl FnOnce(Editor)) -> (Editor, Box<dyn Any>) 
 
 struct Parts<A: BeuiRoot> {
     host: EditorHost,
+    surface: Surface,
     editor: Editor,
     /// What keeps `editor`, unless `shows` does: kept for as long as a view shows it.
     _owned: Option<OwnedEditor>,
@@ -502,8 +504,8 @@ fn empty() -> RenderFn<WindowHandle, NodeId> {
 }
 
 impl<A: BeuiRoot> Shown for Parts<A> {
-    fn host(&self) -> &EditorHost {
-        &self.host
+    fn surface(&self) -> &Surface {
+        &self.surface
     }
 
     fn docked_key(&self, docked: bool) -> bool {
@@ -616,7 +618,7 @@ impl<A: BeuiRoot> Shown for Parts<A> {
             ViewPlacement::Parent(ParentView::Main) => {
                 let (report, exit) = self.frame_report(chrome, view, context, document, window);
                 if exit {
-                    Surface::of(self.host.clone()).leave_frame();
+                    self.surface.leave_frame();
                 }
                 Report {
                     loading: self.main_loads.loading(document, window),
