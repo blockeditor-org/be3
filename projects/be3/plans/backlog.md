@@ -364,3 +364,7 @@ Done when:
   where it is previewed. A tab lands only in a row of tabs, so only those should scroll for it: a `Carry`
   can say only that it `scrolls_nothing`, and `Reorder` makes the tabs'. Done when: neither page has
   moved after a tab is held at the bottom of one and dropped.
+- **A page uncovered in a carry takes the size of the page over it, with that page's tool bar taken
+  off**: a canvas under a text is 48 points short until the drop. Knowing its size exactly needs a
+  second measured wrapper around the tool bars, and a rule for bars that wrap in a narrow place, or
+  the page is laid out again for each place. Done when: the page doesn't move as the tab is dropped.
