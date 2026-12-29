@@ -35,7 +35,7 @@ pub struct Contact {
 
 /// What was wrong with the record the server served for a contact this device had pinned.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(frozen, closed)]
+#[schema(unfrozen, closed)]
 pub enum Mismatch {
     /// An older record, as a server bringing back a key the contact replaced would serve.
     Older,
