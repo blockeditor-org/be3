@@ -143,7 +143,7 @@ impl StackEditors {
         if let Shown::Block(shown) = shown {
             let block = shown.block;
             self.asked.push(block);
-            if !crate::serving::looked_up(block) {
+            if !crate::serving::looked_up(be_host_stack::Query::Block(block)) {
                 return None;
             }
         }
@@ -1125,9 +1125,8 @@ impl be_host_stack::instance::Editors for StackEditors {
         wanted.dedup();
         be_host_stack::want(
             be_host_stack::Owner::Root,
-            wanted
-                .into_iter()
-                .map(be_host_stack::Query::Block)
+            (wanted.into_iter().map(be_host_stack::Query::Block))
+                .chain(self.transfers.reads())
                 .collect(),
         );
         self.send();

@@ -4130,15 +4130,14 @@ pub mod host_services {
     pub struct PastedBlock {
         pub block_id: BlockId,
         pub block_type: BlockTypeId,
-        /// Whether the paste moved the block here, from the parent it was
-        /// cut from; otherwise the editor adds a reference to it.
+        /// Whether the block itself was cut, from its parent, and so moves
+        /// here: the host moved it, unless the editor said it `moves` it.
+        /// Otherwise the editor adds a reference to it.
         pub moved: bool,
-        /// The block a reference to it was cut from (`cut-blocks`), when this
-        /// paste used up that cut and the block still holds the reference and
-        /// may be changed. An editor that keeps references moves it out of
-        /// there rather than adding another; without it, it adds one. For an
-        /// editor that moves what was cut itself, also the parent the block was
-        /// cut from, while it is that still.
+        /// The block it was cut from (`cut-blocks`), when this paste used up
+        /// that cut: the parent it moves from, or one that still holds the
+        /// reference and may be changed. An editor that keeps references moves
+        /// one out of there rather than adding another.
         pub cut_from: Option<BlockId>,
     }
 

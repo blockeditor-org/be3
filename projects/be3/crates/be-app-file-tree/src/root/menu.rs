@@ -662,12 +662,7 @@ pub(crate) fn paste_into(tools: RowTools, row: Option<Row>, pasted: ClipItem) {
             if source == into {
                 return None;
             }
-            let parent = editor
-                .blocks()
-                .info(block)
-                .get()
-                .and_then(|info| info.parent);
-            Some(match parent == Some(source) {
+            Some(match pasted.moved {
                 // Out of there, whether or not that lists it still: a canvas lets go of what
                 // is cut from it at once.
                 true => host.place_block(block, block_type, into, false),

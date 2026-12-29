@@ -504,13 +504,21 @@ impl Transfers {
             .flatten()
     }
 
+    /// What the transfers under way wait to know of the blocks they take theirs out of.
+    pub fn reads(&self) -> impl Iterator<Item = be_host_stack::Query> + '_ {
+        let unchecked = self.transfers.iter().filter(|it| it.unchecked);
+        unchecked
+            .filter_map(PendingTransfer::takes_from)
+            .map(be_host_stack::Query::References)
+    }
+
     /// Whether another transfer may wait for its block to be listed (`MAX_UNLISTED`): refused,
     /// saying so, when it may not.
     fn refused_unlisted(&self, child: Uuid) -> bool {
         let waiting = self
             .transfers
             .iter()
-            .filter(|transfer| transfer.unchecked_child)
+            .filter(|transfer| transfer.unchecked)
             .count();
         if waiting < MAX_UNLISTED {
             return false;
@@ -587,11 +595,9 @@ impl Transfers {
         linked: bool,
     ) {
         // One the block it is in lists in its content moves out of there.
-        if !linked
-            && let Some(BlockParent::Block(holder)) =
-                be_host_stack::node(child).and_then(|node| node.parent)
-            && holder != parent
-            && be_host_stack::node(holder).and_then(|node| node.refers_to(child)) == Some(true)
+        let holder = parent_block(child).filter(|holder| !linked && *holder != parent);
+        if let Some(holder) = holder
+            && lists(holder, child) == Some(true)
         {
             let source = SidebarDragSource::Block(holder);
             self.queue_move(host, change, child, block_type, source, parent, false);
@@ -613,17 +619,18 @@ impl Transfers {
         if refused_offline(parent) || refused_editing(parent, child, true) {
             return;
         }
-        let Ok(unchecked_child) = child_unchecked(child, !linked) else {
+        let Ok(unlisted) = child_unchecked(child, !linked) else {
             return;
         };
-        if unchecked_child && self.refused_unlisted(child) {
+        let unchecked = unlisted || holder.is_some_and(|holder| !read(holder));
+        if unchecked && self.refused_unlisted(child) {
             return;
         }
         if !linked && refused_within(parent, child) {
             return;
         }
         host.remember_type(child, block_type);
-        if is_unfiled(parent) && !unchecked_child && !waits {
+        if is_unfiled(parent) && !unchecked && !waits {
             if !linked {
                 let transfer = PendingTransfer::of(change, child, None, Some(parent), !linked);
                 let before = be_host_stack::node(child).and_then(|node| node.parent);
@@ -639,7 +646,7 @@ impl Transfers {
             be_host_stack::placing(child, true);
         }
         self.transfers.push(PendingTransfer {
-            unchecked_child,
+            unchecked,
             ..PendingTransfer::of(change, child, None, Some(parent), !linked)
         });
     }
@@ -666,15 +673,18 @@ impl Transfers {
         // A move that is not of a reference gives the block a parent, and one out of the root
         // detaches it at least.
         let reparents = !is_reference || !matches!(source, SidebarDragSource::Block(_));
-        if matches!(source, SidebarDragSource::Block(source) if refused_editing(source, child, false))
+        // One nothing shows, as what a link was cut from, is checked once the graph lists it.
+        let unshown = matches!(source, SidebarDragSource::Block(source) if be_host_stack::node(source).is_none());
+        if matches!(source, SidebarDragSource::Block(source) if !unshown && refused_editing(source, child, false))
             || refused_editing(destination, child, true)
         {
             return;
         }
-        let Ok(unchecked_child) = child_unchecked(child, reparents) else {
+        let Ok(unlisted) = child_unchecked(child, reparents) else {
             return;
         };
-        if unchecked_child && self.refused_unlisted(child) {
+        let unchecked = unlisted || unshown;
+        if unchecked && self.refused_unlisted(child) {
             return;
         }
         if !is_reference && refused_within(destination, child) {
@@ -691,7 +701,7 @@ impl Transfers {
             SidebarDragSource::Root | SidebarDragSource::Orphaned | SidebarDragSource::Unfiled => {
                 true
             }
-            SidebarDragSource::Block(source) => ensure_container(host, source),
+            SidebarDragSource::Block(source) => unshown || ensure_container(host, source),
         };
         if !source_ready || !(is_unfiled(destination) || ensure_container(host, destination)) {
             return;
@@ -701,7 +711,7 @@ impl Transfers {
         }
         self.transfers.push(PendingTransfer {
             left: self.place_in(source, child),
-            unchecked_child,
+            unchecked,
             ..PendingTransfer::of(
                 change,
                 child,
@@ -1339,12 +1349,11 @@ impl Transfers {
             return;
         }
         // A delete from the root, the orphaned or Unfiled detaches the block itself.
-        let Ok(unchecked_child) =
-            child_unchecked(child, !matches!(source, SidebarDragSource::Block(_)))
+        let Ok(unchecked) = child_unchecked(child, !matches!(source, SidebarDragSource::Block(_)))
         else {
             return;
         };
-        if unchecked_child && self.refused_unlisted(child) {
+        if unchecked && self.refused_unlisted(child) {
             return;
         }
         if self
@@ -1365,7 +1374,7 @@ impl Transfers {
         }
         self.transfers.push(PendingTransfer {
             left: self.place_in(source, child),
-            unchecked_child,
+            unchecked,
             ..PendingTransfer::of(change, child, Some(source), None, false)
         });
     }
@@ -1387,7 +1396,7 @@ impl Transfers {
                 self.transfers.push(transfer);
                 continue;
             }
-            if transfer.unchecked_child {
+            if transfer.unchecked {
                 if be_host_stack::node(transfer.child).is_none() {
                     let since = *transfer.unlisted_since.get_or_insert(now);
                     if now.saturating_sub(since) >= UNLISTED_WAIT {
@@ -1401,8 +1410,20 @@ impl Transfers {
                     self.transfers.push(transfer);
                     continue;
                 }
-                transfer.unchecked_child = false;
-                if refused_reparenting(transfer.child) {
+                if let Some(from) = transfer.takes_from() {
+                    if !read(from) && !stalled(&mut transfer.unlisted_since, now) {
+                        self.transfers.push(transfer);
+                        continue;
+                    }
+                    if transfer.source.is_some() || lists(from, transfer.child) == Some(true) {
+                        ensure_container(host, from);
+                        let source = SidebarDragSource::Block(from);
+                        transfer.left = transfer.left.or(self.place_in(source, transfer.child));
+                        transfer.source = Some(source);
+                    }
+                }
+                transfer.unchecked = false;
+                if transfer.reparents() && refused_reparenting(transfer.child) {
                     be_host_stack::placing(transfer.child, false);
                     continue;
                 }
@@ -1800,9 +1821,10 @@ struct PendingTransfer {
     /// What it found as it began to change its destination: none before that, and while it undoes
     /// another.
     before: Option<Before>,
-    /// Gives the block another parent, which the account must edit, before the graph listed it
-    /// (`child_unchecked`): it waits for the graph, then is checked before anything else.
-    unchecked_child: bool,
+    /// Asked for before the graph knew what it goes by: the block it gives another parent, which
+    /// the account must edit (`child_unchecked`), or what it takes it out of (`takes_from`). It
+    /// waits for the graph, then is checked before anything else.
+    unchecked: bool,
     /// When, by the frame clock, it first found its block unlisted (`UNLISTED_WAIT`).
     unlisted_since: Option<std::time::Duration>,
     /// When, by the frame clock, it first could not ask a container's type (`stalled`).
@@ -1852,7 +1874,7 @@ impl PendingTransfer {
             parent_after: destination.filter(|_| reparents).map(BlockParent::Block),
             stage: TransferStage::Add,
             before: None,
-            unchecked_child: false,
+            unchecked: false,
             unlisted_since: None,
             stalled_since: None,
             name: name_of(child, "that block"),
@@ -1877,6 +1899,22 @@ impl PendingTransfer {
                 left: self.left,
                 back: false,
             },
+        }
+    }
+
+    /// Whether it gives its block another parent, or none, rather than moving a link to it.
+    fn reparents(&self) -> bool {
+        self.parent_after.is_some() || !matches!(self.source, Some(SidebarDragSource::Block(_)))
+    }
+
+    /// The block it takes its own out of: of one it gives another parent and no source, the
+    /// parent it has, if that lists it (`lists`).
+    fn takes_from(&self) -> Option<Uuid> {
+        match self.source {
+            Some(SidebarDragSource::Block(source)) => Some(source),
+            Some(_) => None,
+            None => parent_block(self.child)
+                .filter(|from| self.parent_after.is_some() && self.destination != Some(*from)),
         }
     }
 
@@ -2100,6 +2138,19 @@ fn contents(container: Uuid) -> Vec<Uuid> {
 /// Whether `container` lists `block`: none while its content is not read.
 fn lists(container: Uuid, block: Uuid) -> Option<bool> {
     be_host_stack::node(container).and_then(|node| node.refers_to(block))
+}
+
+/// Whether the content of `container` is read, or could not be: until then `lists` may yet
+/// answer.
+fn read(container: Uuid) -> bool {
+    be_host_stack::node(container).is_some_and(|node| node.references.is_some())
+        || crate::serving::looked_up(be_host_stack::Query::References(container))
+}
+
+/// The block that is `child`'s parent, unless that is an Unfiled, which lists nothing.
+fn parent_block(child: Uuid) -> Option<Uuid> {
+    let parent = be_host_stack::node(child)?.parent?.block()?;
+    (!is_unfiled(parent)).then_some(parent)
 }
 
 /// Whether `block` is a child of `parent`, which lists it unless it lists nothing.
