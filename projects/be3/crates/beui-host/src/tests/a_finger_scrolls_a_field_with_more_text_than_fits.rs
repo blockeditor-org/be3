@@ -19,9 +19,10 @@ fn dragged(value: &'static str, across: f32) -> (f32, bool) {
     let mut harness = Harness::new(document);
     harness.frame(Vec::new());
     let api = harness.document().api::<unstyled::TextInputApi>(input);
-    let (text, area) = (api.text(), api.area());
+    let area = api.area();
+    let state = api.state();
     let from = harness.rect(area).center();
-    let rest = harness.rect(text).left();
+    let rest = text_caret(&mut harness, state, 0).left();
 
     harness.touch(TouchPhase::Start, from);
     for step in 1..=8 {
@@ -34,8 +35,9 @@ fn dragged(value: &'static str, across: f32) -> (f32, bool) {
     harness.touch(TouchPhase::Move, from + vec2(across, 0.0));
     harness.touch(TouchPhase::End, from + vec2(across, 0.0));
     harness.frame(Vec::new());
+    let moved = text_caret(&mut harness, state, 0).left() - rest;
     let api = harness.document().api::<unstyled::TextInputApi>(input);
-    (harness.rect(text).left() - rest, api.selection().is_empty())
+    (moved, api.selection().is_empty())
 }
 
 #[test]

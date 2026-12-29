@@ -23,7 +23,7 @@ fn a_press_that_focuses_another_field_asks_for_the_keyboard_again() {
     });
     let mut harness = Harness::new(document);
     harness.frame(Vec::new());
-    let mut tap = |harness: &mut Harness, node: NodeId| {
+    let tap = |harness: &mut Harness, node: NodeId| {
         let at = harness.center(node);
         harness.touch(TouchPhase::Start, at);
         harness.touch(TouchPhase::End, at);

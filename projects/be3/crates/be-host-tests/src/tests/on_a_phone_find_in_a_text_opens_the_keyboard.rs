@@ -6,7 +6,7 @@ fn on_a_phone_find_in_a_text_opens_the_keyboard() {
     let mut host = HostTest::start(Options::default());
     host.become_a_phone("411x844");
     open_add_to_my_files(&mut host);
-    host.wait("#picker.more");
+    host.wait("#picker.location");
     host.pause(600);
     tap(&mut host, "MenuItem \"Text\"");
     host.pause(600);
@@ -15,9 +15,9 @@ fn on_a_phone_find_in_a_text_opens_the_keyboard() {
     host.type_text("a word");
     tap(&mut host, "#dock.menu");
     host.pause(600);
-    tap(&mut host, "MenuItem \"Find\"");
+    tap(&mut host, "#dock.menu.text.replace");
     host.pause(600);
-    host.wait("value=\"\" focused");
+    host.wait("#text.find.query");
     let state = host.run(&["state"]);
     assert!(state.contains("its keyboard shown"), "{state}");
     host.type_text("word");
