@@ -9,7 +9,7 @@ fn a_watch_is_not_answered_again_what_it_was_answered() {
         &mut store,
         INSTANCE,
         Call::Watch {
-            stream: Producer::new(5),
+            stream: be_sdk_api::ops::Producer::new(5),
             subject,
         },
     );
