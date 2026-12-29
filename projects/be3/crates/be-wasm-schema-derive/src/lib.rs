@@ -327,7 +327,7 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
                                     )),
                                 });
                                 examples.push(quote! {
-                                    if let Some(held) = <#via as #s::Encode>::examples(depth)
+                                    if let Some(held) = <#via as #s::Via<#inner>>::via_examples(depth)
                                         .into_iter()
                                         .find_map(|held| <#via as #s::Via<#inner>>::into_value(held).ok())
                                     {
@@ -934,7 +934,7 @@ impl<'a> Message<'a> {
                 Some(via) => {
                     let ty = field.ty;
                     quote! {
-                        #ident: <#via as #s::Encode>::examples(depth)
+                        #ident: <#via as #s::Via<#ty>>::via_examples(depth)
                             .into_iter()
                             .find_map(|held| <#via as #s::Via<#ty>>::into_value(held).ok())?,
                     }
