@@ -46,7 +46,7 @@ pub(crate) const FIELD_INSET: Space = Space::Xs2;
 /// How round the corners of a floating window are, one of which the last piece of its title bar has.
 pub const WINDOW_RADIUS: Radius = Radius::Lg;
 /// The least space there is between two tools in a bar, which its pieces take in.
-pub const TOOL_GAP: Space = Space::Xs2;
+pub(crate) const TOOL_GAP: Space = Space::Xs2;
 
 impl Placed {
     pub(crate) fn here() -> Self {

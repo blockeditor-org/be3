@@ -1,8 +1,8 @@
-use beui_components_styled::button::Button;
+use beui_components_styled::button::{Button, slab_row};
 use beui_components_styled::frame::{Border, ColorRole, Frame as PanelFrame, Radius};
 use beui_components_styled::list::List as PanelList;
 use beui_components_styled::material::{Material, Pane, provide_over_page};
-use beui_components_styled::place::{AtPlace, Place, TOOL_GAP};
+use beui_components_styled::place::{AtPlace, Place};
 use beui_components_styled::scroll::Scroll;
 use beui_components_styled::text::provide_on_glass;
 use beui_components_styled::tokens::{CornerSet, Padding, Space};
@@ -33,6 +33,9 @@ pub const BAND_FILL: ColorRole = ColorRole::Surface;
 pub const PLATE_EDGE: Space = Space::Xs2;
 /// How far from a bar's rounded ends what is no piece of it stands, clear of the curve.
 const BAR_END: Space = Space::Md;
+/// How far from the round end of a bar in pieces a field stands, whose corners would meet the curve
+/// where a tool's icon is well clear of it.
+const FIELD_END: Space = Space::Lg;
 
 /// The surface of a dock's bar, around a [`Toolbar`] of its `children`: raised and rounded where
 /// it floats over its page, flat in a band beside it. Over the page of a dock that shows one tab at
@@ -46,6 +49,7 @@ pub fn DockBarSurface(
     #[prop(default = Space::Xs2)] spacing: Prop<Space>,
     #[prop(children)] children: Build<Children<ListItem>>,
 ) -> NodeId {
+    let slab = slab_row();
     let bar = use_dock_bar();
     let surface = bar.map_or_else(NodeRef::new, |bar| bar.surface());
     let direction = create_memo(move || bar.map_or(Direction::Horizontal, |bar| bar.direction()));
@@ -66,9 +70,11 @@ pub fn DockBarSurface(
         false => ColorRole::Control,
     });
     let border = create_memo(move || (!band.get()).then_some(Border::DEFAULT));
-    let radius = create_memo(move || match band.get() {
-        true => Radius::None,
-        false => Radius::Full,
+    // Its ends keep the curve of a bar as wide as one tool where it holds something wider.
+    let radius = create_memo(move || match (band.get(), pieces.get()) {
+        (true, _) => Radius::None,
+        (false, true) => Radius::Custom(slab.get().px() / 2.0),
+        (false, false) => Radius::Full,
     });
     // The first and last tools stand further in than the rest of the bar's edge, clear of the
     // curve its ends are cut to. Pieces fill it.
@@ -79,7 +85,7 @@ pub fn DockBarSurface(
         (false, Direction::Vertical) => Padding::symmetric(Space::Xs, BAR_END),
     });
     let spacing = create_memo(move || match pieces.get() {
-        true => Space::Custom((spacing.get().px() - TOOL_GAP.px()).max(0.0)),
+        true => Space::None,
         false => spacing.get(),
     });
     view! {
@@ -104,7 +110,7 @@ pub fn DockBarSurface(
 }
 
 /// What stands last in a [`DockBarSurface`] and is no button, such as a text or a field: clear of the
-/// curve that bar is cut to where it is in pieces.
+/// curve that bar is cut to where it is in pieces, and of an upright one's sides.
 #[component]
 pub fn DockBarEnd(
     /// Whether it is the last now.
@@ -115,13 +121,13 @@ pub fn DockBarEnd(
     let last = last.memo();
     let bar = use_dock_bar();
     let padding = create_memo(move || {
-        let direction = bar
-            .filter(|bar| last.get() && bar.over_stacked())
-            .map(|bar| bar.direction());
-        match direction {
-            Some(Direction::Horizontal) => Padding::ZERO.right(BAR_END),
-            Some(Direction::Vertical) => Padding::ZERO.bottom(BAR_END),
-            None => Padding::ZERO,
+        let Some(bar) = bar.filter(|bar| bar.over_stacked()) else {
+            return Padding::ZERO;
+        };
+        let end = if last.get() { FIELD_END } else { Space::None };
+        match bar.direction() {
+            Direction::Horizontal => Padding::ZERO.right(end),
+            Direction::Vertical => Padding::symmetric(BAR_END, Space::None).bottom(end),
         }
     });
     view! {
