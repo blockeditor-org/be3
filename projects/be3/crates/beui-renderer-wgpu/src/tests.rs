@@ -453,8 +453,8 @@ impl Target {
         self.renderer.prepare(
             &self.queue,
             output.main(),
-            vec2(SIZE as f32, SIZE as f32),
-            1.0,
+            vec2(SIZE as f32, SIZE as f32) / context.pixels_per_point(),
+            context.pixels_per_point(),
             repaint,
         );
         let load = match (self.cleared, repaint) {

@@ -67,6 +67,7 @@ pub fn painting(
         punches,
         textures: BTreeMap::new(),
         holes: Vec::new(),
+        rounds: Vec::new(),
     };
     let mut primitives = Vec::new();
     let mut background = background;
@@ -141,6 +142,9 @@ struct Converting {
     /// The holes punched so far, so a punch inside a group cuts what was painted
     /// beneath the group too, as it erases the window there.
     holes: Vec<[f32; 4]>,
+    /// Those that clip what is converted now, from the outermost. As on screen, what a `Drawing`
+    /// paints isn't clipped by them.
+    rounds: Vec<Round>,
 }
 
 impl Converting {
@@ -152,36 +156,23 @@ impl Converting {
                 Flat::Shape(shape, fade) => run.push((shape, fade)),
                 Flat::Group(opacity, inner) => {
                     self.shapes(std::mem::take(&mut run), &mut quads, primitives)?;
-                    let grouped = self.held(inner, primitives)?;
+                    let mut grouped = Vec::new();
+                    let punched = self.holes.len();
+                    self.items(inner, &mut grouped)?;
+                    for hole in &self.holes[punched..] {
+                        *primitives = cut(std::mem::take(primitives), *hole);
+                    }
                     primitives.extend(PaintGroup::primitive(opacity, grouped));
                 }
                 Flat::Round(round, inner) => {
                     self.shapes(std::mem::take(&mut run), &mut quads, primitives)?;
-                    let round = rounding(round);
-                    let held = self.held(inner, primitives)?;
-                    primitives.extend(held.into_iter().map(|mut primitive| {
-                        primitive.rounds.insert(0, round);
-                        primitive
-                    }));
+                    self.rounds.push(rounding(round, self.pixels_per_point));
+                    self.items(inner, primitives)?;
+                    self.rounds.pop();
                 }
             }
         }
         self.shapes(run, &mut quads, primitives)
-    }
-
-    /// What `items` paint, whose punches cut what `beneath` paints too.
-    fn held(
-        &mut self,
-        items: Vec<Flat>,
-        beneath: &mut Vec<Primitive>,
-    ) -> Result<Vec<Primitive>, String> {
-        let mut held = Vec::new();
-        let punched = self.holes.len();
-        self.items(items, &mut held)?;
-        for hole in self.holes[punched..].to_vec() {
-            *beneath = cut(std::mem::take(beneath), hole);
-        }
-        Ok(held)
     }
 
     fn shapes(
@@ -217,7 +208,7 @@ impl Converting {
                     primitives.push(Primitive {
                         clip,
                         fade,
-                        rounds: Vec::new(),
+                        rounds: self.rounds.clone(),
                         content: Content::Path(placed_path(
                             path, *scale, *offset, *rotation, *color,
                         )),
@@ -366,7 +357,7 @@ impl Converting {
                 primitives.push(Primitive {
                     clip,
                     fade,
-                    rounds: Vec::new(),
+                    rounds: self.rounds.clone(),
                     content,
                 });
             }
@@ -446,14 +437,16 @@ fn placed_path(
     }
 }
 
-fn rounding(round: crate::round::Round) -> Round {
+/// Its rect lies on whole pixels, as the renderer has it.
+fn rounding(round: crate::round::Round, pixels_per_point: f32) -> Round {
     let crate::round::Round {
         rect: Rect { min, max },
         corners,
         rotation,
     } = round;
     Round {
-        rect: [min.x, min.y, max.x, max.y],
+        rect: [min.x, min.y, max.x, max.y]
+            .map(|value| (value * pixels_per_point).round() / pixels_per_point),
         radii: corners.to_array(),
         turn: match rotation.turns() {
             true => Turn {

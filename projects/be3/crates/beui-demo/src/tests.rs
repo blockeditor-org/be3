@@ -173,6 +173,7 @@ mod the_demo_pages_scroll_rather_than_spilling_off_a_small_window;
 mod the_demo_paints_with_only_the_fonts_beui_carries;
 mod the_demo_top_bar_fits_a_phone_wide_window;
 mod the_editor_takes_on_a_theme_chosen_while_it_is_open;
+mod the_focus_ring_of_a_tool_at_a_bars_end_lies_within_its_curve;
 mod the_inspector_paints_the_component_shadow_tree;
 mod the_inspector_paints_with_the_styled_components;
 mod the_launcher_sample_narrows_its_programs_as_a_name_is_typed;
@@ -287,6 +288,62 @@ fn shown(size: Vec2, page: Page) -> DocumentTest {
         }
         _ => alone(size, page),
     }
+}
+
+/// A bar over a phone's page, longer than it, its tools chosen or not.
+fn a_bar_of_many_tools(chosen: bool) -> DocumentTest {
+    use beui::dock::styled::{DockBarGrip, DockBarSurface};
+    use beui::dock::{
+        DockAlign, DockBar, DockBarPlacement, DockEdge, DockPane, DockTab, Docking, DockingLayout,
+    };
+    use beui::dock_host::styled::DockHost;
+    use beui::icons::ICON_X;
+    use beui::primitives::Frame;
+    use beui::reactive::*;
+    use beui::styled::ToggleButton;
+
+    const STAGE: u64 = 1;
+    const TOOLS: usize = 16;
+
+    let size = Vec2::new(390.0, 300.0);
+    let document = build(move || {
+        let layout = DockingLayout::<u64>::new();
+        view! {
+            <DockHost>
+                <Docking layout focus=STAGE>
+                    <DockPane id="stage">
+                        <DockTab id=STAGE title="Stage">
+                            <Frame />
+                        </DockTab>
+                    </DockPane>
+                    <DockBar
+                        id=9_u64
+                        parent=STAGE
+                        placement={DockBarPlacement::Over(DockEdge::Bottom, DockAlign::Center)}
+                    >
+                        <DockBarSurface label="Tools" @test_id="bar">||
+                            <Frame @test_id="grip">
+                                <DockBarGrip />
+                            </Frame>
+                            <ForEach value={(0..TOOLS).collect::<Vec<_>>()}>|tool: usize|
+                                <ToggleButton
+                                    icon_only=true
+                                    glyph=ICON_X
+                                    label={format!("Tool {tool}")}
+                                    pressed={create_signal(chosen)}
+                                    @test_id={format!("tool.{tool}")}
+                                />
+                            </ForEach>
+                        </DockBarSurface>
+                    </DockBar>
+                </Docking>
+            </DockHost>
+        }
+    });
+    let mut test = DocumentTest::new(document, size);
+    pointed_at(&mut test, size);
+    test.settle();
+    test
 }
 
 fn drop_bar(test: &mut DocumentTest, from: Pos2, to: Pos2) {
