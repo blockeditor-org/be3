@@ -54,10 +54,10 @@ fn a_bar_over_a_stacked_docks_page_is_cut_into_its_tools() {
     harness.context().windows().set_hosted_effect(Some(NAME));
     harness.frame(Vec::new());
     harness.settle();
-    // The panes in the bar but itself, and whether each is a cut.
+    // The panes in the bar but itself, from its start, and whether each is a cut.
     let pieces = |harness: &Harness| -> Vec<(bool, EffectPane)> {
         let bar = harness.rect(harness.find("bar"));
-        harness
+        let mut pieces: Vec<_> = harness
             .document()
             .effect_panes(crate::WindowId::MAIN)
             .into_iter()
@@ -68,7 +68,9 @@ fn a_bar_over_a_stacked_docks_page_is_cut_into_its_tools() {
                 let look = GlassLook::of(&pane.params).expect("it is a pane of glass");
                 (look.cut, pane)
             })
-            .collect()
+            .collect();
+        pieces.sort_by(|(_, one), (_, two)| one.rect.min.x.total_cmp(&two.rect.min.x));
+        pieces
     };
     let bar = harness.rect(harness.find("bar"));
     let end = harness.rect(harness.find("last"));
