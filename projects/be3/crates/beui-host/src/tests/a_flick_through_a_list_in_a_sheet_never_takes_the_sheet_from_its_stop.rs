@@ -8,7 +8,8 @@ fn a_flick_through_a_list_in_a_sheet_never_takes_the_sheet_from_its_stop() {
     let _root = crate::reactive::RootScope::new();
     let sheet = NodeRef::new();
     let closed = create_signal(0);
-    let document = sheet_around_a_list(styled::Detent::Middle, sheet, closed);
+    let rows = create_signal(SHEET_ROWS);
+    let document = sheet_around_a_list(styled::Detent::Middle, sheet, closed, rows);
     let mut harness = Harness::sized(document, Vec2::new(400.0, 600.0));
     harness.settle();
     let sheet = sheet.get();

@@ -51,6 +51,8 @@ const AUTOSCROLL_ACCELERATION: f32 = 0.02;
 const FLICK_VELOCITY: f32 = 125.0;
 /// How far it dragged by then, in points: a slip of the finger is no flick.
 const FLICK_DISTANCE: f32 = 40.0;
+/// How finely a fling is followed to where it has brought a pull back, in seconds.
+const OVER_STEP: f32 = 1.0 / 240.0;
 
 /// What a `Scroll` tells its face.
 #[derive(Clone, Copy)]
@@ -632,14 +634,20 @@ impl Joined {
     /// Moves them `by` in all, for a finger. What a pull gives back comes before anything moves, and
     /// what is left once nothing can pulls the outermost.
     fn drag(&self, by: f32) {
-        let mut left = by;
-        for motion in &self.0 {
-            left -= motion.unpull(left);
-        }
+        let mut left = self.unpulled(by);
         for (motion, reach) in self.turns(by > 0.0) {
             left -= motion.go(left, reach);
         }
         self.pull(left);
+    }
+
+    /// What is left of `by` with what is pulled taken in: a pull the other way is given back first,
+    /// and one the same way is to go again, as there may be room for it by now (a list that loaded
+    /// more).
+    fn unpulled(&self, by: f32) -> f32 {
+        self.0
+            .iter()
+            .fold(by, |left, motion| left - motion.unpull(left))
     }
 
     fn pull(&self, by: f32) {
@@ -652,7 +660,7 @@ impl Joined {
     }
 
     /// Lets go of those that are held at `velocity`: the one to move next that way goes on with it,
-    /// and what is pulled goes back at it.
+    /// and what is pulled goes back at it, handing on what is over.
     fn lift(&self, velocity: f32, finger: bool) {
         let next = match finger {
             true => self.first(velocity).filter(|_| velocity != 0.0),
@@ -662,11 +670,28 @@ impl Joined {
         let taker = held
             .find(|motion| motion.pulled())
             .or(next.filter(|next| next.held()));
+        // Asked while all are still held.
+        let nudged = finger
+            && taker.is_some_and(|taker| !taker.pulled() && self.barely_moved(taker, velocity));
+        let mut handed = None;
         for motion in self.0.iter().filter(|motion| motion.held()) {
             let takes = taker.is_some_and(|taker| Rc::ptr_eq(taker, motion));
             // What is pulled goes back in only, unless it is also what moves next that way.
             let stays = takes && !next.is_some_and(|next| Rc::ptr_eq(next, motion));
-            motion.let_go_at(if takes { velocity } else { 0.0 }, stays, finger);
+            let over = motion.over(velocity);
+            if takes && nudged {
+                motion.let_go_nudged(velocity);
+            } else {
+                motion.let_go_at(if takes { velocity } else { 0.0 }, stays, finger);
+            }
+            if stays && finger && over.abs() >= MINIMUM_VELOCITY {
+                handed = next.map(|next| (next, over));
+            }
+        }
+        if let Some((next, over)) = handed
+            && !next.nudge(over)
+        {
+            next.fling_on(over, 0.0);
         }
         if taker.is_none() && finger {
             self.hand_on(0, velocity, 0.0);
@@ -674,6 +699,15 @@ impl Joined {
         for motion in &self.0 {
             motion.report();
         }
+    }
+
+    /// Whether a finger that moved something in `motion` first then took it from its stop by less than
+    /// a flick: its speed is that of the drag through the other.
+    fn barely_moved(&self, motion: &Rc<Motion>, velocity: f32) -> bool {
+        let mut inner = self.0.iter().take_while(|inner| !Rc::ptr_eq(inner, motion));
+        inner.any(|inner| inner.dragged_by() != 0.0)
+            && motion.dragged_by().abs() < FLICK_DISTANCE
+            && motion.stands(velocity)
     }
 
     /// Hands a fling's `velocity`, `past` an end by as much, to the first from `from` on that can go
@@ -878,14 +912,24 @@ impl Motion {
         part
     }
 
-    /// Gives back as much of its pull as `by` goes against, and says how much that was.
+    /// How far the drag that holds it has moved it.
+    fn dragged_by(&self) -> f32 {
+        let momentum = self.momentum.borrow();
+        if momentum.held { momentum.dragged } else { 0.0 }
+    }
+
+    /// Gives back as much of its pull as `by` goes against, or all of it where `by` goes the same
+    /// way, and says how much of `by` that was.
     fn unpull(&self, by: f32) -> f32 {
         let pull = self.momentum.borrow().pull;
-        if pull * by >= 0.0 {
+        if pull * by == 0.0 {
             return 0.0;
         }
         self.hold();
-        let part = by.signum() * by.abs().min(pull.abs());
+        let part = match pull * by > 0.0 {
+            true => -pull,
+            false => by.signum() * by.abs().min(pull.abs()),
+        };
         self.momentum.borrow_mut().pull += part;
         part
     }
@@ -909,21 +953,47 @@ impl Motion {
         self.animate(&mut momentum);
     }
 
-    /// At or short of its last stop, moves it at `velocity` and back to where it stands; whether it
-    /// was there.
-    fn nudge(&self, velocity: f32) -> bool {
+    /// What a fling at `velocity` has left of it once it brought the pull back, if it gets there.
+    fn over(&self, velocity: f32) -> f32 {
+        let pull = self.momentum.borrow().pull;
+        let Some(mut fling) = Fling::new(velocity).filter(|_| pull * velocity < 0.0) else {
+            return 0.0;
+        };
+        let mut back = 0.0;
+        while back < pull.abs() && !fling.done() {
+            back += fling.advance(OVER_STEP).abs();
+        }
+        fling.velocity()
+    }
+
+    /// Lets go of it to go back to the stop nearest where it is, however fast `velocity` is.
+    fn let_go_nudged(&self, velocity: f32) {
+        self.let_go_at(0.0, false, true);
+        let mut momentum = self.momentum.borrow_mut();
+        if momentum.snap.is_some() {
+            momentum.velocity = velocity;
+            self.animate(&mut momentum);
+        }
+    }
+
+    /// Whether it is at or short of its last stop, with room to go the way `velocity` does.
+    fn stands(&self, velocity: f32) -> bool {
         let Some(position) = self.placed() else {
             return false;
         };
-        let stands = self
-            .last_stop(&position)
+        self.last_stop(&position)
             .is_some_and(|last| match velocity > 0.0 {
                 true => position.offset < last - SNAP_SLACK,
                 false => position.offset > 0.0 && position.offset <= last + SNAP_SLACK,
-            });
-        if !stands {
+            })
+    }
+
+    /// At or short of its last stop, moves it at `velocity` and back to where it stands; whether it
+    /// was there.
+    fn nudge(&self, velocity: f32) -> bool {
+        let Some(position) = self.placed().filter(|_| self.stands(velocity)) else {
             return false;
-        }
+        };
         let mut momentum = self.momentum.borrow_mut();
         if !momentum.held && !momentum.runs() {
             self.take_snaps(&mut momentum);
@@ -989,10 +1059,7 @@ impl Motion {
             drop(momentum);
             let joined = Joined::around(Rc::clone(self));
             self.hold();
-            let mut left = -wheel;
-            for motion in &joined.0 {
-                left -= motion.unpull(left);
-            }
+            let left = joined.unpulled(-wheel);
             joined.pull(left - self.go(left, Reach::End));
             return;
         }
@@ -1331,7 +1398,8 @@ impl Motion {
 /// way are one: forwards those short of their last stop are raised to it first, the outermost
 /// before the rest (a sheet, before the list it holds), then the innermost goes to its end and
 /// those around it after; backwards the innermost goes to its start first. Its speed goes on
-/// through them too, but only nudges one that stands at a stop, which comes back to it. A wheel
+/// through them too, but only nudges one that stands at a stop, or that a drag through what it
+/// holds took no further than a flick from there, which comes back to it. A wheel
 /// stays with the scroll it began in. What is left over pulls the outermost that can move at all.
 /// None of it leaves an overlay for what is under it. Unclaimed input is taken even at the edge,
 /// so there is something to pull.

@@ -293,6 +293,7 @@ mod a_fitted_window_of_its_own_asks_its_host_for_the_size_it_measured;
 mod a_fixed_child_that_shrinks_gives_way_inside_a_shrinking_row;
 mod a_fixed_half_of_a_dock_keeps_its_width_when_the_dock_resizes;
 mod a_flick_takes_a_tall_sheet_to_its_next_stop_however_far_that_is;
+mod a_flick_that_barely_took_a_sheet_from_its_stop_leaves_it_there;
 mod a_flick_through_a_list_in_a_sheet_never_takes_the_sheet_from_its_stop;
 mod a_floating_bar_grabbed_stays_floating_until_pulled_into_its_edge;
 mod a_floating_child_pins_itself_over_the_scroll_it_names;
@@ -442,6 +443,7 @@ mod a_list_pulled_past_its_end_bounces_the_whole_sheet_around_it;
 mod a_list_refuses_another_lists_rows_it_does_not_accept_and_nothing_in_it_moves;
 mod a_list_row_whose_leading_shows_nothing_leaves_no_room_for_it;
 mod a_list_sizes_plain_nodes_handed_to_it_intrinsically;
+mod a_list_that_loads_more_while_pulled_past_its_end_scrolls_on_into_it;
 mod a_locked_dock_tab_over_a_pane_outside_its_area_draws_no_drop_marker;
 mod a_locked_tab_over_a_pane_it_cannot_enter_is_offered_no_drop_there_and_goes_home;
 mod a_lone_child_fills_a_children_prop_as_a_run_of_one;
@@ -606,6 +608,7 @@ mod a_program_that_closes_its_window_in_a_later_frame_answers_close_as_closed;
 mod a_program_that_inhibits_shortcuts_gets_every_chord_but_the_escape_hatch;
 mod a_program_that_takes_its_input_leaves_the_on_screen_keyboard_its_own;
 mod a_progress_reads_as_busy_until_it_has_a_value_and_then_holds_still;
+mod a_pull_flicked_back_hard_scrolls_the_list_back_too;
 mod a_pull_from_a_sheets_content_top_lowers_it_and_one_below_its_lowest_stop_closes_it;
 mod a_quick_flick_on_the_simulated_trackpad_moves_the_cursor_without_clicking;
 mod a_quick_tap_with_several_fingers_is_a_finger_tap;
@@ -2912,6 +2915,7 @@ pub(crate) fn sheet_around_a_list(
     detent: styled::Detent,
     sheet: NodeRef,
     closed: Signal<usize>,
+    rows: Signal<usize>,
 ) -> Document {
     build_node(move || {
         view! {
@@ -2926,7 +2930,7 @@ pub(crate) fn sheet_around_a_list(
                         <Frame @test_id="search" height=40.0 />
                         <ListItem grow=1.0>
                             <styled::Scroll @test_id="list">
-                                <ForEach value={indices(SHEET_ROWS)}>|_: usize|
+                                <ForEach value={move || indices(rows.get())}>|_: usize|
                                     <Frame height=SHEET_ROW_HEIGHT />
                                 </ForEach>
                             </styled::Scroll>

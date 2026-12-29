@@ -8,7 +8,8 @@ fn a_list_pulled_past_its_end_bounces_the_whole_sheet_around_it() {
     let _root = crate::reactive::RootScope::new();
     let sheet = NodeRef::new();
     let closed = create_signal(0);
-    let document = sheet_around_a_list(styled::Detent::High, sheet, closed);
+    let rows = create_signal(SHEET_ROWS);
+    let document = sheet_around_a_list(styled::Detent::High, sheet, closed, rows);
     let mut harness = Harness::sized(document, Vec2::new(400.0, 600.0));
     harness.settle();
     let list = harness.find("list");
