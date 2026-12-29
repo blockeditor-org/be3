@@ -15,7 +15,7 @@ use be_sdk_type_guest::DocumentFile;
 /// file had, so two may name one language (`yml` and `yaml`): whoever asks which it is maps them,
 /// and never compares names for it.
 #[derive(Clone, Debug, Default, Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct TextLanguage(String);
 
 /// Another device wrote the name, so what it reads as counts, and not its bytes.
@@ -28,7 +28,7 @@ impl PartialEq for TextLanguage {
 impl Eq for TextLanguage {}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
-#[schema(unfrozen, grows)]
+#[schema(frozen, grows)]
 pub enum TextIndentation {
     Tabs,
     Spaces {
@@ -58,7 +58,7 @@ impl TextIndentation {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct TextBlock {
     pub language: TextLanguage,
     /// How the person had it indented, and none while no one chose: as the app does then.
