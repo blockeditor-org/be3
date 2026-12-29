@@ -60,7 +60,7 @@ frame's layers are drawn, moves the keyboard into the child's layer, or out of
 the placer's screen until the child shows (`Children::keyboard`), while
 nothing outside the editor took it meanwhile and the editor has no view anchored (a
 press on a dock tab's menu button both gives the tab the keyboard and opens the menu,
-which keeps it, where the menu opens after the ask). As such a menu of the root's dock closes, the
+which keeps it, where the menu opens after the ask). As such a menu of the root's dock, or its page's own, closes, the
 page of the dock's focused tab gets the keyboard, which is where it was unless the menu changed that
 (`RootDock::keyboard_over_bodies`). A host panel the root draws
 takes it in the layer of the root's own surface drawing it, once drawn. Placers

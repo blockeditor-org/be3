@@ -406,8 +406,9 @@ person came for, is one: a search over a list, the files' filter, an opened
 document's text. One the person asked to type in (a rename, a dialog's first
 field) is not, nor is a text taking the focus back from what the person inserted
 in it from its tool bar (`TextAreaState::type_on`). Otherwise it is
-`Keyboard::Shown { asks }`, where `asks` counts taps on the focused field so a
-tap reopens a keyboard the person closed. The web refocuses its hidden
+`Keyboard::Shown { asks }`, where `asks` counts the presses that focused a field
+or landed on the focused one, so either reopens a keyboard the person closed;
+focus the program moves by itself does not. The web refocuses its hidden
 textarea within the press, since browsers open a keyboard only during a
 gesture. An app's view passes its editor's answer
 on as `Interactive`'s `keyboard`, replacing the document's own. beui's own
