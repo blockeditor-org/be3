@@ -2528,7 +2528,6 @@ name = "be-root"
 version = "0.1.0"
 dependencies = [
  "be-lib-geometry",
- "be-lib-glass-look",
  "be-lib-layers",
  "be-lib-parts",
  "be-lib-qr",
@@ -2683,6 +2682,7 @@ dependencies = [
 name = "be-sdk-beui-platform"
 version = "0.1.0"
 dependencies = [
+ "be-lib-glass-look",
  "be-lib-stable-hash",
  "be-lib-window-system",
  "be-sdk",
@@ -2806,6 +2806,7 @@ dependencies = [
  "be-lib-build-id",
  "be-lib-failure-budget",
  "be-lib-geometry",
+ "be-lib-glass-look",
  "be-lib-input-router",
  "be-lib-layers",
  "be-lib-motion",

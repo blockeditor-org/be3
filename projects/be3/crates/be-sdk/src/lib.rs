@@ -90,10 +90,10 @@ pub use be_sdk_api::{
 };
 pub use be_sdk_api::{
     AnchorSpace, AnchoredPlacement, HostTransform, HostView, PaletteMode, ParentView, View,
-    ViewAnchor, ViewEdge, ViewId, ViewPlacement, ViewRef,
+    ViewAnchor, ViewEdge, ViewEffects, ViewId, ViewPlacement, ViewRef,
 };
 pub use be_sdk_api::{
-    HostEffects, HostPreferenceSources, Motion, PreferenceLayer, Preferences, ThemeKind,
+    EffectSlab, HostEffects, HostPreferenceSources, Motion, PreferenceLayer, Preferences, ThemeKind,
 };
 pub use be_sdk_api::{SearchHit, SearchLocation, SearchResults};
 pub use be_sdk_type_guest::editor::{

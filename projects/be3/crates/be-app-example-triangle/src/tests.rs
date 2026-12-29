@@ -35,5 +35,6 @@ fn region() -> ShownView {
         origin: None,
         anchor_space: None,
         insets: Default::default(),
+        effects: Default::default(),
     }
 }

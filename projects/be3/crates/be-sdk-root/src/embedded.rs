@@ -15,6 +15,7 @@ use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
 use be_lib_layers::{Affine, Area, Layer, LayerId, LayerInput, PressAreas, Surface};
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_lib_ui_types::KeyChord;
+use be_lib_ui_types::effect::EffectSlab;
 use be_lib_ui_types::input::{Input, Keystroke, Modifiers, PenPhase, TouchPhase};
 use be_sdk_api::AnchorSpace;
 use be_sdk_api::AnchoredPlacement;
@@ -309,6 +310,9 @@ struct State {
     /// The screen each surface showed when last painted, kept once the screen goes, so the
     /// release of a press on it still reaches the app.
     surfaces: HashMap<u32, ScreenPlacement>,
+    /// The slabs of effects each surface shown lies on, as it was last painted
+    /// (`presented-frame.effects`): kept, replaced and gone with its picture.
+    slabs: HashMap<u32, Vec<EffectSlab>>,
     /// What each screen asks of its window (its input method's area, its cursor), as its
     /// last layout applied said.
     windows: HashMap<ScreenId, WindowRequests>,
@@ -604,6 +608,7 @@ impl Embedded {
             present_serial: 0,
             loading: HashSet::default(),
             surfaces: HashMap::default(),
+            slabs: HashMap::default(),
             windows: HashMap::default(),
             window_changes: 0,
             placed: Vec::new(),
@@ -1785,6 +1790,18 @@ impl Embedded {
         self.state.borrow().layer(self.instance, screen, origin)
     }
 
+    /// `layer`, which shows a picture of its, with the slabs of effects that lies on, bottom first,
+    /// in its pixels (`Children::layers`).
+    pub fn lying(&self, layer: Layer) -> (Layer, Vec<EffectSlab>) {
+        let surface = match layer.surface {
+            Surface::Screen { surface, .. } | Surface::Anchored { surface, .. } => surface,
+            _ => return (layer, Vec::new()),
+        };
+        let state = self.state.borrow();
+        let slabs = state.slabs.get(&surface).cloned().unwrap_or_default();
+        (layer, slabs)
+    }
+
     /// How dark what its anchored views dim is now, each by the layer filling it
     /// (`AnchoredView::scrim`).
     pub(crate) fn scrim_colors(&self) -> Vec<(LayerId, [u8; 4])> {
@@ -1991,6 +2008,7 @@ impl Embedded {
                     origin: None,
                     shown: be_sdk_api::EditorShown::default(),
                     insets: Default::default(),
+                    effects: Default::default(),
                 };
                 let size = (painted.width, painted.height);
                 // It takes presses where its overlays do (`frame-report.floating`), as under
@@ -2895,6 +2913,14 @@ impl State {
         }
     }
 
+    /// Forgets what each picture it no longer shows lay on.
+    fn forget_slabs(&mut self) {
+        let kept = self.run.shown.kept_placements();
+        let mut shown: HashSet<u32> = kept.iter().map(|kept| kept.surface).collect();
+        shown.extend(self.painted.values().map(|painted| painted.surface));
+        self.slabs.retain(|surface, _| shown.contains(surface));
+    }
+
     /// Forgets what the views its layout left out placed, once their last frames are kept no more.
     fn forget_left_out(&mut self) {
         let kept = self.run.shown.kept_placements();
@@ -2979,6 +3005,11 @@ impl State {
         }
         for screen in &mut screens {
             screen.shown = self.shown(screen.instance);
+            // Whatever hangs over everything placed is a layer of its own.
+            screen.effects.anchored = match screen.anchor_space {
+                Some(_) => offered(crate::settings::effect()),
+                None => Vec::new(),
+            };
         }
         if self.run.screens == screens {
             return;
@@ -3333,6 +3364,7 @@ impl State {
                 self.run
                     .lay_out(layout, |placement| keeps.get(&placement.screen).copied());
                 self.release_kept();
+                self.forget_slabs();
                 self.left_out.extend(gone);
                 self.forget_left_out();
                 self.show_left_out();
@@ -3518,7 +3550,16 @@ impl State {
                             false => self.loading.remove(&placement.screen),
                         };
                     }
+                    let mut slabs: HashMap<ScreenId, Vec<EffectSlab>> = (presented.effects)
+                        .into_iter()
+                        .map(|effects| (effects.screen, effects.slabs))
+                        .collect();
                     for placement in presented.painted {
+                        let now = slabs.remove(&placement.screen).unwrap_or_default();
+                        let lay = self.slabs.insert(placement.surface, now.clone());
+                        if lay.unwrap_or_default() != now {
+                            changed();
+                        }
                         let listed = |placement: &ScreenPlacement| {
                             (placement.surface, placement.width, placement.height)
                         };
@@ -3543,6 +3584,7 @@ impl State {
                 if release.kept {
                     self.release_kept();
                 }
+                self.forget_slabs();
                 self.run.pacing.presented(
                     self.now,
                     commit.animating,
@@ -4547,6 +4589,11 @@ fn wall_clock_at(now: Duration) -> Duration {
 
 fn millis(now: Duration) -> u64 {
     u64::try_from(now.as_millis()).unwrap_or(u64::MAX)
+}
+
+/// The effects a host drawing `effect` offers.
+pub(crate) fn offered(effect: Option<&str>) -> Vec<String> {
+    effect.map(str::to_owned).into_iter().collect()
 }
 
 /// What `screen` is drawn from: the last frame kept of it while the app draws it anew, else

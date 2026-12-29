@@ -558,11 +558,6 @@ impl Root {
         }
     }
 
-    /// The effect the root has its host draw its frames as, if any.
-    fn effect(&self) -> Option<&'static str> {
-        be_sdk_root::settings::glass().then_some(be_lib_glass_look::NAME)
-    }
-
     /// What the root's dock goes by while the session `hosted` shows on `shown`.
     fn around(&self, hosted: &Hosted, shown: &[DisplayShown]) -> Around {
         let whole = span(shown);
@@ -640,7 +635,7 @@ impl Root {
         };
         let around = self.around(hosted, shown);
         dock.show_on(shown, around, self.screen_input.borrow().as_ref());
-        dock.surface.host_effect(self.effect());
+        dock.surface.host_effect(be_sdk_root::settings::effect());
         // Whatever moves its bodies has it run a frame.
         let still = !dock.surface.wants_frame();
         dock.surface.frame();
