@@ -374,7 +374,7 @@ pub mod types {
         /// The formats the focus takes from the clipboard, preferred first.
         pub pastes: Vec<String>,
         /// Whether what has the keyboard takes the clipboard's keys itself, as a terminal does.
-        /// It then keeps Ctrl or Alt with a key that types too from what is around it
+        /// It then keeps most other chords too from the editors around it
         /// (`intercepted_keys`).
         pub clipboard_keys: bool,
         pub keyboard_toggles: u32,
