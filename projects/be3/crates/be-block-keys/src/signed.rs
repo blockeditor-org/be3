@@ -18,7 +18,7 @@ use crate::{
 /// verifier makes again from what it holds: they keep their shape for good, and a new field is a
 /// new variant.
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-#[schema(unfrozen, grows)]
+#[schema(frozen, grows)]
 pub enum Statement {
     /// An entry of an access log, which travels (`Entry`).
     Access(AccessEntry),
@@ -118,7 +118,7 @@ impl SigningPublic {
 /// hashed, as a build that knows only some of its fields would encode others.
 /// It never gains a field, as `Reduced` never does: an entry's hash covers its encoding.
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub struct SignedBytes {
     pub(crate) bytes: Vec<u8>,
     pub(crate) signature: Vec<u8>,

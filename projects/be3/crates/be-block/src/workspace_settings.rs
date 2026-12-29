@@ -94,7 +94,7 @@ pub type PrefixRegistryContent = Document<PrefixRegistry>;
 #[derive(
     Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, be_wasm_schema::Schema,
 )]
-#[schema(unfrozen, closed)]
+#[schema(frozen, closed)]
 pub enum TagColor {
     #[default]
     #[schema(default)]

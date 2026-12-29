@@ -4,7 +4,7 @@ use uuid::Uuid;
 use be_block_content::blob::{Blob, BlobKind};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct FileHeader {
     pub source_name: String,
     pub media_type: String,

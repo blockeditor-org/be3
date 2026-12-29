@@ -13,7 +13,7 @@ use crate::{AccountId, BlockId, EntryHash, LinkAdmits, LinkId, OrganizationId, P
 /// opens it may accept it, once, before it expires, and joins as an editor, never as an
 /// administrator, signing itself into the organization's log with the key the code derives.
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct Invitation {
     pub organization: OrganizationId,
     /// The organization's escrow key sealed with the code, which the accepter pins; empty while it
