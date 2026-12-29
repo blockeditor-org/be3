@@ -1,6 +1,6 @@
 use super::*;
 use crate::painter::Shape;
-use styled::material::held;
+use styled::material::{READABLE, held};
 use styled::theme::Theme;
 
 /// Whatever is written on a dock's title bars, its tabs, its grips and its menus is in the colour
@@ -15,7 +15,7 @@ fn text_on_a_docks_bars_and_menus_is_drawn_to_be_read_on_glass() {
     let output = harness.frame(Vec::new());
 
     let theme = Theme::DARK;
-    let muted = held(theme.text_muted, theme.kind);
+    let muted = held(theme.text_muted, theme.kind, READABLE);
     assert_ne!(muted, theme.text_muted, "it is too dim for glass");
     let written: Vec<(String, Color32)> = (output.main().shapes().iter())
         .filter_map(|shape| match shape {

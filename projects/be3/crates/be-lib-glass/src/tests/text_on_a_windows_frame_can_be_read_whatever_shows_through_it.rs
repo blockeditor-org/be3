@@ -1,5 +1,5 @@
 use super::*;
-use beui_components_styled::material::{Material, held};
+use beui_components_styled::material::{Material, READABLE, SEEN, held};
 use beui_components_styled::theme::Theme;
 use beui_types::{Color32, ThemeKind};
 
@@ -46,27 +46,30 @@ fn text_on_a_windows_frame_can_be_read_whatever_shows_through_it() {
             ("accent", theme.accent),
             ("danger", theme.danger),
         ];
-        // A plate is its own colour. The close button shows a glyph in the default colour alone.
+        // A plate is its own colour, and nothing is written on a bar. The close button shows a glyph
+        // in the default colour alone, which takes less to be seen, as every icon does.
         let materials = [
-            (Material::Bar, &colors[..]),
-            (Material::Chrome, &colors[..]),
-            (Material::Active, &colors[..]),
-            (Material::Panel, &colors[..]),
-            (Material::Danger, &colors[..1]),
+            (Material::Chrome, &colors[..], &[READABLE, SEEN][..]),
+            (Material::Active, &colors[..], &[READABLE, SEEN][..]),
+            (Material::Panel, &colors[..], &[READABLE, SEEN][..]),
+            (Material::Danger, &colors[..1], &[SEEN][..]),
         ];
-        for (material, colors) in materials {
+        for (material, colors, needed) in materials {
             for hovered in [false, true] {
                 for behind in COLORS {
                     let look = material.look(kind, hovered, rgb(theme.background));
                     let glass = [slab(vec![pane(8.0, 40.0, 240.0, 100.0, look)])];
                     let pixels = bench.drawn(|_, _| [behind[0], behind[1], behind[2], 255], &glass);
                     let [red, green, blue, _] = at(&pixels, 128, 90);
-                    for (name, color) in colors {
-                        let ratio = contrast(rgb(held(*color, kind)), [red, green, blue]);
-                        if ratio < 4.5 {
+                    let written = colors
+                        .iter()
+                        .flat_map(|color| needed.iter().map(move |least| (color, *least)));
+                    for ((name, color), least) in written {
+                        let ratio = contrast(rgb(held(*color, kind, least)), [red, green, blue]);
+                        if ratio < least {
                             dim.push(format!(
                                 "{kind:?} {name} on {material:?}, hovered {hovered}, over \
-                                 {behind:?}: {ratio:.2} (glass {:.3})",
+                                 {behind:?}: {ratio:.2} of {least} (glass {:.3})",
                                 luminance([red, green, blue]),
                             ));
                         }

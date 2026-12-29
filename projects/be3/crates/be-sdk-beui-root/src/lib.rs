@@ -101,13 +101,16 @@ fn stack(panes: &mut [Piece], mut placed: Vec<(Vec<usize>, Rect)>) {
         let under = placed.iter().rposition(|(placed, rect)| {
             layer(placed) < of || *placed < *order && own.intersect(*rect).is_positive()
         });
-        let beneath = before
-            .iter()
-            .filter(|piece| layer(&piece.order) == of && own.intersect(piece.own).is_positive());
-        let over = beneath.map(|piece| {
-            let (under, layer, level) = piece.slab;
+        let over = before.iter().filter_map(|piece| {
+            let (under, layer_, level) = piece.slab;
             let holds = order.starts_with(&piece.order);
-            (under, layer, level + usize::from(!holds))
+            // What is held may be too thin to lie over anything.
+            let over = holds || own.intersect(piece.own).is_positive();
+            (over && layer(&piece.order) == of).then_some((
+                under,
+                layer_,
+                level + usize::from(!holds),
+            ))
         });
         *slab = over.fold((under.map_or(0, |last| last + 1), of, 0), Ord::max);
     }
