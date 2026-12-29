@@ -138,7 +138,13 @@ impl<H: Host> Replicas<H> {
                         self.drained((peer, shared), block, false, sent);
                     }
                 }
-                Err(error) => H::record(shared, error),
+                Err(error) => match error.misread() {
+                    Some(misread) => {
+                        let told = be_block_content::uncombined(misread).to_owned();
+                        H::report(shared, Some(block), told);
+                    }
+                    None => H::record(shared, error),
+                },
             }
         }
         merges
