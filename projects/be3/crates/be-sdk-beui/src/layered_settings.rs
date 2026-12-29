@@ -7,11 +7,11 @@ use beui::reactive::*;
 use beui::styled::*;
 use uuid::Uuid;
 
-use crate::editor::state;
+use crate::editor::{hold_settings, state};
 use crate::root_settings::own_settings_blocks;
 use crate::{
-    ContentExt, Editor, KeptEdit, LiveExt, SettingsAnswer, SettingsChangeLog, SettingsLayers,
-    SettingsTarget as Target, Subscription, Unwritten,
+    ContentExt, Editor, KeptEdit, LiveExt, SettingsAnswer, SettingsChangeLog, SettingsExt,
+    SettingsLayers, SettingsTarget as Target, Subscription, Unwritten,
 };
 
 const KEPT: &str = "Kept on this device";
@@ -412,14 +412,14 @@ where
     pub fn write_all(&self, layer: SettingsLayer, edits: &[KeptEdit<R>]) -> Result<(), Unwritten> {
         untrack(|| {
             self.blocks
-                .with(|blocks| blocks.write_all(&self.editor, layer, edits))
+                .with(|blocks| blocks.write_all(&*self.editor.settings_graph(), layer, edits))
         })
     }
 
     fn ensure(&self, layer: SettingsLayer) -> Result<Uuid, Unwritten> {
         untrack(|| {
             self.blocks
-                .with(|blocks| blocks.ensure(&self.editor, layer))
+                .with(|blocks| blocks.ensure(&*self.editor.settings_graph(), layer))
         })
     }
 
@@ -431,7 +431,7 @@ where
     ) -> Result<(), Unwritten> {
         untrack(|| {
             self.blocks
-                .with(|blocks| blocks.write(&self.editor, layer, setting, value))
+                .with(|blocks| blocks.write(&*self.editor.settings_graph(), layer, setting, value))
         })
     }
 

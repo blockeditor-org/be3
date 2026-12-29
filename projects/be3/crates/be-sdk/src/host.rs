@@ -12,7 +12,6 @@ use crate::events::{Happened, ShellRequest};
 use crate::live::{Subject, Told};
 use crate::state::{Counted, Subscription};
 use crate::surface::DragHeard;
-use be_block_content::presence::PresenceKind;
 use be_lib_geometry::{Rect, Vec2};
 use be_sdk_api::DialogAnswer;
 use be_sdk_api::blocks::{BlockSubject, BlockValue, HostingHere, OpenRequest};

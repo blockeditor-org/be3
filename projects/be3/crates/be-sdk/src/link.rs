@@ -17,7 +17,7 @@ use be_sdk_type_guest::editor::{FromEditor, ToEditor};
 use uuid::Uuid;
 
 use crate::host::Host;
-use crate::{GraphCommand, ShellRequest};
+use crate::{ShellRequest, graph::GraphCommand};
 
 struct Held {
     content_type: Uuid,

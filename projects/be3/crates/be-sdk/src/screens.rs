@@ -155,7 +155,7 @@ impl Screens {
 
     pub(crate) fn adopt(&mut self, instance: EditorInstanceId, mut session: EditorSession) {
         session.join(&self.module);
-        self.marked_by(instance, &session.host().waker());
+        self.marked_by(instance, &session.host().waker);
         self.sessions.insert(instance, session);
         self.touch_everything();
     }

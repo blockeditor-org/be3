@@ -89,7 +89,10 @@ impl<A: BeuiRoot> BeuiApp<A> {
     ) -> (Editor, Box<dyn Any>) {
         let (editor, owned, preview, own) = match adopted {
             None => (editor, None, beside(editor), None),
-            Some(Adopted::Editor(owned, own)) => (*owned, Some(owned), beside(*owned), own),
+            Some(Adopted::Editor(owned, own)) => {
+                let editor = *owned;
+                (editor, Some(owned), beside(editor), own)
+            }
             Some(Adopted::Preview(preview)) => {
                 let owned = beside(*preview);
                 (*owned, Some(owned), preview, None)

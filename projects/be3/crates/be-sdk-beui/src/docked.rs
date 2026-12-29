@@ -9,7 +9,7 @@ use crate::LiveExt;
 use be_sdk::surface::Surface;
 use be_sdk::{ViewId, ViewRef};
 use be_sdk_api as api;
-use be_sdk_api::{ChildId, DockNodeId, DockTabPath, DockTreeNode, ViewState};
+use be_sdk_api::{ChildId, DockTabPath, DockTreeNode, ViewState};
 use be_sdk_beui_dock::{
     BarBody, BodyOf, ChildBody, DockBarRoom, TabKeys, declaration_to_api, host_child,
     hosted_from_api, kept_nodes, own_arrange, own_arranged, own_edit, own_state, request_to_api,
