@@ -47,10 +47,16 @@ tilt, which leans the eye with the device, is not part of this plan.
 - **The glass depends on where the window is.** On a screen, one eye sits in front of the middle of
   each display, so a window's edges bend differently as it moves. A look that ignores the
   position loses the effect.
+- **A slab shows its sides.** The eye sees the sides that face the middle of the window, past the slab's face: 4 points at the end of
+  a phone, 7 at the side of a display. They are what makes glass a thing with a thickness, and were cut off at the face's
+  outline once, which the user missed at once. What is drawn, copied, damaged and redrawn on a move has room for them (`Eye::sees`);
+  layout, insets, radii and presses know nothing of them.
 - **In Space it is real 3D,** drawn from each eye for whatever angle it is seen from, never a
   picture made for one viewpoint and put on a panel.
 - **What is written on glass can be read over any page:** at least 4.5 : 1. A material's stain bounds how light or dark the
   glass gets, and its text is drawn in a colour that holds against that (`held`), the same with glass on or off.
+- **Frosted glass is frosted on every face.** What is behind shows as softly through its edges and sides as through its face, in every
+  theme. Only the light along its edge is sharp.
 - **Content is never on curved glass.** It is clipped where the flat face ends and the bevel
   begins, which gives a small inset by itself. There is no fixed inset, and content shows its exact
   colours, with no reflection over them (OLED black stays black).
@@ -85,9 +91,8 @@ In points, in every theme and with glass on or off:
 The stacked dock (`DockMode::Stacked`), in points, in every theme and with glass on or off. The page has the
 whole window, and the stacked bar floats over it at the top. Still to come:
 
-- The stacked bar is one slab of `Chrome` cut 0.5 apart into Back (50 wide), the icon and name (what is left), and the
-  tab's pinned actions with More (44 each, one piece). A button whose menu or
-  sheet is open, and a chosen tool, is `Active` and a piece of its own.
+- Every bar an app floats over its page is cut into pieces as the stacked bar is: 0.5 apart at its seams, and a button whose
+  menu or sheet is open, or a chosen tool, `Active` and a piece of its own.
 - On the files, the bar's middle holds the files' own controls in place of a name: the filter, then Add and the
   account. So there is one bar, not the stacked bar with the files' tool bar under it. The file
   tree declares them as a `DockBar` in a `Docking` of its own, marked `in_title`: the stacked bar shows such a bar in place
@@ -95,7 +100,7 @@ whole window, and the stacked bar floats over it at the top. Still to come:
   now. Its second row (Up and the path, `Location`) becomes the first row of the page and scrolls with it.
 - A chat's message box becomes a `DockBar` along the bottom, which floats as a tab's other bars do.
 - A sheet is a `Panel` of radius 22, 8 from the window's sides and bottom, with the stops sheets have
-  today, and a scrim under it, so its glass shows the dimmed page. A menu that is not a sheet is a `Panel` of radius 18.
+  today, and a scrim under it, so its glass shows the dimmed page.
 - An editor's gathered side panels stay one foldable panel below its stage: a plate with its row of tabs, parted
   from the stage by a seam, as a tiled panel is.
 - The compact dock and the tiled dock on a wide phone or tablet are laid out as a tiled window.
@@ -117,6 +122,32 @@ where the editor's dock is joined, so its panes are that view's plain ones.
 Any other overlay drawn in the same surface as what it covers paints solid: a bar over content its own app
 draws, a bar of the dock's own floated over an edge, or a revealed hidden tool bar of the desktop's, until one or the other has a view of its own. The core
 decides it from what it painted, so no component asks.
+
+### Glass inside a page
+
+Where glass may be, so that it goes no further: bars, tabs, menus and sheets, which float over a page, and a card that groups
+things on one. What lies in a card (its controls, rows and text) is solid, no glass lies on glass, and a page's own text
+and its lists of files are never glass.
+
+- **What lies behind.** Mostly the page's own plain colour, so there is nothing to see through such a card and frost shows only that colour. Its
+  look is all in its edges: the bevel with the lamps on it, the sides that face the middle, and those changing as the page scrolls
+  past the eye. So a card needs a stain that parts it from the page, as `Panel` has.
+- **Which cards.** A card on a plain page is a `Frame` in the document's bottom layer with nothing of its own surface under it, so
+  the rule above has it already. A card in a card is solid, and so is a card over a picture its own page draws.
+- **What it may cost.** A page of 30 cards scrolling redraws all of them each frame. The bound the step must hold: with 30 cards in sight
+  at a phone's 390 by 844 at 3 the frame takes at most 1.5 times what it takes with them solid, and a card nothing moved in costs nothing. A card over a plain
+  colour can be drawn without a copy or frost: only its rim of bevel and side is traced, and the rest filled.
+- **What lies in it.** Tracks, fields and lines are filled with colours made for a solid card, and some are the very colour of a dark
+  glass one. They need `OnPanel` (What the materials lack).
+- **Only the paint changes.** The same rects and radii with glass off.
+
+### The edge of a sliding page
+
+A page that slides over another (`BackSlide` and the dock's own slides) stays solid. Its leading edge is a slab's: a little of the lamps' light along it and, while it is
+on the far side of the window's middle, its side in perspective, which is 2 points wide where the page starts. It is nearly what a slide
+looks like today, by the geometry and light of the bars and not a second effect. Only that strip is traced: the page is not sampled and
+nothing is frosted. It is the same in every styled slide, the floating bar stays over it and still, and with glass off and in E-paper a slide looks
+as it does today.
 
 ### The app protocol (be-sdk-api)
 
@@ -268,3 +299,10 @@ Its pictures take 31 MB on the phone and 85 MB at 4K, and nothing where glass is
    the page that moves. What is wrongly taken for opaque leaves a hole, so done when:
    `what_the_root_window_repaints_is_what_it_shows_drawn_whole` has plates, fills, turned and faded layers over each other, and the
    drag is measured again. Depends on: none. Crates: be-host, be-lib-glass.
+10. **Glass cards.** As "Glass inside a page" has it. Done when: lavapipe
+   images of Settings on a phone and a page of cards on the desktop, in every theme with glass; a test finds the same rects with glass off, a card
+   in a card and a card over a picture solid; the scroll of 30 cards is measured, within its bound, and recorded here. The user picks from
+   pictures before any of it is built. Depends on: step 1. Crates: beui-components-styled, beui-core, be-sdk-root, be-lib-glass, be-host.
+11. **The edge of a sliding page.** As above. Done when: lavapipe images of the edge at a quarter, a half and three quarters of
+   the way, in the dark, OLED and light themes, and of a slide with glass off as it was; a test finds that a step of a slide traces only the edge's strip.
+   The user sees pictures before any of it lands. Depends on: step 1. Crates: beui-components-styled, beui-dock-host, be-lib-glass, be-host.
