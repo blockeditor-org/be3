@@ -936,16 +936,30 @@ impl State {
         }
     }
 
-    /// How large `tab`'s panel stays while a carry of the dock's own lasts: as it was seen as that
-    /// began, or, behind another in its pane, as large as that one was.
+    /// How large `tab`'s panel stays while a carry of the dock's own lasts: as large as the one its
+    /// pane showed before.
     fn size_kept(&self, tab: TabId) -> Option<Vec2> {
         let mode = self.mode.get_untracked();
-        let seen = self.state.with_untracked(|state| {
-            let beside = || state.active_tab(state.locate(Entry::Tab(tab))?.0);
-            let seen = if state.is_shown(tab, mode) { Some(tab) } else { beside() };
-            seen.filter(|seen| state.is_shown(*seen, mode))
+        let pane = self.state.with_untracked(|state| {
+            let (pane, _) = state.locate(Entry::Tab(tab))?;
+            let seen = state.active_tab(pane)?;
+            state.is_shown(seen, mode).then_some(pane)
         })?;
-        self.panel_sizes.with(|sizes| sizes.borrow().get(&seen).copied())
+        self.panel_sizes.with(|sizes| sizes.borrow().get(&pane).copied())
+    }
+
+    /// Notes that the pane of `tab` lays its panel out as large as `size`.
+    fn note_size(&self, tab: TabId, size: Vec2) {
+        self.state.with_untracked(|state| {
+            let Some((pane, _)) = state.locate(Entry::Tab(tab)) else {
+                return;
+            };
+            self.panel_sizes.with(|sizes| {
+                let mut sizes = sizes.borrow_mut();
+                sizes.retain(|pane, _| state.active_entry(*pane).is_some());
+                sizes.insert(pane, size);
+            });
+        });
     }
 }
 
@@ -1533,9 +1547,7 @@ pub(super) fn DockHeldSize(
             match (carrying, tab) {
                 (_, None) => {}
                 (true, Some(_)) => kept.set(Some(size)),
-                (false, Some(tab)) => dock.panel_sizes.with(|sizes| {
-                    sizes.borrow_mut().insert(tab, size);
-                }),
+                (false, Some(tab)) => dock.note_size(tab, size),
             }
             vec![(0, Rect::from_min_size(Pos2::ZERO, size))]
         }))

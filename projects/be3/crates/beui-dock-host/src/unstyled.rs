@@ -403,8 +403,8 @@ struct State {
     bars: Stored<RefCell<HashMap<LeafId, TabBar>>>,
     /// The panels built now, kept by the dock's `KeepAlive` (`Held::Panel`).
     panels: Signal<HashMap<TabId, NodeId>>,
-    /// How large each panel was last laid out but in a carry of the dock's (`State::size_kept`).
-    panel_sizes: Stored<RefCell<HashMap<TabId, Vec2>>>,
+    /// How large each pane last laid its panel out but in a carry of the dock's (`State::size_kept`).
+    panel_sizes: Stored<RefCell<HashMap<LeafId, Vec2>>>,
     /// How many views show each tab's panel now: panes and the fullscreen view, not the back
     /// preview, which only pictures the page a back gesture goes to.
     showing: Stored<RefCell<HashMap<TabId, usize>>>,
@@ -1073,7 +1073,6 @@ impl State {
             })
         });
         let (panels, remembered, awaiting) = (self.panels, self.remembered, self.awaiting);
-        let sizes = self.panel_sizes;
         on_cleanup(move || {
             if awaiting
                 .try_get()
@@ -1090,7 +1089,6 @@ impl State {
             if remembered.is_alive() {
                 remembered.value().borrow_mut().remove(&tab);
             }
-            sizes.try_with(|sizes| sizes.borrow_mut().remove(&tab));
         });
         panel
     }
