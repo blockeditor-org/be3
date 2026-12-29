@@ -339,7 +339,8 @@ impl Picker {
             && !creating.sent
         {
             creating.sent = true;
-            self.placer().commit_child(child, parent, creating.name.clone());
+            self.placer()
+                .commit_child(child, parent, creating.name.clone());
         }
     }
 

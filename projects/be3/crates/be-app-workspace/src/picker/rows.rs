@@ -228,9 +228,9 @@ impl Listing<'_> {
         }
         let more = format!("{} more\u{2026}", section.rows.len() - first);
         section.rows.truncate(first);
-        section
-            .rows
-            .push(Row::new(kind, "every", more, PickAction::Whole(kind)).glyph(Some(ICON_ELLIPSIS), None));
+        section.rows.push(
+            Row::new(kind, "every", more, PickAction::Whole(kind)).glyph(Some(ICON_ELLIPSIS), None),
+        );
     }
 
     /// What there is with nothing typed: a folder gone into alone, else also what was shown

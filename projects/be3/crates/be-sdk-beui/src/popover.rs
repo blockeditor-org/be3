@@ -99,7 +99,17 @@ pub(crate) fn ChildPopover(
     };
     let inner = match shown {
         Shown::Anchored => view! {
-            <AnchoredPopover window over_all anchor face child size ready room_out={room} on_dismiss />
+            <AnchoredPopover
+                window
+                over_all
+                anchor
+                face
+                child
+                size
+                ready
+                room_out={room}
+                on_dismiss
+            />
         },
         Shown::Sheet => view! {
             <beui::unstyled::Overlay

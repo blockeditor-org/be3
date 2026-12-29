@@ -4,6 +4,7 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{
     BackGesture, Key, KeyAt, KeyPhase, NodeId, Overflow, TextAlign, Track, Vec2,
 };
+use be_sdk_beui::shell::Shell;
 use be_sdk_beui::{
     ChildMode, ChildState, DialogAnswer, LiveExt, SearchResults as Found, Subregion,
     SubregionContent, block_icon_color,
