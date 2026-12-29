@@ -1,8 +1,8 @@
 use super::*;
 
-/// A row that does not read and holds what this device alone knows (the head it saved, `kind` 2) is
-/// not left out without a word, as if it were not there: the scope does not open, and says why,
-/// until it is forgotten. A row of what is found again (a checked log, `kind` 23) is left out.
+/// A row that does not read and holds what every block is judged by (whom this device trusts by
+/// which key) is not left out without a word, as if it were not there: the scope does not open, and
+/// says why, until it is forgotten. A row of what is found again (a checked log) is left out.
 #[tokio::test]
 async fn a_kept_record_that_does_not_read_keeps_its_scope_from_opening_until_forgotten() {
     let harness = Harness::start().await;
@@ -34,7 +34,7 @@ async fn a_kept_record_that_does_not_read_keeps_its_scope_from_opening_until_for
     damage(refs::Table::Logs.code());
     open().unwrap();
 
-    damage(refs::Table::Head.code());
+    damage(refs::Table::Signers.code());
     let error = open().err().expect("it does not open");
     assert!(error.misread().is_some(), "{error}");
 

@@ -61,9 +61,8 @@ async fn a_block_made_offline_under_a_scope_the_server_claims_is_set_aside() {
     let _ = online.drain(|_| false).await;
     let unsent = online.unsent();
     assert!(
-        unsent
-            .iter()
-            .any(|unsent| unsent.block == note && unsent.refused == Some(Aside::Misplaced)),
+        unsent.iter().any(|unsent| unsent.block == note
+            && unsent.refused == Some(crate::Unsendable::SetAside(Aside::Misplaced))),
         "the block made under the claimed scope was not set aside as misplaced: {unsent:?}"
     );
     let wrapped: i64 = harness

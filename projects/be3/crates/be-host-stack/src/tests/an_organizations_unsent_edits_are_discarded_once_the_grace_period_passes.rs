@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use be_block::{LostAccess, OfflineChoice};
-use be_block_client::{Aside, Clock, UnsentBlock};
+use be_block_client::{Aside, Clock, Unsendable, UnsentBlock};
 use be_block_graph::Access;
 
 use super::super::worker::{Wall, expired_unsent};
@@ -34,11 +34,13 @@ fn an_organizations_unsent_edits_are_discarded_once_the_grace_period_passes() {
         ..lost.clone()
     };
     let over_quota = Aside::Refused(be_block_protocol::ErrorCode::OverQuota);
+    let over_quota = Unsendable::SetAside(over_quota);
     let unsent = [
         lost.clone(),
         refused(2, Access::Edit, over_quota),
-        refused(3, Access::View, Aside::Entries),
-        refused(4, Access::None, Aside::Entries),
+        refused(3, Access::View, Unsendable::Entries),
+        refused(4, Access::None, Unsendable::Entries),
+        refused(7, Access::None, Unsendable::Damaged),
         UnsentBlock {
             block: Uuid::from_u128(5),
             access: Some(Access::Edit),

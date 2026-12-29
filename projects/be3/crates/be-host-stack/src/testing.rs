@@ -417,6 +417,20 @@ impl Member {
     }
 }
 
+/// Damages what `directory`, whose stack does not run, keeps as `block`'s summary, which was kept.
+pub fn damage_summary(directory: &std::path::Path, block: Uuid) {
+    // `Table::Summary`.
+    let damaged = rusqlite::Connection::open(directory.join(crate::REFS_FILE))
+        .and_then(|database| {
+            database.execute(
+                "UPDATE refs SET value = X'' WHERE kind = 15 AND instr(key, ?1) > 0",
+                [block.as_bytes()],
+            )
+        })
+        .expect("the row is damaged");
+    assert_eq!(damaged, 1);
+}
+
 /// Saves `content` in `block`, made at the root where it is not there yet, of a local account whose
 /// stack, that of `config`, does not run.
 pub fn save_locally<C: be_block_content::BlockContent>(

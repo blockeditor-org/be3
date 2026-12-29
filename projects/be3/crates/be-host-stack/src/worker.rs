@@ -2744,6 +2744,18 @@ impl Session<'_> {
                 held.reconnect = None;
             }
         }
+        if peer.holds_unsent_notices() {
+            {
+                let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                held.error = Some(
+                    "Some notifications about what you wrote were damaged on this device, so they may never be sent."
+                        .to_owned(),
+                );
+            }
+            if let Err(error) = peer.let_unsent_notices_go() {
+                record(shared, error);
+            }
+        }
         self.changed.notify_all();
         crate::changes::wake();
         self.drained_at = self.config.clock.now();
@@ -3105,9 +3117,9 @@ fn lost_notice(
     before: &[be_block_client::UnsentBlock],
     now: &[be_block_client::UnsentBlock],
 ) -> Option<String> {
-    use be_block_client::Aside;
+    use be_block_client::{Aside, Unsendable};
     let lost = now.iter().find(|unsent| {
-        matches!(unsent.refused, None | Some(Aside::Misplaced))
+        matches!(unsent.refused, None | Some(Unsendable::SetAside(Aside::Misplaced)))
             && unsent.made_in.is_none()
             && !is_index(peer, unsent.block)
             // Lost again, or more of it, unless it may be sent now (`UnsentBlock::since`).
@@ -3371,7 +3383,7 @@ fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
         && held
             .unsent
             .iter()
-            .all(|unsent| unsent.refused == Some(be_block_client::Aside::Entries));
+            .all(|unsent| unsent.refused == Some(be_block_client::Unsendable::Entries));
     if (in_step || held.sync_error.is_none()) && held.sync_error != stands {
         held.sync_error = stands;
         changed = true;
@@ -4987,8 +4999,14 @@ async fn apply(
                     Err(error) => (Err(error), Vec::new()),
                 },
                 false => {
-                    let lost: Vec<Uuid> = peer
-                        .unsent()
+                    let listed = peer.unsent();
+                    let damaged = |block: &Uuid| {
+                        listed.iter().any(|unsent| {
+                            unsent.block == *block
+                                && unsent.refused == Some(be_block_client::Unsendable::Damaged)
+                        })
+                    };
+                    let lost: Vec<Uuid> = listed
                         .iter()
                         .filter(|unsent| unsent.refused.is_none() || unsent.lost())
                         .map(|unsent| unsent.block)
@@ -5002,6 +5020,13 @@ async fn apply(
                         if lost.contains(block) {
                             replicas.stop_keeping(*block);
                             let _ = peer.forget_cached(*block);
+                        }
+                        // It did not open for what is let go of.
+                        if damaged(block)
+                            && let Some(content_type) = wanted.content_type(*block)
+                        {
+                            open_wanted(peer, shared, wanted, replicas, *block, content_type, true)
+                                .await;
                         }
                     }
                     for block in
@@ -6790,6 +6815,7 @@ async fn list(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, wanted: Vec<
                             .map(|summary| be_block_client::Listed {
                                 sequence: summary.changed,
                                 blocks: vec![summary],
+                                lacks: None,
                             })
                     }
                 }
@@ -6802,6 +6828,7 @@ async fn list(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, wanted: Vec<
     ))
     .await;
     let mut listed = Vec::with_capacity(wanted.len());
+    let mut lacking = Vec::new();
     for (listing, answer) in wanted.into_iter().zip(answers) {
         // Its summary answers from this device alone (`Peer::summary`).
         if let Listing::Block(block) = listing
@@ -6813,7 +6840,10 @@ async fn list(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, wanted: Vec<
             continue;
         }
         let (sequence, summaries) = match answer {
-            Ok(listed) => (listed.sequence, listed.blocks),
+            Ok(listed) => {
+                lacking.extend(listed.lacks.map(|why| (listing, lacks(peer, listing, why))));
+                (listed.sequence, listed.blocks)
+            }
             // Nothing heard before it was asked outlasts that.
             Err(ClientError::Refused(code, _)) if not_to_be_read(listing, code) => {
                 (asked_at, Vec::new())
@@ -6826,14 +6856,18 @@ async fn list(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, wanted: Vec<
                     peer.is_attached(),
                 );
                 let for_now = error.is_for_now();
-                record(shared, error);
+                let said = match error.misread() {
+                    Some(misread) => unopened(Some(misread), false),
+                    None => listing_failure(listing),
+                };
+                match error.misread() {
+                    Some(_) => eprintln!("be-host: {listing:?} is not listed: {error}"),
+                    None => record(shared, error),
+                }
                 let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
                 match unreachable {
                     true => held.graph.unfetch(listing),
-                    false => {
-                        let said = listing_failure(listing).to_owned();
-                        held.graph.failed(listing, said, for_now);
-                    }
+                    false => held.graph.failed(listing, said.to_owned(), for_now),
                 }
                 continue;
             }
@@ -6844,11 +6878,34 @@ async fn list(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, wanted: Vec<
         listed.push((listing, summaries, sequence));
     }
     let listed = listed_nodes(peer, listed, since);
-    shared
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .graph
-        .listed(listed);
+    let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+    // Listed again and again, it is told once.
+    let told: Vec<bool> = (lacking.iter())
+        .map(|(listing, said)| held.graph.says(*listing, said))
+        .collect();
+    held.graph.listed(listed);
+    for ((listing, said), told) in lacking.into_iter().zip(told) {
+        if !told {
+            held.error = Some(said.clone());
+        }
+        held.graph.lacks(listing, said);
+    }
+}
+
+/// What the person is told of `listing` where a block that lies there does not read, as `why`.
+fn lacks(peer: &Peer<Store>, listing: Listing, why: Misread) -> String {
+    let place = match listing {
+        Listing::Children(BlockParent::Block(block)) => format!("in {}", named_block(peer, block)),
+        _ => "among your files".to_owned(),
+    };
+    match why {
+        Misread::Newer => format!(
+            "A newer version of be-host changed something {place}. Update this device to see it."
+        ),
+        Misread::Damaged => {
+            format!("Something {place} is damaged on this device, so it isn't shown.")
+        }
+    }
 }
 
 /// Answers each of `wanted` the server has yet to answer for the first time with what this
@@ -6898,7 +6955,7 @@ async fn keep_listed(
 
 /// What is said of a block the server refused to make, for `why`, where it alone is asked for.
 fn not_made(why: be_block_client::Aside) -> String {
-    let why = crate::aside(why);
+    let why = crate::aside(be_block_client::Unsendable::SetAside(why));
     format!("The server refused to make this: {why}. It waits among the unsent edits.")
 }
 

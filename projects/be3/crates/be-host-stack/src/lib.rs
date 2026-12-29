@@ -274,7 +274,7 @@ pub struct UnsentEdit {
     /// lost (`UnsentBlock::refused`).
     pub refused: Option<&'static str>,
     /// Why it was set aside, which `refused` words: none when access to it was lost.
-    pub aside: Option<be_block_client::Aside>,
+    pub aside: Option<be_block_client::Unsendable>,
     /// Edits kept on this device that never became a commit (`UnsentBlock::kept_edits`).
     pub kept_edits: usize,
     /// Entries of its log that were refused (`UnsentBlock::entries`).
@@ -296,8 +296,15 @@ pub fn refusal(code: be_block_protocol::ErrorCode) -> &'static str {
 }
 
 /// Why edits were set aside among the unsent, in words for the person.
-pub fn aside(why: be_block_client::Aside) -> &'static str {
-    match why {
+pub fn aside(why: be_block_client::Unsendable) -> &'static str {
+    let aside = match why {
+        be_block_client::Unsendable::SetAside(aside) => aside,
+        be_block_client::Unsendable::Entries => return "what was said in it could not be sent",
+        be_block_client::Unsendable::Damaged => {
+            return "some of what was changed in it is damaged on this device, so not all of that can be sent";
+        }
+    };
+    match aside {
         be_block_client::Aside::Refused(code) => refusal(code),
         be_block_client::Aside::KeyOutdated => {
             "it was locked offline with a key someone who lost access may hold, so it was not sent"
@@ -311,7 +318,6 @@ pub fn aside(why: be_block_client::Aside) -> &'static str {
         be_block_client::Aside::Uncombined => {
             "it could not be combined with others' changes without counting some edits twice. Restoring it may not help: if this device still cannot tell which edits those are, it is set aside again"
         }
-        be_block_client::Aside::Entries => "what was said in it could not be sent",
     }
 }
 

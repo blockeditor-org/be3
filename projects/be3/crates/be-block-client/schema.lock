@@ -20,7 +20,6 @@ enum Aside
   3 Withheld
   4 Misplaced
   5 Uncombined
-  6 Entries
 
 enum Authored
   1 Said
@@ -33,6 +32,10 @@ struct Authored#Said
 
 struct BlockFile
   1 blocks
+
+struct Built
+  1 of
+  2 value
 
 struct Contact
   1 account
@@ -115,6 +118,10 @@ struct ImportedEntry
   2 count
   3 original
 
+struct InForm
+  1 form
+  2 value
+
 struct InJournals
   1 seal
   2 journaled
@@ -135,6 +142,9 @@ struct KeptAnnouncement
   4 mentions
 
 newtype KeptAside
+
+struct KeptAwaited
+  1 entries
 
 struct KeptCarried
   1 through
@@ -180,6 +190,9 @@ struct KeptContact#Removed
   1 verified
   2 through
 
+struct KeptContacts
+  1 contacts
+
 enum KeptEdit
   1 Frame
   2 Change
@@ -188,16 +201,20 @@ struct KeptEdit#Frame
   1 editor
   2 bytes
 
+struct KeptEntry
+  1 seq
+  2 id
+  3 author
+  4 arrival
+  5 payload_hash
+  6 signature
+  7 payload
+
 struct KeptKey
   1 id
   2 block
   3 kind
   4 epoch
-
-enum KeptKeyKind
-  1 Data
-  2 Scope
-  3 Escrow
 
 struct KeptKeys
   1 keys
@@ -210,6 +227,9 @@ enum KeptKind
 struct KeptKind#Invitation
   1 organization
   2 escrow
+
+struct KeptLetGo
+  1 listed
 
 struct KeptLink
   1 code
@@ -241,6 +261,17 @@ enum KeptOp
   6 Append
   7 Unsealed
 
+struct KeptOrganization
+  1 id
+  2 name
+  3 kind
+  4 role
+  5 escrows
+
+enum KeptOrganizationKind
+  1 Company
+  2 Personal
+
 struct KeptPlace
   1 hash
   2 step
@@ -249,6 +280,21 @@ struct KeptPlace
   5 retired
   6 below
 
+struct KeptRedactions
+  1 seen
+
+struct KeptReplacement
+  1 by
+
+enum KeptRole
+  1 Administrator
+  2 Editor
+  3 Guest
+
+struct KeptServer
+  1 account
+  2 public
+
 struct KeptShare
   1 code
   2 organization
@@ -256,17 +302,54 @@ struct KeptShare
   4 root
   5 made
 
+struct KeptSigners
+  1 known
+
+struct KeptSummary
+  1 id
+  2 content_type
+  3 access
+  4 author
+  5 parent
+  6 head
+  7 metadata
+  8 version
+  9 key
+  10 scope
+  11 changed
+  12 entry
+  13 held
+  14 unplaced
+  15 opens_inside
+  16 sets_access
+  17 size
+  18 tree_size
+  19 owner_only
+
 enum KeptUnder
   1 Key
   2 Account
 
+struct KeptUnmade
+  1 keys
+
+struct KeptUnsure
+  1 sent
+
+struct KeptWorkspaces
+  1 organizations
+
 struct KeptWrap
   1 key
-  2 under
+  2 wrapped_by
   3 sealed_by
   4 sealed_to
   5 sender
   6 sealed
+
+struct KeptWrapped
+  1 sequence
+  2 wrap
 
 struct KnownSigner
   1 key
@@ -345,9 +428,8 @@ struct ObjectKey
   1 block
   2 object
 
-struct OfJournals
-  1 of
-  2 value
+struct OfBuild
+  1 kept
 
 struct OpenEdits
   1 origin
@@ -412,6 +494,10 @@ enum Relayed
   1 Module
   2 LogHead
 
+struct ReplacedKey
+  1 block
+  2 before
+
 struct Said
   1 salt
   2 bytes
@@ -425,6 +511,10 @@ struct SavedBlock
   6 content
   7 log
 
+struct SentLowering
+  1 records
+  2 op
+
 struct Session
   1 role
   2 kind
@@ -435,9 +525,8 @@ struct Session
   7 database
 
 struct SetAside
-  1 id
-  2 count
-  3 kept
+  1 count
+  2 kept
 
 struct SharedHead
   1 size
@@ -463,6 +552,11 @@ struct Unsealed
   6 announcement
   7 redacts
   8 said
+
+enum Unsendable
+  1 SetAside
+  2 Entries
+  3 Damaged
 
 struct Unsent
   1 head

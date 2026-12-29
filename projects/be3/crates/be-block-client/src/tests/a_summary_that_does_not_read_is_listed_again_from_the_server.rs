@@ -4,7 +4,8 @@ const ROOTS: Listing = Listing::Children(BlockParent::Root);
 
 /// What a server says of its blocks it says again: one kept row of it that does not read takes the
 /// rest of them along, and the next connection lists from the start. A summary of a block whose
-/// making has yet to be sent is said nowhere else, and keeps its scope from opening.
+/// making has yet to be sent is said nowhere else: it stays as it is, takes nothing along, and its
+/// block alone does not open.
 #[tokio::test]
 async fn a_summary_that_does_not_read_is_listed_again_from_the_server() {
     let harness = Harness::start().await;
@@ -22,7 +23,7 @@ async fn a_summary_that_does_not_read_is_listed_again_from_the_server() {
         let damaged = rusqlite::Connection::open(&file.0)
             .unwrap()
             .execute(
-                "UPDATE refs SET value = X'ff' WHERE kind = ?1 AND key = ?2",
+                "UPDATE refs SET value = X'' WHERE kind = ?1 AND key = ?2",
                 rusqlite::params![
                     refs::Table::Summary.code(),
                     be_wasm_schema::encode(&block).unwrap()
@@ -59,11 +60,23 @@ async fn a_summary_that_does_not_read_is_listed_again_from_the_server() {
     };
 
     damage(made);
-    let config = harness.config(&owner, &file.open());
-    let error = Peer::cached(config, owner.account(), store.clone())
-        .err()
-        .expect("it does not open");
-    assert!(error.misread().is_some(), "{error}");
+    for _ in 0..2 {
+        let offline = harness.offline(&owner, &file.open(), &store);
+        assert_eq!(offline.unread(made), Some(Misread::Damaged));
+        assert_eq!(offline.unread(folder), None);
+        let kept = offline.kept_listing(ROOTS).await;
+        let kept = kept.expect("it takes no listing along").blocks;
+        assert!(kept.iter().any(|summary| summary.id == folder));
+        let within = Listing::Children(BlockParent::Block(folder));
+        if let Ok(listed) = offline.listing(within).await {
+            assert_eq!(listed.lacks, Some(Misread::Damaged));
+        }
+        let summary = offline.summary(made).await;
+        let error = summary.expect_err("it is not said to be missing");
+        assert_eq!(error.misread(), Some(Misread::Damaged));
+        assert!(!error.is_lost_access());
+        offline.write_waiting().unwrap();
+    }
 
     harness.stop().await;
 }
