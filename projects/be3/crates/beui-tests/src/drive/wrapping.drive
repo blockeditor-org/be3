@@ -1,0 +1,7 @@
+# A wrapping row breaks its line before what has no room on it. A growing child counts there
+# as what it holds, or as its `min` where it has one, takes what its line leaves, and is no
+# longer than the row where it holds more.
+clock stop
+wait 'Held 100 wide, next at 0,30'
+wait 'Least 40 wide, next at 50,0'
+wait 'Long 100 wide, next below'

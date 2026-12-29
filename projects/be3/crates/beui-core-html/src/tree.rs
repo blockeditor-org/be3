@@ -236,6 +236,11 @@ impl ParentKind for ListKind {
         let flex = match sizing.size {
             ItemSize::Intrinsic => format!("0 {} auto", sizing.shrink),
             ItemSize::Fixed(length) => format!("0 {} {}", sizing.shrink, px(length)),
+            // Without a least length it takes what it holds on a line of a wrapping list, and
+            // shrinks only where it is alone on one too short for it.
+            ItemSize::Grow(share) if sizing.min <= 0.0 && document::wraps(parent) => {
+                format!("{share} 1 auto")
+            }
             ItemSize::Grow(share) => format!("{share} {} 0%", sizing.shrink),
         };
         set_placed_style(child, "flex", Some(flex));

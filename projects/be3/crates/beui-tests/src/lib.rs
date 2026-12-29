@@ -82,6 +82,9 @@ pub fn Fixture(name: String) -> Root {
         "stretch" => view! {
             <StretchFixture />
         },
+        "wrapping" => view! {
+            <WrappingFixture />
+        },
         "text" => view! {
             <TextFixture />
         },
@@ -563,6 +566,74 @@ fn StretchFixture() -> NodeId {
         <List spacing=12.0>
             {column}
             <Text color={INK}>{report}</Text>
+        </List>
+    }
+}
+
+/// A growing child in a wrapping row 100 wide before one 50 wide, and what it says of the two:
+/// how wide the first is and where the second starts.
+#[component]
+fn WrappingRow(
+    grown: Child,
+    #[prop(default = 0.0)] min: f32,
+    says: fn(Rect, Vec2) -> String,
+) -> NodeId {
+    let next = view! {
+        <Frame width=50.0 height=20.0 fill={BLUE} />
+    };
+    let grown_rect = measured_rect(grown);
+    let next_rect = measured_rect(next);
+    let report = create_memo(move || match (grown_rect.get(), next_rect.get()) {
+        (Some(grown), Some(next)) => says(grown, next.min - grown.min),
+        _ => "Unmeasured".to_owned(),
+    });
+    view! {
+        <List spacing=4.0>
+            <Frame width=100.0>
+                <List direction=Direction::Horizontal wrap=true align=Align::Start spacing=10.0>
+                    <ListItem grow=1.0 min>{grown}</ListItem>
+                    {next}
+                </List>
+            </Frame>
+            <Text color={INK}>{report}</Text>
+        </List>
+    }
+}
+
+#[component]
+fn WrappingFixture() -> NodeId {
+    let held = || {
+        view! {
+            <List direction=Direction::Horizontal>
+                <Frame width=60.0 height=20.0 fill={GREEN} />
+            </List>
+        }
+    };
+    let long = view! {
+        <Text color={INK}>"words that are together far longer than the row they are in"</Text>
+    };
+    view! {
+        <List spacing=12.0>
+            <WrappingRow
+                grown={held()}
+                says={|grown, next| {
+                    format!("Held {:.0} wide, next at {:.0},{:.0}", grown.width(), next.x, next.y)
+                }}
+            />
+            <WrappingRow
+                grown={held()}
+                min=30.0
+                says={|grown, next| {
+                    format!("Least {:.0} wide, next at {:.0},{:.0}", grown.width(), next.x, next.y)
+                }}
+            />
+            <WrappingRow
+                grown={long}
+                says={|grown, next| {
+                    let place = if next.y >= grown.height() { "below" } else { "beside" };
+                    format!("Long {:.0} wide, next {place}", grown.width())
+                }}
+            />
         </List>
     }
 }
