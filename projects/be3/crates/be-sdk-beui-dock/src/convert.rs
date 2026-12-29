@@ -525,6 +525,7 @@ pub fn hosted_from_api(hosted: &api::DockHosted, state: &DockState) -> DockHoste
         pointed: hosted.pointed,
         called,
         carried,
+        unturned: Vec::new(),
     }
 }
 
