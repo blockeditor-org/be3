@@ -387,17 +387,13 @@ Done when:
   tab 2 carried over their tab). Done when: held still, the preview comes to rest, and what is
   dropped is what it shows.
 
-## 98. Controls that do nothing for a moment
+## 98. A copy put in place as the stack stops
 
-- **Drive presses a disabled control and says nothing.** `click` on a disabled control passes, and
-  the test fails later, at what the press should have shown. Done when: `click` with the primary
-  button on a disabled control fails with a sentence naming it, and tests that press one on
-  purpose say so.
-- **Switching organizations asks about discarding while a save is under way.** In the block
-  stack's instance `be_host_stack::flush` cannot wait, so `StackState::switch_organization` asks
-  "Discard and switch" for any edit not saved at that moment, though the stack that stops keeps
-  the open edits and finishes its imports. Found by reading. Done when: it switches as `SwitchAccount`
-  does, with the question and its commands gone.
+- **A container may name a copy that is never made.** Putting a copy in place
+  (`replace_with_copy`) changes the container first and asks for the copy once its type answered
+  (`copied_in_place`), of a stack that may have stopped meanwhile, as another account or
+  organization is chosen. Found by reading. Done when: the worker makes the copy itself once the
+  type answered, before it ends, with a test.
 
 ## 99. Work an editor nobody sees does
 
