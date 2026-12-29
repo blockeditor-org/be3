@@ -33,28 +33,28 @@ fn on_a_phone_a_second_back_gesture_begun_on_the_page_beneath_does_not_show_it()
     host.run(&["background"]);
     host.run(&["foreground"]);
     host.run(&["tap", "#dock.back"]);
-    let frames = frames_until_gone(&mut host);
+    host.pause(600);
     let row = file_row(&mut host, "Text");
     host.run(&["tap", &row]);
     host.pause(1000);
-    assert_eq!(host.place("Pane \"Text\"").0, 0.0, "open after {frames}");
+    assert_eq!(host.place("Pane \"Text\"").0, 0.0, "open again");
 
     host.run(&["back", "left"]);
     host.run(&["back", "1"]);
     host.pause(16);
     host.run(&["back", "commit"]);
-    let frames = frames_until_gone(&mut host);
+    host.pause(600);
     let row = file_row(&mut host, "Text");
     host.run(&["tap", &row]);
     host.pause(1000);
-    assert_eq!(host.place("Pane \"Text\"").0, 0.0, "open after {frames}");
+    assert_eq!(host.place("Pane \"Text\"").0, 0.0, "open again");
 
     host.run(&["back", "left"]);
     host.run(&["back", "1"]);
     host.pause(16);
     host.run(&["back", "commit"]);
+    // The text still slides away, no longer to be pressed.
     host.pause(16);
-    assert!(host.shown("Pane \"Text\""), "the text still slides away");
     let row = file_row(&mut host, "Text");
     let (x, y, ..) = host.place(&row);
     host.run(&["touch", "down", &format!("1={},{}", x + 80.0, y + 20.0)]);
@@ -63,15 +63,4 @@ fn on_a_phone_a_second_back_gesture_begun_on_the_page_beneath_does_not_show_it()
     host.pause(1000);
     assert_eq!(host.place("Pane \"Text\"").0, 0.0, "open as it left");
     host.close();
-}
-
-/// The frames until the text's tab is gone, whose page back leads to then stands in its place.
-fn frames_until_gone(host: &mut HostTest) -> u32 {
-    let mut frames = 0;
-    while host.shown("Button \"1 open tab\"") || host.shown("Pane \"Text\"") {
-        host.pause(16);
-        frames += 1;
-        assert!(frames < 120, "the text never goes");
-    }
-    frames
 }

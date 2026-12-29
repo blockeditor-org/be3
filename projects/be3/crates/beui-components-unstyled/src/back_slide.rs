@@ -6,7 +6,9 @@ use std::time::Duration;
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::{AboveEmbeds, BackEdge, BackGesture, DragGesture};
+use beui_view::types::{
+    AboveEmbeds, BackEdge, BackGesture, DragGesture, Key, KeyAt, KeyPhase, KeyReveal,
+};
 use beui_view::types::{
     PointerId, PointerInput, PointerStage, TOUCH_DRAG_THRESHOLD, Vec2, pos2, vec2,
 };
@@ -56,6 +58,8 @@ pub struct PageMove {
     pub direction: f32,
     /// How much of the other page the one shown still covers: from 1, at rest, to 0.
     pub cover: f32,
+    /// Whether the page shown was let go to leave.
+    pub leaving: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -135,14 +139,18 @@ impl BackSlideApi {
         untrack(|| self.0.value().arrive());
     }
 
-    /// Goes back, as the system's back with no gesture does; whether there was anywhere to go.
+    /// Goes back, as the system's back with no gesture does. Whether the page now leaves: one that
+    /// did already is gone at once instead, and this back is for what it led to.
     pub fn go_back(&self) -> bool {
         untrack(|| {
             let slide = self.0.value();
-            // The first may end the slide of the page before, and is then for the page that one led
-            // to.
-            (0..2).any(|_| slide.enabled.get() && slide.gesture(BackGesture::Invoked))
+            slide.enabled.get() && slide.gesture(BackGesture::Invoked)
         })
+    }
+
+    /// Calls off a going back that was let go already: the page comes back in from where it is.
+    pub fn stay(&self) {
+        untrack(|| self.0.value().stay());
     }
 
     /// Carries the page as a finger does that swipes it to the one beside it. A swipe that starts as
@@ -189,6 +197,7 @@ impl Slide {
             to: state.beside.map_or(MovesTo::Back, MovesTo::Beside),
             direction: state.goes(),
             cover: self.cover.get_untracked(),
+            leaving: state.phase == Phase::Leaving,
         });
         drop(state);
         self.on_slide.call(moves);
@@ -409,6 +418,19 @@ impl Slide {
         self.start(Phase::Returning, 0.0);
     }
 
+    fn stay(&self) {
+        let speed = {
+            let state = self.state.borrow();
+            if state.phase != Phase::Leaving || state.beside.is_some() {
+                return;
+            }
+            state.motion.velocity
+        };
+        // The press behind that asks for this ends unheard there: nothing there takes presses now.
+        self.pressing.set(Vec::new());
+        self.start(Phase::Returning, speed);
+    }
+
     fn reset(&self) {
         {
             let mut state = self.state.borrow_mut();
@@ -542,6 +564,11 @@ impl Slide {
 /// swipe (`BackSlideApi::swipe`): the two go together, the way the finger does, and `on_beside` runs
 /// as the page has left. Where there is none the page gives a little and comes back, and
 /// `on_past` runs as a swipe that would have gone there is let go.
+/// A page let go to leave takes no more presses and is hidden from the keyboard and screen readers.
+/// What has the focus in it keeps it, but hears no key: they were meant for the page beneath, or for
+/// this one before it left. Escape goes on, to close what the pages are in.
+/// Within a layer it goes a step back as `steps_back` does: Escape, a press outside and an ask to
+/// close pass it by.
 /// The moving page needs an opaque background, and a page that must keep its
 /// state is built once and handed to a `Portal` in both places.
 #[component]
@@ -642,10 +669,20 @@ pub fn BackSlide(
             });
         }
     });
+    let held = NodeRef::new();
+    on_key(
+        KeyAt::Node(held.clone()),
+        KeyPhase::Capture,
+        KeyReveal::Nothing,
+        move |event| !undecided.get_untracked() && event.key() != Key::Escape,
+    );
     let page = view! {
         <Frame translate={shift}>
             <Layers>
-                {children}
+                <Frame @node_ref={&held} inert={move || !undecided.get()}>{children}</Frame>
+                <Show value={move || !undecided.get()}>
+                    <Unpressable />
+                </Show>
                 {edge.map(|edge| view! {
                     <PageEdge edge shift={shift.read_only()} />
                 })}
