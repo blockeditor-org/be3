@@ -1715,6 +1715,13 @@ impl<S: ObjectStore> Peer<S> {
                     true => self.reseal(block).await,
                     false => Ok(false),
                 };
+                // Where it is this account that lost access, that is why, not who holds the key.
+                if let Ok(false) = resealed
+                    && let Some(ended) = self.access_ended(block).await?
+                {
+                    self.withheld_drains.lock().unwrap().remove(&block);
+                    return Ok(ended);
+                }
                 let why = match resealed {
                     Ok(true) => {
                         self.withheld_drains.lock().unwrap().remove(&block);
@@ -1817,22 +1824,30 @@ impl<S: ObjectStore> Peer<S> {
             .contains(&commit))
     }
 
+    /// Sets what waits of `block` aside where the server says, asked now, that this account may not
+    /// edit it: none where it may.
+    async fn access_ended(&self, block: Uuid) -> Result<Option<Drained>, ClientError> {
+        match self.server_summary(block).await {
+            Ok(summary) if summary.access.can_edit() => Ok(None),
+            Ok(_) => {
+                self.move_to_unsent(block, None)?;
+                Ok(Some(Drained::Unsent { block }))
+            }
+            Err(ClientError::Refused(code, _)) if lost_access(code) => {
+                self.lose_access(block).map(Some)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
     async fn refused(
         &self,
         sequence: u64,
         block: Uuid,
         code: ErrorCode,
     ) -> Result<Drained, ClientError> {
-        let summary = match self.server_summary(block).await {
-            Ok(summary) => summary,
-            Err(ClientError::Refused(code, _)) if lost_access(code) => {
-                return self.lose_access(block);
-            }
-            Err(error) => return Err(error),
-        };
-        if !summary.access.can_edit() {
-            self.move_to_unsent(block, None)?;
-            return Ok(Drained::Unsent { block });
+        if let Some(ended) = self.access_ended(block).await? {
+            return Ok(ended);
         }
         match self.refs.op(sequence) {
             Some(Op::Create(_)) => {

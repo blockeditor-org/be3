@@ -9,13 +9,13 @@ async fn grant_carol(revoked: &Revoked, access: Access) {
     revoked.admin.tend().await.unwrap();
 }
 
-/// An edit set aside as sealed under an outdated key, its author demoted by the time it is
-/// sent so that it is not sealed again, holds back nothing made of its block on the server's head
+/// An edit sealed under a key outdated since, set aside as its author is demoted by the time it is
+/// sent, holds back nothing made of its block on the server's head
 /// once its author may write again: the block takes the next edit, under a new epoch of the
 /// team Bob never gets. The one set aside stays so until it is discarded, and the head uploads
 /// as before.
 #[tokio::test]
-async fn a_block_whose_edit_was_set_aside_as_outdated_takes_the_next_one() {
+async fn a_block_whose_edit_was_set_aside_as_its_author_was_demoted_takes_the_next_one() {
     let harness = Harness::start().await;
     let revoked = revoked(&harness).await;
     let made_up = plant(&harness, &revoked, None);
@@ -57,6 +57,8 @@ async fn a_block_whose_edit_was_set_aside_as_outdated_takes_the_next_one() {
     )
     .await
     .unwrap();
+    // As a replica opening does: what is made next is kept once a join says that Carol may edit.
+    back.join_session(revoked.note, BUILD).await.unwrap();
     let next = back
         .save(revoked.note, &TextBlock::of("next"), head)
         .await

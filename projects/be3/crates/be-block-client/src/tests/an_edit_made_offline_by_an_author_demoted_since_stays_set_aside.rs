@@ -39,9 +39,8 @@ async fn an_edit_made_offline_by_an_author_demoted_since_stays_set_aside() {
     let back = harness.device(&revoked.carol, &refs, &store).await;
     let drained = back.drain(|_| false).await.unwrap();
     assert!(
-        drained.contains(&Drained::SetAside {
-            block: revoked.note,
-            why: crate::Aside::KeyOutdated,
+        drained.contains(&Drained::Unsent {
+            block: revoked.note
         }),
         "the edit of an author demoted since was not set aside: {drained:?}"
     );
@@ -71,10 +70,7 @@ async fn an_edit_made_offline_by_an_author_demoted_since_stays_set_aside() {
         .iter()
         .find(|unsent| unsent.block == revoked.note)
         .expect("the edit set aside is not among the unsent");
-    assert_eq!(
-        aside.refused,
-        Some(crate::Unsendable::SetAside(crate::Aside::KeyOutdated))
-    );
+    assert_eq!(aside.refused, None, "it is Carol who lost access");
     assert!(aside.commits.contains(&kept));
 
     harness.stop().await;
