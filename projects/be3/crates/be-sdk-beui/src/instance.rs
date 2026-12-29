@@ -498,17 +498,11 @@ impl<A: BeuiRoot> Shown for Parts<A> {
             }
             ViewPlacement::Parent(ParentView::Main) => {
                 let spec = &view.spec;
-                let bar = views.chrome.bar();
-                // Of a docked editor, the view of its content's tab says it (below).
-                let on_phone = match view.docked {
-                    true => bar.with_untracked(|bar| bar.on_phone),
-                    false => spec.phone,
-                };
-                bar.set(FrameBar {
+                views.chrome.bar().set(FrameBar {
                     shown: view.chrome_drawn() && (spec.top_bar.shown() || spec.content.is_some()),
                     framed: view.chrome_drawn(),
                     closable: spec.content.is_some(),
-                    on_phone,
+                    on_phone: spec.phone,
                     docked: view.docked,
                 });
                 let picks = self.host.take_menu_picks(be_sdk::ViewId::MAIN);
@@ -526,9 +520,8 @@ impl<A: BeuiRoot> Shown for Parts<A> {
                 take_turn(views.preview.as_deref(), document);
             }
             ViewPlacement::Dock => {
-                // The view holding a docked editor's content, the one given a frame (with its
-                // chrome), carries the phone flag: the editor may show no main view, and one it
-                // shows is given none.
+                // A joined editor may show no main view: the dock tab view holding its content,
+                // the one given a frame (with its chrome), carries the phone flag.
                 let phone = view.spec.phone;
                 if view.chrome_drawn()
                     && views.chrome.bar().with_untracked(|bar| bar.on_phone) != phone
