@@ -103,6 +103,10 @@ impl Picker {
             return Some(at);
         }
         match held.place {
+            // One that goes somewhere is told the document shown, not where it lies.
+            Some(BlockParent::Block(shown)) if held.filter.recent.is_some() => {
+                self.folder_from(Some(shown))
+            }
             Some(BlockParent::Block(place)) => self.known(place).then_some(Some(place)),
             Some(_) => Some(None),
             None => self.folder_from(held.parent.block()),
@@ -229,6 +233,12 @@ impl Picker {
         };
         if let PickAction::Into(_) = action {
             self.query.set(String::new());
+        }
+        if let PickAction::Import | PickAction::CopyTemplate(..) | PickAction::Make(..) = action
+            && held.filter.recent.is_some()
+            && let Some(folder) = untrack(|| self.folder(&held))
+        {
+            held.place = Some(folder.map_or(BlockParent::Unfiled, BlockParent::Block));
         }
         if let PickAction::Import | PickAction::CopyTemplate(..) = action {
             if held.importing.is_none() {
