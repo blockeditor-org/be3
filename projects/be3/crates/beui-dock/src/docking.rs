@@ -1994,6 +1994,8 @@ pub fn Docking(
             scope,
             body,
             empty,
+            lent: RenderFn::new(|_: TabId| None),
+            shows: Callback::new(|_| {}),
             hosts,
         });
     }
