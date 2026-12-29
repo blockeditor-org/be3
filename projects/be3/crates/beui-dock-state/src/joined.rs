@@ -457,6 +457,7 @@ impl DockState {
                 })
             })
             .collect();
+        out.share_as(self, &copied);
         out.seeded = true;
         out.restored = match &self.restored {
             Restored::Whole => Restored::Whole,
@@ -587,6 +588,7 @@ impl DockState {
                 self.set_locked(DockLock::Group(key), true);
             }
         }
+        self.share_as(from, &copied);
         for lock in &from.unlocked {
             if let Some(lock) = map.lock(lock) {
                 self.set_locked(lock, false);
@@ -601,6 +603,13 @@ impl DockState {
             self.focus = Some(leaf);
         }
         self.settle_focus();
+    }
+
+    /// Has the panes of each group copied from `from` show together where those of its own do.
+    fn share_as(&mut self, from: &DockState, copied: &Copied) {
+        for (source, copy) in &copied.groups {
+            self.set_share(*copy, from.share_of(*source));
+        }
     }
 
     fn copy_node(
