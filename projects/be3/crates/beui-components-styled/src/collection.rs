@@ -202,12 +202,11 @@ pub fn CollectionEntryMenuButton() -> NodeId {
 fn MenuButtonFace(handle: ButtonHandle) -> NodeId {
     let ButtonHandle {
         hovered,
-        active,
+        held,
         focused,
         tooltip,
         ..
     } = handle;
-    let held = create_memo(move || active.get() || handle.is_open());
     let fill = create_memo(move || match (held.get(), hovered.get()) {
         (true, _) => ColorRole::State(StateShade::Pressed),
         (false, true) => ColorRole::State(StateShade::Hover),

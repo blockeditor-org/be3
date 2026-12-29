@@ -98,6 +98,9 @@ pub fn Anchored(
     #[prop(default = LayerPolicy::BlocksAll)] policy: Prop<LayerPolicy>,
     #[prop(default = None)] trigger: Prop<Option<NodeRef>>,
     #[prop(default = NodeRef::new())] overlay: NodeRef,
+    /// Told whether it is open as what lies beside its anchor, rather than as a sheet.
+    #[prop(default = create_signal(false))]
+    dropped: Signal<bool>,
     #[prop(children)] face: RenderFn<PopupHandle, NodeId>,
 ) -> DynamicSegment<ListItem> {
     let built = create_signal(false);
@@ -116,6 +119,7 @@ pub fn Anchored(
                 policy
                 trigger
                 overlay
+                dropped
                 face
             />
         </Show>
@@ -145,6 +149,7 @@ pub(crate) fn AnchoredLayer(
     policy: Prop<LayerPolicy>,
     trigger: Prop<Option<NodeRef>>,
     overlay: NodeRef,
+    dropped: Signal<bool>,
     face: RenderFn<PopupHandle, NodeId>,
 ) -> NodeId {
     let gone = Callback::new(move |()| {
@@ -176,10 +181,18 @@ pub(crate) fn AnchoredLayer(
             SheetWhen::Never => false,
         }
     });
-    let dropped = create_memo(move || !as_sheet.get() && open.get());
+    let lies_beside = create_memo(move || !as_sheet.get() && open.get());
+    create_effect(move || {
+        let lies_beside = lies_beside.get();
+        untrack(|| dropped.set(lies_beside));
+    });
     let raised = create_memo(move || as_sheet.get() && open.get());
     let anchor = create_memo(move || at_point(anchor.get(), at.get()));
-    let beside = PopupHandle::beside(anchor, dropped, Callback::new(move |()| open.set(false)));
+    let beside = PopupHandle::beside(
+        anchor,
+        lies_beside,
+        Callback::new(move |()| open.set(false)),
+    );
     let dropdown = view! {
         <Overlay
             @node_ref=&overlay
@@ -191,7 +204,7 @@ pub(crate) fn AnchoredLayer(
             trigger
             pointer={beside.pointer}
             beak
-            open={dropped}
+            open={lies_beside}
             dismissable={dismissable}
             on_dismiss={move |_: Dismiss| beside.close.call(())}
             content={move || face.call(beside)}
