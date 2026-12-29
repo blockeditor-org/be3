@@ -37,8 +37,9 @@ impl Copying {
     }
 }
 
-/// What draws an editor tells the host of its frame, and hears for it: be-sdk-beui does, and an app
-/// that draws itself may.
+/// What draws an editor tells the host of its frame, and hears for it: be-sdk-beui does. An app that
+/// draws itself lacks some of it here: the state of a placed child, what covers the children, what
+/// the frame measured and its scale are `EditorCore`'s until projects/be3/plans/one_editor.md is done.
 #[derive(Clone)]
 pub struct Surface(pub(crate) EditorHost);
 
@@ -114,15 +115,9 @@ impl Surface {
     }
 
     /// Runs `run` when what placed the dialog asks to dismiss it: while the subscription is held.
-    /// The host dismisses it itself otherwise.
+    /// While no callback is set, the host dismisses it itself.
     pub fn on_dismiss(&self, run: impl Fn(()) + 'static) -> Subscription {
-        let host = self.0.clone();
-        let heard = host.happened.dismissals.on(run);
-        host.say(|said| said.handles_dismiss = true);
-        Subscription::new(move || {
-            drop(heard);
-            host.say(|said| said.handles_dismiss = false);
-        })
+        self.0.happened.dismissals.on(run)
     }
 
     pub fn leave_frame(&self) {

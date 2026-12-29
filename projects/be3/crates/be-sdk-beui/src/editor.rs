@@ -159,6 +159,7 @@ impl OwnedEditor {
         let state = OwnedStored::new(EditorState {
             _scope: owner.into_scope(),
             shared: SharedScope::new(),
+            surface: Surface::of(core.host().clone()),
             core,
             roots: RefCell::new(None),
             named: RefCell::default(),
@@ -224,6 +225,7 @@ struct EditorState {
     /// watches), so it outlives the view that first read it.
     shared: SharedScope,
     core: EditorCore,
+    surface: Surface,
     roots: RefCell<Option<BlockList>>,
     /// The blocks the account's settings name, as asked for (`SettingsGraph::gone`).
     named: RefCell<BTreeMap<Uuid, BlockList>>,
@@ -459,9 +461,13 @@ impl Editor {
         })
     }
 
+    pub(crate) fn surface(&self) -> Surface {
+        self.state().surface.clone()
+    }
+
     /// Notified as the docks change (`Surface::dock_changes`).
     pub(crate) fn dock_changes(&self) -> Trigger {
-        crate::live::changes(&Surface::of(self.host()).dock_changes())
+        crate::live::changes(&self.state().surface.dock_changes())
     }
 
     pub fn then<T: 'static>(
@@ -1213,11 +1219,10 @@ impl Editor {
             },
         };
         let clear = record.insets.get_untracked().inside(rect);
-        let surface = Surface::of(state.core.host().clone());
         let placed = || {
             let intrinsic = record.intrinsic.get_untracked();
             let fit = record.fit.get_untracked();
-            surface.place_child(
+            state.surface.place_child(
                 ChildPlacement {
                     child: ChildId(0),
                     content: content.wire(),
@@ -1252,7 +1257,7 @@ impl Editor {
             )
         };
         Some(match escaped {
-            Some((id, _)) => surface.in_view(
+            Some((id, _)) => state.surface.in_view(
                 be_sdk_api::View::anchored(be_sdk_beui_platform_api::anchored_view(id)),
                 placed,
             ),

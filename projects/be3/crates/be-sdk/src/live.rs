@@ -131,12 +131,14 @@ impl<T: 'static> Live<T> {
     }
 }
 
-impl<T: Default + 'static> Live<Option<T>> {
+impl<T: 'static> Live<Option<T>> {
     /// Whether the host has said it.
     pub fn is_some(&self) -> Live<bool> {
-        self.map(|value| value.is_some())
+        self.clone().map(|value| value.is_some())
     }
+}
 
+impl<T: Default + 'static> Live<Option<T>> {
     /// It, or its default while there is none.
     pub fn or_default(self) -> Live<T> {
         self.map(Option::unwrap_or_default)

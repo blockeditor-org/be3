@@ -254,7 +254,7 @@ impl Editor {
         R: Layered + PartialEq + 'static,
         Document<R>: LiveEdit + Clone + Default,
     {
-        for (block, block_type) in Surface::of(self.host()).settings_blocks().iter() {
+        for (block, block_type) in self.surface().settings_blocks().iter() {
             if *block_type == Settings::CONTENT_TYPE {
                 self.content_of::<SettingsContent>(*block);
             } else if *block_type == SettingsProfile::CONTENT_TYPE {
