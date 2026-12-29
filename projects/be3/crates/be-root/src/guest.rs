@@ -30,9 +30,9 @@ use be_wasm_root_api::{
 use be_wasm_stack_api::{
     AccountRow, AgentRow, ContactCard, ContactMismatch, ContactRow, CoreCommand, CoreSecret,
     CoreView, CoreWait, HostTask, HostedBlock, HostingStands, InvitationRow, InvitationState,
-    Keeps, MemberRole, MemberRow, NewAccount, OpenableBlock, OrganizationRow,
-    OrganizationsListed, PairingApproval, ProfileRow, Refusal, RoleChange, SavingState,
-    SecretCommand, ServerAccount, SetAside, ShareAccess, SharePreview, SyncState, UnsentEdit,
+    Keeps, MemberRole, MemberRow, NewAccount, OpenableBlock, OrganizationRow, OrganizationsListed,
+    PairingApproval, ProfileRow, Refusal, RoleChange, SavingState, SecretCommand, ServerAccount,
+    SetAside, ShareAccess, SharePreview, SyncState, UnsentEdit,
 };
 use beui::icons::{
     Glyph, ICON_LOG_OUT, ICON_MENU, ICON_MOON, ICON_POWER, ICON_ROTATE_CCW, ICON_TRASH,

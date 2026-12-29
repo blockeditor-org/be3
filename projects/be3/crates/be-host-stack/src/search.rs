@@ -322,7 +322,7 @@ pub struct Searching {
     scanned: Option<u64>,
     wanted: HashMap<Owner, Vec<SearchAsk>>,
     /// Counts the changes of `wanted`.
-    wants: u64,
+    wanted_revision: u64,
     answers: HashMap<SearchAsk, Answer>,
     /// Counts the changes to what `shown` answers, for the worker to make it again only then.
     shown_revision: u64,
@@ -622,7 +622,7 @@ impl Searching {
             true => self.wanted.remove(&owner),
             false => self.wanted.insert(owner, asked),
         };
-        self.wants += 1;
+        self.wanted_revision += 1;
         let wanted: HashSet<SearchAsk> = self.wanted().cloned().collect();
         self.answers.retain(|asked, _| wanted.contains(asked));
         self.shown_revision += 1;
@@ -657,8 +657,8 @@ impl Searching {
         Some(shown)
     }
 
-    pub(crate) fn wants(&self) -> u64 {
-        self.wants
+    pub(crate) fn wanted_revision(&self) -> u64 {
+        self.wanted_revision
     }
 
     pub(crate) fn shown_revision(&self) -> u64 {

@@ -106,7 +106,10 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
     host.click("#file-tree.new")?;
     host.click("MenuItem \"New in My files…\"")?;
     host.wait("#picker.new.import")?;
-    host.within(LONG, &["upload", &file.to_string_lossy(), "#picker.new.import"])?;
+    host.within(
+        LONG,
+        &["upload", &file.to_string_lossy(), "#picker.new.import"],
+    )?;
     host.within(LONG, &["wait", &format!("TreeItem \"{FOLDER}\"")])?;
     host.within(LONG, &["hurry", "on"])?;
     host.within(LONG, &["settle"])?;
