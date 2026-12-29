@@ -48,6 +48,7 @@ fn a_host_component_reaches_only_its_own_block_and_asks_no_one() {
     assert!(refuses(elsewhere, BlockCommand::Undo), "any other block");
     assert!(
         refuses(own, BlockCommand::Leave),
+        refuses(own, BlockCommand::DiscardUnsent),
         "leaving its own block, which would change the account's membership"
     );
     assert!(

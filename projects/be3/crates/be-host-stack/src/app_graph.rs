@@ -241,6 +241,7 @@ pub fn answer(query: BlockQuery) -> Vec<BlockInfo> {
                     .map_or(node.id, |preview| preview.source);
                 let out_of_reach = seen.out_of_reach.contains(&source);
                 let unreadable = match seen.unreadable.get(&node.id) {
+                    Some(unopened) if unopened.unsent => Some(Unreadable::Unsent),
                     Some(unopened) if unopened.damaged => Some(Unreadable::Damaged),
                     Some(unopened) => unopened.gone.then_some(Unreadable::Gone),
                     None => seen.part_unread.get(&node.id).map(|misread| match misread {

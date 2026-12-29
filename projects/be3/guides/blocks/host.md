@@ -31,7 +31,9 @@ whose type no module has has no content in the host (`be_host_stack::provided`).
 
 A block its replica could not read (`Status::unreadable`) is told to apps as `BlockInfo::unreadable`
 while the replica is open, if it is damaged or gone for good, and be-sdk-shell shows a bar above it
-(`UnreadableBar`) offering Delete. One a newer build saved, or not all of which was had yet, has its
+(`UnreadableBar`) offering Delete. Where only what this device had yet to send of it is damaged
+(`Peer::edits_damaged`, `Unreadable::Unsent`) the bar offers to discard that instead
+(`BlockCommand::DiscardUnsent`), as the list of unsent edits does. One a newer build saved, or not all of which was had yet, has its
 editor's words alone.
 One that read but in part (`Status::misread`) is told of there too, and its bar offers nothing, as
 the rest of it is used as ever.

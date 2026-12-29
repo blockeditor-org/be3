@@ -103,7 +103,7 @@ fn edits_typed_after_a_demotion_stay_discarded_once_the_block_is_editable_again(
         },
     );
     // Discarded before anything seals it: the replica holds it as the discard closes it.
-    crate::discard_unsent(block);
+    discard_listed(block);
     wait_until("discarded the unsent edits and closed the block", |held| {
         !held.unsent.iter().any(|unsent| unsent.block == block) && !held.blocks.contains_key(&block)
     });
