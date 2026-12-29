@@ -39,9 +39,10 @@ const FIELD_END: Space = Space::Lg;
 
 /// The surface of a dock's bar, around a [`Toolbar`] of its `children`: raised and rounded where
 /// it floats over its page, flat in a band beside it. Over the page of a dock that shows one tab at
-/// a time it is made as that dock's own bar is: of pieces, one for each of its buttons, that it cuts to its round ends. What is no button and
-/// stands at its end is in a [`DockBarEnd`]. Offered less than it needs, it lets `.shrink(..)`
-/// children narrow (through `least_length`) before it scrolls.
+/// a time it is made as that dock's own bar is: of pieces, one for each of its buttons, that it cuts to its round ends. What is no button
+/// is in a [`DockBarInset`]. Offered less than it needs, it lets `.shrink(..)`
+/// children narrow (through `least_length`) before it scrolls, with no scroll bar: that would lie over
+/// its tools, the last of which is cut where there is more.
 #[component]
 pub fn DockBarSurface(
     /// What its tools are for.
@@ -90,7 +91,7 @@ pub fn DockBarSurface(
             <Pane material fill border radius corners=CornerSet::ALL clip={pieces}>
                 <PanelList direction={direction} spacing=Space::None>
                     <ListItem shrink=1.0>
-                        <Scroll direction={direction} fit=true>
+                        <Scroll direction={direction} fit=true bar=false>
                             <ListItem shrink=1.0>
                                 <PanelFrame padding={padding}>
                                     <AtPlace place pieces=true>||
@@ -133,11 +134,11 @@ pub fn DockBarTools(
     }
 }
 
-/// What stands last in a [`DockBarSurface`] and is no button, such as a text or a field: clear of the
-/// curve that bar is cut to where it is in pieces, and of an upright one's sides.
+/// What is no button in a [`DockBarSurface`], such as a text or a field: clear of the buttons beside it
+/// where they are pieces of that bar, and of an upright one's sides.
 #[component]
-pub fn DockBarEnd(
-    /// Whether it is the last now.
+pub fn DockBarInset(
+    /// Whether it stands last now, and so clear of the curve the bar is cut to.
     #[prop(default = true)]
     last: Prop<bool>,
     children: Child,
@@ -148,10 +149,10 @@ pub fn DockBarEnd(
         let Some(bar) = bar.filter(|bar| bar.over_stacked()) else {
             return Padding::ZERO;
         };
-        let end = if last.get() { FIELD_END } else { Space::None };
+        let end = if last.get() { FIELD_END } else { BAR_END };
         match bar.direction() {
-            Direction::Horizontal => Padding::ZERO.right(end),
-            Direction::Vertical => Padding::symmetric(Space::Xs, Space::None).bottom(end),
+            Direction::Horizontal => Padding::symmetric(BAR_END, Space::None).right(end),
+            Direction::Vertical => Padding::symmetric(Space::Xs, BAR_END).bottom(end),
         }
     });
     view! {

@@ -24,6 +24,15 @@ fn a_tile_source_that_cannot_be_read_says_why() {
         editor.label("map.error")
     );
 
+    editor.click("map.error");
+    editor.settle();
+    assert!(
+        editor.shown("map.error.reason"),
+        "a press on the mark shows the whole of it"
+    );
+    editor.key(Key::Escape, Modifiers::NONE);
+    editor.settle();
+
     editor.click("map.reload");
     assert_eq!(serve_tiles(&mut editor).len(), 16);
 }

@@ -1,7 +1,7 @@
 use be_type_video::VideoContent;
 
 use be_sdk_beui::Loaded;
-use be_sdk_beui::beui::dock::styled::{DockBarEnd, DockBarGrip, DockBarSurface};
+use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarInset, DockBarSurface};
 use be_sdk_beui::beui::dock::{DockAlign, DockBarPlacement, DockEdge};
 use be_sdk_beui::beui::dock::{
     DockBar, DockPane, DockSplit, DockTab, Docking, DockingLayout, SplitSize, use_dock_bar,
@@ -169,7 +169,7 @@ fn FrameRateBar(state: VideoState) -> NodeId {
             <Frame @test_id={"video.frame-rate-bar.grip"}>
                 <DockBarGrip />
             </Frame>
-            <DockBarEnd>
+            <DockBarInset>
                 <Select
                     options={view! {
                         <ForEach value={options}>|index: usize|
@@ -187,7 +187,7 @@ fn FrameRateBar(state: VideoState) -> NodeId {
                     label="Frames per second"
                     @test_id={"video.frame-rate"}
                 />
-            </DockBarEnd>
+            </DockBarInset>
         </DockBarSurface>
     }
 }
@@ -233,9 +233,9 @@ fn PlaybackBar(state: VideoState) -> NodeId {
                 label="Go to the end"
                 on_click={move || state.seek(state.duration.get_untracked())}
             />
-            <DockBarEnd>
+            <DockBarInset>
                 <Text style=TextStyle::CAPTION>{position}</Text>
-            </DockBarEnd>
+            </DockBarInset>
         </DockBarSurface>
     }
 }

@@ -1,6 +1,6 @@
 use super::*;
 use crate::dock::{DockAlign, DockBar, DockBarPlacement, DockEdge};
-use dock::styled::{DockBarEnd, DockBarGrip, DockBarSurface};
+use dock::styled::{DockBarGrip, DockBarInset, DockBarSurface};
 
 /// Its value is cut short there, and it still says the whole of it. In a lying bar it is a field.
 #[test]
@@ -24,7 +24,7 @@ fn a_select_in_an_upright_bar_is_as_wide_as_a_tool() {
                         >
                             <DockBarSurface label="Tools" @test_id="bar">||
                                 <DockBarGrip />
-                                <DockBarEnd>
+                                <DockBarInset>
                                     <styled::Select
                                         @test_id="select"
                                         label="Playing as"
@@ -36,7 +36,7 @@ fn a_select_in_an_upright_bar_is_as_wide_as_a_tool() {
                                         }}
                                         selected={create_signal(Some(0usize))}
                                     />
-                                </DockBarEnd>
+                                </DockBarInset>
                             </DockBarSurface>
                         </DockBar>
                     </dock::Docking>
