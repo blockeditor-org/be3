@@ -21,20 +21,20 @@ pub(crate) struct HostedEffects {
 const OVERLAP: f32 = 0.5;
 
 /// A pane of an effect as `stack` places it.
-pub struct Piece {
-    pub own: Rect,
+struct Piece {
+    own: Rect,
     /// Its `Document::paint_orders`: its layer, then where it is in that.
-    pub order: Vec<usize>,
-    pub pane: EffectPane,
+    order: Vec<usize>,
+    pane: EffectPane,
     /// How many of what is placed lie under its slab, its layer, and how many slabs of those lie
     /// under this one.
-    pub slab: (usize, usize, usize),
+    slab: (usize, usize, usize),
 }
 
 /// Sorts `panes` as they are painted and puts each in the lowest slab that lies over all of
 /// `placed`, by its paint order and place, and of `panes` that it is painted over. One that another
 /// holds is of the same slab.
-pub fn stack(panes: &mut [Piece], mut placed: Vec<(Vec<usize>, Rect)>) {
+fn stack(panes: &mut [Piece], mut placed: Vec<(Vec<usize>, Rect)>) {
     let layer = |order: &[usize]| order.first().copied().unwrap_or(0);
     placed.sort_by(|(left, _), (right, _)| left.cmp(right));
     panes.sort_by(|left, right| left.order.cmp(&right.order));

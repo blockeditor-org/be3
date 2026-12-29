@@ -35,13 +35,9 @@ fn a_dock_window_is_one_plate_with_its_shown_tab() {
             .to_vec2(),
     );
 
-    let panes = harness.document().effect_panes(WindowId::MAIN);
+    let panes = panes_in(harness.document(), WindowId::MAIN);
     let within = |pane: &EffectPane| window.expand(0.5).contains_rect(pane.rect);
-    let own: Vec<EffectPane> = panes
-        .into_iter()
-        .map(|(.., pane)| pane)
-        .filter(within)
-        .collect();
+    let own: Vec<EffectPane> = panes.into_iter().filter(within).collect();
     let plates: Vec<&EffectPane> = own
         .iter()
         .filter(|pane| GlassLook::of(&pane.params).is_some_and(|look| look.plate.is_some()))

@@ -5218,6 +5218,12 @@ fn holds(pages: &Stack, id: u64) -> String {
         .unwrap_or_default()
 }
 
+/// The panes in `window` of the effect its host draws, as they lie over each other.
+fn panes_in(document: &Document, window: crate::WindowId) -> Vec<crate::EffectPane> {
+    let slabs = document.effect_slabs(window, &[]).into_iter();
+    slabs.flat_map(|(_, slab)| slab.panes).collect()
+}
+
 fn laid_out(harness: &mut Harness, effect: Option<&'static str>) -> Vec<(NodeId, Option<Rect>)> {
     harness
         .context()

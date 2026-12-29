@@ -60,11 +60,8 @@ fn a_bar_over_a_stacked_docks_page_is_cut_into_its_tools() {
     // The panes in the bar but itself, from its start, and whether each is a cut.
     let pieces = |harness: &Harness| -> Vec<(bool, EffectPane)> {
         let bar = harness.rect(harness.find("bar"));
-        let mut pieces: Vec<_> = harness
-            .document()
-            .effect_panes(crate::WindowId::MAIN)
+        let mut pieces: Vec<_> = panes_in(harness.document(), crate::WindowId::MAIN)
             .into_iter()
-            .map(|(.., pane)| pane)
             .filter(|pane| bar.expand(0.5).contains_rect(pane.rect))
             .filter(|pane| pane.rect.width() < bar.width() - 1.0)
             .map(|pane| {

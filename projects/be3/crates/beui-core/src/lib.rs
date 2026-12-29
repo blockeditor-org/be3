@@ -18,7 +18,7 @@ pub mod document_input;
 pub mod draw;
 pub mod drawing;
 pub mod drawn_cursor;
-pub mod effect_slabs;
+mod effect_slabs;
 pub mod escape;
 pub mod fade;
 pub mod filter;
