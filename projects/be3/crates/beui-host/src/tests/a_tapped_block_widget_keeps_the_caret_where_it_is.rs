@@ -60,4 +60,13 @@ fn a_tapped_block_widget_keeps_the_caret_where_it_is() {
     harness.frame(Vec::new());
     assert_eq!(pressed.get_untracked(), 1, "a tap is the block's");
     assert_eq!(state.selection_ranges(), before);
+
+    harness.touch(TouchPhase::Start, on_block);
+    harness.advance(Duration::from_secs(1));
+    harness.frame(Vec::new());
+    assert_eq!(pressed.get_untracked(), 2, "and so is a long press");
+    harness.touch(TouchPhase::End, on_block);
+    harness.frame(Vec::new());
+    assert_eq!(pressed.get_untracked(), 2, "once");
+    assert_eq!(state.selection_ranges(), before);
 }

@@ -30,7 +30,7 @@ fn on_a_phone_a_tap_in_a_canvas_in_a_text_goes_into_it_to_draw_there() {
     let (x, y, width, height) = host.place("Pane \"Canvas\"");
     let inside = format!("{:.0},{:.0}", x + width / 2.0, y + height / 2.0);
     host.run(&["touch", "down", &format!("0={inside}")]);
-    host.pause(120);
+    host.pause(700);
     host.run(&["touch", "up"]);
     host.pause(600);
     host.wait("#infinite-canvas.dock.tool.Rectangle");
