@@ -1643,14 +1643,12 @@ pub mod types {
 
     /// What going back from a tab does with it: one open before stays open,
     /// and one opened from there closes, unless both are documents of one
-    /// tab. Back then went from it already, and it closes with the tab it
-    /// was opened from.
+    /// tab. It then closes with the tab it was opened from.
     #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockGoingBack {
         Stays,
         Closes,
-        Went,
     }
 
     /// How a compact dock arranges a tree with a bare stage pane, by the

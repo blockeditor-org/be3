@@ -264,7 +264,8 @@ click on a file (`Editor::open` of an `OpenRequest` that goes to it).
 
 Opening a page the one shown was itself opened from, however far back, goes back to it, so back always
 ends. Those between stay open. One gone back from or past that stays open forgets what it was opened from,
-so whoever switches to it has no back there. A page that closes hands what it was opened from to those opened from it.
+so whoever switches to it has no back there, except a document left in the tab of the one that opened it, which
+still leads there however it is shown again. A page that closes hands what it was opened from to those opened from it.
 The root holds the openers and gives each dock those of its own tabs (`DockArranged::openers`), which a
 saved layout keeps. Closing the tab shown shows the one shown before it.
 

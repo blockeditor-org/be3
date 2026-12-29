@@ -18,7 +18,8 @@ fn going_back_from_a_page_takes_what_its_links_brought_into_its_tab() {
     let kept = DockState::from_spec(&state.spec());
     assert_eq!(left(&kept), Some(vec![2, 3, 4]), "once the layout is kept");
 
-    // One gone back from leads nowhere any more.
+    // One gone back from still leads to what opened it.
     state.show(TabId::new(3));
-    assert_eq!(state.back(), None);
+    let from = state.back().map(|step| step.from);
+    assert_eq!(from, Some(TabId::new(2)));
 }
