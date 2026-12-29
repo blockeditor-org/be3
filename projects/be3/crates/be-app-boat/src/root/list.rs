@@ -409,21 +409,16 @@ fn SandboxRow(state: State, id: String) -> NodeId {
             confirming.set(false);
         }
     });
-    let startable = create_memo(move || phase.get() == Phase::Stopped && !confirming.get());
+    let startable = create_memo(move || phase.get() == Phase::Stopped);
     let stoppable = create_memo(move || phase.get() == Phase::Running);
     let actionable = create_memo(move || startable.get() || stoppable.get());
-    let asking = create_memo(move || confirming.get() && phase.get() == Phase::Stopped);
-    let question = create_memo(move || {
-        format!(
-            "Starting {} bills compute time until it stops. Start it?",
-            name.get()
-        )
-    });
+    let question = create_memo(move || format!("Start {}?", name.get()));
     // Starting and stopping use the viewer's own key and change nothing in the block, so a
     // read-only viewer may do them too.
     let disabled = create_memo(move || state.account().is_none());
     let id = store(id);
-    let row_id = move |part: &str| id.with(|id| format!("boat.sandbox.{id}.{part}"));
+    let row = move || id.with(|id| format!("boat.sandbox.{id}"));
+    let row_id = move |part: &str| format!("{}.{part}", row());
     let start = move || {
         confirming.set(false);
         state.act(id.with(Clone::clone), Action::Resume);
@@ -470,29 +465,19 @@ fn SandboxRow(state: State, id: String) -> NodeId {
                     </Show>
                 </List>
                 <TerminalLine state id={sandbox_id} phase name />
-                <Show value={asking}>
-                    <List
-                        direction=Direction::Horizontal
-                        align=Align::Center
-                        spacing=SPACING
-                        wrap=true
-                    >
-                        <ListItem grow=1.0 min=SENTENCE_LEAST>
-                            <Text style=TextStyle::CAPTION>{question}</Text>
-                        </ListItem>
-                        <Button
-                            label="Start"
-                            role=ButtonRole::Primary
-                            @test_id={row_id("confirm")}
-                            on_click={start}
-                        />
-                        <Button
-                            label="Cancel"
-                            @test_id={row_id("cancel")}
-                            on_click={move || confirming.set(false)}
-                        />
-                    </List>
-                </Show>
+                <Dialog
+                    open={confirming}
+                    kind=DialogKind::Alert
+                    title={question}
+                    id={row()}
+                    actions={vec![
+                        DialogAction::primary("Start", start),
+                        DialogAction::cancel("Cancel"),
+                    ]}
+                    on_dismiss={move || confirming.set(false)}
+                >
+                    <DialogMessage text="It bills compute time until it stops." />
+                </Dialog>
             </List>
         </Frame>
     }
