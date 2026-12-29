@@ -104,7 +104,7 @@ pub struct MetaKey<T> {
     value: PhantomData<fn() -> T>,
 }
 
-impl<T> MetaKey<T> {
+impl<T: Encode> MetaKey<T> {
     pub const fn defined(id: u128, name: &'static str) -> Self {
         Self::new(id, name, Origin::Defined)
     }
@@ -114,6 +114,12 @@ impl<T> MetaKey<T> {
     }
 
     const fn new(id: u128, name: &'static str, origin: Origin) -> Self {
+        const {
+            assert!(
+                T::FROZEN,
+                "every build reads the metadata of every block, so a value of it is frozen"
+            );
+        }
         Self {
             id: Uuid::from_u128(id),
             name,
@@ -121,9 +127,7 @@ impl<T> MetaKey<T> {
             value: PhantomData,
         }
     }
-}
 
-impl<T: Encode> MetaKey<T> {
     pub fn definition(&self, value: Option<&T>) -> Definition {
         (self.id, value.map(encode_value))
     }
