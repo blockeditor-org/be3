@@ -1,6 +1,7 @@
 use crate::frame::{ColorRole, Frame, Radius};
 use crate::place::Place;
 
+use crate::back_slide::Ground;
 use crate::backdrop::Backdrop;
 use crate::border::Separator;
 use crate::focus_ring::FocusRing;
@@ -71,6 +72,7 @@ pub fn ModalSheet(
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
     Place::Page.provide();
+    provide_context(Ground(ColorRole::Surface));
     unstyled::provide_settle(Movement::Sheet.spring());
     view! {
         <unstyled::ModalSheet
