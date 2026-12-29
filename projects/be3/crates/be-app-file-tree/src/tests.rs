@@ -109,6 +109,7 @@ mod the_menu_of_one_of_several_selected_rows_acts_on_them_all;
 mod the_new_menu_offers_each_workspace_then_a_new_workspace;
 mod the_selection_keys_stay_the_fields_while_a_row_is_renamed;
 mod the_shells_tabs_shown_last_come_first_and_open_from_there;
+mod a_tab_closed_or_opened_moves_no_file_from_under_the_pointer;
 mod the_view_menu_follows_the_block_zoomed_into;
 mod tiles_in_large_icons_take_drops_as_rows_do;
 mod undo_in_the_filter_stays_with_it;
@@ -125,6 +126,38 @@ struct Fixture {
 }
 
 impl Fixture {
+    /// Has the shell keep `tabs`, each the numbers of its documents, as those closed last.
+    fn keep_closed(&mut self, tabs: &[&[u128]]) {
+        use be_sdk_beui::be_block_content::{EditorView, ViewRef};
+        use be_sdk_beui::beui::dock::{DockState, DockingSnapshot, TabId};
+        use be_sdk_beui::{Recent, RecentTab, SavedDockLayout, SavedDocument};
+        let document = |number: &u128| SavedDocument {
+            tab: *number as u64,
+            view: ViewRef::new(Uuid::from_u128(1000 + number)),
+            block: Uuid::from_u128(*number),
+            block_type: PLAIN,
+            editor: None,
+            drawn_by: Uuid::nil(),
+            page: false,
+        };
+        let layout = DockingSnapshot::<TabId>::new(DockState::default(), []);
+        let closed = tabs.iter().map(|tab| RecentTab {
+            documents: tab.iter().map(document).collect(),
+            layout: SavedDockLayout::of(&layout),
+        });
+        let recent = Recent {
+            open: Vec::new(),
+            closed: closed.collect(),
+        };
+        let mut kept = EditorView::document(None);
+        let edit = kept
+            .root()
+            .set_view_state(Some(&recent), 1, Uuid::nil())
+            .expect("it is written");
+        kept.apply(&edit.expect("it is new"));
+        self.test.hold(Some(SHELL), kept);
+    }
+
     fn settle(&mut self) {
         self.test.run();
     }
@@ -472,10 +505,8 @@ const SHELL: Uuid = Uuid::from_u128(0x5e55);
 /// The files of a shell whose tabs shown last hold the blocks numbered in `tabs`, named after their
 /// numbers, whose views are numbered from 1000 on.
 fn beside_tabs(phone: bool, tabs: &[&[u128]]) -> Fixture {
-    use be_sdk_beui::be_block_content::{EditorView, VIEW_TYPE, ViewRef};
-    use be_sdk_beui::beui::dock::{DockState, DockingSnapshot, TabId};
+    use be_sdk_beui::be_block_content::{EditorView, VIEW_TYPE};
     use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery};
-    use be_sdk_beui::{Recent, RecentTab, SavedDockLayout, SavedDocument};
     let files = EditorView::document(None);
     let mut fixture = match phone {
         true => viewed_on_phone(files),
@@ -484,26 +515,7 @@ fn beside_tabs(phone: bool, tabs: &[&[u128]]) -> Fixture {
     let own = fixture.host.view_block().expect("the files have a view");
     let view = BlockInfo::new(own, VIEW_TYPE, BlockParent::Block(SHELL));
     fixture.host.set_blocks(BlockQuery::Block(own), vec![view]);
-    let document = |number: &u128| SavedDocument {
-        tab: *number as u64,
-        view: ViewRef::new(Uuid::from_u128(1000 + number)),
-        block: Uuid::from_u128(*number),
-        block_type: PLAIN,
-        editor: None,
-        drawn_by: Uuid::nil(),
-        page: false,
-    };
-    let recent = tabs.iter().map(|tab| RecentTab {
-        documents: tab.iter().map(document).collect(),
-        layout: SavedDockLayout::of(&DockingSnapshot::<TabId>::new(DockState::default(), [])),
-    });
-    let mut kept = EditorView::document(None);
-    let edit = kept
-        .root()
-        .set_view_state(Some(&Recent(recent.collect())), 1, Uuid::nil());
-    let edit = edit.expect("it is written");
-    kept.apply(&edit.expect("it is new"));
-    fixture.test.hold(Some(SHELL), kept);
+    fixture.keep_closed(tabs);
     let blocks = tabs.iter().flat_map(|tab| tab.iter());
     let blocks: Vec<BlockInfo> = blocks
         .map(|number| named_block(*number, PLAIN, MY_FILES, &format!("Note {number}")))

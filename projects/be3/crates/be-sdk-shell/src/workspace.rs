@@ -880,7 +880,7 @@ impl Workspace {
         let views = self.views.get();
         let recent = self.recent();
         let kept = |view| {
-            let mut documents = recent.0.iter().flat_map(|tab| &tab.documents);
+            let mut documents = recent.tabs().flat_map(|tab| &tab.documents);
             let held = documents.find(|held| held.view.block() == Some(view))?;
             Some(held.drawn_by)
         };
@@ -907,7 +907,7 @@ impl Workspace {
     /// The view `item` had in a tab closed since, in `editor`.
     fn closed_view(&self, item: &TabItem, editor: Uuid) -> Option<Uuid> {
         let recent = self.recent();
-        let mut documents = recent.0.iter().flat_map(|tab| &tab.documents);
+        let mut documents = recent.tabs().flat_map(|tab| &tab.documents);
         let same = |held: &&SavedDocument| {
             (held.block, held.drawn_by, held.page) == (item.id, editor, item.page)
         };
@@ -931,15 +931,7 @@ impl Workspace {
 
     fn closed(&self) -> Vec<Vec<SavedDocument>> {
         let recent = self.editor.view_state::<Recent>().get();
-        let mut tabs = recent.ok().flatten().unwrap_or_default().listed();
-        self.views.with(|open| {
-            let open: HashSet<Uuid> = open.values().copied().collect();
-            tabs.retain(|documents| {
-                let mut views = documents.iter().filter_map(|held| held.view.block());
-                views.all(|view| !open.contains(&view))
-            });
-        });
-        tabs
+        recent.ok().flatten().unwrap_or_default().listed_closed()
     }
 
     /// Shows the document of a tab shown last whose view is `view`. One that is closed is opened
@@ -955,8 +947,8 @@ impl Workspace {
             return Some(tab);
         }
         let is = |held: &SavedDocument| held.view.block() == Some(view);
-        let mut recent = self.recent().0.into_iter();
-        let closed = recent.find(|tab| tab.documents.iter().any(is))?;
+        let recent = self.recent();
+        let closed = recent.tabs().find(|tab| tab.documents.iter().any(is))?;
         let number = closed.documents.iter().find(|held| is(held))?.tab;
         let mut tabs = self.tabs.get_untracked();
         let mut views = self.views.get_untracked();

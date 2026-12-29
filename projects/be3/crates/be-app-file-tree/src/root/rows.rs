@@ -26,7 +26,7 @@ use be_sdk_beui::sections::{is_system, own_system, workspaces};
 use be_sdk_beui::{
     AccessLevel, AccountRole, Arrival, BlockInfo, BlockList, BlockParent, BlockQuery, BlockSize,
     BlockSizes, Blocks, ChildOperations, Editor, Press, Recent, RoleWatch, SavedDocument,
-    label_glyph,
+    label_glyph, phone_layout,
 };
 use be_sdk_database::tags::{ShownTag, tags_of};
 use uuid::Uuid;
@@ -687,7 +687,7 @@ impl Tree {
         let role = editor.watch::<RoleWatch>();
         let my_files = my_files(host.organization_id(), host.account_id());
 
-        let recent = recent_tabs(editor);
+        let recent = recent_tabs(editor, pointed);
         let placed = KeyedStore::new();
         let tree = Self {
             outline: create_signal(Vec::new()),
@@ -772,7 +772,7 @@ impl Tree {
                 open,
                 list: &list,
             };
-            outline.recent(recent.get(), !folded.recent_closed);
+            outline.recent(recent.get().unwrap_or_default(), !folded.recent_closed);
             if !guest {
                 match failed {
                     Some(why) => {
@@ -972,7 +972,10 @@ pub(crate) fn shell_view(editor: Editor) -> Option<Uuid> {
     }
 }
 
-fn recent_tabs(editor: Editor) -> Memo<Vec<Vec<SavedDocument>>> {
+/// The tabs shown last. Beside a tab bar, which shows the open ones, those are the closed: the files
+/// then stay as they are when a tab is opened or switched to. No row moves from under a pointer.
+fn recent_tabs(editor: Editor, pointed: Memo<bool>) -> Memo<Option<Vec<Vec<SavedDocument>>>> {
+    let phone = phone_layout();
     let client = editor.blocks();
     let own = editor
         .view_block()
@@ -982,14 +985,13 @@ fn recent_tabs(editor: Editor) -> Memo<Vec<Vec<SavedDocument>>> {
         shell_view(editor)
     });
     let there = watch_there(client);
-    create_memo(move || {
-        let kept = shell
-            .get()
-            .map(|shell| editor.view_state::<Recent>().get_in(shell));
-        let mut tabs = kept
-            .and_then(|kept| kept.ok().flatten())
-            .unwrap_or_default()
-            .listed();
+    let read = create_memo(move || {
+        let kept = editor.view_state::<Recent>().get_in(shell.get()?).ok()?;
+        let kept = kept.unwrap_or_default();
+        let mut tabs = match phone.get() {
+            true => kept.listed(),
+            false => kept.listed_closed(),
+        };
         let blocks: HashSet<Uuid> = tabs.iter().flatten().map(|held| held.block).collect();
         let blocks: Vec<Uuid> = blocks.into_iter().collect();
         let shown = there.map(blocks.clone());
@@ -1003,7 +1005,11 @@ fn recent_tabs(editor: Editor) -> Memo<Vec<Vec<SavedDocument>>> {
             documents.retain(|held| shown.contains(&held.block));
         }
         tabs.retain(|documents| !documents.is_empty());
-        tabs
+        Some(tabs)
+    });
+    create_memo(move |listed: Option<&Option<Vec<Vec<SavedDocument>>>>| {
+        let listed = listed.cloned().flatten();
+        listed.filter(|_| pointed.get()).or_else(|| read.get())
     })
 }
 
