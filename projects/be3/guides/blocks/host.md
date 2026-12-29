@@ -1066,7 +1066,7 @@ index and search it locally.
   content has loaded and its saved position is back. It selects the first place
   the words occur as whole words, compared as the index folds them
   (`be_lib_search::fold`); an editor that supports no location ignores it.
-- **Apps** watch a search with `search-watch` (`Editor::search` in
+- **Apps** watch a search with `search` (`Editor::search` in
   be-sdk-beui); the file tree's filter lists the hits under "In content", and
   quick open (be-host-blocks' `quick_open`, the stack's instance's `find-blocks`) lists them after the
   blocks whose names match ("The table of names").
@@ -1182,7 +1182,7 @@ starts no editor (projects/be3/decisions/a_thumbnail_is_a_block_its_block_holds.
 
 A block made from another by an exporter (its `ARTIFACT` metadata: the source,
 the source's type, the exporter and its settings) is made again as its source
-changes while an editor watches it (`artifact-watch`). be-host-blocks'
+changes while an editor watches it (a watch of its `artifact`). be-host-blocks'
 `artifacts::Artifacts<S>` keeps what editors watch (an editor that closed is
 not taken at its word after), a session of each watched artifact
 (`ArtifactSession`: its exporter, run headless, polled each frame), why making
@@ -1353,7 +1353,7 @@ edits what it edited before. Where its content counts positions from elsewhere (
 or the order started over or replaced the content since, the steps would name other text: they are
 made anew from the edits given again when the order held none of them, and forgotten otherwise.
 Apps call `act(block, block-command::undo)`
-and watch a block's `history` with a `block-watch`. A session restart (projects/be3/guides/type_modules.md, Peers)
+and watch a block's `history` with a `blocks.watch`. A session restart (projects/be3/guides/type_modules.md, Peers)
 drops every step, since none applies to the reloaded content: `block-history`
 says `restarted-at`, and the frame answers an undo with nothing left by saying
 "Can't undo past here" with a button that sends `block-command::history` to

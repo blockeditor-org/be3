@@ -13,9 +13,9 @@ fn watched<W: Watched>(holding: &Holding) -> Answer {
     let answer = Answer::default();
     let told = Rc::clone(&answer);
     holding.under(|| {
-        let watch = W::open();
+        let mut watch = W::open();
         spawn(async move {
-            *told.borrow_mut() = Some(watch.next().await.map(drop));
+            *told.borrow_mut() = Some(next(&mut watch).await);
         });
     });
     answer

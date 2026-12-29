@@ -16,7 +16,7 @@ fn an_artifact_asked_for_again_as_it_is_made_is_answered_once() {
         "made with the first"
     );
     assert!(editing.asks().is_empty());
-    assert_eq!(editing.took.take(), [vec![again(1)], vec![again(3)]]);
+    assert_eq!(editing.took, [vec![again(1)], vec![again(3)]]);
     assert!(
         editing.regenerates(1, Ok(())).is_empty(),
         "made with the first, said once the last are taken"
