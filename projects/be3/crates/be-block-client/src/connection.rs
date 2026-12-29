@@ -829,24 +829,16 @@ impl Connection {
             || *self.closed.borrow()
     }
 
-    /// `transfer`, or a lost connection once this one closed as it was asked to (`close`), as by a
-    /// stack that stops. A transfer takes a connection of its own, on which a store may be silent
-    /// for long; it outlives this one if that is only lost.
-    pub(crate) async fn unless_let_go<T>(
+    /// `transfer`, or a lost connection once this one ends: a transfer takes a connection of its
+    /// own, on which a store may be silent for long.
+    pub(crate) async fn while_open<T>(
         &self,
         transfer: impl Future<Output = Result<T, ClientError>>,
     ) -> Result<T, ClientError> {
         use futures_util::future::{Either, select};
-        let let_go = async {
-            let _ = self.closed().wait_for(|closed| *closed).await;
-            if !self
-                .asked_to_close
-                .load(std::sync::atomic::Ordering::Acquire)
-            {
-                std::future::pending::<()>().await;
-            }
-        };
-        match select(std::pin::pin!(transfer), std::pin::pin!(let_go)).await {
+        let mut closed = self.closed();
+        let ended = std::pin::pin!(closed.wait_for(|closed| *closed));
+        match select(std::pin::pin!(transfer), ended).await {
             Either::Left((moved, _)) => moved,
             Either::Right(_) => Err(ClientError::Disconnected(
                 "moving an object was cut short".into(),
