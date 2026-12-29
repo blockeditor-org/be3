@@ -10,7 +10,7 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Image;
 use beui_view::types::icons::Glyph;
-use beui_view::types::{Pos2, Rect, Vec2};
+use beui_view::types::{Direction, Pos2, Rect, Vec2};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DockDeclaration {
@@ -145,6 +145,9 @@ pub struct DockHosted {
     /// The bar being carried and where the host shows it as it would lie dropped now: `state` has
     /// it there only once it is dropped.
     pub carried: Option<(TabId, DockBarPlacement)>,
+    /// The bars still laid out along another direction than their place has, as the view the host
+    /// gives each is not turned yet.
+    pub unturned: Vec<(TabId, Direction)>,
 }
 
 /// A display a dock is on.
@@ -164,6 +167,13 @@ impl DockHosted {
         let carried = self.carried.filter(|(carried, _)| *carried == bar);
         let placed = || self.state.bar_placement(bar);
         carried.map(|(_, placement)| placement).or_else(placed)
+    }
+
+    /// The direction `bar` is laid out along where the host shows it.
+    pub fn bar_direction(&self, bar: TabId) -> Option<Direction> {
+        let unturned = self.unturned.iter().find(|(held, _)| *held == bar);
+        let placed = || Some(self.bar_placement(bar)?.direction());
+        unturned.map(|(_, along)| *along).or_else(placed)
     }
 
     /// The display the dock's own bar `bar` is on; `None` while it is on none there.
@@ -605,6 +615,11 @@ impl Registry {
                 carried: above
                     .carried
                     .and_then(|(bar, placement)| Some((inner(bar)?, placement))),
+                unturned: above
+                    .unturned
+                    .iter()
+                    .filter_map(|(bar, along)| Some((inner(*bar)?, *along)))
+                    .collect(),
             })
         })
     }
