@@ -139,7 +139,7 @@ pub struct BlockTypeDocument {
     pub children: ChildOperations,
     /// What a press on a block does: open it in its editor, or `Zoom` for a container with no
     /// editor of its own (a folder, a workspace): the file tree zooms into it, and opening it
-    /// anywhere else (quick open, a card) reveals it in the files rather than a tab.
+    /// anywhere else (Ctrl+K, a card) reveals it in the files rather than a tab.
     #[serde(default, with = "be_wasm_schema_json::within")]
     pub press: Press,
     /// The app's type module. Every type of an app names the same one, which the host runs
@@ -182,8 +182,8 @@ pub struct TemplateDocument {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-/// Where the add menu offers a template: the main tab under Common, More blocks or Debug,
-/// or the Templates tab, grouped under the declaring editor.
+/// Where the block picker offers a template: among the common kinds, only once More kinds is
+/// asked for, or as a template of the declaring editor.
 pub enum CategoryDocument {
     Important,
     #[default]

@@ -211,7 +211,7 @@ editor around the focus intercepts (be-sdk-root's `intercept.rs`): the root take
 chords ahead of the focus while that is on what its children show, any number of
 levels deep, and hands them to one of its screens as intercepted keys, which only that
 editor's actions answer. Of several that take a chord, the innermost gets it. So the
-workspace's Ctrl+K opens quick open from any document in it. While the root's dock or
+workspace's Ctrl+K opens the picker from any document in it. While the root's dock or
 nothing has the keyboard, the editor its focused tab shows a view of takes its chords, and
 those around it. While the focus is on that screen itself or on a surface of the root's
 own (its palette, a dialog), the key goes to the focus in order, as if no one had

@@ -44,11 +44,12 @@ workspace or section zooms into it rather than opening it.
 A document that is open anywhere is shown where it is. One opened in what a tab shows (a link, a card
 on a canvas) opens in that tab, after it: the request says which of the shell's blocks it was made in
 (be-sdk-api's `ShowBlock::from`), and the shell names that one's tab (`TabItem::opened_in`). One
-opened from the files, a picker or quick open is a tab of its own.
+opened from the files or with Ctrl+K is a tab of its own, and one that Add in a phone's switcher picks
+opens in the tab shown (`Workspace::go_to`).
 
 A folder or a workspace block is only a container: it has no editor (its type's `press` is
 `Zoom`, be-sdk-manifest's `BlockTypeDocument`). Opened anywhere without an editor asked for
-(quick open, a card, a link's row, a picker's answer), the workspace shell (be-sdk-shell's
+(Ctrl+K, a card, a link's row, a picker's answer), the workspace shell (be-sdk-shell's
 `Workspace::reveal`) opens no tab: it brings the files forward and reports the container as
 the focus until another block's tab is shown, and the files reveal its row, selected, and open
 it. Only an editor asked for by id (the debug editor, `be-app-example-block-debug`, from Open

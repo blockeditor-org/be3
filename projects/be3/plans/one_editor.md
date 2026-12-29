@@ -152,7 +152,7 @@ fn focused(&self) -> Live<Focus>;                     // the block the person is
 fn on_reveal(&self, run: impl Fn(SearchLocation) + 'static) -> Subscription;
 fn list_access(&self, block: Uuid) -> Asked<Result<AccessListing, Failure>>;
 fn set_access(&self, block: Uuid, account: Uuid, access: AccessLevel) -> Asked<Result<(), Failure>>;
-fn open_palette(&self, mode: PaletteMode);
+fn open_palette(&self);
 fn report_failure(&self, message: impl Into<String>);
 fn close(&self);                                      // this editor
 ```

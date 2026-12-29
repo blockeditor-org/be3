@@ -4,7 +4,7 @@ use be_type_workspace::FolderContent;
 
 use super::*;
 
-/// A folder has no editor, so opening one from quick open or a card makes the shell report it as
+/// A folder has no editor, so opening one from Ctrl+K or a card makes the shell report it as
 /// the focus: the files show its row, selected, and open it to show what it holds.
 #[test]
 fn a_folder_opened_from_elsewhere_is_revealed_open_and_selected() {
