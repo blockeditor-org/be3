@@ -4048,7 +4048,7 @@ fn DockTabBar(
                 strip,
                 tabs: tab_list,
             });
-            dock.part_for_bar(leaf, reorder.gap, reorder.into);
+            dock.part_for_bar(leaf, reorder.gap, reorder.visited, reorder.into);
             let moves = dock.counts_moving();
             create_effect_on(move || reorder.moving.get(), move |&moving, _| moves(moving));
             let order = reorder.order;

@@ -777,6 +777,24 @@ impl State {
         })
     }
 
+    /// Where the panes of the tab that `leaf` is in after a drop would be on its page.
+    fn arranged_after(self, leaf: LeafId) -> Memo<Option<CanvasArrangement>> {
+        let after = self.previewed_last();
+        let scale = pixels_per_point();
+        create_memo(move || {
+            let after = after.get()?;
+            let shape = self.shape(&after, after.tree_of(leaf)?)?;
+            let splitters = Splitters {
+                thickness: self.thickness,
+                reach: self.reach,
+                grid: PixelGrid::new(scale.get()),
+            };
+            Some(CanvasArrangement::new(move |size| {
+                arranged(&shape, Rect::from_min_size(Pos2::ZERO, size), splitters)
+            }))
+        })
+    }
+
     /// The state last drawn in a part made for a drop: dropped, there is no such state any more, and
     /// the part goes with it.
     fn previewed_last(self) -> Memo<Option<Rc<DockState>>> {
@@ -872,10 +890,15 @@ impl State {
         &self,
         leaf: LeafId,
         gap: Memo<Option<PartingGap<Entry>>>,
+        visited: Memo<bool>,
         into: Memo<Option<Entry>>,
     ) {
         let dock = *self;
-        let before = create_memo(move || gap.with(|gap| gap.as_ref().map(|gap| gap.before)));
+        // The gap closing where a tab was carried from is no place.
+        let before = create_memo(move || {
+            let visited = visited.get();
+            gap.with(|gap| gap.as_ref().filter(|_| visited).map(|gap| gap.before))
+        });
         create_effect(move || {
             let into = into.get().and_then(|onto| {
                 let dragged = dock.carried.get()?;
@@ -1614,12 +1637,16 @@ pub(super) fn DockOpenings(
 }
 
 /// The pane that would show what is carried, over `leaf` (`whole`) or its page, while it is over the
-/// middle: the pane's own row with one tab more, or the page's, which has one then.
+/// middle: the pane's own row with one tab more, or the page's, which has one then. In a tab of several
+/// panes it is over the one it joins, and the others are seen beside it.
 #[component]
 pub(super) fn DockJoined(dock: State, leaf: LeafId, whole: bool) -> NodeId {
     let joined = create_memo(move || {
-        dock.joined(leaf)
-            .filter(|landed| (*landed == leaf) == whole)
+        let landed = dock.joined(leaf);
+        let landed = landed.filter(|landed| (*landed == leaf) == whole)?;
+        let after = dock.previewed()?;
+        let panes = after.tree_leaves(after.tree_of(landed)?).len();
+        Some((landed, !whole && panes > 1))
     });
     view! {
         <Dynamic
@@ -1627,9 +1654,20 @@ pub(super) fn DockJoined(dock: State, leaf: LeafId, whole: bool) -> NodeId {
             fallback={|| view! {
                 <Frame />
             }}
-        >|landed: LeafId|
-            <DockOpened dock leaf=landed />
-        </Dynamic>
+        >|(landed, beside_others): (LeafId, bool)| {
+            let dock = dock;
+            let opened = view! {
+                <DockOpened dock leaf=landed />
+            };
+            match beside_others {
+                false => opened,
+                true => view! {
+                    <Canvas arrangement={dock.arranged_after(landed)}>
+                        <CanvasItem arranged={leaf_key(landed)}>{opened}</CanvasItem>
+                    </Canvas>
+                },
+            }
+        }</Dynamic>
     }
 }
 
