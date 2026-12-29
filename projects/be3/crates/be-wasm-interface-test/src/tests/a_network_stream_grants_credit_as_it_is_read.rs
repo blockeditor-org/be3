@@ -26,7 +26,8 @@ fn a_network_stream_grants_credit_as_it_is_read() {
         std::pin::Pin::new(&mut writable).poll(&mut std::task::Context::from_waker(&waker));
     assert_eq!(polled, std::task::Poll::Pending);
 
-    for pages in 0..STREAM_WINDOW / 2 - 1 {
+    // Room is given back as the next is asked for, once half of it was read.
+    for pages in 0..STREAM_WINDOW / 2 {
         assert_eq!(
             poll(&mut books.recv()),
             std::task::Poll::Ready(Some(title(pages)))
@@ -38,7 +39,7 @@ fn a_network_stream_grants_credit_as_it_is_read() {
 
     assert_eq!(
         poll(&mut books.recv()),
-        std::task::Poll::Ready(Some(title(STREAM_WINDOW / 2 - 1)))
+        std::task::Poll::Ready(Some(title(STREAM_WINDOW / 2)))
     );
     assert!(!woken.0.load(std::sync::atomic::Ordering::SeqCst));
     pipe.pump();
@@ -49,7 +50,7 @@ fn a_network_stream_grants_credit_as_it_is_read() {
 
     stream.finish(&mut pipe.server.lock());
     pipe.pump();
-    for pages in STREAM_WINDOW / 2..sent {
+    for pages in STREAM_WINDOW / 2 + 1..sent {
         assert_eq!(
             poll(&mut books.recv()),
             std::task::Poll::Ready(Some(title(pages)))

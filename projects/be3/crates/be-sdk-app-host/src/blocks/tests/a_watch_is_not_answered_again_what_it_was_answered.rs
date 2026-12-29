@@ -8,8 +8,8 @@ fn a_watch_is_not_answered_again_what_it_was_answered() {
     call(
         &mut store,
         INSTANCE,
-        Call::BlockWatchNew {
-            resource: wire::BlockWatch(5),
+        Call::Watch {
+            stream: be_sdk_api::ops::Producer::new(5),
             subject,
         },
     );

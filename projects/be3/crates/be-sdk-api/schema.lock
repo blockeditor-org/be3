@@ -24,39 +24,27 @@ struct AccessListing
   5 host
   6 offered
 
-struct AccountLinkBaseWatchNewArgs
+struct AccountLinkBaseArgs
 
-struct AccountLinkBaseWatchNextArgs
+struct AccountMutesArgs
 
-struct AccountMutesWatchNewArgs
+struct AccountPreferenceSourcesArgs
 
-struct AccountMutesWatchNextArgs
-
-struct AccountPreferenceSourcesWatchNewArgs
-
-struct AccountPreferenceSourcesWatchNextArgs
-
-struct AccountPushDeviceWatchNewArgs
-
-struct AccountPushDeviceWatchNextArgs
+struct AccountPushDeviceArgs
 
 enum AccountRole
   1 Member
   2 Administrator
   3 Guest
 
-struct AccountRoleWatchNewArgs
-
-struct AccountRoleWatchNextArgs
+struct AccountRoleArgs
 
 struct AccountStorage
   1 held
   2 pending
   3 quota
 
-struct AccountStorageUsageWatchNewArgs
-
-struct AccountStorageUsageWatchNextArgs
+struct AccountStorageUsageArgs
 
 struct Action
   1 id
@@ -331,11 +319,6 @@ struct BlocksActArgs
   1 block
   2 command
 
-struct BlocksBlockWatchNewArgs
-  1 subject
-
-struct BlocksBlockWatchNextArgs
-
 struct BlocksCreateBlockArgs
   1 block
   2 block_type
@@ -362,16 +345,15 @@ struct BlocksReplicaNewArgs
 struct BlocksReplicaSendArgs
   1 frame
 
-struct BlocksSearchWatchNewArgs
+struct BlocksSearchArgs
   1 text
   2 within
   3 types
 
-struct BlocksSearchWatchNextArgs
+struct BlocksShowRequestsArgs
 
-struct BlocksShowRequestsNewArgs
-
-struct BlocksShowRequestsNextArgs
+struct BlocksWatchArgs
+  1 subject
 
 struct BlocksWriteContentArgs
   1 block
@@ -532,9 +514,7 @@ enum ConflictSide
   3 Theirs
   4 Merged
 
-struct ContactsContactsWatchNewArgs
-
-struct ContactsContactsWatchNextArgs
+struct ContactsContactsArgs
 
 struct CopiedItems
   1 copy
@@ -550,9 +530,7 @@ struct CustomAction
   1 id
   2 description
 
-struct DebugDebugTemplatesWatchNewArgs
-
-struct DebugDebugTemplatesWatchNextArgs
+struct DebugDebugTemplatesArgs
 
 struct DebugPerformanceArgs
   1 group
@@ -583,13 +561,9 @@ struct DialogRequest
   1 block
   2 dialog
 
-struct DisplaysDesktopBarWatchNewArgs
+struct DisplaysDesktopBarArgs
 
-struct DisplaysDesktopBarWatchNextArgs
-
-struct DisplaysDisplaysWatchNewArgs
-
-struct DisplaysDisplaysWatchNextArgs
+struct DisplaysDisplaysArgs
 
 enum DockAlign
   1 Start
@@ -1083,9 +1057,7 @@ enum EndingAnswer
   1 Cancel
   2 EndNow
 
-struct EpaperEpaperWatchNewArgs
-
-struct EpaperEpaperWatchNextArgs
+struct EpaperEpaperArgs
 
 struct EpaperRefreshArgs
 
@@ -1190,9 +1162,7 @@ struct HostDisplay
   9 scale
   10 default_scale
 
-struct HostFontsWatchNewArgs
-
-struct HostFontsWatchNextArgs
+struct HostFontsArgs
 
 struct HostFrameNeededArgs
   1 for_another_app
@@ -1202,9 +1172,7 @@ struct HostImage
   2 height
   3 rgba
 
-struct HostInputNewArgs
-
-struct HostInputNextArgs
+struct HostInputArgs
 
 struct HostLaidOutArgs
   1 commit
@@ -1230,9 +1198,7 @@ struct HostPreferenceSources
   2 developer
   3 effects
 
-struct HostPreferencesWatchNewArgs
-
-struct HostPreferencesWatchNextArgs
+struct HostPreferencesArgs
 
 struct HostProgram
   1 id
@@ -1368,9 +1334,7 @@ struct HostTrayItem
   6 item_is_menu
   7 menu
 
-struct HostUtcOffsetWatchNewArgs
-
-struct HostUtcOffsetWatchNextArgs
+struct HostUtcOffsetArgs
 
 enum HostView
   1 Window
@@ -1421,29 +1385,19 @@ struct InputCapture
   1 held
   2 chord
 
-struct InputInputCaptureWatchNewArgs
+struct InputInputCaptureArgs
 
-struct InputInputCaptureWatchNextArgs
+struct InputInputDevicesArgs
 
-struct InputInputDevicesWatchNewArgs
+struct InputInputReachArgs
 
-struct InputInputDevicesWatchNextArgs
-
-struct InputInputReachWatchNewArgs
-
-struct InputInputReachWatchNextArgs
-
-struct InputKeyboardLayoutsWatchNewArgs
-
-struct InputKeyboardLayoutsWatchNextArgs
+struct InputKeyboardLayoutsArgs
 
 struct InputReach
   1 keyboard
   2 middle_click_paste
 
-struct InputRemapsWatchNewArgs
-
-struct InputRemapsWatchNextArgs
+struct InputRemapsArgs
 
 struct InputSwitchLayoutArgs
   1 index
@@ -1517,9 +1471,7 @@ struct MediaLevels
   4 outputs
   5 default_output
 
-struct MediaMediaWatchNewArgs
-
-struct MediaMediaWatchNextArgs
+struct MediaMediaArgs
 
 enum MediaRequest
   1 StepVolume
@@ -1763,9 +1715,7 @@ enum NotificationUrgency
   2 Normal
   3 Critical
 
-struct NotificationsNotificationsWatchNewArgs
-
-struct NotificationsNotificationsWatchNextArgs
+struct NotificationsNotificationsArgs
 
 struct NotificationsReportArgs
   1 report
@@ -1935,9 +1885,7 @@ struct PowerAvailability
   7 ending
   8 too_late
 
-struct PowerPowerWatchNewArgs
-
-struct PowerPowerWatchNextArgs
+struct PowerPowerArgs
 
 struct PowerRequestArgs
   1 action
@@ -1985,9 +1933,7 @@ struct ProgramCatalog
   2 programs
   3 shell
 
-struct ProgramsProgramsWatchNewArgs
-
-struct ProgramsProgramsWatchNextArgs
+struct ProgramsProgramsArgs
 
 struct ProgramsRequestArgs
   1 action
@@ -2216,9 +2162,7 @@ newtype ScreenId
 struct ScreenLayout
   1 screens
 
-struct ScreenLockScreenLockedWatchNewArgs
-
-struct ScreenLockScreenLockedWatchNextArgs
+struct ScreenLockScreenLockedArgs
 
 struct ScreenPlacement
   1 screen
@@ -2306,14 +2250,9 @@ struct ShellArtifactRegeneratedArgs
   2 outcome
   3 settings
 
-struct ShellBlockTypesWatchNewArgs
+struct ShellBlockTypesArgs
 
-struct ShellBlockTypesWatchNextArgs
-
-struct ShellChildStatusesWatchNewArgs
-  1 retired instance
-
-struct ShellChildStatusesWatchNextArgs
+struct ShellChildStatusesArgs
 
 struct ShellCreationCommittedArgs
   1 retired instance
@@ -2324,15 +2263,9 @@ enum ShellDialog
   2 Export
   3 Close
 
-struct ShellEditorContextWatchNewArgs
-  1 retired instance
+struct ShellEditorContextArgs
 
-struct ShellEditorContextWatchNextArgs
-
-struct ShellEditorEventsWatchNewArgs
-  1 retired instance
-
-struct ShellEditorEventsWatchNextArgs
+struct ShellEditorEventsArgs
 
 enum ShellMessage
   1 retired Menu
@@ -2548,9 +2481,7 @@ enum TrayToggle
   2 Check
   3 Radio
 
-struct TrayTrayWatchNewArgs
-
-struct TrayTrayWatchNextArgs
+struct TrayTrayArgs
 
 struct Tree
   1 root
@@ -2775,9 +2706,7 @@ struct WifiStatus
   4 networks
   5 failed
 
-struct WifiWifiWatchNewArgs
-
-struct WifiWifiWatchNextArgs
+struct WifiWifiArgs
 
 enum WindowKind
   1 Window
@@ -2830,42 +2759,40 @@ struct WindowResizeBegin
 struct WindowsEndProgramArgs
   1 window
 
-struct WindowsOpenProgramsWatchNewArgs
-
-struct WindowsOpenProgramsWatchNextArgs
+struct WindowsOpenProgramsArgs
 
 struct WindowsPickArgs
   1 id
   2 launch
 
-struct WindowsPickableWindowsWatchNewArgs
+struct WindowsPickableWindowsArgs
 
-struct WindowsPickableWindowsWatchNextArgs
-
-struct WindowsPicksWindowsWatchNewArgs
-
-struct WindowsPicksWindowsWatchNextArgs
+struct WindowsPicksWindowsArgs
 
 struct WindowsUnpickArgs
   1 window
 
-struct WindowsWindowsWatchNewArgs
-
-struct WindowsWindowsWatchNextArgs
+struct WindowsWindowsArgs
 
 interface account
-  1 role_watch.new
-  2 role_watch.next
-  3 link_base_watch.new
-  4 link_base_watch.next
-  5 preference_sources_watch.new
-  6 preference_sources_watch.next
-  7 storage_usage_watch.new
-  8 storage_usage_watch.next
-  9 push_device_watch.new
-  10 push_device_watch.next
-  11 mutes_watch.new
-  12 mutes_watch.next
+  1 retired role_watch.new
+  2 retired role_watch.next
+  3 retired link_base_watch.new
+  4 retired link_base_watch.next
+  5 retired preference_sources_watch.new
+  6 retired preference_sources_watch.next
+  7 retired storage_usage_watch.new
+  8 retired storage_usage_watch.next
+  9 retired push_device_watch.new
+  10 retired push_device_watch.next
+  11 retired mutes_watch.new
+  12 retired mutes_watch.next
+  13 role
+  14 link_base
+  15 preference_sources
+  16 storage_usage
+  17 push_device
+  18 mutes
 
 interface app
   1 editor.new
@@ -2887,56 +2814,68 @@ interface blocks
   1 replica.new
   2 replica.frames
   3 replica.send
-  4 block_watch.new
-  5 block_watch.next
-  6 search_watch.new
-  7 search_watch.next
-  8 show_requests.new
-  9 show_requests.next
+  4 retired block_watch.new
+  5 retired block_watch.next
+  6 retired search_watch.new
+  7 retired search_watch.next
+  8 retired show_requests.new
+  9 retired show_requests.next
   10 open_block
   11 act
   12 create_block
   13 write_content
   14 create_block_of_file
+  15 watch
+  16 search
+  17 show_requests
 
 interface contacts
-  1 contacts_watch.new
-  2 contacts_watch.next
+  1 retired contacts_watch.new
+  2 retired contacts_watch.next
+  3 contacts
 
 interface debug
-  1 debug_templates_watch.new
-  2 debug_templates_watch.next
+  1 retired debug_templates_watch.new
+  2 retired debug_templates_watch.next
   3 performance
   4 simulate_access
+  5 debug_templates
 
 interface displays
-  1 displays_watch.new
-  2 displays_watch.next
-  3 desktop_bar_watch.new
-  4 desktop_bar_watch.next
+  1 retired displays_watch.new
+  2 retired displays_watch.next
+  3 retired desktop_bar_watch.new
+  4 retired desktop_bar_watch.next
   5 retired screen_input_watch.new
   6 retired screen_input_watch.next
   7 retired set_screen_input
+  8 displays
+  9 desktop_bar
 
 interface epaper
-  1 epaper_watch.new
-  2 epaper_watch.next
+  1 retired epaper_watch.new
+  2 retired epaper_watch.next
   3 refresh
+  4 epaper
 
 interface host
-  1 preferences_watch.new
-  2 preferences_watch.next
-  3 utc_offset_watch.new
-  4 utc_offset_watch.next
-  5 fonts_watch.new
-  6 fonts_watch.next
-  7 input.new
-  8 input.next
+  1 retired preferences_watch.new
+  2 retired preferences_watch.next
+  3 retired utc_offset_watch.new
+  4 retired utc_offset_watch.next
+  5 retired fonts_watch.new
+  6 retired fonts_watch.next
+  7 retired input.new
+  8 retired input.next
   9 connect
   10 layout
   11 laid_out
   12 frame_needed
   13 missing_characters
+  14 preferences
+  15 utc_offset
+  16 fonts
+  17 input
 
 interface host_services
   1 revision_preview.new
@@ -2973,22 +2912,28 @@ interface host_services
   32 step_changes
 
 interface input
-  1 input_devices_watch.new
-  2 input_devices_watch.next
-  3 remaps_watch.new
-  4 remaps_watch.next
-  5 input_capture_watch.new
-  6 input_capture_watch.next
-  7 input_reach_watch.new
-  8 input_reach_watch.next
-  9 keyboard_layouts_watch.new
-  10 keyboard_layouts_watch.next
+  1 retired input_devices_watch.new
+  2 retired input_devices_watch.next
+  3 retired remaps_watch.new
+  4 retired remaps_watch.next
+  5 retired input_capture_watch.new
+  6 retired input_capture_watch.next
+  7 retired input_reach_watch.new
+  8 retired input_reach_watch.next
+  9 retired keyboard_layouts_watch.new
+  10 retired keyboard_layouts_watch.next
   11 switch_layout
+  12 input_devices
+  13 remaps
+  14 input_capture
+  15 input_reach
+  16 keyboard_layouts
 
 interface media
-  1 media_watch.new
-  2 media_watch.next
+  1 retired media_watch.new
+  2 retired media_watch.next
   3 request
+  4 media
 
 interface network
   1 fetch.new
@@ -2997,27 +2942,31 @@ interface network
   4 open_url
 
 interface notifications
-  1 notifications_watch.new
-  2 notifications_watch.next
+  1 retired notifications_watch.new
+  2 retired notifications_watch.next
   3 report
+  4 notifications
 
 interface paintings
   1 paintings
 
 interface power
-  1 power_watch.new
-  2 power_watch.next
+  1 retired power_watch.new
+  2 retired power_watch.next
   3 request
   4 answer_ending
+  5 power
 
 interface programs
-  1 programs_watch.new
-  2 programs_watch.next
+  1 retired programs_watch.new
+  2 retired programs_watch.next
   3 request
+  4 programs
 
 interface screen_lock
-  1 screen_locked_watch.new
-  2 screen_locked_watch.next
+  1 retired screen_locked_watch.new
+  2 retired screen_locked_watch.next
+  3 screen_locked
 
 interface shell
   1 retired audio_status_watch.new
@@ -3027,40 +2976,50 @@ interface shell
   5 retired web_view.reload
   6 retired web_view.focus_host
   7 retired web_view.next_events
-  8 child_statuses_watch.new
-  9 child_statuses_watch.next
-  10 block_types_watch.new
-  11 block_types_watch.next
+  8 retired child_statuses_watch.new
+  9 retired child_statuses_watch.next
+  10 retired block_types_watch.new
+  11 retired block_types_watch.next
   12 tell
-  13 editor_context_watch.new
-  14 editor_context_watch.next
-  15 editor_events_watch.new
-  16 editor_events_watch.next
+  13 retired editor_context_watch.new
+  14 retired editor_context_watch.next
+  15 retired editor_events_watch.new
+  16 retired editor_events_watch.next
   17 creation_committed
   18 artifact_regenerated
   19 opening
+  20 child_statuses
+  21 editor_context
+  22 editor_events
+  23 block_types
 
 interface tray
-  1 tray_watch.new
-  2 tray_watch.next
+  1 retired tray_watch.new
+  2 retired tray_watch.next
   3 request
+  4 tray
 
 interface wifi
-  1 wifi_watch.new
-  2 wifi_watch.next
+  1 retired wifi_watch.new
+  2 retired wifi_watch.next
   3 request
+  4 wifi
 
 interface windows
-  1 windows_watch.new
-  2 windows_watch.next
-  3 open_programs_watch.new
-  4 open_programs_watch.next
-  5 picks_windows_watch.new
-  6 picks_windows_watch.next
-  7 pickable_windows_watch.new
-  8 pickable_windows_watch.next
+  1 retired windows_watch.new
+  2 retired windows_watch.next
+  3 retired open_programs_watch.new
+  4 retired open_programs_watch.next
+  5 retired picks_windows_watch.new
+  6 retired picks_windows_watch.next
+  7 retired pickable_windows_watch.new
+  8 retired pickable_windows_watch.next
   9 retired super_kept_watch.new
   10 retired super_kept_watch.next
   11 pick
   12 unpick
   13 end_program
+  14 windows
+  15 open_programs
+  16 picks_windows
+  17 pickable_windows

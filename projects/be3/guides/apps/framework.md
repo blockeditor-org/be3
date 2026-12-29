@@ -153,7 +153,7 @@ another of the module's views carries that view as `over`.
 
 ## Fonts
 
-An app opens no font file: the host sends its fonts (`fonts-watch`) as soon as
+An app opens no font file: the host sends its fonts (the `fonts` watch) as soon as
 the app connects, and be-sdk-beui-platform keeps one `FontLibrary` for every
 context of the app (`be_sdk_beui::context()` for painting outside the views,
 as the canvas's export does). A character no font covers is reported back and

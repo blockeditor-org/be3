@@ -55,8 +55,8 @@ pub trait RaisedTargets {
     fn leave(&mut self, block: Uuid);
     /// Keeps hosting `block` after its editors close, or no longer (Keep hosting).
     fn keep_hosting(&mut self, block: Uuid, keep: bool);
-    /// The artifacts the editor `from` (the root's instance and the editor) watches now
-    /// (`artifact-watch`).
+    /// The blocks the editor `from` (the root's instance and the editor) watches the
+    /// `artifact` of now.
     fn watch_artifacts(&mut self, from: (u64, u64), blocks: Vec<Uuid>);
     /// How making an artifact again went, as the exporter `from` answered.
     fn artifact_outcome(&mut self, from: (u64, u64), outcome: Result<(), String>);

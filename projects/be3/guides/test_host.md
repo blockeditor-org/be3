@@ -33,8 +33,7 @@ its interface's `METHODS`), and each op's `Start` frame carries its method's, wh
 is what a relay reads, so a host tells the ops of interfaces it knows nothing of apart:
 **awaited**, the default, counts until answered; **standing**
 (`#[standing]` on an `#[interface]` method, and every
-resource's constructor and `*Watch`'s `next`, so a resource named `*Watch` that is not shaped as
-a watch is refused) never holds up settle; **told** (an `fn` that answers nothing) is open on
+resource's constructor) and **watched** (an `fn` that answers `Watch<T>`) never hold up settle; **told** (an `fn` that answers nothing) is open on
 neither side. Settled is: no step to run or
 running, no awaited op open, no timer due, no completion held, and a frame asking for no other.
 

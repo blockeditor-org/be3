@@ -5,7 +5,7 @@ use super::*;
 /// Whether `ends` may open the shell's own watch now: opened, answered nothing yet.
 fn opens_the_shell_s(ends: &mut Ends) -> bool {
     let windows = be_sdk_app_host::published::watching(be_sdk_api::WindowsWatch::OPEN).unwrap();
-    ends.start(None, windows.open, Vec::new());
+    ends.start(None, windows.id, Vec::new());
     ends.completed().is_empty()
 }
 

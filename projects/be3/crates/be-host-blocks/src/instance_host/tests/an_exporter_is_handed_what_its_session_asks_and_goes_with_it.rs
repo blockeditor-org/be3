@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use be_block_graph::BlockParent;
 use be_sdk_api::ops::guest::{Executor, spawn, with_parent};
-use be_sdk_api::shell::guest::{self as shell, EditorEventsWatch};
+use be_sdk_api::shell::guest as shell;
 use be_sdk_api::shell_types::EditorEvent;
 use be_wasm_sandbox_api::held::guest::Held;
 
@@ -67,8 +67,8 @@ fn exporter_app(remade: Rc<Cell<usize>>) -> Executor {
         spawn(async move {
             let held = Held::new("editor".to_owned());
             let editor = held.op();
-            let watch = with_parent(editor, EditorEventsWatch::new);
-            while let Ok(events) = watch.next().await {
+            let mut watch = with_parent(editor, shell::editor_events);
+            while let Some(events) = watch.recv().await {
                 for event in events {
                     if let EditorEvent::RegenerateArtifact(settings) = event {
                         remade.set(remade.get() + 1);
