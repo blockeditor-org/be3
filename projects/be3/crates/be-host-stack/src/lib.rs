@@ -909,8 +909,8 @@ pub fn installed_for(account: Uuid, organization: Uuid) -> bool {
 
 /// Stops the stack. It first waits, as a flush does and no longer, for the server to order the
 /// edits on their way to it, which closing the connection would lose. Then it closes the
-/// connection so whatever the worker waits on fails at once, and the worker keeps what open
-/// replicas hold as local commits. Returns without waiting for the worker; the next stack's
+/// connection so whatever the worker waits on fails at once, and the worker carries out what still
+/// waits its turn, offline, and keeps what open replicas hold as local commits. Returns without waiting for the worker; the next stack's
 /// worker waits for it (use `stop_and_wait` where the process ends or its files go).
 pub fn stop() {
     let running = stack()
