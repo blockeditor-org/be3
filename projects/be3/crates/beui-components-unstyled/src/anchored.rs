@@ -98,9 +98,9 @@ pub fn Anchored(
     #[prop(default = LayerPolicy::BlocksAll)] policy: Prop<LayerPolicy>,
     #[prop(default = None)] trigger: Prop<Option<NodeRef>>,
     #[prop(default = NodeRef::new())] overlay: NodeRef,
-    /// Told whether it is open as what lies beside its anchor, rather than as a sheet.
+    /// Told whether it is open as a sheet, rather than as what lies beside its anchor.
     #[prop(default = create_signal(false))]
-    dropped: Signal<bool>,
+    raised: Signal<bool>,
     #[prop(children)] face: RenderFn<PopupHandle, NodeId>,
 ) -> DynamicSegment<ListItem> {
     let built = create_signal(false);
@@ -119,7 +119,7 @@ pub fn Anchored(
                 policy
                 trigger
                 overlay
-                dropped
+                raised
                 face
             />
         </Show>
@@ -149,7 +149,7 @@ pub(crate) fn AnchoredLayer(
     policy: Prop<LayerPolicy>,
     trigger: Prop<Option<NodeRef>>,
     overlay: NodeRef,
-    dropped: Signal<bool>,
+    raised: Signal<bool>,
     face: RenderFn<PopupHandle, NodeId>,
 ) -> NodeId {
     let gone = Callback::new(move |()| {
@@ -181,18 +181,14 @@ pub(crate) fn AnchoredLayer(
             SheetWhen::Never => false,
         }
     });
-    let lies_beside = create_memo(move || !as_sheet.get() && open.get());
+    let dropped = create_memo(move || !as_sheet.get() && open.get());
+    let sheet_open = create_memo(move || as_sheet.get() && open.get());
     create_effect(move || {
-        let lies_beside = lies_beside.get();
-        untrack(|| dropped.set(lies_beside));
+        let sheet_open = sheet_open.get();
+        untrack(|| raised.set(sheet_open));
     });
-    let raised = create_memo(move || as_sheet.get() && open.get());
     let anchor = create_memo(move || at_point(anchor.get(), at.get()));
-    let beside = PopupHandle::beside(
-        anchor,
-        lies_beside,
-        Callback::new(move |()| open.set(false)),
-    );
+    let beside = PopupHandle::beside(anchor, dropped, Callback::new(move |()| open.set(false)));
     let dropdown = view! {
         <Overlay
             @node_ref=&overlay
@@ -204,7 +200,7 @@ pub(crate) fn AnchoredLayer(
             trigger
             pointer={beside.pointer}
             beak
-            open={lies_beside}
+            open={dropped}
             dismissable={dismissable}
             on_dismiss={move |_: Dismiss| beside.close.call(())}
             content={move || face.call(beside)}
@@ -219,7 +215,7 @@ pub(crate) fn AnchoredLayer(
         <Overlays>
             {dropdown}
             <Show value={as_sheet}>|| {
-                face.call(PopupHandle { sheet: true, open: raised, ..beside })
+                face.call(PopupHandle { sheet: true, open: sheet_open, ..beside })
             }</Show>
         </Overlays>
     }
