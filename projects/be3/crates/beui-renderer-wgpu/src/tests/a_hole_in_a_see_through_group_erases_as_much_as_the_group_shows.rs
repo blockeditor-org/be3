@@ -1,18 +1,4 @@
 use super::*;
-use beui_core::base::embed::EmbedSlot;
-use beui_core::current::with_document;
-use beui_view::primitives::*;
-
-/// Leaves its rect to what the host shows behind the surface.
-#[component]
-fn Hole() -> NodeId {
-    let state = EmbedSlot::new().0.value();
-    with_document(move |document| {
-        let embed = document.create_embed(state);
-        document.set_embed_punch(embed, true);
-        embed.id()
-    })
-}
 
 /// A hole in a see-through group clears the group's own shapes, and as much of what is beneath
 /// as the group is opaque. One after the group cuts through both.

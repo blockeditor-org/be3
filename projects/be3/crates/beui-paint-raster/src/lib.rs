@@ -373,7 +373,7 @@ fn push_round(canvas: &mut Cpu<'_>, round: Round) {
     canvas.set_transform(turned(round.turn));
     canvas.push_clip_path(&beui_vello::rounded_path(
         beui_vello::rect(round.rect),
-        [round.radius; 4],
+        round.radii,
     ));
     canvas.set_transform(Affine::IDENTITY);
 }

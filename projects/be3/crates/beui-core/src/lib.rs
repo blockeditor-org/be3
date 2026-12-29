@@ -52,6 +52,7 @@ pub mod program;
 mod requests;
 
 pub mod rescaled;
+pub mod round;
 mod scale;
 pub mod screen_simulation;
 pub mod sight;
