@@ -1993,6 +1993,7 @@ impl Children {
         }
         self.docks = docks;
         self.note_bars();
+        self.note_page_tops();
         let _ = sweep_apps(embedding);
     }
 
