@@ -438,6 +438,13 @@ impl DockHostLayout {
             .filter(|window| !matches!(window.opens, DockWindowOpening::At(_)))
             .filter_map(|window| Some((next.surface_by_key(&window.key)?, window.opens)))
             .collect();
+        let front = next.stacked_tab();
+        if front.is_some_and(|front| !current.contains(front))
+            && let Some(dock) = self.inner().dock.get().and_then(|dock| dock.try_get())
+            && let Some(half) = dock.take_reopening()
+        {
+            next.put_beside_half(&current, half);
+        }
         next.adopt_bars(&current, &structure.likes);
         let hosts: Vec<TabId> = structure.hosts.iter().map(|(host, _, _)| *host).collect();
         let held = self.inner().hosts;
@@ -483,6 +490,7 @@ impl DockHostLayout {
                 }
             }
             let tabs = state.all_tabs();
+            let shown = state.shown_tabs(mode);
             DockHosted {
                 tabs: tabs.clone(),
                 focused: state.focused_or_host(),
@@ -490,7 +498,7 @@ impl DockHostLayout {
                 visible: tabs
                     .iter()
                     .copied()
-                    .filter(|tab| state.is_shown(*tab, mode) || lingering.contains(tab))
+                    .filter(|tab| shown.contains(tab) || lingering.contains(tab))
                     .collect(),
                 fullscreen: state.fullscreen(),
                 mode,
