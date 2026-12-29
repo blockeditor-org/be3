@@ -53,6 +53,8 @@ pub(crate) struct MenuRoot {
     /// Whether what it opens is built.
     built: Signal<bool>,
     pub(crate) open: Binding<bool>,
+    /// Whether it is open beside what opened it, rather than as a sheet.
+    dropped: Signal<bool>,
     origin: Origin,
     /// What the popup hangs from: the trigger, or what a context menu opens over.
     pub(crate) anchor: NodeRef,
@@ -75,6 +77,7 @@ impl MenuRoot {
             items: items.into_run(),
             built,
             open,
+            dropped: create_signal(false),
             origin,
             anchor: NodeRef::new(),
             triggered: Placed::new(),
@@ -89,6 +92,7 @@ impl MenuRoot {
     }
 
     pub(crate) fn trigger(&self) -> Trigger {
+        let dropped = self.dropped;
         if let Origin::Over(from) = self.origin {
             let (open, node) = (self.open, NodeRef::new());
             let here = OpenedFrom::Button(node);
@@ -99,12 +103,14 @@ impl MenuRoot {
             };
             return Trigger {
                 open: Binding::new(shown, toggle),
+                dropped: create_memo(move || shown.get() && dropped.get()),
                 node,
             };
         }
         self.triggered.add();
         Trigger {
             open: self.open,
+            dropped: create_memo(move || dropped.get()),
             node: self.anchor,
         }
     }
@@ -192,6 +198,7 @@ pub fn MenuPopup(
         triggered,
         focusing,
         built,
+        dropped,
         ..
     } = root.clone();
     let overlay = overlay.unwrap_or(root.overlay);
@@ -232,6 +239,7 @@ pub fn MenuPopup(
                 policy=LayerPolicy::BlocksAll
                 trigger={trigger.clone()}
                 overlay
+                dropped
                 face
             />
         </Show>
