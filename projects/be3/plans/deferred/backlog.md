@@ -43,6 +43,41 @@ references. Until this lands, documents merge as whole bytes (`merge3`), not by 
 
 Set aside by the owner.
 
+## The search index's commits
+
+- **Each version of a long text has all of it indexed again.** While someone types, each version
+  saved has the stack read the block's whole text (up to `MAX_TEXT`), split and fold every word, and
+  write and seal a segment holding all its terms, so one letter in 1 MB of Rust costs about 16 to
+  20 ms, in steps of about 4 ms. An index by changed pieces needs the text's documents to be
+  pieces that stay where they are as the text around them changes (as the text's stored parts do),
+  each keyed by its content, positions counted within a piece, and a search for words side by side
+  that looks across the edge of two. It needs `search-text` to answer which pieces changed since the
+  head the index holds, and the entry below, or every piece's entry is written again. Done when: a
+  letter in 1 MB of text indexes a number of bytes that does not grow with the text, held by a test.
+- **Each commit lists every object of the index again.** A publish writes a `commit_objects` row
+  for every object of its commit and deletes those of the commit it replaces in its retention slot
+  (`thin_history`), whatever it changed. For an index of 457 objects in an organization of 2,000
+  blocks that is about 4.5 ms of a publish's 20 ms, and at 20,000 blocks 7 of 27 (release build,
+  December 2026), where writing four rows takes 0.2 ms. It needs a commit to take over the rows of
+  the one it replaces, so the retention planned before anything is written, and rows keyed by
+  something both commits name. Parked until measured to hurt. Done when: a publish writes only what
+  differs between its commit and the ones it adds to and replaces, with a test that bounds the
+  rows written per publish by what the publish changed.
+- **An edit of one row writes an entry for every row.** A table entry holds the newest commit its
+  document was seen at, so with each edit of a database all its documents are put again, though the
+  text of only the changed ones is indexed: with 10,001 rows about 50 ms on the stack's thread, with
+  the whole table read, sealed and sent. The rows cannot just be left out: a merge keeps the entry of
+  the newest commit per document (`Index::merge`), so a lagging device's older entry or removal of a
+  row that was changed and changed back would win over the unchanged one. The index has to hold the
+  commit each block was seen at once, and an entry only the commit its text came from; `apply` then
+  writes the entries whose text or source changed and the removals, and a merge takes a block's
+  entries from the side that saw the later commit of it. A log's documents (`log_puts`) are put
+  one by one as of their own arrival and stay compared one by one. It changes the index's format,
+  which is not to be frozen (projects/be3/plans/freezing_block_types.md: an index is made again), so
+  it can come at any time. Done when: an edit of one row writes a number of entries that does not
+  grow with the rows, and a merge with a device that lags keeps the newer block's rows, a row changed
+  and changed back and a row removed and undone among them, with tests.
+
 ## Whole-content replacements
 
 - **A replacement that keeps undo.** A whole-content `Replace` (`FromEditor::Replace`: a
