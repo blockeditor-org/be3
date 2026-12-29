@@ -29,7 +29,7 @@ fn an_edit_to_a_block_made_editable_again_after_its_edits_were_discarded_lands_o
             .iter()
             .any(|unsent| unsent.block == block && unsent.refused.is_none())
     });
-    crate::discard_unsent(block);
+    discard_listed(block);
     wait_until("discarded the unsent edits and closed the block", |held| {
         !held.unsent.iter().any(|unsent| unsent.block == block) && !held.blocks.contains_key(&block)
     });

@@ -141,6 +141,7 @@ mod a_creation_set_aside_expires_only_where_a_summary_says_access_is_lost;
 mod a_creation_the_disk_refuses_leaves_nothing_and_can_be_made_again;
 mod a_creation_the_server_refuses_is_set_aside_and_nothing_waits_behind_it;
 mod a_creation_waiting_as_its_scope_is_outdated_goes_up_under_a_new_epoch;
+mod a_damaged_creation_the_server_took_unheard_is_settled_not_discarded;
 mod a_damaged_note_of_an_object_goes_and_the_device_opens;
 mod a_data_key_a_revoked_member_makes_up_is_never_written_under;
 mod a_debug_print_shows_no_key;
@@ -229,6 +230,7 @@ mod a_listed_block_this_device_may_no_longer_know_of_is_left_out_offline;
 mod a_listing_answered_before_a_creation_sent_meanwhile_keeps_the_block;
 mod a_listing_answered_before_a_refused_move_keeps_the_block_where_it_is;
 mod a_local_account_keeps_what_it_makes_as_final_with_no_server;
+mod a_local_account_says_what_waits_damaged_and_loses_no_block_to_it;
 mod a_local_accounts_block_whose_summary_does_not_read_is_not_missing;
 mod a_local_accounts_key_that_does_not_read_closes_what_it_opens;
 mod a_local_accounts_log_is_numbered_on_the_device;
@@ -329,6 +331,7 @@ mod a_revocation_above_commits_to_the_logs_below_however_its_subject_races_it;
 mod a_revocation_the_server_makes_is_signed_into_the_log_by_a_manager;
 mod a_save_keeps_defined_metadata_it_does_not_know_and_drops_stale_derived_metadata;
 mod a_save_under_an_epoch_the_log_outdates_rotates_first;
+mod a_save_under_way_as_what_waits_is_discarded_as_damaged_is_dropped_with_it;
 mod a_save_whose_references_only_come_in_another_order_makes_no_head;
 mod a_seal_replaced_as_a_new_phrase_is_taken_is_never_put_back;
 mod a_seal_that_leaves_out_a_new_child_makes_a_head_though_it_changes_nothing;
@@ -450,6 +453,7 @@ mod another_blocks_key_named_as_current_is_refused;
 mod commits_made_offline_by_a_fast_clock_are_sent_once_the_device_connects;
 mod contacts_keep_sharing_after_one_of_them_takes_a_new_recovery_phrase;
 mod contents_read_together_match_what_each_block_saved;
+mod damage_to_what_waits_and_to_edits_not_saved_is_listed_once_and_goes_in_one_discard;
 mod damaged_edits_are_let_go_of_apart_from_what_was_set_aside;
 mod devices_shown_two_logs_find_the_fork_when_they_compare_heads;
 mod discarding_a_folder_the_server_never_had_discards_what_was_made_in_it;
@@ -503,6 +507,8 @@ mod what_a_block_references_is_unknown_while_only_some_of_it_is_known;
 mod what_a_policy_governs_waits_while_the_server_cannot_read_it;
 mod what_another_scope_on_the_device_names_survives_a_collection;
 mod what_changed_of_a_history_let_go_meanwhile_is_never_kept_as_the_whole;
+mod what_is_damaged_and_waits_is_discarded_with_all_that_waits_behind_it;
+mod what_is_damaged_of_a_file_set_aside_goes_without_the_file_or_what_is_in_it;
 mod what_is_in_a_folder_moved_offline_is_readable_where_it_is_and_nowhere_else;
 mod what_is_in_force_at_a_block_not_sent_yet_is_answered_from_this_device;
 mod what_is_made_in_a_block_the_server_refused_waits_aside_with_it;
@@ -1118,6 +1124,47 @@ impl RefsFile {
     fn open(&self) -> refs::RefsDb {
         refs::RefsDb::open(&self.0).unwrap()
     }
+
+    /// Has `change` made to the operation of `block` that waits `nth`, of those that name it, as
+    /// the file holds it: an enum's one field, the key of its kind first. For a file no device has
+    /// open.
+    fn change_waiting(&self, block: Uuid, nth: u32, change: impl FnOnce(&mut [u8])) {
+        let database = rusqlite::Connection::open(&self.0).unwrap();
+        let outbox = refs::Table::Outbox.code();
+        let (key, mut value): (Vec<u8>, Vec<u8>) = database
+            .query_row(
+                "SELECT key, value FROM refs WHERE kind = ?1 AND instr(value, ?2) > 0
+                 ORDER BY key LIMIT 1 OFFSET ?3",
+                rusqlite::params![outbox, block.as_bytes(), nth],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        // It ends the row, after its length: one byte up to 0xfc, else one that says how many hold
+        // it (`be_wasm_schema`).
+        let of = value.windows(16).position(|at| at == block.as_bytes());
+        let rest = |at: usize| value.len() - at;
+        let starts = |at: &usize| match value[at - 3..*at] {
+            [0xfd, low, high] => usize::from(u16::from_le_bytes([low, high])) == rest(*at),
+            [_, _, length] => length <= 0xfc && usize::from(length) == rest(*at),
+            _ => false,
+        };
+        let operation = (of.unwrap() + 18..value.len())
+            .find(starts)
+            .expect("the operation ends its row");
+        change(&mut value[operation..]);
+        database
+            .execute(
+                "UPDATE refs SET value = ?2 WHERE kind = ?1 AND key = ?3",
+                rusqlite::params![outbox, value, key],
+            )
+            .unwrap();
+    }
+
+    /// Has the operation of `block` that waits `nth` read in no build (`change_waiting`): it ends
+    /// before it says it does.
+    fn damage_waiting(&self, block: Uuid, nth: u32) {
+        self.change_waiting(block, nth, |operation| operation[1..].fill(0xff));
+    }
 }
 
 impl Drop for RefsFile {
@@ -1648,6 +1695,16 @@ async fn made_offline<C: BlockContent>(
         .await
         .unwrap()
         .id
+}
+
+/// Discards what `peer` lists as not sent of `block` for what it is listed for, or as damaged where
+/// it is not listed: the blocks anything went of.
+fn discard_listed(peer: &Peer<MemoryStore>, block: Uuid) -> Vec<Uuid> {
+    let mut listed = peer.unsent().into_iter();
+    let listed = listed.find(|unsent| unsent.block == block);
+    let shown = listed.map_or(Some(crate::Unsendable::Damaged), |unsent| unsent.refused);
+    let gone = peer.discard_unsent(block, shown).unwrap().into_iter();
+    gone.map(|(block, _)| block).collect()
 }
 
 /// A note named `text` that says so, made on `device`, which is offline.

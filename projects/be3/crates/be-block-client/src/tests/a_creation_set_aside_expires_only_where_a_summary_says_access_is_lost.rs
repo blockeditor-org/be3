@@ -79,7 +79,8 @@ async fn a_creation_set_aside_expires_only_where_a_summary_says_access_is_lost()
     damage(&mut away, folder);
     let device = away.device();
     assert_eq!(lost(&device), (false, false), "not known is not lost");
-    assert!(device.expire_unsent(note).unwrap().is_empty());
+    let unsent = &device.unsent()[0];
+    assert!(device.expire_unsent(unsent).unwrap().is_empty());
     away.back(&device).await;
     device.summary(folder).await.unwrap();
     assert_eq!(device.restore_unsent(note).unwrap(), [note]);

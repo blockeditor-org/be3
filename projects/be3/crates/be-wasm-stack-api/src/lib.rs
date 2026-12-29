@@ -297,8 +297,8 @@ pub mod types {
         /// Only things said in it (a chat's messages) could not be sent: its
         /// editor sends them again, restoring does not.
         Entries,
-        /// Some of them are damaged on this device, so neither those nor what stands on them can be
-        /// sent: the block does not open until the person discards them.
+        /// Some of them are damaged on this device, so neither those nor what was changed since
+        /// can be sent, until the person discards them.
         Damaged,
     }
 
@@ -1175,8 +1175,12 @@ pub mod types {
         /// Send a block's unsent changes again.
         RestoreUnsent(BlockId),
         /// Drop a block's unsent changes for good, which the root asks the
-        /// person to confirm first.
-        DiscardUnsent(BlockId),
+        /// person to confirm first: those listed for `aside` (`unsent-edit.aside`), and none if they
+        /// are listed for something else by now.
+        DiscardUnsent {
+            block: BlockId,
+            aside: Option<SetAside>,
+        },
         /// Try again now what `opening` says it tries again by itself. What it does not, an
         /// instance started in its place does.
         TryAgain,

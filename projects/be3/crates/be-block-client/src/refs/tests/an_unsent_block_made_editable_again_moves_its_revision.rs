@@ -85,7 +85,7 @@ fn an_unsent_block_made_editable_again_moves_its_revision() {
     refs.keep_open_edits(block, OpenEdits::default(), Vec::new(), Vec::new(), true)
         .unwrap();
     let kept = refs.counts().unsent_revision;
-    refs.drop_local_edits(block).unwrap();
+    drop_local_edits(&refs, block);
     let dropped = refs.counts().unsent_revision;
     assert_ne!(dropped, kept, "its kept edits were dropped");
 

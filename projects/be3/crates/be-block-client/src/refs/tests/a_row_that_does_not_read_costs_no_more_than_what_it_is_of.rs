@@ -71,7 +71,7 @@ fn a_row_that_does_not_read_costs_no_more_than_what_it_is_of() {
         let (refs, kept) = opened(server, rows, table).unwrap();
         assert_eq!(kept, [damaged(table, block)], "{table:?} stays");
         assert_eq!(refs.unread(block), Some(Misread::Damaged), "{table:?}");
-        assert!(refs.keeps_edits(block) && refs.holds_unread(block));
+        assert!(refs.keeps_edits(block) && refs.holds_unread(block).is_some());
         let kept = damaged(table, block);
         let over = Row {
             value: Some(vec![1]),

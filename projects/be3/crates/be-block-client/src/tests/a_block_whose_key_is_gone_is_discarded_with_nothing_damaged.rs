@@ -32,5 +32,5 @@ async fn a_block_whose_key_is_gone_is_discarded_with_nothing_damaged() {
     assert!(gone > 0);
 
     let peer = local_peer_with(account, organization, &file.open(), &store);
-    assert!(peer.discard_unsent(block).unwrap().is_empty());
+    assert!(discard_listed(&peer, block).is_empty());
 }

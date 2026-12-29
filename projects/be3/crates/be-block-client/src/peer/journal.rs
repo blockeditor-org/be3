@@ -252,23 +252,6 @@ impl<S: ObjectStore> Peer<S> {
         Ok(self.refs.set_aside(block)?)
     }
 
-    /// Lets go of what is damaged of `block`'s edits no commit holds yet, as the person says, with
-    /// those that stand on it (`Refs::let_damaged_edits_go`): whether any were, so that the block
-    /// opens now.
-    pub(super) fn let_damaged_edits_go(&self, block: Uuid) -> Result<bool, ClientError> {
-        if !self.refs.edits_damaged(block) {
-            return Ok(false);
-        }
-        let kept = self.refs.open_edits(block).unwrap_or_default();
-        // Ones that do not open go with what is damaged, but for a key that is still to come.
-        let carried = match self.open_kept::<crate::KeptCarried>(block, &kept.carried) {
-            Err(error @ ClientError::Locked(_)) => return Err(error),
-            carried => carried.unwrap_or_default(),
-        };
-        let carried: Vec<u64> = carried.iter().map(|carried| carried.through).collect();
-        Ok(self.refs.let_damaged_edits_go(block, &carried)?)
-    }
-
     /// Kept edits set aside that read now: each block's count of them, left as tombstones, to
     /// be told they read and were not sent.
     pub fn read_set_aside(&self) -> Vec<(Uuid, usize)> {

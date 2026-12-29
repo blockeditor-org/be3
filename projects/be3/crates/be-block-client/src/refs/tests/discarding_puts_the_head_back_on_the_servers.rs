@@ -45,7 +45,9 @@ fn discarding_puts_the_head_back_on_the_servers() {
     }))
     .unwrap();
 
-    refs.discard_unsent(block).unwrap().expect("set aside");
+    let goes = refs.goes(block, None);
+    assert_eq!(goes.len(), 1, "set aside");
+    refs.discard(&goes, &[]).unwrap();
     assert_eq!(refs.head(block), Some(remote), "back on the server's head");
     assert!(
         refs.outbox()

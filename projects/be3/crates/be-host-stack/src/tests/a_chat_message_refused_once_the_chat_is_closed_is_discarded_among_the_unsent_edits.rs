@@ -31,7 +31,7 @@ fn a_chat_message_refused_once_the_chat_is_closed_is_discarded_among_the_unsent_
     editor.until("shows the message as not sent", |editor| {
         editor.mirror.refused().count() == 1
     });
-    crate::discard_unsent(chat);
+    discard_listed(chat);
     editor.until("let it go", |editor| editor.mirror.refused().count() == 0);
     drop(editor);
     close(chat);
