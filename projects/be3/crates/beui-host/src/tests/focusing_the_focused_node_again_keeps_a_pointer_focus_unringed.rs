@@ -59,4 +59,14 @@ fn focusing_the_focused_node_again_keeps_a_pointer_focus_unringed() {
         visible.get_untracked(),
         "moving the focus from assistive technology shows where it went"
     );
+
+    harness.frame(vec![Input::Focus(false)]);
+    harness.frame(vec![Input::Focus(true), Input::FocusVisible(false)]);
+    assert!(
+        !visible.get_untracked(),
+        "its host gave it the keyboard after a press"
+    );
+    harness.frame(vec![Input::Focus(false)]);
+    harness.frame(vec![Input::Focus(true), Input::FocusVisible(true)]);
+    assert!(visible.get_untracked(), "and now after a key");
 }

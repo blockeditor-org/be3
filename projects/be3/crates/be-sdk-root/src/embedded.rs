@@ -2435,14 +2435,15 @@ impl Embedded {
         // runs: every key, press and move is dropped, never held for when it runs
         // (projects/be3/decisions/keys_are_never_held.md).
         let running = state.run.session.running();
-        if state.failure.is_some() || (!running && !matches!(input, Input::Focus(_))) {
+        let keyboard = matches!(input, Input::Focus(_) | Input::FocusVisible(_));
+        if state.failure.is_some() || (!running && !keyboard) {
             return;
         }
         let shown = state
             .painted
             .values()
             .any(|placement| placement.surface == surface);
-        if !shown && !ends(&input) && !matches!(input, Input::Focus(_)) {
+        if !shown && !ends(&input) && !keyboard {
             return;
         }
         let Some(screen) = state
@@ -2527,7 +2528,7 @@ impl Embedded {
 /// moved, as each frame of a scroll or a pan has it: each would be drawn twice.
 fn retells(under_mouse: &mut Option<ScreenId>, screen: ScreenId, input: &Input) -> bool {
     match input {
-        Input::Focus(_) => true,
+        Input::Focus(_) | Input::FocusVisible(_) => true,
         Input::PointerMoved(_) | Input::PointerRested(_) => {
             under_mouse.replace(screen) != Some(screen)
         }
