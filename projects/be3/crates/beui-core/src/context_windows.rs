@@ -24,6 +24,19 @@ pub(crate) struct KnownWindow {
     pub(crate) scale: Option<f32>,
     pub(crate) raster: Option<f32>,
     pub(crate) origin: Option<Pos2>,
+    /// The effect its host draws under it, by name.
+    pub(crate) effect: Option<&'static str>,
+}
+
+/// What a window opens with (`Windows::expect`).
+#[derive(Clone, Copy, Debug)]
+pub struct WindowOpening {
+    pub size: Vec2,
+    pub pixels_per_point: f32,
+    /// The effect its host draws under it (`Windows::set_hosted_effect`).
+    pub effect: Option<&'static str>,
+    /// The space of its layers (`Windows::set_layer_space`).
+    pub layer_space: Option<LayerSpace>,
 }
 
 pub(crate) struct ShownWindow {
@@ -56,7 +69,6 @@ pub(crate) struct WindowsState {
     pub(crate) finger_kept: RefCell<Vec<WindowId>>,
     pub(crate) window_hosting: Cell<WindowHosting>,
     pub(crate) shows_main: Cell<bool>,
-    pub(crate) hosted_effects: RefCell<be_lib_stable_hash::HashMap<WindowId, &'static str>>,
     pub(crate) layer_spaces: RefCell<be_lib_stable_hash::HashMap<WindowId, LayerSpace>>,
     pub(crate) layer_dismissals: RefCell<Vec<u64>>,
     pub(crate) escaped: RefCell<Vec<EscapedOutput>>,
@@ -120,7 +132,6 @@ impl WindowsState {
             finger_kept: RefCell::new(Vec::new()),
             window_hosting: Cell::new(WindowHosting::None),
             shows_main: Cell::new(true),
-            hosted_effects: RefCell::new(be_lib_stable_hash::HashMap::default()),
             layer_spaces: RefCell::new(be_lib_stable_hash::HashMap::default()),
             layer_dismissals: RefCell::new(Vec::new()),
             escaped: RefCell::new(Vec::new()),
@@ -232,6 +243,7 @@ impl WindowsState {
             }
             WindowReport::Closed(window) => {
                 windows.remove(window);
+                self.set_layer_space(*window, None);
                 true
             }
             WindowReport::Focused { .. } => true,
@@ -294,15 +306,48 @@ impl WindowsState {
         }
     }
 
-    pub(crate) fn expect(&self, window: WindowId, size: Vec2, pixels_per_point: f32) {
+    pub(crate) fn expect(&self, window: WindowId, opening: WindowOpening) {
         let mut windows = self.known.borrow_mut();
         let known = windows.entry(window).or_default();
-        known.size = Some(size);
-        known.scale = Some(pixels_per_point);
+        known.size = Some(opening.size);
+        known.scale = Some(opening.pixels_per_point);
+        known.effect = opening.effect;
+        drop(windows);
+        self.set_layer_space(window, opening.layer_space);
     }
 
     pub(crate) fn forget(&self, window: WindowId) {
         self.known.borrow_mut().remove(&window);
+        self.set_layer_space(window, None);
+    }
+
+    /// Whether that changed it.
+    pub(crate) fn set_layer_space(&self, window: WindowId, space: Option<LayerSpace>) -> bool {
+        let mut spaces = self.layer_spaces.borrow_mut();
+        let held = match space {
+            Some(space) => spaces.insert(window, space),
+            None => spaces.remove(&window),
+        };
+        held != space
+    }
+
+    /// Whether that changed it.
+    pub(crate) fn set_effect(&self, window: WindowId, effect: Option<&'static str>) -> bool {
+        let mut windows = self.known.borrow_mut();
+        let known = &mut windows.entry(window).or_default().effect;
+        std::mem::replace(known, effect) != effect
+    }
+
+    pub(crate) fn effect(&self, window: WindowId) -> Option<&'static str> {
+        self.known.borrow().get(&window)?.effect
+    }
+
+    pub(crate) fn effects(&self) -> be_lib_stable_hash::HashMap<WindowId, &'static str> {
+        let known = self.known.borrow();
+        let effects = known.iter();
+        effects
+            .filter_map(|(window, known)| Some((*window, known.effect?)))
+            .collect()
     }
 
     pub(crate) fn take_reports(&self, of: impl Fn(WindowId) -> bool) -> Vec<WindowReport> {

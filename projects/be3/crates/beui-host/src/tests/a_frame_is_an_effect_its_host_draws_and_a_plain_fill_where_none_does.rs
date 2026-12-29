@@ -67,7 +67,7 @@ fn a_frame_is_an_effect_its_host_draws_and_a_plain_fill_where_none_does() {
         .set_hosted_effect(crate::WindowId::MAIN, Some("glass"));
     let other = harness.frame(Vec::new());
     assert_eq!((painted(&other, PIECE), painted(&other, SEAM)), (1, 1));
-    assert_eq!(harness.document().effect_panes(WindowId::MAIN), []);
+    assert_eq!(panes_in(harness.document(), WindowId::MAIN), []);
 
     harness
         .context()
@@ -82,11 +82,11 @@ fn a_frame_is_an_effect_its_host_draws_and_a_plain_fill_where_none_does() {
         Vec::from_iter([around, place].into_iter().flatten())
     );
 
-    let panes = harness.document().effect_panes(WindowId::MAIN);
-    let [(node, pane)] = panes.as_slice() else {
+    let panes = panes_in(harness.document(), WindowId::MAIN);
+    let [pane] = panes.as_slice() else {
         panic!("one frame is a pane, not {panes:?}");
     };
-    assert_eq!((*node, Some(pane.rect)), (piece.get(), place));
+    assert_eq!(Some(pane.rect), place);
     assert_eq!(pane.radii, [6.0, 6.0, 0.0, 0.0]);
     assert_eq!((pane.fill, &*pane.params), ([40, 60, 80, 255], &[7, 8][..]));
 }

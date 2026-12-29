@@ -55,7 +55,7 @@ fn every_tool_of_an_upright_bar_over_a_page_goes_from_side_to_side() {
         let tool = rect(tool);
         assert_eq!((tool.min.x, tool.max.x), (bar.min.x, bar.max.x), "{tool:?}");
     }
-    let panes = harness.document().effect_panes(crate::WindowId::MAIN);
+    let panes = panes_in(harness.document(), crate::WindowId::MAIN);
     let chosen = rect("chosen");
-    assert!(panes.iter().any(|(.., pane)| pane.rect == chosen));
+    assert!(panes.iter().any(|pane| pane.rect == chosen));
 }
