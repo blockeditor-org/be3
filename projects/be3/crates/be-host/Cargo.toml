@@ -89,6 +89,7 @@ tokio = { workspace = true, features = ["net", "rt", "rt-multi-thread", "sync", 
 be-wasm-host = { path = "../be-wasm-host" }
 # The files shipped with the host, which the root and its instances run and read.
 be-host-shipped = { path = "../be-host-shipped" }
+be-lib-texture-readback = { path = "../be-lib-texture-readback" }
 beui-renderer-wgpu = { path = "../beui-renderer-wgpu" }
 beui-runner = { path = "../beui-runner" }
 wgpu = { workspace = true, features = ["noop"] }

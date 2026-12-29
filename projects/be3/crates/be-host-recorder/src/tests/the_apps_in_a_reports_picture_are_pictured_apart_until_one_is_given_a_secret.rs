@@ -1,3 +1,5 @@
+use std::cell::Cell;
+
 use be_host_root::keeper::{AppShot, Place, Shot};
 
 use super::*;
@@ -19,7 +21,8 @@ fn textured() -> Vec<u8> {
 }
 
 /// Of the app in instance 7, of one that no recording is of, and of one whose texture was not read.
-fn shown(run: &Run, report: u64) {
+/// Answers whether the gpu was asked for them.
+fn shown(run: &Run, report: u64) -> bool {
     let place = Place {
         matrix: [1.0, 0.0, 0.0, 1.0, 0.0, 40.0],
         clip: [0.0, 0.0, 200.0, 160.0],
@@ -30,9 +33,14 @@ fn shown(run: &Run, report: u64) {
         places: vec![place.clone()],
         read: Box::new(move || read.then(|| shot(textured()))),
     };
-    let apps = vec![app(7, 3, true), app(8, 0, true), app(7, 4, false)];
+    let asked = Cell::new(false);
+    let apps = || {
+        asked.set(true);
+        vec![app(7, 3, true), app(8, 0, true), app(7, 4, false)]
+    };
     let window = shot([10, 20, 30, 255].repeat((SIDE * SIDE) as usize));
-    run.reports.shot(report, window, apps);
+    run.reports.shot(report, window, &apps);
+    asked.get()
 }
 
 /// The names of the pictures in `zip`, and what its one report says of those of apps.
@@ -53,7 +61,7 @@ fn the_apps_in_a_reports_picture_are_pictured_apart_until_one_is_given_a_secret(
     let mut app = recorded_at(vec![7], &guest(held), &run);
     app.start().unwrap();
     let report = run.reports.mark(moment(5_000, None));
-    shown(&run, report);
+    assert!(shown(&run, report));
     let (names, apps) = pictures(zip(&run, vec![report]).bytes);
     let [app_7] = apps.as_slice() else {
         panic!("only one is recorded and read: {names:?}");
@@ -74,7 +82,7 @@ fn the_apps_in_a_reports_picture_are_pictured_apart_until_one_is_given_a_secret(
 
     app.step().unwrap();
     let after = run.reports.mark(moment(6_000, None));
-    shown(&run, after);
+    assert!(!shown(&run, after), "nothing is copied to be left out");
     for report in [report, after] {
         let (names, apps) = pictures(zip(&run, vec![report]).bytes);
         assert!(names.is_empty() && apps.is_empty(), "{names:?}");

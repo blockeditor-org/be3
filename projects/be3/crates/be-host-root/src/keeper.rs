@@ -139,9 +139,10 @@ pub trait Keeper: Send + Sync {
     fn fault(&self, fault: Fault);
     /// Keeps `moment` as a report, by the id it answers.
     fn mark(&self, moment: Moment) -> u64;
-    /// Keeps what the window showed at `report`, and what the gpu held of the `apps` in it, which its
-    /// own thread waits for.
-    fn shot(&self, report: u64, shot: Shot, apps: Vec<AppShot>);
+    /// Keeps what the window showed at `report`, and while it records, what the gpu held of the apps
+    /// in it, which its own thread waits for. `apps` has the gpu copy that, so it is asked only for
+    /// what may be kept.
+    fn shot(&self, report: u64, shot: Shot, apps: &dyn Fn() -> Vec<AppShot>);
     /// Answers `report`'s picture, small enough for a list.
     fn picture(&self, report: u64, answer: Box<dyn FnOnce(Option<ReportPicture>) + Send>);
     /// Keeps `text` as what the person wrote of `report`.

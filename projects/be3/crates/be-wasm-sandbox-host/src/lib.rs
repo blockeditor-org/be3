@@ -622,7 +622,7 @@ impl Server {
                 let (device, queue) = &self.holds.display.as_ref()?.device()?;
                 let shown = &instance.surface(surface)?.texture;
                 let (sender, receiver) = std::sync::mpsc::channel();
-                be_wasm_gpu_host::read_picture(
+                let copy = be_wasm_gpu_host::read_picture(
                     device,
                     queue,
                     shown,
@@ -631,7 +631,11 @@ impl Server {
                         let _ = sender.send(read);
                     },
                 );
-                device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
+                let copied = wgpu::PollType::Wait {
+                    submission_index: Some(copy?),
+                    timeout: None,
+                };
+                device.poll(copied).ok()?;
                 receiver.recv().ok()?
             });
             self.read.push((id, read));

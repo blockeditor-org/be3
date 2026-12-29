@@ -287,12 +287,9 @@ impl Writes for Hand {
                         }
                     }
                 }
-                state.marked.clone()
+                state.marked.keys().copied().collect::<Vec<_>>()
             });
-            for (report, guest) in marked {
-                if guest.is_some_and(|guest| shared.guests.hid(&guest)) {
-                    said("a report's fault was not hidden", shared.hide_fault(report));
-                }
+            for report in marked {
                 let directory = shared.of(report);
                 let pictures = [PICTURE, SMALL].map(|name| directory.join(name));
                 for picture in of_apps(&directory).into_iter().chain(pictures) {
@@ -301,8 +298,14 @@ impl Writes for Hand {
                         std::fs::remove_file(picture),
                     );
                 }
-                let told = shared.retell(report, |about| about.apps.clear());
-                said("a report's pictures were not forgotten", told);
+                let mut state = lock(&shared.state);
+                let fault = state.report(report).and_then(|report| report.fault.clone());
+                drop(state);
+                let told = shared.retell(report, |about| {
+                    about.fault = fault;
+                    about.apps.clear();
+                });
+                said("a report was not told what is left out of it", told);
             }
         });
     }
@@ -468,11 +471,17 @@ impl Keeper for Reports {
         id
     }
 
-    fn shot(&self, report: u64, shot: Shot, apps: Vec<AppShot>) {
-        if self.shared.guests.private() {
+    fn shot(&self, report: u64, shot: Shot, apps: &dyn Fn() -> Vec<AppShot>) {
+        let guests = &self.shared.guests;
+        if guests.private() {
             return;
         }
+        let apps = if guests.on() { apps() } else { Vec::new() };
         self.ask(move |shared| {
+            // One may have been given a secret since, and have had what there was deleted before this.
+            if shared.guests.private() {
+                return;
+            }
             let Some(picture) = image_of(shot) else {
                 return;
             };
@@ -495,7 +504,8 @@ impl Keeper for Reports {
                 }
             });
             let kept = shared.keep_apps(report, apps);
-            said("the pictures of a report's apps were not kept", kept);
+            let told = shared.retell(report, |about| about.apps = kept);
+            said("the pictures of a report's apps were not told", told);
         });
     }
 
@@ -694,7 +704,7 @@ impl Shared {
 
     /// Keeps what the gpu held of `apps` as `report` was marked: of no guest that was given a secret
     /// or is not recorded.
-    fn keep_apps(&self, report: u64, apps: Vec<AppShot>) -> std::io::Result<()> {
+    fn keep_apps(&self, report: u64, apps: Vec<AppShot>) -> Vec<InPicture> {
         let mut kept = Vec::new();
         for app in apps {
             let path = vec![app.instance];
@@ -706,7 +716,11 @@ impl Shared {
             };
             let name = guest.replace(|letter: char| !letter.is_ascii_alphanumeric(), "-");
             let file = format!("{APP}{name}-{}-{}.png", app.instance, app.surface);
-            self.write_picture(&self.of(report).join(&file), &picture)?;
+            let written = self.write_picture(&self.of(report).join(&file), &picture);
+            if written.is_err() {
+                said("the picture of a report's app was not kept", written);
+                continue;
+            }
             kept.push(InPicture {
                 guest,
                 path,
@@ -715,7 +729,7 @@ impl Shared {
                 places: app.places,
             });
         }
-        self.retell(report, |about| about.apps = kept)
+        kept
     }
 
     /// Deletes what is kept of `reports`.
@@ -769,14 +783,6 @@ impl Shared {
         if self.guests.hid(&fault.guest) {
             HID.clone_into(&mut fault.why);
         }
-    }
-
-    /// Has the disk hold what `report` says of its fault now.
-    fn hide_fault(&self, report: u64) -> std::io::Result<()> {
-        let fault = lock(&self.state)
-            .report(report)
-            .map(|report| report.fault.clone());
-        self.retell(report, |about| about.fault = fault.flatten())
     }
 
     /// Changes what the disk holds `report` to be of.

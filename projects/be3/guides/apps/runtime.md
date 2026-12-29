@@ -1291,9 +1291,9 @@ Then every guest is recorded (Recording a guest), and:
 - **A mark** keeps the time of the press, the performance report, the device, the build, each
   guest's recording so far with its module's SHA-256 and its step, and what the window showed
   (`Program::wants_capture`). Beside `picture.png` it keeps each app's surface in it as a picture of
-  its own, `app-{guest}-{instance}-{surface}.png`: the texture as the gpu held it at that moment,
-  which the gpu copies then and the keeper's thread waits for and reads (`Surfaces::apps`,
-  `AppShot`). `report.json` lists them (`apps`, `InPicture`). There is no picture at all while a
+  its own, `app-{guest}-{instance}-{surface}.png`: all that was painted on the texture as the gpu
+  held it at that moment, also what the window covered or cut off. The gpu copies it then, and the
+  keeper's thread waits for that and reads it (`Surfaces::apps`, `AppShot`). `report.json` lists them (`apps`, `InPicture`). There is no picture at all while a
   guest that runs may hold a secret, and those made in this run go once one is given a secret.
   A guest that stops by itself marks one too, once a module a run, of
   which the last ten nobody wrote in are kept.

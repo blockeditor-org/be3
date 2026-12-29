@@ -1555,6 +1555,7 @@ dependencies = [
  "be-lib-net",
  "be-lib-stable-hash",
  "be-lib-texture-quad",
+ "be-lib-texture-readback",
  "be-lib-ui-types",
  "be-lib-window-system",
  "be-sdk-api",

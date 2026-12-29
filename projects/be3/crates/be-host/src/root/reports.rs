@@ -415,8 +415,6 @@ impl Reports {
     ) {
         for report in take(&mut self.shots) {
             if let Some(capture) = &capture {
-                let recording = self.keeper.recording().now;
-                let apps = if recording { apps() } else { Vec::new() };
                 self.keeper.shot(
                     report,
                     Shot {
@@ -424,7 +422,7 @@ impl Reports {
                         height: capture.height,
                         pixels: capture.rgba.clone(),
                     },
-                    apps,
+                    &apps,
                 );
             }
         }

@@ -80,22 +80,26 @@ pub fn picture_of(
 
 /// Reads the `(width, height)` pixels at `texture`'s top left back from the GPU, and hands `read`
 /// them, as many as the texture has where it is smaller, once the device was polled past the copy: at once None for an empty picture or a
-/// format it does not read.
+/// format it does not read. Answers the copy, which is all there is to wait for.
 pub fn read_picture(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     texture: &wgpu::Texture,
     (width, height): (u32, u32),
     read: impl FnOnce(Option<Pixels>) + wgpu::WasmNotSend + 'static,
-) {
+) -> Option<wgpu::SubmissionIndex> {
     let swapped = match texture.format() {
         wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Rgba8UnormSrgb => false,
         wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb => true,
-        _ => return read(None),
+        _ => {
+            read(None);
+            return None;
+        }
     };
     let (width, height) = (width.min(texture.width()), height.min(texture.height()));
     if width == 0 || height == 0 {
-        return read(None);
+        read(None);
+        return None;
     }
     let row = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
@@ -123,7 +127,7 @@ pub fn read_picture(
             depth_or_array_layers: 1,
         },
     );
-    queue.submit([encoder.finish()]);
+    let copy = queue.submit([encoder.finish()]);
     let mapped = buffer.clone();
     buffer
         .slice(..)
@@ -144,4 +148,5 @@ pub fn read_picture(
                 (rgba, width, height)
             }));
         });
+    Some(copy)
 }

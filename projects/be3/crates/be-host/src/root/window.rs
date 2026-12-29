@@ -794,24 +794,18 @@ impl Surfaces {
                 app.places.push(place);
                 continue;
             }
-            let (sender, copied) = std::sync::mpsc::channel();
-            be_wasm_gpu_host::read_picture(
-                &device,
-                &queue,
-                &shown.texture,
-                shown.size,
-                move |read| {
-                    let _ = sender.send(read);
-                },
-            );
-            let device = device.clone();
+            let alpha = be_lib_texture_readback::Alpha::Kept;
+            let Some(copying) =
+                be_lib_texture_readback::copy(&device, &queue, &shown.texture, shown.size, alpha)
+            else {
+                continue;
+            };
             let read = move || {
-                device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
-                let (pixels, width, height) = copied.recv().ok()??;
+                let read = copying.read()?;
                 Some(Shot {
-                    width,
-                    height,
-                    pixels,
+                    width: read.width,
+                    height: read.height,
+                    pixels: read.rgba,
                 })
             };
             apps.push(AppShot {
