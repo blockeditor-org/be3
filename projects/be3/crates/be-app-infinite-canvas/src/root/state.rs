@@ -688,14 +688,16 @@ impl CanvasState {
         let entities = Entities::new(content);
         let placed_content = editor.placed_content().signal();
         let in_place = editor.in_place().signal();
-        let region = create_memo(move |before: Option<&WorldRect>| {
+        let shown = create_memo(move |before: Option<&(bool, WorldRect)>| {
+            let worked_in = in_place.get() && placed_content.get().is_some();
             // It stays while someone works in it there, so its place and what is drawn there do
-            // too.
-            before
-                .copied()
-                .filter(|_| in_place.get() && placed_content.get().is_some())
-                .unwrap_or_else(|| entities.region())
+            // too: from when it is known what the canvas holds.
+            match before {
+                Some((true, region)) if worked_in => (true, *region),
+                _ => (content.ready().is_ok(), entities.region()),
+            }
         });
+        let region = create_memo(move || shown.get().1);
         let profile = create_signal(CanvasProfile::default());
         let read_profile = create_signal(false);
         create_effect(move || {

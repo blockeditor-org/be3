@@ -227,11 +227,11 @@ pub struct Children {
     panel_reports: HashMap<(EditorInstanceId, ViewId, ChildId), PanelReport>,
     /// What the stack's instance was told last of each view's children (`stack.show-children`).
     told: HashMap<(EditorInstanceId, ViewId), Vec<ShownChild>>,
-    /// The children placed active that were taken back (`revoke`): they are passive until placed
-    /// other than active.
+    /// The children placed active that were taken back (`revoke`), and how they were placed then:
+    /// they are passive until placed otherwise, as where they are entered anew.
     revoked: HashMap<(EditorInstanceId, ViewId, ChildId), ChildMode>,
     /// The children that took their placer's frame and were taken back from it (`revoke`): they
-    /// show in their place until placed other than active or live.
+    /// show in their place until placed otherwise.
     frame_revoked: HashMap<(EditorInstanceId, ViewId, ChildId), ChildMode>,
     /// The highest `keyboard-ask` serial of each editor's placements the root acted on.
     asked: HashMap<EditorInstanceId, u64>,
