@@ -490,6 +490,11 @@ impl Fixture {
         let shared = Uuid::new_v4();
         let mut settings = SettingsContent::default();
         settings.apply(&Settings::set_kind(DisplaySettings::CONTENT_TYPE, shared));
+        store.add_block(BlockInfo::new(
+            shared,
+            DisplaySettings::CONTENT_TYPE,
+            BlockParent::Block(self.settings),
+        ));
         store.hold(Some(shared), every_device);
         let own = own.map(|content| {
             let (profile, block) = (Uuid::new_v4(), Uuid::new_v4());
@@ -498,6 +503,11 @@ impl Fixture {
             layer.apply(&SettingsProfile::set_kind(
                 DisplaySettings::CONTENT_TYPE,
                 block,
+            ));
+            store.add_block(BlockInfo::new(
+                block,
+                DisplaySettings::CONTENT_TYPE,
+                BlockParent::Block(profile),
             ));
             store.hold(Some(profile), layer);
             store.hold(Some(block), content);
