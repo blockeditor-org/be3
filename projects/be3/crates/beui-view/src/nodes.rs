@@ -49,6 +49,9 @@ pub trait TreeNode {
     /// what a page of what it holds is. On the HTML core only a scroll beui moves (one with
     /// stops) answers; the browser's own does not.
     fn enclosing_scroll(&self) -> Option<ScrollPosition>;
+    /// The `Offset`s around this node, not counting the node itself, innermost first: up to the
+    /// overlay it is in, which does not scroll with what is around it, or a browser's own scroll.
+    fn offsets_around(&self) -> Vec<NodeId>;
     fn drive_offset(&self, value: f32, holds: bool);
     fn offset_to_end(&self);
     fn on_steer(&self, handler: impl FnMut(()) + 'static);
@@ -130,6 +133,10 @@ impl TreeNode for NodeId {
 
     fn enclosing_scroll(&self) -> Option<ScrollPosition> {
         Active::node_enclosing_scroll(*self)
+    }
+
+    fn offsets_around(&self) -> Vec<NodeId> {
+        Active::node_offsets_around(*self)
     }
 
     fn drive_offset(&self, value: f32, holds: bool) {

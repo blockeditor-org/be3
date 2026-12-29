@@ -1,4 +1,5 @@
 use crate::registered::{Placed, Registered};
+use be_lib_stable_hash::HashMap;
 use beui_view::types::InertBelow;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -541,13 +542,13 @@ struct BrowserMoves {
     to: Callback<f32>,
 }
 
-/// The scroll of beui's own that a part is in: none from where an overlay begins, which lies over
-/// what holds it and does not scroll with that.
-#[derive(Clone, Copy)]
-pub(crate) struct ScrollAround(Option<Stored<Motion>>);
+/// The scrolls beui moves in this document, each by its `Offset`: how one finds those around it,
+/// which are built after what they hold.
+#[derive(Clone, Default)]
+struct Scrolls(Rc<RefCell<HashMap<NodeId, Stored<Motion>>>>);
 
-impl ScrollAround {
-    pub(crate) const NONE: Self = Self(None);
+fn scrolls() -> Scrolls {
+    tree_local(Scrolls::default)
 }
 
 struct Motion {
@@ -574,10 +575,8 @@ struct Motion {
     overscroll: Placed,
     /// The offset it last drove the scroll to.
     driven: Cell<f32>,
-    /// The scroll it is in.
-    outer: Option<Stored<Motion>>,
-    /// Whether a finger that began in it drags it, or those around it.
-    dragged: Cell<bool>,
+    /// The scrolls that move as one with it, while a finger that began in it drags them.
+    dragged: RefCell<Option<Joined>>,
 }
 
 /// How far one of the scrolls that move as one goes before the next takes over.
@@ -594,15 +593,14 @@ struct Joined(Vec<Rc<Motion>>);
 impl Joined {
     fn around(motion: Rc<Motion>) -> Self {
         let axis = motion.axis();
-        let mut next = motion.outer;
-        let mut joined = vec![motion];
-        while let Some(outer) = next.and_then(|outer| outer.try_value()) {
-            next = outer.outer;
-            if outer.axis() == axis {
-                joined.push(outer);
-            }
-        }
-        Self(joined)
+        let around = motion.node.get().map(|node| node.offsets_around());
+        let scrolls = scrolls();
+        let held = scrolls.0.borrow();
+        let around = around.into_iter().flatten();
+        let outer = around
+            .filter_map(|node| held.get(&node)?.try_value())
+            .filter(|outer| outer.axis() == axis);
+        Self(std::iter::once(motion).chain(outer).collect())
     }
 
     /// Who moves for a finger going `forwards`, in turn. Forwards those short of their last stop
@@ -659,8 +657,10 @@ impl Joined {
             true => self.first(velocity).filter(|_| velocity != 0.0),
             false => self.0.first(),
         };
-        let pulled = self.0.iter().find(|motion| motion.pulled());
-        let taker = pulled.or(next).filter(|taker| taker.held());
+        let mut held = self.0.iter().filter(|motion| motion.held());
+        let taker = held
+            .find(|motion| motion.pulled())
+            .or(next.filter(|next| next.held()));
         for motion in self.0.iter().filter(|motion| motion.held()) {
             let takes = taker.is_some_and(|taker| Rc::ptr_eq(taker, motion));
             // What is pulled goes back in only, unless it is also what moves next that way.
@@ -1046,32 +1046,26 @@ impl Motion {
 
     fn drag(self: &Rc<Self>, gesture: DragGesture) {
         let axis = self.axis();
-        let joined = Joined::around(Rc::clone(self));
+        let joined = self.dragged.take();
+        let joined = joined.unwrap_or_else(|| Joined::around(Rc::clone(self)));
         self.hold();
         self.momentum.borrow_mut().dragging = true;
-        self.dragged.set(true);
         joined.drag(-axis.main(gesture.delta));
-        if gesture.ended || gesture.cancelled {
-            self.dragged.set(false);
+        match gesture.ended || gesture.cancelled {
             // Without motion the velocity still chooses a stop, but carries nothing on.
-            joined.lift(
-                match gesture.ended {
-                    true => -axis.main(gesture.velocity),
-                    false => 0.0,
-                },
-                true,
-            );
+            true if gesture.ended => joined.lift(-axis.main(gesture.velocity), true),
+            true => joined.lift(0.0, true),
+            false => *self.dragged.borrow_mut() = Some(joined),
         }
     }
 
     /// Gone while a finger that began in it drags them, it lets go of those around it.
-    fn gone(self: &Rc<Self>) {
-        if self.dragged.take() {
-            for motion in Joined::around(Rc::clone(self)).0.iter().skip(1) {
-                if motion.held() {
-                    motion.let_go_at(0.0, false, true);
-                    motion.report();
-                }
+    fn gone(&self) {
+        let joined = self.dragged.take();
+        for motion in joined.iter().flat_map(|joined| joined.0.iter().skip(1)) {
+            if motion.held() {
+                motion.let_go_at(0.0, false, true);
+                motion.report();
             }
         }
     }
@@ -1392,7 +1386,6 @@ pub fn Scroll(
     let snapping = !matches!(&snaps, Prop::Static(stops) if stops.is_empty());
     let browser = CORE == Core::Html && !snapping;
     let reported = create_signal(None::<ScrollPosition>);
-    let outer = use_context::<ScrollAround>().and_then(|around| around.0);
     let motion = store(Motion {
         node: Cell::default(),
         browser: Cell::default(),
@@ -1410,11 +1403,9 @@ pub fn Scroll(
         latch: (!browser).then(WheelLatch::new),
         overscroll: Placed::new(),
         driven: Cell::new(0.0),
-        outer,
-        dragged: Cell::default(),
+        dragged: RefCell::default(),
     });
     api.fill(ScrollApi(motion));
-    provide_context(ScrollAround((!browser).then_some(motion)));
     on_handed_on(move || match follow_end.get_untracked() {
         true => ScrollApi(motion).scroll_to_end(),
         false => ScrollApi(motion).scroll_to(offset.get_untracked()),
@@ -1584,6 +1575,13 @@ fn Scrolling(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> NodeId {
         </Offset>
     };
     motion.with(|motion| motion.node.set(Some(node)));
+    let scrolls = scrolls();
+    scrolls.0.borrow_mut().insert(node, motion);
+    let held = motion.value();
+    on_cleanup(move || {
+        scrolls.0.borrow_mut().remove(&node);
+        held.gone();
+    });
     let animation = create_animation(
         move |frame| motion.value().step(frame.delta.as_secs_f32()).is_some(),
         move || motion.value().finish(),
@@ -1620,8 +1618,6 @@ fn Scrolling(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> NodeId {
                 .is_some_and(|press| navigates(press.key) && motion.value().key(press))
         },
     );
-    let held = motion.value();
-    on_cleanup(move || held.gone());
     let autoscroll = gestures::autoscroll(move |gesture: AutoscrollGesture| {
         let marking = (!gesture.ended).then_some(gesture.origin);
         origin.set(marking);
