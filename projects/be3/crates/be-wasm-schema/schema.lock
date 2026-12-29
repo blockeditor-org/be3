@@ -213,6 +213,7 @@ enum OpKind
   1 Awaited
   2 Standing
   3 Told
+  4 Watched
 
 struct Opt
   1 count

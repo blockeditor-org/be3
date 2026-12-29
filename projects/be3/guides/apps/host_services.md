@@ -289,7 +289,7 @@ editor that accepts `pick` (`be-app-workspace/src/picker.rs`). It is one list un
 field. With nothing typed it holds what is in the folder it opened at, each folder there to go
 into, every workspace, and what may be made: in the folder shown, or for an editor's own pick in
 its block, whatever folder is shown. Typing finds names and the
-names of the folders over them (`SearchWatch`, projects/be3/guides/blocks/host.md, Search), then
+names of the folders over them (`search`, projects/be3/guides/blocks/host.md, Search), then
 what says it, then what may be made of that name. A `BlockFilter` says which types answer and
 where it opens; one with `recent` goes to a block instead of putting one somewhere, and lists
 those first (`Workspace::go_to`: Ctrl+K, and Add in a stacked dock's switcher). After a touch
@@ -320,8 +320,7 @@ palette). An editor asks for it with `Editor::open_palette()`
 
 ## Watches and host calls
 
-A watch of the protocol (a `#[resource]` named `*Watch` with a constructor taking nothing and
-`next`) reaches an app as a method of the object it belongs to, which answers a `Live`: `editor.role()`,
+A watch of the protocol (a method answering `Watch<T>`, of no arguments) reaches an app as a method of the object it belongs to, which answers a `Live`: `editor.role()`,
 `Desktop::of(editor).power()`. It is opened by the first call and answered at once, on every change
 and after an app restart. `Desktop`'s are a `Live<Option<T>>`, none until the host answers. Each watch is told of by itself, so one changing wakes no reader of
 another. A watch whose opening starts something on the host (`be_sdk_api::starts_anew`, whose
@@ -444,7 +443,7 @@ life, as the account it opens for does.
 ## Naming a block's members
 
 An app learns who may view its own block, and what to call them, from a
-`block-watch` of the `members` subject (`editor.members()`, a
+`blocks.watch` of the `members` subject (`editor.members()`, a
 `Ready<Vec<BlockMember>>`): each account that may view the block, and its
 author while it may view it too, with a name and `verified`. A contact is
 named by the name on its contact card this device verified (`Contact::verified`
@@ -454,7 +453,7 @@ hands out), and anyone else by the name its account gave the server, which the
 server could change, so `verified` is false and the editor marks it.
 `verified` never covers a name the server gave. Nothing else of a
 member reaches the app (no email, role or grant; a manager lists those with
-`list-access`). It is a block watch, not a published `*-watch`, because its
+`list-access`). It is a block watch, not a published one, because its
 answer differs per block and per editor; it is scoped to the editor's own
 block so an editor learns only the names of people it already shares a block
 with.
@@ -626,7 +625,7 @@ interface joins `editor_app`'s `Call`, and `./projects/be3/scripts/locks` number
 changing any interface or `Schema` type (`./scripts/verify` does the same): tests check the
 lockfiles against the source. When it
 concerns one instance and happens once, it is a variant of `editor-event`, which
-the editor reads in order from its `editor-events-watch` and whose place in
+the editor reads in order from its `editor-events` and whose place in
 `EditorEvent::queue` says what it replaces while a busy editor has yet to take it
 (host: `Serving` makes an `Outbound::Event`, which `Wire::event` puts on the watch;
 guest: be-sdk's `Shared::happened`). One that asks the editor to do something is
@@ -642,11 +641,11 @@ field). What the app
 only tells the host is a `shell-message` in one `shell.tell`, not a function of
 its own (guest: `Host::tell` queues each in the order the editor made it, and
 `EditorSession::outbound` sends the queue). Every function is an `async fn`, or a plain `fn` where
-nothing is answered; a followed value is a resource whose `next` the host answers with each change.
+nothing is answered; a followed value is a `Watch`.
 
 - App side: exports are served in `projects/be3/crates/be-sdk/src/wire.rs` as `Delivery`s
   the runtime takes in order; imports are called directly under the editor's
-  resource. A value delivered outside a runtime step (a watch's `next`) has to
+  resource. A value delivered outside a runtime step (a watch's item) has to
   wake the session's waker, or nothing asks for a frame while a driven host's
   clock is stopped.
 - Host side: `projects/be3/crates/be-sdk-app-host/src/wire.rs` takes the generated `Call`s;

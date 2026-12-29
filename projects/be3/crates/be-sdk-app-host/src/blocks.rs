@@ -2,7 +2,7 @@
 //! holds (`EditorBlocks`), and the dispatcher (`call`, `ended`, `answers`) that answers its calls over a
 //! `BlockStore`. A host keeps its content, its scope and its permissions in its store; the
 //! dispatcher keeps the protocol: which call is which, a watch's latest value and what it was last
-//! answered, and which replica a frame is sent to. The wire holds each watch's `next` and each
+//! answered, and which replica a frame is sent to. The wire holds each watch's stream and each
 //! replica's stream (`crate::editor_wire::EditorWire`).
 
 use std::collections::BTreeMap;
@@ -28,7 +28,7 @@ use uuid::Uuid;
 /// What a watch an editor holds open follows.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Subject {
-    /// A `block-watch`.
+    /// A `blocks.watch`.
     Block(BlockSubject),
     /// The blocks, histories and panels the host asks the editor to show, a queue the store
     /// hands over when the watch waits (`BlockStore::take_shows`).
@@ -474,34 +474,31 @@ pub fn call(store: &mut impl BlockStore, instance: EditorInstanceId, mut call: C
                     .is_some_and(|block| store.replica_sent(instance, block, &frame.bytes)),
             }
         }
-        Call::BlockWatchNew { resource, subject } => {
+        Call::Watch { stream, subject } => {
             let subject = Subject::Block(subject);
             changed(
-                watch(store, instance, resource.op(), subject)
+                watch(store, instance, stream.op(), subject)
                     .is_some_and(|op| store.watch_opened(instance, op, subject)),
             )
         }
-        Call::SearchWatchNew {
-            resource,
+        Call::Search {
+            stream,
             text,
             within,
             types,
         } => {
-            let op = resource.op();
+            let op = stream.op();
             changed(
                 watch(store, instance, op, Subject::Search(op))
                     .is_some_and(|op| store.search_opened(instance, op, (text, within, types))),
             )
         }
-        Call::ShowRequestsNew { resource } => changed(
-            watch(store, instance, resource.op(), Subject::Shows)
+        Call::ShowRequests { stream } => changed(
+            watch(store, instance, stream.op(), Subject::Shows)
                 .is_some_and(|op| store.watch_opened(instance, op, Subject::Shows)),
         ),
-        // The wire holds a replica's stream and each watch's `next` itself.
-        call @ (Call::ReplicaFrames { .. }
-        | Call::BlockWatchNext { .. }
-        | Call::SearchWatchNext { .. }
-        | Call::ShowRequestsNext { .. }) => {
+        // The wire holds a replica's stream itself.
+        call @ Call::ReplicaFrames { .. } => {
             let (op, outcome) = call.refuse(OpError::Unsupported);
             Dispatched {
                 reply: Some(Reply::Answer(op, outcome)),

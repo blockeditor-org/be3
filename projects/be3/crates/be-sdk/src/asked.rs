@@ -8,10 +8,10 @@ use std::{
 };
 
 use be_sdk_api::{
-    EditorInstanceId, Failure, FileSave, Watched,
+    EditorInstanceId, Failure, FileSave,
     ops::{
         OpError, OpId,
-        guest::{self, Pending},
+        guest::{self, Pending, Stream},
     },
 };
 
@@ -56,16 +56,16 @@ pub(crate) fn closed(instance: EditorInstanceId) {
     EDITORS.with(|editors| editors.borrow_mut().remove(&instance));
 }
 
-pub(crate) fn follow<W: Watched>(
-    instance: Option<EditorInstanceId>,
-    mut each: impl FnMut(W::Value) + 'static,
-) {
-    guest::spawn(async move {
-        let watch = asking(instance, W::open);
-        while let Ok(value) = watch.next().await {
-            each(value);
+/// Calls `each` with every item of `stream`, until the task is canceled, which closes it.
+pub(crate) fn follow<T: for<'any> be_wasm_schema::Decode<'any> + 'static>(
+    mut stream: Stream<T>,
+    mut each: impl FnMut(T) + 'static,
+) -> Task {
+    spawn(async move {
+        while let Some(item) = stream.recv().await {
+            each(item);
         }
-    });
+    })
 }
 
 pub(crate) fn asking<R>(instance: Option<EditorInstanceId>, ask: impl FnOnce() -> R) -> R {

@@ -2,7 +2,6 @@ use super::*;
 
 use be_block_graph::{Access, BlockParent};
 use be_sdk_api::blocks::ChannelEvent;
-use be_sdk_api::shell::guest::EditorEventsWatch;
 use be_sdk_api::shell_types::EditorEvent;
 use be_type_example_counter::CounterContent;
 
@@ -12,9 +11,9 @@ fn listen(editors: &mut Editor, instance: EditorInstanceId) -> Rc<RefCell<Vec<Ch
     let heard = Rc::new(RefCell::new(Vec::new()));
     let into = Rc::clone(&heard);
     editors.app.enter(|| {
-        let watch = with_parent(held, EditorEventsWatch::new);
+        let mut watch = with_parent(held, shell::editor_events);
         spawn(async move {
-            while let Ok(events) = watch.next().await {
+            while let Some(events) = watch.recv().await {
                 into.borrow_mut()
                     .extend(events.into_iter().filter_map(|event| match event {
                         EditorEvent::Channel(event) => Some(event),

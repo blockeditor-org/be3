@@ -258,11 +258,11 @@ scrims stay the framework's.
 
 ## The graph on the app protocol
 
-An app follows what the host knows of blocks with one resource, `block-watch`,
-opened on a `block-subject`: the blocks a `BlockQuery` lists, their sizes, a block's undo
+An app follows what the host knows of blocks with one watch, `blocks.watch`,
+of a `block-subject`: the blocks a `BlockQuery` lists, their sizes, a block's undo
 history, the content at its head, an artifact's state, or its own block's
 version status or members (projects/be3/guides/apps/host_services.md, "Naming a block's
-members"). `next` answers the `block-value` of the same name once it
+members"). It is told the `block-value` of the same name, now and once it
 changes; listings come from the host's mirror (`be-host-stack/src/app_graph.rs`).
 `owner-offers` lists the blocks offered to the account to own: the host keeps
 the ids `Query::OwnerOffers` answers on the mirror (`Graph::set_owner_offers`),
@@ -297,7 +297,7 @@ the host's policy stays in its store: `admit` translates a call's ids through th
 and refuses what a preview or a host component may not do, and each method refuses what else its
 host does and does the call.
 
-Full-text search is a query of its own, not a `BlockQuery`: a `search-watch`
+Full-text search is a query of its own, not a `BlockQuery`: a `search`
 (text and an optional `within` block) answers hits of block, document key,
 snippet and match ranges, again whenever an index it read changes
 (`editor.search(search)`; projects/be3/guides/blocks/host.md, "Search").

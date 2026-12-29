@@ -1035,7 +1035,7 @@ pub mod types {
 
     /// What the host says of an editor, as it is now: an editor opens with it
     /// (`opening.context`) and watches it as a whole (`shell`'s
-    /// `editor-context-watch`).
+    /// `editor-context`).
     #[derive(Clone, Debug, Default, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct EditorContext {
@@ -3149,49 +3149,24 @@ pub mod shell {
     pub use super::types::Opening;
     pub use be_wasm_ops::ids::BlockId;
 
-    /// The statuses of the children an editor placed. `next` answers with every
-    /// status that changed since the last answer, the latest of each child.
-    #[resource]
-    pub trait ChildStatusesWatch {
-        #[constructor]
-        fn new();
-        async fn next(&self) -> Vec<ChildStatus>;
-    }
-
-    /// What the host says of an editor (`editor-context`). `next` answers with
-    /// it once it differs from what the editor last heard, the context it
-    /// opened with first.
-    #[resource]
-    pub trait EditorContextWatch {
-        #[constructor]
-        fn new();
-        async fn next(&self) -> EditorContext;
-    }
-
-    /// What happens around an editor. `next` answers with everything that
-    /// happened since the last answer, in order, but for what a later event
-    /// replaces while it waits (`editor-event.queue`). An editor asked to do
-    /// something (`commit-creation`, `regenerate-artifact`) answers with a call
-    /// once it did, and may read on meanwhile: only closing, or dropping this,
-    /// refuses it. Settings to regenerate an artifact with take the place of
-    /// any before them, which are answered no more.
-    #[resource]
-    pub trait EditorEventsWatch {
-        #[constructor]
-        fn new();
-        async fn next(&self) -> Vec<EditorEvent>;
-    }
-
-    /// The host's catalog of block types, templates and editors, watched like
-    /// preferences.
-    #[resource]
-    pub trait BlockTypesWatch {
-        #[constructor]
-        fn new();
-        async fn next(&self) -> Catalog;
-    }
-
     pub trait Shell {
+        /// The statuses of the children an editor placed: every status that changed since the
+        /// last, the latest of each child.
+        fn child_statuses() -> Watch<Vec<ChildStatus>>;
+        /// What the host says of an editor (`editor-context`) each time it differs from what the
+        /// editor last heard, the context it opened with first.
+        fn editor_context() -> Watch<EditorContext>;
+        /// What happens around an editor: everything that happened since it last
+        /// took some in, in order, but for what a later event
+        /// replaces while it waits (`editor-event.queue`). An editor asked to do
+        /// something (`commit-creation`, `regenerate-artifact`) answers with a call
+        /// once it did, and may read on meanwhile: only closing, or dropping this,
+        /// refuses it. Settings to regenerate an artifact with take the place of
+        /// any before them, which are answered no more.
+        fn editor_events() -> Watch<Vec<EditorEvent>>;
+        /// The host's catalog of block types, templates and editors, watched like
+        /// preferences.
+        fn block_types() -> Watch<Catalog>;
         /// What the editor opens as, asked first under each `held` made of its grant. The
         /// block stack ends a `held` to open the editor anew, as when its access came to be to
         /// join its block or stopped being so: another `held`, asked this, says as what. It
@@ -3714,7 +3689,7 @@ pub mod blocks {
         pub verified: bool,
     }
 
-    /// What a `block-watch` follows: the blocks a query lists, the sizes of those, a block's undo
+    /// What a `blocks.watch` follows: the blocks a query lists, the sizes of those, a block's undo
     /// history, the content stored at its head, an artifact block's state, or,
     /// of the editor's own block, its version control status (for a block that
     /// has one) or its members.
@@ -3748,16 +3723,6 @@ pub mod blocks {
         Artifact(Option<ArtifactState>),
         Version(VersionStatus),
         Members(Result<Vec<BlockMember>, Failure>),
-    }
-
-    /// Follows a subject. `next` answers with its latest value once it differs
-    /// from what it last answered, so the first answer is the current one; so
-    /// does `search-watch`.
-    #[resource]
-    pub trait BlockWatch {
-        #[constructor]
-        fn new(subject: BlockSubject);
-        async fn next(&self) -> BlockValue;
     }
 
     /// A document full-text search found (projects/be3/guides/blocks/host.md, "Search").
@@ -3806,29 +3771,22 @@ pub mod blocks {
         pub complete: bool,
     }
 
-    /// Full-text search over names and content, of everything the account views in the
-    /// open organization or of `within`'s tree: words, `"quoted phrases"`, the last word
-    /// a prefix. The names found are of blocks of `types` alone, unless it names none. `next`
-    /// answers again whenever a name or an index it read changes.
-    #[resource]
-    pub trait SearchWatch {
-        #[constructor]
-        fn new(text: String, within: Option<BlockId>, types: Vec<BlockTypeId>);
-        async fn next(&self) -> SearchResults;
-    }
-
-    /// What the host asks the editor to show. `next` answers with every
-    /// request since the last answer, in order; a request already waiting
-    /// moves to the end instead of waiting twice.
-    #[resource]
-    pub trait ShowRequests {
-        #[constructor]
-        fn new();
-        #[standing]
-        async fn next(&self) -> Vec<ShowRequest>;
-    }
-
     pub trait Blocks {
+        /// Follows a subject: its latest value each time it differs from the last told, so the
+        /// first is the current one. So does `search`.
+        fn watch(subject: BlockSubject) -> Watch<BlockValue>;
+        /// Full-text search over names and content, of everything the account views in the
+        /// open organization or of `within`'s tree: words, `"quoted phrases"`, the last word
+        /// a prefix. The names found are of blocks of `types` alone, unless it names none. It is
+        /// told again whenever a name or an index it read changes.
+        fn search(
+            text: String,
+            within: Option<BlockId>,
+            types: Vec<BlockTypeId>,
+        ) -> Watch<SearchResults>;
+        /// What the host asks the editor to show, in order; a request already waiting
+        /// moves to the end instead of waiting twice.
+        fn show_requests() -> Watch<Vec<ShowRequest>>;
         /// Asks the host to open a block for the user.
         async fn open_block(request: OpenRequest);
         /// Asks the host to act on a block. The host refuses what the editor may
@@ -3880,43 +3838,18 @@ pub mod host {
     pub use super::types::ScreenLayout;
     pub use be_lib_ui_preferences::types::Preferences;
 
-    /// The user's preferences. `next` answers with the latest once they differ
-    /// from what it last answered, so the first answer is the current value.
-    #[resource]
-    pub trait PreferencesWatch {
-        #[constructor]
-        fn new();
-        async fn next(&self) -> Preferences;
-    }
-
-    /// The local time's offset from UTC in seconds, watched like preferences.
-    #[resource]
-    pub trait UtcOffsetWatch {
-        #[constructor]
-        fn new();
-        async fn next(&self) -> i32;
-    }
-
-    /// Faces the app draws with. `next` answers with every change since the
-    /// last answer, merged: faces to add, or with `replace` the whole set.
-    #[resource]
-    pub trait FontsWatch {
-        #[constructor]
-        fn new();
-        async fn next(&self) -> Fonts;
-    }
-
-    /// Input for the app's screens. `next` answers with the batches that
-    /// arrived since the last answer, merged as `input-batch` says.
-    #[resource]
-    pub trait Input {
-        #[constructor]
-        fn new();
-        #[standing]
-        async fn next(&self) -> Vec<InputBatch>;
-    }
-
     pub trait Host {
+        /// The user's preferences each time they differ from the last told, so the first are the
+        /// current ones.
+        fn preferences() -> Watch<Preferences>;
+        /// The local time's offset from UTC in seconds, watched like preferences.
+        fn utc_offset() -> Watch<i32>;
+        /// Faces the app draws with, every change since the last merged: faces to add, or with
+        /// `replace` the whole set.
+        fn fonts() -> Watch<Fonts>;
+        /// Input for the app's screens: the batches that arrived since the last, merged as
+        /// `input-batch` says.
+        fn input() -> Watch<Vec<InputBatch>>;
         /// The app's first call. Nothing else reaches it before the answer.
         async fn connect(hello: Hello) -> HelloAccepted;
         /// Where each screen the host asked for is drawn, after the screens changed.
@@ -4361,9 +4294,9 @@ pub mod host_services {
         /// app's manifest sets `block_agents`.
         async fn terminal_host_build() -> Result<String, Failure>;
         /// Sets how the signed-in account is notified about the block
-        /// (`account.mutes-watch` follows every block's).
+        /// (`account.mutes` follows every block's).
         async fn set_mute(block: BlockId, mode: NotifyMode) -> Result<(), Failure>;
-        /// Turns pushes to this device on or off (`account.push-device-watch`
+        /// Turns pushes to this device on or off (`account.push-device`
         /// follows them). Turning them on asks the person's permission, so it must
         /// follow their press; a refusal answers a failure.
         async fn set_push_device(on: bool) -> Result<(), Failure>;
@@ -4477,32 +4410,6 @@ pub mod account {
         Guest,
     }
 
-    /// The account's role in the organization open; none until the host knows
-    /// which organization is open and what the account is there, so nothing is
-    /// offered on a guess.
-    #[resource]
-    pub trait RoleWatch {
-        #[constructor]
-        fn new();
-        async fn next(&self) -> Option<AccountRole>;
-    }
-
-    /// The base links to blocks are made from, empty on a local server.
-    #[resource]
-    pub trait LinkBaseWatch {
-        #[constructor]
-        fn new();
-        async fn next(&self) -> String;
-    }
-
-    /// The system's and the developer's preference layers.
-    #[resource]
-    pub trait PreferenceSourcesWatch {
-        #[constructor]
-        fn new();
-        async fn next(&self) -> HostPreferenceSources;
-    }
-
     /// What the server keeps for the account against its quota, in bytes.
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
@@ -4513,15 +4420,6 @@ pub mod account {
         pub pending: u64,
         /// None when there is no limit.
         pub quota: Option<u64>,
-    }
-
-    /// The account's storage, none until the server has said (or on a host
-    /// with no server).
-    #[resource]
-    pub trait StorageUsageWatch {
-        #[constructor]
-        fn new();
-        async fn next(&self) -> Option<AccountStorage>;
     }
 
     /// Which notifications about a block reach the signed-in account.
@@ -4553,24 +4451,26 @@ pub mod account {
         Denied,
     }
 
-    /// This device's state, which `host-services.set-push-device` changes; none
-    /// on a host that cannot receive pushes (no browser push service).
-    #[resource]
-    pub trait PushDeviceWatch {
-        #[constructor]
-        fn new();
-        async fn next(&self) -> Option<PushDevice>;
-    }
-
-    /// Every block whose mode the account set to other than `all`, which
-    /// every other block is; none until the server has said (or on a host with
-    /// no server). Changes made on other devices arrive as the server tells
-    /// the host.
-    #[resource]
-    pub trait MutesWatch {
-        #[constructor]
-        fn new();
-        async fn next(&self) -> Option<Vec<BlockMute>>;
+    pub trait Account {
+        /// The account's role in the organization open; none until the host knows
+        /// which organization is open and what the account is there, so nothing is
+        /// offered on a guess.
+        fn role() -> Watch<Option<AccountRole>>;
+        /// The base links to blocks are made from, empty on a local server.
+        fn link_base() -> Watch<String>;
+        /// The system's and the developer's preference layers.
+        fn preference_sources() -> Watch<HostPreferenceSources>;
+        /// The account's storage, none until the server has said (or on a host
+        /// with no server).
+        fn storage_usage() -> Watch<Option<AccountStorage>>;
+        /// This device's state, which `host-services.set-push-device` changes; none
+        /// on a host that cannot receive pushes (no browser push service).
+        fn push_device() -> Watch<Option<PushDevice>>;
+        /// Every block whose mode the account set to other than `all`, which
+        /// every other block is; none until the server has said (or on a host with
+        /// no server). Changes made on other devices arrive as the server tells
+        /// the host.
+        fn mutes() -> Watch<Option<Vec<BlockMute>>>;
     }
 }
 
@@ -4589,11 +4489,8 @@ pub mod contacts {
         pub verified: bool,
     }
 
-    #[resource]
-    pub trait ContactsWatch {
-        #[constructor]
-        fn new();
-        async fn next(&self) -> Vec<HostContact>;
+    pub trait Contacts {
+        fn contacts() -> Watch<Vec<HostContact>>;
     }
 }
 
@@ -4676,13 +4573,6 @@ pub mod desktop {
             pub maximized: bool,
         }
 
-        #[resource]
-        pub trait WindowsWatch {
-            #[constructor]
-            fn new();
-            async fn next(&self) -> Vec<HostWindow>;
-        }
-
         /// A program with a window open, without the window, which only the shell
         /// sees: what an app that names programs (the input remaps) offers to pick.
         #[derive(Clone, Debug, Eq, PartialEq, Schema)]
@@ -4692,26 +4582,7 @@ pub mod desktop {
             pub command: Vec<String>,
         }
 
-        /// The programs with windows open, each once, for any app.
-        #[resource]
-        pub trait OpenProgramsWatch {
-            #[constructor]
-            fn new();
-            async fn next(&self) -> Vec<OpenProgram>;
-        }
-
-        /// Answered only where the host shows no window or display until the person picks it
-        /// (Windows, where be-host owns none of them): true there. A shell then offers to add a
-        /// window or display (`pickable-windows-watch`, `pick`) and to stop showing one (`unpick`).
-        /// Where every program window is the host's own (a compositor), each is listed as it opens.
-        #[resource]
-        pub trait PicksWindowsWatch {
-            #[constructor]
-            fn new();
-            async fn next(&self) -> bool;
-        }
-
-        /// A window or display the host could show, in `pickable-windows-watch`.
+        /// A window or display the host could show, in `pickable-windows`.
         #[derive(Clone, Debug, Eq, PartialEq, Schema)]
         #[schema(unfrozen)]
         pub struct PickableWindow {
@@ -4724,24 +4595,26 @@ pub mod desktop {
             pub program_id: String,
         }
 
-        /// What can be picked: every window and display the host could show and does not yet,
-        /// displays first. The host looks for them only while some shell watches this, keeping the
-        /// list current; once none does it drops the list and stops whatever kept it, so open it
-        /// only while a picker shows. Answered where `picks-windows-watch` is.
-        #[resource]
-        pub trait PickableWindowsWatch {
-            #[constructor]
-            fn new();
-            async fn next(&self) -> Vec<PickableWindow>;
-        }
-
         pub trait Windows {
-            /// Shows the window or display numbered `id` in the open `pickable-windows-watch`, listing
-            /// it in `windows-watch`. A window answers `launch` as its `origin.launch`, so it fills the
+            fn windows() -> Watch<Vec<HostWindow>>;
+            /// The programs with windows open, each once, for any app.
+            fn open_programs() -> Watch<Vec<OpenProgram>>;
+            /// Answered only where the host shows no window or display until the person picks it
+            /// (Windows, where be-host owns none of them): true there. A shell then offers to add a
+            /// window or display (`pickable-windows`, `pick`) and to stop showing one (`unpick`).
+            /// Where every program window is the host's own (a compositor), each is listed as it opens.
+            fn picks_windows() -> Watch<bool>;
+            /// What can be picked: every window and display the host could show and does not yet,
+            /// displays first. The host looks for them only while some shell watches this, keeping the
+            /// list current; once none does it drops the list and stops whatever kept it, so open it
+            /// only while a picker shows. Answered where `picks-windows` is.
+            fn pickable_windows() -> Watch<Vec<PickableWindow>>;
+            /// Shows the window or display numbered `id` in the open `pickable-windows`, listing
+            /// it in `windows`. A window answers `launch` as its `origin.launch`, so it fills the
             /// tab kept under that launch id. Dropped once the watch has closed.
             async fn pick(id: u64, launch: Option<u64>);
             /// Stops showing `window`, a window or display the host shows because it was picked or
-            /// its program was launched from the shell: it leaves `windows-watch`, with its dialogs.
+            /// its program was launched from the shell: it leaves `windows`, with its dialogs.
             async fn unpick(window: crate::HostWindowId);
             /// Ends the program of `window`, whose `child-status` says it is `unresponsive`: its
             /// own process alone, with all its windows and whatever it had not saved, so a shell
@@ -4765,22 +4638,6 @@ pub mod desktop {
             Off,
             On,
             Stopped,
-        }
-
-        #[resource]
-        pub trait InputDevicesWatch {
-            #[constructor]
-            fn new();
-            async fn next(&self) -> Vec<PointerDevice>;
-        }
-
-        /// Answered only where the session filters input before programs see it: the Linux login
-        /// session. Elsewhere it is never offered.
-        #[resource]
-        pub trait RemapsWatch {
-            #[constructor]
-            fn new();
-            async fn next(&self) -> RemapState;
         }
 
         /// A wheel notch, by the way it turned.
@@ -4820,27 +4677,6 @@ pub mod desktop {
             pub chord: Option<CapturedChord>,
         }
 
-        /// While an editor watches this, the session catches key, button and wheel input before
-        /// remapping and gives it to the editor instead of to the remapper and programs. Answered
-        /// where `remaps-watch` is; open it only while a chord is waited for, since a
-        /// watch's opening starts a capture.
-        ///
-        /// Capturing starts when the watch opens and ends at the first chord; a watch opened later
-        /// starts a new one and never hears an earlier one's chord. Pointer motion and the primary
-        /// button pass through, so the editor can still be clicked, and so do keys held when it
-        /// starts, until released. A chord is caught at the press of a key or button that is not
-        /// Shift, Ctrl, Alt or Super while others are held; at a wheel notch; or else at the first
-        /// release, as the last key pressed with the ones pressed before it held, so Ctrl alone gives
-        /// Ctrl. Keys still held after it stay away from programs until released. The session's own
-        /// keys (Ctrl+Alt+Backspace, Ctrl+Alt+F<n>, Super+L, Super+Escape) keep working, and nothing
-        /// is caught while the screen is locked.
-        #[resource]
-        pub trait InputCaptureWatch {
-            #[constructor]
-            fn new();
-            async fn next(&self) -> InputCapture;
-        }
-
         /// Which of the input settings that are not a device's own take effect in the session.
         #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
         #[schema(unfrozen)]
@@ -4849,15 +4685,6 @@ pub mod desktop {
             pub keyboard: bool,
             /// Middle-click paste, for the programs the session hosts.
             pub middle_click_paste: bool,
-        }
-
-        /// Answered only where some of them do. The pointers' settings take effect where
-        /// `input-devices-watch` is answered.
-        #[resource]
-        pub trait InputReachWatch {
-            #[constructor]
-            fn new();
-            async fn next(&self) -> InputReach;
         }
 
         /// One of the layouts the keymap holds.
@@ -4880,15 +4707,31 @@ pub mod desktop {
             pub active: u32,
         }
 
-        /// Answered where the keymap takes effect (`input-reach`'s `keyboard`).
-        #[resource]
-        pub trait KeyboardLayoutsWatch {
-            #[constructor]
-            fn new();
-            async fn next(&self) -> KeyboardLayouts;
-        }
-
         pub trait Input {
+            fn input_devices() -> Watch<Vec<PointerDevice>>;
+            /// Answered only where the session filters input before programs see it: the Linux login
+            /// session. Elsewhere it is never offered.
+            fn remaps() -> Watch<RemapState>;
+            /// While an editor watches this, the session catches key, button and wheel input before
+            /// remapping and gives it to the editor instead of to the remapper and programs. Answered
+            /// where `remaps` is; open it only while a chord is waited for, since a
+            /// watch's opening starts a capture.
+            ///
+            /// Capturing starts when the watch opens and ends at the first chord; a watch opened later
+            /// starts a new one and never hears an earlier one's chord. Pointer motion and the primary
+            /// button pass through, so the editor can still be clicked, and so do keys held when it
+            /// starts, until released. A chord is caught at the press of a key or button that is not
+            /// Shift, Ctrl, Alt or Super while others are held; at a wheel notch; or else at the first
+            /// release, as the last key pressed with the ones pressed before it held, so Ctrl alone gives
+            /// Ctrl. Keys still held after it stay away from programs until released. The session's own
+            /// keys (Ctrl+Alt+Backspace, Ctrl+Alt+F<n>, Super+L, Super+Escape) keep working, and nothing
+            /// is caught while the screen is locked.
+            fn input_capture() -> Watch<InputCapture>;
+            /// Answered only where some of them do. The pointers' settings take effect where
+            /// `input-devices` is answered.
+            fn input_reach() -> Watch<InputReach>;
+            /// Answered where the keymap takes effect (`input-reach`'s `keyboard`).
+            fn keyboard_layouts() -> Watch<KeyboardLayouts>;
             /// Makes the layout at `index` the one keys type in, for every program the session
             /// hosts and for the session's own text. An index past the last does nothing.
             async fn switch_layout(index: u32);
@@ -4919,20 +4762,11 @@ pub mod desktop {
             pub default_scale: f32,
         }
 
-        #[resource]
-        pub trait DisplaysWatch {
-            #[constructor]
-            fn new();
-            async fn next(&self) -> Vec<HostDisplay>;
-        }
-
-        /// Whether the session shows the desktop's bar, where the display settings put buttons;
-        /// answered only where it does.
-        #[resource]
-        pub trait DesktopBarWatch {
-            #[constructor]
-            fn new();
-            async fn next(&self) -> bool;
+        pub trait Displays {
+            fn displays() -> Watch<Vec<HostDisplay>>;
+            /// Whether the session shows the desktop's bar, where the display settings put buttons;
+            /// answered only where it does.
+            fn desktop_bar() -> Watch<bool>;
         }
     }
 
@@ -4987,14 +4821,8 @@ pub mod desktop {
             pub too_late: bool,
         }
 
-        #[resource]
-        pub trait PowerWatch {
-            #[constructor]
-            fn new();
-            async fn next(&self) -> PowerAvailability;
-        }
-
         pub trait Power {
+            fn power() -> Watch<PowerAvailability>;
             async fn request(action: PowerAction);
             /// Answers the ending the availability names; ignored when none is.
             async fn answer_ending(answer: EndingAnswer);
@@ -5054,14 +4882,8 @@ pub mod desktop {
             Player(PlayerCommand),
         }
 
-        #[resource]
-        pub trait MediaWatch {
-            #[constructor]
-            fn new();
-            async fn next(&self) -> MediaLevels;
-        }
-
         pub trait Media {
+            fn media() -> Watch<MediaLevels>;
             async fn request(request: MediaRequest);
         }
     }
@@ -5131,14 +4953,8 @@ pub mod desktop {
             Disconnect,
         }
 
-        #[resource]
-        pub trait WifiWatch {
-            #[constructor]
-            fn new();
-            async fn next(&self) -> WifiStatus;
-        }
-
         pub trait Wifi {
+            fn wifi() -> Watch<WifiStatus>;
             async fn request(request: WifiRequest);
         }
     }
@@ -5146,15 +4962,9 @@ pub mod desktop {
     /// An e-paper display.
     #[be_wasm_ops::interface(package = "be3:desktop")]
     pub mod epaper {
-        /// Whether the session draws on e-paper; answered only where it does.
-        #[resource]
-        pub trait EpaperWatch {
-            #[constructor]
-            fn new();
-            async fn next(&self) -> bool;
-        }
-
         pub trait Epaper {
+            /// Whether the session draws on e-paper; answered only where it does.
+            fn epaper() -> Watch<bool>;
             /// Redraws the whole panel, clearing what earlier frames left on it.
             async fn refresh();
         }
@@ -5244,14 +5054,8 @@ pub mod desktop {
             pub kept: Vec<u32>,
         }
 
-        #[resource]
-        pub trait NotificationsWatch {
-            #[constructor]
-            fn new();
-            async fn next(&self) -> NotificationInbox;
-        }
-
         pub trait Notifications {
+            fn notifications() -> Watch<NotificationInbox>;
             async fn report(report: NotificationReport);
         }
     }
@@ -5259,11 +5063,9 @@ pub mod desktop {
     /// Whether the screen is locked.
     #[be_wasm_ops::interface(package = "be3:desktop")]
     pub mod screen_lock {
-        #[resource]
-        pub trait ScreenLockedWatch {
-            #[constructor]
-            fn new();
-            async fn next(&self) -> bool;
+
+        pub trait ScreenLock {
+            fn screen_locked() -> Watch<bool>;
         }
     }
 
@@ -5322,14 +5124,8 @@ pub mod desktop {
             },
         }
 
-        #[resource]
-        pub trait ProgramsWatch {
-            #[constructor]
-            fn new();
-            async fn next(&self) -> ProgramCatalog;
-        }
-
         pub trait Programs {
+            fn programs() -> Watch<ProgramCatalog>;
             async fn request(action: ProgramAction);
         }
     }
@@ -5412,14 +5208,8 @@ pub mod desktop {
             },
         }
 
-        #[resource]
-        pub trait TrayWatch {
-            #[constructor]
-            fn new();
-            async fn next(&self) -> Vec<HostTrayItem>;
-        }
-
         pub trait Tray {
+            fn tray() -> Watch<Vec<HostTrayItem>>;
             async fn request(request: TrayRequest);
         }
     }
@@ -5455,16 +5245,10 @@ pub mod debug {
             pub template: String,
         }
 
-        /// The templates of the host's catalog that are for debugging, watched
-        /// like the catalog.
-        #[resource]
-        pub trait DebugTemplatesWatch {
-            #[constructor]
-            fn new();
-            async fn next(&self) -> Vec<DebugTemplate>;
-        }
-
         pub trait Debug {
+            /// The templates of the host's catalog that are for debugging, watched
+            /// like the catalog.
+            fn debug_templates() -> Watch<Vec<DebugTemplate>>;
             /// Measurements for the host's performance panel.
             async fn performance(group: String, measurements: Vec<PerformanceMeasurement>);
             /// Shows the block as if the user had only `access` to it, until the
@@ -5581,11 +5365,6 @@ pub mod editor_app {
             /// (`ops::open::MethodNames`).
             pub fn interfaces() -> Vec<&'static [ops::Method]> {
                 vec![$($($module)::+::METHODS,)* crate::app::METHODS, crate::debug::paintings::METHODS]
-            }
-
-            /// The latest-value watches of every interface.
-            pub fn watches() -> impl Iterator<Item = &'static ops::Watching> {
-                std::iter::empty()$(.chain($($module)::+::WATCHES))*
             }
 
             /// The method `method` is the id of, of whichever interface.

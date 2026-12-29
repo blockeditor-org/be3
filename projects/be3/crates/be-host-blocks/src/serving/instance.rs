@@ -302,8 +302,7 @@ impl Serving {
                 be_host_stack::simulate_access(block, access);
                 true
             }
-            call @ (DebugCall::DebugTemplatesWatchNew { .. }
-            | DebugCall::DebugTemplatesWatchNext { .. }) => {
+            call @ DebugCall::DebugTemplates { .. } => {
                 self.services
                     .answers
                     .push(call.refuse(OpError::Unsupported));

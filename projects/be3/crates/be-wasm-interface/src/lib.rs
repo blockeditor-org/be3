@@ -4,7 +4,9 @@
 //! functions are the interface's, and a `#[resource]` trait is a resource, its
 //! `#[constructor] fn new(..)` making one and its `&self` methods its methods. A function
 //! `async fn f(..) -> T` is a call answered with `T` (nothing for none); `fn f(..) -> Stream<T>`
-//! streams `T`s; `fn f(..)` tells the host something, which is never answered. A parameter marked
+//! streams `T`s; `fn f(..) -> Watch<T>` streams them with room for one, so that what its host has
+//! to say while the guest is busy is merged there into the next `T` (the latest value, or all that
+//! happened since); `fn f(..)` tells the host something, which is never answered. A parameter marked
 //! `#[secret]` has the arguments it travels in zeroed once decoded, and on every way its host
 //! refuses the call or drops it unserved; its type zeroes itself when dropped (it implements
 //! `be_wasm_ops::ZeroesOnDrop`, as be-wasm-password's `Password` does, and the compiler refuses any
@@ -21,12 +23,14 @@
 //! `Schema` struct.
 //!
 //! A method marked `#[standing]` starts ops that never hold up settle
-//! (`be_wasm_ops::OpKind::Standing`): a watch answering once something changes, a socket's next
-//! message. Every other method's are awaited, but for a resource's constructor, whose op is open
-//! for as long as the resource lives, and a `*Watch` resource's `next`, which are standing by
-//! what they are. An op's `Start` frame carries its kind, which a host relaying frames reads
-//! (`be_wasm_ops::open`). Arguments and answers travel in
+//! (`be_wasm_ops::OpKind::Standing`): a call answered once something changes, a socket's next
+//! message. Neither does a resource's constructor, whose op is open for as long as the resource
+//! lives, nor a `Watch`; every other method's ops are awaited. An op's `Start` frame carries its
+//! kind, which a host relaying frames reads (`be_wasm_ops::open`). Arguments and answers travel in
 //! be-wasm-schema's format.
+//!
+//! For a watch of no arguments, `guest` has a type that names it (`be_wasm_ops::Watched`):
+//! `PreferencesWatch` for `preferences`.
 //!
 //! `#[interface(package = "...", export)]` marks one a guest exports, as a world exports it:
 //! in place of `guest` and `embed::Call` it adds `exports` (the `Guest` trait the guest
@@ -151,6 +155,8 @@ enum Answer {
     Call(Type),
     /// A stream of these.
     Stream(Type),
+    /// A stream of these with room for one.
+    Watch(Type),
     /// Nothing, ever.
     Told,
 }
@@ -195,20 +201,22 @@ fn has_attribute(attributes: &[syn::Attribute], name: &str) -> bool {
         .any(|attribute| attribute.path().is_ident(name))
 }
 
-/// `Stream<T>`'s `T`, if `ty` is one.
-fn stream_of(ty: &Type) -> Option<Type> {
+/// What `ty` streams, if it is a `Stream<T>` or a `Watch<T>`.
+fn stream_of(ty: &Type) -> Option<Answer> {
     let Type::Path(path) = ty else {
         return None;
     };
     let last = path.path.segments.last()?;
-    if last.ident != "Stream" {
-        return None;
-    }
+    let answer = match last.ident.to_string().as_str() {
+        "Stream" => Answer::Stream,
+        "Watch" => Answer::Watch,
+        _ => return None,
+    };
     let PathArguments::AngleBracketed(arguments) = &last.arguments else {
         return None;
     };
     match arguments.args.first()? {
-        GenericArgument::Type(item) => Some(item.clone()),
+        GenericArgument::Type(item) => Some(answer(item.clone())),
         _ => None,
     }
 }
@@ -315,11 +323,17 @@ fn methods_of(
             (ReturnType::Default, false, true) => Answer::Call(syn::parse_quote!(())),
             (ReturnType::Type(_, ty), false, true) => Answer::Call((**ty).clone()),
             (ReturnType::Type(_, ty), false, false) => match stream_of(ty) {
-                Some(item) => Answer::Stream(item),
+                Some(Answer::Watch(_)) if options.role != Role::Import || standing => {
+                    return Err(syn::Error::new_spanned(
+                        signature,
+                        "only a guest watches its host, and a watch is standing already",
+                    ));
+                }
+                Some(answer) => answer,
                 None => {
                     return Err(syn::Error::new_spanned(
                         signature,
-                        "a function is `async fn` answering once, or `fn` answering Stream<T>",
+                        "a function is `async fn` answering once, or `fn` answering Stream<T> or Watch<T>",
                     ));
                 }
             },
@@ -443,8 +457,6 @@ fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
             item => kept.push(item),
         }
     }
-    // Refused before the lockfile is read, which names only what compiles.
-    let watched = watched(&methods, &resources)?;
     let ids = interface_ids(&read_interfaces()?, &read_lock()?, &described)
         .map_err(|error| syn::Error::new(Span::call_site(), error))?;
     // What the macro names for two methods would be one item: refused by name. (Its names live
@@ -478,16 +490,6 @@ fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
     }
     let args = arguments(&methods);
     let interface_name = format!("{}/{interface}", options.package);
-    let watches = watched.iter().map(|(_, open, next, _)| {
-        let (open, next) = (&open.constant, &next.constant);
-        quote! {
-            ::be_wasm_ops::Watching {
-                interface: #interface_name,
-                open: __args::#open,
-                next: __args::#next,
-            }
-        }
-    });
     let sides = match options.role {
         Role::Network => {
             let client = client(&methods)?;
@@ -510,22 +512,29 @@ fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
         }
         Role::Import => {
             let mut guest = guest(&methods, &resources);
-            for (resource, open, next, value) in &watched {
-                let (open, next) = (&open.constant, &next.constant);
+            for method in &methods {
+                let (Answer::Watch(value), true, None) =
+                    (&method.answer, method.params.is_empty(), &method.resource)
+                else {
+                    continue;
+                };
+                let (named, open, constant) = (
+                    format_ident!("{}Watch", method.case),
+                    &method.ident,
+                    &method.constant,
+                );
                 guest.extend(quote! {
-                    impl ::be_wasm_ops::Watched for #resource {
+                    /// Names the watch (`be_wasm_ops::Watched`).
+                    pub struct #named;
+
+                    impl ::be_wasm_ops::Watched for #named {
                         type Value = #value;
 
                         const INTERFACE: &'static str = #interface_name;
-                        const OPEN: ::be_wasm_ops::MethodId = __args::#open;
-                        const NEXT: ::be_wasm_ops::MethodId = __args::#next;
+                        const OPEN: ::be_wasm_ops::MethodId = __args::#constant;
 
-                        fn open() -> Self {
-                            Self::new()
-                        }
-
-                        fn next(&self) -> ::be_wasm_ops::guest::Pending<#value> {
-                            #resource::next(self)
+                        fn open() -> ::be_wasm_ops::guest::Stream<#value> {
+                            #open()
                         }
                     }
                 });
@@ -583,10 +592,6 @@ fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
 
             #sides
 
-            /// The latest-value watches among its resources: each `*Watch` made with no
-            /// arguments whose one method, `next`, answers its value once it changed.
-            pub const WATCHES: &[::be_wasm_ops::Watching] = &[#(#watches),*];
-
             /// Each method's id, name and the kind of op it starts.
             pub const METHODS: &[::be_wasm_ops::Method] = &[#(#named),*];
 
@@ -599,63 +604,14 @@ fn expand(options: &Options, mut module: ItemMod) -> syn::Result<TokenStream> {
     })
 }
 
-/// The resources that are latest-value watches (`be_wasm_ops::Watched`): named `*Watch`, with a
-/// constructor taking nothing and one method, `async fn next(&self) -> T`; each with its
-/// constructor, its `next` and `T`. Every `*Watch` is a watch, whose `next` is standing: one that
-/// is not shaped as one (a constructor, and a `next` taking nothing and answering once) is
-/// refused rather than counted as something else.
-fn watched<'a>(
-    methods: &'a [Method],
-    resources: &'a [Ident],
-) -> syn::Result<Vec<(&'a Ident, &'a Method, &'a Method, &'a Type)>> {
-    let mut watched = Vec::new();
-    for resource in resources {
-        if !resource.to_string().ends_with("Watch") {
-            continue;
-        }
-        let of: Vec<&Method> = methods
-            .iter()
-            .filter(|method| method.resource.as_ref() == Some(resource))
-            .collect();
-        let open = of
-            .iter()
-            .find(|method| matches!(method.answer, Answer::Made));
-        let next = of.iter().find(|method| {
-            method.ident == "next"
-                && method.params.is_empty()
-                && matches!(method.answer, Answer::Call(_))
-        });
-        let (Some(open), Some(next), 2) = (open, next, of.len()) else {
-            return Err(syn::Error::new(
-                resource.span(),
-                format!(
-                    "`{resource}` is named as a watch, which has a constructor and one method, \
-                     `async fn next(&self) -> T`, answering once what it watches changed: give it \
-                     that shape, or a name not ending in `Watch`"
-                ),
-            ));
-        };
-        if let (true, Answer::Call(value)) = (open.params.is_empty(), &next.answer) {
-            watched.push((resource, *open, *next, value));
-        }
-    }
-    Ok(watched)
-}
-
 /// `method` as `be_wasm_ops::Method`: its id, name and the kind of op it starts, which a call of
 /// it starts with (`Connection::start`) and its `Start` frame carries.
 fn as_method(method: &Method) -> TokenStream {
     let (constant, full) = (&method.constant, &method.full);
-    // A `*Watch` resource's `next` answers once what it watches changes, whatever its
-    // constructor takes.
-    let watch_next = method.ident == "next"
-        && method
-            .resource
-            .as_ref()
-            .is_some_and(|resource| resource.to_string().ends_with("Watch"));
-    let standing = method.standing || matches!(method.answer, Answer::Made) || watch_next;
+    let standing = method.standing || matches!(method.answer, Answer::Made);
     let op = match (&method.answer, standing) {
         (Answer::Told, _) => quote!(Told),
+        (Answer::Watch(_), _) => quote!(Watched),
         (_, true) => quote!(Standing),
         (_, false) => quote!(Awaited),
     };
@@ -719,7 +675,7 @@ fn guest(methods: &[Method], resources: &[Ident]) -> TokenStream {
                 quote!(::be_wasm_ops::guest::Pending<#ty>),
                 quote!(::be_wasm_ops::guest::call(#described, &#args)),
             ),
-            Answer::Stream(ty) => (
+            Answer::Stream(ty) | Answer::Watch(ty) => (
                 quote!(::be_wasm_ops::guest::Stream<#ty>),
                 quote!(::be_wasm_ops::guest::stream(#described, &#args)),
             ),
@@ -798,7 +754,7 @@ fn client(methods: &[Method]) -> syn::Result<TokenStream> {
                     quote!(::be_wasm_ops::net::stream),
                 ),
                 Answer::Made => unreachable!("only a resource has a constructor"),
-                Answer::Told => unreachable!("only a guest's call tells"),
+                Answer::Told | Answer::Watch(_) => unreachable!("only a guest tells and watches"),
             };
             let ident = &method.ident;
             let params = method
@@ -866,7 +822,7 @@ fn embed(methods: &[Method], resources: &[Ident]) -> TokenStream {
                     quote!(Call::#case { reply, .. } => reply.op()),
                     quote!(Call::#case { reply, .. } => reply.into_op()),
                 ),
-                (Answer::Stream(ty), _) => (
+                (Answer::Stream(ty) | Answer::Watch(ty), _) => (
                     quote!(stream: ::be_wasm_ops::Producer<#ty>),
                     quote!(stream: ::be_wasm_ops::Producer::new(op)),
                     quote!(Call::#case { stream, .. } => stream.op()),
@@ -1154,7 +1110,9 @@ fn exports(methods: &[Method], resources: &[Ident]) -> syn::Result<TokenStream> 
                 ));
             }
             (Answer::Made, None) => unreachable!("only a resource has a constructor"),
-            (Answer::Told, _) => unreachable!("only a guest's call tells"),
+            (Answer::Told | Answer::Watch(_), _) => {
+                unreachable!("only a guest tells and watches")
+            }
         }
     }
     let traits = of_resource.into_iter().map(|(resource, items)| {
@@ -1247,7 +1205,7 @@ fn embed_export(methods: &[Method], resources: &[Ident]) -> TokenStream {
                 }
             }
             // Refused by `exports`, or as the method was read.
-            (Answer::Stream(_) | Answer::Told, _) | (Answer::Made, None) => {}
+            (Answer::Stream(_) | Answer::Watch(_) | Answer::Told, _) | (Answer::Made, None) => {}
         }
     }
     let structs = of_resource.into_iter().map(|(resource, items)| {

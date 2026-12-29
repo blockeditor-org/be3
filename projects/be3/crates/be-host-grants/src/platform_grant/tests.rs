@@ -55,11 +55,7 @@ impl Ends {
     /// The guest starts `method` under `parent`, which the interface takes if it accepts it.
     /// Whether it accepted it.
     fn start(&mut self, parent: Option<OpId>, method: MethodId, args: Vec<u8>) -> (OpId, bool) {
-        let method = be_wasm_ops::Method {
-            id: method,
-            name: "a method of the granted interface",
-            op: be_wasm_ops::OpKind::Awaited,
-        };
+        let method = be_sdk_api::editor_app::method(method).expect("a method of the extension's");
         let op = self
             .guest
             .start(parent, method, be_wasm_ops::Carried::encoded(args));
@@ -93,18 +89,32 @@ impl Ends {
         }
     }
 
-    /// What the guest heard completed since, by op.
-    fn completed(&mut self) -> Vec<(OpId, Outcome)> {
+    /// What the guest heard since.
+    fn heard(&mut self) -> impl Iterator<Item = Incoming> + '_ {
         self.interface.poll(&mut self.host);
         for frame in self.host.take_outbound() {
             self.guest.receive(&frame).expect("a frame");
         }
-        let mut completed = Vec::new();
-        while let Some(event) = self.guest.next_event() {
-            if let Incoming::Completed { op, outcome } = event {
-                completed.push((op, outcome));
-            }
-        }
-        completed
+        std::iter::from_fn(|| self.guest.next_event())
+    }
+
+    /// What the guest heard completed since, by op.
+    fn completed(&mut self) -> Vec<(OpId, Outcome)> {
+        self.heard()
+            .filter_map(|event| match event {
+                Incoming::Completed { op, outcome } => Some((op, outcome)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// What the guest's watches were told since, by op.
+    fn yielded(&mut self) -> Vec<(OpId, Vec<u8>)> {
+        self.heard()
+            .filter_map(|event| match event {
+                Incoming::Yielded { op, item } => Some((op, item)),
+                _ => None,
+            })
+            .collect()
     }
 }

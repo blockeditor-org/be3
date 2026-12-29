@@ -175,11 +175,12 @@ impl Wire {
 
     /// Whether input waits for the app to have taken in what it was sent before.
     pub fn holds_input(&self) -> bool {
-        self.input.holding() && !self.input.waiting()
+        self.input.holding() && !self.input.has_room(&self.connection)
     }
 
     pub fn has_outbound(&self) -> bool {
-        self.connection.has_outbound() || (self.input.holding() && self.input.waiting())
+        self.connection.has_outbound()
+            || (self.input.holding() && self.input.has_room(&self.connection))
     }
 
     /// Takes a frame the app sent. The app protocol's interfaces carry no secret (none takes a
@@ -202,7 +203,19 @@ impl Wire {
                     self.connection
                         .complete(op, Outcome::Err(OpError::Canceled));
                 }
-                Incoming::Yielded { .. } | Incoming::Credited { .. } => {}
+                Incoming::Credited { op } => {
+                    let connection = &mut self.connection;
+                    self.block_types.tell(connection);
+                    self.debug_templates.tell(connection);
+                    self.preferences.tell(connection);
+                    self.utc_offset.tell(connection);
+                    self.fonts.tell(connection);
+                    // Input waits for what is sent of it together (`call`), whatever else has room.
+                    if self.input.is(op) {
+                        self.input.tell(connection);
+                    }
+                }
+                Incoming::Yielded { .. } => {}
             }
         }
         Ok(())
@@ -252,20 +265,12 @@ impl Wire {
                 heard.push(Heard::Told(instance, messages));
                 return Ok(());
             }
-            Some(embed::Call::Shell(ShellCall::BlockTypesWatchNew { resource })) => {
-                self.block_types.opened(resource.op());
+            Some(embed::Call::Shell(ShellCall::BlockTypes { .. })) => {
+                self.block_types.opened(connection, op);
                 return Ok(());
             }
-            Some(embed::Call::Shell(ShellCall::BlockTypesWatchNext { reply, .. })) => {
-                self.block_types.next(connection, reply);
-                return Ok(());
-            }
-            Some(embed::Call::Debug(DebugCall::DebugTemplatesWatchNew { resource })) => {
-                self.debug_templates.opened(resource.op());
-                return Ok(());
-            }
-            Some(embed::Call::Debug(DebugCall::DebugTemplatesWatchNext { reply, .. })) => {
-                self.debug_templates.next(connection, reply);
+            Some(embed::Call::Debug(DebugCall::DebugTemplates { .. })) => {
+                self.debug_templates.opened(connection, op);
                 return Ok(());
             }
             // An editor's, asked under no editor's grant, or of a shell it has none of.
@@ -296,14 +301,10 @@ impl Wire {
             Call::MissingCharacters { characters, .. } => {
                 heard.push(Heard::MissingCharacters(characters));
             }
-            Call::PreferencesWatchNew { resource } => self.preferences.opened(resource.op()),
-            Call::PreferencesWatchNext { reply, .. } => self.preferences.next(connection, reply),
-            Call::UtcOffsetWatchNew { resource } => self.utc_offset.opened(resource.op()),
-            Call::UtcOffsetWatchNext { reply, .. } => self.utc_offset.next(connection, reply),
-            Call::FontsWatchNew { resource } => self.fonts.opened(resource.op()),
-            Call::FontsWatchNext { reply, .. } => self.fonts.next(connection, reply),
-            Call::InputNew { resource } => self.input.opened(resource.op()),
-            Call::InputNext { reply, .. } => self.input.next(connection, reply),
+            Call::Preferences { .. } => self.preferences.opened(connection, op),
+            Call::UtcOffset { .. } => self.utc_offset.opened(connection, op),
+            Call::Fonts { .. } => self.fonts.opened(connection, op),
+            Call::Input { .. } => self.input.opened(connection, op),
         }
         Ok(())
     }

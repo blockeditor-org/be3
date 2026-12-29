@@ -37,6 +37,8 @@ struct ShelfBookOpenLockArgs
 struct ShelfBookReadArgs
   1 at
 
+struct ShelfCountArgs
+
 struct ShelfCoverArgs
   1 title
 
@@ -72,3 +74,4 @@ interface shelf
   6 shelve
   7 book.open_lock
   8 restocked
+  9 count
