@@ -201,6 +201,7 @@ enum Input
   24 InterceptedKey
   25 InterceptedTap
   26 FocusVisible
+  27 FingerTap
 
 struct Input#InterceptedKey
   1 key
