@@ -232,8 +232,9 @@ impl Document {
         if let Some(flashes) = &self.flashes {
             flashes.prune(now);
         }
-        let effect = ctx.windows().hosted_effect();
-        let hosted_anew = std::mem::replace(&mut self.painted_effect, effect) != effect;
+        let effects = ctx.windows().hosted_effects();
+        let hosted_anew = self.painted_effects != effects;
+        self.painted_effects = effects;
         if self.arena.take_everything() || hosted_anew {
             self.damage.everything();
             self.paint_cache.get_mut().clear();
@@ -416,7 +417,8 @@ impl Document {
             self.paint_cache.get_mut().paint_into(WindowId::MAIN);
             paint::paint(
                 self,
-                &ctx.window_painter(ctx.drawing_window()),
+                &ctx.window_painter(ctx.drawing_window())
+                    .over_effect(self.painted_effects.get(&WindowId::MAIN).copied()),
                 &self.rects,
                 root,
             );
@@ -439,7 +441,9 @@ impl Document {
             let scrim = (!layer.escapes).then(|| self.overlay_scrim(overlay));
             let content = self.overlay_content(overlay);
             let beak = self.overlay_beak(overlay);
-            let painter = ctx.window_painter(layer.window);
+            let window = ctx.window_painter(layer.window);
+            let effect = self.painted_effects.get(&layer.window).copied();
+            let painter = window.over_effect(effect.filter(|_| !layer.escapes));
             let into = match layer.escapes {
                 true => self.escapes.paint_window(overlay).unwrap_or(layer.window),
                 false => layer.window,

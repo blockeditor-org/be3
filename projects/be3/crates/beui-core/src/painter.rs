@@ -166,6 +166,8 @@ pub struct PainterState {
     pub rotation: Rotation,
     /// What it draws colour variables as, where that is not what the document says.
     pub palette: Option<Palette>,
+    /// The effect the host draws under what it draws on.
+    pub effect: Option<&'static str>,
 }
 
 impl PainterState {
@@ -175,6 +177,7 @@ impl PainterState {
             && self.rotation == other.rotation
             && self.pixels_per_point == other.pixels_per_point
             && self.palette == other.palette
+            && self.effect == other.effect
     }
 
     pub fn sees(self, other: Self) -> bool {
@@ -334,6 +337,7 @@ impl Painter {
                 scroll: None,
                 rotation: Rotation::NONE,
                 palette: None,
+                effect: None,
             },
             scope: None,
         }
@@ -486,6 +490,14 @@ impl Painter {
     pub fn rotated(&self, pivot: Pos2, angle: f32) -> Self {
         self.with(PainterState {
             rotation: self.state.rotation.then(Rotation::new(pivot, angle)),
+            ..self.state
+        })
+    }
+
+    /// For what its host draws `effect` under.
+    pub(crate) fn over_effect(&self, effect: Option<&'static str>) -> Self {
+        self.with(PainterState {
+            effect,
             ..self.state
         })
     }

@@ -36,7 +36,10 @@ fn a_page_slid_over_another_has_a_glass_edge_and_none_at_rest() {
             right: 0.0,
             bottom: 20.0,
         };
-        harness.context().windows().set_hosted_effect(Some(NAME));
+        harness
+            .context()
+            .windows()
+            .set_hosted_effect(crate::WindowId::MAIN, Some(NAME));
         harness.settle();
         let panes = |harness: &Harness| harness.document().effect_panes(WindowId::MAIN);
         assert_eq!(panes(&harness), [], "at rest");
