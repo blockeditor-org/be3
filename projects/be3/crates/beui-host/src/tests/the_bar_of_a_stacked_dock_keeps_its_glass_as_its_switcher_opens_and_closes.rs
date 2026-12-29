@@ -10,7 +10,7 @@ fn the_bar_of_a_stacked_dock_keeps_its_glass_as_its_switcher_opens_and_closes() 
         .harness
         .context()
         .windows()
-        .set_hosted_effect(Some(NAME));
+        .set_hosted_effect(WindowId::MAIN, Some(NAME));
     stack.open(2, true);
     stack.harness.settle();
     let glass = |stack: &Stack| {

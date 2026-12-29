@@ -4,7 +4,7 @@ use beui_components_unstyled::{Scroll, ScrollHandle, ScrollViewport};
 use beui_view::native_api::{build, draw_gpu};
 use beui_view::primitives::{Frame, List, ListItem};
 use beui_view::reactive::{Children, Get, NodeId, Prop, component, view};
-use beui_view::types::{Direction, Sides};
+use beui_view::types::{Direction, Sides, WindowId};
 
 /// A scroll that shows nothing of itself but a fade over `fade` pixels toward an edge with more
 /// past it, around a list.
