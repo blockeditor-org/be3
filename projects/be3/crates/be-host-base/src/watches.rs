@@ -85,12 +85,12 @@ pub fn serve_editors() {
 
 /// Publishes `value` on the watch `W`.
 pub fn publish<W: Watched>(value: &W::Value) {
-    // As the watch's `next` answers it (`be_sdk_api::Watch`).
+    // As the watch is told it (`be_sdk_api::Watch`).
     let bytes = be_sdk_api::ops::encode(value);
     publish_encoded(W::OPEN, bytes);
 }
 
-/// Publishes `bytes` on the watch `open`, encoded as its `next` answers it: what another process
+/// Publishes `bytes` on the watch `open`, encoded as it is told it: what another process
 /// published, which reaches here as it was encoded there (`be3:stack`'s `publish`).
 pub fn publish_encoded(open: MethodId, bytes: Vec<u8>) {
     let changed = with_store(|store| {
