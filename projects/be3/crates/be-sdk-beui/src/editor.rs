@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use be_block_content::presence::{ChannelKind, PresenceKind};
 use be_block_content::{EditorViewContent, ViewState};
-use be_sdk_api::{BlockPick, ChildId, ChildLayer, ChildMode, DialogFrame, Insets, TopBar, Watched};
+use be_sdk_api::{BlockPick, ChildId, ChildLayer, ChildMode, DialogFrame, Insets, TopBar};
 use be_sdk_ui::BlockCatalog;
 use beui::TextScale;
 use beui::native::Document;
@@ -519,8 +519,8 @@ impl Editor {
     }
 
     /// Copies references to blocks, each `(id, type, title)`: `be3/blocks`,
-    /// and as plain text each title and its link, which needs the link base
-    /// watched (`watch::<LinkBaseWatch>`). The copy replaces the clip, so the
+    /// and as plain text each title and its link, which needs `EditorHost::link_base`
+    /// read before. The copy replaces the clip, so the
     /// host forgets any cut: call `cut_blocks` after it, not before.
     pub fn copy_blocks(&self, blocks: &[(Uuid, Uuid, String)]) {
         if blocks.is_empty() {
@@ -528,7 +528,7 @@ impl Editor {
         }
         self.host().cut_blocks(&[], Uuid::nil());
         let organization = self.host().organization_id();
-        let base = self.host().watched::<be_sdk::LinkBaseWatch>().current();
+        let base = self.host().link_base().current();
         let clip = beui::clipboard::Blocks {
             blocks: blocks
                 .iter()
@@ -542,7 +542,6 @@ impl Editor {
         };
         // With no link base (a local server's, or none told yet), the text carries the URL's
         // fragment alone, which a text still reads as naming the block.
-        let base = base.unwrap_or_default();
         let text = blocks
             .iter()
             .map(|(id, _, title)| match organization.is_nil() {
@@ -559,55 +558,6 @@ impl Editor {
                 .with(beui::clipboard::ClipFormat::to_item(&clip))
                 .with(beui::ClipItem::text(text)),
         );
-    }
-
-    pub fn watch<W: Watched>(&self) -> Memo<W::Value>
-    where
-        W::Value: Default,
-    {
-        let value = self.host().watched::<W>();
-        create_memo(move || value.get().unwrap_or_default())
-    }
-
-    pub fn offered<W: Watched>(&self) -> Memo<bool> {
-        let value = self.host().watched::<W>();
-        create_memo(move || value.get().is_some())
-    }
-
-    /// A watch of `W` of its own, open while `open` reads true. Each time it turns true a new
-    /// watch opens and the value starts again from its `Default`; it closes when `open` turns
-    /// false or the scope ends. For a watch whose opening starts something on the host, as an
-    /// input capture's does; `watch` keeps one open for the editor's life.
-    pub fn watch_while<W: Watched>(&self, open: impl Fn() -> bool + 'static) -> ReadSignal<W::Value>
-    where
-        W::Value: Default,
-    {
-        let host = self.host();
-        let value = create_signal(W::Value::default());
-        let following: Rc<RefCell<Option<Task>>> = Rc::default();
-        let held = Rc::clone(&following);
-        create_effect(move || {
-            let open = open();
-            untrack(|| {
-                let mut following = held.borrow_mut();
-                if open && following.is_none() {
-                    value.set(W::Value::default());
-                    *following = Some(host.follow_watch::<W>(move |answer| value.set(answer)));
-                } else if !open && let Some(task) = following.take() {
-                    task.cancel();
-                }
-            });
-        });
-        on_cleanup(move || {
-            if let Some(task) = following.borrow_mut().take() {
-                task.cancel();
-            }
-        });
-        value.read_only()
-    }
-
-    pub fn act(&self, call: impl FnOnce() + 'static) {
-        self.state().core.host().act(call);
     }
 
     /// The host's camera in the points of the canvas `name_canvas` named: hand it to that
@@ -1117,11 +1067,6 @@ impl Editor {
     /// For a Join member: runs `run` with each change of the block's host channel.
     pub fn on_channel(&self, run: impl Fn(be_sdk_api::blocks::ChannelEvent) + 'static) {
         keep(self.state().core.host().on_channel(heard(run)));
-    }
-
-    /// For the shell: runs `run` with what other apps ask of it.
-    pub fn on_request(&self, run: impl Fn(be_sdk::ShellRequest) + 'static) {
-        keep(self.state().core.host().on_request(heard(run)));
     }
 
     /// For a host component: tells `member` of the block's host channel `payload`, sealed on

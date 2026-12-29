@@ -128,7 +128,7 @@ app as insets as the stacked bar is, so the text runs on beneath it and rests
 clear of it. A `Toolbar`
 outside a dock lies on what the app draws under it (the file tree's band). `narrow_chrome()` tests the frame's width, which a desktop pane can be
 too; `phone_layout()` says the shell lays out as on a phone (`Editor::on_phone`, which
-every editor hears as the shell says it, `EditorHost::set_phone_layout`).
+every editor hears as the shell says it, `Shell::set_phone_layout`).
 
 ## Pan and zoom
 

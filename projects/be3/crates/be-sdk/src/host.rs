@@ -23,16 +23,14 @@ use be_sdk_api::host_services::guest as host_services;
 use be_sdk_api::network::guest as network;
 use be_sdk_api::ops::OpError;
 use be_sdk_api::shell_types::{
-    ActionOf, ActionRun, ChildCreation, CopiedItems, DragStart, ShellMessage,
+    ActionOf, ActionRun, CopiedItems, DragStart, ShellMessage,
 };
 use be_sdk_api::{
-    AccessLevel, AccessListing, ArtifactAction, ArtifactState, BlockAgent, BlockCommand,
-    BlockMember, BlockParent, BlockPick, ChildContent, ChildId, ChildLayer, ChildMode,
-    ChildPlacement, ChildStatus, DialogAnswer, DialogFrame, EditorInstanceId, EditorState, Failure,
-    FileSave, FitArea, Focus, HostPanel, HostView, HostWindowId, ImportedBlock, LinkAdmits,
-    NotifyMode, Occluder, ParentView, PerformanceMeasurement, RevisionsPage, SecretText, ShareLink,
-    Stepped, StoredHead, TerminalHostBe, ViewChange, ViewId, ViewPlacement, ViewState, ViewTarget,
-    Watched,
+    AccessLevel, AccessListing, AccountRole, ArtifactState, BlockCommand,
+    BlockMember, BlockParent, ChildContent, ChildId, ChildLayer, ChildMode,
+    ChildPlacement, ChildStatus, DialogFrame, EditorInstanceId, EditorState, Failure,
+    FileSave, FitArea, Focus, HostPanel, HostView, HostWindowId, ImportedBlock, Occluder, ParentView, PerformanceMeasurement, RevisionsPage, Stepped, StoredHead, ViewChange, ViewId, ViewPlacement, ViewState, ViewTarget,
+    LinkBaseWatch, RoleWatch, Watched,
 };
 pub use be_sdk_api::{BlockFilter, FileFilter, SavedFile};
 use be_sdk_type_guest::editor::{EditorOperation, FromEditor, PeerPresence, Snapshot, ToEditor};
@@ -382,7 +380,6 @@ struct Watches {
     values: HashMap<TypeId, Rc<dyn Any>>,
     watched: HashSet<TypeId>,
     opening: Vec<Opening>,
-    calls: Vec<Box<dyn FnOnce()>>,
 }
 
 /// Whether the editor offers sharing (`opening.offers-share`): true until its opening says
@@ -423,19 +420,19 @@ enum OwnContent {
 
 #[derive(Clone, Default)]
 pub struct EditorHost {
-    waker: Waker,
+    pub(crate) waker: Waker,
     /// What this editor tells the shell, in the order it made it (`shell-message`); the frame
     /// sends them in one `tell`.
     told: Rc<RefCell<Vec<ShellMessage>>>,
     /// The number of the copy it started last.
     copies: Rc<Cell<u64>>,
     watches: Rc<RefCell<Watches>>,
-    picked: Rc<Cell<bool>>,
+    pub(crate) picked: Rc<Cell<bool>>,
     /// What the editor says of itself to its host and to what placed it, which its session
     /// sends as it changes.
     said: Rc<RefCell<EditorState>>,
     /// Whether it is a picker showing a card (`view-size.card`).
-    card: Rc<Cell<bool>>,
+    pub(crate) card: Rc<Cell<bool>>,
     /// Another app asked something of it since `take_asked_by_another_app`.
     asked_by_another_app: Rc<Cell<bool>>,
     reads: Rc<Cell<u64>>,
@@ -449,15 +446,14 @@ pub struct EditorHost {
     /// It heard a drop it has yet to answer.
     drop_owed: Rc<Cell<bool>>,
     hosting: Rc<Cell<Option<HostingHere>>>,
-    happened: Rc<Happened>,
-    focused: Rc<RefCell<Focus>>,
+    pub(crate) happened: Rc<Happened>,
+    pub(crate) focused: Rc<RefCell<Focus>>,
     /// What the host answered of each subject watched, but for blocks and their sizes, which the
     /// graph has.
     answered: Rc<RefCell<HashMap<BlockSubject, BlockValue>>>,
     searches: Rc<RefCell<HashMap<crate::Search, crate::SearchResults>>>,
     watched_searches: Rc<Counted<crate::Search>>,
-    simulated_access: Rc<RefCell<Vec<(Uuid, AccessLevel)>>>,
-    shows_watched: Rc<Cell<bool>>,
+    pub(crate) shows_watched: Rc<Cell<bool>>,
     block_types: Rc<RefCell<Rc<BlockCatalog>>>,
     instance: Rc<Cell<Option<EditorInstanceId>>>,
     tasks: Rc<RefCell<Vec<Task>>>,
@@ -584,7 +580,7 @@ impl EditorHost {
         self.told().flag()
     }
 
-    fn changed(&self) {
+    pub(crate) fn changed(&self) {
         self.told().raise();
     }
 
@@ -746,13 +742,6 @@ impl EditorHost {
         );
     }
 
-    /// For the shell: runs `run` with what other apps ask of it, in the order they asked. The host
-    /// is asked for none until one is set.
-    pub fn on_request(&self, run: impl Fn(ShellRequest) + 'static) -> Subscription {
-        self.shows_watched.set(true);
-        self.happened.requests.on(run)
-    }
-
     pub fn request(&self, request: ShellRequest) {
         self.happened.requests.came(request);
         self.asked_by_another_app();
@@ -760,17 +749,6 @@ impl EditorHost {
 
     pub(crate) fn wants_shows(&self) -> bool {
         self.shows_watched.get()
-    }
-
-    pub fn answer_pick(&self, answer: BlockPick) {
-        if !self.picked.replace(true) {
-            self.tell(ShellMessage::Picked(answer));
-            self.changed();
-        }
-    }
-
-    pub fn show_card(&self, card: bool) {
-        self.card.set(card);
     }
 
     pub(crate) fn card(&self) -> bool {
@@ -787,17 +765,8 @@ impl EditorHost {
         self.said.borrow()
     }
 
-    pub fn commit_child(&self, child: ChildId, parent: BlockParent, name: Option<String>) {
-        self.tell(ShellMessage::CommitChild(ChildCreation {
-            child,
-            parent,
-            name,
-        }));
-        self.changed();
-    }
-
     /// What the host says of `W`: none until it does, or where it has no such thing.
-    pub fn watched<W: Watched>(&self) -> Live<Option<W::Value>> {
+    pub(crate) fn watched<W: Watched>(&self) -> Live<Option<W::Value>> {
         self.watch::<W>();
         let watches = Rc::clone(&self.watches);
         let watch = TypeId::of::<W>();
@@ -806,6 +775,16 @@ impl EditorHost {
             let value = watches.values.get(&watch)?;
             value.downcast_ref::<W::Value>().cloned()
         })
+    }
+
+    /// The account's role in its organization, none until the host said which it is.
+    pub fn role(&self) -> Live<Option<AccountRole>> {
+        self.watched::<RoleWatch>().map(Option::flatten)
+    }
+
+    /// What links to blocks start with, empty on a local server and until the host said.
+    pub fn link_base(&self) -> Live<String> {
+        self.watched::<LinkBaseWatch>().or_default()
     }
 
     fn watch<W: Watched>(&self) {
@@ -824,11 +803,14 @@ impl EditorHost {
     }
 
     /// Opens a watch of `W` of its own and calls `each` with every value the host gives it,
-    /// until the task is cancelled or the editor closes, which closes the watch. Unlike
+    /// until the subscription is dropped or the editor closes, which closes the watch. Unlike
     /// `watched`, whose one watch stays open for the editor's life, each call opens a new
     /// watch: for a watch whose opening starts something on the host, as an input capture's
     /// does.
-    pub fn follow_watch<W: Watched>(&self, each: impl FnMut(W::Value) + 'static) -> Task {
+    pub(crate) fn follow_watch<W: Watched>(
+        &self,
+        each: impl Fn(W::Value) + 'static,
+    ) -> Subscription {
         let task = Task::default();
         let started = task.clone();
         self.watches
@@ -836,7 +818,6 @@ impl EditorHost {
             .opening
             .push(Box::new(move |host: &EditorHost, instance| {
                 let host = host.clone();
-                let mut each = each;
                 crate::asked::run(&started, async move {
                     let watch = asking(Some(instance), W::open);
                     while let Ok(value) = watch.next().await {
@@ -851,7 +832,7 @@ impl EditorHost {
         tasks.push(task.clone());
         drop(tasks);
         self.changed();
-        task
+        Subscription::new(move || task.cancel())
     }
 
     pub fn set_watched<W: Watched>(&self, value: &W::Value) {
@@ -878,32 +859,12 @@ impl EditorHost {
         std::mem::take(&mut self.watches.borrow_mut().opening)
     }
 
-    pub fn act(&self, call: impl FnOnce() + 'static) {
-        self.watches.borrow_mut().calls.push(Box::new(call));
-        self.changed();
-    }
-
-    pub(crate) fn take_acts(&self) -> Vec<Box<dyn FnOnce()>> {
-        std::mem::take(&mut self.watches.borrow_mut().calls)
-    }
-
     /// Where the person is, in any app.
     pub fn focused(&self) -> Live<Focus> {
         let focused = Rc::clone(&self.focused);
         Live::new(self.told(), Subject::Focus, move || {
             focused.borrow().clone()
         })
-    }
-
-    /// The editor's focus is now `focused`, which the host makes the focus every editor hears
-    /// where the editor is the shell, or is where the shell's focus is.
-    pub fn report_focus(&self, focused: Focus) {
-        self.say(|said| said.focus = Some(focused.clone()));
-        if *self.focused.borrow() == focused {
-            return;
-        }
-        self.set_focused(focused);
-        self.waker.wake();
     }
 
     /// The state of an artifact block, none until the host answers, or where it knows of none.
@@ -1031,33 +992,9 @@ impl EditorHost {
         self.command(block_id, BlockCommand::Redo);
     }
 
-    pub fn regenerate_artifact(&self, block_id: Uuid) {
-        self.artifact_command(block_id, ArtifactAction::Regenerate);
-    }
-
-    pub fn unlink_artifact(&self, block_id: Uuid) {
-        self.artifact_command(block_id, ArtifactAction::Unlink);
-    }
-
-    fn artifact_command(&self, block_id: Uuid, action: ArtifactAction) {
-        self.command(block_id, BlockCommand::Artifact { action });
-    }
-
-    pub fn close_editor(&self, block_id: Uuid) {
-        self.command(block_id, BlockCommand::CloseEditor);
-    }
-
-    pub fn simulate_access(&self, block_id: Uuid, access: AccessLevel) {
-        self.simulated_access.borrow_mut().push((block_id, access));
-    }
-
-    pub(crate) fn take_simulated_access(&self) -> Vec<(Uuid, AccessLevel)> {
-        std::mem::take(&mut self.simulated_access.borrow_mut())
-    }
-
     /// Asks the host to act on a block (`blocks.act`), after everything the editor asked of
     /// the graph before, which goes in the same queue.
-    fn command(&self, block_id: Uuid, command: BlockCommand) {
+    pub(crate) fn command(&self, block_id: Uuid, command: BlockCommand) {
         self.graph.push(crate::GraphCommand::Act {
             id: block_id,
             command,
@@ -1856,7 +1793,7 @@ impl EditorHost {
         }
     }
 
-    fn ask<R>(&self, ask: impl FnOnce() -> R) -> R {
+    pub(crate) fn ask<R>(&self, ask: impl FnOnce() -> R) -> R {
         let instance = self.instance.get();
         if instance.is_some() {
             crate::link::send_graph(instance, self);
@@ -1998,75 +1935,6 @@ impl EditorHost {
         Asked::of(self.ask(|| host_services::list_access(block_id)))
     }
 
-    /// The share links open on `block_id` ("anyone with the link"), for its managers.
-    pub fn share_links(&self, block_id: Uuid) -> Asked<Result<Vec<ShareLink>, Failure>> {
-        Asked::of(self.ask(|| host_services::list_share_links(block_id)))
-    }
-
-    /// Makes a share link on `block_id` granting `access` to whoever `admits` lets open it, and
-    /// answers the link to send.
-    pub fn make_share_link(
-        &self,
-        block_id: Uuid,
-        access: AccessLevel,
-        admits: LinkAdmits,
-    ) -> Asked<Result<SecretText, Failure>> {
-        Asked::of(self.ask(|| host_services::make_share_link(block_id, access, admits)))
-    }
-
-    /// Revokes the share link `link` (a `ShareLink::id`) on `block_id`.
-    pub fn revoke_share_link(&self, block_id: Uuid, link: &str) -> Asked<Result<(), Failure>> {
-        let link = link.to_owned();
-        Asked::of(self.ask(move || host_services::revoke_share_link(block_id, link.clone())))
-    }
-
-    pub fn contact_link(
-        &self,
-        block_id: Uuid,
-        access: AccessLevel,
-    ) -> Asked<Result<SecretText, Failure>> {
-        Asked::of(self.ask(|| host_services::make_contact_link(block_id, access)))
-    }
-
-    /// Makes an agent named `name` that reaches `block_id` and the blocks under it with Edit,
-    /// and nothing else, for a program hosting the block on a machine trusted less than the
-    /// person's devices. Needs Manage on the block, and the manifest's `block_agents`.
-    pub fn create_block_agent(
-        &self,
-        block_id: Uuid,
-        name: impl Into<String>,
-    ) -> Asked<Result<BlockAgent, Failure>> {
-        let name = name.into();
-        Asked::of(self.ask(|| host_services::create_block_agent(block_id, name)))
-    }
-
-    /// A new token for an agent `create_block_agent` made; every older one stops signing in.
-    pub fn rotate_agent_token(&self, agent: Uuid) -> Asked<Result<SecretText, Failure>> {
-        Asked::of(self.ask(|| host_services::rotate_agent_token(agent)))
-    }
-
-    /// Deletes an agent `create_block_agent` made.
-    pub fn remove_agent(&self, agent: Uuid) -> Asked<Result<(), Failure>> {
-        Asked::of(self.ask(|| host_services::remove_agent(agent)))
-    }
-
-    /// Where to get `be` of the host's own build for a Linux machine of `arch` (`x86_64` or
-    /// `arm64`): a download to check against its SHA-256, or a development build's bytes.
-    /// Needs the manifest's `block_agents`.
-    pub fn terminal_host_binary(
-        &self,
-        arch: impl Into<String>,
-    ) -> Asked<Result<TerminalHostBe, Failure>> {
-        let arch = arch.into();
-        Asked::of(self.ask(|| host_services::terminal_host_binary(arch)))
-    }
-
-    /// The `build-info.json` a `be` of the host's own build carries, to compare with the one a
-    /// machine runs. Needs the manifest's `block_agents`.
-    pub fn terminal_host_build(&self) -> Asked<Result<String, Failure>> {
-        Asked::of(self.ask(host_services::terminal_host_build))
-    }
-
     /// Fails with the message to show where the person shared when the server could not take
     /// it (offline, it needs the server).
     pub fn set_access(
@@ -2076,36 +1944,6 @@ impl EditorHost {
         access: AccessLevel,
     ) -> Asked<Result<(), Failure>> {
         Asked::of(self.ask(|| host_services::set_access(block_id, account, access)))
-    }
-
-    /// Offers ownership of `block_id` to `account`, or withdraws the offer when `account` is the
-    /// signed-in one (`host-services.transfer-ownership`). Fails as `set_access` does.
-    pub fn transfer_ownership(&self, block_id: Uuid, account: Uuid) -> Asked<Result<(), Failure>> {
-        Asked::of(self.ask(|| host_services::transfer_ownership(block_id, account)))
-    }
-
-    /// Accepts ownership of `block_id`, offered to the signed-in account
-    /// (`host-services.accept-ownership`). Fails as `set_access` does.
-    pub fn accept_ownership(&self, block_id: Uuid) -> Asked<Result<(), Failure>> {
-        Asked::of(self.ask(|| host_services::accept_ownership(block_id)))
-    }
-
-    /// Sets how the signed-in account is notified about `block_id`; `MutesWatch` follows
-    /// every block's.
-    pub fn set_mute(&self, block_id: Uuid, mode: NotifyMode) -> Asked<Result<(), Failure>> {
-        Asked::of(self.ask(|| host_services::set_mute(block_id, mode)))
-    }
-
-    /// Turns pushes to this device on or off; `PushDeviceWatch` follows it. Call it from a
-    /// press, since turning them on asks for the person's permission.
-    pub fn set_push_device(&self, on: bool) -> Asked<Result<(), Failure>> {
-        Asked::of(self.ask(|| host_services::set_push_device(on)))
-    }
-
-    /// Tells the host the shell lays out as on a phone, or no longer does, which every
-    /// editor then hears (`EditorShown::on_phone`). Only the shell's is heard.
-    pub fn set_phone_layout(&self, on: bool) -> Asked<Result<(), Failure>> {
-        Asked::of(self.ask(|| host_services::set_phone_layout(on)))
     }
 
     /// Sends `request` through the host, the app's only network on any platform, and answers
@@ -2136,17 +1974,6 @@ impl EditorHost {
     pub fn open_url(&self, url: impl Into<String>) -> Asked<Result<(), Failure>> {
         let url = url.into();
         Asked::of(self.ask(|| network::open_url(url)))
-    }
-
-    pub fn list_data(&self) -> Asked<Result<Vec<String>, Failure>> {
-        Asked::of(self.ask(host_services::list_data))
-    }
-
-    /// A file the app was staged with (its `app()`'s `data`, under `data/<app id>/`); an
-    /// app has no file system of its own.
-    pub fn read_data(&self, path: impl Into<String>) -> Asked<Result<Vec<u8>, Failure>> {
-        let path = path.into();
-        Asked::of(self.ask(|| host_services::read_data(path)))
     }
 
     pub fn request_frame_in(&self, delay: Duration) {
@@ -2437,11 +2264,6 @@ impl EditorHost {
 
     pub fn handles_dismiss(&self, handles: bool) {
         self.say(|said| said.handles_dismiss = handles);
-    }
-
-    pub fn close_dialog(&self, answer: DialogAnswer) {
-        self.tell(ShellMessage::CloseDialog(answer));
-        self.changed();
     }
 
     pub fn dismiss_child(&self, child: ChildId) {

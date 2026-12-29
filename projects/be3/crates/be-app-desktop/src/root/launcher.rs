@@ -1,9 +1,10 @@
+use be_sdk_beui::LiveExt;
 use be_sdk_beui::beui::icons::{ICON_LAYOUT_GRID, ICON_TERMINAL};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Image, NodeId};
-use be_sdk_beui::desktop;
-use be_sdk_beui::{Editor, HostProgram, ProgramAction, ProgramCatalog, ProgramsWatch};
+use be_sdk_beui::desktop::Desktop;
+use be_sdk_beui::{Editor, HostProgram, ProgramAction, ProgramCatalog};
 
 const ICON_POINTS: f32 = 32.0;
 const RUN: &str = "run";
@@ -27,8 +28,8 @@ impl Programs {
             scale: pixels_per_point(),
             query: create_signal(String::new()),
             highlighted: create_signal(None),
-            catalog: editor.watch::<ProgramsWatch>(),
-            offered: editor.offered::<ProgramsWatch>(),
+            catalog: Desktop::of(editor.host()).programs().or_default().signal(),
+            offered: create_memo(move || Desktop::of(editor.host()).programs().get().is_some()),
         };
         // Listed before the panel first opens, which then shows them in its first frame.
         create_effect(move || {
@@ -50,9 +51,7 @@ impl Programs {
 
     fn list(&self) {
         let icon_size = (ICON_POINTS * self.scale.get_untracked()).ceil() as u32;
-        self.editor.act(move || {
-            desktop::programs::guest::request(ProgramAction::List { icon_size }).detach()
-        });
+        Desktop::of(self.editor.host()).request_program(ProgramAction::List { icon_size });
     }
 
     fn choose(&self, key: String) {
@@ -74,8 +73,7 @@ impl Programs {
                 launch: None,
             },
         };
-        self.editor
-            .act(move || desktop::programs::guest::request(action).detach());
+        Desktop::of(self.editor.host()).request_program(action);
     }
 }
 

@@ -1,10 +1,11 @@
+use be_sdk_beui::LiveExt;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::icons::{ICON_LOCK, ICON_LOG_OUT, ICON_MOON, ICON_POWER, ICON_ROTATE_CCW};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::desktop;
-use be_sdk_beui::{Editor, PowerAction, PowerAvailability, PowerWatch};
+use be_sdk_beui::desktop::Desktop;
+use be_sdk_beui::{Editor, PowerAction, PowerAvailability};
 use beui::{Align, Direction};
 
 const DIALOG_SPACING: Space = Space::Xl;
@@ -76,7 +77,7 @@ impl PowerChoice {
     pub(crate) fn new(editor: Editor) -> Self {
         Self {
             editor,
-            available: editor.watch::<PowerWatch>(),
+            available: Desktop::of(editor.host()).power().or_default().signal(),
             confirming: create_signal(PowerAction::LogOut),
             asking: create_signal(false),
         }
@@ -87,9 +88,7 @@ impl PowerChoice {
             return;
         }
         match action {
-            PowerAction::Lock | PowerAction::Suspend => self
-                .editor
-                .act(move || desktop::power::guest::request(action).detach()),
+            PowerAction::Lock | PowerAction::Suspend => Desktop::of(self.editor.host()).request_power(action),
             _ => {
                 self.confirming.set(action);
                 self.asking.set(true);
@@ -150,7 +149,7 @@ pub(crate) fn PowerDialog(choice: PowerChoice) -> NodeId {
     let dismiss = move || asking.set(false);
     let confirm = move || {
         asking.set(false);
-        editor.act(move || desktop::power::guest::request(confirming.get_untracked()).detach());
+        Desktop::of(editor.host()).request_power(confirming.get_untracked());
     };
     view! {
         <Dialog

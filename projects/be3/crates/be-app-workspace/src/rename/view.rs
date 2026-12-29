@@ -1,3 +1,4 @@
+use be_sdk_beui::dialog::Dialog;
 use be_sdk_beui::be_block_content::metadata::{ICON, ICON_COLOR};
 use be_sdk_beui::be_sdk_ui::BlockTypes;
 use be_sdk_beui::beui::icons::Glyph;
@@ -115,13 +116,13 @@ pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
         }
     });
     let refused = refused.read_only();
-    let host = editor.host();
+    let dialog = Dialog::of(editor.host());
     // A sheet answers once it has slid out, as what placed it takes it away then.
     let answered = create_signal(None::<DialogAnswer>);
     let answer = Callback::new(move |answer: DialogAnswer| match sheet {
         // The first answer stays, whatever is pressed while it slides.
         true => answered.update(|first| *first = first.or(Some(answer))),
-        false => host.close_dialog(answer),
+        false => dialog.close(answer),
     });
     let accept = Callback::new(move |()| answer.call(DialogAnswer::Accepted));
     let dismiss = Callback::new(move |()| answer.call(DialogAnswer::Dismissed));
@@ -164,10 +165,10 @@ pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
     }
     match sheet {
         true => {
-            let host = editor.host();
+            let dialog = Dialog::of(editor.host());
             on_sheet_gone(move || {
                 if let Some(answer) = answered.get_untracked() {
-                    host.close_dialog(answer);
+                    dialog.close(answer);
                 }
             });
             view! {

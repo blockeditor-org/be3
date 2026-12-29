@@ -4,12 +4,17 @@ pub use be_lib_geometry as geometry;
 /// Workers: work off the app's thread, in a module of its own (projects/be3/guides/adding_an_app.md, Workers).
 pub use be_sdk_worker as worker;
 
+pub mod account;
+pub mod agents;
 mod app;
 mod asked;
 mod clock;
 mod content;
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 mod cooldown;
+pub mod debug;
+pub mod desktop;
+pub mod dialog;
 mod docks;
 pub mod driver;
 pub mod editor_session;
@@ -34,6 +39,7 @@ pub use be_block::root_settings;
 mod runtime;
 mod screens;
 pub mod session;
+pub mod shell;
 mod state;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
@@ -52,7 +58,6 @@ pub use be_sdk_api::blocks::{
 /// The clipboard's formats and items, which a view names the formats it takes a paste in with
 /// (`WindowRequests::pastes`).
 pub use be_sdk_api::clipboard;
-pub use be_sdk_api::desktop;
 pub use be_sdk_api::shell_types::{ActionOf, DockedTab};
 pub use be_sdk_api::{
     AccessGrant, AccessLevel, AccessListing, AccountRole, AccountStorage, Action, ArtifactAction,

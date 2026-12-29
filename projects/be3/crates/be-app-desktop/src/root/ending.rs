@@ -1,8 +1,9 @@
+use be_sdk_beui::LiveExt;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Rect};
-use be_sdk_beui::desktop;
-use be_sdk_beui::{EndingAnswer, PowerWatch, SessionEnd};
+use be_sdk_beui::desktop::Desktop;
+use be_sdk_beui::{EndingAnswer, SessionEnd};
 use be_sdk_shell::Workspace;
 
 const CANCEL: &str = "cancel";
@@ -43,7 +44,7 @@ pub(crate) fn said(names: &[String]) -> String {
 }
 
 pub(crate) fn keep_windows_through_ending(workspace: Workspace) {
-    let power = workspace.editor().watch::<PowerWatch>();
+    let power = Desktop::of(workspace.editor().host()).power().or_default().signal();
     let ending = create_memo(move || power.with(|power| power.ending.is_some()));
     create_effect(move || {
         let ending = ending.get();
@@ -56,7 +57,7 @@ pub(crate) fn keep_windows_through_ending(workspace: Workspace) {
 #[component]
 pub(crate) fn EndingToast(workspace: Workspace, area: Memo<Rect>) -> NodeId {
     let editor = workspace.editor();
-    let power = editor.watch::<PowerWatch>();
+    let power = Desktop::of(editor.host()).power().or_default().signal();
     let ending = create_memo(move || power.with(|power| power.ending.filter(|_| !power.too_late)));
     let names = create_memo(move || workspace.running_names());
     let toasts = create_memo(move || {
@@ -79,7 +80,7 @@ pub(crate) fn EndingToast(workspace: Workspace, area: Memo<Rect>) -> NodeId {
         })
     });
     let answer = move |answer: EndingAnswer| {
-        editor.act(move || desktop::power::guest::answer_ending(answer).detach());
+        Desktop::of(editor.host()).answer_ending(answer);
     };
     view! {
         <Toasts

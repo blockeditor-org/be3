@@ -1,5 +1,6 @@
 use be_lib_stable_hash::State;
-use be_sdk_beui::desktop;
+use be_sdk_beui::LiveExt;
+use be_sdk_beui::desktop::Desktop;
 use std::hash::BuildHasher;
 use std::time::Duration;
 
@@ -14,7 +15,7 @@ use be_sdk_beui::beui::reactive::toggle_keyboard;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Pos2, Rect, Vec2};
-use be_sdk_beui::{DisplaysWatch, EpaperWatch, MediaWatch, PowerWatch, WifiWatch, utc_offset};
+use be_sdk_beui::utc_offset;
 use be_sdk_shell::{SHELL_BARS, Workspace};
 
 use super::clock::ClockButton;
@@ -107,7 +108,7 @@ impl ShellBar {
 /// its saved layout has some of, which may have been moved to a display that is there.
 fn shell_bars(workspace: Workspace) -> Memo<Vec<ShellBar>> {
     let kept = workspace.bar_homes();
-    let displays = workspace.editor().watch::<DisplaysWatch>();
+    let displays = Desktop::of(workspace.editor().host()).displays().or_default().signal();
     let monitors = create_memo(move |before: Option<&Vec<String>>| {
         let mut monitors = before.cloned().unwrap_or_default();
         monitors.extend(kept.get());
@@ -139,7 +140,7 @@ pub(crate) fn ShellDockBar(shell: Shell, bar: ShellBar) -> DockNode {
     let home = bar.home.clone();
     let like = home.is_some().then(|| ShellBar { kind, home: None }.tab());
     let layout = shell.workspace.layout();
-    let displays = shell.workspace.editor().watch::<DisplaysWatch>();
+    let displays = Desktop::of(shell.workspace.editor().host()).displays().or_default().signal();
     let on = create_memo(move || {
         if layout.area(0).is_some() {
             return layout.bar_display(&tab);
@@ -276,7 +277,7 @@ impl Shell {
 
     /// Whether `bar` is one of the display `display`'s own, not moved there from another.
     pub(crate) fn is_home(&self, bar: TabId, display: u32) -> bool {
-        let displays = self.workspace.editor().watch::<DisplaysWatch>();
+        let displays = Desktop::of(self.workspace.editor().host()).displays().or_default().signal();
         let home = displays.with(|displays| {
             let further = displays.get(display as usize).filter(|_| display > 0);
             further.map(|further| further.id.clone())
@@ -372,14 +373,15 @@ pub(crate) fn StatusBar(
 fn StatusItems(shell: Shell, display: u32) -> NodeId {
     let direction = bar_direction();
     let editor = shell.workspace.editor();
-    let levels = editor.watch::<MediaWatch>();
+    let desktop = Desktop::of(editor.host());
+    let levels = desktop.media().or_default().signal();
     let audible = create_memo(move || levels.with(|levels| levels.output.is_some()));
-    let wifi = editor.watch::<WifiWatch>();
+    let wifi = desktop.wifi().or_default().signal();
     let wireless = create_memo(move || wifi.with(|wifi| wifi.available));
-    let powered = editor.offered::<PowerWatch>();
-    let epaper = editor.watch::<EpaperWatch>();
-    let refresh = move || editor.act(|| desktop::epaper::guest::refresh().detach());
-    let displays = editor.watch::<DisplaysWatch>();
+    let powered = create_memo(move || Desktop::of(editor.host()).power().get().is_some());
+    let epaper = desktop.epaper().or_default().signal();
+    let refresh = move || Desktop::of(editor.host()).refresh_epaper();
+    let displays = Desktop::of(editor.host()).displays().or_default().signal();
     let screen =
         create_memo(move || displays.with(|displays| displays.get(display as usize).cloned()));
     let display_settings = editor.effective_settings::<DisplaySettings>();
