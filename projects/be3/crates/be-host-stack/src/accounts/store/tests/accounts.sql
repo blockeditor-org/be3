@@ -1,6 +1,5 @@
 CREATE TABLE saved_accounts (
     server_key        TEXT NOT NULL,
-    server_url        TEXT,
     account_id        TEXT NOT NULL,
     email             TEXT NOT NULL,
     display_name      TEXT NOT NULL,
@@ -30,10 +29,10 @@ CREATE TABLE shown_pushes (
 );
 
 INSERT INTO saved_accounts VALUES
-    ('https://blocks.example.com', 'https://blocks.example.com', '11111111-2222-4333-8444-555555555501',
+    ('https://blocks.example.com', '11111111-2222-4333-8444-555555555501',
      'ada@example.com', 'Ada', 'the-session-token',
      '11111111-2222-4333-8444-555555555503', 'the-authorization'),
-    ('local', NULL, '11111111-2222-4333-8444-555555555502',
+    ('local', '11111111-2222-4333-8444-555555555502',
      '', 'On this device', '', NULL, NULL);
 INSERT INTO account_settings VALUES
     ('active_account',

@@ -1,8 +1,10 @@
 use super::*;
 
 /// `accounts.sqlite3` as earlier builds wrote it, a row in each table. Once it is frozen, none is
-/// edited, and one is added as the schema changes.
-const KEPT: &[&str] = &[include_str!("accounts.sql")];
+/// edited, and one is added as the schema changes, which is the last: its `CREATE` statements are
+/// the schema's own. One recorded once the database has steps sets how many it had
+/// (`PRAGMA user_version`), as they would run on it otherwise.
+pub(super) const KEPT: &[&str] = &[include_str!("accounts.sql")];
 
 #[test]
 fn every_kept_accounts_database_opens_with_all_it_holds() {
@@ -47,10 +49,11 @@ fn opens_with_all_it_holds(kept: &str) {
     assert_eq!(store.unclean_ends().unwrap(), 2);
     assert_eq!(store.client_id().unwrap(), id(4));
     let keys = store.push_keys().unwrap().expect("the push keys are kept");
-    let keys = be_lib_web_push::DeviceKeys::from_bytes(&keys).expect("the push keys read");
-    assert_eq!(keys.auth(), [0xc3; 16]);
+    assert_eq!(keys, [[1; 32].as_slice(), &[0xc3; 16]].concat());
+    be_lib_web_push::DeviceKeys::from_bytes(&keys).expect("the push keys read");
     let endpoint = store.push_endpoint().unwrap();
     assert_eq!(endpoint.as_deref(), Some("https://push.example.com/device"));
+    // In Unix milliseconds, as `device_push` counts.
     let shown = 1_800_000_000_000;
     assert!(!store.first_showing(&[0xd4; 32], shown, shown).unwrap());
 

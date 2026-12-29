@@ -104,7 +104,8 @@ data").
   holds the server's and `be-refs.sqlite3`. `accounts.sqlite3` is written out, its `CREATE`
   statements and a row in each table, in
   `projects/be3/crates/be-host-stack/src/accounts/store/tests/accounts.sql`, which a test opens
-  (`every_kept_accounts_database_opens_with_all_it_holds`). `host.sqlite3` holds only settings,
+  (`every_kept_accounts_database_opens_with_all_it_holds`); another holds the last one recorded to
+  `SCHEMA`, so a change of it is recorded too. `host.sqlite3` holds only settings,
   which are not to be frozen.
 
 The rest exist with zero instances:
