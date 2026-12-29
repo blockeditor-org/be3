@@ -1907,12 +1907,13 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.run();
     }
 
-    /// The palettes the editor asked the host to open (`shell-message.open-palette`).
-    pub fn take_palette_opens(&mut self) -> Vec<be_sdk_api::PaletteMode> {
+    /// How many palettes the editor asked the host to open (`shell-message.open-palette`).
+    pub fn take_palette_opens(&mut self) -> usize {
         self.take_shell_messages(|call| match call {
-            ShellMessage::OpenPalette(mode) => Some(*mode),
+            ShellMessage::OpenPalette => Some(()),
             _ => None,
         })
+        .len()
     }
 
     pub fn take_picked(&mut self) -> Vec<be_sdk_beui::BlockPick> {

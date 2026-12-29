@@ -189,6 +189,7 @@ mod a_window_dragged_on_the_desktop_sends_the_apps_nothing_until_it_is_let_go;
 mod a_window_never_shows_the_frame_in_which_its_root_locks_the_session;
 mod a_window_over_a_tab_docked_on_the_desktop_draws_above_it;
 mod a_window_over_two_displays_meets_itself_at_their_edge;
+mod a_workspace_gone_into_in_the_picker_is_where_it_adds;
 mod adds_a_local_account_with_only_a_display_name;
 mod adds_an_account_on_a_local_or_custom_server;
 mod adds_an_image_a_canvas_picks_through_the_root;
@@ -220,7 +221,6 @@ mod be_root_runs_a_dialog_of_the_sessions_app_in_its_instance;
 mod be_root_shows_a_presenting_editors_tooltip;
 mod changes_a_members_role_and_removes_members_and_agents;
 mod choosing_a_scale_draws_the_host_larger;
-mod choosing_another_workspace_on_the_add_pickers_location_page_moves_it_there;
 mod clicking_another_texts_tab_hands_it_the_caret;
 mod clicking_away_from_the_add_picker_my_files_opened_closes_it;
 mod closes_a_programs_window_from_its_tab;
@@ -249,8 +249,9 @@ mod files_dragged_off_a_panel_in_space_are_no_longer_over_its_window;
 mod files_dropped_on_a_program_are_the_programs;
 mod fit_on_an_active_child_fits_its_content_in_its_view;
 mod floats_a_window_the_desktop_opens;
-mod going_back_from_the_add_pickers_location_page_draws_the_menu_and_its_card_in_the_same_frame;
-mod going_back_from_the_add_pickers_location_page_grows_the_menu_again;
+mod goes_to_a_file_shown_lately_or_by_its_name;
+mod goes_to_a_text_by_a_word_inside_it;
+mod going_to_a_file_opens_from_wherever_the_focus_is_on_the_desktop;
 mod hands_a_canvas_frame_to_the_editor_on_it;
 mod hands_a_childs_keys_to_it;
 mod hands_a_programs_window_its_input;
@@ -315,7 +316,6 @@ mod on_a_phone_an_editor_stacks_over_the_files_with_its_panes_gathered_below_its
 mod on_a_phone_back_at_the_accounts_leaves_the_app;
 mod on_a_phone_back_closes_a_dialog_and_with_none_open_leaves_the_app;
 mod on_a_phone_back_from_a_document_with_tabs_of_its_own_closes_it;
-mod on_a_phone_back_from_more_blocks_goes_to_the_menu_as_its_back_button_does;
 mod on_a_phone_back_leaves_each_document_opened_from_the_files;
 mod on_a_phone_every_kind_of_page_runs_on_beneath_the_bar;
 mod on_a_phone_no_app_steps_as_a_page_slides_back;
@@ -349,6 +349,7 @@ mod on_e_paper_work_in_a_text_is_drawn_once_in_more_orders_it_lands_in;
 mod on_e_paper_work_in_a_text_is_drawn_once_whatever_order_it_lands_in;
 mod on_e_paper_work_on_a_canvas_is_drawn_once_in_more_orders_it_lands_in;
 mod on_e_paper_work_on_a_canvas_is_drawn_once_whatever_order_it_lands_in;
+mod one_of_a_hundred_files_of_a_name_is_found_by_its_folder_and_another_made_beside_it;
 mod opening_a_document_again_takes_few_passes_of_the_root;
 mod opens_a_block_its_files_open;
 mod opens_a_joined_blocks_details_from_its_tab;
@@ -364,9 +365,6 @@ mod presenting_a_deck_again_and_again_adds_no_blocks;
 mod presenting_a_deck_fills_the_screen_until_escape;
 mod pressing_the_files_after_a_text_block_moves_the_focus_to_them;
 mod puts_a_contact_offer_aside_and_removes_a_contact;
-mod quick_open_opens_from_wherever_the_focus_is_on_the_desktop;
-mod quick_opens_a_file_from_the_workspace;
-mod quick_opens_a_text_by_a_word_inside_it;
 mod quitting_right_after_closing_a_tab_waits_for_its_last_edits;
 mod quitting_while_an_app_is_closing_an_editor_can_be_cancelled_or_not_wait;
 mod recording_is_turned_on_in_the_performance_panel_and_off_at_once;
@@ -411,12 +409,11 @@ mod the_desktop_shows_a_view_on_each_display_and_locks_them_all;
 mod the_files_new_menu_row_loses_its_highlight_when_the_pointer_leaves;
 mod the_host_opens_its_files_and_closes_cleanly;
 mod the_host_shows_the_cursor_the_root_asks_of_the_window_under_the_pointer;
-mod the_inspector_chord_in_the_more_blocks_search_inspects_the_workspace;
+mod the_inspector_chord_in_the_pickers_search_inspects_the_workspace;
 mod the_inspector_opens_in_the_focused_app_over_its_view_and_keeps_its_children;
-mod the_more_blocks_card_opens_at_its_size;
-mod the_more_card_from_the_files_reaches_over_the_block_beside_them;
-mod the_more_card_hangs_on_its_tab_and_leaves_the_files_usable;
 mod the_on_screen_keyboard_takes_its_room_from_the_display_typed_on;
+mod the_palette_lists_the_hosts_own_rows_and_switches_its_theme;
+mod the_picker_hangs_on_its_tab_and_leaves_the_files_usable;
 mod the_rename_card_from_the_files_reaches_past_them;
 mod the_rename_card_takes_the_keyboard_with_its_name_selected;
 mod the_root_asks_before_discarding_unsaved_changes_or_a_sign_in_that_ended_and_lists_invitations;
@@ -701,20 +698,32 @@ fn reach_policies(host: &mut HostTest) {
 }
 
 fn choose_type(host: &mut HostTest, label: &str) {
-    host.wait("#picker.more");
-    let common = format!("MenuItem \"{label}\"");
-    if host.shown(&common) {
-        host.click(&common);
-        host.gone("#picker.more");
-        return;
-    }
-    host.click("#picker.more");
-    host.wait("#picker.search");
-    host.type_text(label);
-    // The card lays its filtered types out again, which the tree names once the root drew it.
-    host.run(&["settle"]);
-    host.click(&format!("ListBoxOption \"{label}\" selected #picker.item."));
+    let kind = kind_of_block(host, label);
+    host.click(&kind);
     host.gone("#picker.search");
+}
+
+/// The open picker's row that makes a block of the kind `label`, one of the common ones or one that
+/// More kinds shows.
+fn kind_of_block(host: &mut HostTest, label: &str) -> String {
+    host.wait("#picker.search");
+    let named = format!("ListBoxOption \"{label}\" ");
+    let row = |host: &mut HostTest| {
+        let tree = host.tree();
+        let mut named = tree.lines().filter(|line| line.contains(&named));
+        named.find_map(|line| {
+            let mut words = line.split_whitespace();
+            words
+                .find(|word| word.starts_with("#picker.new."))
+                .map(str::to_owned)
+        })
+    };
+    if let Some(row) = row(host) {
+        return row;
+    }
+    host.click("#picker.new.every");
+    host.run(&["settle"]);
+    row(host).unwrap_or_else(|| panic!("the picker makes a {label}:\n{}", host.tree()))
 }
 
 /// Checks in the list a phone's title opens that every document is closed, and closes the list.
@@ -887,14 +896,14 @@ fn open_contact_link(host: &mut HostTest, link: &str) {
 /// Answers what `state` said after that frame.
 fn hover_another_add_menu_row_in_one_frame(host: &mut HostTest) -> String {
     open_add_to_my_files(host);
-    host.wait("#picker.more");
+    host.wait("#picker.search");
     host.run(&["settle"]);
     let middle = |(x, y, width, height): (f32, f32, f32, f32)| {
         format!("{:.0},{:.0}", x + width / 2.0, y + height / 2.0)
     };
-    let from = middle(host.place("#picker.link-existing"));
+    let from = middle(host.place("ListBoxOption \"Folder\""));
     host.run(&["move", &from]);
-    let to = middle(host.place("#picker.import"));
+    let to = middle(host.place("#picker.new.import"));
     host.run(&["clock", "stop"]);
     host.run(&["step", "on"]);
     host.run(&["--no-settle", "move", &to]);
@@ -986,7 +995,8 @@ fn work_in_a_text(host: &mut HostTest) {
     host.settles_at_once("the block picker opening", |host| {
         tap(host, NEW_IN_MY_FILES);
     });
-    host.settles_at_once("a text made", |host| tap(host, "MenuItem \"Text\""));
+    let text = kind_of_block(host, "Text");
+    host.settles_at_once("a text made", |host| tap(host, &text));
     host.wait("TextInput \"Name\" value=\"Text\" focused");
     host.key("Enter");
     host.wait("TreeItem \"Text\"");
@@ -1015,12 +1025,10 @@ fn work_in_a_text(host: &mut HostTest) {
 /// panel.
 fn work_in_a_chat_and_the_files(host: &mut HostTest) {
     open_add_to_my_files(host);
-    tap(host, "#picker.more");
     host.wait("#picker.search");
     host.settles_at_once("the block types searched", |host| host.type_text("Chat"));
-    host.settles_at_once("a chat made", |host| {
-        tap(host, "ListBoxOption \"Chat\" selected #picker.item.")
-    });
+    let chat = kind_of_block(host, "Chat");
+    host.settles_at_once("a chat made", |host| tap(host, &chat));
     host.wait("TextInput \"Name\" value=\"Chat\" focused");
     host.key("Enter");
     host.wait("TreeItem \"Chat\"");
@@ -1050,7 +1058,8 @@ fn work_in_a_chat_and_the_files(host: &mut HostTest) {
 fn work_on_a_canvas(host: &mut HostTest) {
     open_add_to_my_files(host);
     host.settles_at_once("a canvas made", |host| {
-        tap(host, "MenuItem \"Canvas\"");
+        let canvas = kind_of_block(host, "Canvas");
+        tap(host, &canvas);
     });
     host.key("Enter");
     host.wait("TreeItem \"Canvas\"");

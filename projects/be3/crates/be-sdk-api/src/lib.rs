@@ -27,15 +27,6 @@ pub mod types {
     use be_wasm_schema::Schema;
     use uuid::Uuid;
 
-    /// What the host's command palette lists: the actions of the instance
-    /// and those around it, or blocks to open.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-    #[schema(unfrozen, closed)]
-    pub enum PaletteMode {
-        Actions,
-        Blocks,
-    }
-
     /// Where a command shows outside its menu.
     #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
@@ -506,7 +497,8 @@ pub mod types {
 
     /// Which blocks a pick offers: of these types (any when empty), never the
     /// excluded ones, with templates to make new ones from or not, and placed
-    /// in `place` once chosen.
+    /// in `place` once chosen. One with `recent` is to go to the block chosen,
+    /// any the person may see, and offers these first.
     #[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct BlockFilter {
@@ -515,10 +507,28 @@ pub mod types {
         pub excluded: Vec<BlockId>,
         pub templates: bool,
         pub place: Option<BlockParent>,
+        pub recent: Option<Vec<BlockId>>,
     }
 
-    /// A block chosen in a pick, and whether it was linked or placed. `name` is
-    /// the one it has already (linked, or imported from a file).
+    /// Where in a block a search found something (`search-hit`): the document
+    /// within it, empty for a block that is one document, and the words of its
+    /// first match (a phrase's words in a row), which is where the document's text
+    /// first matches the query. The editor that shows the block selects the
+    /// first place they occur, where it supports a location (`editor-event.reveal`).
+    /// The words alone are enough: the first match is the first place in the
+    /// text the query matches, so no earlier place holds the same words in text
+    /// the editor shows as the index read it.
+    #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen)]
+    pub struct SearchLocation {
+        pub key: String,
+        pub text: String,
+    }
+
+    /// A block chosen in a pick, whether it was there already (`linked`), and where the picker
+    /// put one it made, none where that is left to whoever asked (`placed`). `name` is
+    /// the one it has already (linked, imported from a file, or typed for a new one); `at` is
+    /// where the words it was found by are in it.
     #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct PickedBlock {
@@ -526,7 +536,8 @@ pub mod types {
         pub block_type: BlockTypeId,
         pub linked: bool,
         pub name: Option<String>,
-        pub placed: bool,
+        pub placed: Option<BlockParent>,
+        pub at: Option<SearchLocation>,
     }
 
     /// What a pick answers: the block chosen, or none when the user cancelled.
@@ -1413,6 +1424,8 @@ pub mod types {
         pub title: String,
         pub glyph: String,
         pub closable: bool,
+        /// Whether the user may ask to add a document beside it (`dock-tab-event.add`).
+        pub adds: bool,
         /// Whether Back closes the tab it leaves. False for a tab whose closing can lose work, such as
         /// a program's window: Back then returns from it and leaves it open.
         pub back_closes: bool,
@@ -1906,11 +1919,13 @@ pub mod types {
     }
 
     /// What the user does with a tab, which its owner carries out: closes one
-    /// that is open, or opens again one of `dock-declaration.closed`.
+    /// that is open, asks for a document to add beside one, or opens again one of
+    /// `dock-declaration.closed`.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockTabEvent {
         Close(DockTabPath),
+        Add(DockTabPath),
         Reopen(DockTabPath),
     }
 
@@ -2628,14 +2643,13 @@ pub mod accessibility {
 pub mod shell_types {
     pub use super::blocks::ChannelEvent;
     pub use super::blocks::MemberEvent;
-    pub use super::blocks::SearchLocation;
     pub use super::types::BlockParent;
     pub use super::types::BlockPick;
     pub use super::types::EditorId;
     pub use super::types::EditorState;
     pub use super::types::ExportRequest;
-    pub use super::types::PaletteMode;
     pub use super::types::Picture;
+    pub use super::types::SearchLocation;
     pub use super::types::ViewState;
     pub use be_lib_ui_types::types::ClipBody;
     pub use be_lib_ui_types::types::ClipItem;
@@ -3019,9 +3033,8 @@ pub mod shell_types {
         /// none when the user cancelled.
         Picked(BlockPick),
         /// Opens the host's command palette (`open-block.host-palette`) on the
-        /// instance's actions and those of the instances around it, or on
-        /// blocks to open.
-        OpenPalette(PaletteMode),
+        /// instance's actions and those of the instances around it.
+        OpenPalette,
         /// Something the user asked the editor for failed, and why, said for
         /// the user to read. The host shows it as it shows its own failures.
         ReportFailure(String),
@@ -3184,6 +3197,7 @@ pub mod blocks {
     pub use super::types::ExportRequest;
     pub use super::types::Failure;
     pub use super::types::HostPanel;
+    pub use super::types::SearchLocation;
     pub use be_wasm_ops::access::AccessLevel;
     pub use be_wasm_ops::ids::AccountId;
     pub use be_wasm_ops::ids::BlockId;
@@ -3584,21 +3598,6 @@ pub mod blocks {
         pub lost_edits: bool,
     }
 
-    /// Where in a block a search found something (`search-hit`): the document
-    /// within it, empty for a block that is one document, and the words of its
-    /// first match (a phrase's words in a row), which is where the document's text
-    /// first matches the query. The editor that shows the block selects the
-    /// first place they occur, where it supports a location (`editor-event.reveal`).
-    /// The words alone are enough: the first match is the first place in the
-    /// text the query matches, so no earlier place holds the same words in text
-    /// the editor shows as the index read it.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct SearchLocation {
-        pub key: String,
-        pub text: String,
-    }
-
     /// A block to open or show, through which block and with which editor
     /// when the request names them, and where in it when it names that.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
@@ -3752,9 +3751,30 @@ pub mod blocks {
         pub matches: Vec<(u32, u32)>,
     }
 
+    /// A block found by its name or those of the blocks it lies in
+    /// (projects/be3/guides/blocks/host.md, "The table of names").
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct NamedBlock {
+        pub block_id: BlockId,
+        pub block_type: BlockTypeId,
+        /// Its own name, else its type's.
+        pub name: String,
+        /// The names of the blocks it lies in, the outermost first.
+        pub folders: Vec<String>,
+    }
+
     #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct SearchResults {
+        /// The blocks whose names match, the best first and 50 at most, which are answered at once;
+        /// none for a search within a block.
+        pub names: Vec<NamedBlock>,
+        /// Whether more names may yet come: this device has still to learn of all the blocks the
+        /// account may view, or some of them do not open yet.
+        pub listing: bool,
+        /// Whether `hits` were searched for: until they are, only `names` are answered.
+        pub searched: bool,
         /// The best first.
         pub hits: Vec<SearchHit>,
         /// Every edit this device made is indexed.
@@ -3763,11 +3783,12 @@ pub mod blocks {
 
     /// Full-text search over names and content, of everything the account views in the
     /// open organization or of `within`'s tree: words, `"quoted phrases"`, the last word
-    /// a prefix. `next` answers again whenever an index it read changes.
+    /// a prefix. The names found are of blocks of `types` alone, unless it names none. `next`
+    /// answers again whenever a name or an index it read changes.
     #[resource]
     pub trait SearchWatch {
         #[constructor]
-        fn new(text: String, within: Option<BlockId>);
+        fn new(text: String, within: Option<BlockId>, types: Vec<BlockTypeId>);
         async fn next(&self) -> SearchResults;
     }
 
@@ -5575,9 +5596,9 @@ pub use be_wasm_ops::access::AccessLevel;
 pub use be_wasm_password::{HoldsSecrets, SecretText};
 pub use blocks::{
     ArtifactAction, ArtifactState, BlockCommand, BlockInfo, BlockMember, BlockMetadata, BlockQuery,
-    BlockSize, ConflictSide, ReplicaFrame, SearchHit, SearchLocation, SearchResults, StoredHead,
-    Unreadable, VersionBranch, VersionChange, VersionChangeKind, VersionCommand, VersionCommit,
-    VersionOperation, VersionStatus,
+    BlockSize, ConflictSide, NamedBlock, ReplicaFrame, SearchHit, SearchLocation, SearchResults,
+    StoredHead, Unreadable, VersionBranch, VersionChange, VersionChangeKind, VersionCommand,
+    VersionCommit, VersionOperation, VersionStatus,
 };
 pub use debug::debug::{DebugTemplate, PerformanceMeasurement};
 pub use host_services::{
@@ -5591,7 +5612,7 @@ pub use shell_types::{
     EditorDescriptor, ExporterDescriptor, FitArea, PreviewImage, ShellDialog, Stopped,
     TemplateDescriptor, ViewChange, ViewTarget,
 };
-pub use types::{Action, MenuAction, MenuEntry, MenuPin, MenuSubmenu, PaletteMode};
+pub use types::{Action, MenuAction, MenuEntry, MenuPin, MenuSubmenu};
 pub use types::{
     AnchorSpace, AnchoredPlacement, ChildContent, ChildLayer, ChildMode, ChildPlacement,
     ChildPlacements, DialogFrame, EditorContext, EditorReport, EditorShown, EditorState, Failure,

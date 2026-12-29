@@ -9,6 +9,7 @@ fn asked(text: &str, within: Option<Uuid>) -> SearchAsk {
     SearchAsk {
         text: text.to_owned(),
         within,
+        types: Vec::new(),
     }
 }
 

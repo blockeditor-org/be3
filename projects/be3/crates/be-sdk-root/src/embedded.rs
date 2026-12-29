@@ -341,7 +341,7 @@ struct State {
     view_menus: HashMap<ViewRef, Vec<u8>>,
     /// The palette an editor of it asked the root to open (`shell-message.open-palette`),
     /// until the root takes it.
-    palette_asked: Option<(EditorInstanceId, be_sdk_api::PaletteMode)>,
+    palette_asked: Option<EditorInstanceId>,
     /// The screens whose layer has the keyboard, as the root's router last said.
     keyboard: HashSet<ScreenId>,
     /// Itself, for what the root's host answers after (a paste read for one of its screens,
@@ -2319,7 +2319,7 @@ impl Embedded {
     }
 
     /// The palette one of its editors asked the root to open, once.
-    pub(crate) fn take_palette_ask(&self) -> Option<(EditorInstanceId, be_sdk_api::PaletteMode)> {
+    pub(crate) fn take_palette_ask(&self) -> Option<EditorInstanceId> {
         self.state.quietly().palette_asked.take()
     }
 
@@ -3845,9 +3845,9 @@ impl State {
                 }
                 // The root's palette, asked for from the editor's menu or its own chord: the
                 // root opens it with its next frame (`Embedding::take_palette_ask`).
-                ShellMessage::OpenPalette(mode) => {
+                ShellMessage::OpenPalette => {
                     if self.may_open_palette(instance) {
-                        self.palette_asked = Some((instance, mode));
+                        self.palette_asked = Some(instance);
                         self.wake();
                     }
                 }

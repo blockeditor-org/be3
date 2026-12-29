@@ -10,7 +10,7 @@ fn an_import_with_no_place_is_made_in_unfiled() {
     fixture.settle();
     fixture.test.take_requests();
 
-    fixture.test.click("picker.import");
+    fixture.test.click("picker.new.import");
     fixture.settle();
     let place = fixture
         .test

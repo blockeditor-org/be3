@@ -2,7 +2,7 @@ use be_sdk_beui::{BlockParent, ChildStatus, CreationProgress, DialogAnswer};
 
 use super::*;
 
-/// Picks a type whose creation then goes as `fail` reports it, once the menu has slid out.
+/// Picks a type whose creation then goes as `fail` reports it, once the list has slid out.
 fn fails_as(fail: impl Fn(&mut ChildStatus)) {
     let (mut fixture, _) = editor_sized(Some(Vec2::new(390.0, 844.0)));
     fixture.test.catalog(catalog());
@@ -10,7 +10,7 @@ fn fails_as(fail: impl Fn(&mut ChildStatus)) {
     fixture.test.settle();
     fixture
         .test
-        .click(format!("picker.menu.{TEMPLATE_EDITOR}/main"));
+        .click(format!("picker.new.{TEMPLATE_EDITOR}/main"));
     fixture.test.settle();
 
     fixture.test.report_children(|_, status| fail(status));
