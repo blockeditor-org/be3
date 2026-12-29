@@ -555,6 +555,15 @@ pub unsafe trait ZeroesOnDrop {}
 pub trait Via<T>: Sized {
     fn to(value: &T) -> Result<Self, Error>;
     fn into_value(self) -> Result<T, Error>;
+
+    /// Examples of what a value travels as, as `Encode::examples` gives them. One that reads only
+    /// some of what `Self` can be gives those that it reads.
+    fn via_examples(depth: u32) -> Vec<Self>
+    where
+        Self: Encode,
+    {
+        Self::examples(depth)
+    }
 }
 
 /// A pointer-sized number, which is not encoded since its width differs between wasm32 and

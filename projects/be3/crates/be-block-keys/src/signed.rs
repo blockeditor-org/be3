@@ -180,7 +180,9 @@ impl<T> std::ops::Deref for AsWritten<T> {
     }
 }
 
-impl<T: Clone + for<'a> be_wasm_schema::Decode<'a>> Via<AsWritten<T>> for Vec<u8> {
+impl<T: Clone + be_wasm_schema::Encode + for<'a> be_wasm_schema::Decode<'a>> Via<AsWritten<T>>
+    for Vec<u8>
+{
     fn to(written: &AsWritten<T>) -> Result<Self, Error> {
         Ok(written.bytes.clone())
     }
@@ -190,5 +192,10 @@ impl<T: Clone + for<'a> be_wasm_schema::Decode<'a>> Via<AsWritten<T>> for Vec<u8
             value: be_wasm_schema::decode(&self)?,
             bytes: self,
         })
+    }
+
+    fn via_examples(depth: u32) -> Vec<Self> {
+        let written = T::examples(depth).into_iter().map(AsWritten::new);
+        written.map(|written| written.bytes).collect()
     }
 }
