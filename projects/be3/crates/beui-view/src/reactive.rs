@@ -436,6 +436,8 @@ pub fn takes_secret(secret: crate::reactive::Memo<bool>) {
     core::takes_secret(secret);
 }
 
+/// Has `tap` hear a tap by several fingers together, by how many, in the window it is asked in, until
+/// one that hears it says it took it.
 pub fn on_finger_tap(tap: impl Fn(usize) -> bool + 'static) {
     core::on_finger_tap(tap);
 }

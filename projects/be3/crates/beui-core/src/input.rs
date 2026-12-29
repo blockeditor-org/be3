@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use beui_types::{Pos2, Vec2};
 
-use beui_types::{Modifiers, Pen, PenPhase, PointerButton, TouchId, TouchPhase};
+use beui_types::{Modifiers, Pen, PenPhase, PointerButton, TouchId, TouchPhase, WindowId};
 
 pub use beui_types::input::LONG_PRESS_DELAY;
 const WHEEL_VELOCITY_WINDOW: Duration = Duration::from_millis(100);
@@ -59,8 +59,8 @@ pub struct InputState {
     pen: Option<Pen>,
     pen_at: Option<Pos2>,
     scroll_samples: VecDeque<(Instant, Vec2)>,
-    /// How many fingers the host says tapped together this frame, if any did.
-    pub(crate) finger_tap: Option<usize>,
+    /// The window whose fingers the host says tapped together this frame, if any did, and how many.
+    pub(crate) finger_tap: Option<(WindowId, usize)>,
 }
 
 impl Default for InputState {
@@ -326,7 +326,9 @@ impl InputState {
                     self.force = *force;
                     self.touch(*id, *phase, *pos, now);
                 }
-                Event::FingerTap(fingers) => self.finger_tap = Some(*fingers as usize),
+                Event::FingerTap(fingers) => {
+                    self.finger_tap = Some((self.window, *fingers as usize));
+                }
                 Event::Pen { phase, pos, pen } => {
                     self.pen = Some(*pen);
                     self.pen_event(*phase, *pos, now);

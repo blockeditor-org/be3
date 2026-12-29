@@ -127,6 +127,7 @@ pub(crate) fn FrameChrome(
     let (picked, picking) = (Rc::clone(&chrome.menu), Rc::clone(&docked));
     let releasing = Rc::clone(&docked);
     let hosting = Rc::clone(&docked);
+    let tabs = Rc::clone(&docked);
     create_effect(move || {
         if !palette.get() {
             untrack(|| releasing.release());
@@ -164,6 +165,7 @@ pub(crate) fn FrameChrome(
                 <FrameMenu
                     editor
                     joined
+                    tabs
                     bar={bar.read_only()}
                     palette={opener}
                     items
@@ -565,6 +567,7 @@ fn frame_actions(
 pub(crate) fn FrameMenu(
     editor: Editor,
     joined: bool,
+    tabs: Rc<DockedTabs>,
     bar: ReadSignal<FrameBar>,
     palette: Action,
     items: Memo<Vec<MenuNode>>,
@@ -614,9 +617,11 @@ pub(crate) fn FrameMenu(
         closable,
         on_exit,
     );
-    on_finger_tap(move |fingers: usize| {
+    let tapped = move |fingers: usize| {
         answering.get_untracked() && untrack(|| watched.with(|watched| watched.finger_tap(fingers)))
-    });
+    };
+    tabs.hear_taps(tapped);
+    on_finger_tap(tapped);
     create_effect(move || {
         if answering.get() {
             state.set(watched.with(Watched::read));

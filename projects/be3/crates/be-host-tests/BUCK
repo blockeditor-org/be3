@@ -380,6 +380,7 @@ APPS = {
     "the_workspace_splitter_reaches_over_the_files_and_its_tabs_scroll_with_the_wheel": ["text"],
     "the_workspace_splitter_stays_where_it_was_dragged_as_an_app_stops": ["infinite-canvas"],
     "the_workspaces_keys_work_with_no_document_open_and_nothing_focused": ["text"],
+    "two_fingers_that_tap_one_of_two_texts_undo_in_that_one": ["text"],
     "two_texts_side_by_side_describe_themselves_after_a_restart": ["text"],
     "two_texts_together_on_a_phone_each_take_what_is_typed": ["text"],
     "typing_after_a_new_session_opens_reaches_the_session": ["desktop"],

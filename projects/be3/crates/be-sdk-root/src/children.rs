@@ -68,7 +68,7 @@ use std::{
     time::Duration,
 };
 
-use crate::camera::{CameraSpec, PlacedPanner};
+use crate::camera::{CameraSpec, PlacedPanner, TakingScreen};
 use crate::changes::{Marked, Standing, changed};
 #[cfg(test)]
 use crate::visits;
@@ -813,6 +813,7 @@ impl Editor {
                 // this camera, the outermost, as under be-host.
                 let covers = self.nested.borrow().covered_layers();
                 let placed = self.nested.borrow().placed_editors();
+                let taking = self.nested.borrow().taking_screens(true);
                 let floating = app.floating(request.screen);
                 let drawn_on = app.drawn_on(request.screen);
                 let pan = self.pan_mode();
@@ -823,6 +824,7 @@ impl Editor {
                         block,
                         covers,
                         placed,
+                        taking,
                         layer: app.layer_id(request.screen),
                         area,
                         reach,
@@ -3554,6 +3556,36 @@ impl Children {
             placed.extend(child.editor.nested.borrow().placed_editors());
         }
         placed
+    }
+
+    /// The screens of the children that take input where they are placed, any number of levels deep,
+    /// each before those of its own children. Those children's placer is `framed`: the editor the
+    /// camera is of, or one that holds its frame.
+    pub(crate) fn taking_screens(&self, framed: bool) -> Vec<TakingScreen> {
+        let mut screens = Vec::new();
+        for child in self.shown.iter().filter(|child| child.took) {
+            let Some((app, editor)) = child.hosted() else {
+                continue;
+            };
+            let framed = framed && child.framing;
+            let tabs = child.editor.tabs.borrow();
+            let views = || tabs.iter().map(|tab| (tab.screen, child.raster));
+            // As its own camera takes the view that holds its content: a joined dock's tab, else
+            // its main view.
+            let content = views().find(|(screen, _)| app.content(*screen).is_some());
+            let main = child.screen(editor);
+            let raster = child.request().map(|request| request.metrics.raster);
+            let content = content.map_or(main, |(screen, _)| screen);
+            let all = views().chain([(main, raster.unwrap_or(child.raster))]);
+            screens.extend(all.map(|(screen, raster)| TakingScreen {
+                layer: app.layer_id(screen),
+                raster,
+                tapped: framed && screen == content,
+                drawn_on: app.drawn_on(screen),
+            }));
+            screens.extend(child.editor.nested.borrow().taking_screens(framed));
+        }
+        screens
     }
 
     /// The layers every child shown shows on, any number of levels deep, as the settle under
