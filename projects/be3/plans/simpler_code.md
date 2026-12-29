@@ -17,9 +17,8 @@ The line counts are estimates made by reading.
 A dialog is a `Dialog`. `DialogBody` alone is only for what is shown in a frame another document draws, and
 `DialogFrame` only for such a frame. Each says one `on_dismiss`, once, which its close button, Cancel, Escape, back and
 the scrim all reach, and only `open` going false closes it; nothing in a dialog handles Escape itself.
-Unlike the other steps this one changes what a person sees, where it says so. What is left:
+What is left:
 
-- Starting a sandbox in the boat and a game's controls (Resign) ask in an alert over the page, which a person sees, not in their row. About 30 lines.
 - Rename opens in a dialog its placer draws, a sheet on a phone, rather than drawing its own sheet and hearing Escape
   itself, once the picker does so too. Depends on: projects/be3/plans/nested_tabs.md.
 
