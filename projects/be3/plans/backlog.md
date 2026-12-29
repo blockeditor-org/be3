@@ -75,6 +75,14 @@ Each fails a whole `./scripts/verify` when it flakes.
   failed once in a whole run of the host suite in December 2026, on a busy build server, as the
   block picker opened: the root stopped with "be3.text's step in round 1125 ran past 10 s", so "the
   program never answered ["pause", "400"] in 3600 frames". What the step did is not known.
+- **Seven paintings of be-server-portal-ui changed with nothing changed under them.** In December
+  2026 `./scripts/test account --update` on a branch that touches neither the portal nor beui
+  rewrote what `the_portal_captures_account_management_and_approval` paints: `portal_account`,
+  `portal_settings`, `portal_settings_phone`, `portal_sessions` and the three `portal_approval`s.
+  In `portal_account`, the one compared, three controls of 48px became 40px, a finger's size and a
+  pointer's, and two of the page's color variables gave way to one other. Seen once, not
+  explained. Done when: what those two follow in the test is found, and it paints the same however
+  it is run.
 
 ## 61. The search index's commits
 
