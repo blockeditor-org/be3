@@ -1,5 +1,5 @@
 use beui_components_styled::Material;
-use beui_components_styled::material::{BarCorners, Pane};
+use beui_components_styled::material::Pane;
 use beui_components_styled::place::{AtPlace, Place, WINDOW_RADIUS};
 use beui_components_unstyled::MenuNode;
 use beui_view::types::AboveEmbeds;
@@ -1045,7 +1045,6 @@ fn DockTools(
     let corners = corners.memo();
     let room = room.memo();
     let height = rest_height(direction);
-    provide_context(BarCorners(WINDOW_RADIUS, corners));
     view! {
         <Show value={move || menu.with(|menu| !menu.is_empty())}>|| {
             let (label, test_prefix) = (label.clone(), test_prefix.clone());
@@ -1057,6 +1056,7 @@ fn DockTools(
                         align=Align2::CENTER
                         radius=WINDOW_RADIUS
                         corners
+                        clip=true
                     >
                         <Interactive capture_presses=true>
                             <AtPlace place=Place::Title>||
