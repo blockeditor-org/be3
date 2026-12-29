@@ -132,13 +132,9 @@ struct ChildRecord {
     insets: ReadSignal<beui::Sides>,
 }
 
-/// `run`, which hears of what it hears untracked, whatever set it, and once the effects of all
-/// that came before it have run.
+/// `run`, which hears of what it hears untracked, whatever set it.
 fn heard<T: 'static>(run: impl Fn(T) + 'static) -> impl Fn(T) + 'static {
-    move |event| {
-        flush();
-        untrack(|| run(event));
-    }
+    move |event| untrack(|| run(event))
 }
 
 fn then<T: 'static>(
@@ -1192,7 +1188,8 @@ impl Editor {
         keep(self.state().core.host().on_reveal(heard(run)));
     }
 
-    /// Runs `run` with each size a person gives the editor where it is embedded.
+    /// Runs `run` with the size a person gives the editor where it is embedded: only the last
+    /// between two turns.
     pub fn on_resized(&self, run: impl Fn(Vec2) + 'static) {
         keep(self.state().core.host().on_resized(heard(run)));
     }
@@ -1282,7 +1279,7 @@ impl Editor {
 
     pub fn begin_frame(&self) {
         let state = self.state();
-        state.core.begin_frame();
+        state.core.begin_frame(flush);
     }
 
     pub fn end_frame(&self, document: &Document, window: beui::WindowId) {

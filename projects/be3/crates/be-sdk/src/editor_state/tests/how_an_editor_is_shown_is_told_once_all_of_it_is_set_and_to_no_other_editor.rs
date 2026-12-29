@@ -21,10 +21,10 @@ fn how_an_editor_is_shown_is_told_once_all_of_it_is_set_and_to_no_other_editor()
     host.set_editable(!before);
     host.set_presenting(true);
     assert_eq!(heard.take(), [], "told in the editor's turn");
-    editor.begin_frame();
+    editor.begin_frame(|| {});
     assert_eq!(heard.take(), [(!before, true)]);
-    other.begin_frame();
+    other.begin_frame(|| {});
     assert_eq!(heard.take(), [(!before, true)], "each in its own turn");
-    editor.begin_frame();
+    editor.begin_frame(|| {});
     assert_eq!(heard.take(), [], "what is as it was is not told");
 }

@@ -53,8 +53,9 @@ long as the `Subscription` it returns.
   is called in the turn too. The answer to an `Asked` is not held for a turn: it runs as it comes, also
   while the editor is hidden, as now.
 
-With beui, a `Live<T>` is read as any signal is. A callback lasts as long as the scope that sets it, and runs
-once the effects of what came before its event have run:
+With beui, a `Live<T>` is read as any signal is. A callback lasts as long as the scope that sets it. The effects of
+what came before an event run before be-sdk looks up who hears it, so a component those take away never hears it, and
+one they show does. The events kept for the first callback set are told as it is set, whatever has yet to run:
 
 ```rust
 let can_undo = editor.history(block).signal();  // a Memo, to hand to a component or a closure
@@ -294,7 +295,7 @@ answer can't leave the person's drag hanging.
 
 Traits of be-sdk-beui on the same `Editor`, so there is no second object:
 
-- on a `Live`, `read` and `signal`; on a `Content`, `signal`, which gives today's `ContentProjection` (`field`,
+- on a `Live`, `get` and `signal`; on a `Content`, `signal`, which gives today's `ContentProjection` (`field`,
   `keyed`, `project`, `payload` and the rest). `ContentProjection::following(editor, block)` takes a memo of the
   block and replaces `RelatedContent`, a second type with a part of the same functions;
 - its frame: `frame(&node)`, `name_canvas`, `keep_fitted`, `fit_with`, `fit_to`, `zoom_actions`, `keep_history`,

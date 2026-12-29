@@ -29,13 +29,14 @@ pub(crate) struct Happened {
 }
 
 impl Happened {
-    /// Tells the callbacks what came: in the editor's turn.
-    pub(crate) fn tell(&self) {
-        self.reveals.tell();
-        self.resizes.tell();
-        self.members.tell();
-        self.channel.tell();
-        self.requests.tell();
+    /// Tells the callbacks what came: in the editor's turn. `settle` runs before each event is
+    /// told (`Events::tell`).
+    pub(crate) fn tell(&self, settle: fn()) {
+        self.reveals.tell(settle);
+        self.resizes.tell(settle);
+        self.members.tell(settle);
+        self.channel.tell(settle);
+        self.requests.tell(settle);
     }
 }
 
@@ -82,7 +83,7 @@ impl<T: Clone + 'static> Events<T> {
         queue.heard.push((id, Rc::new(run)));
         drop(queue);
         if first {
-            self.tell();
+            self.tell(|| {});
         }
         let held = Rc::downgrade(&self.0);
         Subscription::new(move || {
@@ -98,8 +99,14 @@ impl<T: Clone + 'static> Events<T> {
         })
     }
 
-    pub(crate) fn tell(&self) {
-        while let Some((event, ids)) = self.next() {
+    /// Tells what waits, while anyone hears it. `settle` runs before each event finds who does:
+    /// it takes in what came before that event, which may take one away or set another.
+    pub(crate) fn tell(&self, settle: fn()) {
+        while self.waits() {
+            settle();
+            let Some((event, ids)) = self.next() else {
+                break;
+            };
             for id in ids {
                 // One another dropped meanwhile hears it no more.
                 let queue = self.0.borrow();
@@ -111,6 +118,11 @@ impl<T: Clone + 'static> Events<T> {
                 }
             }
         }
+    }
+
+    fn waits(&self) -> bool {
+        let queue = self.0.borrow();
+        !queue.heard.is_empty() && !queue.waiting.is_empty()
     }
 
     /// The oldest event and who hears it, while anyone does.
