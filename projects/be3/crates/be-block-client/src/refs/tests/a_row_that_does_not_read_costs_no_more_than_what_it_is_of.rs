@@ -16,13 +16,17 @@ fn a_row_that_does_not_read_costs_no_more_than_what_it_is_of() {
         table,
         key: match table {
             Table::LogEntry | Table::NotAppended => row_key(&place_key(block, 0)),
+            Table::Replaced => row_key(&ReplacedKey {
+                block,
+                before: CommitId::from_hash(Hash::of(b"before")),
+            }),
             Table::Wrap => row_key(&WrapKey {
                 key: block,
                 wrapped_by: WrappedBy::Key(block),
             }),
             _ => row_key(&block),
         },
-        value: Some(vec![0xff]),
+        value: Some(Vec::new()),
     };
     let own = || {
         outbox_row(
@@ -51,13 +55,21 @@ fn a_row_that_does_not_read_costs_no_more_than_what_it_is_of() {
         Table::Head,
         Table::Remote,
         Table::Held,
-        Table::LogRedactions,
         Table::NameCards,
     ] {
         let (refs, kept) = opened("server", vec![damaged(table, block)], table).unwrap();
         assert!(kept.is_empty(), "{table:?} is had again");
         assert_eq!(refs.unread(block), None, "{table:?}");
     }
+
+    let table = Table::LogRedactions;
+    let (refs, kept) = opened("server", vec![damaged(table, block)], table).unwrap();
+    assert_eq!(
+        kept,
+        [row(table, &block, &0_u64)],
+        "all are asked for again"
+    );
+    assert_eq!(refs.log_redactions(block), Some(0));
 
     let closes = |server: &str, rows: Vec<Row>, table: Table| {
         let (refs, kept) = opened(server, rows, table).unwrap();
@@ -84,6 +96,7 @@ fn a_row_that_does_not_read_costs_no_more_than_what_it_is_of() {
         Table::NotAppended,
         Table::LogHead,
         Table::LogForks,
+        Table::Replaced,
     ] {
         closes("server", vec![damaged(table, block)], table);
     }

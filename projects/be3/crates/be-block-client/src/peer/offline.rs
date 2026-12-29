@@ -858,6 +858,10 @@ impl<S: ObjectStore> Peer<S> {
         let mut stopped = HashSet::new();
         let mut logs = HashSet::new();
         let mut merged: HashMap<Uuid, HashSet<CommitId>> = HashMap::new();
+        let unreadable = |block| Drained::Failed {
+            block,
+            why: "this version of the app cannot read it".to_owned(),
+        };
         for sequence in self.refs.outbox_sequences() {
             // As it stands now: a commit sealed again (`reseal`) keeps its place.
             let Some(op) = self.refs.op(sequence) else {
@@ -871,10 +875,13 @@ impl<S: ObjectStore> Peer<S> {
                 if skip(block) || logs.contains(&block) {
                     continue;
                 }
-                if self.refs.creating(block)
-                    || self.refs.holds_log_back(block)
-                    || self.refs.unread(block).is_some()
-                {
+                if self.refs.unread(block).is_some() {
+                    if stopped.insert(block) {
+                        outcomes.push(unreadable(block));
+                    }
+                    continue;
+                }
+                if self.refs.creating(block) || self.refs.holds_log_back(block) {
                     continue;
                 }
                 logs.insert(block);
@@ -902,10 +909,7 @@ impl<S: ObjectStore> Peer<S> {
             };
             if unread {
                 stopped.insert(block);
-                outcomes.push(Drained::Failed {
-                    block,
-                    why: "this version of the app cannot read it".to_owned(),
-                });
+                outcomes.push(unreadable(block));
                 continue;
             }
             // Made in or moved to a block whose creation did not go yet: it waits for that.

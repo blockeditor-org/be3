@@ -225,7 +225,7 @@ impl<S: ObjectStore> Peer<S> {
         let kept = self.refs.open_edits(block)?;
         let sealed: Vec<Vec<u8>> = kept.edits.values().cloned().collect();
         let opened = self
-            .open_kept_edits(block, &sealed)
+            .open_kept(block, &sealed)
             .and_then(|edits| Ok((edits, self.open_kept(block, &kept.carried)?)));
         Some((kept, opened))
     }
@@ -246,26 +246,16 @@ impl<S: ObjectStore> Peer<S> {
             .collect()
     }
 
-    /// Opens kept edits as `open_kept` does, refusing them when one is a later build's, which
-    /// this build cannot replay: they are set aside as edits that do not read are.
-    fn open_kept_edits(
-        &self,
-        block: Uuid,
-        sealed: &[Vec<u8>],
-    ) -> Result<Vec<crate::KeptEdit>, ClientError> {
-        let edits: Vec<crate::KeptEdit> = self.open_kept(block, sealed)?;
-        match edits.iter().any(crate::KeptEdit::is_later) {
-            true => Err(ClientError::Encoding(
-                "an edit kept by a later build of be".into(),
-            )),
-            false => Ok(edits),
-        }
-    }
-
     /// Moves `block`'s kept edits aside, unread and never sent, so a replica opens it under a
     /// fresh origin (`refs::SetAside`).
     pub fn set_aside_open_edits(&self, block: Uuid) -> Result<(), ClientError> {
         Ok(self.refs.set_aside(block)?)
+    }
+
+    /// Lets go of `block`'s edits no commit holds yet where some of what this device kept of them
+    /// does not read, telling whether any did not. Called before a replica opens it.
+    pub fn let_unread_edits_go(&self, block: Uuid) -> Result<bool, ClientError> {
+        Ok(self.refs.let_unread_edits_go(block)?)
     }
 
     /// Kept edits set aside that read now: each block's count of them, left as tombstones, to
@@ -273,14 +263,17 @@ impl<S: ObjectStore> Peer<S> {
     pub fn read_set_aside(&self) -> Vec<(Uuid, usize)> {
         let mut recovered = Vec::new();
         for (block, aside) in self.refs.set_aside_edits() {
-            for entry in &aside {
+            for (place, entry) in &aside {
                 let Some(kept) = &entry.kept else {
                     continue;
                 };
                 let opened = self
-                    .open_kept_edits(block, &kept.edits.values().cloned().collect::<Vec<_>>())
+                    .open_kept::<crate::KeptEdit>(
+                        block,
+                        &kept.edits.values().cloned().collect::<Vec<_>>(),
+                    )
                     .and_then(|_| self.open_kept::<crate::KeptCarried>(block, &kept.carried));
-                if opened.is_ok() && self.refs.tombstone_set_aside(block, entry.id).is_ok() {
+                if opened.is_ok() && self.refs.tombstone_set_aside(block, *place).is_ok() {
                     recovered.push((block, entry.count));
                 }
             }
@@ -307,7 +300,7 @@ impl<S: ObjectStore> Peer<S> {
             .set_aside_edits()
             .into_iter()
             .find(|(of, _)| *of == block)
-            .map(|(_, aside)| aside)
+            .map(|(_, aside)| aside.into_values().collect())
             .unwrap_or_default()
     }
 
