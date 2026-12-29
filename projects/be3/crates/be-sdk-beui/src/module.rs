@@ -223,6 +223,11 @@ impl beui::native::Program for ModuleProgram {
             let report = shown
                 .toolkit()
                 .in_view(view.view(), || shown.after(view, context, document, window));
+            let slabs = document.effect_slabs(window, &[]).into_iter();
+            let report = Report {
+                effects: slabs.map(|(_, slab)| slab).collect(),
+                ..report
+            };
             views.report(view.id, report);
         }
         for (id, window) in views.floated() {

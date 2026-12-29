@@ -91,6 +91,7 @@ fn shown(instance: u64) -> ShownView {
         anchor_space: None,
         origin: None,
         insets: Default::default(),
+        effects: Default::default(),
     }
 }
 

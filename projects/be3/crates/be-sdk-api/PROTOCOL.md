@@ -1235,6 +1235,17 @@ pans running on beneath what is drawn over it, and lays out what is read and
 pressed clear of it. The placed rectangle and the child's size do not change
 with them. A preview is given none.
 
+A host may draw an effect, such as glass, beneath what an app shows, over everything behind it.
+`screen-request.effects` names those it offers, under the view itself (a bar floating over a page)
+and under the views it anchors. Where the app would fill a pane of one of them it leaves its surface
+clear, and `presented-frame.effects` says what each screen painted lies on: slabs, bottom first,
+each an effect's name and its panes, a rectangle and corner radii in the painting's pixels, the plain
+colour to show where the effect is not drawn after all, and parameters only the effect's renderer reads.
+They belong to the picture painted: the host shows, keeps, replaces and drops the two together, so a
+picture shown while the view is resized lies on what it was painted for. They lie under all the view's
+children and go no further than the view shows. Of an effect it is not offered the app paints
+the plain colour itself.
+
 A child can be placed sized to its content: `child-placement.fit` names the
 most room it may take. The host asks the child's view for that room with
 `screen-request.fit` set, and the child lays the view out once at the smaller

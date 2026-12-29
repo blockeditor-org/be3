@@ -26,6 +26,7 @@ fn screen(editor: u64, screen: u64) -> ScreenRequest {
         origin: None,
         shown: be_sdk_api::EditorShown::default(),
         insets: Default::default(),
+        effects: Default::default(),
     }
 }
 

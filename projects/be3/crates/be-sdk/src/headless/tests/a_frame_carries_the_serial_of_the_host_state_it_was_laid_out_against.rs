@@ -63,6 +63,7 @@ fn configure(app: &mut HeadlessApp, height: f32, serial: u64) {
         fit: false,
         shown: be_sdk_api::EditorShown::default(),
         insets: Default::default(),
+        effects: Default::default(),
     }])
     .unwrap();
     app.configure(serial).unwrap();

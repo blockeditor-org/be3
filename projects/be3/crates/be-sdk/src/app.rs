@@ -5,8 +5,8 @@ use be_lib_geometry::{Pos2, Rect, Vec2};
 #[cfg(target_arch = "wasm32")]
 use be_sdk_api::SurfaceRect;
 use be_sdk_api::{
-    AnchorSpace, AnchoredPlacement, FrameChrome, FrameSpec, Insets, TimedInput, View, ViewId,
-    ViewRef, WindowRequests,
+    AnchorSpace, AnchoredPlacement, EffectSlab, FrameChrome, FrameSpec, Insets, TimedInput, View,
+    ViewEffects, ViewId, ViewRef, WindowRequests,
 };
 use uuid::Uuid;
 
@@ -128,6 +128,8 @@ pub struct ShownView {
     pub origin: Option<Pos2>,
     /// What of its edges its placer draws over (`screen-request.insets`).
     pub insets: Insets,
+    /// The effects the host draws under it and what it anchors (`screen-request.effects`).
+    pub effects: ViewEffects,
 }
 
 impl ShownView {
@@ -188,6 +190,9 @@ pub struct Frame {
     pub backdrop: Option<be_sdk_api::accessibility::Color>,
     /// What the view shows still waits for something (`presented-frame.loading`).
     pub loading: bool,
+    /// The slabs of effects the host draws under it, in the points of what is drawn of it
+    /// (`presented-frame.effects`). One whose slabs changed has `changed`.
+    pub effects: Vec<EffectSlab>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
