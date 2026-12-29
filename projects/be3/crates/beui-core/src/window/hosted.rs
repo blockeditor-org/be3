@@ -583,7 +583,7 @@ impl Document {
                         self.input.keyboard_window.set(self.windows.host_focused);
                     }
                     if !self.window_focused(*window, *focused) {
-                        unfocused.extend(node);
+                        unfocused.extend(node.map(|node| (*window, node)));
                     }
                 }
             }
@@ -602,9 +602,11 @@ impl Document {
         if rastered {
             crate::current::run_in(self, Document::rerasterise_embeds);
         }
-        for node in unfocused {
+        for (window, node) in unfocused {
             let root = node.into();
-            if self.contains(root)
+            // One that lost the keyboard again by now is given nothing.
+            if self.windows.host_focused == Some(window)
+                && self.contains(root)
                 && !self.focus_is_within(root)
                 && !self.focus_pending_within(root)
             {
@@ -642,6 +644,16 @@ impl Document {
     }
 
     fn window_given_keyboard(&mut self, window: WindowId, focused: bool) -> bool {
+        // A focus waiting for another window's controls lands nowhere now: that window lost the
+        // keyboard to this one.
+        if focused
+            && self
+                .input
+                .focus_into
+                .is_some_and(|(root, _, _)| !self.contains(root) || self.window_of(root) != window)
+        {
+            self.input.focus_into = None;
+        }
         if self.windows.placed.get_untracked() {
             match focused {
                 true => {
@@ -700,15 +712,6 @@ impl Document {
     }
 
     fn move_focus_into(&mut self, window: WindowId) {
-        // A focus waiting for another window's controls lands nowhere now: that window lost the
-        // keyboard to this one.
-        if self
-            .input
-            .focus_into
-            .is_some_and(|(root, _, _)| !self.contains(root) || self.window_of(root) != window)
-        {
-            self.input.focus_into = None;
-        }
         if let Some(node) = self.input.focused {
             let holder = self.window_of(node);
             if holder == window {
