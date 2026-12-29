@@ -108,6 +108,7 @@ fn a_bar_its_dock_lends_a_host_is_built_once_wherever_it_shows() {
         pointed: None,
         called: None,
         carried: None,
+        unturned: Vec::new(),
     }));
     test.frame(Vec::new());
     let bodies = lender

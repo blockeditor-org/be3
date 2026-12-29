@@ -26,12 +26,12 @@ use be_sdk_beui_dock::{
 use be_sdk_beui_root::{Canvas, CanvasPart};
 use be_sdk_root::{DockAsk, Hosted, Interceptor, OUTERMOST, Piece, RootBody, WindowAsk};
 use beui::dock::{
-    DockHostSlot, DockPaneControl, DockTabControl, dock_menu, dock_opening, dock_page_top,
-    use_dock_bar, use_dock_pane, use_dock_tab,
+    BarDrawn, DockBarControl, DockHostSlot, DockPaneControl, DockTabControl, dock_menu,
+    dock_opening, dock_page_top, use_dock_bar, use_dock_pane, use_dock_tab,
 };
 use beui::dock_host::styled::DockDisplay;
 use beui::native::{Embed, EmbedSlot};
-use beui::{Sides, WindowId};
+use beui::{Direction, Sides, WindowId};
 
 use super::*;
 use crate::{DOCK_LAYER, DOCK_SURFACE, dock_surface};
@@ -97,6 +97,9 @@ struct Body {
     slot: EmbedSlot,
     tab: Option<DockTabControl>,
     pane: Option<DockPaneControl>,
+    bar: Option<DockBarControl>,
+    /// Whether that is drawn down a side, once it is drawn (`Children::docked_bars`).
+    vertical: Cell<Option<bool>>,
     /// Whether its tab is the dock's focused one.
     focused: Cell<bool>,
     /// How far from each of its edges the dock draws over it, as a stacked dock its bar.
@@ -294,6 +297,32 @@ impl RootDock {
                 }
             });
         }
+    }
+
+    /// Has the dock hear which of its `bars` are drawn, each with whether it is so down a side.
+    /// Whether one is drawn otherwise than it was.
+    fn bars_drawn(&mut self, bars: impl Iterator<Item = (ChildId, bool)>) -> bool {
+        let bodies = self.held.bodies.borrow();
+        let turned: Vec<(DockBarControl, bool)> = bars
+            .filter_map(|(id, vertical)| {
+                let body = bodies.iter().find(|body| body.id == id)?;
+                let turned = body.vertical.replace(Some(vertical)) != Some(vertical);
+                Some((body.bar.filter(|_| turned)?, vertical))
+            })
+            .collect();
+        drop(bodies);
+        if turned.is_empty() {
+            return false;
+        }
+        self.surface.enter(|| {
+            for (bar, vertical) in turned {
+                bar.body_drawn(Some(BarDrawn::Along(match vertical {
+                    true => Direction::Vertical,
+                    false => Direction::Horizontal,
+                })));
+            }
+        });
+        true
     }
 
     /// Whether the session's editor declares a dock.
@@ -720,13 +749,15 @@ impl Root {
         children: &mut be_sdk_root::Children,
         shown: &[DisplayShown],
     ) -> bool {
+        let mut turned = false;
         if let Some(dock) = &mut *self.dock.borrow_mut() {
             dock.opened(children.take_opened_docked());
             dock.page_tops(children.docked_page_tops());
+            turned = dock.bars_drawn(children.docked_bars());
         }
         let updates = children.take_dock_updates();
         if updates.is_empty() {
-            return false;
+            return turned;
         }
         let mut dock = self.dock.borrow_mut();
         if dock.is_none()
@@ -833,6 +864,8 @@ fn DockBody(held: Rc<Held>, path: DockTabPath, opened: Signal<HashSet<ChildId>>)
         slot,
         tab,
         pane: use_dock_pane(),
+        bar: use_dock_bar(),
+        vertical: Cell::new(None),
         focused: Cell::new(false),
     });
     if let Some(tab) = tab {
