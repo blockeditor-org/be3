@@ -73,8 +73,6 @@ const GAP: Space = Space::Custom(Stroke::Hairline.px());
 const PLATE_REACH: f32 = 16.0;
 /// How far a shown tab reaches into its body's plate, to be one with it.
 const TAB_REACH: f32 = 8.0;
-/// The rounding of the line around a floating window, a hairline outside.
-const WINDOW_LINE_RADIUS: Radius = Radius::Custom(WINDOW_RADIUS.px() + Stroke::Hairline.px());
 const SHOWN_TAB_RADIUS: Radius = Radius::Sm;
 /// How far from the sides and the top of its tab the line of the focused pane is.
 const LINE_ENDS: Space = Space::Sm;
@@ -614,20 +612,16 @@ fn DockChromeFace(handle: DockChromeHandle) -> NodeId {
         true => Material::None,
         false => Material::Seam,
     });
-    // Around the window rather than on it, so that the light along its glass shows. Which window has
-    // the keyboard its shown tab says.
-    let outline = Border::new(ColorRole::WindowEdge).offset(Stroke::Hairline);
+    // The edge of its glass parts a window from what is beneath it, and this does where it has none.
+    let border = window.then(|| Border::new(ColorRole::WindowEdge).offset(Stroke::Hairline));
     let radius = match window {
         true => WINDOW_RADIUS,
         false => Radius::None,
     };
     view! {
-        <Layers>
-            <Pane material radius corners=CornerSet::ALL fill_insets=true>{content}</Pane>
-            {window.then(|| view! {
-                <Frame inert=true border={outline} radius=WINDOW_LINE_RADIUS />
-            })}
-        </Layers>
+        <Pane material radius corners=CornerSet::ALL border={border} fill_insets=true>
+            {content}
+        </Pane>
     }
 }
 
