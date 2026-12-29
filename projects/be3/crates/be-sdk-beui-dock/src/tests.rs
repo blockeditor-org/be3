@@ -5,10 +5,10 @@ use beui::dock::{
 };
 use beui::{Rect, pos2, vec2};
 
-mod a_kept_dock_is_kept_again_with_more_that_was_made;
 mod a_docks_layout_is_its_tree_and_back;
 mod a_group_in_place_of_a_tab_crosses_to_the_host_and_back_as_that_tab;
 mod a_groups_title_travels_to_the_host_and_back;
+mod a_kept_dock_is_kept_again_with_more_that_was_made;
 mod a_tab_gone_before_the_dock_in_its_place_leaves_that_in_the_tree;
 mod what_a_child_opened_from_its_bar_counts_as_open_over_it;
 mod what_a_tab_says_and_where_its_window_is_travel_to_the_host_and_back;
