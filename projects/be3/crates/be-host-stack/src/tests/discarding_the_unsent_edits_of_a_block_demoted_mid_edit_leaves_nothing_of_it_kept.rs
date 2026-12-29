@@ -2,7 +2,7 @@ use super::*;
 
 /// Edits made to an open block whose edit access was taken away meanwhile are set aside among
 /// the unsent edits, and its replica, rejoined as a viewer's, shows what the server holds. What
-/// is typed on is refused and given up rather than shown as sending for ever. Discarded, the
+/// is typed on is set aside with them. Discarded, the
 /// unsent edits take the edits this device kept of the block with them, and once its replica
 /// closes nothing keeps the block from being forgotten.
 #[test]
@@ -82,11 +82,19 @@ fn discarding_the_unsent_edits_of_a_block_demoted_mid_edit_leaves_nothing_of_it_
     // rejoins, its made-up session shows 3.
     wait_for_count(block, 1);
     // Typed on, as the host still operates on it: the server refuses the edit, as this account
-    // may not edit the block, and the replica gives it up, showing what the server holds and
-    // owing nothing.
+    // may not edit the block, and the replica shows what the server holds again once it is set
+    // aside, owing nothing.
+    let commits = |held: &Shared| {
+        let unsent = held.unsent.iter().find(|unsent| unsent.block == block);
+        unsent.map(|unsent| unsent.commits.clone())
+    };
+    let before = crate::with_shared(commits).flatten();
     add(block, 4);
-    wait_until("gave up the edit the server refused", |held| {
-        held.pending() == 0 && held.unsealed == 0 && counted(held, block) == Some(1)
+    wait_until("set aside the edit the server refused", |held| {
+        commits(held) != before
+            && held.pending() == 0
+            && held.unsealed == 0
+            && counted(held, block) == Some(1)
     });
     // And kept nothing of it to give a replica opened again, which would send it again.
     wait_until("kept none of the refused edit", |held| {

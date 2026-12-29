@@ -425,9 +425,11 @@ the connection a stopping stack closed.
   only among the unsent edits and as not sent to its editors
   (projects/be3/guides/blocks/apps.md, "Sending"). What it takes meanwhile (an editor
   attached before the access changed, or the host's own edits) the server
-  refuses (`PermissionDenied`): the host answers the submission `refused`,
-  and the replica gives
-  the edit up, shown as not sent until its editor lets it go.
+  refuses (`PermissionDenied`), as it does what is typed before this device hears
+  of the lost access: the host numbers it in this device's own order instead, as
+  what is typed offline (`Replicas::submit_here`), so its replica seals it in a
+  made-up session, the drain sets that seal aside with the others, and the
+  replica joins again on the server's order.
   The discard marks the block (`refs::Dropped`), until a join's `may-edit`
   says this account may edit it again (`Peer::join_session`): a listing that
   says so may be older than the access that lost it, so it does not count,
