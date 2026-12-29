@@ -401,9 +401,15 @@ fn leaked(bytes: &[u8]) -> &'static [u8] {
     Box::leak(bytes.to_vec().into_boxed_slice())
 }
 
-/// The check the derive adds as a test for each frozen type, given its record in
-/// `schema.frozen`, if there is one: panics with what is wrong and what to do.
-pub fn check<T: Encode + Decode<'static>>(recorded: Option<&str>) {
+/// The check the derive adds as a test for each frozen type, given whether `schema.lock` says that it
+/// is frozen and its record in `schema.frozen`, if there is one: panics with what is wrong and what to
+/// do.
+pub fn check<T: Encode + Decode<'static>>(locked: bool, recorded: Option<&str>) {
+    assert!(
+        locked,
+        "{} is frozen, and its crate's schema.lock does not say from which id on, so a field added later would not have to be one that may be missing: run ./scripts/verify, which writes it",
+        std::any::type_name::<T>()
+    );
     if let Err(message) = verdict::<T>(recorded) {
         panic!("{message}");
     }

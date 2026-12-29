@@ -885,6 +885,11 @@ pub fn update_entry(old: Option<&Entry>, now: &Described, errors: &mut Vec<Strin
 /// lockfile.
 pub const FROZEN_FILE: &str = "schema.frozen";
 
+/// Whether `lock` says that the type named `name` is frozen, as its test checks.
+pub fn locked_frozen(lock: &Lock, name: &str) -> bool {
+    lock.types.get(name).is_some_and(Entry::is_frozen)
+}
+
 /// The record of the type named `name` in `text`, a `schema.frozen`: the lines from its
 /// `frozen` line to the next record's.
 pub fn frozen_record(text: &str, name: &str) -> Option<String> {

@@ -12,7 +12,7 @@
 //! frozen.rs).
 
 use be_wasm_schema_lock::{
-    Described, Entry, FROZEN_FILE, Lock, frozen_record, has_schema_word, keeps_what_it_gains,
+    Described, Entry, FROZEN_FILE, Lock, frozen_record, has_schema_word, keeps_what_it_gains, locked_frozen,
     numbered, read_beside, schema_default, schema_secrecy, schema_value, schema_with,
 };
 use proc_macro2::{Span, TokenStream};
@@ -471,13 +471,14 @@ fn expand(input: &DeriveInput) -> Result<TokenStream, Vec<String>> {
             Some(record) => quote!(Some(#record)),
             None => quote!(None),
         };
+        let locked = locked_frozen(&lock, &type_name);
         let test = format_ident!("schema_frozen_{}", name);
         quote! {
             #[cfg(test)]
             #[test]
             #[allow(non_snake_case)]
             fn #test() {
-                #s::frozen::check::<#name #lifetime>(#recorded);
+                #s::frozen::check::<#name #lifetime>(#locked, #recorded);
             }
         }
     } else {
