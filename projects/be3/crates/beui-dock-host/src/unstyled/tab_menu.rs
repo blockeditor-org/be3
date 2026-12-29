@@ -208,7 +208,7 @@ fn AskedMenu(dock: State, entry: Entry, at: Option<Pos2>) -> NodeId {
             open={create_signal(true)}
         >
             <List spacing=0.0>
-                <MenuPopup anchor placement=Placement::Menu face={dock.menu} />
+                <MenuPopup anchor placement=Placement::MENU face={dock.menu} />
             </List>
         </Menu>
     }

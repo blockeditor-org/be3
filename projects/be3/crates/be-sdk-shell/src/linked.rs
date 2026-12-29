@@ -167,7 +167,7 @@ pub(crate) fn ReferenceMenu(
                 <ForEach
                     value={indices}
                     fallback={move || view! {
-                        <MenuItem label={nothing_label} disabled=true />
+                        <MenuNote label={nothing_label} />
                         <Show value={failed}>
                             <MenuItem
                                 label="Try again"

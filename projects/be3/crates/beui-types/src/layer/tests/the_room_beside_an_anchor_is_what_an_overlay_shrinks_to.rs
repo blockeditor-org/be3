@@ -25,7 +25,7 @@ fn the_room_beside_an_anchor_is_what_an_overlay_shrinks_to() {
         VIEWPORT.size(),
         "an anchor leaving no room either side is covered, with the window's room"
     );
-    assert_eq!(room(VIEWPORT, anchor, Placement::Menu), VIEWPORT.size());
+    assert_eq!(room(VIEWPORT, anchor, Placement::MENU), VIEWPORT.size());
     for side in SIDES {
         for align in ALIGNS {
             let placement = placement(side, align).gap(4).margin(8);

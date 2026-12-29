@@ -17,9 +17,8 @@ fn makes_a_block_a_picker_creates() {
     host.run(&["settle"]);
     host.run(&["click", &block]);
     host.run(&["settle"]);
-    // The picker's first row, the Canvas template (the type last made), where the picker hangs
-    // over the Block button.
-    host.run(&["click", "896,562"]);
+    // The picker's first row (the type last made).
+    host.click("MenuItem \"Canvas\"");
     host.run(&["settle"]);
     // The files pane's Canvas row expanded: the new block is its child, by its name.
     host.run(&["click", "28,134"]);

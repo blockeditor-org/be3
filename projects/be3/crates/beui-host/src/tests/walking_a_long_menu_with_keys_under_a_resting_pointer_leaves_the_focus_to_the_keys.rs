@@ -52,7 +52,9 @@ fn walking_a_long_menu_with_keys_under_a_resting_pointer_leaves_the_focus_to_the
             .get()
     };
     let under = |harness: &Harness, pos: Pos2| {
-        (0..40).find(|index| harness.rect(row(harness, *index)).contains(pos))
+        // A row far out of sight is not laid out.
+        let rect = |index| harness.document().node_rect(row(harness, index));
+        (0..40).find(|index| rect(*index).is_some_and(|rect| rect.contains(pos)))
     };
 
     let rest = harness.center(row(&harness, 2));

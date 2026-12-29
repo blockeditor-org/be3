@@ -12,12 +12,12 @@ fn a_beside_overlay_is_placed_from_its_measured_size_as_a_menu_is() {
         assert!(measured_placement(placement), "{placement:?}");
         assert_eq!(
             styled(placement),
-            styled(Placement::Menu),
+            styled(Placement::MENU),
             "{placement:?} leaves where it goes to `layer::resolve_rect`, as a menu does"
         );
     }
     assert!(
-        styled(Placement::Menu)
+        styled(Placement::MENU)
             .iter()
             .all(|(name, _)| !matches!(*name, "position-area" | "position-try-fallbacks")),
         "CSS fallbacks re-align a box rather than shift it, so none are asked for"

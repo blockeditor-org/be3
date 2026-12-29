@@ -167,7 +167,10 @@ pub(crate) fn RowFace(
     let shortcut = shortcut.memo();
     let trailing = trailing.memo();
     let trailing_glyph = create_memo(move || trailing.get().glyph());
-    let trailing_color = create_memo(move || trailing.get().color());
+    let trailing_color = create_memo(move || match disabled.get() {
+        true => TextColor::Muted,
+        false => trailing.get().color(),
+    });
     let side = create_memo(move || Length::Size(size.get().leading()));
     let height = create_memo(move || size.get().height());
     let padding = create_memo(move || size.get().padding());

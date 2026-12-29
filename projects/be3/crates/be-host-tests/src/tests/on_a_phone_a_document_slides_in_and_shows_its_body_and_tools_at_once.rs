@@ -44,7 +44,7 @@ fn on_a_phone_a_document_slides_in_and_shows_its_body_and_tools_at_once() {
             "a frame shows part of the tools:\n{tree}"
         );
         bare += usize::from(!shown[0]);
-        assert_eq!(left(&tree, "#dock.back"), Some(16.0), "the bar stays still");
+        assert_eq!(left(&tree, "#dock.back"), Some(8.0), "the bar stays still");
         lefts.push(left(&tree, TOOLS[0]));
         match frame < OPENING {
             true => host.run(&["state"]),
@@ -66,7 +66,7 @@ fn on_a_phone_a_document_slides_in_and_shows_its_body_and_tools_at_once() {
         host.run(&[&["--no-settle"], step].concat());
         host.record_frame();
         let tree = host.tree();
-        assert_eq!(left(&tree, "#dock.back"), Some(16.0), "{tree}");
+        assert_eq!(left(&tree, "#dock.back"), Some(8.0), "{tree}");
     }
     host.pause(600);
     host.wait("TreeItem \"A line of the text.\"");

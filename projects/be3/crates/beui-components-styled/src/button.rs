@@ -7,9 +7,10 @@ use beui_view::types::icons::{Glyph, ICON_CHEVRON_DOWN};
 use crate::context_menu::MenuFace;
 use crate::focus_ring::FocusRing;
 use crate::list::List;
+use crate::material::{BarCorners, Material, Pane, unavailable};
 use crate::place::{FIELD_INSET, Place, Placed};
 use crate::progress::{INLINE_PROGRESS_WIDTH, Progress};
-use crate::text::{ICON_SCALE, Icon, Text, TextColor, TextSize};
+use crate::text::{ICON_SCALE, Icon, Text, TextColor, TextSize, use_text_room};
 use crate::theme::use_tap_room;
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
@@ -39,8 +40,9 @@ impl Place {
     pub(crate) fn padding(self, icon_only: bool) -> Padding {
         let (horizontal, vertical) = match (self, icon_only) {
             (Place::Row, true) => (Space::Xs2, Space::Xs2),
-            (Place::Title, true) => (Space::Xs2, Space::None),
+            (Place::Title | Place::Slab, true) => (Space::Xs2, Space::None),
             (Place::Title, false) => (Space::Sm, Space::None),
+            (Place::Slab, false) => (Space::Lg, Space::None),
             (Place::Row, false) => (Space::Sm, Space::Xs2),
             (Place::Bar(_), true) => (Space::Xs, Space::Xs),
             (Place::Bar(_), false) => (Space::Md, Space::None),
@@ -70,7 +72,7 @@ impl Place {
 
     pub(crate) fn align(self) -> Align2 {
         match self {
-            Place::Bar(_) | Place::Title | Place::Field => Align2::CENTER,
+            Place::Bar(_) | Place::Title | Place::Slab | Place::Field => Align2::CENTER,
             _ => Align2::STRETCH,
         }
     }
@@ -78,7 +80,7 @@ impl Place {
     pub(crate) fn radius(self) -> Radius {
         match self {
             Place::Bar(_) => Radius::Tab,
-            Place::Title => Radius::None,
+            Place::Title | Place::Slab => Radius::None,
             Place::Field => Radius::Sm,
             _ => Radius::Md,
         }
@@ -96,7 +98,7 @@ impl Place {
     /// above and below both.
     fn split_padding(self) -> (Space, Space, Space) {
         match self {
-            Place::Row | Place::Title => (Space::Xs, Space::Xs2, Space::None),
+            Place::Row | Place::Title | Place::Slab => (Space::Xs, Space::Xs2, Space::None),
             Place::Page | Place::Line | Place::Field => (Space::Lg, Space::Xs, Space::Sm),
             Place::Bar(_) => (Space::Sm, Space::Xs2, Space::None),
         }
@@ -106,7 +108,7 @@ impl Place {
         match self {
             Place::Row => Stroke::Hairline,
             // Inside its piece of the bar.
-            Place::Title => Stroke::Custom(-Stroke::Focus.px()),
+            Place::Title | Place::Slab => Stroke::Custom(-Stroke::Focus.px()),
             _ => Stroke::Focus,
         }
     }
@@ -115,6 +117,11 @@ impl Place {
 /// How high a row of a title bar is, and a button in it, whose piece of the row it fills.
 pub fn title_row() -> Memo<Size> {
     use_tap_room(Size::Row)
+}
+
+/// How high a phone's bar is, and what is in it.
+pub fn slab_row() -> Memo<Size> {
+    use_text_room(Size::Touch)
 }
 
 /// What pressing a button means, which decides how it looks with the [`Place`] it is in.
@@ -400,10 +407,13 @@ pub fn ButtonFace(
     } = handle;
     let place = Placed::here();
     let role = role.memo();
+    let pressed = pressed.memo();
+    let open = handle.open;
+    let held =
+        create_memo(move || active.get() || pressed.get() || open.is_some_and(|open| open.get()));
     let fill_color = create_memo(move || {
-        let held = active.get() || pressed.get() || handle.is_open();
         role.get()
-            .fill(place.get(), disabled.get(), hovered.get(), held)
+            .fill(place.get(), disabled.get(), hovered.get(), held.get())
     });
     let border = create_memo(move || role.get().border(place.get()));
     let justify = create_memo(move || match wide.get() || icon_only.get() {
@@ -419,6 +429,47 @@ pub fn ButtonFace(
     let row = place.row();
     let width = create_memo(move || place.get().width(icon_only.get(), row.get()));
     let height = create_memo(move || place.get().height(icon_only.get(), row.get()));
+    let content = view! {
+        <ButtonContent
+            handle
+            role
+            text={move || place.get().text(icon_only.get())}
+            trailing_glyph
+            image
+            busy
+            justify={justify}
+            placeholder
+            widest
+            leading
+        />
+    };
+    if untrack(|| place.get().in_pieces()) {
+        let (radius, corners) = BarCorners::here();
+        let material = create_memo(move || match (held.get(), role.get(), hovered.get()) {
+            _ if disabled.get() => Material::None,
+            (true, ..) | (_, ButtonRole::Primary, _) => Material::Active,
+            (_, ButtonRole::Destructive, _) => Material::Danger,
+            (false, ButtonRole::Secondary, true) => Material::Chrome,
+            (false, ButtonRole::Secondary, false) => Material::None,
+        });
+        return view! {
+            <Tooltip label={tooltip}>
+                <Pane
+                    material
+                    hovered
+                    focus={focused}
+                    width
+                    height
+                    align={place.look(Place::align)}
+                    padding
+                    radius
+                    corners
+                >
+                    {content}
+                </Pane>
+            </Tooltip>
+        };
+    }
     let face = view! {
         <FocusRing
             focused
@@ -434,18 +485,7 @@ pub fn ButtonFace(
                 align={place.look(Place::align)}
                 padding={padding}
             >
-                <ButtonContent
-                    handle
-                    role
-                    text={move || place.get().text(icon_only.get())}
-                    trailing_glyph
-                    image
-                    busy
-                    justify={justify}
-                    placeholder
-                    widest
-                    leading
-                />
+                {content}
             </Frame>
         </FocusRing>
     };
@@ -482,9 +522,13 @@ fn ButtonContent(
         icon_only,
         ..
     } = handle;
-    let label_color = create_memo(move || match placeholder.get() {
-        true => TextColor::Muted,
-        false => role.get().label(disabled.get()),
+    // What a piece of a bar is for shows in the piece, not in its text.
+    let piece = untrack(|| Placed::here().get().in_pieces());
+    let (piece_color, strength) = unavailable(create_memo(move || piece && disabled.get()));
+    let label_color = create_memo(move || match (placeholder.get(), piece) {
+        (true, _) => TextColor::Muted,
+        (false, true) => piece_color.get(),
+        (false, false) => role.get().label(disabled.get()),
     });
     // The Copy handles the closures below share.
     let image = image.memo();
@@ -495,7 +539,7 @@ fn ButtonContent(
     let text = text.memo();
     let scale = use_text_scale();
     let picture = create_memo(move || Size::Custom(text.get().at(scale.get()) * ICON_SCALE));
-    view! {
+    let content = view! {
         <List direction=Direction::Horizontal align=Align::Center justify spacing=GLYPH_SPACING>
             <Show value={busy}>
                 <Progress width=INLINE_PROGRESS_WIDTH />
@@ -522,6 +566,12 @@ fn ButtonContent(
                 </Text>
             </Show>
         </List>
+    };
+    match piece {
+        true => view! {
+            <Frame opacity={strength}>{content}</Frame>
+        },
+        false => content,
     }
 }
 
