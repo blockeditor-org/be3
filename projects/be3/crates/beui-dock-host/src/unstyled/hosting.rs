@@ -553,7 +553,6 @@ impl DockHostLayout {
                 icon: create_memo(move || described.with(|described| described.icon)),
                 size: create_memo(move || described.with(|described| described.size)),
                 modal: read(|described| described.modal),
-                dismiss_on_outside_press: read(|described| described.dismiss_on_outside_press),
                 on_close: closable
                     .then(|| Callback::new(move |()| layout.tell(DockHostEvent::Close(tab)))),
                 content: BuildFn::new(move || layout.body(tab)),

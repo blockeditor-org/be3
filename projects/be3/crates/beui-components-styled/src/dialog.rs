@@ -109,7 +109,7 @@ pub fn DialogFrame(
             };
             match sheet {
                 true => view! {
-                    <ModalSheet open detent room on_close={close} on_outside={outside}>|| {
+                    <ModalSheet open detent room on_dismiss={close} on_outside={outside}>|| {
                         body.call()
                     }</ModalSheet>
                 },

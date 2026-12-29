@@ -21,7 +21,7 @@ fn risen(more: f32) -> f32 {
     let holds = create_signal(200.0_f32);
     let document = build_node(move || {
         view! {
-            <ModalSheet open={open} detent=Detent::Fit on_close={move || open.set(false)}>
+            <ModalSheet open={open} detent=Detent::Fit on_dismiss={move || open.set(false)}>
                 <Frame height={holds} />
             </ModalSheet>
         }

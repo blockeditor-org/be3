@@ -958,7 +958,6 @@ impl AnyDockingLayout {
                 icon: create_memo(move || described.with(|described| described.icon)),
                 size: create_memo(move || described.with(|described| described.size)),
                 modal: read(|described| described.modal),
-                dismiss_on_outside_press: read(|described| described.dismiss_on_outside_press),
                 on_close: closable
                     .then(|| Callback::new(move |()| closing.tell(DockHostEvent::Close(inner)))),
                 content: BuildFn::new(move || {
@@ -1676,7 +1675,6 @@ impl Found {
                         icon: parts.icon.get(),
                         size: parts.size.get(),
                         modal: parts.modal.get(),
-                        dismiss_on_outside_press: parts.dismiss_on_outside_press.get(),
                         closable: parts.on_close.is_some(),
                     },
                     !self.foreign.contains_key(tab),

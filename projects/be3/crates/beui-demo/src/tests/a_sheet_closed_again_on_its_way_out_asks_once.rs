@@ -13,7 +13,7 @@ fn asked(again: impl Fn(&mut DocumentTest)) -> usize {
                 <ModalSheet
                     open
                     detent=Detent::Middle
-                    on_close={move || {
+                    on_dismiss={move || {
                         asked.update(|asked| *asked += 1);
                         open.set(false);
                     }}

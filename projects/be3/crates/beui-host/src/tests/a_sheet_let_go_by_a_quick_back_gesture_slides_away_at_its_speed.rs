@@ -34,7 +34,7 @@ fn let_go_after(rested: usize) -> (f32, f32) {
                 <ListItem grow=1.0>
                     <Frame />
                 </ListItem>
-                <ModalSheet open={open} detent=Detent::Fit on_close={move || open.set(false)}>
+                <ModalSheet open={open} detent=Detent::Fit on_dismiss={move || open.set(false)}>
                     <Frame height=200.0 />
                 </ModalSheet>
             </List>

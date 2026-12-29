@@ -849,7 +849,7 @@ pub(crate) fn PopupsPage() -> NodeId {
 fn PopupBody(popup: PopupHandle, #[prop(children)] content: BuildFn<NodeId>) -> NodeId {
     match popup.sheet {
         true => view! {
-            <beui::styled::ModalSheet open={popup.open} detent=Detent::Fit on_close={popup.close}>||
+            <beui::styled::ModalSheet open={popup.open} detent=Detent::Fit on_dismiss={popup.close}>||
                 <Frame padding=Space::Lg>{content.call()}</Frame>
             </beui::styled::ModalSheet>
         },
@@ -2102,7 +2102,7 @@ fn PullUpSheet() -> NodeId {
                 open={open}
                 rest=0.9
                 stops={vec![0.9]}
-                on_close={move || open.set(false)}
+                on_dismiss={move || open.set(false)}
             >|handle: ModalSheetHandle|
                 <RaisedSheet handle>
                     <SheetNote on_done={move || open.set(false)} />
@@ -2175,7 +2175,7 @@ fn DeleteAlert() -> NodeId {
                             rest=0.9
                             stops={vec![0.9]}
                             room={dialog.room}
-                            on_close={dialog.close}
+                            on_dismiss={dialog.close}
                             on_outside={dialog.outside}
                         >|handle: ModalSheetHandle|
                             <RaisedSheet handle>{dialog.body.call()}</RaisedSheet>
