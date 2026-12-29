@@ -19,7 +19,8 @@ The look was settled with the user in a mockup, private to them: https://claude.
   (be-app-desktop) has no History yet: `RevisionHistory` and the bar over a previewed revision are be-app-workspace's.
 - A phone's bar stays still over the pages. A swipe on its title goes through the tab's documents, and a tap lists them
   and the other open tabs. docking.md, Back and the switcher, describes it.
-- Quick open (Ctrl+K, be-root) finds names in the table of names. New and the editors' `pick_block` have a picker of their own (be-app-workspace).
+- One picker (be-app-workspace) shows for Ctrl+K, New, every `pick_block`, and Add: a phone's switcher has it, and a swipe
+  past a tab's last document asks for it. projects/be3/guides/apps/host_services.md, Picking a block, describes it.
 
 ## Rules
 
@@ -64,8 +65,6 @@ were when the dock is wide again. Splitting on a phone always splits inside the 
 ### The phone
 
 - **The order of a tab's documents** is its panes' order, then each row's. It is read from the tree, not kept.
-- **A swipe past the last document** comes to Add, the picker (step 10), which the switcher has beside this tab's
-  documents too. Until then the page resists there.
 
 Bars float over the page on every device, whether glass is painted or not (glass.md on branch
 claude/sleepy-einstein-3g4v6x, being finished; its step 4 lays the bars out). So nothing here takes the page to
@@ -78,20 +77,6 @@ from branch b/back-opens, and the page's slide from b/page-opens; this plan adds
 
 - One open already that a link goes to has the
   link's document as its way back instead, and none once back went there.
-
-### The one picker
-
-One component shows before anything is typed: Recent, the folder the document shown is in, all folders to browse, and New in
-that folder. Typing searches names and folders together, with "In content" hits below, and each row says its path.
-It is the workspace's picker view, which be-root places for Ctrl+K and editors place for `pick_block`, with the filter
-they give. It replaces `PaletteMode::Blocks` and the picker's menu, More and Link pages. The files' search field shows the
-same results in the files. The command palette stays, for commands.
-
-**Finding a name among thousands.** The stack's table of names (projects/be3/guides/blocks/host.md, The table of names)
-answers a name or a folder above it, "budget coast", among all the account may view, with its path. What is left for the
-picker: `find-blocks` answers names only once the search index has answered too, so ask for them apart, to show at each
-letter; answer also whether the table still lists a tree (`Names::filling`), and say so; and browsing asks for one folder's
-children (`BlockQuery`), as the files do.
 
 ## What makes it hard
 

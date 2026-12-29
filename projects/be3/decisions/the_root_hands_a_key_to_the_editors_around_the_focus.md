@@ -8,7 +8,7 @@ with Ctrl and Alt.
 
 ## Why
 
-The workspace's Ctrl+K has to open quick open from a document in it, which another app
+The workspace's Ctrl+K has to open the picker from a document in it, which another app
 draws. The root already knows which editor placed which and routes every key, so it
 decides at once, in order with the keys around it, with nothing asked of an app.
 
