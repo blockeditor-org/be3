@@ -1,4 +1,5 @@
 use crate::actions::action_scope;
+mod across;
 mod actions;
 mod completion;
 mod cursors;
@@ -45,6 +46,7 @@ use beui_view::types::{CursorIcon, ImeEvent, ImeText, Key, KeyPhase, KeyPress, P
 use beui_view::types::{Pos2, Rect, Vec2};
 use beui_view::types::{handle_center, handle_reached, on_handle, toolbar_anchor};
 
+use across::{Across, across};
 use beui_text_editor_core::TextFragment;
 use completion::{Completions, Query, query};
 use cursors::{TextCursors, Told};
@@ -737,7 +739,6 @@ impl Surface {
             return;
         };
         let room = self.room();
-        let width = self.text_size().x;
         let mut shift = self.shift.get_untracked();
         if x < shift {
             shift = x;
@@ -745,7 +746,21 @@ impl Surface {
         if x > shift + room {
             shift = x - room;
         }
-        self.shift.set(shift.clamp(0.0, (width - room).max(0.0)));
+        self.shift_to(shift);
+    }
+
+    /// Scrolls a one-line field's text to `shift`, or as near as there is text.
+    fn shift_to(&self, shift: f32) {
+        self.shift.set(shift.clamp(0.0, self.most_shift()));
+    }
+
+    /// How far a one-line field's text scrolls: what of it does not fit.
+    fn most_shift(&self) -> f32 {
+        // Empty, it shows its placeholder, which stays where it is.
+        match (self.state).with_snapshot(|snapshot| snapshot.bytes.is_empty()) {
+            true => 0.0,
+            false => (self.text_size().x - self.room()).max(0.0),
+        }
     }
 
     fn text_size(&self) -> Vec2 {
@@ -1713,18 +1728,10 @@ pub fn TextArea(
     if single_line {
         let content = state.content();
         create_effect(move || {
-            let width = text_extent.get().x;
+            text_extent.track();
             view_width.track();
             content.track();
-            let empty = state.with_snapshot(|snapshot| snapshot.bytes.is_empty());
-            let room = untrack(|| cx.room());
-            let most = match empty {
-                true => 0.0,
-                false => (width - room).max(0.0),
-            };
-            if shift.get_untracked() > most {
-                shift.set(most);
-            }
+            untrack(|| cx.shift_to(shift.get()));
         });
     }
 
@@ -1970,8 +1977,13 @@ fn Editing(field: Field) -> NodeId {
     let single_line = cx.single_line;
     let disabled = cx.disabled;
     let locked = cx.locked;
+    let Across { pointer, coast } = across(cx);
     let press = crate::Press::new()
-        .on_press(move |event: PointerPress| press(&cx, event))
+        .on_press(move |event: PointerPress| {
+            coast.stop();
+            press(&cx, event);
+        })
+        .listening(pointer)
         .on_click_at(move |event: PointerPress| tap(&cx, event))
         .on_secondary_press(move |event: PointerPress| {
             hold(&cx, event);
