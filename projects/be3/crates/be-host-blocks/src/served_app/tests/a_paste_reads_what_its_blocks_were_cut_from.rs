@@ -5,8 +5,9 @@ use be_type_database::database_view::{DatabaseView, DatabaseViewContent};
 use be_type_example_counter::CounterContent;
 
 /// A reference is cut from a block whose editor closes before the paste, so the stack lets go of
-/// both: the paste has them read again, and still names where the reference was cut from. While
-/// that can't be, it says so after a while, and what was cut is still cut.
+/// both: the paste has them read again, and still names where the reference was cut from. One with a
+/// block that can't be read, as this device never had it and is offline, says so, and what was cut is
+/// still cut.
 #[test]
 fn a_paste_reads_what_its_blocks_were_cut_from() {
     let mut harness = be_host_testing::Harness::start();
@@ -62,8 +63,9 @@ fn a_paste_reads_what_its_blocks_were_cut_from() {
     });
     harness.stop_server();
     let into = be_sdk_api::BlockParent::Block(folder);
-    let asked = paster.ask(|| services::paste_blocks(vec![linked], into, false));
-    assert!(asked.borrow().is_none(), "it waits for them");
+    let never_had = Uuid::now_v7();
+    let asked = paster.ask(|| services::paste_blocks(vec![linked, never_had], into, false));
+    // Given up on by now, unless the stack found first that it is out of reach.
     let later = be_host_base::host::now() + crate::transfers::UNLISTED_WAIT;
     let served = &mut paster.served;
     served.serving.serve_held(&mut served.outside, later);
