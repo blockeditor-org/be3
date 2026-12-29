@@ -10,6 +10,22 @@ pub use region::Region;
 /// to pixels moves an edge.
 pub const SLACK: f32 = 0.5;
 
+/// Each corner's radius (top left, top right, bottom right, bottom left) as a rect that is `size`
+/// large has it: all smaller by as much as the two along any side need to fit on it, as in CSS. So
+/// a corner beside a square one may be as large as the side.
+pub fn fitted_radii(size: [f64; 2], radii: [f32; 4]) -> [f64; 4] {
+    let radii = radii.map(|radius| f64::from(radius).max(0.0));
+    let [width, height] = size.map(|length| length.max(0.0));
+    let least = [width, height, width, height]
+        .into_iter()
+        .enumerate()
+        .map(|(side, length)| (length, radii[side] + radii[(side + 1) % 4]))
+        .filter(|(length, both)| both > length)
+        .map(|(length, both)| length / both)
+        .fold(1.0, f64::min);
+    radii.map(|radius| radius * least)
+}
+
 #[derive(Clone, Copy, PartialEq, Default, Debug, be_wasm_schema::Schema)]
 #[schema(unfrozen)]
 pub struct Vec2 {

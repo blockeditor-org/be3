@@ -4,7 +4,7 @@ use super::*;
 #[test]
 fn a_corner_beside_a_square_one_is_as_large_as_its_side_lets_it() {
     let radii = |width: f64, height: f64, radii: [f32; 4]| {
-        fitted(Rect::new(0.0, 0.0, width, height), radii).map(f64::round)
+        fitted_radii([width, height], radii).map(f64::round)
     };
     let full = 10_000.0;
     assert_eq!(radii(42.0, 48.0, [full, 0.0, 0.0, full]), [24.0, 0.0, 0.0, 24.0]);

@@ -5046,6 +5046,7 @@ dependencies = [
 name = "beui-vello"
 version = "0.1.0"
 dependencies = [
+ "be-lib-geometry",
  "vello_common",
 ]
 

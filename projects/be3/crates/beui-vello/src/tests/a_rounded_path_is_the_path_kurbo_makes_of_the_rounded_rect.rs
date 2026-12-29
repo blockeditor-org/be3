@@ -31,7 +31,8 @@ fn a_rounded_path_is_the_path_kurbo_makes_of_the_rounded_rect() {
     for ([x0, y0, x1, y1], radii) in cases {
         let bounds = Rect::new(x0, y0, x1, y1);
         let ours = rounded_path(bounds, radii);
-        let [top_left, top_right, bottom_right, bottom_left] = fitted(bounds, radii);
+        let [top_left, top_right, bottom_right, bottom_left] =
+            fitted_radii([bounds.width(), bounds.height()], radii);
         let radii = RoundedRectRadii::new(top_left, top_right, bottom_right, bottom_left);
         let kurbos = RoundedRect::from_rect(bounds, radii).to_path(TOLERANCE);
         assert_eq!(

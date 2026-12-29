@@ -2,7 +2,8 @@
 //! writes into a vello_gpu scene and beui-paint-raster into a vello_cpu context, so the GPU and
 //! the rasterizer paint the same pixels. Every coordinate is a pixel of the target.
 
-pub use vello_common;
+pub use be_lib_geometry::fitted_radii;
+use vello_common;
 use vello_common::kurbo::{
     Affine, BezPath, Cap, Circle, Join, Line, Point, Rect, RoundedRect, RoundedRectRadii, Shape,
     Stroke,
@@ -67,34 +68,19 @@ fn plain(canvas: &mut impl Canvas, transform: Affine, paint: [u8; 4]) {
     canvas.set_fill_rule(Fill::NonZero);
 }
 
-/// Each corner's radius (top left, top right, bottom right, bottom left) as `bounds` has it: all
-/// smaller by as much as the two along any side need to fit on it, as in CSS. So a corner beside a
-/// square one may be as large as the side.
-fn fitted(bounds: Rect, radii: [f32; 4]) -> [f64; 4] {
-    let radii = radii.map(|radius| f64::from(radius).max(0.0));
-    let (width, height) = (bounds.width().max(0.0), bounds.height().max(0.0));
-    let least = [width, height, width, height]
-        .into_iter()
-        .enumerate()
-        .map(|(side, length)| (length, radii[side] + radii[(side + 1) % 4]))
-        .filter(|(length, both)| both > length)
-        .map(|(length, both)| length / both)
-        .fold(1.0, f64::min);
-    radii.map(|radius| radius * least)
-}
-
 /// The largest radius kurbo draws a quarter arc as one cubic at `TOLERANCE`
 /// (`Arc::append_iter`'s subdivisions, `(1.1163 * radius / tolerance)^(1/6) / 4`, reach 1),
 /// less a hair, so a radius that rounds either way at the edge is left to kurbo.
 const ONE_CUBIC_RADIUS: f64 = 4096.0 * TOLERANCE / 1.1163 - 1e-6;
 
-/// `bounds` with its corners rounded (`fitted`) as a path flattened at `TOLERANCE`: the path kurbo
+/// `bounds` with its corners rounded (`fitted_radii`) as a path flattened at `TOLERANCE`: the path kurbo
 /// makes of it, each corner one cubic whose arms are 4/3·tan(π/8) of its radius, built without
 /// kurbo's arc sampling, whose sines and cosines for every corner of every rounded rect (a canvas's
 /// grid of dots, every button) were a fifth of an app's frame while it drew. A corner kurbo would
 /// split into more cubics is left to kurbo.
 pub fn rounded_path(bounds: Rect, radii: [f32; 4]) -> BezPath {
-    let [top_left, top_right, bottom_right, bottom_left] = fitted(bounds, radii);
+    let [top_left, top_right, bottom_right, bottom_left] =
+        fitted_radii([bounds.width(), bounds.height()], radii);
     if [top_left, top_right, bottom_right, bottom_left]
         .iter()
         .any(|radius| *radius >= ONE_CUBIC_RADIUS)

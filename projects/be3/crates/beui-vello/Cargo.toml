@@ -6,6 +6,7 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-lib-geometry = { path = "../be-lib-geometry" }
 # No features: the beui library sets Vello's (projects/be3/crates/be-sdk-library-beui/Cargo.toml).
 vello_common.workspace = true
 

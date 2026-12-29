@@ -8,7 +8,7 @@
 //! `REACH`, so only what is that near a change is drawn again. How thick glass is, how it bends
 //! light and how its edges shine are constants here and in `glass.wgsl`: all glass is one glass.
 
-use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
+use be_lib_geometry::{Pos2, Rect, Vec2, fitted_radii, pos2, vec2};
 use be_lib_ui_types::effect::{EffectPane, HostEffects};
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
@@ -692,9 +692,10 @@ impl Glass {
                 let look = &pane.look;
                 let least = pane.rect.width().min(pane.rect.height()).max(0.0) / 2.0;
                 // From the top left clockwise to by rows.
-                let [top_left, top_right, bottom_right, bottom_left] = pane
-                    .radii
-                    .map(|radius| radius.max(PIECE_RADIUS).min(least) * unit);
+                let size = [pane.rect.width(), pane.rect.height()].map(f64::from);
+                let [top_left, top_right, bottom_right, bottom_left] =
+                    fitted_radii(size, pane.radii)
+                        .map(|radius| (radius as f32).max(PIECE_RADIUS.min(least)) * unit);
                 let frosted = look.frost.min(SCATTER * unit);
                 frost = frost.max(frosted);
                 let [red, green, blue] = look.glow;
