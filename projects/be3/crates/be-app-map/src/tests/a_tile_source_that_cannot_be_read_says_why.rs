@@ -4,7 +4,7 @@ use super::*;
 /// reloading reads it again.
 #[test]
 fn a_tile_source_that_cannot_be_read_says_why() {
-    let mut editor = editor();
+    let mut editor = phone(Vec2::new(390.0, 844.0));
     let [fetch] = <[Fetch; 1]>::try_from(editor.take_fetches()).expect("one fetch, the TileJSON");
     assert_eq!(fetch.request.url, crate::tiles::TILE_JSON);
 
@@ -16,6 +16,7 @@ fn a_tile_source_that_cannot_be_read_says_why() {
     editor.settle_until("the map to say why", |editor| editor.shown("map.error"));
 
     assert!(!editor.has_fetches());
+    editor.snapshot("a_tile_source_that_cannot_be_read_says_why");
     let error = error_shown(&mut editor);
     assert!(
         error.starts_with("the tile source could not be read"),
