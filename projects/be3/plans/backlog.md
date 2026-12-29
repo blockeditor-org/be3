@@ -57,13 +57,6 @@ Each fails a whole `./scripts/verify` when it flakes.
   twice in December 2026 after 60 s with "never reached failed", each time in a run of many crates'
   suites, the second with "listings loading: false, listings failed: 1" in what the stack said. It
   passed 4 of 4 alone. Seen, not explained. Done when: why the listing never failed is found.
-- **`a_paste_names_where_a_cut_reference_was_cut_from_once`** (be-host-blocks) fails about 1 run in
-  200, 16 at a time, with "the block is answered: []": the host leaves the linked block out of the
-  paste's answer, so `be_host_stack::node` knew no such block or no right to view it at that
-  moment. Seen at the two pastes after a `set_parent` (an editor that moves what was cut itself, and
-  after the holder is deleted), and still after the test waits for all its blocks to be made. If
-  the stack loses sight of a block while its move is on the way, a person's paste drops it too.
-  Done when: why the block was missing is found.
 - **`opening_a_block_sends_its_editor_the_content_once`** (be-host-blocks) hung once in December 2026
   until its 60 s were over, in the same kind of run. It passed 3 of 3 alone. Seen, not explained.
   Done when: what it waited for is found.
