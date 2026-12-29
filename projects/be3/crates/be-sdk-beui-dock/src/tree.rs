@@ -1103,32 +1103,40 @@ impl<'a> Trees<'a> {
             };
             let held: Vec<&DockTreeNode> = match was.get(&tree) {
                 Some(was) => was.iter().collect(),
-                None => joined.held.tree.nodes().collect(),
+                None => {
+                    // A view is for its owner alone to say.
+                    let view = |node: &&DockTreeNode| matches!(node.kind, DockNodeKind::View(_));
+                    joined
+                        .held
+                        .tree
+                        .nodes()
+                        .filter(|node| !view(node))
+                        .collect()
+                }
             };
             let there: HashMap<&DockNodeId, &DockTreeNode> =
                 held.iter().map(|node| (&node.id, *node)).collect();
             let same = |node: &&DockTreeNode| there.get(&node.id) == Some(node);
             let put: Vec<DockTreeNode> = nodes.iter().filter(|node| !same(node)).cloned().collect();
             let kept: HashSet<&DockNodeId> = nodes.iter().map(|node| &node.id).collect();
-            // A tab with a view only its owner takes away.
-            let views = joined.held.tree.nodes();
-            let views = views.filter(|node| matches!(node.kind, DockNodeKind::View(_)));
-            let views = views.flat_map(|view| [Some(&view.id), own_parent(view)]);
-            let owners: HashSet<&DockNodeId> = views.flatten().chain(joined.tabs.keys()).collect();
             let gone = held.iter().map(|node| &node.id);
-            let mut gone: HashSet<&DockNodeId> = gone
-                .filter(|id| !kept.contains(id) && !owners.contains(id))
-                .collect();
-            // What still holds something its owner has yet to take away stays till then.
-            let moved: HashSet<&DockNodeId> = put.iter().map(|node| &node.id).collect();
-            let stay = joined.held.tree.nodes();
-            let stay = stay.filter(|node| !gone.contains(&node.id) && !moved.contains(&node.id));
-            for node in Vec::from_iter(stay) {
-                let mut within = own_parent(node);
-                while let Some(id) = within.filter(|id| gone.remove(id)) {
-                    within = joined.held.tree.node(id).and_then(own_parent);
-                }
-            }
+            let mut gone: HashSet<&DockNodeId> = gone.filter(|id| !kept.contains(id)).collect();
+            // What its owner left in a part goes with that, such as the empty group in place of a
+            // tab that closed.
+            let around = |node: &DockTreeNode| {
+                let next = |id: &&DockNodeId| joined.held.tree.node(id).and_then(own_parent);
+                let around = std::iter::successors(own_parent(node), next);
+                around
+                    .take_while(|id| !kept.contains(id))
+                    .any(|id| gone.contains(id))
+            };
+            let left = joined
+                .held
+                .tree
+                .nodes()
+                .filter(|node| !kept.contains(&node.id));
+            let left: Vec<&DockTreeNode> = left.filter(|node| around(node)).collect();
+            gone.extend(left.iter().map(|node| &node.id));
             if !put.is_empty() || !gone.is_empty() {
                 let gone = gone.into_iter().cloned().collect();
                 changes.push((tree, put, gone));
@@ -1137,7 +1145,9 @@ impl<'a> Trees<'a> {
         changes
     }
 
-    /// The nodes of each tree whose tabs are all in `spec`, by its number.
+    /// The nodes of each tree whose tabs are all in `spec`, by its number. Of one with a tab that
+    /// closed, whether the root or its owner took that away first, there is nothing to say until its
+    /// owner took it out of the tree.
     pub(crate) fn split(&mut self, spec: &DockSpec) -> BTreeMap<u64, Vec<DockTreeNode>> {
         let mut tabs: HashSet<TabId> = spec.tabs().into_iter().collect();
         fn hosts(node: &DockSpecNode, out: &mut HashSet<TabId>) {
@@ -1167,8 +1177,12 @@ impl<'a> Trees<'a> {
             .map(|joined| {
                 let mut nodes = joined.held.tree.nodes();
                 let whole = nodes.all(|node| {
-                    let tab = joined.tabs.get(&node.id);
-                    tab.is_none_or(|tab| tabs.contains(tab))
+                    // A tab has its view in the tree for as long as its owner has it there.
+                    let of = match node.kind {
+                        DockNodeKind::View(_) => own_parent(node),
+                        _ => Some(&node.id).filter(|id| joined.tabs.contains_key(id)),
+                    };
+                    of.is_none_or(|of| joined.tabs.get(of).is_some_and(|tab| tabs.contains(tab)))
                 });
                 whole && joined.tabs.values().any(|tab| tabs.contains(tab))
             })
