@@ -1,0 +1,871 @@
+# What each frozen Schema type of this crate was (be-wasm-schema's frozen.rs): its golden bytes,
+# which every later build must still decode, and its descriptor, which every later build's is
+# checked against. Written only by hand, from what a frozen type's test prints.
+
+frozen be_block_keys::ContactCard
+  golden 18621710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a53720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5470474657874570474657874
+struct be_block_keys::ContactCard
+  keeps unknown
+  1 account: [u8; 16]
+  2 public: be_block_keys::RecoveryPublic
+  3 signing: be_block_keys::SigningPublic
+  4 display_name: text
+  5 email: text
+newtype be_block_keys::RecoveryPublic: [u8; 32]
+newtype be_block_keys::SigningPublic: [u8; 32]
+
+frozen be_block_keys::KeyChange
+  golden 18581710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a528441720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+struct be_block_keys::KeyChange
+  1 account: [u8; 16]
+  2 new: be_block_keys::PublicIdentity
+struct be_block_keys::PublicIdentity
+  1 public: be_block_keys::RecoveryPublic
+  2 signing: be_block_keys::SigningPublic
+newtype be_block_keys::RecoveryPublic: [u8; 32]
+newtype be_block_keys::SigningPublic: [u8; 32]
+
+frozen be_block_keys::NameCard
+  golden 18271710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a527047465787437047465787444ffffffffffffffff
+struct be_block_keys::NameCard
+  1 account: [u8; 16]
+  2 display_name: text
+  3 email: text
+  4 dated: u64
+
+frozen be_block_keys::PublicIdentity
+  golden 18441720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+struct be_block_keys::PublicIdentity
+  1 public: be_block_keys::RecoveryPublic
+  2 signing: be_block_keys::SigningPublic
+newtype be_block_keys::RecoveryPublic: [u8; 32]
+newtype be_block_keys::SigningPublic: [u8; 32]
+
+frozen be_block_keys::RecoveryPublic
+  golden 1720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+newtype be_block_keys::RecoveryPublic: [u8; 32]
+
+frozen be_block_keys::SigningPublic
+  golden 1720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+newtype be_block_keys::SigningPublic: [u8; 32]
+
+frozen be_block_keys::access::AccessEntry
+  golden 18fd0101182618241710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52730182e1720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5210131014101510161017101385a18581710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a528441720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a549370801341710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a55710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+struct be_block_keys::PublicIdentity
+  1 public: be_block_keys::RecoveryPublic
+  2 signing: be_block_keys::SigningPublic
+newtype be_block_keys::RecoveryPublic: [u8; 32]
+newtype be_block_keys::SigningPublic: [u8; 32]
+struct be_block_keys::access::AccessEntry
+  1 log: be_block_keys::access::LogId
+  2 outline: [u8]
+  3 record: be_block_keys::access::Record
+  4 below: [be_block_keys::access::Below]
+  5 signer: [u8; 16]
+struct be_block_keys::access::Administrator
+  1 account: [u8; 16]
+  2 identity: be_block_keys::PublicIdentity
+  3 administrator: bool
+enum be_block_keys::access::Admits
+  grows
+  1 Members: ()
+  2 Anyone: ()
+  3 One: ()
+enum be_block_keys::access::Authority
+  grows
+  1 Log: ()
+  2 Organization: [u8; 32]
+  3 Inherited: [be_block_keys::access::Link]
+struct be_block_keys::access::Ban
+  1 account: [u8; 16]
+  2 authority: be_block_keys::access::Authority
+struct be_block_keys::access::Below
+  1 block: [u8; 16]
+  2 head: [u8; 32]
+struct be_block_keys::access::Grant
+  1 grantee: [u8; 16]
+  2 identity: be_block_keys::PublicIdentity
+  3 level: be_block_keys::access::Level
+  4 authority: be_block_keys::access::Authority
+struct be_block_keys::access::Invitation
+  1 key: be_block_keys::SigningPublic
+  2 open: bool
+struct be_block_keys::access::Invited
+  1 key: be_block_keys::SigningPublic
+  2 endorsement: be_block_keys::signed::SignedBytes
+enum be_block_keys::access::Level
+  grows
+  1 None: () [default]
+  2 KnowExists: ()
+  3 Join: ()
+  4 View: ()
+  5 Edit: ()
+  6 Manage: ()
+struct be_block_keys::access::Link
+  1 block: [u8; 16]
+  2 head: [u8; 32]
+enum be_block_keys::access::LogId
+  closed
+  1 Block: be_block_keys::access::LogId#Block
+  2 Organization: [u8; 16]
+struct be_block_keys::access::LogId#Block
+  1 organization: [u8; 16]
+  2 block: [u8; 16]
+struct be_block_keys::access::Member
+  1 account: [u8; 16]
+  2 identity: option<be_block_keys::PublicIdentity>
+  3 member: bool
+  4 agent: bool
+  5 invitation: option<be_block_keys::access::Invited>
+struct be_block_keys::access::Opened
+  1 grantee: [u8; 16]
+  2 identity: be_block_keys::PublicIdentity
+  3 level: be_block_keys::access::Level
+  4 key: be_block_keys::SigningPublic
+  5 endorsement: be_block_keys::signed::SignedBytes
+struct be_block_keys::access::Opening
+  1 level: be_block_keys::access::Level
+  2 authority: be_block_keys::access::Authority
+struct be_block_keys::access::Owner
+  1 account: [u8; 16]
+  2 identity: be_block_keys::PublicIdentity
+struct be_block_keys::access::Parent
+  1 placement: be_block_keys::access::Placement
+  2 authority: be_block_keys::access::Authority
+enum be_block_keys::access::Placement
+  grows
+  1 Top: ()
+  2 Detached: ()
+  3 Block: be_block_keys::access::Placement#Block
+struct be_block_keys::access::Placement#Block
+  1 block: [u8; 16]
+  2 root: [u8; 32]
+enum be_block_keys::access::Record
+  grows
+  1 Root: be_block_keys::access::Root
+  2 Retirement: be_block_keys::access::Retirement
+  3 Grant: be_block_keys::access::Grant
+  4 Administrator: be_block_keys::access::Administrator
+  5 Member: be_block_keys::access::Member
+  6 Invitation: be_block_keys::access::Invitation
+  7 Opening: be_block_keys::access::Opening
+  8 Parent: be_block_keys::access::Parent
+  9 Owner: be_block_keys::access::Owner
+  10 ShareLink: be_block_keys::access::ShareLink
+  11 Opened: be_block_keys::access::Opened
+  12 Ban: be_block_keys::access::Ban
+struct be_block_keys::access::Retirement
+  1 account: [u8; 16]
+  2 old: be_block_keys::SigningPublic
+  3 new: be_block_keys::PublicIdentity
+  4 endorsement: be_block_keys::signed::SignedBytes
+  5 administrator: bool
+struct be_block_keys::access::Root
+  1 creator: [u8; 16]
+  2 identity: be_block_keys::PublicIdentity
+struct be_block_keys::access::ShareLink
+  1 key: be_block_keys::SigningPublic
+  2 level: be_block_keys::access::Level
+  3 admits: be_block_keys::access::Admits
+  4 open: bool
+  5 authority: be_block_keys::access::Authority
+struct be_block_keys::signed::SignedBytes
+  1 bytes: [u8]
+  2 signature: [u8]
+
+frozen be_block_keys::access::Administrator
+  golden 185a1710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a528441720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a53101
+struct be_block_keys::PublicIdentity
+  1 public: be_block_keys::RecoveryPublic
+  2 signing: be_block_keys::SigningPublic
+newtype be_block_keys::RecoveryPublic: [u8; 32]
+newtype be_block_keys::SigningPublic: [u8; 32]
+struct be_block_keys::access::Administrator
+  1 account: [u8; 16]
+  2 identity: be_block_keys::PublicIdentity
+  3 administrator: bool
+
+frozen be_block_keys::access::Admits
+  golden 180110
+  golden 180120
+  golden 180130
+enum be_block_keys::access::Admits
+  grows
+  1 Members: ()
+  2 Anyone: ()
+  3 One: ()
+
+frozen be_block_keys::access::Authority
+  golden 180110
+  golden 18222720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+  golden 183939370801341710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+enum be_block_keys::access::Authority
+  grows
+  1 Log: ()
+  2 Organization: [u8; 32]
+  3 Inherited: [be_block_keys::access::Link]
+struct be_block_keys::access::Link
+  1 block: [u8; 16]
+  2 head: [u8; 32]
+
+frozen be_block_keys::access::Ban
+  golden 18151710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5280110
+enum be_block_keys::access::Authority
+  grows
+  1 Log: ()
+  2 Organization: [u8; 32]
+  3 Inherited: [be_block_keys::access::Link]
+struct be_block_keys::access::Ban
+  1 account: [u8; 16]
+  2 authority: be_block_keys::access::Authority
+struct be_block_keys::access::Link
+  1 block: [u8; 16]
+  2 head: [u8; 32]
+
+frozen be_block_keys::access::Below
+  golden 18341710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+struct be_block_keys::access::Below
+  1 block: [u8; 16]
+  2 head: [u8; 32]
+
+frozen be_block_keys::access::CarriedKey
+  golden 18bc1720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5281e1710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a528011034ffffffffffffffff3710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a54720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a558441720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+struct be_block_keys::access::CarriedKey
+  1 key: [u8; 32]
+  2 label: be_block_keys::access::Label
+  3 block: [u8; 16]
+  4 root: option<[u8; 32]>
+  5 heads: be_block_keys::access::Heads
+struct be_block_keys::access::Heads
+  1 block: option<[u8; 32]>
+  2 organization: option<[u8; 32]>
+enum be_block_keys::access::KeyRole
+  grows
+  1 Data: ()
+  2 Scope: ()
+  3 Escrow: ()
+struct be_block_keys::access::Label
+  1 id: [u8; 16]
+  2 kind: be_block_keys::access::KeyRole
+  3 epoch: u64
+
+frozen be_block_keys::access::Grant
+  golden 185b1710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a528441720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5480110
+struct be_block_keys::PublicIdentity
+  1 public: be_block_keys::RecoveryPublic
+  2 signing: be_block_keys::SigningPublic
+newtype be_block_keys::RecoveryPublic: [u8; 32]
+newtype be_block_keys::SigningPublic: [u8; 32]
+enum be_block_keys::access::Authority
+  grows
+  1 Log: ()
+  2 Organization: [u8; 32]
+  3 Inherited: [be_block_keys::access::Link]
+struct be_block_keys::access::Grant
+  1 grantee: [u8; 16]
+  2 identity: be_block_keys::PublicIdentity
+  3 level: be_block_keys::access::Level
+  4 authority: be_block_keys::access::Authority
+enum be_block_keys::access::Level
+  grows
+  1 None: () [default]
+  2 KnowExists: ()
+  3 Join: ()
+  4 View: ()
+  5 Edit: ()
+  6 Manage: ()
+struct be_block_keys::access::Link
+  1 block: [u8; 16]
+  2 head: [u8; 32]
+
+frozen be_block_keys::access::Heads
+  golden 18441720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+struct be_block_keys::access::Heads
+  1 block: option<[u8; 32]>
+  2 organization: option<[u8; 32]>
+
+frozen be_block_keys::access::Invitation
+  golden 18241720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52101
+newtype be_block_keys::SigningPublic: [u8; 32]
+struct be_block_keys::access::Invitation
+  1 key: be_block_keys::SigningPublic
+  2 open: bool
+
+frozen be_block_keys::access::Invited
+  golden 182a1720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a528061701a52701a5
+newtype be_block_keys::SigningPublic: [u8; 32]
+struct be_block_keys::access::Invited
+  1 key: be_block_keys::SigningPublic
+  2 endorsement: be_block_keys::signed::SignedBytes
+struct be_block_keys::signed::SignedBytes
+  1 bytes: [u8]
+  2 signature: [u8]
+
+frozen be_block_keys::access::KeyRole
+  golden 180110
+  golden 180120
+  golden 180130
+enum be_block_keys::access::KeyRole
+  grows
+  1 Data: ()
+  2 Scope: ()
+  3 Escrow: ()
+
+frozen be_block_keys::access::Label
+  golden 181e1710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a528011034ffffffffffffffff
+enum be_block_keys::access::KeyRole
+  grows
+  1 Data: ()
+  2 Scope: ()
+  3 Escrow: ()
+struct be_block_keys::access::Label
+  1 id: [u8; 16]
+  2 kind: be_block_keys::access::KeyRole
+  3 epoch: u64
+
+frozen be_block_keys::access::Level
+  golden 180110
+  golden 180120
+  golden 180130
+  golden 180140
+  golden 180150
+  golden 180160
+enum be_block_keys::access::Level
+  grows
+  1 None: () [default]
+  2 KnowExists: ()
+  3 Join: ()
+  4 View: ()
+  5 Edit: ()
+  6 Manage: ()
+
+frozen be_block_keys::access::Link
+  golden 18341710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+struct be_block_keys::access::Link
+  1 block: [u8; 16]
+  2 head: [u8; 32]
+
+frozen be_block_keys::access::LogId
+  golden 182618241710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+  golden 18122710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+enum be_block_keys::access::LogId
+  closed
+  1 Block: be_block_keys::access::LogId#Block
+  2 Organization: [u8; 16]
+struct be_block_keys::access::LogId#Block
+  1 organization: [u8; 16]
+  2 block: [u8; 16]
+
+frozen be_block_keys::access::Member
+  golden 18881710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a528441720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a531014101582a1720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a528061701a52701a5
+struct be_block_keys::PublicIdentity
+  1 public: be_block_keys::RecoveryPublic
+  2 signing: be_block_keys::SigningPublic
+newtype be_block_keys::RecoveryPublic: [u8; 32]
+newtype be_block_keys::SigningPublic: [u8; 32]
+struct be_block_keys::access::Invited
+  1 key: be_block_keys::SigningPublic
+  2 endorsement: be_block_keys::signed::SignedBytes
+struct be_block_keys::access::Member
+  1 account: [u8; 16]
+  2 identity: option<be_block_keys::PublicIdentity>
+  3 member: bool
+  4 agent: bool
+  5 invitation: option<be_block_keys::access::Invited>
+struct be_block_keys::signed::SignedBytes
+  1 bytes: [u8]
+  2 signature: [u8]
+
+frozen be_block_keys::access::Opened
+  golden 18821710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a528441720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a54720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a558061701a52701a5
+struct be_block_keys::PublicIdentity
+  1 public: be_block_keys::RecoveryPublic
+  2 signing: be_block_keys::SigningPublic
+newtype be_block_keys::RecoveryPublic: [u8; 32]
+newtype be_block_keys::SigningPublic: [u8; 32]
+enum be_block_keys::access::Level
+  grows
+  1 None: () [default]
+  2 KnowExists: ()
+  3 Join: ()
+  4 View: ()
+  5 Edit: ()
+  6 Manage: ()
+struct be_block_keys::access::Opened
+  1 grantee: [u8; 16]
+  2 identity: be_block_keys::PublicIdentity
+  3 level: be_block_keys::access::Level
+  4 key: be_block_keys::SigningPublic
+  5 endorsement: be_block_keys::signed::SignedBytes
+struct be_block_keys::signed::SignedBytes
+  1 bytes: [u8]
+  2 signature: [u8]
+
+frozen be_block_keys::access::Opening
+  golden 1803280110
+enum be_block_keys::access::Authority
+  grows
+  1 Log: ()
+  2 Organization: [u8; 32]
+  3 Inherited: [be_block_keys::access::Link]
+enum be_block_keys::access::Level
+  grows
+  1 None: () [default]
+  2 KnowExists: ()
+  3 Join: ()
+  4 View: ()
+  5 Edit: ()
+  6 Manage: ()
+struct be_block_keys::access::Link
+  1 block: [u8; 16]
+  2 head: [u8; 32]
+struct be_block_keys::access::Opening
+  1 level: be_block_keys::access::Level
+  2 authority: be_block_keys::access::Authority
+
+frozen be_block_keys::access::Outline
+  golden 182e1720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5210131014101510161017101
+struct be_block_keys::access::Outline
+  1 previous: option<[u8; 32]>
+  2 lowers: bool
+  3 places: bool
+  4 owns: bool
+  5 administers: bool
+  6 retires: bool
+  7 retires_administrator: bool
+
+frozen be_block_keys::access::Owner
+  golden 18581710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a528441720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+struct be_block_keys::PublicIdentity
+  1 public: be_block_keys::RecoveryPublic
+  2 signing: be_block_keys::SigningPublic
+newtype be_block_keys::RecoveryPublic: [u8; 32]
+newtype be_block_keys::SigningPublic: [u8; 32]
+struct be_block_keys::access::Owner
+  1 account: [u8; 16]
+  2 identity: be_block_keys::PublicIdentity
+
+frozen be_block_keys::access::Parent
+  golden 1806180110280110
+enum be_block_keys::access::Authority
+  grows
+  1 Log: ()
+  2 Organization: [u8; 32]
+  3 Inherited: [be_block_keys::access::Link]
+struct be_block_keys::access::Link
+  1 block: [u8; 16]
+  2 head: [u8; 32]
+struct be_block_keys::access::Parent
+  1 placement: be_block_keys::access::Placement
+  2 authority: be_block_keys::access::Authority
+enum be_block_keys::access::Placement
+  grows
+  1 Top: ()
+  2 Detached: ()
+  3 Block: be_block_keys::access::Placement#Block
+struct be_block_keys::access::Placement#Block
+  1 block: [u8; 16]
+  2 root: [u8; 32]
+
+frozen be_block_keys::access::Placement
+  golden 180110
+  golden 180120
+  golden 183638341710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+enum be_block_keys::access::Placement
+  grows
+  1 Top: ()
+  2 Detached: ()
+  3 Block: be_block_keys::access::Placement#Block
+struct be_block_keys::access::Placement#Block
+  1 block: [u8; 16]
+  2 root: [u8; 32]
+
+frozen be_block_keys::access::Record
+  golden 185a18581710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a528441720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+  golden 188628841710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a538441720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a548061701a52701a55101
+  golden 185d385b1710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a528441720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5480110
+  golden 185c485a1710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a528441720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a53101
+  golden 188a58881710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a528441720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a531014101582a1720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a528061701a52701a5
+  golden 182668241720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52101
+  golden 18057803280110
+  golden 18088806180110280110
+  golden 185a98581710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a528441720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+  golden 182ca82a1720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a53801104101580110
+  golden 1884b8821710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a528441720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a54720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a558061701a52701a5
+  golden 1817c8151710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5280110
+struct be_block_keys::PublicIdentity
+  1 public: be_block_keys::RecoveryPublic
+  2 signing: be_block_keys::SigningPublic
+newtype be_block_keys::RecoveryPublic: [u8; 32]
+newtype be_block_keys::SigningPublic: [u8; 32]
+struct be_block_keys::access::Administrator
+  1 account: [u8; 16]
+  2 identity: be_block_keys::PublicIdentity
+  3 administrator: bool
+enum be_block_keys::access::Admits
+  grows
+  1 Members: ()
+  2 Anyone: ()
+  3 One: ()
+enum be_block_keys::access::Authority
+  grows
+  1 Log: ()
+  2 Organization: [u8; 32]
+  3 Inherited: [be_block_keys::access::Link]
+struct be_block_keys::access::Ban
+  1 account: [u8; 16]
+  2 authority: be_block_keys::access::Authority
+struct be_block_keys::access::Grant
+  1 grantee: [u8; 16]
+  2 identity: be_block_keys::PublicIdentity
+  3 level: be_block_keys::access::Level
+  4 authority: be_block_keys::access::Authority
+struct be_block_keys::access::Invitation
+  1 key: be_block_keys::SigningPublic
+  2 open: bool
+struct be_block_keys::access::Invited
+  1 key: be_block_keys::SigningPublic
+  2 endorsement: be_block_keys::signed::SignedBytes
+enum be_block_keys::access::Level
+  grows
+  1 None: () [default]
+  2 KnowExists: ()
+  3 Join: ()
+  4 View: ()
+  5 Edit: ()
+  6 Manage: ()
+struct be_block_keys::access::Link
+  1 block: [u8; 16]
+  2 head: [u8; 32]
+struct be_block_keys::access::Member
+  1 account: [u8; 16]
+  2 identity: option<be_block_keys::PublicIdentity>
+  3 member: bool
+  4 agent: bool
+  5 invitation: option<be_block_keys::access::Invited>
+struct be_block_keys::access::Opened
+  1 grantee: [u8; 16]
+  2 identity: be_block_keys::PublicIdentity
+  3 level: be_block_keys::access::Level
+  4 key: be_block_keys::SigningPublic
+  5 endorsement: be_block_keys::signed::SignedBytes
+struct be_block_keys::access::Opening
+  1 level: be_block_keys::access::Level
+  2 authority: be_block_keys::access::Authority
+struct be_block_keys::access::Owner
+  1 account: [u8; 16]
+  2 identity: be_block_keys::PublicIdentity
+struct be_block_keys::access::Parent
+  1 placement: be_block_keys::access::Placement
+  2 authority: be_block_keys::access::Authority
+enum be_block_keys::access::Placement
+  grows
+  1 Top: ()
+  2 Detached: ()
+  3 Block: be_block_keys::access::Placement#Block
+struct be_block_keys::access::Placement#Block
+  1 block: [u8; 16]
+  2 root: [u8; 32]
+enum be_block_keys::access::Record
+  grows
+  1 Root: be_block_keys::access::Root
+  2 Retirement: be_block_keys::access::Retirement
+  3 Grant: be_block_keys::access::Grant
+  4 Administrator: be_block_keys::access::Administrator
+  5 Member: be_block_keys::access::Member
+  6 Invitation: be_block_keys::access::Invitation
+  7 Opening: be_block_keys::access::Opening
+  8 Parent: be_block_keys::access::Parent
+  9 Owner: be_block_keys::access::Owner
+  10 ShareLink: be_block_keys::access::ShareLink
+  11 Opened: be_block_keys::access::Opened
+  12 Ban: be_block_keys::access::Ban
+struct be_block_keys::access::Retirement
+  1 account: [u8; 16]
+  2 old: be_block_keys::SigningPublic
+  3 new: be_block_keys::PublicIdentity
+  4 endorsement: be_block_keys::signed::SignedBytes
+  5 administrator: bool
+struct be_block_keys::access::Root
+  1 creator: [u8; 16]
+  2 identity: be_block_keys::PublicIdentity
+struct be_block_keys::access::ShareLink
+  1 key: be_block_keys::SigningPublic
+  2 level: be_block_keys::access::Level
+  3 admits: be_block_keys::access::Admits
+  4 open: bool
+  5 authority: be_block_keys::access::Authority
+struct be_block_keys::signed::SignedBytes
+  1 bytes: [u8]
+  2 signature: [u8]
+
+frozen be_block_keys::access::Reduced
+  golden 18541730182e1720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52101310141015101610171012720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+struct be_block_keys::access::Reduced
+  1 outline: [u8]
+  2 digest: [u8; 32]
+
+frozen be_block_keys::access::Retirement
+  golden 18841710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a538441720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a548061701a52701a55101
+struct be_block_keys::PublicIdentity
+  1 public: be_block_keys::RecoveryPublic
+  2 signing: be_block_keys::SigningPublic
+newtype be_block_keys::RecoveryPublic: [u8; 32]
+newtype be_block_keys::SigningPublic: [u8; 32]
+struct be_block_keys::access::Retirement
+  1 account: [u8; 16]
+  2 old: be_block_keys::SigningPublic
+  3 new: be_block_keys::PublicIdentity
+  4 endorsement: be_block_keys::signed::SignedBytes
+  5 administrator: bool
+struct be_block_keys::signed::SignedBytes
+  1 bytes: [u8]
+  2 signature: [u8]
+
+frozen be_block_keys::access::Root
+  golden 18581710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a528441720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+struct be_block_keys::PublicIdentity
+  1 public: be_block_keys::RecoveryPublic
+  2 signing: be_block_keys::SigningPublic
+newtype be_block_keys::RecoveryPublic: [u8; 32]
+newtype be_block_keys::SigningPublic: [u8; 32]
+struct be_block_keys::access::Root
+  1 creator: [u8; 16]
+  2 identity: be_block_keys::PublicIdentity
+
+frozen be_block_keys::access::ShareLink
+  golden 182a1720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a53801104101580110
+newtype be_block_keys::SigningPublic: [u8; 32]
+enum be_block_keys::access::Admits
+  grows
+  1 Members: ()
+  2 Anyone: ()
+  3 One: ()
+enum be_block_keys::access::Authority
+  grows
+  1 Log: ()
+  2 Organization: [u8; 32]
+  3 Inherited: [be_block_keys::access::Link]
+enum be_block_keys::access::Level
+  grows
+  1 None: () [default]
+  2 KnowExists: ()
+  3 Join: ()
+  4 View: ()
+  5 Edit: ()
+  6 Manage: ()
+struct be_block_keys::access::Link
+  1 block: [u8; 16]
+  2 head: [u8; 32]
+struct be_block_keys::access::ShareLink
+  1 key: be_block_keys::SigningPublic
+  2 level: be_block_keys::access::Level
+  3 admits: be_block_keys::access::Admits
+  4 open: bool
+  5 authority: be_block_keys::access::Authority
+
+frozen be_block_keys::access::Step
+  golden 18fd530118fd4f0117fd090118fd050118fd0101182618241710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52730182e1720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5210131014101510161017101385a18581710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a528441720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a549370801341710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a55710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52740472204a47c1d876d6b23c1b14cd490989fc35e86f0dc864c128be989619fa826fe12c74d46b06f59a79a6f19ff1c0a748473bfe8e47b19dc7b03f1b29f35e406
+  golden 185628541730182e1720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52101310141015101610171012720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+struct be_block_keys::access::Reduced
+  1 outline: [u8]
+  2 digest: [u8; 32]
+enum be_block_keys::access::Step
+  closed
+  1 Entry: be_block_keys::signed::SignedBytes
+  2 Reduced: be_block_keys::access::Reduced
+struct be_block_keys::signed::SignedBytes
+  1 bytes: [u8]
+  2 signature: [u8]
+
+frozen be_block_keys::merkle::Frontier
+  golden 182e14ffffffffffffffff2923070120a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+struct be_block_keys::merkle::Frontier
+  1 size: u64
+  2 nodes: [[u8; 32]]
+
+frozen be_block_keys::signed::SignedBytes
+  golden 18061701a52701a5
+struct be_block_keys::signed::SignedBytes
+  1 bytes: [u8]
+  2 signature: [u8]
+
+frozen be_block_keys::signed::Statement
+  golden 18fd050118fd0101182618241710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52730182e1720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5210131014101510161017101385a18581710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a528441720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a549370801341710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a55710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+  golden 182928271710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a527047465787437047465787444ffffffffffffffff
+  golden 189738951710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a53710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a54710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a554ffffffffffffffff6720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a57720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+  golden 185a48581710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a53710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a54720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+  golden 1851584f1710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a534ffffffffffffffff4720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+  golden 18826880182618241710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a538441720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+  golden 188e788c1710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a538441720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a54720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+  golden 18c688c4182618241710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a53710a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a548441720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a52720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a55720a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+struct be_block_keys::NameCard
+  1 account: [u8; 16]
+  2 display_name: text
+  3 email: text
+  4 dated: u64
+struct be_block_keys::PublicIdentity
+  1 public: be_block_keys::RecoveryPublic
+  2 signing: be_block_keys::SigningPublic
+newtype be_block_keys::RecoveryPublic: [u8; 32]
+newtype be_block_keys::SigningPublic: [u8; 32]
+struct be_block_keys::access::AccessEntry
+  1 log: be_block_keys::access::LogId
+  2 outline: [u8]
+  3 record: be_block_keys::access::Record
+  4 below: [be_block_keys::access::Below]
+  5 signer: [u8; 16]
+struct be_block_keys::access::Administrator
+  1 account: [u8; 16]
+  2 identity: be_block_keys::PublicIdentity
+  3 administrator: bool
+enum be_block_keys::access::Admits
+  grows
+  1 Members: ()
+  2 Anyone: ()
+  3 One: ()
+enum be_block_keys::access::Authority
+  grows
+  1 Log: ()
+  2 Organization: [u8; 32]
+  3 Inherited: [be_block_keys::access::Link]
+struct be_block_keys::access::Ban
+  1 account: [u8; 16]
+  2 authority: be_block_keys::access::Authority
+struct be_block_keys::access::Below
+  1 block: [u8; 16]
+  2 head: [u8; 32]
+struct be_block_keys::access::Grant
+  1 grantee: [u8; 16]
+  2 identity: be_block_keys::PublicIdentity
+  3 level: be_block_keys::access::Level
+  4 authority: be_block_keys::access::Authority
+struct be_block_keys::access::Invitation
+  1 key: be_block_keys::SigningPublic
+  2 open: bool
+struct be_block_keys::access::Invited
+  1 key: be_block_keys::SigningPublic
+  2 endorsement: be_block_keys::signed::SignedBytes
+enum be_block_keys::access::Level
+  grows
+  1 None: () [default]
+  2 KnowExists: ()
+  3 Join: ()
+  4 View: ()
+  5 Edit: ()
+  6 Manage: ()
+struct be_block_keys::access::Link
+  1 block: [u8; 16]
+  2 head: [u8; 32]
+enum be_block_keys::access::LogId
+  closed
+  1 Block: be_block_keys::access::LogId#Block
+  2 Organization: [u8; 16]
+struct be_block_keys::access::LogId#Block
+  1 organization: [u8; 16]
+  2 block: [u8; 16]
+struct be_block_keys::access::Member
+  1 account: [u8; 16]
+  2 identity: option<be_block_keys::PublicIdentity>
+  3 member: bool
+  4 agent: bool
+  5 invitation: option<be_block_keys::access::Invited>
+struct be_block_keys::access::Opened
+  1 grantee: [u8; 16]
+  2 identity: be_block_keys::PublicIdentity
+  3 level: be_block_keys::access::Level
+  4 key: be_block_keys::SigningPublic
+  5 endorsement: be_block_keys::signed::SignedBytes
+struct be_block_keys::access::Opening
+  1 level: be_block_keys::access::Level
+  2 authority: be_block_keys::access::Authority
+struct be_block_keys::access::Owner
+  1 account: [u8; 16]
+  2 identity: be_block_keys::PublicIdentity
+struct be_block_keys::access::Parent
+  1 placement: be_block_keys::access::Placement
+  2 authority: be_block_keys::access::Authority
+enum be_block_keys::access::Placement
+  grows
+  1 Top: ()
+  2 Detached: ()
+  3 Block: be_block_keys::access::Placement#Block
+struct be_block_keys::access::Placement#Block
+  1 block: [u8; 16]
+  2 root: [u8; 32]
+enum be_block_keys::access::Record
+  grows
+  1 Root: be_block_keys::access::Root
+  2 Retirement: be_block_keys::access::Retirement
+  3 Grant: be_block_keys::access::Grant
+  4 Administrator: be_block_keys::access::Administrator
+  5 Member: be_block_keys::access::Member
+  6 Invitation: be_block_keys::access::Invitation
+  7 Opening: be_block_keys::access::Opening
+  8 Parent: be_block_keys::access::Parent
+  9 Owner: be_block_keys::access::Owner
+  10 ShareLink: be_block_keys::access::ShareLink
+  11 Opened: be_block_keys::access::Opened
+  12 Ban: be_block_keys::access::Ban
+struct be_block_keys::access::Retirement
+  1 account: [u8; 16]
+  2 old: be_block_keys::SigningPublic
+  3 new: be_block_keys::PublicIdentity
+  4 endorsement: be_block_keys::signed::SignedBytes
+  5 administrator: bool
+struct be_block_keys::access::Root
+  1 creator: [u8; 16]
+  2 identity: be_block_keys::PublicIdentity
+struct be_block_keys::access::ShareLink
+  1 key: be_block_keys::SigningPublic
+  2 level: be_block_keys::access::Level
+  3 admits: be_block_keys::access::Admits
+  4 open: bool
+  5 authority: be_block_keys::access::Authority
+struct be_block_keys::signed::SignedBytes
+  1 bytes: [u8]
+  2 signature: [u8]
+enum be_block_keys::signed::Statement
+  grows
+  1 Access: be_block_keys::access::AccessEntry
+  2 Name: be_block_keys::NameCard
+  3 Escrow: be_block_keys::signed::Statement#Escrow
+  4 LogEntry: be_block_keys::signed::Statement#LogEntry
+  5 LogHead: be_block_keys::signed::Statement#LogHead
+  6 Retires: be_block_keys::signed::Statement#Retires
+  7 Accepts: be_block_keys::signed::Statement#Accepts
+  8 Opens: be_block_keys::signed::Statement#Opens
+struct be_block_keys::signed::Statement#Accepts
+  1 organization: [u8; 16]
+  2 account: [u8; 16]
+  3 identity: be_block_keys::PublicIdentity
+  4 key: be_block_keys::SigningPublic
+struct be_block_keys::signed::Statement#Escrow
+  1 organization: [u8; 16]
+  2 previous: [u8; 16]
+  3 maker: [u8; 16]
+  4 id: [u8; 16]
+  5 epoch: u64
+  6 public: [u8; 32]
+  7 head: [u8; 32]
+struct be_block_keys::signed::Statement#LogEntry
+  1 organization: [u8; 16]
+  2 block: [u8; 16]
+  3 id: [u8; 16]
+  4 said: [u8; 32]
+struct be_block_keys::signed::Statement#LogHead
+  1 organization: [u8; 16]
+  2 block: [u8; 16]
+  3 size: u64
+  4 root: [u8; 32]
+struct be_block_keys::signed::Statement#Opens
+  1 log: be_block_keys::access::LogId
+  2 previous: option<[u8; 32]>
+  3 grantee: [u8; 16]
+  4 identity: be_block_keys::PublicIdentity
+  5 key: be_block_keys::SigningPublic
+  6 level: be_block_keys::access::Level
+struct be_block_keys::signed::Statement#Retires
+  1 log: be_block_keys::access::LogId
+  2 account: [u8; 16]
+  3 new: be_block_keys::PublicIdentity
