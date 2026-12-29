@@ -22,7 +22,7 @@ pub fn account_block_of(organization: Uuid, block: Uuid) -> Uuid {
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct AccountBlock {
     /// The account's record of each contact, by the contact's account.
     pub contacts: Map<Uuid, Vec<u8>>,

@@ -134,7 +134,10 @@ impl<T> Deref for Latest<T> {
 /// An entry as it is written: the key of a `LatestMap`, or none of a `Latest`, its stamp, and
 /// its value, or none for a key removed since.
 #[derive(Schema)]
-#[schema(unfrozen)]
+#[schema(
+    frozen,
+    drops_unknown = "it tells how an entry is written, which the document reads and writes itself"
+)]
 pub struct Written<K, V> {
     key: K,
     time: u64,

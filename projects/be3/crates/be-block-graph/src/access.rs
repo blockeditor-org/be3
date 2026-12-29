@@ -1,7 +1,9 @@
+/// What a member may do with a block, from least to most: levels compare in the order they are
+/// declared, whatever their ids in `schema.lock`, so a new one goes in its place among them.
 #[derive(
     Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, be_wasm_schema::Schema,
 )]
-#[schema(unfrozen, closed)]
+#[schema(frozen, grows)]
 pub enum Access {
     #[default]
     None,

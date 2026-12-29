@@ -744,7 +744,7 @@ impl be_block_store::Ledger for DeviceLedger {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(frozen, grows)]
 pub(crate) struct Session {
     #[schema(with = kept_rows::KeptRole)]
     pub role: OrganizationRole,
@@ -764,7 +764,7 @@ pub(crate) struct Session {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub struct Pending {
     pub block: Uuid,
     pub commit: CommitId,
@@ -803,7 +803,7 @@ pub struct InJournals {
 
 /// An operation that lowers someone's access, sent with no answer yet (`Refs::set_unsure`).
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub struct SentLowering {
     /// The signed records it appends to the logs they name (`Op::log_records`), by which any build
     /// tells whether it landed.
@@ -824,7 +824,7 @@ impl SentLowering {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, grows, gains_critical)]
 pub struct Creation {
     pub block: Uuid,
     pub content_type: Uuid,
@@ -866,7 +866,7 @@ impl Creation {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, grows, gains_critical)]
 pub struct Moving {
     pub block: Uuid,
     pub parent: BlockParent,
@@ -876,7 +876,7 @@ pub struct Moving {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub struct Defining {
     pub block: Uuid,
     pub metadata: Vec<u8>,
@@ -886,7 +886,7 @@ pub struct Defining {
 /// Objects held for a block (`Peer::hold`) made offline, uploaded and held once the drain sends
 /// it.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub struct Holding {
     pub block: Uuid,
     pub objects: Vec<Hash>,
@@ -899,7 +899,7 @@ pub struct Holding {
 /// (`Peer::refused_entries`), so what the app shows of it outlives the editor and the device
 /// starting again.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub struct RefusedEntry {
     pub id: Uuid,
     /// Sealed under the block's key, or as it would be sealed when that key never came
@@ -924,7 +924,7 @@ pub struct NotAppended {
 /// An entry for a block's signed log made here, kept until the server takes it
 /// (`Peer::append`): sent in order with the block's other entries, behind its creation.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub struct Appending {
     pub block: Uuid,
     pub id: Uuid,
@@ -945,7 +945,7 @@ pub struct Appending {
 /// the drain sends it (`Peer::send_appends`), which never sends it unsealed. Kept edits are
 /// plain on this device already (`KeptEdit::Frame`).
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub struct Unsealed {
     pub block: Uuid,
     pub id: Uuid,
@@ -1007,7 +1007,7 @@ impl Op {
 /// Why what this device made of a block was set aside among the unsent, short of this account
 /// losing access to it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, grows)]
+#[schema(frozen, grows)]
 pub enum Aside {
     /// The server refused it, with the code it gave (a block it would not make, over a quota
     /// or too large).
@@ -1076,7 +1076,7 @@ enum Until {
 pub(crate) type Unmade = (Uuid, Option<[u8; 32]>, Vec<Uuid>);
 
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub(crate) struct Unsent {
     pub head: Option<CommitId>,
     pub since: i64,
@@ -1207,7 +1207,7 @@ pub struct PendingCounts {
 /// What a catch-up of a root's search index listed of a block (`Peer::changed_page`): its root,
 /// its type and the head it was listed at.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub struct ListedBlock {
     pub root: Uuid,
     pub content_type: Uuid,
@@ -1217,7 +1217,7 @@ pub struct ListedBlock {
 /// A signing key this device knows an account by (projects/be3/guides/blocks/keys.md, "Signing what a person writes"): verified when a
 /// contact's card or key change named it, otherwise pinned the first time the server did.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub struct KnownSigner {
     pub key: [u8; 32],
     pub verified: bool,
@@ -1467,7 +1467,7 @@ pub struct KeptLog {
 /// must extend it (`be_block_keys::merkle::consistent`), or the server cut or forked it. A local
 /// account, whose log has no server, keeps its tree's right edge to append to (`frontier`).
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub struct KeptLogHead {
     pub size: u64,
     pub root: [u8; 32],
@@ -1482,7 +1482,7 @@ pub struct KeptLogHead {
 /// this device a head that does not extend its own (`ClientError::LogForked`). A verdict only
 /// the server could cause holds the block's log (`LogFork::holds`, `Peer::log_held`).
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 pub struct LogFork {
     pub block: Uuid,
     pub ours: KeptLogHead,
@@ -1506,7 +1506,7 @@ pub struct LogFork {
 
 /// What a kept verdict on a block's signed log says (`LogFork`).
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub enum ForkKind {
     /// The server showed two devices, or this one at two times, logs that are not one log.
     Forked,
@@ -1520,7 +1520,7 @@ pub enum ForkKind {
 
 /// Where the head a fork's other side kept came from.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub enum HeadFrom {
     /// A device of `account` told it in the block's live session, signed with the account's
     /// key (`SignedLogHead`).
@@ -5692,7 +5692,7 @@ fn local_thumbnail_gone(block: Uuid) -> [Row; 2] {
 /// an entry refused or edits set aside (`Table::OpenEdit`, `Table::JournalEntry`,
 /// `Table::NotAppended`, `Table::SetAside`).
 #[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 struct PlaceKey {
     block: Uuid,
     place: u64,
@@ -5704,7 +5704,7 @@ fn place_key(block: Uuid, place: u64) -> PlaceKey {
 
 /// The key of `Table::Objects`.
 #[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 struct ObjectKey {
     block: Uuid,
     object: Hash,
@@ -5720,7 +5720,7 @@ struct ListingEntryKey {
 
 /// The key of `Table::Replaced`.
 #[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 struct ReplacedKey {
     block: Uuid,
     before: CommitId,
@@ -5728,7 +5728,7 @@ struct ReplacedKey {
 
 /// The key of `Table::Wrap`.
 #[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, grows, gains_critical)]
 struct WrapKey {
     key: Uuid,
     #[schema(with = kept_ops::KeptUnder)]
@@ -5745,7 +5745,7 @@ struct AnnouncementKey {
 
 /// The key of `Table::Unnamed`: `store` is the identity of the store the object is in.
 #[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen, gains_critical)]
+#[schema(frozen, gains_critical)]
 struct UnnamedKey {
     object: Hash,
     store: Vec<u8>,

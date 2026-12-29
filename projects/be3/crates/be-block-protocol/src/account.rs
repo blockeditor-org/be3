@@ -83,7 +83,7 @@ pub struct Message {
 /// What a message says. The server writes each in the transaction of the change it tells, so none
 /// is lost between a change and its telling.
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub enum Letter {
     /// The server's notice: a way to sign in added or removed, or the email changing. In its first
     /// `NOTICE_HOLD` (a week) no device deletes it, since whoever it warns about may hold a session
