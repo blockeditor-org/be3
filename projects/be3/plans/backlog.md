@@ -68,6 +68,10 @@ Each fails a whole `./scripts/verify` when it flakes.
   failed once in a whole run of the host suite in December 2026, on a busy build server, as the
   block picker opened: the root stopped with "be3.text's step in round 1125 ran past 10 s", so "the
   program never answered ["pause", "400"] in 3600 frames". What the step did is not known.
+- **`a_root_whose_stack_does_not_start_says_so_until_it_does`** (be-root) failed once in December 2026,
+  beside many crates' suites, with "within a few frames, it tries again". It passed 40 of 40 alone,
+  six at a time. The test counts frames, not time, while the host reads what is shipped: from the
+  code, a read slower than sixteen frames fails it. Done when: it waits for that read itself.
 
 ## 61. The search index's commits
 
