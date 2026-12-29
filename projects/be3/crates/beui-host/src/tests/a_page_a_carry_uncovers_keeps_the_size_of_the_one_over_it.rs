@@ -1,6 +1,6 @@
 use super::*;
-use crate::primitives::Canvas;
 use crate::dock::{DockPane, DockSplit, DockTab, DockingLayout};
+use crate::primitives::Canvas;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -29,7 +29,10 @@ fn a_page_a_carry_uncovers_keeps_the_size_of_the_one_over_it() {
                                         Vec::new()
                                     });
                                     view! {
-                                        <Canvas @test_id="content.2" arrangement={Some(arrangement)} />
+                                        <Canvas
+                                            @test_id="content.2"
+                                            arrangement={Some(arrangement)}
+                                        />
                                     }
                                 }}
                             />
@@ -55,5 +58,9 @@ fn a_page_a_carry_uncovers_keeps_the_size_of_the_one_over_it() {
     docks.over(page.center());
     docks.over(in_from(page, Side::Right, DEEP));
     assert_eq!(docks.content(2).size(), page.size());
-    assert!(laid.get() <= before + 1, "as it is uncovered: {}", laid.get() - before);
+    assert!(
+        laid.get() <= before + 1,
+        "as it is uncovered: {}",
+        laid.get() - before
+    );
 }

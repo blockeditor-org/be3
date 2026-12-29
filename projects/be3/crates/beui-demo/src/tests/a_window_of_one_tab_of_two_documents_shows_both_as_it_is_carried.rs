@@ -1,6 +1,8 @@
 use super::*;
 use beui::Rect;
-use beui::dock::{DockGroup, DockPane, DockSplit, DockTab, DockWindow, DockWindowOpening, Docking, DockingLayout};
+use beui::dock::{
+    DockGroup, DockPane, DockSplit, DockTab, DockWindow, DockWindowOpening, Docking, DockingLayout,
+};
 use beui::dock_host::styled::DockHost;
 use beui_host::native::testing::Target;
 
@@ -60,6 +62,16 @@ fn a_window_of_one_tab_of_two_documents_shows_both_as_it_is_carried() {
         test.settle();
         test.snapshot(name);
     };
-    over(&mut test, beui::Modifiers::ALT, pos2(300.0, 320.0), "a_window_of_one_tab_of_two_documents_shows_both_as_it_is_carried");
-    over(&mut test, beui::Modifiers::NONE, pos2(150.0, 330.0), "a_tab_of_two_documents_carried_onto_a_page_is_seen_in_it");
+    over(
+        &mut test,
+        beui::Modifiers::ALT,
+        pos2(300.0, 320.0),
+        "a_window_of_one_tab_of_two_documents_shows_both_as_it_is_carried",
+    );
+    over(
+        &mut test,
+        beui::Modifiers::NONE,
+        pos2(150.0, 330.0),
+        "a_tab_of_two_documents_carried_onto_a_page_is_seen_in_it",
+    );
 }

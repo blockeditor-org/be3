@@ -1,6 +1,6 @@
 use super::*;
-use crate::primitives::Canvas;
 use crate::dock::{DockPane, DockSplit, DockTab, DockingLayout};
+use crate::primitives::Canvas;
 use crate::reactive::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -108,7 +108,11 @@ fn a_carried_page_is_shown_in_every_place_it_would_land_and_laid_out_once() {
     assert!(side.width() < middle.width());
     assert_eq!(again, middle);
     let moves = 4;
-    assert_eq!(laid.get(), before + moves, "once as it comes to each place, not as that opens");
+    assert_eq!(
+        laid.get(),
+        before + moves,
+        "once as it comes to each place, not as that opens"
+    );
     harness.up(beside.center(), PointerButton::Primary);
     harness.frames_to_settle();
 

@@ -6,6 +6,7 @@
 
 use be_lib_motion::SpringMotion;
 use beui_components_unstyled::{Settle, use_settle};
+use std::cell::OnceCell;
 use std::rc::Rc;
 
 use be_lib_stable_hash::HashMap;
@@ -480,7 +481,10 @@ impl State {
         dragged: DockDragged,
         drop: DockDrop,
     ) -> Option<DockPlace> {
-        if drop.leaf().is_some_and(|leaf| state.tree_of(leaf).is_none()) {
+        if drop
+            .leaf()
+            .is_some_and(|leaf| state.tree_of(leaf).is_none())
+        {
             return None;
         }
         let admitted = match dragged {
@@ -712,7 +716,10 @@ impl State {
                 held.and_then(|leaf| after.active_entry(leaf)) == Some(*entry)
             };
             let own = state.entries(leaf).into_iter();
-            Some(own.filter(|entry| Some(*entry) != state.active_entry(leaf)).find(shows))
+            Some(
+                own.filter(|entry| Some(*entry) != state.active_entry(leaf))
+                    .find(shows),
+            )
         })
     }
 
@@ -789,7 +796,8 @@ impl State {
                 let carried = self.carried_entry();
                 self.state.with(|state| {
                     let (holder, _) = state.locate(entry)?;
-                    let there = |held: &Entry| after.locate(*held).is_some_and(|(at, _)| at == holder);
+                    let there =
+                        |held: &Entry| after.locate(*held).is_some_and(|(at, _)| at == holder);
                     let mut documents = state.documents(entry).into_iter();
                     documents.find(|held| Some(*held) != carried && there(held))
                 })?
@@ -1531,24 +1539,28 @@ pub(super) fn DockHeldSize(
         let (tab, carrying) = (tab.get(), carrying.get());
         let kept = tab.filter(|_| carrying).and_then(|tab| dock.size_kept(tab));
         // One the carry reveals keeps the first size it has.
-        let kept = std::cell::Cell::new(kept);
+        let kept = kept.map_or_else(OnceCell::new, OnceCell::from);
         Some(CanvasArrangement::new(move |size| {
             let grows = within.map_or(Vec2::ZERO, |within| within.grows());
-            let size = kept.get().unwrap_or_else(|| match grows == Vec2::ZERO {
-                true => size,
-                false => Vec2::new((size.x + grows.x).round(), (size.y + grows.y).round()),
-            });
+            let size = kept
+                .get()
+                .copied()
+                .unwrap_or_else(|| match grows == Vec2::ZERO {
+                    true => size,
+                    false => Vec2::new((size.x + grows.x).round(), (size.y + grows.y).round()),
+                });
             match (carrying, tab) {
                 (_, None) => {}
-                (true, Some(_)) => kept.set(Some(size)),
+                (true, Some(_)) => {
+                    kept.get_or_init(|| size);
+                }
                 (false, Some(tab)) => dock.note_size(tab, size),
             }
             vec![(0, Rect::from_min_size(Pos2::ZERO, size))]
         }))
     });
     // The pane then shows what it has room for of the panel, as a view onto it.
-    let parted =
-        create_memo(move || carrying.get() || within.is_some_and(|within| within.moves()));
+    let parted = create_memo(move || carrying.get() || within.is_some_and(|within| within.moves()));
     let view = create_memo(move || parted.get().then(|| CanvasView::new(Pos2::ZERO, 1.0)));
     // A canvas passes on no insets, so it reaches over them and offers them to the panel itself.
     let covers = create_signal(Sides::ZERO);

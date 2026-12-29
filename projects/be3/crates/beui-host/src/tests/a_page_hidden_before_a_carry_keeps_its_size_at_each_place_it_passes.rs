@@ -1,6 +1,6 @@
 use super::*;
-use crate::primitives::Canvas;
 use crate::dock::{DockPane, DockSplit, DockTab, DockingLayout};
+use crate::primitives::Canvas;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -29,7 +29,10 @@ fn a_page_hidden_before_a_carry_keeps_its_size_at_each_place_it_passes() {
                                         Vec::new()
                                     });
                                     view! {
-                                        <Canvas @test_id="content.2" arrangement={Some(arrangement)} />
+                                        <Canvas
+                                            @test_id="content.2"
+                                            arrangement={Some(arrangement)}
+                                        />
                                     }
                                 }}
                             />
@@ -60,7 +63,11 @@ fn a_page_hidden_before_a_carry_keeps_its_size_at_each_place_it_passes() {
     assert_eq!(docks.content(2).size(), size);
     docks.over(right.center());
     assert_eq!(docks.content(2).size(), size);
-    assert_eq!(laid.get(), before + 2, "once as it comes to each place, not as that opens");
+    assert_eq!(
+        laid.get(),
+        before + 2,
+        "once as it comes to each place, not as that opens"
+    );
     docks.harness.up(right.center(), PointerButton::Primary);
     docks.harness.frames_to_settle();
     assert_ne!(docks.content(2).size(), size);

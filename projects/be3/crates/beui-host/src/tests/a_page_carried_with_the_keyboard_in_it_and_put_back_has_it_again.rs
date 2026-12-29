@@ -9,7 +9,9 @@ fn a_page_carried_with_the_keyboard_in_it_and_put_back_has_it_again() {
     let tab = pages.harness.center(pages.harness.find("dock.tab.2"));
     pages.harness.drag(tab, pos2(1190.0, 300.0));
     pages.harness.settle();
-    pages.harness.click(pages.harness.center(pages.harness.find("field.2")));
+    pages
+        .harness
+        .click(pages.harness.center(pages.harness.find("field.2")));
     pages.harness.type_text("a");
     assert_eq!(holds(&pages, 2), "a");
 
