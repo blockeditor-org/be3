@@ -424,7 +424,6 @@ fn ray(at: vec2f) -> vec3f {
   reads = G.reach.x;
   var count = RAYS;
   if (plain(ray(in.at.xy), in.which)) { count = 1u; }
-  let thin = slabs[in.which].scatter.z > 0.5;
   var sum = vec3f(0.0);
   var low = vec3f(9.0);
   var high = vec3f(-9.0);
@@ -439,12 +438,11 @@ fn ray(at: vec2f) -> vec3f {
     sum += seen;
     taken += 1.0;
     met += select(0.0, 1.0, one.hit);
-    // Three samples that agree speak for the rest, but at the edge of a page, whose line is thinner than
-    // a pixel: they may all lie beside it.
+    // Three samples that agree speak for the rest.
     let shown = encoded(seen);
     low = min(low, shown);
     high = max(high, shown);
-    if (s == 2u && !thin && all(high - low < vec3f(0.035))) { break; }
+    if (s == 2u && all(high - low < vec3f(0.035))) { break; }
   }
   if (met == 0.0) { discard; }
   return vec4f(encoded(sum / taken), mix(texel.a, 1.0, met / taken));
