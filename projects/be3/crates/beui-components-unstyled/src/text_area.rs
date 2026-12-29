@@ -2090,8 +2090,8 @@ fn FieldFrame(size: Signal<Vec2>, children: Child) -> NodeId {
 }
 
 /// The area's own cursor. A checkbox marker's hook draws its own control, which shows its
-/// pointing hand and takes its clicks over exactly its rect; the rest of the marker's column is
-/// text, so it is not treated as part of the checkbox here.
+/// pointing hand and takes a mouse's clicks over exactly its rect; the rest of the marker's column
+/// is text to a mouse, so it is not treated as part of the checkbox here.
 fn hover_cursor(cx: &Context, pos: Pos2) -> CursorIcon {
     match cx.fold_at(pos).is_some() {
         true => CursorIcon::PointingHand,
