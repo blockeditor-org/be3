@@ -6,7 +6,6 @@ use beui_types::{Pos2, Vec2};
 use beui_types::{Modifiers, Pen, PenPhase, PointerButton, TouchId, TouchPhase};
 
 pub use beui_types::input::LONG_PRESS_DELAY;
-pub const FINGER_TAP_TIME: Duration = Duration::from_millis(350);
 const WHEEL_VELOCITY_WINDOW: Duration = Duration::from_millis(100);
 const SYNTHESIZED_SLOP: f32 = 2.0;
 
@@ -60,6 +59,8 @@ pub struct InputState {
     pen: Option<Pen>,
     pen_at: Option<Pos2>,
     scroll_samples: VecDeque<(Instant, Vec2)>,
+    /// How many fingers the host says tapped together this frame, if any did.
+    pub(crate) finger_tap: Option<usize>,
 }
 
 impl Default for InputState {
@@ -78,6 +79,7 @@ impl Default for InputState {
             pen: None,
             pen_at: None,
             scroll_samples: VecDeque::new(),
+            finger_tap: None,
         }
     }
 }
@@ -236,6 +238,7 @@ impl InputState {
             self.pointer.lift_finger();
         }
         self.pointer_events.clear();
+        self.finger_tap = None;
         self.touched = self.touches.iter().map(|finger| finger.pos).collect();
         self.touched
             .extend(events.iter().filter_map(|event| match event {
@@ -323,6 +326,7 @@ impl InputState {
                     self.force = *force;
                     self.touch(*id, *phase, *pos, now);
                 }
+                Event::FingerTap(fingers) => self.finger_tap = Some(*fingers as usize),
                 Event::Pen { phase, pos, pen } => {
                     self.pen = Some(*pen);
                     self.pen_event(*phase, *pos, now);

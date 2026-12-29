@@ -349,6 +349,36 @@ pub fn dock_opening(opens: Memo<bool>) {
     });
 }
 
+/// How far down each tab's panel its page starts (`dock_page_top`), by what says so.
+pub type DockPageTops = HashMap<TabId, (u64, Memo<f32>)>;
+
+#[derive(Clone, Copy)]
+pub struct DockTabPageTop {
+    pub tab: TabId,
+    pub tops: Signal<DockPageTops>,
+}
+
+/// Tells the dock that the page in the enclosing tab's panel starts `top` below the panel's top, or
+/// what covers that, as what is said of the page is above it: the bars over the page keep below it.
+pub fn dock_page_top(top: Memo<f32>) {
+    let Some(DockTabPageTop { tab, tops }) = use_context::<DockTabPageTop>() else {
+        return;
+    };
+    let key = NEXT_KEY.with(|next| next.replace(next.get() + 1));
+    tops.update(|all| {
+        all.insert(tab, (key, top));
+    });
+    on_cleanup(move || {
+        if tops.is_alive() {
+            tops.update(|all| {
+                if all.get(&tab).is_some_and(|(held, _)| *held == key) {
+                    all.remove(&tab);
+                }
+            });
+        }
+    });
+}
+
 pub trait DockBarDriver {
     fn placement(&self, bar: TabId) -> Option<DockBarPlacement>;
     /// Whether the page `bar` belongs to runs on beneath a bar beside it (`DockBarControl::over_stacked`).

@@ -19,6 +19,7 @@ mod a_wheel_over_the_editors_sidebar_reaches_the_editor;
 mod a_zoom_command_is_glided_to_and_a_finger_stops_it;
 mod fingers_that_zoom_past_a_limit_come_back_to_the_zoom_they_began_at;
 mod nothing_eases_for_a_person_who_wants_no_motion;
+mod several_fingers_that_tap_the_content_are_told_to_the_editor_and_move_nothing;
 mod space_and_a_press_over_a_child_pans_the_camera;
 mod two_fingers_hold_the_zoom_they_began_at_while_they_pan;
 mod two_fingers_on_the_content_pinch_the_camera;
@@ -26,6 +27,7 @@ mod two_other_fingers_hold_the_zoom_anew;
 mod what_a_pen_presses_first_is_glided_to;
 mod what_a_placed_child_asks_moves_the_camera_placing_it;
 mod what_an_opening_editor_asks_for_is_there_at_once;
+mod with_canvas_touch_off_fingers_do_nothing_where_one_draws;
 
 /// The editor's screen: shown a point to a point at the window's top left, its content right
 /// of a 100-point sidebar.
@@ -83,6 +85,7 @@ fn spec(pan: PanMode) -> CameraSpec {
         area: Rect::from_min_max(pos2(100.0, 0.0), pos2(800.0, 600.0)),
         reach: Rect::from_min_max(pos2(100.0, 0.0), pos2(800.0, 600.0)),
         floating: vec![Rect::from_min_max(pos2(700.0, 0.0), pos2(800.0, 40.0))],
+        drawn_on: vec![Rect::from_min_max(pos2(100.0, 0.0), pos2(800.0, 600.0))],
         pan,
         raster: 1.0,
         intrinsic: None,

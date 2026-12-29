@@ -32,7 +32,7 @@ fn a_dock_lies_on_its_glass_among_its_bodies() {
         }],
     };
     let window = rect((100.0, 100.0), (300.0, 200.0));
-    let mut stack = Stack::new(layer(1));
+    let mut stack = Stack::new(layer(1), None);
     stack.lie_on(&[(0, slab(whole)), (2, slab(window))]);
     for (at, id) in [(0, 10), (1, 11), (2, 12)] {
         stack.below.push((at, vec![layer(id)]));

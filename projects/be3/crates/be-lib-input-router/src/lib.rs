@@ -764,6 +764,8 @@ impl<T: Copy + Eq + Debug> Router<T> {
                 self.mouse = None;
                 self.touch(test, id, phase, pos, force, &mut out);
             }
+            // Told past the router, to the editor whose camera has the fingers.
+            Input::FingerTap(_) => {}
             Input::Pen { phase, pos, pen } => {
                 self.pointer = Some(pos);
                 self.mouse = None;
