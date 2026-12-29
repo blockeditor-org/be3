@@ -22,8 +22,8 @@ fn only_the_focused_pane_of_several_has_the_accent_line() {
     let window = state.find(tab(3)).expect("in the window").leaf;
     state.focus(window);
     assert!(
-        !lines_focus(&state, window),
-        "the outline of a window of one pane says it is focused"
+        lines_focus(&state, window),
+        "nothing else says that a window of one pane is focused"
     );
     assert!(!lines_focus(&state, right));
 
@@ -40,8 +40,8 @@ fn only_the_focused_pane_of_several_has_the_accent_line() {
     grouped.focus(page);
     assert_eq!(grouped.focused_bar(), Some(page));
     assert!(
-        !lines_focus(&grouped, page),
-        "nor has the only pane of the window's only tab a line"
+        lines_focus(&grouped, page),
+        "nor that the only pane of the window's only tab is"
     );
     grouped.drop_entry(
         Entry::Tab(tab(4)),

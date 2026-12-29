@@ -8,7 +8,7 @@ fn on_a_phone_back_from_more_blocks_goes_to_the_menu_as_its_back_button_does() {
     host.become_a_phone("390x844");
     open_add_to_my_files(&mut host);
     for leave in ["#picker.back", "back"] {
-        host.wait("#picker.more");
+        host.wait("#picker.location");
         host.pause(600);
         host.run(&["tap", "#picker.more"]);
         host.pause(600);

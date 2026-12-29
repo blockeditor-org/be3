@@ -27,6 +27,8 @@ pub struct Theme {
     pub border: Color32,
     /// Around a floating window, to tell it from one beneath it.
     pub window_edge: Color32,
+    /// Between two groups of a menu's rows. A dark theme's menu is as light as its `border`.
+    pub menu_line: Color32,
     pub text: Color32,
     pub text_muted: Color32,
     pub accent: Color32,
@@ -90,6 +92,7 @@ impl Theme {
         pressed: Color32::from_rgb(42, 50, 64),
         border: Color32::from_rgb(42, 50, 64),
         window_edge: Color32::from_rgb(74, 87, 112),
+        menu_line: Color32::from_rgba_unmultiplied(141, 153, 174, 153),
         text: Color32::from_rgb(230, 235, 243),
         text_muted: Color32::from_rgb(141, 153, 174),
         accent: Color32::from_rgb(82, 137, 255),
@@ -138,6 +141,7 @@ impl Theme {
         pressed: Color32::from_rgb(36, 41, 50),
         border: Color32::from_rgb(40, 45, 55),
         window_edge: Color32::from_rgb(72, 82, 102),
+        menu_line: Color32::from_rgba_unmultiplied(141, 153, 174, 153),
         text: Color32::from_rgb(230, 235, 243),
         text_muted: Color32::from_rgb(141, 153, 174),
         accent: Color32::from_rgb(82, 137, 255),
@@ -186,6 +190,7 @@ impl Theme {
         pressed: Color32::from_rgb(214, 219, 228),
         border: Color32::from_rgb(208, 214, 224),
         window_edge: Color32::from_rgb(150, 160, 178),
+        menu_line: Color32::from_rgb(208, 214, 224),
         text: Color32::from_rgb(24, 29, 38),
         text_muted: Color32::from_rgb(92, 102, 120),
         accent: Color32::from_rgb(37, 99, 235),
@@ -237,6 +242,7 @@ impl Theme {
         pressed: Color32::from_gray(200),
         border: Color32::BLACK,
         window_edge: Color32::BLACK,
+        menu_line: Color32::BLACK,
         text: Color32::BLACK,
         text_muted: Color32::from_gray(80),
         accent: Color32::BLACK,
@@ -422,7 +428,7 @@ pub type ThemeStore = ThemeTokensStore;
 
 color_roles! {
     roles: [
-        background, surface, control, shade, hover, pressed, border, window_edge, text, text_muted, accent,
+        background, surface, control, shade, hover, pressed, border, window_edge, menu_line, text, text_muted, accent,
         accent_hover, accent_active, accent_soft, accent_soft_hover, on_accent, danger, danger_fill,
         danger_fill_hover, danger_fill_active, danger_soft, on_danger, warning, success, chart_1,
         chart_2, chart_3, chart_4, chart_5, chart_6,

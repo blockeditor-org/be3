@@ -33,6 +33,8 @@ pub const GRID_COLUMNS: usize = 2;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MenuRowKind {
     Row,
+    /// A row that only says something ([`MenuNote`]).
+    Note,
     Caption,
     /// A grid of [`GRID_COLUMNS`] columns, whose face places a [`MenuTiles`] in its own grid.
     Grid,
@@ -90,6 +92,7 @@ pub struct MenuRowHandle {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Row,
+    Note,
     Caption,
     Grid,
 }
@@ -130,7 +133,7 @@ impl TakesTestId for MenuItem {
 
 impl MenuItem {
     fn is_row(&self) -> bool {
-        self.kind == Kind::Row
+        matches!(self.kind, Kind::Row | Kind::Note)
     }
 
     fn opens(&self) -> bool {
@@ -209,6 +212,23 @@ pub fn MenuItem(
         action,
         on_click,
         children: children.into_run(),
+    }
+}
+
+/// A row that says something and does nothing: what stands, or what to beware of. The keyboard
+/// stops at it, so that a screen reader reads it too.
+#[component]
+pub fn MenuNote(
+    label: Prop<String>,
+    #[prop(default = None)] glyph: Prop<Option<Glyph>>,
+    #[prop(default = String::new())] detail: Prop<String>,
+) -> MenuItem {
+    MenuItem {
+        kind: Kind::Note,
+        glyph: glyph.memo(),
+        detail: detail.memo(),
+        disabled: create_memo(|| true),
+        ..plain(label, Run::default())
     }
 }
 
@@ -436,7 +456,7 @@ pub fn MenuContent(
             }
             for (index, item) in items.iter().enumerate() {
                 match item.kind {
-                    Kind::Row => stops.push(Focus::Row(index)),
+                    Kind::Row | Kind::Note => stops.push(Focus::Row(index)),
                     Kind::Caption => {}
                     Kind::Grid => {
                         let count = item.children.items().len();
@@ -712,7 +732,7 @@ pub fn MenuItems(
         move |index| {
             let kind = state.rows.value().borrow()[index].item.kind;
             match kind {
-                Kind::Row => view! {
+                Kind::Row | Kind::Note => view! {
                     <MenuRow state={state} index face />
                 },
                 Kind::Caption | Kind::Grid => view! {
@@ -737,7 +757,7 @@ fn MenuStill(
     let item = state.rows.value().borrow()[index].item.clone();
     let kind = match item.kind {
         Kind::Grid => MenuRowKind::Grid,
-        Kind::Row | Kind::Caption => MenuRowKind::Caption,
+        Kind::Row | Kind::Note | Kind::Caption => MenuRowKind::Caption,
     };
     provide_context(GridAt(index));
     let built = face.call(MenuRowHandle {
@@ -853,7 +873,10 @@ fn MenuRow(state: MenuContentRoot, index: usize, face: RenderFn<MenuRowHandle, N
     let watched = pointed.clone();
     let entry = move |handle: CompositeEntryHandle| {
         watched.watch(state, at, handle.pointed);
-        let kind = MenuRowKind::Row;
+        let kind = match shown.kind {
+            Kind::Note => MenuRowKind::Note,
+            _ => MenuRowKind::Row,
+        };
         face.call(MenuRowHandle {
             has_submenu: has_children.into_prop(),
             ..item_handle(kind, &shown, &handle, state.glyphs.into_prop())
@@ -1284,7 +1307,7 @@ impl Stops {
             .enumerate()
             .filter_map(|(index, item)| match item.kind {
                 Kind::Grid => Some((index, item.children.get_untracked().len())),
-                Kind::Row | Kind::Caption => None,
+                Kind::Row | Kind::Note | Kind::Caption => None,
             })
             .collect();
         Self { stops, grids }

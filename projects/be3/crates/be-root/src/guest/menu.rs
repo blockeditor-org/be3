@@ -180,12 +180,11 @@ pub(super) fn HostMenu(
     // The blocks kept hosting, the stack's instance's, which it stops (`stop-hosting`).
     let hosting = create_memo(move || core.with(|view| view.stack.hosting.clone()));
     let items = view! {
-        <MenuItem
+        <MenuNote
             @test_id={"host.menu.status".to_owned()}
             label={sync_label}
             glyph={sync_glyph}
             detail={sync_detail}
-            disabled=true
         />
         <Show value={has_unsent}>
             <MenuItem
@@ -197,12 +196,11 @@ pub(super) fn HostMenu(
             />
         </Show>
         <Show value={warned}>
-            <MenuItem
+            <MenuNote
                 @test_id={"host.menu.escrow-warning".to_owned()}
                 label="Escrow key not verified"
                 glyph=ICON_SHIELD_ALERT
                 detail={escrow_warning}
-                disabled=true
             />
         </Show>
         <ForEach

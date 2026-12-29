@@ -2,7 +2,8 @@ use be_lib_glass_look::{GlassHang, GlassLook, GlassStain, NAME};
 use beui_view::primitives;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::{
-    Child, Get, Prop, component, provide_context, resolve_color, use_context, view,
+    Child, Get, IntoProp, Memo, Prop, component, create_memo, provide_context, resolve_color,
+    use_context, view,
 };
 use beui_view::types::{Align2, Color32, Effect, EffectPart, Sides, ThemeKind};
 
@@ -10,6 +11,7 @@ use crate::frame::{
     Border, ColorRole, Radius, border_outline, fill_color, focus_outline, over_insets, rounded,
 };
 use crate::state_shade::StateShade;
+use crate::text::TextColor;
 use crate::theme::use_theme;
 use crate::tokens::{CornerSet, Length, Padding, Stroke};
 
@@ -192,6 +194,38 @@ impl Material {
             hang: GlassHang::Behind,
             cut: self == Material::Cut,
             reflects: !oled,
+        }
+    }
+}
+
+/// How strong what is not available is drawn on glass, where a muted colour hardly differs from any
+/// other that can be read there (`held`), and the colour it has. On e-paper, where nothing is half
+/// drawn, it is muted.
+pub(crate) fn unavailable(disabled: Memo<bool>) -> (Memo<TextColor>, Memo<f32>) {
+    let theme = use_theme().kind;
+    let color = create_memo(move || match (disabled.get(), theme.get()) {
+        (true, ThemeKind::EPaper) => TextColor::Muted,
+        _ => TextColor::Default,
+    });
+    let strength = create_memo(move || match (disabled.get(), theme.get()) {
+        (true, ThemeKind::EPaper) | (false, _) => 1.0,
+        (true, _) => UNAVAILABLE,
+    });
+    (color, strength)
+}
+
+const UNAVAILABLE: f32 = 0.5;
+
+/// How the corners of a bar are rounded, for the pieces at its ends.
+#[derive(Clone)]
+pub struct BarCorners(pub Radius, pub Memo<CornerSet>);
+
+impl BarCorners {
+    /// Those of what is being built.
+    pub(crate) fn here() -> (Radius, Prop<CornerSet>) {
+        match use_context::<Self>() {
+            Some(Self(radius, corners)) => (radius, corners.into_prop()),
+            None => (Radius::None, Prop::Static(CornerSet::NONE)),
         }
     }
 }

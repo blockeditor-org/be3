@@ -147,8 +147,8 @@ pub use layer_stack::{
 pub use link::{Link, LinkHandle};
 pub use menu::{
     GRID_COLUMNS, MenuBack, MenuCaption, MenuContent, MenuContentApi, MenuEntry, MenuGrid,
-    MenuItem, MenuItems, MenuMark, MenuNodes, MenuRowHandle, MenuRowKind, MenuThen, MenuTiles,
-    SUBMENU_DELAY, SUBMENU_GRACE,
+    MenuItem, MenuItems, MenuMark, MenuNodes, MenuNote, MenuRowHandle, MenuRowKind, MenuThen,
+    MenuTiles, SUBMENU_DELAY, SUBMENU_GRACE,
 };
 pub use menu_popup::{Menu, MenuPopup};
 pub use modal::Modal;

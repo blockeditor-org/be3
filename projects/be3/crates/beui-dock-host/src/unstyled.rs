@@ -102,6 +102,8 @@ const SIGHT_SLACK: f32 = 0.5;
 /// A floating window's resize grips lie wholly outside its rect in a ring this wide, so neither the
 /// grips nor the splitters (which take presses only in the gap they draw) reach over content.
 pub const HANDLE_REACH: f32 = 8.0;
+/// How far past its edges what a floating window is drawn with may go: a line around it.
+const LINE_REACH: f32 = 1.0;
 /// How far each corner's grip runs along both edges.
 const GRIP_CORNER: f32 = 24.0;
 const SPLIT_STEP: f32 = 0.02;
@@ -133,8 +135,7 @@ pub struct DockTabHandle {
     pub tabs: Memo<Vec<TabId>>,
     pub has_next: Memo<bool>,
     pub selected: Memo<bool>,
-    /// Whether its tab says that its pane is the focused one, as nothing else does: a floating
-    /// window with no other pane is outlined for it.
+    /// Whether its pane is the focused one, which its shown tab alone says.
     pub pane_focused: Memo<bool>,
     pub hovered: ReadSignal<bool>,
     pub active: ReadSignal<bool>,
@@ -199,8 +200,6 @@ pub struct DockChromeHandle {
     pub window: bool,
     /// Whether it is within another's: a pane's in a floating window, or in another pane.
     pub inside: Memo<bool>,
-    /// Whether the focus is in it.
-    pub focused: Memo<bool>,
     pub see_through: Memo<bool>,
     pub content: NodeId,
 }
@@ -262,7 +261,6 @@ pub struct DockSplitterHandle {
 pub struct DockGripHandle {
     pub floating: bool,
     pub vertical: bool,
-    pub focused: Memo<bool>,
     pub locked: Memo<bool>,
 }
 
@@ -2074,19 +2072,9 @@ fn fills_window(state: &DockState, leaf: LeafId) -> bool {
         if state.window_rect(surface).is_some() && state.splits_around(leaf).is_empty())
 }
 
-/// Whether the shown tab of `leaf` has the accent line of the focused pane: not where it is the
-/// only pane of a floating window, also as that of a tab, for the window's outline says so.
+/// Whether the shown tab of `leaf` has the accent line of the focused pane.
 fn lines_focus(state: &DockState, leaf: LeafId) -> bool {
-    fn alone(state: &DockState, leaf: LeafId) -> bool {
-        match state.tree_of(leaf) {
-            Some(Tree::Group(group)) => {
-                state.splits_around(leaf).is_empty()
-                    && (state.holder(group)).is_some_and(|(holder, _)| alone(state, holder))
-            }
-            _ => fills_window(state, leaf),
-        }
-    }
-    state.focused_bar() == Some(leaf) && !alone(state, leaf)
+    state.focused_bar() == Some(leaf)
 }
 
 /// Whether `leaf` shows no bar at all, holding nothing and hiding its bar while it does.
@@ -3345,7 +3333,6 @@ struct ChromeParts {
     floating: bool,
     /// Whether it is a floating window's own.
     window: bool,
-    focused: Memo<bool>,
     vertical: bool,
     sidebar_width: Memo<f32>,
     sidebar_splitter: Option<NodeId>,
@@ -3360,7 +3347,6 @@ fn DockChrome(dock: State, parts: ChromeParts) -> NodeId {
     let ChromeParts {
         floating,
         window,
-        focused,
         vertical,
         sidebar_width,
         sidebar_splitter,
@@ -3435,7 +3421,6 @@ fn DockChrome(dock: State, parts: ChromeParts) -> NodeId {
     dock.chrome.call(DockChromeHandle {
         window,
         inside,
-        focused,
         see_through,
         content,
     })
@@ -3588,7 +3573,6 @@ fn snapped(rect: Rect, grid: PixelGrid) -> Rect {
 #[component]
 fn DockPanelView(dock: State, tree: Tree, leaf: LeafId, hoisted: bool) -> NodeId {
     let state = dock.state;
-    let focused = create_memo(move || dock.drawn(|state| state.focused_bar() == Some(leaf)));
     let surface = state
         .with_untracked(|state| state.surface_of(leaf))
         .unwrap_or_else(|| state.with_untracked(DockState::main));
@@ -3642,7 +3626,6 @@ fn DockPanelView(dock: State, tree: Tree, leaf: LeafId, hoisted: bool) -> NodeId
                                 dock={dock}
                                 leaf
                                 vertical
-                                focused={focused}
                                 pane={GripPane { menu, closable, close }}
                             />
                         }),
@@ -3658,7 +3641,6 @@ fn DockPanelView(dock: State, tree: Tree, leaf: LeafId, hoisted: bool) -> NodeId
                     let parts = ChromeParts {
                         floating,
                         window: false,
-                        focused,
                         vertical,
                         sidebar_width,
                         sidebar_splitter: (vertical && !hoisted).then(|| view! {
@@ -3689,13 +3671,7 @@ fn DockPanelView(dock: State, tree: Tree, leaf: LeafId, hoisted: bool) -> NodeId
 }
 
 #[component]
-fn DockPaneGrip(
-    dock: State,
-    leaf: LeafId,
-    vertical: bool,
-    focused: Memo<bool>,
-    pane: GripPane,
-) -> NodeId {
+fn DockPaneGrip(dock: State, leaf: LeafId, vertical: bool, pane: GripPane) -> NodeId {
     let state = dock.state;
     let lock = create_memo(move || {
         state.with(|state| state.lock_of(leaf).map(|place| state.is_locked(&place)))
@@ -3703,7 +3679,6 @@ fn DockPaneGrip(
     let face = dock.grip.call(DockGripHandle {
         floating: false,
         vertical,
-        focused,
         locked: create_memo(move || lock.get() == Some(true)),
     });
     let menu = dock.menu;
@@ -4744,6 +4719,8 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
     let at = create_memo(move || origin.get() - outset);
     let width = create_memo(move || placed.get().width());
     let height = create_memo(move || placed.get().height());
+    let lined_width = create_memo(move || width.get() + LINE_REACH * 2.0);
+    let lined_height = create_memo(move || height.get() + LINE_REACH * 2.0);
     let size = create_memo(move || placed.get().size() + outset * 2.0);
     let outer_width = create_memo(move || size.get().x);
     let outer_height = create_memo(move || size.get().y);
@@ -4952,10 +4929,25 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                 <Root clear_color=Color::TRANSPARENT>
                     <Frame width=outer_width height=outer_height>
                         <Canvas>
-                            <CanvasItem x=HANDLE_REACH y=HANDLE_REACH width={width} height={height}>
-                                <Frame @node_ref=&frame width=width height=height opacity={shown}>
-                                    <Canvas>
-                                        <CanvasItem x=0.0 y=0.0 width={width} height={height}>
+                            <CanvasItem
+                                x={HANDLE_REACH - LINE_REACH}
+                                y={HANDLE_REACH - LINE_REACH}
+                                width={lined_width}
+                                height={lined_height}
+                            >
+                                <Canvas>
+                                    <CanvasItem
+                                        x=LINE_REACH
+                                        y=LINE_REACH
+                                        width={width}
+                                        height={height}
+                                    >
+                                        <Frame
+                                            @node_ref=&frame
+                                            width=width
+                                            height=height
+                                            opacity={shown}
+                                        >
                                             <Interactive
                                                 presses={gesture.presses()}
                                                 on_pointer={gesture.on_pointer()}
@@ -4973,7 +4965,6 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                         let grip_face = dock.grip.call(DockGripHandle {
                                                             floating: true,
                                                             vertical,
-                                                            focused,
                                                             locked: create_memo(|| false),
                                                         });
                                                         let grip_face = view! {
@@ -5033,7 +5024,6 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                         let parts = ChromeParts {
                                                             floating: true,
                                                             window: true,
-                                                            focused,
                                                             vertical,
                                                             sidebar_width,
                                                             sidebar_splitter: hoisted.filter(|_| vertical).map(|leaf| view! {
@@ -5069,9 +5059,9 @@ fn DockWindowView(dock: State, surface: SurfaceId) -> NodeId {
                                                     }</Dynamic>
                                                 </List>
                                             </Interactive>
-                                        </CanvasItem>
-                                    </Canvas>
-                                </Frame>
+                                        </Frame>
+                                    </CanvasItem>
+                                </Canvas>
                             </CanvasItem>
                             <ForEach value={GRIPS.to_vec()}>|(grip, upright): (Grip, bool)| {
                                 let dock = dock;
