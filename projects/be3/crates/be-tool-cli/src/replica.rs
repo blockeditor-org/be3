@@ -80,12 +80,7 @@ impl<S: ObjectStore + 'static> be_block_type_host::Host for Held<S> {
         Self::report(shared, be_block_content::uncombined("the block", misread));
     }
 
-    fn tell(
-        _: &Peer<S>,
-        shared: &Arc<Mutex<Self>>,
-        _: Uuid,
-        say: impl FnOnce(&str) -> String,
-    ) {
+    fn tell(_: &Peer<S>, shared: &Arc<Mutex<Self>>, _: Uuid, say: impl FnOnce(&str) -> String) {
         Self::report(shared, say("the block"));
     }
 

@@ -29,9 +29,10 @@ pub use peer::hosted::{Admitted, Admitting, Joining};
 pub use peer::journal::SharedJournal;
 pub use peer::log::{Appended, ExportedEntry, LOG_SALT_BYTES, LogRead, LoggedEntry, Said};
 pub use peer::{
-    BlockRead, Drained, Failure, Listed, Lowering, MAX_NOTIFICATION_AGE_MILLISECONDS, MAX_NOTIFICATION_TEXT,
-    NewContent, Notification, OpenedNotification, Peer, PeerConfig, PendingRotation, Reconciled,
-    Resolver, Restored, Saved, Sealed, SealsJournal, SentSince, UPDATE_ATTEMPTS, Write,
+    BlockRead, Drained, Failure, Listed, Lowering, MAX_NOTIFICATION_AGE_MILLISECONDS,
+    MAX_NOTIFICATION_TEXT, NewContent, Notification, OpenedNotification, Peer, PeerConfig,
+    PendingRotation, Reconciled, Resolver, Restored, Saved, Sealed, SealsJournal, SentSince,
+    UPDATE_ATTEMPTS, Write,
 };
 pub use refs::{
     Aside, ForkKind, HeadFrom, KeptCarried, KeptChange, KeptEdit, KeptLogHead, ListedBlock,

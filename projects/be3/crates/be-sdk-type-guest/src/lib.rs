@@ -1163,11 +1163,10 @@ impl replicas::Guest for Module {
             })
             .ok_or(Failure::UnknownType)
             .and_then(|merged| {
-                merged
-                    .map(|(bytes, conflicts)| Merged {
-                        bytes,
-                        conflicts: conflicts.try_into().unwrap_or(u32::MAX),
-                    })
+                merged.map(|(bytes, conflicts)| Merged {
+                    bytes,
+                    conflicts: conflicts.try_into().unwrap_or(u32::MAX),
+                })
             }),
         ))
     }
@@ -1185,8 +1184,8 @@ impl replicas::Guest for Module {
             let merge = merge.ok_or(Failure::UnknownType)?.ok_or_else(|| {
                 Failure::Malformed("this type merges whole values, with merge3".to_owned())
             })?;
-            let (content, conflicts) = merge([base, ours, theirs], organization, request_parts())
-                .await?;
+            let (content, conflicts) =
+                merge([base, ours, theirs], organization, request_parts()).await?;
             Ok(MergedParts {
                 content,
                 conflicts: conflicts.try_into().unwrap_or(u32::MAX),
@@ -1212,8 +1211,7 @@ impl replicas::Guest for Module {
                 commits,
                 organization,
             };
-            replay(content, journal, request_parts())
-                .await
+            replay(content, journal, request_parts()).await
         })
     }
 

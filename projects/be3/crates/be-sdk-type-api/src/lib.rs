@@ -296,7 +296,10 @@ pub mod types {
         UnknownType,
         Malformed(String),
         /// Content it was handed to merge does not read.
-        Unread { why: String, misread: Misread },
+        Unread {
+            why: String,
+            misread: Misread,
+        },
     }
 
     /// What keeps a replica's edits out of the journal (`status.unjournaled`),
