@@ -304,11 +304,7 @@ fn DockTitleButton(
                 (false, false) => Material::None,
             });
             view! {
-                <FocusRing
-                    focused
-                    radius=Radius::Full
-                    offset={Stroke::Custom(-Stroke::Focus.px())}
-                >
+                <FocusRing focused radius=Radius::Full offset={Stroke::Custom(-Stroke::Focus.px())}>
                     <Pane
                         material
                         hovered

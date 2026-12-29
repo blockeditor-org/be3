@@ -8,8 +8,8 @@ fn a_press_outside_a_frame_that_clips_reaches_nothing_it_holds() {
     let _root = crate::reactive::RootScope::new();
     let pressed = create_signal(0);
     let document = build_node(move || {
-        let press = crate::styled::Press::new()
-            .on_click(move || pressed.update(|pressed| *pressed += 1));
+        let press =
+            crate::styled::Press::new().on_click(move || pressed.update(|pressed| *pressed += 1));
         view! {
             <List direction=Direction::Vertical align=Align::Start spacing=0.0>
                 <Frame clip=true radius=10.0 width=40.0 height=40.0>

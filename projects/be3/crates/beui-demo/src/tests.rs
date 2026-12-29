@@ -298,7 +298,7 @@ fn a_bar_of_many_tools(chosen: bool) -> DocumentTest {
     };
     use beui::dock_host::styled::DockHost;
     use beui::icons::ICON_X;
-    use beui::primitives::Frame;
+    use beui::styled::Frame;
     use beui::reactive::*;
     use beui::styled::ToggleButton;
 
@@ -309,7 +309,7 @@ fn a_bar_of_many_tools(chosen: bool) -> DocumentTest {
     let document = build(move || {
         let layout = DockingLayout::<u64>::new();
         view! {
-            <DockHost>
+            <Root><DockHost>
                 <Docking layout focus=STAGE>
                     <DockPane id="stage">
                         <DockTab id=STAGE title="Stage">
@@ -337,7 +337,7 @@ fn a_bar_of_many_tools(chosen: bool) -> DocumentTest {
                         </DockBarSurface>
                     </DockBar>
                 </Docking>
-            </DockHost>
+            </DockHost></Root>
         }
     });
     let mut test = DocumentTest::new(document, size);

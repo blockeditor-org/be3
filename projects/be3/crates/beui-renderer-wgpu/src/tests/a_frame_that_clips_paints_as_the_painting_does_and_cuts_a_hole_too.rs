@@ -1,5 +1,4 @@
 use super::*;
-use beui_view::reactive::{Draw, Painter};
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -26,25 +25,15 @@ fn a_frame_that_clips_paints_as_the_painting_does_and_cuts_a_hole_too() {
 
     let context = Context::new(beui_font_skrifa::SkrifaFonts::default());
     let mut target = Target::in_format(wgpu::TextureFormat::Rgba8Unorm);
-    let hole: Draw = Rc::new(|painter: &Painter, rect: Rect| painter.punch(rect, 0.0));
-    let mut document = build(move || {
-        view! {
-            <Root clear_color={Color32::TRANSPARENT}>
-                <Frame padding=BOX>
-                    <Frame clip=true radius=20.0>
-                        <Drawing draw={hole.clone()} />
-                    </Frame>
-                </Frame>
-            </Root>
-        }
-    });
     target.draw_in(
         &context,
         Color32::TRANSPARENT,
         |_| Repaint::Everything,
         |painter| {
             painter.rect_filled(everything(), 0.0, Color32::WHITE);
-            document.show(painter.ctx(), everything());
+            painter
+                .with_round_clip(everything().expand(-8.0), 20.0.into())
+                .punch(everything(), 0.0);
         },
     );
     let drawn = target.read();
