@@ -6,7 +6,7 @@ use std::rc::{Rc, Weak};
 use std::sync::{Arc, OnceLock};
 
 use be_lib_glass::{
-    Glass, GlassLook, GlassPane, GlassSlab, Laid, Picture, REACH, SPILL, disjoint, pixels,
+    Eye, Glass, GlassLook, GlassPane, GlassSlab, Laid, Picture, REACH, SPILL, disjoint, pixels,
 };
 use be_lib_layers::Layer;
 use be_lib_texture_quad::{Bound, Pipelines, Quad, Quads};
@@ -221,9 +221,13 @@ impl Glazed {
             .as_ref()
             .is_none_or(|(laid, of, at)| (*of, *at) != (size, scale) || !glass.laid(laid))
         {
+            let eye = Eye {
+                size: at.screen / scale,
+                pixels_per_point: scale,
+            };
             let slabs: Vec<GlassSlab> = layers
                 .iter()
-                .filter_map(|(layer, shown)| Some(shown.glass()?.of(layer, scale).slab.clone()))
+                .filter_map(|(layer, shown)| Some(shown.glass()?.of(layer, eye).slab.clone()))
                 .collect();
             self.laid = Some((glass.lay(&slabs, size, scale), size, scale));
         }
@@ -311,6 +315,23 @@ pub(crate) fn is_glass(layer: &Layer) -> bool {
     upright && glass.is_some_and(looks)
 }
 
+/// `clip`, which shows panes within `bounds`, with room for the sides of those it doesn't cut off.
+fn with_sides(clip: Rect, bounds: Rect, eye: Eye) -> Rect {
+    let seen = eye.sees(bounds);
+    let low = |clip: f32, pane: f32, seen: f32| if clip <= pane { clip.min(seen) } else { clip };
+    let high = |clip: f32, pane: f32, seen: f32| if clip >= pane { clip.max(seen) } else { clip };
+    Rect::from_min_max(
+        pos2(
+            low(clip.min.x, bounds.min.x, seen.min.x),
+            low(clip.min.y, bounds.min.y, seen.min.y),
+        ),
+        pos2(
+            high(clip.max.x, bounds.max.x, seen.max.x),
+            high(clip.max.y, bounds.max.y, seen.max.y),
+        ),
+    )
+}
+
 /// The glass of a layer that `is_glass`, read from its panes once, the first time it is asked for.
 #[derive(Clone, Default)]
 pub(crate) struct Cut(Rc<OnceCell<Slabbed>>);
@@ -318,41 +339,51 @@ pub(crate) struct Cut(Rc<OnceCell<Slabbed>>);
 /// A layer's glass, in the window's points.
 struct Slabbed {
     slab: GlassSlab,
-    /// Where what is under it shows through it, in a window drawn at this many pixels a point.
+    /// Where what is under it shows through it to this eye.
     sees: Vec<Rect>,
-    scale: f32,
+    eye: Eye,
 }
 
 impl Cut {
-    fn of(&self, layer: &Layer, scale: f32) -> &Slabbed {
+    fn of(&self, layer: &Layer, eye: Eye) -> &Slabbed {
         self.0.get_or_init(|| {
-            let slab = GlassSlab {
-                panes: be_lib_glass::panes(layer.panes(be_lib_glass::NAME)).collect(),
+            let mut slab = GlassSlab {
+                panes: be_lib_glass::panes(layer.panes(be_lib_glass::NAME)),
                 clip: layer.bounds(),
                 opacity: layer.opacity.clamp(0.0, 1.0),
             };
-            let seen = slab.sees(scale).into_iter();
+            slab.clip = with_sides(slab.clip, slab.bounds(), eye);
+            let scale = eye.pixels_per_point.recip();
             Slabbed {
-                sees: seen.map(|part| part.scaled(scale.recip())).collect(),
+                sees: slab
+                    .sees(eye)
+                    .iter()
+                    .map(|part| part.scaled(scale))
+                    .collect(),
                 slab,
-                scale,
+                eye,
             }
         })
     }
 
-    /// Whether it is of a window drawn at `scale`, as far as it is of any yet.
-    pub(super) fn fits(&self, scale: f32) -> bool {
-        self.0.get().is_none_or(|cut| cut.scale == scale)
+    /// Whether it is as `eye` sees it, as far as it is of any yet.
+    pub(super) fn fits(&self, eye: Eye) -> bool {
+        self.0.get().is_none_or(|cut| cut.eye == eye)
+    }
+
+    /// All that shows of it, in the window's points.
+    pub(super) fn bounds(&self, layer: &Layer, eye: Eye) -> Rect {
+        self.of(layer, eye).slab.clip
     }
 }
 
 /// `damage` under the glass `layer`, and where it shows through it, in the window's points.
-pub(super) fn through_glass(damage: Region, layer: &Layer, glass: &Cut, scale: f32) -> Region {
+pub(super) fn through_glass(damage: Region, layer: &Layer, glass: &Cut, eye: Eye) -> Region {
     if damage.is_empty() {
         return damage;
     }
     let mut shows = damage;
-    for part in &glass.of(layer, scale).sees {
+    for part in &glass.of(layer, eye).sees {
         for changed in damage.rects() {
             shows.add(part.intersect(changed.expand(REACH)));
         }
@@ -367,9 +398,9 @@ pub(super) fn through_glass(damage: Region, layer: &Layer, glass: &Cut, scale: f
 pub(super) fn changed_glass(
     (was, old): (&Layer, &Cut),
     (layer, new): (&Layer, &Cut),
-    scale: f32,
+    eye: Eye,
 ) -> Option<Vec<Rect>> {
-    let (old, new) = (&old.of(was, scale).slab, &new.of(layer, scale).slab);
+    let (old, new) = (&old.of(was, eye).slab, &new.of(layer, eye).slab);
     let frost = |slab: &GlassSlab| {
         slab.panes
             .iter()
@@ -381,7 +412,7 @@ pub(super) fn changed_glass(
     }
     let only = |here: &[GlassPane], there: &[GlassPane], clip: Rect| -> Vec<Rect> {
         let changed = here.iter().filter(|pane| !there.contains(pane));
-        let changed = changed.map(|pane| pane.rect.expand(SPILL).intersect(clip));
+        let changed = changed.map(|pane| eye.sees(pane.rect).expand(SPILL).intersect(clip));
         changed.collect()
     };
     let clip = old.clip.union(new.clip);

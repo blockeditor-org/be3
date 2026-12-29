@@ -1,7 +1,9 @@
-use be_lib_glass_look::{GlassLook, GlassStain, NAME};
+use be_lib_glass_look::{GlassHang, GlassLook, GlassStain, NAME};
 use beui_view::primitives;
 use beui_view::reactive::NodeId;
-use beui_view::reactive::{Child, Get, Prop, component, resolve_color, view};
+use beui_view::reactive::{
+    Child, Get, Prop, component, provide_context, resolve_color, use_context, view,
+};
 use beui_view::types::{Align2, Color32, Effect, EffectPart, Sides, ThemeKind};
 
 use crate::frame::{
@@ -19,7 +21,8 @@ pub enum Material {
     None,
     /// What content lies on, in the content's own background. Only its edges are glass.
     Plate,
-    /// The empty rest of a title bar or a bar, with its grip and its tools.
+    /// The empty rest of a title bar or a bar, with its grip: clear, so nothing to be read is
+    /// written on it.
     Bar,
     /// Tabs.
     Chrome,
@@ -30,33 +33,34 @@ pub enum Material {
     /// What closes a window.
     Danger,
     /// What lies between the pieces a frame holds: its fill shows there where they are not glass,
-    /// and where they are, whatever is behind them all shows faintly through it.
+    /// and where they are, whatever is behind them all.
     Seam,
+    /// The line between two pieces of the pane it lies in, which it cuts.
+    Cut,
 }
 
 const NO_LIGHT: [f32; 3] = [0.0; 3];
-/// How far every face that is written on scatters what is behind it: far enough that no letter or thin
-/// line there keeps its shape beside those on the glass.
-const FROST: f32 = 0.16;
-/// How much of a seam's fill stays over what shows between panes, so that a bright page is no brighter
-/// there than the panes' own edges.
-const SEAM_SHADE: f32 = 0.8;
+/// How far a face that is written on scatters what is behind it, and that of a menu.
+const FROST: f32 = 0.085;
+const PANEL_FROST: f32 = 0.16;
 /// How much of each colour glass takes from light along its way through, at full strength.
 const TINT: [f32; 3] = [0.70, 0.19, 0.035];
 const TINT_IN_DARK: f32 = 1.34;
 /// Full strength would outline each piece in dark blue over a light plain colour.
 const TINT_IN_LIGHT: f32 = 0.4;
+/// How much of its edges' colour glass has at the full tint.
+const EDGE_STRENGTH: f32 = 0.65;
 
 fn luminance([red, green, blue]: [f32; 3]) -> f32 {
     0.2126 * red + 0.7152 * green + 0.0722 * blue
 }
 
-fn plus(light: [f32; 3], more: f32) -> [f32; 3] {
-    light.map(|light| light + more)
+fn plus(light: [f32; 3], more: [f32; 3]) -> [f32; 3] {
+    std::array::from_fn(|channel| light[channel] + more[channel])
 }
 
 impl Material {
-    pub const ALL: [Material; 7] = [
+    pub const ALL: [Material; 8] = [
         Material::Plate,
         Material::Bar,
         Material::Chrome,
@@ -64,6 +68,7 @@ impl Material {
         Material::Panel,
         Material::Danger,
         Material::Seam,
+        Material::Cut,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -76,6 +81,7 @@ impl Material {
             Material::Panel => "panel",
             Material::Danger => "danger",
             Material::Seam => "seam",
+            Material::Cut => "cut",
         }
     }
 
@@ -85,7 +91,7 @@ impl Material {
             (Material::None, _) => ColorRole::None,
             (Material::Plate, _) => ColorRole::Background,
             (Material::Active, _) => ColorRole::AccentSoft,
-            (Material::Seam, _) => ColorRole::Border,
+            (Material::Seam | Material::Cut, _) => ColorRole::Border,
             (Material::Danger, true) => ColorRole::DangerSoft,
             (Material::Chrome | Material::Panel, true) => ColorRole::State(StateShade::Hover),
             (Material::Bar | Material::Chrome | Material::Panel | Material::Danger, _) => {
@@ -102,15 +108,24 @@ impl Material {
         hovered: bool,
         background: [u8; 3],
         reach: Sides,
+        over_page: bool,
     ) -> Option<EffectPart> {
         match self {
             _ if !has_glass(kind) => None,
             Material::None => None,
-            Material::Seam => Some(EffectPart::Gap { shade: SEAM_SHADE }),
-            _ => Some(EffectPart::Pane {
-                params: self.look(kind, hovered, background).params().into(),
-                reach,
-            }),
+            Material::Seam => Some(EffectPart::Gap { shade: 0.0 }),
+            _ => {
+                let mut look = self.look(kind, hovered, background);
+                look.hang = match (over_page, self) {
+                    (false, _) => GlassHang::Behind,
+                    (true, Material::Panel) => GlassHang::Page(PANEL_OVER_PAGE),
+                    (true, _) => GlassHang::Page(BAR_OVER_PAGE),
+                };
+                Some(EffectPart::Pane {
+                    params: look.params().into(),
+                    reach,
+                })
+            }
         }
     }
 
@@ -122,25 +137,35 @@ impl Material {
         let plate = (self == Material::Plate).then_some(background);
         // `held` counts on these: what is written on a pane is to be readable over any page.
         let stain = match (self, light) {
-            (Material::Active, false) => GlassStain::AtMost(0.012),
-            (_, false) => GlassStain::AtMost(0.018),
-            (Material::Active, true) => GlassStain::AtLeast(0.60),
-            (_, true) => GlassStain::AtLeast(0.57),
-        };
-        // An OLED theme's glass adds light only where something is chosen, pressed or dangerous,
-        // so that over black it is black.
-        let glow = match (self, light, oled) {
-            (Material::Active, false, true) => [0.032; 3],
-            (Material::Active, false, false) => [0.015, 0.027, 0.060],
-            (Material::Active, true, _) => [0.10; 3],
-            (Material::Danger, false, _) => [0.14, 0.012, 0.016],
-            (Material::Danger, true, _) => [0.10, 0.0, 0.0],
-            (Material::Chrome | Material::Panel, false, false) => [0.011, 0.016, 0.026],
-            _ => NO_LIGHT,
+            (Material::Active | Material::Bar | Material::Plate, false) => {
+                GlassStain::AtMost(0.075)
+            }
+            (Material::Panel, false) => GlassStain::AtMost(0.085),
+            (_, false) => GlassStain::AtMost(0.105),
+            (Material::Bar | Material::Plate, true) => GlassStain::None,
+            (Material::Panel, true) => GlassStain::AtLeast(0.44),
+            (Material::Active, true) => GlassStain::AtLeast(0.58),
+            (_, true) => GlassStain::AtLeast(0.40),
         };
         let grey = |color: [f32; 3]| match oled {
             true => [luminance(color); 3],
             false => color,
+        };
+        // An OLED theme's glass adds light only where something is chosen, pressed or dangerous,
+        // so that over black it is black.
+        let glow = match (self, light, oled) {
+            (Material::Danger, _, _) if hovered => [0.40, 0.03, 0.035],
+            (Material::Danger, false, _) => [0.14, 0.012, 0.016],
+            (Material::Active, false, true) => [0.032; 3],
+            (Material::Active, false, false) => [0.030, 0.052, 0.110],
+            (Material::Active, true, _) => [0.10; 3],
+            (Material::Chrome | Material::Panel, false, false) => [0.011, 0.016, 0.026],
+            _ => NO_LIGHT,
+        };
+        let lit = match (self, light) {
+            (Material::Chrome | Material::Panel, true) if hovered => [0.06; 3],
+            (Material::Chrome | Material::Panel, false) if hovered => grey([0.022, 0.030, 0.045]),
+            _ => NO_LIGHT,
         };
         let edge = match self {
             Material::Danger => [0.98, 0.18, 0.22],
@@ -151,41 +176,63 @@ impl Material {
         GlassLook {
             plate,
             stain,
-            glow: match self.fill(hovered) == self.fill(false) {
-                true => glow,
-                false => plus(glow, if light { 0.09 } else { 0.018 }),
-            },
+            glow: plus(glow, lit),
             frost: match self {
-                Material::Plate => 0.0,
+                Material::Plate | Material::Bar => 0.0,
+                Material::Panel => PANEL_FROST,
                 _ => FROST,
             },
             edge,
+            edge_strength: EDGE_STRENGTH * strength,
             absorption: grey(absorption),
+            passes: match self {
+                Material::Danger => [1.0, 0.45, 0.48],
+                _ => [1.0; 3],
+            },
+            around: background.map(|channel| (f32::from(channel) / 255.0).powf(2.2)),
+            hang: GlassHang::Behind,
+            cut: self == Material::Cut,
             reflects: !oled,
         }
     }
 }
+
+/// What the panes built here hang over, where that is not what lies behind their window.
+#[derive(Clone, Copy)]
+struct OverPage;
+
+/// Says of what the component holds, and of what opens from it, that its panes hang over their own
+/// window's page.
+pub fn provide_over_page() {
+    provide_context(OverPage);
+}
+
+/// How many thicknesses of glass over its page a bar hangs, and a menu, which clears the bar.
+const BAR_OVER_PAGE: f32 = 0.5;
+const PANEL_OVER_PAGE: f32 = 2.4;
 
 /// Whether a theme has glass, where its window's host draws glass: e-paper would only smear it.
 pub const fn has_glass(kind: ThemeKind) -> bool {
     !matches!(kind, ThemeKind::EPaper)
 }
 
-/// The brightest a dark theme's glass is over white, and the darkest a light one's is over black.
-const DARK_AT_MOST: f32 = 0.062;
-const LIGHT_AT_LEAST: f32 = 0.505;
-/// The least contrast text may have to be read (WCAG's AA).
-const READABLE: f32 = 4.5;
+/// The brightest a dark theme's glass that is written on gets over any page, and the darkest a
+/// light one's does.
+const DARK_AT_MOST: f32 = 0.157;
+const LIGHT_AT_LEAST: f32 = 0.39;
+/// The least contrast text may have to be read, and an icon to be seen (WCAG's AA).
+pub const READABLE: f32 = 4.5;
+pub const SEEN: f32 = 3.0;
 
-/// `color` as text on a piece of a window's frame is drawn in it: as it is where it can be read on
-/// glass over any page, and else as much lighter or darker as that takes. It is the same where the
-/// piece is not glass.
-pub fn held(color: Color32, kind: ThemeKind) -> Color32 {
+/// `color` as what is written on a piece of a window's frame is drawn in it: as it is where it has
+/// `least` contrast to glass over any page, and else as much lighter or darker as that takes. It is
+/// the same where the piece is not glass.
+pub fn held(color: Color32, kind: ThemeKind, least: f32) -> Color32 {
     let light = luminance(linear(color));
     let (toward, wanted) = match kind {
         ThemeKind::EPaper => return color,
-        ThemeKind::Dark | ThemeKind::OledDark => (1.0, (DARK_AT_MOST + 0.05) * READABLE - 0.05),
-        ThemeKind::Light => (0.0, (LIGHT_AT_LEAST + 0.05) / READABLE - 0.05),
+        ThemeKind::Dark | ThemeKind::OledDark => (1.0, (DARK_AT_MOST + 0.05) * least - 0.05),
+        ThemeKind::Light => (0.0, (LIGHT_AT_LEAST + 0.05) / least - 0.05),
     };
     let short = (wanted - light) / (toward - light);
     if !(short > 0.0) {
@@ -244,6 +291,7 @@ pub fn Pane(
     children: Option<Child>,
 ) -> NodeId {
     let theme = use_theme();
+    let over_page = use_context::<OverPage>().is_some();
     let fill = fill_color(
         Prop::dynamic(move || material.get().fill(hovered.get())),
         theme,
@@ -254,9 +302,13 @@ pub fn Pane(
         }
         let [red, green, blue, _] = resolve_color(theme.background.get()).to_array();
         let background = [red, green, blue];
-        let part = material
-            .get()
-            .part(theme.kind.get(), hovered.get(), background, reach.get())?;
+        let part = material.get().part(
+            theme.kind.get(),
+            hovered.get(),
+            background,
+            reach.get(),
+            over_page,
+        )?;
         Some(Effect { name: NAME, part })
     });
     let border = border_outline(border, theme);

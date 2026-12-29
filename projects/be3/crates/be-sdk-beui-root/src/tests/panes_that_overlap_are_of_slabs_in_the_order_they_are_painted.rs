@@ -39,6 +39,12 @@ fn panes_that_overlap_are_of_slabs_in_the_order_they_are_painted() {
         [(0, 0, 0); 2],
         "what a pane holds is of its slab"
     );
+    let line = across(5.5, 4.5);
+    assert_eq!(
+        slabs(&[(&[0, 2], across(0.0, 40.0)), (&[0, 2, 0], line)], &pages),
+        [(1, 0, 0); 2],
+        "however thin it is"
+    );
     assert_eq!(
         slabs(
             &[(&[0, 2], across(0.0, 9.0)), (&[0, 3], across(9.0, 40.0))],

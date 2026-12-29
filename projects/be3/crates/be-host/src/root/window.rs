@@ -34,6 +34,7 @@ use super::{SHOWN, WindowRoot};
 
 mod glass;
 
+use be_lib_glass::Eye;
 #[cfg(test)]
 pub(crate) use glass::is_glass;
 pub(crate) use glass::{Cut, Glazed, Glazier};
@@ -101,6 +102,8 @@ struct Composited {
     drawing: Option<GpuDrawing>,
     /// What the drawing keeps while there is glass among `drawn`.
     glazed: Rc<RefCell<Glazed>>,
+    /// What it was last shown to.
+    eye: Eye,
 }
 
 /// A window the root opened, while it is open.
@@ -721,7 +724,10 @@ impl Surfaces {
         self.main.show(
             self.shown.concat(),
             (&self.paintings, &self.display, &self.glazier),
-            document.pixels_per_point(),
+            Eye {
+                size: document.viewport_rect().size(),
+                pixels_per_point: document.pixels_per_point(),
+            },
             document,
         );
     }
@@ -749,7 +755,10 @@ impl Surfaces {
             opened.composited.borrow_mut().show(
                 layers,
                 drawing,
-                opened.pixels_per_point.get().unwrap_or(own),
+                Eye {
+                    size: opened.size.get_untracked(),
+                    pixels_per_point: opened.pixels_per_point.get().unwrap_or(own),
+                },
                 document,
             );
         }
@@ -963,11 +972,15 @@ impl Composited {
             drawn: Rc::default(),
             drawing: None,
             glazed: Rc::default(),
+            eye: Eye {
+                size: beui::Vec2::ZERO,
+                pixels_per_point: 1.0,
+            },
         }
     }
 
-    /// Shows `layers` in its window, drawn at `pixels_per_point`, redrawing only where they changed
-    /// what it shows.
+    /// Shows `layers` in its window, which `eye` sees, redrawing only where they changed what
+    /// it shows.
     fn show(
         &mut self,
         mut layers: Vec<(Layer, Shown)>,
@@ -976,18 +989,19 @@ impl Composited {
             &be_wasm_host::Display,
             &Rc<Glazier>,
         ),
-        pixels_per_point: f32,
+        eye: Eye,
         document: &mut beui::native::Document,
     ) {
         // Where the frame changed what the window shows: each layer whose place or texture
         // changed, where it was and where it is, and of a texture presented again in its place
         // what that present changed. Layers in the order they were in are redrawn there alone,
         // so an app's frame recomposites what it drew of its own layer and not the whole window.
-        keep_glass(&self.drawn.borrow(), &mut layers, pixels_per_point);
-        let damage = changed_area(&self.drawn.borrow(), &layers, pixels_per_point);
+        keep_glass(&self.drawn.borrow(), &mut layers, eye);
+        let damage = changed_area(&self.drawn.borrow(), &layers, eye);
         if !slabs(&self.drawn.borrow()).eq(slabs(&layers)) {
             self.glazed.borrow_mut().moved();
         }
+        self.eye = eye;
         // Kept even when nothing shows anew: a present that changed nothing is still the one the
         // next present's changes follow, which would otherwise redraw its layer whole.
         *self.drawn.borrow_mut() = layers;
@@ -1015,8 +1029,8 @@ impl Composited {
     /// Draws the glass it shows anew.
     fn glaze(&mut self, document: &mut beui::native::Document) {
         let mut damage = beui::native::Region::NOTHING;
-        for (layer, _) in slabs(&self.drawn.borrow()) {
-            damage = damage.union(around(layer.bounds()));
+        for (layer, glass) in glass(&self.drawn.borrow()) {
+            damage = damage.union(around(glass.bounds(layer, self.eye)));
         }
         if let Some(drawing) = self.drawing.as_ref().filter(|_| !damage.is_empty()) {
             self.draw(Some(drawing.redrawn(damage)), document);
@@ -1183,16 +1197,12 @@ pub(crate) enum Change {
 }
 
 /// Hands on the glass read for `drawn` to those of `layers` that are as they were.
-pub(super) fn keep_glass(
-    drawn: &[(Layer, Shown)],
-    layers: &mut [(Layer, Shown)],
-    pixels_per_point: f32,
-) {
+pub(super) fn keep_glass(drawn: &[(Layer, Shown)], layers: &mut [(Layer, Shown)], eye: Eye) {
     for (layer, shown) in layers {
         let Shown::Glass(cut) = shown else { continue };
         let was = drawn.iter().find(|(was, _)| was.id == layer.id);
         if let Some((was, Shown::Glass(read))) = was
-            && read.fits(pixels_per_point)
+            && read.fits(eye)
             && looks_as(layer, was)
         {
             *cut = read.clone();
@@ -1200,15 +1210,14 @@ pub(super) fn keep_glass(
     }
 }
 
-/// Where showing `layers` in place of `drawn` changes a window drawn at `pixels_per_point`, in its
-/// points: each layer that came, went or moved, where it was and where it is, and of each in its
+/// Where showing `layers` in place of `drawn` changes a window `eye` sees, in its points: each layer that came, went or moved, where it was and where it is, and of each in its
 /// place what it shows anew (`Shown::change`). Glass shows anew what changed under it near it. None
 /// when the layers of both are not in the same order, or either is empty, which redraws the whole
 /// window.
 pub(crate) fn changed_area(
     drawn: &[(Layer, Shown)],
     layers: &[(Layer, Shown)],
-    pixels_per_point: f32,
+    eye: Eye,
 ) -> Option<beui::native::Region> {
     if drawn.is_empty() != layers.is_empty() {
         return None;
@@ -1221,7 +1230,7 @@ pub(crate) fn changed_area(
     let mut gone = drawn.iter().peekable();
     let mut leave = |damage: &mut beui::native::Region, relaid: &mut bool| {
         while let Some((was, showed)) = gone.next_if(|(was, _)| !held(layers, was.id)) {
-            *damage = damage.union(around(was.bounds()));
+            *damage = damage.union(around(showed.bounds(was, eye)));
             *relaid |= showed.glass().is_some();
         }
         gone.next()
@@ -1232,16 +1241,16 @@ pub(crate) fn changed_area(
             false => None,
         };
         if let Some(glass) = shown.glass() {
-            damage = through_glass(damage, layer, glass, pixels_per_point);
+            damage = through_glass(damage, layer, glass, eye);
             if relaid {
-                damage = damage.union(around(layer.bounds()));
+                damage = damage.union(around(shown.bounds(layer, eye)));
             }
         }
         relaid |=
             was.is_some_and(|(_, showed)| showed.glass().is_some()) != shown.glass().is_some();
         damage = match was {
-            Some(was) => changed_layer(damage, was, (layer, shown), pixels_per_point),
-            None => damage.union(around(layer.bounds())),
+            Some(was) => changed_layer(damage, was, (layer, shown), eye),
+            None => damage.union(around(shown.bounds(layer, eye))),
         };
     }
     leave(&mut damage, &mut relaid);
@@ -1253,26 +1262,26 @@ fn changed_layer(
     damage: beui::native::Region,
     (was, showed): &(Layer, Shown),
     (layer, shown): (&Layer, &Shown),
-    pixels_per_point: f32,
+    eye: Eye,
 ) -> beui::native::Region {
     if !looks_as(layer, was) {
         if let (Some(old), Some(new)) = (showed.glass(), shown.glass())
-            && let Some(parts) = changed_glass((was, old), (layer, new), pixels_per_point)
+            && let Some(parts) = changed_glass((was, old), (layer, new), eye)
         {
             return parts
                 .into_iter()
                 .fold(damage, |damage, part| damage.union(around(part)));
         }
         return damage
-            .union(around(was.bounds()))
-            .union(around(layer.bounds()));
+            .union(around(showed.bounds(was, eye)))
+            .union(around(shown.bounds(layer, eye)));
     }
     // Where it is drawn, on whole pixels: a part of it shows nowhere else.
-    let within =
-        be_lib_glass::pixels(layer.bounds(), pixels_per_point).scaled(pixels_per_point.recip());
+    let scale = eye.pixels_per_point;
+    let within = be_lib_glass::pixels(layer.bounds(), scale).scaled(scale.recip());
     match shown.change(showed) {
         Change::Nothing => damage,
-        Change::Whole => damage.union(around(layer.bounds())),
+        Change::Whole => damage.union(around(shown.bounds(layer, eye))),
         Change::Parts(parts) => parts.into_iter().fold(damage, |damage, part| {
             // A surface pixel shown scaled up blends into its neighbours' pixels
             // (bilinear sampling), as far as a surface pixel reaches in the window:
@@ -1424,6 +1433,15 @@ impl Shown {
         }
     }
 
+    /// Where `layer`, which shows it, may draw, in the window's points: glass past its panes too,
+    /// where `eye` sees its sides.
+    fn bounds(&self, layer: &Layer, eye: Eye) -> beui::Rect {
+        match self.glass() {
+            Some(glass) => glass.bounds(layer, eye),
+            None => layer.bounds(),
+        }
+    }
+
     /// What it shows anew since `was`: nothing for the same present or picture, what a present
     /// changed of the one drawn just before it, and all of it otherwise. Presents are told apart
     /// by their serials, not their textures, since a surface alternates between two.
@@ -1517,13 +1535,15 @@ pub(super) struct ShownLayers {
 }
 
 /// The layers of glass among `layers`.
+fn glass(layers: &[(Layer, Shown)]) -> impl Iterator<Item = (&Layer, &Cut)> {
+    let layers = layers.iter();
+    layers.filter_map(|(layer, shown)| Some((layer, shown.glass()?)))
+}
+
 fn slabs(
     layers: &[(Layer, Shown)],
 ) -> impl Iterator<Item = (&Layer, &be_lib_ui_types::effect::EffectSlab)> {
-    let glass = layers
-        .iter()
-        .filter(|(_, shown)| matches!(shown, Shown::Glass(_)));
-    glass.filter_map(|(layer, _)| Some((layer, layer.effect.as_ref()?)))
+    glass(layers).filter_map(|(layer, _)| Some((layer, layer.effect.as_ref()?)))
 }
 
 impl ShownLayers {
