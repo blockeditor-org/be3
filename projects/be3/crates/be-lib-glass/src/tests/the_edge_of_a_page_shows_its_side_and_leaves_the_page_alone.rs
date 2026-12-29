@@ -35,12 +35,21 @@ fn the_edge_of_a_page_shows_its_side_and_leaves_the_page_alone() {
             "an edge at {left} is drawn at {changed:?}"
         );
         assert!(changed.contains(&seen), "{changed:?}");
-        for y in [0, SIZE.1 - 1] {
-            assert_eq!(
-                at(&drawn, left as u32, y),
-                at(&drawn, left as u32, SIZE.1 / 2),
-                "it goes on past the picture"
-            );
+        // The light changes a little on the way down, but the edge has no bevel at the picture's ends.
+        let near = |a: [u8; 4], b: [u8; 4]| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 8);
+        for (end, inner) in [(0, 3), (SIZE.1 - 1, SIZE.1 - 4)] {
+            for x in left as u32..left as u32 + 2 {
+                let (end, inner) = (at(&drawn, x, end), at(&drawn, x, inner));
+                assert!(
+                    near(end, inner),
+                    "it ends in the picture: {end:?}, {inner:?}"
+                );
+            }
+        }
+        // Nor do rows beside each other differ, as they would where rounding decides what a ray meets.
+        for (x, y) in (0..2).flat_map(|x| (1..SIZE.1).map(move |y| (left as u32 + x, y))) {
+            let (above, here) = (at(&drawn, x, y - 1), at(&drawn, x, y));
+            assert!(near(above, here), "at {x}, {y}: {above:?}, {here:?}");
         }
         let traced: f32 = slab.sees(EYE).iter().map(|part| part.width()).sum();
         assert!(traced <= 6.0, "{traced} points of it are traced");
