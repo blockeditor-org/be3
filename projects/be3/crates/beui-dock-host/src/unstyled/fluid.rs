@@ -936,19 +936,16 @@ impl State {
         }
     }
 
-    /// How large `tab`'s panel stays while a carry of the dock's own lasts: as it was last laid out, if
-    /// it was seen as that began or is in what is carried. Another, which a pane is left with, was
-    /// maybe last seen in a dock of another size.
+    /// How large `tab`'s panel stays while a carry of the dock's own lasts: as it was seen as that
+    /// began, or, behind another in its pane, as large as that one was.
     fn size_kept(&self, tab: TabId) -> Option<Vec2> {
         let mode = self.mode.get_untracked();
-        let carried = untrack(|| self.carried_entry());
-        let known = self.state.with_untracked(|state| {
-            state.is_shown(tab, mode)
-                || carried.is_some_and(|carried| state.entry_tabs(carried).contains(&tab))
-        });
-        let sizes = self.panel_sizes.value();
-        let size = sizes.borrow().get(&tab).copied();
-        size.filter(|_| known)
+        let seen = self.state.with_untracked(|state| {
+            let beside = || state.active_tab(state.locate(Entry::Tab(tab))?.0);
+            let seen = if state.is_shown(tab, mode) { Some(tab) } else { beside() };
+            seen.filter(|seen| state.is_shown(*seen, mode))
+        })?;
+        self.panel_sizes.with(|sizes| sizes.borrow().get(&seen).copied())
     }
 }
 
