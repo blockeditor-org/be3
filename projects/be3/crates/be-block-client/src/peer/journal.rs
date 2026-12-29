@@ -22,7 +22,8 @@ pub enum Submitted {
 impl<S: ObjectStore> Peer<S> {
     /// `sealing_key` for an edit: refused, as the server refuses the edit, where this account may
     /// no longer edit `block`, rather than have it wait for keys, which would not send it. One
-    /// for what stays on this `device` is `sealing_key_kept`'s.
+    /// for what stays on this `device` until a commit in the outbox holds it is
+    /// `sealing_key_kept`'s.
     async fn key_to_edit(&self, block: Uuid, device: bool) -> Result<Uuid, ClientError> {
         match self.sealing_key_for(block, device).await {
             Err(ClientError::Locked(key)) => match self.asked_summary(block).await {
@@ -46,7 +47,7 @@ impl<S: ObjectStore> Peer<S> {
         submission: Submission,
         online: bool,
     ) -> Result<Submitted, ClientError> {
-        let key = self.key_to_edit(block, false).await?;
+        let key = self.key_to_edit(block, !online).await?;
         let submission = Submission {
             payload: self.commits.vault().seal(key, &submission.payload)?,
             ..submission

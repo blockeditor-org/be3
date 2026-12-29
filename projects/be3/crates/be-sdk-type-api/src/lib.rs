@@ -473,7 +473,8 @@ pub mod host {
     pub enum Submitted {
         /// The server numbered it.
         Held,
-        /// Numbered in this device's own order, offline: the server lacks it
+        /// Numbered in this device's own order, offline or as the server refused
+        /// it from an account that may not edit the block: the server lacks it
         /// until a commit that holds it reaches it.
         Kept,
         /// The order lacks it: the server refused it for now (its journal is full,
@@ -483,10 +484,6 @@ pub mod host {
         /// server answered, say. Submitted again it might be numbered twice, so it
         /// waits until the replica opens again on what the order holds.
         Unanswered(String),
-        /// The server refused it because this account may not edit the block:
-        /// it never reaches the order, so the replica gives it up as one the
-        /// order passed over.
-        Refused(String),
     }
 
     pub trait Host {

@@ -1052,9 +1052,6 @@ impl Module {
                         Ok(be_sdk_type_api::host::Submitted::Unanswered(error)) => {
                             replica::Outcome::Unanswered(error)
                         }
-                        Ok(be_sdk_type_api::host::Submitted::Refused(error)) => {
-                            replica::Outcome::Refused(error)
-                        }
                         Err(error) => replica::Outcome::Unanswered(error.to_string()),
                     },
                 });
