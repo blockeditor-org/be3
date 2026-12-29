@@ -76,7 +76,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
     let focused_block = editor.focused().signal();
     let focused = create_memo(move || focused_block.with(focused_key));
 
-    // A container has no editor, so opening one (from quick open, a card or its row) reveals
+    // A container has no editor, so opening one (from Ctrl+K, a card or its row) reveals
     // it here, open, rather than in a tab: the shell reports it as the focus.
     let container = create_memo(move || {
         focused_block.with(|focused| {
