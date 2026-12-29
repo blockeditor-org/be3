@@ -34,7 +34,10 @@ fn a_large_folder_shows_its_files_a_part_at_a_time() {
         let document = fixture.test.document();
         let has = |id: String| document.find_test_id(&id).is_some();
         let file = |at: u128| has(format!("picker.folder.{}", Uuid::from_u128(0x0c00 + at)));
-        assert!(file(last) && !file(last + 1), "it shows the files to {last}");
+        assert!(
+            file(last) && !file(last + 1),
+            "it shows the files to {last}"
+        );
         has("picker.folder.more".to_owned())
     };
     assert!(ends_at(&fixture, 29), "and offers more");

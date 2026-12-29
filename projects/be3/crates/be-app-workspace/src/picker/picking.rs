@@ -251,7 +251,9 @@ impl Picker {
             action => action,
         };
         held.page.query = self.query.get_untracked();
-        held.page.found.clone_from(&self.state.value().found.borrow());
+        held.page
+            .found
+            .clone_from(&self.state.value().found.borrow());
         if let PickAction::Import | PickAction::CopyTemplate(..) | PickAction::Make(..) = action
             && held.filter.recent.is_some()
             && let Some(folder) = untrack(|| self.folder(&held))
