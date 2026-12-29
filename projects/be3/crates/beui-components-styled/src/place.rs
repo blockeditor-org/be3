@@ -2,6 +2,7 @@ use beui_view::reactive::*;
 use beui_view::types::Direction;
 
 use crate::button::{slab_row, title_row};
+use crate::frame::Radius;
 use crate::text::{provide_on_glass, use_text_room};
 use crate::tokens::{Size, Space};
 
@@ -42,6 +43,8 @@ pub(crate) enum Placed {
 /// Between a field's border and what shows of a button in it, which is pressed as high as the
 /// field is.
 pub(crate) const FIELD_INSET: Space = Space::Xs2;
+/// How round the corners of a floating window are, one of which the last piece of its title bar has.
+pub const WINDOW_RADIUS: Radius = Radius::Lg;
 /// The least space there is between two tools in a bar, which its pieces take in.
 pub const TOOL_GAP: Space = Space::Xs2;
 

@@ -1,6 +1,6 @@
 use beui_components_styled::Material;
 use beui_components_styled::material::{BarCorners, Pane};
-use beui_components_styled::place::{AtPlace, Place};
+use beui_components_styled::place::{AtPlace, Place, WINDOW_RADIUS};
 use beui_components_unstyled::MenuNode;
 use beui_view::types::AboveEmbeds;
 use beui_view::types::Overflow;
@@ -72,7 +72,6 @@ const GAP: Space = Space::Custom(Stroke::Hairline.px());
 const PLATE_REACH: f32 = 16.0;
 /// How far a shown tab reaches into its body's plate, to be one with it.
 const TAB_REACH: f32 = 8.0;
-const WINDOW_RADIUS: Radius = Radius::Lg;
 /// The rounding of the line around a floating window, a hairline outside.
 const WINDOW_LINE_RADIUS: Radius = Radius::Custom(WINDOW_RADIUS.px() + Stroke::Hairline.px());
 const SHOWN_TAB_RADIUS: Radius = Radius::Sm;
