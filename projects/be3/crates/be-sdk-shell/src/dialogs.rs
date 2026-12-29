@@ -24,7 +24,8 @@ use be_sdk_beui::beui::text::Phrase;
 use beui::{Align, Direction};
 
 const MEMBERS_HEIGHT: Size = Size::Custom(280.0);
-const SETTINGS_HEIGHT: f32 = 96.0;
+/// How tall a child's dialog is until the child has said.
+const FIRST_HEIGHT: f32 = 96.0;
 
 type ShareAct = Callback<ShareAction>;
 
@@ -41,11 +42,28 @@ pub(crate) enum OpenDialog {
 
 #[component]
 pub fn WorkspaceDialogs(workspace: Workspace) -> NodeId {
+    let settings = opened(&workspace, |dialog| match dialog {
+        OpenDialog::ArtifactSettings(block) => Some(SubregionContent::ArtifactSettings { block }),
+        _ => None,
+    });
+    let export = opened(&workspace, |dialog| match dialog {
+        OpenDialog::Export(block, request) => Some(SubregionContent::Export {
+            block,
+            exporter: request.exporter,
+            settings: request.settings,
+        }),
+        _ => None,
+    });
     view! {
         <List spacing=Space::None>
             <ShareDialog workspace={workspace} />
-            <ArtifactSettingsDialog workspace={workspace} />
-            <ExportDialog workspace />
+            <ChildDialog
+                workspace={workspace}
+                content={settings}
+                size=DialogSize::Large
+                id="artifact-settings.editor"
+            />
+            <ChildDialog workspace={workspace} content={export} id="export.editor" />
             <UnlinkDialog workspace />
             <UnreadableLayoutDialog workspace />
             <EndProgramDialog workspace />
@@ -86,7 +104,10 @@ fn UnreadableLayoutDialog(workspace: Workspace) -> NodeId {
     }
 }
 
-fn opened(workspace: &Workspace, of: fn(OpenDialog) -> Option<Uuid>) -> Memo<Option<Uuid>> {
+fn opened<T: Clone + PartialEq + 'static>(
+    workspace: &Workspace,
+    of: fn(OpenDialog) -> Option<T>,
+) -> Memo<Option<T>> {
     let dialog = workspace.dialog;
     create_memo(move || dialog.get().and_then(of))
 }
@@ -130,9 +151,8 @@ fn UnlinkDialog(workspace: Workspace) -> NodeId {
 /// Asks whether to end a program that stopped answering (`Workspace::ask_to_end_program`).
 #[component]
 fn EndProgramDialog(workspace: Workspace) -> NodeId {
-    let dialog = workspace.dialog;
-    let tab = create_memo(move || match dialog.get() {
-        Some(OpenDialog::EndProgram(tab)) => Some(tab),
+    let tab = opened(&workspace, |dialog| match dialog {
+        OpenDialog::EndProgram(tab) => Some(tab),
         _ => None,
     });
     // A program that answers again, or whose window closed, has nothing left to ask about.
@@ -184,20 +204,19 @@ fn EndProgramDialog(workspace: Workspace) -> NodeId {
     }
 }
 
+/// A dialog that a child draws: the host's or that of an app of its own (projects/be3/guides/apps/editor.md,
+/// "Exporting"). It is as tall as the child says, and closes once the child answers.
 #[component]
-fn ArtifactSettingsDialog(workspace: Workspace) -> NodeId {
+fn ChildDialog(
+    workspace: Workspace,
+    content: Memo<Option<SubregionContent>>,
+    #[prop(default = DialogSize::Small)] size: DialogSize,
+    id: &'static str,
+) -> NodeId {
     let tab = use_frame_anchor();
-    let block = opened(&workspace, |dialog| match dialog {
-        OpenDialog::ArtifactSettings(block) => Some(block),
-        _ => None,
-    });
-    let last = kept(block);
-    let placed = move || {
-        last.get()
-            .map(|block| SubregionContent::ArtifactSettings { block })
-    };
+    let placed = kept(content);
     let child = create_signal(None::<ChildId>);
-    let height = create_signal(SETTINGS_HEIGHT);
+    let height = create_signal(FIRST_HEIGHT);
     let answered = Callback::new(move |state: ChildState| {
         child.set(state.child);
         if let Some(size) = state.said.intrinsic {
@@ -207,69 +226,15 @@ fn ArtifactSettingsDialog(workspace: Workspace) -> NodeId {
             workspace.close_dialog();
         }
     });
+    let editor = workspace.editor();
     let dismiss = move || match child.get_untracked() {
-        Some(child) => Shell::of(workspace.editor()).dismiss_child(child),
+        Some(child) => Shell::of(editor).dismiss_child(child),
         None => workspace.close_dialog(),
     };
-    let editor = workspace.editor();
     view! {
         <DialogFrame
-            open={move || block.with(Option::is_some)}
-            size=DialogSize::Large
-            anchor={move || DialogAnchor::Rect(tab.get())}
-            on_dismiss={dismiss}
-        >||
-            <Frame height={move || Length::Size(Size::Custom(height.get()))}>
-                <Subregion
-                    editor={editor}
-                    placed={placed}
-                    mode=ChildMode::Live
-                    dialog=true
-                    @test_id={"artifact-settings.editor"}
-                    on_state={answered}
-                />
-            </Frame>
-        </DialogFrame>
-    }
-}
-
-/// The Export dialog of a block, which the app of the block's editor draws in the child it
-/// places (projects/be3/guides/apps/editor.md, "Exporting").
-#[component]
-fn ExportDialog(workspace: Workspace) -> NodeId {
-    let tab = use_frame_anchor();
-    let dialog = workspace.dialog;
-    let export = create_memo(move || match dialog.get() {
-        Some(OpenDialog::Export(block, request)) => Some((block, request)),
-        _ => None,
-    });
-    let last = kept(export);
-    let placed = move || {
-        last.get().map(|(block, request)| SubregionContent::Export {
-            block,
-            exporter: request.exporter,
-            settings: request.settings,
-        })
-    };
-    let child = create_signal(None::<ChildId>);
-    let height = create_signal(SETTINGS_HEIGHT);
-    let answered = Callback::new(move |state: ChildState| {
-        child.set(state.child);
-        if let Some(size) = state.said.intrinsic {
-            height.set(size.y.max(1.0));
-        }
-        if state.answer.is_some() {
-            workspace.close_dialog();
-        }
-    });
-    let dismiss = move || match child.get_untracked() {
-        Some(child) => Shell::of(workspace.editor()).dismiss_child(child),
-        None => workspace.close_dialog(),
-    };
-    let editor = workspace.editor();
-    view! {
-        <DialogFrame
-            open={move || export.with(Option::is_some)}
+            open={move || content.with(Option::is_some)}
+            size
             anchor={move || DialogAnchor::Rect(tab.get())}
             on_dismiss={dismiss}
         >||
@@ -281,7 +246,7 @@ fn ExportDialog(workspace: Workspace) -> NodeId {
                         mode=ChildMode::Live
                         dialog=true
                         radius={card::INNER_RADIUS.px()}
-                        @test_id={"export.editor"}
+                        @test_id={id}
                         on_state={answered}
                     />
                 </Frame>
