@@ -26,7 +26,7 @@ fn markdown_a_last_line_reads_as_if_a_newline_ended_it() {
     );
     assert_eq!(
         look("- [ ] ").2,
-        Some(ListMarker::Bullet),
-        "a box with nothing after it is GFM's text, as the parser reads it"
+        Some(ListMarker::Check(false)),
+        "and so is one nothing is written in yet"
     );
 }
