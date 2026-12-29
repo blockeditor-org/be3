@@ -412,8 +412,9 @@ impl EditorCore {
             .send_to_peers(None, to, M::ID, message.encoded());
     }
 
-    pub fn set_intrinsic_size(&self, size: Option<Vec2>) {
-        self.0.host.say(|said| said.intrinsic = size);
+    /// Says the size its content wants, once a view of it knows one.
+    pub fn set_intrinsic_size(&self, size: Vec2) {
+        self.0.host.say(|said| said.intrinsic = Some(size));
     }
 
     pub fn intrinsic_size(&self) -> Option<Vec2> {

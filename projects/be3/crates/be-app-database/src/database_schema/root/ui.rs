@@ -91,7 +91,7 @@ pub fn SchemaView(editor: Editor) -> NodeId {
             )
         });
         let height = ROW_HEIGHT * lines as f32 + SECTION_SPACING.px() * count as f32;
-        editor.set_intrinsic_size(Some(Vec2::new(INTRINSIC_WIDTH, height)));
+        editor.set_intrinsic_size(Vec2::new(INTRINSIC_WIDTH, height));
     });
 
     let add = move || {

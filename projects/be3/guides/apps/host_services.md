@@ -579,7 +579,7 @@ the block may ask to keep hosting it. What is kept lives in memory only: quittin
 
 The other end of the channel is an ordinary editor. An editor opened on a
 block whose access is Join opens with `opening-kind.join` (block, type), is
-given no content (`Opening::Join`, `EditorHost::joined`), and speaks
+given no content (`Opening::Join`, which shows `BeuiRoot::Join`), and speaks
 to whoever hosts the block: it hears `editor-event.channel` (`channel-event`:
 `open` with the hosting account, `closed`, `said`) and sends with the block
 command `tell-host`, which only a Join editor of its own block may send and

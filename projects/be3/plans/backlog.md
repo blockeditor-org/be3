@@ -368,3 +368,11 @@ Done when:
   off**: a canvas under a text is 48 points short until the drop. Knowing its size exactly needs a
   second measured wrapper around the tool bars, and a rule for bars that wrap in a narrow place, or
   the page is laid out again for each place. Done when: the page doesn't move as the tab is dropped.
+
+## 98. Work an editor nobody sees does
+
+- **No editor hears that it is hidden.** `Editor::visible` is there to stop such work by, and
+  be-app-boat stops asking its network by it, but it is `editor-context.presence`, which be-host-blocks
+  (`telling.rs`) sends as true for every editor for as long as it is open. An app asks on in a tab nobody
+  looks at, and others see the person as active there. Read, not seen. Done when: an editor in a hidden
+  tab hears it at once, though it gets no frame, and a host test shows that the boat asks nothing there.

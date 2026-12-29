@@ -56,7 +56,7 @@ pub fn PdfEditor(editor: Editor) -> NodeId {
 
     create_effect(move || {
         let size = shown.get().size();
-        editor.set_intrinsic_size(Some(size));
+        editor.set_intrinsic_size(size);
     });
 
     let page_label = create_memo(move || {

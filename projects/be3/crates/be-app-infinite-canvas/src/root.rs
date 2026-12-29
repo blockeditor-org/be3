@@ -225,6 +225,6 @@ fn report_intrinsic_size(editor: Editor, state: CanvasState) {
             }
             false => EMPTY_SIZE,
         };
-        editor.set_intrinsic_size(Some(size));
+        editor.set_intrinsic_size(size);
     });
 }

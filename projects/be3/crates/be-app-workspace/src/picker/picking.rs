@@ -8,7 +8,7 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::sheet_stands_at;
 use be_sdk_beui::{
     BlockInfo, BlockList, BlockParent, BlockQuery, ChildState, CreationProgress, DialogAnswer,
-    Editor, EditorHost, ImportedBlock, LiveExt,
+    Editor, EditorHost, ImportedBlock, LiveExt, OpenPicker,
 };
 use uuid::Uuid;
 
@@ -35,13 +35,12 @@ pub struct Picker {
 }
 
 impl Picker {
-    pub fn new(editor: Editor) -> Option<Self> {
-        let request = editor.host().picker()?;
+    pub fn new(editor: Editor, request: OpenPicker) -> Self {
         if let Some(height) = request.sheet {
             sheet_stands_at(height as f32);
         }
         let sheet = request.sheet.is_some();
-        Some(Self {
+        Self {
             state: store(State {
                 handles: RefCell::new(HashMap::new()),
                 roots: RefCell::new(None),
@@ -52,7 +51,7 @@ impl Picker {
             editor,
             held: create_signal(Some(Pick::new(request))),
             sheet,
-        })
+        }
     }
 
     pub(crate) fn editor(&self) -> Editor {

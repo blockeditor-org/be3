@@ -64,10 +64,10 @@ fn MapEditor(editor: Editor) -> NodeId {
     be_sdk_beui::beui::reactive::create_effect(move || {
         let aspect = crate::geo::region_aspect_ratio(region.get()).max(0.01);
         let _ = state.block_id();
-        editor.set_intrinsic_size(Some(match aspect >= 1.0 {
+        editor.set_intrinsic_size(match aspect >= 1.0 {
             true => Vec2::new(WORLD_POINTS, WORLD_POINTS / aspect),
             false => Vec2::new(WORLD_POINTS * aspect, WORLD_POINTS),
-        }));
+        });
     });
 
     editor.keep_fitted(|| Some(Fit::World));

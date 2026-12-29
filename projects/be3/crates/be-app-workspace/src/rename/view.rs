@@ -160,7 +160,7 @@ pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
         <RenameBody editor block look name known refused accept dismiss />
     };
     if sheet {
-        editor.set_intrinsic_size(Some(beui::vec2(0.0, SHEET_HEIGHT.px())));
+        editor.set_intrinsic_size(beui::vec2(0.0, SHEET_HEIGHT.px()));
     }
     match sheet {
         true => {
