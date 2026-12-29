@@ -44,6 +44,8 @@ fn an_apps_bar_dragged_beside_another_opens_one_panel_at_a_time() {
     host.run(&["move", "400,4", "in", &second]);
     host.run(&["up", "in", &second]);
     host.run(&["move", "700,300", "in", &second]);
+    // It glides there from the first display.
+    host.pause(1000);
     host.run(&["settle"]);
     let mut bars = second_shows(&mut host, "#desktop.bar.apps ");
     bars.sort_by(|one, other| one[1].total_cmp(&other[1]));
