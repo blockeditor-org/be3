@@ -127,7 +127,7 @@ pub fn DockBarEnd(
         let end = if last.get() { FIELD_END } else { Space::None };
         match bar.direction() {
             Direction::Horizontal => Padding::ZERO.right(end),
-            Direction::Vertical => Padding::symmetric(BAR_END, Space::None).bottom(end),
+            Direction::Vertical => Padding::symmetric(Space::Xs, Space::None).bottom(end),
         }
     });
     view! {

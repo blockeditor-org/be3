@@ -4,10 +4,11 @@ use beui_view::types::Overflow;
 
 use crate::form::in_form;
 use crate::list::List;
+use crate::place::Placed;
 use crate::scroll::Scroll;
 use crate::search_list::SearchField;
 use crate::sheet::AnchoredSheet;
-use crate::text::{Icon, Text, TextColor, use_text_room};
+use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, use_text_room};
 use crate::theme::{field_border, use_tap_height, use_theme};
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use beui_components_unstyled as unstyled;
@@ -24,6 +25,8 @@ const POPUP_PADDING: Space = Space::Sm;
 const OPTIONS_MAX_HEIGHT: Size = Size::Custom(240.0);
 const PADDING_HORIZONTAL: Space = Space::Md;
 const OPTION_PADDING_VERTICAL: Space = Space::Sm;
+/// On both sides of the value in an upright bar.
+const UPRIGHT_PADDING: Space = Space::Xs2;
 const ARROW_SPACING: Space = Space::Xs;
 
 fn default_width() -> Length {
@@ -33,6 +36,8 @@ fn default_width() -> Length {
     }
 }
 
+/// In an upright bar it is as wide as a tool, its value small over its arrow and cut short; the list
+/// it opens is as wide as ever.
 #[component]
 pub fn Select<T>(
     #[prop(default = ComponentRef::new())] api: ComponentRef<crate::SelectApi<T>>,
@@ -49,9 +54,10 @@ where
     T: Clone + PartialEq + 'static,
 {
     let placeholder = placeholder.memo();
+    let align = upright_or(Placed::here(), Align::Center, Align::Stretch);
     view! {
         <unstyled::Select api options selected disabled label name>
-            <List spacing=Space::None>
+            <List spacing=Space::None align>
                 <unstyled::SelectTrigger>|handle: SelectTriggerHandle|
                     <TriggerFace handle placeholder width />
                 </unstyled::SelectTrigger>
@@ -61,6 +67,13 @@ where
             </List>
         </unstyled::Select>
     }
+}
+
+fn upright_or<T: Clone + 'static>(place: Placed, upright: T, otherwise: T) -> Prop<T> {
+    place.look(move |place| match place.upright() {
+        true => upright.clone(),
+        false => otherwise.clone(),
+    })
 }
 
 #[component]
@@ -104,18 +117,48 @@ fn TriggerFace(
         true => TextColor::Muted,
         false => TextColor::Default,
     });
+    let place = Placed::here();
+    let height = use_text_room(Size::Control);
+    let width = match place.never_upright() {
+        true => width,
+        false => {
+            let width = width.memo();
+            Prop::dynamic(move || match place.get().upright() {
+                true => Length::Size(height.get()),
+                false => width.get(),
+            })
+        }
+    };
+    let direction = upright_or(place, Direction::Vertical, Direction::Horizontal);
+    let spacing = upright_or(place, Space::None, ARROW_SPACING);
+    let padding = upright_or(
+        place,
+        Padding::horizontal(UPRIGHT_PADDING),
+        Padding::horizontal(PADDING_HORIZONTAL),
+    );
+    let inner = upright_or(
+        place,
+        Align2::new(Align::Stretch, Align::Center),
+        Align2::STRETCH,
+    );
+    let style = upright_or(place, TextStyle::new().size(TextSize::Xs), TextStyle::new());
+    let text_align = upright_or(place, Some(TextAlign::Center), Some(TextAlign::Start));
+    // As wide as the field over its arrow too, which cuts it short.
+    let across = upright_or(place, Some(Align::Stretch), None);
+    let grow = upright_or(place, 0.0, 1.0);
     view! {
         <Frame width={width} focus={focused} focus_offset=Stroke::Focus radius=Radius::Md>
             <Frame
-                height={use_text_room(Size::Control)}
+                height
+                align={inner}
                 fill={fill}
                 border={border}
                 radius=Radius::Md
-                padding={Padding::horizontal(PADDING_HORIZONTAL)}
+                padding
             >
-                <List direction=Direction::Horizontal align=Align::Center spacing=ARROW_SPACING>
-                    <ListItem grow=1.0>
-                        <Text color={text_color} align=TextAlign::Start overflow=Overflow::Ellipsis>
+                <List direction align=Align::Center spacing>
+                    <ListItem grow align={across}>
+                        <Text style color={text_color} align={text_align} overflow=Overflow::Ellipsis>
                             {label_text}
                         </Text>
                     </ListItem>
