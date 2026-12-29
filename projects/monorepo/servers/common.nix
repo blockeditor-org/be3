@@ -15,8 +15,9 @@
     users.users.root.openssh.authorizedKeys.keys = [
       # Agents' key (~/.ssh/hetzner_be3 on the machines they deploy from).
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDL79C5G2D0ONHfw/mPQudf0hY2EkD7boM6LJzq9gesc be3-hetzner-test"
-      # The owner's.
+      # The owner's, one for each of their machines.
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE8XE24zrQ5Z5cBfeP3ZJeYjlY6e3vIfK2VU78G9uBXU"
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAFruBc37QZjoxbCS7qNh5vrO5rCEtpbCZ9SXZBzAHjf"
       # CI deploy key: the Deploy workflow's (.github/workflows/deploy.yml, projects/be3/guides/hosting.md, Keys), a key of its
       # own whose private half is the deploy environment's BE3_DEPLOY_SSH_KEY.
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAuZBb+3svCn9j92fDRSKHT8lWwA7Qi6C/wYyOluCZqb deploy_be3"
