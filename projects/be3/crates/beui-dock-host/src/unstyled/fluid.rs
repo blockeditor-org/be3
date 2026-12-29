@@ -9,7 +9,7 @@ use beui_components_unstyled::{Settle, use_settle};
 use std::rc::Rc;
 
 use be_lib_stable_hash::HashMap;
-use beui_components_unstyled::{DragPoint, PartingGap, ReorderPlace, row_places};
+use beui_components_unstyled::{DragPoint, PartingGap};
 use beui_view::drag::{Candidate, DragSpec, Zone, closest, custom};
 use beui_view::measure::window_rect;
 use beui_view::primitives::*;
@@ -130,13 +130,10 @@ impl State {
                 continue;
             }
             offering.borrow_mut().push(surface);
-            // Before the panes, which a bar at rest is no part of.
-            let bars = self.bars_at_rest(&state, dragged, surface, node, origin);
             let held = |candidate| gaps.iter().copied().fold(candidate, Candidate::held_in);
             let candidates = candidates.into_iter().map(held).map(DragSpec::from);
             places.push(
-                closest(std::iter::once(bars).chain(candidates))
-                    .open_where(move |point| dock.reaches(node, surface, point)),
+                closest(candidates).open_where(move |point| dock.reaches(node, surface, point)),
             );
         }
         let floats = move |anywhere: bool| {
@@ -162,76 +159,17 @@ impl State {
         closest(places).when_held(Modifiers::ALT, floats(true))
     }
 
-    /// Among the tabs of the bars of `surface` where they were when `dragged` was lifted, for as
-    /// long as the panes have parted and taken the bar from there: one carried up out of its
-    /// pane's top edge reaches the bar it is over, not another that did not move. A bar in its
-    /// place takes what is over it itself (`Reorder`).
-    fn bars_at_rest(
-        &self,
-        state: &DockState,
-        dragged: DockDragged,
-        surface: SurfaceId,
-        node: NodeRef,
-        origin: Pos2,
-    ) -> DragSpec<DockPlace> {
-        let dock = *self;
-        let local = -origin.to_vec2();
-        let handles = self.handles.get_untracked();
-        let shown: Vec<LeafId> = self.bars.value().borrow().keys().copied().collect();
-        let bars: Vec<_> = (shown.into_iter())
-            .filter(|leaf| state.surface_of(*leaf) == Some(surface))
-            .filter_map(|leaf| {
-                let bar = self.bar_rect(leaf)?;
-                let row = self.row_of(state, leaf, bar).translate(local);
-                let along = match state.is_vertical(leaf) {
-                    true => Direction::Vertical,
-                    false => Direction::Horizontal,
-                };
-                let span = |entry: Entry| {
-                    let tab = *state.entry_tabs(entry).first()?;
-                    let tab = handles.get(&tab)?.0.try_get().and_then(window_rect)?;
-                    let tab = tab.translate(local);
-                    let [from, to] = [tab.min, tab.max].map(|end| along.main(end.to_vec2()));
-                    Some((entry, (from, to)))
-                };
-                let entries = state.entries(leaf);
-                let spans: Vec<_> = entries.iter().copied().filter_map(span).collect();
-                let own = match dragged {
-                    DockDragged::Entry(entry) => Some(entry),
-                    _ => None,
-                };
-                let places = row_places(&spans, own.as_ref(), |onto| {
-                    self.bar_takes_into(leaf, dragged, *onto)
-                });
-                Some((leaf, row, along, places))
-            })
-            .collect();
-        custom(node, move |local: Pos2, point| {
-            let mut bars = bars.iter();
-            let over = bars.find(|(_, row, ..)| row.contains_half_open(local));
-            let (leaf, _, along, places) = over?;
-            let there = dock.bar_rect(*leaf);
-            if there.is_some_and(|bar| bar.contains(point.pos)) {
-                return None;
-            }
-            let at = along.main(local.to_vec2());
-            let mut over = places.iter();
-            let (place, _) = over.find(|(_, (from, to))| (*from..*to).contains(&at))?;
-            let state = dock.state.get_untracked();
-            let leaf = *leaf;
-            let drop = match *place {
-                ReorderPlace::Into(onto) => DockDrop::Group { leaf, onto },
-                ReorderPlace::After(after) => {
-                    let entries = state.entries(leaf);
-                    let index = match after {
-                        Some(after) => entries.iter().position(|held| *held == after)? + 1,
-                        None => 0,
-                    };
-                    DockDrop::Tab { leaf, index }
-                }
-            };
-            dock.carried_out(&state, dragged, drop)
-        })
+    /// What the places of `leaf`'s row of tabs lie on: the part its surface is drawn in, which stays
+    /// where it is while its panes part, and the row there, from end to end.
+    pub(super) fn ground_of_row(&self, leaf: LeafId) -> Option<(NodeRef, Rect)> {
+        let state = self.state.get_untracked();
+        let surface = Tree::Surface(state.surface_of(leaf)?);
+        let ground = self.panes.value().borrow().get(&surface).copied()?;
+        let row = self.row_of(&state, leaf, self.bar_rect(leaf)?);
+        Some((
+            ground,
+            row.translate(-self.pane_rect(surface)?.min.to_vec2()),
+        ))
     }
 
     /// The places of `tree`'s panes. Where a pane's page has places of its own (the panes of a group
