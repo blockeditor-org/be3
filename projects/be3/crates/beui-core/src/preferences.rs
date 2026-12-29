@@ -5,7 +5,7 @@ use crate::document::Document;
 use beui_reactive::{Get, Set};
 use beui_types::color::ColorScheme;
 use beui_types::{
-    CanvasTouch, Color, Color32, ColorDefinitions, MainPointer, Motion, PreferenceLayers,
+    CanvasTouch, Color, Color32, ColorSheet, MainPointer, Motion, Palette, PreferenceLayers,
     Preferences, TextScale, ThemeKind,
 };
 use std::rc::Rc;
@@ -19,7 +19,7 @@ pub struct DocumentPreferences {
     text_scale: ::beui_reactive::OwnedSignal<TextScale>,
     pointer: ::beui_reactive::OwnedSignal<MainPointer>,
     layers: ::beui_reactive::OwnedSignal<PreferenceLayers>,
-    colors: Rc<ColorDefinitions>,
+    colors: Rc<ColorSheet>,
 }
 
 impl DocumentPreferences {
@@ -70,23 +70,25 @@ impl DocumentPreferences {
         self.theme.get_untracked().into()
     }
 
-    pub(crate) fn resolve_color(&self, color: Color) -> Color32 {
-        color.resolve_in(&self.colors, self.color_scheme())
+    /// What `color` is on a surface that has `palette`, or on one of none.
+    pub(crate) fn resolve_color(&self, color: Color, palette: Option<Palette>) -> Color32 {
+        self.colors.resolve(color, palette, self.color_scheme())
     }
 
-    pub(crate) fn colors(&self) -> Rc<ColorDefinitions> {
+    pub(crate) fn has(&self, palette: Palette) -> bool {
+        self.colors.has(palette)
+    }
+
+    pub(crate) fn colors(&self) -> Rc<ColorSheet> {
         Rc::clone(&self.colors)
     }
 
     /// Takes `colors`; whether what is drawn changes with them.
-    pub(crate) fn set_colors(&mut self, colors: ColorDefinitions) -> bool {
+    pub(crate) fn set_colors(&mut self, colors: ColorSheet) -> bool {
         if *self.colors == colors {
             return false;
         }
-        let repaints = self
-            .colors
-            .iter()
-            .any(|(var, held)| colors.get(var) != Some(held));
+        let repaints = self.colors.redraws(&colors);
         self.colors = Rc::new(colors);
         repaints
     }

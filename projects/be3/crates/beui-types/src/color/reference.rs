@@ -22,6 +22,36 @@ macro_rules! color_var {
     };
 }
 
+/// The name of a set of colours that what lies on a surface is drawn in (a frame's `palette`): a
+/// colour variable is there what the palette says it is, and else what the document says.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Palette(ColorVar);
+
+#[macro_export]
+macro_rules! color_palette {
+    ($($vis:vis $name:ident),+ $(,)?) => {
+        $(
+            $vis const $name: $crate::Palette =
+                $crate::Palette::__declared_at(module_path!(), stringify!($name));
+        )+
+    };
+}
+
+impl Palette {
+    #[doc(hidden)]
+    pub const fn __declared_at(module: &'static str, name: &'static str) -> Self {
+        Self(ColorVar::__declared_at(module, name))
+    }
+
+    pub fn css_name(self) -> String {
+        self.0.css_name()
+    }
+
+    pub const fn name(self) -> &'static str {
+        self.0.name()
+    }
+}
+
 impl ColorVar {
     #[doc(hidden)]
     pub const fn __declared_at(module: &'static str, name: &'static str) -> Self {
@@ -102,6 +132,68 @@ impl SchemeColors {
 }
 
 pub type ColorDefinitions = HashMap<ColorVar, SchemeColors>;
+
+/// What the colour variables of a document are, there and in each palette it has.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct ColorSheet {
+    document: ColorDefinitions,
+    palettes: HashMap<Palette, ColorDefinitions>,
+}
+
+impl ColorSheet {
+    /// Adds `definitions` to those of `palette`, or of the document.
+    pub fn define(&mut self, palette: Option<Palette>, definitions: &ColorDefinitions) {
+        let into = match palette {
+            Some(_) if definitions.is_empty() => return,
+            Some(palette) => self.palettes.entry(palette).or_default(),
+            None => &mut self.document,
+        };
+        into.extend(definitions.iter().map(|(var, colors)| (*var, *colors)));
+    }
+
+    pub fn document(&self) -> &ColorDefinitions {
+        &self.document
+    }
+
+    pub fn palettes(&self) -> impl Iterator<Item = (Palette, &ColorDefinitions)> {
+        self.palettes
+            .iter()
+            .map(|(palette, definitions)| (*palette, definitions))
+    }
+
+    /// Whether anything is another colour in `palette`.
+    pub fn has(&self, palette: Palette) -> bool {
+        self.palettes.contains_key(&palette)
+    }
+
+    pub fn resolve(&self, color: Color, palette: Option<Palette>, scheme: ColorScheme) -> Color32 {
+        let palette = palette.and_then(|palette| self.palettes.get(&palette));
+        color.resolve(|var| {
+            palette
+                .and_then(|palette| palette.get(&var))
+                .or_else(|| self.document.get(&var))
+                .map(|colors| colors.get(scheme))
+        })
+    }
+
+    /// Whether what `self` draws may look otherwise with `next`: more than new names in it.
+    pub fn redraws(&self, next: &Self) -> bool {
+        let kept = |held: &ColorDefinitions, next: Option<&ColorDefinitions>| {
+            held.iter()
+                .all(|(var, colors)| next.and_then(|next| next.get(var)) == Some(colors))
+        };
+        let same_names = |palette: &Palette, held: &ColorDefinitions| {
+            next.palettes
+                .get(palette)
+                .is_some_and(|next| next.len() == held.len())
+        };
+        !kept(&self.document, Some(&next.document))
+            || self.palettes.len() != next.palettes.len()
+            || self.palettes.iter().any(|(palette, held)| {
+                !same_names(palette, held) || !kept(held, next.palettes.get(palette))
+            })
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum ColorSource {
@@ -227,10 +319,6 @@ impl Color {
             255 => color,
             alpha => color.scale_alpha(f32::from(alpha) / 255.0),
         }
-    }
-
-    pub fn resolve_in(self, definitions: &ColorDefinitions, scheme: ColorScheme) -> Color32 {
-        self.resolve(|var| definitions.get(&var).map(|colors| colors.get(scheme)))
     }
 }
 

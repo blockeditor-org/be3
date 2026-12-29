@@ -1,11 +1,11 @@
 use crate::reactive::{Get, Memo, Set, Signal, create_effect};
-use crate::types::{ColorDefinitions, ColorScheme};
+use crate::types::{ColorScheme, ColorSheet};
 use beui_core::current::with_document;
 
-pub(crate) fn apply(definitions: Memo<ColorDefinitions>, scheme: Signal<ColorScheme>) {
+pub(crate) fn apply(colors: Memo<ColorSheet>, scheme: Signal<ColorScheme>) {
     create_effect(move || {
-        let definitions = definitions.get();
-        with_document(|document| document.set_color_definitions(definitions));
+        let colors = colors.get();
+        with_document(|document| document.set_colors(colors));
     });
     create_effect(move || {
         let theme = with_document(|document| document.preferences().watch_theme());
