@@ -34,7 +34,7 @@ const GLYPH_SPACING: Space = Space::Sm;
 /// Beside the label of a filled button in a bar, whose sides show.
 const FILLED_IN_BAR: Space = Space::Lg;
 const MIN_HIT: Size = Size::Custom(24.0);
-/// How long along a phone's bar one of them is: a bar holds as many as any other.
+/// How long along a phone's bar of tools one of them is: a bar holds as many as any other.
 const TOOL_PIECE: Size = Size::Custom(Size::Toolbar.px() + TOOL_GAP.px());
 
 /// How far within a piece of a phone's bar its focus ring starts. A piece is narrower than the bar's
@@ -46,11 +46,11 @@ impl Place {
     pub(crate) fn padding(self, icon_only: bool) -> Padding {
         let (horizontal, vertical) = match (self, icon_only) {
             (Place::Row, true) => (Space::Xs2, Space::Xs2),
-            (Place::Title | Place::Slab(_), true) => (Space::Xs2, Space::None),
+            (Place::Title | Place::PageTitle | Place::Slab(_), true) => (Space::Xs2, Space::None),
             (Place::Title, false) => (Space::Sm, Space::None),
             (Place::Row, false) => (Space::Sm, Space::Xs2),
             (Place::Bar(_), true) => (Space::Xs, Space::Xs),
-            (Place::Bar(_) | Place::Slab(_), false) => (Space::Md, Space::None),
+            (Place::Bar(_) | Place::PageTitle | Place::Slab(_), false) => (Space::Md, Space::None),
             (_, true) => (Space::Md, Space::Md),
             (_, false) => (Space::Xl, Space::Md),
         };
@@ -80,7 +80,9 @@ impl Place {
 
     pub(crate) fn align(self) -> Align2 {
         match self {
-            Place::Bar(_) | Place::Title | Place::Slab(_) | Place::Field => Align2::CENTER,
+            Place::Bar(_) | Place::Title | Place::PageTitle | Place::Slab(_) | Place::Field => {
+                Align2::CENTER
+            }
             _ => Align2::STRETCH,
         }
     }
@@ -88,7 +90,7 @@ impl Place {
     pub(crate) fn radius(self) -> Radius {
         match self {
             Place::Bar(_) => Radius::Tab,
-            Place::Title | Place::Slab(_) => Radius::None,
+            Place::Title | Place::PageTitle | Place::Slab(_) => Radius::None,
             Place::Field => Radius::Sm,
             _ => Radius::Md,
         }
@@ -108,7 +110,9 @@ impl Place {
         match self {
             Place::Row | Place::Title => (Space::Xs, Space::Xs2, Space::None),
             Place::Page | Place::Line | Place::Field => (Space::Lg, Space::Xs, Space::Sm),
-            Place::Bar(_) | Place::Slab(_) => (Space::Sm, Space::Xs2, Space::None),
+            Place::Bar(_) | Place::PageTitle | Place::Slab(_) => {
+                (Space::Sm, Space::Xs2, Space::None)
+            }
         }
     }
 
@@ -116,7 +120,7 @@ impl Place {
     pub fn ring_radius(self) -> Radius {
         match self {
             Place::Title => WINDOW_RADIUS,
-            Place::Slab(_) => Radius::Full,
+            Place::PageTitle | Place::Slab(_) => Radius::Full,
             _ => self.radius(),
         }
     }
@@ -126,7 +130,9 @@ impl Place {
             Place::Row => Stroke::Hairline,
             // Inside its piece of the bar.
             Place::Title => Stroke::Custom(-Stroke::Focus.px()),
-            Place::Slab(_) => Stroke::Custom(-Stroke::Focus.px() - CLEAR_OF_ROUND_END),
+            Place::PageTitle | Place::Slab(_) => {
+                Stroke::Custom(-Stroke::Focus.px() - CLEAR_OF_ROUND_END)
+            }
             _ => Stroke::Focus,
         }
     }
