@@ -30,6 +30,8 @@ fn a_tile_shows_an_edit_made_since_its_picture_was_drawn() {
     other.wait("#infinite-canvas.canvas");
     draw(&mut other, "Rectangle", (0.1, 0.7), (0.3, 0.9));
     other.click("Button \"Close tab\"");
+    // The clock stands still: without this the click is one more of the double click above.
+    other.pause(400);
     // Named after the edit, so whoever shows the name has heard of the edit.
     other.click("TreeItem \"Canvas\"");
     other.key("F2");
