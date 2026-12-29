@@ -1363,6 +1363,22 @@ impl Parting {
         self.moving.set(Rc::default());
     }
 
+    /// The page drawn as the pane `was` is that of `now` from here on.
+    fn goes_on_as(&self, was: LeafId, now: LeafId) {
+        let (was, now) = (leaf_key(was), leaf_key(now));
+        self.drawn.with(|drawn| {
+            let (_, drawn) = &mut *drawn.borrow_mut();
+            if let Some(rect) = drawn.remove(&was) {
+                drawn.insert(now, rect);
+            }
+        });
+        let mut moving = HashMap::clone(&self.moving.get_untracked());
+        if let Some(moved) = moving.remove(&was) {
+            moving.insert(now, moved);
+            self.moving.set(Rc::new(moving));
+        }
+    }
+
     /// Goes on from where a page around it was drawn parted, for the panes of `shape`, which the
     /// drop has now made in it.
     fn go_on(&self, shape: Option<&DockShape>) {
@@ -1471,6 +1487,18 @@ pub(super) fn parted_beneath(
     create_effect_on_change(
         move || (shape.get(), target.get()),
         move |(shape, target), (_, was)| {
+            let stays = was.as_ref().zip(shape.as_ref());
+            let stays = stays.and_then(|(was, shape)| {
+                let (from, to) = dock.stays_through(was, shape)?;
+                let mut was = was.clone();
+                super::halves::put_for(&mut was, from, to);
+                parting.goes_on_as(from, to);
+                Some(was)
+            });
+            if let Some(was) = stays {
+                parting.part(Some(&was), target.as_ref().or(shape.as_ref()));
+                return;
+            }
             // Dropped in a tab, the panes are those of the tree now in it, which goes on from here.
             let made = |leaf: &LeafId| {
                 let here = shape

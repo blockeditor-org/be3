@@ -141,6 +141,7 @@ mod the_share_dialog_lists_again_when_a_contact_is_made;
 mod the_share_dialog_makes_a_join_link_on_a_hosted_block;
 mod the_share_dialog_makes_copies_and_revokes_share_links;
 mod the_share_dialog_says_where_each_persons_access_comes_from;
+mod two_files_show_together_on_a_phone;
 mod widening_the_phone_with_its_switcher_open_keeps_the_workspace;
 
 const SHOWN_TYPE: Uuid = Uuid::from_u128(0x7368_6f77_6e2d_7479_7065_2d74_6573_7431);
