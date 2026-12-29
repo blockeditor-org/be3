@@ -273,7 +273,7 @@ pub(super) fn HostMenu(
                 glyph=ICON_SETTINGS
                 separated=true
                 on_click={move || {
-                    open_block(None, settings.get_untracked());
+                    open_block(settings.get_untracked());
                     done.call(());
                 }}
             />

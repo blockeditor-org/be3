@@ -27,15 +27,6 @@ pub mod types {
     use be_wasm_schema::Schema;
     use uuid::Uuid;
 
-    /// What the host's command palette lists: the actions of the instance
-    /// and those around it, or blocks to open.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-    #[schema(unfrozen, closed)]
-    pub enum PaletteMode {
-        Actions,
-        Blocks,
-    }
-
     /// Where a command shows outside its menu.
     #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
@@ -2659,7 +2650,6 @@ pub mod shell_types {
     pub use super::types::EditorId;
     pub use super::types::EditorState;
     pub use super::types::ExportRequest;
-    pub use super::types::PaletteMode;
     pub use super::types::Picture;
     pub use super::types::ViewState;
     pub use be_lib_ui_types::types::ClipBody;
@@ -3044,9 +3034,8 @@ pub mod shell_types {
         /// none when the user cancelled.
         Picked(BlockPick),
         /// Opens the host's command palette (`open-block.host-palette`) on the
-        /// instance's actions and those of the instances around it, or on
-        /// blocks to open.
-        OpenPalette(PaletteMode),
+        /// instance's actions and those of the instances around it.
+        OpenPalette,
         /// Something the user asked the editor for failed, and why, said for
         /// the user to read. The host shows it as it shows its own failures.
         ReportFailure(String),
@@ -5625,7 +5614,7 @@ pub use shell_types::{
     EditorDescriptor, ExporterDescriptor, FitArea, PreviewImage, ShellDialog, Stopped,
     TemplateDescriptor, ViewChange, ViewTarget,
 };
-pub use types::{Action, MenuAction, MenuEntry, MenuPin, MenuSubmenu, PaletteMode};
+pub use types::{Action, MenuAction, MenuEntry, MenuPin, MenuSubmenu};
 pub use types::{
     AnchorSpace, AnchoredPlacement, ChildContent, ChildLayer, ChildMode, ChildPlacement,
     ChildPlacements, DialogFrame, EditorContext, EditorReport, EditorShown, EditorState, Failure,
