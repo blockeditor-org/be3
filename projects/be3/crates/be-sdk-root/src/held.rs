@@ -108,6 +108,10 @@ impl<P> Places<P> {
         self.asked.back().map(|(place, ..)| place)
     }
 
+    pub(crate) fn latest_mut(&mut self) -> Option<&mut P> {
+        self.asked.back_mut().map(|(place, ..)| place)
+    }
+
     /// The place its picture was drawn for, `drawn` big at `pixels` a point, unless another came
     /// `LATE_PICTURE` ago: else the latest. One before the place it answered last is not gone back
     /// to, though a picture drawn for it comes late.
