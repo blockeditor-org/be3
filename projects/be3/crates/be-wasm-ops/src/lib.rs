@@ -36,20 +36,35 @@ pub const STREAM_WINDOW_BYTES: u64 = 1 << 20;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Window {
+    /// The most items it has room for.
+    room: u32,
     items: u32,
     bytes: i64,
 }
 
 impl Default for Window {
     fn default() -> Self {
-        Self {
-            items: STREAM_WINDOW,
-            bytes: STREAM_WINDOW_BYTES as i64,
-        }
+        Self::of(STREAM_WINDOW)
+    }
+}
+
+/// How many items a stream started by an op of `kind` has room for.
+fn room(kind: OpKind) -> u32 {
+    match kind {
+        OpKind::Watched => 1,
+        _ => STREAM_WINDOW,
     }
 }
 
 impl Window {
+    fn of(room: u32) -> Self {
+        Self {
+            room,
+            items: room,
+            bytes: STREAM_WINDOW_BYTES as i64,
+        }
+    }
+
     pub fn open(&self) -> bool {
         self.items > 0 && self.bytes > 0
     }
@@ -62,7 +77,7 @@ impl Window {
     /// Gives back room the consumer has freed. The window never grows past its first size, so a
     /// consumer that grants more than it took cannot make the producer run further ahead.
     pub fn grant(&mut self, items: u32, bytes: u64) {
-        self.items = self.items.saturating_add(items).min(STREAM_WINDOW);
+        self.items = self.items.saturating_add(items).min(self.room);
         self.bytes = self
             .bytes
             .saturating_add(i64::try_from(bytes).unwrap_or(i64::MAX))
@@ -408,18 +423,8 @@ pub trait Watched: Sized + 'static {
 
     const INTERFACE: &'static str;
     const OPEN: MethodId;
-    const NEXT: MethodId;
 
-    fn open() -> Self;
-
-    fn next(&self) -> guest::Pending<Self::Value>;
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Watching {
-    pub interface: &'static str,
-    pub open: MethodId,
-    pub next: MethodId,
+    fn open() -> guest::Stream<Self::Value>;
 }
 
 pub const fn method_id(name: &str) -> MethodId {
@@ -501,11 +506,11 @@ struct Served {
 }
 
 impl Served {
-    fn new(parent: Option<OpId>) -> Self {
+    fn new(parent: Option<OpId>, kind: OpKind) -> Self {
         Self {
             parent,
             canceled: false,
-            window: Window::default(),
+            window: Window::of(room(kind)),
         }
     }
 }
@@ -689,7 +694,7 @@ impl Connection {
                     return Ok(());
                 }
                 if kind != OpKind::Told {
-                    self.served.insert(op, Served::new(parent));
+                    self.served.insert(op, Served::new(parent, kind));
                 }
                 if parent.is_some_and(|parent| !self.live(parent)) {
                     self.complete(op, Outcome::Err(OpError::Canceled));

@@ -606,7 +606,9 @@ impl Host {
         }
         watches.opening.push(Box::new(|host: &Host, instance| {
             let host = host.clone();
-            crate::asked::follow::<W>(Some(instance), move |value| host.set_watched::<W>(&value));
+            crate::asked::follow(asking(Some(instance), W::open), move |value| {
+                host.set_watched::<W>(&value);
+            });
         }));
     }
 
@@ -627,8 +629,8 @@ impl Host {
             .push(Box::new(move |host: &Host, instance| {
                 let host = host.clone();
                 crate::asked::run(&started, async move {
-                    let watch = asking(Some(instance), W::open);
-                    while let Ok(value) = watch.next().await {
+                    let mut watch = asking(Some(instance), W::open);
+                    while let Some(value) = watch.recv().await {
                         each(value);
                         host.changed();
                         host.waker.wake();
@@ -749,7 +751,7 @@ impl Host {
         self.drags_heard.borrow_mut().push(heard);
     }
 
-    /// Everything the editor watches through `block-watch`, once it changed since the last
+    /// Everything the editor watches through `blocks.watch`, once it changed since the last
     /// call.
     pub(crate) fn take_block_subjects(&self) -> Option<std::collections::BTreeSet<BlockSubject>> {
         let watches = &self.graph.watches;

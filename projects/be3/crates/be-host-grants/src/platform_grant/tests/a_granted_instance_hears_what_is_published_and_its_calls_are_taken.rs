@@ -13,26 +13,27 @@ fn a_granted_instance_hears_what_is_published_and_its_calls_are_taken() {
     }
     naming_the_shell();
     let power = be_sdk_app_host::published::watching(be_sdk_api::PowerWatch::OPEN).unwrap();
-    be_host_base::watches::publish_encoded(power.open, vec![1]);
+    be_host_base::watches::publish_encoded(power.id, vec![1]);
     let mut ends = Ends::granted("be3:desktop");
 
-    let (open, accepted) = ends.start(None, power.open, Vec::new());
+    let (open, accepted) = ends.start(None, power.id, Vec::new());
     assert!(accepted, "its watch is the grant's");
     assert!(be_host_base::watches::watched::<be_sdk_api::PowerWatch>());
-    let (next, _) = ends.start(Some(open), power.next, Vec::new());
-    let completed = ends.completed();
-    assert!(
-        matches!(completed.as_slice(), [(op, Outcome::Ok(value))] if *op == next && value.as_ref() == [1]),
-        "told what was published as it opened: {completed:?}"
+    assert_eq!(
+        ends.yielded(),
+        [(open, vec![1])],
+        "told what was published as it opened"
     );
 
-    let (next, _) = ends.start(Some(open), power.next, Vec::new());
-    assert!(ends.completed().is_empty(), "nothing new yet");
-    be_host_base::watches::publish_encoded(power.open, vec![2]);
-    let completed = ends.completed();
-    assert!(
-        matches!(completed.as_slice(), [(op, Outcome::Ok(value))] if *op == next && value.as_ref() == [2]),
-        "told each change: {completed:?}"
+    be_host_base::watches::publish_encoded(power.id, vec![2]);
+    be_host_base::watches::publish_encoded(power.id, vec![3]);
+    assert!(ends.yielded().is_empty(), "it has yet to ask for more");
+    ends.guest.credit(open, 1, 1);
+    ends.deliver_to_host();
+    assert_eq!(
+        ends.yielded(),
+        [(open, vec![3])],
+        "told the latest once it asks"
     );
 
     let args = be_sdk_api::ops::encode(&be_sdk_api::desktop::power::__args::PowerRequestArgs {
@@ -54,7 +55,7 @@ fn a_granted_instance_hears_what_is_published_and_its_calls_are_taken() {
     );
 
     let windows = be_sdk_app_host::published::watching(be_sdk_api::WindowsWatch::OPEN).unwrap();
-    let (refused, _) = ends.start(None, windows.open, Vec::new());
+    let (refused, _) = ends.start(None, windows.id, Vec::new());
     assert!(
         matches!(ends.completed().as_slice(), [(op, Outcome::Err(OpError::Denied))] if *op == refused),
         "the shell's own watch is not its"

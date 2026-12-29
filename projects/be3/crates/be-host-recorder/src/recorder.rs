@@ -726,7 +726,7 @@ struct Recording {
 }
 
 /// What an app calls for the input of its screens.
-const INPUT: MethodId = method_id("be3:app/host#input.next");
+const INPUT: MethodId = method_id("be3:app/host#input");
 
 impl Recording {
     fn write(&self, entry: &Entry<'_>) {
@@ -814,10 +814,9 @@ impl Tape for Recording {
         if let Some(input) = self.input
             && frames.iter().any(|frame| {
                 let head = FrameHead::of(frame);
-                matches!(head, Ok(FrameHead::Complete { op, error: None }) if op == input)
+                matches!(head, Ok(FrameHead::Yield { op }) if op == input)
             })
         {
-            self.input = None;
             lock(&self.guest.log).input = Some(self.guest.header.at + self.guest.began.elapsed());
         }
         self.closed
@@ -880,7 +879,7 @@ impl Tape for Recording {
                     Ok(
                         head @ FrameHead::Start {
                             op,
-                            kind: OpKind::Standing,
+                            kind: OpKind::Standing | OpKind::Watched,
                             ..
                         },
                     ) => self.opened.push((op, head.frame(&Carried::default()))),

@@ -142,11 +142,11 @@ hides the dock window until its chip or a raise shows it, where the shell lists 
 own and is listed as it opens. On Windows be-host is one program among others: it lists, reads and
 hooks nothing outside itself until the person picks a window or display in the shell's own picker
 (drawn by the shell, so it shows in VR too), or launches a program from the Apps panel. The shell
-learns the difference from `picks-windows-watch`, which only such a host answers (true): it then
+learns the difference from `picks-windows`, which only such a host answers (true): it then
 shows the Windows bar's Add button (projects/be3/guides/desktop/shell.md) and offers Stop showing on a chip.
-`pickable-windows-watch` is the picker's list; the host looks for windows and displays only while
+`pickable-windows` is the picker's list; the host looks for windows and displays only while
 a shell watches it. `pick` shows one of its entries (answering a launch id, as a launched window
-does) and `unpick` stops showing an entry, which then leaves `windows-watch`.
+does) and `unpick` stops showing an entry, which then leaves `windows`.
 
 **Shown and hidden.** The host keeps no shown state: whether an entry shows is the dock's. A new
 window's tab opens shown. A hidden dock window (`DockHostLayout::hide_window`) places no body for
