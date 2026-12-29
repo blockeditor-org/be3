@@ -166,6 +166,9 @@ GPU; what they say is how much more there is to draw.
 | a tab's menu opened or closed at 4K | 70 ms | 485 ms |
 | a small window dragged at 4K | 91 ms | 890 ms |
 
+The glass of a second bar costs far less than the first's: a page scrolled under a phone's bar and its own bar of tools takes 390 ms
+with glass off, 640 with the phone's bar of glass and 670 to 710 with both.
+
 Its pictures take 31 MB on the phone and 85 MB at 4K, and nothing where glass is off. What keeps it to that:
 
 - Only what changed is drawn anew (`changed_area`), also where a window, a popup or a slab comes or goes.
