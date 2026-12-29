@@ -1,6 +1,6 @@
-use be_sdk_beui::Editor;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
+use be_sdk_beui::{Editor, OpenPicker};
 mod model;
 mod picking;
 mod view;
@@ -13,17 +13,12 @@ pub struct PickerRoot;
 #[component]
 impl be_sdk_beui::BeuiRoot for PickerRoot {
     #[component]
-    fn View(editor: Editor) -> Root {
-        let shown = match Picker::new(editor) {
-            Some(picker) => view! {
-                <PickerView picker />
-            },
-            None => view! {
-                <Frame />
-            },
-        };
+    fn Picker(editor: Editor, open: OpenPicker) -> Root {
+        let picker = Picker::new(editor, open);
         view! {
-            <Root clear_color=ColorRole::None>{shown}</Root>
+            <Root clear_color=ColorRole::None>
+                <PickerView picker />
+            </Root>
         }
     }
 }

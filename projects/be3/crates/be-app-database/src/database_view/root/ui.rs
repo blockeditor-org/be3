@@ -56,15 +56,12 @@ fn ViewEditor(editor: Editor) -> NodeId {
 pub(crate) fn EditorBody(data: Data) -> NodeId {
     let editor = data.editor();
     let row = use_tap_room(ROW_HEIGHT);
+    // The other kinds scroll in whatever room they are given, so one that was a spreadsheet keeps
+    // the size it had.
     create_effect(move || {
-        let size = match data.kind.get() {
-            DatabaseViewKind::Spreadsheet => Some(spreadsheet_size(data, row)),
-            DatabaseViewKind::Kanban
-            | DatabaseViewKind::Scatter
-            | DatabaseViewKind::List
-            | DatabaseViewKind::Calendar => None,
-        };
-        editor.set_intrinsic_size(size);
+        if data.kind.get() == DatabaseViewKind::Spreadsheet {
+            editor.set_intrinsic_size(spreadsheet_size(data, row));
+        }
     });
 
     let chrome = editor.chrome_shown().signal();

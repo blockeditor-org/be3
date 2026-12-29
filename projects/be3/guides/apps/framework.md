@@ -14,7 +14,7 @@ in `projects/be3/crates/be-sdk-api/PROTOCOL.md`.
   (projects/be3/guides/blocks/apps.md, State and change callbacks), so any UI
   framework can adapt it.
 - `projects/be3/crates/be-sdk-beui`: what every beui editor goes through. `BeuiApp<A>`
-  implements be-sdk's `Instance` for a `BeuiRoot`, turns the callbacks into
+  implements be-sdk's `App` for a `BeuiRoot`, turns the callbacks into
   signals, and adds the frame's chrome, menu and children.
 - `projects/be3/crates/be-sdk-beui-platform`: beui's platform for an app module (fonts,
   renderer, the runner).
@@ -25,9 +25,9 @@ in `projects/be3/crates/be-sdk-api/PROTOCOL.md`.
   be-sdk-test).
 
 A framework other than beui implements `be_sdk::driver::Regions` over its
-runner and registers a `Driver`, which keeps surfaces, damage, asks and host
-services for it. An editor with no framework at all implements `App`,
-`Instance` and `ViewHandler` against be-sdk and uses `be_sdk::app!`;
+runner and returns a `Driver` from `App::views`, which keeps surfaces, damage
+and asks for it. An editor with no framework at all implements `App` and
+`ViewHandler` against be-sdk and uses `be_sdk::app!`;
 `projects/be3/crates/be-app-example-triangle` is the example and its tests drive the
 handler directly.
 
@@ -41,7 +41,7 @@ Only `ViewId::MAIN`, `PREVIEW` and `ARTIFACT_SETTINGS` have fixed meanings;
 otherwise the placement says what a view is.
 
 All instances of one module share a `be_sdk::Module` and one `ViewHandler`,
-which the first instance to open a view registers. The core sends every view's
+which `App::views` makes as the first view is shown. The core sends every view's
 calls to it as `ShownView`s: input, `frame(&[ShownView])` (one call frames
 every shown view, so a view just asked for is drawn in that call), and
 `paint` into a `PaintTarget`. A surface's age says how many presents ago it

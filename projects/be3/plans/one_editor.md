@@ -203,7 +203,7 @@ fn on_phone(&self) -> Live<bool>;            // the shell lays out as on a phone
 fn placed(&self) -> Live<Rect>;
 fn placed_content(&self) -> Live<Option<Rect>>;
 fn pixels_per_point(&self) -> Live<f32>;
-fn set_intrinsic_size(&self, size: Option<Vec2>);
+fn set_intrinsic_size(&self, size: Vec2);
 fn on_resized(&self, run: impl Fn(Vec2) + 'static) -> Subscription;         // by its placer
 
 // where the host holds the camera (the manifest's pan_and_zoom)
@@ -244,7 +244,7 @@ let shell = be_sdk::shell::Shell::of(editor);
 | object | what it has | who |
 |---|---|---|
 | `shell::Shell` | `on_request` (show a block, a panel, a history, a dialog), `contacts`, `mutes`, `set_mute`, `set_phone_layout`, `share_links`, `make_share_link`, `revoke_share_link`, `contact_link`, `transfer_ownership`, `accept_ownership`, `simulate_access`, `report_focus`, `watch_artifacts`, `regenerate_artifact`, `unlink_artifact` | the workspace, the desktop |
-| `dialog::Dialog` | `picker`, `renaming`, `answer_pick`, `show_card`, `commit_child`, `close` | the pickers and dialogs of the workspace app |
+| `dialog::Dialog` | `answer_pick`, `show_card`, `commit_child`, `close` | the pickers and dialogs of the workspace app |
 | `account::Account` | `storage_usage`, `push_device`, `set_push_device`, `preference_sources` | the settings |
 | `agents::Agents` | `create`, `rotate_token`, `remove`, `terminal_host_binary`, `terminal_host_build` | boat |
 | `desktop::Desktop` | a `Live<Option<T>>` for each of programs, windows, tray, media, power, displays and the rest, none where the host has no such thing; its calls; `on_input_captured` and `on_pickable_windows`, as the host captures and looks for windows only while someone listens | the desktop, the settings |
@@ -404,7 +404,6 @@ Not listed: what keeps its name and its place.
 | `act` | a method of `Desktop` for each call |
 | `watch_history` + `history`, `watch_head` + `head`, `watch_search` + `search`, `watch_version` + `version_status` + `version_known`, `watch_members` + `members`, `block_types` + `block_types_known` | one `Live` each |
 | `artifact`, `focused_block`, `hosting`, `offers_share`, `editable`, `presenting`, `chrome_shown`, `placed_content` | the `Live` of that subject |
-| `joined` | which `Opening` it is |
 | `keep_hosting`, `tell_host`, `tell_member` with a block | without: always its own |
 | `share_block` | `share` |
 | `close_editor(block)` | `close()` for its own; `Shell::close(block)` for another's |
@@ -416,7 +415,7 @@ Not listed: what keeps its name and its place.
 | `request_frame_in` | `Frame::repaint_after`, which the view answers already |
 | `waker`, `extension`, `block_type`, `capabilities`, `view`, `view_scale`, `pan_view`, `zoom_view`, `show_view`, `keep_fitted`, `fit_view`, `pan_drag_view`, `drag`, `answer_drop`, `accept_drag`, `copying`, `apply_settings`, `leave_frame`, `show_details`, `set_menu`, `frame_anchor`, `run_action_of`, `on_canvas`, `occlude`, `report_content`, `in_view`, `place_child`, `child_status`, `handles_dismiss`, `dismiss_child`, `reopen_child`, `close_child`, `settings_blocks`, `host_palette`, `watch_content`, `show_presence` | `Surface`, for be-sdk-beui |
 | `watch_artifacts`, `unlink_artifact`, `regenerate_artifact`, `simulate_access`, `report_focus`, `share_links`, `make_share_link`, `revoke_share_link`, `contact_link`, `transfer_ownership`, `accept_ownership`, `set_mute`, `set_phone_layout` | `Shell` |
-| `renaming`, `picker`, `answer_pick`, `show_card`, `commit_child`, `close_dialog` | `Dialog` |
+| `answer_pick`, `show_card`, `commit_child`, `close_dialog` | `Dialog` |
 | `set_push_device` | `Account` |
 | `create_block_agent`, `rotate_agent_token`, `remove_agent`, `terminal_host_binary`, `terminal_host_build` | `Agents` |
 | `list_data`, `read_data` | `Debug` |

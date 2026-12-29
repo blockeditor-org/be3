@@ -30,9 +30,9 @@ use be_sdk_api::{
     BlockMember, BlockParent, BlockPick, ChildContent, ChildId, ChildLayer, ChildMode,
     ChildPlacement, ChildStatus, DialogAnswer, DialogFrame, EditorInstanceId, EditorState, Failure,
     FileSave, FitArea, Focus, HostPanel, HostView, HostWindowId, ImportedBlock, LinkAdmits,
-    NotifyMode, Occluder, OpenPicker, OpenRename, ParentView, PerformanceMeasurement,
-    RevisionsPage, SecretText, ShareLink, Stepped, StoredHead, TerminalHostBe, ViewChange, ViewId,
-    ViewPlacement, ViewState, ViewTarget, Watched,
+    NotifyMode, Occluder, ParentView, PerformanceMeasurement, RevisionsPage, SecretText, ShareLink,
+    Stepped, StoredHead, TerminalHostBe, ViewChange, ViewId, ViewPlacement, ViewState, ViewTarget,
+    Watched,
 };
 pub use be_sdk_api::{BlockFilter, FileFilter, SavedFile};
 use be_sdk_type_guest::editor::{EditorOperation, FromEditor, PeerPresence, Snapshot, ToEditor};
@@ -430,8 +430,6 @@ pub struct EditorHost {
     /// The number of the copy it started last.
     copies: Rc<Cell<u64>>,
     watches: Rc<RefCell<Watches>>,
-    picker: Rc<RefCell<Option<OpenPicker>>>,
-    renaming: Rc<Cell<Option<OpenRename>>>,
     picked: Rc<Cell<bool>>,
     /// What the editor says of itself to its host and to what placed it, which its session
     /// sends as it changes.
@@ -445,8 +443,6 @@ pub struct EditorHost {
     /// across the blocks it edits.
     gestures: Rc<Cell<u64>>,
     opens: Rc<RefCell<Vec<OpenRequest>>>,
-    /// Opened as a Join member (`opening-kind.join`): no content, only the host channel.
-    joined: Rc<Cell<bool>>,
     /// What the app's manifest says this editor can do (`editors.<name>.capabilities`).
     capabilities: Rc<RefCell<crate::EditorCapabilities>>,
     drags_heard: Rc<RefCell<Vec<DragHeard>>>,
@@ -570,7 +566,7 @@ impl EditorHost {
         self.asked_by_another_app.take()
     }
 
-    fn asked_by_another_app(&self) {
+    pub(crate) fn asked_by_another_app(&self) {
         self.asked_by_another_app.set(true);
         self.changed();
     }
@@ -699,17 +695,6 @@ impl EditorHost {
         self.changed();
     }
 
-    /// Whether the editor opened as a Join member of its block (`opening-kind.join`;
-    /// projects/be3/guides/blocks/hosted.md, "Hosting"): it is given no content, and speaks to whoever hosts
-    /// the block on its host channel (`on_channel`, `tell_host`).
-    pub fn joined(&self) -> bool {
-        self.joined.get()
-    }
-
-    pub(crate) fn set_joined(&self, joined: bool) {
-        self.joined.set(joined);
-    }
-
     /// For a Join member: runs `run` with each change of the block's host channel, in order: opened
     /// to the account that hosts, closed, or what the host said. The host's state may come at any
     /// time, after changes to it too, and replaces what the editor had.
@@ -775,24 +760,6 @@ impl EditorHost {
 
     pub(crate) fn wants_shows(&self) -> bool {
         self.shows_watched.get()
-    }
-
-    pub fn renaming(&self) -> Option<OpenRename> {
-        self.renaming.get()
-    }
-
-    pub(crate) fn set_renaming(&self, rename: OpenRename) {
-        self.renaming.set(Some(rename));
-        self.asked_by_another_app();
-    }
-
-    pub fn picker(&self) -> Option<OpenPicker> {
-        self.picker.borrow().clone()
-    }
-
-    pub(crate) fn set_picker(&self, picker: OpenPicker) {
-        *self.picker.borrow_mut() = Some(picker);
-        self.asked_by_another_app();
     }
 
     pub fn answer_pick(&self, answer: BlockPick) {

@@ -24,7 +24,7 @@ pub fn DatabaseEditor(editor: Editor) -> NodeId {
 
     create_effect(move || {
         let height = CHROME_HEIGHT + ROW_HEIGHT * rows.with(Vec::len) as f32;
-        editor.set_intrinsic_size(Some(Vec2::new(INTRINSIC_WIDTH, height)));
+        editor.set_intrinsic_size(Vec2::new(INTRINSIC_WIDTH, height));
     });
 
     let read_only = create_memo(move || !editor.editable().get());

@@ -364,3 +364,11 @@ Done when:
   where it is previewed. A tab lands only in a row of tabs, so only those should scroll for it: a `Carry`
   can say only that it `scrolls_nothing`, and `Reorder` makes the tabs'. Done when: neither page has
   moved after a tab is held at the bottom of one and dropped.
+
+## 98. Work an editor nobody sees does
+
+- **No editor hears that it is hidden.** `Editor::visible` is there to stop such work by, and
+  be-app-boat stops asking its network by it, but it is `editor-context.presence`, which be-host-blocks
+  (`telling.rs`) sends as true for every editor for as long as it is open. An app asks on in a tab nobody
+  looks at, and others see the person as active there. Read, not seen. Done when: an editor in a hidden
+  tab hears it at once, though it gets no frame, and a host test shows that the boat asks nothing there.

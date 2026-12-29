@@ -88,6 +88,8 @@ impl BeuiFrame {
 pub(crate) fn FrameChrome(
     chrome: Rc<BeuiFrame>,
     editor: Editor,
+    /// Whether it shows a Join member, which has no content to undo, rename, share or export.
+    joined: bool,
     docked: Rc<DockedTabs>,
     view: Rc<dyn Fn() -> beui::styled::Root>,
 ) -> beui::styled::Root {
@@ -162,6 +164,7 @@ pub(crate) fn FrameChrome(
             <List @node_ref=&area spacing=Space::None>
                 <FrameMenu
                     editor
+                    joined
                     bar={bar.read_only()}
                     palette={opener}
                     items
@@ -464,6 +467,7 @@ fn export_actions(editor: Editor, live: Memo<bool>) -> Vec<Action> {
 
 fn frame_actions(
     editor: Editor,
+    joined: bool,
     watched: Stored<Watched>,
     state: ReadSignal<BarState>,
     live: Memo<bool>,
@@ -495,7 +499,7 @@ fn frame_actions(
         .capabilities()
         .pan_and_zoom
         .then(|| crate::zoom::register(editor, live));
-    let content = (!editor.joined()).then(|| ContentActions {
+    let content = (!joined).then(|| ContentActions {
         undo: Action::new("editor.undo", "Undo", move || {
             untrack(|| watched.with(|watched| watched.try_step(false)));
         })
@@ -543,8 +547,7 @@ fn frame_actions(
             .glyph(ICON_X)
             .enabled(closable)
             .register(),
-        // A Join member has no content to export either.
-        exports: match editor.joined() {
+        exports: match joined {
             true => Vec::new(),
             false => export_actions(editor, live),
         },
@@ -555,6 +558,7 @@ fn frame_actions(
 #[component]
 pub(crate) fn FrameMenu(
     editor: Editor,
+    joined: bool,
     bar: ReadSignal<FrameBar>,
     palette: Action,
     items: Memo<Vec<MenuNode>>,
@@ -597,6 +601,7 @@ pub(crate) fn FrameMenu(
     let state = create_signal(BarState::default());
     let actions = frame_actions(
         editor,
+        joined,
         watched,
         state.read_only(),
         answering,

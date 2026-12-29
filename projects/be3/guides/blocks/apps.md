@@ -225,8 +225,8 @@ measuring, popovers, the settings walks, views) stays in be-sdk-beui.
 
 An app's entry point names an `App` (`be-sdk/src/app.rs`) for each editor its manifest declares.
 `App::open` is told what an editor opens as, an `Opening` with the object that kind has: the
-`EditorCore` of its block, a `CreationCore`, an `Artifact`. What it returns is kept until the editor
-closes, so an app that listens to something returns the subscriptions. An editor nothing shows (a
+`EditorCore` of its block, a `CreationCore`, an `Artifact`, what a picker or a rename was asked.
+What it returns is kept until the editor closes, so an app that listens to something returns the subscriptions. An editor nothing shows (a
 host component, an artifact kept made) takes its turns as news comes (`EditorCore::on_turn`).
 `App::views` makes the one `ViewHandler` that draws the views of all the app's editors, as the first
 is shown; each `ShownView` names its editor. be-sdk-beui's `BeuiApp<A>` is the `App` of a `BeuiRoot`.
