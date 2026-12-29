@@ -60,8 +60,9 @@ sideways, so it keeps its width and shifts into the window over its anchor.
 Along its side it shifts to stay in the window. `layer::room` is how much room
 it will get there (like Floating UI's `size`); the native core measures its
 content in that room, and content can size itself to it before it opens.
-`Placement::Menu`, which menus (`MenuPopup`, context menus) use,
-instead covers its anchor when neither side has room, as low as the window
+`Placement::Menu`, which menus (`MenuPopup`, context menus) use, opens a gap off its anchor, lined up with the end of it
+that `MenuAlign` says (`Placement::MENU` with its start, a menu of a bar's piece with its end) or, without the room, with the other. It
+covers its anchor when neither side has room, as low as the window
 allows, and shrinks only when it is taller than the window
 (`layer::resolve_rect`). In a `PopupArea` menus and popovers go to its
 `placement` instead: the desktop bar's own, which must not hide the bar. The HTML core places a `Menu` and a `Beside` from its

@@ -631,7 +631,7 @@ fn anchored_styles(placement: Placement, name: Option<&str>) -> Vec<(&'static st
         // its anchor only when beui lays out again. `max-content` keeps that size its own
         // wherever it last stood: a fixed box of automatic width shrinks to the room right of
         // its `left`.
-        Placement::Menu | Placement::Beside { .. } => {
+        Placement::Menu(_) | Placement::Beside { .. } => {
             put("width", "max-content".to_owned());
             put("max-width", "100vw".to_owned());
         }
@@ -669,7 +669,7 @@ fn anchored_styles(placement: Placement, name: Option<&str>) -> Vec<(&'static st
 /// Whether an overlay at `placement` is placed from its measured size through
 /// `layer::resolve_rect` rather than by CSS anchor positioning.
 fn measured_placement(placement: Placement) -> bool {
-    matches!(placement, Placement::Menu | Placement::Beside { .. })
+    matches!(placement, Placement::Menu(_) | Placement::Beside { .. })
 }
 
 #[cfg(target_arch = "wasm32")]
