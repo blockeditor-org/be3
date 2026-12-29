@@ -1,9 +1,11 @@
 use std::cell::Cell;
+use std::collections::HashMap;
 
 use beui_html::Node;
 
-use beui_reactive::{Get, Set, Signal, create_binding};
-use beui_types::{Color, ColorScheme};
+use beui_reactive::{Get, RootScope, Scope, Set, Signal, create_binding};
+use beui_tree::reactive::IntoSlotHost;
+use beui_types::{Color, ColorScheme, MainPointer};
 
 use crate::document::{append, create, element, set_attribute, set_style};
 use crate::node::NodeId;
@@ -84,7 +86,7 @@ fn root_element(build: impl FnOnce() -> NodeId) -> Node {
     append(root, colors);
     let css = Node::text(String::new());
     if let Some(colors) = element(colors) {
-        beui_tree::reactive::IntoSlotHost::<Node>::into_slot_host(&colors).append(css.clone());
+        IntoSlotHost::<Node>::into_slot_host(&colors).append(css.clone());
     }
     let colors = crate::colors::sheet();
     create_binding(move || css.set_text(colors.with(crate::colors::stylesheet)));
@@ -107,8 +109,62 @@ fn root_element(build: impl FnOnce() -> NodeId) -> Node {
     element(root).expect("the root was just built")
 }
 
+/// The markup of the page a server sends, which doesn't know what points at it: each element whose
+/// style goes by the main pointer has both in a stylesheet after the root, so the browser lays the
+/// page out for its own before any script runs.
 pub fn render_to_string(build: impl FnOnce() -> NodeId) -> String {
-    beui_html::render_fragment(|| root_element(build))
+    let _root = RootScope::new();
+    let scope = Scope::new();
+    let root = scope.run(|| root_element(build));
+    let [fine, coarse] = [MainPointer::Fine, MainPointer::Coarse].map(|pointer| {
+        crate::page::pointed_at_with(pointer, || {
+            let mut styles = Vec::new();
+            styles_within(&root, &mut styles);
+            styles
+        })
+    });
+    let coarse: HashMap<usize, Option<String>> = coarse
+        .into_iter()
+        .map(|(node, style)| (node.key(), style))
+        .collect();
+    let mut css = String::new();
+    for (index, (node, fine)) in fine.into_iter().enumerate() {
+        let Some(coarse) = coarse.get(&node.key()).filter(|coarse| **coarse != fine) else {
+            continue;
+        };
+        // `:is` weighs as much as the id in it, so this wins over the base styles as a style of the
+        // element's own does.
+        let element = format!(":is(#beui-own, [{POINTED}=\"{index}\"])");
+        let [fine, coarse] = [&fine, coarse].map(|style| style.as_deref().unwrap_or_default());
+        css.push_str(&format!(
+            "@media not all and (pointer: coarse) {{ {element} {{ {fine} }} }}\n\
+             @media (pointer: coarse) {{ {element} {{ {coarse} }} }}\n"
+        ));
+        node.set_attribute("style", None);
+        node.set_attribute(POINTED, Some(index.to_string()));
+    }
+    let mut markup = root.to_html();
+    if !css.is_empty() {
+        let pointed = Node::element("style");
+        pointed.set_attribute("id", Some(POINTED_ID.to_owned()));
+        IntoSlotHost::<Node>::into_slot_host(&pointed).append(Node::text(css));
+        markup.push_str(&pointed.to_html());
+    }
+    markup
+}
+
+/// The stylesheet of what goes by the main pointer in a page a server sent, until the page is
+/// hydrated and its elements hold their styles.
+const POINTED_ID: &str = "beui-pointed";
+const POINTED: &str = "data-beui-pointed";
+
+fn styles_within(node: &Node, styles: &mut Vec<(Node, Option<String>)>) {
+    if node.tag().is_some() {
+        styles.push((node.clone(), node.attribute("style")));
+    }
+    for child in node.children() {
+        styles_within(&child, styles);
+    }
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -197,6 +253,9 @@ mod web {
         let (document, container) = container(element_id)?;
         add_styles(&document);
         let container: web_sys::Node = container.unchecked_into();
+        if let Some(pointed) = document.get_element_by_id(super::POINTED_ID) {
+            pointed.remove();
+        }
         start(&document, &container, || {
             beui_html::dom::hydrate(&container, || root_element(build))
         });
