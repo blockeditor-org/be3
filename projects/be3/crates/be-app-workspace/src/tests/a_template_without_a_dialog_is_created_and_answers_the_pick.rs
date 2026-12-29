@@ -45,7 +45,7 @@ fn a_template_without_a_dialog_is_created_and_answers_the_pick() {
             block_type: TEMPLATE_TYPE,
             linked: false,
             name: None,
-            placed: false,
+            placed: None,
             at: None,
         }))]
     );

@@ -32,7 +32,7 @@ fn an_imported_file_opens_without_renaming_its_row() {
         block_type: Uuid::from_u128(7),
         linked: false,
         name: Some("Photo.png".to_owned()),
-        placed: false,
+        placed: None,
         at: None,
     })));
     fixture.settle();

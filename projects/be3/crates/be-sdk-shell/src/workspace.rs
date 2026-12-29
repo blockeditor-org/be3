@@ -1654,7 +1654,7 @@ impl Workspace {
                     return;
                 }
                 let block_type = picked.block_type;
-                if !picked.placed
+                if picked.placed.is_none()
                     && let Some(container) = container
                 {
                     workspace.host().place_block(
@@ -1665,7 +1665,7 @@ impl Workspace {
                     );
                 }
                 // One made lies where the picker put it, which may be a folder gone into.
-                let via = container.filter(|_| !picked.placed);
+                let via = picked.placed.map_or(container, BlockParent::block);
                 workspace.show_item(TabItem::new(picked.block_id, block_type), via);
                 if picked.wants_a_name() {
                     workspace.open_rename(picked.block_id, PickAnchor::Centre);

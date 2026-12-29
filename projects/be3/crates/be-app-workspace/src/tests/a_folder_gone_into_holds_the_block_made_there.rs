@@ -48,7 +48,7 @@ fn a_folder_gone_into_holds_the_block_made_there() {
             block_type: TEMPLATE_TYPE,
             linked: false,
             name: None,
-            placed: true,
+            placed: Some(BlockParent::Block(places.q4)),
             at: None,
         }))]
     );
