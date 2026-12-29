@@ -83,6 +83,8 @@ pub struct DockDeclaredTab {
     pub icon: Option<Glyph>,
     pub picture: Option<Image>,
     pub closable: bool,
+    /// Another document may be added beside it (`DockTab`'s `on_add`).
+    pub adds: bool,
     pub back_closes: bool,
     /// An unread count shown beside the title as a badge; zero shows none.
     pub unread: u32,
@@ -263,6 +265,8 @@ pub struct DockDeclaredClosed {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum DockHostEvent {
     Close(TabId),
+    /// The person asks to add a document beside this one (`DockDeclaredTab::adds`).
+    Add(TabId),
     /// The person opens a tab closed before again (`DockDeclaration::closed`).
     Reopen(TabId),
 }

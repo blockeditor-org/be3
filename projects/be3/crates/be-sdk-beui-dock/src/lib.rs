@@ -327,6 +327,7 @@ pub fn host_child(
             let paths = paths.borrow();
             let event = match event {
                 DockHostEvent::Close(tab) => paths.path(tab).map(api::DockTabEvent::Close),
+                DockHostEvent::Add(tab) => paths.path(tab).map(api::DockTabEvent::Add),
                 DockHostEvent::Reopen(tab) => paths.path(tab).map(api::DockTabEvent::Reopen),
             };
             if let (Some(child), Some(event)) = (child.get_untracked(), event) {

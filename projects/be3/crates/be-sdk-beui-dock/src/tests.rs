@@ -41,6 +41,7 @@ fn declared(tab: u64, title: &str) -> DockDeclaredTab {
         icon: None,
         picture: None,
         closable: true,
+        adds: false,
         back_closes: true,
         unread: 0,
         group: None,

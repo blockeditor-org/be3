@@ -43,7 +43,7 @@ fn with_a_host_palette_the_menu_asks_the_host_for_it() {
         },
     );
     assert!(
-        !test.shown("command-palette.search") && test.take_palette_opens().is_empty(),
+        !test.shown("command-palette.search") && test.take_palette_opens() == 0,
         "nor takes Ctrl+Shift+P, which the host hears first"
     );
     assert!(
