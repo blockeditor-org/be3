@@ -6,15 +6,18 @@ use super::*;
 fn a_name_the_server_refuses_is_taken_back_in_the_files() {
     let harness = Harness::start();
     harness.connect();
-    let block = Uuid::new_v4();
-    create(
-        block,
-        CounterContent::CONTENT_TYPE,
-        be_block_graph::BlockParent::Root,
-        be_block_content::BlockMetadata::named("Plan"),
-        None,
-        false,
-    );
+    let [block, other] = ["Plan", "Other"].map(|name| {
+        let block = Uuid::new_v4();
+        create(
+            block,
+            CounterContent::CONTENT_TYPE,
+            be_block_graph::BlockParent::Root,
+            be_block_content::BlockMetadata::named(name),
+            None,
+            false,
+        );
+        block
+    });
     flush_and_send();
 
     set_name(block, Some("n".repeat(70 * 1024)));
@@ -47,4 +50,11 @@ fn a_name_the_server_refuses_is_taken_back_in_the_files() {
         )),
         "the block stays in the files when they are listed again"
     );
+
+    // The menu counts what waits there: the next is no notice of its own.
+    set_name(other, Some("n".repeat(70 * 1024)));
+    wait_until("set the other's name aside too", |shared| {
+        shared.unsent.len() == 2 && !shared.draining
+    });
+    assert_eq!(notices_about("among the unsent edits").len(), 1);
 }
