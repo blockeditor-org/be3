@@ -122,6 +122,9 @@ fn pointer_step(
     let at = event.time.min(frame.at);
     hold_until(document, frame, at, to_come);
     let frame = &frame.at(at);
+    if let beui_types::PointerPhase::Down(_) | beui_types::PointerPhase::Up(_) = event.phase {
+        document.input.pressed_in = Some(document.now());
+    }
     let down = run_in(document, |doc| {
         doc.input_at = Some(event.time);
         pointer::event(doc, frame, index, event)
@@ -169,6 +172,7 @@ fn key_event(doc: &mut Document, ctx: &Context, event: &Event) -> Result<bool, F
             }
             if press.pressed {
                 doc.input.acted = Acted::Keys;
+                doc.input.pressed_in = Some(doc.now());
                 if !press.key.is_media() {
                     doc.set_touched(false);
                     doc.input.keys_at_hand = true;

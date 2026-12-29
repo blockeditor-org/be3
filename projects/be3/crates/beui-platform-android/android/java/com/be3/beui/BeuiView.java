@@ -470,9 +470,13 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
                 keyboard = true;
                 requestFocus();
                 input.restartInput(this);
-                input.showSoftInput(this, 0);
+                // Android ignores a window without the focus, as this one is under a dialog that
+                // another app or the activity shows: it asks once it has the focus back.
+                keyboardWhenUnfocused = !hasWindowFocus();
+                if (hasWindowFocus()) input.showSoftInput(this, 0);
             } else if (keyboard) {
                 keyboard = false;
+                keyboardWhenUnfocused = false;
                 input.restartInput(this);
                 input.hideSoftInputFromWindow(getWindowToken(), 0);
             }

@@ -258,10 +258,12 @@ mod a_drop_may_take_away_the_collection_whose_rows_a_finger_selected;
 mod a_dropped_document_leaves_its_context_no_actions_and_the_runtime_no_zone;
 mod a_dynamic_child_can_fill_its_available_height;
 mod a_field_covered_by_the_keyboard_is_scrolled_clear_of_it;
+mod a_field_flicked_by_a_finger_coasts_until_it_is_pressed;
 mod a_field_left_while_a_pane_shows_what_it_left_takes_the_keyboard_from_what_was_given_it;
 mod a_field_with_a_handle_leaves_the_docks_bar_over_it_its_presses;
 mod a_file_picker_hands_the_chosen_file_to_its_callback_without_waiting_for_it;
 mod a_filtered_list_that_reveals_its_highlight_settles_with_it_in_view;
+mod a_finger_beside_a_markdown_checkbox_toggles_it_up_to_its_text;
 mod a_finger_beside_the_bar_between_two_panes_drags_it;
 mod a_finger_drag_from_a_capturing_button_scrolls_the_list_around_it;
 mod a_finger_dragged_across_a_color_area_picks_rather_than_scrolls;
@@ -282,6 +284,7 @@ mod a_finger_over_a_forwarding_catcher_hovers_nothing;
 mod a_finger_press_that_moves_the_focus_keeps_it_when_the_finger_lifts;
 mod a_finger_pressed_while_the_mouse_carries_neither_moves_nor_drops_its_carry;
 mod a_finger_presses_a_bars_tool_above_below_and_beside_what_is_drawn;
+mod a_finger_scrolls_a_field_with_more_text_than_fits;
 mod a_finger_swiping_a_sheet_raises_it_before_scrolling_what_it_holds;
 mod a_finger_swiping_along_a_tab_bar_moves_no_tab;
 mod a_finger_that_twitches_back_as_it_lifts_still_swipes_and_one_that_throws_back_does_not;
@@ -588,6 +591,7 @@ mod a_press_outside_a_frame_that_clips_reaches_nothing_it_holds;
 mod a_press_outside_an_interactive_is_reported_to_it;
 mod a_press_sent_to_an_escaped_layer_reaches_the_row_under_it;
 mod a_press_that_dismisses_an_overlay_does_not_reach_the_catcher_beneath;
+mod a_press_that_focuses_another_field_asks_for_the_keyboard_again;
 mod a_press_that_never_moves_the_drag_threshold_never_drags;
 mod a_press_while_a_scroll_settles_on_a_stop_takes_it_to_the_nearest_stop;
 mod a_pressed_forwarding_catcher_keeps_the_pointer_until_it_is_released;
@@ -839,6 +843,7 @@ mod a_tap_on_a_sliders_track_moves_it_there;
 mod a_tap_on_the_simulated_trackpad_holds_its_press_until_the_double_tap_timer_runs_out;
 mod a_tap_outside_selectable_text_puts_its_toolbar_away;
 mod a_tap_that_has_a_view_focus_its_search_before_it_ends_presses_the_search;
+mod a_tapped_block_widget_keeps_the_caret_where_it_is;
 mod a_tapped_field_opens_the_software_keyboard_and_its_keys_type_into_it;
 mod a_test_id_names_the_copy_that_is_shown;
 mod a_test_id_on_a_choice_option_or_a_menu_item_names_the_row_built_for_it;
@@ -1683,6 +1688,7 @@ pub(crate) fn Area(
     #[prop(default = Vec::new())] remote_cursors: Prop<Vec<unstyled::RemoteTextCursor>>,
     block: Option<RenderFn<usize, NodeId>>,
     selected_widget: Option<RenderFn<usize, NodeId>>,
+    on_widget_press: Callback<usize, bool>,
     on_submit: Callback<()>,
 ) -> NodeId {
     view! {
@@ -1697,6 +1703,7 @@ pub(crate) fn Area(
             remote_cursors
             block
             selected_widget
+            on_widget_press
             on_submit
             geometry={styled::text_area_geometry(
                 styled::TextSize::Base,

@@ -721,6 +721,12 @@ impl Document {
                     && focus_of(self.arena.get(focused))
                         .is_some_and(|node| node.keyboard == SoftKeyboard::OnPress)
             });
+        if !self.input.keyboard_held
+            && self.input.pressed_in == Some(self.now())
+            && new_focus.is_some_and(|focused| self.opens_keyboard(focused))
+        {
+            self.ask_for_keyboard();
+        }
         for id in [old, new_focus].into_iter().flatten() {
             self.arena.invalidate_node(id);
         }
@@ -736,20 +742,33 @@ impl Document {
     }
 
     pub(crate) fn press_focus(&mut self, target: Option<NodeId>) {
+        let asks = self.input.keyboard_asks;
         self.update_focus(target);
         if let Some(target) = target
             && self.input.focused == Some(target)
             && self.contains(target)
             && crate::interact::hit::interactive(self, target).is_some_and(|node| node.press_focus)
-            && let Some(keyboard) = focus_of(self.arena.get(target)).map(|node| {
-                node.ime && matches!(node.keyboard, SoftKeyboard::OnFocus | SoftKeyboard::OnPress)
-            })
+            && focus_of(self.arena.get(target)).is_some()
         {
-            if keyboard {
-                self.input.keyboard_asks = self.input.keyboard_asks.wrapping_add(1);
+            // Unless taking the focus asked already.
+            if self.opens_keyboard(target) && self.input.keyboard_asks == asks {
+                self.ask_for_keyboard();
             }
             self.input.keyboard_held = false;
         }
+    }
+
+    /// Whether `node` is typed into, and has the on-screen keyboard open for itself.
+    fn opens_keyboard(&self, node: NodeId) -> bool {
+        self.contains(node)
+            && focus_of(self.arena.get(node)).is_some_and(|node| {
+                node.ime && matches!(node.keyboard, SoftKeyboard::OnFocus | SoftKeyboard::OnPress)
+            })
+    }
+
+    /// Asks for the on-screen keyboard anew, which the person may have closed since the last time.
+    fn ask_for_keyboard(&mut self) {
+        self.input.keyboard_asks = self.input.keyboard_asks.wrapping_add(1);
     }
 
     pub(crate) fn cancel_focus_activation(&mut self) {
