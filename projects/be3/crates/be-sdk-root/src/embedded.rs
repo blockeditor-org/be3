@@ -72,6 +72,7 @@ use be_wasm_root_api::host::guest as host;
 use be_wasm_stack_api::{OpenedEditor, Shown, ShownBlock};
 
 use crate::floating::{self, Floating};
+use crate::held::Places;
 use be_wasm_sandbox_api::sandbox::{
     Config, ExtensionGrant, Grant, GrantName, Module, SandboxGrant, SiblingGrant, guest::Instance,
 };
@@ -1907,7 +1908,7 @@ impl Embedded {
             state
                 .anchored
                 .iter()
-                .map(|(screen, hanging)| (*screen, &hanging.placement)),
+                .filter_map(|(screen, hanging)| Some((*screen, hanging.latest()?))),
             |screen| {
                 let placement = state.run.placement(screen)?;
                 Some((placement.instance, placement.view))
@@ -1940,13 +1941,13 @@ impl Embedded {
         // In the order they opened: one opened later is drawn over and hangs from the earlier.
         anchored.sort_by_key(|(_, hanging)| hanging.opened);
         // The view of its editor's that is not anchored that the view on `screen` hangs from.
-        let hung_from = |painted: &ScreenPlacement, placement: &AnchoredPlacement| {
-            let mut parent = placement.parent;
+        let hung_from = |painted: &ScreenPlacement, hanging: &Hanging| {
+            let mut parent = hanging.parent;
             for _ in 0..state.anchored.len() {
                 let above = state.anchored.iter().find_map(|(screen, hanging)| {
                     let shown = state.painted.get(screen)?;
                     ((shown.instance, shown.view) == (painted.instance, parent))
-                        .then_some(hanging.placement.parent)
+                        .then_some(hanging.parent)
                 });
                 match above {
                     Some(above) => parent = above,
@@ -1961,9 +1962,15 @@ impl Embedded {
                 let painted = state.painted.get(screen)?;
                 let raster = raster(painted);
                 let points = 1.0 / raster;
+                let drawn = vec2(painted.width as f32, painted.height as f32) * points;
+                let Hung {
+                    placement: hung,
+                    floating,
+                    dims,
+                } = hanging.places.shown(drawn, raster, now())?;
                 // Within the bounds of the view it hangs from, as that view's space says, and
                 // moved as far as that space moved since the layout that placed it.
-                let owner = hung_from(painted, &hanging.placement);
+                let owner = hung_from(painted, hanging);
                 let asked =
                     state.run.screens.iter().find(|request| {
                         (request.instance, request.view) == (painted.instance, owner)
@@ -1979,10 +1986,8 @@ impl Embedded {
                             .flatten();
                         Some(anchored::anchor_shift(now, laid, request.metrics.raster).0)
                     })
-                    .map_or(Vec2::ZERO, |shift| {
-                        anchored::shifted(&hanging.placement, shift)
-                    });
-                let mut placement = hanging.placement.clone();
+                    .map_or(Vec2::ZERO, |shift| anchored::shifted(hung, shift));
+                let mut placement = hung.clone();
                 placement.rect = placement.rect.translate(shift);
                 placement.trigger = placement.trigger.map(|rect| rect.translate(shift));
                 let placement = &placement;
@@ -2028,16 +2033,14 @@ impl Embedded {
                 let size = (painted.width, painted.height);
                 // It takes presses where its overlays do (`frame-report.floating`), as under
                 // be-host: in its pixels for its layer, in the window's points for dismissal.
-                let floating: Vec<Rect> = hanging
-                    .floating
+                let covers: Vec<Rect> = floating
                     .iter()
                     .map(|rect| rect.translate(placement.rect.min.to_vec2()))
                     .collect();
-                let hit = match hanging.floating.is_empty() {
+                let hit = match floating.is_empty() {
                     true => Area::Whole,
                     false => Area::Region(
-                        hanging
-                            .floating
+                        floating
                             .iter()
                             .map(|rect| {
                                 Rect::from_min_max(
@@ -2076,10 +2079,9 @@ impl Embedded {
                         ..LayerInput::default()
                     },
                 };
-                let scrim = state.scrims.get(screen).map(|scrim| {
+                let scrim = dims.zip(state.scrims.get(screen)).map(|(rect, scrim)| {
                     let id = LayerId::scrim_of(layer.id);
-                    let rect = scrim.rect.translate(shift);
-                    Layer::filled(id, rect, rgba(scrim.color))
+                    Layer::filled(id, rect.translate(shift), rgba(scrim.color))
                 });
                 Some(AnchoredView {
                     layer,
@@ -2091,7 +2093,7 @@ impl Embedded {
                     request,
                     hangs_from: asked.map(|request| screen_layer(self.instance, request.screen)),
                     opened: hanging.opened,
-                    floating,
+                    floating: covers,
                 })
             })
             .collect()
@@ -2680,14 +2682,30 @@ fn rgba(color: Color) -> [u8; 4] {
     [color.red, color.green, color.blue, color.alpha]
 }
 
-/// How a view an app anchored hangs, as its last layout said.
-#[derive(PartialEq)]
+/// How a view an app anchored hangs.
 struct Hanging {
+    places: Places<Hung>,
+    /// The view it hangs from.
+    parent: ViewId,
+    /// When it opened (`next_opened`).
+    opened: u64,
+}
+
+/// Where a view an app anchored hangs, as one layout has it.
+#[derive(PartialEq)]
+struct Hung {
     placement: AnchoredPlacement,
     /// Where its overlays take input, in its points (`frame-report.floating`).
     floating: Vec<Rect>,
-    /// When it opened (`next_opened`).
-    opened: u64,
+    /// What it dims, whose colour is `State::scrims`'.
+    dims: Option<Rect>,
+}
+
+impl Hanging {
+    /// Where its app's last layout has it.
+    fn latest(&self) -> Option<&AnchoredPlacement> {
+        self.places.latest().map(|hung| &hung.placement)
+    }
 }
 
 thread_local! {
@@ -2862,7 +2880,7 @@ impl State {
                 return false;
             };
             let Some(parent) = layout.screens.iter().find(|placement| {
-                placement.instance == instance && placement.view == hanging.placement.parent
+                placement.instance == instance && placement.view == hanging.parent
             }) else {
                 return false;
             };
@@ -3563,28 +3581,30 @@ impl State {
                     }
                     // How dark it is marks no change: the layers drawn are given it as they are
                     // drawn (`scrim_colors`), and a sheet on its way changes only that.
-                    let was = match report.scrim {
+                    match report.scrim {
                         Some(scrim) => self.scrims.insert(report.screen, scrim),
                         None => self.scrims.remove(&report.screen),
                     };
-                    if was.map(|scrim| scrim.rect) != report.scrim.map(|scrim| scrim.rect) {
-                        changed();
-                    }
                     match &report.anchored {
                         Some(anchored) => {
-                            let opened = self
-                                .anchored
-                                .get(&report.screen)
-                                .map_or_else(next_opened, |held| held.opened);
-                            keep(
-                                &mut self.anchored,
-                                report.screen,
-                                Hanging {
-                                    placement: anchored.clone(),
-                                    floating: report.floating.clone(),
-                                    opened,
-                                },
-                            );
+                            let hanging = self.anchored.entry(report.screen);
+                            let hanging = hanging.or_insert_with(|| Hanging {
+                                places: Places::default(),
+                                parent: anchored.parent,
+                                opened: next_opened(),
+                            });
+                            let place = Hung {
+                                placement: anchored.clone(),
+                                floating: report.floating.clone(),
+                                dims: report.scrim.map(|scrim| scrim.rect),
+                            };
+                            if hanging.places.latest() != Some(&place) {
+                                let size = anchored.rect.size();
+                                hanging.parent = anchored.parent;
+                                let raster = self.painted.get(&report.screen).map_or(1.0, raster);
+                                hanging.places.place(place, size, raster, self.now);
+                                changed();
+                            }
                         }
                         None if self.anchored.remove(&report.screen).is_some() => changed(),
                         None => {}
@@ -4426,6 +4446,7 @@ thread_local! {
 pub fn set_clock(now: Duration, wall: Duration, utc_offset: i32) {
     CLOCK.set((now, wall, utc_offset));
     FRAMES.set(FRAMES.get() + 1);
+    crate::children::give_up(now);
     for waker in FRAME_WAITERS.take() {
         waker.wake();
     }

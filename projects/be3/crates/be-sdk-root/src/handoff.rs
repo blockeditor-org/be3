@@ -14,12 +14,10 @@ use be_lib_layers::{Layer, LayerId};
 use be_lib_ui_types::input::{Input, Modifiers, PointerButton, TouchPhase};
 
 use crate::Delivery;
+use crate::held::SIZE_SLACK;
 
 /// How long after a click ended its promotion still replays it.
 const LATE: Duration = Duration::from_millis(500);
-/// How far, in pixels, a child's layer may differ from the size it was asked for and still be
-/// drawn at it.
-const SIZE_SLACK: f32 = 1.5;
 
 /// The last primary press in the main window, in its points.
 #[derive(Clone, Copy, Debug)]
