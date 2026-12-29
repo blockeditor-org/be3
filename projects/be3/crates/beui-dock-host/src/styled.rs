@@ -82,6 +82,10 @@ const LINE_INSET: Space = Space::Xs2;
 const ACCENT_LINE: Size = Size::Custom(Stroke::Focus.px());
 const TAB_SPACING: Space = Space::Md;
 const ROOMY_BAR: f32 = 400.0;
+/// Narrower than this a pane's bar has one of its page's tools beside the button for the rest.
+const NAMED_BAR: f32 = 300.0;
+/// Narrower than this it has room for a tab alone.
+const BARE_BAR: f32 = 240.0;
 const BAR_PADDING: Space = Space::Xs;
 const BAR_MARGIN: Space = Space::Md;
 const GRIP_WIDTH: Size = Size::Md;
@@ -922,10 +926,19 @@ fn DockTitleBar(
         <Frame height>
             <Container>|size: ReadSignal<Vec2>| {
                 let (named, test_prefix) = (named.clone(), test_prefix.clone());
-                let room = move || match size.get().x < ROOMY_BAR {
-                    true => ToolbarRoom::Narrow,
-                    false => ToolbarRoom::Wide,
+                let room = move || match size.get().x {
+                    width if width < NAMED_BAR => ToolbarRoom::Named,
+                    width if width < ROOMY_BAR => ToolbarRoom::Narrow,
+                    _ => ToolbarRoom::Wide,
                 };
+                // One of its tabs always has room, to be carried or closed by. What goes for it is in
+                // the grip's menu too.
+                let fits = create_memo(move || size.get().x >= BARE_BAR);
+                let menu = create_memo(move || match fits.get() {
+                    true => menu.get(),
+                    false => Vec::new(),
+                });
+                let closable = create_memo(move || closable.get() && (window || fits.get()));
                 view! {
                     <List direction=Direction::Horizontal spacing=GAP>
                         {grip}
