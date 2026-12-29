@@ -300,6 +300,25 @@ impl Table {
         }
     }
 
+    /// Whether every later build is to read it: all but the edits no commit holds yet, and what is
+    /// had again (projects/be3/guides/frozen_formats.md).
+    fn is_frozen(self) -> bool {
+        !self.holds_edits()
+            && !matches!(
+                self,
+                Self::Listing
+                    | Self::ListingEntry
+                    | Self::ListedThrough
+                    | Self::Logs
+                    | Self::LogPlace
+                    | Self::LocalThumbnail
+                    | Self::LocalThumbnailPicture
+                    | Self::ContactNames
+                    | Self::NameCards
+                    | Self::Announcement
+            )
+    }
+
     /// Whether its values start with the number of the form they are in (`EDITS_FORM`).
     fn holds_edits(self) -> bool {
         matches!(
@@ -5619,6 +5638,10 @@ struct InForm {
 /// A row of a table: its value in be-wasm-schema's format, in the form it says (`InForm`) where the
 /// table holds edits.
 fn row<K: Encode, T: Encode>(table: Table, key: &K, value: &T) -> Row {
+    assert!(
+        !table.is_frozen() || (K::FROZEN && T::FROZEN),
+        "what {table:?} holds is to be read by every later build, so its types are frozen"
+    );
     let value = encode(value);
     Row {
         table,
