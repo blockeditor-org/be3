@@ -446,15 +446,6 @@ enum Closed {
     Invite,
 }
 
-/// What discarding the changes not saved to this device yet would be for, which the root asks
-/// the person to confirm: switching organizations, as the stack waits to
-/// (`core-view.switch-discards`), or closing the host, as the root asks itself (`ask_close`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum DiscardReason {
-    SwitchOrganization,
-    Close,
-}
-
 /// A question of the host's that the root asks in its dialog's place while the host asks it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum HostAsks {
@@ -462,8 +453,8 @@ enum HostAsks {
     Reauth,
     /// Closing the host before what it waits for was done (`ask_close`).
     Closing,
-    /// Discarding unsaved changes, for this.
-    Discard(DiscardReason),
+    /// Closing the host though it discards changes not saved to this device yet (`ask_close`).
+    Discard,
     /// Leaving the block of this id, which an editor asked to leave.
     Leave(Uuid),
     /// Approving the pairing request of this id.
@@ -2058,7 +2049,7 @@ impl Root {
         // of the two came first since the last frame.
         let asks_close = matches!(
             open_host,
-            Some(HostAsks::Closing | HostAsks::Discard(DiscardReason::Close))
+            Some(HostAsks::Closing | HostAsks::Discard)
         );
         let waited = self
             .close_waits
@@ -2086,17 +2077,12 @@ impl Root {
                 self.close_discards.set(true);
             }
         }
-        let (reauthenticating, signing_in, discarding, leaving, pairing) = {
+        let (reauthenticating, signing_in, leaving, pairing) = {
             let core = self.core.borrow();
             let dismissed = self.pairing_dismissed.borrow();
             (
                 core.stack.reauthenticating.is_some(),
                 core.stack.signing_in.is_some(),
-                match (self.close_discards.get(), core.stack.switch_discards) {
-                    (true, _) => Some(DiscardReason::Close),
-                    (false, true) => Some(DiscardReason::SwitchOrganization),
-                    (false, false) => None,
-                },
                 core.stack.leaving.as_ref().map(|leaving| leaving.block),
                 core.stack
                     .pairing
@@ -2111,7 +2097,7 @@ impl Root {
         let host_asks = self
             .late_to_close()
             .then_some(HostAsks::Closing)
-            .or(discarding.map(HostAsks::Discard))
+            .or((self.close_discards.get()).then_some(HostAsks::Discard))
             .or(leaving.map(HostAsks::Leave))
             .or(pairing.map(HostAsks::Pairing))
             .or(reauthenticating.then_some(HostAsks::Reauth));
@@ -2143,13 +2129,7 @@ impl Root {
                     self.answer_display(round, false);
                 }
             }
-            Some(Closed::Confirmed) => match open_host {
-                Some(HostAsks::Discard(DiscardReason::SwitchOrganization)) => {
-                    ask_core(CoreCommand::ConfirmDiscard)
-                }
-                _ => {}
-            },
-            Some(Closed::Added | Closed::Invite) | None => {}
+            Some(Closed::Confirmed | Closed::Added | Closed::Invite) | None => {}
         }
         // Escape or a press on the scrim closes it, which for the question reverts at once.
         if closed.is_none()
@@ -2220,9 +2200,6 @@ impl Root {
         // account for the accounts.
         if closing && !replaced && !withdrawn && !matches!(closed, Some(Closed::Confirmed)) {
             match open_host {
-                Some(HostAsks::Discard(DiscardReason::SwitchOrganization)) => {
-                    ask_core(CoreCommand::CancelDiscard)
-                }
                 Some(HostAsks::Leave(_)) => ask_core(CoreCommand::CancelLeave),
                 // Not now: the root asks about that request no more.
                 Some(HostAsks::Pairing(id)) => self.pairing_dismissed.borrow_mut().push(id),
@@ -2433,9 +2410,9 @@ impl Root {
                             <ShareLinkDialog core={core} done={done} />
                         }
                     }
-                    Asking::Host(HostAsks::Discard(reason)) => {
+                    Asking::Host(HostAsks::Discard) => {
                         view! {
-                            <DiscardDialog reason done={done} />
+                            <DiscardDialog done={done} />
                         }
                     }
                     Asking::Host(HostAsks::Closing) => {
