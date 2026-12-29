@@ -70,8 +70,9 @@ tilt, which leans the eye with the device, is not part of this plan.
 
 ### What the materials lack
 
-- In a light theme the absorption is at 0.4 of its full strength (`TINT_IN_LIGHT`), since the full one outlines every
-  piece in dark blue over a plain colour. Over a picture it is to be the full 1.34: the materials hold both, and the
+- In a light theme the absorption is at 0.6 of its full strength (`TINT_IN_LIGHT`), since the full one makes a face greyer than a plain
+  page. What tells such glass from its page is a cool blue (`COOL`), as a face cannot be much brighter than a page
+  that is nearly white, and, where it hangs over the page, an outline (`OUTLINE`). A window's frame has none: it would be a border. Over a picture the absorption is to be the full 1.34 with no outline: the materials hold both, and the
   window says whether there is a picture behind.
 - A field, tile or button lying on a `Panel` is to be filled with `ColorRole::OnPanel`, which is see-through so the
   colour behind the panel reaches it too: white at 8% in dark themes and 42% in light ones, hovered 17% and 63%, and the
@@ -275,3 +276,9 @@ Its pictures take 31 MB on the phone and 85 MB at 4K, and nothing where glass is
    floated, in a band and popped out, and none in a dock that joins none; paintings of each with glass off;
    lavapipe images in the light, dark and OLED themes of a page scrolled under a floated bar and of a band, in the app window and, popped out, on the desktop; and a frame of that scroll is recorded
    here against the same with the bar solid. The user picks from pictures before bands are built. Depends on: none. Crates: beui-dock, beui-dock-host, beui-host.
+12. **A window's edge told from what is under it.** A window has no line around it where it is glass, and its plate is the colour of the page or
+   of the window it lies over, so its edge is hard to find: in dark and in light themes, over another window and over a page alike. The
+   glass itself is to tell it, by its bevel, its sides, how it bends or what light it takes; never a line outside it, and never a shadow.
+   Done when: lavapipe images in the light, dark and OLED themes have a window over another window's page, over an empty page and over a picture, moved
+   to the middle and to each side of the display, and the user has picked the look from them; and a test finds each of a window's four
+   sides apart from a page of its own colour. Depends on: none. Crates: be-lib-glass, be-lib-glass-look, beui-components-styled.
