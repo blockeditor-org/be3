@@ -6,14 +6,15 @@ use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::ICON_FILE_TEXT;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{BlockQuery, Editor, LiveExt, OpenRequest, Search, SearchHit};
+use be_sdk_beui::{BlockInfo, BlockQuery, Editor, LiveExt, OpenRequest, Search, SearchHit};
 use beui::{Align, Direction, Overflow};
 use uuid::Uuid;
 
 use super::rows::RowKey;
 use super::ui::PADDING;
 
-/// The index's hits for what the filter holds, and whether it has yet to answer.
+/// The index's hits for what the filter holds, or held until the index answers for it, and whether
+/// it has yet to.
 pub(crate) fn content_hits(
     editor: Editor,
     filter: Memo<String>,
@@ -23,11 +24,11 @@ pub(crate) fn content_hits(
         (!text.is_empty()).then_some(Search { text, within: None })
     });
     let results = create_memo(move || editor.search(search.get()?).get());
-    let hits = create_memo(move || {
-        results
-            .get()
-            .map(|results| results.hits)
-            .unwrap_or_default()
+    // Those of the letters before stay until the new ones come: nothing goes from under a person
+    // who types on, to come back a frame later.
+    let hits = create_memo(move |before: Option<&Vec<SearchHit>>| match results.get() {
+        Some(results) => results.hits,
+        None => (before.filter(|_| search.with(Option::is_some)).cloned()).unwrap_or_default(),
     });
     let pending =
         create_memo(move || search.with(Option::is_some) && results.with(Option::is_none));
@@ -117,12 +118,12 @@ fn HitRow(editor: Editor, hits: Memo<Vec<SearchHit>>, key: HitKey) -> NodeId {
         })
     });
     let info = editor.blocks(BlockQuery::Block(block)).signal();
-    let found = create_memo(move || info.get().ok().and_then(|infos| infos.first().cloned()));
-    let label = create_memo(move || {
-        found
-            .get()
-            .and_then(|info| info.name())
-            .unwrap_or_else(|| "Untitled".to_owned())
+    // Bare until it is known, which takes a frame or two.
+    let label = create_memo(move || match info.get() {
+        Ok(infos) => {
+            (infos.first().and_then(BlockInfo::name)).unwrap_or_else(|| "Untitled".to_owned())
+        }
+        Err(_) => String::new(),
     });
     // The snippet around its first match, which is marked as the tree marks a name's.
     let parts = create_memo(move || {
