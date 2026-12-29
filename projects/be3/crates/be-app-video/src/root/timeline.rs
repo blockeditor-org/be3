@@ -305,8 +305,13 @@ pub(crate) fn Timeline(state: VideoState) -> NodeId {
                     }
                 }</ForEach>
                 <DropMarker target={target} scale={pixels_per_frame.read_only()} />
-                <CanvasItem x={playhead_x} y=0.0 width=1.5 height={playhead_height}>
-                    <Frame fill=ColorRole::Accent border={Border::new(ColorRole::Background)} />
+                <CanvasItem x={playhead_x} y=0.0 width=2.5 height={playhead_height}>
+                    <Frame
+                        fill=ColorRole::Background
+                        padding={Padding::ZERO.right(Space::Custom(1.0))}
+                    >
+                        <Frame fill=ColorRole::Accent />
+                    </Frame>
                 </CanvasItem>
             </Canvas>
         </Interactive>
