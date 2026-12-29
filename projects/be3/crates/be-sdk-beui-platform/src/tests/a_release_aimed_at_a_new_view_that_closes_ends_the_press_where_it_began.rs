@@ -8,23 +8,20 @@ use super::*;
 fn a_release_aimed_at_a_new_view_that_closes_ends_the_press_where_it_began() {
     let _root = RootScope::new();
     let clicks = create_signal(0);
-    let mut surface = launched(
-        &EditorHost::default(),
-        Windowed::new(move |id: ViewRef| {
-            let counts = id.view == be_sdk::View::PREVIEW.id;
-            let clicked = move || {
-                if counts {
-                    clicks.update(|clicks| *clicks += 1);
-                }
-            };
-            let press = beui::styled::Press::new().on_click(clicked);
-            view! {
-                <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
-                    <Frame width=Length::FILL height=Length::FILL />
-                </Interactive>
+    let mut surface = launched(Windowed::new(move |id: ViewRef| {
+        let counts = id.view == be_sdk::View::PREVIEW.id;
+        let clicked = move || {
+            if counts {
+                clicks.update(|clicks| *clicks += 1);
             }
-        }),
-    );
+        };
+        let press = beui::styled::Press::new().on_click(clicked);
+        view! {
+            <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
+                <Frame width=Length::FILL height=Length::FILL />
+            </Interactive>
+        }
+    }));
     let main = whole(80.0, 60.0);
     let pressed = preview();
     let mut new = preview();

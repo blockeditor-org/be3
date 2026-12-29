@@ -428,9 +428,9 @@ impl Shared {
             }
             EditorEvent::RegenerateArtifact(settings) => {
                 let (sender, regenerated) = oneshot();
-                let data = settings.clone();
+                let asked = settings.clone();
                 self.call(instance, move |session| {
-                    session.regenerate_artifact(&data, sender)
+                    session.regenerate_artifact(asked, sender)
                 });
                 spawn(async move {
                     // Let go of once newer settings take its place, which are answered instead.

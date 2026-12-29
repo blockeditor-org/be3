@@ -10,19 +10,17 @@ use super::*;
 
 const EDITOR: Uuid = Uuid::from_bytes([6; 16]);
 
-struct Screenless;
-
-impl Instance for Screenless {
-    fn connect(&mut self, _block_id: Uuid) {}
-}
-
 thread_local! {
     static HOST: RefCell<Option<EditorHost>> = const { RefCell::new(None) };
 }
 
-fn open(host: EditorHost) -> Box<dyn Instance> {
-    HOST.set(Some(host));
-    Box::new(Screenless)
+fn open(opening: crate::Opening) -> Box<dyn std::any::Any> {
+    HOST.set(Some(opening.editor().host().clone()));
+    Box::new(())
+}
+
+fn views(_module: &crate::Module) -> Box<dyn ViewHandler> {
+    panic!("it has no screen")
 }
 
 /// An app with a surface and no screen, as an exporter is, that hears news in the step that takes
@@ -35,10 +33,12 @@ fn news_an_app_of_no_screens_hears_with_a_draw_has_its_next_frame_drawn() {
         format: SurfaceFormat::Rgba8Unorm,
         render: true,
     };
-    let mut screens = Screens::new(
-        vec![(EDITOR, (open, crate::EditorCapabilities::default()))],
-        crate::Waker::default(),
-    );
+    let opener = crate::screens::Opener {
+        open,
+        views,
+        capabilities: crate::EditorCapabilities::default(),
+    };
+    let mut screens = Screens::new(vec![(EDITOR, opener)], crate::Waker::default());
     screens.deliver(accepted(spec));
     let wire = crate::wire::Shared::default();
     let executor = wire.executor();

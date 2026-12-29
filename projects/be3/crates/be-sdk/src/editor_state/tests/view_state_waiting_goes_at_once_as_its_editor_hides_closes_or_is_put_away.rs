@@ -4,17 +4,9 @@ use be_sdk_api::{
 };
 
 use super::*;
-use crate::{Instance, Waker, editor_session::EditorSession, screens::Screens, wire::Delivery};
+use crate::{Waker, editor_session::EditorSession, screens::Screens, wire::Delivery};
 
 const EDITOR: EditorInstanceId = EditorInstanceId(1);
-
-struct Still;
-
-impl Instance for Still {
-    fn connect(&mut self, _block_id: Uuid) {}
-
-    fn open_view(&mut self, _view: be_sdk_api::View) {}
-}
 
 fn screen() -> ScreenRequest {
     ScreenRequest {
@@ -47,7 +39,8 @@ fn screen() -> ScreenRequest {
 fn view_state_waiting_goes_at_once_as_its_editor_hides_closes_or_is_put_away() {
     let session = |fixture: &Fixture| {
         let host = fixture.editor.host().clone();
-        EditorSession::adopt(EDITOR, Box::new(Still), host)
+        let views = Box::new(|_: &crate::Module| panic!("it draws no frame"));
+        EditorSession::new(EDITOR, host, Box::new(|_| Box::new(())), views)
     };
     let hides = |fixture: &Fixture| {
         session(fixture).set_shown(EditorShown {

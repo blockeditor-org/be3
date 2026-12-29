@@ -463,8 +463,10 @@ impl be_sdk_beui::BeuiRoot for DeterministicGameRoot {
         dialog.value().this.set(Some(dialog));
         let snapshot = create_signal(CreationSnapshot::default());
         create_effect(move || snapshot.set(dialog.value().snapshot()));
-        let maker = dialog.value();
-        creation.on_create(move || maker.create_block());
+        creation.on_create(move |_| match dialog.try_value() {
+            Some(dialog) => dialog.create_block(),
+            None => Err("the dialog has closed".to_owned()),
+        });
         let model: Rc<dyn GameCreationModel> = dialog.value();
         let model = store(model);
         view! {

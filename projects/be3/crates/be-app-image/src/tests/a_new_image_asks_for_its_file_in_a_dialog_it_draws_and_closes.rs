@@ -1,11 +1,11 @@
 use be_sdk_beui::beui::{Key, Modifiers, vec2};
-use be_sdk_beui::{Creation, DialogAnswer, DialogFrame};
+use be_sdk_beui::{DialogAnswer, DialogFrame};
 
 use super::*;
 
 #[test]
 fn a_new_image_asks_for_its_file_in_a_dialog_it_draws_and_closes() {
-    let mut dialog = BeuiTest::<ImageRoot>::creation(Creation::new(EditorHost::default()));
+    let mut dialog = BeuiTest::<ImageRoot>::creation();
     dialog.set_size(vec2(360.0, 200.0));
     dialog.run();
     assert!(

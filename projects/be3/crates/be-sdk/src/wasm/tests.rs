@@ -66,7 +66,7 @@ use crate::editor_session::EditorSession;
 use crate::screens::Screens;
 use crate::wasm::Surfaces;
 use crate::wire::Delivery;
-use crate::{Anchored, EditorHost, Frame, Instance, ShownView, ViewHandler};
+use crate::{Anchored, EditorHost, Frame, ShownView, ViewHandler};
 
 const INSTANCE: EditorInstanceId = EditorInstanceId(1);
 const SCREEN: ScreenId = ScreenId(1);
@@ -87,22 +87,16 @@ struct Shared {
     fitted: RefCell<Option<Vec2>>,
 }
 
-struct Layered {
-    host: EditorHost,
-    shared: Rc<Shared>,
-}
-
-impl Instance for Layered {
-    fn connect(&mut self, _block_id: Uuid) {}
-
-    fn open_view(&mut self, _view: View) {
-        if !self.host.handles_views() {
-            self.host.handle_views(Box::new(AnchoringViews {
-                host: self.host.clone(),
-                shared: Rc::clone(&self.shared),
-            }));
-        }
-    }
+/// The session of an editor on `host` that opens the views `shared` holds.
+fn layered(host: EditorHost, shared: Rc<Shared>) -> EditorSession {
+    let shown = host.clone();
+    let views = move |_: &crate::Module| -> Box<dyn ViewHandler> {
+        Box::new(AnchoringViews {
+            host: shown.clone(),
+            shared: Rc::clone(&shared),
+        })
+    };
+    EditorSession::new(INSTANCE, host, Box::new(|_| Box::new(())), Box::new(views))
 }
 
 struct AnchoringViews {
@@ -284,14 +278,7 @@ impl Rig {
         screens.deliver(accepted(spec));
         let host = EditorHost::new(crate::Waker::default());
         let shared = Rc::new(Shared::default());
-        let editor = Layered {
-            host: host.clone(),
-            shared: Rc::clone(&shared),
-        };
-        screens.adopt(
-            INSTANCE,
-            EditorSession::adopt(INSTANCE, Box::new(editor), host),
-        );
+        screens.adopt(INSTANCE, layered(host, Rc::clone(&shared)));
         let requests = vec![ScreenRequest {
             screen: SCREEN,
             instance: INSTANCE,

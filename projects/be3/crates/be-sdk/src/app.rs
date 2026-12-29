@@ -1,88 +1,69 @@
+use std::any::Any;
 use std::time::Duration;
 
 use be_lib_geometry::{Pos2, Rect, Vec2};
 #[cfg(target_arch = "wasm32")]
 use be_sdk_api::SurfaceRect;
 use be_sdk_api::{
-    AnchorSpace, AnchoredPlacement, EditorInstanceId, FrameChrome, FrameSpec, Insets, TimedInput,
-    View, ViewId, ViewRef, WindowRequests,
+    AnchorSpace, AnchoredPlacement, FrameChrome, FrameSpec, Insets, TimedInput, View, ViewId,
+    ViewRef, WindowRequests,
 };
 use uuid::Uuid;
 
-use crate::{EditorHost, OpenArtifact, OpenExport};
+use crate::{Artifact, CreationCore, EditorCore, EditorHost, Module, OpenExport};
 
+/// An editor of an app, or its host component: what the app's entry point names for each its
+/// manifest declares.
 pub trait App: 'static {
-    fn open(host: EditorHost) -> Box<dyn Instance>;
+    /// Opens an editor. What it returns is kept until the editor closes.
+    fn open(opening: Opening) -> Box<dyn Any>;
+
+    /// What draws the app's views, those of all its editors. Made once, as the first of them is
+    /// shown.
+    fn views(module: &Module) -> Box<dyn ViewHandler>;
 }
 
-pub trait Instance: std::any::Any {
-    fn connect(&mut self, block_id: Uuid);
-
-    /// Opens as a host component on `block_id` (projects/be3/guides/apps/host_services.md, "Host
-    /// components"): connected as `connect` does, but never shown, so whatever it runs it runs
-    /// here.
-    fn connect_host(&mut self, block_id: Uuid) {
-        self.connect(block_id);
-    }
-
-    /// Opens on `block_id` as a Join member (`opening-kind.join`; projects/be3/guides/blocks/hosted.md,
-    /// "Hosting"): connected as `connect` does, but given no content, only the block's host
-    /// channel (`EditorHost::joined`, `EditorHost::on_channel`).
-    fn connect_join(&mut self, block_id: Uuid) {
-        self.connect(block_id);
-    }
-
-    /// Runs for a host component or an artifact instance each time it is woken, in place of
-    /// the frame it is never given: it takes in what changed (its content first) as
-    /// `begin_frame` does for an editor.
-    fn pass(&mut self) {}
-
-    fn connect_creation(&mut self, _template: String) {}
-
-    fn create_block(&mut self) -> Result<Uuid, String> {
-        Err("this editor does not create blocks".into())
-    }
-
-    /// Opens to keep an artifact block made (`opening-kind.artifact`) from `data`, its settings as
-    /// stored.
-    fn connect_artifact(&mut self, _artifact: OpenArtifact, _data: &[u8]) {}
-
-    /// Opens as the dialog of an artifact's settings (`opening-kind.artifact-settings`), which
-    /// makes nothing.
-    fn connect_artifact_settings(&mut self, _artifact: OpenArtifact) {}
-
-    /// Opens as the Export dialog of another block (`opening-kind.export`), which the instance
-    /// draws and closes with a dialog answer once the export is done or cancelled.
-    fn connect_export(&mut self, _export: OpenExport) {}
-
-    fn describe_artifact(&mut self, _data: &[u8]) -> Result<String, String> {
-        Err("this editor does not generate artifacts".into())
-    }
-
-    fn regenerate_artifact(&mut self, _data: &[u8]) {}
-
-    fn poll_artifact(&mut self) -> Option<Result<(), String>> {
-        None
-    }
-
-    /// Why the artifact could not be made again as its source last changed, or none once it
-    /// was, whether or not the host asked for it.
-    fn artifact_failure(&mut self) -> Option<String> {
-        None
-    }
-
-    fn intrinsic_size(&mut self) -> Option<Vec2> {
-        None
-    }
-
-    fn resized(&mut self, _size: Vec2) {}
-
-    fn presence_visible(&mut self, _visible: bool) {}
-
-    fn open_view(&mut self, _view: View) {}
+/// What an editor opens as (`opening-kind`).
+pub enum Opening {
+    Editor(EditorCore),
+    /// The host component of the editor's block (projects/be3/guides/apps/host_services.md, "Host
+    /// components"): never shown.
+    Host(EditorCore),
+    /// A Join member of the editor's block (projects/be3/guides/blocks/hosted.md, "Hosting"): given no
+    /// content, only the block's host channel (`EditorHost::on_channel`).
+    Join(EditorCore),
+    /// The dialog a block is made with.
+    Creation(CreationCore),
+    /// An artifact to keep made: never shown.
+    Artifact(Artifact),
+    /// The dialog of an artifact's settings, which makes nothing.
+    ArtifactSettings(Artifact),
+    /// The Export dialog of the editor's block, which it closes with a dialog answer.
+    Export(EditorCore, OpenExport),
+    /// A picker of blocks (`EditorHost::picker`).
+    Picker(EditorCore),
+    /// A dialog that renames a block (`EditorHost::renaming`).
+    Rename(EditorCore),
 }
 
-pub trait ViewHandler: std::any::Any {
+impl Opening {
+    /// The editor it opens, which for a dialog of a block to come has none, and for an artifact is
+    /// its source's.
+    pub fn editor(&self) -> &EditorCore {
+        match self {
+            Self::Editor(editor)
+            | Self::Host(editor)
+            | Self::Join(editor)
+            | Self::Export(editor, _)
+            | Self::Picker(editor)
+            | Self::Rename(editor) => editor,
+            Self::Creation(creation) => creation.editor(),
+            Self::Artifact(artifact) | Self::ArtifactSettings(artifact) => artifact.editor(),
+        }
+    }
+}
+
+pub trait ViewHandler: Any {
     fn input(&mut self, region: &ShownView, event: &TimedInput, over: Option<ViewRef>);
 
     fn dismiss_anchored(&mut self, _region: &ShownView, _views: &[ViewId]) {}
@@ -119,9 +100,9 @@ pub trait ViewHandler: std::any::Any {
     fn unrendered(&mut self, _region: ViewRef) {}
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone)]
 pub struct ShownView {
-    pub instance: EditorInstanceId,
+    pub editor: EditorHost,
     pub view: View,
     pub block: Option<Uuid>,
     pub rect: Rect,
@@ -151,7 +132,7 @@ pub struct ShownView {
 impl ShownView {
     pub fn id(&self) -> ViewRef {
         ViewRef {
-            instance: self.instance,
+            instance: self.editor.instance().expect("a shown editor has one"),
             view: self.view.id,
         }
     }

@@ -1,4 +1,3 @@
-mod services;
 mod surface;
 #[cfg(test)]
 mod tests;
@@ -15,19 +14,12 @@ use crate::{EditorHost, Frame, ShownView, ViewHandler};
 #[cfg(target_arch = "wasm32")]
 use crate::{PaintTarget, SurfaceGpu};
 
-pub use services::HostServices;
 pub use surface::{Damage, Surface, Surfaces};
 
 pub trait Regions: 'static {
     type Painter: Default + 'static;
 
-    fn input(
-        &mut self,
-        services: &mut HostServices,
-        region: &ShownView,
-        event: &TimedInput,
-        over: Option<ViewRef>,
-    );
+    fn input(&mut self, region: &ShownView, event: &TimedInput, over: Option<ViewRef>);
 
     fn dismiss_anchored(&mut self, _region: &ShownView, _views: &[ViewId]) {}
 
@@ -39,9 +31,10 @@ pub trait Regions: 'static {
         None
     }
 
+    /// `used` is the editor whose view last took input, or that of the first shown before any did.
     fn frame(
         &mut self,
-        services: &mut HostServices,
+        used: Option<&EditorHost>,
         active: Option<ViewRef>,
         regions: &[ShownView],
     ) -> Result<Ran, Option<Stopped>>;
@@ -98,7 +91,8 @@ pub struct Ran {
 
 pub struct Driver<R: Regions> {
     regions: R,
-    services: HostServices,
+    /// The editor whose view last took input.
+    used: Option<EditorHost>,
     surfaces: Surfaces<R::Painter>,
     active: Option<ViewRef>,
     #[cfg(target_arch = "wasm32")]
@@ -106,10 +100,10 @@ pub struct Driver<R: Regions> {
 }
 
 impl<R: Regions> Driver<R> {
-    pub fn new(host: EditorHost, regions: R) -> Self {
+    pub fn new(regions: R) -> Self {
         Self {
             regions,
-            services: HostServices::new(host),
+            used: None,
             surfaces: Surfaces::default(),
             active: None,
             #[cfg(target_arch = "wasm32")]
@@ -158,12 +152,12 @@ impl<R: Regions> ViewHandler for Driver<R> {
             let id = region.id();
             self.active = Some(self.regions.owner(id).unwrap_or(id));
         }
-        self.services.serve(region.instance);
-        self.regions.input(&mut self.services, region, event, over);
+        self.used = Some(region.editor.clone());
+        self.regions.input(region, event, over);
     }
 
     fn dismiss_anchored(&mut self, region: &ShownView, views: &[ViewId]) {
-        self.services.serve(region.instance);
+        self.used = Some(region.editor.clone());
         self.regions.dismiss_anchored(region, views);
     }
 
@@ -172,7 +166,7 @@ impl<R: Regions> ViewHandler for Driver<R> {
     }
 
     fn node_action(&mut self, region: &ShownView, request: ActionRequest) {
-        self.services.serve(region.instance);
+        self.used = Some(region.editor.clone());
         self.regions.node_action(region, request);
     }
 
@@ -186,7 +180,9 @@ impl<R: Regions> ViewHandler for Driver<R> {
         for region in regions {
             self.surfaces.keep(region);
         }
-        let ran = match self.regions.frame(&mut self.services, self.active, regions) {
+        let first = regions.first().map(|region| &region.editor);
+        let used = self.used.as_ref().or(first);
+        let ran = match self.regions.frame(used, self.active, regions) {
             Ok(ran) => ran,
             Err(stopped) => {
                 return regions

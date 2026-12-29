@@ -42,20 +42,17 @@ impl Held {
 fn a_field_focused_in_a_views_popover_is_its_anchored_views_focus() {
     let _root = RootScope::new();
     let open = create_signal(false);
-    let mut surface = launched(
-        &EditorHost::default(),
-        Windowed::new(move |_| {
-            view! {
-                <styled::Button label="Join" open={open}>|_handle: styled::PopupHandle|
-                    <styled::TextInput
-                        value={create_signal(String::new())}
-                        focused=true
-                        label="Password"
-                    />
-                </styled::Button>
-            }
-        }),
-    );
+    let mut surface = launched(Windowed::new(move |_| {
+        view! {
+            <styled::Button label="Join" open={open}>|_handle: styled::PopupHandle|
+                <styled::TextInput
+                    value={create_signal(String::new())}
+                    focused=true
+                    label="Password"
+                />
+            </styled::Button>
+        }
+    }));
     let shown = spaced();
     one(&mut surface, &shown);
     open.set(true);

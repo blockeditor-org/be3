@@ -2,9 +2,11 @@ use super::*;
 use be_sdk::editor_session::EditorSession;
 use be_sdk::{App, Waker};
 use be_sdk_api::{
-    EditorInstanceId, FrameChrome, FrameSpec, ParentView, Rect, ScreenId, ScreenPlacement,
-    ScreenRequest, TopBar, View, ViewId, ViewPlacement, ViewportMetrics,
+    EditorContext, EditorInstanceId, FrameChrome, FrameSpec, OpenBlock, OpeningKind, ParentView,
+    Rect, ScreenId, ScreenPlacement, ScreenRequest, TopBar, View, ViewId, ViewPlacement,
+    ViewportMetrics,
 };
+use uuid::Uuid;
 
 mod a_child_block_asks_the_host_for_the_frame_it_will_own;
 mod a_childs_tab_moved_in_its_tree_keeps_the_body_the_root_placed;
@@ -43,8 +45,20 @@ mod the_frame_and_the_preview_of_one_block_both_load_its_content;
 mod what_a_frame_changes_of_a_dock_goes_with_it_and_asks_for_no_other;
 
 fn session<A: BeuiRoot>(block_type: Uuid) -> EditorSession {
-    let mut session = EditorSession::new(EditorInstanceId(0), Waker::default(), BeuiApp::<A>::open);
-    session.connect(Uuid::new_v4(), block_type);
+    let mut session = EditorSession::new(
+        EditorInstanceId(0),
+        EditorHost::new(Waker::default()),
+        Box::new(BeuiApp::<A>::open),
+        Box::new(BeuiApp::<A>::views),
+    );
+    let block = OpeningKind::Block(OpenBlock {
+        block_id: Uuid::new_v4(),
+        block_type,
+        view_block: None,
+        page_origin: String::new(),
+        host_palette: false,
+    });
+    session.open(block, EditorContext::default());
     session
 }
 

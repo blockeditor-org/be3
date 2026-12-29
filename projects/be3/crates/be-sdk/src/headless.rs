@@ -4,8 +4,8 @@ use be_sdk_api::{
 };
 
 use crate::{
-    EditorHost, Frame, Instance, Module, Waker,
-    editor_session::EditorSession,
+    EditorHost, Frame, Module, Waker,
+    editor_session::{EditorSession, Open, Views},
     screens::Screens,
     session::{ClientSession, State},
     wire::{Delivery, Shared},
@@ -52,16 +52,17 @@ impl HeadlessApp {
         self.session.hello()
     }
 
+    /// Has `instance` opened with `open` and drawn by what `views` makes, in place of an editor
+    /// its entry point names.
     pub fn adopt(
         &mut self,
         instance: EditorInstanceId,
-        editor: Box<dyn Instance>,
         host: EditorHost,
+        open: Open,
+        views: Views,
     ) {
-        let screens = &mut self.screens;
-        self.executor.enter(|| {
-            screens.adopt(instance, EditorSession::adopt(instance, editor, host));
-        });
+        let session = EditorSession::new(instance, host, open, views);
+        self.screens.adopt(instance, session);
     }
 
     pub fn accept(&mut self, accepted: HelloAccepted) -> Result<(), String> {
@@ -166,14 +167,6 @@ impl HeadlessApp {
 
     pub fn host(&self, instance: EditorInstanceId) -> Option<EditorHost> {
         Some(self.screens.get(instance)?.host().clone())
-    }
-
-    pub fn instance(&self, instance: EditorInstanceId) -> Option<&dyn Instance> {
-        Some(self.screens.get(instance)?.instance())
-    }
-
-    pub fn instance_mut(&mut self, instance: EditorInstanceId) -> Option<&mut dyn Instance> {
-        Some(self.screens.session(instance)?.instance_mut())
     }
 
     pub fn module(&self) -> &Module {

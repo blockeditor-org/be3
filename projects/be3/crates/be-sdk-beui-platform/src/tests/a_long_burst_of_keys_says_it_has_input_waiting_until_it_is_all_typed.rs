@@ -9,14 +9,11 @@ use super::*;
 fn a_long_burst_of_keys_says_it_has_input_waiting_until_it_is_all_typed() {
     let _root = RootScope::new();
     let value = create_signal(String::new());
-    let mut surface = launched(
-        &EditorHost::default(),
-        Windowed::new(move |_: ViewRef| {
-            view! {
-                <TextInput value />
-            }
-        }),
-    );
+    let mut surface = launched(Windowed::new(move |_: ViewRef| {
+        view! {
+            <TextInput value />
+        }
+    }));
     let mut main = whole(80.0, 60.0);
     main.windows = true;
     one(&mut surface, &main);

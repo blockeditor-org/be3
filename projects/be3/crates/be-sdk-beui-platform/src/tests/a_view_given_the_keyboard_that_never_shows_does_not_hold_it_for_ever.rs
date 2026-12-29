@@ -4,7 +4,7 @@ use be_sdk::TimedInput;
 #[test]
 fn a_view_given_the_keyboard_that_never_shows_does_not_hold_it_for_ever() {
     let (program, events) = watched();
-    let mut surface = launched(&EditorHost::default(), program);
+    let mut surface = launched(program);
     let (main, side) = (whole(80.0, 60.0), preview());
     surface.frame(std::slice::from_ref(&main));
     surface.input(&side, &TimedInput::from(Input::Focus(true)), None);

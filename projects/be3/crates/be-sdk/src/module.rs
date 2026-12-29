@@ -6,13 +6,13 @@ use std::sync::{Arc, Mutex};
 
 use be_sdk_api::EditorInstanceId;
 
+use crate::editor_session::Views;
 use crate::{EditorHost, Frame, ViewHandler, Waker};
 
 #[derive(Default)]
 pub(crate) struct ModuleState {
     handler: RefCell<Option<Box<dyn ViewHandler>>>,
     locals: RefCell<HashMap<TypeId, Rc<dyn Any>>>,
-    hosts: RefCell<HashMap<EditorInstanceId, EditorHost>>,
     wakers: Arc<Mutex<HashMap<EditorInstanceId, Waker>>>,
     framing: Cell<bool>,
 }
@@ -29,15 +29,12 @@ impl Module {
         Rc::downgrade(&self.0)
     }
 
-    pub fn handles(&self) -> bool {
-        self.0
-            .handler
-            .try_borrow()
-            .map_or(true, |handler| handler.is_some())
-    }
-
-    pub fn handle(&self, handler: Box<dyn ViewHandler>) {
-        *self.0.handler.borrow_mut() = Some(handler);
+    /// Has `views` make what draws the app's views, unless something does.
+    pub(crate) fn draw_with(&self, views: &Views) {
+        if self.0.handler.borrow().is_none() {
+            let handler = views(self);
+            *self.0.handler.borrow_mut() = Some(handler);
+        }
     }
 
     pub fn with_handler<R>(&self, act: impl FnOnce(&mut dyn ViewHandler) -> R) -> Option<R> {
@@ -61,14 +58,6 @@ impl Module {
         self.0.framing.get()
     }
 
-    pub fn take_handler(&self) -> Option<Box<dyn ViewHandler>> {
-        self.0.handler.borrow_mut().take()
-    }
-
-    pub fn host(&self, instance: EditorInstanceId) -> Option<EditorHost> {
-        self.0.hosts.borrow().get(&instance).cloned()
-    }
-
     pub fn waker(&self) -> Waker {
         let wakers = Arc::clone(&self.0.wakers);
         let waker = Waker::default();
@@ -88,13 +77,10 @@ impl Module {
 
     pub(crate) fn enter(&self, instance: EditorInstanceId, host: &EditorHost) {
         host.join_module(self);
-        self.0.hosts.borrow_mut().insert(instance, host.clone());
         self.wakers().insert(instance, host.waker());
     }
 
     pub(crate) fn leave(&self, instance: EditorInstanceId) {
-        let left = self.0.hosts.borrow_mut().remove(&instance);
-        drop(left);
         self.wakers().remove(&instance);
     }
 
