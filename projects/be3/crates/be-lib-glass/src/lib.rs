@@ -370,8 +370,8 @@ impl GlassSlab {
     /// Whether it is but the edge of a page (`GlassLook::only`), which is no height of its own: what
     /// lies over it hangs over the page.
     fn is_edge(&self) -> bool {
-        let mut panes = self.panes.iter();
-        !self.panes.is_empty() && panes.all(|pane| pane.look.only.is_some())
+        let first = self.panes.first();
+        first.is_some_and(|pane| pane.look.only.is_some())
     }
 
     /// The insides of its plates, which show nothing but the plate, each with its pane.
