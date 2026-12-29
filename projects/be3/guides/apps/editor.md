@@ -39,7 +39,7 @@ text editor offers what does not fit its bar there.
 
 The placer reads a child's menu as `ChildBlock`'s `handle.menu`
 (`ChildState::frame`, mirrored as actions of its own that run the child's with
-`Surface::run_action_of`). The workspace hands it to its dock with
+`Toolkit::run_action_of`). The workspace hands it to its dock with
 `dock_menu`, adding what only it knows (References, Referenced by, Access)
 before File details, so the same menu is behind a tab's More on a desktop and
 the stacked bar on a phone.

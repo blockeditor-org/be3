@@ -76,7 +76,7 @@ fn a_docked_editors_nested_dock_and_dialog_join_its_declaration() {
         titles.contains(&"Inner 10") && titles.contains(&"Inner 11"),
         "the nested dock's tabs are declared: {titles:?}"
     );
-    let nodes = Surface::of(session.editor()).dock_nodes();
+    let nodes = Toolkit::of(session.editor()).dock_nodes();
     let node = |id: &str| nodes.iter().find(|node| node.id == own_node(id));
     let within = |id: &str| Some(node(id)?.parent.as_ref()?.id.clone());
     let pane = own_node("pane:joined:1/inner");

@@ -133,7 +133,7 @@ Each fails a whole `./scripts/verify` when it flakes.
 - **An app draws a frame for news that changes nothing it shows.** Only a frame takes what an
   editor heard into its signals, so a text draws one that presents nothing after each key, as it
   hears the edit was saved. Done when: a shown editor takes news in outside a frame, as a host
-  component does (`Surface::on_turn`), and asks for one only if its document changed.
+  component does (`Toolkit::on_turn`), and asks for one only if its document changed.
 
 ## 66. Watched listings
 

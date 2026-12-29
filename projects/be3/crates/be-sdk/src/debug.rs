@@ -5,9 +5,9 @@ use crate::{Asked, Editor};
 
 /// The files an app was staged with.
 #[derive(Clone, Copy)]
-pub struct Debug(Editor);
+pub struct StagedFiles(Editor);
 
-impl Debug {
+impl StagedFiles {
     pub fn of(editor: Editor) -> Self {
         Self(editor)
     }

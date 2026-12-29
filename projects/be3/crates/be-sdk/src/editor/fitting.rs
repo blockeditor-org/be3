@@ -2,7 +2,7 @@ use be_lib_geometry::{Pos2, Rect, Vec2};
 use be_sdk_api::{FitArea, ViewChange};
 
 use super::Editor;
-use crate::surface::Surface;
+use crate::toolkit::Toolkit;
 
 /// How far off the middle counts as in it, in points.
 const CENTRED: f32 = 0.25;
@@ -35,7 +35,7 @@ impl Editor {
     }
 }
 
-impl Surface {
+impl Toolkit {
     pub fn fit_area(&self, fit: Fit) -> FitArea {
         match fit {
             Fit::World => FitArea::World,

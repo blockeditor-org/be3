@@ -7,7 +7,7 @@ use uuid::Uuid;
 use super::Editor;
 use crate::OpenArtifact;
 use crate::live::{Live, Subject};
-use crate::surface::toolkit;
+use crate::toolkit::hooks;
 
 type Describe = Rc<dyn Fn(&[u8]) -> Result<String, String>>;
 type Remake = Rc<dyn Fn(Regenerate)>;
@@ -102,7 +102,7 @@ impl Artifact {
     /// Makes it again when the host asks. `run` is kept for as long as this is, so it holds none of
     /// it.
     pub fn on_regenerate(&self, run: impl Fn(Regenerate) + 'static) {
-        let scope = (toolkit().scope)();
+        let scope = (hooks().scope)();
         let run = move |asked: Regenerate| {
             let asked = Cell::new(Some(asked));
             scope(&|| asked.take().into_iter().for_each(&run));

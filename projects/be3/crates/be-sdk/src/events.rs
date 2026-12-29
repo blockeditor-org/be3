@@ -8,7 +8,7 @@ use be_sdk_api::{SearchLocation, ShellDialog, ViewId};
 use uuid::Uuid;
 
 use crate::state::Subscription;
-use crate::surface::toolkit;
+use crate::toolkit::hooks;
 
 /// What another app asked the shell.
 #[derive(Clone)]
@@ -82,7 +82,7 @@ impl<T: Clone + 'static> Events<T> {
     /// Runs `run` with each event told from now on, until the subscription is dropped. The first
     /// one set hears those kept before this returns.
     pub(crate) fn on(&self, run: impl Fn(T) + 'static) -> Subscription {
-        let scope = (toolkit().scope)();
+        let scope = (hooks().scope)();
         let run = move |event: T| scope(&|| run(event.clone()));
         let mut queue = self.0.borrow_mut();
         let (id, first) = (queue.next, queue.heard.is_empty());
@@ -128,7 +128,7 @@ impl<T: Clone + 'static> Events<T> {
     }
 
     /// Whether a callback is set.
-    pub(crate) fn heard(&self) -> bool {
+    pub(crate) fn has_listener(&self) -> bool {
         !self.0.borrow().heard.is_empty()
     }
 

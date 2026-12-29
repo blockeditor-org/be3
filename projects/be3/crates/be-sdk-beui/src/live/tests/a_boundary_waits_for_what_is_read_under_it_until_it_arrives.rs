@@ -1,6 +1,6 @@
 use super::*;
-use be_sdk::surface::Surface;
 use be_sdk::testing::{Host, open};
+use be_sdk::toolkit::Toolkit;
 
 #[test]
 fn a_boundary_waits_for_what_is_read_under_it_until_it_arrives() {
@@ -24,7 +24,7 @@ fn a_boundary_waits_for_what_is_read_under_it_until_it_arrives() {
     assert_eq!(boundary.state(), Err(Pending::Loading));
 
     host.set_blocks(read, Vec::new());
-    Surface::of(editor).begin_frame();
+    Toolkit::of(editor).begin_frame();
     assert_eq!(
         boundary.state(),
         Err(Pending::Loading),
@@ -32,6 +32,6 @@ fn a_boundary_waits_for_what_is_read_under_it_until_it_arrives() {
     );
 
     host.set_blocks(held, Vec::new());
-    Surface::of(editor).begin_frame();
+    Toolkit::of(editor).begin_frame();
     assert_eq!(boundary.state(), Ok(()));
 }
