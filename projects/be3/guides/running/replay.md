@@ -86,10 +86,12 @@ the block stack or the server: of those a report has the pictures and the perfor
 ## Whether the app's texture or the window is wrong
 
 A report has, beside `picture.png`, a picture of the texture of each app's surface in it, as the
-person's gpu held it at the mark: `app-GUEST-INSTANCE-SURFACE.png`. `apps` in `report.json` lists
-them: the `guest` and the `path` its recording has too, the `surface`, the `file`, and the `places`
-the window showed it in, each a `matrix` (CSS's `xx xy yx yy x y`) from the texture's pixels to those
-of `picture.png`, and the `clip` of the texture shown there (left, top, right, bottom). With a
+person's gpu held it at the mark: `app-GUEST-INSTANCE-SURFACE.png`. It holds all that was painted on
+the texture, also what the window covered or cut off. As `picture.png` they are of be-host's own main
+window alone, not of others the root opened. `apps` in `report.json` lists them: the `guest` and the
+`path` its recording has too, the `surface`, the `file`, and the `places` the window showed it in,
+each a `matrix` (CSS's `xx xy yx yy x y`) from the texture's pixels to those of `picture.png`, and the
+`clip` of the texture shown there (left, top, right, bottom). With a
 `matrix` of `1 0 0 1 x y`, the texture's pixel (a, b) is that of `picture.png` at (a + x, b + y).
 Compare the two there:
 

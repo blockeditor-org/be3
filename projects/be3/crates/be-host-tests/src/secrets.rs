@@ -124,7 +124,7 @@ impl Keeper for Secrets {
         0
     }
 
-    fn shot(&self, _: u64, _: Shot, _: Vec<AppShot>) {}
+    fn shot(&self, _: u64, _: Shot, _: &dyn Fn() -> Vec<AppShot>) {}
 
     fn picture(&self, _: u64, answer: Box<dyn FnOnce(Option<ReportPicture>) + Send>) {
         answer(None);
