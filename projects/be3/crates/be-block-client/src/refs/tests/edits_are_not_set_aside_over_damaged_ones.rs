@@ -46,7 +46,7 @@ fn edits_are_not_set_aside_over_damaged_ones() {
         },
         outbox_row(2, &waiting),
     ];
-    refs.write(moved).unwrap();
+    assert!(matches!(refs.write(moved), Err(StoreError::Corrupt)));
     drop(refs);
     let left = db.backend.load(&scope).unwrap();
     assert_eq!(left.len(), kept.len());

@@ -72,8 +72,14 @@ fn a_row_that_does_not_read_costs_no_more_than_what_it_is_of() {
         assert_eq!(kept, [damaged(table, block)], "{table:?} stays");
         assert_eq!(refs.unread(block), Some(Misread::Damaged), "{table:?}");
         assert!(refs.keeps_edits(block) && refs.holds_unread(block));
-        refs.write(vec![row(table, &block, &1_u8), gone_row(table, &block)])
-            .unwrap();
+        let kept = damaged(table, block);
+        let over = Row {
+            value: Some(vec![1]),
+            ..kept.clone()
+        };
+        let written = refs.write(vec![over, kept.goes()]);
+        let said_again = table == Table::Remote && !server.is_empty();
+        assert_eq!(written.is_ok(), said_again, "{table:?}");
         refs.forget(&HashSet::from([block])).unwrap();
         let kept = db.backend.load(&refs.scope).unwrap();
         assert!(kept.contains(&damaged(table, block)), "{table:?} stays");

@@ -858,8 +858,9 @@ sends it. `Peer::write` does both.
   from; else it stays as it is, nothing is written over it (`Unread`), and its block does not open
   (`Peer::unread`), says why, sends nothing, and takes nothing of its log (`Peer::log_held`). A
   newer build's stays in either case: what is had again meanwhile is held in memory alone, so while a
-  newer build's listing is kept an older one shows no files offline. Where a write is dropped for a
-  row that nothing else has, so is all that was written with it (`Refs::write`).
+  newer build's listing is kept an older one shows no files offline. A write over a row that nothing
+  else has fails, with all that was to be written with it (`Refs::write`), so `Peer::seal` and
+  `Peer::define` refuse such a block before anything of it waits (`Refs::check_reads`).
   A block whose summary does not read is never answered as missing, which would have it made anew:
   `Peer::summary` fails, and the listing it lies in says that it lacks one (`Listed::lacks`).
   Edits no commit holds yet are of formats any update may change, so their rows say in which form

@@ -409,6 +409,14 @@ impl Unread {
     }
 }
 
+/// The error of what does not read for `why`: `why_unread` the other way.
+fn misread(why: Misread) -> StoreError {
+    match why {
+        Misread::Newer => StoreError::Newer,
+        Misread::Damaged => StoreError::Corrupt,
+    }
+}
+
 fn why_unread(error: &StoreError) -> Misread {
     match error.is_newer() {
         true => Misread::Newer,
@@ -1802,7 +1810,11 @@ impl State {
         }
         for (row, block, error) in unless_own {
             match state.holding_own().contains(&block) || unread.why(block).is_some() {
-                true => unread.close(block, row, why_unread(&error)),
+                true => {
+                    unread.close(block, row, why_unread(&error));
+                    // A server says it again, with those of others.
+                    unread.keep(row, row.table != Table::Remote);
+                }
                 false if error.is_newer() => unread.keep(row, false),
                 false => gone.push(row.goes()),
             }
@@ -1811,7 +1823,7 @@ impl State {
             state.summarized_here_alone(block) || unread.why(block).is_some()
         };
         let mut unkeyed = None;
-        // One that closes its block takes no listing along: the server may not list it.
+        // One the server cannot list takes no listing along.
         unlisted.retain(|(row, error)| {
             match row.key() {
                 _ if row.table != Table::Summary => {}
@@ -1819,7 +1831,7 @@ impl State {
                     unread.close(block, row, why_unread(error));
                     // What a server says of others comes with what it says of this one.
                     unread.keep(row, false);
-                    return false;
+                    return !state.awaits_making(block);
                 }
                 Ok(_) if error.is_newer() => unread.keep(row, false),
                 Ok(_) => {}
@@ -1859,10 +1871,7 @@ impl State {
         }
         if let Some(why) = unread.blocks.get(&scope.organization) {
             // Its own log judges every other.
-            return Err(match why {
-                Misread::Newer => StoreError::Newer,
-                Misread::Damaged => StoreError::Corrupt,
-            });
+            return Err(misread(*why));
         }
         let mut places = std::mem::take(&mut state.log_places);
         // A log whose places do not all read back is dropped, as never kept: its next read
@@ -1921,6 +1930,12 @@ impl State {
         self.unsent.contains_key(&block)
             || self.not_appended.contains_key(&block)
             || self.outbox.of(block).any(|(_, op)| op.creates())
+    }
+
+    /// Whether the server does not have `block` yet, its creation waiting or set aside.
+    fn awaits_making(&self, block: Uuid) -> bool {
+        self.outbox.of(block).any(|(_, op)| op.creates())
+            || (self.unsent.get(&block)).is_some_and(|unsent| unsent.holds_creation_of(block))
     }
 
     /// Bumps `unsent_revision` when `block` is set aside or has refused entries: what
@@ -2287,18 +2302,22 @@ impl Refs {
     }
 
     /// Writes `rows`, but none over one that does not read (`Unread`). Where that was to take what
-    /// nothing else has, none of `rows` is written: what one of them held may have moved there.
+    /// nothing else has, none of `rows` is written, as what one of them held may have moved there:
+    /// that fails as the row does not read.
     fn write(&self, mut rows: Vec<Row>) -> Result<(), StoreError> {
         {
             let unread = self.unread.lock().unwrap();
-            let mut untaken = false;
+            let mut untaken = None;
             rows.retain(|row| {
                 let stays = unread.stays(row);
-                untaken |= stays == Some(true) && row.value.is_some();
+                if stays == Some(true) && row.value.is_some() {
+                    let why = row.block().ok().and_then(|block| unread.why(block));
+                    untaken = Some(why.unwrap_or(Misread::Damaged));
+                }
                 stays.is_none()
             });
-            if untaken {
-                return Ok(());
+            if let Some(why) = untaken {
+                return Err(misread(why));
             }
         }
         if rows.is_empty() {
@@ -3059,6 +3078,11 @@ impl Refs {
     /// Why `block` does not open: a row of it does not read, and nothing else has what it holds.
     pub fn unread(&self, block: Uuid) -> Option<Misread> {
         self.unread.lock().unwrap().why(block)
+    }
+
+    /// Fails as what is unread of `block` does (`unread`).
+    pub fn check_reads(&self, block: Uuid) -> Result<(), StoreError> {
+        self.unread(block).map_or(Ok(()), |why| Err(misread(why)))
     }
 
     /// Whether `block` does not open only for damage to its edits that no commit holds yet, which

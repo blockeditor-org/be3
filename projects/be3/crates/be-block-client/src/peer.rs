@@ -3946,6 +3946,8 @@ impl<S: ObjectStore> Peer<S> {
         block: Uuid,
         edit: impl Fn(&mut BlockMetadata),
     ) -> Result<BlockSummary, ClientError> {
+        // What it goes on may be what does not read.
+        self.refs.check_reads(block)?;
         for _ in 0..8 {
             let summary = self.summary(block).await?;
             let head = match self.pending_commits(block).is_empty() {
@@ -4137,11 +4139,7 @@ impl<S: ObjectStore> Peer<S> {
             }
             // It is there, though what it is does not read: answered as missing, it would be made
             // anew.
-            match self.refs.unread(block) {
-                Some(Misread::Newer) => return Err(StoreError::Newer.into()),
-                Some(Misread::Damaged) => return Err(StoreError::Corrupt.into()),
-                None => {}
-            }
+            self.refs.check_reads(block)?;
         }
         // A local account holds every block it has: one it does not hold is not there, as a
         // server answers of a block it does not know.
@@ -5044,6 +5042,8 @@ impl<S: ObjectStore> Peer<S> {
                 None => Err(ClientError::Discarded(block)),
             };
         }
+        // Its rows would not be written over the one that does not read (`Refs::write`).
+        self.refs.check_reads(block)?;
         // A write on a commit sealed again since (`reseal`) goes on the one in its place.
         write.expected = write.expected.map(|expected| self.refs.replaced(expected));
         if let Some((_, ours)) = &mut write.merging {

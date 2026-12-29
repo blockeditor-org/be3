@@ -65,4 +65,18 @@ fn what_a_newer_build_kept_stays_whatever_is_had_again() {
     let left = db.backend.load(&refs.scope).unwrap();
     assert_eq!(left.len(), kept.len());
     assert!(kept.iter().all(|row| left.contains(row)), "{left:?}");
+
+    // So they do for a block that is closed, as long as the server has it.
+    let damaged = Row {
+        value: Some(Vec::new()),
+        ..newer(Table::Head, row_key(&block))
+    };
+    let waiting = Op::Define(Defining {
+        block,
+        metadata: Vec::new(),
+        references: Vec::new(),
+    });
+    let refs = opened(&[&kept[..], &[damaged, outbox_row(1, &waiting)]].concat());
+    assert_eq!(refs.unread(block), Some(Misread::Newer));
+    assert!(refs.listing(&root).is_none(), "it is asked for again");
 }
