@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use crate::{HostTest, Options, Player, server};
 
 mod a_beui_demos_dock_joins_the_workspace_dock_as_a_locked_group;
@@ -10,6 +12,7 @@ mod a_block_whose_app_keeps_stopping_stays_closed_until_it_is_tried_again;
 mod a_canvas_exported_from_the_files_with_its_editor_closed_becomes_an_image_that_follows_it;
 mod a_canvas_in_a_canvas_keeps_to_its_card_and_closes_when_pressed_outside;
 mod a_canvas_in_a_canvas_shows_its_tool_bar_in_place_of_the_outer_ones;
+mod a_canvas_in_a_text_takes_the_window_and_gives_it_back_with_its_picture;
 mod a_canvas_pans_with_the_wheel_and_drags_and_zooms_with_ctrl;
 mod a_canvas_popped_out_into_a_window_hides_the_files_behind_it;
 mod a_canvas_revision_previews_under_its_revision_bar;
@@ -653,6 +656,61 @@ fn adds_a_card_of_its_size(host: &mut HostTest, add: &[&str]) -> [f32; 4] {
     let settled = added(host);
     assert_eq!(shown, settled, "the card first shows as it stays");
     settled.expect("the picture lands on the canvas as a card of its own")
+}
+
+/// The window as it shows, whatever the apps laid out since (the tree says that).
+struct Shot {
+    width: usize,
+    /// Pixels a point.
+    scale: f32,
+    pixels: Vec<[u8; 4]>,
+}
+
+impl Shot {
+    /// Of `host`'s window, `across` points wide: under `step on`, a frame on from the last.
+    fn of(host: &mut HostTest, across: f32) -> Self {
+        let (width, _, rgba) = host.shot();
+        let (pixels, _) = rgba.as_chunks::<4>();
+        Self {
+            width: width as usize,
+            scale: width as f32 / across,
+            pixels: pixels.to_vec(),
+        }
+    }
+
+    /// The pixels of `place`, as `HostTest::place` says it.
+    fn within(&self, place: (f32, f32, f32, f32)) -> impl Iterator<Item = [u8; 4]> {
+        let at = |points: f32| (points.max(0.0) * self.scale).round() as usize;
+        let (left, top, width, height) = place;
+        let (from, to) = (at(left), at(left + width).min(self.width));
+        let rows = self.pixels.chunks(self.width);
+        let rows = rows.take(at(top + height)).skip(at(top));
+        rows.flat_map(move |row| row[from.min(to)..to].iter().copied())
+    }
+
+    /// How many pixels of `place` text and icons draw on: far from its most common colour.
+    fn ink(&self, place: (f32, f32, f32, f32)) -> usize {
+        let mut counts = BTreeMap::new();
+        for pixel in self.within(place) {
+            *counts.entry(pixel).or_insert(0) += 1;
+        }
+        let Some((ground, _)) = counts.iter().max_by_key(|(_, count)| **count) else {
+            return 0;
+        };
+        let drawn = counts
+            .iter()
+            .filter(|(pixel, _)| apart(**pixel, *ground) > 80);
+        drawn.map(|(_, count)| *count).sum()
+    }
+}
+
+/// How far apart two colours are, in the channel they differ most in.
+fn apart(one: [u8; 4], two: [u8; 4]) -> u8 {
+    let channels = one.into_iter().zip(two);
+    channels
+        .map(|(one, two)| one.abs_diff(two))
+        .max()
+        .unwrap_or(0)
 }
 
 /// Where a line of the tree says its node is, as `x, y, width, height`.

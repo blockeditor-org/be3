@@ -9,6 +9,7 @@ mod a_carry_let_go_as_it_is_placed_tells_the_places_it_held;
 mod a_dialog_dims_no_more_than_shows_of_the_view_it_is_opened_in;
 mod a_hidden_views_last_frame_costs_the_frames_after_it_nothing;
 mod a_popovers_layer_says_its_drag_keeps_its_finger;
+mod a_sheet_that_grows_goes_up_with_its_picture;
 mod a_view_is_listed_at_the_raster_it_is_presented_at_late;
 mod a_view_is_named_to_its_host_from_its_layout_until_its_last_frame_is_kept;
 mod a_view_shown_again_shows_what_its_app_last_painted_until_it_paints_it;
@@ -192,7 +193,18 @@ fn report(screen: ScreenId) -> be_sdk_api::FrameReport {
 /// `app` draws a frame in which the view on its second screen hangs from the one on its first by
 /// `anchor`, dimming `dims` as dark as `alpha`.
 pub(crate) fn draws_dimming(app: &Embedded, anchor: be_sdk_api::ViewAnchor, dims: Rect, alpha: u8) {
-    let mut state = app.state.quietly();
+    let sent = draws_dimming_late(app, anchor, dims, alpha);
+    app.state.quietly().take_in(sent, false);
+}
+
+/// What `app` sends as it does, the present last.
+fn draws_dimming_late(
+    app: &Embedded,
+    anchor: be_sdk_api::ViewAnchor,
+    dims: Rect,
+    alpha: u8,
+) -> Vec<Heard> {
+    let state = app.state.quietly();
     let mut sent = drawing(&state, Vec::new(), 1.0);
     for heard in &mut sent {
         let Heard::LaidOut(commit) = heard else {
@@ -220,7 +232,7 @@ pub(crate) fn draws_dimming(app: &Embedded, anchor: be_sdk_api::ViewAnchor, dims
             });
         }
     }
-    state.take_in(sent, false);
+    sent
 }
 
 /// An app showing its editor on screen 1, in view 1, and on screen 2, in view 2.

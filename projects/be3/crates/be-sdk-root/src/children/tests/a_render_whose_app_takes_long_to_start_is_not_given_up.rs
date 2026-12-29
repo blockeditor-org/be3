@@ -18,7 +18,7 @@ fn a_render_whose_app_takes_long_to_start_is_not_given_up() {
     ));
     let runs = slow * 2;
     assert!(!thumbnails::gave_up(&child.editor, runs, Progress::Loaded));
-    assert_eq!(renders_next(), Some(runs + thumbnails::RENDER_TIMEOUT));
+    assert_eq!(gives_up_next(), Some(runs + thumbnails::RENDER_TIMEOUT));
     assert_eq!(thumbnails::running(), 1, "it has its turn still");
 
     // Its time starts as its app runs, and anew as what it shows has come.
