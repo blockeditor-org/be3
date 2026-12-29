@@ -726,9 +726,7 @@ fn kind_of_block(host: &mut HostTest, label: &str) -> String {
             let makes = |word: &&str| {
                 word.starts_with("#picker.new.") || word.starts_with("#picker.kinds.")
             };
-            words
-                .find(makes)
-                .map(str::to_owned)
+            words.find(makes).map(str::to_owned)
         })
     };
     if let Some(row) = row(host) {
