@@ -34,6 +34,9 @@ pub struct Held<S> {
     frames: Vec<ToEditor>,
     errors: Vec<String>,
     released: bool,
+    /// Why the server took no edit of this account, which ends the session (`Session::next`): no
+    /// outbox is sent here, to set the edit aside.
+    denied: Option<String>,
     store: PhantomData<fn() -> S>,
 }
 
@@ -43,6 +46,7 @@ impl<S> Default for Held<S> {
             frames: Vec::new(),
             errors: Vec::new(),
             released: false,
+            denied: None,
             store: PhantomData,
         }
     }
@@ -67,6 +71,11 @@ impl<S: ObjectStore + 'static> be_block_type_host::Host for Held<S> {
 
     fn record_sync(shared: &Arc<Mutex<Self>>, error: ClientError) {
         Self::record(shared, error);
+    }
+
+    fn sets_aside(shared: &Arc<Mutex<Self>>, refused: &ClientError) -> bool {
+        held(shared).denied = Some(refused.to_string());
+        false
     }
 
     fn not_taken(_: &Peer<S>, shared: &Arc<Mutex<Self>>, _: Uuid, code: ErrorCode) {
@@ -351,7 +360,7 @@ impl<S: ObjectStore + 'static, C: LiveEdit + Clone + Default> Session<S, C> {
     pub async fn next(&mut self) -> Woken {
         #[cfg(test)]
         be_lib_test_pause::point(SESSION_PAUSE, self.peer.account().as_u128()).await;
-        if *self.closed.borrow() {
+        if *self.closed.borrow() || held(&self.shared).denied.is_some() {
             return Woken::Closed;
         }
         let wake_at = self.replicas.modules.wake_at();
@@ -379,7 +388,12 @@ impl<S: ObjectStore + 'static, C: LiveEdit + Clone + Default> Session<S, C> {
     pub async fn handle(&mut self, woken: Woken) -> Result<(), String> {
         let ctx = (&self.peer, &self.shared);
         match woken {
-            Woken::Closed => return Err("the connection to the server closed".to_owned()),
+            Woken::Closed => {
+                let denied = held(&self.shared).denied.clone();
+                return Err(
+                    denied.unwrap_or_else(|| "the connection to the server closed".to_owned())
+                );
+            }
             Woken::Event(event) => match *event {
                 Some(Event::KeysChanged) => {
                     self.peer.keys_changed();

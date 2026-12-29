@@ -53,6 +53,12 @@ pub trait Host: Sized + 'static {
     /// journal: unlike `record`, it stops being news once the device is in step again.
     fn record_sync(shared: &Arc<Mutex<Self>>, error: ClientError);
 
+    /// The server refused an edit, for `refused`, as this account may not edit its block. Whether
+    /// this host sends its outbox (`Replicas::settle_outbox`), which sets the edit aside among the
+    /// unsent ones once it is numbered here (`Replicas::submit_here`). One that does not is to
+    /// leave the session: numbering it here, it would go on alone.
+    fn sets_aside(shared: &Arc<Mutex<Self>>, refused: &ClientError) -> bool;
+
     /// The server never takes `block`'s content as it is, for `code`: its replica keeps the edits,
     /// and seals again once another edit may make it pass. Told again for each seal refused.
     fn not_taken(peer: &Peer<Self::Store>, shared: &Arc<Mutex<Self>>, block: Uuid, code: ErrorCode);

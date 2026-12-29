@@ -41,6 +41,10 @@ impl be_block_type_host::Host for Shared {
         super::worker::record_sync(shared, error);
     }
 
+    fn sets_aside(_: &Arc<Mutex<Self>>, _: &ClientError) -> bool {
+        true
+    }
+
     fn not_taken(peer: &Peer<Store>, shared: &Arc<Mutex<Self>>, block: Uuid, code: ErrorCode) {
         super::worker::not_taken(peer, shared, block, Some(code));
     }

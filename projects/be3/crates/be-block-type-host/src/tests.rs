@@ -242,6 +242,10 @@ impl Host for Quiet {
         Self::record(shared, error);
     }
 
+    fn sets_aside(_: &Arc<Mutex<Self>>, _: &ClientError) -> bool {
+        true
+    }
+
     fn not_taken(_: &Peer<Self::Store>, shared: &Arc<Mutex<Self>>, _: Uuid, code: ErrorCode) {
         Self::report(shared, format!("not taken: {code}"));
     }

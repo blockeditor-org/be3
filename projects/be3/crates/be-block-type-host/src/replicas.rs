@@ -8546,10 +8546,13 @@ impl<H: Host> Replicas<H> {
     /// - `NotTaken` (the server refused it for now, or it failed before it was sent): the replica, the
     ///   same submission again, once it hears a seal, its timer fires or the device goes offline.
     /// - `Unanswered` (the connection went before the answer, or before now with the edits sent
-    ///   (`Open::went`), or the block's edits were discarded): the opening the next join makes,
-    ///   unless the order it joins holds them.
-    /// - `Refused` (this account may not edit the block, sent or not): no one; the replica gives them up.
+    ///   (`Open::went`), or the block's edits were discarded, or this account may not edit the block
+    ///   and the host leaves its session for it (`Host::sets_aside`)): the opening the next join
+    ///   makes, unless the order it joins holds them.
     /// - None, as its replica opened again since: that opening, which was given its edits.
+    ///
+    /// One refused as this account may not edit the block is numbered here and answered `Kept`
+    /// (`submit_here`).
     ///
     /// One refused for a key this device does not hold yet (a share's grant reached it before the
     /// key, or before the contact that sealed it) is held unanswered and the block taken for
@@ -8655,7 +8658,12 @@ impl<H: Host> Replicas<H> {
                 H::spawn(async move {
                     let answered = match answer.await {
                         Ok(()) => Ok(be_sdk_type_api::host::Submitted::Held),
-                        Err(error) if denied(&error) => Err(error),
+                        Err(error) if denied(&error) => match H::sets_aside(&shared, &error) {
+                            true => Err(error),
+                            false => Ok(be_sdk_type_api::host::Submitted::Unanswered(
+                                error.to_string(),
+                            )),
+                        },
                         Err(error) => {
                             let answered = failed_submission(&error, true);
                             if !unreachable(&error) {
@@ -8699,6 +8707,12 @@ impl<H: Host> Replicas<H> {
                 });
             }
             Err(error) if online && denied(&error) => {
+                if !H::sets_aside(shared, &error) {
+                    let left = be_sdk_type_api::host::Submitted::Unanswered(error.to_string());
+                    self.modules
+                        .call(module, |connection| reply.send(connection, &left));
+                    return;
+                }
                 let Some(epoch) = self.open.get(&replica).map(|open| open.epoch) else {
                     return;
                 };

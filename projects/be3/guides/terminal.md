@@ -73,7 +73,8 @@ build of the type module (projects/be3/guides/type_modules.md); `be` carries tha
 
 The host connects with a websocket (`connect_live`), unlike the rest of `be`, because the server
 pushes the relayed messages; a network whose proxy refuses websockets cannot run a host. A host
-that loses the server keeps the shell and reconnects, backing off to 30 seconds.
+that loses the server, or whose edit the server refuses as its account may only view the block,
+keeps the shell and reconnects, backing off to 30 seconds.
 
 A host on a machine trusted less than the person's devices (a boat.dev sandbox, below) signs in
 as a block's agent (projects/be3/guides/tracker.md, A block's agent): an app makes one with
