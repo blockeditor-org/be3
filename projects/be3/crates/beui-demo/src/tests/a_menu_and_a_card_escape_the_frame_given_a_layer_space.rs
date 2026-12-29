@@ -10,6 +10,7 @@ const SPACE: LayerSpace = LayerSpace {
     bounds: Rect::from_min_max(pos2(0.0, 0.0), pos2(960.0, 720.0)),
     insets: Sides::ZERO,
     covered: false,
+    effect: None,
 };
 
 #[test]

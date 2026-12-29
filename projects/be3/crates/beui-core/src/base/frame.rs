@@ -15,7 +15,7 @@ use beui_types::{Rect, Vec2, vec2};
 
 use beui_types::insets::FrameInsets;
 use beui_types::{Align2, Extent, InsetSides, Outline, Sides};
-use beui_types::{Effect, EffectPane, EffectPart, WindowId};
+use beui_types::{Effect, EffectPane, EffectPart, HostTransform, WindowId};
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct FrameStyle {
@@ -762,16 +762,44 @@ impl Document {
 
     /// The panes in `window` of the effect its host draws, as last painted, by their frames and in
     /// its points: what the host draws under it. In no order. An opacity or a turn of what a pane
-    /// is in reaches none of it, but one in what shows nothing is not there.
+    /// is in reaches none of it, but one in what shows nothing is not there, nor one in a layer that
+    /// escapes the window.
     pub fn effect_panes(&self, window: WindowId) -> Vec<(NodeId, EffectPane)> {
-        let Some(hosted) = self.painted_effects.get(&window).copied() else {
+        let Some(hosted) = self.painted_effects.windows.get(&window) else {
             return Vec::new();
         };
+        self.panes_where(hosted, HostTransform::IDENTITY, |node| {
+            let escaped = |overlay| self.escapes.paint_window(overlay).is_some();
+            self.window_of(node) == window
+                && self
+                    .shows_in(node)
+                    .is_some_and(|layer| !layer.is_some_and(escaped))
+        })
+    }
+
+    /// `effect_panes` of the layer of `overlay`, which escapes its window to where `to_host` takes
+    /// it, in host coordinates.
+    pub(crate) fn escaped_panes(
+        &self,
+        hosted: &str,
+        overlay: NodeOf<OverlayNode>,
+        to_host: HostTransform,
+    ) -> Vec<(NodeId, EffectPane)> {
+        self.panes_where(hosted, to_host, |node| {
+            self.shows_in(node) == Some(Some(overlay))
+        })
+    }
+
+    fn panes_where(
+        &self,
+        hosted: &str,
+        to_host: HostTransform,
+        shows: impl Fn(NodeId) -> bool,
+    ) -> Vec<(NodeId, EffectPane)> {
         let panes = self.effect_panes.iter().filter_map(|frame| {
             let node = self.arena.kind_of::<FrameNode>(*frame)?;
             let shown = self.rects.visible(frame)?;
-            if self.window_of(*frame) != window || !shown.is_positive() || self.is_elsewhere(*frame)
-            {
+            if !shown.is_positive() || !shows(*frame) {
                 return None;
             }
             let frame = self.arena.get_as::<FrameNode>(node);
@@ -782,7 +810,7 @@ impl Document {
             let EffectPart::Pane { params, reach } = &effect.part else {
                 return None;
             };
-            let rect = self.node_rect(node)?;
+            let (rect, shown) = (to_host.rect(self.node_rect(node)?), to_host.rect(shown));
             let palette = self.paint_cache.borrow().palette(node.id());
             let pane = frame.pane(self, params, *reach, rect, shown, palette);
             Some((node.id(), pane))
@@ -790,21 +818,21 @@ impl Document {
         panes.collect()
     }
 
-    /// Whether `node` is in a layer that escapes its window, or is, or is within its layer in, a
-    /// frame that shows nothing.
-    fn is_elsewhere(&self, node: NodeId) -> bool {
+    /// The overlay whose layer `node` shows in, or none of the window's own. None at all if it is,
+    /// or is within its layer in, a frame that shows nothing.
+    fn shows_in(&self, node: NodeId) -> Option<Option<NodeOf<OverlayNode>>> {
         let mut at = Some(node);
         while let Some(node) = at {
             if let Some(overlay) = self.arena.kind_of::<OverlayNode>(node) {
-                return self.escapes.paint_window(overlay).is_some();
+                return Some(Some(overlay));
             }
             let frame = self.arena.kind_of::<FrameNode>(node);
             if frame.is_some_and(|frame| self.arena.get_as(frame).shows_nothing()) {
-                return true;
+                return None;
             }
             at = self.arena.parent(node);
         }
-        false
+        Some(None)
     }
 
     pub fn set_frame_style(&mut self, frame: NodeOf<FrameNode>, style: FrameStyle) {
