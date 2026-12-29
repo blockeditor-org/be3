@@ -9,6 +9,7 @@ use beui_core::filter::Filter;
 use beui_core::frame_output::{Moved, WindowOutput};
 use beui_core::painter::{Shape, placed_shape};
 use beui_core::pixels::{Shift, overlap, pixels, shift_on, translated};
+use beui_core::round::Round;
 use beui_draw::{Draw, DrawAt};
 use beui_text_layout::{GlyphId, GlyphImage};
 use beui_types::Color32;
@@ -313,14 +314,38 @@ impl Repainting for WindowOutput {
 }
 
 /// Where a run of items is placed: its pixels' translation in the document, the bound it is
-/// clipped to, the fade over it, and how strongly a punch in it erases.
-#[derive(Clone, Copy)]
+/// clipped to, the fade over it, what rounds it is clipped to, and how strongly a punch in it
+/// erases.
+#[derive(Clone)]
 pub(crate) struct Space {
     translation: [f32; 2],
     opacity: f32,
     clip: [f32; 4],
     fade: [f32; 4],
     widths: [f32; 4],
+    /// Which of the frame's `rounds` they are, and those, from the outermost.
+    within: u32,
+    rounds: Rc<[Rounding]>,
+}
+
+/// A `Round` in the document's pixels.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct Rounding {
+    rect: [f32; 4],
+    radii: [f32; 4],
+    turn: Turn,
+}
+
+impl Rounding {
+    /// Whether it leaves all of `area` as it is.
+    fn holds(&self, area: [f32; 4]) -> bool {
+        let radius = self.radii.into_iter().fold(0.0, f32::max);
+        let clear = |[x, y]: [f32; 2]| {
+            let [left, top, right, bottom] = self.rect;
+            overlap(area, [left + x, top + y, right - x, bottom - y]) == area
+        };
+        self.turn == Turn::NONE && (clear([radius, 0.0]) || clear([0.0, radius]))
+    }
 }
 
 const OPEN: [f32; 4] = [-1.0e9, -1.0e9, 1.0e9, 1.0e9];
@@ -560,6 +585,29 @@ struct Walk {
     offset: Vec2,
     clip: Rect,
     fade: Fade,
+    /// Which of the frame's `rounds` clip it.
+    rounds: u32,
+}
+
+/// Where a walk keeps the spaces it finds, and the rounds that clip them.
+trait Spaces {
+    fn space(&mut self, origin: [f32; 2], bound: [f32; 4], fade: Fade, rounds: u32) -> u32;
+
+    /// Those of `around` and, within them, `round`.
+    fn rounded(&mut self, around: u32, round: Rounding) -> u32;
+}
+
+/// For a walk that asks only where shapes lie.
+struct NoSpaces;
+
+impl Spaces for NoSpaces {
+    fn space(&mut self, _: [f32; 2], _: [f32; 4], _: Fade, _: u32) -> u32 {
+        0
+    }
+
+    fn rounded(&mut self, _: u32, _: Rounding) -> u32 {
+        0
+    }
 }
 
 impl Walk {
@@ -591,16 +639,40 @@ impl Walk {
         }
     }
 
-    fn group(
-        &self,
-        group: &Group,
-        space: &mut impl FnMut([f32; 2], [f32; 4], Fade) -> u32,
-    ) -> Self {
+    fn rounding(&self, round: Round) -> Rounding {
+        let round = round.translate(self.offset);
+        let turn = Turn::of(round.rotation, self.factor);
+        Rounding {
+            rect: pixels(round.rect, self.factor, self.origin),
+            radii: round.corners.scaled(self.factor).to_array(),
+            turn: match turn == Turn::NONE {
+                true => turn,
+                false => Turn {
+                    pivot: [
+                        turn.pivot[0] + self.origin[0],
+                        turn.pivot[1] + self.origin[1],
+                    ],
+                    ..turn
+                },
+            },
+        }
+    }
+
+    fn group(&self, group: &Group, spaces: &mut impl Spaces) -> Self {
         match *group {
             Group::Clip(clip) => Self {
                 clip: self.clip.intersect(clip.translate(self.offset)),
                 ..*self
             },
+            Group::Round(round) => {
+                let rounds = spaces.rounded(self.rounds, self.rounding(round));
+                Self {
+                    clip: self.clip.intersect(round.bounds().translate(self.offset)),
+                    space: spaces.space(self.origin, self.bound, self.fade, rounds),
+                    rounds,
+                    ..*self
+                }
+            }
             Group::Scroll {
                 viewport,
                 offset,
@@ -620,12 +692,13 @@ impl Walk {
                 };
                 Self {
                     factor: self.factor * scale,
-                    space: space(origin, bound, self.fade),
+                    space: spaces.space(origin, bound, self.fade, self.rounds),
                     origin,
                     bound,
                     offset: Vec2::ZERO,
                     clip: Rect::EVERYTHING,
                     fade: self.fade,
+                    rounds: self.rounds,
                 }
             }
             Group::Mask { fade, .. } => {
@@ -634,7 +707,7 @@ impl Walk {
                         .scaled(self.factor, Vec2::new(self.origin[0], self.origin[1])),
                 );
                 Self {
-                    space: space(self.origin, self.bound, fade),
+                    space: spaces.space(self.origin, self.bound, fade, self.rounds),
                     fade,
                     ..*self
                 }
@@ -656,17 +729,38 @@ struct Frame<'a> {
     screen: Vec2,
     pixels_per_point: f32,
     spaces: Vec<Space>,
-    slots: HashMap<[u32; 15], u32>,
+    slots: HashMap<[u32; 16], u32>,
+    /// The rounds its spaces are clipped to, none of them first.
+    rounds: Vec<Rc<[Rounding]>>,
     drawings: Vec<(Drawing, DrawAt)>,
     opacities: Vec<f32>,
 }
 
-impl Frame<'_> {
-    fn space(&mut self, origin: [f32; 2], bound: [f32; 4], fade: Fade) -> u32 {
-        self.faded_space(origin, bound, fade, 1.0)
+impl Spaces for Frame<'_> {
+    fn space(&mut self, origin: [f32; 2], bound: [f32; 4], fade: Fade, rounds: u32) -> u32 {
+        self.faded_space(origin, bound, fade, rounds, 1.0)
     }
 
-    fn faded_space(&mut self, origin: [f32; 2], bound: [f32; 4], fade: Fade, opacity: f32) -> u32 {
+    fn rounded(&mut self, around: u32, round: Rounding) -> u32 {
+        let around = self.rounds[around as usize].iter().copied();
+        let rounds: Rc<[Rounding]> = around.chain([round]).collect();
+        let held = self.rounds.iter().position(|held| *held == rounds);
+        held.unwrap_or_else(|| {
+            self.rounds.push(rounds);
+            self.rounds.len() - 1
+        }) as u32
+    }
+}
+
+impl Frame<'_> {
+    fn faded_space(
+        &mut self,
+        origin: [f32; 2],
+        bound: [f32; 4],
+        fade: Fade,
+        rounds: u32,
+        opacity: f32,
+    ) -> u32 {
         let bound = bound.map(|value| value.clamp(OPEN[0], OPEN[2]));
         let rect = [
             fade.rect.min.x,
@@ -675,7 +769,8 @@ impl Frame<'_> {
             fade.rect.max.y,
         ]
         .map(|value| value.clamp(OPEN[0], OPEN[2]));
-        let mut key = [0; 15];
+        let mut key = [0; 16];
+        key[15] = rounds;
         for (slot, value) in key.iter_mut().zip(
             origin
                 .iter()
@@ -696,6 +791,8 @@ impl Frame<'_> {
             clip: bound,
             fade: rect,
             widths: fade.widths,
+            within: rounds,
+            rounds: Rc::clone(&self.rounds[rounds as usize]),
         });
         self.slots.insert(key, slot);
         slot
@@ -728,7 +825,7 @@ impl Frame<'_> {
                 if punches.is_empty() {
                     continue;
                 }
-                let held = self.spaces[*space as usize];
+                let held = self.spaces[*space as usize].clone();
                 let fade = Fade::new(
                     Rect::from_min_max(
                         Pos2::new(held.fade[0], held.fade[1]),
@@ -736,8 +833,13 @@ impl Frame<'_> {
                     ),
                     held.widths,
                 );
-                let space =
-                    self.faded_space(held.translation, held.clip, fade, held.opacity * opacity);
+                let space = self.faded_space(
+                    held.translation,
+                    held.clip,
+                    fade,
+                    held.within,
+                    held.opacity * opacity,
+                );
                 push_items(into, space, Items::of(punches));
             }
         }
@@ -998,10 +1100,11 @@ impl Renderer {
             pixels_per_point,
             spaces: Vec::new(),
             slots: HashMap::default(),
+            rounds: vec![Rc::from([])],
             drawings: Vec::new(),
             opacities: Vec::new(),
         };
-        frame.space([0.0; 2], OPEN, Fade::NONE);
+        frame.space([0.0; 2], OPEN, Fade::NONE, 0);
         let steps = self.emit(&mut frame, output, repaint);
         self.unrecorded = std::mem::take(&mut frame.drawings);
         self.frames += 1;
@@ -1064,6 +1167,7 @@ impl Renderer {
             offset: Vec2::ZERO,
             clip: Rect::EVERYTHING,
             fade: Fade::NONE,
+            rounds: 0,
         };
         let mut emitted = Emitted {
             background: runs,
@@ -1139,9 +1243,7 @@ impl Renderer {
                     });
                 }
                 Layer::Group(group, inner) => {
-                    let within = at.group(group, &mut |origin, bound, fade| {
-                        frame.space(origin, bound, fade)
-                    });
+                    let within = at.group(group, frame);
                     match *group {
                         Group::Mask { opacity, .. } if opacity < 1.0 => {
                             let mut grouped = Vec::new();
@@ -1248,9 +1350,7 @@ impl Renderer {
                     self.walk(frame, child, at.child(*translation), steps);
                 }
                 Part::Group(group, inner) => {
-                    let within = at.group(group, &mut |origin, bound, fade| {
-                        frame.space(origin, bound, fade)
-                    });
+                    let within = at.group(group, frame);
                     match *group {
                         Group::Mask { opacity, .. } if opacity < 1.0 => {
                             let mut grouped = Vec::new();
@@ -1308,7 +1408,7 @@ impl Renderer {
             match part {
                 Part::Child(..) => {}
                 Part::Group(group, inner) => {
-                    let within = at.group(group, &mut |_, _, _| 0);
+                    let within = at.group(group, &mut NoSpaces);
                     self.encode_parts(queue, display, inner, within, encoded);
                 }
                 Part::Shapes { start, end, .. } => {
@@ -1904,7 +2004,7 @@ impl Renderer {
                                 let Some(vello) = &mut self.vello else {
                                     continue;
                                 };
-                                let space = self.spaces[*space as usize];
+                                let space = self.spaces[*space as usize].clone();
                                 let origin = [self.origin.x, self.origin.y];
                                 let base = onto.base();
                                 let beneath = |area| {

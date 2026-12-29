@@ -1166,6 +1166,9 @@ pub(crate) fn LayeringPage() -> NodeId {
             <Sample title="Frame effects" code={vec![FrameEffects::SOURCE]}>
                 <FrameEffects />
             </Sample>
+            <Sample title="Clip" code={vec![ClippedStripes::SOURCE]}>
+                <ClippedStripes />
+            </Sample>
             <Sample title="Opacity" code={vec![FadedTiles::SOURCE]}>
                 <FadedTiles />
             </Sample>
@@ -1348,6 +1351,32 @@ fn FadedStrip() -> NodeId {
                 </List>
             </Scroll>
         </Frame>
+    }
+}
+
+/// What sticks out of the box is cut off, by its round corners: beside it, without `clip`.
+#[sample]
+#[component]
+fn ClippedStripes() -> NodeId {
+    let theme = use_theme();
+    view! {
+        <List @test_id="demo.layering.clip" direction=Direction::Horizontal spacing=48.0>
+            <ForEach value={vec![true, false]}>|clip: bool|
+                <Frame
+                    clip
+                    width={2.0 * SWATCH}
+                    height=SWATCH
+                    fill={theme.control}
+                    radius={SWATCH / 2.0}
+                >
+                    <List direction=Direction::Horizontal align=Align::Stretch spacing=8.0>
+                        <ForEach value={vec![0_u32, 1, 2, 3]}>|_: u32|
+                            <Frame width={SWATCH / 2.0} fill={theme.accent} />
+                        </ForEach>
+                    </List>
+                </Frame>
+            </ForEach>
+        </List>
     }
 }
 

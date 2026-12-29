@@ -66,7 +66,7 @@ impl Turn {
         sin: 0.0,
     };
 
-    fn of(rotation: Rotation, pixels_per_point: f32) -> Self {
+    pub fn of(rotation: Rotation, pixels_per_point: f32) -> Self {
         if !rotation.turns() {
             return Self::NONE;
         }

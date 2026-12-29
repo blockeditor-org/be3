@@ -48,6 +48,10 @@ use crate::types::Vec2;
 /// document has says it is, else what the document says. The frame's own fill and outline are drawn
 /// in the colours around it, and a layer opened from within is in none.
 ///
+/// `clip` cuts off what it holds outside its box, by the box's round corners: the outline goes over
+/// it. A press outside the box reaches nothing it holds; one on what a corner cuts off may. A custom
+/// `Drawing` that draws on the GPU is cut by the rect alone.
+///
 /// `padding` is offered to what the frame holds as insets. A frame that `takes_insets` reaches
 /// out over those it is offered, to the edge they were cut from, on the sides it names, and
 /// `on_insets` hears by how much, before anything is painted by it: a signal its own content's
@@ -68,6 +72,7 @@ pub fn Frame(
     #[prop(default = 1.0)] opacity: Prop<f32>,
     #[prop(default = None)] palette: Prop<Option<Palette>>,
     #[prop(default = Sides::ZERO)] fade_edges: Prop<Sides>,
+    #[prop(default = false)] clip: Prop<bool>,
     #[prop(default = false)] raised: Prop<bool>,
     #[prop(default = false)] collapsed: Prop<bool>,
     #[prop(default = false)] inert: Prop<bool>,
@@ -97,6 +102,7 @@ pub fn Frame(
         opacity,
         palette,
         fade_edges,
+        clip,
         raised,
         collapsed,
         inert,
@@ -128,6 +134,7 @@ pub(crate) struct FrameProps {
     pub(crate) opacity: Prop<f32>,
     pub(crate) palette: Prop<Option<Palette>>,
     pub(crate) fade_edges: Prop<Sides>,
+    pub(crate) clip: Prop<bool>,
     pub(crate) raised: Prop<bool>,
     pub(crate) collapsed: Prop<bool>,
     pub(crate) inert: Prop<bool>,
