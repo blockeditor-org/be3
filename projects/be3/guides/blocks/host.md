@@ -567,7 +567,8 @@ the connection a stopping stack closed.
   before, goes offline for good (`Session::leave_the_server`) and carries out what still waits its
   turn (`Session::waits`), in order, before it keeps the open blocks: nothing a person did is lost,
   nor waits for the server. A command under way in the lane fails or finishes. What only the server
-  can do is refused, and a notice says so (`not_done`), as nobody hears the reply. Tests stop as a
+  can do is refused, and a notice says so (`not_done`), as nobody hears the reply; so is a version or
+  a restore that waits for the server to order an edit, which no seal here would hold. Tests stop as a
   crash would with `crash`: the worker ends without keeping the open blocks. The refs database
   stays open in the process, so what waited to be written survives there; a test that must lose it
   opens the file again (be-block-type-host's `fleet`).
