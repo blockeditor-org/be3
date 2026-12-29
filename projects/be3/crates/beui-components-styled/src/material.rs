@@ -265,12 +265,12 @@ impl BarCorners {
 
 /// What the panes built here hang over, where that is not what lies behind their window.
 #[derive(Clone, Copy)]
-struct OverPage;
+struct OverPage(Memo<bool>);
 
 /// Says of what the component holds, and of what opens from it, that its panes hang over their own
-/// window's page.
-pub fn provide_over_page() {
-    provide_context(OverPage);
+/// window's page, while `over` it.
+pub fn provide_over_page(over: impl Fn() -> bool + 'static) {
+    provide_context(OverPage(create_memo(over)));
 }
 
 /// How many thicknesses of glass over its page a bar hangs, and a menu, which clears the bar.
@@ -337,8 +337,10 @@ fn encoded(part: f32, toward: f32) -> u8 {
 /// and else filled. `reach` has the glass go on past its own edges, to be one piece with the pane
 /// it meets there, as a shown tab is with its body. `corners` are those rounded by `radius`; the
 /// others, where it meets the pieces beside it, are square. `focus` draws the keyboard focus ring
-/// at its edge. Where it is glass, only that ring still shows of its outline.
-/// `fill_insets` is the [`Frame`](crate::Frame)'s.
+/// at its edge. Where it is glass, only that ring still shows of its outline. `fill` shows while it
+/// is made of nothing (`Material::None`).
+/// `clip` and `fill_insets` are the [`Frame`](crate::Frame)'s: a bar that clips needs no `corners` of
+/// the pieces in it.
 #[component]
 pub fn Pane(
     material: Prop<Material>,
@@ -354,13 +356,18 @@ pub fn Pane(
     #[prop(default = None)] border: Prop<Option<Border>>,
     #[prop(default = false)] fill_insets: bool,
     #[prop(default = false)] solid: bool,
+    #[prop(default = ColorRole::None)] fill: Prop<ColorRole>,
+    #[prop(default = false)] clip: Prop<bool>,
     children: Option<Child>,
 ) -> NodeId {
     let theme = use_theme();
-    let over_page = use_context::<OverPage>().is_some();
+    let over_page = use_context::<OverPage>();
     let hover = hovered.clone();
     let made = material.clone();
-    let fill = Prop::dynamic(move || made.get().fill(hover.get()));
+    let fill = Prop::dynamic(move || match made.get() {
+        Material::None => fill.get(),
+        material => material.fill(hover.get()),
+    });
     let around = fill.clone();
     let (fill, palette, border) = filled(fill, border, theme);
     let effect = Prop::dynamic(move || {
@@ -374,7 +381,7 @@ pub fn Pane(
             hovered.get(),
             background,
             reach.get(),
-            over_page,
+            over_page.is_some_and(|OverPage(over)| over.get()),
         )?;
         Some(Effect { name: NAME, part })
     });
@@ -382,6 +389,7 @@ pub fn Pane(
     let radius = rounded(radius, corners);
     let width = width.map(Length::px);
     let height = height.map(Length::px);
+    let clip = clip.memo();
     let (takes_insets, on_insets, padding) = over_insets(fill_insets, padding.map(Padding::px));
     match children {
         Some(child) => view! {
@@ -397,6 +405,7 @@ pub fn Pane(
                 palette
                 takes_insets
                 on_insets
+                clip
             >
                 {child}
             </primitives::Frame>
@@ -414,6 +423,7 @@ pub fn Pane(
                 palette
                 takes_insets
                 on_insets
+                clip
             />
         },
     }
