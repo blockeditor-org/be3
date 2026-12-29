@@ -136,37 +136,39 @@ fn TagRow(editor: Editor, tag: Uuid) -> NodeId {
     view! {
         <List spacing=Space::None>
             <SettingsRow label={name} description={count}>||
-                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                    <TagDot color={color} size=TextSize::Base />
-                    <Frame width=NAME_WIDTH>
-                        <TextInput
-                            value={Binding::new(name, rename)}
+                <ListItem shrink=1.0>
+                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md wrap=true>
+                        <TagDot color={color} size=TextSize::Base />
+                        <Frame width=NAME_WIDTH>
+                            <TextInput
+                                value={Binding::new(name, rename)}
+                                disabled={move || !editable.get()}
+                                @test_id={format!("tags.tag.{tag}.name")}
+                            />
+                        </Frame>
+                        <Frame width=COLOR_WIDTH>
+                            <Select
+                                label="Color"
+                                options={view! {
+                                    <ForEach value={TagColor::ALL.to_vec()}>|color: TagColor|
+                                        <ChoiceItem value=color label={color.label().to_owned()} />
+                                    </ForEach>
+                                }}
+                                selected={Binding::new(selected, recolor)}
+                                disabled={move || !editable.get()}
+                                @test_id={format!("tags.tag.{tag}.color")}
+                            />
+                        </Frame>
+                        <Button
+                            icon_only=true
+                            glyph=ICON_TRASH
+                            label="Remove tag"
                             disabled={move || !editable.get()}
-                            @test_id={format!("tags.tag.{tag}.name")}
+                            @test_id={format!("tags.tag.{tag}.remove")}
+                            on_click={remove}
                         />
-                    </Frame>
-                    <Frame width=COLOR_WIDTH>
-                        <Select
-                            label="Color"
-                            options={view! {
-                                <ForEach value={TagColor::ALL.to_vec()}>|color: TagColor|
-                                    <ChoiceItem value=color label={color.label().to_owned()} />
-                                </ForEach>
-                            }}
-                            selected={Binding::new(selected, recolor)}
-                            disabled={move || !editable.get()}
-                            @test_id={format!("tags.tag.{tag}.color")}
-                        />
-                    </Frame>
-                    <Button
-                        icon_only=true
-                        glyph=ICON_TRASH
-                        label="Remove tag"
-                        disabled={move || !editable.get()}
-                        @test_id={format!("tags.tag.{tag}.remove")}
-                        on_click={remove}
-                    />
-                </List>
+                    </List>
+                </ListItem>
             </SettingsRow>
             <ForEach value={tagged}>|block: Uuid|
                 <TaggedBlock editor={editor} block={block} />

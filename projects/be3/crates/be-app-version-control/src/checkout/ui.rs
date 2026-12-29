@@ -14,6 +14,11 @@ use beui::Overflow;
 use beui::{Align, Direction};
 use uuid::Uuid;
 
+use crate::NAME_LEAST;
+
+/// The least of a sentence that stands beside its buttons: with less, they go below it.
+const SENTENCE_LEAST: f32 = 160.0;
+
 type ChangeRow = (Uuid, Uuid, Option<String>, &'static str);
 
 type ConflictRow = (
@@ -170,8 +175,8 @@ pub fn CheckoutView(editor: Editor) -> NodeId {
             </List>
             <Show value={behind}>
                 <Card>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                        <ListItem grow=1.0>
+                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md wrap=true>
+                        <ListItem grow=1.0 min=SENTENCE_LEAST>
                             <Text>"Someone saved newer changes on this branch."</Text>
                         </ListItem>
                         <Button
@@ -387,12 +392,13 @@ fn BranchLine(editor: Editor, blocked: Memo<bool>, name: String, current: bool) 
             direction=Direction::Horizontal
             align=Align::Center
             spacing=Space::Md
+            wrap=true
             @test_id=branch_test_id
         >
-            <ListItem grow=1.0>
+            <ListItem grow=1.0 min=NAME_LEAST>
                 <Text overflow=Overflow::Ellipsis>{name}</Text>
             </ListItem>
-            <Toolbar label="Branch">||
+            <Toolbar label="Branch" wrap=true>||
                 {(!current).then(|| view! {
                     <Button
                         label="Combine into this"

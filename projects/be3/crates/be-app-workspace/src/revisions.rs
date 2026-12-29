@@ -498,7 +498,7 @@ pub(crate) fn RevisionPreviewBar(
                 <Frame padding=Space::Lg>
                     <List spacing=Space::Md>
                         <Text style=TextStyle::CAPTION>{label}</Text>
-                        <List direction=Direction::Horizontal spacing=Space::Md>
+                        <List direction=Direction::Horizontal spacing=Space::Md wrap=true>
                             <Button
                                 label="Back to current"
                                 disabled={history.busy}
