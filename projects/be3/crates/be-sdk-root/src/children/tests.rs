@@ -7,6 +7,7 @@ use crate::embedded::tests::{asked_frames, draws, holds_docked, needs_frame, run
 use crate::visits::{Visits, visits};
 use uuid::Uuid;
 
+mod a_bars_glass_lies_over_all_that_the_page_under_it_places;
 mod a_block_placed_in_several_places_gets_an_editor_in_each;
 mod a_child_a_dock_keeps_unplaced_costs_a_frame_nothing;
 mod a_child_in_a_dock_tabs_body_is_docked_before_its_editor_is_first_asked_for_screens;
