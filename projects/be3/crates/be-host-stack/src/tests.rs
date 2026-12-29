@@ -213,6 +213,7 @@ mod a_search_index_the_server_refuses_to_make_is_no_unsent_edit;
 mod a_search_index_write_that_could_not_reach_the_server_waits_for_the_next_connection;
 mod a_search_index_write_that_fails_is_queued_again;
 mod a_search_index_write_the_server_refuses_is_no_unsent_edit;
+mod a_search_answers_the_names_there_are_and_again_as_one_changes;
 mod a_search_shows_its_answer_while_it_runs_again;
 mod a_second_checkout_copies_the_tree_under_the_same_local_ids;
 mod a_second_host_hears_the_players_it_inherits_join_once;
@@ -2303,8 +2304,13 @@ fn is_listed(entry: Uuid) {
 /// Waits until the table of names finds these for `text`, each block's name after those of its
 /// folders.
 fn finds(text: &str, paths: &[&str]) {
+    let ask = SearchAsk {
+        text: text.to_owned(),
+        within: None,
+        types: Vec::new(),
+    };
     crate::wait_until(&format!("found {paths:?} for {text}"), |shared| {
-        let mut found: Vec<String> = crate::names::found(shared, text)
+        let mut found: Vec<String> = crate::names::found(shared, &ask)
             .into_iter()
             .map(|block| [block.folders, vec![block.name]].concat().join("/"))
             .collect();

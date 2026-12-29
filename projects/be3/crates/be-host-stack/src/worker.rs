@@ -200,11 +200,6 @@ pub(super) enum Command {
         owner: Owner,
         searches: Vec<crate::SearchAsk>,
     },
-    /// Finds blocks by name (`crate::find_names`).
-    FindNames {
-        text: String,
-        reply: Reply<Vec<crate::NamedBlock>>,
-    },
     /// The page's changes to what it reads, numbered (`seen::Edit`): applied as the worker
     /// takes the command, before any later one.
     Edit {
@@ -533,7 +528,6 @@ impl Command {
             Command::Close(..) => "close",
             Command::Storage(_) => "storage",
             Command::WantSearches { .. } => "want searches",
-            Command::FindNames { .. } => "find names",
             Command::Edit { .. } => "edit",
             Command::Operate { .. } => "operate",
             Command::ChangeChild { .. } => "change child",
@@ -673,7 +667,6 @@ impl Command {
                 | Command::SealOwed
                 | Command::Storage(_)
                 | Command::WantSearches { .. }
-                | Command::FindNames { .. }
                 | Command::Edit { .. }
                 | Command::WatchVersion(_)
                 | Command::UnwatchVersion(_)
@@ -699,7 +692,6 @@ impl Command {
                 | Command::Flush(_)
                 | Command::Keep(_)
                 | Command::SealOwed
-                | Command::FindNames { .. }
         )
     }
 
@@ -716,7 +708,6 @@ impl Command {
                 | Command::Open { .. }
                 | Command::Edit { .. }
                 | Command::WantSearches { .. }
-                | Command::FindNames { .. }
         )
     }
 
@@ -799,7 +790,6 @@ impl Command {
             | Command::Sync
             | Command::Storage(_)
             | Command::WantSearches { .. }
-            | Command::FindNames { .. }
             | Command::Edit { .. }
             | Command::HoldClock(_)
             | Command::OfflineChoices(_)
@@ -1141,6 +1131,8 @@ pub struct Shared {
     pub(crate) counting: crate::unread::Counting,
     /// The `Searching::shown_revision` that `Seen::searched` was made at.
     pub(crate) searched_at: Option<u64>,
+    /// What `Seen::named` was made at.
+    pub(crate) named_at: Option<super::names::NamedAt>,
     /// The `be_block_type_host::known_revision` that `Seen::kinds` was made at.
     pub(crate) kinds_at: Option<u64>,
     /// The reads of the account's mutes, the offers to it and its notices (`Numbered`).
@@ -1284,6 +1276,18 @@ impl Shared {
         if self.searched_at != Some(revision) {
             self.searched_at = Some(revision);
             self.seen.searched = crate::seen::Part::new(self.search.shown());
+        }
+        let named_at = super::names::named_at(self);
+        if self.named_at != named_at {
+            self.named_at = named_at;
+            let named = super::names::named(self);
+            if *self.seen.named != named {
+                self.seen.named = crate::seen::Part::new(named);
+                crate::changes::post(crate::Changes {
+                    search: true,
+                    ..crate::Changes::default()
+                });
+            }
         }
         let known = be_block_type_host::known_revision();
         if self.kinds_at != Some(known) {
@@ -2022,10 +2026,6 @@ impl Session<'_> {
                                     .unwrap_or_else(PoisonError::into_inner)
                                     .search
                                     .want(owner, searches);
-                                ran.done(false);
-                            }
-                            Command::FindNames { text, reply } => {
-                                reply.send(super::names::find(peer, shared, &text));
                                 ran.done(false);
                             }
                             Command::Import(blocks) => {
@@ -4952,7 +4952,6 @@ async fn apply(
         | Command::Push(_)
         | Command::Storage(_)
         | Command::WantSearches { .. }
-        | Command::FindNames { .. }
         | Command::Edit { .. } => false,
         // Also starts a drain of what waits in the outbox, which otherwise waits for the
         // loop's retry.

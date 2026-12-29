@@ -70,6 +70,7 @@ fn damaged_then_newer(writes_offline: bool) {
     let ask = SearchAsk {
         text: "apples".to_owned(),
         within: None,
+        types: Vec::new(),
     };
     want_searches(Owner::Host, vec![ask.clone()]);
     let finds = |notes: &std::collections::BTreeSet<Uuid>| {

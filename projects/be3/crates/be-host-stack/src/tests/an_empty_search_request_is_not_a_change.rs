@@ -15,6 +15,7 @@ fn an_empty_search_request_is_not_a_change() {
     let ask = vec![SearchAsk {
         text: "word".into(),
         within: None,
+        types: Vec::new(),
     }];
     assert!(
         search.want(Owner::Host, ask.clone()),
