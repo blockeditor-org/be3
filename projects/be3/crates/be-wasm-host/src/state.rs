@@ -120,6 +120,17 @@ impl View {
         Ok(bytes)
     }
 
+    /// All it holds, while the guest does not run.
+    pub(crate) fn bytes(&self) -> &[u8] {
+        if self.base.is_null() {
+            return &[];
+        }
+        // the memory is this long, and stays as it is until the guest, which runs on this thread
+        // alone, runs again.
+        // unsafe(ffi)
+        unsafe { std::slice::from_raw_parts(self.base, self.size) }
+    }
+
     /// Reads bytes the memory holds, as `check` said.
     pub(crate) fn read_into(&self, pointer: u32, into: &mut [u8]) {
         let range = self.held(pointer, into.len());

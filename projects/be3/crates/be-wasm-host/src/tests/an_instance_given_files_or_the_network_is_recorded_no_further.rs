@@ -52,7 +52,9 @@ impl Tape for Heard {
 
     fn sent(&mut self, _: &[u8]) {}
 
-    fn ended(&mut self, _: bool, _: Option<&str>) {}
+    fn ended(&mut self, _: bool, _: Option<&str>) -> bool {
+        false
+    }
 }
 
 fn spawned(grants: Grants, heard: &Heard) -> sandbox::Instance {

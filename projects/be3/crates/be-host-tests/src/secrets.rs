@@ -79,7 +79,9 @@ impl Tape for Heard {
         self.note(frame, true);
     }
 
-    fn ended(&mut self, _: bool, _: Option<&str>) {}
+    fn ended(&mut self, _: bool, _: Option<&str>) -> bool {
+        false
+    }
 }
 
 /// Shows nothing and keeps nothing: a host with it records nowhere.

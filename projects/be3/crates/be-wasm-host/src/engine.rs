@@ -47,9 +47,10 @@ pub(crate) fn flags_hash() -> String {
 /// Whether every wasm32 memory stays where it was made while it grows. With V8's trap handler on,
 /// each is reserved in full with guard regions around it, and V8 grows it only in place (else
 /// the grow fails), so its base never moves; the gpu and transport imports then read it without
-/// V8, as fast-API calls (gpu.rs). Where the trap handler cannot be had, or the process has too
-/// little address space for it (`ROOM`), a memory may move when it grows, and the imports are
-/// ordinary calls that ask V8 where it is.
+/// V8, as fast-API calls (gpu.rs). Where the trap handler cannot be had (V8 has none on Android,
+/// whose own signal handling its authors do not trust it beside), or the process has too little
+/// address space for it (`ROOM`), a memory may move when it grows, and the imports are ordinary
+/// calls that ask V8 where it is.
 pub(crate) fn memories_stay_put() -> bool {
     initialize();
     TRAP_HANDLER.get().copied().unwrap_or(false)

@@ -47,7 +47,7 @@ const PART: &str = "tmp";
 /// The most pixels a picture is high and wide in the list.
 const SMALL_SIZE: u32 = 480;
 /// Those of a person's host.
-const LIMITS: Limits = Limits {
+pub(crate) const LIMITS: Limits = Limits {
     due: 8 << 20,
     rests: Duration::from_secs(2),
     must: 16 << 20,
@@ -766,8 +766,7 @@ impl Shared {
                 }
                 Err(mpsc::RecvTimeoutError::Timeout) => {
                     self.write_out(false);
-                    let copied = || self.write_out(false);
-                    let again = self.guests.copy_due(self.limits, copied);
+                    let again = self.guests.copy_due(self.limits);
                     writes = again.map(|again| Instant::now() + again);
                 }
                 Err(mpsc::RecvTimeoutError::Disconnected) => return,

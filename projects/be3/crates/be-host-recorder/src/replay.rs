@@ -546,11 +546,12 @@ impl Tape for Playing {
         self.reading().hash.sent(frame);
     }
 
-    fn ended(&mut self, returned: bool, failure: Option<&str>) {
+    fn ended(&mut self, returned: bool, failure: Option<&str>) -> bool {
         let mut reading = self.reading();
         if reading.ended.is_none() && !reading.alone {
             let ended = reading.end(returned, failure);
             reading.ended = Some(ended.unwrap_or_else(Ended::Differs));
         }
+        false
     }
 }
