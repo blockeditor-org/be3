@@ -7,6 +7,7 @@ use crate::drawing::Drawing;
 use crate::fade::Fade;
 use crate::node::{SpaceId, SpaceTransform};
 use crate::path::PathPaint;
+use crate::round::Round;
 use beui_text_layout::Galley;
 use beui_text_layout::rich::{RichLayout, RichRun, Shaper, SpanKind};
 use beui_types::Color32;
@@ -216,6 +217,10 @@ impl PainterState {
         match *group {
             Group::Clip(clip) => Self {
                 clip: self.clip.intersect(clip),
+                ..self
+            },
+            Group::Round(round) => Self {
+                clip: self.clip.intersect(round.bounds()),
                 ..self
             },
             Group::Scroll {
@@ -451,6 +456,19 @@ impl Painter {
         match clip == Rect::EVERYTHING {
             true => self.with(self.state),
             false => self.grouped(Group::Clip(self.state.rotation.bounds(clip))),
+        }
+    }
+
+    /// Clips to `rect` with its corners rounded, and turned as what is painted is.
+    pub fn with_round_clip(&self, rect: Rect, corners: Corners) -> Self {
+        let (corners, rotation) = (corners.fitted(rect), self.state.rotation);
+        match corners == Corners::ZERO && !rotation.turns() {
+            true => self.with_clip_rect(rect),
+            false => self.grouped(Group::Round(Round {
+                rect,
+                corners,
+                rotation,
+            })),
         }
     }
 
