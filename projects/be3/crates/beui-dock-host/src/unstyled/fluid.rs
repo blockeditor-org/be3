@@ -1146,16 +1146,23 @@ type Grows = Stored<std::cell::RefCell<Option<(Vec2, HashMap<u64, Vec2>)>>>;
 /// The pane a part of the dock is built in, by which the part knows how far that is from its size
 /// at rest.
 #[derive(Clone, Copy)]
-pub(super) struct Springing(Parting, LeafId);
+pub(super) struct Springing(Option<(Parting, LeafId)>);
 
 impl Springing {
     pub(super) fn new(parting: Parting, leaf: LeafId) -> Self {
-        Self(parting, leaf)
+        Self(Some((parting, leaf)))
+    }
+
+    /// Of a part laid out as it comes to rest, whatever the panes around it do.
+    fn at_rest() -> Self {
+        Self(None)
     }
 
     /// Whether the pane, or one around it, is on its way; tracked.
     pub(super) fn moves(&self) -> bool {
-        let Self(Parting { moving, within, .. }, _) = self;
+        let Some((Parting { moving, within, .. }, _)) = self.0 else {
+            return false;
+        };
         moving.with(|moving| !moving.is_empty())
             || within.with(|within| within.is_some_and(|within| within.moves()))
     }
@@ -1163,8 +1170,8 @@ impl Springing {
     /// How much larger the pane comes to rest than the layout under way draws it, which laid the
     /// pane out before what is in it.
     pub(super) fn grows(&self) -> Vec2 {
-        let Self(parting, leaf) = self;
-        parting.grows(leaf_key(*leaf))
+        self.0
+            .map_or(Vec2::ZERO, |(parting, leaf)| parting.grows(leaf_key(leaf)))
     }
 }
 
@@ -1235,7 +1242,7 @@ impl Parting {
         let mut next = HashMap::<u64, Moving>::default();
         for (key, rect) in laid {
             let edge = grown.as_ref().and_then(|grown| grown.get(&key));
-            let edge = edge.map(|(direction, first)| collapsed(rect, *direction, *first));
+            let edge = edge.map(|(direction, first)| collapsed(rect, *direction, *first, SHUT));
             let seen = drawn
                 .get(&key)
                 .copied()
@@ -1272,7 +1279,7 @@ impl Parting {
     /// drop has now made in it.
     fn go_on(&self, shape: Option<&DockShape>) {
         let around = self.within.with(|within| *within);
-        let (Some(shape), Some(Springing(parting, leaf))) = (shape, around) else {
+        let (Some(shape), Some(Springing(Some((parting, leaf))))) = (shape, around) else {
             return;
         };
         let (area, mut drawn) = parting.drawn.with(|drawn| drawn.borrow().clone());
@@ -1430,7 +1437,7 @@ fn targets(
         }
         let shrunk = match gone.get(&key) {
             Some((direction, first)) => {
-                collapsed(snapped(rect, splitters.grid), *direction, *first)
+                collapsed(snapped(rect, splitters.grid), *direction, *first, 0.0)
             }
             None => Rect::from_center_size(rect.center(), Vec2::ZERO),
         };
@@ -1486,15 +1493,15 @@ fn edges(shape: &DockShape, pick: &dyn Fn(LeafId) -> bool) -> HashMap<u64, (Dire
 /// there, whose app would be hidden for a frame.
 const SHUT: f32 = 1.0;
 
-/// `rect` shrunk to next to nothing (`SHUT`) along `direction` at its outer edge: the start for the first
+/// `rect` shrunk to `length` along `direction` at its outer edge: the start for the first
 /// child of a split, the end for the second.
-fn collapsed(rect: Rect, direction: Direction, first: bool) -> Rect {
+fn collapsed(rect: Rect, direction: Direction, first: bool, length: f32) -> Rect {
     let mut shrunk = rect;
     match (direction, first) {
-        (Direction::Horizontal, true) => shrunk.max.x = rect.min.x + SHUT,
-        (Direction::Horizontal, false) => shrunk.min.x = rect.max.x - SHUT,
-        (Direction::Vertical, true) => shrunk.max.y = rect.min.y + SHUT,
-        (Direction::Vertical, false) => shrunk.min.y = rect.max.y - SHUT,
+        (Direction::Horizontal, true) => shrunk.max.x = rect.min.x + length,
+        (Direction::Horizontal, false) => shrunk.min.x = rect.max.x - length,
+        (Direction::Vertical, true) => shrunk.max.y = rect.min.y + length,
+        (Direction::Vertical, false) => shrunk.min.y = rect.max.y - length,
     }
     shrunk
 }
@@ -1506,7 +1513,8 @@ fn collapsed(rect: Rect, direction: Direction, first: bool) -> Rect {
 #[component]
 pub(super) fn DockHeldSize(
     dock: State,
-    /// The tab whose panel it is, which keeps its size wherever the carry shows it.
+    /// The tab whose panel it is, which keeps its size wherever the carry shows it. What is none's is
+    /// laid out for each place.
     tab: Prop<Option<TabId>>,
     children: Child,
 ) -> NodeId {
@@ -1526,11 +1534,11 @@ pub(super) fn DockHeldSize(
                 false => Vec2::new((size.x + grows.x).round(), (size.y + grows.y).round()),
             });
             match (carrying, tab) {
-                (true, _) => kept.set(Some(size)),
+                (_, None) => {}
+                (true, Some(_)) => kept.set(Some(size)),
                 (false, Some(tab)) => dock.panel_sizes.with(|sizes| {
                     sizes.borrow_mut().insert(tab, size);
                 }),
-                (false, None) => {}
             }
             vec![(0, Rect::from_min_size(Pos2::ZERO, size))]
         }))
@@ -1573,7 +1581,9 @@ pub(super) fn DockOpenings(
             provide_context(Springing::new(parting, leaf));
             view! {
                 <CanvasItem arranged={leaf_key(leaf)} pointer=false>
-                    <DockOpened dock leaf />
+                    <DockHeldSize dock tab={None}>
+                        <DockOpened dock leaf />
+                    </DockHeldSize>
                 </CanvasItem>
             }
         }</ForEach>
@@ -1697,6 +1707,7 @@ pub(super) fn DockCarriedLayer(
 /// the page it would show.
 #[component]
 fn DockOpened(dock: State, leaf: LeafId) -> NodeId {
+    provide_context(Springing::at_rest());
     let after = dock.previewed_last();
     let no = create_memo(|| false);
     // Of one carry, whatever makes this pane has its tabs on the same side.

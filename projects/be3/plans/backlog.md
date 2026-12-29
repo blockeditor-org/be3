@@ -338,3 +338,6 @@ Done when:
   a finger has no such key. The way that exists is the tab's menu, "Pop out into a window". No new
   gesture is wanted for now. Done when: a tablet has a way of dragging a tab into a window that is
   not hit by mistake, shown in the preview as Alt's is.
+97. A tab carried near the edge of a beui page in the dock's own document scrolls that page (the demo; an app
+    scrolls in its own), and the page carried itself where it is previewed. It lands only in rows of tabs, so
+    only those should scroll: a `Carry` says only that it `scrolls_nothing`, and `Reorder` makes the tabs'.
