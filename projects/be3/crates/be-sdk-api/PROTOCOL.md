@@ -64,7 +64,7 @@ out is an alias named `<thing>-id` (`screen-id`, `child-id`, `view-id`).
 
 It exports `app`: `resource editor`, one open editor instance, whose drop closes
 it, and whose content the app holds by a grant (An editor's content, below). The editor reads what happens to what it edits (`editor-event`) from its
-`editor-events-watch`, one list in order. Two of those ask it
+`editor-events`, one list in order. Two of those ask it
 to do something, make a creation's block (`commit-creation`) or generate its
 artifact again (`regenerate-artifact`), and it answers with a call
 (`creation-committed`, `artifact-regenerated`) once it did, reading on
@@ -1124,7 +1124,7 @@ an editor's to whoever placed it as it is, in that child's status. The other way
 host says what holds of an editor (whether it may be edited, shows
 its user's presence, where the focus is, whether this device hosts its block,
 the settings of its artifact) as one `editor-context`: in its
-`opening`, and after that from its `editor-context-watch`, whole and only the
+`opening`, and after that from its `editor-context`, whole and only the
 latest. How it is shown (the view of its world, whether it is presented, the size
 it was given) comes with the screens it is shown on, as `screen-request.shown`.
 What is left to `shell-message`, `editor-event` and `surface-event` happens once.

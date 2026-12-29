@@ -2,7 +2,7 @@ use be_lib_stable_hash::HashMap;
 use std::{
     cell::Cell,
     collections::{BTreeMap, BTreeSet},
-    rc::{Rc, Weak},
+    rc::Rc,
 };
 
 use be_sdk_api::BlockCommand;
@@ -10,13 +10,13 @@ use be_sdk_api::EditorInstanceId;
 use be_sdk_api::blocks::guest as blocks;
 use be_sdk_api::blocks::{BlockSubject, BlockValue};
 use be_sdk_api::ops::Window;
-use be_sdk_api::ops::guest::Pending;
-use be_sdk_api::ops::guest::spawn;
+use be_sdk_api::ops::guest::{Stream, spawn};
 use be_sdk_api::{HoldsSecrets, ReplicaFrame};
 use be_sdk_type_guest::editor::{FromEditor, ToEditor};
 use uuid::Uuid;
 
 use crate::host::Host;
+use crate::state::Subscription;
 use crate::{ShellRequest, graph::GraphCommand};
 
 struct Held {
@@ -32,9 +32,9 @@ pub(crate) struct Link {
     instance: Option<EditorInstanceId>,
     own: Option<(Uuid, Uuid)>,
     replicas: HashMap<Uuid, Held>,
-    watches: BTreeMap<BlockSubject, Rc<blocks::BlockWatch>>,
-    searches: BTreeMap<crate::Search, Rc<blocks::SearchWatch>>,
-    shows: Option<Rc<blocks::ShowRequests>>,
+    watches: BTreeMap<BlockSubject, Subscription>,
+    searches: BTreeMap<crate::Search, Subscription>,
+    shows: Option<Subscription>,
     /// Whether its editor closes, so what is left goes now, however far past the window.
     closing: bool,
 }
@@ -69,43 +69,30 @@ fn deliver(host: &Host, subject: BlockSubject, value: BlockValue) {
     }
 }
 
-fn follow<W: 'static, T: for<'any> be_wasm_schema::Decode<'any> + 'static>(
-    waker: crate::Waker,
-    watch: &Rc<W>,
-    next: fn(&W) -> Pending<T>,
-    mut deliver: impl FnMut(T) + 'static,
-) {
-    let watch: Weak<W> = Rc::downgrade(watch);
-    spawn(async move {
-        loop {
-            let Some(held) = watch.upgrade() else {
-                return;
-            };
-            let pending = next(&held);
-            drop(held);
-            match pending.await {
-                Ok(value) => {
-                    deliver(value);
-                    waker.wake();
-                }
-                Err(_) => return,
-            }
-        }
+/// Hands every item of `stream` to `deliver` and wakes the editor, until dropped.
+fn follow<T: for<'any> be_wasm_schema::Decode<'any> + 'static>(
+    host: &Host,
+    stream: Stream<T>,
+    mut deliver: impl FnMut(&Host, T) + 'static,
+) -> Subscription {
+    let host = host.clone();
+    let task = crate::asked::follow(stream, move |item| {
+        deliver(&host, item);
+        host.waker.wake();
     });
+    Subscription::new(move || task.cancel())
 }
 
 /// Closes the watches of what is no longer `wanted` and opens one for each new subject.
-fn reconcile<K: Ord + Copy, W>(
-    held: &mut BTreeMap<K, Rc<W>>,
-    wanted: &BTreeSet<K>,
-    mut open: impl FnMut(K) -> Rc<W>,
+fn reconcile<K: Ord + Clone>(
+    held: &mut BTreeMap<K, Subscription>,
+    wanted: impl IntoIterator<Item = K>,
+    open: impl Fn(K) -> Subscription,
 ) {
+    let wanted: BTreeSet<K> = wanted.into_iter().collect();
     held.retain(|key, _| wanted.contains(key));
     for key in wanted {
-        if !held.contains_key(key) {
-            let watch = open(*key);
-            held.insert(*key, watch);
-        }
+        held.entry(key.clone()).or_insert_with(|| open(key));
     }
 }
 
@@ -154,57 +141,29 @@ impl Link {
         }
         if let Some(wanted) = host.take_block_subjects() {
             let parent = self.instance;
-            reconcile(&mut self.watches, &wanted, |subject| {
-                let watch = Rc::new(under(parent, || blocks::BlockWatch::new(subject)));
-                let host = host.clone();
-                follow(
-                    host.waker.clone(),
-                    &watch,
-                    blocks::BlockWatch::next,
-                    move |value| {
-                        deliver(&host, subject, value);
-                    },
-                );
-                watch
+            reconcile(&mut self.watches, wanted, |subject| {
+                let values = under(parent, || blocks::watch(subject));
+                follow(host, values, move |host, value| deliver(host, subject, value))
             });
         }
-        if let Some(searches) = host.take_search_watch() {
+        if let Some(wanted) = host.take_search_watch() {
             let parent = self.instance;
-            self.searches.retain(|search, _| searches.contains(search));
-            for search in searches {
-                if self.searches.contains_key(&search) {
-                    continue;
-                }
-                let watch = Rc::new(under(parent, || {
-                    let types = search.types.clone();
-                    blocks::SearchWatch::new(search.text.clone(), search.within, types)
-                }));
-                let (host, asked) = (host.clone(), search.clone());
-                follow(
-                    host.waker.clone(),
-                    &watch,
-                    blocks::SearchWatch::next,
-                    move |results| {
-                        host.set_search(asked.clone(), results);
-                    },
-                );
-                self.searches.insert(search, watch);
-            }
+            reconcile(&mut self.searches, wanted, |search| {
+                let found = under(parent, || {
+                    blocks::search(search.text.clone(), search.within, search.types.clone())
+                });
+                follow(host, found, move |host, results| {
+                    host.set_search(search.clone(), results);
+                })
+            });
         }
         if self.shows.is_none() && host.wants_shows() {
-            let watch = Rc::new(self.under(blocks::ShowRequests::new));
-            let host = host.clone();
-            follow(
-                host.waker.clone(),
-                &watch,
-                blocks::ShowRequests::next,
-                move |requests| {
-                    for request in requests {
-                        host.request(ShellRequest::Show(request));
-                    }
-                },
-            );
-            self.shows = Some(watch);
+            let requests = self.under(blocks::show_requests);
+            self.shows = Some(follow(host, requests, |host, requests: Vec<_>| {
+                for request in requests {
+                    host.request(ShellRequest::Show(request));
+                }
+            }));
         }
     }
 

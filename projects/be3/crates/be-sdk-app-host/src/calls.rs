@@ -33,7 +33,7 @@ pub enum Outbound {
     Open(Box<Opening>),
     /// What the app holds of an editor ends, before an `Open` it opens anew as.
     Anew(EditorInstanceId),
-    /// What happened around an editor, for it to read in order (`editor-events-watch`).
+    /// What happened around an editor, for it to read in order (`editor-events`).
     Event(EditorInstanceId, EditorEvent),
     Editor(EditorInstanceId, EditorCall),
 }

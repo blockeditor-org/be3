@@ -14,14 +14,14 @@ fn only_the_named_shell_s_instance_hears_and_makes_the_shell_s_watches_and_calls
     let mut ends = Ends::granted_as("be3:desktop", shell);
     let mut others = Ends::granted_as("be3:desktop", other);
 
-    let (refused, _) = others.start(None, windows.open, Vec::new());
+    let (refused, _) = others.start(None, windows.id, Vec::new());
     assert!(
         matches!(others.completed().as_slice(), [(op, Outcome::Err(OpError::Denied))] if *op == refused),
         "an instance not granted the shell is refused them"
     );
 
     grant_shell(shell, true);
-    let (watch, _) = ends.start(None, windows.open, Vec::new());
+    let (watch, _) = ends.start(None, windows.id, Vec::new());
     assert!(
         ends.completed().is_empty(),
         "the shell's instance opens them"

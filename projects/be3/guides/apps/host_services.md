@@ -444,7 +444,7 @@ life, as the account it opens for does.
 ## Naming a block's members
 
 An app learns who may view its own block, and what to call them, from a
-`block-watch` of the `members` subject (`editor.members()`, a
+`blocks.watch` of the `members` subject (`editor.members()`, a
 `Ready<Vec<BlockMember>>`): each account that may view the block, and its
 author while it may view it too, with a name and `verified`. A contact is
 named by the name on its contact card this device verified (`Contact::verified`
@@ -626,7 +626,7 @@ interface joins `editor_app`'s `Call`, and `./projects/be3/scripts/locks` number
 changing any interface or `Schema` type (`./scripts/verify` does the same): tests check the
 lockfiles against the source. When it
 concerns one instance and happens once, it is a variant of `editor-event`, which
-the editor reads in order from its `editor-events-watch` and whose place in
+the editor reads in order from its `editor-events` and whose place in
 `EditorEvent::queue` says what it replaces while a busy editor has yet to take it
 (host: `Serving` makes an `Outbound::Event`, which `Wire::event` puts on the watch;
 guest: be-sdk's `Shared::happened`). One that asks the editor to do something is
