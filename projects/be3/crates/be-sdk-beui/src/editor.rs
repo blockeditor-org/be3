@@ -4,7 +4,10 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::{Rc, Weak};
 
-use be_block_content::{EditorViewContent, LiveEdit, ViewState};
+use be_block_content::be_block_model::LatestMap;
+use be_block_content::{
+    EditorView, EditorViewContent, LiveEdit, ObjectId, StateKey, Touched, ViewState,
+};
 use be_sdk::toolkit::{Hooks, Toolkit};
 use be_sdk_api::{
     BlockPick, ChildId, ChildLayer, ChildMode, ChildPlacement, DialogFrame, Insets, TopBar,
@@ -79,12 +82,32 @@ pub(crate) fn install() {
 pub(crate) struct Contents {
     pub(crate) projections:
         RefCell<be_lib_stable_hash::HashMap<Option<Uuid>, Box<dyn std::any::Any>>>,
-    /// What each view block read keeps of each kind (`ViewStateHandle::get`), by both.
-    view_states:
-        RefCell<be_lib_stable_hash::HashMap<(Option<Uuid>, Uuid), Memo<Option<ViewState>>>>,
+    /// What each view block read keeps (`EditorState::view_states`).
+    view_states: RefCell<be_lib_stable_hash::HashMap<Option<Uuid>, Rc<ViewStates>>>,
     /// Where its projections are made, on their first read: the editor and its preview share
     /// them, and they outlive the view that first read each.
     pub(crate) shared: SharedScope,
+}
+
+/// What a view block keeps, read once for each change of it.
+pub(crate) struct ViewStates {
+    kept: Memo<Rc<LatestMap<StateKey, ViewState>>>,
+    /// Each one asked for, kept or not yet, so what moves on every frame of a scroll wakes no
+    /// reader of another.
+    asked: KeyedItems<StateKey, Memo<Option<ViewState>>>,
+}
+
+impl ViewStates {
+    fn of(view: &ContentProjection<EditorViewContent>) -> Self {
+        let field = Touched::Field(ObjectId::ROOT, EditorView::STATE.index());
+        let kept = view.project_on(field, |view| {
+            Rc::new(view.field(ObjectId::ROOT, EditorView::STATE))
+        });
+        let asked = KeyedItems::new(move |key| {
+            create_memo(move || kept.with(|kept| kept.get(&key).cloned()))
+        });
+        Self { kept, asked }
+    }
 }
 
 /// What beui adds to an editor: its frame, what it shows at a node, and what it copies.
@@ -458,22 +481,19 @@ impl EditorState {
         }
     }
 
-    /// What `view`, the content of a view block, keeps of the kind `kind`: its own signal, so what
-    /// moves on every frame of a scroll wakes no reader of another kind.
-    pub(crate) fn kept_in(
-        &self,
-        view: &ContentProjection<EditorViewContent>,
-        kind: Uuid,
-    ) -> Memo<Option<ViewState>> {
-        let key = (view.block(), kind);
-        let kept = self.contents.view_states.borrow().get(&key).copied();
-        kept.unwrap_or_else(|| {
-            let kept = self
-                .contents
-                .shared
-                .run(|| view.project(move |view| view.root().stored(kind).cloned()));
-            self.contents.view_states.borrow_mut().insert(key, kept);
-            kept
+    /// What `view`, the content of a view block, keeps.
+    fn view_states(&self, view: &ContentProjection<EditorViewContent>) -> Rc<ViewStates> {
+        let held = self
+            .contents
+            .view_states
+            .borrow()
+            .get(&view.block())
+            .cloned();
+        held.unwrap_or_else(|| {
+            let states = self.contents.shared.run(|| Rc::new(ViewStates::of(view)));
+            let mut held = self.contents.view_states.borrow_mut();
+            held.insert(view.block(), Rc::clone(&states));
+            states
         })
     }
 

@@ -25,6 +25,7 @@ mod a_block_selected_in_two_places_is_copied_and_moved_once;
 mod a_block_the_picker_put_in_another_folder_stays_there;
 mod a_block_whose_key_has_not_arrived_shows_locked_and_a_shared_workspace_can_be_left;
 mod a_chat_row_counts_its_unread_messages_until_they_are_read;
+mod a_folder_opened_before_the_view_is_read_is_kept_open_in_it;
 mod a_folder_opened_from_elsewhere_is_revealed_open_and_selected;
 mod a_folder_reopened_from_the_view_is_listed_before_the_files_are_shown;
 mod a_folder_selected_with_what_is_in_it_goes_once;
@@ -62,6 +63,7 @@ mod a_tree_whose_view_block_cannot_be_read_still_shows;
 mod a_tree_whose_view_block_never_loads_still_shows;
 mod a_workspace_header_adds_into_that_workspace;
 mod a_workspace_is_shown_with_what_it_holds_already_listed;
+mod a_workspace_opened_or_closed_is_kept_as_it_is;
 mod a_workspace_s_rows_follow_the_order_it_lists_its_children_in;
 mod an_imported_file_opens_without_renaming_its_row;
 mod an_opened_folder_is_kept_open_in_the_view_and_reopens_open;
@@ -156,7 +158,7 @@ impl Fixture {
         let mut kept = EditorView::document(None);
         let edit = kept
             .root()
-            .set_view_state(Some(&recent), 1, Uuid::nil())
+            .set_view_state(None, Some(&recent), 1, Uuid::nil())
             .expect("it is written");
         kept.apply(&edit.expect("it is new"));
         self.test.hold(Some(SHELL), kept);

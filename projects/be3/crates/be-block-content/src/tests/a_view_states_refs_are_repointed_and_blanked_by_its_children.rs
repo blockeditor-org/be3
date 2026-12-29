@@ -40,7 +40,7 @@ fn a_view_states_refs_are_repointed_and_blanked_by_its_children() {
         &start,
         start
             .root()
-            .set_view_state(Some(&tabs), 10, Uuid::new_v4())
+            .set_view_state(None, Some(&tabs), 10, Uuid::new_v4())
             .expect("encodes"),
     );
     assert_eq!(view.root().view_state::<Tabs>(), Some(Ok(tabs)));
@@ -85,5 +85,6 @@ fn a_view_states_refs_are_repointed_and_blanked_by_its_children() {
     assert_eq!(read.focused.and_then(ViewRef::block), None);
     assert_eq!(read.scrolled, 7);
     assert_eq!(deleted.references().len(), 2);
-    assert!(deleted.root().state.stamp(&Tabs::ID).time() > 10);
+    let stamp = deleted.root().state.stamp(&Tabs::ID.into());
+    assert!(stamp.time() > 10);
 }

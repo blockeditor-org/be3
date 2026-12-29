@@ -139,6 +139,14 @@ editor is still open, and the grant still the app's: what it opens as changed, s
 joining its block to viewing it. The app drops what it made under the `held`, and takes both
 steps of Opening again, with the same name.
 
+**The view block.** Where the viewer stands in the block (a scroll, a caret, what is open) is no
+part of the block: the editor keeps it in its view block, which it reads and writes as any
+content, whatever draws the app. It holds entries of the app's own, each a value under a key: the
+kind of thing it is, by an id the app chose, and, where the editor keeps that kind of several
+blocks, the block it is of. The last write of an entry stays, and no write of one changes
+another. So editors that share a view block, or two devices, keep what each wrote. The host
+opens one view block in as many editors as it likes, and each hears what the others write.
+
 **Closing.** The host drops the `editor`. The app sends all it has left to say of the editor's
 content, such as an edit not sent yet, without waiting for answers to what it sent before, drops
 the `held`, and only then answers the drop. Then the

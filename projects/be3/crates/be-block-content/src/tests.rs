@@ -54,3 +54,35 @@ fn header(name: &str) -> Header {
 fn image(name: &str, payload: &[u8]) -> BytesContent {
     BytesContent::new(header(name), payload.to_vec())
 }
+mod view_states_of_blocks_written_apart_merge;
+
+#[derive(Debug, PartialEq, Schema)]
+#[schema(unfrozen)]
+struct Sorted(u32);
+
+impl ViewStateKind for Sorted {
+    const ID: Uuid = Uuid::from_u128(1);
+}
+
+fn numbered(number: usize) -> Uuid {
+    Uuid::from_u128(number as u128 + 1)
+}
+
+fn keep(view: &mut EditorViewContent, of: Option<usize>, value: Option<u32>, time: u64) {
+    let edit = view.root().set_view_state(
+        of.map(numbered),
+        value.map(Sorted).as_ref(),
+        time,
+        Uuid::nil(),
+    );
+    view.apply(&edit.expect("encodes").expect("a change"));
+}
+
+fn kept(view: &EditorViewContent) -> Vec<(Uuid, u32)> {
+    let view = view.root();
+    let kept = view.state.iter().filter_map(|(key, state)| {
+        let sorted: Sorted = state.decode().expect("it is one");
+        Some((key.of?, sorted.0))
+    });
+    kept.collect()
+}

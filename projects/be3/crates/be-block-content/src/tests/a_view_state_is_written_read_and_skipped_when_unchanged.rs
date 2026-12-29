@@ -24,11 +24,13 @@ fn a_view_state_is_written_read_and_skipped_when_unchanged() {
     let mut view = EditorView::document(None);
     assert_eq!(view.root().view_state::<Scrolled>(), None);
 
-    let edit = view.root().set_view_state(Some(&Scrolled(3)), 1, client);
+    let edit = view
+        .root()
+        .set_view_state(None, Some(&Scrolled(3)), 1, client);
     view.apply(&edit.expect("encodes").expect("a change"));
     let edit = view
         .root()
-        .set_view_state(Some(&Zoomed("docs".into())), 1, client);
+        .set_view_state(None, Some(&Zoomed("docs".into())), 1, client);
     view.apply(&edit.expect("encodes").expect("a change"));
     assert_eq!(view.root().view_state::<Scrolled>(), Some(Ok(Scrolled(3))));
     assert_eq!(
@@ -37,7 +39,8 @@ fn a_view_state_is_written_read_and_skipped_when_unchanged() {
         "each kind is its own entry"
     );
     assert_eq!(
-        view.root().set_view_state(Some(&Scrolled(3)), 2, client),
+        view.root()
+            .set_view_state(None, Some(&Scrolled(3)), 2, client),
         Ok(None),
         "the value kept already is not written again"
     );
@@ -45,7 +48,7 @@ fn a_view_state_is_written_read_and_skipped_when_unchanged() {
     view.apply(
         &view
             .root()
-            .set_view_state::<Scrolled>(None, 2, client)
+            .set_view_state::<Scrolled>(None, None, 2, client)
             .expect("encodes")
             .expect("a change"),
     );

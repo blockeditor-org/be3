@@ -1,14 +1,16 @@
 use be_lib_stable_hash::HashMap;
 use std::any::Any;
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::marker::PhantomData;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use be_block_content::presence::{ChannelKind, PresenceKind};
-use be_block_content::{EditorViewContent, ViewStateKind};
+use be_block_content::{Edit, EditorViewContent, StateKey, ViewState, ViewStateKind};
 use be_lib_geometry::{CanvasView, Pos2, Rect, Vec2};
+use be_lib_ready::Pending;
 use be_sdk_api::{ChildContent, HostPanel, HostWindowId, ViewChange, ViewTarget};
 use uuid::Uuid;
 
@@ -185,6 +187,13 @@ struct ContentCache {
     refused: RefCell<HashMap<(Option<Uuid>, std::any::TypeId), Box<dyn Any>>>,
 }
 
+/// What was kept in a view block that is not read yet, for once it is.
+struct EarlyViewState {
+    view: LiveContent<EditorViewContent>,
+    states: BTreeMap<StateKey, Option<ViewState>>,
+    _read: Subscription,
+}
+
 type Wake = (u64, Arc<AtomicBool>, Rc<dyn Fn()>);
 
 /// An editor of a block, as an app has it: what it reads, changes and asks. It is a handle, which
@@ -271,6 +280,7 @@ pub(crate) struct State {
     next_wake: Cell<u64>,
     /// What a toolkit keeps of it (`Toolkit::kept`).
     toolkit: RefCell<Option<Rc<dyn Any>>>,
+    early: RefCell<Option<EarlyViewState>>,
 }
 
 impl State {
@@ -290,6 +300,7 @@ impl State {
             wakes: Rc::default(),
             next_wake: Cell::default(),
             toolkit: RefCell::default(),
+            early: RefCell::default(),
         }
     }
 }
@@ -396,7 +407,9 @@ impl Editor {
         Some(self.content(view))
     }
 
-    /// Keeps `value` as the `K` in the view block (none removes it), unless it is kept already.
+    /// Keeps `value` as the `K` in the view block, of the block `of` if the editor keeps the kind
+    /// by block (none removes it), unless it is kept already: at once, or, over what is kept, as
+    /// soon as the view block is read.
     /// It is what is kept from here on, and is sent, all written meanwhile folded into one edit,
     /// once none was written for a moment, or some waited a few seconds
     /// (`Host::hold_view_state`), or the editor hides or closes, or its app is put away
@@ -405,21 +418,79 @@ impl Editor {
     /// Each edit is written to the device, sent to the server and answered, which costs far more
     /// than a frame of a scroll, and nobody hears of where an editor stands but the next to open
     /// it.
-    pub fn set_view_state<K: ViewStateKind>(&self, value: Option<&K>) {
+    pub fn set_view_state<K: ViewStateKind>(&self, of: Option<Uuid>, value: Option<&K>) {
         let Some(view) = self.view_content() else {
             return;
         };
         let client = self.host().client_id.get();
         let now = now_milliseconds();
-        let edit = view.read(|held| held.root().set_view_state(value, now, client));
-        match edit {
-            Ok(Ok(Some(edit))) => {
-                view.operate_anyway(edit);
-                self.host().hold_view_state(Rc::new(move || view.release()));
+        let edit = match view.read(|held| held.root().set_view_state(of, value, now, client)) {
+            Ok(edit) => edit,
+            Err(Pending::Loading) => {
+                let state = value.map(ViewState::encode).transpose();
+                state.map(|state| {
+                    self.keep_once_read(view.clone(), StateKey::new::<K>(of), state);
+                    None
+                })
             }
-            Ok(Ok(None)) | Err(_) => {}
+            Err(Pending::Failed(_)) => return,
+        };
+        match edit {
+            Ok(Some(edit)) => self.write_view_state(view, edit),
+            Ok(None) => {}
             // A kind that cannot be encoded is a bug in its type: what is kept stays.
-            Ok(Err(error)) => debug_assert!(false, "a view state cannot be encoded: {error}"),
+            Err(error) => debug_assert!(false, "a view state cannot be encoded: {error}"),
+        }
+    }
+
+    fn write_view_state(&self, view: LiveContent<EditorViewContent>, edit: Edit) {
+        view.operate_anyway(edit);
+        self.host().hold_view_state(Rc::new(move || view.release()));
+    }
+
+    fn keep_once_read(
+        &self,
+        view: LiveContent<EditorViewContent>,
+        key: StateKey,
+        state: Option<ViewState>,
+    ) {
+        let held = self.state();
+        let mut early = held.early.borrow_mut();
+        let early = match &mut *early {
+            Some(early) if early.view == view => early,
+            other => {
+                let editor = *self;
+                let read = view.on_revision(move |_| editor.write_early_view_state());
+                other.insert(EarlyViewState {
+                    view,
+                    states: BTreeMap::new(),
+                    _read: read,
+                })
+            }
+        };
+        early.states.insert(key, state);
+    }
+
+    fn write_early_view_state(&self) {
+        let held = self.state();
+        let read = |early: &mut EarlyViewState| early.view.ready().is_ok();
+        let early = held.early.borrow_mut().take_if(read);
+        let Some(EarlyViewState { view, states, .. }) = early else {
+            return;
+        };
+        let (now, client) = (now_milliseconds(), self.host().client_id.get());
+        let edit = view.visible(|held| {
+            let held = held.root();
+            let states = states.iter();
+            let changed = states.filter(|(key, state)| held.stored(**key) != state.as_ref());
+            let edits = changed.flat_map(|(key, state)| {
+                let edit = held.put_stored(*key, state.as_ref(), now, client);
+                edit.0
+            });
+            Edit::from_iter(edits)
+        });
+        if !edit.0.is_empty() {
+            self.write_view_state(view, edit);
         }
     }
 
