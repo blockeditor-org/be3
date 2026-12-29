@@ -125,6 +125,13 @@ pub(crate) fn enclosing_scroll(node: NodeId) -> Option<ScrollPosition> {
     })
 }
 
+pub(crate) fn offsets_around(node: NodeId) -> Vec<NodeId> {
+    with_document(|document| match document.contains(node) {
+        true => document.offsets_around(node),
+        false => Vec::new(),
+    })
+}
+
 pub(crate) fn drive_offset(node: NodeId, value: f32, holds: bool) {
     with_document(|document| {
         if let Some(offset) = offset_node(document, node) {
