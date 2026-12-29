@@ -77,7 +77,8 @@ impl<S: ObjectStore> Peer<S> {
         if let Err(error) = self.keep_import(&mut prepared, &pause).await {
             for ready in &prepared {
                 let _ = self.forget_made(&ready.creation);
-                done(ready.id, Err(ClientError::Disconnected(error.to_string())));
+                let refused = std::io::Error::other(error.to_string());
+                done(ready.id, Err(ClientError::Store(StoreError::Io(refused))));
             }
             prepared.clear();
         }

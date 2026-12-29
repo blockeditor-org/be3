@@ -2,7 +2,7 @@ use super::*;
 
 use crate::transfer::SavedBlock;
 
-/// An import is kept in one commit: one the disk refuses is told as failed for each block, and
+/// An import is kept in one commit: one the disk refuses is told for each block as the disk's, and
 /// none of it is left, to be sent or shown.
 #[tokio::test]
 async fn an_import_the_disk_refuses_sends_nothing() {
@@ -32,7 +32,7 @@ async fn an_import_the_disk_refuses_sends_nothing() {
     let queued = device
         .queue_import(
             &blocks,
-            |_, imported| failed += usize::from(imported.is_err()),
+            |_, imported| failed += usize::from(matches!(imported, Err(ClientError::Store(_)))),
             async || {},
         )
         .await;
