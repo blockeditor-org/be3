@@ -123,6 +123,19 @@ pub fn unopened(misread: Option<Misread>, gone: bool) -> &'static str {
     }
 }
 
+/// What the person is told as what this device made of a block does not combine with what the
+/// server has of it since, as one of the two does not read, as `misread` says: it waits here.
+pub fn uncombined(misread: Misread) -> &'static str {
+    match misread {
+        Misread::Newer => {
+            "A newer version of be-host changed this too. What you changed stays on this device: update it to send that."
+        }
+        Misread::Damaged => {
+            "This was changed elsewhere too, and one of the two versions is damaged, so they can't be combined. What you changed stays on this device."
+        }
+    }
+}
+
 /// What the person is told in place of a block that is nowhere, or nowhere this account may know of.
 pub const NOWHERE: &str =
     "This isn't there. It may have been deleted, or you no longer have access to it.";
