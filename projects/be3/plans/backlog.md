@@ -380,12 +380,6 @@ Done when:
   off**: a canvas under a text is 48 points short until the drop. Knowing its size exactly needs a
   second measured wrapper around the tool bars, and a rule for bars that wrap in a narrow place, or
   the page is laid out again for each place. Done when: the page doesn't move as the tab is dropped.
-- **A tab held over a tab that moves away from under it swings the panes without end.** Carry the only tab
-  of a pane over the top tab of two documents in the pane to its right: the carried tab's pane closes for
-  the preview, the other widens to the left and its tab leaves the pointer, so the preview ends, the panes
-  go back and it starts again. In a test it never settles (`docks_beside`, tab 1 dropped beside tab 3 and
-  tab 2 carried over their tab). Done when: held still, the preview comes to rest, and what is
-  dropped is what it shows.
 
 ## 98. Controls that do nothing for a moment
 

@@ -162,10 +162,9 @@ impl State {
         closest(places).when_held(Modifiers::ALT, floats(true))
     }
 
-    /// Among the tabs of the bars of `surface` where they were when `dragged` was lifted, for as
-    /// long as the panes have parted and taken the bar from there: one carried up out of its
-    /// pane's top edge reaches the bar it is over, not another that did not move. A bar in its
-    /// place takes what is over it itself (`Reorder`).
+    /// The places before and after the tabs of the rows of `surface`, where they were when `dragged` was
+    /// lifted, however the panes have parted since: over the tabs the bar takes it itself
+    /// (`Reorder`).
     fn bars_at_rest(
         &self,
         state: &DockState,
@@ -203,15 +202,14 @@ impl State {
                 let places = row_places(&spans, own.as_ref(), |onto| {
                     self.bar_takes_into(leaf, dragged, *onto)
                 });
-                Some((leaf, row, along, places))
+                Some((leaf, row, bar.translate(local), along, places))
             })
             .collect();
-        custom(node, move |local: Pos2, point| {
+        custom(node, move |local: Pos2, _| {
             let mut bars = bars.iter();
             let over = bars.find(|(_, row, ..)| row.contains_half_open(local));
-            let (leaf, _, along, places) = over?;
-            let there = dock.bar_rect(*leaf);
-            if there.is_some_and(|bar| bar.contains(point.pos)) {
+            let (leaf, _, bar, along, places) = over?;
+            if bar.contains(local) {
                 return None;
             }
             let at = along.main(local.to_vec2());

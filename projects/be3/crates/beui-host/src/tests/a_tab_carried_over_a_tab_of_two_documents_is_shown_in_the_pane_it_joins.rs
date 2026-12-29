@@ -1,10 +1,11 @@
 use super::*;
 
 /// From another pane, over which the two are in sight, and from the row they have a tab in, where
-/// the one carried was in sight instead.
+/// the one carried was in sight instead. With `joins` gone from it, the pane of tab 2 closes for the
+/// carry, and the tab it is held over moves away from under the pointer.
 #[test]
 fn a_tab_carried_over_a_tab_of_two_documents_is_shown_in_the_pane_it_joins() {
-    for carried in [2, 5] {
+    for (joins, carried) in [(4, 2), (4, 5), (1, 2)] {
         let _root = crate::reactive::RootScope::new();
         let mut docks = docks_beside(|| {
             view! {
@@ -12,7 +13,7 @@ fn a_tab_carried_over_a_tab_of_two_documents_is_shown_in_the_pane_it_joins() {
             }
         });
         let beside = in_from(docks.content(3), Side::Right, DEEP);
-        docks.carry_tab("Tab 4");
+        docks.carry_tab(&format!("Tab {joins}"));
         docks.over(beside);
         docks.harness.up(beside, PointerButton::Primary);
         docks.harness.frames_to_settle();
