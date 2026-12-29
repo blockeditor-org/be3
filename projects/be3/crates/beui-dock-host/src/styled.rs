@@ -46,6 +46,7 @@ use beui_view::component_ref::ComponentRef;
 use beui_view::measure::measure;
 use beui_view::primitives::Interactive;
 use beui_view::types::Align2;
+use beui_view::types::MainPointer;
 use beui_view::types::PointerPress;
 use beui_view::types::ScrollPosition;
 use beui_view::types::pixel_grid::PixelGrid;
@@ -82,6 +83,8 @@ const LINE_INSET: Space = Space::Xs2;
 const ACCENT_LINE: Size = Size::Custom(Stroke::Focus.px());
 const TAB_SPACING: Space = Space::Md;
 const ROOMY_BAR: f32 = 400.0;
+/// Narrower than this a pane's bar has one of its page's tools beside the button for the rest.
+const NAMED_BAR: f32 = 300.0;
 const BAR_PADDING: Space = Space::Xs;
 const BAR_MARGIN: Space = Space::Md;
 const GRIP_WIDTH: Size = Size::Md;
@@ -894,6 +897,11 @@ fn DockTitleBar(
         true => CornerSet::new(false, true, false, false),
         false => CornerSet::NONE,
     };
+    let pointer = use_main_pointer();
+    let least = create_memo(move || match pointer.get() {
+        MainPointer::Fine => 190.0,
+        MainPointer::Coarse => 240.0,
+    });
     let tools_corners = tools_corners(corners, closable);
     // With no tools either, the rest is the last piece.
     let rest_corners = create_memo(move || match menu.with(Vec::is_empty) {
@@ -922,10 +930,19 @@ fn DockTitleBar(
         <Frame height>
             <Container>|size: ReadSignal<Vec2>| {
                 let (named, test_prefix) = (named.clone(), test_prefix.clone());
-                let room = move || match size.get().x < ROOMY_BAR {
-                    true => ToolbarRoom::Narrow,
-                    false => ToolbarRoom::Wide,
+                let room = move || match size.get().x {
+                    width if width < NAMED_BAR => ToolbarRoom::Named,
+                    width if width < ROOMY_BAR => ToolbarRoom::Narrow,
+                    _ => ToolbarRoom::Wide,
                 };
+                // One of its tabs always has room, to be carried or closed by. What goes for it is in
+                // the grip's menu too.
+                let fits = create_memo(move || size.get().x >= least.get());
+                let menu = create_memo(move || match fits.get() {
+                    true => menu.get(),
+                    false => Vec::new(),
+                });
+                let closable = create_memo(move || closable.get() && (window || fits.get()));
                 view! {
                     <List direction=Direction::Horizontal spacing=GAP>
                         {grip}
