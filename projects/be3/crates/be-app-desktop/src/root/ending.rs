@@ -44,7 +44,7 @@ pub(crate) fn said(names: &[String]) -> String {
 }
 
 pub(crate) fn keep_windows_through_ending(workspace: Workspace) {
-    let power = Desktop::of(workspace.editor().host()).power().or_default().signal();
+    let power = workspace.desktop().power().or_default().signal();
     let ending = create_memo(move || power.with(|power| power.ending.is_some()));
     create_effect(move || {
         let ending = ending.get();

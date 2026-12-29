@@ -1,3 +1,4 @@
+use be_sdk_api::{WindowsWatch};
 use be_sdk_beui::be_block_content::{EditorView, EditorViewContent, ViewState, ViewStateKind};
 use be_sdk_shell::SavedLayout;
 
@@ -7,10 +8,7 @@ use be_type_workspace::{FolderContent, WorkspaceContent};
 use be_sdk_beui::beui::{NodeId, Rect, Vec2};
 
 use be_sdk_beui::beui::native::Document;
-use be_sdk_beui::{
-    BlockParent, ChildContent, ChildId, EditorHost, HostWindowId, OwnedEditor, Picture,
-    WindowsWatch,
-};
+use be_sdk_beui::{BlockParent, ChildContent, ChildId, EditorHost, HostWindowId, OwnedEditor, Picture};
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
 use std::collections::{HashMap, HashSet};
@@ -752,7 +750,7 @@ struct Places {
 }
 
 fn places<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor>(fixture: &mut Fixture<A>) -> Places {
-    use be_sdk_beui::BlockInfo;
+    use be_sdk_beui::{BlockInfo};
     use be_sdk_beui::be_block_content::BlockContent;
     let places = PLACES;
     let block = |id: Uuid, block_type: Uuid, parent: BlockParent, name: &str, children: &[Uuid]| {

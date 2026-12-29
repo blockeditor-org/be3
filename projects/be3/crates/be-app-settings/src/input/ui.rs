@@ -43,7 +43,7 @@ pub fn InputSettingsView(editor: Editor, settings: Settings) -> NodeId {
     let set_delay = settings.setter(&delay_setting);
     let set_rate = settings.setter(&rate_setting);
     let set_paste = settings.setter(&paste_setting);
-    let pointers = create_memo(move || Desktop::of(editor.host()).pointer_devices().get().is_some());
+    let pointers = desktop.pointer_devices().is_some().signal();
     let reach = desktop.input_reach().or_default().signal();
     let keyboard = create_memo(move || reach.get().keyboard);
     let pasting = create_memo(move || reach.get().middle_click_paste);

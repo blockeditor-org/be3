@@ -1,6 +1,7 @@
+use be_sdk_api::{StorageUsageWatch};
 use super::*;
 use crate::root::StorageRoot;
-use be_sdk_beui::{AccountStorage, BlockSize, StorageUsageWatch};
+use be_sdk_beui::{AccountStorage, BlockSize};
 
 const GB: u64 = 1_000_000_000;
 

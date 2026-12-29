@@ -1,4 +1,5 @@
-use be_sdk_beui::{ContactsWatch, HostContact, ShellDialog};
+use be_sdk_api::{ContactsWatch};
+use be_sdk_beui::{HostContact, ShellDialog};
 use be_sdk_test::HostCall;
 
 use super::*;

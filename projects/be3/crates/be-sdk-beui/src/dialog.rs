@@ -2,7 +2,7 @@ use beui::styled::on_back;
 use std::cell::Cell;
 use std::rc::Rc;
 
-use be_sdk::dialog::Dialog;
+use be_sdk::placer::Placer;
 use be_sdk::surface::Surface;
 use be_sdk::{DialogAnswer, DialogFrame, EditorHost};
 use beui::reactive::*;
@@ -50,7 +50,7 @@ pub(crate) fn AppDialog(
     let surface = Surface::of(host.clone());
     let dismiss = Callback::new(move |()| {
         if !dismissal.dismiss() {
-            Dialog::of(host.clone()).close(DialogAnswer::Dismissed);
+            Placer::of(host.clone()).close(DialogAnswer::Dismissed);
         }
     });
     create_effect(move || {
@@ -94,7 +94,7 @@ pub(crate) fn SettingsDialog(
     let saved = artifact.saved_settings().signal();
     let unchanged =
         create_memo(move || settings.with(|settings| saved.with(|saved| settings == saved)));
-    let cancel = Dialog::of(artifact.editor().host().clone());
+    let cancel = Placer::of(artifact.editor().host().clone());
     let body = content.call();
     view! {
         <DialogBody

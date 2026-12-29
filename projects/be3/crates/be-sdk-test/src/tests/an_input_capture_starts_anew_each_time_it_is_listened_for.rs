@@ -1,7 +1,8 @@
+use be_sdk_api::{InputCaptureWatch};
 use beui::styled::Root;
 
 use be_sdk_beui::desktop::Desktop;
-use be_sdk_beui::{CapturedChord, CapturedTrigger, InputCapture, InputCaptureWatch, keep};
+use be_sdk_beui::{CapturedChord, CapturedTrigger, InputCapture, keep};
 
 use super::*;
 
