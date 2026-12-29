@@ -25,6 +25,7 @@ struct Piece {
   edge: vec4f,        // its edges' colour; stain: over 0 at most, under 0 at least, 0 none
   absorption: vec4f,  // and how much of its edges' colour they have
   passes: vec4f,      // what it lets through of each colour, however thick
+  outline: vec4f,     // what is left of each colour at its rim, and less so along its sides
   around: vec4f,      // the light round about, linear
   plate: vec4f,       // linear
 };
@@ -161,6 +162,8 @@ fn pixelOf(p: vec3f) -> vec2f {
 fn cool(c: vec3f, on: f32) -> vec3f { return mix(vec3f(luminance(c)), c, on); }
 // The light round about the piece being looked at.
 var<private> around: vec3f;
+// What is left of each colour where the ray met the glass first.
+var<private> outline: vec3f;
 fn softLight(rd: vec3f, tinted: f32) -> vec3f {
   let sky = smoothstep(-0.25, 0.65, rd.y);
   let strip = pow(max(dot(rd, normalize(vec3f(-0.5, 0.75, -0.35))), 0.0), 14.0);
@@ -302,7 +305,7 @@ fn stained(c: vec3f, stain: f32) -> vec3f {
     return max(vec3f(held) + (c - vec3f(light)) * (held / max(light, 1e-4)) * 1.45, vec3f(0.0));
   }
   if (stain < 0.0) {
-    let held = -stain + (0.90 + stain) * pow(clamp(light, 0.0, 1.0), 0.7);
+    let held = -stain + (0.98 + stain) * pow(clamp(light, 0.0, 1.0), 0.7);
     return clamp(vec3f(held) + (c - vec3f(light)) * min(1.9, 0.55 * held / max(light, 0.02)), vec3f(0.0), vec3f(1.0));
   }
   return c;
@@ -326,7 +329,14 @@ fn trace(dir: vec3f, slab: u32) -> Traced {
     let P = pieces[h.piece];
     let n = h.at.yzw;
     let p = ro + rd * h.at.x;
-    if (layer == 0) { entry = p.xy; }
+    if (layer == 0) {
+      entry = p.xy;
+      // Strongest at the rim of the face, it clears along the side, where the page is seen through it.
+      let D = slabs[slab].depth;
+      let along = clamp((p.z - D.x + D.y - P.shape.x) / (2.0 * D.y - P.shape.x), 0.0, 1.0);
+      let strength = smoothstep(0.02, 0.45, 1.0 - abs(n.z)) * (1.0 - sqrt(along));
+      outline = mix(vec3f(1.0), P.outline.rgb, strength);
+    }
     // Light that leaves one piece's side goes into another beside it, but no further along.
     if (any(abs(p.xy - entry) > vec2f(G.reach.z * P.shape.y))) { break; }
     tinted = P.shape.w;
@@ -434,7 +444,9 @@ fn ray(at: vec2f) -> vec3f {
     if (count == 1u) { j = vec2f(0.0); }
     let rd = ray(in.at.xy + j);
     let one = trace(rd, in.which);
-    let seen = select(under, one.color, one.hit);
+    var seen = select(under, one.color, one.hit);
+    // A highlight is brighter than white, and would hide the outline.
+    if (one.hit && any(outline < vec3f(1.0))) { seen = min(seen, vec3f(1.0)) * outline; }
     sum += seen;
     taken += 1.0;
     met += select(0.0, 1.0, one.hit);
