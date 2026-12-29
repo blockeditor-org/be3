@@ -472,7 +472,7 @@ impl BlockGraph {
     /// the editor (one dropped on it), named after it and reusing its part: the host's types
     /// say which type takes it, by its name and first bytes, so the block is known by its type
     /// only once the host lists it.
-    pub fn create_of_file(&self, file: &crate::StoredFile, parent: BlockParent) -> Uuid {
+    pub(crate) fn create_of_file(&self, file: &crate::StoredFile, parent: BlockParent) -> Uuid {
         let id = Uuid::now_v7();
         self.graph.push(GraphCommand::CreateOfFile {
             id,

@@ -9,6 +9,7 @@ use beui::styled::on_back;
 
 use be_sdk_beui::be_sdk_ui::TemplateEntry;
 use be_sdk_beui::beui::{BackGesture, Key, KeyAt, KeyPhase, NodeId, TextAlign, Vec2};
+use be_sdk_beui::shell::Shell;
 use be_sdk_beui::{
     BlockParent, ChildMode, ChildState, DialogAnswer, Subregion, SubregionContent,
     block_icon_color, label_glyph,
@@ -143,7 +144,7 @@ fn close_surface(picker: Picker) {
     match creating {
         Some(Creating {
             child: Some(child), ..
-        }) => picker.host().dismiss_child(child),
+        }) => Shell::of(picker.host()).dismiss_child(child),
         Some(_) => picker.act(PickAction::CancelCreation),
         None => picker.act(PickAction::Close),
     }

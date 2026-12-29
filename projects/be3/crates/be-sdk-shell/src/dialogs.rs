@@ -8,6 +8,7 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
+use be_sdk_beui::shell::Shell;
 use be_sdk_beui::LiveExt;
 use be_sdk_beui::{
     AccessLevel, AccessListing, ChildId, ChildMode, ChildState, ExportRequest, LinkAdmits,
@@ -207,7 +208,7 @@ fn ArtifactSettingsDialog(workspace: Workspace) -> NodeId {
         }
     });
     let dismiss = move || match child.get_untracked() {
-        Some(child) => workspace.host().dismiss_child(child),
+        Some(child) => Shell::of(workspace.host()).dismiss_child(child),
         None => workspace.close_dialog(),
     };
     let editor = workspace.editor();
@@ -262,7 +263,7 @@ fn ExportDialog(workspace: Workspace) -> NodeId {
         }
     });
     let dismiss = move || match child.get_untracked() {
-        Some(child) => workspace.host().dismiss_child(child),
+        Some(child) => Shell::of(workspace.host()).dismiss_child(child),
         None => workspace.close_dialog(),
     };
     let editor = workspace.editor();

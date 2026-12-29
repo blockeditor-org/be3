@@ -14,6 +14,7 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Image, NodeId, Vec2};
 use be_sdk_beui::desktop::Desktop;
 use be_sdk_beui::picture_image;
+use be_sdk_beui::shell::Shell;
 use be_sdk_beui::{
     ChildId, ChildMode, ChildState, HostProgram, HostWindow, HostWindowId, Picture, ProgramAction,
     Subregion, SubregionContent, WindowKind,
@@ -542,7 +543,7 @@ impl Workspace {
         }
         let child = next.child;
         if close && let Some(child) = child {
-            self.host().close_child(child);
+            Shell::of(self.host()).close_child(child);
             return;
         }
         if next.fullscreen != held.fullscreen && !self.is_dialog(tab) {
@@ -600,7 +601,7 @@ impl Workspace {
             .heard
             .with_untracked(|heard| heard.get(&tab).and_then(|heard| heard.child));
         match child {
-            Some(child) => self.host().close_child(child),
+            Some(child) => Shell::of(self.host()).close_child(child),
             None => {
                 self.heard.update(|heard| {
                     heard.entry(tab).or_default().closing = true;

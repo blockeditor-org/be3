@@ -7,7 +7,8 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use crate::module::Shown;
-use be_sdk::{DragHeard, DropAction, EditorHost, EditorInstanceId, StoredFile, ViewRef};
+use be_sdk::surface::{DragHeard, Surface};
+use be_sdk::{DropAction, EditorHost, EditorInstanceId, StoredFile, ViewRef};
 use be_sdk_api::ClipItem;
 use be_sdk_api::clipboard::{Blocks, ClipBlock, ClipFormat, StoredFiles};
 use be_sdk_api::shell_types::{DragOver, DragPointer, DragStart};
@@ -115,7 +116,7 @@ impl Drags {
                     PointerId::Touch(finger) => DragPointer::Touch(finger),
                     PointerId::Keyboard | PointerId::Relayed | PointerId::Arriving => return false,
                 };
-                host.drag(Some(DragStart {
+                Surface::of(host).drag(Some(DragStart {
                     view: view.view,
                     pointer,
                     items: leaving.clip.items.clone(),
@@ -160,7 +161,8 @@ impl Drags {
         modifiers: Modifiers,
         window_of: impl Fn(ViewRef) -> Option<(WindowId, f32)>,
     ) {
-        for heard in host.take_drags() {
+        let surface = Surface::of(host.clone());
+        for heard in surface.take_drags() {
             beui::native::with_reactive_scope(document, || match heard {
                 DragHeard::Over(Some(over)) => {
                     let view = ViewRef {
@@ -173,7 +175,7 @@ impl Drags {
                     let at = DragPoint::at(pos, modifiers).in_window(window);
                     let put = self.over(instance, &over, at);
                     if over.dropped {
-                        host.answer_drop(put.map(|rect| rect.scaled(1.0 / ratio)));
+                        surface.answer_drop(put.map(|rect| rect.scaled(1.0 / ratio)));
                     }
                 }
                 DragHeard::Over(None) => {
@@ -268,16 +270,16 @@ impl Drags {
                     .is_some_and(|frame| frame.chosen.is_some())
             };
             for (instance, shown) in editors {
-                let host = shown.host();
+                let surface = Surface::of(shown.host().clone());
                 let left = self.left.get().filter(|(from, _)| from == instance);
                 let arrived = self.arrived.as_ref().filter(|(at, ..)| at == instance);
-                host.accept_drag(
+                surface.accept_drag(
                     left.is_some_and(|(_, carry)| taken(carry))
                         || arrived.is_some_and(|(_, carry, _)| taken(*carry)),
                 );
                 if left.is_some_and(|(_, carry)| !board.holds(carry)) {
                     self.left.set(None);
-                    host.drag(None);
+                    surface.drag(None);
                 }
             }
         });
