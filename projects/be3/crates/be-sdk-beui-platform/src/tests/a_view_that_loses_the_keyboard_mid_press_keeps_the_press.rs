@@ -26,10 +26,7 @@ fn a_view_that_loses_the_keyboard_mid_press_keeps_the_press() {
     let events = Rc::new(std::cell::RefCell::new(Vec::new()));
     let phases = Rc::new(std::cell::RefCell::new(Vec::new()));
     let shown = whole(80.0, 60.0);
-    let mut surface = launched(
-        &EditorHost::default(),
-        watching(events.clone(), phases.clone()),
-    );
+    let mut surface = launched(watching(events.clone(), phases.clone()));
     one(&mut surface, &shown);
     let finger = TouchId {
         device: 1,

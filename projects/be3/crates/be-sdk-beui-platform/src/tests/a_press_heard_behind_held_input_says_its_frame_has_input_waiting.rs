@@ -7,17 +7,14 @@ use super::*;
 fn a_press_heard_behind_held_input_says_its_frame_has_input_waiting() {
     let _root = RootScope::new();
     let value = create_signal(String::new());
-    let mut surface = launched(
-        &EditorHost::default(),
-        Windowed::new(move |id: ViewRef| match id.view.is_main() {
-            true => view! {
-                <TextInput value />
-            },
-            false => view! {
-                <Frame width=Length::FILL height=Length::FILL />
-            },
-        }),
-    );
+    let mut surface = launched(Windowed::new(move |id: ViewRef| match id.view.is_main() {
+        true => view! {
+            <TextInput value />
+        },
+        false => view! {
+            <Frame width=Length::FILL height=Length::FILL />
+        },
+    }));
     let main = whole(80.0, 60.0);
     let preview = preview();
     one(&mut surface, &main);

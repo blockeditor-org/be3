@@ -15,8 +15,8 @@ use beui::styled::*;
 use uuid::Uuid;
 
 use crate::{
-    Artifacts, BlockParent, BlockQuery, Editor, EditorHost, FileSave, LiveExt, OpenExport,
-    OwnedEditor, SavedFile, Task,
+    Artifact, BlockParent, BlockQuery, Editor, EditorHost, FileSave, LiveExt, OpenExport,
+    Regenerate, SavedFile, Task,
 };
 use be_block_content::BlockMetadata;
 
@@ -299,6 +299,11 @@ pub(crate) fn named(exporters: &[Exporter], name: &str) -> Option<Exporter> {
         .cloned()
 }
 
+/// What stands in for an exporter `named` found none of.
+pub(crate) fn missing(name: &str) -> String {
+    format!("This editor has no exporter named \"{name}\".")
+}
+
 /// The settings component of `exporter`, editing `value` through `edit`, or a line saying it
 /// has none.
 #[component]
@@ -315,113 +320,65 @@ pub(crate) fn ExporterSettings(
     }
 }
 
-/// The artifact an artifact instance keeps made (`Instance::connect_artifact`): while it runs,
-/// it makes the artifact again from the settings last applied whenever its source changes,
-/// and replaces the artifact's content when what it makes differs. It writes only the content,
-/// the fingerprint of it (`ARTIFACT_MADE`) and the name an exporter keeps: never `ARTIFACT`,
-/// which the person changes (settings applied, unlinked) while what it read of it is stale.
-pub(crate) struct ArtifactRun {
-    scope: Scope,
-    source: OwnedEditor,
-    /// Why it could not make the artifact again, as its source last changed.
-    failure: Rc<RefCell<Option<String>>>,
-}
-
-impl ArtifactRun {
-    pub(crate) fn start(
-        artifacts: &Artifacts,
-        exporter: Option<Exporter>,
-        settings: &[u8],
-    ) -> Self {
-        let host = artifacts.host().clone();
-        let source = OwnedEditor::reading(host.clone(), artifacts.source());
-        let reader = source.editor();
-        let target = artifacts.block_id();
-        let outcome = Rc::new(RefCell::new(None::<Result<(), String>>));
-        let failure = Rc::new(RefCell::new(None::<String>));
-        let (told, failed) = (Rc::clone(&outcome), Rc::clone(&failure));
-        let scope = Scope::root();
-        let missing = format!(
-            "This editor has no exporter named \"{}\".",
-            artifacts.exporter()
-        );
-        let first = exporter
-            .as_ref()
-            .map_or_else(Vec::new, |exporter| exporter.0.normalized(settings));
-        let (applied, asked) = scope.run(move || {
-            let settings = create_signal(first);
-            let again = create_trigger();
-            let waiting = create_signal(false);
-            let make = exporter.map(|exporter| exporter.start(reader));
-            let made = create_memo(move || match &make {
-                Some(make) => settings.with(|data| make(data)),
-                None => Err(Pending::Failed(missing.clone())),
-            });
-            // Whether the block is still an artifact, and the fingerprint of what was last
-            // made of it.
-            let listed = reader.blocks().blocks(BlockQuery::Block(target));
-            let described = create_memo(move || {
-                listed.get().map(|listed| {
-                    listed.into_iter().next().map_or((false, None), |info| {
-                        (
-                            info.metadata.contains(&be_block_content::ARTIFACT),
-                            info.metadata.get(&be_block_content::ARTIFACT_MADE),
-                        )
-                    })
-                })
-            });
-            let writer = host.clone();
-            create_effect(move || {
-                again.track();
-                let result = match (made.get(), described.get()) {
-                    (Err(Pending::Loading), _) | (_, Err(Pending::Loading)) => return,
-                    // Unlinked: it keeps what was made, and nothing is made of it again.
-                    (_, Ok((false, _))) => Ok(()),
-                    (Err(Pending::Failed(error)), _) | (_, Err(Pending::Failed(error))) => {
-                        Err(error)
-                    }
-                    (Ok(made), Ok((true, last))) => {
-                        untrack(|| keep(&writer, target, made, last));
-                        Ok(())
-                    }
-                };
-                *failed.borrow_mut() = result.as_ref().err().cloned();
-                if waiting.get_untracked() {
-                    waiting.set(false);
-                    *told.borrow_mut() = Some(result);
-                }
-            });
-            (settings, (again, waiting))
-        });
-        let earlier = Rc::clone(&outcome);
-        artifacts.on_regenerate(move |data| {
-            let (again, waiting) = asked;
-            // How it went with settings before these is no longer asked.
-            earlier.take();
-            waiting.set(true);
-            applied.set(data.to_vec());
-            again.notify();
-        });
-        artifacts.on_poll(move || outcome.borrow_mut().take());
-        Self {
-            scope,
-            source,
-            failure,
+/// Keeps `artifact` made, in the current scope: makes it again from the settings last applied
+/// whenever its source, which `source` reads, changes, and replaces the artifact's content when
+/// what it makes differs. It writes only the content, the fingerprint of it (`ARTIFACT_MADE`) and
+/// the name an exporter keeps: never `ARTIFACT`, which the person changes (settings applied,
+/// unlinked) while what it read of it is stale.
+pub(crate) fn keep_made(artifact: Artifact, source: Editor, exporter: Option<Exporter>) {
+    let target = artifact.block_id();
+    let missing = missing(artifact.exporter());
+    let saved = artifact.saved_settings().current();
+    let first = exporter
+        .as_ref()
+        .map_or_else(Vec::new, |exporter| exporter.0.normalized(&saved));
+    let settings = create_signal(first);
+    let again = create_trigger();
+    let asked = Rc::new(RefCell::new(None::<Regenerate>));
+    let waiting = Rc::clone(&asked);
+    artifact.on_regenerate(move |regenerate| {
+        let applied = regenerate.settings.clone();
+        // How it went with settings before these is no longer asked.
+        *asked.borrow_mut() = Some(regenerate);
+        settings.set(applied);
+        again.notify();
+    });
+    let make = exporter.map(|exporter| exporter.start(source));
+    let made = create_memo(move || match &make {
+        Some(make) => settings.with(|data| make(data)),
+        None => Err(Pending::Failed(missing.clone())),
+    });
+    // Whether the block is still an artifact, and the fingerprint of what was last made of it.
+    let listed = source.blocks().blocks(BlockQuery::Block(target));
+    let described = create_memo(move || {
+        listed.get().map(|listed| {
+            listed.into_iter().next().map_or((false, None), |info| {
+                (
+                    info.metadata.contains(&be_block_content::ARTIFACT),
+                    info.metadata.get(&be_block_content::ARTIFACT_MADE),
+                )
+            })
+        })
+    });
+    let writer = source.host();
+    create_effect(move || {
+        again.track();
+        let result = match (made.get(), described.get()) {
+            (Err(Pending::Loading), _) | (_, Err(Pending::Loading)) => return,
+            // Unlinked: it keeps what was made, and nothing is made of it again.
+            (_, Ok((false, _))) => Ok(()),
+            (Err(Pending::Failed(error)), _) | (_, Err(Pending::Failed(error))) => Err(error),
+            (Ok(made), Ok((true, last))) => {
+                untrack(|| keep(&writer, target, made, last));
+                Ok(())
+            }
+        };
+        artifact.fail(result.as_ref().err().cloned());
+        let asked = waiting.borrow_mut().take();
+        if let Some(asked) = asked {
+            asked.answer(result);
         }
-    }
-
-    /// Takes in what arrived of the source and the artifact, as a frame would: the instance is
-    /// given none (`Instance::pass`).
-    pub(crate) fn pass(&self) {
-        let source = self.source.editor();
-        // Inside an entry, so the effects woken by what arrived run as it ends.
-        self.scope.run(|| source.begin_frame());
-    }
-
-    /// Why it could not make the artifact again as its source last changed, none once it did.
-    pub(crate) fn failure(&self) -> Option<String> {
-        self.failure.borrow().clone()
-    }
+    });
 }
 
 /// A fingerprint of made content, which an artifact keeps (`ARTIFACT_MADE`) to tell whether
@@ -485,10 +442,7 @@ pub(crate) fn ExportDialog(
     let dismiss_host = host.clone();
     let on_dismiss = move || dismiss.close_dialog(crate::DialogAnswer::Dismissed);
     let Some(exporter) = exporter else {
-        let missing = format!(
-            "This editor has no exporter named \"{}\".",
-            request.exporter
-        );
+        let missing = missing(&request.exporter);
         return view! {
             <DialogBody
                 title="Export"

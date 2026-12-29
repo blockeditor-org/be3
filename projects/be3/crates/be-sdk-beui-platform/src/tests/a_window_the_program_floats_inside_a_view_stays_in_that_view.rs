@@ -5,20 +5,17 @@ fn a_window_the_program_floats_inside_a_view_stays_in_that_view() {
     let _root = RootScope::new();
     let floated = Rc::new(Cell::new(None));
     let seen = Rc::clone(&floated);
-    let mut surface = launched(
-        &EditorHost::default(),
-        Windowed::new(move |_| {
-            let seen = Rc::clone(&seen);
-            view! {
-                <Window size={vec2(10.0, 10.0)}>|window: WindowHandle| {
-                    seen.set(Some(window.is_window()));
-                    view! {
-                        <styled::Frame />
-                    }
-                }</Window>
-            }
-        }),
-    );
+    let mut surface = launched(Windowed::new(move |_| {
+        let seen = Rc::clone(&seen);
+        view! {
+            <Window size={vec2(10.0, 10.0)}>|window: WindowHandle| {
+                seen.set(Some(window.is_window()));
+                view! {
+                    <styled::Frame />
+                }
+            }</Window>
+        }
+    }));
     let shown = whole(40.0, 30.0);
     one(&mut surface, &shown);
     one(&mut surface, &shown);

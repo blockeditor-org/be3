@@ -9,14 +9,11 @@ use super::*;
 fn what_is_typed_just_before_the_keyboard_goes_is_still_typed() {
     let _root = RootScope::new();
     let value = create_signal(String::new());
-    let mut surface = launched(
-        &EditorHost::default(),
-        Windowed::new(move |_: ViewRef| {
-            view! {
-                <TextInput value />
-            }
-        }),
-    );
+    let mut surface = launched(Windowed::new(move |_: ViewRef| {
+        view! {
+            <TextInput value />
+        }
+    }));
     let mut main = whole(80.0, 60.0);
     main.windows = true;
     one(&mut surface, &main);

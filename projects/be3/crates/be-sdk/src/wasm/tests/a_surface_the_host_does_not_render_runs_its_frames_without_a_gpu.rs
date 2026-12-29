@@ -9,21 +9,9 @@ use crate::editor_session::EditorSession;
 use crate::screens::Screens;
 use crate::wasm::Surfaces;
 use crate::wire::Delivery;
-use crate::{EditorHost, Frame, Instance, ShownView, ViewHandler, Waker};
+use crate::{EditorHost, Frame, ShownView, ViewHandler, Waker};
 
 const INSTANCE: EditorInstanceId = EditorInstanceId(1);
-
-struct Unpainted(EditorHost);
-
-impl Instance for Unpainted {
-    fn connect(&mut self, _block_id: Uuid) {}
-
-    fn open_view(&mut self, _view: be_sdk_api::View) {
-        if !self.0.handles_views() {
-            self.0.handle_views(Box::new(UnpaintedViews));
-        }
-    }
-}
 
 struct UnpaintedViews;
 
@@ -70,11 +58,13 @@ fn a_surface_the_host_does_not_render_runs_its_frames_without_a_gpu() {
         surface: Some(spec),
         preferences: be_sdk_api::Preferences::default(),
     }));
-    let host = EditorHost::new(Waker::default());
-    screens.adopt(
+    let session = EditorSession::new(
         INSTANCE,
-        EditorSession::adopt(INSTANCE, Box::new(Unpainted(host.clone())), host),
+        EditorHost::new(Waker::default()),
+        Box::new(|_| Box::new(())),
+        Box::new(|_| Box::new(UnpaintedViews)),
     );
+    screens.adopt(INSTANCE, session);
     for delivery in [
         Delivery::Open(Opening {
             instance: INSTANCE,

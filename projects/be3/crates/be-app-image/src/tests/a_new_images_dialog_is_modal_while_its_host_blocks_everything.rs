@@ -1,12 +1,12 @@
+use be_sdk_beui::DialogFrame;
 use be_sdk_beui::beui::accesskit::Role;
 use be_sdk_beui::beui::vec2;
-use be_sdk_beui::{Creation, DialogFrame};
 
 use super::*;
 
 #[test]
 fn a_new_images_dialog_is_modal_while_its_host_blocks_everything() {
-    let mut dialog = BeuiTest::<ImageRoot>::creation(Creation::new(EditorHost::default()));
+    let mut dialog = BeuiTest::<ImageRoot>::creation();
     dialog.set_size(vec2(360.0, 200.0));
     let modal = |dialog: &BeuiTest<ImageRoot>| {
         let document = dialog.document();

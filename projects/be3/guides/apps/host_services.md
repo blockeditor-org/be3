@@ -483,7 +483,7 @@ in a reactive scope kept while it runs, and is where the component does its
 work (it needs no `View`, whose default is empty, since it is never shown):
 be-app-example-counter's `CounterHost` adds one to its block once the content
 arrives. With no frames, the guest takes in
-what changed each time the instance is woken instead (`Instance::pass`, which
+what changed each time the instance is woken instead (`EditorCore::on_turn`, which
 be-sdk-beui runs as `begin_frame` inside that scope, so the effects woken
 then run as it ends). The host opens it with `opening-kind.host` (block, type,
 whether it may edit) and stops it with
@@ -579,7 +579,7 @@ the block may ask to keep hosting it. What is kept lives in memory only: quittin
 
 The other end of the channel is an ordinary editor. An editor opened on a
 block whose access is Join opens with `opening-kind.join` (block, type), is
-given no content (`Instance::connect_join`, `EditorHost::joined`), and speaks
+given no content (`Opening::Join`, `EditorHost::joined`), and speaks
 to whoever hosts the block: it hears `editor-event.channel` (`channel-event`:
 `open` with the hosting account, `closed`, `said`) and sends with the block
 command `tell-host`, which only a Join editor of its own block may send and

@@ -5,24 +5,21 @@ use super::*;
 #[test]
 fn a_zoomed_out_views_menu_paints_all_of_itself() {
     let _root = RootScope::new();
-    let mut surface = launched(
-        &EditorHost::default(),
-        Windowed::new(move |_| {
-            let items = view! {
-                <ForEach value={(0..2).collect::<Vec<usize>>()}>|index: usize| {
-                    let label = format!("Item {index}");
-                    view! {
-                        <beui::styled::MenuItem label on_click={|| {}} />
-                    }
-                }</ForEach>
-            };
-            view! {
-                <styled::ContextMenu items>
-                    <styled::Frame />
-                </styled::ContextMenu>
-            }
-        }),
-    );
+    let mut surface = launched(Windowed::new(move |_| {
+        let items = view! {
+            <ForEach value={(0..2).collect::<Vec<usize>>()}>|index: usize| {
+                let label = format!("Item {index}");
+                view! {
+                    <beui::styled::MenuItem label on_click={|| {}} />
+                }
+            }</ForEach>
+        };
+        view! {
+            <styled::ContextMenu items>
+                <styled::Frame />
+            </styled::ContextMenu>
+        }
+    }));
     let mut shown = whole(200.0, 120.0);
     shown.raster = 0.5;
     shown.anchor_space = Some(AnchorSpace {

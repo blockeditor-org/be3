@@ -6,7 +6,7 @@ use super::*;
 #[test]
 fn an_editor_says_how_it_is_once_opened_then_only_what_changed() {
     let host = EditorHost::new(Waker::default());
-    let mut session = EditorSession::adopt(EditorInstanceId(1), Box::new(Plain), host.clone());
+    let mut session = plain(&host);
     let said = |session: &mut EditorSession| {
         let mut commit = commit();
         session.report_states(&mut commit);

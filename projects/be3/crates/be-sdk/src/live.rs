@@ -31,6 +31,9 @@ pub(crate) enum Subject {
     Peers,
     Watch(TypeId),
     Docks,
+    /// An artifact's settings, as edited and as stored.
+    Settings,
+    SavedSettings,
     /// How an editor is shown.
     Shown(ShownValue),
 }

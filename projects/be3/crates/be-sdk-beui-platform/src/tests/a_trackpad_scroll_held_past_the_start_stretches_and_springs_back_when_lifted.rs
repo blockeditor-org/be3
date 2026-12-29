@@ -11,7 +11,6 @@ fn a_trackpad_scroll_held_past_the_start_stretches_and_springs_back_when_lifted(
     let (scroll, first) = (NodeRef::new(), NodeRef::new());
     let document = Rc::default();
     let mut surface = launched(
-        &EditorHost::default(),
         Windowed::new(move |_| {
             view! {
                 <List spacing=Space::None>

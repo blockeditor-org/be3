@@ -1,28 +1,25 @@
 use be_sdk::wgpu;
+use std::any::Any;
 use std::collections::HashMap;
 
 use be_sdk::{
-    App, BlockParent, EditorHost, Frame, Input, Instance, PaintTarget, ShownView, SurfaceRect,
-    TimedInput, View, ViewHandler, ViewRef,
+    App, Frame, Input, Module, Opening, PaintTarget, ShownView, SurfaceRect, TimedInput,
+    ViewHandler, ViewRef,
 };
 use be_type_example_triangle::TriangleContent;
-use uuid::Uuid;
 
-pub struct TriangleApp;
+pub struct Triangle;
 
-impl App for TriangleApp {
-    fn open(host: EditorHost) -> Box<dyn Instance> {
-        Box::new(Triangle::new(host))
+impl App for Triangle {
+    fn open(opening: Opening) -> Box<dyn Any> {
+        if let Opening::Creation(creation) = opening {
+            creation.on_create(|creation| Ok(creation.create(&TriangleContent::default())));
+        }
+        Box::new(())
     }
-}
 
-pub(crate) struct Triangle {
-    host: EditorHost,
-}
-
-impl Triangle {
-    pub(crate) fn new(host: EditorHost) -> Self {
-        Self { host }
+    fn views(_module: &Module) -> Box<dyn ViewHandler> {
+        Box::new(TriangleViews::default())
     }
 }
 
@@ -30,10 +27,6 @@ impl Triangle {
 pub(crate) struct TriangleViews {
     painted: HashMap<ViewRef, bool>,
     pipeline: Option<(wgpu::TextureFormat, wgpu::RenderPipeline)>,
-    /// The module its editors run in, whose host each view's editor asks to paste on P, and again
-    /// once it loses the keyboard: a host test sees the clipboard read for the first ask and not
-    /// for the second.
-    module: be_sdk::Module,
     /// The tree each view described to its host (`ShownView::describe`), which later frames
     /// describe nothing new of.
     described: HashMap<ViewRef, u64>,
@@ -130,40 +123,12 @@ fn broken(broken: Broken) -> be_sdk::accesskit::TreeUpdate {
     }
 }
 
-impl Instance for Triangle {
-    fn connect(&mut self, _block_id: Uuid) {}
-
-    fn create_block(&mut self) -> Result<Uuid, String> {
-        Ok(self
-            .host
-            .graph()
-            .create(&TriangleContent::default(), BlockParent::Detached))
-    }
-
-    fn open_view(&mut self, _view: View) {
-        if !self.host.handles_views() {
-            self.host.handle_views(Box::new(TriangleViews {
-                module: self
-                    .host
-                    .module()
-                    .expect("an editor that opens a view belongs to a module"),
-                ..TriangleViews::default()
-            }));
-        }
-    }
-}
-
 impl ViewHandler for TriangleViews {
     fn input(&mut self, region: &ShownView, event: &TimedInput, _over: Option<ViewRef>) {
-        let paste = || {
-            if let Some(host) = self.module.host(region.instance) {
-                host.request_paste();
-            }
-        };
         match &event.input {
             Input::Key(stroke) if stroke.pressed => {
                 if stroke.key == Some(be_sdk::Key::P) {
-                    paste();
+                    region.editor.request_paste();
                 }
                 if stroke.key == Some(be_sdk::Key::A) {
                     self.animated.insert(region.id());
@@ -173,8 +138,9 @@ impl ViewHandler for TriangleViews {
                 }
             }
             // Asked once the keyboard went elsewhere, which its host refuses: the clipboard is
-            // read only for the editor that has the keyboard.
-            Input::Focus(false) => paste(),
+            // read only for the editor that has the keyboard. A host test sees it read for P and
+            // not for this.
+            Input::Focus(false) => region.editor.request_paste(),
             _ => {}
         }
     }

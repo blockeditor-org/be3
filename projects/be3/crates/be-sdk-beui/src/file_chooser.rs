@@ -146,10 +146,9 @@ where
     let chooser = FileChooser::new(creation.host(), filter, move |file| import.call(file));
     let chosen_file = create_signal(false);
     chooser.on_chosen(move |chooser| chosen_file.set(chooser.is_chosen()));
-    let creating = creation.clone();
-    creation.on_create(move || {
+    creation.on_create(move |creation| {
         let chosen = chooser.take().ok_or("no file was chosen")?;
-        Ok(creating.create(&chosen))
+        Ok(creation.create(&chosen))
     });
 
     let chosen = chooser.name();

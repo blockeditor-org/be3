@@ -2,7 +2,7 @@ use be_sdk_beui::Loaded;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::Root;
-use be_sdk_beui::{Creation, Editor};
+use be_sdk_beui::{Creation, CreationCore, Editor};
 use be_type_presentation::PresentationContent;
 use uuid::Uuid;
 
@@ -39,7 +39,7 @@ impl be_sdk_beui::BeuiRoot for PresentationRoot {
     }
 
     fn create_block(creation: &Creation) -> Result<Uuid, String> {
-        if creation.template() == Creation::MAIN {
+        if creation.template() == CreationCore::MAIN {
             return Ok(creation.create(&PresentationContent::default()));
         }
         let template = templates::SlideTemplate::from_id(creation.template())

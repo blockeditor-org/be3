@@ -1,6 +1,6 @@
 use be_sdk_app_host::calls::EditorAnswer;
 use be_sdk_beui::be_block_content::BlockContent as _;
-use be_sdk_beui::{Artifacts, Exporter, ExporterOf, Made, OpenArtifact};
+use be_sdk_beui::{Exporter, ExporterOf, Made, OpenArtifact};
 use be_type_text::TextContent;
 
 use super::*;
@@ -40,10 +40,7 @@ fn an_artifact_waiting_on_its_source_is_made_with_newer_settings() {
         exporter: "notes".to_owned(),
     };
     let with_image = |with: bool| be_wasm_schema::encode(&with).expect("a bool encodes");
-    let mut keeping = BeuiTest::<SlowRoot>::keeping(
-        Artifacts::new(EditorHost::default(), artifact),
-        with_image(true),
-    );
+    let mut keeping = BeuiTest::<SlowRoot>::keeping(artifact, with_image(true));
     keeping.regenerate(with_image(true));
     assert_eq!(keeping.take_answers(), []);
     keeping.regenerate(with_image(false));

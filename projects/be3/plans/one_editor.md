@@ -228,34 +228,9 @@ fn measure(&self, name: &str) -> Measure;                               // for t
 
 ### How an app starts
 
-```rust
-pub trait App {
-    /// Opens an editor. What it returns is kept until the editor closes.
-    fn open(opening: Opening) -> Box<dyn Any>;
-    /// What draws the app's views, for an app that draws itself. Made once.
-    fn views() -> Box<dyn ViewHandler>;
-}
-
-pub enum Opening {
-    Editor(Editor),
-    /// The host component of the editor's block: never shown.
-    Host(Editor),
-    /// A member without a key to the block: no content, only the channel.
-    Join(Editor),
-    Creation(Creation),
-    Artifact(Artifact),
-    ArtifactSettings(Artifact),
-    Export(Export),
-    Picker(Editor),
-    Rename(Editor),
-}
-```
-
-`Creation` has `editor`, `template`, `create`, `on_create`, `accept`, `cancel`. `Artifact` has `editor`, `source`,
-`settings`, `set_settings`, `on_describe`, `on_regenerate` (each answered through what it is handed) and `fail`.
-They replace the seventeen methods of `Instance`, most of which an app leaves empty.
-
-A `ShownView` names its `Editor`, not an instance number to look up.
+`App`, `Opening`, `CreationCore`, `Artifact` and `ShownView` (projects/be3/crates/be-sdk/src/app.rs) are as they stay,
+but for what they name: `EditorCore`, and the `EditorHost` of a `ShownView`, become `Editor`, `CreationCore` becomes
+`Creation`, and be-sdk-beui's `Creation` goes.
 
 ### What only some apps get
 
@@ -309,49 +284,8 @@ Traits of be-sdk-beui on the same `Editor`, so there is no second object:
 
 ### The triangle, without beui
 
-All of the app but its tree and its GPU code, which don't change:
-
-```rust
-impl App for TriangleApp {
-    fn open(opening: Opening) -> Box<dyn Any> {
-        match opening {
-            Opening::Creation(creation) => Box::new(
-                creation.on_create(|creation| Ok(creation.create(&TriangleContent::default()))),
-            ),
-            _ => Box::new(()),
-        }
-    }
-
-    fn views() -> Box<dyn ViewHandler> {
-        Box::new(TriangleViews::default())
-    }
-}
-
-impl ViewHandler for TriangleViews {
-    fn input(&mut self, view: &ShownView, event: &TimedInput, _over: Option<ViewRef>) {
-        match &event.input {
-            Input::Key(stroke) if stroke.pressed => {
-                if stroke.key == Some(Key::P) {
-                    view.editor.request_paste();
-                }
-                if stroke.key == Some(Key::A) {
-                    self.animated.insert(view.id());
-                }
-                if let Some(broken) = stroke.key.and_then(Broken::of) {
-                    self.broken.insert(view.id(), broken);
-                }
-            }
-            // Asked once the keyboard went elsewhere, which its host refuses.
-            Input::Focus(false) => view.editor.request_paste(),
-            _ => {}
-        }
-    }
-    // frame and paint as they are
-}
-```
-
-`Triangle`, `Instance`, `EditorHost`, `Module` and `handle_views` are gone from it. A triangle that read something
-would do it the same way as any app:
+be-app-example-triangle reads as it stays, but for the names above. A triangle that read something would do it the same
+way as any app:
 
 ```rust
 Opening::Editor(editor) => {
@@ -453,7 +387,7 @@ Not listed: what keeps its name and its place.
 `set_view`, `set_view_block`, `set_block_type`, `set_block_content`, `set_content_of`, `push_content_operations`,
 `set_client_id`, `set_account_id`, `set_organization_id`, `set_offers_share`, `set_page_origin`, `set_presenting`,
 `set_on_canvas`, `set_placed_content`, `set_chrome_shown`, `set_child_statuses`, `retain_child_statuses`, `set_host_palette`,
-`set_capabilities`, `request`, `receive_from_replica`, `report_resize`, `report_visible`); every queue that be-sdk sends out (`take_told`, `take_opens`,
+`set_capabilities`, `request`, `receive_from_replica`); every queue that be-sdk sends out (`take_told`, `take_opens`,
 `take_graph_commands`, `take_shown_presence`, `take_seeded_content`, `take_sent_to_peers`, `take_content_operations`,
 `take_content_operations_of`, `take_content_updates`, `take_frame_request`, `flush_changes`, `operate_content`,
 `updated_content`, `watched_content`, `watched_blocks`, `watched_sizes`); `join_module`, `module`, `instance`, `hear_of`,
@@ -478,10 +412,9 @@ Not listed: what keeps its name and its place.
 | `graph` | its functions are on `Editor` |
 | `seed_content` | `create_block` with the content, as a block and its first content are made together |
 | `replace_written`, `replace_content` | `replace_content`; the written form is `Surface`'s |
-| `handle_views`, `handles_views` | `App::views` |
 | `performance` | `measure` |
 | `request_frame_in` | `Frame::repaint_after`, which the view answers already |
-| `waker`, `extension`, `block_type`, `capabilities`, `view`, `view_scale`, `pan_view`, `zoom_view`, `show_view`, `keep_fitted`, `fit_view`, `pan_drag_view`, `drag`, `answer_drop`, `accept_drag`, `copying`, `saved_settings`, `apply_settings`, `leave_frame`, `show_details`, `set_menu`, `frame_anchor`, `run_action_of`, `on_canvas`, `occlude`, `report_content`, `in_view`, `place_child`, `child_status`, `handles_dismiss`, `dismiss_child`, `reopen_child`, `close_child`, `settings_blocks`, `host_palette`, `watch_content`, `show_presence` | `Surface`, for be-sdk-beui |
+| `waker`, `extension`, `block_type`, `capabilities`, `view`, `view_scale`, `pan_view`, `zoom_view`, `show_view`, `keep_fitted`, `fit_view`, `pan_drag_view`, `drag`, `answer_drop`, `accept_drag`, `copying`, `apply_settings`, `leave_frame`, `show_details`, `set_menu`, `frame_anchor`, `run_action_of`, `on_canvas`, `occlude`, `report_content`, `in_view`, `place_child`, `child_status`, `handles_dismiss`, `dismiss_child`, `reopen_child`, `close_child`, `settings_blocks`, `host_palette`, `watch_content`, `show_presence` | `Surface`, for be-sdk-beui |
 | `watch_artifacts`, `unlink_artifact`, `regenerate_artifact`, `simulate_access`, `report_focus`, `share_links`, `make_share_link`, `revoke_share_link`, `contact_link`, `transfer_ownership`, `accept_ownership`, `set_mute`, `set_phone_layout` | `Shell` |
 | `renaming`, `picker`, `answer_pick`, `show_card`, `commit_child`, `close_dialog` | `Dialog` |
 | `set_push_device` | `Account` |
@@ -506,7 +439,7 @@ Not listed: what keeps its name and its place.
 | `new_peer_messages` | goes |
 | `woken` | `on_wake` |
 | `intrinsic_size` | `Surface`; an app only sets it |
-| `to_host`, `place_content`, `place_canvas`, `add_child`, `fit_area`, `fit_now`, `ratio`, `scaled`, `contents` | `Surface` |
+| `to_host`, `place_content`, `place_canvas`, `add_child`, `fit_area`, `fit_now`, `ratio`, `beside`, `set_scale`, `contents` | `Surface` |
 
 **Of be-sdk-beui's `Editor`:**
 
@@ -525,9 +458,8 @@ Not listed: what keeps its name and its place.
 
 Each lands by itself, callers moved, nothing kept beside it:
 
-1. `Opening`, `App::views`, and `ShownView` with its editor.
-2. The six objects only some apps get, and `Surface`, with the callbacks of its events and of `Desktop`'s.
-3. `Editor` in be-sdk and be-sdk-beui's as traits on it; `EditorHost`, `EditorCore` and `BlockGraph` go. The
+1. The six objects only some apps get, and `Surface`, with the callbacks of its events and of `Desktop`'s.
+2. `Editor` in be-sdk and be-sdk-beui's as traits on it; `EditorHost`, `EditorCore` and `BlockGraph` go. The
    apps' callers are moved by a script that can be run again.
 
 What must not get slower is what is read most: `info` for each row of the file tree, and `scale` and `canvas` at each step of a

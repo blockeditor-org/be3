@@ -10,25 +10,12 @@ use be_sdk_api::{
 use uuid::Uuid;
 
 use crate::headless::HeadlessApp;
-use crate::{EditorHost, Frame, Instance, ShownView, ViewHandler, Waker};
+use crate::{EditorHost, Frame, ShownView, ViewHandler, Waker};
 
 const CANVAS: EditorInstanceId = EditorInstanceId(1);
 const OTHER: EditorInstanceId = EditorInstanceId(2);
 
-/// An editor that counts the frames it draws.
-struct Counted(EditorHost, Rc<Cell<u32>>);
-
-impl Instance for Counted {
-    fn connect(&mut self, _block_id: Uuid) {}
-
-    fn open_view(&mut self, _view: be_sdk_api::View) {
-        if !self.0.handles_views() {
-            self.0
-                .handle_views(Box::new(CountedViews(Rc::clone(&self.1))));
-        }
-    }
-}
-
+/// The views of an editor that counts the frames it draws.
 struct CountedViews(Rc<Cell<u32>>);
 
 impl ViewHandler for CountedViews {
@@ -116,11 +103,12 @@ fn panned(x: f32) -> Option<ViewFrame> {
 
 /// Adopts `instance` in `app`, counting its frames in `drawn`, and opens it.
 fn open(app: &mut HeadlessApp, instance: EditorInstanceId, drawn: &Rc<Cell<u32>>) {
-    let host = EditorHost::new(Waker::default());
+    let drawn = Rc::clone(drawn);
     app.adopt(
         instance,
-        Box::new(Counted(host.clone(), Rc::clone(drawn))),
-        host,
+        EditorHost::new(Waker::default()),
+        Box::new(|_| Box::new(())),
+        Box::new(move |_| Box::new(CountedViews(Rc::clone(&drawn)))),
     );
     app.open(opening(instance)).unwrap();
 }

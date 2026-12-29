@@ -24,7 +24,7 @@ use be_sdk_beui::FromEditor;
 use be_sdk_beui::be_block_content::{EditorViewContent, LiveEdit, Merge};
 use be_sdk_beui::headless::{Adopted, HeadlessApp};
 use be_sdk_beui::{
-    AppEditor, Artifacts, BeuiRoot, ChildMode, ChildPlacement, ChildStatus, Creation, EditorHost,
+    AppEditor, BeuiRoot, ChildMode, ChildPlacement, ChildStatus, CreationCore, EditorHost,
     EditorInstanceId, Occluder, OwnedEditor, PeerPresence, ShownPresence, ViewChange,
 };
 use be_wasm_sandbox_api::held::embed::Call as HeldCall;
@@ -79,8 +79,6 @@ fn holds(frame: &[u8]) -> bool {
 }
 
 thread_local! {
-    static PICKER: std::cell::RefCell<Option<be_sdk_beui::OpenPicker>> =
-        const { std::cell::RefCell::new(None) };
     static SHARED_STORE: std::cell::RefCell<Option<ContentStore>> =
         const { std::cell::RefCell::new(None) };
 }
@@ -113,7 +111,8 @@ pub struct BeuiTest<A: BeuiRoot + AppEditor> {
     app: HeadlessApp,
     /// The editor's own, among those on its store.
     instance: EditorInstanceId,
-    kind: Kind,
+    opened: OpeningKind,
+    preview: bool,
     host: EditorHost,
     store: ContentStore,
     size: Vec2,
@@ -198,40 +197,19 @@ pub struct BeuiTest<A: BeuiRoot + AppEditor> {
     root: PhantomData<A>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Kind {
-    Frame(Uuid),
-    Preview(Uuid),
-    Creation,
-    /// An artifact it keeps made (`BeuiTest::keeping`), given no screen.
-    Artifact,
-    /// The dialog of an artifact's settings (`BeuiTest::settings`).
-    Settings,
-    Picker,
-    /// The block, and as in `OpenRename` the height its sheet stands at.
-    Rename(Uuid, Option<u32>),
-    /// The Export dialog of a block (`BeuiTest::export`).
-    Export,
-    /// An editor opened as a Join member of its block (`BeuiTest::joined`).
-    Join(Uuid),
-    /// A host component on its block (`BeuiTest::hosting`), given no screen.
-    Host(Uuid),
-}
-
-thread_local! {
-    /// What an Export dialog test opens on (`BeuiTest::export`).
-    static EXPORT: std::cell::RefCell<Option<be_sdk_beui::OpenExport>> =
-        const { std::cell::RefCell::new(None) };
+/// The block an editor opened as `opened` is on, if it has one.
+fn block_of(opened: &OpeningKind) -> Option<Uuid> {
+    match opened {
+        OpeningKind::Block(open) => Some(open.block_id),
+        OpeningKind::Host(open) => Some(open.block_id),
+        OpeningKind::Join(open) => Some(open.block_id),
+        _ => None,
+    }
 }
 
 impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     pub fn new(editor: OwnedEditor) -> Self {
-        let block = editor.block_id();
-        Self::open(
-            Kind::Frame(block),
-            Adopted::Editor(editor, None),
-            Vec::new(),
-        )
+        Self::on(Adopted::Editor(editor, None))
     }
 
     /// A test of the editor on `block`, with a default `EditorHost` that may edit.
@@ -245,12 +223,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         editor: OwnedEditor,
         view: impl FnOnce() -> beui::styled::Root + 'static,
     ) -> Self {
-        let block = editor.block_id();
-        Self::open(
-            Kind::Frame(block),
-            Adopted::Editor(editor, Some(Box::new(view))),
-            Vec::new(),
-        )
+        Self::on(Adopted::Editor(editor, Some(Box::new(view))))
     }
 
     /// A test of the editor opened as a Join member of `block` (`opening-kind.join`;
@@ -258,8 +231,17 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// host channel, which `hear_channel` speaks on and `take_block_commands` reads
     /// (`BlockCommand::TellHost`).
     pub fn joined(block: Uuid) -> Self {
-        let editor = OwnedEditor::new(EditorHost::default(), block);
-        Self::open(Kind::Join(block), Adopted::Editor(editor, None), Vec::new())
+        Self::open(
+            EditorHost::default(),
+            OpeningKind::Join(be_sdk_api::OpenJoin {
+                block_id: block,
+                block_type: Uuid::nil(),
+                page_origin: String::new(),
+                host_palette: false,
+            }),
+            None,
+            Vec::new(),
+        )
     }
 
     /// A test of the app's host component on `block` (`opening-kind.host`), with an
@@ -269,23 +251,36 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     pub fn hosting(block: Uuid) -> Self {
         let host = EditorHost::default();
         host.set_editable(true);
-        let editor = OwnedEditor::new(host, block);
-        Self::open(Kind::Host(block), Adopted::Editor(editor, None), Vec::new())
+        let open = OpeningKind::Host(be_sdk_api::OpenHost {
+            block_id: block,
+            block_type: Uuid::nil(),
+        });
+        Self::open(host, open, None, Vec::new())
     }
 
     pub fn preview(editor: OwnedEditor) -> Self {
-        let block = editor.block_id();
-        Self::open(Kind::Preview(block), Adopted::Preview(editor), Vec::new())
+        Self::on(Adopted::Preview(editor))
     }
 
-    pub fn creation(creation: Creation) -> Self {
-        Self::open(Kind::Creation, Adopted::Creation(creation), Vec::new())
+    pub fn creation() -> Self {
+        let open = OpeningKind::Creation(OpenCreation {
+            template: CreationCore::MAIN.to_owned(),
+        });
+        Self::open(EditorHost::default(), open, None, Vec::new())
+    }
+
+    /// Asks a creation dialog for its block, as the host does once the person accepted it.
+    pub fn commit_creation(&mut self) -> Result<Uuid, be_sdk_api::Failure> {
+        self.tell(vec![EditorEvent::CommitCreation]);
+        self.run();
+        match self.take_answers().pop() {
+            Some(EditorAnswer::Created(created)) => created,
+            answer => panic!("asked for its block, the dialog answered {answer:?}"),
+        }
     }
 
     pub fn picker(host: EditorHost, request: be_sdk_beui::OpenPicker) -> Self {
-        PICKER.with(|picker| *picker.borrow_mut() = Some(request));
-        let editor = OwnedEditor::new(host, Uuid::nil());
-        Self::open(Kind::Picker, Adopted::Editor(editor, None), Vec::new())
+        Self::open(host, OpeningKind::Picker(request), None, Vec::new())
     }
 
     pub fn picker_beside<B: BeuiRoot + AppEditor>(
@@ -315,12 +310,11 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         sheet: Option<u32>,
     ) -> Self {
         SHARED_STORE.with(|shared| *shared.borrow_mut() = Some(beside.store.clone()));
-        let editor = OwnedEditor::new(host, Uuid::nil());
-        let mut test = Self::open(
-            Kind::Rename(block, sheet),
-            Adopted::Editor(editor, None),
-            Vec::new(),
-        );
+        let open = OpeningKind::Rename(be_sdk_api::OpenRename {
+            block_id: block,
+            sheet,
+        });
+        let mut test = Self::open(host, open, None, Vec::new());
         if let Some(catalog) = beside.shown_catalog.clone() {
             test.catalog(catalog);
         }
@@ -330,9 +324,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// A test of the Export dialog `request` opens, as the host runs it in the app of the
     /// source's editor. Hold the source's content (`hold(Some(source), ..)`) before it runs.
     pub fn export(host: EditorHost, request: be_sdk_beui::OpenExport) -> Self {
-        EXPORT.with(|export| *export.borrow_mut() = Some(request));
-        let editor = OwnedEditor::new(host, Uuid::nil());
-        let mut test = Self::open(Kind::Export, Adopted::Editor(editor, None), Vec::new());
+        let mut test = Self::open(host, OpeningKind::Export(request), None, Vec::new());
         test.app_catalog();
         test
     }
@@ -367,47 +359,47 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         });
     }
 
-    /// Opens the root as what keeps the artifact `artifacts` names made with the settings
-    /// `data`: never given a screen, it runs on each step as the stack runs it.
-    pub fn keeping(artifacts: Artifacts, data: Vec<u8>) -> Self {
-        Self::open(Kind::Artifact, Adopted::Artifacts(artifacts), data)
+    /// Opens the root as what keeps `artifact` made with the settings `data`: never given a screen,
+    /// it runs on each step as the stack runs it.
+    pub fn keeping(artifact: OpenArtifact, data: Vec<u8>) -> Self {
+        let open = OpeningKind::Artifact(artifact);
+        Self::open(EditorHost::default(), open, None, data)
     }
 
-    /// Opens the root as the dialog of the settings `data` of the artifact `artifacts` names. It
-    /// has no screen until `show_settings`: which of its opening and its screens comes first
-    /// varies.
-    pub fn settings(artifacts: Artifacts, data: Vec<u8>) -> Self {
-        Self::open(Kind::Settings, Adopted::Artifacts(artifacts), data)
+    /// Opens the root as the dialog of the settings `data` of `artifact`. It has no screen until
+    /// `show_settings`: which of its opening and its screens comes first varies.
+    pub fn settings(artifact: OpenArtifact, data: Vec<u8>) -> Self {
+        let open = OpeningKind::ArtifactSettings(artifact);
+        Self::open(EditorHost::default(), open, None, data)
     }
 
     pub fn show_settings(&mut self) {
         self.show();
     }
 
-    fn open(kind: Kind, adopted: Adopted, data: Vec<u8>) -> Self {
+    /// Opens the root on the block of the editor `adopted` holds.
+    fn on(adopted: Adopted) -> Self {
+        let (Adopted::Editor(editor, _) | Adopted::Preview(editor)) = &adopted;
+        let host = editor.host();
+        let open = OpeningKind::Block(OpenBlock {
+            block_id: editor.block_id(),
+            block_type: host.block_type().unwrap_or_default(),
+            view_block: host.view_block(),
+            page_origin: host.page_origin(),
+            host_palette: host.host_palette(),
+        });
+        Self::open(host, open, Some(adopted), Vec::new())
+    }
+
+    fn open(host: EditorHost, open: OpeningKind, adopted: Option<Adopted>, data: Vec<u8>) -> Self {
         beui_core::paint_tools::install_paint_tools(Some(std::rc::Rc::new(
             beui_devtools::PaintVerifier::new(),
         )));
         beui::native::fail_unsettled_layout(true);
         beui::native::time_frames(false);
-        let host = match &adopted {
-            Adopted::Editor(editor, _) | Adopted::Preview(editor) => editor.host(),
-            Adopted::Creation(creation) => creation.host().clone(),
-            Adopted::Artifacts(artifacts) => artifacts.host().clone(),
-        };
         host.set_capabilities(capabilities::<A>());
-        let template = match &adopted {
-            Adopted::Creation(creation) => creation.template().to_owned(),
-            _ => String::new(),
-        };
-        let artifact = match &adopted {
-            Adopted::Artifacts(artifacts) => Some((
-                artifacts.block_id(),
-                artifacts.source(),
-                artifacts.exporter().to_owned(),
-            )),
-            _ => None,
-        };
+        let preview = matches!(adopted, Some(Adopted::Preview(_)));
+        let block = block_of(&open);
         let wakes = Arc::new(Wakes::default());
         let woken = Arc::clone(&wakes);
         host.waker().install(move || woken.wake());
@@ -416,7 +408,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             .with(|shared| shared.borrow_mut().take())
             .unwrap_or_else(|| ContentStore::new(host.organization_id()));
         let instance = store.next_instance();
-        app.adopt::<A>(instance, adopted);
+        app.adopt::<A>(instance, host.clone(), adopted);
         let blocks = host.graph();
         let manifest =
             be_sdk_manifest::manifest_from_json(A::MANIFEST).expect("the app's manifest parses");
@@ -424,75 +416,18 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         store.runs_under(
             instance,
             host.clone(),
-            match kind {
-                Kind::Frame(block) | Kind::Preview(block) | Kind::Host(block) => Some(block),
-                _ => None,
-            },
+            block.filter(|_| !matches!(open, OpeningKind::Join(_))),
             types.map(|declared| declared.content_type()).collect(),
             move |block| blocks.info(block).current().is_some(),
         );
-        let block_type = host.block_type().unwrap_or_default();
         let (account_id, organization_id, client_id) =
             (host.account_id(), host.organization_id(), host.client_id());
-        let opening_kind = match kind {
-            Kind::Frame(block) | Kind::Preview(block) => OpeningKind::Block(OpenBlock {
-                block_id: block,
-                block_type,
-                view_block: host.view_block(),
-                page_origin: host.page_origin(),
-                host_palette: host.host_palette(),
-            }),
-            Kind::Join(block) => OpeningKind::Join(be_sdk_api::OpenJoin {
-                block_id: block,
-                block_type,
-                page_origin: host.page_origin(),
-                host_palette: host.host_palette(),
-            }),
-            Kind::Host(block) => OpeningKind::Host(be_sdk_api::OpenHost {
-                block_id: block,
-                block_type,
-            }),
-            Kind::Creation => OpeningKind::Creation(OpenCreation {
-                template: template.clone(),
-            }),
-            Kind::Picker => OpeningKind::Picker(
-                PICKER
-                    .with(|picker| picker.borrow_mut().take())
-                    .expect("a picker test names what it picks"),
-            ),
-            Kind::Rename(block, sheet) => OpeningKind::Rename(be_sdk_api::OpenRename {
-                block_id: block,
-                sheet,
-            }),
-            Kind::Artifact | Kind::Settings => {
-                let (block, source, exporter) = artifact.clone().unwrap_or_default();
-                let open = OpenArtifact {
-                    block_id: block,
-                    block_type,
-                    source,
-                    exporter,
-                };
-                match kind {
-                    Kind::Settings => OpeningKind::ArtifactSettings(open),
-                    _ => OpeningKind::Artifact(open),
-                }
-            }
-            Kind::Export => OpeningKind::Export(
-                EXPORT
-                    .with(|export| export.borrow_mut().take())
-                    .expect("an export test names what it exports"),
-            ),
-        };
         let context = EditorContext {
-            editable: host.editable()
-                || !matches!(
-                    kind,
-                    Kind::Frame(_) | Kind::Preview(_) | Kind::Host(_) | Kind::Join(_)
-                ),
-            artifact: data.clone(),
+            editable: host.editable() || block.is_none(),
+            artifact: data,
             ..EditorContext::default()
         };
-        let open = Opening {
+        let opening = Opening {
             instance,
             editor: ADOPTED_EDITOR,
             account_id,
@@ -500,41 +435,43 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             client_id,
             settings: Vec::new(),
             offers_share: true,
-            kind: opening_kind,
+            kind: open.clone(),
             context: context.clone(),
         };
-        let frame = match &kind {
-            Kind::Frame(_) | Kind::Join(_) => Some(be_sdk_api::FrameSpec {
-                chrome: FrameChrome::Drawn,
-                content: None,
-                top_bar: TopBar::Hidden,
-                dialog: None,
-                anchor: None,
-            }),
-            Kind::Picker | Kind::Rename(..) => Some(be_sdk_api::FrameSpec {
-                chrome: FrameChrome::None,
-                content: None,
-                top_bar: TopBar::Hidden,
-                dialog: None,
-                anchor: None,
-            }),
-            Kind::Creation | Kind::Export => Some(be_sdk_api::FrameSpec {
-                chrome: FrameChrome::None,
-                content: None,
-                top_bar: TopBar::Hidden,
-                dialog: Some(be_sdk_api::DialogFrame {
+        let framed = |chrome, dialog| be_sdk_api::FrameSpec {
+            chrome,
+            content: None,
+            top_bar: TopBar::Hidden,
+            dialog,
+            anchor: None,
+        };
+        let frame = match &open {
+            OpeningKind::Block(_) | OpeningKind::Join(_) if !preview => {
+                Some(framed(FrameChrome::Drawn, None))
+            }
+            OpeningKind::Picker(_) | OpeningKind::Rename(_) => {
+                Some(framed(FrameChrome::None, None))
+            }
+            OpeningKind::Creation(_) | OpeningKind::Export(_) => Some(framed(
+                FrameChrome::None,
+                Some(be_sdk_api::DialogFrame {
                     modal: true,
                     ..be_sdk_api::DialogFrame::default()
                 }),
-                anchor: None,
-            }),
+            )),
             _ => None,
         };
+        // A headless editor is given no screen.
+        let headless = matches!(
+            open,
+            OpeningKind::Host(_) | OpeningKind::Artifact(_) | OpeningKind::ArtifactSettings(_)
+        );
         let sound = crate::Sound::default();
         let mut test = Self {
             app,
             instance,
-            kind,
+            opened: open,
+            preview,
             host,
             store,
             size: SIZE,
@@ -617,16 +554,15 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             "the host's acceptance",
         );
         test.deliver(Inbound::pushed(move |app| app.accept(accepted)));
-        test.editor_wire.open(open);
+        test.editor_wire.open(opening);
         test.wire.open(test.instance, GRANT.to_owned(), true);
         let frames = test.outbound();
         test.deliver(Inbound::Frames(frames));
         // It holds the editor, and is told what it opens as before its first frame.
         test.hear();
-        match kind {
-            // A headless editor is given no screen.
-            Kind::Host(_) | Kind::Artifact | Kind::Settings => test.run(),
-            _ => test.show(),
+        match headless {
+            true => test.run(),
+            false => test.show(),
         }
         test
     }
@@ -701,17 +637,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     }
 
     pub fn block_id(&self) -> Option<Uuid> {
-        match self.kind {
-            Kind::Frame(block) | Kind::Preview(block) | Kind::Join(block) | Kind::Host(block) => {
-                Some(block)
-            }
-            Kind::Creation
-            | Kind::Artifact
-            | Kind::Settings
-            | Kind::Picker
-            | Kind::Rename(..)
-            | Kind::Export => None,
-        }
+        block_of(&self.opened)
     }
 
     pub fn host(&self) -> &EditorHost {
@@ -2295,16 +2221,10 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     }
 
     fn view(&self) -> View {
-        match self.kind {
-            Kind::Preview(_) => View::PREVIEW,
-            Kind::Artifact | Kind::Settings => View::ARTIFACT_SETTINGS,
-            Kind::Frame(_)
-            | Kind::Creation
-            | Kind::Picker
-            | Kind::Rename(..)
-            | Kind::Export
-            | Kind::Join(_)
-            | Kind::Host(_) => View::MAIN,
+        match self.opened {
+            _ if self.preview => View::PREVIEW,
+            OpeningKind::Artifact(_) | OpeningKind::ArtifactSettings(_) => View::ARTIFACT_SETTINGS,
+            _ => View::MAIN,
         }
     }
 

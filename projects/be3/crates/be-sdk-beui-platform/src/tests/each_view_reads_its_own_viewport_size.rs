@@ -5,20 +5,17 @@ fn each_view_reads_its_own_viewport_size() {
     let _root = RootScope::new();
     let seen: Rc<RefCell<Vec<(ViewId, Vec2)>>> = Rc::default();
     let heard = Rc::clone(&seen);
-    let mut surface = launched(
-        &EditorHost::default(),
-        Windowed::new(move |id| {
-            let viewport = use_viewport_size();
-            let heard = Rc::clone(&heard);
-            create_effect(move || {
-                let size = viewport.get();
-                heard.borrow_mut().push((id.view, size));
-            });
-            view! {
-                <styled::Frame />
-            }
-        }),
-    );
+    let mut surface = launched(Windowed::new(move |id| {
+        let viewport = use_viewport_size();
+        let heard = Rc::clone(&heard);
+        create_effect(move || {
+            let size = viewport.get();
+            heard.borrow_mut().push((id.view, size));
+        });
+        view! {
+            <styled::Frame />
+        }
+    }));
     let frame = whole(40.0, 30.0);
     let mut preview = whole(20.0, 10.0);
     preview.view = be_sdk::View::PREVIEW;

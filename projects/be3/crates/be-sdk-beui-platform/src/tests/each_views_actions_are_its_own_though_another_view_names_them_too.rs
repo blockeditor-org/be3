@@ -6,23 +6,21 @@ use super::*;
 fn each_views_actions_are_its_own_though_another_view_names_them_too() {
     let _root = RootScope::new();
     let second = EditorInstanceId(2);
-    let mut surface = launched(
-        &EditorHost::default(),
-        Windowed::new(move |id| {
-            styled::Action::new("undo", "Undo", || {})
-                .enabled(move || id.instance != second)
-                .register();
-            if id.instance == second {
-                styled::Action::new("host", "Keep hosting", || {}).register();
-            }
-            view! {
-                <styled::Frame />
-            }
-        }),
-    );
+    let mut surface = launched(Windowed::new(move |id| {
+        styled::Action::new("undo", "Undo", || {})
+            .enabled(move || id.instance != second)
+            .register();
+        if id.instance == second {
+            styled::Action::new("host", "Keep hosting", || {}).register();
+        }
+        view! {
+            <styled::Frame />
+        }
+    }));
     let first = whole(40.0, 30.0);
     let mut other = whole(20.0, 10.0);
-    other.instance = second;
+    other.editor = EditorHost::default();
+    other.editor.set_instance(second);
     let mut said = [Vec::new(), Vec::new()];
     for _ in 0..3 {
         let frames = surface.frame(&[first.clone(), other.clone()]);
