@@ -2930,9 +2930,16 @@ fn DockStackPageView(
         }
     });
     let page_covered = dock.provide_covered((leaf != LeafId::STACK).then_some(leaf), covered);
+    // Once a swipe is let go, back is the page's it goes to, though that is shown only as it arrives.
+    let takes_back = create_memo(
+        move || match beside.get().filter(|_| !dock.holding_page.get()) {
+            Some(to) => state.with(|state| state.back_beside(to).is_some()),
+            None => sliding.get(),
+        },
+    );
     let slide = view! {
         <BackSlide
-            enabled={sliding}
+            enabled={takes_back}
             api=slide_api
             behind={move |cover: ReadSignal<f32>| {
                 let dock = dock;
