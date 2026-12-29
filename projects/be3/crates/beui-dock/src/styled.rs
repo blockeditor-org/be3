@@ -12,7 +12,7 @@ use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::icons::{ICON_GRIP_HORIZONTAL, ICON_GRIP_VERTICAL};
-use beui_view::types::{Direction, FingerClaim, PointerPress};
+use beui_view::types::{Align, Direction, FingerClaim, PointerPress};
 
 use crate::{DockBarControl, use_dock_bar};
 
@@ -62,7 +62,7 @@ pub fn DockBarSurface(
     provide_on_glass(move || pieces.get());
     provide_over_page(move || pieces.get());
     let place = create_memo(move || match pieces.get() {
-        true => Place::Slab(Some(direction.get())),
+        true => Place::Slab(direction.get()),
         false => Place::Page,
     });
     let fill = create_memo(move || match band.get() {
@@ -84,10 +84,7 @@ pub fn DockBarSurface(
         (false, Direction::Horizontal) => Padding::symmetric(BAR_END, Space::Xs),
         (false, Direction::Vertical) => Padding::symmetric(Space::Xs, BAR_END),
     });
-    let spacing = create_memo(move || match pieces.get() {
-        true => Space::None,
-        false => spacing.get(),
-    });
+    let spacing = between_tools(bar, spacing);
     view! {
         <Interactive @node_ref=&surface press_focus=false>
             <Pane material fill border radius corners=CornerSet::ALL clip={pieces}>
@@ -106,6 +103,33 @@ pub fn DockBarSurface(
                 </PanelList>
             </Pane>
         </Interactive>
+    }
+}
+
+/// What lies between a bar's tools: nothing where they are pieces of it.
+fn between_tools(bar: Option<DockBarControl>, spacing: Prop<Space>) -> Memo<Space> {
+    create_memo(move || match bar.is_some_and(|bar| bar.over_stacked()) {
+        true => Space::None,
+        false => spacing.get(),
+    })
+}
+
+/// Tools of a [`DockBarSurface`] that come and go together, in a line of their own that goes the way
+/// the bar does. Where its tools are pieces these are too, from one side of it to the other.
+#[component]
+pub fn DockBarTools(
+    #[prop(default = Space::Xs2)] spacing: Prop<Space>,
+    #[prop(children)] children: Build<Children<ListItem>>,
+) -> NodeId {
+    let bar = use_dock_bar();
+    let direction = create_memo(move || bar.map_or(Direction::Horizontal, |bar| bar.direction()));
+    let align = create_memo(move || match bar.is_some_and(|bar| bar.over_stacked()) {
+        true => Align::Stretch,
+        false => Align::Center,
+    });
+    let spacing = between_tools(bar, spacing);
+    view! {
+        <PanelList direction align spacing>{children.call()}</PanelList>
     }
 }
 

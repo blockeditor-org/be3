@@ -74,7 +74,7 @@ pub fn Toolbar(
     // Every tool of an upright bar in pieces goes from one side of it to the other, as wide as the
     // widest of them is.
     let fill = create_memo(move || match place.get() {
-        Place::Slab(Some(Direction::Vertical)) => Align::Stretch,
+        Place::Slab(Direction::Vertical) => Align::Stretch,
         _ => Align::Center,
     });
     view! {

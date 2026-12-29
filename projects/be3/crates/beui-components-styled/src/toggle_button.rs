@@ -131,8 +131,6 @@ fn ToggleButtonFace(handle: ToggleHandle) -> NodeId {
                 width
                 height
                 padding
-                ring_radius=Radius::Md
-                ring_offset=Stroke::Focus
             >
                 {content}
             </Face>
