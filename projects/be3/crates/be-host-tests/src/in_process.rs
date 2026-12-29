@@ -552,6 +552,7 @@ const OFTEN: be_host_recorder::Limits = be_host_recorder::Limits {
     rests: Duration::ZERO,
     must: 4 << 10,
     long: u64::MAX,
+    before: Duration::ZERO,
 };
 
 impl Opening {

@@ -23,6 +23,7 @@ fn a_guest_given_a_secret_is_never_copied() {
         rests: Duration::ZERO,
         must: u64::MAX,
         long: u64::MAX,
+        before: Duration::ZERO,
     };
     let never_rests = Limits {
         rests: Duration::from_secs(3600),

@@ -75,7 +75,7 @@ pub struct Shot {
 /// One file with all there is of some reports.
 pub struct Zip {
     pub bytes: Vec<u8>,
-    /// The reports whose recordings it would be too large with, so it has not all of them.
+    /// The reports some of whose recordings did not fit in it, the newest first.
     pub without: Vec<u64>,
     /// Those whose pictures it would be too large with, so it has them as the list shows them.
     pub small: Vec<u64>,

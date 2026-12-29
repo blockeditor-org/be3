@@ -9,6 +9,7 @@ license.workspace = true
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 be-host-root = { path = "../be-host-root" }
 be-lib-build-id = { path = "../be-lib-build-id" }
+be-sdk-api = { path = "../be-sdk-api" }
 be-wasm-canonical = { path = "../be-wasm-canonical" }
 be-wasm-dylink = { path = "../be-wasm-dylink" }
 be-wasm-host = { path = "../be-wasm-host" }

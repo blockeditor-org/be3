@@ -274,9 +274,9 @@ fn Saved(shown: Shown) -> NodeId {
                 };
                 if !saved.without.is_empty() {
                     says += &format!(
-                        " To keep the file small it has only some of the recordings of the \
-                         reports of {}: take fewer at once to have more.",
-                        of(&saved.without)
+                        " Some recordings of {} of the reports did not fit in it: save fewer at \
+                         once to have them.",
+                        saved.without.len()
                     );
                 }
                 if !saved.small.is_empty() {

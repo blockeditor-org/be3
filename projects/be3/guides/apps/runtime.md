@@ -1222,12 +1222,16 @@ once it is linked (a host test holds every staged module to that). The limits ar
 rested for 2 s. It takes no lock: a guest that is called meanwhile goes on, and the copy is thrown
 away and made again when it rests (`tape::Memory::copy`). For a guest that never rests, past 16 MB,
 its own thread makes the copy as a step ends, which is the one that may be felt; the `recorder:`
-line says how long the longest took. No two copies are held at once: each is written before the next. None is made while what came last may still go for a secret. The
-copy begins a new file, with the header before it, and the files before the last copy but one go, so
-a report holds one to two such spans of each guest. A replay links the same modules, writes the
-memory over theirs and goes on, and holds the guest's memory to each further copy it comes to. After
-the copy come the standing calls the guest had open, by the head of the frame that started each and
-not what it carried, for a replay to answer one (`Replay::open`).
+line says how long the longest took. No two copies are held at once: each is written before the
+next. None is made while what came last may still go for a secret. The copy begins a new file, with
+the header before it, and the files before the last copy but one go. A report holds each guest from
+the last copy made a minute before its mark, or from the one before if the last is newer, as that
+may be of when the person already reached for the strip; one of a run that ended by itself holds all
+there is. Where V8 has no trap handler, as may be on a phone, no memory is copied, and every report
+holds its guests from their start. A replay links the same modules, writes the memory over theirs
+and goes on, and holds the guest's memory to each further copy it comes to. After the copy come the
+standing calls the guest had open, by the head of the frame that started each and not what it
+carried, for a replay to answer one (`Replay::open`).
 
 Each recording's header says which guest it is by the ops of the `Instance`s from the root to it
 (`tape::Heard::path`), so a replay of the root knows whose recording an instance's is.
@@ -1293,13 +1297,15 @@ Then every guest is recorded (Recording a guest), and:
   system ends what it likes.
 - **A root that stopped** leaves be-host running: the list then fills the window until the person
   closes it.
-- **Saving** makes one `reports.zip`, which goes through the save dialog, or in `reports/` where that
-  fails, where it stays until a report is deleted or the next is asked for. All recordings are one
-  zstd frame of it, `recordings.zst`, as the guests share most of what they hold. Past 25 MB it leaves
-  out recordings from the last on: those of the newest report come first, and in each the root's, then
-  those of the guests that had the pointer or the keyboard last. The first two are in it however large
-  they make it; `without-recordings.txt` names those that are not. If the rest is too large, it holds
-  the pictures of the oldest as the list shows them.
+- **Saving** makes one `reports.zip`, which goes through the save dialog, or in `reports/` where
+  that fails, where it stays until a report is deleted or the next is asked for. All recordings are
+  one zstd frame of it, `recordings.zst`, as the guests share most of what they hold. It has at most
+  100 MB, as a phone's host holds it whole in Java's memory to save it. The root's recordings are
+  tried first, then for each report, the newest first, that of the app in front at its mark (the
+  last the person pointed or typed in, or that was given another screen to show, `Recorded::front`),
+  then the rest; one that does not fit is left out and those after it are still tried.
+  `without-recordings.txt` names those left out, and the list says of how many reports some are. If
+  the rest is too large, it holds the pictures of the oldest as the list shows them.
 
 The performance report's `recorder:` line says what recording costs. Reports are directories of
 `reports/` in the host's data directory, and stay until deleted; the file `reports/recording` is the

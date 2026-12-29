@@ -180,6 +180,7 @@ APPS = {
     "an_active_child_pans_in_the_frame_its_canvas_pans": ["infinite-canvas", "example-pan-zoom"],
     "an_animating_editor_in_a_hidden_tab_draws_nothing_until_it_shows": ["checklist", "example-triangle"],
     "an_app_ended_from_running_apps_stays_closed_until_it_is_opened_again": ["checklist", "infinite-canvas"],
+    "an_app_is_in_front_from_its_last_input_or_since_it_shows": ["infinite-canvas", "text"],
     "an_app_that_never_finishes_closing_an_editor_says_its_changes_may_be_lost": ["text"],
     "an_app_under_the_root_plays_sound_through_its_host": ["audio"],
     "an_app_with_no_editor_open_stops_once_idle_for_a_while": ["text"],

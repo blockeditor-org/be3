@@ -1797,6 +1797,7 @@ version = "0.1.0"
 dependencies = [
  "be-host-root",
  "be-lib-build-id",
+ "be-sdk-api",
  "be-wasm-canonical",
  "be-wasm-dylink",
  "be-wasm-host",
