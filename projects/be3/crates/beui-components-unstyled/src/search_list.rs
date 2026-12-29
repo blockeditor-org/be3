@@ -32,6 +32,8 @@ struct SearchListRoot<K: 'static> {
     roving: Roving<K>,
     active: Signal<Option<NodeId>>,
     quiet: Stored<RefCell<Option<K>>>,
+    /// The row highlighted for being the first, until the person highlights one.
+    first: Stored<RefCell<Option<K>>>,
     gridded: Memo<bool>,
     highlight: Selector<Option<K>>,
     on_select: Callback<K>,
@@ -80,6 +82,12 @@ impl<K: Clone + Eq + Hash + 'static> SearchListRoot<K> {
             *self.quiet.value().borrow_mut() = key.clone();
             self.highlighted.set(key);
         }
+    }
+
+    /// Highlights the row the person went to, which stays so as other rows come.
+    fn highlight_theirs(&self, key: K) {
+        *self.first.value().borrow_mut() = None;
+        self.highlight_quietly(Some(key));
     }
 
     fn reveal(&self, key: &K) {
@@ -134,7 +142,7 @@ impl<K: Clone + Eq + Hash + 'static> SearchListRoot<K> {
             None => Some(first.clone()),
         };
         if let Some(key) = to {
-            self.highlight_quietly(Some(key.clone()));
+            self.highlight_theirs(key.clone());
             self.reveal(&key);
         }
         true
@@ -197,6 +205,7 @@ where
         roving,
         active: create_signal(None),
         quiet: store(RefCell::default()),
+        first: store(RefCell::default()),
         gridded: gridded.memo(),
         highlight: create_selector(move || highlighted.get()),
         on_select,
@@ -220,13 +229,16 @@ where
         let current = highlighted.get();
         untrack(|| {
             let choosable = |key: &K| shown.contains(key) && enabled.call(key.clone());
-            if current.as_ref().is_some_and(choosable) && !(requeried && highlight_first) {
+            let unmoved = current.is_some() && *state.first.value().borrow() == current;
+            let afresh = highlight_first && (requeried || unmoved);
+            if current.as_ref().is_some_and(choosable) && !afresh {
                 return;
             }
             if current.is_none() && empty && !highlight_first {
                 return;
             }
             let first = shown.iter().find(|key| choosable(key)).cloned();
+            *state.first.value().borrow_mut() = first.clone();
             state.highlight_quietly(first);
         });
     });
@@ -395,7 +407,7 @@ where
             let (hovered, pointed) = (handle.hovered, handle.pointed);
             create_effect(move || {
                 if pointed.get() && enabled.get_untracked() {
-                    untrack(|| state.highlight_quietly(Some(hover_key.clone())));
+                    untrack(|| state.highlight_theirs(hover_key.clone()));
                 }
             });
             face.call(SearchListRowHandle {
