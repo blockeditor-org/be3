@@ -3624,6 +3624,19 @@ impl CanvasState {
 impl CanvasState {
     pub(crate) fn watch(self) {
         let state = self;
+        // Left where another editor places it, it shows what it holds and nothing to change it by.
+        let (in_place, placed) = (
+            self.editor.in_place().signal(),
+            self.editor.placed_content().signal(),
+        );
+        create_effect_on_change(
+            move || in_place.get() && placed.get().is_some(),
+            move |&worked_in, _| {
+                if !worked_in {
+                    state.clear_selection();
+                }
+            },
+        );
         let pasting = self.cells.value().pasting;
         // Whether the canvas a drop takes items out of can be changed: they are copied from one
         // that cannot.
