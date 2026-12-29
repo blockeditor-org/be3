@@ -652,7 +652,7 @@ impl Command {
         }
     }
 
-    /// What a person asked the server to do with it, if they did, as `not_done` says it: what of,
+    /// What a person asked for with it that may wait for the server, as `not_done` says it: what of,
     /// and what done.
     fn asked_for(&self) -> Option<(&'static str, &'static str)> {
         match self {
@@ -671,6 +671,11 @@ impl Command {
             Command::Invitations(InvitationsCommand::Revoke { .. }) => {
                 Some(("The invitation", "revoked"))
             }
+            Command::Version { .. } => Some(("The version change", "made")),
+            Command::Revision {
+                request: super::revisions::Asked::Restore(_),
+                ..
+            } => Some(("The older version", "restored")),
             _ => None,
         }
     }
@@ -1993,6 +1998,13 @@ impl Session<'_> {
                     stopping = true;
                     // First, as what is left to carry out may take longer than the app has.
                     self.write_now();
+                    // An edit the server was given and has not ordered is in no order of this
+                    // device's (`Peer::submit`), so nothing sealed now would hold it.
+                    if self.replicas.ordering() {
+                        for command in after_order.drain(..) {
+                            not_done(shared, command.asked_for(), false);
+                        }
+                    }
                     self.leave_the_server();
                     true
                 }
