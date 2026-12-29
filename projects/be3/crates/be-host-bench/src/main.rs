@@ -181,7 +181,7 @@ fn first_device(
     host.run(&["settle"])?;
     host.click("#file-tree.new")?;
     host.click("MenuItem \"New in My files…\"")?;
-    host.click("MenuItem \"Folder\"")?;
+    host.click("ListBoxOption \"Folder\"")?;
     host.wait("TextInput \"Name\" value=\"Folder\" focused")?;
     host.run(&["key", "Enter"])?;
     host.run(&["wait", "not", "TextInput \"Name\""])?;
@@ -450,7 +450,7 @@ impl Host {
     fn adds(&mut self, label: &str) -> Result<(), String> {
         self.click("#file-tree.new")?;
         self.click("MenuItem \"New in My files…\"")?;
-        self.click("#picker.more")?;
+        self.click("#picker.search")?;
         self.run(&["type", label])?;
         self.click(&format!("ListBoxOption \"{label}\""))?;
         self.wait(&format!("TextInput \"Name\" value=\"{label}\" focused"))?;
@@ -472,10 +472,10 @@ impl Host {
         std::fs::write(&path, file).map_err(|error| error.to_string())?;
         self.click("#file-tree.new")?;
         self.click("MenuItem \"New in My files…\"")?;
-        self.wait("#picker.import")?;
+        self.wait("#picker.new.import")?;
         self.gesture(
             name,
-            &["upload", &path.to_string_lossy(), "#picker.import"],
+            &["upload", &path.to_string_lossy(), "#picker.new.import"],
             Some(&[&format!("TreeItem \"{folder}\"")]),
         )?;
         // Sealed at once and sent, so nothing of it is counted in what follows.
@@ -672,7 +672,7 @@ impl Host {
 
     fn add(&mut self, label: &str, metric: &str) -> Result<(), String> {
         self.click("#file-tree.new")?;
-        let item = format!("MenuItem \"{label}\"");
+        let item = format!("ListBoxOption \"{label}\"");
         self.wait(&item)?;
         let started = Instant::now();
         self.run(&["--no-settle", "click", &item])?;

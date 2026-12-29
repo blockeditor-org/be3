@@ -16,9 +16,10 @@ fn on_a_phone_a_back_gesture_moves_the_text_over_a_folder_that_goes_back_too() {
     host.run(&["tap", "TreeItem \"My files\""]);
     host.wait("#file-tree.back");
     host.click(NEW);
-    host.wait("MenuItem \"Text\"");
+    host.wait("#picker.search");
     host.pause(600);
-    host.run(&["tap", "MenuItem \"Text\""]);
+    let kind = kind_of_block(&mut host, "Text");
+    host.run(&["tap", &kind]);
     host.pause(600);
     host.wait("Pane \"Text\"");
 

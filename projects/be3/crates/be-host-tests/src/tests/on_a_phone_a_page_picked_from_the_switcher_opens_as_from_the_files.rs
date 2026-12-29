@@ -20,9 +20,10 @@ fn on_a_phone_a_page_picked_from_the_switcher_opens_as_from_the_files() {
     host.become_a_phone("390x844");
     for name in ["Text", "Canvas"] {
         open_add_to_my_files(&mut host);
-        host.wait("#picker.location");
+        host.wait("#picker.search");
         host.pause(600);
-        host.run(&["tap", &format!("MenuItem \"{name}\"")]);
+        let kind = kind_of_block(&mut host, name);
+        host.run(&["tap", &kind]);
         host.pause(600);
         host.wait(format!("Pane \"{name}\"").as_str());
         host.run(&["back"]);

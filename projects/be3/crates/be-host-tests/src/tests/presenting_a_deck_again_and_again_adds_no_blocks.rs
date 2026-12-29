@@ -5,9 +5,7 @@ fn presenting_a_deck_again_and_again_adds_no_blocks() {
     let mut host = HostTest::start(Options::default());
     add_to_my_files(&mut host, "Presentation");
     host.click("#presentation.add");
-    host.wait("#picker.slides");
-    host.click("MenuItem \"Title page\"");
-    host.gone("#picker.slides");
+    choose_type(&mut host, "Title page");
     host.wait("Slide 1 of 1");
     host.run(&["settle"]);
     let before = host.count("TreeItem ");

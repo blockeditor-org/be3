@@ -8,9 +8,10 @@ fn on_a_phone_the_files_wait_beneath_a_text_however_long_it_is_read() {
     let mut host = HostTest::start(Options::default());
     host.become_a_phone("390x844");
     open_add_to_my_files(&mut host);
-    host.wait("#picker.more");
+    host.wait("#picker.search");
     host.pause(600);
-    host.run(&["tap", "MenuItem \"Text\""]);
+    let kind = kind_of_block(&mut host, "Text");
+    host.run(&["tap", &kind]);
     host.pause(600);
     host.wait("Pane \"Text\"");
     show_at_once(&mut host, "left for the text");
