@@ -5163,8 +5163,17 @@ async fn apply(
                     && let Some(summary) = peer.known_summary(*block)
                 {
                     let parent = summary.parent;
+                    // What it lies in may be edited again, by which it was restored, though the
+                    // graph may have yet to hear so: a search passes over what lies in a workspace
+                    // that may only be viewed.
+                    let above = std::iter::successors(Some(summary), |below| {
+                        peer.known_summary(below.parent?.block()?)
+                    });
+                    let above: Vec<_> = above.take(be_block_keys::MAX_ANCESTRY).collect();
                     let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-                    held.graph.put(node_of(peer, &summary), summary.changed);
+                    for summary in above.iter().rev() {
+                        held.graph.put(node_of(peer, summary), summary.changed);
+                    }
                     held.graph.relist_around(*block, parent);
                 }
                 remember_head(peer, shared, *block);
