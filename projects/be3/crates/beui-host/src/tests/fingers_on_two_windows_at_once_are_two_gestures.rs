@@ -11,18 +11,25 @@ use crate::{WindowHandle, WindowId};
 fn fingers_on_two_windows_at_once_are_two_gestures() {
     let _root = crate::reactive::RootScope::new();
     let window = WindowId::next();
-    let taps = create_signal::<Vec<usize>>(Vec::new());
+    let taps = create_signal::<Vec<(WindowId, usize)>>(Vec::new());
     let document = build_node(move || {
-        on_finger_tap(move |fingers: usize| {
-            taps.update(|taps| taps.push(fingers));
-            true
-        });
+        // Each window's taps are heard by what asked for them in it alone.
+        let hears = move |window: WindowId| {
+            on_finger_tap(move |fingers: usize| {
+                taps.update(|taps| taps.push((window, fingers)));
+                true
+            });
+        };
+        hears(WindowId::MAIN);
         view! {
             <List spacing=0.0>
                 <Frame width=300.0 height=300.0 />
-                <Window id={window} size={vec2(300.0, 300.0)}>|_: WindowHandle|
-                    <Frame />
-                </Window>
+                <Window id={window} size={vec2(300.0, 300.0)}>|shown: WindowHandle| {
+                    hears(shown.id);
+                    view! {
+                        <Frame />
+                    }
+                }</Window>
             </List>
         }
     });
@@ -51,8 +58,13 @@ fn fingers_on_two_windows_at_once_are_two_gestures() {
     harness.frame_in(window, vec![touch(4, TouchPhase::End, there)]);
     harness.frame_in(window, vec![touch(3, TouchPhase::End, main)]);
     assert_eq!(
-        taps.get_untracked(),
-        vec![2],
-        "two fingers tapped in one window are a two-finger tap"
+        taps.take(),
+        [(window, 2)],
+        "two fingers tapped in one window are a two-finger tap there"
     );
+
+    // As a root tells it, whose camera had the fingers.
+    harness.frame_in(WindowId::MAIN, vec![Input::PointerMoved(main)]);
+    harness.frame_in(window, vec![Input::FingerTap(3)]);
+    assert_eq!(taps.take(), [(window, 3)]);
 }

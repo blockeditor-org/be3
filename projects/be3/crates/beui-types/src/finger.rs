@@ -18,8 +18,8 @@ pub enum FingerMoves {
     /// Any movement (a canvas, a drawing surface).
     All,
     /// A surface a pen draws on: any movement, and a finger draws there too while the user lets
-    /// fingers draw (`Preferences::canvas_touch`); otherwise fingers pass over it to pan and
-    /// zoom. A host is told where these surfaces are.
+    /// fingers draw (`Preferences::canvas_touch`); otherwise a finger does nothing there. A host is
+    /// told where these surfaces are.
     Draws,
 }
 

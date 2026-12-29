@@ -767,6 +767,8 @@ pub mod types {
         /// and only the overlays above those windows.
         pub marks: Vec<be_lib_geometry::Rect>,
         pub marks_painted: Vec<be_lib_geometry::Rect>,
+        /// Where the view has surfaces a pen draws on, and a finger only while the person lets
+        /// fingers draw (`preferences.canvas-touch`).
         pub drawing: Vec<be_lib_geometry::Rect>,
         pub claims: Vec<PressClaim>,
         /// Where a press leaves the keyboard with the app's view that has it (a tool bar in a view

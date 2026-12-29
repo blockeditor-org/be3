@@ -736,6 +736,7 @@ fn points_into_window(input: &Input) -> bool {
             | Input::PointerButton { .. }
             | Input::PointerLeft
             | Input::Touch { .. }
+            | Input::FingerTap(_)
             | Input::Pen { .. }
             | Input::Predicted(_)
             | Input::Scroll(_)

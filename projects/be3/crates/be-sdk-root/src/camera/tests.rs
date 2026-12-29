@@ -17,6 +17,8 @@ mod a_view_a_child_asks_for_on_the_way_is_the_one_it_ends_at;
 mod a_view_past_the_limits_shows_what_it_is_about;
 mod a_wheel_over_the_editors_sidebar_reaches_the_editor;
 mod a_zoom_command_is_glided_to_and_a_finger_stops_it;
+mod fingers_beside_a_pen_or_that_carry_something_do_not_tap;
+mod fingers_that_tap_while_a_child_holds_the_frame_are_told_to_the_child;
 mod fingers_that_zoom_past_a_limit_come_back_to_the_zoom_they_began_at;
 mod nothing_eases_for_a_person_who_wants_no_motion;
 mod several_fingers_that_tap_the_content_are_told_to_the_editor_and_move_nothing;
@@ -27,6 +29,7 @@ mod two_other_fingers_hold_the_zoom_anew;
 mod what_a_pen_presses_first_is_glided_to;
 mod what_a_placed_child_asks_moves_the_camera_placing_it;
 mod what_an_opening_editor_asks_for_is_there_at_once;
+mod with_canvas_touch_off_a_child_that_holds_the_frame_hears_its_fingers;
 mod with_canvas_touch_off_fingers_do_nothing_where_one_draws;
 
 /// The editor's screen: shown a point to a point at the window's top left, its content right
@@ -81,6 +84,7 @@ fn spec(pan: PanMode) -> CameraSpec {
             raster: 1.0,
             pan: PanMode::OneFinger,
         }],
+        edited: Vec::new(),
         layer: SCREEN,
         area: Rect::from_min_max(pos2(100.0, 0.0), pos2(800.0, 600.0)),
         reach: Rect::from_min_max(pos2(100.0, 0.0), pos2(800.0, 600.0)),
@@ -221,4 +225,39 @@ fn stand_still(cameras: &mut Cameras) -> Vec<f32> {
 /// The view the editor was told it shows at last.
 fn shown(cameras: &mut Cameras) -> Option<Rect> {
     cameras.take_placed().pop().map(|(_, _, view)| view.view)
+}
+
+/// The child, holding its placer's frame, with `drawn_on` where one draws in it.
+fn editing(drawn_on: Vec<Rect>) -> Edited {
+    Edited {
+        layer: CHILD,
+        raster: 1.0,
+        content: true,
+        drawn_on,
+    }
+}
+
+/// Two fingers land on `target`, `meanwhile` happens and they lift: the layers told that they
+/// tapped.
+fn tap(
+    cameras: &mut Cameras,
+    target: LayerId,
+    meanwhile: impl FnOnce(&mut Cameras),
+) -> Vec<LayerId> {
+    let at = |id: u64| pos2(340.0 + 60.0 * id as f32, 260.0);
+    let mut heard = Vec::new();
+    for id in [0, 1] {
+        heard.extend(route(
+            cameras,
+            target,
+            finger(id, TouchPhase::Start, at(id)),
+        ));
+    }
+    meanwhile(cameras);
+    for id in [0, 1] {
+        heard.extend(route(cameras, target, finger(id, TouchPhase::End, at(id))));
+    }
+    let taps = heard.into_iter();
+    let taps = taps.filter(|delivery| matches!(delivery.input, Input::FingerTap(2)));
+    taps.map(|delivery| delivery.target).collect()
 }

@@ -48,6 +48,8 @@ pub(crate) struct DockedTabs {
     windows: RefCell<HashMap<u64, beui::WindowId>>,
     /// Whether the host holds the dock (`heard_hosted`).
     held: Cell<bool>,
+    /// What several fingers that tap one of its views do, as in the editor's main view.
+    taps: RefCell<Option<Rc<dyn Fn(usize) -> bool>>>,
 }
 
 impl Default for DockedTabs {
@@ -62,6 +64,7 @@ impl Default for DockedTabs {
             asking: OwnedSignal::new(None),
             windows: RefCell::default(),
             held: Cell::new(false),
+            taps: RefCell::default(),
         }
     }
 }
@@ -118,6 +121,11 @@ impl DockedTabs {
                 *self.bars.borrow_mut() = Some(link);
             }
         }
+    }
+
+    /// Has `tap` hear several fingers that tap one of its views, each a window of its own.
+    pub(crate) fn hear_taps(&self, tap: impl Fn(usize) -> bool + 'static) {
+        self.taps.replace(Some(Rc::new(tap)));
     }
 
     pub(crate) fn hosting(&self, content: impl FnOnce() -> beui::NodeId + 'static) -> beui::NodeId {
@@ -356,6 +364,11 @@ pub(crate) fn DockedTabBody(tabs: Rc<DockedTabs>, tab: u64) -> NodeId {
     let node = create_signal(None);
     let window = beui::styled::use_window();
     let left = Rc::clone(&tabs);
+    let tapped = Rc::clone(&tabs);
+    on_finger_tap(move |fingers: usize| {
+        let tap = tapped.taps.borrow().clone();
+        tap.is_some_and(|tap| tap(fingers))
+    });
     create_effect(move || {
         revised.track();
         let panel = untrack(|| tabs.panel(TabId::new(tab), window));
