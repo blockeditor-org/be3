@@ -12,7 +12,7 @@ fn a_flush_counts_what_was_unsaved_as_it_answers_not_what_was_sent_after() {
     make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     wait_for_count(block, 0);
-    assert_eq!(flush(), 0);
+    assert_eq!(lost_now(), 0);
 
     let (done, answered) = std::sync::mpsc::channel();
     send(Command::Flush(crate::replies::expect(

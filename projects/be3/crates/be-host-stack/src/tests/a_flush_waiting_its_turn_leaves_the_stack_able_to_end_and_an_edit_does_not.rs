@@ -13,7 +13,7 @@ fn a_flush_waiting_its_turn_leaves_the_stack_able_to_end_and_an_edit_does_not() 
     make(block, CounterContent::CONTENT_TYPE);
     open(block, CounterContent::CONTENT_TYPE);
     wait_for_count(block, 0);
-    assert_eq!(flush(), 0);
+    assert_eq!(lost_now(), 0);
     assert!(could_end_now(), "the stack is settled with nothing unsaved");
 
     // The worker takes no command while the device's storage is held.
@@ -28,6 +28,6 @@ fn a_flush_waiting_its_turn_leaves_the_stack_able_to_end_and_an_edit_does_not() 
 
     worker::hold_saves(false);
     wait_for_count(block, 2);
-    assert_eq!(flush(), 0);
+    assert_eq!(lost_now(), 0);
     assert!(could_end_now(), "the edit is kept and the flush done");
 }
