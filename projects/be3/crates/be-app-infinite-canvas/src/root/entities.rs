@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 use super::paint::drawn_bounds;
 use super::stand_in::StandIn;
-use crate::geometry::{WorldRect, entity_bounds};
+use crate::geometry::WorldRect;
 use be_type_infinite_canvas::CanvasContent;
 
 /// The ids a caller holds, such as those selected.
