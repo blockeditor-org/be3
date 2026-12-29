@@ -162,14 +162,14 @@ pub fn decode_value<T: for<'a> Decode<'a>>(value: &[u8]) -> Option<T> {
 /// What a block says of itself, by key (`MetaKey`). New data is a new key, never a field: an older
 /// build keeps each entry whose key it does not know, and would drop a field.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
-#[schema(unfrozen, drops_unknown = "what is new is a key, never a field")]
+#[schema(frozen, drops_unknown = "what is new is a key, never a field")]
 pub struct BlockMetadata {
     pub defined: Entries,
     pub derived: Entries,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
-#[schema(unfrozen, drops_unknown = "it is made again from the content")]
+#[schema(frozen, drops_unknown = "it is made again from the content")]
 pub struct Thumbhash {
     pub hash: Vec<u8>,
     pub width: u32,
@@ -177,7 +177,7 @@ pub struct Thumbhash {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[schema(frozen)]
 pub struct Artifact {
     pub source: BlockRef,
     pub source_type: Uuid,
@@ -190,7 +190,7 @@ pub struct Artifact {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
-#[schema(unfrozen, closed)]
+#[schema(frozen, closed)]
 pub enum DeletedFrom {
     Root,
     Block(Uuid),

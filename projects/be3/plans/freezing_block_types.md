@@ -48,7 +48,8 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
   announced (`Announcement`). `LogRedactions` and `LetGo` are frozen;
 - the app protocol, the server's protocol and presence. Builds refuse each other unless their build
   ids match. So nothing saved holds a type of theirs: it has a form of its own, but for what
-  is itself signed or sealed (`EscrowKey`), which is frozen where it is.
+  is itself signed or sealed (`EscrowKey`) and the letters in a mailbox (`Letter`), whose cases hold
+  only ids, text and sealed bytes: those are frozen where they are.
 
 ## What the history shows
 
@@ -74,7 +75,7 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
    snapshot and a `.block` fixture in be-tool-frozen, both from the same build. A text's language is blank for Markdown, which
    it means for good. Update
    projects/be3/guides/frozen_formats.md, and AGENTS.md: a plain list, written by hand, of what is
-   frozen, in place of "no format is frozen yet" (the user approves that edit).
+   frozen, in place of "no format is frozen yet" (the user approves that edit; drafted below).
    `KeyKind` is frozen closed: a key of a kind a build does not know has no label it could be
    opened by, and wherever one kind is told from the rest an unknown one would pass for the rest.
    How a saved part is named never gains a kind
@@ -95,6 +96,29 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
    does not know, though it is then no longer `Copy`: `CanvasStyle`, `CanvasTextStyle`, `CanvasGrid`,
    `CanvasTransform`, `CanvasPoint`, `CanvasPathPoint`, `CanvasBinding` and `CanvasPointsFrame`.
    Depends on: step 4.
+
+### Draft for AGENTS.md
+
+In place of "Ignore backward compatibility for data":
+
+> - Some data is frozen: every later build must read what an earlier one wrote
+>   (projects/be3/guides/frozen_formats.md). No update may lose it.
+>   - **Never changes:** how a value is encoded; how a key is derived from a recovery phrase or a
+>     link's code, and how bytes are sealed, signed and hashed; the shape of what is signed as a whole
+>     or names a row (`SignedBytes`, `Reduced`, the keys of the device's rows); the ids of fields,
+>     variants, metadata keys and block types; and the enums marked closed, such as the kinds of
+>     key. Another way of doing one of these is a new thing beside the old,
+>     which stays readable.
+>   - **Only gains fields and cases:** the documents of texts, folders and workspaces, the headers of
+>     images and files, commits, manifests, block metadata, access logs and signed logs, contacts and
+>     links in the account's block, letters, `.block` files, and the values in the device's rows. An
+>     agent's credentials too, which are JSON. A type marked `#[schema(gains_critical)]` gains only
+>     critical fields.
+>   - **Changes by a migration:** the tables of the server's `metadata.sqlite` and of a device's
+>     `be-refs.sqlite3` and `accounts.sqlite3`, each by a step in its `Database`.
+> - Everything else changes however a change needs, with no migrations and no fallbacks: every other
+>   block type, settings, the edits no commit holds yet, thumbnails, search indexes, and the
+>   protocols between builds.
 
 Right after the freeze:
 
