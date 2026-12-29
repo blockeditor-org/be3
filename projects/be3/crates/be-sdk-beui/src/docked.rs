@@ -177,7 +177,6 @@ impl DockedTabs {
             arranged: Cell::new(0),
             first: Cell::new(None),
             edited: OwnedTrigger::new(),
-            refused: Cell::new(false),
         });
         *self.link.borrow_mut() = Some(Rc::clone(&link));
         let menus = link.menus.handle();
@@ -429,7 +428,6 @@ struct ProtocolLink {
     first: Cell<Option<TabId>>,
     /// Fires once the dock changed its tree itself.
     edited: OwnedTrigger,
-    refused: Cell<bool>,
 }
 
 impl ProtocolLink {
@@ -537,9 +535,16 @@ impl ProtocolLink {
             before.surface_by_key(key).is_none().then_some(window.opens)
         };
         let was = self.keys.borrow();
-        let (put, gone) = own_edit(&held, &was, &keys, &state, anew, &empty, &opens);
+        let edit = |anew| {
+            let (put, gone) = own_edit(&held, &was, &keys, &state, anew, &empty, &opens);
+            self.host.edit_dock(put, gone)
+        };
+        // One refused would be refused from then on, as the next is made of the same tree.
+        let changed = edit(anew).or_else(|why| {
+            eprintln!("the dock is laid out anew, as a change of its layout was refused: {why:?}");
+            edit(true)
+        });
         drop(was);
-        let changed = self.host.edit_dock(put, gone);
         self.keys.replace(keys);
         self.worked
             .replace(Some((declaration.spec.clone(), self.host.dock_nodes())));
@@ -551,7 +556,6 @@ impl ProtocolLink {
         match changed {
             Ok(true) => self.edited.notify(),
             Ok(false) => {}
-            Err(why) if self.refused.replace(true) => _ = why,
             Err(why) => eprintln!("the dock's layout was not changed: {why:?}"),
         }
     }

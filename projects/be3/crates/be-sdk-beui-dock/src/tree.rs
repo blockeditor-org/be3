@@ -833,7 +833,8 @@ pub fn own_edit(
     let gone = gone.filter(|id| !kept.contains(id)).cloned().collect();
     if !anew && !held.is_empty() {
         // What the tree says that a dock does not, such as how many tabs of others are before one
-        // of its own, is no change.
+        // of its own, is no change. That a part moved is one, also where it did as the dock was
+        // read: a pane left alone in its split takes the place of that.
         let there: HashMap<&DockNodeId, &DockTreeNode> =
             held.iter().map(|node| (&node.id, node)).collect();
         let empty = |key: &str| match &there.get(&Part::Pane.id(key))?.kind {
@@ -845,7 +846,10 @@ pub fn own_edit(
         let before = own_nodes(&before, &was, Some(held), &empty, &|_| None);
         let before: HashMap<&DockNodeId, &DockTreeNode> =
             before.iter().map(|node| (&node.id, node)).collect();
-        put.retain(|node| before.get(&node.id) != Some(&node) || !there.contains_key(&node.id));
+        put.retain(|node| {
+            let stays = there.get(&node.id).map(|held| &held.parent) == Some(&node.parent);
+            !stays || before.get(&node.id) != Some(&node)
+        });
     }
     (put, gone)
 }
