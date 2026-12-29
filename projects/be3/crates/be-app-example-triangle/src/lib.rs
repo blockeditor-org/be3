@@ -1,7 +1,7 @@
 pub mod root;
 
 be_sdk::app!("../manifest.json", {
-    triangle => root::TriangleApp,
+    triangle => root::Triangle,
 });
 
 #[cfg(test)]

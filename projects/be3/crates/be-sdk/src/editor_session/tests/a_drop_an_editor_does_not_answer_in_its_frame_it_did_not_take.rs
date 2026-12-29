@@ -5,8 +5,8 @@ use be_sdk_api::shell_types::DragOver;
 /// once; one that answers is the only one heard.
 #[test]
 fn a_drop_an_editor_does_not_answer_in_its_frame_it_did_not_take() {
-    let host = EditorHost::new(Waker::default());
-    let mut session = EditorSession::adopt(EditorInstanceId(1), Box::new(Plain), host.clone());
+    let host = EditorHost::default();
+    let mut session = plain(&host);
     let mut answers = |dropped: bool, answer: Option<Rect>| {
         session.drag_heard(crate::DragHeard::Over(Some(DragOver {
             view: ViewId::MAIN,

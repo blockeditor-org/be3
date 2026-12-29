@@ -485,6 +485,7 @@ pub struct EditorHost {
     presenting: Rc<Cell<bool>>,
     on_canvas: Rc<Cell<bool>>,
     on_phone: Rc<Cell<bool>>,
+    visible: Rc<Cell<bool>>,
     child_details: Rc<RefCell<HashSet<ChildId>>>,
     child_focuses: Rc<RefCell<HashSet<ChildId>>>,
     /// Each view's menu, with the actions it names.
@@ -523,7 +524,6 @@ pub struct EditorHost {
     offers_share: OffersShare,
     page_origin: Rc<RefCell<String>>,
     module: Rc<RefCell<std::rc::Weak<crate::module::ModuleState>>>,
-    saved_settings: Rc<RefCell<Vec<u8>>>,
     pub(crate) docks: Rc<RefCell<crate::docks::Docks>>,
     /// The docks of the children it placed.
     pub(crate) child_docks: Rc<RefCell<be_sdk_api::ChildDocks>>,
@@ -1650,7 +1650,7 @@ impl EditorHost {
     /// since its projection takes all of its updates: none when it is held as another (block
     /// data can name a block of another type). The
     /// instance's own block is not shared here: the editors that show it share their whole
-    /// cache (`EditorCore::scaled`), and one made for another block must not take it over.
+    /// cache (`EditorCore::beside`), and one made for another block must not take it over.
     pub(crate) fn projection<C>(&self, block: Option<Uuid>) -> Option<crate::LiveContent<C>>
     where
         C: be_block_content::LiveEdit + Clone + Default + 'static,
@@ -1856,7 +1856,8 @@ impl EditorHost {
         self.say(|said| said.accepts_drag = accepted);
     }
 
-    pub(crate) fn set_instance(&self, instance: EditorInstanceId) {
+    /// As its session does; a test harness sets it for the views it shows.
+    pub fn set_instance(&self, instance: EditorInstanceId) {
         self.instance.set(Some(instance));
     }
 
@@ -2244,25 +2245,6 @@ impl EditorHost {
             .map(crate::Module::from_state)
     }
 
-    pub fn handle_views(&self, handler: Box<dyn crate::ViewHandler>) {
-        self.module()
-            .expect("an editor host belongs to a module before a handler registers")
-            .handle(handler);
-    }
-
-    pub fn handles_views(&self) -> bool {
-        self.module().is_some_and(|module| module.handles())
-    }
-
-    /// The settings stored on the artifact the editor was opened on, empty for any other.
-    pub fn saved_settings(&self) -> Vec<u8> {
-        self.saved_settings.borrow().clone()
-    }
-
-    pub(crate) fn set_saved_settings(&self, saved: Vec<u8>) {
-        *self.saved_settings.borrow_mut() = saved;
-    }
-
     /// Asks to close the artifact's settings the editor shows, storing `settings` on the artifact.
     pub fn apply_settings(&self, settings: Vec<u8>) {
         self.tell(ShellMessage::ApplySettings(settings));
@@ -2395,6 +2377,11 @@ impl EditorHost {
     pub(crate) fn on_phone(&self) -> bool {
         self.read();
         self.on_phone.get()
+    }
+
+    pub(crate) fn visible(&self) -> bool {
+        self.read();
+        self.visible.get()
     }
 
     pub fn present(&self, presenting: bool) {
@@ -2729,6 +2716,11 @@ impl EditorHost {
 
     pub fn set_on_phone(&self, on_phone: bool) {
         self.on_phone.set(on_phone);
+        self.changed();
+    }
+
+    pub(crate) fn set_visible(&self, visible: bool) {
+        self.visible.set(visible);
         self.changed();
     }
 

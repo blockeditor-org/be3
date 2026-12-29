@@ -8,7 +8,6 @@ fn a_window_opened_where_the_host_places_windows_is_the_hosts_own() {
     let pointer = Rc::new(Cell::new(None));
     let seen = Rc::clone(&pointer);
     let mut surface = launched(
-        &EditorHost::default(),
         Windowed::new(move |id| {
             let heard = Rc::clone(&heard);
             match id.view.is_main() {

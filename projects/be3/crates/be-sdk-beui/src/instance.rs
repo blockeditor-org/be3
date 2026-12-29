@@ -1,165 +1,290 @@
 use beui::reactive::Get;
 use beui::reactive::Set;
+use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::marker::PhantomData;
 use std::rc::Rc;
 
 use be_lib_stable_hash::HashMap;
 use be_sdk::{
-    EditorHost, EditorInstanceId, HostView, Instance, OpenArtifact, OpenExport, ParentView,
-    View as ShownView, ViewPlacement,
+    Artifact, EditorHost, EditorInstanceId, HostView, Opening, ParentView, View as ShownView,
+    ViewHandler, ViewPlacement,
 };
 use be_sdk_beui_platform_api::{Report, View};
 use beui::WindowId;
 use beui::native::Document;
-use beui::reactive::{NodeId, RenderFn};
+use beui::reactive::{NodeId, RenderFn, Scope};
 use beui::styled::WindowHandle;
-use uuid::Uuid;
 
 use crate::beui_frame::{self, BeuiFrame, FrameBar, FrameChrome};
 use crate::dialog::{AppDialog, DialogControl, SettingsDialog};
 use crate::docked::{DockedTabBody, DockedTabs};
-use crate::export::{ExportDialog, ExporterSettings};
+use crate::export::{ExportDialog, ExporterSettings, keep_made, missing, named};
+use crate::headless::Adopted;
 use crate::module::{Module, Shown};
 use crate::picking::Pickers;
-use crate::{Artifacts, BeuiRoot, Creation, Editor, OwnedEditor};
+use crate::{BeuiRoot, Creation, Editor, LiveExt, OpenExport, OwnedEditor};
 
 pub struct BeuiApp<A: BeuiRoot>(PhantomData<A>);
 
 impl<A: BeuiRoot> be_sdk::App for BeuiApp<A> {
-    fn open(host: EditorHost) -> Box<dyn Instance> {
-        Box::new(BeuiInstance::<A>::new(host))
+    fn open(opening: Opening) -> Box<dyn Any> {
+        Self::opened(opening, None).1
+    }
+
+    fn views(module: &be_sdk::Module) -> Box<dyn ViewHandler> {
+        crate::module::views(module)
     }
 }
 
-pub(crate) struct BeuiInstance<A: BeuiRoot> {
-    host: EditorHost,
-    parts: Rc<Parts<A>>,
-    shown: Option<(Rc<Module>, EditorInstanceId)>,
-    /// A host component's run (`BeuiRoot::host`), kept for as long as it is open.
-    hosting: Option<beui::reactive::Scope>,
+impl<A: BeuiRoot> BeuiApp<A> {
+    /// The editor `opening` opens, showing `adopted` if one is given, and what keeps it open.
+    pub(crate) fn opened(opening: Opening, adopted: Option<Adopted>) -> (Editor, Box<dyn Any>) {
+        let core = opening.editor();
+        if core.intrinsic_size().is_none() {
+            core.set_intrinsic_size(A::intrinsic_size());
+        }
+        match opening {
+            Opening::Editor(core)
+            | Opening::Join(core)
+            | Opening::Picker(core)
+            | Opening::Rename(core) => {
+                let (editor, preview, view) = match adopted {
+                    None => {
+                        let editor = OwnedEditor::of(core);
+                        let preview = editor.beside();
+                        (editor, preview, None)
+                    }
+                    Some(Adopted::Editor(editor, view)) => {
+                        let preview = editor.beside();
+                        (editor, preview, view)
+                    }
+                    Some(Adopted::Preview(preview)) => (preview.beside(), preview, None),
+                };
+                editor.set_exporters(Rc::from(A::exporters()));
+                let shows = Shows::Editor {
+                    preview,
+                    chrome: Rc::default(),
+                    view: RefCell::new(view),
+                };
+                Self::show(editor.editor(), Some(editor), shows)
+            }
+            Opening::Host(core) => {
+                let editor = OwnedEditor::of(core);
+                editor.set_exporters(Rc::from(A::exporters()));
+                run(editor, A::host)
+            }
+            Opening::Creation(core) => {
+                let creation = Creation::new(core);
+                creation.makes(A::create_block);
+                Self::show(creation.children(), None, Shows::Creation(creation))
+            }
+            Opening::Artifact(artifact) => {
+                let exporter = Self::exporter_of(&artifact);
+                let source = OwnedEditor::reading(artifact.editor().clone());
+                run(source, |source| keep_made(artifact, source, exporter))
+            }
+            Opening::ArtifactSettings(artifact) => {
+                Self::exporter_of(&artifact);
+                let source = OwnedEditor::reading(artifact.editor().clone());
+                Self::show(source.editor(), Some(source), Shows::Settings(artifact))
+            }
+            Opening::Export(core, open) => {
+                let source = OwnedEditor::reading(core);
+                source.set_exporters(Rc::from(A::exporters()));
+                Self::show(source.editor(), Some(source), Shows::Export(open))
+            }
+        }
+    }
+
+    /// The exporter that makes `artifact`, which describes it.
+    fn exporter_of(artifact: &Artifact) -> Option<crate::Exporter> {
+        let exporter = named(&A::exporters(), artifact.exporter());
+        let (describing, missing) = (exporter.clone(), missing(artifact.exporter()));
+        artifact.on_describe(move |settings| match &describing {
+            Some(exporter) => exporter.describe(settings),
+            None => Err(missing.clone()),
+        });
+        exporter
+    }
+
+    /// Has the app's views show `editor`, which `owned` holds, or what `shows` has does.
+    fn show(editor: Editor, owned: Option<OwnedEditor>, shows: Shows) -> (Editor, Box<dyn Any>) {
+        let host = editor.host();
+        let module = Module::of(&host).expect("an editor belongs to a module");
+        let instance = host.instance().expect("an editor is an instance");
+        let parts = Parts::<A> {
+            host,
+            editor,
+            shows,
+            dialog: Rc::default(),
+            dialog_control: Rc::default(),
+            docked: Rc::default(),
+            main_loads: crate::loading::Loads::default(),
+            preview_loads: crate::loading::Loads::of_preview(),
+            covers: Rc::default(),
+            root: PhantomData,
+        };
+        module.show(instance, Rc::new(parts));
+        let showing = Showing {
+            module,
+            instance,
+            _editor: owned,
+        };
+        (editor, Box::new(showing))
+    }
+}
+
+/// An editor the app's views show, until it is dropped.
+struct Showing {
+    module: Rc<Module>,
+    instance: EditorInstanceId,
+    _editor: Option<OwnedEditor>,
+}
+
+impl Drop for Showing {
+    fn drop(&mut self) {
+        self.module.hide(self.instance);
+    }
+}
+
+/// An editor nothing shows, and what it does.
+struct Running {
+    _scope: Rc<Scope>,
+    _editor: OwnedEditor,
+}
+
+/// Runs `work` on `editor`, which nothing shows, in a scope of its own.
+fn run(owned: OwnedEditor, work: impl FnOnce(Editor)) -> (Editor, Box<dyn Any>) {
+    let editor = owned.editor();
+    let scope = Rc::new(Scope::root());
+    let turns = Rc::downgrade(&scope);
+    editor.core().on_turn(move || {
+        if let Some(scope) = turns.upgrade() {
+            // Inside an entry, so the effects woken by what arrived run as it ends, as in a frame.
+            scope.run(|| editor.begin_frame());
+        }
+    });
+    scope.run(|| work(editor));
+    let running = Running {
+        _scope: scope,
+        _editor: owned,
+    };
+    (editor, Box::new(running))
 }
 
 struct Parts<A: BeuiRoot> {
     host: EditorHost,
+    editor: Editor,
+    shows: Shows,
+    /// The content of the dialog it shows, but for an editor.
     dialog: Rc<Cell<Option<beui::NodeId>>>,
     dialog_control: Rc<Cell<Option<DialogControl>>>,
-    settings: Rc<Cell<Option<beui::NodeId>>>,
-    settings_control: Rc<Cell<Option<DialogControl>>>,
-    scale: Rc<Cell<crate::PointScale>>,
-    views: RefCell<Views<A>>,
-    generation: beui::reactive::OwnedSignal<u64>,
     docked: Rc<DockedTabs>,
     /// What the editor's frame, in every view that shows it, and the preview still wait for (`crate::loading::Loads`).
     main_loads: crate::loading::Loads,
     preview_loads: crate::loading::Loads,
     /// How far from the edges of each view its placer draws over it (`View::insets`).
     covers: Rc<RefCell<HashMap<be_sdk::ViewId, beui::reactive::Signal<beui::Sides>>>>,
-}
-
-struct Views<A: BeuiRoot> {
-    creating: bool,
-    chrome: Rc<BeuiFrame>,
-    view: Option<crate::headless::View>,
-    editor: Option<OwnedEditor>,
-    preview: Option<OwnedEditor>,
-    creation: Option<Creation>,
-    artifacts: Option<Artifacts>,
-    /// What the artifact instance keeps made (`connect_artifact`).
-    artifact_run: Option<crate::export::ArtifactRun>,
-    /// The Export dialog this instance draws, with an editor reading its block
-    /// (`connect_export`).
-    exporting: Option<(OpenExport, OwnedEditor)>,
     root: PhantomData<A>,
 }
 
-impl<A: BeuiRoot> Views<A> {
-    fn empty() -> Self {
-        Self {
-            creating: false,
-            chrome: Rc::default(),
-            editor: None,
-            preview: None,
-            creation: None,
-            artifacts: None,
-            artifact_run: None,
-            exporting: None,
-            view: None,
-            root: PhantomData,
-        }
-    }
+/// What the views of an instance show, by how it opened.
+enum Shows {
+    Editor {
+        preview: OwnedEditor,
+        chrome: Rc<BeuiFrame>,
+        /// A test's own view, in place of `BeuiRoot::View`, for the first window that shows it.
+        view: RefCell<Option<crate::headless::View>>,
+    },
+    Creation(Creation),
+    Settings(Artifact),
+    /// The Export dialog, of the block the editor reads.
+    Export(OpenExport),
 }
 
 impl<A: BeuiRoot> Parts<A> {
-    fn rebuild(&self) {
-        self.generation
-            .handle()
-            .update(|generation| *generation += 1);
+    /// The dialog `body` shows, in the frame its host gives it.
+    fn dialog(&self, body: impl Fn() -> NodeId + 'static) -> RenderFn<WindowHandle, NodeId> {
+        let dialog = Rc::clone(&self.dialog);
+        let control = Rc::clone(&self.dialog_control);
+        let host = self.host.clone();
+        let body = Rc::new(body);
+        RenderFn::new(move |_: WindowHandle| {
+            let (host, control, body) = (host.clone(), Rc::clone(&control), Rc::clone(&body));
+            let node = beui::reactive::view! {
+                <beui::styled::Root clear_color=beui::styled::ColorRole::Surface>
+                    <AppDialog host control>|| { body() }</AppDialog>
+                </beui::styled::Root>
+            }
+            .child();
+            dialog.set(Some(node));
+            node
+        })
     }
 
-    fn frame_content(&self, docked: bool) -> RenderFn<WindowHandle, NodeId> {
-        let mut views = self.views.borrow_mut();
-        if let Some((open, source)) = &views.exporting {
-            let (open, source) = (open.clone(), source.editor());
-            let dialog = Rc::clone(&self.dialog);
-            let control = Rc::clone(&self.dialog_control);
-            let host = self.host.clone();
-            return RenderFn::new(move |_: WindowHandle| {
-                let open = open.clone();
-                let host = host.clone();
-                let control = Rc::clone(&control);
-                let exporter = crate::export::named(&A::exporters(), &open.request.exporter);
-                let node = beui::reactive::view! {
-                    <beui::styled::Root clear_color=beui::styled::ColorRole::Surface>
-                        <AppDialog host={host.clone()} control>|| {
-                            let (host, open, exporter) =
-                                (host.clone(), open.clone(), exporter.clone());
+    fn export_dialog(&self, open: &OpenExport) -> RenderFn<WindowHandle, NodeId> {
+        let (host, source, open) = (self.host.clone(), self.editor, open.clone());
+        let exporter = named(&A::exporters(), &open.request.exporter);
+        self.dialog(move || {
+            let (host, open, exporter) = (host.clone(), open.clone(), exporter.clone());
+            beui::reactive::view! {
+                <ExportDialog host source exporter open />
+            }
+        })
+    }
+
+    fn creation_dialog(&self, creation: &Creation) -> RenderFn<WindowHandle, NodeId> {
+        let creation = creation.clone();
+        self.dialog(move || {
+            let creation = creation.clone();
+            let children = creation.children();
+            beui::reactive::view! {
+                <beui::styled::Layers>
+                    <A::Creation creation />
+                    <Pickers editor=children />
+                </beui::styled::Layers>
+            }
+        })
+    }
+
+    fn settings_dialog(&self, artifact: &Artifact) -> RenderFn<WindowHandle, NodeId> {
+        let artifact = artifact.clone();
+        self.dialog(move || {
+            let (outer, inner) = (artifact.clone(), artifact.clone());
+            beui::reactive::view! {
+                <SettingsDialog artifact={outer}>|| {
+                    let artifact = inner.clone();
+                    let value = artifact.settings().signal();
+                    match named(&A::exporters(), artifact.exporter()) {
+                        Some(exporter) => {
+                            let edit = beui::reactive::Callback::new(move |data: Vec<u8>| {
+                                artifact.set_settings(data);
+                            });
                             beui::reactive::view! {
-                                <ExportDialog host source exporter open />
+                                <ExporterSettings exporter value edit />
                             }
-                        }</AppDialog>
-                    </beui::styled::Root>
-                }
-                .child();
-                dialog.set(Some(node));
-                node
-            });
-        }
-        if views.creating {
-            let Some(creation) = views.creation.clone() else {
-                return empty();
-            };
-            let dialog = Rc::clone(&self.dialog);
-            let control = Rc::clone(&self.dialog_control);
-            let host = self.host.clone();
-            return RenderFn::new(move |_: WindowHandle| {
-                let creation = creation.clone();
-                let host = host.clone();
-                let control = Rc::clone(&control);
-                let node = beui::reactive::view! {
-                    <beui::styled::Root clear_color=beui::styled::ColorRole::Surface>
-                        <AppDialog host control>|| {
-                            let creation = creation.clone();
-                            let children = creation.children();
-                            beui::reactive::view! {
-                                <beui::styled::Layers>
-                                    <A::Creation creation />
-                                    <Pickers editor=children />
-                                </beui::styled::Layers>
-                            }
-                        }</AppDialog>
-                    </beui::styled::Root>
-                }
-                .child();
-                dialog.set(Some(node));
-                node
-            });
-        }
-        let Some(editor) = views.editor.as_deref().copied() else {
-            return empty();
-        };
-        let custom = Rc::new(RefCell::new(views.view.take()));
-        let chrome = Rc::clone(&views.chrome);
+                        }
+                        None => beui::reactive::view! {
+                            <beui::styled::Text style=beui::styled::TextStyle::CAPTION>
+                                "This editor no longer makes this artifact."
+                            </beui::styled::Text>
+                        },
+                    }
+                }</SettingsDialog>
+            }
+        })
+    }
+
+    fn frame_content(
+        &self,
+        chrome: &Rc<BeuiFrame>,
+        view: &RefCell<Option<crate::headless::View>>,
+        docked: bool,
+    ) -> RenderFn<WindowHandle, NodeId> {
+        let editor = self.editor;
+        let custom = Rc::new(RefCell::new(view.borrow_mut().take()));
+        let chrome = Rc::clone(chrome);
         let tabs = Rc::clone(&self.docked);
         let host = self.host.clone();
         let loads = self.main_loads.clone();
@@ -210,10 +335,7 @@ impl<A: BeuiRoot> Parts<A> {
         })
     }
 
-    fn preview_content(&self) -> RenderFn<WindowHandle, NodeId> {
-        let Some(editor) = self.views.borrow().preview.as_deref().copied() else {
-            return empty();
-        };
+    fn preview_content(&self, editor: Editor) -> RenderFn<WindowHandle, NodeId> {
         let loads = self.preview_loads.clone();
         RenderFn::new(move |_: WindowHandle| {
             beui::reactive::provide_context(loads.clone());
@@ -245,9 +367,7 @@ impl<A: BeuiRoot> Parts<A> {
     }
 
     fn display_content(&self, display: u32) -> RenderFn<WindowHandle, NodeId> {
-        let Some(editor) = self.views.borrow().editor.as_deref().copied() else {
-            return empty();
-        };
+        let editor = self.editor;
         RenderFn::new(move |_: WindowHandle| {
             let shown = editor.shown_on_displays();
             beui::reactive::view! {
@@ -287,70 +407,21 @@ impl<A: BeuiRoot> Parts<A> {
         }
     }
 
-    fn settings_content(&self) -> RenderFn<WindowHandle, NodeId> {
-        let Some(artifacts) = self.views.borrow().artifacts.clone() else {
-            return empty();
-        };
-        let settings = Rc::clone(&self.settings);
-        let control = Rc::clone(&self.settings_control);
-        let host = self.host.clone();
-        RenderFn::new(move |_: WindowHandle| {
-            let artifacts = artifacts.clone();
-            let host = host.clone();
-            let control = Rc::clone(&control);
-            let node = beui::reactive::view! {
-                <beui::styled::Root clear_color=beui::styled::ColorRole::Surface>
-                    <AppDialog host control>|| {
-                        let outer = artifacts.clone();
-                        let inner = artifacts.clone();
-                        beui::reactive::view! {
-                            <SettingsDialog artifacts={outer}>|| {
-                                let artifacts = inner.clone();
-                                let settings = artifacts.settings();
-                                let value = beui::reactive::create_memo(move || settings.get());
-                                let edit = beui::reactive::Callback::new(move |data: Vec<u8>| {
-                                    artifacts.edit_settings(&data);
-                                });
-                                match crate::export::named(&A::exporters(), inner.exporter()) {
-                                    Some(exporter) => beui::reactive::view! {
-                                        <ExporterSettings exporter value edit />
-                                    },
-                                    None => beui::reactive::view! {
-                                        <beui::styled::Text style=beui::styled::TextStyle::CAPTION>
-                                            "This editor no longer makes this artifact."
-                                        </beui::styled::Text>
-                                    },
-                                }
-                            }</SettingsDialog>
-                        }
-                    }</AppDialog>
-                </beui::styled::Root>
-            }
-            .child();
-            settings.set(Some(node));
-            node
-        })
-    }
-
     fn frame_report(
         &self,
+        chrome: &BeuiFrame,
         view: &View,
         context: &beui::native::Context,
         document: &mut Document,
         window: WindowId,
     ) -> (Report, bool) {
-        let views = self.views.borrow();
-        let editor = views.editor.as_deref().copied();
-        if let Some(editor) = &editor {
-            editor.end_frame(document, window);
-            editor.fit_intrinsic(document, context);
-        }
+        self.editor.end_frame(document, window);
+        self.editor.fit_intrinsic(document, context);
         self.docked.measure_bars(document, context);
         let fitted = document.fitted_window_size(window);
         let rect = beui::Rect::from_min_size(beui::Pos2::ZERO, fitted.unwrap_or(view.size));
         let report = Report {
-            content: views
-                .chrome
+            content: chrome
                 .content()
                 .and_then(|content| document.node_rect(content)),
             painted: vec![rect],
@@ -366,23 +437,21 @@ impl<A: BeuiRoot> Parts<A> {
                 .collect(),
             keeps_focus: document.press_keeps_focus(window),
             fitted,
-            shows_through: shows_through(editor.as_ref()),
+            shows_through: shows_through(self.editor),
             loading: false,
         };
-        (report, views.chrome.exit().take())
+        (report, chrome.exit().take())
     }
 }
 
 /// Has `editor` take in what came, inside the document, as its callbacks change what it shows.
-fn take_turn(editor: Option<&crate::Editor>, document: &mut Document) {
-    if let Some(editor) = editor {
-        beui::native::with_reactive_scope(document, || editor.begin_frame());
-    }
+fn take_turn(editor: Editor, document: &mut Document) {
+    beui::native::with_reactive_scope(document, || editor.begin_frame());
 }
 
 /// An editor that took its placer's frame shows the placer's world around its content.
-fn shows_through(editor: Option<&crate::Editor>) -> bool {
-    editor.is_some_and(|editor| editor.placed_content().current().is_some())
+fn shows_through(editor: Editor) -> bool {
+    editor.placed_content().current().is_some()
 }
 
 fn steer(document: &mut Document, control: Option<DialogControl>, host: &EditorHost, view: &View) {
@@ -429,30 +498,42 @@ impl<A: BeuiRoot> Shown for Parts<A> {
         &self.host
     }
 
-    fn generation(&self) -> u64 {
-        self.generation.get()
-    }
-
     fn docked_key(&self, docked: bool) -> bool {
         self.docked.key(docked)
     }
 
     fn content(&self, view: ShownView, docked: bool) -> RenderFn<WindowHandle, NodeId> {
-        match view.placement {
-            ViewPlacement::Parent(ParentView::Main) => {
-                self.clear_of_covers(view.id, self.frame_content(docked))
-            }
-            ViewPlacement::Parent(ParentView::Preview) => self.preview_content(),
-            ViewPlacement::Parent(ParentView::ArtifactSettings) => self.settings_content(),
-            ViewPlacement::Host(HostView::Display(display)) => self.display_content(display),
-            ViewPlacement::Dock => self.clear_of_covers(view.id, self.tab_content(view.id.0)),
-            ViewPlacement::Host(HostView::Window) | ViewPlacement::Anchored => empty(),
-        }
+        let main = view.placement == ViewPlacement::Parent(ParentView::Main);
+        let settings = view.placement == ViewPlacement::Parent(ParentView::ArtifactSettings);
+        let shown = match &self.shows {
+            Shows::Editor {
+                preview,
+                chrome,
+                view: custom,
+                ..
+            } => match view.placement {
+                ViewPlacement::Parent(ParentView::Main) => {
+                    self.frame_content(chrome, custom, docked)
+                }
+                ViewPlacement::Parent(ParentView::Preview) => {
+                    return self.preview_content(preview.editor());
+                }
+                ViewPlacement::Host(HostView::Display(display)) => {
+                    return self.display_content(display);
+                }
+                ViewPlacement::Dock => self.tab_content(view.id.0),
+                _ => return empty(),
+            },
+            Shows::Creation(creation) if main => self.creation_dialog(creation),
+            Shows::Export(open) if main => self.export_dialog(open),
+            Shows::Settings(artifact) if settings => return self.settings_dialog(artifact),
+            _ => return empty(),
+        };
+        self.clear_of_covers(view.id, shown)
     }
 
     fn fit(&self) -> beui::native::WindowFit {
-        let editor = self.views.borrow().editor.as_deref().copied();
-        editor.map_or(beui::native::WindowFit::Content, |editor| editor.fitted())
+        self.editor.fitted()
     }
 
     fn window_id(&self, view: ShownView) -> Option<WindowId> {
@@ -463,42 +544,33 @@ impl<A: BeuiRoot> Shown for Parts<A> {
     }
 
     fn floated(&self, document: &mut Document, window: WindowId, size: beui::Vec2) -> Report {
-        let editor = self.views.borrow().editor.as_deref().copied();
-        if let Some(editor) = &editor {
-            editor.end_frame(document, window);
-        }
+        self.editor.end_frame(document, window);
         Report {
-            shows_through: shows_through(editor.as_ref()),
+            shows_through: shows_through(self.editor),
             ..Self::window_report(size, document, window)
         }
     }
 
     fn before(&self, view: &View, document: &mut Document) {
-        self.scale.set(crate::PointScale {
-            ratio: view.ratio,
-            pixels_per_point: view.pixels_per_point(),
-        });
         let cover = self.covers.borrow().get(&view.id.view).copied();
         if let Some(cover) = cover.filter(|cover| cover.get_untracked() != view.insets) {
             beui::native::with_reactive_scope(document, || cover.set(view.insets));
         }
-        let views = self.views.borrow();
+        let Shows::Editor {
+            preview, chrome, ..
+        } = &self.shows
+        else {
+            steer(document, self.dialog_control.get(), &self.host, view);
+            return take_turn(self.editor, document);
+        };
+        self.editor.core().set_scale(crate::PointScale {
+            ratio: view.ratio,
+            pixels_per_point: view.pixels_per_point(),
+        });
         match view.placement {
-            ViewPlacement::Parent(ParentView::Main) if views.exporting.is_some() => {
-                steer(document, self.dialog_control.get(), &self.host, view);
-                if let Some((_, source)) = &views.exporting {
-                    source.begin_frame();
-                }
-            }
-            ViewPlacement::Parent(ParentView::Main) if views.creating => {
-                steer(document, self.dialog_control.get(), &self.host, view);
-                if let Some(creation) = &views.creation {
-                    creation.begin_frame();
-                }
-            }
             ViewPlacement::Parent(ParentView::Main) => {
                 let spec = &view.spec;
-                views.chrome.bar().set(FrameBar {
+                chrome.bar().set(FrameBar {
                     shown: view.chrome_drawn() && (spec.top_bar.shown() || spec.content.is_some()),
                     framed: view.chrome_drawn(),
                     closable: spec.content.is_some(),
@@ -506,28 +578,18 @@ impl<A: BeuiRoot> Shown for Parts<A> {
                 });
                 let picks = self.host.take_menu_picks(be_sdk::ViewId::MAIN);
                 if !picks.is_empty() {
-                    let menu = views.chrome.menu();
+                    let menu = chrome.menu();
                     beui::native::with_reactive_scope(document, || {
                         for id in &picks {
                             beui_frame::run_menu_pick(&menu, id);
                         }
                     });
                 }
-                take_turn(views.editor.as_deref(), document);
+                take_turn(self.editor, document);
             }
-            ViewPlacement::Parent(ParentView::Preview) => {
-                take_turn(views.preview.as_deref(), document);
-            }
-            ViewPlacement::Dock => take_turn(views.editor.as_deref(), document),
-            ViewPlacement::Host(_) | ViewPlacement::Anchored => {}
-            ViewPlacement::Parent(ParentView::ArtifactSettings) => {
-                if let Some(artifacts) = views.artifacts.as_ref() {
-                    beui::native::with_reactive_scope(document, || {
-                        artifacts.receive_settings(&self.host.saved_settings());
-                    });
-                }
-                steer(document, self.settings_control.get(), &self.host, view);
-            }
+            ViewPlacement::Parent(ParentView::Preview) => take_turn(preview.editor(), document),
+            ViewPlacement::Dock => take_turn(self.editor, document),
+            _ => {}
         }
     }
 
@@ -538,26 +600,22 @@ impl<A: BeuiRoot> Shown for Parts<A> {
         document: &mut Document,
         window: WindowId,
     ) -> Report {
-        let creating = self.views.borrow().creating;
-        let exporting = self.views.borrow().exporting.is_some();
-        match view.placement {
-            ViewPlacement::Parent(ParentView::Main) if creating || exporting => {
-                if let Some(creation) = &self.views.borrow().creation {
-                    creation.children().end_frame(document, window);
-                }
-                if let Some((_, source)) = &self.views.borrow().exporting {
-                    source.end_frame(document, window);
-                }
-                if self.dialog_control.get().is_some() {
-                    context.text_input().want_keyboard();
-                }
-                Report {
-                    content: measured(document, context, self.dialog.get(), view.size.x),
-                    ..Report::default()
-                }
+        let Shows::Editor {
+            preview, chrome, ..
+        } = &self.shows
+        else {
+            self.editor.end_frame(document, window);
+            if self.dialog_control.get().is_some() {
+                context.text_input().want_keyboard();
             }
+            return Report {
+                content: measured(document, context, self.dialog.get(), view.size.x),
+                ..Report::default()
+            };
+        };
+        match view.placement {
             ViewPlacement::Parent(ParentView::Main) => {
-                let (report, exit) = self.frame_report(view, context, document, window);
+                let (report, exit) = self.frame_report(chrome, view, context, document, window);
                 if exit {
                     self.host.leave_frame();
                 }
@@ -567,273 +625,24 @@ impl<A: BeuiRoot> Shown for Parts<A> {
                 }
             }
             ViewPlacement::Parent(ParentView::Preview) => {
-                if let Some(editor) = self.views.borrow().preview.as_deref() {
-                    editor.end_frame(document, window);
-                }
+                preview.end_frame(document, window);
                 Report {
                     loading: self.preview_loads.loading(document, window),
                     ..Report::default()
                 }
             }
-            ViewPlacement::Anchored => Report::default(),
             ViewPlacement::Host(_) | ViewPlacement::Dock => {
-                let editor = self.views.borrow().editor.as_deref().copied();
-                if let Some(editor) = &editor {
-                    editor.end_frame(document, window);
-                }
+                self.editor.end_frame(document, window);
                 Report {
                     loading: self.main_loads.loading(document, window),
-                    shows_through: shows_through(editor.as_ref()),
+                    shows_through: shows_through(self.editor),
                     ..Self::window_report(view.size, document, window)
                 }
             }
-            ViewPlacement::Parent(ParentView::ArtifactSettings) => {
-                context.text_input().want_keyboard();
-                Report {
-                    content: measured(document, context, self.settings.get(), view.size.x),
-                    ..Report::default()
-                }
+            ViewPlacement::Anchored | ViewPlacement::Parent(ParentView::ArtifactSettings) => {
+                Report::default()
             }
         }
-    }
-}
-
-impl<A: BeuiRoot> BeuiInstance<A> {
-    pub(crate) fn adopting(adopted: crate::headless::Adopted) -> Self {
-        let instance = Self::new(adopted.host());
-        {
-            let mut views = instance.parts.views.borrow_mut();
-            match adopted {
-                crate::headless::Adopted::Editor(editor, view) => {
-                    views.editor = Some(editor);
-                    views.view = view;
-                }
-                crate::headless::Adopted::Preview(editor) => views.preview = Some(editor),
-                crate::headless::Adopted::Creation(creation) => views.creation = Some(creation),
-                crate::headless::Adopted::Artifacts(artifacts) => {
-                    views.artifacts = Some(artifacts);
-                }
-            }
-        }
-        instance
-    }
-
-    pub(crate) fn editor(&self) -> Option<Editor> {
-        self.parts.views.borrow().editor.as_deref().copied()
-    }
-
-    fn new(host: EditorHost) -> Self {
-        Self {
-            parts: Rc::new(Parts {
-                host: host.clone(),
-                dialog: Rc::default(),
-                dialog_control: Rc::default(),
-                settings: Rc::default(),
-                settings_control: Rc::default(),
-                scale: Rc::default(),
-                covers: Rc::default(),
-                views: RefCell::new(Views::empty()),
-                generation: beui::reactive::OwnedSignal::new(0),
-                docked: Rc::default(),
-                main_loads: crate::loading::Loads::default(),
-                preview_loads: crate::loading::Loads::of_preview(),
-            }),
-            host,
-            shown: None,
-            hosting: None,
-        }
-    }
-}
-
-impl<A: BeuiRoot> Drop for BeuiInstance<A> {
-    fn drop(&mut self) {
-        if let Some((module, instance)) = self.shown.take() {
-            module.hide(instance);
-        }
-    }
-}
-
-impl<A: BeuiRoot> Instance for BeuiInstance<A> {
-    fn connect(&mut self, block_id: Uuid) {
-        let mut views = self.parts.views.borrow_mut();
-        let fresh = |editor: &Option<OwnedEditor>| {
-            editor
-                .as_ref()
-                .is_none_or(|editor| editor.block_id() != block_id)
-        };
-        let contents = [&views.editor, &views.preview]
-            .into_iter()
-            .flatten()
-            .find(|editor| editor.block_id() == block_id)
-            .map(OwnedEditor::contents)
-            .unwrap_or_default();
-        let scaled = |host: EditorHost| {
-            OwnedEditor::scaled(
-                host,
-                block_id,
-                Rc::clone(&self.parts.scale),
-                Rc::clone(&contents),
-            )
-        };
-        let mut rebuilt = false;
-        if fresh(&views.editor) {
-            views.editor = Some(scaled(self.host.clone()));
-            views.view = None;
-            views.chrome = Rc::default();
-            rebuilt = true;
-        }
-        if fresh(&views.preview) {
-            views.preview = Some(scaled(self.host.clone()));
-            rebuilt = true;
-        }
-        if let Some(editor) = &views.editor {
-            editor.set_exporters(Rc::from(A::exporters()));
-        }
-        drop(views);
-        if rebuilt {
-            self.parts.rebuild();
-        }
-    }
-
-    fn connect_host(&mut self, block_id: Uuid) {
-        self.connect(block_id);
-        let Some(editor) = self.parts.views.borrow().editor.as_deref().copied() else {
-            return;
-        };
-        let scope = beui::reactive::Scope::root();
-        scope.run(|| A::host(editor));
-        self.hosting = Some(scope);
-    }
-
-    fn pass(&mut self) {
-        if let Some(run) = &self.parts.views.borrow().artifact_run {
-            run.pass();
-        }
-        let Some(scope) = &self.hosting else {
-            return;
-        };
-        let Some(editor) = self.parts.views.borrow().editor.as_deref().copied() else {
-            return;
-        };
-        // Inside an entry, so the effects woken by what arrived run as it ends, as in a frame.
-        scope.run(|| editor.begin_frame());
-    }
-
-    fn connect_creation(&mut self, template: String) {
-        let mut views = self.parts.views.borrow_mut();
-        views.creating = true;
-        let creation = views
-            .creation
-            .take()
-            .unwrap_or_else(|| Creation::for_template(self.host.clone(), template));
-        views.creation = Some(creation);
-        drop(views);
-        self.parts.rebuild();
-    }
-
-    fn create_block(&mut self) -> Result<Uuid, String> {
-        let views = self.parts.views.borrow();
-        let creation = views
-            .creation
-            .as_ref()
-            .ok_or("this editor is not creating a block")?;
-        A::create_block(creation)
-    }
-
-    fn connect_artifact(&mut self, artifact: OpenArtifact, data: &[u8]) {
-        self.connect_artifact_settings(artifact);
-        let mut views = self.parts.views.borrow_mut();
-        let run = views.artifacts.as_ref().map(|artifacts| {
-            let exporter = crate::export::named(&A::exporters(), artifacts.exporter());
-            crate::export::ArtifactRun::start(artifacts, exporter, data)
-        });
-        views.artifact_run = run;
-    }
-
-    fn connect_artifact_settings(&mut self, artifact: OpenArtifact) {
-        let mut views = self.parts.views.borrow_mut();
-        let artifacts = match views.artifacts.take() {
-            Some(artifacts) if *artifacts.artifact() == artifact => artifacts,
-            _ => Artifacts::new(self.host.clone(), artifact),
-        };
-        views.artifacts = Some(artifacts);
-    }
-
-    fn connect_export(&mut self, export: OpenExport) {
-        let mut views = self.parts.views.borrow_mut();
-        let source = OwnedEditor::reading(self.host.clone(), export.block_id);
-        source.set_exporters(Rc::from(A::exporters()));
-        views.exporting = Some((export, source));
-        drop(views);
-        self.parts.rebuild();
-    }
-
-    fn describe_artifact(&mut self, data: &[u8]) -> Result<String, String> {
-        let views = self.parts.views.borrow();
-        let artifacts = views
-            .artifacts
-            .as_ref()
-            .ok_or("this instance makes no artifact")?;
-        match crate::export::named(&A::exporters(), artifacts.exporter()) {
-            Some(exporter) => exporter.describe(data),
-            None => Err(format!(
-                "This editor has no exporter named \"{}\".",
-                artifacts.exporter()
-            )),
-        }
-    }
-
-    fn regenerate_artifact(&mut self, data: &[u8]) {
-        if let Some(artifacts) = &self.parts.views.borrow().artifacts {
-            artifacts.regenerate(data);
-        }
-    }
-
-    fn artifact_failure(&mut self) -> Option<String> {
-        self.parts
-            .views
-            .borrow()
-            .artifact_run
-            .as_ref()
-            .and_then(crate::export::ArtifactRun::failure)
-    }
-
-    fn poll_artifact(&mut self) -> Option<Result<(), String>> {
-        self.parts.views.borrow().artifacts.as_ref()?.poll()
-    }
-
-    fn intrinsic_size(&mut self) -> Option<beui::Vec2> {
-        let views = self.parts.views.borrow();
-        views
-            .editor
-            .as_deref()
-            .and_then(Editor::intrinsic_size)
-            .or_else(|| views.preview.as_deref().and_then(Editor::intrinsic_size))
-            .or_else(A::intrinsic_size)
-    }
-
-    fn resized(&mut self, size: beui::Vec2) {
-        if let Some(editor) = &self.parts.views.borrow().editor {
-            editor.report_resize(size);
-        }
-    }
-
-    fn presence_visible(&mut self, visible: bool) {
-        if let Some(editor) = &self.parts.views.borrow().editor {
-            editor.report_visible(visible);
-        }
-    }
-
-    fn open_view(&mut self, _view: ShownView) {
-        if self.shown.is_some() {
-            return;
-        }
-        let (Some(module), Some(instance)) = (Module::of(&self.host), self.host.instance()) else {
-            return;
-        };
-        let parts: Rc<dyn Shown> = self.parts.clone();
-        module.show(instance, parts, &self.host);
-        self.shown = Some((module, instance));
     }
 }
 

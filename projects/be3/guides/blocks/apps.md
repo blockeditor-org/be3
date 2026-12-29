@@ -216,21 +216,31 @@ The editor state over `EditorHost` is plain too (`be-sdk/src/editor_state.rs`):
 `EditorCore` (content cache, view state, peers, pan and zoom, reported sizes,
 placed children, and how it is shown, each value a `Live` in framework points, which
 `begin_frame` sets; it reads the host only while its `EditorHost::change_flag` is raised),
-`ArtifactsCore`, `CreationCore`, `SettingsLayers<R>` and `SettingsChangeLog`.
-be-sdk-beui's `Editor`, `Artifacts`, `Creation`, `Fitting` and
+`Artifact`, `CreationCore`, `SettingsLayers<R>` and `SettingsChangeLog`.
+be-sdk-beui's `Editor`, `Creation`, `Fitting` and
 `LayeredSettings` wrap them with signals; what needs beui (placing children,
 measuring, popovers, the settings walks, views) stays in be-sdk-beui.
+
+## How an app opens
+
+An app's entry point names an `App` (`be-sdk/src/app.rs`) for each editor its manifest declares.
+`App::open` is told what an editor opens as, an `Opening` with the object that kind has: the
+`EditorCore` of its block, a `CreationCore`, an `Artifact`. What it returns is kept until the editor
+closes, so an app that listens to something returns the subscriptions. An editor nothing shows (a
+host component, an artifact kept made) takes its turns as news comes (`EditorCore::on_turn`).
+`App::views` makes the one `ViewHandler` that draws the views of all the app's editors, as the first
+is shown; each `ShownView` names its editor. be-sdk-beui's `BeuiApp<A>` is the `App` of a `BeuiRoot`.
 
 ## The region driver
 
 `be_sdk::driver::Driver<R>` is the framework-neutral half of showing views: it
-implements `ViewHandler` for any `R: Regions` and is what a framework registers
-with `EditorHost::handle_views`. It keeps each view's `Surface` (size, age,
+implements `ViewHandler` for any `R: Regions` and is what a framework returns
+from `App::views`. It keeps each view's `Surface` (size, age,
 offset, reported damage, and on wasm the damage of recent presents so `paint`
 repaints only what the target's age needs), the `Frame` accounting (a stopped
 framework reports `Stopped` everywhere; window asks go on the instance's first
-shown view; only the keyboard's view carries `repaint_after`), and
-`HostServices` routed to the instance whose view last took input. A framework
+shown view; only the keyboard's view carries `repaint_after`), and which
+editor's view last took input, which the clipboard and the like go through. A framework
 implements `Regions` (`input`, `frame`, `framed`, `paint`, `anchored`); beui's
 is `ModuleRunner` in be-sdk-beui-platform. Anchored views, floated windows and
 scrims stay the framework's.

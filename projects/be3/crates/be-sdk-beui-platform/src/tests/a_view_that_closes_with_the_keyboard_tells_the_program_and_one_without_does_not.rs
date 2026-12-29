@@ -5,7 +5,7 @@ use super::*;
 #[test]
 fn a_view_that_closes_with_the_keyboard_tells_the_program_and_one_without_does_not() {
     let (program, events) = watched();
-    let mut surface = launched(&EditorHost::default(), program);
+    let mut surface = launched(program);
     let (main, side) = (whole(80.0, 60.0), preview());
     surface.frame(&[main.clone(), side.clone()]);
     assert_eq!(

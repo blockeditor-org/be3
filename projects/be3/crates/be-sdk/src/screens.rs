@@ -1,9 +1,9 @@
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::{
-    AnchorSpace, AnchoredPlacement, Catalog, DebugTemplate, EditorContext, EditorInstanceId,
-    EditorShown, HostTransform, HostView, LayoutCommit, MAX_COLLECTION_ITEMS, Opening, OpeningKind,
-    Pos2, Rect, ScreenId, ScreenLayout, ScreenPlacement, ScreenRequest, SurfaceSpec,
-    TemplateCategory, Vec2, ViewId, ViewPlacement, ViewRef, ViewportMetrics, WindowRequest,
+    AnchorSpace, AnchoredPlacement, Catalog, DebugTemplate, EditorInstanceId, EditorShown,
+    HostTransform, HostView, LayoutCommit, MAX_COLLECTION_ITEMS, Opening, Pos2, Rect, ScreenId,
+    ScreenLayout, ScreenPlacement, ScreenRequest, SurfaceSpec, TemplateCategory, Vec2, ViewId,
+    ViewPlacement, ViewRef, ViewportMetrics, WindowRequest,
 };
 use be_sdk_ui::{BlockCatalog, BlockTypeEntry, EditorEntry, TemplateEntry};
 use beui_lucide::Glyph;
@@ -17,15 +17,17 @@ use std::{
 use uuid::Uuid;
 
 use crate::{
-    Frame, Module, ShownView, Waker,
-    app::Anchored,
-    editor_session::{EditorSession, Open},
-    wire::Delivery,
+    Frame, Module, ShownView, Waker, app::Anchored, editor_session::EditorSession, wire::Delivery,
 };
 
-/// How an editor of this app is opened, and what its manifest says it can do
+/// An editor of this app: its `App`, and what its manifest says it can do
 /// (`EditorHost::capabilities`).
-pub(crate) type Opener = (Open, crate::EditorCapabilities);
+#[derive(Clone, Copy)]
+pub(crate) struct Opener {
+    pub(crate) open: fn(crate::Opening) -> Box<dyn std::any::Any>,
+    pub(crate) views: fn(&Module) -> Box<dyn crate::ViewHandler>,
+    pub(crate) capabilities: crate::EditorCapabilities,
+}
 
 pub(crate) struct Screens {
     sessions: HashMap<EditorInstanceId, EditorSession>,
@@ -153,6 +155,7 @@ impl Screens {
 
     pub(crate) fn adopt(&mut self, instance: EditorInstanceId, mut session: EditorSession) {
         session.join(&self.module);
+        self.marked_by(instance, &session.host().waker());
         self.sessions.insert(instance, session);
         self.touch_everything();
     }
@@ -189,9 +192,9 @@ impl Screens {
             self.open_windows(&region, &mut frame.asks, &mut opened);
             let hung = std::mem::take(&mut frame.anchored);
             self.anchor(&region, hung, &mut anchored);
-            if let Some(session) = self.sessions.get_mut(&region.instance) {
+            if let Some(session) = self.sessions.get_mut(&region.id().instance) {
                 framed.push((placement, session.finish(region.view.id, frame)));
-                self.ran(region.instance);
+                self.ran(region.id().instance);
             }
         }
         if refitted {
@@ -238,7 +241,7 @@ impl Screens {
         asks: &mut [WindowRequest],
         opened: &mut Vec<ScreenRequest>,
     ) {
-        let instance = region.instance;
+        let instance = region.id().instance;
         for ask in asks {
             match ask {
                 WindowRequest::Open(open) => {
@@ -284,7 +287,7 @@ impl Screens {
         else {
             return;
         };
-        let instance = region.instance;
+        let instance = region.id().instance;
         let mut kept: Vec<ViewId> = Vec::new();
         for anchored in hung.into_iter().take(MAX_COLLECTION_ITEMS) {
             let view = anchored.view;
@@ -375,10 +378,10 @@ impl Screens {
                 .iter()
                 .find(|held| held.request.screen == placement.screen)
                 .map(|held| held.placement);
-            if let Some(session) = self.sessions.get_mut(&region.instance) {
+            if let Some(session) = self.sessions.get_mut(&region.id().instance) {
                 session.set_anchored(region.view.id, anchored);
                 framed.push((placement, session.finish(region.view.id, frame)));
-                self.ran(region.instance);
+                self.ran(region.id().instance);
             }
         }
         framed
@@ -491,11 +494,10 @@ impl Screens {
         }
     }
 
-    fn open(&mut self, instance: EditorInstanceId, editor: Uuid) -> &mut EditorSession {
-        let openers = &self.openers;
+    /// Has `waker` mark `instance`, and wake the app unless it is in a step.
+    fn marked_by(&self, instance: EditorInstanceId, waker: &Waker) {
         let marks = Arc::clone(&self.dirty);
         let inner = self.waker.clone();
-        let waker = Waker::default();
         waker.install(move || {
             marks.editors().insert(instance);
             marks.woken.store(true, Ordering::SeqCst);
@@ -503,14 +505,25 @@ impl Screens {
                 inner.wake();
             }
         });
+    }
+
+    fn session_of(&mut self, instance: EditorInstanceId, editor: Uuid) -> &mut EditorSession {
+        let waker = Waker::default();
+        self.marked_by(instance, &waker);
+        let openers = &self.openers;
         let module = &self.module;
         self.sessions.entry(instance).or_insert_with(|| {
-            let (open, capabilities) = openers
+            let opener = openers
                 .iter()
                 .find(|(declared, _)| *declared == editor)
                 .map(|(_, opener)| *opener)
                 .unwrap_or_else(|| panic!("this app has no editor {editor}"));
-            EditorSession::joining(instance, waker, open, capabilities, module)
+            let host = crate::EditorHost::new(waker);
+            host.set_capabilities(opener.capabilities);
+            let (open, views) = (Box::new(opener.open), Box::new(opener.views));
+            let mut session = EditorSession::new(instance, host, open, views);
+            session.join(module);
+            session
         })
     }
 
@@ -717,47 +730,14 @@ impl Screens {
             kind,
             context,
         } = opening;
-        let session = self.open(instance, editor);
+        let session = self.session_of(instance, editor);
         session.set_block_types(block_types);
         session.set_client_id(client_id);
         session.set_settings_blocks(settings.into());
         session.set_account_id(account_id);
         session.set_organization_id(organization_id);
         session.set_offers_share(offers_share);
-        // Whether others see it is for an editor connected.
-        session.set_context(EditorContext {
-            presence: false,
-            ..context.clone()
-        });
-        match kind {
-            OpeningKind::Block(open) => {
-                session.set_view_block(open.view_block);
-                session.set_page_origin(open.page_origin);
-                session.set_host_palette(open.host_palette);
-                session.connect(open.block_id, open.block_type);
-            }
-            // A host component: the same session on its block, which the host never gives a
-            // screen, so it lays out and paints nothing.
-            OpeningKind::Host(open) => {
-                session.connect_host(open.block_id, open.block_type);
-            }
-            // A Join member: an editor on its block that is given no content, only the block's
-            // host channel.
-            OpeningKind::Join(open) => {
-                session.set_page_origin(open.page_origin);
-                session.set_host_palette(open.host_palette);
-                session.connect_join(open.block_id, open.block_type);
-            }
-            OpeningKind::Creation(open) => session.connect_creation(open.template),
-            OpeningKind::Picker(open) => session.connect_picker(open),
-            OpeningKind::Rename(open) => session.connect_rename(open),
-            OpeningKind::Artifact(open) => session.connect_artifact(open),
-            OpeningKind::ArtifactSettings(open) => {
-                session.connect_artifact_settings(open);
-            }
-            OpeningKind::Export(open) => session.connect_export(open),
-        }
-        session.set_context(context);
+        session.open(kind, context);
     }
 
     pub(crate) fn call(
@@ -810,31 +790,22 @@ impl Screens {
         let woken = self.dirty.editors().clone();
         let everything = std::mem::take(&mut self.reporting_everything);
         let reporting = std::mem::take(&mut self.reporting);
-        let mut passed = Vec::new();
         let mut owes = false;
         for (instance, session) in &mut self.sessions {
             if everything || reporting.contains(instance) || woken.contains(instance) {
                 session.outbound();
                 owes |= session.owes_report();
-                if session.hosting() {
-                    passed.push(*instance);
+                if session.unseen() {
+                    // One never drawn has no frame take its mark: its turn just did.
+                    self.dirty.editors().remove(instance);
                 }
             }
-        }
-        // A host component is never drawn, so no frame takes its mark: its pass just did.
-        let mut dirty = self.dirty.editors();
-        for instance in passed {
-            dirty.remove(&instance);
         }
         owes
     }
 
     pub(crate) fn get(&self, instance: EditorInstanceId) -> Option<&EditorSession> {
         self.sessions.get(&instance)
-    }
-
-    pub(crate) fn session(&mut self, instance: EditorInstanceId) -> Option<&mut EditorSession> {
-        self.sessions.get_mut(&instance)
     }
 
     fn screen(&self, screen: ScreenId) -> Option<(EditorInstanceId, ViewId)> {
@@ -1006,7 +977,7 @@ fn anchored_request(
     let pixels = |points: f32, density: f32| ((points * density).ceil() as u32).max(1);
     ScreenRequest {
         screen,
-        instance: region.instance,
+        instance: region.id().instance,
         view,
         placement: ViewPlacement::Anchored,
         metrics: ViewportMetrics {
@@ -1069,7 +1040,7 @@ fn opened_window(region: &ShownView, view: ViewId, screen: ScreenId, size: Vec2)
     let pixels = |points: f32| ((points * raster).round() as u32).max(1);
     ScreenRequest {
         screen,
-        instance: region.instance,
+        instance: region.id().instance,
         view,
         placement: ViewPlacement::Host(HostView::Window),
         metrics: ViewportMetrics {

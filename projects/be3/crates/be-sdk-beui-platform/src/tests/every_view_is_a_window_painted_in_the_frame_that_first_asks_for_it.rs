@@ -3,14 +3,11 @@ use super::*;
 #[test]
 fn every_view_is_a_window_painted_in_the_frame_that_first_asks_for_it() {
     let _root = RootScope::new();
-    let mut surface = launched(
-        &EditorHost::default(),
-        Windowed::new(|_| {
-            view! {
-                <styled::Frame fill=styled::ColorRole::Accent />
-            }
-        }),
-    );
+    let mut surface = launched(Windowed::new(|_| {
+        view! {
+            <styled::Frame fill=styled::ColorRole::Accent />
+        }
+    }));
     let frame = whole(40.0, 30.0);
     let mut preview = whole(20.0, 10.0);
     preview.view = be_sdk::View::PREVIEW;

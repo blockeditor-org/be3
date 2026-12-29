@@ -1,12 +1,11 @@
 use super::*;
 
 use be_sdk_beui::BlockParent;
-use be_sdk_test::{BeuiTest, HostCall};
+use be_sdk_test::HostCall;
 
 #[test]
 fn choosing_a_staged_game_copies_it_into_the_workspace() {
-    let creation = Creation::new(EditorHost::default());
-    let mut editor = BeuiTest::<DeterministicGameRoot>::creation(creation.clone());
+    let mut editor = creation_editor();
     editor.run();
 
     let asked = editor.take_requests();
@@ -42,8 +41,7 @@ fn choosing_a_staged_game_copies_it_into_the_workspace() {
     assert_eq!(editor.label("game.staged.0"), name);
     editor.click("game.staged.0");
 
-    let game = creation.create_block().unwrap();
-    editor.run();
+    let game = editor.commit_creation().unwrap();
 
     let store = editor.store();
     let module = store

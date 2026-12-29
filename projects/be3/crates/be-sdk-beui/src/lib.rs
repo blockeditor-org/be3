@@ -44,7 +44,7 @@ pub use content::{ContentProjection, DragHold, Lacking, OwnedContentProjection, 
 pub use docked::SavedDockLayout;
 pub use drags::Arrival;
 pub use editor::{
-    Artifacts, Creation, Editor, KindsAbove, OrganizationLayers, OwnHistory, OwnedEditor, SetKind,
+    Creation, Editor, KindsAbove, OrganizationLayers, OwnHistory, OwnedEditor, SetKind,
     ViewStateHandle,
 };
 pub use export::{ExportSettings, Exporter, ExporterOf, Made};
@@ -89,8 +89,10 @@ pub trait BeuiRoot: 'static {
             <beui::styled::Frame />
         }
     }
+    /// Makes the block, unless its component says how (`CreationCore::on_create`).
     fn create_block(creation: &Creation) -> Result<uuid::Uuid, String> {
-        creation.create_block()
+        let _ = creation;
+        Err("this editor does not create blocks".to_owned())
     }
     /// Runs a host component (the manifest's `hosts`, projects/be3/guides/apps/host_services.md, "Host
     /// components"), once, as it opens on its block, in a scope that lives as long as it does:
