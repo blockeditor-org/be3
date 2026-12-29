@@ -3383,8 +3383,8 @@ pub(super) fn named_block(peer: &Peer<Store>, block: Uuid) -> String {
 
 /// What the person is told as `now` lists blocks among the unsent edits that `before` did not: once
 /// of each, whatever else is set aside of it, and in one notice when several come together. What is
-/// damaged is told as it is found (`Drained::Unread`), and what an open block's app shows is told by
-/// that.
+/// damaged is told as it is found (`Drained::Unread`), and what an open block's app shows is told
+/// there.
 fn newly_aside(
     peer: &Peer<Store>,
     open: impl Fn(Uuid) -> bool,

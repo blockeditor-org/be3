@@ -917,8 +917,8 @@ sends it. `Peer::write` does both.
   `unsent` lists a row for each block a person knows, with those folded into
   their parent's and what was made in a block that waits into that block's
   (`UnsentEdit::made_in` counts it), and its Restore and Discard act on the whole
-  row. The first that goes there is told as a notice (`worker::first_aside`), and none after it while
-  any is listed: the menu's "Unsent edits" row counts them. A company's timer goes by `UnsentBlock::since`, which those start again
+  row. Each block that goes there is told as a notice once, and several that go together as one
+  (`worker::newly_aside`): more set aside of a block listed already says nothing. A company's timer goes by `UnsentBlock::since`, which those start again
   (`State::lost_again`), as does more set aside of the block, and a block waits for the
   newest of what was made in it (`worker::expired_unsent`).
   `PendingCounts::unsent_revision` moves whenever what `unsent` lists may have
