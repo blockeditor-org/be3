@@ -84,45 +84,55 @@ fn Running(session: Session, editor: Editor) -> NodeId {
                     <Text style=TextStyle::CAPTION>
                         <Icon glyph={ICON_TERMINAL.to_owned()} />
                     </Text>
-                    <Show
-                        value={connected}
-                        fallback={move || view! {
-                            <List
-                                direction=Direction::Horizontal
-                                align=Align::Center
-                                spacing=Space::Md
+                    <ListItem grow=1.0>
+                        <List
+                            direction=Direction::Horizontal
+                            align=Align::Center
+                            spacing=Space::Md
+                            wrap=true
+                        >
+                            <Show
+                                value={connected}
+                                fallback={move || view! {
+                                    <List
+                                        direction=Direction::Horizontal
+                                        align=Align::Center
+                                        spacing=Space::Md
+                                        wrap=true
+                                    >
+                                        <Text style=TextStyle::CAPTION color=TextColor::Warning>
+                                            <Icon glyph={ICON_UNPLUG.to_owned()} />
+                                        </Text>
+                                        <Text style=TextStyle::CAPTION @test_id={"terminal.offline"}>
+                                            "No machine is running this terminal"
+                                        </Text>
+                                        <Toolbar>||
+                                            <Button
+                                                label="How to start one"
+                                                glyph={ICON_INFO.to_owned()}
+                                                popover_width=SETUP_WIDTH
+                                                @test_id={"terminal.setup"}
+                                            >|_|
+                                                <SetupSteps editor={editor} />
+                                            </Button>
+                                        </Toolbar>
+                                    </List>
+                                }}
                             >
-                                <Text style=TextStyle::CAPTION color=TextColor::Warning>
-                                    <Icon glyph={ICON_UNPLUG.to_owned()} />
-                                </Text>
-                                <Text style=TextStyle::CAPTION @test_id={"terminal.offline"}>
-                                    "No machine is running this terminal"
-                                </Text>
-                                <Toolbar>||
-                                    <Button
-                                        label="How to start one"
-                                        glyph={ICON_INFO.to_owned()}
-                                        popover_width=SETUP_WIDTH
-                                        @test_id={"terminal.setup"}
-                                    >|_|
-                                        <SetupSteps editor={editor} />
-                                    </Button>
-                                </Toolbar>
-                            </List>
-                        }}
-                    >
-                        <Text style=TextStyle::CAPTION @test_id={"terminal.host"}>{place}</Text>
-                    </Show>
-                    <Text style=TextStyle::CAPTION @test_id={"terminal.status"}>{status}</Text>
-                    <Spacer />
-                    <Show value={alternate}>
-                        <ToggleButton
-                            label="Main screen"
-                            glyph={ICON_SCROLL_TEXT.to_owned()}
-                            pressed={peek}
-                            @test_id={"terminal.peek"}
-                        />
-                    </Show>
+                                <Text style=TextStyle::CAPTION @test_id={"terminal.host"}>{place}</Text>
+                            </Show>
+                            <Text style=TextStyle::CAPTION @test_id={"terminal.status"}>{status}</Text>
+                            <Spacer />
+                            <Show value={alternate}>
+                                <ToggleButton
+                                    label="Main screen"
+                                    glyph={ICON_SCROLL_TEXT.to_owned()}
+                                    pressed={peek}
+                                    @test_id={"terminal.peek"}
+                                />
+                            </Show>
+                        </List>
+                    </ListItem>
                 </List>
             </Frame>
             <ListItem grow=1.0>

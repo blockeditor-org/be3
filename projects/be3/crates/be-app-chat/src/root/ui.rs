@@ -883,6 +883,7 @@ pub fn Chat(editor: Editor) -> NodeId {
                                 direction=Direction::Horizontal
                                 align=Align::Center
                                 spacing=Space::Sm
+                                wrap=true
                             >
                                 <ForEach value={attaching_ids} view={attaching_chip} />
                             </List>
@@ -1424,7 +1425,7 @@ fn MessageRow(
             <List spacing=Space::Sm>
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
                     <ListItem grow=1.0>
-                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
+                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm wrap=true>
                             <Text weight=Weight::Bold>{author}</Text>
                             <Show value={name_unverified}>
                                 <Text

@@ -751,43 +751,56 @@ fn StepTile(
             padding={Padding::symmetric(Space::Md, Space::Xs)}
         >
             <List direction=Direction::Horizontal align=Align::Center spacing=CONTROL_SPACING>
-                <Text style=TextStyle::CAPTION>{number}</Text>
-                <Show
-                    value={tap}
-                    fallback={|| view! {
-                        <Text style=TextStyle::CAPTION>
-                            <Icon glyph=ICON_TIMER />
-                            "wait"
-                        </Text>
-                    }}
-                >
+                <ListItem grow=1.0>
                     <List
                         direction=Direction::Horizontal
                         align=Align::Center
                         spacing=CONTROL_SPACING
+                        wrap=true
                     >
-                        <KeyButton
-                            label={key}
-                            disabled={edits.read_only}
-                            id={id("key")}
-                            pick={move |from: NodeRef| edits.pick(from, group, rule, Target::Step(step))}
-                        />
-                        <Text style=TextStyle::CAPTION>"held"</Text>
+                        <Text style=TextStyle::CAPTION>{number}</Text>
+                        <Show
+                            value={tap}
+                            fallback={|| view! {
+                                <Text style=TextStyle::CAPTION>
+                                    <Icon glyph=ICON_TIMER />
+                                    "wait"
+                                </Text>
+                            }}
+                        >
+                            <List
+                                direction=Direction::Horizontal
+                                align=Align::Center
+                                spacing=CONTROL_SPACING
+                            >
+                                <KeyButton
+                                    label={key}
+                                    disabled={edits.read_only}
+                                    id={id("key")}
+                                    pick={move |from: NodeRef| edits.pick(from, group, rule, Target::Step(step))}
+                                />
+                                <Text style=TextStyle::CAPTION>"held"</Text>
+                            </List>
+                        </Show>
+                        <List
+                            direction=Direction::Horizontal
+                            align=Align::Center
+                            spacing=CONTROL_SPACING
+                        >
+                            <ListItem length=MS_WIDTH>
+                                <NumberInput
+                                    value={held_ms.value}
+                                    on_scrub={held_ms.on_drag}
+                                    min=0.0
+                                    decimals={Some(0)}
+                                    label="Milliseconds"
+                                    disabled={edits.read_only}
+                                    @test_id={id("ms")}
+                                />
+                            </ListItem>
+                            <Text style=TextStyle::CAPTION>"ms"</Text>
+                        </List>
                     </List>
-                </Show>
-                <ListItem length=MS_WIDTH>
-                    <NumberInput
-                        value={held_ms.value}
-                        on_scrub={held_ms.on_drag}
-                        min=0.0
-                        decimals={Some(0)}
-                        label="Milliseconds"
-                        disabled={edits.read_only}
-                        @test_id={id("ms")}
-                    />
-                </ListItem>
-                <ListItem grow=1.0>
-                    <Text style=TextStyle::CAPTION>"ms"</Text>
                 </ListItem>
                 <Toolbar>||
                     <Button

@@ -43,7 +43,9 @@ pub fn VersionHistory(log: Memo<Vec<VersionCommit>>) -> NodeId {
                         @test_id={commit_test_id}
                     >
                         <Text style=TextStyle::CAPTION>{short_id(change.as_bytes())}</Text>
-                        <Text>{message}</Text>
+                        <ListItem shrink=1.0>
+                            <Text>{message}</Text>
+                        </ListItem>
                         {conflicted.then(|| view! {
                             <Text style=TextStyle::CAPTION>"still has clashing edits"</Text>
                         })}
