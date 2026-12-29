@@ -21,8 +21,9 @@ third-party/sysroot/packages.bzl linguist-generated=true
 # ./scripts/verify repaints it.
 *.paint binary
 
-# A frozen server's snapshot is kept byte for byte.
-projects/be3/crates/be-block-frozen/src/snapshots/*.zip binary
+# A frozen server's snapshot and block file are kept byte for byte.
+projects/be3/crates/be-tool-frozen/src/snapshots/*.zip binary
+projects/be3/crates/be-tool-frozen/src/fixtures/*.block binary
 
 # Browser paintings keep readable DOM and embedded resources.
 *.browser.paint text diff merge=binary

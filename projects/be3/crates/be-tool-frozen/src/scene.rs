@@ -1,9 +1,8 @@
 //! What the `freeze` example writes into a real server before it zips the data directory and a
 //! backup into `src/snapshots/NAME.zip`: a company organization (My files with notes, a Team
-//! workspace holding a tracker database shared with an agent and a note the agent saved, an
-//! administrator demoted so the escrow key rotated, a grant revoked so Team's scope key rotated,
-//! a pending invitation, and the organization's settings shared with the server, holding policies
-//! it enforces: no sharing outside and a storage quota in bytes), the personal organization (a
+//! workspace holding an image, a file and a note, shared with an agent, and a note the agent saved,
+//! an administrator demoted so the escrow key rotated, a grant revoked so Team's scope key rotated,
+//! and a pending invitation), the personal organization (a
 //! folder shared with a contact made by link, who added a note to it that is charged to the
 //! folder's owner, a pending contact link, and that contact's change of recovery phrase), an object the owner uploaded that no block holds yet, and two
 //! invite codes that each make one account, one already used. Beside the server's is what a device of
@@ -12,15 +11,15 @@
 //! which no server holds: a workspace with a folder in it, and there a note saved twice, named and
 //! moved, with entries in its log.
 //!
-//! Once a snapshot is taken, these values are what old data looks like: changing one stops the
+//! It holds only what is frozen (projects/be3/guides/frozen_formats.md): a block of another type may
+//! change so that a snapshot's no longer reads, which would fail the test for what is allowed.
+//!
+//! Snapshots are taken, so these values are what old data looks like: changing one stops the
 //! snapshots' test guarding that data. Add to the scene, with a `*_SINCE` snapshot name, rather
-//! than edit it. Nothing is frozen now (projects/be3/guides/frozen_formats.md), so `SNAPSHOTS` is empty and
-//! the scene may change freely.
+//! than edit it.
 
 pub const ORGANIZATION: &str = "Frozen";
 
-/// The organization's storage quota, in bytes.
-pub const STORAGE_QUOTA: u64 = 3 * 1024 * 1024 * 1024;
 pub const AGENT_NOTE: &str = "Filed by the tracker agent.\n";
 /// What the friend wrote into the owner's shared folder.
 pub const FRIEND_NOTE: &str = "The train leaves at nine.\n";
@@ -86,12 +85,22 @@ pub const SHOPPING: [&str; 3] = [
 
 pub const PROGRAM: &str = "fn main() {\n\tprintln!(\"héllo, 世界\");\n}\n";
 
-pub const DATABASE: &str = "Issues";
-pub const PREFIX: &str = "ISS";
-pub const STATUSES: [&str; 3] = ["To do", "In progress", "Done"];
-pub const FIRST_ROW: &str = "Freeze the formats";
-pub const FIRST_PAGE: &str = "Text, folders, databases and the server.\n";
-pub const SECOND_ROW: &str = "Read old data forever";
+pub const PICTURE: &str = "sunset.png";
+/// What the image's header holds as its blurred preview, which nothing here reads.
+pub const THUMBHASH: [u8; 6] = [1, 2, 3, 0xfd, 0xfe, 0xff];
+pub const FILE: &str = "plans.zip";
+
+/// The bytes of the image (`seed` 1) and the file (2): no picture and no archive, as nothing
+/// decodes them, and enough to be cut into chunks.
+pub fn payload(seed: u32) -> Vec<u8> {
+    let mut state = seed;
+    (0..40_000)
+        .map(|_| {
+            state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            state.to_be_bytes()[0]
+        })
+        .collect()
+}
 
 pub fn long_text() -> String {
     (1..=200)
