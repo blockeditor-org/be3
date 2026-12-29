@@ -61,7 +61,18 @@ impl<A: BeuiRoot> BeuiApp<A> {
                 A::Picker().editor(editor).open(open.clone()).build()
             }),
             Opening::Rename(editor, open) => Self::framed(editor, None, false, move |editor| {
-                A::Rename().editor(editor).open(open).build()
+                // A form that draws its own sheet shows what is beneath around it.
+                let clear_color = match open.sheet {
+                    Some(_) => beui::styled::ColorRole::None,
+                    None => beui::styled::ColorRole::Surface,
+                };
+                beui::reactive::view! {
+                    <beui::styled::Root clear_color>
+                        <AppDialog editor>||
+                            <A::Rename editor open={open.clone()} />
+                        </AppDialog>
+                    </beui::styled::Root>
+                }
             }),
             Opening::Host(editor) => run(editor, A::host),
             Opening::Creation(creation) => {
