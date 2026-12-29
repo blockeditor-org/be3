@@ -35,9 +35,11 @@ use uuid::Uuid;
 /// How many renders run at once, so a folder of many blocks never starts their apps together.
 pub(super) const RENDERS_AT_ONCE: usize = 2;
 
-/// How long a render keeps its turn waiting for a frame with nothing left to load. One whose app
-/// has drawn nothing yet gives up then; one whose view says that it still loads (its content is on
-/// its way, or could not be read yet) goes on without a turn, and is kept once that has come.
+/// How long a render keeps its turn waiting for a frame with nothing left to load, from when its
+/// app runs: an app's own start is bounded apart (`LOAD_TIMEOUT`), and says nothing of the block.
+/// One whose app has drawn nothing by then gives up; one whose view says that it still loads (its
+/// content is on its way, or could not be read yet) goes on without a turn, and is kept once that
+/// has come.
 pub(super) const RENDER_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// How many renders past `RENDER_TIMEOUT` keep their editors, waiting for what they show: one
@@ -94,11 +96,23 @@ pub(super) enum Thumb {
     Late { stale: Option<u64>, again: bool },
 }
 
+/// How far a render's editor got.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Progress {
+    /// Its app does not run yet.
+    Starting,
+    /// The view it draws still loads.
+    Loading,
+    /// Nothing is left to load.
+    Loaded,
+}
+
 /// A render's place among the `RENDERS_AT_ONCE` that may run.
 pub(super) struct Slot {
+    /// When its `RENDER_TIMEOUT` started, on the frame clock: put off as long as its app
+    /// starts, and anew with each `progress` after.
     started: Duration,
-    /// Whether the view it draws still loads.
-    loading: bool,
+    progress: Progress,
 }
 
 impl Slot {
@@ -107,25 +121,29 @@ impl Slot {
         RENDERS.with_borrow_mut(|renders| renders.running.push(started));
         Self {
             started,
-            loading: false,
+            progress: Progress::Starting,
         }
     }
 
-    pub(super) fn set_loading(&mut self, loading: bool) {
-        if self.loading != loading {
-            self.loading = loading;
-            RENDERS.with_borrow_mut(|renders| match loading {
-                true => renders.loading += 1,
-                false => renders.loading -= 1,
-            });
+    /// Takes in how far its editor is at the frame clock's `now`.
+    fn progressed(&mut self, progress: Progress, now: Duration) {
+        if self.progress == progress && progress != Progress::Starting {
+            return;
         }
+        RENDERS.with_borrow_mut(|renders| {
+            renders.loading -= usize::from(self.progress == Progress::Loading);
+            renders.loading += usize::from(progress == Progress::Loading);
+            *renders.at(self.started) = now;
+        });
+        self.progress = progress;
+        self.started = now;
     }
 }
 
 impl Drop for Slot {
     fn drop(&mut self) {
-        self.set_loading(false);
         RENDERS.with_borrow_mut(|renders| {
+            renders.loading -= usize::from(self.progress == Progress::Loading);
             let own = renders.running.iter().position(|at| *at == self.started);
             renders
                 .running
@@ -136,7 +154,7 @@ impl Drop for Slot {
 
 #[derive(Default)]
 struct Renders {
-    /// When each of those running started, on the frame clock.
+    /// When the time of each of those running started (`Slot::started`).
     running: Vec<Duration>,
     /// The frame clock as `due` was last told it.
     now: Duration,
@@ -152,6 +170,16 @@ struct Renders {
     next_image: u64,
     /// The blocks, with the content they were drawn from, whose renders failed.
     failed: be_lib_stable_hash::HashSet<(Uuid, Vec<u8>)>,
+}
+
+impl Renders {
+    /// When the time of the one running whose time started at `started` did, to start it anew.
+    fn at(&mut self, started: Duration) -> &mut Duration {
+        let mut running = self.running.iter_mut();
+        running
+            .find(|at| **at == started)
+            .expect("a slot is among those running")
+    }
 }
 
 thread_local! {
@@ -613,14 +641,16 @@ pub(super) fn start_next(now: Duration) -> Option<(Rc<Editor>, EditorApp)> {
 
 /// Gives up `editor`'s render if it has had its `RENDER_TIMEOUT` by the frame clock's `now`,
 /// its keep under way or not: an app may never answer for its picture. One whose view is still
-/// `loading` gives its turn to the next, and waits on (`wait_on`). Answers whether it gave up.
-pub(super) fn gave_up(editor: &Rc<Editor>, now: Duration, loading: bool) -> bool {
+/// loading gives its turn to the next, and waits on (`wait_on`), and one whose app still starts
+/// keeps it. Answers whether it gave up.
+pub(super) fn gave_up(editor: &Rc<Editor>, now: Duration, progress: Progress) -> bool {
+    let loading = progress == Progress::Loading;
     match &mut *editor.thumbnail.quietly() {
         Thumb::Rendering { slot: held, .. } => {
             let Some(slot) = held else {
                 return false;
             };
-            slot.set_loading(loading);
+            slot.progressed(progress, now);
             if now < slot.started + RENDER_TIMEOUT {
                 return false;
             }
@@ -743,10 +773,15 @@ pub(super) fn step(
         _ => {}
     }
     drop(thumbnail);
-    let loading = child
-        .hosted()
-        .is_some_and(|(embedded, opened)| embedded.loading(preview_screen_of(opened)));
-    if !gave_up(editor, now, loading)
+    // Its editor may be open in an app that is told of it only once it runs.
+    let progress = match child.hosted().filter(|(embedded, _)| embedded.started()) {
+        None => Progress::Starting,
+        Some((embedded, opened)) if embedded.loading(preview_screen_of(opened)) => {
+            Progress::Loading
+        }
+        Some(_) => Progress::Loaded,
+    };
+    if !gave_up(editor, now, progress)
         && let Thumb::Rendering {
             app,
             source,
@@ -767,7 +802,7 @@ pub(super) fn step(
         if let Some((surface, _)) = embedded.presented(screen)
             && let Some((width, height)) = asked
             && embedded.painted_size(screen) == asked
-            && !loading
+            && progress == Progress::Loaded
         {
             *keeping = true;
             keep(
