@@ -89,6 +89,11 @@ impl Placed {
         }
     }
 
+    /// Whether it is in no upright bar, whatever changes.
+    pub(crate) fn never_upright(self) -> bool {
+        matches!(self, Placed::Fixed(place) if !place.upright())
+    }
+
     /// Says so of what the component holds.
     pub(crate) fn provide(self) {
         provide_context(self);
@@ -108,6 +113,14 @@ impl Place {
     /// Whether its buttons are pieces of the bar they are in, from one side of it to the other.
     pub fn in_pieces(self) -> bool {
         matches!(self, Place::Title | Place::Slab(_))
+    }
+
+    /// Whether it is a bar of tools that stands upright, no wider than one of them.
+    pub(crate) fn upright(self) -> bool {
+        matches!(
+            self,
+            Place::Bar(Direction::Vertical) | Place::Slab(Some(Direction::Vertical))
+        )
     }
 
     pub(crate) fn plain(self) -> bool {
