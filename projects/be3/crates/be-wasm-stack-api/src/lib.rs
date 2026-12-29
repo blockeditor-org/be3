@@ -1483,8 +1483,8 @@ pub mod types {
         /// each.
         pub broken: Vec<BrokenApp>,
         /// Whether the session's editor, the shell, said it lays out as on a
-        /// phone (`set-phone-layout`): the root tells every app it embeds
-        /// with its frame (`frame-spec.phone`), as be-host tells its own.
+        /// phone (`set-phone-layout`): the root tells every editor it
+        /// shows (`editor-shown.on-phone`).
         pub phone_layout: bool,
         /// How many times the stack was about to stop for another account or organization: the
         /// root has its apps put away what they hold each time it counts one more, then says so

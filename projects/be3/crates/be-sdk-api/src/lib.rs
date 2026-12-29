@@ -244,9 +244,6 @@ pub mod types {
         /// with no control of its own, from a shortcut or the palette,
         /// points at it.
         pub anchor: Option<be_lib_geometry::Rect>,
-        /// Laid out as on a phone: set by the host on every frame from what the shell says of
-        /// itself (`set-phone-layout`), so every editor, placed or joined, agrees.
-        pub phone: bool,
     }
 
     #[derive(Clone, Copy, Debug, PartialEq, Schema)]
@@ -327,6 +324,8 @@ pub mod types {
         /// sees the same amount of it: its text is at its usual size, whatever
         /// text size the person has.
         pub on_canvas: bool,
+        /// Laid out as on a phone, as the shell says of itself (`set-phone-layout`).
+        pub on_phone: bool,
         /// Placed with a size of its own, the size it is laid out at, once the
         /// person or its placer sized it.
         pub size: Option<be_lib_geometry::Vec2>,
@@ -4303,9 +4302,9 @@ pub mod host_services {
         /// follows them). Turning them on asks the person's permission, so it must
         /// follow their press; a refusal answers a failure.
         async fn set_push_device(on: bool) -> Result<(), Failure>;
-        /// The shell lays out as on a phone, or no longer does. The host sets `frame-spec.phone` on
-        /// every frame from it, and back to false when the shell changes. Any other app is answered
-        /// with a failure, and changes nothing.
+        /// The shell lays out as on a phone, or no longer does. The host tells every
+        /// editor it shows (`editor-shown.on-phone`), and that it does not when the shell changes.
+        /// Any other app is answered with a failure, and changes nothing.
         async fn set_phone_layout(on: bool) -> Result<(), Failure>;
         /// The files the app ships in its data directory.
         async fn list_data() -> Result<Vec<String>, Failure>;

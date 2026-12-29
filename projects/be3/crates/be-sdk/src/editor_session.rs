@@ -324,6 +324,9 @@ impl EditorSession {
         if held.on_canvas != shown.on_canvas {
             self.host.set_on_canvas(shown.on_canvas);
         }
+        if held.on_phone != shown.on_phone {
+            self.host.set_on_phone(shown.on_phone);
+        }
         if let Some(size) = shown.size.filter(|_| held.size != shown.size) {
             self.editor.resized(size);
         }

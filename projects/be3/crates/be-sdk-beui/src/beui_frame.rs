@@ -26,7 +26,6 @@ pub struct FrameBar {
     pub shown: bool,
     pub framed: bool,
     pub closable: bool,
-    pub on_phone: bool,
     pub docked: bool,
 }
 
@@ -97,8 +96,7 @@ pub(crate) fn FrameChrome(
     let published = Rc::clone(&chrome.menu);
     let listed = chrome.listed.handle();
     let content_slot_writer = chrome.content.clone();
-    let phone = create_memo(move || bar.get().on_phone);
-    provide_context(PhoneLayout(phone));
+    provide_context(PhoneLayout(editor.on_phone().signal()));
     provide_context(crate::loading::Failing(editor));
     // The editor's own commands: only what its view adds, not another editor's in the same
     // document.
@@ -564,7 +562,7 @@ pub(crate) fn FrameMenu(
     listed: Signal<Vec<MenuNode>>,
     on_exit: Callback<()>,
 ) -> NodeId {
-    let on_phone = create_memo(move || bar.get().on_phone);
+    let on_phone = editor.on_phone().signal();
     let shown = create_memo(move || bar.get().shown && !on_phone.get());
     let closable = create_memo(move || bar.get().closable);
     let watched = store(Watched {
@@ -590,9 +588,11 @@ pub(crate) fn FrameMenu(
     });
     let docked = create_memo(move || bar.get().docked);
     let session = create_memo(move || docked.get() && watched.with(Watched::is_session));
-    let live =
-        create_memo(move || !session.get() && (shown.get() || on_phone.get() || docked.get()));
     let framed = create_memo(move || bar.get().framed);
+    // On a phone the frame draws no bar of its own, whose actions it answers all the same.
+    let live = create_memo(move || {
+        !session.get() && (shown.get() || (on_phone.get() && framed.get()) || docked.get())
+    });
     let answering = create_memo(move || live.get() || framed.get());
     let state = create_signal(BarState::default());
     let actions = frame_actions(

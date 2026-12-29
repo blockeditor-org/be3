@@ -746,9 +746,6 @@ impl Editor {
                 if let Some((main, size)) = main.as_mut().zip(self.docked_size(docks, editor)) {
                     main.metrics = size;
                 }
-                if let Some(frame) = main.as_mut().and_then(|main| main.frame.as_mut()) {
-                    frame.phone = crate::phone();
-                }
                 main
             }
             None => None,
@@ -4461,7 +4458,6 @@ pub fn child_screen(
             anchor: placement
                 .anchor
                 .map(|anchor| scaled(anchor.translate(-origin), 1.0 / zoom)),
-            phone: crate::phone(),
             ..FrameSpec::default()
         }),
         metrics: ViewportMetrics {
@@ -4497,6 +4493,7 @@ fn shown_within(within: EditorShown, placement: Option<&ChildPlacement>) -> Edit
     EditorShown {
         presenting: within.presenting,
         on_canvas: within.on_canvas || placement.is_some_and(|placed| placed.follows_view),
+        on_phone: crate::phone(),
         ..EditorShown::default()
     }
 }
@@ -4665,7 +4662,6 @@ fn tab_screen(
     request.frame = content.then(|| FrameSpec {
         chrome: FrameChrome::Drawn,
         anchor: ask.placement.anchor.map(|anchor| anchor.translate(-origin)),
-        phone: crate::phone(),
         ..FrameSpec::default()
     });
     request
@@ -4862,7 +4858,6 @@ fn presented_screen(editor: EditorInstanceId) -> Option<ScreenRequest> {
         frame: Some(FrameSpec {
             chrome: FrameChrome::Drawn,
             top_bar: TopBar::Hidden,
-            phone: crate::phone(),
             ..FrameSpec::default()
         }),
         metrics: ViewportMetrics {

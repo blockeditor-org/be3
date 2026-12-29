@@ -572,6 +572,7 @@ impl EditorCore {
             shown.editable.set(host.editable());
             shown.presenting.set(host.presenting());
             shown.on_canvas.set(host.on_canvas());
+            shown.on_phone.set(host.on_phone());
             let scale = self.view_scale();
             let world = |rect: Rect| rect.size() / scale.max(f32::EPSILON);
             shown.canvas.set(self.canvas_view());

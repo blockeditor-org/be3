@@ -39,7 +39,6 @@ fn frame_screens_and_reports_round_trip() {
             Pos2::new(40.0, -28.0),
             Vec2::new(120.0, 28.0),
         )),
-        phone: true,
     });
     round_trips(&vec![request]);
 
