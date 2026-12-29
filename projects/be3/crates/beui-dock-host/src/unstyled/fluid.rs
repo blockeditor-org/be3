@@ -55,12 +55,20 @@ impl State {
     /// may change under a carry held still, a pane under it close, so the place is worked out anew.
     pub(super) fn follow_place(&self, over: ReadSignal<Option<DockPlace>>) {
         let dock = *self;
-        self.place_now.set(Some(create_memo(move || {
+        let place = create_memo(move || {
             let dragged = dock.carried()?;
             let place = over.get().or_else(|| dock.bar_place.get())?;
             let state = dock.state.get();
             untrack(|| dock.carried_out(&state, dragged, place.drop))
-        })));
+        });
+        self.place_now.set(Some(place));
+        // The memo goes with the tiles, which another mode of the dock has none of.
+        on_cleanup(move || {
+            let held = dock.place_now;
+            if held.is_alive() && held.get_untracked() == Some(place) {
+                held.set(None);
+            }
+        });
     }
 
     /// Where a carried tab or pane can land: for each pane of each surface laid out now, a
@@ -765,12 +773,29 @@ impl State {
         })
     }
 
-    /// What `entry`, a tab, would be after the drop a carry of the dock's own is over, where it
-    /// would hold what is carried; tracked.
-    pub(super) fn grown(&self, entry: Entry) -> Option<(Rc<DockState>, Entry)> {
+    /// What `entry`, a tab, would be after the drop a carry of the dock's own is over, where it would
+    /// hold more documents or fewer; tracked.
+    pub(super) fn becomes(&self, entry: Entry) -> Option<(Rc<DockState>, Entry)> {
         let place = self.place_over()?;
-        let (tab, grown) = place.grown?;
-        (tab == entry).then_some((place.after, grown))
+        if let Some((_, grown)) = place.grown.filter(|(tab, _)| *tab == entry) {
+            return Some((place.after, grown));
+        }
+        entry.group()?;
+        let after = &place.after;
+        let then = match after.locate(entry) {
+            Some(_) => entry,
+            // Left with one, it is that.
+            None => {
+                let carried = self.carried_entry();
+                self.state.with(|state| {
+                    let (holder, _) = state.locate(entry)?;
+                    let there = |held: &Entry| after.locate(*held).is_some_and(|(at, _)| at == holder);
+                    let mut documents = state.documents(entry).into_iter();
+                    documents.find(|held| Some(*held) != carried && there(held))
+                })?
+            }
+        };
+        Some((place.after, then))
     }
 
     /// The pane that would show what is carried in the place of `leaf`, or of its page, for a carry
@@ -957,7 +982,8 @@ fn landed(before: &DockState, after: &DockState, moved: Entry) -> Option<(LeafId
     })
 }
 
-/// The tab of the top row that holds `leaf` `after` the drop, as it is in `state` and after it.
+/// The tab of the top row the drop makes for `leaf` with one that is there now: as it is in `state` and
+/// after the drop.
 fn grown(
     state: &DockState,
     after: &DockState,
@@ -966,12 +992,10 @@ fn grown(
 ) -> Option<(Entry, Entry)> {
     let group = after.document_group_of(leaf)?;
     let to = Entry::Group(group);
-    let from = match (state.locate(to), drop) {
-        (Some(_), _) => to,
-        (None, DockDrop::Group { onto, .. } | DockDrop::Within { onto, .. }) => onto,
-        _ => return None,
+    let (DockDrop::Group { onto, .. } | DockDrop::Within { onto, .. }) = drop else {
+        return None;
     };
-    Some((from, to))
+    state.locate(to).is_none().then_some((onto, to))
 }
 
 const SIDES: [Side; 4] = [Side::Left, Side::Right, Side::Above, Side::Below];

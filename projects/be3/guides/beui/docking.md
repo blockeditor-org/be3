@@ -468,8 +468,8 @@ floating window shows that window, following the pointer (`DockWindowAfter`), an
 windows that takes no input, as a carried bar has. An opening starts one point long (`SHUT`), so the
 page is never unplaced between two places. A tab never opened has no page yet (`is_built`), as no app
 starts in a carry, and shows its icon and name instead (`DockPreviewHandle::Unopened`). Where a page parts inside its tab, the document there gets
-its row too (`State::kept_within`), and a tab that would hold one document more has its title and
-icons as they would be (`State::grown`). Openings lie over the panes, so over the editors placed in
+its row too (`State::kept_within`), and a tab that would hold one document more or fewer has its
+title and icons as they would be (`State::becomes`). Openings lie over the panes, so over the editors placed in
 them (projects/be3/guides/apps/children.md, Drawing order). The pane the page is carried from shows what the drop
 leaves it, the next tab or nothing as it closes (`left_after`, `Page::After`), and a window left empty
 is not drawn (`window_leaves`); with no place chosen it shows the page again. Of a tab of several

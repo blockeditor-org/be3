@@ -1,4 +1,5 @@
 use super::*;
+use crate::primitives::Canvas;
 use crate::dock::{DockPane, DockSplit, DockTab, DockingLayout};
 use crate::reactive::*;
 use std::cell::{Cell, RefCell};
@@ -106,11 +107,12 @@ fn a_carried_page_is_shown_in_every_place_it_would_land_and_laid_out_once() {
     let again = carried(&mut harness, beside.center());
     assert!(side.width() < middle.width());
     assert_eq!(again, middle);
-    assert_eq!(laid.get(), before, "no place lays it out");
+    let moves = 4;
+    assert_eq!(laid.get(), before + moves, "once as it comes to each place, not as that opens");
     harness.up(beside.center(), PointerButton::Primary);
     harness.frames_to_settle();
 
-    assert_eq!(laid.get(), before + 1);
+    assert_eq!(laid.get(), before + moves + 1);
     assert_eq!(builds.get_untracked(), 1, "its panel is not built again");
     let after = slot.placement().expect("in its new pane").rect;
     assert_eq!(

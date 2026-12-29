@@ -4143,12 +4143,12 @@ fn DockTabView(
         focused,
         ..
     } = handle;
-    let title = create_memo(move || match dock.grown(entry) {
-        Some((after, grown)) => dock.entry_title_in(Some(&after), grown),
+    let title = create_memo(move || match dock.becomes(entry) {
+        Some((after, then)) => dock.entry_title_in(Some(&after), then),
         None => dock.entry_title(entry),
     });
-    let icons = create_memo(move || match dock.grown(entry) {
-        Some((after, grown)) => dock.entry_icons_in(Some(&after), grown),
+    let icons = create_memo(move || match dock.becomes(entry) {
+        Some((after, then)) => dock.entry_icons_in(Some(&after), then),
         None => dock.entry_icons(entry),
     });
     let picture = create_memo(move || dock.entry_picture(entry));
