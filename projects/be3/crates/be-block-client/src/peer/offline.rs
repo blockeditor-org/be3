@@ -2103,6 +2103,7 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.discard(&goes, &unmade)?;
         for unmade in &unmade {
             self.unmake(unmade);
+            self.gone(unmade.0);
         }
         // The discard is done, whatever becomes of these: left, they are only more than is needed.
         let _ = self.refs.forget(&places);
