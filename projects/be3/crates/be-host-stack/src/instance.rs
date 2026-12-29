@@ -746,7 +746,10 @@ impl Stack {
             core.step(&mut |id, secret| answer_secret(&self.0, id, secret));
             Some(core.sign_in_pages())
         });
-        self.0.pages.borrow_mut().extend(pages.into_iter().flatten());
+        self.0
+            .pages
+            .borrow_mut()
+            .extend(pages.into_iter().flatten());
         // While hurried, what its blocks owe is sealed as each step ends, as be-host seals on
         // each hurried frame: only when something is owed and nothing else waits.
         if self.0.hurried.get() {
