@@ -64,7 +64,7 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
 
 1. **What holds it.** `refs::row` asserts that what it writes is frozen, but for the tables under "Not
    frozen", and `MetaKey::new` does (it takes freezing `Thumbhash`, `Artifact`, `DeletedFrom`,
-   `BlockRef` and `TagColor`). The snapshot of step 3 has a second device, of a local account. A test
+   `BlockRef` and `TagColor`). A test
    beside be-host-stack's store records `accounts.sqlite3`'s `CREATE` statements with a row of each
    table, and finds the accounts and secrets in it as this build opens it. `host.sqlite3` needs none:
    it holds settings.
