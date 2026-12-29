@@ -2345,6 +2345,11 @@ impl Session<'_> {
                 ready.append(&mut after_order);
             }
             ready.append(&mut self.wanted.closed(self.replicas));
+            let mut answers = Vec::new();
+            for copied in self.wanted.copied.take() {
+                ready.push(copied.command);
+                answers.push((copied.reply, copied.answer));
+            }
             if !ready.is_empty() {
                 let mut ran = Ran {
                     peer,
@@ -2364,6 +2369,9 @@ impl Session<'_> {
                         moved |= ran.carry_out(command).await;
                     }
                 }
+            }
+            for (reply, answer) in answers {
+                reply.send(answer);
             }
             if self.served.deferred() == 0 && self.uploads.deferred() == 0 {
                 self.replicas.lane_settled();
@@ -2628,6 +2636,7 @@ impl Session<'_> {
         !self.uploads.is_empty()
             || !self.served.is_empty()
             || !self.wanted.after_closing.is_empty()
+            || self.wanted.copying()
             || self.replicas.ordering()
     }
 
@@ -3524,9 +3533,25 @@ pub(super) struct Wanted {
     /// were asked: each is made once it went, by one opened in its place, and holds up no other
     /// command meanwhile.
     after_closing: Vec<Command>,
+    /// What the changes that put a copy in place have the worker do next. Each change still to be
+    /// answered shares it.
+    copied: std::rc::Rc<std::cell::RefCell<Vec<Copied>>>,
+}
+
+/// A copy to make once a container's type named it (`crate::copied_in_place`), or the source to
+/// name again, and what whoever asked hears once that is done.
+struct Copied {
+    command: Command,
+    reply: Reply<ChildAnswer>,
+    answer: ChildAnswer,
 }
 
 impl Wanted {
+    /// Whether a change that puts a copy in place is still to be answered, or its copy to be made.
+    fn copying(&self) -> bool {
+        std::rc::Rc::strong_count(&self.copied) > 1 || !self.copied.borrow().is_empty()
+    }
+
     fn content_type(&self, block: Uuid) -> Option<Uuid> {
         self.open
             .get(&block)
@@ -5457,7 +5482,7 @@ async fn apply(
             // The type's answer is awaited beside the loop, which goes on with other commands.
             let copy = match (&change, copying) {
                 (Change::Child(ChildChange::Replace { new, .. }), Some(source)) => {
-                    Some((source, *new))
+                    Some((source, *new, std::rc::Rc::clone(&wanted.copied)))
                 }
                 _ => None,
             };
@@ -5465,17 +5490,26 @@ async fn apply(
             match replicas.change_answered(block, change) {
                 Some(made) => tasks.spawn(async move {
                     let _hold = hold;
-                    let copied = || {
-                        copy.is_none_or(|(source, to)| {
-                            crate::copied_in_place(block, content_type, source, to)
-                        })
-                    };
-                    reply.send(match made.await {
+                    let answer = match made.await {
                         None => ChildAnswer::Lost,
                         Some(Changed::Locked(why)) => ChildAnswer::Refused(Refusal::Unread(why)),
                         Some(Changed::Not) => ChildAnswer::Refused(Refusal::Type),
-                        Some(_) if copied() => ChildAnswer::Made,
-                        Some(_) => ChildAnswer::Refused(Refusal::Type),
+                        Some(_) => ChildAnswer::Made,
+                    };
+                    let Some((source, to, copied)) = copy.filter(|_| answer == ChildAnswer::Made)
+                    else {
+                        return reply.send(answer);
+                    };
+                    let (command, made) =
+                        crate::copied_in_place(block, content_type, source, to);
+                    let answer = match made {
+                        true => answer,
+                        false => ChildAnswer::Refused(Refusal::Type),
+                    };
+                    copied.borrow_mut().push(Copied {
+                        command,
+                        reply,
+                        answer,
                     });
                 }),
                 None => reply.send(ChildAnswer::Refused(Refusal::Type)),

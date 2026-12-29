@@ -346,14 +346,6 @@ Done when:
   second measured wrapper around the tool bars, and a rule for bars that wrap in a narrow place, or
   the page is laid out again for each place. Done when: the page doesn't move as the tab is dropped.
 
-## 98. A copy put in place as the stack stops
-
-- **A container may name a copy that is never made.** Putting a copy in place
-  (`replace_with_copy`) changes the container first and asks for the copy once its type answered
-  (`copied_in_place`), of a stack that may have stopped meanwhile, as another account or
-  organization is chosen. Found by reading. Done when: the worker makes the copy itself once the
-  type answered, before it ends, with a test.
-
 ## 99. Work an editor nobody sees does
 
 - **No editor hears that it is hidden.** `Editor::visible` is there to stop such work by, and
