@@ -936,29 +936,23 @@ impl State {
         }
     }
 
-    /// How large `tab`'s panel stays while a carry of the dock's own lasts: as large as the one its
-    /// pane showed before.
+    /// How large `tab`'s panel stays while a carry of the dock's own lasts: as it was last laid out.
     fn size_kept(&self, tab: TabId) -> Option<Vec2> {
-        let mode = self.mode.get_untracked();
-        let pane = self.state.with_untracked(|state| {
-            let (pane, _) = state.locate(Entry::Tab(tab))?;
-            let seen = state.active_tab(pane)?;
-            state.is_shown(seen, mode).then_some(pane)
-        })?;
-        self.panel_sizes.with(|sizes| sizes.borrow().get(&pane).copied())
+        self.panel_sizes
+            .with(|sizes| sizes.borrow().get(&tab).copied())
     }
 
-    /// Notes that the pane of `tab` lays its panel out as large as `size`.
+    /// Notes how large `tab`'s panel is laid out, but in a carry of the dock's own. One that had another
+    /// size has had its room changed (by the window, a splitter, a drop), so what those hidden had
+    /// is forgotten.
     fn note_size(&self, tab: TabId, size: Vec2) {
-        self.state.with_untracked(|state| {
-            let Some((pane, _)) = state.locate(Entry::Tab(tab)) else {
-                return;
-            };
-            self.panel_sizes.with(|sizes| {
-                let mut sizes = sizes.borrow_mut();
-                sizes.retain(|pane, _| state.active_entry(*pane).is_some());
-                sizes.insert(pane, size);
-            });
+        let mode = self.mode.get_untracked();
+        self.panel_sizes.with(|sizes| {
+            let mut sizes = sizes.borrow_mut();
+            if sizes.insert(tab, size).is_some_and(|before| before != size) {
+                self.state
+                    .with_untracked(|state| sizes.retain(|tab, _| state.is_shown(*tab, mode)));
+            }
         });
     }
 }
