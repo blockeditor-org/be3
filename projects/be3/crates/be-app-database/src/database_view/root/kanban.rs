@@ -15,7 +15,7 @@ use crate::database_view::root::list::{
     Carried, Parts, group_test_key, row_name, row_parts, row_title,
 };
 use beui::drag::Carry;
-use beui::{Align, Direction};
+use beui::{Align, Direction, Overflow};
 
 const COLUMN_WIDTH: f32 = 272.0;
 const FOLDED_WIDTH: Size = Size::Xl2;
@@ -256,7 +256,9 @@ fn OpenColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId {
                     <Frame padding={Padding::vertical(Space::Xs).left(Space::Xs)}>
                         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                             <ChoiceMark option={option} size=MARK />
-                            <Text>{label}</Text>
+                            <ListItem shrink=1.0>
+                                <Text overflow=Overflow::Ellipsis>{label}</Text>
+                            </ListItem>
                             <Text style=TextStyle::CAPTION>{count}</Text>
                             <ListItem grow=1.0>
                                 <Frame />

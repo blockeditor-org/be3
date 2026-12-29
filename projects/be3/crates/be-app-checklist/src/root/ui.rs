@@ -97,7 +97,7 @@ pub fn Checklist(editor: Editor) -> NodeId {
                                 }}
                             />
                         </List>
-                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md wrap=true>
                             <ListItem grow=1.0>
                                 <List
                                     direction=Direction::Horizontal

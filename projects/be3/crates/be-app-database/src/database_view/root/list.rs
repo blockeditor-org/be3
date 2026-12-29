@@ -352,7 +352,9 @@ fn GroupHeader(data: Data, groups: Memo<Vec<Group>>, key: Memo<GroupKey>) -> Nod
                 <Show value={marked}>
                     <ChoiceMark option={option} size=MARK />
                 </Show>
-                <Text>{label}</Text>
+                <ListItem shrink=1.0>
+                    <Text overflow=Overflow::Ellipsis>{label}</Text>
+                </ListItem>
                 <Text style=TextStyle::CAPTION>{count}</Text>
                 <ListItem grow=1.0>
                     <Frame />

@@ -343,7 +343,7 @@ fn LinkSection(data: Data, row: ObjectId, field: Uuid) -> NodeId {
     let add_off = create_memo(move || data.read_only.get() || data.is_locked(row, field));
     view! {
         <List spacing=Space::Xs>
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm wrap=true>
                 <Text>{heading}</Text>
                 <Text style=TextStyle::CAPTION>{count}</Text>
                 <ListItem grow=1.0>

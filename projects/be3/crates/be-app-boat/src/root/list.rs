@@ -247,16 +247,20 @@ fn TerminalLine(state: State, id: String, phase: Memo<Phase>, name: Memo<String>
                     </Show>
                 }}
             >
-                <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                    <Text color=TextColor::Muted>
-                        <Icon glyph=ICON_SQUARE_TERMINAL />
-                    </Text>
+                <List direction=Direction::Horizontal align=Align::Center spacing=SPACING wrap=true>
                     <ListItem grow=1.0>
-                        <Text style=TextStyle::CAPTION color={color} @test_id={part("status")}>
-                            {text}
-                        </Text>
+                        <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
+                            <Text color=TextColor::Muted>
+                                <Icon glyph=ICON_SQUARE_TERMINAL />
+                            </Text>
+                            <ListItem grow=1.0>
+                                <Text style=TextStyle::CAPTION color={color} @test_id={part("status")}>
+                                    {text}
+                                </Text>
+                            </ListItem>
+                        </List>
                     </ListItem>
-                    <Toolbar label="Sandbox">||
+                    <Toolbar label="Sandbox" wrap=true>||
                         <Show value={retryable}>
                             <Button label="Retry" @test_id={part("retry")} on_click={retry} />
                         </Show>
@@ -308,12 +312,16 @@ fn KeyNotice(state: State) -> DynamicSegment<ListItem> {
     view! {
         <Show value={shown}>
             <Card>
-                <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                    <Text color={color}>
-                        <Icon glyph=ICON_TRIANGLE_ALERT />
-                    </Text>
+                <List direction=Direction::Horizontal align=Align::Center spacing=SPACING wrap=true>
                     <ListItem grow=1.0>
-                        <Text @test_id="boat.key-notice">{message}</Text>
+                        <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
+                            <Text color={color}>
+                                <Icon glyph=ICON_TRIANGLE_ALERT />
+                            </Text>
+                            <ListItem grow=1.0>
+                                <Text @test_id="boat.key-notice">{message}</Text>
+                            </ListItem>
+                        </List>
                     </ListItem>
                     <Button
                         label="Reconnect"
@@ -456,7 +464,7 @@ fn SandboxRow(state: State, id: String) -> NodeId {
                 </List>
                 <TerminalLine state id={sandbox_id} phase name />
                 <Show value={asking}>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
+                    <List direction=Direction::Horizontal align=Align::Center spacing=SPACING wrap=true>
                         <ListItem grow=1.0>
                             <Text style=TextStyle::CAPTION>{question}</Text>
                         </ListItem>

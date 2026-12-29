@@ -170,7 +170,7 @@ pub fn CheckoutView(editor: Editor) -> NodeId {
             </List>
             <Show value={behind}>
                 <Card>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md wrap=true>
                         <ListItem grow=1.0>
                             <Text>"Someone saved newer changes on this branch."</Text>
                         </ListItem>
@@ -387,12 +387,13 @@ fn BranchLine(editor: Editor, blocked: Memo<bool>, name: String, current: bool) 
             direction=Direction::Horizontal
             align=Align::Center
             spacing=Space::Md
+            wrap=true
             @test_id=branch_test_id
         >
             <ListItem grow=1.0>
                 <Text overflow=Overflow::Ellipsis>{name}</Text>
             </ListItem>
-            <Toolbar label="Branch">||
+            <Toolbar label="Branch" wrap=true>||
                 {(!current).then(|| view! {
                     <Button
                         label="Combine into this"
