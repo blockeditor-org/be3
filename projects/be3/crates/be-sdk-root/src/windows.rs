@@ -1,5 +1,8 @@
 //! Routing each window's raw input over the layers the root drew last.
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use be_lib_input_router::{Drag, Pointer, Routed, Router};
 use be_lib_layers::{Layer, LayerId, LayerList, PressAreas, PressedLayers, Surface, WindowLayers};
 use be_lib_stable_hash::HashMap;
@@ -124,6 +127,8 @@ pub struct Windows {
     compositor: LayerId,
     /// The chords every window's router hands `compositor` ahead of the focus.
     intercepted: Vec<KeyChord>,
+    /// Shared by the windows' routers, as the keyboard may go from a view of one to another's.
+    by_key: Rc<Cell<Option<bool>>>,
     windows: Vec<Window>,
     /// What carries between surfaces did since the last `take_dragged`, in order.
     dragged: Vec<Dragged>,
@@ -135,6 +140,7 @@ impl Windows {
         Self {
             compositor,
             intercepted: Vec::new(),
+            by_key: Rc::default(),
             windows: Vec::new(),
             dragged: Vec::new(),
         }
@@ -683,6 +689,7 @@ impl Windows {
     fn router(&self) -> Router<LayerId> {
         let mut router = Router::new(self.compositor);
         router.intercept(self.intercepted.clone());
+        router.share_by_key(&self.by_key);
         router
     }
 

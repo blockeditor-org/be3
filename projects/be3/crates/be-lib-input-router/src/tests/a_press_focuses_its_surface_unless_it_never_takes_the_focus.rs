@@ -33,6 +33,10 @@ fn a_press_focuses_its_surface_unless_it_never_takes_the_focus() {
                 target: CANVAS,
                 input: Input::Focus(true),
             },
+            Routed::Input {
+                target: CANVAS,
+                input: Input::FocusVisible(false),
+            },
         ],
         "the compositor moves the focus, telling both"
     );

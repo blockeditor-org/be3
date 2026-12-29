@@ -143,6 +143,7 @@ fn key_event(doc: &mut Document, ctx: &Context, event: &Event) -> Result<bool, F
     }
     match event {
         Event::Focus(true) => doc.set_keyboard(true),
+        Event::FocusVisible(visible) => doc.set_focus_visible(*visible),
         Event::Focus(false) => {
             doc.set_keyboard(false);
             doc.pointers.space = false;

@@ -289,6 +289,10 @@ pub mod types {
     #[schema(unfrozen, closed)]
     pub enum Input {
         Focus(bool),
+        /// Whether the focus shows its ring, told what was given the keyboard: it does after a
+        /// key moved it there, as somebody going by keys needs, and not after a press of a
+        /// pointer. What it hears itself decides from then on.
+        FocusVisible(bool),
         Modifiers(Modifiers),
         Key(Keystroke),
         Text(String),

@@ -289,6 +289,9 @@ it held is sent with the next input that gets through.
 An app's document, and each of a root's own surfaces (`BeuiSurface`), starts without the
 keyboard (`use_document_keyboard()` false; a field draws neither its ring nor its caret) and
 has it while any of its views does; a focused view that closes takes it away.
+Whether its focus shows the ring is what it last heard itself, a key or a press, until it is given
+the keyboard: the router that gives it says which moved it there (`Input::FocusVisible`), so a page
+opened by a press shows none, and one gone to with Ctrl+Tab does.
 A view can be given the keyboard before the app has matched it a window (a joined dock tab's
 view, built again each time its group is shown, is given it at once): its `Focus(true)` has no
 window to report to the document, so the runner tells the window `Focused` once it matches one

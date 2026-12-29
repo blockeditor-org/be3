@@ -16,7 +16,9 @@
 //! (be-lib-layers), Space a ray test, and an app routing to children it places a test of its
 //! own. beui-core's routing inside a document stays its own.
 
+use std::cell::Cell;
 use std::fmt::Debug;
+use std::rc::Rc;
 
 use be_lib_geometry::Pos2;
 use be_lib_ui_types::input::{
@@ -208,6 +210,30 @@ pub struct Router<T> {
     /// let go before its next press, and a window that lost it with Super held hears Super again
     /// as a second Super+drag gives it back. Forgotten only with the surface.
     heard: Vec<(T, Option<Modifiers>)>,
+    /// Whether the last key or press was a key: what is given the keyboard is told
+    /// (`Input::FocusVisible`), as it saw nothing of what others heard.
+    by_key: Rc<Cell<Option<bool>>>,
+}
+
+/// Whether `input` is a key pressed, or a press of a pointer; none for what is neither.
+fn by_key(input: &Input) -> Option<bool> {
+    match input {
+        Input::Key(stroke) => {
+            let key = stroke.key.filter(|key| !key.is_modifier());
+            (stroke.pressed && key.is_some()).then_some(true)
+        }
+        Input::FocusVisible(visible) => Some(*visible),
+        Input::PointerButton { pressed: true, .. }
+        | Input::Touch {
+            phase: TouchPhase::Start,
+            ..
+        }
+        | Input::Pen {
+            phase: PenPhase::Down(_),
+            ..
+        } => Some(false),
+        _ => None,
+    }
 }
 
 impl<T> Default for Router<T> {
@@ -232,6 +258,7 @@ impl<T> Default for Router<T> {
             keys: Vec::new(),
             carry: None,
             heard: Vec::new(),
+            by_key: Rc::default(),
         }
     }
 }
@@ -493,6 +520,7 @@ impl<T: Copy + Eq + Debug> Router<T> {
     pub fn route<H: HitTest<Target = T>>(&mut self, test: &H, input: Input) -> Vec<Routed<T>> {
         let mut out = Vec::new();
         self.entering.clear();
+        self.by_key.set(by_key(&input).or(self.by_key.get()));
         match input {
             Input::Focus(focused) => {
                 if !focused {
@@ -591,7 +619,11 @@ impl<T: Copy + Eq + Debug> Router<T> {
                     });
                 }
             }
-            Input::Text(_) | Input::Paste(_) | Input::PastePiece(_) | Input::Ime(_) => {
+            Input::Text(_)
+            | Input::Paste(_)
+            | Input::PastePiece(_)
+            | Input::Ime(_)
+            | Input::FocusVisible(_) => {
                 self.to_focus(input, &mut out);
             }
             Input::Back(_) | Input::InterceptedKey { .. } | Input::InterceptedTap(_) => {
@@ -828,8 +860,21 @@ impl<T: Copy + Eq + Debug> Router<T> {
     /// telling the surface that had it and the one that gets it.
     pub fn focus(&mut self, target: Option<T>) -> Vec<Routed<T>> {
         let mut out = Vec::new();
+        let had = self.focused;
         self.move_focus(target, &mut out);
+        if let (Some(target), Some(visible)) = (target.filter(|_| target != had), self.by_key.get())
+        {
+            out.push(Routed::Input {
+                target,
+                input: Input::FocusVisible(visible),
+            });
+        }
         out
+    }
+
+    /// Whether the last key or press was a key, for the routers of other windows to share.
+    pub fn share_by_key(&mut self, by_key: &Rc<Cell<Option<bool>>>) {
+        self.by_key = Rc::clone(by_key);
     }
 
     /// Grants `target` the pointer lock, which only the focused surface may hold. Whether it was
