@@ -289,7 +289,7 @@ editor that accepts `pick` (`be-app-workspace/src/picker.rs`). It is one list un
 field. With nothing typed it holds what is in the folder it opened at, each folder there to go
 into, every workspace, and what may be made: in the folder shown, or for an editor's own pick in
 its block, whatever folder is shown. Typing finds names and the
-names of the folders over them (`SearchWatch`, projects/be3/guides/blocks/host.md, Search), then
+names of the folders over them (`search`, projects/be3/guides/blocks/host.md, Search), then
 what says it, then what may be made of that name. A `BlockFilter` says which types answer and
 where it opens; one with `recent` goes to a block instead of putting one somewhere, and lists
 those first (`Workspace::go_to`: Ctrl+K, and Add in a stacked dock's switcher). After a touch
