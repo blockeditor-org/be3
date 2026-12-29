@@ -2,7 +2,7 @@ use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::{Glyph, ICON_VOLUME_X};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::desktop;
+use be_sdk_beui::desktop::Desktop;
 use be_sdk_beui::{Editor, MediaLevel, MediaLevels, MediaRequest};
 
 use super::media::volume_glyph;
@@ -32,7 +32,7 @@ pub(crate) fn VolumePanel(editor: Editor, levels: Memo<MediaLevels>) -> NodeId {
             <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
                 <ListItem grow=1.0>
                     <Slider
-                        value={Binding::new(volume, move |level: f32| editor.act(move || desktop::media::guest::request(MediaRequest::SetVolume(level)).detach()))}
+                        value={Binding::new(volume, move |level: f32| Desktop::of(editor.host()).request_media(MediaRequest::SetVolume(level)))}
                         max={MediaLevel::LOUDEST}
                         mark=1.0
                         label="Volume"
@@ -48,7 +48,7 @@ pub(crate) fn VolumePanel(editor: Editor, levels: Memo<MediaLevels>) -> NodeId {
                     <Text>"Mute"</Text>
                 </ListItem>
                 <Switch
-                    on={Binding::new(muted, move |mute: bool| editor.act(move || desktop::media::guest::request(MediaRequest::SetMute(mute)).detach()))}
+                    on={Binding::new(muted, move |mute: bool| Desktop::of(editor.host()).request_media(MediaRequest::SetMute(mute)))}
                     label="Mute"
                     @test_id={"desktop.volume.mute"}
                 />
@@ -74,9 +74,7 @@ fn OutputPicker(editor: Editor, levels: Memo<MediaLevels>) -> NodeId {
     let selected = create_memo(move || levels.with(|levels| levels.default_output.clone()));
     let choose = move |chosen: Option<String>| {
         if let Some(id) = chosen {
-            editor.act(move || {
-                desktop::media::guest::request(MediaRequest::ChooseOutput(id)).detach()
-            });
+            Desktop::of(editor.host()).request_media(MediaRequest::ChooseOutput(id));
         }
     };
     view! {

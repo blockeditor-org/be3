@@ -6,6 +6,7 @@ use be_sdk_beui::be_block::Home;
 use be_sdk_beui::be_sdk_ui::BlockCatalog;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::sheet_stands_at;
+use be_sdk_beui::placer::Placer;
 use be_sdk_beui::{
     BlockInfo, BlockList, BlockParent, BlockQuery, ChildState, CreationProgress, DialogAnswer,
     Editor, EditorHost, ImportedBlock, LiveExt, OpenPicker,
@@ -60,6 +61,10 @@ impl Picker {
 
     pub(crate) fn host(&self) -> EditorHost {
         self.editor.host()
+    }
+
+    pub(crate) fn placer(&self) -> Placer {
+        Placer::of(self.host())
     }
 
     pub(crate) fn pick(&self) -> Option<Pick> {
@@ -303,7 +308,7 @@ impl Picker {
             && !creating.sent
         {
             creating.sent = true;
-            self.host().commit_child(child, parent, None);
+            self.placer().commit_child(child, parent, None);
         }
     }
 
@@ -358,7 +363,7 @@ impl Picker {
                         false,
                     );
                 }
-                self.host().answer_pick(answer);
+                self.placer().answer_pick(answer);
             }
         }
     }

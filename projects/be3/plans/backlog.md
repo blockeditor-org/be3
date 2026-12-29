@@ -415,3 +415,10 @@ Done when:
   first time and never again. Done when: its first frame has the whole bar, with a test.
 - **A bar over all of a stacked dock doesn't tell a joined dock's pages what it covers**, as it tells the page of
   its own tab, so a page there has no room kept clear of the bar. Done when: they are told, with a test.
+
+## 102. A link copied before the workspace's address is known
+
+- **The first copy of an editor may put links on the clipboard that have only the part after the `#`.** Found by reading:
+  `Editor::copy_blocks` (projects/be3/crates/be-sdk-beui/src/editor.rs) reads `EditorHost::link_base` at the copy, and the
+  host tells the address only after it is first asked for. be3 still reads such a link as naming the block, a browser doesn't.
+  Done when: a test copies blocks as the first thing an editor does and finds the whole link.

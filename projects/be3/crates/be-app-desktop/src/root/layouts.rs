@@ -1,9 +1,10 @@
+use be_sdk_beui::LiveExt;
 use be_sdk_beui::beui::icons::ICON_KEYBOARD;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Key, NodeId};
-use be_sdk_beui::desktop;
-use be_sdk_beui::{Editor, KeyboardLayouts, KeyboardLayoutsWatch};
+use be_sdk_beui::desktop::Desktop;
+use be_sdk_beui::{Editor, KeyboardLayouts};
 use beui::KeyAt;
 
 #[derive(Clone, Copy)]
@@ -15,7 +16,10 @@ pub(crate) struct Layouts {
 
 impl Layouts {
     pub(crate) fn new(editor: Editor) -> Self {
-        let listed = editor.watch::<KeyboardLayoutsWatch>();
+        let listed = Desktop::of(editor.host())
+            .keyboard_layouts()
+            .or_default()
+            .signal();
         let several = create_memo(move || listed.with(|listed| listed.layouts.len() > 1));
         Self {
             editor,
@@ -25,8 +29,7 @@ impl Layouts {
     }
 
     fn switch(self, index: u32) {
-        self.editor
-            .act(move || desktop::input::guest::switch_layout(index).detach());
+        Desktop::of(self.editor.host()).switch_layout(index);
     }
 
     fn next(self) {
