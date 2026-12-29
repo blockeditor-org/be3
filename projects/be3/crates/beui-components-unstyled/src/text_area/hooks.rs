@@ -164,6 +164,8 @@ pub struct TextMarkerHandle {
     pub depth: Memo<usize>,
     pub font: Memo<FontId>,
     pub(super) document: Memo<DocumentGeometry>,
+    /// Whether there is a space between it and the text, as a dash just typed has none.
+    pub(super) spaced: Memo<bool>,
     pub checked: Binding<bool>,
     pub disabled: Memo<bool>,
 }
@@ -188,19 +190,24 @@ impl TextMarkerHandle {
         create_memo(move || !label.with(String::is_empty))
     }
 
-    /// The room after the marker, before the text.
+    /// The room after the marker, before the text: none until its space is typed, so the caret
+    /// stands by the dash before that, and moves on to the text with it.
     pub fn gap(&self) -> Memo<Sides> {
-        let (font, document) = (self.font, self.document);
-        create_memo(move || Sides::ZERO.right(font.get().size * document.get().marker_gap_em))
+        let (font, document, spaced) = (self.font, self.document, self.spaced);
+        create_memo(move || match spaced.get() {
+            true => Sides::ZERO.right(font.get().size * document.get().marker_gap_em),
+            false => Sides::ZERO,
+        })
     }
 }
 
 #[component]
 pub fn MarkerColumn(marker: TextMarkerHandle, content: NodeId) -> NodeId {
     let (font, document) = (marker.font, marker.document);
-    let width =
-        create_memo(move || Extent::at_least(font.get().size * document.get().list_indent_em()));
     let gap = marker.gap();
+    let width = create_memo(move || {
+        Extent::at_least(font.get().size * document.get().marker_column_em + gap.get().right)
+    });
     view! {
         <Frame width padding=gap align={Align2::new(Align::End, Align::Start)}>{content}</Frame>
     }
