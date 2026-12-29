@@ -141,7 +141,7 @@ pub(super) fn DockPage(dock: State, leaf: LeafId) -> NodeId {
                         </Layers>
                     },
                     Page::Group(group) => view! {
-                        <DockTreeView dock tree={Tree::Group(group)} />
+                        <DockGroupView dock group />
                     },
                 };
                 view! {

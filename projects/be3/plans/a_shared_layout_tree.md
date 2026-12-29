@@ -28,8 +28,8 @@ like it declares apart (`DockDeclaration`), naming tabs by `DockTabPath`s throug
 the host splices those looks into its placer's, and the root holds the only state, draws every tab
 bar, and reports what it hosts (`DockHosted`).
 Bars are a concept of their own (`DockBar`, `DockBarPlacement`, `DockBarPlace`, `DockBarMove`,
-`DockBarHide`, `DockArranged`, `SavedBarPlace`): a bar follows a tab, stays with a pane rather than a tab, shares
-one placement across instances by key (`{block type}/{key}`), and is saved apart from the tree.
+`DockBarHide`, `DockArranged`): a bar follows a tab or lies on a display, and is
+saved apart from the tree.
 Panes carry about ten presentation flags (`icons_only`, `sidebar`, `bare`, `hide_empty_bar`,
 `area`, ...), and the dock has modes (`DockMode`), covers and compact sizes. A floating window is
 a node (`DockNodeKind::Window`).
@@ -118,29 +118,16 @@ press, as today.
   open instance (`docked/saved.rs`).
 - Its size, and whether a menu of it is open, change without the tree and stay in the declaration.
 
-What goes, counted in dev at eae6a18335 as whole functions and types with their comments:
+What goes then:
 
-| What | Lines |
-|---|---|
-| beui-dock-state: finding the pane a bar is on through the joined docks (`pane_under`, `first_pane_tab`, `bar_pane`, ...), numbering and placing by slot, sharing by key, `adopt_bar_placements`, `DockBarPane`, about half of the moves | 370 |
-| beui-dock-state: bars copied apart in `spec`, `reconcile`, `snapshot`, `joined` | 70 |
-| beui-dock: panes named through docks (`reach`, `path_of`, `resolve_bar_panes`), `declared_bars` in part | 90 |
-| beui-dock-host: one window for all bars of a key | 100 |
-| be-sdk-api: `DockPlacedBar`, `DockBar`'s owner, place, pane, display and kind, `PlaceBar` and `HideBar` (edits of the tree then), bars in `splice.rs` | 215 |
-| be-sdk-app-host: bars parked while another's show (`Parked`, `shown_bars`, `returning`) | 110 |
-| be-sdk-beui-dock and be-sdk-beui: their conversion, `SavedBarPlace` | 135 |
+- beui-dock-state: bars copied apart in `spec`, `reconcile`, `snapshot` and `joined`, and about half of their moves.
+- be-sdk-api: `DockPlacedBar`, `DockBar`'s owner, place and display, `PlaceBar` and `HideBar` (edits of the tree then), and
+  the bars in `splice.rs`.
+- be-sdk-app-host: bars parked while another's show (`Parked`, `shown_bars`, `returning`).
+- be-sdk-beui-dock and be-sdk-beui: their conversion.
 
-About 1,100 lines, for some 300 new ones, and up to 700 lines of tests of rules that go. The 1,600 lines of
-`unstyled/bars.rs` that carry a bar, choose its slot and draw bands, floats and windows stay, as do `Auto-hide`, a bar's
-display and `DockArranged` for the rest of what it holds (compact sizes, hidden bands, openers).
-
-What a person sees differently:
-
-- Two canvases side by side with popped out tools have a window of tools each, not one that follows the one used last.
-- A bar moved in one canvas moves in the others once the layout is saved, not in the same frame.
-- A bar of a tab in which another dock is joined goes around all of that dock, not around its first pane. No app declares
-  such a bar today; one whose child takes its frame gives its bars up to the child's, as now.
-- A bar can't be dropped on a pane of an app inside its own, nor among that app's bars.
+What `unstyled/bars.rs` does to carry a bar, choose its slot and draw bands, floats and windows stays, as do `Auto-hide`, a
+bar's display and `DockArranged` for the rest of what it holds (compact sizes, hidden bands, openers).
 
 ## Popups
 
@@ -159,28 +146,21 @@ whoever serves the layout interface, never of the host directly, and that a view
 
 ## Steps
 
-2. **Bars in the tree** (Bars). The tree is there (Today). Four parts, each landing alone, in this order:
-   1. **A window for each popped out bar.** `share_bar_placement`, `followed_bar`, `bar_windows`, `SharedBar` and
-      `DockBar.kind` go. The desktop places a new display's bars as the first one's itself, in place of `like` and
-      `adopt_bar_placements`. Done when two open canvases follow each other's tool bar through the saved layout alone.
-      Crates: beui-dock*, be-sdk-api, be-sdk-beui*, be-app-desktop.
-   2. **A bar stays with its own dock.** `DockBarPane.via`, slots, `SavedBarPlace`, `bar_depth` and the `Registry`'s
-      paths go, and a bar of a tab with a dock joined goes around the dock. Done when the bars of a dock and of one
-      joined in it come back in place after a restart with neither naming the other. Crates: beui-dock*, be-sdk-beui.
-   3. **Bars as leaves of `DockState`.** `Vec<Bar>`, `DockSpec::bars` and what copies them go; bars are attached to a
+2. **Bars in the tree** (Bars). The tree is there (Today). Two parts, each landing alone, in this order. What
+   they give is that a bar needs no rule of its own in a join, a restore or an edit.
+   Depends on: step 3.
+   1. **Bars as leaves of `DockState`.** `Vec<Bar>`, `DockSpec::bars` and what copies them go; bars are attached to a
       tab, a pane or a display and move with it. The protocol is as it was, made from the tree in `convert.rs`.
       Nothing looks different. Crates: beui-dock-state, beui-dock, beui-dock-host, be-sdk-beui-dock.
-   4. **Bars as nodes of `DockTreeNode`**, with a place at an edge. `DockPlacedBar`, `PlaceBar`, `HideBar` and the
+   2. **Bars as nodes of `DockTreeNode`**, with a place at an edge. `DockPlacedBar`, `PlaceBar`, `HideBar` and the
       parking in be-sdk-app-host go; `MoveBar`, which starts a drag, stays. Done when the desktop, the workspace and the
       canvas run on it with their host tests passing. Crates: be-sdk-api, be-sdk-app-host, be-sdk-beui*, be-root.
-
-   Parts 1 and 2 remove over half of the lines and change what a person sees. Parts 3 and 4 wait until apps publish their
-   own trees (step 3): what they give is that a bar needs no rule of its own in a join, a restore or an edit.
 3. **Apps' own trees and foreign tabs.** An app publishes the tree of each tab's body, hears what
    the user changed and saves it; tabs move between trees and change owner, foreign tabs kept as
    opaque ids. Done when a browser-like test app's tabs pop out and dock beside another app's and
    take another app's tab in, with no docking code of its own, and a Photoshop-like test app
-   publishes panels and restores them. Depends on: step 2.
+   publishes panels and restores them.
+   A stacked dock tells the pages of a joined dock what a bar over all of it covers, as it tells the page of a bar's own tab.
 4. **Restore ids** (Restore ids). Done when a restart restores every tab of a saved layout or
    an empty placeholder for an id the window manager forgot. Depends on: step 2.
 5. **What goes.** From the app protocol: `DockTabPath` and its paths through children, the splicing

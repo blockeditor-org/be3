@@ -5,9 +5,9 @@ use std::marker::PhantomData;
 use std::rc::Rc;
 
 use beui_dock_state::{
-    DockBarPane, DockBarPlacement, DockMode, DockOpensIn, DockSpec, DockSpecBar, DockSpecEntry,
-    DockSpecNode, DockSpecPane, DockSpecWindow, DockState, SIDE_PANEL_WIDTH, SplitSize, TabId,
-    joined_host, joined_key, joined_prefix,
+    DockBarPlacement, DockMode, DockOpensIn, DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode,
+    DockSpecPane, DockSpecWindow, DockState, SIDE_PANEL_WIDTH, SplitSize, TabId, joined_host,
+    joined_key, joined_prefix,
 };
 use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
@@ -534,16 +534,6 @@ impl AnyDockingLayout {
     fn snapshot_ids(&self) -> (DockState, Vec<(DockId, TabId)>) {
         let mut state = self.state.get();
         let inner = self.inner();
-        // Before the joined docks' tabs go: a pane of a dock joined below this one named through
-        // the tabs hosting it, as that dock saves its tabs itself.
-        for bar in state.bars() {
-            let path = state
-                .bar_pane_tab(bar)
-                .map(|pane| inner.registry.path_of(pane));
-            if let Some(path) = path {
-                state.set_bar_pane_tab(bar, Some(path));
-            }
-        }
         while let Some((group, host)) = state.joined_groups().first().copied() {
             state.unhost_group(group, host);
         }
@@ -909,14 +899,14 @@ impl AnyDockingLayout {
         spec.bars
             .iter()
             .filter_map(|bar| {
-                let (key, kind) = match found.bars.get(&bar.bar) {
-                    Some((key, kind, _)) => (key.clone(), kind.clone()),
+                let (key, like) = match found.bars.get(&bar.bar) {
+                    Some((key, like, _)) => (key.clone(), *like),
                     None => {
                         let (joined, held) = found.foreign.get(&bar.bar)?;
                         let declaration = joined.declaration.borrow();
                         let declared = declaration.as_ref()?.bar(*held)?;
                         let (host, _) = inner.registry.foreign.borrow().inner(bar.bar)?;
-                        (self.path(host, &declared.key)?, declared.kind.clone())
+                        (self.path(host, &declared.key)?, None)
                     }
                 };
                 let owner = match bar.owner {
@@ -926,15 +916,10 @@ impl AnyDockingLayout {
                 Some(DockDeclaredBar {
                     tab: bar.bar,
                     key,
-                    kind,
                     owner,
                     placement: bar.placement,
-                    pane: bar
-                        .pane
-                        .as_ref()
-                        .and_then(DockBarPane::resolved)
-                        .and_then(|pane| spec.owner_tab(pane)),
                     display: bar.home.clone(),
+                    like,
                 })
             })
             .collect()
@@ -1006,11 +991,10 @@ impl AnyDockingLayout {
             self.mode.set(hosted.mode);
         }
         inner.hosted.set(hosted);
-        let grafted = self.state.with_untracked(|state| {
-            let grafted = inner.registry.graft_pending(state);
-            let held = grafted.as_ref().unwrap_or(state);
-            inner.registry.resolve_bar_panes(held).or(grafted)
-        });
+        let registry = &inner.registry;
+        let grafted = self
+            .state
+            .with_untracked(|state| registry.graft_pending(state));
         if let Some(grafted) = grafted {
             self.ask(DockRequest::Restore(grafted));
         }
@@ -1067,19 +1051,17 @@ impl AnyDockingLayout {
                     "two dock bars or dialogs are declared with the id {id:?}"
                 );
                 let owner = parent.as_ref().map(|parent| self.mint(parent));
-                let kind = like.as_ref().unwrap_or(id).key().to_owned();
+                let like = like.as_ref().map(|like| self.mint(like));
                 found
                     .bars
-                    .insert(bar, (id.key().to_owned(), kind, *content));
+                    .insert(bar, (id.key().to_owned(), like, *content));
                 found.spec_bars.push(DockSpecBar {
                     bar,
                     owner,
                     placement: *placement,
                     hidden: false,
-                    pane: None,
                     home: display.clone(),
                     display: None,
-                    slot: None,
                 });
             }
         }
@@ -1399,12 +1381,8 @@ impl AnyDockingLayout {
                 owner: Some(owner),
                 placement: declared.placement,
                 hidden: false,
-                pane: declared
-                    .pane
-                    .map(|pane| DockBarPane::own(self.mint_foreign(host, pane))),
                 home: None,
                 display: None,
-                slot: None,
             });
         }
         for window in &spec.windows {
@@ -1501,8 +1479,8 @@ struct Found {
     groups: HashMap<String, Rc<DockEntry>>,
     dialogs: Vec<(TabId, TabId)>,
     parts: HashMap<TabId, DialogParts>,
-    /// Each bar's key, its kind (`DockDeclaredBar::kind`) and its content.
-    bars: HashMap<TabId, (String, String, BuildFn<NodeId>)>,
+    /// Each bar's key, the one it starts out as (`DockDeclaredBar::like`) and its content.
+    bars: HashMap<TabId, (String, Option<TabId>, BuildFn<NodeId>)>,
     spec_bars: Vec<DockSpecBar>,
     closed: Vec<(TabId, ClosedParts)>,
     see_through: Vec<TabId>,

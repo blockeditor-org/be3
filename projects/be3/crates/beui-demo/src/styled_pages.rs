@@ -5824,7 +5824,7 @@ fn LayersSide() -> NodeId {
                             @test_id="bars.blend"
                         />
                         <Text color=TextColor::Muted>
-                            "The three status bars belong to this page's dock rather than to a tab, so they show whichever tab is shown. They share one band, at its start, its centre and its end. A dock standing alone gives that band the whole length of the dock, out of every pane; joined into the demo's dock, as here, the page's tab holds them, and they sit beside the first pane. The blend mode's list is as wide as its select and keeps within this pane."
+                            "The three status bars belong to this page's dock rather than to a tab, so they show whichever tab is shown. They share one band, at its start, its centre and its end. That band takes the whole length of the dock, out of every pane, whether the dock stands alone or is joined into another, as here. The blend mode's list is as wide as its select and keeps within this pane."
                         </Text>
                     </List>
                 </Frame>

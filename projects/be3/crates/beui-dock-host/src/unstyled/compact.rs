@@ -288,17 +288,20 @@ fn DockGathered(dock: State, tree: Tree, portrait: bool, folded: bool) -> NodeId
             <Frame />
         },
         false => view! {
-            <DockPlate
-                dock
-                see_through={create_memo(|| false)}
-                shape={create_memo(move || DockPlateShape {
-                    floating: false,
-                    edges,
-                })}
-            >
-                <DockShownBody dock shown />
-            </DockPlate>
+            <DockShownBody dock shown />
         },
+    };
+    let body = view! {
+        <DockPlate
+            dock
+            see_through={create_memo(|| false)}
+            shape={create_memo(move || DockPlateShape {
+                floating: false,
+                edges,
+            })}
+        >
+            {body}
+        </DockPlate>
     };
     let parts = ChromeParts {
         floating: false,

@@ -6,7 +6,6 @@ fn barred() -> DockDeclaration {
     declaration.bars.push(DockBar {
         tab: DockTabPath::own(7),
         key: "tools".into(),
-        kind: "canvas/tools".to_owned(),
         owner: Some(DockTabPath::own(4)),
         placement: DockBarPlacement::Over(DockBarEdge {
             edge: DockEdge::Top,
@@ -15,8 +14,8 @@ fn barred() -> DockDeclaration {
         size: Vec2 { x: 200.0, y: 32.0 },
         vertical: false,
         open: false,
-        pane: None,
         display: None,
+        like: None,
     });
     declaration
 }
@@ -54,7 +53,6 @@ fn a_childs_bar_splices_in_and_splits_back_out() {
             origin: Pos2::new(40.0, 60.0),
         }),
         hidden: false,
-        pane: None,
         home: None,
         display: None,
     };

@@ -18,9 +18,9 @@ use be_sdk_beui_dock::{
 };
 use beui::NodeId;
 use beui::dock::{
-    DockBarControl, DockBarPane, DockBodies, DockDeclaration, DockHostEvent, DockHostLink,
-    DockHostSlot, DockHosted, DockMenus, DockRequest, DockSpec, DockSpecBar, DockState,
-    DockTabControl, DockTabMenu, DockingSnapshot, TabId, dock_menu,
+    DockBarControl, DockBodies, DockDeclaration, DockHostEvent, DockHostLink, DockHostSlot,
+    DockHosted, DockMenus, DockRequest, DockSpec, DockState, DockTabControl, DockTabMenu,
+    DockingSnapshot, TabId, dock_menu,
 };
 use beui::reactive::*;
 use beui::styled::OverlaysWithin;
@@ -599,13 +599,8 @@ impl ProtocolLink {
                 .with_untracked(|bodies| bodies.get(&bar).copied())
                 .unwrap_or_default()
         };
-        let block_type = self.host.block_type();
-        let kind = |kind: &str| match block_type {
-            Some(block_type) => format!("{}/{kind}", block_type.simple()),
-            None => kind.to_owned(),
-        };
         let keys = self.keys.borrow();
-        let mut declared = declaration_to_api(declaration, &keys, &body, &kind);
+        let mut declared = declaration_to_api(declaration, &keys, &body);
         if let Some(first) = self.first.get() {
             declared.focus = Some(DockTabPath::own(first.value()));
         }
@@ -1063,59 +1058,15 @@ pub struct SavedDockLayout {
     nodes: Vec<DockTreeNode>,
     arranged: api::DockArranged,
     recent: Vec<u64>,
-    bars: Vec<SavedBarPlace>,
 }
 
 /// The number a session declares a tab or bar by, and its id in the dock, which the rest of the
-/// layout is saved in: a dock this one is joined in may name it by that id in its own
-/// (`SavedBarPlace`), which it could not translate.
+/// layout is saved in.
 #[derive(Clone, Debug, PartialEq, Schema)]
 #[schema(unfrozen)]
 struct SavedKey {
     key: u64,
     tab: u64,
-}
-
-/// What `arranged`'s bars cannot say: a pane of a dock joined below this one, named through the
-/// tabs hosting it (`via`, with `pane` that dock's own id), and where the bar was among its pane's
-/// bars across layers (`DockSpecBar::slot`).
-#[derive(Clone, Debug, PartialEq, Schema)]
-#[schema(unfrozen)]
-struct SavedBarPlace {
-    bar: u64,
-    via: Vec<u64>,
-    pane: u64,
-    slot: Option<u64>,
-}
-
-impl SavedBarPlace {
-    fn of(bar: &DockSpecBar) -> Option<Self> {
-        let deeper = bar.pane.as_ref().filter(|pane| !pane.via.is_empty());
-        if deeper.is_none() && bar.slot.is_none() {
-            return None;
-        }
-        Some(Self {
-            bar: bar.bar.value(),
-            via: deeper.map_or_else(Vec::new, |pane| {
-                pane.via.iter().map(|tab| tab.value()).collect()
-            }),
-            pane: deeper.map_or(0, |pane| pane.tab.value()),
-            slot: bar.slot.map(|slot| slot as u64),
-        })
-    }
-
-    fn apply(&self, spec: &mut DockSpec) {
-        let Some(bar) = spec.bars.iter_mut().find(|bar| bar.bar.value() == self.bar) else {
-            return;
-        };
-        if !self.via.is_empty() {
-            bar.pane = Some(DockBarPane {
-                via: self.via.iter().copied().map(TabId::new).collect(),
-                tab: TabId::new(self.pane),
-            });
-        }
-        bar.slot = self.slot.map(|slot| slot as usize);
-    }
 }
 
 /// The tabs of `state`, each known as its number, which a session keeps.
@@ -1129,14 +1080,12 @@ fn numbered(state: &DockState) -> TabKeys {
 impl SavedDockLayout {
     pub fn of(snapshot: &DockingSnapshot<TabId>) -> Self {
         let state = snapshot.state();
-        let spec = state.spec();
         let keys = snapshot.keys().map(|(key, tab)| SavedKey {
             key: key.value(),
             tab: tab.value(),
         });
         Self {
             keys: keys.collect(),
-            bars: spec.bars.iter().filter_map(SavedBarPlace::of).collect(),
             nodes: kept_nodes(state, &numbered(state)),
             arranged: own_arranged(state),
             recent: state.recent_tabs().iter().map(|tab| tab.value()).collect(),
@@ -1153,9 +1102,6 @@ impl SavedDockLayout {
         });
         let state = own_state(&self.nodes, &keys.collect());
         let mut spec = own_arrange(&state, &self.arranged, &mut own).spec();
-        for place in &self.bars {
-            place.apply(&mut spec);
-        }
         // The tab shown last had the focus.
         spec.focus = self.recent.first().copied().map(TabId::new);
         let mut state = DockState::from_spec(&spec);

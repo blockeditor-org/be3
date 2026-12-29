@@ -324,7 +324,6 @@ fn hosted(tabs: &[u64], bar: u64, placement: DockBarPlacement) -> DockUpdate {
                 owner: tabs.first().cloned(),
                 placement,
                 hidden: false,
-                pane: None,
                 home: None,
                 display: None,
             }],

@@ -113,9 +113,7 @@ changes.
 `SavedDockLayout::of(snapshot)`, the nodes of the app protocol's layout tree and its
 `DockArranged`. Saved: what each tab is declared as beside its id in the dock (which differ once a
 tab of a dock joined below has the number), the tree, the
-order tabs were shown, history, what is unlocked, bars (with what `DockArranged` cannot
-say of them, `SavedBarPlace`: a pane of a dock joined below and the bar's slot) and compact
-sizes. Not saved: a
+order tabs were shown, history, what is unlocked, bars and compact sizes. Not saved: a
 switch in progress, fullscreen, window snaps, hidden windows and dock dialogs.
 
 **Documents.** A tab's key names the tab, not what it shows. Lists that open what they name into
@@ -539,46 +537,34 @@ alone even inside another dock's tab.
   its tab through `use_frame_anchor()`.
 - **`DockBar`**: a tool bar belonging to a tab (or, with no `parent`, to the whole dock), drawn
   wholly by its owner, grip included (`DockBarGrip`). It shows only while its tab is shown, over an
-  edge, docked in a band, or popped into a window. At the root, bars are placed by key
-  (`{block type}/{key}` across apps), so every canvas's `tools` bar shares one placement and one
-  popped-out window. The dock offers no way to show a hidden bar again: its owner must.
+  edge, docked in a band, or popped into a window of its own, whose place counts from the corner of the
+  pane that shows its tab. Bars of two canvases are two bars, which follow one another only as each
+  editor follows the layout kept for its block type (projects/be3/guides/apps/children.md). The dock offers no way to show a hidden bar again: its owner must.
   A bar of the dock's own is on one display of the dock's (`set_displays`): the one its `display`
   names (its home), or the first with none, until it is dragged to another, whose name the layout
   keeps. While the display it was moved to is away it is on its home, and shows on none while that is
   away too, or is the first display, which has its own. Its owner hears where it is
   (`DockingLayout::bar_display`) and what the bars leave of each display (`area`), and declares a bar
-  for every display it may be asked for. One declared for a display the layout knows no bars of takes
-  the place of the bar its `like` names. Placements are shared by key only between bars of one home.
+  for every display it may be asked for. One declared for a display the layout knows no bars of starts
+  out placed as the bar its `like` names, docked where that has a window (`DockState::adopt_bars`).
   A bar of a tab that hosts a joined dock (its dock's own bars, which the joined dock lends that
-  tab) shows on the joined dock's first pane until it is dropped on any edge of another of its
-  panes, those of docks joined inside it included (`DockState::bar_panes`, `place_bar_on`, saved
-  with the layout, and kept while a frame child parks it). Every joined dock, however deep, joins
-  the outermost dock (the one that places the tab bodies), so its registry's foreign ids name
-  each layer's tabs. A bar's pane (`DockBarPane`) is a tab, or, for a pane of a dock joined below
-  the bar's own layer, the hosting tabs leading to it (`via`) and that dock's own id for the tab:
-  each layer's snapshot drops the docks joined inside it, which save their tabs themselves, so a
-  joined layer's state names such a pane by that path (`Registry::path_of`), and the outermost
-  dock resolves it once every dock on it has joined (`Registry::resolve`, when a graft or a
-  `mirror` can). A bar stays with its pane, not with a tab: when the tab that names its pane leaves
-  that pane (moved or closed), another tab still there names it; on one pane, bars of outer
-  layers start nearer the edge, and a bar dropped among another layer's lands where it was dropped.
-  The outermost dock numbers each bar's place among its pane's bars across layers as bars move
-  (`DockSpecBar::slot`), and every layer's snapshot keeps its bars' numbers, so bars of layers
-  saved and restored apart come back in that order whichever layer restores first
-  (`DockState::place_by_slot`).
+  tab, among them) lies around the whole of that dock (`DockGroupView`), outside the bars of the tabs
+  in it, and goes nowhere inside it. Stacked, a page is all that shows of the docks around it, so
+  their bars are around it too, outermost first (`DockState::hosts_of`). Bars of one tab on one edge
+  lie in the order they were dropped, which is the order the layout holds them in.
   Dragged by its grip (`unstyled/bars.rs`), a bar is a carry on the drag board, lifted by the
   grip's `Interactive` (`DockBarControl::carry`; a finger on the grip drags the bar whichever way
   it goes, and one elsewhere on the bar scrolls it), and `Dock` is its drop site in every mode
   (`State::bar_spec`):
-  `closest(band slots, sticky).when_far(float.thrown())`. Each band of each pane the bar may land
-  on gives a slot at each gap of each run of bars and at its ends, read from the bars' laid-out
+  `closest(band slots, sticky).when_far(float.thrown())`. Each band of what the bar may land on
+  (its tab's page or joined dock, or any display for the dock's own) gives a slot at each gap of each run of bars and at its ends, read from the bars' laid-out
   rects, and is open within a bar of its edge (`DOCK_REACH`), held out to a bar and a half once
   reached (`DOCK_HOLD`); a bar grabbed floating over an edge reaches that edge's band only once
   pulled halfway from where it was grabbed towards it. The carried item is a square as long as
   the bar, centred on the pointer, so a band's slot is the one nearest along it (`following`)
   whichever way the bar lies. Away from every band it floats (`float_at`, a `custom` place): over
-  the nearest edge of the pane under it (shown while carried only within two bands of that
-  edge), or, over no pane it may land on, in a window of its own (stacked there are no windows,
+  the nearest edge of the one under it (shown while carried only within two bands of that
+  edge), or, over none it may land on, in a window of its own (stacked there are no windows,
   so over the nearest edge of the tab shown); let go at speed there it is
   thrown along its path first, never into a band, and not at all with motion reduced. The bands
   draw the chosen place (`Lifting::preview`): the carried bar's slot is a gap its size, and every
