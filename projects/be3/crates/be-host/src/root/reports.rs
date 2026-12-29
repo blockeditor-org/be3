@@ -22,7 +22,7 @@ use std::{
 
 use be_host_root::{
     aside::{Aside, Ask, Handed, Pace, Serves, Start},
-    keeper::{self, Fault, Keeper, Moment, Shot, Told, Zip},
+    keeper::{self, AppShot, Fault, Keeper, Moment, Shot, Told, Zip},
 };
 use be_lib_layers::Surface;
 use be_lib_ui_types::{ClipItem, window::WindowId};
@@ -406,10 +406,17 @@ impl Reports {
         !self.shots.is_empty()
     }
 
-    /// What the window showed as the last marks were made: nothing without a renderer.
-    pub(super) fn shot(&mut self, capture: Option<beui::native::Capture>) {
+    /// What the window showed as the last marks were made, and the `apps` in it: nothing without a
+    /// renderer.
+    pub(super) fn shot(
+        &mut self,
+        capture: Option<beui::native::Capture>,
+        apps: impl Fn() -> Vec<AppShot>,
+    ) {
         for report in take(&mut self.shots) {
             if let Some(capture) = &capture {
+                let recording = self.keeper.recording().now;
+                let apps = if recording { apps() } else { Vec::new() };
                 self.keeper.shot(
                     report,
                     Shot {
@@ -417,6 +424,7 @@ impl Reports {
                         height: capture.height,
                         pixels: capture.rgba.clone(),
                     },
+                    apps,
                 );
             }
         }

@@ -1,6 +1,6 @@
 //! The reports of a host's data directory, each a directory of `reports/` by its id: `report.json`
 //! (`About`), `text.txt`, `performance.txt`, `picture.png` and `small.png`, that picture as the
-//! list shows it. `reports/deleted.json` names those the person deleted and may yet bring back,
+//! list shows it, and a picture of each app's surface in it (`InPicture`). `reports/deleted.json` names those the person deleted and may yet bring back,
 //! `reports/recording` is there while the host is to record, and `reports/logs` holds the
 //! recordings (`logs`), whose files each report names.
 
@@ -17,7 +17,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use be_host_root::keeper::{Fault, Keeper, Moment, Shot, Told, ZIP, Zip};
+use be_host_root::keeper::{AppShot, Fault, Keeper, Moment, Place, Shot, Told, ZIP, Zip};
 use be_wasm_host::tape;
 use be_wasm_root_api::{Device, Recording, Report, ReportPicture};
 use image::{DynamicImage, ImageFormat, RgbaImage, imageops::FilterType};
@@ -40,6 +40,8 @@ pub(crate) const TEXT: &str = "text.txt";
 pub(crate) const PERFORMANCE: &str = "performance.txt";
 pub(crate) const PICTURE: &str = "picture.png";
 pub(crate) const SMALL: &str = "small.png";
+/// What the names of the pictures of its apps begin with.
+const APP: &str = "app-";
 pub(crate) const LOGS: &str = "logs";
 /// The extension of a file that is not whole yet.
 const PART: &str = "tmp";
@@ -117,6 +119,21 @@ pub struct About {
     pub fault: Option<String>,
     pub on: Ran,
     pub recordings: Vec<Recorded>,
+    /// The surfaces of apps that `picture.png` shows.
+    pub apps: Vec<InPicture>,
+}
+
+/// A surface of an app that a report's picture shows, and the picture there is of its texture as the
+/// gpu held it then.
+#[derive(serde::Deserialize, serde::Serialize)]
+pub struct InPicture {
+    /// The guest's `Recorded::guest` and `path`.
+    pub guest: String,
+    pub path: Vec<u64>,
+    pub surface: u32,
+    pub file: String,
+    /// Where `picture.png` shows it.
+    pub places: Vec<Place>,
 }
 
 /// What a run is of.
@@ -276,10 +293,16 @@ impl Writes for Hand {
                 if guest.is_some_and(|guest| shared.guests.hid(&guest)) {
                     said("a report's fault was not hidden", shared.hide_fault(report));
                 }
-                for picture in [PICTURE, SMALL] {
-                    let gone = std::fs::remove_file(shared.of(report).join(picture));
-                    said("a report's picture was not deleted", gone);
+                let directory = shared.of(report);
+                let pictures = [PICTURE, SMALL].map(|name| directory.join(name));
+                for picture in of_apps(&directory).into_iter().chain(pictures) {
+                    said(
+                        "a report's picture was not deleted",
+                        std::fs::remove_file(picture),
+                    );
                 }
+                let told = shared.retell(report, |about| about.apps.clear());
+                said("a report's pictures were not forgotten", told);
             }
         });
     }
@@ -428,6 +451,7 @@ impl Keeper for Reports {
                 fault,
                 on,
                 recordings,
+                apps: Vec::new(),
             };
             let directory = shared.of(id);
             let about = serde_json::to_vec_pretty(&about).unwrap_or_default();
@@ -444,20 +468,14 @@ impl Keeper for Reports {
         id
     }
 
-    fn shot(&self, report: u64, shot: Shot) {
+    fn shot(&self, report: u64, shot: Shot, apps: Vec<AppShot>) {
         if self.shared.guests.private() {
             return;
         }
         self.ask(move |shared| {
-            let Shot {
-                width,
-                height,
-                pixels,
-            } = shot;
-            let Some(picture) = RgbaImage::from_raw(width, height, pixels) else {
+            let Some(picture) = image_of(shot) else {
                 return;
             };
-            let picture = DynamicImage::ImageRgba8(picture);
             let small = picture.resize(SMALL_SIZE, SMALL_SIZE, FilterType::Triangle);
             let directory = shared.of(report);
             // One deleted meanwhile stays so.
@@ -465,11 +483,8 @@ impl Keeper for Reports {
                 return;
             }
             for (name, picture) in [(PICTURE, picture), (SMALL, small)] {
-                let mut encoded = Cursor::new(Vec::new());
-                if let Err(why) = picture.to_rgb8().write_to(&mut encoded, ImageFormat::Png) {
-                    return eprintln!("be-host: a report's picture was not made: {why}");
-                }
-                let kept = shared.write(&directory.join(name), encoded.get_ref());
+                let picture = DynamicImage::ImageRgb8(picture.to_rgb8());
+                let kept = shared.write_picture(&directory.join(name), &picture);
                 if kept.is_err() {
                     return said("a report's picture was not kept", kept);
                 }
@@ -479,6 +494,8 @@ impl Keeper for Reports {
                     report.pictured = true;
                 }
             });
+            let kept = shared.keep_apps(report, apps);
+            said("the pictures of a report's apps were not kept", kept);
         });
     }
 
@@ -583,6 +600,25 @@ pub(crate) fn said(what: &str, done: std::io::Result<()>) {
     }
 }
 
+fn image_of(shot: Shot) -> Option<DynamicImage> {
+    RgbaImage::from_raw(shot.width, shot.height, shot.pixels).map(DynamicImage::ImageRgba8)
+}
+
+/// The pictures of apps in a report's `directory`.
+pub(crate) fn of_apps(directory: &Path) -> Vec<PathBuf> {
+    let entries = std::fs::read_dir(directory).into_iter().flatten().flatten();
+    let mut apps: Vec<PathBuf> = entries
+        .filter(|entry| {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            name.starts_with(APP) && name.ends_with(".png")
+        })
+        .map(|entry| entry.path())
+        .collect();
+    apps.sort();
+    apps
+}
+
 /// What a report says of a fault.
 fn stopped(guest: &str, why: &str) -> String {
     format!("{guest} stopped: {why}")
@@ -649,6 +685,39 @@ impl Shared {
         std::fs::rename(whole, path)
     }
 
+    fn write_picture(&self, path: &Path, picture: &DynamicImage) -> std::io::Result<()> {
+        let mut encoded = Cursor::new(Vec::new());
+        let made = picture.write_to(&mut encoded, ImageFormat::Png);
+        made.map_err(std::io::Error::other)?;
+        self.write(path, encoded.get_ref())
+    }
+
+    /// Keeps what the gpu held of `apps` as `report` was marked: of no guest that was given a secret
+    /// or is not recorded.
+    fn keep_apps(&self, report: u64, apps: Vec<AppShot>) -> std::io::Result<()> {
+        let mut kept = Vec::new();
+        for app in apps {
+            let path = vec![app.instance];
+            let Some(guest) = self.guests.open_at(&path) else {
+                continue;
+            };
+            let Some(picture) = (app.read)().and_then(image_of) else {
+                continue;
+            };
+            let name = guest.replace(|letter: char| !letter.is_ascii_alphanumeric(), "-");
+            let file = format!("{APP}{name}-{}-{}.png", app.instance, app.surface);
+            self.write_picture(&self.of(report).join(&file), &picture)?;
+            kept.push(InPicture {
+                guest,
+                path,
+                surface: app.surface,
+                file,
+                places: app.places,
+            });
+        }
+        self.retell(report, |about| about.apps = kept)
+    }
+
     /// Deletes what is kept of `reports`.
     fn delete(&self, reports: &[u64]) {
         for report in reports {
@@ -707,9 +776,14 @@ impl Shared {
         let fault = lock(&self.state)
             .report(report)
             .map(|report| report.fault.clone());
+        self.retell(report, |about| about.fault = fault.flatten())
+    }
+
+    /// Changes what the disk holds `report` to be of.
+    fn retell(&self, report: u64, change: impl FnOnce(&mut About)) -> std::io::Result<()> {
         let path = self.of(report).join(ABOUT);
         let mut about: About = serde_json::from_slice(&std::fs::read(&path)?)?;
-        about.fault = fault.flatten();
+        change(&mut about);
         self.write(&path, &serde_json::to_vec_pretty(&about)?)
     }
 
@@ -926,6 +1000,7 @@ impl Shared {
                     device: String::new(),
                 }),
                 recordings: recordings.into_values().collect(),
+                apps: Vec::new(),
             };
             let about = serde_json::to_vec_pretty(&about).unwrap_or_default();
             let id = nanos(last) / 1_000_000;

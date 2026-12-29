@@ -46,6 +46,7 @@ mod guests_that_run_hold_no_more_than_all_may;
 mod past_what_all_may_hold_the_recordings_that_ended_first_go;
 mod reports_are_read_back_as_they_were_kept;
 mod the_app_in_front_at_each_mark_is_kept_before_the_rest_of_any_report;
+mod the_apps_in_a_reports_picture_are_pictured_apart_until_one_is_given_a_secret;
 mod turned_off_it_keeps_what_reports_name_and_records_no_more;
 mod what_a_guest_given_a_secret_said_as_it_stopped_is_left_out;
 mod what_a_run_left_waits_for_its_report;
@@ -186,10 +187,16 @@ fn noise(seed: u64, bytes: usize) -> Vec<u8> {
 
 /// `module` on a host with a gpu that draws nothing, heard by `run`.
 fn recorded(module: &[u8], run: &Run) -> App {
+    recorded_at(Vec::new(), module, run)
+}
+
+/// The same, at `path` from the root.
+fn recorded_at(path: Vec<u64>, module: &[u8], run: &Run) -> App {
+    let by = run.recorder();
     let (device, queue) = wgpu::Device::noop(&wgpu::DeviceDescriptor::default());
     Host::new(device, queue)
         .expect("the host starts")
-        .with_recorder(Some(run.recorder().into()))
+        .with_recorder(Some(be_wasm_host::tape::Heard { by, path }))
         .load_bytes(module)
         .expect("the guest loads")
 }

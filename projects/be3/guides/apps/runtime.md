@@ -1290,7 +1290,12 @@ Then every guest is recorded (Recording a guest), and:
   terminal showed, with any password typed there or in ordinary text.
 - **A mark** keeps the time of the press, the performance report, the device, the build, each
   guest's recording so far with its module's SHA-256 and its step, and what the window showed
-  (`Program::wants_capture`). A guest that stops by itself marks one too, once a module a run, of
+  (`Program::wants_capture`). Beside `picture.png` it keeps each app's surface in it as a picture of
+  its own, `app-{guest}-{instance}-{surface}.png`: the texture as the gpu held it at that moment,
+  which the gpu copies then and the keeper's thread waits for and reads (`Surfaces::apps`,
+  `AppShot`). `report.json` lists them (`apps`, `InPicture`). There is no picture at all while a
+  guest that runs may hold a secret, and those made in this run go once one is given a secret.
+  A guest that stops by itself marks one too, once a module a run, of
   which the last ten nobody wrote in are kept.
 - **A run that ended by itself in front of the person** is a report at the next start: `Keeper::in_front`
   keeps `reports/logs/{run}.json` until the host closes or goes to the background, where a phone's
@@ -1306,7 +1311,8 @@ Then every guest is recorded (Recording a guest), and:
   in, however the pointer went over others since, or that was given another screen to show,
   `Recorded::front`), then the rest; one that does not fit is left out and those after it are still
   tried. `without-recordings.txt` names those left out, and the list says of how many reports some
-  are. If the rest is too large, it holds the pictures of the oldest as the list shows them.
+  are. If the rest is too large, it holds the pictures of the oldest as the list shows them, without
+  those of their apps (`small-pictures.txt`).
 
 The performance report's `recorder:` line says what recording costs. Reports are directories of
 `reports/` in the host's data directory, and stay until deleted; the file `reports/recording` is the

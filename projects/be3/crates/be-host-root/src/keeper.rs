@@ -65,11 +65,30 @@ pub struct Fault {
     pub why: String,
 }
 
-/// What a window showed: its pixels as sRGB red, green, blue and alpha.
+/// What a window showed, or what a surface holds: its pixels as sRGB red, green, blue and alpha.
 pub struct Shot {
     pub width: u32,
     pub height: u32,
     pub pixels: Vec<u8>,
+}
+
+/// A surface of an app that a window showed.
+pub struct AppShot {
+    /// The op of the root's `Instance` the app runs in.
+    pub instance: u64,
+    pub surface: u32,
+    pub places: Vec<Place>,
+    /// Waits for the gpu to have copied what its texture held as the window was shown.
+    pub read: Box<dyn FnOnce() -> Option<Shot> + Send>,
+}
+
+/// Where a window showed a surface.
+#[derive(Clone, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+pub struct Place {
+    /// From the surface's pixels to the window's, as CSS's `matrix()`.
+    pub matrix: [f32; 6],
+    /// The part of the surface shown, in its pixels: its left, top, right and bottom.
+    pub clip: [f32; 4],
 }
 
 /// One file with all there is of some reports.
@@ -77,7 +96,8 @@ pub struct Zip {
     pub bytes: Vec<u8>,
     /// The reports some of whose recordings did not fit in it, the newest first.
     pub without: Vec<u64>,
-    /// Those whose pictures it would be too large with, so it has them as the list shows them.
+    /// Those whose pictures it would be too large with, so it has them as the list shows them, and
+    /// without those of their apps.
     pub small: Vec<u64>,
 }
 
@@ -119,8 +139,9 @@ pub trait Keeper: Send + Sync {
     fn fault(&self, fault: Fault);
     /// Keeps `moment` as a report, by the id it answers.
     fn mark(&self, moment: Moment) -> u64;
-    /// Keeps what the window showed at `report`.
-    fn shot(&self, report: u64, shot: Shot);
+    /// Keeps what the window showed at `report`, and what the gpu held of the `apps` in it, which its
+    /// own thread waits for.
+    fn shot(&self, report: u64, shot: Shot, apps: Vec<AppShot>);
     /// Answers `report`'s picture, small enough for a list.
     fn picture(&self, report: u64, answer: Box<dyn FnOnce(Option<ReportPicture>) + Send>);
     /// Keeps `text` as what the person wrote of `report`.
