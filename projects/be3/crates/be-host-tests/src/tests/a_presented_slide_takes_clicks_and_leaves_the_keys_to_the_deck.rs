@@ -9,9 +9,7 @@ fn a_presented_slide_takes_clicks_and_leaves_the_keys_to_the_deck() {
         ("Regular page", "Slide 2 of 2"),
     ] {
         host.click("#presentation.add");
-        host.wait("#picker.slides");
-        host.click(&format!("MenuItem \"{page}\""));
-        host.gone("#picker.slides");
+        choose_type(&mut host, page);
         host.wait(shown);
     }
     host.click("#presentation.present");

@@ -13,9 +13,8 @@ fn a_pick_into_unfiled_says_it_makes_the_block_there() {
     fixture.test.settle();
 
     assert!(
-        fixture.test.label("picker.location").contains("Unfiled"),
-        "the menu says where the new block goes: {}",
-        fixture.test.label("picker.location")
+        fixture.says("New in Unfiled"),
+        "the list says where the new block goes"
     );
     fixture
         .test

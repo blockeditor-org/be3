@@ -9,9 +9,10 @@ fn on_a_phone_a_new_text_opens_from_its_row_with_one_tap_after_back() {
     open_add_to_my_files(&mut host);
     // On a phone the picker is a sheet, which slides up on the clock: a tap aimed at a row while
     // it slides lands where the row was (projects/be3/guides/running/drive.md, Targets). It slides away after.
-    host.wait("#picker.more");
+    host.wait("#picker.search");
     host.pause(600);
-    host.run(&["tap", "MenuItem \"Text\""]);
+    let kind = kind_of_block(&mut host, "Text");
+    host.run(&["tap", &kind]);
     host.pause(600);
     host.wait("Pane \"Text\"");
     host.wait("MultilineTextInput focused");

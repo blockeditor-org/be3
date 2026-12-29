@@ -10,7 +10,7 @@ fn the_add_menu_takes_the_pointer_over_the_splitter_beneath_it() {
     host.wait(SPLITTER);
     host.click("#file-tree.6d792d66-696c-6573-2d6f-662d61636374.row");
     host.click(NEW);
-    host.wait("#picker.more");
+    host.wait("#picker.search");
     host.run(&["settle"]);
     let splitter = host.place(SPLITTER);
     let menu = host.place("#picker.child");

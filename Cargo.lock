@@ -2048,6 +2048,7 @@ version = "0.1.0"
 dependencies = [
  "be-block-client",
  "be-block-commit",
+ "be-block-content",
  "be-block-keys",
  "be-block-protocol",
  "be-block-store",
@@ -2067,6 +2068,8 @@ dependencies = [
  "be-space-testing",
  "be-tool-drive",
  "be-tool-replay",
+ "be-type-text",
+ "be-type-workspace",
  "be-wasm-dylink",
  "be-wasm-guest-host",
  "be-wasm-host",

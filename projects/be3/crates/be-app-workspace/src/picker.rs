@@ -3,6 +3,7 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{Editor, OpenPicker};
 mod model;
 mod picking;
+mod rows;
 mod view;
 
 use picking::Picker;

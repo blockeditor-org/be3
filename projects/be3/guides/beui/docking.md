@@ -309,12 +309,14 @@ then of their rows), and marks along the bar's bottom, the title's description t
 shown. The page beside is built as the swipe starts, no sooner, and moves with the finger: also the first
 after a start, to a document whose app has yet to start, has it whole within the slide
 (`app-notes-on-a-phone` measures it). Until it is whole its cover names it, and says that it loads only once
-it rests, as any page that slides in; past the first and the last the page gives a little and comes back. A
+it rests, as any page that slides in. Past the first the page gives a little and comes back. So it does past the last,
+and asks for a document to add (`DockTab`'s `on_add`), where the document shown takes one. A
 swipe that starts while the page still leaves ends that move and goes on from the next. 30 points of the
 finger are enough to go there, however slow it is as it lifts, unless it comes back as far, fast. It closes
 the on-screen keyboard, and is a switch: the page keeps the back it had.
 
-The stacked bar's switcher (`DockSwitcherHandle`) lists the documents of the tab shown, then the other tabs
+The stacked bar's switcher (`DockSwitcherHandle`) lists the documents of the tab shown, with a row that asks for
+one to add too, then the other tabs
 in the order they were shown, each one card however many documents it holds, then what doesn't close and is
 alone in its tab (the files) as rows. Before those rows come the tabs closed before that the code can open again,
 each declared by a `DockClosedTab`; picking one asks its `on_open` (`DockHostEvent::Reopen`). The one held open by keys walks

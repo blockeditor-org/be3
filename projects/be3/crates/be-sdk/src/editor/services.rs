@@ -340,8 +340,8 @@ impl Editor {
     }
 
     /// Asks the host to open its command palette (`shell-message.open-palette`).
-    pub fn open_palette(&self, mode: be_sdk_api::PaletteMode) {
-        self.host().tell(ShellMessage::OpenPalette(mode));
+    pub fn open_palette(&self) {
+        self.host().tell(ShellMessage::OpenPalette);
         self.host().changed();
     }
 

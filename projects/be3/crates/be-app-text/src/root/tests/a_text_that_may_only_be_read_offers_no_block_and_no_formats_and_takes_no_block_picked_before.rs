@@ -17,7 +17,8 @@ fn a_text_that_may_only_be_read_offers_no_block_and_no_formats_and_takes_no_bloc
         block_type: Uuid::from_u128(10),
         linked: true,
         name: Some("Notes".to_owned()),
-        placed: false,
+        placed: None,
+        at: None,
     })));
     editor.run();
     assert_eq!(text(&editor), "one");

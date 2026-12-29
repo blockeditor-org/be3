@@ -155,10 +155,8 @@ impl Slides {
         self.editor.pick_block(
             be_sdk_beui::BlockFilter {
                 name: "Slide".into(),
-                block_types: Vec::new(),
-                excluded: Vec::new(),
                 templates: true,
-                place: None,
+                ..be_sdk_beui::BlockFilter::default()
             },
             anchor,
             move |picked| {
