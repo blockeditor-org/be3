@@ -6,6 +6,7 @@ use beui_view::types::Placement;
 use beui_view::types::ScrollPosition;
 use beui_view::types::icons::Glyph;
 
+use crate::back_slide::BackSlide;
 use crate::button::ButtonFace;
 use crate::list::{Grid, List};
 use crate::material::{Material, Pane, unavailable};
@@ -17,7 +18,7 @@ use crate::theme::{use_tap_height, use_tap_room};
 use crate::tokens::{CornerSet, Length, Padding, Size, Space, Stroke};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    ButtonHandle, MenuItem, MenuMark, MenuRowHandle, MenuRowKind, PopupHandle, SheetWhen,
+    ButtonHandle, MenuItem, MenuMark, MenuPages, MenuRowHandle, MenuRowKind, PopupHandle, SheetWhen,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::OverlayAnchor;
@@ -190,16 +191,33 @@ pub fn MenuFace(popup: PopupHandle) -> NodeId {
     Place::Page.provide();
     match popup.sheet {
         true => view! {
-            <AnchoredSheet popup padding=SHEET_PADDING>||
-                <unstyled::MenuContent>||
-                    <List spacing=MENU_ROW_SPACING>
-                        <unstyled::MenuBack>|handle: MenuRowHandle|
-                            <MenuSheetRow handle />
-                        </unstyled::MenuBack>
-                        <unstyled::MenuItems>|handle: MenuRowHandle|
-                            <MenuSheetRow handle />
-                        </unstyled::MenuItems>
-                    </List>
+            // The padding is each page's own, so one that slides covers the one beneath from edge to
+            // edge.
+            <AnchoredSheet popup padding=Space::None>||
+                <unstyled::MenuContent
+                    slide={|pages: MenuPages| view! {
+                        <BackSlide
+                            api={pages.api}
+                            steps=true
+                            ground=ColorRole::Surface
+                            behind={pages.list}
+                            on_back={pages.on_back}
+                            on_slide={pages.on_slide}
+                        >
+                            {pages.page}
+                        </BackSlide>
+                    }}
+                >||
+                    <Frame padding=SHEET_PADDING>
+                        <List spacing=MENU_ROW_SPACING>
+                            <unstyled::MenuBack>|handle: MenuRowHandle|
+                                <MenuSheetRow handle />
+                            </unstyled::MenuBack>
+                            <unstyled::MenuItems>|handle: MenuRowHandle|
+                                <MenuSheetRow handle />
+                            </unstyled::MenuItems>
+                        </List>
+                    </Frame>
                 </unstyled::MenuContent>
             </AnchoredSheet>
         },

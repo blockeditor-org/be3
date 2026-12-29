@@ -286,7 +286,7 @@ so a page needs no background of its own. Its leading edge, and that of a stacke
 styled `PageEdge`: a line on e-paper, and else the edge of a slab of glass where the host draws glass (`GlassLook::only`), 2 points
 of the page and its side beyond it, listed over what the page places. The pane of it is all of the page, so that a bar
 over the page is of a slab over it (`BeuiSurface::slabs`). The unstyled one also hands
-`on_slide` each step as a `PageMove`, for a bar that stays still over both. `BackSlideApi::swipe` drives
+`on_slide` each step as a `PageMove`, for a bar that stays still over both. One within a layer `steps`, as `steps_back` does. `BackSlideApi::swipe` drives
 the same motion to the page on either side (`beside`, `has_beside`, `on_beside`), the two going together.
 A back gesture let
 go to go back does so even where its page is no longer shown by the time it slid

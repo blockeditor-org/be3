@@ -2,17 +2,19 @@ use crate::actions::{
     Action, MenuNode, action_checked, action_disabled, action_glyph, action_label,
 };
 use crate::anchored::popup_area;
+use crate::back_slide::{BackSlideApi, PageMove};
 use crate::layer_stack::{Overlay, steps_back};
 use accesskit::{Node, Role};
 use beui_view::reactive::NodeId;
 use beui_view::types::Dismiss;
+use beui_view::types::Extent;
 use beui_view::types::Placement;
 use beui_view::types::icons::Glyph;
 use beui_view::types::{Key, KeyPress, PointerPress, Pos2};
 
 use crate::roving::{CompositeEntry, CompositeEntryHandle, Roving, RovingFocus, RovingOptions};
 use crate::typeahead::Typeahead;
-use beui_view::measure::window_rect;
+use beui_view::measure::{measure, window_rect};
 use beui_view::primitives::*;
 use beui_view::reactive::*;
 use std::cell::{Cell, RefCell};
@@ -85,7 +87,8 @@ pub struct MenuRowHandle {
     pub expanded: Prop<Option<bool>>,
     pub toggle: Callback<()>,
     pub pointed: ReadSignal<bool>,
-    pub active: ReadSignal<bool>,
+    /// Whether it is pressed, or its page slides over it.
+    pub active: Memo<bool>,
     pub focused: ReadSignal<bool>,
 }
 
@@ -409,10 +412,21 @@ impl MenuContentRoot {
     fn of(part: &str) -> Self {
         use_context::<Self>().unwrap_or_else(|| panic!("a `{part}` is placed in a `MenuContent`"))
     }
+
+    /// Shows the list again in place of the page of the item at `index`, unless another is opened
+    /// already: from the list, as that page slid off it.
+    fn leave_page(self, index: usize) {
+        if self.page.get_untracked() == Some(index) {
+            self.page.set(None);
+            set_focus(self, Focus::Row(index));
+        }
+    }
 }
 
 /// The items of the menu it is placed in, or of the submenu or page: its face lays out a
-/// [`MenuBack`] and a [`MenuItems`], and is built again for each page.
+/// [`MenuBack`] and a [`MenuItems`], and is built again for each page. `slide` is the face of a page
+/// that slides in over the list and back out, a `BackSlide` of what it is handed ([`MenuPages`]);
+/// without one a page takes the list's place at once.
 ///
 /// The keyboard of every menu, popup and submenu: one Tab stop, which Tab stays
 /// on while the menu is open. Up/Down move between items and wrap; Home/End
@@ -431,6 +445,7 @@ impl MenuContentRoot {
 #[component]
 pub fn MenuContent(
     #[prop(default = ComponentRef::new())] api: ComponentRef<MenuContentApi>,
+    slide: Option<RenderFn<MenuPages, NodeId>>,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> NodeId {
     let Level {
@@ -545,23 +560,133 @@ pub fn MenuContent(
                 on_key={move |press: KeyPress| key(state, Focus::Root, press)}
                 on_text={move |text: String| typeahead(state, Focus::Root, &text)}
             />
-            <Show value={page} fallback={move || content.call()}>|index: ReadSignal<usize>|
-                <MenuPage state={state} index={index.get_untracked()} content />
-            </Show>
+            {match slide {
+                Some(slide) => view! {
+                    <SlidingPages state content slide />
+                },
+                None => view! {
+                    <List spacing=0.0>
+                        <Show
+                            value={page}
+                            fallback={move || content.call()}
+                        >|index: ReadSignal<usize>| {
+                            let index = index.get_untracked();
+                            let leave = Callback::new(move |()| state.leave_page(index));
+                            steps_back(true, leave);
+                            view! {
+                                <MenuPage state index leave content />
+                            }
+                        }</Show>
+                    </List>
+                },
+            }}
         </List>
     };
     list.fill(built);
     built
 }
 
-/// Item `index`'s children in the list's place, until the way back is taken.
+/// What the `slide` of a [`MenuContent`] builds a `BackSlide` of, which `steps` back.
+pub struct MenuPages {
+    pub api: ComponentRef<BackSlideApi>,
+    /// The list the page was opened from, behind it.
+    pub list: BuildFn<NodeId>,
+    pub page: NodeId,
+    pub on_back: Callback<()>,
+    pub on_slide: Callback<Option<PageMove>>,
+}
+
+/// A menu's list, or the page opened from it, which slides in over it and back out. While it does,
+/// they are together as high as lies between the two, by how much of the list the page covers. The
+/// list is kept beneath a page, so it comes back as it was.
 #[component]
-fn MenuPage(state: MenuContentRoot, index: usize, content: BuildFn<NodeId>) -> NodeId {
+fn SlidingPages(
+    state: MenuContentRoot,
+    content: BuildFn<NodeId>,
+    slide: RenderFn<MenuPages, NodeId>,
+) -> NodeId {
+    let moves = create_signal(None::<PageMove>);
+    let (list_height, page_height) = (create_signal(0.0_f32), create_signal(0.0_f32));
+    let height = create_memo(move || match moves.get() {
+        None => Extent::INTRINSIC,
+        Some(moves) => {
+            let list = list_height.get();
+            // Not laid out yet, it covers nothing either.
+            let page = Some(page_height.get()).filter(|page| *page > 0.0);
+            Extent::px(list + (page.unwrap_or(list) - list) * moves.cover)
+        }
+    });
+    let list = BuildFn::new(move || {
+        view! {
+            <List spacing=0.0>
+                <Kept>||
+                    <Measured height=list_height content />
+                </Kept>
+            </List>
+        }
+    });
+    view! {
+        <Frame height clip={move || moves.with(Option::is_some)}>
+            <List spacing=0.0>
+                <KeepAlive>
+                    <Dynamic
+                        value={state.page}
+                        fallback={move || list.call()}
+                    >|index: usize| {
+                        let api = ComponentRef::<BackSlideApi>::new();
+                        let leave = Callback::new(move |()| {
+                            api.get().go_back();
+                        });
+                        on_cleanup(move || {
+                            moves.set(None);
+                            page_height.set(0.0);
+                        });
+                        create_effect(move || api.get().arrive());
+                        let page = BuildFn::new(move || view! {
+                            <MenuPage state index leave content slide={slide} />
+                        });
+                        slide.call(MenuPages {
+                            api,
+                            list,
+                            page: view! {
+                                <List spacing=0.0>
+                                    <Measured height=page_height content=page />
+                                </List>
+                            },
+                            on_back: Callback::new(move |()| state.leave_page(index)),
+                            on_slide: Callback::new(move |moving| moves.set(moving)),
+                        })
+                    }</Dynamic>
+                </KeepAlive>
+            </List>
+        </Frame>
+    }
+}
+
+/// What `content` builds, whose height, as an item of a list, it writes, and leaves as it was while
+/// that is not laid out.
+#[component]
+fn Measured(height: Signal<f32>, content: BuildFn<NodeId>) -> NodeId {
+    let node = content.call();
+    let measured = measure(node);
+    create_effect(move || {
+        if let Some(measured) = measured.get() {
+            untrack(|| height.set(measured.height()));
+        }
+    });
+    node
+}
+
+/// Item `index`'s children, until the way back is taken, which asks `leave`.
+#[component]
+fn MenuPage(
+    state: MenuContentRoot,
+    index: usize,
+    leave: Callback<()>,
+    content: BuildFn<NodeId>,
+    slide: Option<RenderFn<MenuPages, NodeId>>,
+) -> NodeId {
     let item = state.rows.value().borrow()[index].item.clone();
-    let leave = MenuParent(Some(Callback::new(move |()| {
-        state.page.set(None);
-        set_focus(state, Focus::Row(index));
-    })));
     let title_test_id = match item.test_id.clone() {
         None => Prop::Static(String::new()),
         Some(Prop::Static(id)) => Prop::Static(format!("{id}.back")),
@@ -572,7 +697,7 @@ fn MenuPage(state: MenuContentRoot, index: usize, content: BuildFn<NodeId>) -> N
         active: Prop::Static(true),
         focus_first: true,
         title: Some((item.spoken(), title_test_id)),
-        parent: leave,
+        parent: MenuParent(Some(leave)),
         on_select: state.on_select,
         list: state.page_content,
     };
@@ -580,7 +705,7 @@ fn MenuPage(state: MenuContentRoot, index: usize, content: BuildFn<NodeId>) -> N
         <MenuLevel
             level
             content={move || view! {
-                <MenuContent content />
+                <MenuContent content slide={slide} />
             }}
         />
     }
@@ -607,14 +732,13 @@ fn MenuBackRow(
     face: RenderFn<MenuRowHandle, NodeId>,
 ) -> NodeId {
     let leave = Callback::new(move |()| state.parent.leave());
-    steps_back(true, leave);
     let pointed = Pointed::default();
     let watched = pointed.clone();
     let entry = move |handle: CompositeEntryHandle| {
         watched.watch(state, Focus::Back, handle.pointed);
         face.call(MenuRowHandle {
             pointed: handle.pointed,
-            active: handle.active,
+            active: create_memo(move || handle.active.get()),
             focused: handle.focused,
             mark: create_memo(|| MenuMark::Back),
             ..quiet_handle(MenuRowKind::Back, title.into_prop())
@@ -665,7 +789,7 @@ fn quiet_handle(kind: MenuRowKind, label: Prop<String>) -> MenuRowHandle {
         expanded: Prop::Static(None),
         toggle: Callback::default(),
         pointed: quiet(),
-        active: quiet(),
+        active: create_memo(|| false),
         focused: quiet(),
     }
 }
@@ -705,7 +829,7 @@ fn item_handle(
         expanded: item.expanded.into_prop(),
         toggle: Callback::new(move |()| toggled.toggle()),
         pointed: handle.pointed,
-        active: handle.active,
+        active: create_memo(move || handle.active.get()),
         focused: handle.focused,
     }
 }
@@ -878,6 +1002,7 @@ fn MenuRow(state: MenuContentRoot, index: usize, face: RenderFn<MenuRowHandle, N
             _ => MenuRowKind::Row,
         };
         face.call(MenuRowHandle {
+            active: create_memo(move || handle.active.get() || state.page.get() == Some(index)),
             has_submenu: has_children.into_prop(),
             ..item_handle(kind, &shown, &handle, state.glyphs.into_prop())
         })

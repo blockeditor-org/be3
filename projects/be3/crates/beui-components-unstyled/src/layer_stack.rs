@@ -471,17 +471,21 @@ pub fn on_back<M1>(
     enabled: impl beui_view::reactive::IntoPropValue<Prop<bool>, M1>,
     handler: impl Fn(BackGesture) + 'static,
 ) {
-    goes_back(enabled.into_prop_value(), move |gesture| {
+    goes_back(enabled.into_prop_value(), false, move |gesture| {
         handler(gesture);
         true
     });
 }
 
-/// `on_back` for what takes a while to go back. `handler` answers whether the gesture was its own.
-/// One it ends its going back for instead is the next page's, and is given again, with all that
-/// follows it, to whatever takes back once that page shows.
-pub(crate) fn goes_back(enabled: Prop<bool>, handler: impl Fn(BackGesture) -> bool + 'static) {
-    listen(enabled, false, handler);
+/// `on_back`, or with `steps` as `steps_back`, for what takes a while to go back. `handler` answers
+/// whether the gesture was its own. One it ends its going back for instead is the next page's, and is
+/// given again, with all that follows it, to whatever takes back once that page shows.
+pub(crate) fn goes_back(
+    enabled: Prop<bool>,
+    steps: bool,
+    handler: impl Fn(BackGesture) -> bool + 'static,
+) {
+    listen(enabled, steps, handler);
 }
 
 /// `on_back` for a layer's own surface, which follows the gesture: what dismisses the layer is the

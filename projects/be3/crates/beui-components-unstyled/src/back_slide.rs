@@ -540,6 +540,10 @@ impl Slide {
 #[component]
 pub fn BackSlide(
     #[prop(default = true)] enabled: Prop<bool>,
+    /// Whether it goes a step back within its layer, as `steps_back` does: Escape, a press outside
+    /// and an ask to close pass it by.
+    #[prop(default = false)]
+    steps: bool,
     #[prop(default = ComponentRef::new())] api: ComponentRef<BackSlideApi>,
     #[prop(default = Callback::default())] on_back: Callback<()>,
     /// Hears whether a gesture holds the page or one called off is still bringing it back: the next
@@ -643,7 +647,7 @@ pub fn BackSlide(
             </Layers>
         </Frame>
     };
-    crate::layer_stack::goes_back(enabled.into_prop_value(), move |gesture| {
+    crate::layer_stack::goes_back(enabled.into_prop_value(), steps, move |gesture| {
         slide.value().gesture(gesture)
     });
     if behind.is_none() && beside.is_none() {
