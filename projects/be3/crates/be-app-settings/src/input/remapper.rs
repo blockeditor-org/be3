@@ -4,7 +4,7 @@ use be_sdk_beui::be_block_content::Root;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{BlockParent, Editor, LayeredSettingsRow, LiveExt};
+use be_sdk_beui::{BlockParent, Editor, LayeredSettingsRow, LiveExt, NewBlock, OpenRequest};
 
 use uuid::Uuid;
 
@@ -59,10 +59,8 @@ pub(super) fn RemapperSetting(editor: Editor, settings: Settings, read_only: Mem
                 .unwrap_or_default()
         });
         let parent = settings.block_for(&InputSettings::remapper_setting())?;
-        let block = editor.blocks().create_named(
-            &InputRemapperContent::default(),
-            BlockParent::Block(parent),
-            name,
+        let block = editor.create_block(
+            NewBlock::of(&InputRemapperContent::default(), BlockParent::Block(parent)).named(name),
         );
         let choice = RemapperChoice {
             block,
@@ -90,9 +88,10 @@ pub(super) fn RemapperSetting(editor: Editor, settings: Settings, read_only: Mem
                 _ => return,
             },
         };
-        editor
-            .host()
-            .open_block_with(choice.block, InputRemapper::CONTENT_TYPE, choice.editor);
+        editor.open(OpenRequest {
+            editor: Some(choice.editor),
+            ..OpenRequest::of(choice.block, InputRemapper::CONTENT_TYPE)
+        });
     };
     let reset = move || {
         set_remapper.call(None);

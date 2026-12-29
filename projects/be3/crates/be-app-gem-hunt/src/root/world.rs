@@ -1,4 +1,4 @@
-use be_sdk_beui::LiveExt;
+use be_sdk_beui::{ContentExt, LiveExt};
 use std::rc::Rc;
 
 use be_sdk_beui::Editor;
@@ -14,7 +14,7 @@ use super::field::{Field, Look};
 /// player sees only what the host tells it (`players::Players`).
 #[component]
 pub fn World(editor: Editor) -> NodeId {
-    let hunt = editor.block_content::<HuntContent>();
+    let hunt = editor.content::<HuntContent>(editor.block_id()).signal();
     let world = hunt.project(|content| content.root());
     let looks = create_memo(move || {
         world.with(|world| {

@@ -21,7 +21,7 @@ fn an_edit_answered_as_it_was_made_asks_for_no_frame() {
     };
 
     makes("whole milk");
-    let flag = fixture.host.change_flag();
+    let flag = fixture.host.told().flag();
     flag.set(false);
     assert!(!hears("whole milk", true), "it shows already");
     assert!(

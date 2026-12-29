@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use be_lib_stable_hash::HashMap;
 use be_sdk_api as api;
-use be_sdk_api::{ChildId, ChildTree, DockNodeId, DockRefusal, DockTabPath, DockTreeNode};
+use be_sdk_api::{ChildDocks, ChildId, DockTabPath, DockTreeNode};
 use beui::dock::{
     DockBodies, DockDeclaration, DockHostEvent, DockHostLink, DockHosted, DockRequest, DockState,
     TabId,
@@ -79,27 +79,6 @@ impl Paths {
     }
 }
 
-/// The docks of the children an instance placed, as it hosts them (be-sdk-api's `ChildDocks`).
-pub trait HostsChildren {
-    fn declared(&self, child: ChildId) -> Option<Rc<api::DockDeclaration>>;
-    /// `ChildDocks::trees`.
-    fn trees(&self, child: ChildId) -> Vec<ChildTree>;
-    /// `ChildDocks::take_edited`.
-    fn take_edited(&self, child: ChildId) -> bool;
-    /// `ChildDocks::change`.
-    fn change(
-        &self,
-        tree: u64,
-        put: Vec<DockTreeNode>,
-        gone: Vec<DockNodeId>,
-    ) -> Result<(), DockRefusal>;
-    /// `ChildDocks::take_requests`.
-    fn take_requests(&self, child: ChildId) -> Vec<api::DockRequest>;
-    fn host(&self, child: ChildId, hold: api::DockHold);
-    /// `ChildDocks::tell`.
-    fn tell(&self, child: ChildId, event: api::DockTabEvent);
-}
-
 /// What a body of a child's dock is of.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BodyOf {
@@ -140,14 +119,14 @@ impl Hosting {
     /// Declares to `link` what the child does now, if that changed since.
     fn declare(
         &mut self,
-        docks: &dyn HostsChildren,
+        docks: &RefCell<ChildDocks>,
         child: ChildId,
         link: &dyn DockHostLink,
         hosted: Option<&DockHosted>,
         paths: &mut Paths,
     ) {
-        let looks = docks.declared(child);
-        let edited = docks.take_edited(child) || self.child != Some(child);
+        let looks = docks.borrow().declared(child);
+        let edited = docks.borrow_mut().take_edited(child) || self.child != Some(child);
         let same = match (&looks, &self.looks) {
             (Some(looks), Some(held)) => Rc::ptr_eq(looks, held),
             (looks, held) => looks.is_none() && held.is_none(),
@@ -169,7 +148,7 @@ impl Hosting {
             }
             return;
         };
-        let trees = docks.trees(child);
+        let trees = docks.borrow().trees(child);
         let current = hosted.map(|hosted| hosted.state.spec());
         let mut trees = Trees::new(&trees, &looks, paths, &mut self.names);
         let mut spec = trees.spec(current.as_ref());
@@ -236,7 +215,7 @@ impl Hosting {
     /// Which nodes that touches is known by comparing: one change of a layout tidies the panes,
     /// groups and windows around it. So it is done only once the layout changed, and not for what
     /// else is said of a hosted dock.
-    fn tell(&mut self, docks: &dyn HostsChildren, state: &DockState, paths: &mut Paths) {
+    fn tell(&mut self, docks: &RefCell<ChildDocks>, state: &DockState, paths: &mut Paths) {
         let (Some(child), Some(looks)) = (self.child, self.looks.clone()) else {
             return;
         };
@@ -244,11 +223,12 @@ impl Hosting {
             return;
         }
         self.told = Some(state.clone());
-        let held = docks.trees(child);
+        let held = docks.borrow().trees(child);
         let mut trees = Trees::new(&held, &looks, paths, &mut self.names);
         let mut split = trees.split(&state.spec());
         for (tree, put, gone) in trees.changes(&self.split, &split) {
-            if let Err(why) = docks.change(tree, put, gone) {
+            let changed = docks.borrow_mut().change(tree, put, gone);
+            if let Err(why) = changed {
                 // The whole of it is told again once more is heard.
                 split.remove(&tree);
                 self.told = None;
@@ -266,7 +246,7 @@ impl Hosting {
 /// what `link` hosts. `body` builds the body of each of its tabs, dialogs, bars and empty panes.
 /// `heard` fires when `docks` heard of a child.
 pub fn host_child(
-    docks: Rc<dyn HostsChildren>,
+    docks: Rc<RefCell<ChildDocks>>,
     heard: Trigger,
     child: ReadSignal<Option<ChildId>>,
     link: Rc<dyn DockHostLink>,
@@ -294,8 +274,9 @@ pub fn host_child(
                 let mut hosting = hosting.borrow_mut();
                 let mut paths = paths.borrow_mut();
                 let now = hosted.get_untracked();
-                hosting.declare(&*docks, child, &*link, now.as_ref(), &mut paths);
-                hosting.asked.extend(docks.take_requests(child));
+                hosting.declare(&docks, child, &*link, now.as_ref(), &mut paths);
+                let asked = docks.borrow_mut().take_requests(child);
+                hosting.asked.extend(asked);
                 hosting.ask(&*link, now.as_ref(), &mut paths);
             });
         });
@@ -314,12 +295,12 @@ pub fn host_child(
                 let hold = match hosted {
                     Some(hosted) => {
                         let mut hosting = hosting.borrow_mut();
-                        hosting.tell(&*docks, &hosted.state, &mut paths);
+                        hosting.tell(&docks, &hosted.state, &mut paths);
                         api::DockHold::Hosted(hosted_to_api(&hosted, &|tab| paths.path(tab)))
                     }
                     None => api::DockHold::Placing,
                 };
-                docks.host(child, hold);
+                docks.borrow_mut().host(child, hold);
             });
         });
     }
@@ -333,7 +314,7 @@ pub fn host_child(
                 DockHostEvent::Reopen(tab) => paths.path(tab).map(api::DockTabEvent::Reopen),
             };
             if let (Some(child), Some(event)) = (child.get_untracked(), event) {
-                docks.tell(child, event);
+                docks.borrow_mut().tell(child, event);
             }
         }));
     }
@@ -343,17 +324,19 @@ pub fn host_child(
             let shown = child.get_untracked().zip(paths.borrow().path(tab));
             let declared = shown
                 .as_ref()
-                .and_then(|(child, path)| Some((declaring.declared(*child)?, path)));
-            let owner = |docks: &dyn HostsChildren, path: &DockTabPath| {
+                .and_then(|(child, path)| Some((declaring.borrow().declared(*child)?, path)));
+            let owner = |path: &DockTabPath| {
                 let within = !path.via.is_empty();
-                let trees = docks.trees(child.get_untracked().filter(|_| within)?);
+                let trees = declaring
+                    .borrow()
+                    .trees(child.get_untracked().filter(|_| within)?);
                 let of = trees.iter().find(|held| held.joined.owner == path.via)?;
                 Some(of.joined.block)
             };
             let (of, owner) = match declared {
                 Some((declared, path)) if declared.dialog(path).is_some() => (BodyOf::Dialog, None),
                 Some((declared, path)) if declared.bar(path).is_some() => (BodyOf::Bar, None),
-                Some((_, path)) => (BodyOf::Tab, owner(&*declaring, path)),
+                Some((_, path)) => (BodyOf::Tab, owner(path)),
                 None => (BodyOf::Tab, None),
             };
             body.call(ChildBody { shown, of, owner })
@@ -361,7 +344,11 @@ pub fn host_child(
         let declaring = Rc::clone(&docks);
         let empty = RenderFn::new(move |key: String| {
             let child = child.get_untracked()?;
-            let path = empty_of(&declaring.trees(child), &hosting.borrow().names, &key)?;
+            let path = empty_of(
+                &declaring.borrow().trees(child),
+                &hosting.borrow().names,
+                &key,
+            )?;
             Some(body.call(ChildBody {
                 shown: Some((child, path)),
                 of: BodyOf::Empty,
@@ -377,7 +364,7 @@ pub fn host_child(
     }
     on_cleanup(move || {
         if let Some(child) = child.get_untracked() {
-            docks.host(child, api::DockHold::Released);
+            docks.borrow_mut().host(child, api::DockHold::Released);
         }
         link.withdraw();
     });

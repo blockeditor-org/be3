@@ -6,7 +6,7 @@ use be_lib_stable_hash::{HashMap, HashSet};
 use beui::Overflow;
 
 use be_sdk_beui::be_block::{WORKSPACE_TYPE, settings::Settings};
-use be_sdk_beui::be_block_content::{BlockMetadata, Root, VIEW_TYPE};
+use be_sdk_beui::be_block_content::{Root, VIEW_TYPE};
 use be_sdk_beui::be_sdk_ui::{BlockTypes, bytes_label};
 use be_sdk_beui::beui::clipboard::{Blocks, ClipBlock, ClipFormat as _, formats};
 use be_sdk_beui::beui::drag::Carry;
@@ -17,7 +17,8 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{ClipItem, MainPointer, NodeId, Rect};
 use be_sdk_beui::{
-    AccountRole, Arrival, BlockFilter, Editor, LiveExt, Press, block_icon_color, phone_layout,
+    AccountRole, Arrival, BlockFilter, Editor, EditorExt, LiveExt, NewBlock, OpenRequest, Press,
+    block_icon_color, phone_layout,
 };
 use be_sdk_beui::{BlockParent, BlockQuery, DropAction};
 use be_sdk_database::tags::{ShownTag, TagChip};
@@ -98,7 +99,7 @@ pub fn FileTreeEditor(editor: Editor) -> NodeId {
 
     let query = create_signal(String::new());
     let content_node = NodeRef::new();
-    editor.content(&content_node);
+    editor.frame(&content_node);
     let phone = phone_layout();
     let focus = zoom.focus();
     // The folder a back gesture goes up from, until another is zoomed into.
@@ -143,7 +144,7 @@ fn reveal(editor: Editor, tree: FileTree, zoom: Zoom, key: &RowKey) {
     tree.show_orphans();
     if focused
         .block_id
-        .and_then(|id| editor.blocks().info(id).current())
+        .and_then(|id| editor.info(id).current())
         .is_some_and(|info| info.parent == Some(BlockParent::Unfiled))
     {
         tree.show_unfiled();
@@ -212,14 +213,21 @@ fn FilesPage(tools: RowTools, query: Signal<String>, content_node: NodeRef) -> N
         };
         // An offer of ownership is accepted in the block's share dialog.
         if let RowKey::Offer(id) = key {
-            editor.host().share_block(id);
+            editor.share(id);
             return;
         }
         if let RowKey::RecentTab(view) = key {
             if let Some(shell) = untrack(|| shell_view(editor)) {
                 match clicks >= 2 {
-                    true => editor.host().go_to_block(view, VIEW_TYPE, Some(shell)),
-                    false => editor.host().open_block_via(view, VIEW_TYPE, shell),
+                    true => editor.open(OpenRequest {
+                        via: Some(shell),
+                        keyboard: true,
+                        ..OpenRequest::of(view, VIEW_TYPE)
+                    }),
+                    false => editor.open(OpenRequest {
+                        via: Some(shell),
+                        ..OpenRequest::of(view, VIEW_TYPE)
+                    }),
                 }
             }
             return;
@@ -238,9 +246,16 @@ fn FilesPage(tools: RowTools, query: Signal<String>, content_node: NodeRef) -> N
         // One click shows a block and leaves the keyboard in the files, to go through them; two, or
         // Enter, go on in it.
         match row.container {
-            container if clicks >= 2 => editor.host().go_to_block(id, row.block_type, container),
-            Some(container) => editor.host().open_block_via(id, row.block_type, container),
-            None => editor.host().open_block(id, row.block_type),
+            container if clicks >= 2 => editor.open(OpenRequest {
+                via: container,
+                keyboard: true,
+                ..OpenRequest::of(id, row.block_type)
+            }),
+            Some(container) => editor.open(OpenRequest {
+                via: Some(container),
+                ..OpenRequest::of(id, row.block_type)
+            }),
+            None => editor.open(OpenRequest::of(id, row.block_type)),
         }
     };
 
@@ -485,7 +500,7 @@ fn Inspector(
     // Asked for only while the dialog shows it, as every edit in the block changes it.
     let size = create_memo(move || {
         let block = block.get()?;
-        let size = editor.blocks().block_size(BlockQuery::Block(block), block);
+        let size = editor.block_size(BlockQuery::Block(block), block);
         Some(size.get())
     });
     let size = create_memo(move || match size.get() {
@@ -531,14 +546,11 @@ fn Field(label: Prop<String>, value: Memo<String>, named: String) -> NodeId {
 }
 
 pub(crate) fn new_workspace(editor: Editor, renaming: Renaming, history: History) {
-    let id = editor.blocks().create_with(
-        WORKSPACE_TYPE,
-        None,
-        BlockParent::Root,
-        BlockMetadata::named("New workspace"),
+    let id = editor.create_block(
+        NewBlock::written(WORKSPACE_TYPE, None, BlockParent::Root).named("New workspace"),
     );
     // It is there, and taken back as what is put there is.
-    let made = (editor.host()).place_block(id, WORKSPACE_TYPE, BlockParent::Root, false);
+    let made = editor.place_block(id, WORKSPACE_TYPE, BlockParent::Root, false);
     history.changed(vec![made]);
     renaming.rename_when_shown(id, None);
 }
@@ -690,7 +702,7 @@ fn TreeRow(
                     glyph=ICON_REFRESH_CW
                     label="Try again"
                     named={move || format!("{}.try-again", item.key.with(row_test_id))}
-                    on_click={move || editor.host().try_again()}
+                    on_click={move || editor.try_again()}
                 />
             </Show>
             <Show value={move || unread.get() > 0}>
@@ -894,7 +906,7 @@ pub(crate) fn OpenWith(editor: Editor, row: Memo<Option<Row>>) -> MenuItem {
                     @test_id={format!("file-tree.open-with.{chosen}")}
                     on_click={move || {
                         if let Some((id, block_type)) = block.get_untracked() {
-                            editor.host().open_block_with(id, block_type, chosen);
+                            editor.open(OpenRequest {editor: Some(chosen), ..OpenRequest::of(id, block_type)});
                         }
                     }}
                 />
@@ -940,12 +952,12 @@ fn RowActions(
     let settings = create_memo(move || row.get().and_then(|row| row.settings));
     let share = move || {
         if let Some(id) = row.get_untracked().and_then(|row| row.id) {
-            editor.host().share_block(id);
+            editor.share(id);
         }
     };
     let open_settings = move || {
         if let Some(settings) = settings.get_untracked() {
-            editor.host().open_block(settings, SETTINGS_TYPE);
+            editor.open(OpenRequest::of(settings, SETTINGS_TYPE));
         }
     };
     view! {
@@ -1079,11 +1091,7 @@ fn row_drops(tools: RowTools) -> Vec<RowDrops<RowKey>> {
 
 /// Where a block carried in from elsewhere is.
 fn source_of(editor: Editor, block: &ClipBlock) -> BlockParent {
-    let parent = editor
-        .blocks()
-        .info(block.id)
-        .get()
-        .and_then(|info| info.parent);
+    let parent = editor.info(block.id).get().and_then(|info| info.parent);
     parent.unwrap_or(BlockParent::Detached)
 }
 
@@ -1093,34 +1101,33 @@ fn land_arrivals(tools: RowTools, blocks: &[ClipBlock], action: DropAction, fold
     let RowTools {
         editor, history, ..
     } = tools;
-    let host = editor.host();
     let into = BlockParent::Block(folder);
     let place = |linked: bool| {
         let placed = blocks
             .iter()
-            .map(|block| host.place_block(block.id, block.block_type, into, linked));
+            .map(|block| editor.place_block(block.id, block.block_type, into, linked));
         history.changed(placed.collect());
     };
     match action {
-        // Out of wherever it was, which the host knows of blocks no row here lists.
+        // Out of wherever it was, which the editor knows of blocks no row here lists.
         DropAction::Move => place(false),
         DropAction::Reference => place(true),
         DropAction::Copy => {
             // One act, once the last copy is made.
             let placed = Rc::new(RefCell::new((blocks.len(), Vec::new())));
             for block in blocks {
-                let (host, placed) = (host.clone(), Rc::clone(&placed));
-                let asked = host.copy_blocks(block.id, into);
+                let placed = Rc::clone(&placed);
+                let asked = editor.copy_blocks(block.id, into);
                 let _ = editor.then(asked, move |copied| {
                     let mut placed = placed.borrow_mut();
                     match copied {
                         Ok(Some((copy, copy_type))) => {
-                            let change = host.place_block(copy, copy_type, into, false);
+                            let change = editor.place_block(copy, copy_type, into, false);
                             placed.1.push(change);
                         }
                         Ok(None) => {}
                         Err(failure) => {
-                            host.report_failure(format!(
+                            editor.report_failure(format!(
                                 "The block could not be copied here. {failure}"
                             ));
                         }
@@ -1263,7 +1270,6 @@ fn land(tools: RowTools, Carried(carried): Carried, drop: RowDrop<RowKey>) {
         history,
         ..
     } = tools;
-    let host = editor.host();
     let (parent, among) = match drop {
         RowDrop::Into(parent) => (Some(parent), None),
         RowDrop::Among { parent, after } => (parent, Some(after)),
@@ -1286,13 +1292,13 @@ fn land(tools: RowTools, Carried(carried): Carried, drop: RowDrop<RowKey>) {
         };
         if !there {
             let source = row.source;
-            changes.push(host.move_block(row.id, row.block_type, source, id, row.is_reference));
+            changes.push(editor.move_block(row.id, row.block_type, source, id, row.is_reference));
             listed.push(row.id);
         }
         if among.is_some() {
             let at = listed.iter().position(|block| *block == row.id);
             let from = at.and_then(|at| listed[..at].last().copied());
-            changes.push(host.reorder_block(row.id, id, from, after));
+            changes.push(editor.reorder_block(row.id, id, from, after));
             listed.retain(|block| *block != row.id);
             let place = listed.iter().position(|block| Some(*block) == after);
             listed.insert(place.map_or(0, |place| place + 1), row.id);
@@ -1354,7 +1360,6 @@ fn picker(
     history: History,
     collection: ComponentRef<CollectionApi<RowKey>>,
 ) -> Picker {
-    let host = editor.host();
     // On a phone the block opens in the files' place, so its row cannot be renamed where it
     // shows: a name field left open there would come back with the files and take their first
     // tap. It is named from its own title instead. A container (a folder) opens nothing: opening
@@ -1368,9 +1373,12 @@ fn picker(
         }
         // One the picker put there stays, and is taken back by deleting it, while it is there.
         let into = BlockParent::Block(parent);
-        let change = host.place_block(picked.block_id, block_type, into, picked.linked);
+        let change = editor.place_block(picked.block_id, block_type, into, picked.linked);
         history.changed(vec![change]);
-        host.open_block_via(picked.block_id, block_type, parent);
+        editor.open(OpenRequest {
+            via: Some(parent),
+            ..OpenRequest::of(picked.block_id, block_type)
+        });
     });
     Picker {
         inner: store(PickerInner { picked, collection }),
@@ -1378,7 +1386,7 @@ fn picker(
 }
 
 pub(crate) fn leavable(editor: Editor, row: Memo<Option<Row>>) -> Memo<bool> {
-    let role = editor.host().role().signal();
+    let role = editor.role().signal();
     create_memo(move || {
         role.get() != Some(AccountRole::Administrator) && row.get().is_some_and(|row| row.can_leave)
     })

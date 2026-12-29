@@ -13,7 +13,7 @@ use be_sdk_app_host::editor_wire::EditorWire;
 
 type BodyItem = Result<Vec<u8>, Failure>;
 
-/// A request the editor sent with `EditorHost::fetch`, whole as it asked, which the test
+/// A request the editor sent with `Editor::fetch`, whole as it asked, which the test
 /// answers with `BeuiTest::respond` or `BeuiTest::fail_fetch`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fetch {

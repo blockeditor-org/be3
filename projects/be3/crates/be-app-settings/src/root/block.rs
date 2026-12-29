@@ -5,7 +5,10 @@ use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::{ICON_EXTERNAL_LINK, ICON_TRASH};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{AccessLevel, AccessListing, BlockParent, BlockQuery, Editor, LiveExt, SetKind};
+use be_sdk_beui::{
+    AccessLevel, AccessListing, BlockParent, BlockQuery, ContentExt, Editor, LiveExt, OpenRequest,
+    SetKind, SettingsExt,
+};
 use beui::{Align, Direction};
 use uuid::Uuid;
 
@@ -17,7 +20,7 @@ const MEMBERS_ONLY_LABEL: &str = "Members only";
 
 pub(super) fn name_of(editor: Editor, block: Uuid) -> String {
     let types = editor.block_types().get();
-    editor.blocks().info(block).get().map_or_else(
+    editor.info(block).get().map_or_else(
         || "a block you can't open".to_owned(),
         |info| info.label(types.as_ref()).name,
     )
@@ -34,11 +37,12 @@ fn kind_name(editor: Editor, kind: Uuid) -> String {
 
 #[component]
 pub(super) fn BlockSettingsView(editor: Editor, owner: Uuid) -> NodeId {
-    let settings = editor.block_content::<SettingsContent>();
-    let blocks = editor.blocks();
+    let settings = editor
+        .content::<SettingsContent>(editor.block_id())
+        .signal();
     let _watched = store((
-        blocks.blocks(BlockQuery::Block(owner)),
-        blocks.blocks(BlockQuery::Parents(owner)),
+        editor.blocks(BlockQuery::Block(owner)),
+        editor.blocks(BlockQuery::Parents(owner)),
     ));
     let in_settings = settings.project(|settings| {
         settings
@@ -62,10 +66,9 @@ pub(super) fn BlockSettingsView(editor: Editor, owner: Uuid) -> NodeId {
             .map(|(kind, _)| kind)
             .collect::<Vec<_>>()
     });
-    let manages = create_memo(move || editor.blocks().access(owner).get().can_manage());
+    let manages = create_memo(move || editor.access(owner).get().can_manage());
     let description = move || {
         let kind = match editor
-            .blocks()
             .info(owner)
             .get()
             .is_some_and(|info| info.block_type == WORKSPACE_TYPE)
@@ -83,7 +86,6 @@ pub(super) fn BlockSettingsView(editor: Editor, owner: Uuid) -> NodeId {
     };
     let parent = create_memo(move || {
         editor
-            .blocks()
             .info(owner)
             .get()
             .and_then(|info| info.parent?.block())
@@ -114,7 +116,7 @@ pub(super) fn BlockSettingsView(editor: Editor, owner: Uuid) -> NodeId {
                     let kind = entry.with_untracked(|(kind, _)| *kind);
                     let block = create_memo(move || entry.with(|(_, block)| *block));
                     let changes = create_memo(move || match EDIT_KINDS.contains(&kind) {
-                        true => editor.blocks().access(owner).get().can_edit(),
+                        true => editor.access(owner).get().can_edit(),
                         false => manages.get(),
                     });
                     view! {
@@ -152,7 +154,7 @@ fn KindHere(editor: Editor, kind: Uuid, block: Memo<Uuid>, manages: Memo<bool>) 
     create_effect(move || {
         if manages.get() {
             let block = block.get();
-            let asked = untrack(|| editor.host().list_access(block));
+            let asked = untrack(|| editor.list_access(block));
             editor.then(asked, move |listed| {
                 if let Ok(AccessListing { grants, .. }) = listed {
                     let open = grants.iter().any(|grant| {
@@ -177,17 +179,14 @@ fn KindHere(editor: Editor, kind: Uuid, block: Memo<Uuid>, manages: Memo<bool>) 
             true => AccessLevel::View,
             false => AccessLevel::None,
         };
-        editor.then(
-            editor.host().set_access(block, ANYONE_INSIDE, level),
-            move |set| {
-                if let Err(failure) = set {
-                    open_inside.set(before);
-                    refused.set(failure.to_string());
-                }
-            },
-        );
+        editor.then(editor.set_access(block, ANYONE_INSIDE, level), move |set| {
+            if let Err(failure) = set {
+                open_inside.set(before);
+                refused.set(failure.to_string());
+            }
+        });
     };
-    let open = move || editor.host().open_block(block.get_untracked(), kind);
+    let open = move || editor.open(OpenRequest::of(block.get_untracked(), kind));
     let remove = move || editor.clear_block_kind(editor.block_id(), kind);
     view! {
         <SettingsRow
@@ -232,10 +231,8 @@ fn KindAbove(editor: Editor, kind: Uuid, set: Memo<SetKind>) -> NodeId {
     let open = move || {
         let set = set.get_untracked();
         match EDIT_KINDS.contains(&kind) {
-            true => editor.host().open_block(set.block, kind),
-            false => editor
-                .host()
-                .open_block(set.settings, SettingsContent::CONTENT_TYPE),
+            true => editor.open(OpenRequest::of(set.block, kind)),
+            false => editor.open(OpenRequest::of(set.settings, SettingsContent::CONTENT_TYPE)),
         }
     };
     view! {
@@ -251,14 +248,12 @@ fn KindAbove(editor: Editor, kind: Uuid, set: Memo<SetKind>) -> NodeId {
 
 pub(super) fn open_settings_of(editor: Editor, owner: Uuid) {
     if let Some(settings) = editor.ensure_settings_block(owner) {
-        editor
-            .host()
-            .open_block(settings, SettingsContent::CONTENT_TYPE);
+        editor.open(OpenRequest::of(settings, SettingsContent::CONTENT_TYPE));
     }
 }
 
 pub(super) fn is_block_settings(editor: Editor, block: Uuid) -> Option<Option<Uuid>> {
-    let info = editor.blocks().info(block).get()?;
+    let info = editor.info(block).get()?;
     Some(match info.parent {
         Some(BlockParent::Block(owner)) if info.block_type == SettingsContent::CONTENT_TYPE => {
             Some(owner)

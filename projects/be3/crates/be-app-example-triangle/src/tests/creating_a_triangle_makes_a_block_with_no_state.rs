@@ -1,9 +1,10 @@
 use super::*;
+use be_sdk::testing::{Host, creation};
 
 #[test]
 fn creating_a_triangle_makes_a_block_with_no_state() {
-    let host = EditorHost::default();
-    let creation = CreationCore::new(host.clone(), CreationCore::MAIN);
+    let host = Host::default();
+    let (creation, _open) = creation(&host, Creation::MAIN);
     let _opened = Triangle::open(Opening::Creation(creation.clone()));
 
     let created = creation

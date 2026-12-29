@@ -69,10 +69,10 @@ over a be-wasm-ops connection encoded as on the wire, so a key the protocol cann
 reaches the editor and a call the app refuses fails the test. It holds each block's content
 (`hold`), applies the editor's operations and sends them back as the host would, and keeps what
 else the app sent (the `take_*` methods). It drops what an editor that may only view a block sends,
-as the host does: whether it may edit is the `EditorHost`'s `set_editable` for its own block, and
+as the host does: whether it may edit is `test.host().set_editable` for its own block, and
 for another the access it was added with (`add_block`). Why it is a fake, and what it costs less
 than the real host: projects/be3/decisions/editor_tests_run_on_a_fake_host.md. Give it host-side state (view, chrome, a drag) through
-its own calls (`set_view`, `set_chrome`, `drag_block`): setting it on the `EditorHost` directly
+its own calls (`set_view`, `set_chrome`, `drag_block`): setting it on `test.host()` directly
 skips the protocol, and the session overwrites it on the next frame. `drag_files` drags files
 over the editor as files dragged in from outside the window, each a name and its bytes, at a
 point in the view's points: hovers (`dropped` false) and the drop are separate calls, as the host

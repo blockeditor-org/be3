@@ -1,5 +1,7 @@
 use super::*;
 use be_sdk_beui::beui::styled::Root;
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 
 use be_sdk_beui::BlockHistory;
 use beui::{Key, Modifiers};
@@ -7,9 +9,9 @@ use beui::{Key, Modifiers};
 #[test]
 fn ctrl_z_in_a_text_field_is_left_to_the_field() {
     let block = Uuid::new_v4();
-    let host = EditorHost::default();
+    let host = Host::default();
     host.set_editable(true);
-    let mut test = BeuiTest::<ChildRoot>::with_view(OwnedEditor::new(host, block), || {
+    let mut test = BeuiTest::<ChildRoot>::with_view(open(&host, block), || {
         view! {
             <Root>
                 <TextInput @test_id={"field"} value=String::new() label="Field" />

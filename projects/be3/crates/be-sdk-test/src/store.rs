@@ -1,3 +1,4 @@
+use be_sdk_beui::testing::Host;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
@@ -6,7 +7,7 @@ use be_block_store::{ContentKey, Keyring, MemoryStore, Vault};
 use be_lib_parts::{ChunkerConfig, Hash, Manifest};
 use be_sdk_api::{BlockCommand, EditorInstanceId, HoldsSecrets, ReplicaFrame, StoredHead};
 use be_sdk_beui::be_block_content::{Landed, LiveEdit, Merge, Undo};
-use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery, BlockSize, EditorHost};
+use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery, BlockSize};
 use be_sdk_type_guest::api::{
     Announcement, Change, ClientId, CommitId, EditorId, Endpoint, HOST_EDITOR, Opening, Outlets,
     Publication, PublishOutcome, Recipients, Resume, SessionState, SessionTag,
@@ -151,7 +152,7 @@ impl Block {
 #[derive(Default)]
 struct Running {
     /// The host it runs under, which says whether it may edit its own block.
-    host: Option<EditorHost>,
+    host: Option<Host>,
     /// Its own block, for an editor of one.
     own: Option<Uuid>,
     /// The block types its app declares, whose signed logs it alone writes in.
@@ -2365,7 +2366,7 @@ impl ContentStore {
     pub(crate) fn runs_under(
         &self,
         instance: EditorInstanceId,
-        host: EditorHost,
+        host: Host,
         own: Option<Uuid>,
         types: Vec<Uuid>,
         known: impl Fn(Uuid) -> bool + 'static,

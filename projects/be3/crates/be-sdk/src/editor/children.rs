@@ -6,8 +6,8 @@ use be_sdk_api::{
     EditorState, InteractionMode, Picture, ResizeMode, ViewState,
 };
 
-use crate::host::Identity;
-use crate::{EditorHost, SubregionContent};
+use crate::SubregionContent;
+use crate::host::{Host, Identity};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ChildState {
@@ -50,7 +50,7 @@ impl ChildState {
         }
     }
 
-    pub fn of(host: &EditorHost, child: Option<ChildId>) -> Self {
+    pub fn of(host: &Host, child: Option<ChildId>) -> Self {
         let Some(status) = child.and_then(|child| host.child_status(child)) else {
             return Self {
                 child,
@@ -133,7 +133,7 @@ impl Children {
         self.moved.take()
     }
 
-    pub(super) fn follow(&self, host: &EditorHost) {
+    pub(super) fn follow(&self, host: &Host) {
         let slots: Vec<Rc<Slot>> = self
             .slots
             .borrow()

@@ -1,7 +1,7 @@
 use be_sdk_beui::BlockParent;
 use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};
 use be_sdk_beui::beui::icons::Glyph;
-use be_sdk_beui::{BlockFilter, LiveExt, be_sdk_ui::BlockLabel};
+use be_sdk_beui::{BlockFilter, EditorExt, LiveExt, be_sdk_ui::BlockLabel};
 use beui::Key;
 use beui::NodeId;
 use beui::icons::{
@@ -379,13 +379,12 @@ fn pick_block(state: State) {
                 return;
             }
             state
-                .inner()
-                .client
+                .editor
                 .set_parent(block.block_id, BlockParent::Block(state.block_id));
-            let types = state.host().block_types().current();
+            let types = state.editor.block_types().current();
             let name = match (
                 block.name.clone(),
-                state.inner().client.info(block.block_id).current(),
+                state.editor.info(block.block_id).current(),
             ) {
                 (Some(name), _) => name,
                 (None, Some(info)) => info.label(types.as_ref()).name,

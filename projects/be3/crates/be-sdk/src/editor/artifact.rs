@@ -1,12 +1,13 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use be_sdk_api::{ArtifactDescription, Failure, ops::guest::Sender};
 use uuid::Uuid;
 
-use super::EditorCore;
+use super::Editor;
+use crate::OpenArtifact;
 use crate::live::{Live, Subject};
-use crate::{EditorHost, OpenArtifact};
+use crate::surface::toolkit;
 
 type Describe = Rc<dyn Fn(&[u8]) -> Result<String, String>>;
 type Remake = Rc<dyn Fn(Regenerate)>;
@@ -16,7 +17,7 @@ type Remake = Rc<dyn Fn(Regenerate)>;
 pub struct Artifact(Rc<Inner>);
 
 struct Inner {
-    editor: EditorCore,
+    editor: Editor,
     open: OpenArtifact,
     settings: Rc<RefCell<Vec<u8>>>,
     saved: Rc<RefCell<Vec<u8>>>,
@@ -39,9 +40,9 @@ impl Regenerate {
 
 impl Artifact {
     /// The artifact `open` names, whose settings are stored as `saved`.
-    pub(crate) fn new(host: EditorHost, open: OpenArtifact, saved: Vec<u8>) -> Self {
+    pub(crate) fn new(editor: Editor, open: OpenArtifact, saved: Vec<u8>) -> Self {
         Self(Rc::new(Inner {
-            editor: EditorCore::new(host, open.source),
+            editor,
             open,
             settings: Rc::new(RefCell::new(saved.clone())),
             saved: Rc::new(RefCell::new(saved)),
@@ -51,8 +52,8 @@ impl Artifact {
     }
 
     /// The editor that reads its source.
-    pub fn editor(&self) -> &EditorCore {
-        &self.0.editor
+    pub fn editor(&self) -> Editor {
+        self.0.editor
     }
 
     pub fn block_id(&self) -> Uuid {
@@ -101,6 +102,11 @@ impl Artifact {
     /// Makes it again when the host asks. `run` is kept for as long as this is, so it holds none of
     /// it.
     pub fn on_regenerate(&self, run: impl Fn(Regenerate) + 'static) {
+        let scope = (toolkit().scope)();
+        let run = move |asked: Regenerate| {
+            let asked = Cell::new(Some(asked));
+            scope(&|| asked.take().into_iter().for_each(&run));
+        };
         *self.0.regenerate.borrow_mut() = Some(Rc::new(run));
     }
 

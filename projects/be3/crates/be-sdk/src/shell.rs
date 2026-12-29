@@ -9,26 +9,28 @@ use be_sdk_api::{
 use be_sdk_api::{ContactsWatch, MutesWatch};
 use uuid::Uuid;
 
-use crate::{Asked, EditorHost, Live, ShellRequest, Subscription};
+use crate::{Asked, Editor, Live, ShellRequest, Subscription};
 
 /// What the shell alone does and hears: the editor that shows the others in its tabs.
-#[derive(Clone)]
-pub struct Shell(EditorHost);
+#[derive(Clone, Copy)]
+pub struct Shell(Editor);
 
 impl Shell {
-    pub fn of(host: EditorHost) -> Self {
-        Self(host)
+    pub fn of(editor: Editor) -> Self {
+        Self(editor)
     }
 
     /// Runs `run` with what other apps ask of it, in the order they asked. The host
     /// is asked for none until one is set.
     pub fn on_request(&self, run: impl Fn(ShellRequest) + 'static) -> Subscription {
-        self.0.shows_watched.set(true);
-        self.0.happened.requests.on(run)
+        self.0.host().shows_watched.set(true);
+        self.0.host().happened.requests.on(run)
     }
 
     pub fn contacts(&self) -> Live<Vec<HostContact>> {
-        self.0.watched::<ContactsWatch>().or_default()
+        self.0
+            .watched::<ContactsWatch>()
+            .map(Option::unwrap_or_default)
     }
 
     /// Every block the account set to be notified about otherwise than of all, none until the
@@ -40,18 +42,26 @@ impl Shell {
     /// Sets how the signed-in account is notified about `block_id`; `mutes` follows every
     /// block's.
     pub fn set_mute(&self, block_id: Uuid, mode: NotifyMode) -> Asked<Result<(), Failure>> {
-        Asked::of(self.0.ask(|| host_services::set_mute(block_id, mode)))
+        Asked::of(
+            self.0
+                .host()
+                .ask(|| host_services::set_mute(block_id, mode)),
+        )
     }
 
     /// Tells the host the shell lays out as on a phone, or no longer does, which every
     /// editor then hears (`EditorShown::on_phone`). Only the shell's is heard.
     pub fn set_phone_layout(&self, on: bool) -> Asked<Result<(), Failure>> {
-        Asked::of(self.0.ask(|| host_services::set_phone_layout(on)))
+        Asked::of(self.0.host().ask(|| host_services::set_phone_layout(on)))
     }
 
     /// The share links open on `block_id` ("anyone with the link"), for its managers.
     pub fn share_links(&self, block_id: Uuid) -> Asked<Result<Vec<ShareLink>, Failure>> {
-        Asked::of(self.0.ask(|| host_services::list_share_links(block_id)))
+        Asked::of(
+            self.0
+                .host()
+                .ask(|| host_services::list_share_links(block_id)),
+        )
     }
 
     /// Makes a share link on `block_id` granting `access` to whoever `admits` lets open it, and
@@ -64,6 +74,7 @@ impl Shell {
     ) -> Asked<Result<SecretText, Failure>> {
         Asked::of(
             self.0
+                .host()
                 .ask(|| host_services::make_share_link(block_id, access, admits)),
         )
     }
@@ -73,6 +84,7 @@ impl Shell {
         let link = link.to_owned();
         Asked::of(
             self.0
+                .host()
                 .ask(move || host_services::revoke_share_link(block_id, link.clone())),
         )
     }
@@ -84,6 +96,7 @@ impl Shell {
     ) -> Asked<Result<SecretText, Failure>> {
         Asked::of(
             self.0
+                .host()
                 .ask(|| host_services::make_contact_link(block_id, access)),
         )
     }
@@ -93,6 +106,7 @@ impl Shell {
     pub fn transfer_ownership(&self, block_id: Uuid, account: Uuid) -> Asked<Result<(), Failure>> {
         Asked::of(
             self.0
+                .host()
                 .ask(|| host_services::transfer_ownership(block_id, account)),
         )
     }
@@ -100,11 +114,16 @@ impl Shell {
     /// Accepts ownership of `block_id`, offered to the signed-in account
     /// (`host-services.accept-ownership`). Fails as `set_access` does.
     pub fn accept_ownership(&self, block_id: Uuid) -> Asked<Result<(), Failure>> {
-        Asked::of(self.0.ask(|| host_services::accept_ownership(block_id)))
+        Asked::of(
+            self.0
+                .host()
+                .ask(|| host_services::accept_ownership(block_id)),
+        )
     }
 
     pub fn simulate_access(&self, block_id: Uuid, access: AccessLevel) {
         self.0
+            .host()
             .ask(|| debug::simulate_access(block_id, access))
             .detach();
     }
@@ -112,38 +131,42 @@ impl Shell {
     /// The editor's focus is now `focused`, which the host makes the focus every editor hears
     /// where the editor is the shell, or is where the shell's focus is.
     pub fn report_focus(&self, focused: Focus) {
-        self.0.say(|said| said.focus = Some(focused.clone()));
-        if *self.0.focused.borrow() == focused {
+        self.0.host().say(|said| said.focus = Some(focused.clone()));
+        if *self.0.host().focused.borrow() == focused {
             return;
         }
-        self.0.set_focused(focused);
-        self.0.waker.wake();
+        self.0.host().set_focused(focused);
+        self.0.host().waker.wake();
     }
 
     pub fn regenerate_artifact(&self, block_id: Uuid) {
         let action = ArtifactAction::Regenerate;
-        self.0.command(block_id, BlockCommand::Artifact { action });
+        self.0
+            .host()
+            .command(block_id, BlockCommand::Artifact { action });
     }
 
     pub fn unlink_artifact(&self, block_id: Uuid) {
         let action = ArtifactAction::Unlink;
-        self.0.command(block_id, BlockCommand::Artifact { action });
+        self.0
+            .host()
+            .command(block_id, BlockCommand::Artifact { action });
     }
 
     /// Closes the editor of `block_id`.
     pub fn close(&self, block_id: Uuid) {
-        self.0.command(block_id, BlockCommand::CloseEditor);
+        self.0.host().command(block_id, BlockCommand::CloseEditor);
     }
 
     pub fn dismiss_child(&self, child: ChildId) {
-        self.0.tell(ShellMessage::DismissChild(child));
-        self.0.changed();
+        self.0.host().tell(ShellMessage::DismissChild(child));
+        self.0.host().changed();
     }
 
     /// The person asked to close this child, as closing its tab. The host closes a program
     /// window and does nothing yet for any other child.
     pub fn close_child(&self, child: ChildId) {
-        self.0.tell(ShellMessage::CloseChild(child));
-        self.0.changed();
+        self.0.host().tell(ShellMessage::CloseChild(child));
+        self.0.host().changed();
     }
 }

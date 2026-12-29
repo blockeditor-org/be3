@@ -53,7 +53,7 @@ fn a_closed_window_opens_again_with_its_documents() {
     assert_eq!(fixture.placed_blocks(), []);
 
     let view = was[0].1.expect("it has a view");
-    let session = fixture.host.view_block();
+    let session = fixture.test.editor().view_block();
     let kind = be_sdk_beui::be_block_content::VIEW_TYPE;
     show(&mut fixture, (view, kind), session, None);
     let shown = fixture.placed_blocks();

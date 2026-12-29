@@ -1,4 +1,6 @@
 use be_sdk_beui::beui::styled::Root;
+use be_sdk_beui::testing::Host;
+use be_sdk_beui::testing::open;
 use beui::Vec2;
 use beui::icons::ICON_WAND_SPARKLES;
 
@@ -103,9 +105,9 @@ fn the_frame_offers_one_menu_on_a_phone_and_a_desktop_and_runs_what_is_picked() 
     test.pick_menu("editor.details");
     assert_eq!(test.take_details(), 1);
 
-    let desktop = BeuiTest::<ActionRoot>::new(OwnedEditor::new(
-        {
-            let host = EditorHost::default();
+    let desktop = BeuiTest::<ActionRoot>::new(open(
+        &{
+            let host = Host::default();
             host.set_editable(true);
             host
         },

@@ -7,10 +7,11 @@ use beui::reactive::*;
 use beui::styled::*;
 use uuid::Uuid;
 
-use crate::root_settings::{SettingsGraph, own_settings_blocks};
+use crate::editor::{hold_settings, state};
+use crate::root_settings::own_settings_blocks;
 use crate::{
-    Editor, KeptEdit, LiveExt, SettingsAnswer, SettingsChangeLog, SettingsLayers,
-    SettingsTarget as Target, Subscription, Unwritten,
+    ContentExt, Editor, KeptEdit, LiveExt, SettingsAnswer, SettingsChangeLog, SettingsExt,
+    SettingsLayers, SettingsTarget as Target, Subscription, Unwritten,
 };
 
 const KEPT: &str = "Kept on this device";
@@ -50,19 +51,20 @@ impl<R: 'static> Clone for LayeredSettings<R> {
 impl<R: 'static> Copy for LayeredSettings<R> {}
 
 /// Whether the account's settings that open were read (`RootSettings::read`).
-fn settings_loaded(editor: &Editor) -> bool {
-    let Some(blocks) = own_settings_blocks(editor) else {
+fn settings_loaded(editor: Editor) -> bool {
+    let graph = editor.settings_graph();
+    let Some(blocks) = own_settings_blocks(&*graph) else {
         return false;
     };
-    let client = editor.host().client_id();
+    let client = editor.client_id();
     let mut opening = blocks
         .iter()
-        .filter(|block| editor.unopened(**block).is_none());
+        .filter(|block| graph.unopened(**block).is_none());
     opening.all(|block| {
-        editor.settings(*block).is_some_and(|settings| {
+        graph.settings(*block).is_some_and(|settings| {
             settings
                 .profile(client)
-                .is_none_or(|profile| editor.settings_profile(profile).is_some())
+                .is_none_or(|profile| graph.settings_profile(profile).is_some())
         })
     })
 }
@@ -81,16 +83,18 @@ where
     }
 
     fn new(editor: Editor, page: bool) -> Self {
-        editor.hold_settings::<R>();
-        let blocks = store(SettingsLayers::<R>::new(editor.core()));
-        let layers = create_memo(move || blocks.with(|blocks| blocks.layer_blocks(&editor)));
+        hold_settings::<R>(editor);
+        let blocks = store(SettingsLayers::<R>::new(editor));
+        let layers =
+            create_memo(move || blocks.with(|blocks| blocks.layer_blocks(&*state(editor))));
         let block = editor.block_id();
         let target = create_memo(move || layers.with(|layers| Target::choose(page, block, layers)));
         let content = move |block: Option<Uuid>| -> R {
             block
                 .and_then(|block| {
                     editor
-                        .content_of::<Document<R>>(block)
+                        .content::<Document<R>>(block)
+                        .signal()
                         .read(|content| content.root())
                         .ok()
                 })
@@ -113,11 +117,15 @@ where
         let ready = create_memo(move || {
             let loaded = |block: Option<Uuid>| {
                 block.is_none_or(|block| {
-                    editor.content_of::<Document<R>>(block).read(|_| ()).is_ok()
+                    editor
+                        .content::<Document<R>>(block)
+                        .signal()
+                        .read(|_| ())
+                        .is_ok()
                 })
             };
             let layers = layers.get();
-            settings_loaded(&editor)
+            settings_loaded(editor)
                 && loaded(layers.every_device)
                 && loaded(layers.this_device)
                 && (!page || loaded(Some(block)))
@@ -295,7 +303,7 @@ where
                 locked.map(|source| match source {
                     SettingsSource::Block(owner) => {
                         let types = editor.block_types().get();
-                        let name = editor.blocks().info(owner).get().map_or_else(
+                        let name = editor.info(owner).get().map_or_else(
                             || "a block you can't open".to_owned(),
                             |info| info.label(types.as_ref()).name,
                         );
@@ -392,7 +400,7 @@ where
             Ok(()) => true,
             Err(Unwritten::NotLoaded) => false,
             Err(why) => {
-                self.editor.host().report_failure(why.to_string());
+                self.editor.report_failure(why.to_string());
                 false
             }
         }
@@ -404,14 +412,14 @@ where
     pub fn write_all(&self, layer: SettingsLayer, edits: &[KeptEdit<R>]) -> Result<(), Unwritten> {
         untrack(|| {
             self.blocks
-                .with(|blocks| blocks.write_all(&self.editor, layer, edits))
+                .with(|blocks| blocks.write_all(&*self.editor.settings_graph(), layer, edits))
         })
     }
 
     fn ensure(&self, layer: SettingsLayer) -> Result<Uuid, Unwritten> {
         untrack(|| {
             self.blocks
-                .with(|blocks| blocks.ensure(&self.editor, layer))
+                .with(|blocks| blocks.ensure(&*self.editor.settings_graph(), layer))
         })
     }
 
@@ -423,7 +431,7 @@ where
     ) -> Result<(), Unwritten> {
         untrack(|| {
             self.blocks
-                .with(|blocks| blocks.write(&self.editor, layer, setting, value))
+                .with(|blocks| blocks.write(&*self.editor.settings_graph(), layer, setting, value))
         })
     }
 

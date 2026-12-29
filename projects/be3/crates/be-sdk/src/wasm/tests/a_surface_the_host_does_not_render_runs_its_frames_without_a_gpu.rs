@@ -6,10 +6,11 @@ use be_sdk_api::{
 use uuid::Uuid;
 
 use crate::editor_session::EditorSession;
+use crate::host::Host;
 use crate::screens::Screens;
 use crate::wasm::Surfaces;
 use crate::wire::Delivery;
-use crate::{EditorHost, Frame, ShownView, ViewHandler, Waker};
+use crate::{Frame, ShownView, ViewHandler, Waker};
 
 const INSTANCE: EditorInstanceId = EditorInstanceId(1);
 
@@ -60,7 +61,7 @@ fn a_surface_the_host_does_not_render_runs_its_frames_without_a_gpu() {
     }));
     let session = EditorSession::new(
         INSTANCE,
-        EditorHost::new(Waker::default()),
+        Host::new(Waker::default()),
         Box::new(|_| Box::new(())),
         Box::new(|_| Box::new(UnpaintedViews)),
     );

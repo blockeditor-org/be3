@@ -11,7 +11,7 @@ impl BeuiRoot for AgentRoot {
     #[component]
     fn View(editor: Editor) -> Root {
         let status = create_signal("asking".to_owned());
-        let agents = Agents::of(editor.host());
+        let agents = Agents::of(editor);
         editor.then(
             agents.create(editor.block_id(), "boat VM"),
             move |made: Result<BlockAgent, Failure>| match made {
@@ -20,13 +20,13 @@ impl BeuiRoot for AgentRoot {
                     let agent = made.agent;
                     status.set(format!("made {}", made.credentials.0));
                     editor.then(
-                        Agents::of(editor.host()).rotate_token(agent),
+                        Agents::of(editor).rotate_token(agent),
                         move |rotated: Result<SecretText, Failure>| match rotated {
                             Err(failure) => status.set(failure.to_string()),
                             Ok(token) => {
                                 status.set(format!("rotated {}", token.0));
                                 editor.then(
-                                    Agents::of(editor.host()).remove(agent),
+                                    Agents::of(editor).remove(agent),
                                     move |removed: Result<(), Failure>| {
                                         status.set(match removed {
                                             Ok(()) => "removed".to_owned(),

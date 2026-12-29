@@ -81,7 +81,7 @@ fn DetailsBody(workspace: Workspace, sheet: Signal<PhoneSheet>, tab: TabId) -> N
                 .unwrap_or_default()
         })
     });
-    let offers_share = workspace.host().offers_share();
+    let offers_share = workspace.editor().offers_share();
     let rights = create_memo(move || {
         info.with(|info| {
             info.as_ref().and_then(|info| {

@@ -35,7 +35,7 @@ fn a_block_picked_from_the_format_bar_is_embedded_at_the_caret_and_typing_goes_o
             "{written:?}"
         );
         let block = editor.block_id().expect("the editor has a block");
-        editor.host().undo(block);
+        editor.editor().undo(block);
         editor.run();
         assert_eq!(
             text(&editor),
@@ -44,7 +44,7 @@ fn a_block_picked_from_the_format_bar_is_embedded_at_the_caret_and_typing_goes_o
                 .expect("it ends in what was typed"),
             "the words typed behind it are undone without it"
         );
-        editor.host().undo(block);
+        editor.editor().undo(block);
         editor.run();
         assert_eq!(text(&editor), "one");
     }

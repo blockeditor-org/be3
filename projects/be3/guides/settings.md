@@ -73,7 +73,7 @@ A kind with `KindVisibility::Owner` (an app's key for an outside service, such a
 account that made it alone, on any of its devices, administrators and the server included
 (projects/be3/decisions/owner_only_settings_are_never_escrowed.md). Its block is made `owner_only`:
 `RootSetting::owner_only` (which `SettingsLayers` picks from `VISIBILITY`) and `ensure_block_kind`
-pass `owner_only` to `Blocks::create_at`, the app protocol's `create_block` carries the flag, and
+pass `owner_only` to `Editor::create_block` (`NewBlock::owner_only`), the app protocol's `create_block` carries the flag, and
 the host passes it to `Peer::create_block`. It is made only in the author's own `Settings` or
 `SettingsProfile` (`be_block::holds_owner_only`, checked by the host and the server), or as the
 account's own block (`be_block::account_block`, at the top of the personal organization, where the

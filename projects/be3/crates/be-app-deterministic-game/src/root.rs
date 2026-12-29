@@ -4,12 +4,13 @@ use be_sdk_beui::debug::Debug;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use be_sdk_beui::ContentProjection;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::{
-    BlockFilter, BlockList, BlockParent, BlockQuery, Creation, Editor, LiveExt, PickAnchor, answer,
+    BlockFilter, BlockList, BlockParent, BlockQuery, ContentExt, Creation, Editor, LiveExt,
+    PickAnchor, answer,
 };
+use be_sdk_beui::{ContentProjection, EditorExt};
 use be_type_deterministic_game::{
     DeterministicGame, DeterministicGameContent, GameModuleContent, GameModuleFile,
 };
@@ -47,8 +48,10 @@ struct BlockGame {
 
 impl BlockGame {
     fn new(editor: Editor) -> Self {
-        let account = editor.blocks().account_id();
-        let block = editor.block_content::<DeterministicGameContent>();
+        let account = editor.account_id();
+        let block = editor
+            .content::<DeterministicGameContent>(editor.block_id())
+            .signal();
         let player = create_signal(account);
         let shown = create_signal(None);
         Self {
@@ -72,7 +75,7 @@ impl BlockGame {
         {
             return;
         }
-        let projection = self.editor.content_of::<GameModuleContent>(module);
+        let projection = self.editor.content::<GameModuleContent>(module).signal();
         *self.module.borrow_mut() = Some((module, projection));
         *self.loaded.borrow_mut() = None;
     }
@@ -267,7 +270,7 @@ struct GameCreation {
 
 impl GameCreation {
     fn new(creation: Creation) -> Self {
-        let debug = Debug::of(creation.host().clone());
+        let debug = Debug::of(creation.editor());
         let files = create_async_memo(move || {
             let asked = debug.list_data();
             async move {
@@ -278,7 +281,7 @@ impl GameCreation {
                     .collect())
             }
         });
-        let debug = Debug::of(creation.host().clone());
+        let debug = Debug::of(creation.editor());
         let games = KeyedItems::new(move |file: String| {
             let debug = debug.clone();
             create_async_memo(move || {
@@ -313,7 +316,7 @@ impl GameCreation {
                     .as_ref()
                     .is_none_or(|(watched, _)| *watched != module)
                 {
-                    let list = self.creation.blocks().blocks(BlockQuery::Block(module));
+                    let list = self.creation.editor().blocks(BlockQuery::Block(module));
                     *watched = Some((module, list));
                 }
                 Some(
@@ -387,8 +390,8 @@ impl GameCreation {
                         })
                     })
                     .ok_or_else(|| format!("{} has not loaded", file_name(&file)))?;
-                let blocks = self.creation.blocks();
-                let module = blocks.create(
+                let editor = self.creation.editor();
+                let module = editor.create(
                     &GameModuleFile::from_file(file_name(&file), data.to_vec()),
                     BlockParent::Detached,
                 );
@@ -397,7 +400,7 @@ impl GameCreation {
                         .create(&DeterministicGameContent::new(&DeterministicGame::of(
                             module,
                         )));
-                blocks.set_parent(module, BlockParent::Block(block));
+                editor.set_parent(module, BlockParent::Block(block));
                 Ok(block)
             }
         }
@@ -423,6 +426,7 @@ impl GameCreationModel for GameCreation {
     fn choose_module(&self) {
         let this = self.this.get();
         self.creation
+            .editor()
             .pick_block(module_filter(), PickAnchor::Centre, move |picked| {
                 let Some(creation) = this.and_then(|this| this.try_value()) else {
                     return;

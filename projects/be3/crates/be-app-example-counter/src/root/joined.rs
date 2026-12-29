@@ -5,7 +5,7 @@ use std::rc::Rc;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{ChannelEvent, ContentProjection, Editor, MemberEvent};
+use be_sdk_beui::{ChannelEvent, ContentProjection, Editor, MemberEvent, keep};
 use be_type_example_counter::{Counter, CounterContent};
 
 /// The counter as someone who joined it sees it: holding no key of the block, they see the count
@@ -13,7 +13,7 @@ use be_type_example_counter::{Counter, CounterContent};
 #[component]
 pub(crate) fn Joined(editor: Editor) -> NodeId {
     let count = create_signal(None::<i64>);
-    editor.on_channel(move |event| match event {
+    keep(editor.on_channel(move |event| match event {
         ChannelEvent::Open(_) => {}
         ChannelEvent::Closed => count.set(None),
         ChannelEvent::Said(payload) => {
@@ -21,7 +21,7 @@ pub(crate) fn Joined(editor: Editor) -> NodeId {
                 count.set(Some(i64::from_le_bytes(told)));
             }
         }
-    });
+    }));
     let shown = create_memo(move || match count.get() {
         Some(count) => count.to_string(),
         None => "Waiting for someone to host the counter.".to_owned(),
@@ -54,7 +54,7 @@ pub(crate) fn host(editor: Editor, counter: ContentProjection<CounterContent>) {
             told.borrow().iter().for_each(|member| tell(*member, count));
         }
     });
-    editor.on_member(move |event| match event {
+    keep(editor.on_member(move |event| match event {
         MemberEvent::Joined(joined) => {
             members.borrow_mut().insert(joined.member);
             if counter.ready().is_ok() {
@@ -69,5 +69,5 @@ pub(crate) fn host(editor: Editor, counter: ContentProjection<CounterContent>) {
         MemberEvent::Left(member) => {
             members.borrow_mut().remove(&member);
         }
-    });
+    }));
 }

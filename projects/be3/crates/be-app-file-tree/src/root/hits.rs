@@ -6,7 +6,7 @@ use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::ICON_FILE_TEXT;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{BlockQuery, Editor, LiveExt, Search, SearchHit};
+use be_sdk_beui::{BlockQuery, Editor, LiveExt, OpenRequest, Search, SearchHit};
 use beui::{Align, Direction, Overflow};
 use uuid::Uuid;
 
@@ -61,23 +61,24 @@ impl HitKey {
 /// Goes to the block of the hit `key` names at its match, where its editor supports a location.
 pub(crate) fn open_hit(editor: Editor, hits: Memo<Vec<SearchHit>>, key: &HitKey) {
     let hit = hits.with_untracked(|hits| hits.iter().find(|hit| HitKey::of(hit) == *key).cloned());
-    let info = editor.blocks().info(key.block).current();
+    let info = editor.info(key.block).current();
     let (Some(hit), Some(info)) = (hit, info) else {
         return;
     };
     let matched = hit.matched().next();
     match matched {
-        Some(range) => editor.host().go_to_block_at(
-            hit.block_id,
-            info.block_type,
-            be_sdk_beui::SearchLocation {
+        Some(range) => editor.open(OpenRequest {
+            at: Some(be_sdk_beui::SearchLocation {
                 text: hit.snippet[range].to_owned(),
                 key: hit.key,
-            },
-        ),
-        None => editor
-            .host()
-            .go_to_block(hit.block_id, info.block_type, None),
+            }),
+            keyboard: true,
+            ..OpenRequest::of(hit.block_id, info.block_type)
+        }),
+        None => editor.open(OpenRequest {
+            keyboard: true,
+            ..OpenRequest::of(hit.block_id, info.block_type)
+        }),
     }
 }
 
@@ -115,7 +116,7 @@ fn HitRow(editor: Editor, hits: Memo<Vec<SearchHit>>, key: HitKey) -> NodeId {
             hit.cloned().unwrap_or_default()
         })
     });
-    let info = editor.blocks().blocks(BlockQuery::Block(block)).signal();
+    let info = editor.blocks(BlockQuery::Block(block)).signal();
     let found = create_memo(move || info.get().ok().and_then(|infos| infos.first().cloned()));
     let label = create_memo(move || {
         found

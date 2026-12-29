@@ -120,11 +120,11 @@ pub(super) fn ProgramDialog(
     current: Callback<usize, Scope>,
     apply: Callback<(Scoping, Scope)>,
 ) -> NodeId {
-    let desktop = Desktop::of(editor.host());
-    let open_offered = desktop.open_programs().is_some().signal();
-    let installed_offered = desktop.programs().is_some().signal();
-    let windows = desktop.open_programs().or_default().signal();
-    let catalog = desktop.programs().or_default().signal();
+    let desktop = Desktop::of(editor);
+    let open_offered = create_memo(move || desktop.open_programs().get().is_some());
+    let installed_offered = create_memo(move || desktop.programs().get().is_some());
+    let windows = create_memo(move || desktop.open_programs().get().unwrap_or_default());
+    let catalog = create_memo(move || desktop.programs().get().unwrap_or_default());
     let listing = create_memo(move || open_offered.get() || installed_offered.get());
     let open = create_memo(move || scoping.get().is_some());
     let query = create_signal(String::new());

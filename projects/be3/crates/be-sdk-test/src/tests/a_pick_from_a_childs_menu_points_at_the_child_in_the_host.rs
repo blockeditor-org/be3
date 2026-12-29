@@ -36,8 +36,7 @@ fn a_pick_from_a_childs_menu_points_at_the_child_in_the_host() {
         .anchor
         .expect("a child placed in a frame has an anchor");
 
-    Surface::of(test.host().clone())
-        .run_action_of(ActionOf::Child(placement.child), "rename".to_owned());
+    Surface::of(test.editor()).run_action_of(ActionOf::Child(placement.child), "rename".to_owned());
     test.run();
 
     let picks = test.take_child_runs();

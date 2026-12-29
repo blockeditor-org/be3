@@ -1,4 +1,5 @@
 use super::*;
+use be_sdk_beui::testing::Host;
 
 use be_sdk_beui::FromEditor;
 use be_sdk_beui::be_block_content::{BlockContent, LiveEdit};
@@ -11,7 +12,7 @@ fn an_editor_beside_another_is_judged_by_its_own_host() {
     let store = crate::ContentStore::new(Uuid::nil());
     let editors = [(1, false), (2, true)].map(|(block, editable)| {
         let block = Uuid::from_u128(block);
-        let host = EditorHost::default();
+        let host = Host::default();
         host.set_block_type(TextContent::CONTENT_TYPE);
         host.set_editable(editable);
         let editor = store.next_instance();

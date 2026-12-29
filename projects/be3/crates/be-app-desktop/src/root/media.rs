@@ -192,7 +192,7 @@ pub(crate) struct Osd {
 
 impl Osd {
     pub(crate) fn new(editor: Editor) -> Self {
-        let levels = Desktop::of(editor.host()).media().or_default().signal();
+        let levels = create_memo(move || Desktop::of(editor).media().get().unwrap_or_default());
         let shown = create_signal(Shown::Volume);
         let level = create_memo(move || osd_level(shown.get(), levels.get()));
         Self {
@@ -213,7 +213,7 @@ pub(super) fn MediaKeys(editor: Editor, osd: Osd) -> NodeId {
     for (key, media_key) in BINDINGS {
         Action::new(media_key.id(), media_key.label(), move || {
             let (request, showing) = media_key.request();
-            Desktop::of(editor.host()).request_media(request);
+            Desktop::of(editor).request_media(request);
             if let Some(showing) = showing {
                 osd.show(showing);
             }

@@ -110,10 +110,10 @@ fn sent(session: &mut EditorSession, root: &mut HeldTree) -> Vec<DockNodeId> {
 
 #[test]
 fn an_editor_of_no_framework_lays_out_its_dock_and_hears_what_the_user_changed() {
-    let host = EditorHost::default();
+    let host = Host::default();
     let mut session = plain(&host);
     let mut editor = Documents {
-        surface: Surface::of(host.clone()),
+        surface: Surface::of(session.editor()),
         open: Vec::new(),
     };
     let mut root = HeldTree::default();

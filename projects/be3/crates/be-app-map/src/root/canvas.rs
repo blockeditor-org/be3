@@ -1,5 +1,5 @@
-use be_sdk_beui::LiveExt;
 use be_sdk_beui::beui::canvas::{Bleed, Canvas, CanvasItem, Interactive};
+use be_sdk_beui::{EditorExt, LiveExt};
 use std::rc::Rc;
 
 use be_sdk_beui::Arrival;
@@ -98,7 +98,7 @@ pub(crate) fn MapCanvas(state: MapState) -> NodeId {
     let selection = create_selector(move || state.selected.get());
 
     let content = NodeRef::new();
-    state.editor().content(&content);
+    state.editor().frame(&content);
     let canvas = NodeRef::new();
     state.editor().name_canvas(&canvas);
 

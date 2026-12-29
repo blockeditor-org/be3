@@ -8,9 +8,10 @@ use be_sdk_api::BlockQuery;
 use be_sdk_api::blocks::BlockSubject;
 use uuid::Uuid;
 
-use crate::editor_state::ShownValue;
+use crate::editor::ShownValue;
 use crate::graph::Search;
 use crate::state::{Callbacks, ChangeFlags, Subscription};
+use crate::surface::toolkit;
 
 /// What a `Live` tells of: those of one subject are told together.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -34,6 +35,8 @@ pub(crate) enum Subject {
     /// An artifact's settings, as edited and as stored.
     Settings,
     SavedSettings,
+    /// The size its content wants.
+    Intrinsic,
     /// How an editor is shown.
     Shown(ShownValue),
 }
@@ -64,7 +67,7 @@ impl<T> Clone for Live<T> {
 }
 
 impl<T: 'static> Live<T> {
-    /// `read` is kept for as long as a callback of it is, so it holds no `EditorHost`, which
+    /// `read` is kept for as long as a callback of it is, so it holds no `Host`, which
     /// keeps those of a toolkit.
     pub(crate) fn new(told: &Rc<Told>, subject: Subject, read: impl Fn() -> T + 'static) -> Self {
         Self {
@@ -131,20 +134,6 @@ impl<T: 'static> Live<T> {
     }
 }
 
-impl<T: 'static> Live<Option<T>> {
-    /// Whether the host has said it.
-    pub fn is_some(&self) -> Live<bool> {
-        self.clone().map(|value| value.is_some())
-    }
-}
-
-impl<T: Default + 'static> Live<Option<T>> {
-    /// It, or its default while there is none.
-    pub fn or_default(self) -> Live<T> {
-        self.map(Option::unwrap_or_default)
-    }
-}
-
 impl<T: 'static> Live<Ready<T>> {
     /// One that may not have arrived.
     pub(crate) fn awaited(
@@ -163,8 +152,6 @@ impl<T: 'static> Live<Ready<T>> {
 #[derive(Default)]
 pub(crate) struct Told {
     flags: ChangeFlags,
-    /// Whether changes may be told as they come, and not only in the editor's turn.
-    ready: RefCell<Option<Rc<dyn Fn() -> bool>>>,
     changed: RefCell<HashSet<Subject>>,
     heard: Callbacks<Subject, dyn Fn()>,
     /// What a toolkit keeps of each subject (`Live::kept`).
@@ -172,10 +159,6 @@ pub(crate) struct Told {
 }
 
 impl Told {
-    pub(crate) fn defer_unless(&self, ready: Rc<dyn Fn() -> bool>) {
-        *self.ready.borrow_mut() = Some(ready);
-    }
-
     /// A flag raised when anything changes that is told only in the editor's turn.
     pub(crate) fn flag(&self) -> Rc<Cell<bool>> {
         self.flags.flag()
@@ -202,8 +185,7 @@ impl Told {
 
     /// Tells what was noted, now or in the editor's next turn.
     pub(crate) fn tell(&self) {
-        let ready = self.ready.borrow().clone();
-        match ready.is_none_or(|ready| ready()) {
+        match (toolkit().ready)() {
             true => self.flush(),
             false => self.raise(),
         }

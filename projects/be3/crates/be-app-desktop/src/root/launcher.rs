@@ -23,14 +23,14 @@ pub(crate) struct Programs {
 
 impl Programs {
     pub(crate) fn new(editor: Editor) -> Self {
-        let listed = Desktop::of(editor.host()).programs();
+        let desktop = Desktop::of(editor);
         let programs = Self {
             editor,
             scale: pixels_per_point(),
             query: create_signal(String::new()),
             highlighted: create_signal(None),
-            offered: listed.is_some().signal(),
-            catalog: listed.or_default().signal(),
+            offered: create_memo(move || desktop.programs().get().is_some()),
+            catalog: create_memo(move || desktop.programs().get().unwrap_or_default()),
         };
         // Listed before the panel first opens, which then shows them in its first frame.
         create_effect(move || {
@@ -52,7 +52,7 @@ impl Programs {
 
     fn list(&self) {
         let icon_size = (ICON_POINTS * self.scale.get_untracked()).ceil() as u32;
-        Desktop::of(self.editor.host()).request_program(ProgramAction::List { icon_size });
+        Desktop::of(self.editor).request_program(ProgramAction::List { icon_size });
     }
 
     fn choose(&self, key: String) {
@@ -74,7 +74,7 @@ impl Programs {
                 launch: None,
             },
         };
-        Desktop::of(self.editor.host()).request_program(action);
+        Desktop::of(self.editor).request_program(action);
     }
 }
 

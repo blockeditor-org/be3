@@ -38,7 +38,7 @@ fn screen() -> ScreenRequest {
 #[test]
 fn view_state_waiting_goes_at_once_as_its_editor_hides_closes_or_is_put_away() {
     let session = |fixture: &Fixture| {
-        let host = fixture.editor.host().clone();
+        let host = fixture.editor.host();
         let views = Box::new(|_: &crate::Module| panic!("it draws no frame"));
         EditorSession::new(EDITOR, host, Box::new(|_| Box::new(())), views)
     };
