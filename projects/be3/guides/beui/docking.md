@@ -133,7 +133,11 @@ own dock joined this one is in `KeepAlive`'s `awake`, so it keeps running, and s
 whose content may answer keys while its band is hidden. A bar the dock lends a host (`DockHost`'s
 `bars`, as an app's editor lends its bars to its root) is that same panel wherever it shows: the
 host's body for it is a `Kept` of the dock's `KeepAlive` (`State::lent_bar`, `Kept`'s `within`), and
-its control is `DockBarControl::joined`, hosted while the host holds it and local otherwise. A bar whose
+its control is `DockBarControl::joined`, hosted while the host holds it and local otherwise. It is
+measured by that panel (`DockBodies::lent`) from the frame that declares it, so the host shows it as
+soon as it holds it. The host's views of the bars come some frames after its word that it holds them,
+so the dock shows each itself while the host has no view of it (`DockBodies::shows`,
+`HostInner::bars_taken`), where the host last had it (`DockHostLayout::place_bars_as`). A bar whose
 body another draws than the dock's own document says how it is drawn (`DockBarControl::body_drawn`):
 unmeasured it takes no room, and carried or dropped where it lies the other way it goes there once it is
 drawn so, each bar waited for by itself (`Lifting::lies`). A panel's `kept_shown()` is the dock's
