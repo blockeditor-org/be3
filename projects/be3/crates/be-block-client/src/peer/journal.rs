@@ -3,7 +3,7 @@
 //! device's refs database.
 
 use be_block_commit::CommitId;
-use be_block_protocol::{Journal, JournalBase, JournalEntry};
+use be_block_protocol::{Journal, JournalBase, JournalEntry, KeyKind};
 use be_block_session::Submission;
 use be_block_store::{Descent, ObjectStore, SharedEntries};
 use be_lib_parts::Hash;
@@ -23,9 +23,20 @@ impl<S: ObjectStore> Peer<S> {
     /// `sealing_key` for an edit: refused, as the server refuses the edit, where this account may
     /// no longer edit `block`, rather than have it wait for keys, which would not send it. One
     /// for what stays on this `device` until a commit in the outbox holds it is
-    /// `sealing_key_kept`'s.
+    /// `sealing_key_kept`'s, or, without the block's key of now, the newest of its keys here:
+    /// nothing sealed with it leaves the device.
     async fn key_to_edit(&self, block: Uuid, device: bool) -> Result<Uuid, ClientError> {
-        match self.sealing_key_for(block, device).await {
+        let sealing = self.sealing_key_for(block, device).await;
+        if device && matches!(sealing, Err(ClientError::Locked(_))) {
+            let mut held = self.keys.keys_of(block, KeyKind::Data).into_iter().rev();
+            let held = held.find(|row| {
+                self.usable_key(block, row.id) && self.keys.block_of(row.id) == Some(block)
+            });
+            if let Some(held) = held {
+                return Ok(held.id);
+            }
+        }
+        match sealing {
             Err(ClientError::Locked(key)) => match self.asked_summary(block).await {
                 Ok(summary) if !summary.access.can_edit() => Err(ClientError::Refused(
                     be_block_protocol::ErrorCode::PermissionDenied,

@@ -429,7 +429,9 @@ the connection a stopping stack closed.
   of the lost access: the host numbers it in this device's own order instead, as
   what is typed offline (`Replicas::submit_here`), so its replica seals it in a
   made-up session, the drain sets that seal aside with the others, and the
-  replica joins again on the server's order.
+  replica joins again on the server's order. Until that seal, which waits for the
+  block's key of now, the edit is kept on this device (`Peer::keep_open_edits`)
+  under the newest key it holds of the block, so a crash does not lose it.
   The discard marks the block (`refs::Dropped`), until a join's `may-edit`
   says this account may edit it again (`Peer::join_session`): a listing that
   says so may be older than the access that lost it, so it does not count,
