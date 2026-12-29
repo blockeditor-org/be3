@@ -429,14 +429,6 @@ impl GameCreationModel for GameCreation {
                 creation.chosen.set(Some(Chosen::Module(picked.block_id)));
             });
     }
-
-    fn accept(&self) {
-        self.creation.accept();
-    }
-
-    fn cancel(&self) {
-        self.creation.cancel();
-    }
 }
 
 pub struct DeterministicGameRoot;
@@ -470,7 +462,7 @@ impl be_sdk_beui::BeuiRoot for DeterministicGameRoot {
         let model: Rc<dyn GameCreationModel> = dialog.value();
         let model = store(model);
         view! {
-            <GameCreationView creation={model} snapshot={snapshot.read_only()} />
+            <GameCreationView creation model snapshot={snapshot.read_only()} />
         }
     }
 }

@@ -19,8 +19,6 @@ A dialog is a `Dialog`. `DialogBody` alone is only for what is shown in a frame 
 the scrim all reach, and only `open` going false closes it; nothing in a dialog handles Escape itself.
 Unlike the other steps this one changes what a person sees, where it says so. What is left:
 
-- be-sdk-shell's artifact settings and Export dialogs, the same around another child, become one, and so do the
-  bodies of New Game and of a block made from a file, which repeat Cancel, Create and its wait. About 75 lines.
 - Starting a sandbox in the boat and a game's controls (Resign) ask in an alert over the page, which a person sees, not in their row. About 30 lines.
 - Rename opens in a dialog its placer draws, a sheet on a phone, rather than drawing its own sheet and hearing Escape
   itself, once the picker does so too. Depends on: projects/be3/plans/nested_tabs.md.
