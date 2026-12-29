@@ -20,7 +20,9 @@ fn what_waits_behind_a_silent_server_as_the_stack_stops_is_kept_in_order() {
     wait_for_count(counter, 1);
     ask_for(vec![Query::Block(moved), Query::Block(folder)]);
     wait_until("knows the blocks", |shared| {
-        [moved, folder].iter().all(|block| shared.graph.get(*block).is_some())
+        [moved, folder]
+            .iter()
+            .all(|block| shared.graph.get(*block).is_some())
     });
     flush_and_send();
 
