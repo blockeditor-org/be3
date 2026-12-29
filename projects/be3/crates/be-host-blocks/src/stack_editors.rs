@@ -855,11 +855,7 @@ impl be_host_stack::instance::Editors for StackEditors {
         self.word_children(vec![shown], shell);
     }
 
-    fn open_block(
-        &mut self,
-        block: be_wasm_stack_api::OpenableBlock,
-        showing: Option<Uuid>,
-    ) {
+    fn open_block(&mut self, block: be_wasm_stack_api::OpenableBlock, showing: Option<Uuid>) {
         let request = be_sdk_api::blocks::OpenRequest {
             block_id: block.block,
             block_type: block.block_type,

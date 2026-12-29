@@ -85,9 +85,7 @@ fn fit(picker: Picker, held: Memo<Option<Pick>>, surface: Memo<bool>, failure: N
         let surface = surface.get();
         held.with(|held| match held {
             Some(held) if held.error.is_some() => Fit::Node(failure),
-            Some(held) if surface => {
-                Fit::Size(Vec2::new(SURFACE_SIZE.x, card_height(held)))
-            }
+            Some(held) if surface => Fit::Size(Vec2::new(SURFACE_SIZE.x, card_height(held))),
             Some(_) | None => Fit::Size(Vec2::new(1.0, 1.0)),
         })
     });
@@ -217,7 +215,12 @@ fn PickerSheet(
     });
     view! {
         <Layers>
-            <ModalSheet open={surface} detent=Detent::Full room on_close={move || close_surface(picker)}>||
+            <ModalSheet
+                open={surface}
+                detent=Detent::Full
+                room
+                on_close={move || close_surface(picker)}
+            >||
                 <Frame
                     height={move || match creating.get() {
                         true => Length::INTRINSIC,
@@ -242,8 +245,9 @@ fn PickerSheet(
 
 #[component]
 fn PickerSurface(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
-    let creating =
-        create_memo(move || held.with(|held| held.as_ref().is_some_and(|it| it.creating.is_some())));
+    let creating = create_memo(move || {
+        held.with(|held| held.as_ref().is_some_and(|it| it.creating.is_some()))
+    });
     view! {
         <List spacing=Space::None>
             <Show value={creating}>
@@ -375,9 +379,9 @@ fn SectionRows(
         <List spacing=Space::Xs2>
             <Frame padding={Padding::ZERO.top(Space::Sm)}>
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-                    <Show value={kind == Kind::Folder}>
+                    {(kind == Kind::Folder).then(|| view! {
                         <OutButton picker held />
-                    </Show>
+                    })}
                     <ListItem grow=1.0>
                         <Text
                             style={TextStyle::CAPTION.heading(3)}
@@ -407,7 +411,10 @@ fn SectionRows(
 #[component]
 fn OutButton(picker: Picker, held: Memo<Option<Pick>>) -> NodeId {
     let went_in = create_memo(move || {
-        held.with(|held| held.as_ref().is_some_and(|held| held.at.flatten().is_some()))
+        held.with(|held| {
+            held.as_ref()
+                .is_some_and(|held| held.at.flatten().is_some())
+        })
     });
     view! {
         <Show
@@ -445,10 +452,10 @@ fn PickerRow(row: ReadSignal<Row>) -> NodeId {
         true => format!("{}, {}", name.get(), detail.get()),
         false => name.get(),
     });
-    let test_id = format!("picker.{}.{id}", kind.id());
-    let unread_test_id = format!("{test_id}.unread");
+    let row_id = format!("picker.{}.{id}", kind.id());
+    let unread_id = format!("{row_id}.unread");
     view! {
-        <SearchResult key={RowKey(kind, id)} label={spoken} @test_id={test_id}>
+        <SearchResult key={RowKey(kind, id)} label={spoken} @test_id={row_id}>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
                 <Text color align=TextAlign::Center>
                     <Icon glyph={move || row.with(|row| row.glyph)} />
@@ -474,7 +481,7 @@ fn PickerRow(row: ReadSignal<Row>) -> NodeId {
                 <Show value={move || unread.get() > 0}>
                     <Tooltip
                         label={move || format!("{} unread", unread.get())}
-                        @test_id={unread_test_id.clone()}
+                        @test_id={unread_id.clone()}
                     >
                         <CountBadge count={unread} />
                     </Tooltip>

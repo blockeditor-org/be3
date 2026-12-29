@@ -49,7 +49,11 @@ fn one_of_a_hundred_files_of_a_name_is_found_by_its_folder_and_another_made_besi
     let file = std::env::temp_dir().join(format!("be3-budgets-{}.block", std::process::id()));
     std::fs::write(&file, budgets()).expect("the test writes the file it imports");
     for phone in [false, true] {
-        let size = if phone { "on_a_phone" } else { "on_the_desktop" };
+        let size = if phone {
+            "on_a_phone"
+        } else {
+            "on_the_desktop"
+        };
         let mut host = HostTest::start(Options::default());
         if phone {
             host.become_a_phone("390x844");
@@ -67,8 +71,14 @@ fn one_of_a_hundred_files_of_a_name_is_found_by_its_folder_and_another_made_besi
         host.type_text("budget 1987");
         host.wait("ListBoxOption \"Budget, My files / Years / 1987\"");
         host.run(&["settle"]);
-        assert_eq!(host.count("ListBoxOption \"Budget, "), 1, "the others lie elsewhere");
-        host.snapshot(&format!("one_of_a_hundred_files_is_found_by_its_folder_{size}"));
+        assert_eq!(
+            host.count("ListBoxOption \"Budget, "),
+            1,
+            "the others lie elsewhere"
+        );
+        host.snapshot(&format!(
+            "one_of_a_hundred_files_is_found_by_its_folder_{size}"
+        ));
         host.click("ListBoxOption \"Budget, My files / Years / 1987\"");
         host.gone("#picker.search");
         host.wait("Pane \"Budget\"");

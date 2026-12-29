@@ -641,7 +641,12 @@ pub(crate) type NamedAt = (u64, u64, u64, bool);
 pub(crate) fn named_at(held: &Shared) -> Option<NamedAt> {
     let (names, search) = (&held.names, &held.search);
     let asked = search.wanted().next().is_some();
-    let revisions = (search.wants(), names.revision, held.graph.revision, listing(held));
+    let revisions = (
+        search.wanted_revision(),
+        names.revision,
+        held.graph.revision,
+        listing(held),
+    );
     asked.then_some(revisions)
 }
 
@@ -649,7 +654,9 @@ pub(crate) fn named_at(held: &Shared) -> Option<NamedAt> {
 pub(crate) fn named(held: &Shared) -> Named {
     let asked = held.search.wanted().filter(|asked| asked.within.is_none());
     Named {
-        found: asked.map(|asked| (asked.clone(), found(held, asked))).collect(),
+        found: asked
+            .map(|asked| (asked.clone(), found(held, asked)))
+            .collect(),
         listing: listing(held),
     }
 }

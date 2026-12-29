@@ -2643,13 +2643,13 @@ pub mod accessibility {
 pub mod shell_types {
     pub use super::blocks::ChannelEvent;
     pub use super::blocks::MemberEvent;
-    pub use super::types::SearchLocation;
     pub use super::types::BlockParent;
     pub use super::types::BlockPick;
     pub use super::types::EditorId;
     pub use super::types::EditorState;
     pub use super::types::ExportRequest;
     pub use super::types::Picture;
+    pub use super::types::SearchLocation;
     pub use super::types::ViewState;
     pub use be_lib_ui_types::types::ClipBody;
     pub use be_lib_ui_types::types::ClipItem;
@@ -5596,9 +5596,9 @@ pub use be_wasm_ops::access::AccessLevel;
 pub use be_wasm_password::{HoldsSecrets, SecretText};
 pub use blocks::{
     ArtifactAction, ArtifactState, BlockCommand, BlockInfo, BlockMember, BlockMetadata, BlockQuery,
-    BlockSize, ConflictSide, NamedBlock, ReplicaFrame, SearchHit, SearchLocation, SearchResults, StoredHead,
-    Unreadable, VersionBranch, VersionChange, VersionChangeKind, VersionCommand, VersionCommit,
-    VersionOperation, VersionStatus,
+    BlockSize, ConflictSide, NamedBlock, ReplicaFrame, SearchHit, SearchLocation, SearchResults,
+    StoredHead, Unreadable, VersionBranch, VersionChange, VersionChangeKind, VersionCommand,
+    VersionCommit, VersionOperation, VersionStatus,
 };
 pub use debug::debug::{DebugTemplate, PerformanceMeasurement};
 pub use host_services::{

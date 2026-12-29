@@ -692,10 +692,7 @@ impl Command {
     pub(super) fn changes_nothing(&self) -> bool {
         matches!(
             self,
-            Command::HoldClock(_)
-                | Command::Flush(_)
-                | Command::Keep(_)
-                | Command::SealOwed
+            Command::HoldClock(_) | Command::Flush(_) | Command::Keep(_) | Command::SealOwed
         )
     }
 

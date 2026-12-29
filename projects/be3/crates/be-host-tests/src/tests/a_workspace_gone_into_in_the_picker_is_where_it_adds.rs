@@ -20,6 +20,9 @@ fn a_workspace_gone_into_in_the_picker_is_where_it_adds() {
     let team = file_row(&mut host, "Team");
     let text = file_row(&mut host, "Text");
     let (team, text) = (host.place(&team), host.place(&text));
-    assert!(text.1 > team.1, "it is made in Team: {text:?} below {team:?}");
+    assert!(
+        text.1 > team.1,
+        "it is made in Team: {text:?} below {team:?}"
+    );
     host.close();
 }

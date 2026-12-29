@@ -1,7 +1,7 @@
 use be_sdk_beui::be_block_content::BlockContent;
+use be_sdk_beui::{BlockInfo, BlockParent};
 use be_type_chat::ChatContent;
 use be_type_workspace::WorkspaceContent;
-use be_sdk_beui::{BlockInfo, BlockParent};
 
 use super::*;
 
@@ -31,15 +31,11 @@ fn the_pickers_rows_show_what_is_unread_in_each_block() {
     fixture.settle();
 
     assert!(
-        fixture
-            .test
-            .shown(&format!("picker.folder.{lunch}.unread")),
+        fixture.test.shown(&format!("picker.folder.{lunch}.unread")),
         "the unread block's row carries a badge"
     );
     assert!(
-        !fixture
-            .test
-            .shown(&format!("picker.folder.{notes}.unread")),
+        !fixture.test.shown(&format!("picker.folder.{notes}.unread")),
         "a block with nothing unread carries none"
     );
     fixture
