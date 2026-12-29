@@ -244,19 +244,17 @@ impl State {
             && (!state.is_dock_bar(bar) || state.bar_display(bar, &self.names.get()).is_some())
     }
 
-    /// Where the `origin` of `bar`'s window counts from, in the points of the dock: the corner of the
-    /// pane that shows its tab, so that a layout two tabs share puts the window of each at its own.
-    /// None while the pane is not laid out.
+    /// Where the `origin` of `bar`'s window counts from, in the points of the dock: the corner of
+    /// what its tab shows, so that a layout two tabs share puts the window of each at its own.
+    /// None while that is not laid out.
     fn window_corner(&self, bar: TabId) -> Option<Vec2> {
-        let tab = self
-            .state
-            .with(|state| (!state.is_dock_bar(bar)).then(|| state.bar_tab(bar)));
-        let Some(tab) = tab else {
+        let Some(owner) = self.state.with(|state| state.bar_owner(bar)) else {
             return Some(Vec2::ZERO);
         };
-        let tab = tab?;
         let pane = self.bar_bodies.with(|bodies| {
-            let (.., pane) = bodies.iter().find(|(shown, ..)| shown.get() == Some(tab))?;
+            let mut bodies = bodies.iter();
+            let (.., pane) =
+                bodies.find(|(owners, ..)| owners.with(|owners| owners.contains(&owner)))?;
             pane.try_get()
         })?;
         let corner = follow_window_rect(pane)?.min;
@@ -488,9 +486,7 @@ impl State {
         if state.is_dock_bar(bar) {
             return self.display_areas(untrack(|| self.bar_display(bar))?);
         }
-        let tab = state.bar_tab(bar)?;
-        let (body, pane) = self.pane_areas(tab)?;
-        Some((BarOn::Pane(tab), body, pane))
+        self.tab_areas(state.bar_owner(bar)?)
     }
 
     /// A display and what its bands leave of it.
@@ -500,44 +496,36 @@ impl State {
             .then_some((BarOn::Display(at), body, pane))
     }
 
-    /// The body and pane rects of the pane showing `tab`.
-    fn pane_areas(&self, tab: TabId) -> Option<(Rect, Rect)> {
-        let state = self.state.get_untracked();
-        if !state.is_shown(tab, self.mode.get_untracked()) {
+    /// What `tab` shows, with its body and pane rects.
+    fn tab_areas(&self, tab: TabId) -> Option<(BarOn, Rect, Rect)> {
+        let mode = self.mode.get_untracked();
+        if !self
+            .state
+            .with_untracked(|state| state.is_page_shown(tab, mode))
+        {
             return None;
         }
         let (_, body, pane) = self.bar_bodies.with_untracked(|bodies| {
             let mut bodies = bodies.iter();
-            let found = bodies.find(|(shown, ..)| shown.get_untracked() == Some(tab));
+            let found =
+                bodies.find(|(owners, ..)| owners.with_untracked(|owners| owners.contains(&tab)));
             found.copied()
         })?;
         let body = body.try_get().and_then(window_rect)?;
-        Some((body, pane.try_get().and_then(window_rect).unwrap_or(body)))
+        let pane = pane.try_get().and_then(window_rect).unwrap_or(body);
+        Some((BarOn::Tab(tab), body, pane))
     }
 
     /// Where a carried `bar` may land, each with its body and pane rects: any display for the
-    /// dock's own bars, else whichever of the panes it may show on (`DockState::bar_panes`) are
-    /// laid out, its own first.
+    /// dock's own bars, else what its tab shows.
     fn bar_panes(&self, bar: TabId) -> Vec<(BarOn, Rect, Rect)> {
-        let state = self.state.get_untracked();
-        if state.is_dock_bar(bar) {
-            let displays = self.names.with_untracked(Vec::len).max(1);
-            return (0..displays)
-                .filter_map(|at| self.display_areas(at))
-                .collect();
+        let owner = self.state.with_untracked(|state| state.bar_owner(bar));
+        if let Some(owner) = owner {
+            return self.tab_areas(owner).into_iter().collect();
         }
-        let own = state.bar_tab(bar);
-        own.into_iter()
-            .chain(
-                state
-                    .bar_panes(bar)
-                    .into_iter()
-                    .filter(|tab| Some(*tab) != own),
-            )
-            .filter_map(|tab| {
-                let (body, pane) = self.pane_areas(tab)?;
-                Some((BarOn::Pane(tab), body, pane))
-            })
+        let displays = self.names.with_untracked(Vec::len).max(1);
+        (0..displays)
+            .filter_map(|at| self.display_areas(at))
             .collect()
     }
 
@@ -566,7 +554,7 @@ impl State {
     fn stacked_on(&self, bar: TabId, on: BarOn, placement: DockBarPlacement) -> Vec<(TabId, Rect)> {
         let state = self.state.get_untracked();
         let held = match on {
-            BarOn::Pane(tab) => state.pane_bars(tab),
+            BarOn::Tab(tab) => state.bars_of(Some(tab)),
             BarOn::Display(at) => self
                 .names
                 .with_untracked(|displays| state.bars_on(at, displays)),
@@ -669,7 +657,7 @@ impl State {
     ) -> Vec<(BarPlace, Rect, String)> {
         let (length, thickness) = (size.x.max(size.y), size.x.min(size.y));
         let (body, area) = match on {
-            BarOn::Pane(_) if untrack(|| self.stacks()) => {
+            BarOn::Tab(_) if untrack(|| self.stacks()) => {
                 (body.shrink(self.bar_margin), area.shrink(self.bar_margin))
             }
             _ => (body, area),
@@ -694,7 +682,7 @@ impl State {
             }
         };
         let named = match on {
-            BarOn::Pane(tab) => format!(
+            BarOn::Tab(tab) => format!(
                 "the {} band of {}",
                 edge_name(edge),
                 self.entry_title(Entry::Tab(tab))
@@ -865,17 +853,16 @@ impl State {
         let away = self.bars_away;
         let dock = *self;
         create_memo(move || {
-            let on = match holder {
-                BarHolder::Tab(tab) => match tab.get().filter(|_| !away.get()) {
-                    Some(tab) => BarOn::Pane(tab),
-                    None => return Vec::new(),
-                },
-                BarHolder::Display(at) => BarOn::Display(at),
-            };
             let mut bars = dock.shown(|state: &DockState| -> Vec<TabId> {
-                let held = match on {
-                    BarOn::Pane(tab) => state.pane_bars(tab),
-                    BarOn::Display(at) => dock.names.with(|displays| state.bars_on(at, displays)),
+                let held = match holder {
+                    BarHolder::Tabs(_) if away.get() => Vec::new(),
+                    BarHolder::Tabs(owners) => owners.with(|owners| {
+                        let bars = owners.iter().flat_map(|owner| state.bars_of(Some(*owner)));
+                        bars.collect()
+                    }),
+                    BarHolder::Display(at) => {
+                        dock.names.with(|displays| state.bars_on(at, displays))
+                    }
                 };
                 held.into_iter()
                     .filter(|bar| !state.is_bar_hidden(*bar))
@@ -920,11 +907,11 @@ pub(super) struct Lift {
 }
 
 /// Where a bar shows: on a display of the dock's, by its place among them, for the dock's own bars,
-/// else on the pane holding a tab, one of those it may show on (`DockState::bar_panes`).
+/// else around what the tab it belongs to shows.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum BarOn {
     Display(usize),
-    Pane(TabId),
+    Tab(TabId),
 }
 
 /// Where a carried bar would land: its placement, its slot among the bars there, what it would show
@@ -944,9 +931,7 @@ impl BarPlace {
             Some(BarOn::Display(at)) => {
                 state.place_dock_bar(bar, at, displays, self.placement, self.slot);
             }
-            Some(BarOn::Pane(tab)) => {
-                state.place_bar_on(bar, Some(tab), self.placement, self.slot);
-            }
+            Some(BarOn::Tab(_)) => state.place_tab_bar(bar, self.placement, self.slot),
             None => state.set_bar_placement(bar, self.placement),
         }
     }
@@ -1120,11 +1105,11 @@ fn float_align(edge: DockEdge, align: DockAlign) -> Align2 {
 pub(super) fn DockBarred(dock: State, holder: BarHolder, children: Child) -> NodeId {
     let (body, pane) = match holder {
         BarHolder::Display(_) => (dock.dock_body, dock.dock_pane),
-        BarHolder::Tab(_) => (NodeRef::new(), NodeRef::new()),
+        BarHolder::Tabs(_) => (NodeRef::new(), NodeRef::new()),
     };
-    if let BarHolder::Tab(tab) = holder {
+    if let BarHolder::Tabs(owners) = holder {
         let bodies = dock.bar_bodies;
-        bodies.update(|bodies| bodies.push((tab, body, pane)));
+        bodies.update(|bodies| bodies.push((owners, body, pane)));
         on_cleanup(move || {
             if bodies.is_alive() {
                 bodies.update(|bodies| bodies.retain(|(_, held, _)| *held != body));
@@ -1132,7 +1117,7 @@ pub(super) fn DockBarred(dock: State, holder: BarHolder, children: Child) -> Nod
         });
     }
     // Rebuilt with the dock's tree as it stacks or is tiled again.
-    let over = matches!(holder, BarHolder::Tab(_)) && untrack(|| dock.stacks());
+    let over = matches!(holder, BarHolder::Tabs(_)) && untrack(|| dock.stacks());
     if over {
         return view! {
             <DockBarredOver dock holder pane body>{children}</DockBarredOver>
@@ -1248,7 +1233,7 @@ fn DockBarFloats(dock: State, holder: BarHolder) -> NodeId {
             <DockBarFloat dock holder edge=DockEdge::Right align=DockAlign::Center taken={right} />
             <DockBarFloat dock holder edge=DockEdge::Right align=DockAlign::End taken={right} />
             {match holder {
-                BarHolder::Tab(_) => None,
+                BarHolder::Tabs(_) => None,
                 BarHolder::Display(display) => Some(view! {
                     <Layers>
                         <DockEdgeBand dock display edge=DockEdge::Top />
@@ -1573,7 +1558,10 @@ fn DockBarFloat(
     taken: Signal<Taken>,
 ) -> NodeId {
     let tab = match holder {
-        BarHolder::Tab(tab) => tab,
+        // The page they are over is the innermost one's.
+        BarHolder::Tabs(owners) => {
+            create_memo(move || owners.with(|owners| owners.last().copied()))
+        }
         BarHolder::Display(display) => {
             return view! {
                 <DockBarOverlay dock display edge align taken />
@@ -2014,8 +2002,8 @@ pub(super) fn DockBarLifted(dock: State) -> NodeId {
 
 #[derive(Clone, Copy)]
 pub(super) enum BarHolder {
-    /// The bars of the pane that shows a tab.
-    Tab(Memo<Option<TabId>>),
+    /// The bars of the tabs one page shows, each in the place of one of those before it.
+    Tabs(Memo<Vec<TabId>>),
     /// The dock's own bars, on one of its displays, by its place among them.
     Display(usize),
 }

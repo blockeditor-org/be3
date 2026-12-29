@@ -206,7 +206,6 @@ fn hosted_stage(
             owner: owner.map(be_sdk_api::DockTabPath::own),
             placement,
             hidden: false,
-            pane: None,
             home: None,
             display: None,
         });

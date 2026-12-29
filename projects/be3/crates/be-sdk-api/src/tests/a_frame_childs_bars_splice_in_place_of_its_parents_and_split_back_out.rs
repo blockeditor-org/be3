@@ -13,7 +13,6 @@ fn bar(tab: u64, key: &str, owner: u64, edge: DockEdge) -> DockBar {
         size: Vec2 { x: 200.0, y: 32.0 },
         vertical: false,
         open: false,
-        pane: None,
         display: None,
         like: None,
     }
@@ -73,7 +72,6 @@ fn a_frame_childs_bars_splice_in_place_of_its_parents_and_split_back_out() {
             align: DockAlign::Center,
         }),
         hidden: false,
-        pane: None,
         home: None,
         display: None,
     };

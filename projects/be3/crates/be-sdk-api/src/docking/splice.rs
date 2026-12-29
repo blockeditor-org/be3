@@ -71,7 +71,6 @@ impl DockDeclaration {
                 tab: bar.tab.clone().through(child),
                 key: prefixed(prefix, &bar.key),
                 owner: Some(owner),
-                pane: bar.pane.clone().map(|pane| pane.through(child)),
                 like: bar.like.clone().map(|like| like.through(child)),
                 ..bar.clone()
             })
@@ -98,7 +97,6 @@ impl DockDeclaration {
                 owner: host
                     .clone()
                     .or_else(|| bar.owner.clone().map(|owner| owner.through(child))),
-                pane: None,
                 like: bar.like.clone().map(|like| like.through(child)),
                 ..bar.clone()
             }
@@ -118,7 +116,6 @@ fn arranged_as(
                 Some(owner) => Some(tab(owner)?),
                 None => None,
             },
-            pane: bar.pane.as_ref().and_then(tab),
             ..bar.clone()
         })
     });
@@ -250,7 +247,6 @@ impl DockHosted {
                 Some(DockPlacedBar {
                     owner: owner(&tab)?,
                     bar: tab,
-                    pane: bar.pane.as_ref().and_then(|pane| pane.within(child)),
                     ..bar.clone()
                 })
             })

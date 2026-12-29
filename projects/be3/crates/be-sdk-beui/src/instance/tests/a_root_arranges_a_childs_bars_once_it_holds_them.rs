@@ -25,7 +25,6 @@ fn a_root_arranges_a_childs_bars_once_it_holds_them() {
         size: Vec2 { x: 100.0, y: 20.0 },
         vertical: false,
         open: false,
-        pane: None,
         display: None,
         like: None,
     });
@@ -35,7 +34,6 @@ fn a_root_arranges_a_childs_bars_once_it_holds_them() {
         owner: Some(DockTabPath::own(5)),
         placement: at(DockEdge::Left),
         hidden: false,
-        pane: None,
         home: None,
         display: None,
     };

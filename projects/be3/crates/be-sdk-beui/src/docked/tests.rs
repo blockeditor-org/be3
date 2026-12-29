@@ -1,4 +1,3 @@
 use super::*;
 mod a_dock_its_host_lets_go_of_forgets_its_tabs_windows;
-mod a_saved_layout_keeps_a_bars_deeper_pane_and_slot;
 mod a_saved_layout_knows_its_tabs_by_what_they_are_declared_as;

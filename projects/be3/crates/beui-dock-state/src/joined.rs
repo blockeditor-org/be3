@@ -4,8 +4,8 @@ use be_lib_geometry::Rect;
 
 use super::DockOpener;
 use super::{
-    Bar, DockBarPane, DockCompact, DockLock, DockSpecNode, DockState, Entry, Group, GroupId,
-    LeafId, Node, Restored, Split, SplitId, TabId, Tree, names::is_made,
+    Bar, DockCompact, DockLock, DockSpecNode, DockState, Entry, Group, GroupId, LeafId, Node,
+    Restored, Split, SplitId, TabId, Tree, names::is_made,
 };
 
 const JOINED: &str = "joined:";
@@ -41,8 +41,6 @@ pub struct DockMapping<'a> {
     pub tab: &'a dyn Fn(TabId) -> Option<TabId>,
     pub key: &'a dyn Fn(&str) -> Option<String>,
     pub group: &'a dyn Fn(&str) -> Option<TabId>,
-    /// Maps the pane a bar shows on (`DockBarPane`); `None` maps its first step with `tab`.
-    pub pane: Option<&'a dyn Fn(&DockBarPane) -> Option<DockBarPane>>,
 }
 
 impl DockMapping<'_> {
@@ -60,13 +58,6 @@ impl DockMapping<'_> {
             Some(((self.tab)(*page)?, DockOpener { from, ..*opener }))
         });
         mapped.collect()
-    }
-
-    fn pane(&self, pane: &DockBarPane) -> Option<DockBarPane> {
-        match self.pane {
-            Some(map) => map(pane),
-            None => pane.mapped(self.tab),
-        }
     }
 }
 
@@ -434,10 +425,8 @@ impl DockState {
                     owner,
                     placement: bar.placement,
                     hidden: bar.hidden,
-                    pane: bar.pane.as_ref().and_then(|pane| map.pane(pane)),
                     home: None,
                     display: None,
-                    slot: bar.slot,
                 })
             })
             .collect();
@@ -562,18 +551,10 @@ impl DockState {
             let (Some(moved), Some(owner)) = ((map.tab)(bar.bar), owner) else {
                 continue;
             };
+            // Held anew, for the bars to lie in the order `from` has them in.
+            self.remove_bar(moved);
             self.add_bar(moved, Some(owner), bar.placement);
-            self.set_bar_placement(moved, bar.placement);
             self.set_bar_hidden(moved, bar.hidden);
-            if let Some(held) = self.bars.iter_mut().find(|held| held.bar == moved) {
-                held.pane = bar.pane.as_ref().and_then(|pane| map.pane(pane));
-                held.slot = bar.slot;
-            }
-        }
-        for bar in &from.bars {
-            if let Some(moved) = (map.tab)(bar.bar) {
-                self.place_by_slot(moved);
-            }
         }
         let inner: HashSet<String> = std::iter::once(group)
             .chain(self.nested_groups(Tree::Group(group)))

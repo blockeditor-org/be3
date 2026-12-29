@@ -3,7 +3,7 @@ use be_sdk_api as api;
 use be_sdk_api::{DockTabPath, ViewState};
 use beui::Image;
 use beui::dock::{
-    DockAlign, DockBand, DockBarMove, DockBarPane, DockBarPlacement, DockCompact, DockDeclaration,
+    DockAlign, DockBand, DockBarMove, DockBarPlacement, DockCompact, DockDeclaration,
     DockDeclaredBar, DockDeclaredClosed, DockDeclaredDialog, DockDeclaredGroup, DockDeclaredHost,
     DockDeclaredTab, DockDragStage, DockEdge, DockGoingBack, DockHosted, DockHostedArea, DockMode,
     DockOpener, DockRequest, DockSnap, DockSpec, DockSpecBar, DockSpecEntry, DockSpecNode,
@@ -154,7 +154,6 @@ pub fn declaration_to_api(
                     size,
                     vertical: direction == beui::Direction::Vertical,
                     open,
-                    pane: bar.pane.map(own),
                     display: bar.display.clone(),
                     like: bar.like.map(own),
                 }
@@ -176,13 +175,8 @@ pub(crate) fn declaration_from_api(
         owner: bar.owner.as_ref().map(|owner| paths.tab(owner)),
         placement: placement_from_api(&bar.placement),
         hidden: false,
-        pane: bar
-            .pane
-            .as_ref()
-            .map(|pane| DockBarPane::own(paths.tab(pane))),
         home: bar.display.clone(),
         display: None,
-        slot: None,
     });
     let spec = DockSpec {
         bars: bars.collect(),
@@ -242,7 +236,6 @@ pub(crate) fn declaration_from_api(
             key: bar.key.clone(),
             owner: bar.owner.as_ref().map(|owner| paths.tab(owner)),
             placement: placement_from_api(&bar.placement),
-            pane: bar.pane.as_ref().map(|pane| paths.tab(pane)),
             display: bar.display.clone(),
             like: bar.like.as_ref().map(|like| paths.tab(like)),
         })
@@ -315,11 +308,6 @@ fn arranged_to_api(spec: &DockSpec, path: PathOf<'_>) -> api::DockArranged {
                     },
                     placement: placement_to_api(bar.placement),
                     hidden: bar.hidden,
-                    pane: bar
-                        .pane
-                        .as_ref()
-                        .and_then(DockBarPane::resolved)
-                        .and_then(|tab| path(tab)),
                     home: bar.home.clone(),
                     display: bar.display.clone(),
                 })
@@ -376,10 +364,8 @@ fn arrange_from_api(arranged: &api::DockArranged, tab: TabOf<'_>, spec: DockSpec
                     },
                     placement: placement_from_api(&bar.placement),
                     hidden: bar.hidden,
-                    pane: bar.pane.as_ref().and_then(&mut *tab).map(DockBarPane::own),
                     home: bar.home.clone(),
                     display: bar.display.clone(),
-                    slot: None,
                 })
             })
             .collect(),
@@ -440,13 +426,13 @@ pub(crate) fn arrange_root(
     let asked = arrange_from_api(arranged, &mut tab, DockSpec::default());
     let mut spec = state.spec();
     for bar in asked.bars {
-        if let Some(held) = spec.bars.iter_mut().find(|held| held.bar == bar.bar) {
-            *held = DockSpecBar {
+        if let Some(at) = spec.bars.iter().position(|held| held.bar == bar.bar) {
+            let held = spec.bars.remove(at);
+            spec.bars.push(DockSpecBar {
                 owner: held.owner,
-                home: held.home.clone(),
-                slot: held.slot,
+                home: held.home,
                 ..bar
-            };
+            });
         }
     }
     for compact in asked.compact {

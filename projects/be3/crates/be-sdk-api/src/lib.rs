@@ -1516,15 +1516,13 @@ pub mod types {
     /// A bar of the dock: an entry that belongs to the tab `owner` and shows
     /// while it does, or, with no `owner`, to the declaring dock itself,
     /// showing whichever tab is shown and wrapping the whole dock (a docked
-    /// dock's own bars, which the root gives the tab that hosts it, so they
-    /// wrap its group's first pane), at `placement` (in a declaration the one
+    /// dock's own bars, which the root gives the tab that hosts it), at `placement` (in a declaration the one
     /// it starts at).
     /// Its body is the owner's view `tab`, which is no tab of
     /// the tree, laid out along its placement's edge; `size` is that body's
     /// size as its owner last laid it out, which the root gives it: turned, where it has since put
     /// the bar at an edge that runs the other way than it was laid out for, down the side if `vertical`. `key`
-    /// names it for good, as a tab's does. `pane`, as in
-    /// `dock-placed-bar`, is the pane it starts on. `open` while a menu or panel its owner opened
+    /// names it for good, as a tab's does. `open` while a menu or panel its owner opened
     /// from it shows, which keeps a band that hides out from under it.
     /// `display` is the display a dock's own bar is on until it is moved, by the
     /// `name` its holder tells (`dock-hosted-area`), `none` for the first. `like` is
@@ -1540,7 +1538,6 @@ pub mod types {
         pub size: be_lib_geometry::Vec2,
         pub vertical: bool,
         pub open: bool,
-        pub pane: Option<DockTabPath>,
         pub display: Option<String>,
         pub like: Option<DockTabPath>,
     }
@@ -1584,8 +1581,8 @@ pub mod types {
 
     /// Where a bar of the layout sits now; `owner` as in `dock-bar`.
     /// A `hidden` bar takes no room and is not drawn until it is shown
-    /// again. A bar of a tab hosting a joined dock shows on the pane of
-    /// that dock holding the tab `pane`, else on its first pane. A dock's own
+    /// again. A bar of a tab hosting a joined dock lies around the
+    /// whole of that dock. A dock's own
     /// bar shows on the display `display` it was moved to while that is there,
     /// else on its `home` (`dock-bar.display`), and nowhere while neither is.
     #[derive(Clone, Debug, PartialEq, Schema)]
@@ -1595,7 +1592,6 @@ pub mod types {
         pub owner: Option<DockTabPath>,
         pub placement: DockBarPlacement,
         pub hidden: bool,
-        pub pane: Option<DockTabPath>,
         pub home: Option<String>,
         pub display: Option<String>,
     }
