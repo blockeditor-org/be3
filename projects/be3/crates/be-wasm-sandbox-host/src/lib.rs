@@ -341,6 +341,15 @@ impl Served {
         }
     }
 
+    /// What it presented is heard of once the guest was sent every frame of it (`Presents`).
+    fn hand_on(&mut self) {
+        if self.received.is_empty()
+            && let Ok(instance) = &mut self.instance
+        {
+            instance.handed_on();
+        }
+    }
+
     /// What its `started` is answered now: once it started, or why it could not.
     fn started(&self) -> Option<Result<(), String>> {
         match &self.instance {
@@ -1647,6 +1656,8 @@ impl Server {
                     Err(failure) => served.instance = Err(failure),
                 }
             }
+            // What it presents may come with no frame, or after the frames that say so.
+            served.hand_on();
             if served.started.is_some()
                 && let Some(started) = served.started()
                 && let Some((_, answer)) = served.started.take()
@@ -1662,11 +1673,7 @@ impl Server {
                 Err(failure) => Err(failure.clone()),
                 Ok(_) => continue,
             };
-            if served.received.is_empty()
-                && let Ok(instance) = &mut served.instance
-            {
-                instance.handed_on();
-            }
+            served.hand_on();
             if let Some((_, next)) = served.next.take() {
                 let (op, outcome) = next(&answer);
                 connection.complete(op, outcome);
