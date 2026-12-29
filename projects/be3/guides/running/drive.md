@@ -204,6 +204,10 @@ can land beside it, or outside the sheet and close it. Wait for it to settle fir
     drive act ACTION_ID [PANE]      drive a11y TARGET [ACTION [VALUE]]
     drive back                      drive back left|right; drive back 0.4; drive back commit|cancel
 
+`click` on a disabled control fails, naming it, with the primary button: `wait` for it to be
+enabled, or press a point in it (`#TEST_ID+X,Y`), which is pressed whatever is there. A disabled
+text area takes the click, as what is around it hears it.
+
 `back` alone is a whole system back gesture from the left edge, as a phone's swipe or back
 button gives (projects/be3/guides/beui/overlays.md, Back and `BackSlide`). `back left` or `back right` starts
 one from that edge and holds it; `back PROGRESS` (0 to 1) moves it there, starting one from the

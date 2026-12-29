@@ -11,5 +11,5 @@ click 'Switch "Lights"'
 wait 'value="Remember false lights false"'
 key space
 wait 'value="Remember false lights true"'
-click 'CheckBox "Locked"'
+click '#toggles.locked+8,8'
 wait 'CheckBox "Locked" toggled=True disabled'
