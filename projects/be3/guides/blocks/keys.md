@@ -200,8 +200,8 @@ decision's standing exceptions and the limits below ("Accepted limits"). Each
 block has a log of `be_block_keys::Entry`s, each signed with the
 signer's account signing key (`Statement::Access`) and
 naming its organization, its log (`LogId`) and the hash of the entry before it. An
-entry is kept, checked and hashed as the bytes that were signed, so one with a field a newer
-build added checks here too. One of a kind, or with a critical field, this build does not know
+entry is kept, checked and hashed as the bytes that were signed. One of a
+kind, or with a field, this build does not know (a field at its default is not written)
 stops the log at it: `KeyError::Newer`, and the device says it needs an update
 (`ClientError::Newer`), never that the log is forged, while keys it holds still read. Nothing is
 judged by such a log, nor by what the device kept of it: edits stay in the outbox, no key is

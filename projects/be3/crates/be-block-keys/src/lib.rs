@@ -602,9 +602,9 @@ impl ContactCard {
 /// signs (`open`), so a rename reaches the account's contacts without a new link, and a server,
 /// which renames accounts in its portal but holds no signing key, cannot rename one itself.
 /// `dated` only grows, so the server keeps the newest. A new field that narrows what the card says
-/// is `#[schema(critical)]` (`Record`).
+/// is `#[schema(critical)]`.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, drops_unknown = "it travels as the bytes that were signed")]
 pub struct NameCard {
     pub account: [u8; 16],
     pub display_name: String,

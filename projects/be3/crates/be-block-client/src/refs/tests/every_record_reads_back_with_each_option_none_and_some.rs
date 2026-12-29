@@ -43,6 +43,7 @@ fn every_record_reads_back_with_each_option_none_and_some() {
             }),
             server_offset: some.then_some(-17),
             database: some.then(Uuid::new_v4),
+            rest: be_wasm_schema::Unknown::default(),
         });
         let pending = Pending {
             block,

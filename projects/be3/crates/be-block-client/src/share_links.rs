@@ -24,7 +24,7 @@ use crate::{AccountRecords, ClientError, Connection, Peer, contacts};
 /// block's name as its maker saw it, which the opener is shown before opening it. The server
 /// stores it and never opens it.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, gains_critical)]
 pub struct Handed {
     pub scope: Option<HandedKey>,
     pub block_root: EntryHash,
@@ -34,7 +34,7 @@ pub struct Handed {
 
 /// The block's scope key a share link carries: its id and the key as it travels.
 #[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, gains_critical)]
 pub struct HandedKey {
     pub key: Uuid,
     pub carried: Vec<u8>,
@@ -79,7 +79,10 @@ impl Handed {
 /// and one it opened, with the root of the block's log the link handed it, by which it checks
 /// that log while it holds no key that carries a root (a Join member, `Peer::joined_log`).
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(
+    unfrozen,
+    drops_unknown = "it is written once, and replaced or removed whole"
+)]
 pub struct KeptShare {
     pub code: Vec<u8>,
     pub organization: Uuid,

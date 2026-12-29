@@ -389,7 +389,10 @@ impl Pinned {
 /// No `PartialEq`: its code is a bearer secret, which a derived comparison would compare in
 /// variable time.
 #[derive(Clone, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(
+    unfrozen,
+    drops_unknown = "it is written once, and replaced or removed whole"
+)]
 pub struct KeptLink {
     pub code: Vec<u8>,
     #[schema(with = KeptKind)]

@@ -1656,6 +1656,7 @@ dependencies = [
  "be-type-infinite-canvas",
  "be-type-text",
  "be-type-workspace",
+ "be-wasm-schema",
  "beui-layer-drive",
  "beui-paint-format",
  "beui-paint-snapshot",
