@@ -92,6 +92,9 @@ fn a_joined_dock_built_again_comes_back_in_the_layout_this_device_kept() {
         test.receive_dock_updates(vec![hosted(&[stage], bar, moved)]);
         let (_, saved) = kept_dock(&test, display);
 
+        // The bar put down the side was declared again, as it now measures.
+        test.take_dock_messages();
+
         host.set_presenting(true);
         test.run();
         assert_eq!(
