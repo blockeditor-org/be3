@@ -231,8 +231,16 @@ impl GlassPane {
         };
         // Along the pane, which `rect` is a stretch of: from its top left clockwise.
         let (from, to, length) = match across {
-            true => (rect.min.x - whole.min.x, rect.max.x - whole.min.x, whole.width()),
-            false => (rect.min.y - whole.min.y, rect.max.y - whole.min.y, whole.height()),
+            true => (
+                rect.min.x - whole.min.x,
+                rect.max.x - whole.min.x,
+                whole.width(),
+            ),
+            false => (
+                rect.min.y - whole.min.y,
+                rect.max.y - whole.min.y,
+                whole.height(),
+            ),
         };
         let [top_left, top_right, bottom_right, bottom_left] = self.fitted();
         // The two of its sides that go along it, each by the rounding at its start and at its end.
