@@ -202,8 +202,9 @@ pub struct Recorded {
     pub files: Vec<String>,
     /// When it last began a step, as `began`.
     pub last: u64,
-    /// When the person last pointed or typed in it, or it was given another screen to show, as only
-    /// an app is: the one in front of them was just now.
+    /// When the person last pressed, scrolled or typed in it, or it was given another screen to
+    /// show, as only an app is: the one in front of them was just now. No pointer that only goes
+    /// over it counts.
     pub front: Option<u64>,
     /// How many steps those hold; none where only its files tell.
     pub steps: Option<u64>,
@@ -341,11 +342,11 @@ impl Guest {
         (!log.gone).then_some((!log.ended, log.first.part))
     }
 
-    /// Counts `bytes` more that the disk holds of it, and answers how many it does since its memory
+    /// Counts `bytes` more that the disk holds of it, in its file `part`, and answers how many it does since its memory
     /// was copied, with its large frames, of `larges`.
-    pub(crate) fn kept(&self, bytes: u64, larges: &Larges) -> u64 {
+    pub(crate) fn kept(&self, part: usize, bytes: u64, larges: &Larges) -> u64 {
         let mut log = lock(&self.log);
-        log.kept += bytes;
+        log.kept += if part < log.last.part { 0 } else { bytes };
         log.since_copied(larges)
     }
 
@@ -618,15 +619,16 @@ impl Guests {
         }
     }
 
-    /// Has the memory copied of one guest for which `limits` say it is time, and of no other until
-    /// this is asked again, as it is once that copy is written: they are large to hold together.
-    /// Answers in how long to look again, if one is due and did not rest for long enough.
+    /// Asks one guest more, for which `limits` say it is time, for a copy of its memory. The rest
+    /// are looked at the next time this is called, as it is once a copy is written: they are large,
+    /// though two are held at once if one asked before steps only now. Answers in how long to look
+    /// again, if one before it is due and did not rest for long enough.
     pub(crate) fn copy_due(&self, limits: Limits) -> Option<Duration> {
         let mut again = None::<Duration>;
         for guest in self.all() {
             match guest.copy_if_due(limits, &self.larges) {
                 Ok(false) => {}
-                Ok(true) => return None,
+                Ok(true) => return again,
                 Err(wait) => again = Some(again.map_or(wait, |before| before.min(wait))),
             }
         }
@@ -729,6 +731,10 @@ impl Recording {
         log.write(entry);
     }
 
+    fn records(&self) -> bool {
+        lock(&self.guest.log).records()
+    }
+
     /// It is in front now, by the one clock of all guests of the run.
     fn in_front(&self) {
         let at = Duration::from_millis(self.guests.run) + self.guests.began.elapsed();
@@ -797,7 +803,7 @@ impl Tape for Recording {
         if frames.iter().any(|frame| secrecy(frame) != Secrecy::Open) {
             return self.hide();
         }
-        if let Some(input) = self.input {
+        if let Some(input) = self.input.filter(|_| self.records()) {
             let answer = frames
                 .iter()
                 .find_map(|frame| match FrameHead::split(frame) {
@@ -865,7 +871,9 @@ impl Tape for Recording {
             Ok((FrameHead::Start { op, method, .. }, _)) if method == HOST_INPUT_NEXT => {
                 self.input = Some(op);
             }
-            Ok((FrameHead::Start { method, .. }, args)) if method == HOST_LAYOUT => {
+            Ok((FrameHead::Start { method, .. }, args))
+                if method == HOST_LAYOUT && self.records() =>
+            {
                 if let Some(HostLayoutArgs { layout }) = be_wasm_ops::decode(args) {
                     let screens = layout.screens.iter().map(|placed| placed.screen).collect();
                     let before = std::mem::replace(&mut self.screens, screens);
@@ -940,8 +948,9 @@ impl Tape for Recording {
         let at = started - self.guest.began;
         let from = Some(at);
         let header = self.guest.header.clone();
-        // Room for what comes before and after it (`Log::go_on`).
-        let mut copied = Vec::with_capacity(memory.len() + memory.len() / 8);
+        // With room for its header and the calls it has open (`Log::go_on`), so that it is not
+        // moved to add them.
+        let mut copied = Vec::with_capacity(memory.len() + (64 << 10));
         Header { from, ..header }.write(&mut copied);
         before_memory(&mut copied, memory.len());
         copied.extend_from_slice(memory);
@@ -974,16 +983,20 @@ impl Drop for Recording {
     }
 }
 
-/// Whether the person did `input` to the app that hears it, rather than to another, which is why
-/// this one hears of it.
+/// Whether the person did `input` to the app that hears it: a press, a scroll, a touch or a key,
+/// and no pointer going over it, nor what it hears of what is done to another.
 fn is_of_the_person(input: &Input) -> bool {
     !matches!(
         input,
         Input::Focus(_)
             | Input::FocusVisible(_)
             | Input::Modifiers(_)
+            | Input::PointerMoved(_)
+            | Input::PointerMotion(_)
             | Input::PointerLeft
             | Input::PointerRested(_)
+            | Input::PointerUnlocked
+            | Input::Predicted(_)
             | Input::PointersCancelled
     )
 }

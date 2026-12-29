@@ -3,8 +3,9 @@ use be_host_recorder::Archive;
 use super::*;
 
 /// Of the guests of each report, the one in front is the app the person last did something in, or
-/// that was given another screen to show: that of the file a click opened, though the files heard the click, the files once a key
-/// moves in them, and the app that is typed in.
+/// that was given another screen to show: that of the file a click opened, though the files heard
+/// the click, the files once a key moves in them, and the app that is typed in, though the pointer
+/// then goes over the files.
 #[test]
 fn an_app_is_in_front_from_its_last_input_or_since_it_shows() {
     let mut host = HostTest::start(Options {
@@ -25,6 +26,11 @@ fn an_app_is_in_front_from_its_last_input_or_since_it_shows() {
     host.double_click("TreeItem \"Text\"");
     host.wait("MultilineTextInput focused");
     host.type_text("Typed");
+    let (x, y, width, height) = host.place("TreeItem \"Canvas\"");
+    for across in [0.4, 0.6] {
+        let to = format!("{},{}", x + width * across, y + height / 2.0);
+        host.run(&["move", &to]);
+    }
     host.run(&["settle"]);
     host.run(&["tap", "#reports.mark"]);
     host.wait("Reports (3)");

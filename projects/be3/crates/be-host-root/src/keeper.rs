@@ -132,9 +132,10 @@ pub trait Keeper: Send + Sync {
     fn forget_deleted(&self);
     /// Answers one file with all there is of `reports`.
     fn zip(&self, reports: Vec<u64>, answer: Box<dyn FnOnce(Result<Zip, String>) + Send>);
-    /// Keeps such a file, which could not be saved elsewhere, beside the reports until the next one
-    /// is asked for or the host starts again, and answers where.
-    fn keep(&self, zip: Vec<u8>, answer: Box<dyn FnOnce(Result<PathBuf, String>) + Send>);
+    /// Makes that file again, which could not be saved elsewhere, and keeps it beside the reports
+    /// until the next one is asked for or the host starts again, and answers where. It is as large
+    /// as a phone has room for, so nobody holds it meanwhile.
+    fn keep(&self, reports: Vec<u64>, answer: Box<dyn FnOnce(Result<PathBuf, String>) + Send>);
     /// Whether it still does what it was asked.
     fn busy(&self) -> bool;
     /// Waits until everything asked is on the disk, but not for long.

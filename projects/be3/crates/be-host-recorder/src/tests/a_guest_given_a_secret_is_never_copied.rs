@@ -43,8 +43,8 @@ fn a_guest_given_a_secret_is_never_copied() {
         let mut app = host.load_bytes(&guest(&sends(sent))).unwrap();
         let written = || {
             let mut copied = false;
-            guests.take(|guest, _, bytes, copy| {
-                guest.kept(bytes.len() as u64, &guests.larges);
+            guests.take(|guest, part, bytes, copy| {
+                guest.kept(part, bytes.len() as u64, &guests.larges);
                 copied |= copy;
                 true
             });

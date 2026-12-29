@@ -1213,25 +1213,25 @@ again only once it starts again. The strip says which guests are not recorded an
   nothing is kept of it and of the root, through which its input came, nor any picture of this run,
   earlier marks included.
 - 32 MB are kept of it since its memory was last copied (below), the large frames it was given since
-  among them, as when one step takes that much; 4 MB
-  of all guests, or 32 MB of large frames, are not on the disk yet; it was given 4 MB and sent
-  nothing; the disk refuses it; or its files went to make room.
+  among them, as when one step takes that much; 4 MB of all guests, or 32 MB of large frames, are not
+  on the disk yet; it was given 4 MB and sent nothing; the disk refuses it; or its files went to make
+  room.
 
 **A long recording goes on from a copy of its guest's memory**, which is all of a guest that changes
 once it is linked (a host test holds every staged module to that). The limits are `reports.rs`'s
 `LIMITS`: past 8 MB on the disk since the last copy, once the guest rested for 2 s, the recorder has
 it woken, and the step it then takes, with nothing to do, ends with the copy, made on the guest's own
 thread (`Tape::copied`), so that it falls in no scroll. A guest that never rests is copied past 16 MB
-whatever it does, which may be felt; the `recorder:` line says how long the longest copy took. One
-guest is asked for a copy at a time, the next once that is written. None is made while what came
-last may still go for a secret. The copy begins a new file, with
-the header before it, and the files before the last copy but one go. A report holds each guest from
-the last copy made a minute before its mark, or from the one before if the last is newer, as that
-may be of when the person already reached for the strip; one of a run that ended by itself holds all
-there is. A replay links the same modules, writes the memory over theirs
-and goes on, and holds the guest's memory to each further copy it comes to. After the copy come the
-standing calls the guest had open, by the head of the frame that started each and not what it
-carried, for a replay to answer one (`Replay::open`).
+whatever it does, which may be felt; the `recorder:` line says how long the longest copy took. Each
+time the recorder looks, as it does once a copy is written, it asks one guest more for one, so that
+seldom are two held at once. None is made while what came last may still go for a secret. The copy
+begins a new file, with the header before it, and the files before the last copy but one go. A report
+holds each guest from the last copy made a minute before its mark, or from the one before if the last
+is newer, as that may be of when the person already reached for the strip; one of a run that ended by
+itself holds all there is. A replay links the same modules, writes the memory over theirs and goes
+on, and holds the guest's memory to each further copy it comes to. After the copy come the standing
+calls the guest had open, by the head of the frame that started each and not what it carried, for a
+replay to answer one (`Replay::open`).
 
 Each recording's header says which guest it is by the ops of the `Instance`s from the root to it
 (`tape::Heard::path`), so a replay of the root knows whose recording an instance's is.
@@ -1298,14 +1298,15 @@ Then every guest is recorded (Recording a guest), and:
 - **A root that stopped** leaves be-host running: the list then fills the window until the person
   closes it.
 - **Saving** makes one `reports.zip`, which goes through the save dialog, or in `reports/` where
-  that fails, where it stays until a report is deleted or the next is asked for. All recordings are
-  one zstd frame of it, `recordings.zst`, as the guests share most of what they hold. It has at most
-  100 MB, as a phone's host holds it whole in Java's memory to save it. The root's recordings are
-  tried first, then for each report, the newest first, that of the app in front at its mark (the
-  last the person pointed or typed in, or that was given another screen to show, `Recorded::front`),
-  then the rest; one that does not fit is left out and those after it are still tried.
-  `without-recordings.txt` names those left out, and the list says of how many reports some are. If
-  the rest is too large, it holds the pictures of the oldest as the list shows them.
+  that fails, where it is made again, as nobody holds it for that, and stays until a report is
+  deleted or the next is asked for. All recordings are one zstd frame of it, `recordings.zst`, as
+  the guests share most of what they hold. It has at most 100 MB, as a phone's host holds it whole
+  in Java's memory to save it. The root's recordings are tried first, then for each report, the
+  newest first, that of the app in front at its mark (the last the person pressed, scrolled or typed
+  in, however the pointer went over others since, or that was given another screen to show,
+  `Recorded::front`), then the rest; one that does not fit is left out and those after it are still
+  tried. `without-recordings.txt` names those left out, and the list says of how many reports some
+  are. If the rest is too large, it holds the pictures of the oldest as the list shows them.
 
 The performance report's `recorder:` line says what recording costs. Reports are directories of
 `reports/` in the host's data directory, and stay until deleted; the file `reports/recording` is the

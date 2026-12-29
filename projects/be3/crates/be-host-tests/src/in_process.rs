@@ -546,7 +546,7 @@ struct Opening {
     others: Arc<Mutex<Vec<Weak<Worker>>>>,
 }
 
-/// As soon as a guest was given anything: while it rests, or as its next step ends if it does not.
+/// Each time a guest was given a little, whether it rests or not.
 const OFTEN: be_host_recorder::Limits = be_host_recorder::Limits {
     due: 4 << 10,
     rests: Duration::ZERO,

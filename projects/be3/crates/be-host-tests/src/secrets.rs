@@ -142,7 +142,7 @@ impl Keeper for Secrets {
         answer(Err("it keeps none".to_owned()));
     }
 
-    fn keep(&self, _: Vec<u8>, answer: Box<dyn FnOnce(Result<PathBuf, String>) + Send>) {
+    fn keep(&self, _: Vec<u64>, answer: Box<dyn FnOnce(Result<PathBuf, String>) + Send>) {
         answer(Err("it keeps none".to_owned()));
     }
 
