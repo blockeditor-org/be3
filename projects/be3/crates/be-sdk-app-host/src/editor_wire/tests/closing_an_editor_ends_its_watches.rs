@@ -1,5 +1,4 @@
-use be_sdk_api::blocks::BlockSubject;
-use be_sdk_api::blocks::guest::BlockWatch;
+use be_sdk_api::blocks::{BlockSubject, guest};
 use be_sdk_api::ops::OpError;
 
 use super::*;
@@ -11,17 +10,16 @@ fn closing_an_editor_ends_its_watches() {
     let ended = Rc::new(RefCell::new(None));
     let told = Rc::clone(&ended);
     holding.under(|| {
-        let watch = BlockWatch::new(BlockSubject::History(Uuid::from_bytes([7; 16])));
+        let mut watch = guest::watch(BlockSubject::History(Uuid::from_bytes([7; 16])));
         spawn(async move {
-            let answer = watch.next().await;
-            *told.borrow_mut() = Some(answer.map(drop));
+            *told.borrow_mut() = Some(next(&mut watch).await);
         });
     });
     holding.exchange();
     let watch = match holding.heard.as_slice() {
-        [EditorHeard::Blocks(blocks::Call::BlockWatchNew { resource, subject })] => {
+        [EditorHeard::Blocks(blocks::Call::Watch { stream, subject })] => {
             assert_eq!(*subject, BlockSubject::History(Uuid::from_bytes([7; 16])));
-            resource.op()
+            stream.op()
         }
         _ => panic!("the host never heard the watch open"),
     };

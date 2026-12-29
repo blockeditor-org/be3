@@ -397,7 +397,7 @@ impl crate::blocks::embed::Call {
                 command.visit_block_ids(visit);
             }
             Self::OpenBlock { request, .. } => request.visit_block_ids(visit),
-            Self::BlockWatchNew { subject, .. } => match subject {
+            Self::Watch { subject, .. } => match subject {
                 crate::blocks::BlockSubject::Blocks(query)
                 | crate::blocks::BlockSubject::Sizes(query) => query.visit_block_ids(visit),
                 crate::blocks::BlockSubject::History(block)
@@ -405,17 +405,14 @@ impl crate::blocks::embed::Call {
                 | crate::blocks::BlockSubject::Artifact(block) => visit(existing, block),
                 crate::blocks::BlockSubject::Version | crate::blocks::BlockSubject::Members => {}
             },
-            Self::SearchWatchNew { within, .. } => {
+            Self::Search { within, .. } => {
                 if let Some(within) = within {
                     visit(existing, within);
                 }
             }
             Self::ReplicaFrames { .. }
             | Self::ReplicaSend { .. }
-            | Self::BlockWatchNext { .. }
-            | Self::SearchWatchNext { .. }
-            | Self::ShowRequestsNew { .. }
-            | Self::ShowRequestsNext { .. } => {}
+            | Self::ShowRequests { .. } => {}
         }
     }
 
@@ -430,7 +427,7 @@ impl crate::blocks::embed::Call {
                 block(parent)
             }
             Self::Act { command, .. } => command.may_be_made_by_a_host(),
-            Self::BlockWatchNew { subject, .. } => match subject {
+            Self::Watch { subject, .. } => match subject {
                 crate::blocks::BlockSubject::Blocks(query)
                 | crate::blocks::BlockSubject::Sizes(query) => match query {
                     BlockQuery::Children(_)
@@ -452,15 +449,12 @@ impl crate::blocks::embed::Call {
                 // Names are for a person to read, and a host has none before it.
                 crate::blocks::BlockSubject::Members => false,
             },
-            Self::SearchWatchNew { within, .. } => within.is_some(),
+            Self::Search { within, .. } => within.is_some(),
             Self::WriteContent { .. }
             | Self::ReplicaNew { .. }
             | Self::ReplicaFrames { .. }
             | Self::ReplicaSend { .. }
-            | Self::BlockWatchNext { .. }
-            | Self::SearchWatchNext { .. }
-            | Self::ShowRequestsNew { .. }
-            | Self::ShowRequestsNext { .. } => true,
+            | Self::ShowRequests { .. } => true,
             // Shows a block to a person.
             Self::OpenBlock { .. } => false,
         }

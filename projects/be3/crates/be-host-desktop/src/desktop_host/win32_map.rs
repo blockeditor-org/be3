@@ -209,7 +209,7 @@ pub fn entry_id(id: HostWindowId) -> EntryId {
     EntryId(id.0)
 }
 
-/// What the watcher lists as pickable, as `pickable-windows-watch` gives it.
+/// What the watcher lists as pickable, as `pickable-windows` gives it.
 pub fn pickable(listed: &[Pickable]) -> Vec<PickableWindow> {
     listed
         .iter()

@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use be_block_content::BlockContent as _;
 use be_sdk_api::BlockParent;
-use be_sdk_api::blocks::guest::{self as blocks, BlockWatch, Replica};
+use be_sdk_api::blocks::guest::{self as blocks, Replica};
 use be_sdk_api::blocks::{BlockSubject, BlockValue};
 use be_sdk_api::host_services::guest as services;
 use be_sdk_api::ops::guest::{Executor, spawn, with_parent};
@@ -370,9 +370,9 @@ impl Editor {
         let telling = Rc::clone(&told);
         let editor = self.editor();
         self.app.enter(|| {
-            let watch = with_parent(editor, || BlockWatch::new(subject));
+            let mut watch = with_parent(editor, || blocks::watch(subject));
             spawn(async move {
-                while let Ok(value) = watch.next().await {
+                while let Some(value) = watch.recv().await {
                     telling.borrow_mut().push(value);
                 }
             });
@@ -569,8 +569,8 @@ async fn hold(holds: Rc<Holds>) {
         *holds.held.borrow_mut() = Some(held);
         if with_parent(op, shell::opening).await.is_ok() {
             holds.lifecycle.borrow_mut().push("open");
-            let context = with_parent(op, shell::EditorContextWatch::new);
-            while context.next().await.is_ok() {}
+            let mut context = with_parent(op, shell::editor_context);
+            while context.recv().await.is_some() {}
             holds.lifecycle.borrow_mut().push("close");
         }
         if holds.held.take().is_none() {

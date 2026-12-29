@@ -104,7 +104,7 @@ pub struct StackEditors {
     /// The artifacts its editors watch, each with its session, whose exporter the root runs
     /// as a headless editor (projects/be3/guides/blocks/host.md, "Artifacts").
     artifacts: crate::artifacts::Artifacts<crate::instance_host::InstanceArtifact>,
-    /// What its editors said they watch since the artifacts last heard (`artifact-watch`).
+    /// What its editors said they watch since the artifacts last heard (a watch of its `artifact`).
     watches: Vec<(crate::artifacts::Watcher, Vec<Uuid>)>,
     /// What its editors watch and call of the published interfaces the stack publishes itself
     /// (an account's storage), which the stack reads as be-host reads its own editors'.
