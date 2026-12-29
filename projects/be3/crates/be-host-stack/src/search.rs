@@ -95,6 +95,8 @@ const GATHERED_TEXT: usize = 1 << 20;
 pub struct SearchAsk {
     pub text: String,
     pub within: Option<Uuid>,
+    /// The types whose blocks are found by name; of any, for none.
+    pub types: Vec<Uuid>,
 }
 
 #[derive(Clone, Debug)]
@@ -319,6 +321,8 @@ pub struct Searching {
     /// The graph revision `unindexed_roots` last looked at.
     scanned: Option<u64>,
     wanted: HashMap<Owner, Vec<SearchAsk>>,
+    /// Counts the changes of `wanted`.
+    wants: u64,
     answers: HashMap<SearchAsk, Answer>,
     /// Counts the changes to what `shown` answers, for the worker to make it again only then.
     shown_revision: u64,
@@ -603,7 +607,7 @@ impl Searching {
             .all(|(index, last)| last.looked || !is_newest(peer, *index, last.head))
     }
 
-    fn wanted(&self) -> impl Iterator<Item = &SearchAsk> {
+    pub(crate) fn wanted(&self) -> impl Iterator<Item = &SearchAsk> {
         self.wanted.values().flatten()
     }
 
@@ -618,6 +622,7 @@ impl Searching {
             true => self.wanted.remove(&owner),
             false => self.wanted.insert(owner, asked),
         };
+        self.wants += 1;
         let wanted: HashSet<SearchAsk> = self.wanted().cloned().collect();
         self.answers.retain(|asked, _| wanted.contains(asked));
         self.shown_revision += 1;
@@ -650,6 +655,10 @@ impl Searching {
         let mut shown = answer.shown.clone()?;
         shown.complete = answer.current() && self.indexed();
         Some(shown)
+    }
+
+    pub(crate) fn wants(&self) -> u64 {
+        self.wants
     }
 
     pub(crate) fn shown_revision(&self) -> u64 {
@@ -3839,8 +3848,9 @@ async fn show(
             .filter(|answer| !answer.cut && answer.run == run)
         {
             answer.shown = Some(SearchResults {
+                searched: true,
                 hits,
-                complete: false,
+                ..SearchResults::default()
             });
             answer.cut = true;
             answer.unlisted = unlisted;

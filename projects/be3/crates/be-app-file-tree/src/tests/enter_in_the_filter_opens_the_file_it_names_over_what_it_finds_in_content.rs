@@ -56,8 +56,10 @@ fn enter_in_the_filter_opens_the_file_it_names_over_what_it_finds_in_content() {
         Search {
             text: "note".to_owned(),
             within: None,
+            types: Vec::new(),
         },
         SearchResults {
+            searched: true,
             hits: found
                 .iter()
                 .map(|info| SearchHit {
@@ -68,6 +70,7 @@ fn enter_in_the_filter_opens_the_file_it_names_over_what_it_finds_in_content() {
                 })
                 .collect(),
             complete: true,
+            ..SearchResults::default()
         },
     );
     fixture.settle();

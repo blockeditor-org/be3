@@ -25,14 +25,15 @@ pub fn search_ask(typed: &str) -> Option<be_host_stack::SearchAsk> {
     (!text.is_empty()).then(|| be_host_stack::SearchAsk {
         text: text.to_owned(),
         within: None,
+        types: Vec::new(),
     })
 }
 
-/// A block found by its name (`be_host_stack::find_names`), as quick open offers it.
-pub fn named(block: be_host_stack::NamedBlock) -> OpenableBlock {
+/// A block found by its name (`SearchResults::names`), as quick open offers it.
+pub fn named(block: be_sdk_api::NamedBlock) -> OpenableBlock {
     OpenableBlock {
-        id: block.id,
-        block_type: block.content_type,
+        id: block.block_id,
+        block_type: block.block_type,
         name: block.name,
         detail: block.folders.join(" / "),
         at: None,

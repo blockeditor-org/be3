@@ -18,6 +18,7 @@ fn indexed() -> usize {
     let ask = SearchAsk {
         text: "quinces".to_owned(),
         within: None,
+        types: Vec::new(),
     };
     want_searches(Owner::Host, vec![ask.clone()]);
     crate::wait_until("found the note", |shared| {

@@ -226,6 +226,8 @@ pub struct Seen {
     pub comparison: Option<Comparison>,
     /// The answers to the searches the page wants, as of `searched_at` (`Searching::shown`).
     pub searched: Part<HashMap<SearchAsk, be_sdk_api::SearchResults>>,
+    /// The blocks those searches find by name (`crate::names`).
+    pub named: Part<crate::names::Named>,
     /// Whether every edit this device queued for its search indexes is indexed.
     pub search_indexed: bool,
     /// Why the search is busy, as the worker's `busy` says.
