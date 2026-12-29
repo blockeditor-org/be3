@@ -581,7 +581,8 @@ impl<'a> Windows<'a> {
     }
 
     /// Says which effect the host draws under `window`. A frame there that is part of any other
-    /// paints as if it were part of none, and so does one in a layer that escapes the window.
+    /// paints as if it were part of none. What is drawn under the layers that escape the window is
+    /// for its `LayerSpace` to say.
     pub fn set_hosted_effect(&self, window: WindowId, name: Option<&'static str>) {
         let mut effects = self.context.inner.windows.hosted_effects.borrow_mut();
         let held = match name {

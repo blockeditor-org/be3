@@ -1,6 +1,7 @@
 //! A frame of the document: what it follows of its context, the input it takes, layout, what
 //! it places after layout, paint and what it publishes, in that order (`show_content`).
 
+use crate::effect_slabs::HostedEffects;
 use super::*;
 use beui_types::{Key, KeyChord, Modifiers};
 
@@ -232,7 +233,10 @@ impl Document {
         if let Some(flashes) = &self.flashes {
             flashes.prune(now);
         }
-        let effects = ctx.windows().hosted_effects();
+        let effects = HostedEffects {
+            windows: ctx.windows().hosted_effects(),
+            escaped: self.escapes.effects(),
+        };
         let hosted_anew = self.painted_effects != effects;
         self.painted_effects = effects;
         if self.arena.take_everything() || hosted_anew {
@@ -418,7 +422,7 @@ impl Document {
             paint::paint(
                 self,
                 &ctx.window_painter(ctx.drawing_window())
-                    .over_effect(self.painted_effects.get(&WindowId::MAIN).copied()),
+                    .over_effect(self.painted_effects.windows.get(&WindowId::MAIN).copied()),
                 &self.rects,
                 root,
             );
@@ -442,8 +446,11 @@ impl Document {
             let content = self.overlay_content(overlay);
             let beak = self.overlay_beak(overlay);
             let window = ctx.window_painter(layer.window);
-            let effect = self.painted_effects.get(&layer.window).copied();
-            let painter = window.over_effect(effect.filter(|_| !layer.escapes));
+            let effects = match layer.escapes {
+                true => &self.painted_effects.escaped,
+                false => &self.painted_effects.windows,
+            };
+            let painter = window.over_effect(effects.get(&layer.window).copied());
             let into = match layer.escapes {
                 true => self.escapes.paint_window(overlay).unwrap_or(layer.window),
                 false => layer.window,
