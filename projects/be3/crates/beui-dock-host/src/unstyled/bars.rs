@@ -9,6 +9,7 @@
 //! layer at `LayerLevel::Raised`: floating dock windows pass under it, menus and modals over it.
 
 use be_lib_stable_hash::HashMap;
+use be_lib_ui_types::LATE_PICTURE;
 use beui_view::types::InertBelow;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -30,9 +31,11 @@ use beui_view::types::{
 };
 use beui_view::types::{Pos2, Rect, Sides, Vec2, pos2};
 use beui_view::window::WindowHandle;
+use std::time::Instant;
 
 use beui_dock::{
-    BarAutoHide, DockBarControl, DockBarDriver, DockBarMove, DockDragStage, DockRequest, bar_menu,
+    BarAutoHide, BarDrawn, DockBarControl, DockBarDriver, DockBarMove, DockDragStage, DockRequest,
+    bar_menu,
 };
 
 use super::fluid::{DockCarriedLayer, Springing};
@@ -79,6 +82,22 @@ impl DockBarDriver for State {
     fn display(&self, bar: TabId) -> Option<u32> {
         let at = self.panels.is_alive().then(|| self.bar_display(bar))??;
         Some(self.display_number(at))
+    }
+
+    fn body_drawn(&self, bar: TabId, drawn: Option<BarDrawn>) {
+        let bodies = self.lifting.bodies;
+        if self.panels.is_alive()
+            && bodies.with_untracked(|bodies| bodies.get(&bar).copied() != drawn)
+        {
+            bodies.update(|bodies| match drawn {
+                Some(drawn) => {
+                    bodies.insert(bar, drawn);
+                }
+                None => {
+                    bodies.remove(&bar);
+                }
+            });
+        }
     }
 
     fn is_hidden(&self, bar: TabId) -> bool {
@@ -189,9 +208,11 @@ impl State {
         };
         self.bar_panels.value().borrow_mut().insert(bar, panel);
         let (panels, placements) = (self.bar_panels, self.bar_placements);
+        let dock = *self;
         on_cleanup(move || {
             if panels.is_alive() {
                 panels.value().borrow_mut().remove(&bar);
+                dock.body_drawn(bar, None);
             }
             if placements.is_alive() {
                 placements.update(|placements| {
@@ -896,9 +917,9 @@ impl State {
 
     pub(super) fn shown<R>(&self, read: impl FnOnce(&DockState) -> R) -> R {
         let mut read = Some(read);
-        let previewed = self.lifting.preview.with(|preview| {
-            let preview = preview.as_ref()?;
-            Some(read.take()?(preview))
+        let previewed = self.lifting.told.with(|told| {
+            let Told(state) = told.as_ref()?;
+            Some(read.take()?(state))
         });
         match previewed {
             Some(value) => value,
@@ -955,6 +976,131 @@ impl BarPlace {
     }
 }
 
+/// Where one bar shows.
+#[derive(Clone, Copy, PartialEq)]
+enum Look {
+    Nowhere,
+    /// Under the pointer that carries it, or where that let go of it.
+    Under(Lift),
+    At(BarPlace),
+}
+
+impl Look {
+    /// As `state` has `bar`, on one of `displays` if it is the dock's own.
+    fn of(state: &DockState, bar: TabId, displays: &[String]) -> Option<Self> {
+        let placement = state.bar_placement(bar)?;
+        if state.is_bar_hidden(bar) {
+            return Some(Look::Nowhere);
+        }
+        let (on, there) = match state.bar_owner(bar) {
+            Some(owner) => (Some(BarOn::Tab(owner)), state.bars_of(Some(owner))),
+            None => match state.bar_display(bar, displays) {
+                Some(at) => (Some(BarOn::Display(at)), state.bars_on(at, displays)),
+                None => (None, Vec::new()),
+            },
+        };
+        let beside = |other: &&TabId| {
+            let other = state.bar_placement(**other);
+            other.is_some_and(|other| other.same_place(placement))
+        };
+        Some(Look::At(BarPlace {
+            placement,
+            slot: (there.iter().filter(beside).position(|other| *other == bar)).unwrap_or(0),
+            on,
+            shown: true,
+        }))
+    }
+
+    /// The placement a bar that shows takes: floating under the pointer.
+    fn placement(self) -> Option<DockBarPlacement> {
+        match self {
+            Look::Nowhere => None,
+            Look::Under(lift) => Some(DockBarPlacement::Window {
+                edge: lift.edge,
+                origin: Pos2::ZERO,
+            }),
+            Look::At(place) => Some(place.placement),
+        }
+    }
+
+    /// Whether a bar lies along another direction here than it is `drawn` along.
+    fn turns(self, drawn: Option<&BarDrawn>) -> bool {
+        match (drawn, self.placement()) {
+            (Some(BarDrawn::Along(drawn)), Some(along)) => along.direction() != *drawn,
+            _ => false,
+        }
+    }
+
+    fn apply(self, state: &mut DockState, bar: TabId, displays: &[String]) {
+        match self {
+            Look::Nowhere | Look::Under(_) => state.set_bar_hidden(bar, true),
+            Look::At(place) => {
+                state.set_bar_hidden(bar, false);
+                place.apply(state, bar, displays);
+            }
+        }
+    }
+}
+
+/// The bars that show otherwise than the dock's state has them: a carried one where it would land,
+/// one not measured yet nowhere, and one that turns as it did.
+#[derive(PartialEq)]
+struct Lie {
+    looks: Vec<(TabId, Look)>,
+    /// Whether one is carried.
+    carried: bool,
+}
+
+/// The dock's state with a `Lie` told, new each time it is made.
+struct Told(Rc<DockState>);
+
+impl PartialEq for Told {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+/// Which bars turned for longer than they are waited for (`LATE_PICTURE`), each by itself, of those
+/// that `turning` says turn.
+fn late_bars(turning: Memo<Vec<TabId>>) -> Signal<Vec<TabId>> {
+    let late = create_signal(Vec::<TabId>::new());
+    // When each of the others has been waited for.
+    let ends = store(RefCell::new(Vec::<(TabId, Instant)>::new()));
+    let waits = create_timer(move || {
+        let (now, ends) = (now(), ends.value());
+        let mut ends = ends.borrow_mut();
+        let over = ends.extract_if(.., |(_, end)| *end <= now);
+        let over: Vec<TabId> = over.map(|(bar, _)| bar).collect();
+        let next = ends.iter().map(|(_, end)| *end - now).min();
+        drop(ends);
+        if !over.is_empty() {
+            late.update(|late| late.extend(over));
+        }
+        next
+    });
+    create_effect(move || {
+        let turning = turning.get();
+        let (now, ends) = (now(), ends.value());
+        if late.with_untracked(|late| late.iter().any(|bar| !turning.contains(bar))) {
+            untrack(|| late.update(|late| late.retain(|bar| turning.contains(bar))));
+        }
+        let mut ends = ends.borrow_mut();
+        ends.retain(|(bar, _)| turning.contains(bar));
+        for bar in turning {
+            let known = ends.iter().any(|(held, _)| *held == bar)
+                || late.with_untracked(|late| late.contains(&bar));
+            if !known {
+                ends.push((bar, now + LATE_PICTURE));
+            }
+        }
+        match ends.iter().map(|(_, end)| *end).min() {
+            Some(end) => waits.start(end.saturating_duration_since(now)),
+            None => waits.stop(),
+        }
+    });
+    late
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Lifting {
     /// What the bar site chose for the carried bar (its `over`).
@@ -966,7 +1112,14 @@ pub(super) struct Lifting {
     /// comes to glides from.
     drawn: Signal<Option<(TabId, Pos2)>>,
     window_moved: StoredCell<Option<TabId>>,
-    preview: Memo<Option<DockState>>,
+    /// How the bars that others draw are drawn (`DockBarControl::body_drawn`).
+    bodies: Signal<HashMap<TabId, BarDrawn>>,
+    /// The bars that do not show just as the state has them.
+    lies: Memo<Option<Rc<Lie>>>,
+    /// The state with those told, while there are any.
+    told: Memo<Option<Told>>,
+    /// That while one is carried, whose slots glide as it changes.
+    carried: Memo<Option<Rc<Lie>>>,
 }
 
 impl Lifting {
@@ -978,24 +1131,78 @@ impl Lifting {
     ) -> Self {
         let lift = create_signal(None::<Lift>);
         let over = create_signal(None::<ReadSignal<Option<BarPlace>>>);
+        let bodies = create_signal(HashMap::default());
         let lifted = create_memo(move || {
             let bar = carried.get()?;
             lift.get().filter(|lift| lift.bar == bar)
         });
-        let preview = create_memo(move || {
-            let lift = lifted.get()?;
-            let mut state = state.get();
-            match landing(over) {
-                Some(place) => names.with(|displays| place.apply(&mut state, lift.bar, displays)),
-                None => state.set_bar_hidden(lift.bar, true),
-            }
-            Some(state)
+        // Of the bars others draw and the carried one, by bar: where each would show.
+        let wanted = create_memo(move || {
+            let lift = lifted.get();
+            let mut bars: Vec<TabId> = bodies.with(|bodies| bodies.keys().copied().collect());
+            bars.extend(lift.map(|lift| lift.bar));
+            bars.sort_unstable();
+            bars.dedup();
+            let look = |bar: TabId| {
+                if let Some(lift) = lift.filter(|lift| lift.bar == bar) {
+                    return Some(landing(over).map_or(Look::Under(lift), Look::At));
+                }
+                if bodies.with(|bodies| bodies.get(&bar) == Some(&BarDrawn::Unmeasured)) {
+                    return Some(Look::Nowhere);
+                }
+                names.with(|displays| state.with(|state| Look::of(state, bar, displays)))
+            };
+            let looks = bars.into_iter().filter_map(|bar| Some((bar, look(bar)?)));
+            looks.collect::<Vec<(TabId, Look)>>()
         });
-        let lies = create_memo(move || Some((lifted.get()?.bar, landing(over)?.placement)));
+        let turning = create_memo(move || {
+            let turns = |(bar, look): &(TabId, Look)| {
+                let turns = bodies.with(|bodies| look.turns(bodies.get(bar)));
+                turns.then_some(*bar)
+            };
+            wanted.with(|wanted| wanted.iter().filter_map(turns).collect::<Vec<TabId>>())
+        });
+        let late = late_bars(turning);
+        // One that turns shows as it did until it is drawn along its new direction, or is late.
+        let looks = create_memo(move |before: Option<&Vec<(TabId, Look)>>| {
+            let mut looks = wanted.get();
+            for (bar, look) in &mut looks {
+                let waits = turning.with(|turning| turning.contains(bar))
+                    && !late.with(|late| late.contains(bar));
+                let was = before.and_then(|before| before.iter().find(|(held, _)| held == bar));
+                if let Some((_, was)) = was.filter(|_| waits)
+                    && !bodies.with(|bodies| was.turns(bodies.get(bar)))
+                {
+                    *look = *was;
+                }
+            }
+            looks
+        });
+        let lies = create_memo(move || {
+            let mut looks = looks.get();
+            names.with(|displays| {
+                state.with(|state| {
+                    looks.retain(|(bar, look)| Look::of(state, *bar, displays) != Some(*look));
+                });
+            });
+            let carried = lifted.with(Option::is_some);
+            (carried || !looks.is_empty()).then(|| Rc::new(Lie { looks, carried }))
+        });
+        let told = create_memo(move || {
+            let lie = lies.get()?;
+            let mut state = state.get();
+            names.with(|displays| {
+                for (bar, look) in &lie.looks {
+                    look.apply(&mut state, *bar, displays);
+                }
+            });
+            Some(Told(Rc::new(state)))
+        });
+        let goes = create_memo(move || Some((lifted.get()?.bar, landing(over)?.placement)));
         create_effect(move || {
-            let lies = lies.get();
-            if shown.get_untracked() != lies {
-                shown.set(lies);
+            let goes = goes.get();
+            if shown.get_untracked() != goes {
+                shown.set(goes);
             }
         });
         Self {
@@ -1004,23 +1211,30 @@ impl Lifting {
             lift,
             drawn: create_signal(None),
             window_moved: StoredCell::new(None),
-            preview,
+            bodies,
+            lies,
+            told,
+            carried: create_memo(move || lies.get().filter(|lie| lie.carried)),
         }
     }
 
-    /// The place the carried bar is shown in, none while it is drawn under the pointer.
-    fn landing(&self) -> Option<BarPlace> {
-        landing(self.over)
+    /// The placement `bar` shows in.
+    fn looks(&self, bar: TabId) -> Option<DockBarPlacement> {
+        self.lies.with(|lies| {
+            let mut looks = lies.as_ref()?.looks.iter();
+            looks.find(|(held, _)| *held == bar)?.1.placement()
+        })
     }
 
-    /// The placement `bar` takes while carried: the chosen place's, else floating.
-    fn looks(&self, bar: TabId) -> Option<DockBarPlacement> {
-        let lift = self.lifted.get().filter(|lift| lift.bar == bar)?;
-        let window = DockBarPlacement::Window {
-            edge: lift.edge,
-            origin: Pos2::ZERO,
-        };
-        Some(self.landing().map_or(window, |place| place.placement))
+    /// The bar drawn under the pointer.
+    fn under(&self) -> Option<Lift> {
+        self.lies.with(|lies| {
+            let mut looks = lies.as_ref()?.looks.iter();
+            looks.find_map(|(_, look)| match look {
+                Look::Under(lift) => Some(*lift),
+                _ => None,
+            })
+        })
     }
 }
 
@@ -2067,7 +2281,7 @@ fn DockBarSlot(dock: State, bar: TabId) -> NodeId {
         }
     });
     let glided = view! {
-        <Glide on={lifting.preview} from={from}>{panel}</Glide>
+        <Glide on={lifting.carried} from={from}>{panel}</Glide>
     };
     // The glide has taken where to start from; a slot built later starts where it is laid out.
     create_effect(move || {
@@ -2083,18 +2297,20 @@ fn DockBarSlot(dock: State, bar: TabId) -> NodeId {
 pub(super) fn DockBarLifted(dock: State) -> NodeId {
     let lifting = dock.lifting;
     let board = drag_board();
-    let lifted = create_memo(move || {
-        let lift = lifting.lifted.get()?;
-        lifting.landing().is_none().then_some(lift)
-    });
+    let lifted = create_memo(move || lifting.under());
     let bar = create_memo(move || lifted.with(|lift| lift.map(|lift| lift.bar)));
     let held = view! {
         <DockBarPanel dock bar />
     };
     let at = create_memo(move || {
         let lift = lifted.get()?;
-        let frame = board.frame_of(&dock.carry(DockDragged::Bar(lift.bar)))?;
-        Some(frame.item.center() - lift.grab)
+        let frame = board.frame_of(&dock.carry(DockDragged::Bar(lift.bar)));
+        let carried = frame.map(|frame| frame.item.center() - lift.grab);
+        // Let go of where it turns, it stays until it is drawn so.
+        carried.or_else(|| {
+            let drawn = lifting.drawn.get_untracked();
+            drawn.filter(|(bar, _)| *bar == lift.bar).map(|(_, at)| at)
+        })
     });
     create_effect(move || {
         if let Some(drawn) = bar.get().zip(at.get()) {
