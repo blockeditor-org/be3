@@ -132,9 +132,13 @@ struct ChildRecord {
     insets: ReadSignal<beui::Sides>,
 }
 
-/// `run`, which hears of what it hears untracked, whatever set it.
+/// `run`, which hears of what it hears untracked, whatever set it, and once the effects of all
+/// that came before it have run.
 fn heard<T: 'static>(run: impl Fn(T) + 'static) -> impl Fn(T) + 'static {
-    move |event| untrack(|| run(event))
+    move |event| {
+        flush();
+        untrack(|| run(event));
+    }
 }
 
 fn then<T: 'static>(
