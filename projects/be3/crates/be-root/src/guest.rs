@@ -423,7 +423,8 @@ struct Dialog {
     host_asks: Option<HostAsks>,
     /// Whether it asks for secrets (the invitations, the agents), to which an answer is handed.
     receives_secret: bool,
-    /// Rung as it closes, which stops a request for a secret it made waiting.
+    /// Rung as it closes, from inside at once: a request for a secret it made stops waiting, and
+    /// one it makes after is never begun.
     closing: Closing,
     /// Whether it stays open while a request for a secret waits: one that cannot be had again
     /// (an agent's credentials), lost were it dropped.
@@ -2014,7 +2015,8 @@ impl Root {
             .and_then(|dialog| dialog.closed.borrow_mut().take());
         let mut asked = self.asked.take();
         // A dialog waiting for a secret that cannot be had again neither closes nor gives way
-        // until it comes: Escape, a press on beui's scrim and the host's questions wait.
+        // until it comes: it says no close itself meanwhile, and the root's own and the host's
+        // questions wait.
         let holding = self
             .dialog
             .borrow()
@@ -2306,8 +2308,10 @@ impl Root {
             self.window.get().pixels_per_point,
             self.redraw.heeds(),
             move || {
+                let rings = closes.clone();
                 let done = Callback::new(move |how: Closed| {
                     closing.borrow_mut().get_or_insert(how);
+                    rings.close();
                 });
                 let shown = match opening {
                     Asking::KeepDisplay(asked) => {

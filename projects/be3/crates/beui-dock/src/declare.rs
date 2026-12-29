@@ -375,7 +375,8 @@ pub fn DockWindow(
 /// A dialog hung from the tab (or dialog) `parent`, shown exactly while that tab is shown. It is
 /// not part of the `DockState`, is never dragged and never saved; a key declared both as a dialog
 /// and as a tab is only a dialog. `modal` blocks only the parent's panel: a press there flashes the
-/// innermost modal dialog, and the parent's tab label shows a waiting dot. While there is a `notice`, its header shows that in place of the title.
+/// innermost modal dialog, and the parent's tab label shows a waiting dot. While there is a
+/// `notice`, its header shows that in place of the title.
 #[component]
 pub fn DockDialog<K>(
     id: K,

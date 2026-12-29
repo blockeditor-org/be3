@@ -68,7 +68,7 @@ pub(super) fn UnsentDialog(core: Signal<RootView>, done: Callback<Closed>) -> No
         )
     });
     let discard = move || {
-        if let Some(edit) = asked.get() {
+        if let Some(edit) = asked.get_untracked() {
             ask_core(CoreCommand::DiscardUnsent {
                 block: edit.block,
                 aside: edit.aside,
@@ -382,10 +382,6 @@ pub(super) fn InvitationsDialog(
         true => Phrase::from("Invite member"),
         false => Phrase::from(INVITATIONS_TITLE),
     });
-    let id = create_memo(move || match showing.get() {
-        true => "host.invite".to_owned(),
-        false => String::new(),
-    });
     let sheet = beui::reactive::use_share_sheet();
     let share = move || {
         if let Some(text) =
@@ -412,7 +408,7 @@ pub(super) fn InvitationsDialog(
                 false => DialogSize::Large,
             }}
             title={title}
-            id={id}
+            id="host.invite"
             dismiss_on_outside_press={move || link.with(Option::is_none)}
             actions={vec![
                 DialogAction::primary("New invite link", move || ask.call(SecretCommand::InviteMember))
@@ -1148,8 +1144,6 @@ pub(super) fn AgentsDialog(
                 .to_owned()
         })
     });
-    // While an agent is being made it stays open, so its credentials, which cannot be had
-    // again, reach the person. The root holds it meanwhile too (`Dialog::holds_while_pending`).
     // The organization it makes agents in, while one is open: no line while none is.
     let organization = create_memo(move || {
         core.with(|view| {
@@ -1163,6 +1157,8 @@ pub(super) fn AgentsDialog(
         true => Phrase::from("Agent credentials"),
         false => Phrase::from(AGENTS_TITLE),
     });
+    // While an agent is being made it stays open, so its credentials, which cannot be had
+    // again, reach the person. The root holds it meanwhile too (`Dialog::holds_while_pending`).
     let dismiss = move || {
         if !pending.get_untracked() {
             done.call(Closed::Dismissed);
