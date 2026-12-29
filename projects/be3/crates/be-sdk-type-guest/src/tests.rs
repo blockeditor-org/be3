@@ -203,8 +203,6 @@ mod an_edit_kept_from_before_a_head_was_taken_lands_where_it_was_made;
 mod an_edit_made_before_a_restart_its_editor_was_not_shown_lands_where_it_was_made;
 mod an_edit_numbered_while_its_replica_was_deaf_lands_once_after_another_seals_it;
 mod an_edit_numbered_while_its_replica_was_deaf_lands_once_after_it_reopens;
-mod an_edit_refused_after_another_was_given_up_waits_the_shortest_time;
-mod an_edit_refused_as_this_account_may_not_edit_fails_and_stops_showing;
 mod an_edit_refused_with_no_seal_to_follow_goes_again_after_a_while;
 mod an_edit_still_unsent_when_its_replicas_merge_landed_lands_after_a_crash;
 mod an_edit_this_build_does_not_know_locks_the_block_and_stays_in_the_journal;
@@ -2315,12 +2313,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             Call::Submit {
                 reply, submission, ..
             } => {
-                // As the server: a viewer is refused for good, and a build the session does not
-                // speak is refused.
-                if !self.devices[device].may_edit {
-                    let refused = be_sdk_type_api::host::Submitted::Refused("a viewer".into());
-                    return self.to(device, |host| reply.send(host, &refused));
-                }
+                // As the server: a build the session does not speak is refused.
                 if !self.lease.speaks(client) {
                     let refused = be_sdk_type_api::host::Submitted::NotTaken("refused".into());
                     return self.to(device, |host| reply.send(host, &refused));

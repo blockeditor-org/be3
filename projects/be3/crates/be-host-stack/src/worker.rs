@@ -5390,6 +5390,10 @@ async fn apply(
                     held.graph.put(node_of(peer, &summary), summary.changed);
                     held.graph.relist_around(*block, parent);
                 }
+                // An open replica takes in what was restored: no one else tells it.
+                if let Some(head) = peer.local_head(*block) {
+                    replicas.moved_here(*block, head);
+                }
                 remember_head(peer, shared, *block);
                 let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
                 held.search.sealed(*block);

@@ -247,8 +247,6 @@ pub(crate) enum Outcome {
     NotTaken(String),
     /// Nothing says whether the order holds it.
     Unanswered(String),
-    /// Refused for want of edit access: it never reaches the order.
-    Refused(String),
 }
 
 pub(crate) enum Input {
@@ -5737,9 +5735,7 @@ where
             })
             && let Some(sent) = self.pending.remove(at)
         {
-            let (Outcome::NotTaken(error) | Outcome::Unanswered(error) | Outcome::Refused(error)) =
-                outcome
-            else {
+            let (Outcome::NotTaken(error) | Outcome::Unanswered(error)) = outcome else {
                 return;
             };
             self.restart_settled(sent.id);
@@ -5767,23 +5763,6 @@ where
             // key arrives.)
             Outcome::Unanswered(error) => {
                 self.error(format!("an edit did not reach the session: {error}"));
-            }
-            Outcome::Refused(error) => {
-                // This account may not edit the block: sent again, it would be refused again.
-                // It is given up as one the order passed over, shown as failed to its editors
-                // until they let it go, and what is typed after goes on to be refused in turn.
-                self.error(format!("an edit was not sent: {error}"));
-                let at = self
-                    .pending
-                    .iter()
-                    .position(|sent| sent.id.counter == counter);
-                if at.and_then(|at| self.pending.remove(at)).is_some() {
-                    self.lacking.dropped(counter);
-                    self.in_flight = 0;
-                    self.rebuild_visible();
-                    self.cover_if_settled();
-                    self.jobs.push_back(Job::Unblocked);
-                }
             }
         }
     }
