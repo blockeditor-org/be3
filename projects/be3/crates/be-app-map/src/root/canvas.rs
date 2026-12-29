@@ -7,7 +7,7 @@ use be_sdk_beui::beui::drag;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{
-    Color32, CursorIcon, Key, KeyPress, NodeId, PointerPress, Pos2, Rect, Vec2,
+    Color32, CursorIcon, Direction, Justify, Key, KeyPress, NodeId, PointerPress, Pos2, Rect, Vec2,
 };
 use be_type_map::{MapColor, MapCoordinate, MapPoint};
 use uuid::Uuid;
@@ -235,9 +235,9 @@ fn Attribution() -> NodeId {
     view! {
         <Frame fill={ColorRole::Custom(HALO.into())} padding={Padding::horizontal(Space::Sm)}>
             <List direction=Direction::Horizontal justify=Justify::End wrap=true spacing=Space::Xs>
-                {ATTRIBUTION.map(|part| view! {
+                <ForEach value={ATTRIBUTION.to_vec()}>|part: &'static str|
                     <Text style=TextStyle::CAPTION>{part}</Text>
-                })}
+                </ForEach>
             </List>
         </Frame>
     }
