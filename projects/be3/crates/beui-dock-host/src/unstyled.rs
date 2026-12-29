@@ -112,6 +112,8 @@ const GRIP_CORNER: f32 = 24.0;
 const SPLIT_STEP: f32 = 0.02;
 const SIDEBAR_STEP: f32 = 16.0;
 const SIDEBAR_SECONDS: f32 = 0.18;
+/// How long the menu of a page that is whole only at rest takes to come into its bar.
+const MENU_SECONDS: f32 = 0.18;
 const FLOAT_INSET: Vec2 = Vec2::new(64.0, 48.0);
 const GRAB_OFFSET: Vec2 = Vec2::new(72.0, 14.0);
 /// How deep the places beside all tabs reach into a page that has places of its own, and how deep
@@ -2834,22 +2836,40 @@ fn DockStackPageView(
     });
     let cover = create_memo(move || moving.get().map_or(1.0, |moving| moving.cover));
     let whole_from = create_signal(0.0);
+    // At rest the menu comes by itself.
+    let came = create_signal(1.0);
+    let ease = dock.curves.ease;
+    let coming = create_animation(
+        move |frame| {
+            let progress = tween(frame.elapsed.as_secs_f32(), MENU_SECONDS, ease);
+            came.set(progress);
+            progress < 1.0
+        },
+        move || came.set(1.0),
+    );
     create_effect_on(
         move || (covered.get(), slid.with(Option::is_some)),
-        move |&(covered, slides), before| match (covered, slides) {
-            (false, true) if before.is_some_and(|&(covered, _)| covered) => {
-                whole_from.set(cover.get_untracked());
+        move |&(covered, slides), before| {
+            let whole = !covered && before.is_some_and(|&(covered, _)| covered);
+            match (whole, slides) {
+                (true, true) => whole_from.set(cover.get_untracked()),
+                (false, true) if !covered => {}
+                _ => whole_from.set(0.0),
             }
-            (false, true) => {}
-            _ => whole_from.set(0.0),
+            if whole && !slides {
+                came.set(0.0);
+                coming.stop();
+                coming.start();
+            }
         },
     );
     let offered = create_memo(move || {
         let from = whole_from.get();
-        match from < 1.0 {
+        let slid = match from < 1.0 {
             true => ((cover.get() - from) / (1.0 - from)).clamp(0.0, 1.0),
             false => 1.0,
-        }
+        };
+        slid * came.get()
     });
     let marks = create_memo(move || {
         let tab = shown.get()?;
