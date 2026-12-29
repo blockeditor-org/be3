@@ -16,10 +16,10 @@ shifts as a window moves. It is for every host that draws with wgpu: the desktop
 turned off, the same components paint solid colours.
 
 The root's dock is glass already: its windows, title bars, tabs and menus, on the desktop and in the app window, and a phone's bar.
-So are the bars of the apps' docks that are joined to it and the menus and popovers of every app
+So are the menus of every app and, over a phone's page, the bars of the apps' docks that are joined to it
 (projects/be3/guides/apps/runtime.md, The layer list; `Material` and `Pane` in projects/be3/guides/beui/components.md;
-projects/be3/decisions/the_host_draws_the_glass_under_a_view_which_only_says_where_it_is.md). What is left is cards, sheets
-and dialogs, what lies on a panel, a wallpaper to see through it, the desktop's bars, the rest of a phone, and Space.
+projects/be3/decisions/the_host_draws_the_glass_under_a_view_which_only_says_where_it_is.md). What is left is cards, sheets,
+dialogs and popovers, what lies on a panel, the apps' bars in wide windows, a wallpaper to see through it, the desktop's bars, the rest of a phone, and Space.
 
 **A view reports its glass panes, and what composites the view draws them under its surface.** Text and
 content stay pixels on a surface that is transparent where the panes are. Only the host holds
@@ -110,8 +110,33 @@ whole window, and the stacked bar floats over it at the top. Still to come:
 The root offers glass where a view is a layer of its own over others: a joined dock's bar and all that is anchored
 (projects/be3/guides/apps/runtime.md, The layer list). There every pane is glass, as in the root's dock. A page is offered none, since a
 pane cuts a hole in whatever its surface drew beneath it: a bar over content its own app draws, or a menu that stays within its
-window, would show what is under the window in place of the page. So these paint solid until they have a view of their own: a bar of the
-dock's own floated over an edge, a revealed hidden tool bar of the desktop's, and the bars of an editor placed in another's page.
+window, would show what is under the window in place of the page. So the bars of an editor placed in another's page, whose dock
+joins none, stay solid.
+
+### Bars in wide windows
+
+From the code; none of it has been run.
+
+- **They have a view of their own already.** The root asks for every bar of a joined dock as a view, clear but for what the app draws on it,
+  and offers it glass (`bar_effects`, for a session's dock and for an app's within it) whatever `DockMode` the dock is in. So a bar floated
+  over an edge, in a band beside its page or popped out goes through the very offer a phone's bar does, and **the protocol
+  needs nothing**. They are solid only because `DockBarSurface` takes a `Material` where its dock is stacked
+  (`DockBarControl::over_stacked`) and is a plain `Frame` elsewhere.
+- **Floated or popped out,** a bar is what a phone's is: `Chrome` pieces cut to round ends, hanging over its page (`provide_over_page`), in the
+  heights and paddings of `Place::Slab`. Its size changes with that, with glass off too.
+- **In a band** the root's document fills the band (`DockBarBandFace`, `BAND_FILL`) under the bars' views. A bar of glass over a band of
+  glass would be glass on glass, so the band holds none: it is a `Material::Seam`, whose fill shows only where there is no
+  glass, and each bar in it is a square-ended slab, `Chrome` tools with `Bar` for the rest, that fills its length of the band.
+- **A hidden bar the desktop reveals** is such a band in a layer of the root's over the pages, so its bars are views over them like any other.
+  The desktop's own faces come with step 2.
+- **What each costs.** No surface more: the bars are drawn on their own today. One slab more, so the root's list has a layer more for
+  each bar. A bar costs the glass nothing while nothing moves under it or in it. While the page scrolls under it, it costs by its pixels: a phone's second bar,
+  1,170 by 140 of them, took 35 to 65 ms of lavapipe a frame, so one of 430 by 48 points at 2 should take about half that. A band beside its page has only
+  what lies behind the window under it, which moves with the window alone. The pictures glass needs are the window's, whatever number of bars it has.
+- **An editor placed in another's page** draws its bars in the page's surface, and there the offer does not reach. To have a
+  view, its bar would be asked for as a joined dock's is, but cut to its card, under what its placer puts over that and moved with the
+  placer's camera, for every such editor on a canvas: a surface each and new rules for where it lies. Not worth it: a bar shows only
+  on the editor being edited, which can be opened in a tab.
 
 ### Glass inside a page
 
@@ -245,3 +270,8 @@ Its pictures take 31 MB on the phone and 85 MB at 4K, and nothing where glass is
    images of Settings on a phone and a page of cards on the desktop, in every theme with glass; a test finds the same rects with glass off, a card
    in a card and a card over a picture solid; the scroll of 30 cards is measured, within its bound, and recorded here. The user picks from
    pictures before any of it is built. Depends on: step 1. Crates: beui-components-styled, beui-core, be-sdk-root, be-lib-glass, be-host.
+11. **Bars in wide windows.** As "Bars in wide windows" has it, first floated and popped-out ones, then bands: `DockBarSurface` made of
+   materials in every `DockMode`, and `DockBarBandFace` a `Seam`. Done when: a test in beui-dock-host's tests in beui-host finds a hosted bar's panes in a tiled dock,
+   floated, in a band and popped out, and none in a dock that joins none; paintings of each with glass off;
+   lavapipe images in the light, dark and OLED themes of a page scrolled under a floated bar and of a band, in the app window and, popped out, on the desktop; and a frame of that scroll is recorded
+   here against the same with the bar solid. The user picks from pictures before bands are built. Depends on: none. Crates: beui-dock, beui-dock-host, beui-host.

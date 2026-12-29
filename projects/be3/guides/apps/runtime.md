@@ -681,7 +681,7 @@ go of once no window that is shown lists a slab.
 The root lists the panes of its dock (`Children::docked_layers`), a slab for each of the document's layers and one more
 for the panes a layer draws over a view it has already placed (a phone's bar over its page), only where
 the host draws effects and the person's `glass` display setting has it (`settings::effect`): Automatic leaves out software rendering.
-It offers the same to its apps' views where they lie over others and are layers of their own: to the bars of joined docks and to all that a view anchors
+It offers the same to its apps' views where they lie over others and are layers of their own: to the bars of joined docks, which take it only over the page of a dock that shows one tab at a time (`DockBarSurface`), and to all that a view anchors
 (`screen-request.effects`), but not to a page, a child placed in one or a preview, which are solid. What an app's picture lies on comes with
 the picture (`presented-frame.effects`), is held by its surface (`State::slabs`), and is listed right under its layer (`Embedded::lying`).
 The E-paper theme has none. The web offers none, nor does a graphics device that gives a fragment shader fewer than two
