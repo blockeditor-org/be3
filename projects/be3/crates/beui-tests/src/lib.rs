@@ -82,6 +82,9 @@ pub fn Fixture(name: String) -> Root {
         "stretch" => view! {
             <StretchFixture />
         },
+        "wrapping" => view! {
+            <WrappingFixture />
+        },
         "text" => view! {
             <TextFixture />
         },
@@ -563,6 +566,63 @@ fn StretchFixture() -> NodeId {
         <List spacing=12.0>
             {column}
             <Text color={INK}>{report}</Text>
+        </List>
+    }
+}
+
+/// A growing child in a wrapping row 100 wide before one 50 wide, and what it says of the two:
+/// how wide the first is and where the second starts.
+#[component]
+fn WrappingRow(grown: Child, #[prop(default = 0.0)] min: f32, name: &'static str) -> NodeId {
+    let next = view! {
+        <Frame width=50.0 height=20.0 fill={BLUE} />
+    };
+    let grown_rect = measured_rect(grown);
+    let next_rect = measured_rect(next);
+    let report = create_memo(move || match (grown_rect.get(), next_rect.get()) {
+        (Some(grown), Some(next)) => {
+            let place = match next.min.y >= grown.max.y {
+                true => "below",
+                false => "beside",
+            };
+            let along = next.min.x - grown.min.x;
+            format!(
+                "{name} {:.0} wide, next {place} at {along:.0}",
+                grown.width()
+            )
+        }
+        _ => format!("{name} unmeasured"),
+    });
+    view! {
+        <List spacing=4.0>
+            <Frame width=100.0>
+                <List direction=Direction::Horizontal wrap=true align=Align::Start spacing=10.0>
+                    <ListItem grow=1.0 min>{grown}</ListItem>
+                    {next}
+                </List>
+            </Frame>
+            <Text color={INK}>{report}</Text>
+        </List>
+    }
+}
+
+#[component]
+fn WrappingFixture() -> NodeId {
+    let held = || {
+        view! {
+            <List direction=Direction::Horizontal spacing=0.0>
+                <Frame width=60.0 height=20.0 fill={GREEN} />
+            </List>
+        }
+    };
+    let long = view! {
+        <Text color={INK}>"words that are together far longer than the row they are in"</Text>
+    };
+    view! {
+        <List spacing=12.0>
+            <WrappingRow name="Held" grown={held()} />
+            <WrappingRow name="Least" grown={held()} min=30.0 />
+            <WrappingRow name="Long" grown={long} />
         </List>
     }
 }
