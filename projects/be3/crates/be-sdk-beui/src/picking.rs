@@ -157,8 +157,6 @@ fn PickerPopover(editor: Editor, picking: Picking) -> NodeId {
         false => Face::Bare,
     });
     let shown = create_memo(move || size.get());
-    // Once its card showed and is gone, what was chosen in it is being made.
-    let chosen = create_signal(false);
     let picked = picking.clone();
     let on_state = Callback::new(move |child: ChildState| {
         let wanted = child
@@ -176,7 +174,6 @@ fn PickerPopover(editor: Editor, picking: Picking) -> NodeId {
             sized.set(true);
         }
         let carded = child.card && !sheet;
-        chosen.set(!carded && (chosen.get_untracked() || card.get_untracked()));
         card.set(carded);
         if let Some(error) = child.error.clone() {
             return state(editor).finish_pick(serial, Err(Failure::Failed(error)));
@@ -203,11 +200,7 @@ fn PickerPopover(editor: Editor, picking: Picking) -> NodeId {
             sized={sized}
             testing="picker.child"
             on_state
-            on_dismiss={move || {
-                if !chosen.get_untracked() {
-                    state(editor).finish_pick(serial, Ok(None));
-                }
-            }}
+            on_dismiss={move || state(editor).finish_pick(serial, Ok(None))}
         />
     }
 }
