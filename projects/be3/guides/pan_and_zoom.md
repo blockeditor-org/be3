@@ -110,9 +110,15 @@ are that wheel and pinch on the web too (projects/be3/guides/beui/platforms.md, 
 from one on its own content, so the press goes to the editor, which calls
 `editor.pan_drag()` when it pressed on nothing; the host then cancels the
 pointer in the editor and pans until release, or until a second finger pinches with
-it. A finger on a rectangle the
-editor reports as `drawing` while canvas touch is off pans nothing
-(projects/be3/guides/canvas.md, device input).
+it. A finger that lands on a rectangle the
+editor reports as `drawing` while canvas touch is off does nothing until it lifts: it neither
+reaches the editor nor pans or pinches (projects/be3/guides/canvas.md, device input).
+
+**Two fingers that tap undo, three redo**, in every editor (be-sdk-beui's frame, `on_finger_tap`).
+beui recognises the tap where it hears the fingers, by `Tapping`: they land, hardly move and lift
+soon. Over a camera's content the second finger is the camera's, so the root recognises it by the
+same rule, puts the view back where it was and tells the editor (`Input::FingerTap`). It goes to the
+editor whose camera has the fingers, also over a card it is editing.
 
 **A second finger pinches only while the first drags nothing.** The first's press is then
 cancelled in the editor, which leaves everything as it was before the press (a canvas its

@@ -20,6 +20,7 @@ mod a_child_takes_the_presses_only_where_it_shows;
 mod a_child_taking_its_placers_frame_is_asked_for_that_frame_with_its_place_as_content;
 mod a_child_taking_the_frame_is_hit_but_where_its_placers_world_shows;
 mod a_child_that_opens_fails_or_is_refused_takes_no_frame;
+mod a_child_that_shows_what_is_behind_it_lies_on_its_placers_backdrop;
 mod a_childs_dock_views_keep_their_screens_while_placed;
 mod a_childs_layer_keeps_its_own_hit_while_it_places_children_of_its_own;
 mod a_dialog_child_runs_in_an_editor_of_its_own;
@@ -331,7 +332,7 @@ fn looked_at(count: u64, place: Place) -> Visits {
             let layers = kept.get(|| {
                 let mut layers = Vec::new();
                 if let Some(layer) = parent.layer(main.screen, Pos2::ZERO) {
-                    children.layers(&main, layer, &mut layers, &mut Escaping::default());
+                    children.layers(&main, layer, None, &mut layers, &mut Escaping::default());
                 }
                 layers
             });

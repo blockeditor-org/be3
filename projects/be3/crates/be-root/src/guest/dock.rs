@@ -26,8 +26,8 @@ use be_sdk_beui_dock::{
 use be_sdk_beui_root::{Canvas, CanvasPart};
 use be_sdk_root::{DockAsk, Hosted, Interceptor, OUTERMOST, Piece, RootBody, WindowAsk};
 use beui::dock::{
-    DockHostSlot, DockPaneControl, DockTabControl, dock_menu, dock_opening, use_dock_bar,
-    use_dock_pane, use_dock_tab,
+    DockHostSlot, DockPaneControl, DockTabControl, dock_menu, dock_opening, dock_page_top,
+    use_dock_bar, use_dock_pane, use_dock_tab,
 };
 use beui::dock_host::styled::DockDisplay;
 use beui::native::{Embed, EmbedSlot};
@@ -101,6 +101,8 @@ struct Body {
     focused: Cell<bool>,
     /// How far from each of its edges the dock draws over it, as a stacked dock its bar.
     covered: ReadSignal<Sides>,
+    /// How far down it the page starts it holds (`Children::docked_page_tops`).
+    page_top: Signal<f32>,
 }
 
 impl Held {
@@ -273,6 +275,25 @@ impl RootDock {
                 held.retain(|body| ids.contains(body));
             });
         });
+    }
+
+    /// Has each body hear how far down it its page starts, in `tops`.
+    fn page_tops(&mut self, tops: impl Iterator<Item = (ChildId, f32)>) {
+        let bodies = self.held.bodies.borrow();
+        let changed: Vec<(Signal<f32>, f32)> = tops
+            .filter_map(|(id, top)| {
+                let body = bodies.iter().find(|body| body.id == id)?;
+                (body.page_top.get_untracked() != top).then_some((body.page_top, top))
+            })
+            .collect();
+        drop(bodies);
+        if !changed.is_empty() {
+            self.surface.enter(|| {
+                for (held, top) in changed {
+                    held.set(top);
+                }
+            });
+        }
     }
 
     /// Whether the session's editor declares a dock.
@@ -698,6 +719,7 @@ impl Root {
     ) -> bool {
         if let Some(dock) = &mut *self.dock.borrow_mut() {
             dock.opened(children.take_opened_docked());
+            dock.page_tops(children.docked_page_tops());
         }
         let updates = children.take_dock_updates();
         if updates.is_empty() {
@@ -796,8 +818,13 @@ fn DockBody(held: Rc<Held>, path: DockTabPath, opened: Signal<HashSet<ChildId>>)
     let slot = EmbedSlot::new();
     let tab = use_dock_tab();
     let covered = create_signal(Sides::ZERO);
+    let page_top = create_signal(0.0);
+    dock_page_top(create_memo(move || {
+        (page_top.get() - covered.get().top).max(0.0)
+    }));
     let body = Rc::new(Body {
         covered: covered.read_only(),
+        page_top,
         id: held.id(&path),
         path,
         slot,

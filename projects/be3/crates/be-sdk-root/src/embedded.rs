@@ -382,6 +382,9 @@ struct State {
     /// Where each screen's overlays take input (its floating chrome, dock bars), in its points,
     /// as its last layout's frame report said (`frame-report.floating`).
     floats: HashMap<ScreenId, Vec<Rect>>,
+    /// Where each screen has surfaces that a finger draws on only while canvas touch is on, in its
+    /// points, as its last layout's frame report said (`frame-report.drawing`).
+    drawn_on: HashMap<ScreenId, Vec<Rect>>,
     /// What each screen's overlays paint, less its marks, in its points, as its last layout's
     /// frame report said (`frame-report.floating-painted`): drawn over the windows it opens.
     overlays: HashMap<ScreenId, Vec<Rect>>,
@@ -626,6 +629,7 @@ impl Embedded {
             bars: HashSet::default(),
             contents: HashMap::default(),
             floats: HashMap::default(),
+            drawn_on: HashMap::default(),
             overlays: HashMap::default(),
             press_areas: HashMap::default(),
             laid_views: HashMap::default(),
@@ -1396,6 +1400,17 @@ impl Embedded {
             .unwrap_or_default()
     }
 
+    /// Where its screen `screen` has surfaces that a finger draws on only while canvas touch is
+    /// on, in the screen's points, as its last layout said.
+    pub fn drawn_on(&self, screen: ScreenId) -> Vec<Rect> {
+        self.state
+            .borrow()
+            .drawn_on
+            .get(&screen)
+            .cloned()
+            .unwrap_or_default()
+    }
+
     /// Whether its screen `screen` has overlays, under which its surface is erased, so that they show
     /// over the windows and children it opens too (`overlay_layers`).
     pub fn has_overlays(&self, screen: ScreenId) -> bool {
@@ -1808,12 +1823,13 @@ impl Embedded {
     /// what is behind it, until the app draws there: as its last report said, or before it
     /// reported, as the app's last report of a view it does not anchor said. None for a view
     /// that shows what is behind it.
-    pub fn backdrop(&self, screen: ScreenId) -> Option<Color> {
+    pub fn backdrop(&self, screen: ScreenId) -> Option<[u8; 4]> {
         let state = self.state.borrow();
-        match state.backdrops.get(&screen) {
-            Some(backdrop) => backdrop.clone(),
-            None => state.last_backdrop.clone(),
-        }
+        let backdrop = match state.backdrops.get(&screen) {
+            Some(backdrop) => backdrop.as_ref(),
+            None => state.last_backdrop.as_ref(),
+        };
+        backdrop.map(|color| [color.red, color.green, color.blue, color.alpha])
     }
 
     /// The layers of the last frames it keeps of views its layout left out that the root may
@@ -3291,6 +3307,7 @@ impl State {
                 self.windows.retain(|screen, _| laid_out(screen));
                 self.contents.retain(|screen, _| laid_out(screen));
                 self.floats.retain(|screen, _| laid_out(screen));
+                self.drawn_on.retain(|screen, _| laid_out(screen));
                 self.overlays.retain(|screen, _| laid_out(screen));
                 self.press_areas.retain(|screen, _| laid_out(screen));
                 self.laid_views.retain(|screen, _| laid_out(screen));
@@ -3383,6 +3400,7 @@ impl State {
                 for report in &commit.reports {
                     keep(&mut self.contents, report.screen, report.content);
                     keep(&mut self.floats, report.screen, report.floating.clone());
+                    keep(&mut self.drawn_on, report.screen, report.drawing.clone());
                     keep(
                         &mut self.overlays,
                         report.screen,

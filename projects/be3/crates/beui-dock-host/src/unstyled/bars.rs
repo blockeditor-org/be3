@@ -503,6 +503,23 @@ impl State {
         })
     }
 
+    /// How far down what the tabs of `holder` show together the page starts that their bars lie over:
+    /// below what any panel in sight says of it. `None` while none is.
+    fn page_top(&self, holder: BarHolder) -> Option<f32> {
+        let BarHolder::Tabs(owners) = holder else {
+            return None;
+        };
+        let mode = self.mode.get();
+        let shown: Vec<TabId> = self.state.with(|state| {
+            let shown = |owner: &TabId| state.shown_of_page(*owner, mode);
+            owners.with(|owners| owners.iter().flat_map(shown).collect())
+        });
+        self.page_tops.with(|tops| {
+            let tops = shown.iter().filter_map(|tab| tops.get(tab));
+            tops.map(|(_, top)| top.get()).reduce(f32::max)
+        })
+    }
+
     /// What `tab` shows, with its body and pane rects.
     fn tab_areas(&self, tab: TabId) -> Option<(BarOn, Rect, Rect)> {
         let mode = self.mode.get_untracked();
@@ -1143,10 +1160,7 @@ pub(super) fn DockBarred(dock: State, holder: BarHolder, children: Child) -> Nod
                 <List direction=Direction::Horizontal spacing=0.0>
                     <DockBand dock holder edge=DockEdge::Left over />
                     <ListItem grow=1.0>
-                        <Layers @node_ref=&body>
-                            {children}
-                            <DockBarFloats dock holder />
-                        </Layers>
+                        <DockBarredPage dock holder body>{children}</DockBarredPage>
                     </ListItem>
                     <DockBand dock holder edge=DockEdge::Right over />
                 </List>
@@ -1198,10 +1212,7 @@ fn DockBarredOver(
                 </List>
             </Frame>
             <Frame padding={covers}>
-                <Layers @node_ref=&body>
-                    {children}
-                    <DockBarFloats dock holder />
-                </Layers>
+                <DockBarredPage dock holder body>{children}</DockBarredPage>
             </Frame>
             <Frame padding={move || Sides::ZERO.top(above.get().y)}>
                 <List direction=Direction::Vertical spacing=0.0>
@@ -1215,6 +1226,27 @@ fn DockBarredOver(
                     </ListItem>
                     {bottom}
                 </List>
+            </Frame>
+        </Layers>
+    }
+}
+
+/// What the tab of `holder` shows, with the bars over its page: `body`, below what is said of the
+/// page (`dock_page_top`).
+#[component]
+fn DockBarredPage(dock: State, holder: BarHolder, body: NodeRef, children: Child) -> NodeId {
+    // A page on its way out keeps its bars where they were.
+    let top = create_memo(move |last: Option<&f32>| {
+        let last = last.copied().unwrap_or(0.0);
+        dock.page_top(holder).unwrap_or(last)
+    });
+    view! {
+        <Layers>
+            {children}
+            <Frame padding={move || Sides::ZERO.top(top.get())}>
+                <Layers @node_ref=&body>
+                    <DockBarFloats dock holder />
+                </Layers>
             </Frame>
         </Layers>
     }

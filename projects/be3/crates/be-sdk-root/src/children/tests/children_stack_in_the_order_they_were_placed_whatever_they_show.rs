@@ -48,7 +48,13 @@ fn children_stack_in_the_order_they_were_placed_whatever_they_show() {
             input: LayerInput::default(),
         };
         let mut layers = Vec::new();
-        children.layers(&screen(), placer, &mut layers, &mut Escaping::default());
+        children.layers(
+            &screen(),
+            placer,
+            None,
+            &mut layers,
+            &mut Escaping::default(),
+        );
         let order: Vec<_> = layers.iter().map(|layer| layer.id).collect();
         let mut expected = [(panel_at, LayerId(300)), (window_at, window.layer())];
         expected.sort_unstable();

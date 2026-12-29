@@ -7,6 +7,39 @@ pub const WHEEL_LATCH_SLOP: f32 = 2.0;
 /// release is a tap. beui (`beui_types::TOUCH_DRAG_THRESHOLD`) and the input router both use it.
 pub const TOUCH_DRAG_THRESHOLD: f32 = 8.0;
 
+/// How long fingers may be down for them to tap together.
+const FINGER_TAP_TIME: Duration = Duration::from_millis(350);
+
+/// Whether fingers down together tap: several that land, hardly move and lift soon. beui reads it
+/// of the fingers it hears, and a root's camera of those it takes (`Input::FingerTap`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Tapping {
+    most: usize,
+    spoiled: bool,
+}
+
+impl Tapping {
+    /// A finger landed, with which `down` are.
+    pub fn landed(&mut self, down: usize) {
+        self.most = self.most.max(down);
+    }
+
+    /// A finger that landed at `from` is at `at`.
+    pub fn moved(&mut self, from: Pos2, at: Pos2) {
+        self.spoiled |= from.distance(at) >= TOUCH_DRAG_THRESHOLD;
+    }
+
+    /// One was called off.
+    pub fn cancelled(&mut self) {
+        self.spoiled = true;
+    }
+
+    /// The last lifted, `lasted` after the first landed: how many tapped, if they did.
+    pub fn lifted(self, lasted: Duration) -> Option<usize> {
+        (self.most >= 2 && !self.spoiled && lasted <= FINGER_TAP_TIME).then_some(self.most)
+    }
+}
+
 pub use crate::types::{
     BackEdge, BackGesture, CursorIcon, ImeEvent, ImeText, Input, Keyboard, Keystroke, Pen,
     PenPhase, PointerButton, ScrollDelta, TouchId, TouchPhase, TouchpadGesture,
@@ -16,6 +49,7 @@ pub use be_lib_ui_keys::{Key, KeyChord, KeyPress, Modifiers, apple_keys, set_app
 pub use queue::{Queued, enqueue};
 
 use be_lib_geometry::{Pos2, Vec2};
+use std::time::Duration;
 
 /// How far a wheel's line scrolls, in points.
 pub const SCROLL_LINE: f32 = 40.0;
