@@ -5203,7 +5203,7 @@ impl Default for DockTabKeys {
     }
 }
 
-/// The dock's tab commands as actions a palette lists. Next tab and Previous tab answer at the
+/// The dock's tab commands as actions a palette lists. Next tab, Previous tab and Close tab answer at the
 /// window, before the focused control (`.capture()`), so they work from a text input in a pane
 /// and, as intercepted keys, over an embedded editor's view; but only while the focus is in this
 /// dock: in its area, in one of its floating windows, or on no node of this document, where keys
@@ -5242,8 +5242,8 @@ fn tab_actions(dock: State, keys: Prop<DockTabKeys>, area: NodeRef) {
     });
     // Close tab closes the entry the focused pane shows, so it is enabled by that entry's tabs.
     let closable = create_memo(move || {
-        dock.shown_entry()
-            .is_some_and(|(_, entry)| dock.entry_closable(entry))
+        let shown = || dock.shown_entry();
+        focused_here.get() && shown().is_some_and(|(_, entry)| dock.entry_closable(entry))
     });
     // Bound again whenever the owner changes the chords: the effect's scope, and with it the
     // actions, is dropped on every rerun.
@@ -5309,7 +5309,10 @@ fn tab_actions(dock: State, keys: Prop<DockTabKeys>, area: NodeRef) {
             dock.close_entry(entry);
         }
     })
+    .shortcut(Chord::ctrl(Key::W))
     .enabled(closable)
+    .at(KeyAt::Window)
+    .capture()
     .register();
 }
 

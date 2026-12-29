@@ -10,9 +10,10 @@
 //! editors, and they take theirs while the focus is there.
 //!
 //! A program window, and a view that takes the clipboard's keys itself
-//! (`window-requests.clipboard-keys`, a terminal's), keep the chords with Ctrl and Alt, which mean
-//! something there (Ctrl+K cuts the rest of a shell's line): only those with Super and the media
-//! keys are taken from them by an editor.
+//! (`window-requests.clipboard-keys`, a terminal's), keep Ctrl or Alt with a key that types, which
+//! mean something there (Ctrl+K cuts the rest of a shell's line, Ctrl+W a word), from the editors and
+//! the dock alike (`Hearer::keeps`). The others, such as Ctrl+Tab and those with Super, are taken from
+//! them as from any view.
 //!
 //! What has the keyboard may ask for every key (`window-requests.every-key`): each chord then
 //! goes to it as if no one had intercepted it, but for the root's own Super chords, and
@@ -418,6 +419,18 @@ impl Embedding {
     }
 }
 
+impl Hearer {
+    /// Whether `press`, a chord one around it intercepts, is its own all the same: the one place that
+    /// decides what a terminal or a program's window keeps.
+    fn keeps(&self, press: KeyPress) -> bool {
+        let Modifiers {
+            ctrl, alt, logo, ..
+        } = press.modifiers;
+        let types = || (' '..='~').any(|typed| Key::unshifted(typed) == Some(press.key));
+        self.keeps_chords && ctrl != alt && !logo && types()
+    }
+}
+
 impl Intercepting {
     /// What `routed`, the deliveries one event of `window`'s made, become
     /// (`Embedding::hand_intercepted`), with the root's layer `compositor` and where a chord the
@@ -458,10 +471,14 @@ impl Intercepting {
                     let own = self.own.iter().any(|chord| chord.matches(press));
                     let asks =
                         |chords: &[KeyChord]| chords.iter().any(|chord| chord.matches(press));
-                    let by_asks = self.by.as_ref().is_some_and(|by| asks(&by.chords));
-                    let by_carries = by_asks && self.by.as_ref().is_some_and(|by| by.carries);
                     let keeps =
                         focus.keeps_chords && !press.modifiers.logo && !press.key.is_media();
+                    let by = self
+                        .by
+                        .as_ref()
+                        .filter(|_| !(keeps && is_ctrl_letter(press)));
+                    let by_asks = by.is_some_and(|by| asks(&by.chords));
+                    let by_carries = by_asks && by.is_some_and(|by| by.carries);
                     let mut editors = self.editors.iter().filter(|_| !keeps);
                     let editor = editors.position(|taking| asks(&taking.chords));
                     let (asked, asked_by) = match by_asks {

@@ -217,7 +217,8 @@ those around it. While the focus is on that screen itself or on a surface of the
 own (its palette, a dialog), the key goes to the focus in order, as if no one had
 intercepted it. A program window, and a view with `WindowRequests::clipboard_keys` (a
 terminal), keep the chords with Ctrl and Alt from the editors around them, and lose only
-those with Super and the media keys. With no view focused at all (the last document
+those with Super and the media keys. From the root's dock, which takes Ctrl+Tab, they keep Ctrl with a letter
+(Ctrl+W). With no view focused at all (the last document
 closed), a chord with Ctrl, Alt or Super goes to the session's screen, whose own shortcuts so work, and
 Tab goes into the root's dock, which takes the keyboard by it. A document with a focus-trapping layer open reports
 `WindowRequests::wants_keyboard` (projects/be3/guides/apps/framework.md, Views), so its host gives an app's view the focus
