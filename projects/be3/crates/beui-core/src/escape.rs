@@ -257,6 +257,7 @@ impl Document {
             };
             let to_host = space.to_host;
             let node = self.arena.get_as::<OverlayNode>(overlay);
+            let reach = space.reach(node.placement());
             let parent = std::iter::successors(layer.parent, |at| layers[*at].parent)
                 .find(|at| layers[*at].escapes)
                 .and_then(|at| layers[at].overlay)
@@ -279,7 +280,7 @@ impl Document {
             let floating = match (layer.kind, node.placement()) {
                 (LayerKind::Inert, _) => layer.shuts_out.and_then(|node| self.node_rect(node)),
                 // Presses on what it dims are its own.
-                (_, Placement::Edge(_)) if scrim.is_some() => Some(space.area()),
+                (_, Placement::Edge(_)) if scrim.is_some() => Some(to_host.inverse_rect(reach)),
                 _ => content,
             };
             let floating = floating
@@ -291,10 +292,10 @@ impl Document {
                 .fold(self.painting_bounds(paint), |bounds, rect| {
                     bounds.union(*rect)
                 });
-            let drawn = drawn.intersect(space.bounds);
+            let drawn = drawn.intersect(reach);
             let painted: Vec<Rect> = drawn.is_positive().then_some(drawn).into_iter().collect();
             let rect = match node.placement() {
-                Placement::Edge(_) => space.bounds,
+                Placement::Edge(_) => reach,
                 _ => drawn,
             };
             escaped.push(EscapedLayer {

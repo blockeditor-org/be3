@@ -1,5 +1,5 @@
 use super::*;
-use beui::{HostTransform, LayerSpace, PointerButton, Rect, WindowId};
+use beui::{HostTransform, LayerSpace, PointerButton, Rect, Sides, WindowId};
 
 const FRAME: Vec2 = Vec2::new(640.0, 420.0);
 const SPACE: LayerSpace = LayerSpace {
@@ -8,6 +8,7 @@ const SPACE: LayerSpace = LayerSpace {
         scale: Vec2::splat(1.0),
     },
     bounds: Rect::from_min_max(pos2(0.0, 0.0), pos2(960.0, 720.0)),
+    insets: Sides::ZERO,
     covered: false,
 };
 

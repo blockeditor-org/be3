@@ -95,6 +95,7 @@ struct ActionRun
 struct AnchorSpace
   1 to_host
   2 bounds
+  3 insets
 
 struct AnchoredPlacement
   1 parent

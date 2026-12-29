@@ -1055,6 +1055,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 scale: Vec2::splat(1.0),
             },
             bounds: Rect::from_min_size(Pos2::ZERO, Vec2::splat(4096.0)),
+            insets: Default::default(),
         });
         self.place();
         self.run();

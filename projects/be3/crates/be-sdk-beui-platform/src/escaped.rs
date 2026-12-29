@@ -6,6 +6,7 @@ use beui_core::context::Context;
 use beui_core::frame_output::EscapedOutput;
 use beui_types::Input;
 use beui_types::Pos2;
+use beui_types::Sides;
 use beui_types::WindowId;
 use beui_types::layer::{HostTransform, LayerEdge, LayerPlacement, LayerSpace};
 
@@ -32,6 +33,12 @@ pub(crate) fn set_space(
             scale: space.to_host.scale / ratio,
         },
         bounds: space.bounds,
+        insets: Sides::new(
+            space.insets.left,
+            space.insets.top,
+            space.insets.right,
+            space.insets.bottom,
+        ),
         covered,
     });
     if context.windows().layer_space(window) != space {

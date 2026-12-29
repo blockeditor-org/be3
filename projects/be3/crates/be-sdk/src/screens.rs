@@ -1002,7 +1002,7 @@ fn anchored_request(
                 origin: rect.min,
                 scale: Vec2::new(1.0, 1.0),
             },
-            bounds: space.bounds,
+            ..*space
         }),
         fit: false,
         shown: be_sdk_api::EditorShown::default(),

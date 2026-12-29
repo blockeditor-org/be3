@@ -76,6 +76,7 @@ fn what_opens_after_a_toast_covers_it_and_a_toast_comes_over_what_is_open() {
                 scale: Vec2::splat(1.0),
             },
             bounds: Rect::from_min_size(Pos2::ZERO, size),
+            insets: Default::default(),
             covered: false,
         };
         let space = leaves.then_some(space);
