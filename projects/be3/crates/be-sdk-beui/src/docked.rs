@@ -313,7 +313,10 @@ impl DockedTabs {
             .or_insert_with(beui::WindowId::next)
     }
 
+    /// The tab's window that shows what the editor itself opens, where its dock is joined in
+    /// another: the one that asked, else the one with the keyboard, else the first in sight.
     pub(crate) fn presenting(&self, host: &EditorHost) -> Option<beui::WindowId> {
+        self.revision.handle().track();
         let asking = self.asking.get();
         let link = self.link.borrow().clone()?;
         let hosted = link.watched.get()?.get()?;
@@ -901,6 +904,9 @@ impl DockHostLink for ProtocolLink {
         });
         let hosted = self.hosted();
         self.watched.set(Some(hosted));
+        if let Some(tabs) = self.tabs.upgrade() {
+            tabs.bump();
+        }
         let this = Weak::clone(&self.this);
         // Which tabs host a joined dock changes with what is declared.
         let declares = self.declares.handle();

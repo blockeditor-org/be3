@@ -59,7 +59,7 @@ fn a_presentation_offers_its_slide_templates_first() {
             block_type: TEMPLATE_TYPE,
             linked: false,
             name: None,
-            placed: false,
+            placed: None,
             at: None,
         }))]
     );

@@ -62,7 +62,7 @@ fn an_editor_inside_a_checkout_speaks_in_its_local_ids() {
                 block_type: TextContent::CONTENT_TYPE,
                 linked: false,
                 name: None,
-                placed: false,
+                placed: None,
                 at: None,
             }))),
         ],

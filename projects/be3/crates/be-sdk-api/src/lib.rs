@@ -525,7 +525,8 @@ pub mod types {
         pub text: String,
     }
 
-    /// A block chosen in a pick, and whether it was linked or placed. `name` is
+    /// A block chosen in a pick, whether it was there already (`linked`), and where the picker
+    /// put one it made, none where that is left to whoever asked (`placed`). `name` is
     /// the one it has already (linked, imported from a file, or typed for a new one); `at` is
     /// where the words it was found by are in it.
     #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
@@ -535,7 +536,7 @@ pub mod types {
         pub block_type: BlockTypeId,
         pub linked: bool,
         pub name: Option<String>,
-        pub placed: bool,
+        pub placed: Option<BlockParent>,
         pub at: Option<SearchLocation>,
     }
 

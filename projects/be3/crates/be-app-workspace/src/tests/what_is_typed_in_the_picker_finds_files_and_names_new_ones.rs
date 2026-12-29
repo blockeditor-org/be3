@@ -78,7 +78,7 @@ fn what_is_typed_in_the_picker_finds_files_and_names_new_ones() {
             block_type: SHOWN_TYPE,
             linked: true,
             name: Some(name.to_owned()),
-            placed: false,
+            placed: None,
             at,
         }))]
     };

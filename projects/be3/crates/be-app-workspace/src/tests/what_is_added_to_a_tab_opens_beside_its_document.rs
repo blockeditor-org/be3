@@ -25,7 +25,7 @@ fn what_is_added_to_a_tab_opens_beside_its_document() {
             block_type: SHOWN_TYPE,
             linked: true,
             name: Some("Chosen".to_owned()),
-            placed: false,
+            placed: None,
             at: None,
         })));
         fixture.settle();

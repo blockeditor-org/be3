@@ -46,7 +46,7 @@ fn a_folder_picked_is_made_empty_in_its_place_by_no_editor() {
             block_type: FolderContent::CONTENT_TYPE,
             linked: false,
             name: None,
-            placed: true,
+            placed: Some(BlockParent::Block(trips)),
             at: None,
         }))],
         "the pick is answered with it, to be named where it shows"
