@@ -144,6 +144,20 @@ impl BackSlideApi {
         })
     }
 
+    /// Whether the page goes back, let go already.
+    pub(crate) fn leaving(&self) -> bool {
+        (self.0.try_value()).is_some_and(|slide| slide.state.borrow().phase == Phase::Leaving)
+    }
+
+    /// Ends a going back that was let go already: its page has left. Whether there was one.
+    pub(crate) fn end(&self) -> bool {
+        let leaving = self.leaving();
+        if leaving {
+            untrack(|| self.0.value().gone());
+        }
+        leaving
+    }
+
     /// Calls off a going back that was let go already: the page comes back in from where it is.
     pub fn stay(&self) {
         untrack(|| self.0.value().stay());
