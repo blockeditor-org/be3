@@ -34,8 +34,9 @@ runs there, and it returns a future. What only changes something (`Operate`, `Cr
 `Command`: the worker holds it back, puts it back and lets it wait by looking into it. What the reader sees at
 once stays apart from what the worker keeps, as now.
 
-Four landings in this order, each by itself, about 1,400 lines without tests and locks. The lines are counted
-in be-host-stack on Dec 29, those put in from a draft for the first three. No frozen format changes.
+Four landings in this order, each by itself, about 1,400 lines without tests and locks. What goes was counted
+in be-host-stack on Dec 29; what is put in was tried for landing 2, drafted uncompiled for landing 3 and
+estimated for the others. No frozen format changes.
 Depends on: the storage steps of projects/be3/plans/freezing_block_types.md.
 
 1. **Commands and answers stay in memory.** About 240 lines go, and the 629 of the crate's `schema.lock`.
@@ -61,7 +62,7 @@ Depends on: the storage steps of projects/be3/plans/freezing_block_types.md.
      (`drain_outbox`, the arm of `RestoreUnsent`). No landing touches peer.rs, which is where most of theirs is.
 
 3. **A call to the server is one function.** About 620 lines go (1,240 now, 620 after, 100 of them what
-   carries a call), and some 40 in be-host-blocks and be-host-core.
+   carries a call), and by estimate 40 in be-host-blocks and be-host-core.
    - Goes: 18 of the `Command`s and the six enums within them (opening a push stays one until landing 4),
      `refuse_offline`, `served`, `needs_connection` and `asks_server_of`, their names in the other lists,
      `serve_command`, `members`, `share_link`, `invitations`, `contact` and `change_block_agent`, the functions
