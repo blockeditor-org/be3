@@ -26,7 +26,7 @@ impl StackState {
             CoreCommand::RestoreUnsent(block) => be_host_stack::restore_unsent(block),
             CoreCommand::DiscardUnsent { block, aside } => {
                 let listed = be_host_stack::unsent().into_iter().find(|unsent| {
-                    unsent.block == block && unsent.aside.map(crate::core_view::set_aside) == aside
+                    unsent.block == block && unsent.aside.map(be_host_stack::set_aside) == aside
                 });
                 if let Some(unsent) = listed {
                     be_host_stack::discard_unsent(block, unsent.aside);

@@ -116,9 +116,10 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.creating(block) || self.refs.creation_set_aside(block)
     }
 
-    /// Where the server has the block while a move of it is not taken (`Refs::moved_from`).
-    pub fn moved_from(&self, block: Uuid) -> Option<Option<BlockParent>> {
-        self.refs.moved_from(block)
+    /// Where the server has the block while a move of it is not taken, and where that was to go
+    /// (`Refs::moved`).
+    pub fn moved(&self, block: Uuid) -> Option<(Option<BlockParent>, BlockParent)> {
+        self.refs.moved(block)
     }
 
     /// The blocks whose moves wait in the outbox, each with where it came from.
@@ -901,7 +902,7 @@ impl<S: ObjectStore> Peer<S> {
                     Err(error) if self.out_of_reach(&error) => break,
                     Err(error) => outcomes.push(Drained::Failed {
                         block,
-                        why: error.to_string(),
+                        why: crate::Failure::from(error),
                     }),
                 }
                 continue;
@@ -924,7 +925,7 @@ impl<S: ObjectStore> Peer<S> {
                     Err(error) if self.out_of_reach(&error) => break,
                     Err(error) => Drained::Failed {
                         block,
-                        why: error.to_string(),
+                        why: crate::Failure::from(error),
                     },
                 };
                 if !matches!(outcome, Drained::Created { .. }) {
@@ -1006,7 +1007,7 @@ impl<S: ObjectStore> Peer<S> {
                     stopped.insert(block);
                     Drained::Failed {
                         block,
-                        why: error.to_string(),
+                        why: crate::Failure::from(error),
                     }
                 }
             };
@@ -1843,7 +1844,7 @@ impl<S: ObjectStore> Peer<S> {
                 Ok(Drained::Refused {
                     block,
                     code,
-                    restored: None,
+                    restored: Some(Restored::Dropped),
                 })
             }
             Some(op @ (Op::Move(_) | Op::Define(_))) => {

@@ -23,6 +23,8 @@ fn content_the_server_refuses_is_not_copied_nor_sent_again_until_an_edit_makes_i
     ));
     sends.stand(block, "told the seal was refused");
 
+    noticed("does not take");
+    be_host_base::notices::clear();
     let title = Uuid::from_u128(1);
     for text in ["one", "two"] {
         let (_, row) = Database::add_row([(title, DatabaseValue::String(text.into()))]);
@@ -30,7 +32,7 @@ fn content_the_server_refuses_is_not_copied_nor_sent_again_until_an_edit_makes_i
         sends.stand(block, "told the row's seal was refused");
     }
     let told = notices_about("does not take");
-    assert_eq!(told.len(), 1, "each refusal is told anew: {told:?}");
+    assert_eq!(told, [""; 0], "each refusal is told anew");
 
     editor.operate(Database::set_prefix("ROW"));
     wait_until("owes a seal for the shorter prefix", |shared| {

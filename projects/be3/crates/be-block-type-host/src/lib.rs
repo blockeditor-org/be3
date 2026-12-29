@@ -66,6 +66,14 @@ pub trait Host: Sized + 'static {
         misread: Misread,
     );
 
+    /// Tells the person what became of edits made to `block`, as `say` words it of its name.
+    fn tell(
+        peer: &Peer<Self::Store>,
+        shared: &Arc<Mutex<Self>>,
+        block: Uuid,
+        say: impl FnOnce(&str) -> String,
+    );
+
     /// Records what went wrong that no person caused.
     fn report(shared: &Arc<Mutex<Self>>, message: String);
 

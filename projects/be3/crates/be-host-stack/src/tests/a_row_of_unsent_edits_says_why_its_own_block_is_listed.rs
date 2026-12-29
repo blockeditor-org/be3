@@ -37,11 +37,11 @@ fn a_row_of_unsent_edits_says_why_its_own_block_is_listed() {
     let aside = |listed: &[UnsentBlock]| {
         let rows = crate::unsent_rows(listed, |_| None);
         assert_eq!(rows.len(), 1);
-        (rows[0].aside, rows[0].refused.is_some())
+        rows[0].aside
     };
     for held in [&note, &settings] {
-        assert_eq!(aside(&[held.clone(), folder.clone()]), (None, false));
-        assert_eq!(aside(&[folder.clone(), held.clone()]), (None, false));
+        assert_eq!(aside(&[held.clone(), folder.clone()]), None);
+        assert_eq!(aside(&[folder.clone(), held.clone()]), None);
     }
-    assert_eq!(aside(&[settings]), (refused, true));
+    assert_eq!(aside(&[settings]), refused);
 }

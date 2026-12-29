@@ -69,7 +69,7 @@ async fn nothing_is_sealed_by_a_log_that_stops_at_a_newer_builds_record() {
                 drained.iter().any(|outcome| matches!(
                     outcome,
                     Drained::Failed { block, why }
-                        if *block == waits && *why == ClientError::Newer(team).to_string()
+                        if *block == waits && matches!(**why, ClientError::Newer(of) if of == team)
                 )),
                 "{drained:?}"
             );

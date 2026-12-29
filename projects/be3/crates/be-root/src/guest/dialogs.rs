@@ -1311,38 +1311,19 @@ pub(super) fn edit_name(edit: &UnsentEdit) -> String {
 
 /// Why a block's edits went unsent, and how many never became a commit, in words.
 pub(super) fn edit_detail(edit: &UnsentEdit) -> String {
-    let why = match (&edit.aside, edit.offerable) {
-        (Some(SetAside::Refused(refusal)), _) => {
-            let why = match refusal {
-                Refusal::OverQuota => "it would go over a limit: restore it once there is room",
-                Refusal::Invalid => "it could not take it as it is",
-                Refusal::Policy => "your organization does not allow it",
-                Refusal::NotPermitted => "you may not make it there",
-                Refusal::Unexplained => "it would not say why",
-            };
-            format!("The server refused it: {why}")
-        }
-        (Some(SetAside::KeyOutdated), _) => {
-            "It was locked offline with a key someone who lost access may hold, so it was not sent".to_owned()
-        }
-        (Some(SetAside::Withheld), _) => {
-            "The server did not show who may see it now, so it could not be locked again: restore it later to send it".to_owned()
-        }
-        (Some(SetAside::Misplaced), _) => {
-            "It was locked offline under a folder it is not really in: discard it to go on editing".to_owned()
-        }
-        (Some(SetAside::Uncombined), _) => {
-            "It could not be combined with others' changes without counting some edits twice. Restoring it may not help: if this device still cannot tell which edits those are, it is set aside again".to_owned()
-        }
+    let why = match (edit.aside, edit.offerable) {
+        (Some(aside @ SetAside::Refused(_)), _) => format!("The server refused it: {}", aside.why()),
         (Some(SetAside::Entries), true) => {
             "Something written in it could not be sent: open it to send it again".to_owned()
         }
         (Some(SetAside::Entries), false) => {
             "Something written in it could not be sent, and you cannot write in it now".to_owned()
         }
-        (Some(SetAside::Damaged), _) => {
-            "A change to it is damaged on this device, so neither that nor what was changed since can be sent: discard those to go on. A file whose making is damaged is deleted".to_owned()
-        }
+        (Some(SetAside::Damaged), _) => format!(
+            "{}: discard those to go on. A file whose making is damaged is deleted",
+            sentence(SetAside::Damaged.why())
+        ),
+        (Some(aside), _) => sentence(aside.why()),
         (None, true) => "You can edit it again".to_owned(),
         (None, false) => "You cannot edit it now".to_owned(),
     };
@@ -1358,6 +1339,13 @@ pub(super) fn edit_detail(edit: &UnsentEdit) -> String {
         of(edit.entries, "unsent message", "unsent messages"),
     ];
     counted.into_iter().flatten().collect::<Vec<_>>().join(". ")
+}
+
+/// `said` as a sentence begins.
+fn sentence(said: &str) -> String {
+    let mut said = said.chars();
+    let first = said.next().into_iter().flat_map(char::to_uppercase);
+    first.chain(said).collect()
 }
 
 /// Whether restoring sends `edit` again: what was written in it only its app sends again, and what
