@@ -691,7 +691,7 @@ mod web {
             match (self.switches.press_focus.get(), self.takes_text()) {
                 (true, true) => mark(event, TYPED_INTO),
                 (true, false) => {}
-                (false, _) if marked(event, TYPED_INTO) => {}
+                (false, _) if marked(event, TYPED_INTO) || on_field(event) => {}
                 (false, _) => event.prevent_default(),
             }
             let mut done = self.pointer(event, PointerStage::Down);
@@ -1132,6 +1132,14 @@ mod web {
 
     fn marked(event: &web_sys::Event, mark: &str) -> bool {
         js_sys::Reflect::get(event, &mark.into()).is_ok_and(|held| held.is_truthy())
+    }
+
+    /// Whether `event` is on a field of the browser's own, which is no node's to mark.
+    fn on_field(event: &web_sys::Event) -> bool {
+        event
+            .target()
+            .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
+            .is_some_and(|target| target.matches("input, textarea").unwrap_or(false))
     }
 
     fn mark(event: &web_sys::Event, mark: &str) {
