@@ -43,7 +43,9 @@ only by adding to it:
   (projects/be3/guides/blocks/content_types.md, "The stored form").
   A struct keeps the fields a newer build gave it (`#[schema(unknown)]`), or says why it need not.
   One that is signed, sealed or written again by a build that would drop them is
-  `#[schema(gains_critical)]`: such a build then refuses it. One every build has to read, whatever a
+  `#[schema(gains_critical)]`: such a build then refuses it, but only where a field it gained is used,
+  as a field at its default is not written. A struct or a tuple always is, so a critical field of one
+  is an `Option`. One every build has to read, whatever a
   newer one put in it, is `#[schema(never_critical)]`. What the device keeps of a block (`KeptSummary`)
   keeps no unknown field, as a server's next word of the block replaces the rest: a field that a local
   account needs, whose device alone has it, is `#[schema(critical)]`, or an older build loses it.

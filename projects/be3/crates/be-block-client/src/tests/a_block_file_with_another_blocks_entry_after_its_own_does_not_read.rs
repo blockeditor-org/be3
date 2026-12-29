@@ -16,6 +16,7 @@ fn a_block_file_with_another_blocks_entry_after_its_own_does_not_read() {
         arrival: 0,
         said: None,
         signature: vec![0; 64],
+        rest: be_wasm_schema::Unknown::default(),
     };
     let file = |written_in: &[Uuid]| {
         crate::transfer::encode(vec![crate::transfer::SavedBlock {

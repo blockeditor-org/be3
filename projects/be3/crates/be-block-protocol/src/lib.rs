@@ -441,7 +441,7 @@ impl BlockSummary {
 /// log names, once that log reaches `head`. Clients seal its bytes too (`encode`: a pinned escrow
 /// key, an invitation's or a link's).
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, gains_critical)]
 pub struct EscrowKey {
     pub id: Uuid,
     pub epoch: u64,

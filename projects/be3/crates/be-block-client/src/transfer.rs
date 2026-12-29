@@ -18,7 +18,7 @@ const MAGIC: &[u8] = b"be3 block file\n";
 /// loss a person would notice, as an upload drops it, is `#[schema(critical)]`: that build then
 /// refuses the file.
 #[derive(Clone, Debug, PartialEq, Eq, be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, drops_unknown = "a file is written once")]
 pub struct SavedBlock {
     pub id: Uuid,
     pub block_type: Uuid,
@@ -37,7 +37,7 @@ pub struct SavedBlock {
 /// What a block file holds after its `MAGIC`: a block, then all that is inside it, each after its
 /// parent.
 #[derive(be_wasm_schema::Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, drops_unknown = "a file is written once")]
 struct BlockFile {
     blocks: Vec<SavedBlock>,
 }

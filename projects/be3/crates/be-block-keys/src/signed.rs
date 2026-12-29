@@ -13,8 +13,8 @@ use crate::{
 /// derives: signing takes only this, so what one variant says never reads as another's.
 ///
 /// Those that travel, or that hold a type that may gain a field, are kept as the bytes that were
-/// signed (`SignedBytes`), so they may gain fields: one that narrows what its statement gives is
-/// `#[schema(critical)]`, as in a `Record`. The others (`Escrow`, `LogEntry` and `LogHead`), their
+/// signed (`SignedBytes`), so they may gain fields: every one of an entry's is critical (`Record`),
+/// and of another's one that narrows what its statement gives. The others (`Escrow`, `LogEntry` and `LogHead`), their
 /// verifier makes again from what it holds: they keep their shape for good, and a new field is a
 /// new variant.
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
@@ -118,7 +118,7 @@ impl SigningPublic {
 /// hashed, as a build that knows only some of its fields would encode others.
 /// It never gains a field, as `Reduced` never does: an entry's hash covers its encoding.
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-#[schema(unfrozen)]
+#[schema(unfrozen, gains_critical)]
 pub struct SignedBytes {
     pub(crate) bytes: Vec<u8>,
     pub(crate) signature: Vec<u8>,

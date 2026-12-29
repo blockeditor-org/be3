@@ -789,6 +789,21 @@ impl Compare<'_> {
                     now.name
                 ));
             }
+            // Only a struct and a tuple are written also when all in them is as if missing.
+            let always_written = now.default.is_none()
+                && now.shape.as_ref().is_some_and(|shape| match self.new.resolve(shape) {
+                    Shape::Tuple(_) => true,
+                    Shape::Named(path) => {
+                        matches!(self.new.definitions.get(path), Some(Definition::Struct { .. }))
+                    }
+                    _ => false,
+                });
+            if fields && !now.retired && now.critical && always_written {
+                self.errors.push(format!(
+                    "{at}.{} was added and is critical, yet a struct or a tuple is always written, so an older build would refuse whatever a newer one writes: make it an Option, none where it says nothing",
+                    now.name
+                ));
+            }
         }
     }
 }
