@@ -234,7 +234,8 @@ pointer is over the files the list waits, so no row moves from under it.
 They ask for one as
 `open_block_via(view, VIEW_TYPE, session)`, and the shell shows it or puts it
 back as it was (`DockingLayout::put_back`). A phone's switcher lists the closed
-ones (`DockClosedTab`). Both list, and the shell opens, a closed tab without
+ones (`DockClosedTab`), and Ctrl+Shift+T opens the one closed last
+(`Workspace::reopen_closed`). Both list, and the shell opens, a closed tab without
 what is open elsewhere since (`Recent::listed_beside`), listed in a tab shown
 later, or deleted (`documents_there`).
 

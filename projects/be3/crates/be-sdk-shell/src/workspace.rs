@@ -937,6 +937,22 @@ impl Workspace {
         })
     }
 
+    /// Whether a tab was closed that opens again (`reopen_closed`).
+    pub fn has_closed(&self) -> bool {
+        self.closed.with(|closed| !closed.is_empty())
+    }
+
+    /// Opens the tab closed last as it was, with the keyboard in the document it showed.
+    pub fn reopen_closed(&self) {
+        let view = self.closed.with_untracked(|closed| {
+            let document = closed.first()?.first()?;
+            document.view.block()
+        });
+        if let Some(tab) = view.and_then(|view| self.show_recent(view)) {
+            self.layout().give_keyboard(&tab);
+        }
+    }
+
     /// Shows the document of a tab shown last whose view is `view`. One that is closed is opened
     /// as it was, with those of its documents that are listed with it (`closed`).
     fn show_recent(&self, view: Uuid) -> Option<TabId> {

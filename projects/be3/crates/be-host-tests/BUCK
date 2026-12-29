@@ -212,6 +212,7 @@ APPS = {
     "closing_the_window_right_after_an_edit_asks_nothing_once_it_is_saved": ["text"],
     "closing_the_window_with_a_change_unsaved_asks_and_discard_exits": ["text"],
     "creates_an_agent_in_a_personal_organization": [],
+    "ctrl_shift_t_opens_the_tab_closed_last_again": ["text"],
     "ctrl_tab_between_two_texts_hands_the_caret_to_the_text_shown": ["text"],
     "ctrl_tab_walks_the_workspace_tabs_while_an_editor_has_the_keyboard": ["text"],
     "double_clicking_a_text_in_the_files_goes_on_in_it": ["text"],
