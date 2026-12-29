@@ -257,8 +257,7 @@ impl DockedTabs {
 
     /// Measures each bar as long as it would be with room for all of it: what the dock hosting this
     /// one gives it where it has that room, known from the frame that declares the bar. A bar given
-    /// less is laid out in what it has (`BarPanel`), so its layout does not say. One of an editor
-    /// that shows its dock itself and only lends its bars is measured once the host holds it.
+    /// less is laid out in what it has (`BarPanel`), so its layout does not say.
     pub(crate) fn measure_bars(
         &self,
         document: &mut beui::native::Document,
@@ -271,15 +270,12 @@ impl DockedTabs {
             let unturned = link.unturned.get_untracked();
             link.leave_turned(document, Vec::new());
             for tab in link.bars() {
-                if !link.docked && !link.lends(tab) {
-                    continue;
-                }
-                let measured = beui::native::with_reactive_scope(document, || {
-                    link.panel(tab, None)?;
-                    link.panels.borrow().get(&tab)?.bar
-                })
-                .and_then(|bar| document.measure_node(context, bar, beui::Vec2::splat(BAR_ROOM)));
-                let Some((size, direction)) = measured.zip(link.bar_direction(tab)) else {
+                let measured = beui::native::with_reactive_scope(document, || link.bar_node(tab))
+                    .and_then(|(bar, along)| {
+                        let room = beui::Vec2::splat(BAR_ROOM);
+                        Some((document.measure_node(context, bar, room)?, along))
+                    });
+                let Some((size, direction)) = measured else {
                     continue;
                 };
                 let known = bodies.with_untracked(|bodies| bodies.get(&tab).copied());
@@ -470,8 +466,8 @@ struct ProtocolLink {
     declaring: OwnedSignal<bool>,
     saving: saved::Saving,
     menued: RefCell<Vec<ViewId>>,
-    /// The tabs the host last said it holds, none while it does not host the dock.
-    held: RefCell<Option<Vec<TabId>>>,
+    /// The tabs the host last said it holds.
+    held: RefCell<Vec<TabId>>,
     keys: RefCell<TabKeys>,
     /// What was last worked into the tree, and the tree then.
     worked: RefCell<Option<(DockSpec, Vec<DockTreeNode>)>>,
@@ -496,6 +492,13 @@ impl ProtocolLink {
         let declared = self.declared.borrow();
         let declared = declared.as_ref();
         declared.is_some_and(|declared| declared.bar(tab).is_some())
+    }
+
+    /// Whether `tab` is a bar of a dock that shows itself, which lends it to its host. That has a
+    /// panel only while the host shows it: a panel takes the bar from where it showed as it is
+    /// built.
+    fn lent(&self, tab: TabId) -> bool {
+        !self.docked && self.declares_bar(tab)
     }
 
     /// Whether `tab` is a tab, a dialog, a bar or an empty pane's body of what is declared.
@@ -690,13 +693,24 @@ impl ProtocolLink {
     }
 
     fn panel(&self, tab: TabId, window: Option<WindowHandle>) -> Option<NodeId> {
+        let bodies = self.bodies.borrow().clone()?;
+        let shows_lent = window.is_some() && self.lent(tab);
+        if shows_lent {
+            // One made to be measured by showed the bar only from when it was built.
+            let shown = |panel: &Panel| panel.window.is_some_and(|at| at.get_untracked().is_some());
+            let mut panels = self.panels.borrow_mut();
+            let measured = panels.get(&tab).is_some_and(|panel| !shown(panel));
+            let dropped = measured.then(|| panels.remove(&tab));
+            drop(panels);
+            drop(dropped);
+            bodies.shows.call((tab, true));
+        }
         if let Some(panel) = self.panels.borrow().get(&tab) {
             if let (Some(shown), Some(window)) = (panel.window, window) {
                 shown.set(Some(window));
             }
             return Some(panel.node);
         }
-        let bodies = self.bodies.borrow().clone()?;
         let scope = bodies.scope.child()?;
         let menu = DockTabMenu {
             tab,
@@ -791,6 +805,12 @@ impl ProtocolLink {
             && shown.get_untracked() == Some(window)
         {
             shown.set(None);
+            let bodies = self.bodies.borrow().clone();
+            if let Some(bodies) = bodies.filter(|_| self.lent(tab)) {
+                let left = self.panels.borrow_mut().remove(&tab);
+                drop(left);
+                bodies.shows.call((tab, false));
+            }
         }
     }
 
@@ -802,6 +822,24 @@ impl ProtocolLink {
         if self.unturned.with_untracked(|held| *held != unturned) {
             beui::native::with_reactive_scope(document, || self.unturned.set(unturned));
         }
+    }
+
+    /// What `bar` is measured by, and the direction that is laid out along. One the dock shows
+    /// itself, which it lends to the host, is measured there: a panel of it made for the host would
+    /// take it from where it shows, so that is not before the host holds it.
+    fn bar_node(&self, bar: TabId) -> Option<(NodeId, beui::Direction)> {
+        if !self.docked {
+            let bodies = self.bodies.borrow().clone()?;
+            if let Some(shown) = bodies.lent.call(bar) {
+                return Some(shown);
+            }
+            if !self.lends(bar) {
+                return None;
+            }
+        }
+        self.panel(bar, None)?;
+        let content = self.panels.borrow().get(&bar)?.bar?;
+        Some((content, self.bar_direction(bar)?))
     }
 
     /// Whether the host holds `bar`, which it shows.
@@ -843,14 +881,10 @@ impl ProtocolLink {
     }
 
     /// Drops the panels of the tabs the host let go of, now that it holds `held`, and of those no
-    /// longer declared. Its bars' go as the host lets go of the dock, which then shows them itself:
-    /// a panel shows a bar lent to the host only from when it is built. A tab the host has yet to
-    /// say it holds keeps its panel, whose body may show first, and so does one whose body hosts a
-    /// joined dock.
-    fn keep(&self, held: Option<Vec<TabId>>) {
-        let before = self.held.replace(held.clone());
-        let let_go = before.is_some() && held.is_none();
-        let (before, held) = (before.unwrap_or_default(), held.unwrap_or_default());
+    /// longer declared. A tab the host has yet to say it holds keeps its panel, whose body may show
+    /// first, and so does one whose body hosts a joined dock.
+    fn keep(&self, held: &[TabId]) {
+        let before = self.held.replace(held.to_vec());
         let hosts = match self.bodies.borrow().as_ref() {
             Some(bodies) => bodies.hosts.get_untracked(),
             None => Vec::new(),
@@ -860,11 +894,7 @@ impl ProtocolLink {
             panels
                 .keys()
                 .filter(|tab| !held.contains(tab) && !hosts.contains(tab))
-                .filter(|tab| {
-                    before.contains(tab)
-                        || !self.declares(**tab)
-                        || (let_go && self.declares_bar(**tab))
-                })
+                .filter(|tab| before.contains(tab) || !self.declares(**tab))
                 .copied()
                 .collect()
         };
@@ -995,7 +1025,7 @@ impl DockHostLink for ProtocolLink {
             declares.track();
             let held = hosted.with(|hosted| hosted.as_ref().map(|hosted| hosted.tabs.clone()));
             if let Some(link) = this.upgrade() {
-                untrack(|| link.keep(held.clone()));
+                untrack(|| link.keep(held.as_deref().unwrap_or_default()));
                 if let Some(docked) = link.tabs.upgrade() {
                     let kept = held.as_deref().map(|held| link.kept_tabs(held));
                     docked.heard_hosted(kept);
