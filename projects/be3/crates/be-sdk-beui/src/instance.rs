@@ -6,6 +6,7 @@ use std::marker::PhantomData;
 use std::rc::Rc;
 
 use be_lib_stable_hash::HashMap;
+use be_sdk::surface::Surface;
 use be_sdk::{
     Artifact, EditorHost, EditorInstanceId, HostView, Opening, ParentView, View as ShownView,
     ViewHandler, ViewPlacement,
@@ -16,7 +17,7 @@ use beui::native::Document;
 use beui::reactive::{NodeId, RenderFn, Scope};
 use beui::styled::WindowHandle;
 
-use crate::beui_frame::{self, BeuiFrame, FrameBar, FrameChrome};
+use crate::beui_frame::{BeuiFrame, FrameBar, FrameChrome};
 use crate::dialogs::{AppDialog, DialogControl, SettingsDialog};
 use crate::docked::{DockedTabBody, DockedTabs};
 use crate::export::{ExportDialog, ExporterSettings, keep_made, missing, named};
@@ -468,17 +469,10 @@ fn shows_through(editor: Editor) -> bool {
     editor.placed_content().current().is_some()
 }
 
-fn steer(document: &mut Document, control: Option<DialogControl>, host: &EditorHost, view: &View) {
-    let Some(control) = control else {
-        return;
-    };
-    let dismissed = host.take_dismiss_request();
-    beui::native::with_reactive_scope(document, || {
-        control.frame(view.spec.dialog);
-        if dismissed {
-            control.dismiss();
-        }
-    });
+fn steer(document: &mut Document, control: Option<DialogControl>, view: &View) {
+    if let Some(control) = control {
+        beui::native::with_reactive_scope(document, || control.frame(view.spec.dialog));
+    }
 }
 
 fn measured(
@@ -578,7 +572,7 @@ impl<A: BeuiRoot> Shown for Parts<A> {
             preview, chrome, ..
         } = &self.shows
         else {
-            steer(document, self.dialog_control.get(), &self.host, view);
+            steer(document, self.dialog_control.get(), view);
             return take_turn(self.editor, document);
         };
         match view.placement {
@@ -590,15 +584,6 @@ impl<A: BeuiRoot> Shown for Parts<A> {
                     closable: spec.content.is_some(),
                     docked: view.docked,
                 });
-                let picks = self.host.take_menu_picks(be_sdk::ViewId::MAIN);
-                if !picks.is_empty() {
-                    let menu = chrome.menu();
-                    beui::native::with_reactive_scope(document, || {
-                        for id in &picks {
-                            beui_frame::run_menu_pick(&menu, id);
-                        }
-                    });
-                }
                 take_turn(self.editor, document);
             }
             ViewPlacement::Parent(ParentView::Preview) => take_turn(preview.editor(), document),
@@ -631,7 +616,7 @@ impl<A: BeuiRoot> Shown for Parts<A> {
             ViewPlacement::Parent(ParentView::Main) => {
                 let (report, exit) = self.frame_report(chrome, view, context, document, window);
                 if exit {
-                    self.host.leave_frame();
+                    Surface::of(self.host.clone()).leave_frame();
                 }
                 Report {
                     loading: self.main_loads.loading(document, window),

@@ -332,7 +332,7 @@ impl EditorCore {
         live
     }
 
-    pub fn view_content(&self) -> Option<LiveContent<EditorViewContent>> {
+    pub(crate) fn view_content(&self) -> Option<LiveContent<EditorViewContent>> {
         self.0
             .host
             .view_block()
@@ -536,7 +536,7 @@ impl EditorCore {
         self.0.host.keep_fitted(area);
     }
 
-    pub fn fit_view(&self) {
+    pub(crate) fn fit_view(&self) {
         self.0.host.fit_view();
     }
 

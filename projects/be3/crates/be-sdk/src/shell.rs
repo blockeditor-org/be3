@@ -1,6 +1,7 @@
 use be_sdk_api::blocks::{ArtifactAction, BlockCommand};
-use be_sdk_api::{AccessLevel, BlockMute, Failure, Focus, HostContact, LinkAdmits, NotifyMode, SecretText, ShareLink};
+use be_sdk_api::{AccessLevel, BlockMute, Failure, ChildId, Focus, HostContact, LinkAdmits, NotifyMode, SecretText, ShareLink};
 use be_sdk_api::host_services::guest as host_services;
+use be_sdk_api::shell_types::ShellMessage;
 use be_sdk_api::debug::debug::guest as debug;
 use uuid::Uuid;
 
@@ -114,5 +115,17 @@ impl Shell {
     /// Closes the editor of `block_id`.
     pub fn close(&self, block_id: Uuid) {
         self.0.command(block_id, BlockCommand::CloseEditor);
+    }
+
+    pub fn dismiss_child(&self, child: ChildId) {
+        self.0.tell(ShellMessage::DismissChild(child));
+        self.0.changed();
+    }
+
+    /// The person asked to close this child, as closing its tab. The host closes a program
+    /// window and does nothing yet for any other child.
+    pub fn close_child(&self, child: ChildId) {
+        self.0.tell(ShellMessage::CloseChild(child));
+        self.0.changed();
     }
 }

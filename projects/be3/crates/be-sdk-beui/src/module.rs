@@ -3,6 +3,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::drags::Drags;
+use be_sdk::surface::Surface;
 use be_sdk::{EditorHost, EditorInstanceId, ViewHandler, ViewRef};
 use be_sdk_beui_platform_api::{Report, View, Views};
 use beui::WindowId;
@@ -229,7 +230,7 @@ impl beui::native::Program for ModuleProgram {
                 continue;
             };
             let size = context.windows().size(window).unwrap_or_default();
-            let report = shown.host().in_view(be_sdk::View::window(id.view), || {
+            let report = Surface::of(shown.host().clone()).in_view(be_sdk::View::window(id.view), || {
                 shown.floated(document, window, size)
             });
             views.report(id, report);

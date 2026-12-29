@@ -4,6 +4,7 @@ use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
 use be_lib_window_system::platform::PlatformHandle;
 use be_sdk::EditorHost;
+use be_sdk::surface::Surface;
 use be_sdk::accesskit::TreeUpdate;
 
 /// The host of the editor whose view last took input, as beui's platform.
@@ -15,7 +16,7 @@ impl PlatformHandle for HostPlatform<'_> {
         let Some(host) = self.0 else {
             return;
         };
-        let copying = host.copying();
+        let copying = Surface::of(host.clone()).copying();
         clip.rendered(move |items| {
             if !items.is_empty() {
                 copying.copied(items);
