@@ -15,7 +15,7 @@ use be_block_content::{Along, BlockContent, BlockMetadata, MY_FILES, NAME, Root}
 use be_block_graph::{Access, BlockParent};
 use be_block_keys::RecoveryPhrase;
 use be_block_protocol::{OrganizationKind, OrganizationRole};
-use be_block_store::{FileStore, MemoryStore};
+use be_block_store::{FileStore, MemoryStore, ObjectStore};
 use be_lib_parts::ChunkerConfig;
 use be_server::store::codes::{CodePurpose, CodeRequest};
 use be_server::{
@@ -37,25 +37,30 @@ const CLIENT: u64 = 0x6672_6f7a_656e;
 /// A snapshot of the scene (`scene.rs`), made here, with its files zipped.
 pub fn frozen(name: &str) -> Result<(Snapshot, Vec<u8>), String> {
     let root = std::env::temp_dir().join(format!("be-freeze-{}", Uuid::new_v4()));
-    let [data, device, backup] = ["data", "device", "backup"].map(|part| root.join(part));
-    let frozen = freeze(name, &data, &device, &backup);
+    let [data, device, local, backup] =
+        ["data", "device", "local", "backup"].map(|part| root.join(part));
+    let frozen = freeze(name, &data, &device, &local, &backup);
     let _ = fs::remove_dir_all(&root);
     frozen
 }
 
-/// Makes the scene on a server of its own with its data in `data` and one device's in `device`,
-/// and answers what opens it, with the zip of both and of a backup of the server's.
+/// Makes the scene on a server of its own with its data in `data`, one device's in `device` and a
+/// local account's in `local`, and answers what opens it, with the zip of them and of a backup of the
+/// server's.
 fn freeze(
     name: &str,
     data: &Path,
     device: &Path,
+    local: &Path,
     target: &Path,
 ) -> Result<(Snapshot, Vec<u8>), String> {
     let mut snapshot = tokio::runtime::Runtime::new()
         .map_err(text)?
-        .block_on(serve_scene(data, device))?;
+        .block_on(serve_scene(data, device, local))?;
     settle(&data.join("metadata.sqlite"))?;
-    settle(&device.join(scene::DEVICE_REFS))?;
+    for kept in [device, local] {
+        settle(&kept.join(scene::DEVICE_REFS))?;
+    }
 
     let backup_key = BackupKey::generate();
     snapshot.name = kept(name);
@@ -78,6 +83,7 @@ fn freeze(
     let mut archive = zip::ZipWriter::new(Cursor::new(Vec::new()));
     pack(&mut archive, data, "data")?;
     pack(&mut archive, device, "device")?;
+    pack(&mut archive, local, "local")?;
     let backup = format!("databases/{}", report.snapshot);
     add(
         &mut archive,
@@ -93,7 +99,7 @@ fn kept(value: impl Display) -> &'static str {
     value.to_string().leak()
 }
 
-async fn serve_scene(data: &Path, device: &Path) -> Result<Snapshot, String> {
+async fn serve_scene(data: &Path, device: &Path, local: &Path) -> Result<Snapshot, String> {
     be_server::ServerStore::open(data).map_err(text)?;
     let listener = TcpListener::bind("127.0.0.1:0").await.map_err(text)?;
     let url = format!("http://{}", listener.local_addr().map_err(text)?);
@@ -104,7 +110,7 @@ async fn serve_scene(data: &Path, device: &Path) -> Result<Snapshot, String> {
         ServerConfig::OPEN,
         stopped,
     ));
-    let written = write_scene(&url, data, device).await;
+    let written = write_scene(&url, data, device, local).await;
     let _ = stop.send(());
     match tokio::time::timeout(Duration::from_secs(10), server).await {
         Ok(ended) => ended.map_err(text)?.map_err(text)?,
@@ -175,7 +181,7 @@ async fn text_block(peer: &Peer<MemoryStore>, parent: Uuid, body: &str) -> Resul
 }
 
 async fn folder(
-    peer: &Peer<MemoryStore>,
+    peer: &Peer<impl ObjectStore>,
     parent: BlockParent,
     name: &str,
     content_type: Uuid,
@@ -194,7 +200,7 @@ async fn folder(
         .id)
 }
 
-async fn fill(peer: &Peer<MemoryStore>, block: Uuid, children: &[Uuid]) -> Result<(), String> {
+async fn fill(peer: &Peer<impl ObjectStore>, block: Uuid, children: &[Uuid]) -> Result<(), String> {
     let mut content = FolderContent::default();
     for child in children {
         let add = content.root().add(*child);
@@ -338,11 +344,79 @@ async fn write_device(
     Ok((away, new))
 }
 
+/// What a local account has in `kept`: all of it is there.
+pub(crate) fn local_peer(
+    kept: &Path,
+    account: Uuid,
+    organization: Uuid,
+    phrase: &RecoveryPhrase,
+) -> Result<Peer<FileStore>, String> {
+    let refs = RefsDb::open(kept.join(scene::DEVICE_REFS)).map_err(text)?;
+    let objects = FileStore::open(kept.join(scene::DEVICE_OBJECTS)).map_err(text)?;
+    let config = PeerConfig::new("", phrase.secret(), Credentials::Header).refs(refs);
+    Peer::local(config, account, organization, objects).map_err(text)
+}
+
+struct Local {
+    account: Uuid,
+    organization: Uuid,
+    phrase: RecoveryPhrase,
+    workspace: Uuid,
+    folder: Uuid,
+    note: Uuid,
+}
+
+/// Makes a local account in `kept`: a workspace with a folder in it, and a note saved twice, named,
+/// moved from the one into the other, and with entries in its log.
+async fn write_local(kept: &Path) -> Result<Local, String> {
+    let (account, organization) = (Uuid::new_v4(), Uuid::new_v4());
+    let phrase = RecoveryPhrase::generate();
+    let peer = local_peer(kept, account, organization, &phrase)?;
+    let (root, named) = (BlockParent::Root, scene::LOCAL);
+    let workspace = folder(&peer, root, named, WorkspaceContent::CONTENT_TYPE, None).await?;
+    let (within, named) = (BlockParent::Block(workspace), scene::LOCAL_FOLDER);
+    let garden = folder(&peer, within, named, FolderContent::CONTENT_TYPE, None).await?;
+    let note = peer.create::<TextContent>(within).await.map_err(text)?;
+    let mut head = None;
+    for saved in scene::LOCAL_NOTE {
+        let saved = peer.save(note, &TextBlock::of(saved), head).await;
+        head = saved.map_err(text)?.published();
+    }
+    peer.define(note, |metadata| {
+        metadata.insert(&NAME, &scene::LOCAL_NAME.to_owned());
+    })
+    .await
+    .map_err(text)?;
+    fill(&peer, garden, &[note]).await?;
+    fill(&peer, workspace, &[garden]).await?;
+    peer.keep_move(note, BlockParent::Block(garden))
+        .map_err(text)?;
+    for said in scene::LOCAL_LOG {
+        peer.append(note, scene::DEVICE_APP, said.as_bytes(), Along::default())
+            .await
+            .map_err(text)?;
+    }
+    peer.write_waiting().map_err(text)?;
+    Ok(Local {
+        account,
+        organization,
+        phrase,
+        workspace,
+        folder: garden,
+        note,
+    })
+}
+
 fn card(peer: &Peer<MemoryStore>, name: &str, email: &str) -> be_block_keys::ContactCard {
     be_block_client::contacts::card(peer.account(), peer.keys().identity(), name, email)
 }
 
-async fn write_scene(url: &str, data: &Path, device: &Path) -> Result<Snapshot, String> {
+async fn write_scene(
+    url: &str,
+    data: &Path,
+    device: &Path,
+    local: &Path,
+) -> Result<Snapshot, String> {
     let socket = be_block_client::socket_url(url);
     let owner_phrase = RecoveryPhrase::generate();
     let owner = Peer::connect(
@@ -725,6 +799,7 @@ async fn write_scene(url: &str, data: &Path, device: &Path) -> Result<Snapshot, 
         .ok_or("a save after the rotation was rejected")?;
     set_policies(&owner).await?;
     let (away, away_new) = write_device(&socket, &owner, device, team, notes).await?;
+    let local = write_local(local).await?;
 
     let owner_personal = reopen(&socket, &owner, personal, ChunkerConfig::DEFAULT).await?;
     let friend_phrase = RecoveryPhrase::generate();
@@ -909,6 +984,12 @@ async fn write_scene(url: &str, data: &Path, device: &Path) -> Result<Snapshot, 
         plan: kept(plan),
         away: kept(away),
         away_new: kept(away_new),
+        local_account: kept(local.account),
+        local_organization: kept(local.organization),
+        local_phrase: kept(local.phrase),
+        local_workspace: kept(local.workspace),
+        local_folder: kept(local.folder),
+        local_note: kept(local.note),
         personal_files: kept(personal_files),
         holiday: kept(holiday),
         holiday_note: kept(holiday_note),

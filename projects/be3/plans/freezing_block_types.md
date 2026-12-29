@@ -64,7 +64,7 @@ not survive one. projects/be3/guides/frozen_formats.md says how a format is froz
 
 1. **What holds it.** `refs::row` asserts that what it writes is frozen, but for the tables under "Not
    frozen", and `MetaKey::new` does (it takes freezing `Thumbhash`, `Artifact`, `DeletedFrom`,
-   `BlockRef` and `TagColor`). The snapshot of step 3 has a second device, of a local account.
+   `BlockRef` and `TagColor`).
    Depends on: for the asserts, the marking of step 3.
 
 2. **The warning.** A block of an unfrozen type shows a standing badge that it may not survive an
