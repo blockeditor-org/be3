@@ -90,7 +90,7 @@ pub fn publish<W: Watched>(value: &W::Value) {
     publish_encoded(W::OPEN, bytes);
 }
 
-/// Publishes `bytes` on the watch `open`, encoded as it is told it: what another process
+/// Publishes `bytes` on the watch `open`, encoded as it is told: what another process
 /// published, which reaches here as it was encoded there (`be3:stack`'s `publish`).
 pub fn publish_encoded(open: MethodId, bytes: Vec<u8>) {
     let changed = with_store(|store| {

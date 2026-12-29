@@ -3119,8 +3119,8 @@ pub mod shell {
         /// What the host says of an editor (`editor-context`) each time it differs from what the
         /// editor last heard, the context it opened with first.
         fn editor_context() -> Watch<EditorContext>;
-        /// What happens around an editor: everything that happened since the last
-        /// took it in, in order, but for what a later event
+        /// What happens around an editor: everything that happened since it last
+        /// took some in, in order, but for what a later event
         /// replaces while it waits (`editor-event.queue`). An editor asked to do
         /// something (`commit-creation`, `regenerate-artifact`) answers with a call
         /// once it did, and may read on meanwhile: only closing, or dropping this,
