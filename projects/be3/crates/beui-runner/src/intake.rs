@@ -505,6 +505,7 @@ impl Intake {
                 events.push(Event::PointersCancelled);
             }
             Input::Focus(focused) => events.push(Event::Focus(focused)),
+            Input::FocusVisible(visible) => events.push(Event::FocusVisible(visible)),
             Input::PointerUnlocked => events.push(Event::PointerUnlocked),
             Input::InterceptedKey {
                 key,
@@ -679,6 +680,7 @@ pub(crate) fn ends_something(incoming: &Incoming) -> bool {
 fn input_ends(input: &Input) -> bool {
     match input {
         Input::Focus(_)
+        | Input::FocusVisible(_)
         | Input::Modifiers(_)
         | Input::Text(_)
         | Input::Paste(_)
@@ -703,6 +705,7 @@ fn input_ends(input: &Input) -> bool {
 pub(crate) fn event_ends_something(event: &Event) -> bool {
     match event {
         Event::Focus(_)
+        | Event::FocusVisible(_)
         | Event::WindowFocused(..)
         | Event::Modifiers(_)
         | Event::Text(_)

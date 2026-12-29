@@ -252,7 +252,8 @@ pub(super) fn route(
             | Event::Ime(_)
             | Event::Modifiers(_)
             | Event::PointerMotion(_)
-            | Event::Focus(_) => deliver(focused, Forwarded::Input(event.clone())),
+            | Event::Focus(_)
+            | Event::FocusVisible(_) => deliver(focused, Forwarded::Input(event.clone())),
             _ => {}
         }
         // A held gesture whose end will not come: the window lost the keyboard or the pointer.

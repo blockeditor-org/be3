@@ -154,6 +154,7 @@ fn said(input: &Input) -> String {
             | ImeEvent::SetSelection { .. },
         )
         | Input::Focus(_)
+        | Input::FocusVisible(_)
         | Input::Modifiers(_)
         | Input::PointerLeft
         | Input::PointersCancelled

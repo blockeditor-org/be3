@@ -339,6 +339,8 @@ pub use be_lib_ui_types::files::{DroppedFile, FileSource};
 #[derive(Clone, PartialEq, Debug)]
 pub enum Event {
     Focus(bool),
+    /// Whether the focus shows its ring (`Input::FocusVisible`).
+    FocusVisible(bool),
     Modifiers(Modifiers),
     Key {
         press: KeyPress,
