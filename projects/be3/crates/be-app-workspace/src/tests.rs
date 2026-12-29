@@ -533,13 +533,15 @@ fn kept_recent(fixture: &mut Fixture) -> be_sdk_beui::Recent {
 
 /// The blocks of each tab shown last.
 fn recent(fixture: &mut Fixture) -> Vec<Vec<Uuid>> {
-    let tabs = kept_recent(fixture).0.into_iter();
+    let kept = kept_recent(fixture);
+    let tabs = kept.open.into_iter().chain(kept.closed);
     tabs.map(|tab| tab.documents.iter().map(|held| held.block).collect())
         .collect()
 }
 
 fn view_of(fixture: &mut Fixture, block: Uuid) -> Uuid {
-    let tabs = kept_recent(fixture).0.into_iter();
+    let kept = kept_recent(fixture);
+    let tabs = kept.open.into_iter().chain(kept.closed);
     let mut documents = tabs.flat_map(|tab| tab.documents);
     let held = documents.find(|held| held.block == block);
     held.and_then(|held| held.view.block())

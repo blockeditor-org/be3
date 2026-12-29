@@ -227,7 +227,11 @@ kept (the text app's scroll position and caret) survives going back on a phone
 or a restart. The views of a tab pushed off the end are detached.
 
 The files list them first, 5 of them, all once zoomed into Recent, reading the
-view state of the block their own view is in. They ask for one as
+view state of the block their own view is in: on a phone all of them, and
+elsewhere the closed ones, since the tab bar beside the files shows the others
+and the files then stay still as tabs are opened and switched between. While a
+pointer is over the files the list waits, so no row moves from under it.
+They ask for one as
 `open_block_via(view, VIEW_TYPE, session)`, and the shell shows it or puts it
 back as it was (`DockingLayout::put_back`), without what is open elsewhere
 since. A phone's switcher lists the closed ones (`DockClosedTab`).
