@@ -6,7 +6,7 @@ use super::*;
 /// on its clock, which the root pins to its host's frame clock, from `shown_at`, the host's
 /// time it opened at, to `revert-at`, when the host reverts them itself; reaching it, it closes
 /// answering not kept, a courtesy the host does not wait for. Escape and a press on the scrim
-/// revert at once, as be-host's prompt does (`Presented`).
+/// revert at once.
 #[component]
 pub(super) fn KeepDisplayDialog(
     asked: DisplayQuestion,
@@ -32,27 +32,25 @@ pub(super) fn KeepDisplayDialog(
         seconds => format!("Reverting in {seconds} seconds."),
     });
     view! {
-        <Frame width=Length::FILL>
-            <DialogBody
-                kind=DialogKind::Alert
-                title=KEEP_DISPLAY_TITLE
-                actions={vec![
-                    DialogAction::primary("Keep", move || done.call(Closed::Kept(round))),
-                    DialogAction::cancel("Revert"),
-                ]}
-                on_dismiss={move || done.call(Closed::Reverted(round))}
-            >
-                <DialogMessage text="Otherwise the display goes back to how it was." />
-                <Text>{countdown}</Text>
-            </DialogBody>
-        </Frame>
+        <Dialog
+            open=true
+            kind=DialogKind::Alert
+            title=KEEP_DISPLAY_TITLE
+            actions={vec![
+                DialogAction::primary("Keep", move || done.call(Closed::Kept(round))),
+                DialogAction::cancel("Revert"),
+            ]}
+            on_dismiss={move || done.call(Closed::Reverted(round))}
+        >
+            <DialogMessage text="Otherwise the display goes back to how it was." />
+            <Text>{countdown}</Text>
+        </Dialog>
     }
 }
 
 /// The list of the block stack's unsent edits, as `core` shows them: each block's name and why
 /// its edits were set aside, with Restore, which sends them again, and Discard, which asks
-/// first, in the list's place. A block that leaves the list takes its question with it. Escape
-/// cancels the question, or else closes the list.
+/// first, over the list. A block that leaves the list takes its question with it.
 #[component]
 pub(super) fn UnsentDialog(core: Signal<RootView>, done: Callback<Closed>) -> NodeId {
     // A memo per area of the core's view: this one changes only when the unsent edits do.
@@ -78,85 +76,66 @@ pub(super) fn UnsentDialog(core: Signal<RootView>, done: Callback<Closed>) -> No
         }
         discarding.set(None);
     };
-    on_key(
-        KeyAt::Node(component_node()),
-        KeyPhase::Bubble,
-        KeyReveal::Focus,
-        move |event| {
-            let closes = event
-                .press()
-                .is_some_and(|press| press.pressed && !press.repeat && press.key == Key::Escape);
-            if closes {
-                match asks.get_untracked() {
-                    true => discarding.set(None),
-                    false => done.call(Closed::Dismissed),
-                }
-            }
-            closes
-        },
-    );
     view! {
-        <Frame width=Length::FILL>
-            <Show
-                value={asks}
-                fallback={move || view! {
-                    <DialogBody
-                        title=UNSENT_TITLE
-                        actions={vec![DialogAction::cancel("Close")]}
-                        on_dismiss={move || done.call(Closed::Dismissed)}
-                    >
-                        <List spacing=Space::Md>
-                            <Text style=TextStyle::CAPTION>
-                                "These edits were made on this device but could not be sent: you can no longer edit these blocks, the server refused them, it did not show who may see them now, or a change is damaged. They stay here until you restore or discard them. Restore sends them again: an edit waiting on the server sends once the server shows who may see its block."
-                            </Text>
-                            <ForEach
-                                value={edits}
-                                key={|edit: &UnsentEdit| edit.block}
-                                fallback={|| view! {
-                                    <EmptyState title="No unsent edits." />
-                                }}
-                            >|edit: ReadSignal<UnsentEdit>| {
-                                let block = edit.with_untracked(|edit| edit.block);
-                                let name = create_memo(move || edit.with(edit_name));
-                                let detail = create_memo(move || edit.with(edit_detail));
-                                view! {
-                                    <List
-                                        direction=Direction::Horizontal
-                                        align=Align::Center
-                                        spacing=Space::Md
-                                    >
-                                        <ListItem grow=1.0>
-                                            <List spacing=Space::Xs2>
-                                                <Text>{name}</Text>
-                                                <Text style=TextStyle::CAPTION>{detail}</Text>
-                                            </List>
-                                        </ListItem>
-                                        <Toolbar label="Unsent edits">||
-                                            <Button
-                                                label="Restore"
-                                                role=ButtonRole::Primary
-                                                disabled={move || edit.with(|edit| !restorable(edit))}
-                                                @test_id={format!("unsent.{block}.restore")}
-                                                on_click={move || ask_core(CoreCommand::RestoreUnsent(block))}
-                                            />
-                                            <Button
-                                                icon_only=true
-                                                glyph=ICON_TRASH
-                                                label="Discard"
-                                                @test_id={format!("unsent.{block}.discard")}
-                                                on_click={move || discarding.set(Some(block))}
-                                            />
-                                        </Toolbar>
+        <Dialog
+            open=true
+            size=DialogSize::Large
+            title=UNSENT_TITLE
+            actions={vec![DialogAction::cancel("Close")]}
+            on_dismiss={move || done.call(Closed::Dismissed)}
+        >
+            <List spacing=Space::None>
+                <List spacing=Space::Md>
+                    <Text style=TextStyle::CAPTION>
+                        "These edits were made on this device but could not be sent: you can no longer edit these blocks, the server refused them, it did not show who may see them now, or a change is damaged. They stay here until you restore or discard them. Restore sends them again: an edit waiting on the server sends once the server shows who may see its block."
+                    </Text>
+                    <ForEach
+                        value={edits}
+                        key={|edit: &UnsentEdit| edit.block}
+                        fallback={|| view! {
+                            <EmptyState title="No unsent edits." />
+                        }}
+                    >|edit: ReadSignal<UnsentEdit>| {
+                        let block = edit.with_untracked(|edit| edit.block);
+                        let name = create_memo(move || edit.with(edit_name));
+                        let detail = create_memo(move || edit.with(edit_detail));
+                        view! {
+                            <List
+                                direction=Direction::Horizontal
+                                align=Align::Center
+                                spacing=Space::Md
+                            >
+                                <ListItem grow=1.0>
+                                    <List spacing=Space::Xs2>
+                                        <Text>{name}</Text>
+                                        <Text style=TextStyle::CAPTION>{detail}</Text>
                                     </List>
-                                }
-                            }</ForEach>
-                        </List>
-                    </DialogBody>
-                }}
-            >
-                <DialogBody
+                                </ListItem>
+                                <Toolbar label="Unsent edits">||
+                                    <Button
+                                        label="Restore"
+                                        role=ButtonRole::Primary
+                                        disabled={move || edit.with(|edit| !restorable(edit))}
+                                        @test_id={format!("unsent.{block}.restore")}
+                                        on_click={move || ask_core(CoreCommand::RestoreUnsent(block))}
+                                    />
+                                    <Button
+                                        icon_only=true
+                                        glyph=ICON_TRASH
+                                        label="Discard"
+                                        @test_id={format!("unsent.{block}.discard")}
+                                        on_click={move || discarding.set(Some(block))}
+                                    />
+                                </Toolbar>
+                            </List>
+                        }
+                    }</ForEach>
+                </List>
+                <Dialog
+                    open={asks}
                     kind=DialogKind::Alert
                     title=DISCARD_UNSENT_TITLE
+                    id="host.unsent.discard"
                     actions={vec![
                         DialogAction::destructive("Discard", discard),
                         DialogAction::cancel("Keep"),
@@ -164,9 +143,9 @@ pub(super) fn UnsentDialog(core: Signal<RootView>, done: Callback<Closed>) -> No
                     on_dismiss={move || discarding.set(None)}
                 >
                     <DialogMessage text={question} />
-                </DialogBody>
-            </Show>
-        </Frame>
+                </Dialog>
+            </List>
+        </Dialog>
     }
 }
 
@@ -211,26 +190,25 @@ pub(super) fn PairingDialog(core: Signal<RootView>, id: u64, done: Callback<Clos
         }
     };
     view! {
-        <Frame width=Length::FILL>
-            <DialogBody
-                kind=DialogKind::Alert
-                title=PAIRING_TITLE
-                actions={vec![
-                    DialogAction::primary("Approve", approve).disabled(cannot),
-                    DialogAction::cancel("Ignore"),
-                ]}
-                on_dismiss={move || done.call(Closed::Dismissed)}
-            >
-                <DialogMessage text={lead} />
-                <TextInput
-                    value={code}
-                    label="Code"
-                    placeholder="XXXX-XXXX"
-                    on_submit={move |_: String| approve()}
-                />
-                <be_root_accounts_ui::ErrorText text={refused} />
-            </DialogBody>
-        </Frame>
+        <Dialog
+            open=true
+            kind=DialogKind::Alert
+            title=PAIRING_TITLE
+            actions={vec![
+                DialogAction::primary("Approve", approve).disabled(cannot),
+                DialogAction::cancel("Ignore"),
+            ]}
+            on_dismiss={move || done.call(Closed::Dismissed)}
+        >
+            <DialogMessage text={lead} />
+            <TextInput
+                value={code}
+                label="Code"
+                placeholder="XXXX-XXXX"
+                on_submit={move |_: String| approve()}
+            />
+            <be_root_accounts_ui::ErrorText text={refused} />
+        </Dialog>
     }
 }
 
@@ -260,41 +238,39 @@ pub(super) fn ReauthDialog(core: Signal<RootView>, done: Callback<Closed>) -> No
         }
     };
     view! {
-        <Frame width=Length::FILL>
-            <DialogBody
-                kind=DialogKind::Alert
-                title=REAUTH_TITLE
-                actions={vec![
-                    DialogAction::secondary("Log out", log_out),
-                    DialogAction::cancel("Not now"),
-                    DialogAction::primary("Continue in browser", || ask_core(CoreCommand::Reauthenticate))
-                        .busy(busy),
-                ]}
-                on_dismiss={move || done.call(Closed::Dismissed)}
-            >
-                <DialogMessage text={lead} />
-                <be_root_accounts_ui::ErrorText text={error} />
-            </DialogBody>
-        </Frame>
+        <Dialog
+            open=true
+            kind=DialogKind::Alert
+            title=REAUTH_TITLE
+            actions={vec![
+                DialogAction::secondary("Log out", log_out),
+                DialogAction::cancel("Not now"),
+                DialogAction::primary("Continue in browser", || ask_core(CoreCommand::Reauthenticate))
+                    .busy(busy),
+            ]}
+            on_dismiss={move || done.call(Closed::Dismissed)}
+        >
+            <DialogMessage text={lead} />
+            <be_root_accounts_ui::ErrorText text={error} />
+        </Dialog>
     }
 }
 
 /// What the host is, as be-host's About says it: its name, its version, and the build the files
 /// shipped with it say they are of.
 #[component]
-pub(super) fn AboutDialog(version: String, done: Callback<Closed>) -> NodeId {
+pub(super) fn AboutDialog(version: Prop<String>, done: Callback<Closed>) -> NodeId {
+    let version = version.memo();
     view! {
-        <Frame width=Length::FILL>
-            <DialogBody title="About" on_dismiss={move || done.call(Closed::Dismissed)}>
-                <List spacing=Space::Md>
-                    <Text color=TextColor::Muted>"be-host"</Text>
-                    <Text style=TextStyle::CAPTION>"Version"</Text>
-                    <Text style=TextStyle::CODE>{version}</Text>
-                    <Text style=TextStyle::CAPTION>"Build"</Text>
-                    <Text style=TextStyle::CODE>{be_sdk_root::staged::build()}</Text>
-                </List>
-            </DialogBody>
-        </Frame>
+        <Dialog open=true title="About" on_dismiss={move || done.call(Closed::Dismissed)}>
+            <List spacing=Space::Md>
+                <Text color=TextColor::Muted>"be-host"</Text>
+                <Text style=TextStyle::CAPTION>"Version"</Text>
+                <Text style=TextStyle::CODE>{version}</Text>
+                <Text style=TextStyle::CAPTION>"Build"</Text>
+                <Text style=TextStyle::CODE>{be_sdk_root::staged::build()}</Text>
+            </List>
+        </Dialog>
     }
 }
 
@@ -339,19 +315,18 @@ fn ConfirmDialog(
     done: Callback<Closed>,
 ) -> NodeId {
     view! {
-        <Frame width=Length::FILL>
-            <DialogBody
-                kind=DialogKind::Alert
-                title={title}
-                actions={vec![
-                    DialogAction::destructive(button, move || done.call(Closed::Confirmed)),
-                    DialogAction::cancel("Cancel"),
-                ]}
-                on_dismiss={move || done.call(Closed::Dismissed)}
-            >
-                <DialogMessage text={message} />
-            </DialogBody>
-        </Frame>
+        <Dialog
+            open=true
+            kind=DialogKind::Alert
+            title={title}
+            actions={vec![
+                DialogAction::destructive(button, move || done.call(Closed::Confirmed)),
+                DialogAction::cancel("Cancel"),
+            ]}
+            on_dismiss={move || done.call(Closed::Dismissed)}
+        >
+            <DialogMessage text={message} />
+        </Dialog>
     }
 }
 
@@ -405,6 +380,14 @@ pub(super) fn InvitationsDialog(
         true => DialogAction::cancel("Done"),
         false => DialogAction::secondary("Done", move || link.set(None)),
     };
+    let title = create_memo(move || match showing.get() {
+        true => Phrase::from("Invite member"),
+        false => Phrase::from(INVITATIONS_TITLE),
+    });
+    let id = create_memo(move || match showing.get() {
+        true => "host.invite".to_owned(),
+        false => String::new(),
+    });
     let sheet = beui::reactive::use_share_sheet();
     let share = move || {
         if let Some(text) =
@@ -424,108 +407,109 @@ pub(super) fn InvitationsDialog(
         }
     };
     view! {
-        <Frame width=Length::FILL>
-            <List spacing=Space::None>
-                <Show value={listing}>
-                    <DialogBody
-                        title=INVITATIONS_TITLE
-                        actions={vec![
-                            DialogAction::primary("New invite link", move || ask.call(SecretCommand::InviteMember))
-                                .busy(busy)
-                                .disabled(move || pending.get()),
-                        ]}
-                        on_dismiss={move || done.call(Closed::Dismissed)}
-                    >
-                        <Text style=TextStyle::CAPTION>
-                            "An invite link joins whoever opens it as an editor, once, within seven days. Revoke one you no longer want used; remove someone who joined from Members."
-                        </Text>
-                        <ForEach
-                            value={rows}
-                            key={|row: &InvitationRow| row.id}
-                            fallback={|| view! {
-                                <EmptyState title="No invitations yet." />
-                            }}
-                        >|row: ReadSignal<InvitationRow>| {
-                            let id = row.with_untracked(|row| row.id);
-                            let title = create_memo(move || row.with(invitation_title));
-                            let open = create_memo(move || {
-                                row.with(|row| matches!(row.state, InvitationState::Waiting | InvitationState::Opened))
-                            });
-                            let has_link = create_memo(move || row.with(|row| row.has_link));
-                            view! {
-                                <List
-                                    direction=Direction::Horizontal
-                                    align=Align::Center
-                                    spacing=Space::Sm
-                                >
-                                    <ListItem grow=1.0>
-                                        <Text style=TextStyle::CAPTION>{title}</Text>
-                                    </ListItem>
-                                    <Show value={has_link}>
-                                        <Button
-                                            label="Show link"
-                                            disabled={pending}
-                                            on_click={move || ask.call(SecretCommand::InvitationLink(id))}
-                                        />
-                                    </Show>
-                                    <Show value={open}>
-                                        <Button
-                                            label="Revoke"
-                                            on_click={move || ask_core(CoreCommand::RevokeInvitation(id))}
-                                        />
-                                    </Show>
-                                </List>
-                            }
-                        }</ForEach>
-                        <be_root_accounts_ui::ErrorText text={error} />
-                    </DialogBody>
-                </Show>
-                <Show value={showing}>
-                    <DialogBody
-                        title="Invite member"
-                        id="host.invite"
-                        actions={vec![
-                            DialogAction::primary("Copy link", copy)
-                                .disabled(move || !made.get())
-                                .named("copy"),
-                            DialogAction::secondary("Share", share)
-                                .disabled(move || !made.get())
-                                .shown(sheet)
-                                .named("share"),
-                            done_action,
-                        ]}
-                        on_dismiss={move || done.call(Closed::Dismissed)}
-                    >
-                        <Text color=TextColor::Muted>{joins}</Text>
-                        <Show value={pending}>
-                            <Progress width=INLINE_PROGRESS_WIDTH />
-                        </Show>
-                        <be_root_accounts_ui::ErrorText text={error} />
-                        <Show value={made}>
-                            <List spacing=Space::Md>
-                                <Text style=TextStyle::CAPTION @test_id={"host.invite.help"}>
-                                    "Nothing was sent: send this link yourself, through an app you trust, or show them the code to scan. You can copy it again from Invitations."
-                                </Text>
-                                <TextInput
-                                    value={Binding::new(shown, Callback::empty())}
-                                    label="Invite link"
-                                    @test_id={"host.invite.link"}
-                                />
-                                <List align=Align::Center spacing=Space::None>
-                                    <Frame
-                                        width={Size::Custom(192.0)}
-                                        height={Size::Custom(192.0)}
-                                        @test_id={"host.invite.qr"}
-                                    >
-                                        <Picture image={code} smooth=false />
-                                    </Frame>
-                                </List>
+        <Dialog
+            open=true
+            size={match invite {
+                true => DialogSize::Small,
+                false => DialogSize::Large,
+            }}
+            title={title}
+            id={id}
+            dismiss_on_outside_press={move || link.with(Option::is_none)}
+            actions={vec![
+                DialogAction::primary("New invite link", move || ask.call(SecretCommand::InviteMember))
+                    .busy(busy)
+                    .disabled(move || pending.get())
+                    .shown(listing),
+                DialogAction::primary("Copy link", copy)
+                    .disabled(move || !made.get())
+                    .shown(showing)
+                    .named("copy"),
+                DialogAction::secondary("Share", share)
+                    .disabled(move || !made.get())
+                    .shown(move || showing.get() && sheet.get())
+                    .named("share"),
+                done_action.shown(showing),
+            ]}
+            on_dismiss={move || done.call(Closed::Dismissed)}
+        >
+            <Show value={listing}>
+                <List spacing=Space::Lg>
+                    <Text style=TextStyle::CAPTION>
+                        "An invite link joins whoever opens it as an editor, once, within seven days. Revoke one you no longer want used; remove someone who joined from Members."
+                    </Text>
+                    <ForEach
+                        value={rows}
+                        key={|row: &InvitationRow| row.id}
+                        fallback={|| view! {
+                            <EmptyState title="No invitations yet." />
+                        }}
+                    >|row: ReadSignal<InvitationRow>| {
+                        let id = row.with_untracked(|row| row.id);
+                        let title = create_memo(move || row.with(invitation_title));
+                        let open = create_memo(move || {
+                            row.with(|row| matches!(row.state, InvitationState::Waiting | InvitationState::Opened))
+                        });
+                        let has_link = create_memo(move || row.with(|row| row.has_link));
+                        view! {
+                            <List
+                                direction=Direction::Horizontal
+                                align=Align::Center
+                                spacing=Space::Sm
+                            >
+                                <ListItem grow=1.0>
+                                    <Text style=TextStyle::CAPTION>{title}</Text>
+                                </ListItem>
+                                <Show value={has_link}>
+                                    <Button
+                                        label="Show link"
+                                        disabled={pending}
+                                        on_click={move || ask.call(SecretCommand::InvitationLink(id))}
+                                    />
+                                </Show>
+                                <Show value={open}>
+                                    <Button
+                                        label="Revoke"
+                                        on_click={move || ask_core(CoreCommand::RevokeInvitation(id))}
+                                    />
+                                </Show>
                             </List>
-                        </Show>
-                    </DialogBody>
-                </Show>
-            </List>
-        </Frame>
+                        }
+                    }</ForEach>
+                    <be_root_accounts_ui::ErrorText text={error} />
+                </List>
+            </Show>
+            <Show value={showing}>
+                <List spacing=Space::Lg>
+                    <Text color=TextColor::Muted>{joins}</Text>
+                    <Show value={pending}>
+                        <Progress width=INLINE_PROGRESS_WIDTH />
+                    </Show>
+                    <be_root_accounts_ui::ErrorText text={error} />
+                    <Show value={made}>
+                        <List spacing=Space::Md>
+                            <Text style=TextStyle::CAPTION @test_id={"host.invite.help"}>
+                                "Nothing was sent: send this link yourself, through an app you trust, or show them the code to scan. You can copy it again from Invitations."
+                            </Text>
+                            <TextInput
+                                value={Binding::new(shown, Callback::empty())}
+                                label="Invite link"
+                                @test_id={"host.invite.link"}
+                            />
+                            <List align=Align::Center spacing=Space::None>
+                                <Frame
+                                    width={Size::Custom(192.0)}
+                                    height={Size::Custom(192.0)}
+                                    @test_id={"host.invite.qr"}
+                                >
+                                    <Picture image={code} smooth=false />
+                                </Frame>
+                            </List>
+                        </List>
+                    </Show>
+                </List>
+            </Show>
+        </Dialog>
     }
 }
 
@@ -567,120 +551,101 @@ pub(super) fn MembersDialog(core: Signal<RootView>, done: Callback<Closed>) -> N
         }
         removing.set(None);
     };
-    on_key(
-        KeyAt::Node(component_node()),
-        KeyPhase::Bubble,
-        KeyReveal::Focus,
-        move |event| {
-            let closes = event
-                .press()
-                .is_some_and(|press| press.pressed && !press.repeat && press.key == Key::Escape);
-            if closes {
-                match asks.get_untracked() {
-                    true => removing.set(None),
-                    false => done.call(Closed::Dismissed),
-                }
-            }
-            closes
-        },
-    );
     view! {
-        <Frame width=Length::FILL>
-            <List spacing=Space::None>
-                <DialogBody
-                    title=MEMBERS_TITLE
-                    id="host.members"
-                    actions={vec![
-                        DialogAction::primary("Invite member", move || done.call(Closed::Invite))
-                            .named("invite"),
-                    ]}
-                    on_dismiss={move || done.call(Closed::Dismissed)}
-                >
-                    <List spacing=Space::Md>
-                        <Text style=TextStyle::CAPTION>
-                            "Administrators can open every block in this organization. Removing someone takes away what was shared with them here, and gives new keys to everything they could open."
-                        </Text>
-                        <ForEach
-                            value={members}
-                            key={|member: &MemberRow| member.account}
-                        >|member: ReadSignal<MemberRow>| {
-                            let account = member.with_untracked(|member| member.account);
-                            let name = create_memo(move || member.with(|member| member.name.clone()));
-                            let detail = create_memo(move || member.with(member_detail));
-                            let fixed = create_memo(move || member.with(|member| member.me || member.agent) || busy.get());
-                            let kept = create_memo(move || member.with(|member| member.me) || busy.get());
-                            let unsigned = create_memo(move || member.with(|member| member.unsigned));
-                            let promote = create_memo(move || member.with(|member| member.role != MemberRole::Administrator));
-                            let role_label = create_memo(move || match promote.get() {
-                                true => "Make administrator".to_owned(),
-                                false => "Make editor".to_owned(),
-                            });
-                            let change = move || {
-                                let role = match promote.get_untracked() {
-                                    true => MemberRole::Administrator,
-                                    false => MemberRole::Editor,
-                                };
-                                ask_core(CoreCommand::SetMemberRole(RoleChange { account, role }));
-                            };
-                            view! {
-                                <List
-                                    direction=Direction::Horizontal
-                                    align=Align::Center
-                                    spacing=Space::Md
-                                >
-                                    <ListItem grow=1.0>
-                                        <List spacing=Space::Xs2>
-                                            <Text>{name}</Text>
-                                            <Text style=TextStyle::CAPTION>{detail}</Text>
-                                            <Show value={unsigned}>
-                                                <Text
-                                                    style={TextStyle::CAPTION.color(TextColor::Warning)}
-                                                >
-                                                    "No invitation signed them in: the server added them. Remove them unless you know why they are here."
-                                                </Text>
-                                            </Show>
-                                        </List>
-                                    </ListItem>
-                                    <Toolbar label="Member">||
-                                        <Button
-                                            label={role_label}
-                                            disabled={fixed}
-                                            @test_id={format!("host.members.role.{}", account)}
-                                            on_click={change}
-                                        />
-                                        <Button
-                                            icon_only=true
-                                            glyph=ICON_USER_MINUS
-                                            label="Remove member"
-                                            disabled={kept}
-                                            @test_id={format!("host.members.ask-remove.{}", account)}
-                                            on_click={move || removing.set(Some(account))}
-                                        />
-                                    </Toolbar>
-                                </List>
-                            }
-                        }</ForEach>
-                        <Show value={busy}>
-                            <Progress width=INLINE_PROGRESS_WIDTH />
-                        </Show>
-                        <be_root_accounts_ui::ErrorText text={error} />
-                        <beui::styled::Dialog
-                            open={asks}
-                            kind=DialogKind::Alert
-                            title=REMOVE_MEMBER_TITLE
-                            id="host.members.remove"
-                            actions={vec![
-                                DialogAction::destructive("Remove", remove),
-                                DialogAction::cancel("Keep"),
-                            ]}
-                            on_dismiss={move || removing.set(None)}
+        <Dialog
+            open=true
+            size=DialogSize::Large
+            title=MEMBERS_TITLE
+            id="host.members"
+            actions={vec![
+                DialogAction::primary("Invite member", move || done.call(Closed::Invite))
+                    .named("invite"),
+            ]}
+            on_dismiss={move || done.call(Closed::Dismissed)}
+        >
+            <List spacing=Space::Md>
+                <Text style=TextStyle::CAPTION>
+                    "Administrators can open every block in this organization. Removing someone takes away what was shared with them here, and gives new keys to everything they could open."
+                </Text>
+                <ForEach
+                    value={members}
+                    key={|member: &MemberRow| member.account}
+                >|member: ReadSignal<MemberRow>| {
+                    let account = member.with_untracked(|member| member.account);
+                    let name = create_memo(move || member.with(|member| member.name.clone()));
+                    let detail = create_memo(move || member.with(member_detail));
+                    let fixed = create_memo(move || member.with(|member| member.me || member.agent) || busy.get());
+                    let kept = create_memo(move || member.with(|member| member.me) || busy.get());
+                    let unsigned = create_memo(move || member.with(|member| member.unsigned));
+                    let promote = create_memo(move || member.with(|member| member.role != MemberRole::Administrator));
+                    let role_label = create_memo(move || match promote.get() {
+                        true => "Make administrator".to_owned(),
+                        false => "Make editor".to_owned(),
+                    });
+                    let change = move || {
+                        let role = match promote.get_untracked() {
+                            true => MemberRole::Administrator,
+                            false => MemberRole::Editor,
+                        };
+                        ask_core(CoreCommand::SetMemberRole(RoleChange { account, role }));
+                    };
+                    view! {
+                        <List
+                            direction=Direction::Horizontal
+                            align=Align::Center
+                            spacing=Space::Md
                         >
-                            <DialogMessage text={question} />
-                        </beui::styled::Dialog>
-                    </List>
-                </DialogBody>
+                            <ListItem grow=1.0>
+                                <List spacing=Space::Xs2>
+                                    <Text>{name}</Text>
+                                    <Text style=TextStyle::CAPTION>{detail}</Text>
+                                    <Show value={unsigned}>
+                                        <Text
+                                            style={TextStyle::CAPTION.color(TextColor::Warning)}
+                                        >
+                                            "No invitation signed them in: the server added them. Remove them unless you know why they are here."
+                                        </Text>
+                                    </Show>
+                                </List>
+                            </ListItem>
+                            <Toolbar label="Member">||
+                                <Button
+                                    label={role_label}
+                                    disabled={fixed}
+                                    @test_id={format!("host.members.role.{}", account)}
+                                    on_click={change}
+                                />
+                                <Button
+                                    icon_only=true
+                                    glyph=ICON_USER_MINUS
+                                    label="Remove member"
+                                    disabled={kept}
+                                    @test_id={format!("host.members.ask-remove.{}", account)}
+                                    on_click={move || removing.set(Some(account))}
+                                />
+                            </Toolbar>
+                        </List>
+                    }
+                }</ForEach>
+                <Show value={busy}>
+                    <Progress width=INLINE_PROGRESS_WIDTH />
+                </Show>
+                <be_root_accounts_ui::ErrorText text={error} />
+                <Dialog
+                    open={asks}
+                    kind=DialogKind::Alert
+                    title=REMOVE_MEMBER_TITLE
+                    id="host.members.remove"
+                    actions={vec![
+                        DialogAction::destructive("Remove", remove),
+                        DialogAction::cancel("Keep"),
+                    ]}
+                    on_dismiss={move || removing.set(None)}
+                >
+                    <DialogMessage text={question} />
+                </Dialog>
             </List>
-        </Frame>
+        </Dialog>
     }
 }
 
@@ -721,23 +686,22 @@ pub(super) fn LeaveDialog(core: Signal<RootView>, done: Callback<Closed>) -> Nod
         }
     };
     view! {
-        <Frame width=Length::FILL>
-            <DialogBody
-                kind=DialogKind::Alert
-                title={title}
-                id="host.leave"
-                actions={vec![
-                    DialogAction::destructive("Leave", leave).busy(busy),
-                    DialogAction::cancel("Stay"),
-                ]}
-                on_dismiss={move || done.call(Closed::Dismissed)}
-            >
-                <DialogMessage text={question} />
-                <Show value={refused}>|refused: ReadSignal<String>|
-                    <Text style=TextStyle::CAPTION @test_id="host.leave.refused">{refused}</Text>
-                </Show>
-            </DialogBody>
-        </Frame>
+        <Dialog
+            open=true
+            kind=DialogKind::Alert
+            title={title}
+            id="host.leave"
+            actions={vec![
+                DialogAction::destructive("Leave", leave).busy(busy),
+                DialogAction::cancel("Stay"),
+            ]}
+            on_dismiss={move || done.call(Closed::Dismissed)}
+        >
+            <DialogMessage text={question} />
+            <Show value={refused}>|refused: ReadSignal<String>|
+                <Text style=TextStyle::CAPTION @test_id="host.leave.refused">{refused}</Text>
+            </Show>
+        </Dialog>
     }
 }
 
@@ -811,147 +775,127 @@ pub(super) fn ContactsDialog(
             ask_core(CoreCommand::OpenContactLink(Password::from(typed)));
         }
     };
-    on_key(
-        KeyAt::Node(component_node()),
-        KeyPhase::Bubble,
-        KeyReveal::Focus,
-        move |event| {
-            let closes = event
-                .press()
-                .is_some_and(|press| press.pressed && !press.repeat && press.key == Key::Escape);
-            // While a contact link is being made it stays open, so the link reaches the
-            // person rather than live and unheld.
-            if closes && !pending.get_untracked() {
-                match asks.get_untracked() {
-                    true => removing.set(None),
-                    false => done.call(Closed::Dismissed),
-                }
-            }
-            closes
-        },
-    );
     view! {
-        <Frame width=Length::FILL>
-            <List spacing=Space::None>
-                <DialogBody
-                    title=CONTACTS_TITLE
-                    id="host.contacts"
-                    actions={vec![
-                        DialogAction::primary("New contact link", move || ask.call(SecretCommand::ContactLink))
-                            .busy(busy)
-                            .disabled(move || pending.get())
-                            .named("new-link"),
-                    ]}
-                    on_dismiss={move || if !pending.get_untracked() { done.call(Closed::Dismissed) }}
-                >
-                    <List spacing=Space::Md>
-                        <Text style=TextStyle::CAPTION>
-                            "You can share only with your contacts. Someone becomes one when you send them a contact link yourself, through an app you trust, and they open it, or when they send you theirs."
-                        </Text>
-                        <ForEach
-                            value={contacts}
-                            key={|contact: &ContactRow| contact.account}
-                            fallback={|| view! {
-                                <EmptyState title="No contacts yet." />
-                            }}
-                        >|contact: ReadSignal<ContactRow>| {
-                            let account = contact.with_untracked(|contact| contact.account);
-                            let name = create_memo(move || contact.with(|it| it.name.clone()));
-                            let detail = create_memo(move || contact.with(contact_detail));
-                            view! {
-                                <List
-                                    direction=Direction::Horizontal
-                                    align=Align::Center
-                                    spacing=Space::Md
-                                >
-                                    <ListItem grow=1.0>
-                                        <List spacing=Space::Xs2>
-                                            <Text>{name}</Text>
-                                            <Text style=TextStyle::CAPTION>{detail}</Text>
-                                        </List>
-                                    </ListItem>
-                                    <Toolbar>||
-                                        <Button
-                                            icon_only=true
-                                            glyph=ICON_TRASH
-                                            label="Remove contact"
-                                            on_click={move || removing.set(Some(account))}
-                                        />
-                                    </Toolbar>
-                                </List>
-                            }
-                        }</ForEach>
-                        <beui::styled::Dialog
-                            open={asks}
-                            kind=DialogKind::Alert
-                            title=REMOVE_CONTACT_TITLE
-                            id="host.contacts.remove"
-                            actions={vec![
-                                DialogAction::destructive("Remove", move || {
-                                    if let Some(contact) = asked.get_untracked() {
-                                        ask_core(CoreCommand::RemoveContact(contact.account));
-                                    }
-                                    removing.set(None);
-                                }),
-                                DialogAction::cancel("Keep"),
-                            ]}
-                            on_dismiss={move || removing.set(None)}
+        <Dialog
+            open=true
+            size=DialogSize::Large
+            title=CONTACTS_TITLE
+            id="host.contacts"
+            dismiss_on_outside_press={move || link.with(Option::is_none)}
+            actions={vec![
+                DialogAction::primary("New contact link", move || ask.call(SecretCommand::ContactLink))
+                    .busy(busy)
+                    .disabled(move || pending.get())
+                    .named("new-link"),
+            ]}
+            on_dismiss={move || if !pending.get_untracked() { done.call(Closed::Dismissed) }}
+        >
+            <List spacing=Space::Md>
+                <Text style=TextStyle::CAPTION>
+                    "You can share only with your contacts. Someone becomes one when you send them a contact link yourself, through an app you trust, and they open it, or when they send you theirs."
+                </Text>
+                <ForEach
+                    value={contacts}
+                    key={|contact: &ContactRow| contact.account}
+                    fallback={|| view! {
+                        <EmptyState title="No contacts yet." />
+                    }}
+                >|contact: ReadSignal<ContactRow>| {
+                    let account = contact.with_untracked(|contact| contact.account);
+                    let name = create_memo(move || contact.with(|it| it.name.clone()));
+                    let detail = create_memo(move || contact.with(contact_detail));
+                    view! {
+                        <List
+                            direction=Direction::Horizontal
+                            align=Align::Center
+                            spacing=Space::Md
                         >
-                            <DialogMessage text={question} />
-                        </beui::styled::Dialog>
-                        <Show value={made}>|made: ReadSignal<String>|
-                            <List spacing=Space::Sm>
-                                <Text color=TextColor::Muted @test_id={"host.contacts.link-help"}>
-                                    "Send this link yourself, through an app you trust, to the one person you want to connect with. It works once, and it is shown only once."
-                                </Text>
-                                <TextInput
-                                    value={Binding::new(made, Callback::empty())}
-                                    label="Contact link"
-                                    copyable=true
-                                    @test_id={"host.contacts.link"}
-                                />
-                            </List>
-                        </Show>
-                        <Text style=TextStyle::CAPTION>"Open a contact link someone sent you"</Text>
-                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                             <ListItem grow=1.0>
-                                <TextInput
-                                    value={pasted}
-                                    label="Contact link"
-                                    @test_id={"host.contacts.paste"}
-                                    on_submit={move |_: String| open_link()}
-                                />
+                                <List spacing=Space::Xs2>
+                                    <Text>{name}</Text>
+                                    <Text style=TextStyle::CAPTION>{detail}</Text>
+                                </List>
                             </ListItem>
-                            <Button
-                                label="Open"
-                                disabled={cannot_open}
-                                @test_id={"host.contacts.open"}
-                                on_click={open_link}
-                            />
+                            <Toolbar>||
+                                <Button
+                                    icon_only=true
+                                    glyph=ICON_TRASH
+                                    label="Remove contact"
+                                    on_click={move || removing.set(Some(account))}
+                                />
+                            </Toolbar>
                         </List>
-                        <beui::styled::Dialog
-                            open={offered}
-                            kind=DialogKind::Alert
-                            title="Connect?"
-                            id="host.contacts.offered"
-                            actions={vec![
-                                DialogAction::primary("Connect", || ask_core(CoreCommand::AcceptContact))
-                                    .busy(busy)
-                                    .named("accept"),
-                                DialogAction::cancel("Cancel"),
-                            ]}
-                            on_dismiss={|| ask_core(CoreCommand::ForgetContactLink)}
-                        >
-                            <DialogMessage @test_id={"host.contacts.offer"} text={offer} />
-                        </beui::styled::Dialog>
-                        <Show value={connected}>|connected: ReadSignal<String>|
-                            <Text color=TextColor::Muted>{connected}</Text>
-                        </Show>
-                        <be_root_accounts_ui::ErrorText text={error} />
+                    }
+                }</ForEach>
+                <Dialog
+                    open={asks}
+                    kind=DialogKind::Alert
+                    title=REMOVE_CONTACT_TITLE
+                    id="host.contacts.remove"
+                    actions={vec![
+                        DialogAction::destructive("Remove", move || {
+                            if let Some(contact) = asked.get_untracked() {
+                                ask_core(CoreCommand::RemoveContact(contact.account));
+                            }
+                            removing.set(None);
+                        }),
+                        DialogAction::cancel("Keep"),
+                    ]}
+                    on_dismiss={move || removing.set(None)}
+                >
+                    <DialogMessage text={question} />
+                </Dialog>
+                <Show value={made}>|made: ReadSignal<String>|
+                    <List spacing=Space::Sm>
+                        <Text color=TextColor::Muted @test_id={"host.contacts.link-help"}>
+                            "Send this link yourself, through an app you trust, to the one person you want to connect with. It works once, and it is shown only once."
+                        </Text>
+                        <TextInput
+                            value={Binding::new(made, Callback::empty())}
+                            label="Contact link"
+                            copyable=true
+                            @test_id={"host.contacts.link"}
+                        />
                     </List>
-                </DialogBody>
+                </Show>
+                <Text style=TextStyle::CAPTION>"Open a contact link someone sent you"</Text>
+                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                    <ListItem grow=1.0>
+                        <TextInput
+                            value={pasted}
+                            label="Contact link"
+                            @test_id={"host.contacts.paste"}
+                            on_submit={move |_: String| open_link()}
+                        />
+                    </ListItem>
+                    <Button
+                        label="Open"
+                        disabled={cannot_open}
+                        @test_id={"host.contacts.open"}
+                        on_click={open_link}
+                    />
+                </List>
+                <Dialog
+                    open={offered}
+                    kind=DialogKind::Alert
+                    title="Connect?"
+                    id="host.contacts.offered"
+                    actions={vec![
+                        DialogAction::primary("Connect", || ask_core(CoreCommand::AcceptContact))
+                            .busy(busy)
+                            .named("accept"),
+                        DialogAction::cancel("Cancel"),
+                    ]}
+                    on_dismiss={|| ask_core(CoreCommand::ForgetContactLink)}
+                >
+                    <DialogMessage @test_id={"host.contacts.offer"} text={offer} />
+                </Dialog>
+                <Show value={connected}>|connected: ReadSignal<String>|
+                    <Text color=TextColor::Muted>{connected}</Text>
+                </Show>
+                <be_root_accounts_ui::ErrorText text={error} />
             </List>
-        </Frame>
+        </Dialog>
     }
 }
 
@@ -1056,60 +1000,60 @@ pub(super) fn ShareLinkDialog(core: Signal<RootView>, done: Callback<Closed>) ->
         }
     };
     view! {
-        <Frame width=Length::FILL>
-            <DialogBody
-                title=SHARE_LINK_TITLE
-                id="host.share-link"
-                on_dismiss={move || done.call(Closed::Dismissed)}
-            >
-                <List spacing=Space::Md>
-                    <Text style=TextStyle::CAPTION>
-                        "Someone shared a block with you by a link. Opening it gives your account what the link grants, and makes no one your contact."
-                    </Text>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                        <ListItem grow=1.0>
-                            <TextInput
-                                value={pasted}
-                                label="Share link"
-                                focused=true
-                                @test_id={"host.share-link.paste"}
-                                on_submit={move |_: String| open_link()}
-                            />
-                        </ListItem>
-                        <Button
-                            label="Open"
-                            disabled={cannot_open}
-                            @test_id={"host.share-link.open"}
-                            on_click={open_link}
+        <Dialog
+            open=true
+            size=DialogSize::Large
+            title=SHARE_LINK_TITLE
+            id="host.share-link"
+            on_dismiss={move || done.call(Closed::Dismissed)}
+        >
+            <List spacing=Space::Md>
+                <Text style=TextStyle::CAPTION>
+                    "Someone shared a block with you by a link. Opening it gives your account what the link grants, and makes no one your contact."
+                </Text>
+                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                    <ListItem grow=1.0>
+                        <TextInput
+                            value={pasted}
+                            label="Share link"
+                            focused=true
+                            @test_id={"host.share-link.paste"}
+                            on_submit={move |_: String| open_link()}
                         />
-                    </List>
-                    <Show value={busy}>
-                        <Progress width=INLINE_PROGRESS_WIDTH />
-                    </Show>
-                    <beui::styled::Dialog
-                        open={offered}
-                        kind=DialogKind::Alert
-                        title="Open this block?"
-                        id="host.share-link.offered"
-                        actions={vec![
-                            DialogAction::primary("Open", || ask_core(CoreCommand::AcceptShareLink))
-                                .busy(busy)
-                                .named("accept"),
-                            DialogAction::cancel("Cancel"),
-                        ]}
-                        on_dismiss={|| ask_core(CoreCommand::ForgetShareLink)}
-                    >
-                        <DialogMessage @test_id={"host.share-link.offer"} text={offer} />
-                    </beui::styled::Dialog>
-                    <Show value={opened}>|opened: ReadSignal<String>|
-                        <Text color=TextColor::Muted @test_id={"host.share-link.opened"}>
-                            {opened}
-                        </Text>
-                    </Show>
-                    <be_root_accounts_ui::ErrorText text={error} />
+                    </ListItem>
+                    <Button
+                        label="Open"
+                        disabled={cannot_open}
+                        @test_id={"host.share-link.open"}
+                        on_click={open_link}
+                    />
                 </List>
-            </DialogBody>
-        </Frame>
+                <Show value={busy}>
+                    <Progress width=INLINE_PROGRESS_WIDTH />
+                </Show>
+                <Dialog
+                    open={offered}
+                    kind=DialogKind::Alert
+                    title="Open this block?"
+                    id="host.share-link.offered"
+                    actions={vec![
+                        DialogAction::primary("Open", || ask_core(CoreCommand::AcceptShareLink))
+                            .busy(busy)
+                            .named("accept"),
+                        DialogAction::cancel("Cancel"),
+                    ]}
+                    on_dismiss={|| ask_core(CoreCommand::ForgetShareLink)}
+                >
+                    <DialogMessage @test_id={"host.share-link.offer"} text={offer} />
+                </Dialog>
+                <Show value={opened}>|opened: ReadSignal<String>|
+                    <Text color=TextColor::Muted @test_id={"host.share-link.opened"}>
+                        {opened}
+                    </Text>
+                </Show>
+                <be_root_accounts_ui::ErrorText text={error} />
+            </List>
+        </Dialog>
     }
 }
 
@@ -1207,8 +1151,7 @@ pub(super) fn AgentsDialog(
         })
     });
     // While an agent is being made it stays open, so its credentials, which cannot be had
-    // again, reach the person: its close button waits for the answer, and so does the root for
-    // Escape and the scrim (`Dialog::holds_while_pending`).
+    // again, reach the person. The root holds it meanwhile too (`Dialog::holds_while_pending`).
     // The organization it makes agents in, while one is open: no line while none is.
     let organization = create_memo(move || {
         core.with(|view| {
@@ -1228,101 +1171,102 @@ pub(super) fn AgentsDialog(
         }
     };
     view! {
-        <Frame width=Length::FILL>
-            <DialogBody
-                title={title}
-                id="host.agents"
-                actions={vec![
-                    DialogAction::primary("Add agent", create)
-                        .busy(busy)
-                        .disabled(move || pending.get() || name.with(|name| name.trim().is_empty()))
-                        .shown(listing)
-                        .named("add"),
-                    DialogAction::cancel("Done").shown(showing),
-                ]}
-                on_dismiss={dismiss}
-            >
-                <Show value={listing}>
-                    <List spacing=Space::Md>
-                        <Show value={organization}>|organization: ReadSignal<String>|
-                            <Text style=TextStyle::CAPTION>{organization}</Text>
-                        </Show>
-                        <Text style=TextStyle::CAPTION>
-                            "An agent is an account for a program, such as a coding agent. It sees only the blocks you share with it. Share a workspace or blocks with it from this device after setup. This list shows the agents you created."
-                        </Text>
-                        <ForEach
-                            value={agents}
-                            key={|agent: &AgentRow| agent.account}
-                            fallback={move || view! {
-                                <Show value={listed}>
-                                    <EmptyState title="No agents yet." />
-                                </Show>
-                            }}
-                        >|agent: ReadSignal<AgentRow>| {
-                            let account = agent.with_untracked(|agent| agent.account);
-                            let label = create_memo(move || agent.with(|agent| agent.name.clone()));
-                            view! {
-                                <List
-                                    direction=Direction::Horizontal
-                                    align=Align::Center
-                                    spacing=Space::Md
-                                >
-                                    <ListItem grow=1.0>
-                                        <Text overflow=Overflow::Ellipsis>{label}</Text>
-                                    </ListItem>
-                                    <Toolbar>||
-                                        <Button
-                                            icon_only=true
-                                            glyph=ICON_TRASH
-                                            label="Remove agent"
-                                            disabled={busy}
-                                            on_click={move || ask_core(CoreCommand::RemoveAgent(account))}
-                                        />
-                                    </Toolbar>
-                                </List>
-                            }
-                        }</ForEach>
-                        <Text style=TextStyle::CAPTION>"Name"</Text>
-                        <TextInput
-                            value={name}
-                            label="Agent name"
-                            @test_id={"host.agents.name"}
-                            on_submit={move |_: String| create()}
-                        />
-                        <be_root_accounts_ui::ErrorText text={error} />
-                    </List>
-                </Show>
-                <Show value={showing}>
-                    <List spacing=Space::Sm>
-                        <Text color=TextColor::Muted @test_id={"host.agents.credentials-help"}>
-                            {heading}
-                        </Text>
-                        <Checkbox
-                            label="Account token supplied by proxy"
-                            checked={proxy}
-                            @test_id={"host.agents.proxy"}
-                        />
-                        <Show value={proxy}>
-                            <List spacing=Space::Sm>
-                                <Text color=TextColor::Muted>{proxy_rule}</Text>
-                                <TextInput
-                                    value={Binding::new(header, Callback::empty())}
-                                    label="Proxy Authorization header"
-                                    copyable=true
-                                    @test_id={"host.agents.header"}
-                                />
+        <Dialog
+            open=true
+            size=DialogSize::Large
+            title={title}
+            id="host.agents"
+            dismiss_on_outside_press={move || made.with(Option::is_none)}
+            actions={vec![
+                DialogAction::primary("Add agent", create)
+                    .busy(busy)
+                    .disabled(move || pending.get() || name.with(|name| name.trim().is_empty()))
+                    .shown(listing)
+                    .named("add"),
+                DialogAction::cancel("Done").shown(showing),
+            ]}
+            on_dismiss={dismiss}
+        >
+            <Show value={listing}>
+                <List spacing=Space::Md>
+                    <Show value={organization}>|organization: ReadSignal<String>|
+                        <Text style=TextStyle::CAPTION>{organization}</Text>
+                    </Show>
+                    <Text style=TextStyle::CAPTION>
+                        "An agent is an account for a program, such as a coding agent. It sees only the blocks you share with it. Share a workspace or blocks with it from this device after setup. This list shows the agents you created."
+                    </Text>
+                    <ForEach
+                        value={agents}
+                        key={|agent: &AgentRow| agent.account}
+                        fallback={move || view! {
+                            <Show value={listed}>
+                                <EmptyState title="No agents yet." />
+                            </Show>
+                        }}
+                    >|agent: ReadSignal<AgentRow>| {
+                        let account = agent.with_untracked(|agent| agent.account);
+                        let label = create_memo(move || agent.with(|agent| agent.name.clone()));
+                        view! {
+                            <List
+                                direction=Direction::Horizontal
+                                align=Align::Center
+                                spacing=Space::Md
+                            >
+                                <ListItem grow=1.0>
+                                    <Text overflow=Overflow::Ellipsis>{label}</Text>
+                                </ListItem>
+                                <Toolbar>||
+                                    <Button
+                                        icon_only=true
+                                        glyph=ICON_TRASH
+                                        label="Remove agent"
+                                        disabled={busy}
+                                        on_click={move || ask_core(CoreCommand::RemoveAgent(account))}
+                                    />
+                                </Toolbar>
                             </List>
-                        </Show>
-                        <TextInput
-                            value={Binding::new(credentials, Callback::empty())}
-                            label="Agent credentials"
-                            copyable=true
-                            @test_id={"host.agents.credentials"}
-                        />
-                    </List>
-                </Show>
-            </DialogBody>
-        </Frame>
+                        }
+                    }</ForEach>
+                    <Text style=TextStyle::CAPTION>"Name"</Text>
+                    <TextInput
+                        value={name}
+                        label="Agent name"
+                        @test_id={"host.agents.name"}
+                        on_submit={move |_: String| create()}
+                    />
+                    <be_root_accounts_ui::ErrorText text={error} />
+                </List>
+            </Show>
+            <Show value={showing}>
+                <List spacing=Space::Sm>
+                    <Text color=TextColor::Muted @test_id={"host.agents.credentials-help"}>
+                        {heading}
+                    </Text>
+                    <Checkbox
+                        label="Account token supplied by proxy"
+                        checked={proxy}
+                        @test_id={"host.agents.proxy"}
+                    />
+                    <Show value={proxy}>
+                        <List spacing=Space::Sm>
+                            <Text color=TextColor::Muted>{proxy_rule}</Text>
+                            <TextInput
+                                value={Binding::new(header, Callback::empty())}
+                                label="Proxy Authorization header"
+                                copyable=true
+                                @test_id={"host.agents.header"}
+                            />
+                        </List>
+                    </Show>
+                    <TextInput
+                        value={Binding::new(credentials, Callback::empty())}
+                        label="Agent credentials"
+                        copyable=true
+                        @test_id={"host.agents.credentials"}
+                    />
+                </List>
+            </Show>
+        </Dialog>
     }
 }
 

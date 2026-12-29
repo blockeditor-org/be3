@@ -359,10 +359,12 @@ A dialog's buttons are data
 `actions` is a list of `DialogAction`s with an `ActionRole`, and the dialog
 places, orders, focuses and binds them (`unstyled::DialogContent`, painted by
 `styled::DialogBody`). Cancel, Escape, back, the scrim and the close button
-all run the dialog's `on_dismiss`, but a `DialogFrame`
+all run the dialog's `on_dismiss`, said once, and only `open` going false closes it, so
+nothing in a dialog handles Escape itself. A dialog
 given `dismiss_on_outside_press=false` stays on a press on its scrim: one showing a
 secret it cannot show again (an agent's credentials, a contact link) sets it
-while the secret shows, so a stray press does not lose it. A confirmation
+while the secret shows, so a stray press does not lose it, while its close button and Escape, which are meant,
+still close it. A confirmation
 inside a dialog is an alert of its own opened over it.
 
 An `unstyled::Dialog` holds its `body` and hands its face a `DialogHandle` for each form it
@@ -399,13 +401,13 @@ palette is a blocking window at the top centre. Which anchor to pass:
   frame (be-host's Members) pass none and stay centred.
 - Alerts and program-level modals pass no anchor.
 
-Code that presents its own body uses `DialogFrame` around it, as be-host's
-keep-changes prompt, the picker and a root's dialogs do.
+`DialogFrame` is only for a body another document draws (be-sdk-shell's artifact settings and
+Export, around the app's child), and `DialogBody` alone only for what is shown in such a frame.
 
 A root guest's dialog is a layer of its own over the rest. be-root's is a
 surface the window's size whose document shows the dialog as be-host's own
-does, a `DialogFrame` (beui's card over its scrim, or a sheet in a narrow
-window, which Escape and a press on the scrim dismiss) around a `DialogBody`;
+does, a `Dialog` (beui's card over its scrim, or a sheet in a narrow
+window, which Escape and a press on the scrim dismiss);
 its layer takes every press and the focus
 (projects/be3/decisions/a_roots_dialog_is_beuis_dialog_on_a_window_sized_surface.md). Once drawn the dialog
 takes the focus (`Embedding::focus`), and closing gives it back to the layer

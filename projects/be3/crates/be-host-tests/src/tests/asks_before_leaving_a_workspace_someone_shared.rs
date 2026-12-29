@@ -54,6 +54,11 @@ fn asks_before_leaving_a_workspace_someone_shared() {
     host.wait("TreeItem \"Team\"");
     host.run(&["click", "TreeItem \"Team\"", "right"]);
     host.click("#file-tree.section.leave");
+    // On a phone its buttons are as wide as the card, Leave first.
+    host.become_a_phone("390x844");
+    host.run(&["settle"]);
+    host.crop("AlertDialog \"Leave \u{201c}Team\u{201d}?\"");
+    host.snapshot("be_root_asks_before_leaving_a_workspace_on_a_phone");
     host.click("Button \"Leave\"");
     host.gone("AlertDialog \"Leave \u{201c}Team\u{201d}?\"");
     host.gone("TreeItem \"Team\"");
