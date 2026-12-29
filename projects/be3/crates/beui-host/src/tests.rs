@@ -5297,8 +5297,8 @@ const BARS: SafeArea = SafeArea {
     bottom: 34.0,
 };
 
-/// A menu in a sheet on a phone: thirty rows, then two that open pages, `move` with a page of its
-/// own, `more`, and `copy`.
+/// A menu in a sheet on a phone: thirty rows, with one that opens a page among them, `copy`, and one
+/// after them, `move`, whose page opens another, `more`.
 struct PagedMenu;
 
 impl PagedMenu {
@@ -5314,7 +5314,14 @@ impl PagedMenu {
                     @test_id="button"
                     menu={view! {
                         <unstyled::MenuItem label="First" @test_id="first" />
-                        <ForEach value={(0..30).collect::<Vec<usize>>()}>|item: usize|
+                        <ForEach value={(0..20).collect::<Vec<usize>>()}>|item: usize|
+                            <unstyled::MenuItem label={format!("Item {item}")} />
+                        </ForEach>
+                        <unstyled::MenuItem label="Copy to" page=true @test_id="copy">
+                            <unstyled::MenuItem label="Archive" />
+                            <unstyled::MenuItem label="Drafts" @test_id="drafts" />
+                        </unstyled::MenuItem>
+                        <ForEach value={(20..30).collect::<Vec<usize>>()}>|item: usize|
                             <unstyled::MenuItem label={format!("Item {item}")} />
                         </ForEach>
                         <unstyled::MenuItem label="Move to" page=true @test_id="move">
@@ -5322,9 +5329,6 @@ impl PagedMenu {
                             <unstyled::MenuItem label="More" page=true @test_id="more">
                                 <unstyled::MenuItem label="Work" />
                             </unstyled::MenuItem>
-                        </unstyled::MenuItem>
-                        <unstyled::MenuItem label="Copy to" page=true @test_id="copy">
-                            <unstyled::MenuItem label="Archive" />
                         </unstyled::MenuItem>
                     }}
                 />
@@ -5338,10 +5342,11 @@ impl PagedMenu {
     }
 
     fn to_its_end(harness: &mut Harness) {
+        // The first raises the sheet to its top.
         for _ in 0..12 {
             harness.scroll(pos2(Self::SCREEN.x / 2.0, 700.0), vec2(0.0, 200.0));
+            harness.settle();
         }
-        harness.settle();
         let row = harness.top_of("move").expect("the list is there");
         assert!(row < Self::SCREEN.y, "it is scrolled to its end");
     }

@@ -348,6 +348,8 @@ pub fn Sheet(
     // The place it is settling on, and that place's offset when it set out for it.
     let aim = create_signal(None::<Aim>);
     let aimed = StoredCell::new(0.0_f32);
+    // It is to stand at `aimed`, which it is yet to be laid out tall enough for.
+    let owed = StoredCell::new(false);
     // How far what it holds was scrolled past its top when its grip was taken, held as that
     // content's own shift while the grip lowers the sheet, so it stays where it was scrolled.
     let kept = create_signal(0.0_f32);
@@ -381,17 +383,39 @@ pub fn Sheet(
             }
             let moving = api().is_some_and(|api| api.animating());
             let there = (raised.get() - was).abs() < SETTLED;
-            if !(moving || there) {
+            if !(moving || there || owed.get()) {
                 return;
             }
             match (moving, aim.get()) {
                 (true, Some(to)) => settle_on(to, None),
                 _ => {
                     aimed.set(goal);
+                    owed.set(
+                        position
+                            .get()
+                            .is_some_and(|at| at.max_offset() + SETTLED < goal),
+                    );
                     if let Some(api) = api() {
                         api.scroll_to(goal);
                     }
                 }
+            }
+        });
+    });
+
+    create_effect(move || {
+        let most = position.get().map_or(0.0, |position| position.max_offset());
+        if !owed.get() || most + SETTLED < aimed.get() {
+            return;
+        }
+        owed.set(false);
+        untrack(|| {
+            let Some(api) = api() else {
+                return;
+            };
+            let short = (raised.get() - aimed.get()).abs() >= SETTLED;
+            if short && !api.held() && !api.animating() {
+                api.scroll_to(aimed.get());
             }
         });
     });

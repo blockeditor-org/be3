@@ -420,6 +420,11 @@ impl MenuContentRoot {
         self.slide.get()?.try_get()
     }
 
+    /// Whether a page slides off this list, whose rows are not to be gone through yet.
+    fn page_leaves(self) -> bool {
+        self.slide().is_some_and(|slide| slide.leaving())
+    }
+
     /// Goes back to what this list was opened from. A page that still slides off it has left.
     fn leave(self) {
         if let Some(slide) = self.slide() {
@@ -718,6 +723,7 @@ fn SlidingPages(
                                 // Unless another was opened from the list as this one slid off it.
                                 if state.page.get_untracked() == Some(index) {
                                     state.page.set(None);
+                                    set_focus(state, Focus::Row(index));
                                 }
                             }),
                             on_slide: Callback::new(move |moving: Option<PageMove>| {
@@ -725,11 +731,12 @@ fn SlidingPages(
                                 if shown.is_some_and(|shown| shown != index) {
                                     return;
                                 }
-                                // The keyboard goes with what the person goes to.
+                                // The keyboard goes with what the person goes to: to the list, whose
+                                // rows the sheet may be too low to show yet.
                                 if moving.is_some() {
                                     let leaving = api.try_get().is_some_and(|api| api.leaving());
                                     if leaving && stays.get_untracked() {
-                                        set_focus(state, Focus::Row(index));
+                                        set_focus(state, Focus::Root);
                                     }
                                     stays.set(!leaving);
                                 }
@@ -1739,6 +1746,10 @@ fn key(state: MenuContentRoot, at: Focus, press: KeyPress) -> bool {
     if !press.pressed {
         return true;
     }
+    let back = matches!(press.key, Key::ArrowLeft | Key::Escape);
+    if state.page_leaves() && !back {
+        return true;
+    }
     let target = match press.key {
         Key::ArrowDown => stops.down(at),
         Key::ArrowUp => stops.up(at),
@@ -1759,6 +1770,9 @@ fn key(state: MenuContentRoot, at: Focus, press: KeyPress) -> bool {
 }
 
 fn typeahead(state: MenuContentRoot, at: Focus, text: &str) {
+    if state.page_leaves() {
+        return;
+    }
     let stops = Stops::of(state);
     let count = stops.stops.len();
     let from = stops.position(at).unwrap_or(count.saturating_sub(1));
