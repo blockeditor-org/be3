@@ -10,6 +10,7 @@ pub mod types {
     pub use super::blocks::HostingHere;
     pub use super::shell_types::ArtifactDescription;
     pub use be_lib_ui_preferences::types::Preferences;
+    pub use be_lib_ui_types::effect::EffectSlab;
     pub use be_lib_ui_types::types::Fonts;
     pub use be_lib_ui_types::types::Input;
     pub use be_lib_ui_types::types::KeyChord;
@@ -301,9 +302,21 @@ pub mod types {
         /// over a page: the view's background and what scrolls run on beneath, and the rest is laid
         /// out clear of it.
         pub insets: Insets,
+        pub effects: ViewEffects,
         /// How its editor is shown. Every request of one editor carries the
         /// same; of two that differ the first wins.
         pub shown: EditorShown,
+    }
+
+    /// The effects such as glass the host draws beneath what the app shows, by name: under the view
+    /// itself (a bar floating over a page) and under those it anchors (a menu). Where the app would
+    /// fill a pane of one of them, it leaves a hole, and says with the frame where the pane is and
+    /// how it looks (`presented-frame.effects`). Of any other it draws what fills it instead.
+    #[derive(Clone, Debug, Default, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ViewEffects {
+        pub under: Vec<String>,
+        pub anchored: Vec<String>,
     }
 
     /// How the host shows an editor, whichever of its views it shows.
@@ -841,6 +854,19 @@ pub mod types {
         /// a picture of a view to keep (a thumbnail) waits for a frame that
         /// does not list it.
         pub loading: Vec<crate::ScreenId>,
+        /// What the host draws beneath the screens of `painted` that lie on effects it offered
+        /// (`screen-request.effects`). They are of the picture painted: the host shows, keeps and
+        /// drops them with it.
+        pub effects: Vec<ScreenEffects>,
+    }
+
+    /// The slabs a screen lies on, bottom first, under it and all the children its view places, in
+    /// the pixels it is painted in. They go no further than the screen shows.
+    #[derive(Clone, Debug, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ScreenEffects {
+        pub screen: crate::ScreenId,
+        pub slabs: Vec<EffectSlab>,
     }
 
     /// A view of the app: an instance and one of its views.
@@ -5592,6 +5618,7 @@ pub mod editor_app {
     }
 }
 
+pub use be_lib_ui_types::effect::{EffectPane, EffectSlab};
 /// The fonts a host bundles, which it tells an app and a root (be3:ui's).
 pub use be_lib_ui_types::{FontFace, FontRole, Fonts};
 pub use be_wasm_ops as ops;
@@ -5622,9 +5649,10 @@ pub use types::{
     Focus, FrameChrome, FrameReport, FrameSpec, Hello, HelloAccepted, HostPanel, HostTransform,
     HostView, InputBatch, Insets, LayoutCommit, Occluder, OpenArtifact, OpenBlock, OpenCreation,
     OpenHost, OpenJoin, Opening, OpeningKind, Picture, PresentCommit, PresentedFrame, PressClaim,
-    ScreenLayout, ScreenPlacement, ScreenRequest, ScreenWindow, Scrim, SurfaceFormat, SurfaceRect,
-    SurfaceSpec, SurfaceSupport, TimedInput, TopBar, ViewAnchor, ViewEdge, ViewFrame,
-    ViewPlacement, ViewReport, ViewSize, ViewState, ViewportMetrics,
+    ScreenEffects, ScreenLayout, ScreenPlacement, ScreenRequest, ScreenWindow, Scrim,
+    SurfaceFormat, SurfaceRect, SurfaceSpec, SurfaceSupport, TimedInput, TopBar, ViewAnchor,
+    ViewEdge, ViewEffects, ViewFrame, ViewPlacement, ViewReport, ViewSize, ViewState,
+    ViewportMetrics,
 };
 pub use types::{
     BlockFilter, BlockParent, BlockPick, ExportRequest, OpenExport, OpenPicker, OpenRename,
@@ -6387,6 +6415,19 @@ impl LayoutCommit {
         }
         collection(self.docks.len())?;
         self.docks.iter().try_for_each(DockMessage::validate)
+    }
+}
+
+impl PresentCommit {
+    pub fn validate(&self) -> Result<(), DecodeError> {
+        let screens = self.presented.iter().flat_map(|frame| &frame.effects);
+        let mut panes = screens
+            .flat_map(|screen| &screen.slabs)
+            .flat_map(|slab| &slab.panes);
+        match panes.all(EffectPane::is_finite) {
+            true => Ok(()),
+            false => Err(DecodeError::MalformedPayload),
+        }
     }
 }
 

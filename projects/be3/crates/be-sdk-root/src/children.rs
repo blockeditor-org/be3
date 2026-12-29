@@ -81,7 +81,7 @@ use be_sdk_api::{
     AnchorSpace, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, ChildPlacements,
     DockChild, DockUpdate, EditorInstanceId, EditorShown, Fonts, FrameChrome, FrameSpec,
     HostTransform, Insets, ParentView, Pos2 as ViewPos2, ScreenId, ScreenRequest, SurfaceSpec,
-    TopBar, Vec2 as ViewVec2, ViewAnchor, ViewFrame, ViewId, ViewPlacement, ViewRef,
+    TopBar, Vec2 as ViewVec2, ViewAnchor, ViewEffects, ViewFrame, ViewId, ViewPlacement, ViewRef,
     ViewportMetrics,
     shell_types::SurfaceEvent,
     shell_types::{ActionOf, ActionRun, ShellMessage},
@@ -766,13 +766,13 @@ impl Editor {
             if ask.stands {
                 continue;
             }
-            app.note_bar(screen, docks.is_bar(editor, ask.tab));
-            screens.push(tab_screen(
-                screen,
-                editor,
-                ask,
-                app.content(screen).is_some(),
-            ));
+            let bar = docks.is_bar(editor, ask.tab);
+            app.note_bar(screen, bar);
+            let content = app.content(screen).is_some();
+            screens.push(ScreenRequest {
+                effects: bar_effects(bar),
+                ..tab_screen(screen, editor, ask, content)
+            });
         }
         self.tabs.borrow_mut().retain(|tab| tab.asked);
         self.nested.borrow().withdraw_chrome(&app, &mut screens);
@@ -3749,7 +3749,7 @@ impl Children {
             for (request, layer) in app.window_layers() {
                 if request.instance == editor {
                     let backdrop = app.backdrop(request.screen);
-                    nested.layers(&request, layer, backdrop, layers, escaping);
+                    nested.layers(&request, app.lying(layer), backdrop, layers, escaping);
                 }
             }
             nested.window_layers(layers, escaping);
@@ -3791,7 +3791,13 @@ impl Children {
                     .hangs_from
                     .is_some_and(|from| escaping.inert.contains(&from));
                 let backdrop = parent.backdrop(view.request.screen);
-                self.layers(&view.request, view.layer, backdrop, &mut layers, escaping);
+                self.layers(
+                    &view.request,
+                    parent.lying(view.layer),
+                    backdrop,
+                    &mut layers,
+                    escaping,
+                );
                 for layer in layers.iter_mut().filter(|_| inert) {
                     layer.input.inert = true;
                     escaping.inert.insert(layer.id);
@@ -3821,7 +3827,7 @@ impl Children {
     /// The layers showing `screen` of the app these are the children of, with its children:
     /// those placed below it, then `layer`, the placer's own, hit where it was but where a child
     /// that takes input shows, then those placed above it and the child taking its frame over,
-    /// each of them in the order it placed them, whatever they show.
+    /// all on the `slabs` it lies on (`Embedded::lying`), each of them in the order it placed them, whatever they show.
     /// Each child is clipped to what its placement shows of it within what shows of its placer,
     /// and shows its own children the same way. The bodies of joined docks the placer places
     /// show the views of the editors owning them there. Under a child below it that shows what is
@@ -3830,7 +3836,7 @@ impl Children {
     pub fn layers(
         &self,
         screen: &ScreenRequest,
-        layer: Layer,
+        (layer, slabs): (Layer, Vec<EffectSlab>),
         backdrop: Option<[u8; 4]>,
         layers: &mut Vec<Layer>,
         escaping: &mut Escaping,
@@ -3838,6 +3844,8 @@ impl Children {
         #[cfg(test)]
         visits::note(|visits| visits.layered += 1);
         let mut stack = Stack::new(layer, backdrop);
+        let slabs: Vec<_> = slabs.into_iter().map(|slab| (0, slab)).collect();
+        stack.lie_on(&slabs);
         let to_window = stack.to_window;
         let shown = stack.shown;
         let placed_in = |editor: EditorInstanceId, view: ViewId| {
@@ -3871,11 +3879,13 @@ impl Children {
                         ..LayerInput::default()
                     };
                     let mut held = Vec::new();
-                    child
-                        .editor
-                        .nested
-                        .borrow()
-                        .layers(&request, presented, None, &mut held, escaping);
+                    child.editor.nested.borrow().layers(
+                        &request,
+                        app.lying(presented),
+                        None,
+                        &mut held,
+                        escaping,
+                    );
                     // A press in a presentation leaves the keyboard with the editor presenting,
                     // as be-host's presented views take no focus on a press: a clicked slide
                     // leaves its keys to the deck.
@@ -4026,7 +4036,13 @@ impl Children {
             }
             let mut shown = Vec::new();
             let nested = child.editor.nested.borrow();
-            nested.layers(&request, shown_child, backdrop, &mut shown, escaping);
+            nested.layers(
+                &request,
+                app.lying(shown_child),
+                backdrop,
+                &mut shown,
+                escaping,
+            );
             if !framing {
                 stack.cover(&mut shown, stacked);
             }
@@ -4299,7 +4315,7 @@ impl Stack {
         let mut shown = Vec::new();
         let (popups, presented) = (escaping.popups.len(), escaping.presented.len());
         let backdrop = app.backdrop(screen);
-        nested.layers(&request, body, backdrop, &mut shown, escaping);
+        nested.layers(&request, app.lying(body), backdrop, &mut shown, escaping);
         self.cover(&mut shown, stacked);
         if stacked.inert {
             let escaped = escaping.popups[popups..].iter_mut();
@@ -4570,6 +4586,7 @@ pub fn child_screen(
             right: placement.insets.right / zoom,
             bottom: placement.insets.bottom / zoom,
         },
+        effects: Default::default(),
     }
 }
 
@@ -4730,6 +4747,16 @@ pub fn framing_screen(
         origin: None,
         shown: be_sdk_api::EditorShown::default(),
         insets: Default::default(),
+        effects: Default::default(),
+    }
+}
+
+/// The effects drawn under a view of a joined dock: a bar's (`bar`), which is clear but for what is on
+/// it, is over the page, and a tab's body is a page.
+fn bar_effects(bar: bool) -> ViewEffects {
+    ViewEffects {
+        under: crate::embedded::offered(crate::settings::effect().filter(|_| bar)),
+        ..ViewEffects::default()
     }
 }
 
@@ -4968,6 +4995,7 @@ fn presented_screen(editor: EditorInstanceId) -> Option<ScreenRequest> {
         origin: None,
         shown: be_sdk_api::EditorShown::default(),
         insets: Default::default(),
+        effects: Default::default(),
     })
 }
 

@@ -400,6 +400,7 @@ impl<A: BeuiRoot> Parts<A> {
             fitted: document.fitted_window_size(window),
             shows_through: false,
             loading: false,
+            effects: Vec::new(),
         }
     }
 
@@ -435,6 +436,7 @@ impl<A: BeuiRoot> Parts<A> {
             fitted,
             shows_through: shows_through(self.editor),
             loading: false,
+            effects: Vec::new(),
         };
         (report, chrome.exit().take())
     }

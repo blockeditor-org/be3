@@ -57,7 +57,7 @@ fn a_child_that_shows_what_is_behind_it_lies_on_its_placers_backdrop() {
             let placer = placer.clone();
             children.layers(
                 &screen(),
-                placer,
+                (placer, Vec::new()),
                 backdrop,
                 &mut layers,
                 &mut Escaping::default(),

@@ -29,6 +29,7 @@ mod a_release_aimed_at_a_new_view_that_closes_ends_the_press_where_it_began;
 mod a_scroll_reaches_the_painter_as_a_move;
 mod a_sheet_open_before_its_view_has_an_anchor_space_moves_into_an_anchored_view;
 mod a_trackpad_scroll_held_past_the_start_stretches_and_springs_back_when_lifted;
+mod a_view_and_its_menu_lie_on_the_effect_each_is_offered;
 mod a_view_describes_itself_and_does_what_a_screen_reader_asks;
 mod a_view_drawn_at_a_finer_raster_paints_its_text_sharper_without_laying_it_out;
 mod a_view_drawn_at_a_new_size_wakes_its_app_for_no_other_frame;
@@ -85,6 +86,7 @@ fn region(size: Vec2, visible: Vec2, pixels: [u32; 2]) -> ShownView {
         origin: None,
         anchor_space: None,
         insets: Default::default(),
+        effects: Default::default(),
     }
 }
 
@@ -247,6 +249,9 @@ impl Program for Windowed {
                 id,
                 Report {
                     floating_painted: document.overlay_painted_rects(window),
+                    effects: (document.effect_slabs(window, &[]).into_iter())
+                        .map(|(_, slab)| slab)
+                        .collect(),
                     ..Report::default()
                 },
             );
