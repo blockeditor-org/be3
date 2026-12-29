@@ -13,14 +13,18 @@ pub enum OpKind {
     /// Work: it holds up settle until it is answered. A method's ops are awaited unless the
     /// method says otherwise.
     Awaited,
-    /// Open until something changes or is let go of, never holding up settle: a watch answering
-    /// a change (a `seen`-taking method, a `*Watch`'s `next`), a resource for as long as it
-    /// lives, a parent waiting on its child's next frame. `#[standing]` on a method marks it;
-    /// a resource's constructor and a watch's `next` are standing by what they are.
+    /// Open until something changes or is let go of, never holding up settle: a call answered with
+    /// a change (a `seen`-taking method), a resource for as long as it lives, a parent waiting on
+    /// its child's next frame. `#[standing]` on a method marks it; a resource's constructor is
+    /// standing by what it is.
     Standing,
     /// Told, and never answered: nobody waits for it, so no answer goes back that would step who
     /// told it once more. An `fn` that answers nothing.
     Told,
+    /// A stream with room for one item, never holding up settle: the next waits at the side that
+    /// yields it, merged with what comes, until the one before is taken in and asked past. An `fn`
+    /// answering `Watch<T>`.
+    Watched,
 }
 
 /// A method of an interface.
@@ -32,4 +36,11 @@ pub struct Method {
     /// `package/interface#method`, or `package/interface#resource.method` for a resource's.
     pub name: &'static str,
     pub op: OpKind,
+}
+
+impl Method {
+    /// The interface it is of, `package/interface`.
+    pub fn interface(&self) -> &'static str {
+        self.name.split_once('#').map_or(self.name, |(interface, _)| interface)
+    }
 }

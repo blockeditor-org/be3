@@ -691,6 +691,7 @@ pub fn stream<T, A: Encode>(method: Method, args: &A) -> Stream<T> {
     Stream {
         op,
         inner,
+        room: crate::room(method.op),
         finished: false,
         failed: None,
         item: PhantomData,
@@ -790,6 +791,7 @@ impl<T> Drop for Pending<T> {
 pub struct Stream<T> {
     op: OpId,
     inner: Rc<Inner>,
+    room: u32,
     finished: bool,
     failed: Option<OpError>,
     item: PhantomData<fn() -> T>,
@@ -821,23 +823,20 @@ impl<T: for<'any> Decode<'any>> Stream<T> {
             self.failed = Some(OpError::Canceled);
             return Poll::Ready(None);
         };
-        if let Some(mut item) = call.items.pop_front() {
-            call.taken += 1;
-            call.taken_bytes += item.len() as u64;
-            let granted = match call.taken >= crate::STREAM_WINDOW / 2
-                || call.taken_bytes >= crate::STREAM_WINDOW_BYTES / 2
-            {
-                true => (
-                    std::mem::take(&mut call.taken),
-                    std::mem::take(&mut call.taken_bytes),
-                ),
-                false => (0, 0),
-            };
-            drop(calls);
+        // Room is given back as the next is asked for, so what it did with the last is done: a watch
+        // is told what came meanwhile as one.
+        if call.taken * 2 >= self.room || call.taken_bytes >= crate::STREAM_WINDOW_BYTES / 2 {
+            let items = std::mem::take(&mut call.taken);
+            let bytes = std::mem::take(&mut call.taken_bytes);
             self.inner
                 .connection
                 .borrow_mut()
-                .credit(self.op, granted.0, granted.1);
+                .credit(self.op, items, bytes);
+        }
+        if let Some(mut item) = call.items.pop_front() {
+            call.taken += 1;
+            call.taken_bytes += item.len() as u64;
+            drop(calls);
             let decoded = decode(&item);
             // The item lives on only in what it was decoded into: it may hold a secret.
             scrub(&mut item);

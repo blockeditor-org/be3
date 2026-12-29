@@ -1619,13 +1619,13 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.send();
     }
 
-    /// Tells the editor `events` (`editor-events-watch`), with the next frame.
+    /// Tells the editor `events` (`editor-events`), with the next frame.
     fn tell(&mut self, events: Vec<EditorEvent>) {
         let told = self.told(events);
         self.inbox.push(told);
     }
 
-    /// What tells the editor `events` (`editor-events-watch`).
+    /// What tells the editor `events` (`editor-events`).
     fn told(&mut self, events: Vec<EditorEvent>) -> Inbound {
         for event in events {
             self.editor_wire.event(event);

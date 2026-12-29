@@ -955,7 +955,7 @@ opens it and makes nobody a contact, so it is no `LinkKind` of the contact link 
   (projects/be3/decisions/a_guest_makes_only_its_own_shell.md), is no member for a grant
   (`store::is_member_of`), and leaves when its last grant falls, its shell's blocks with
   it (`share_links::drop_idle_guest`). Its be-host shows the organization only through
-  Shared with me (`role-watch`). Accepting an invitation makes it a member.
+  Shared with me (`role`). Accepting an invitation makes it a member.
   A guest pins the organization log's root the link hands it, when it pinned none, so it checks
   records an administrator signed.
 

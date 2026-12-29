@@ -21,7 +21,7 @@ forgotten with it, their commits, objects and charges too
 
 be-host skips My files and Unfiled for a guest, and its files pane shows only
 Shared with me, which holds everything the guest reaches there; the New button
-is hidden. Apps learn the account's standing from the `role-watch`
+is hidden. Apps learn the account's standing from the `role`
 (`account-role`: member, administrator, guest).
 
 ## Why
