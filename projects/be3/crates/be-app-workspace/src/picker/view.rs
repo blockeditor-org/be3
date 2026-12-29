@@ -1,31 +1,27 @@
-use be_sdk_beui::beui::icons::{
-    ICON_BLOCKS, ICON_CHEVRON_RIGHT, ICON_FILE_UP, ICON_FOLDER, ICON_INBOX, ICON_LAYOUT_TEMPLATE,
-    ICON_LINK, ICON_SEARCH,
-};
+use be_sdk_beui::beui::icons::ICON_ARROW_LEFT;
+use be_sdk_beui::beui::icons::ICON_CHEVRON_RIGHT;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use beui::Overflow;
-use beui::styled::on_back;
-
-use be_sdk_beui::be_sdk_ui::TemplateEntry;
-use be_sdk_beui::beui::{BackGesture, Key, KeyAt, KeyPhase, NodeId, TextAlign, Vec2};
+use be_sdk_beui::beui::{
+    BackGesture, Key, KeyAt, KeyPhase, NodeId, Overflow, TextAlign, Track, Vec2,
+};
 use be_sdk_beui::{
-    BlockParent, ChildMode, ChildState, DialogAnswer, Subregion, SubregionContent,
-    block_icon_color, label_glyph,
+    ChildMode, ChildState, DialogAnswer, LiveExt, SearchResults as Found, Subregion,
+    SubregionContent, block_icon_color,
 };
-use uuid::Uuid;
-
-use super::model::{
-    Creating, Pick, PickAction, PickError, PickTree, Stage, TreeKey, TreeRow, common, link_rows,
-    listed, place_rows, slides, tile_key,
-};
-use super::picking::Picker;
+use beui::styled::on_back;
 use beui::{Align, Direction};
 
+use super::model::{Creating, Pick, PickAction, PickError};
+use super::picking::Picker;
+use super::rows::{Kind, Row, RowKey, Section};
+
 const SURFACE_SIZE: Vec2 = Vec2::new(520.0, 560.0);
-const HEADER_SPACING: Space = Space::Md;
+const PADDING: Space = Space::Md;
 const CREATION_HEIGHT: f32 = 96.0;
 const CREATION_INSET: Space = Space::Sm;
+/// How many kinds of block to make are beside each other.
+const KINDS_ACROSS: usize = 2;
 
 type Act = Callback<PickAction>;
 
@@ -34,39 +30,29 @@ pub fn PickerView(picker: Picker) -> NodeId {
     let held = picker.held();
     let act = act_on(picker);
     let error = create_memo(move || held.get().and_then(|held| held.error));
-    let templates = held
-        .get_untracked()
-        .is_some_and(|held| held.filter.templates);
-    let placing = held
-        .get_untracked()
-        .is_some_and(|held| held.place.is_some());
-    let menu = NodeRef::new();
     let failure = NodeRef::new();
-    let surface =
-        create_memo(move || held.with(|held| held.as_ref().is_some_and(Pick::surface_open)));
+    let surface = picker.surface_open();
     if !picker.sheet {
-        fit(picker, held, menu, failure);
+        fit(picker, held, surface, failure);
         let host = picker.host();
         create_effect(move || host.show_card(surface.get() || error.with(Option::is_some)));
     } else {
         // As a sheet it fits itself, and says a size only as it shows.
-        let menu_open = picker.menu_open();
-        let sheets = create_memo(move || menu_open.get() || surface.get());
-        let shows = create_memo(move || sheets.get() || error.with(Option::is_some));
+        let shows = create_memo(move || surface.get() || error.with(Option::is_some));
         create_effect(move || {
             if shows.get() {
                 picker.editor().set_intrinsic_size(SURFACE_SIZE);
             }
         });
         // What placed it takes it away once it has answered and no sheet of it is in sight,
-        // whichever comes last: a block may take longer to make than the menu to slide out.
+        // whichever comes last: a block may take longer to make than the list to slide out.
         let sheeted = create_signal(false);
         create_effect(move || {
-            if sheets.get() {
+            if surface.get() {
                 sheeted.set(true);
             }
         });
-        on_sheet_gone(move || sheeted.set(sheets.get_untracked()));
+        on_sheet_gone(move || sheeted.set(surface.get_untracked()));
         let host = picker.host();
         create_effect(move || {
             if held.with(Option::is_none) && !sheeted.get() {
@@ -76,17 +62,16 @@ pub fn PickerView(picker: Picker) -> NodeId {
     }
     let view = view! {
         <List spacing=Space::None>
-            <PickerMenu picker held act templates placing overlay=menu />
             <CreationChild picker held />
             {match picker.sheet {
                 true => view! {
                     <ListItem>
-                        <PickerSheet picker held error act />
+                        <PickerSheet picker held surface error act />
                     </ListItem>
                 },
                 false => view! {
                     <ListItem grow=1.0>
-                        <PickerCard picker held error act failure />
+                        <PickerCard picker held surface error act failure />
                     </ListItem>
                 },
             }}
@@ -95,16 +80,14 @@ pub fn PickerView(picker: Picker) -> NodeId {
     view
 }
 
-fn fit(picker: Picker, held: Memo<Option<Pick>>, menu: NodeRef, failure: NodeRef) {
-    let menu_open = picker.menu_open();
+fn fit(picker: Picker, held: Memo<Option<Pick>>, surface: Memo<bool>, failure: NodeRef) {
     let shown = create_memo(move || {
-        let menu_open = menu_open.get();
+        let surface = surface.get();
         held.with(|held| match held {
             Some(held) if held.error.is_some() => Fit::Node(failure),
-            Some(held) if held.surface_open() => {
+            Some(held) if surface => {
                 Fit::Size(Vec2::new(SURFACE_SIZE.x, card_height(held)))
             }
-            Some(_) if menu_open => Fit::Node(menu),
             Some(_) | None => Fit::Size(Vec2::new(1.0, 1.0)),
         })
     });
@@ -149,52 +132,17 @@ fn close_surface(picker: Picker) {
     }
 }
 
-#[component]
-fn PickerMenu(
-    picker: Picker,
-    held: Memo<Option<Pick>>,
-    act: Act,
-    templates: bool,
-    placing: bool,
-    overlay: NodeRef,
-) -> NodeId {
-    let open = picker.menu_open();
-    let sheet = picker.sheet;
-    let items = match templates {
-        true => view! {
-            <SlideItems picker held act />
-        },
-        false => view! {
-            <TypeItems picker held act placing />
-        },
-    };
-    view! {
-        <MenuPopup
-            items
-            open={Binding::new(open, move |open: bool| {
-                if !open {
-                    act.call(PickAction::Close);
-                }
-            })}
-            sheet
-            overlay
-        />
-    }
-}
-
 /// The picker's page or its error, in the card its host draws around it.
 #[component]
 fn PickerCard(
     picker: Picker,
     held: Memo<Option<Pick>>,
+    surface: Memo<bool>,
     error: Memo<Option<PickError>>,
     act: Act,
     failure: NodeRef,
 ) -> NodeId {
     let failed = create_memo(move || error.with(Option::is_some));
-    let surface = create_memo(move || {
-        !failed.get() && held.with(|held| held.as_ref().is_some_and(Pick::surface_open))
-    });
     let leave = move || match failed.get_untracked() {
         true => act.call(PickAction::DismissError),
         false => close_surface(picker),
@@ -239,284 +187,11 @@ fn PickerCard(
             <Show value={surface}>
                 <ListItem grow=1.0>
                     <Frame fill=ColorRole::Surface>
-                        <PickerSurface picker />
+                        <PickerSurface picker held act />
                     </Frame>
                 </ListItem>
             </Show>
         </List>
-    }
-}
-
-#[component]
-fn TypeItems(
-    picker: Picker,
-    held: Memo<Option<Pick>>,
-    act: Act,
-    placing: bool,
-) -> Children<MenuItem> {
-    let common = create_memo(move || {
-        let types = picker.types();
-        held.with(|held| {
-            held.as_ref()
-                .map(|held| common(&types, held))
-                .unwrap_or_default()
-        })
-    });
-    let templated = create_memo(move || {
-        held.with(|held| {
-            held.as_ref()
-                .is_some_and(|held| !picker.templates_for(held.import_parent()).is_empty())
-        })
-    });
-    view! {
-        {placing.then(|| view! {
-            <LocationItem picker held act />
-        })}
-        <ForEach
-            value={common}
-            key={tile_key}
-        >|entry: ReadSignal<TemplateEntry>, index: ReadSignal<usize>|
-            <TypeItem act entry separated={move || placing && index.get() == 0} />
-        </ForEach>
-        <MoreItem act label="More blocks…" />
-        <Show value={templated}>
-            <TemplatesItem picker held act />
-        </Show>
-        <LinkItem act />
-        <ImportItem held act />
-    }
-}
-
-#[component]
-fn MoreItem(act: Act, label: &'static str) -> MenuItem {
-    view! {
-        <MenuItem
-            label
-            glyph=ICON_BLOCKS
-            separated=true
-            then=MenuThen::Stay
-            @test_id="picker.more"
-            on_click={move || act.call(PickAction::Stage(Stage::More))}
-        />
-    }
-}
-
-#[component]
-fn SlideItems(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> Children<MenuItem> {
-    let slides = create_memo(move || {
-        let types = picker.types();
-        held.with(|held| {
-            held.as_ref()
-                .map(|held| slides(&types, held))
-                .unwrap_or_default()
-        })
-    });
-    let caption = held.get_untracked().map_or_else(String::new, |held| {
-        format!("New {}", held.filter.name.to_lowercase())
-    });
-    view! {
-        <MenuCaption label={caption} />
-        <MenuGrid @test_id="picker.slides">
-            <ForEach value={slides} key={tile_key}>|entry: ReadSignal<TemplateEntry>|
-                <TypeItem act entry />
-            </ForEach>
-        </MenuGrid>
-        <MoreItem act label="Other blocks…" />
-        <LinkItem act />
-    }
-}
-
-#[component]
-fn TypeItem(
-    act: Act,
-    entry: ReadSignal<TemplateEntry>,
-    #[prop(default = false)] separated: Prop<bool>,
-) -> MenuItem {
-    let key = entry.with_untracked(tile_key);
-    let theme = use_theme();
-    view! {
-        <MenuItem
-            label={move || entry.with(|entry| entry.name.clone())}
-            glyph={move || entry.with(|entry| entry.icon)}
-            glyph_color={move || {
-                let color = entry.with(|entry| entry.color)?;
-                Some(block_icon_color(&theme, Some(color)).resolve(&theme))
-            }}
-            separated
-            then=MenuThen::Stay
-            @test_id={format!("picker.menu.{key}")}
-            on_click={move || act.call(PickAction::Make(entry.get_untracked()))}
-        />
-    }
-}
-
-#[component]
-fn TemplatesItem(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> MenuItem {
-    let templates = create_memo(move || {
-        held.with(|held| {
-            held.as_ref()
-                .map(|held| picker.templates_for(held.import_parent()))
-                .unwrap_or_default()
-        })
-    });
-    let disabled = create_memo(move || {
-        held.with(|held| held.as_ref().is_some_and(|held| held.importing.is_some()))
-    });
-    view! {
-        <MenuItem
-            label="New from template"
-            glyph=ICON_LAYOUT_TEMPLATE
-            page=true
-            disabled
-            @test_id="picker.templates"
-        >
-            <ForEach value={templates}>|template: Uuid| {
-                let label = create_memo(move || {
-                    let types = picker.types();
-                    picker
-                        .info(template)
-                        .map(|info| info.label(types.as_ref()).name)
-                        .unwrap_or_else(|| "Template".to_owned())
-                });
-                view! {
-                    <MenuItem
-                        label
-                        then=MenuThen::Stay
-                        @test_id={format!("picker.template.{template}")}
-                        on_click={move || act.call(PickAction::CopyTemplate(template))}
-                    />
-                }
-            }</ForEach>
-        </MenuItem>
-    }
-}
-
-#[component]
-fn LinkItem(act: Act) -> MenuItem {
-    view! {
-        <MenuItem
-            label="Link existing…"
-            glyph=ICON_LINK
-            then=MenuThen::Stay
-            @test_id="picker.link-existing"
-            on_click={move || act.call(PickAction::Stage(Stage::Link))}
-        />
-    }
-}
-
-#[component]
-fn ImportItem(held: Memo<Option<Pick>>, act: Act) -> MenuItem {
-    let importing = create_memo(move || {
-        held.with(|held| held.as_ref().is_some_and(|held| held.importing.is_some()))
-    });
-    view! {
-        <MenuItem
-            label={move || match importing.get() {
-                true => "Importing…".to_owned(),
-                false => "Import a file…".to_owned(),
-            }}
-            glyph=ICON_FILE_UP
-            disabled={importing}
-            then=MenuThen::Stay
-            @test_id="picker.import"
-            on_click={move || act.call(PickAction::Import)}
-        />
-    }
-}
-
-#[component]
-fn LocationItem(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> MenuItem {
-    let place = create_memo(move || held.with(|held| held.as_ref().and_then(|held| held.place)));
-    let label = move || {
-        let types = picker.types();
-        match place.get() {
-            Some(BlockParent::Block(id)) => picker
-                .info(id)
-                .map(|info| info.label(types.as_ref()).name)
-                .unwrap_or_else(|| "Untitled".to_owned()),
-            Some(BlockParent::Unfiled) => "Unfiled".to_owned(),
-            _ => "Top level".to_owned(),
-        }
-    };
-    let glyph = move || {
-        let types = picker.types();
-        place
-            .get()
-            .and_then(BlockParent::block)
-            .and_then(|id| picker.info(id))
-            .and_then(|info| label_glyph(&info.label(types.as_ref())))
-            .unwrap_or(match place.get() {
-                Some(BlockParent::Unfiled) => ICON_INBOX,
-                _ => ICON_FOLDER,
-            })
-            .to_owned()
-    };
-    let rows = create_memo(move || {
-        let types = picker.types();
-        held.with(|held| {
-            held.as_ref()
-                .map(|held| picker.tree(PickTree::Place, |graph| place_rows(&types, held, graph)))
-                .unwrap_or_default()
-        })
-    });
-    let keys = create_memo(move || {
-        rows.get()
-            .into_iter()
-            .map(|row| row.key)
-            .collect::<Vec<_>>()
-    });
-    view! {
-        <MenuItem lead="New in" label={label} glyph={glyph} page=true @test_id="picker.location">
-            <ForEach value={keys}>|key: TreeKey| {
-                let row = create_memo({ let key = key.clone(); move || {
-                    rows.get().into_iter().find(|row| row.key == key)
-                } });
-                view! {
-                    <PlaceItem act place key row />
-                }
-            }</ForEach>
-        </MenuItem>
-    }
-}
-
-#[component]
-fn PlaceItem(
-    act: Act,
-    place: Memo<Option<BlockParent>>,
-    key: TreeKey,
-    row: Memo<Option<TreeRow>>,
-) -> MenuItem {
-    let id = key.id();
-    let unfolded = key.clone();
-    let expanded = Binding::new(
-        Prop::dynamic(move || {
-            row.get()
-                .filter(|row| row.expandable)
-                .map(|row| row.expanded)
-        }),
-        move |open: Option<bool>| {
-            act.call(PickAction::UnfoldPlace(
-                unfolded.clone(),
-                open == Some(true),
-            ))
-        },
-    );
-    let named = id.map_or_else(String::new, |id| format!("picker.place.{id}"));
-    view! {
-        <MenuItem
-            label={move || row.get().map(|row| row.name).unwrap_or_default()}
-            glyph={move || row.get().and_then(|row| row.icon)}
-            depth={move || row.get().map(|row| row.depth)}
-            expanded
-            checked={move || Some(id.is_some() && place.get().and_then(BlockParent::block) == id)}
-            then=MenuThen::Back
-            @test_id={named}
-            on_click={move || {
-                if let Some(id) = id {
-                    act.call(PickAction::Place(BlockParent::Block(id)));
-                }
-            }}
-        />
     }
 }
 
@@ -526,10 +201,10 @@ fn PlaceItem(
 fn PickerSheet(
     picker: Picker,
     held: Memo<Option<Pick>>,
+    surface: Memo<bool>,
     error: Memo<Option<PickError>>,
     act: Act,
 ) -> NodeId {
-    let open = create_memo(move || held.with(|held| held.as_ref().is_some_and(Pick::surface_open)));
     let creating = create_memo(move || {
         held.with(|held| held.as_ref().is_some_and(|held| held.creating.is_some()))
     });
@@ -542,14 +217,14 @@ fn PickerSheet(
     });
     view! {
         <Layers>
-            <ModalSheet open detent=Detent::Full room on_close={move || close_surface(picker)}>||
+            <ModalSheet open={surface} detent=Detent::Full room on_close={move || close_surface(picker)}>||
                 <Frame
                     height={move || match creating.get() {
                         true => Length::INTRINSIC,
                         false => Length::Size(Size::Custom(room.at(Detent::High.share()))),
                     }}
                 >
-                    <PickerSurface picker />
+                    <PickerSurface picker held act />
                 </Frame>
             </ModalSheet>
             <Dialog
@@ -566,286 +241,101 @@ fn PickerSheet(
 }
 
 #[component]
-fn PickerSurface(picker: Picker) -> NodeId {
-    let held = picker.held();
-    let act = act_on(picker);
-    let shown = move || {
-        held.with(|held| match held.as_ref() {
-            Some(held)
-                if held
-                    .creating
-                    .as_ref()
-                    .is_some_and(|creating| creating.template.dialog) =>
-            {
-                Some(None)
-            }
-            Some(held) => Some(Some(held.stage)),
-            None => None,
-        })
-    };
+fn PickerSurface(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
+    let creating =
+        create_memo(move || held.with(|held| held.as_ref().is_some_and(|it| it.creating.is_some())));
     view! {
         <List spacing=Space::None>
-            <Dynamic value={shown}>|shown: Option<Option<Stage>>| {
-                match shown {
-                    Some(None) => view! {
-                        <ListItem>
-                            <CreateBody picker held />
-                        </ListItem>
-                    },
-                    Some(Some(Stage::Link)) => view! {
-                        <ListItem grow=1.0>
-                            <LinkBody picker held act />
-                        </ListItem>
-                    },
-                    Some(Some(Stage::More | Stage::Menu)) | None => view! {
-                        <ListItem grow=1.0>
-                            <MoreBody picker held act />
-                        </ListItem>
-                    },
-                }
-            }</Dynamic>
+            <Show value={creating}>
+                <ListItem>
+                    <CreateBody picker held />
+                </ListItem>
+            </Show>
+            <Show value={move || !creating.get()}>
+                <ListItem grow=1.0>
+                    <PickerList picker held act />
+                </ListItem>
+            </Show>
         </List>
     }
 }
 
-fn target_name(picker: Picker, held: &Pick) -> Option<String> {
-    let block = held
-        .place
-        .and_then(BlockParent::block)
-        .or_else(|| held.parent.block())?;
-    let types = picker.types();
-    picker
-        .info(block)
-        .map(|info| info.label(types.as_ref()).name)
-}
-
+/// The one field and the one list under it.
 #[component]
-fn SurfaceHeader(title: Memo<String>, act: Act) -> NodeId {
-    view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=HEADER_SPACING>
-            <BackButton
-                label="Back to the menu"
-                @test_id={"picker.back"}
-                on_click={move || act.call(PickAction::Stage(Stage::Menu))}
-            />
-            <ListItem grow=1.0>
-                <Text style=TextStyle::TITLE>{title}</Text>
-            </ListItem>
-        </List>
-    }
-}
-
-fn search_of(held: Memo<Option<Pick>>) -> Memo<String> {
-    create_memo(move || {
-        held.with(|held| {
-            held.as_ref()
-                .map(|held| held.search.clone())
-                .unwrap_or_default()
-        })
-    })
-}
-
-#[component]
-fn MoreBody(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
-    let title = create_memo(move || {
-        held.with(|held| held.as_ref().and_then(|held| target_name(picker, held)))
-            .map_or_else(
-                || "Add a block".to_owned(),
-                |name| format!("Add a block to {name}"),
-            )
+fn PickerList(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
+    let editor = picker.editor();
+    let search = create_memo(move || picker.search(held.get().as_ref()?));
+    let found = create_memo(move || editor.search(search.get()?).get());
+    let pending = create_memo(move || search.with(Option::is_some) && found.with(Option::is_none));
+    // The rows of the text before stay until what is typed is answered.
+    let sections = create_memo(move |before: Option<&Vec<Section>>| {
+        match (held.get(), pending.get(), before) {
+            (_, true, Some(before)) => before.clone(),
+            (Some(held), false, _) => found.with(|found| picker.sections(&held, found.as_ref())),
+            _ => Vec::new(),
+        }
     });
-    let theme = use_theme();
-    let offered = create_memo(move || {
-        let types = picker.types();
-        held.with(|held| {
-            held.as_ref()
-                .map(|held| listed(&types, held))
-                .unwrap_or_default()
+    let results = create_memo(move || {
+        sections.with(|sections| {
+            let rows = sections.iter().flat_map(|section| &section.rows);
+            rows.map(|row| row.key.clone()).collect::<Vec<_>>()
         })
     });
-    let items = create_memo(move || {
-        offered.with(|offered| {
-            let item = |(group, entry): &(&str, TemplateEntry)| CommandPaletteItem {
-                key: tile_key(entry),
-                title: entry.name.clone(),
-                group: (*group).to_owned(),
-                glyph: entry.icon,
-                glyph_color: entry
-                    .color
-                    .map(|color| block_icon_color(&theme, Some(color)).resolve(&theme)),
-                ..CommandPaletteItem::default()
-            };
-            offered.iter().map(item).collect::<Vec<_>>()
-        })
+    let kinds = create_memo(move || {
+        sections.with(|sections| sections.iter().map(|it| it.kind).collect::<Vec<_>>())
     });
-    let make = move |key: String| {
-        let entry = offered.with_untracked(|offered| {
-            let named = offered.iter().find(|(_, entry)| tile_key(entry) == key);
-            named.map(|(_, entry)| entry.clone())
+    let told = create_memo(move || match pending.get() {
+        true => "Searching\u{2026}".to_owned(),
+        false => found.with(|found| found.as_ref().map(told).unwrap_or_default()),
+    });
+    let said = move || match told.with(String::is_empty) {
+        true => match results.with(Vec::len) {
+            1 => "1 result".to_owned(),
+            count => format!("{count} results"),
+        },
+        false => told.get(),
+    };
+    let choose = move |key: RowKey| {
+        let does = sections.with_untracked(|sections| {
+            let mut rows = sections.iter().flat_map(|section| &section.rows);
+            rows.find(|row| row.key == key).map(|row| row.does.clone())
         });
-        if let Some(entry) = entry {
-            act.call(PickAction::Make(entry));
+        if let Some(does) = does {
+            act.call(does);
         }
     };
-    view! {
-        <DialogBody
-            id="picker"
-            scrolls=false
-            actions={vec![DialogAction::cancel("Cancel")]}
-            on_dismiss={move || act.call(PickAction::Close)}
-        >
-            <SurfaceHeader title act />
-            <ListItem grow=1.0>
-                <SearchList
-                    items
-                    focused=true
-                    list_height={Length::INTRINSIC}
-                    placeholder="Search block types"
-                    label="Search block types"
-                    id="picker"
-                    on_select={make}
-                />
-            </ListItem>
-        </DialogBody>
-    }
-}
-
-#[component]
-fn LinkBody(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
-    let title = create_memo(move || {
-        held.with(|held| held.as_ref().and_then(|held| target_name(picker, held)))
-            .map_or_else(
-                || "Link a block".to_owned(),
-                |name| format!("Link a block into {name}"),
-            )
-    });
-    let rows = create_memo(move || {
-        let types = picker.types();
-        held.with(|held| {
-            held.as_ref()
-                .map(|held| picker.tree(PickTree::Link, |graph| link_rows(&types, held, graph)))
-                .unwrap_or_default()
-        })
-    });
-    let keys = create_memo(move || {
-        rows.get()
-            .into_iter()
-            .map(|row| row.key)
-            .collect::<Vec<_>>()
-    });
-    let selected = create_memo(move || {
-        let key = held.with(|held| held.as_ref().and_then(|held| held.selected.clone()))?;
-        rows.with(|rows| rows.iter().find(|row| row.key == key).cloned())
-    });
-    let chosen = create_memo(move || selected.get().filter(|row| row.enabled));
-    let unready = create_memo(move || chosen.get().is_none());
-    let above = create_memo(move || selected.get().map(|row| row.above).unwrap_or_default());
-    let name = create_memo(move || selected.get().map(|row| row.name).unwrap_or_default());
-    let link = move |row: TreeRow| {
-        if let (true, Some(id)) = (row.enabled, row.key.id()) {
-            act.call(PickAction::Link(id, row.block_type, row.name));
-        }
-    };
-    let item = move |key: TreeKey| {
-        rows.with(|rows| {
-            rows.iter()
-                .find(|row| row.key == key)
-                .map(|row| CollectionItem {
-                    label: row.name.clone(),
-                    depth: row.depth,
-                    expandable: row.expandable,
-                    expanded: row.expanded,
-                    ..CollectionItem::default()
-                })
-        })
-        .unwrap_or_default()
-    };
-    let selected_key =
-        create_memo(move || held.with(|held| held.as_ref().and_then(|held| held.selected.clone())));
-    let empty_text = create_memo(move || {
-        match held.with(|held| {
-            held.as_ref()
-                .is_none_or(|held| held.search.trim().is_empty())
-        }) {
-            true => "No blocks are available to link.".to_owned(),
-            false => "No matching blocks.".to_owned(),
-        }
-    });
     let field = NodeRef::new();
     let built = view! {
-        <DialogBody
-            id="picker"
-            scrolls=false
-            actions={vec![
-                DialogAction::cancel("Cancel"),
-                DialogAction::primary("Link", move || {
-                    if let Some(row) = chosen.get_untracked() {
-                        link(row);
-                    }
-                })
-                .disabled(unready),
-            ]}
-            on_dismiss={move || act.call(PickAction::Close)}
-        >
-            <SurfaceHeader title act />
-            <TextInput
-                @node_ref={&field}
-                value={Binding::new(search_of(held), move |value: String| {
-                    act.call(PickAction::Search(value));
-                })}
-                placeholder="Search by name or UUID"
-                label="Search"
-                keyboard_on_focus=false
-                glyph=ICON_SEARCH
-                @test_id={"picker.search"}
-            />
-            <Show value={move || keys.with(Vec::is_empty)}>
-                <EmptyState title={empty_text} />
-            </Show>
-            <ListItem grow=1.0>
-                <Collection
-                    item
-                    current={selected_key}
-                    on_open={move |CollectionOpen { key, clicks, .. }: CollectionOpen<TreeKey>| {
-                        act.call(PickAction::Select(key.clone()));
-                        let row = rows.with_untracked(|rows| {
-                            rows.iter().find(|row| row.key == key).cloned()
-                        });
-                        if let Some(row) = row.filter(|_| clicks >= 2) {
-                            link(row);
-                        }
-                    }}
-                >||
-                    <CollectionTree
-                        keys
-                        spacing=Space::Xs2
-                        entry_test_id={move |key: TreeKey| match key.id() {
-                            Some(id) => format!("picker.link.{id}"),
-                            None => "picker.link.shared".to_owned(),
-                        }}
-                        on_expand={move |(key, open): (TreeKey, bool)| act.call(PickAction::Unfold(key, open))}
-                    >|item: beui::styled::CollectionEntryHandle<TreeKey>| {
-                        let row = create_memo(move || item.key.with(|key| rows.with(|rows| rows.iter().find(|row| row.key == *key).cloned())));
-                        view! {
-                            <LinkRowFace tree_key={item.key} row />
-                        }
-                    }</CollectionTree>
-                </Collection>
-            </ListItem>
-            <Show value={move || name.with(|name| !name.is_empty())}>
-                <List direction=Direction::Horizontal align=Align::Center spacing=HEADER_SPACING>
-                    <Show value={move || above.with(|above| !above.is_empty())}>
-                        <Text size=TextSize::Sm color=TextColor::Muted overflow=Overflow::Ellipsis>
-                            {above}
-                        </Text>
-                        <Text size=TextSize::Sm color=TextColor::Muted>
-                            <Icon glyph=ICON_CHEVRON_RIGHT />
-                        </Text>
+        <SearchResults
+            query={picker.query}
+            results
+            label="Search your files"
+            pending
+            said={said}
+            on_select={choose}
+        >||
+            <Frame padding=PADDING>
+                <List spacing=Space::Sm>
+                    <SearchField
+                        @node_ref={&field}
+                        @test_id="picker.search"
+                        placeholder="Search your files"
+                    />
+                    <Show value={move || !told.with(String::is_empty)}>
+                        <Text style=TextStyle::CAPTION @test_id="picker.told">{told}</Text>
                     </Show>
-                    <Text size=TextSize::Sm overflow=Overflow::Ellipsis>{name}</Text>
+                    <ListItem grow=1.0>
+                        <Scroll>
+                            <SearchResultList>
+                                <ForEach value={kinds}>|kind: Kind|
+                                    <SectionRows picker held kind sections />
+                                </ForEach>
+                            </SearchResultList>
+                        </Scroll>
+                    </ListItem>
                 </List>
-            </Show>
-        </DialogBody>
+            </Frame>
+        </SearchResults>
     };
     if let Some(node) = field.try_get() {
         node.focus_into();
@@ -853,46 +343,149 @@ fn LinkBody(picker: Picker, held: Memo<Option<Pick>>, act: Act) -> NodeId {
     built
 }
 
+/// What is still under way of a search, or that it found nothing.
+fn told(found: &Found) -> String {
+    let nothing = found.names.is_empty() && found.hits.is_empty();
+    match (found.listing, found.searched) {
+        (true, _) => "Your files are still being listed, so more may be found.",
+        (false, false) => "Searching in your files\u{2026}",
+        (false, true) if nothing => "No file is named so or says so.",
+        (false, true) => "",
+    }
+    .to_owned()
+}
+
 #[component]
-fn LinkRowFace(tree_key: Memo<TreeKey>, row: Memo<Option<TreeRow>>) -> NodeId {
-    let label = create_memo(move || row.get().map(|row| row.name).unwrap_or_default());
-    let detail = create_memo(move || row.get().map(|row| row.detail).unwrap_or_default());
-    let unread = create_memo(move || row.with(|row| row.as_ref().map_or(0, |row| row.unread)));
-    let unread_test_id = move || {
-        tree_key
-            .with(TreeKey::id)
-            .map_or_else(String::new, |id| format!("picker.{id}.unread"))
+fn SectionRows(
+    picker: Picker,
+    held: Memo<Option<Pick>>,
+    kind: Kind,
+    sections: Memo<Vec<Section>>,
+) -> NodeId {
+    let section = create_memo(move || {
+        sections.with(|sections| sections.iter().find(|it| it.kind == kind).cloned())
+    });
+    let title = create_memo(move || section.get().map(|it| it.title).unwrap_or_default());
+    let rows = create_memo(move || section.get().map(|it| it.rows).unwrap_or_default());
+    let across = match kind {
+        Kind::New => KINDS_ACROSS,
+        _ => 1,
     };
     view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-            <Text color=TextColor::Muted size=TextSize::Sm align=TextAlign::Center>
-                <Icon glyph={move || row.get().and_then(|row| row.icon)} />
-            </Text>
-            <ListItem grow=1.0>
-                <Text
-                    color={move || match row.get().is_some_and(|row| row.enabled || row.section) {
-                        true => TextColor::Default,
-                        false => TextColor::Muted,
-                    }}
-                    weight={move || match row.get().is_some_and(|row| row.section || row.unread > 0) {
-                        true => Weight::Bold,
-                        false => Weight::Normal,
-                    }}
-                    overflow=Overflow::Ellipsis
-                >
-                    {label}
-                </Text>
-            </ListItem>
-            <Text size=TextSize::Sm color=TextColor::Muted>{detail}</Text>
-            <Show value={move || unread.get() > 0}>
-                <Tooltip
-                    label={move || format!("{} unread", unread.get())}
-                    @test_id={unread_test_id}
-                >
-                    <CountBadge count={unread} />
-                </Tooltip>
-            </Show>
+        <List spacing=Space::Xs2>
+            <Frame padding={Padding::ZERO.top(Space::Sm)}>
+                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
+                    <Show value={kind == Kind::Folder}>
+                        <OutButton picker held />
+                    </Show>
+                    <ListItem grow=1.0>
+                        <Text
+                            style={TextStyle::CAPTION.heading(3)}
+                            overflow=Overflow::Ellipsis
+                            @test_id={format!("picker.{}", kind.id())}
+                        >
+                            {title}
+                        </Text>
+                    </ListItem>
+                </List>
+            </Frame>
+            <Grid
+                columns={vec![Track::Fraction(1.0); across]}
+                column_spacing=Space::Xs2
+                row_spacing=Space::Xs2
+            >
+                <ForEach value={rows} key={|row: &Row| row.key.clone()}>|row: ReadSignal<Row>|
+                    <PickerRow row />
+                </ForEach>
+            </Grid>
         </List>
+    }
+}
+
+/// Goes out of the folder shown. The system's back does so too once the person went into one;
+/// where the picker opened, that closes it.
+#[component]
+fn OutButton(picker: Picker, held: Memo<Option<Pick>>) -> NodeId {
+    let went_in = create_memo(move || {
+        held.with(|held| held.as_ref().is_some_and(|held| held.at.flatten().is_some()))
+    });
+    view! {
+        <Show
+            value={went_in}
+            fallback={move || view! {
+                <Button
+                    icon_only=true
+                    glyph=ICON_ARROW_LEFT
+                    label="Out of this folder"
+                    @test_id="picker.out"
+                    on_click={move || picker.go_out()}
+                />
+            }}
+        >
+            <BackButton
+                label="Out of this folder"
+                @test_id="picker.out"
+                on_click={move || picker.go_out()}
+            />
+        </Show>
+    }
+}
+
+#[component]
+fn PickerRow(row: ReadSignal<Row>) -> NodeId {
+    let RowKey(kind, id) = row.with_untracked(|row| row.key.clone());
+    let name = create_memo(move || row.with(|row| row.name.clone()));
+    let detail = create_memo(move || row.with(|row| row.detail.clone()));
+    let detailed = create_memo(move || !detail.with(String::is_empty));
+    let unread = create_memo(move || row.with(|row| row.unread));
+    let goes_in = create_memo(move || row.with(Row::goes_in));
+    let theme = use_theme();
+    let color = create_memo(move || block_icon_color(&theme, row.with(|row| row.color)));
+    let spoken = create_memo(move || match detailed.get() {
+        true => format!("{}, {}", name.get(), detail.get()),
+        false => name.get(),
+    });
+    let test_id = format!("picker.{}.{id}", kind.id());
+    let unread_test_id = format!("{test_id}.unread");
+    view! {
+        <SearchResult key={RowKey(kind, id)} label={spoken} @test_id={test_id}>
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
+                <Text color align=TextAlign::Center>
+                    <Icon glyph={move || row.with(|row| row.glyph)} />
+                </Text>
+                <ListItem grow=1.0>
+                    <List spacing=Space::None>
+                        <Text
+                            weight={move || match unread.get() > 0 {
+                                true => Weight::Bold,
+                                false => Weight::Normal,
+                            }}
+                            overflow=Overflow::Ellipsis
+                        >
+                            {name}
+                        </Text>
+                        <Show value={detailed}>
+                            <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>
+                                {detail}
+                            </Text>
+                        </Show>
+                    </List>
+                </ListItem>
+                <Show value={move || unread.get() > 0}>
+                    <Tooltip
+                        label={move || format!("{} unread", unread.get())}
+                        @test_id={unread_test_id.clone()}
+                    >
+                        <CountBadge count={unread} />
+                    </Tooltip>
+                </Show>
+                <Show value={goes_in}>
+                    <Text color=TextColor::Muted>
+                        <Icon glyph=ICON_CHEVRON_RIGHT />
+                    </Text>
+                </Show>
+            </List>
+        </SearchResult>
     }
 }
 

@@ -2,7 +2,7 @@ use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery};
 
 use super::*;
 
-/// The place's name was heard elsewhere, in a listing, so the menu waits for nothing.
+/// The place's name was heard elsewhere, in a listing, so the list waits for nothing.
 #[test]
 fn a_picker_whose_places_name_is_known_opens_as_it_loads() {
     let (mut fixture, _) = editor();
@@ -17,7 +17,7 @@ fn a_picker_whose_places_name_is_known_opens_as_it_loads() {
     let mut fixture = picking(&fixture, placing, within);
     fixture.settle();
     assert!(
-        fixture.test.shown("picker.location"),
-        "the menu shows while its place is still being read"
+        fixture.test.shown("picker.new"),
+        "the list shows while its place is still being read"
     );
 }
