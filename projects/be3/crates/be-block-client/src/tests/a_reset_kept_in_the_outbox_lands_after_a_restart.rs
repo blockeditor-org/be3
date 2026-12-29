@@ -1,44 +1,8 @@
 use be_block_content::Part;
 use be_block_protocol::Listing;
-use be_block_store::{ObjectStore, StoreError};
 use be_type_text::TextContent;
 
 use super::*;
-
-/// A store whose copy of one object is damaged.
-#[derive(Clone)]
-struct Damaged {
-    store: MemoryStore,
-    object: Hash,
-}
-
-impl ObjectStore for Damaged {
-    fn put(&self, bytes: &[u8]) -> Result<Hash, StoreError> {
-        self.store.put(bytes)
-    }
-
-    fn get(&self, hash: Hash) -> Result<Option<Vec<u8>>, StoreError> {
-        let mut bytes = self.store.get(hash)?;
-        if hash == self.object
-            && let Some(last) = bytes.as_mut().and_then(|bytes| bytes.last_mut())
-        {
-            *last ^= 1;
-        }
-        Ok(bytes)
-    }
-
-    fn has(&self, hash: Hash) -> Result<bool, StoreError> {
-        self.store.has(hash)
-    }
-
-    fn remove(&self, hash: Hash) -> Result<(), StoreError> {
-        self.store.remove(hash)
-    }
-
-    fn identity(&self) -> Option<Vec<u8>> {
-        self.store.identity()
-    }
-}
 
 /// A blank written over a head that does not open waits in the outbox as one told whole: sent
 /// after a restart, it needs nothing of that head, and what it referenced goes.

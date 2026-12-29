@@ -2035,7 +2035,7 @@ impl SetAside {
                 "it was locked offline under a folder it is not really in: discard it to go on editing"
             }
             Self::Uncombined => {
-                "it could not be combined with others' changes without counting some edits twice. Restoring it may not help: if this device still cannot tell which edits those are, it is set aside again"
+                "it could not be combined with others' changes without losing edits or counting some twice. Restoring it may not help: it may be set aside again"
             }
             Self::Entries => "something written in it could not be sent",
             Self::Damaged => {

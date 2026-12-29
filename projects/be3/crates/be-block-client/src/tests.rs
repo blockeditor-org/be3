@@ -324,7 +324,9 @@ mod a_reordered_reference_list_keeps_its_new_order;
 mod a_request_fails_once_a_ping_goes_unanswered;
 mod a_request_on_a_link_gone_silent_fails_without_waiting_for_the_idle_ping;
 mod a_request_stuck_in_a_full_socket_fails_once_the_server_goes_silent;
+mod a_reset_gives_way_to_what_another_device_saved_meanwhile;
 mod a_reset_kept_in_the_outbox_lands_after_a_restart;
+mod a_reset_over_a_commit_that_does_not_open_keeps_the_blocks_name;
 mod a_restarted_device_reads_only_what_was_appended_to_a_log_it_kept;
 mod a_restarted_device_refuses_a_log_rewritten_under_what_it_kept;
 mod a_restarted_device_served_a_log_before_a_revocation_it_held_writes_under_no_made_up_key;
@@ -915,6 +917,41 @@ async fn text(peer: &Peer<MemoryStore>, block: Uuid) -> String {
         .unwrap()
         .expect("the block has content");
     be_type_text::TextBlock::text(&opened)
+}
+
+/// A store whose copy of one object is damaged.
+#[derive(Clone)]
+struct Damaged {
+    store: MemoryStore,
+    object: Hash,
+}
+
+impl ObjectStore for Damaged {
+    fn put(&self, bytes: &[u8]) -> Result<Hash, be_block_store::StoreError> {
+        self.store.put(bytes)
+    }
+
+    fn get(&self, hash: Hash) -> Result<Option<Vec<u8>>, be_block_store::StoreError> {
+        let mut bytes = self.store.get(hash)?;
+        if hash == self.object
+            && let Some(last) = bytes.as_mut().and_then(|bytes| bytes.last_mut())
+        {
+            *last ^= 1;
+        }
+        Ok(bytes)
+    }
+
+    fn has(&self, hash: Hash) -> Result<bool, be_block_store::StoreError> {
+        self.store.has(hash)
+    }
+
+    fn remove(&self, hash: Hash) -> Result<(), be_block_store::StoreError> {
+        self.store.remove(hash)
+    }
+
+    fn identity(&self) -> Option<Vec<u8>> {
+        self.store.identity()
+    }
 }
 
 /// A device on `harness` with the default chunker, so a large text is a few large objects.

@@ -247,22 +247,11 @@ Read in the code, not seen.
   well packed chunk thousands of times, so a few objects read as gigabytes. It takes a member who
   holds the block's key. Done when: reading a block whole is held to a limit, or read a piece at a
   time, and such a manifest is refused by a test.
-- **A block whose head's commit object does not open is not reset.** The reset (`Peer::reset`,
-  projects/be3/crates/be-block-client/src/peer/update.rs) seals its blank with the name and the
-  rest of the metadata the head defines, which it reads from that commit (`prepare_write`), so it
-  fails and the block stays unreadable. Done when: such a block is reset, its name taken from the
-  server's copy of the metadata where that opens.
 - **A past version some of which does not read says nothing of it.** `BlockInfo::unreadable` tells
   of what an open replica said (`Status::misread`), and a preview of a past version has none
   (projects/be3/crates/be-host-stack/src/revisions.rs). The type has to say it of content it is
   handed, as it describes it (`Description`), which changes the interface between the host and the
   type modules: after the first freeze. Done when: the bar shows above one too.
-- **A blank refused after a restart stays in the outbox.** A reset cut off as it publishes waits
-  there (`Pending::whole`). When another device saved over the damaged head meanwhile, the drain
-  answers `Drained::Diverged`, and the merge needs the damaged commit as its base, so it fails and
-  the block shows the blank here for good. Done when: a commit told whole that is refused is let go
-  of, and the block opens on the head the server has.
-
 - **What is damaged in a database can't always be found.** A cell of a column removed since, and a
   row's `links`, are shown damaged nowhere, so a move or removal refused for one names no row to
   repair: `refuse_unread` (be-host-blocks' `transfers.rs`) hears only why, not where. The table can

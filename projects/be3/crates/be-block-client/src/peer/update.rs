@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use be_block_commit::CommitId;
-use be_block_content::{BlockContent, Entries, LiveEdit, derived_metadata};
+use be_block_content::{BlockContent, Entries, LiveEdit, Misread, derived_metadata};
 use be_block_store::ObjectStore;
 use be_lib_parts::Part;
 use uuid::Uuid;
@@ -117,7 +117,8 @@ impl<S: ObjectStore> Peer<S> {
     /// another write left (`Saved::Rejected`) may open. Nothing here can tell what such a head
     /// holds and references, so the server is told all the new commit does (`Write::whole`) and
     /// lets go of the rest. Any other write needs the content it goes on: one that fails as that
-    /// does not open is to fail, never to be written this way instead.
+    /// does not open is to fail, never to be written this way instead. Where the head's commit does
+    /// not open either, the blank is named and defined as the server's copy of that says, if it opens.
     pub async fn reset(
         &self,
         block: Uuid,
@@ -125,8 +126,19 @@ impl<S: ObjectStore> Peer<S> {
         damaged: Option<CommitId>,
         blank: &NewContent,
     ) -> Result<Saved, ClientError> {
-        let write = blank.write_on(content_type, damaged).whole(true);
-        self.write(block, write).await
+        let damage = |error: &ClientError| error.misread() == Some(Misread::Damaged);
+        let defined = match self.metadata_at(block, damaged).await {
+            Err(error) if damage(&error) => {
+                let copy = self.metadata_of_summary(&self.summary(block).await?).await;
+                match copy {
+                    Err(error) if damage(&error) => Entries::default(),
+                    copy => copy?.defined,
+                }
+            }
+            read => read?.defined,
+        };
+        let write = blank.write_on(content_type, damaged).defined(defined);
+        self.write(block, write.whole(true)).await
     }
 
     /// `update` for content this device decodes: `ops` gets the content as read and answers the

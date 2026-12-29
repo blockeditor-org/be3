@@ -430,7 +430,9 @@ pub enum Drained {
         why: crate::refs::Aside,
     },
     /// The server will never take a seal of its own order: it is dropped, as the server's journal
-    /// holds its edits, and a replica that opens on that seals again once they may pass.
+    /// holds its edits, and a replica that opens on that seals again once they may pass. Or it has
+    /// what another device wrote over a head that did not open: the blank this one wrote over it is
+    /// dropped (`Aside::Uncombined`).
     TakenBack {
         block: Uuid,
         why: crate::refs::Aside,
