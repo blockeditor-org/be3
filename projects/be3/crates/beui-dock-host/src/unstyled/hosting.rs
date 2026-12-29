@@ -28,7 +28,7 @@ use super::{
     DockSplitterHandle, DockStackHandle, DockStripHandle, DockSwitchHandle, DockSwitcherHandle,
     DockTabHandle, DockTabKeys,
 };
-use beui_components_unstyled::PopupHandle;
+use beui_components_unstyled::{Beside, PopupHandle};
 pub(crate) use manager::holding_area;
 pub use manager::{DockArea, DockDisplay, DockWindowActions};
 use snap::Snapped;
@@ -595,7 +595,7 @@ struct HostStyle {
     splitter_reach: f32,
     tab_spacing: f32,
     back_shade: Prop<Color>,
-    page_edge: BuildFn<NodeId>,
+    page_edge: RenderFn<Beside, NodeId>,
     icon_sidebar_width: Memo<f32>,
     inset: Prop<f32>,
     tab: RenderFn<DockTabHandle, NodeId>,
@@ -1040,7 +1040,7 @@ pub fn DockHost(
     #[prop(default = 0.0)] splitter_reach: f32,
     tab_spacing: f32,
     back_shade: Prop<Color>,
-    page_edge: BuildFn<NodeId>,
+    page_edge: RenderFn<Beside, NodeId>,
     icon_sidebar_width: Memo<f32>,
     #[prop(default = 0.0)] inset: Prop<f32>,
     tab: RenderFn<DockTabHandle, NodeId>,

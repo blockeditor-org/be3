@@ -501,6 +501,7 @@ mod a_page_hidden_before_a_carry_keeps_its_size_at_each_place_it_passes;
 mod a_page_item_opens_its_page_on_a_click_not_a_hover_and_left_arrow_goes_back;
 mod a_page_not_whole_once_it_slid_in_says_that_it_loads_until_it_is;
 mod a_page_scrolls_under_what_covers_its_windows_edges;
+mod a_page_slid_over_another_has_a_glass_edge_and_none_at_rest;
 mod a_page_slid_over_another_hides_it_to_the_edges;
 mod a_page_still_loading_a_moment_after_it_slid_in_shows_what_it_says_itself;
 mod a_page_swiped_back_goes_on_at_the_speed_the_finger_has_as_it_lets_go;
@@ -3411,7 +3412,7 @@ use crate::unstyled::ScrollOverscrollHandle;
 use crate::unstyled::WindowAnchor;
 use crate::{PreferenceLayer, PreferenceSource};
 use crate::{WindowId, WindowPlacement, WindowRequest};
-use be_lib_glass_look::{GlassLook, NAME};
+use be_lib_glass_look::{GlassLook, GlassSide, NAME};
 use beui::WHEEL_LATCH_TIMEOUT;
 use beui::input::{BackEdge, BackGesture};
 

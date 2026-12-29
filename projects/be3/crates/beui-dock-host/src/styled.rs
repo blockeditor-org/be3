@@ -1,7 +1,7 @@
 use beui_components_styled::Material;
 use beui_components_styled::material::{BarCorners, Pane};
 use beui_components_styled::place::{AtPlace, Place};
-use beui_components_unstyled::MenuNode;
+use beui_components_unstyled::{Beside, MenuNode};
 use beui_view::types::AboveEmbeds;
 use beui_view::types::Overflow;
 use beui_view::types::icons::Glyph;
@@ -160,8 +160,8 @@ pub fn DockHost(
             tab_spacing={GAP.px()}
             window_border={WINDOW_OUTLINE.px()}
             back_shade={back_shade}
-            page_edge={|| view! {
-                <PageEdge />
+            page_edge={|beside: Beside| view! {
+                <PageEdge beside />
             }}
             menu={|popup: PopupHandle| view! {
                 <MenuFace popup />

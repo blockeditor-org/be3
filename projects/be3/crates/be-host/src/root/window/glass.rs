@@ -418,7 +418,7 @@ pub(super) fn changed_glass(
     }
     let only = |here: &[GlassPane], there: &[GlassPane], clip: Rect| -> Vec<Rect> {
         let changed = here.iter().filter(|pane| !there.contains(pane));
-        let changed = changed.map(|pane| eye.sees(pane.rect).expand(SPILL).intersect(clip));
+        let changed = changed.map(|pane| pane.seen(eye).expand(SPILL).intersect(clip));
         changed.collect()
     };
     let clip = old.clip.union(new.clip);
